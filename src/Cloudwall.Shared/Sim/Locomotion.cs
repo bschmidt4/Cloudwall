@@ -14,6 +14,9 @@ public interface ICollisionWorld
 {
     /// <summary>Sweeps a character standing at <paramref name="feet"/> (world space). True if it hit something.</summary>
     bool Sweep(Vector3 feet, Vector3 motion, out SweepHit hit);
+
+    /// <summary>Puts moving islands where they are at this tick. Called before any sweeps for that tick.</summary>
+    void PlaceFrames(FrameTable frames, double tick) { }
 }
 
 /// <summary>

@@ -1,3 +1,4 @@
+using Cloudwall.Game.Client;
 using Cloudwall.Game.Server;
 using Godot;
 
@@ -12,6 +13,6 @@ public partial class Main : Node
         if (args.Has("server") || OS.HasFeature("dedicated_server"))
             AddChild(new ServerMain(args) { Name = "Server" });
         else
-            GD.Print("The client is not built yet. Start with: -- --server");
+            AddChild(new ClientMain(args) { Name = "Client" });
     }
 }

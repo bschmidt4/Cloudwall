@@ -7,7 +7,7 @@ namespace Cloudwall.Shared.Sim;
 /// Something large that drifts through the world and carries whatever is on it. Its path is a formula,
 /// so clients work out its position themselves instead of being sent updates.
 /// </summary>
-public sealed record MovingFrame(ushort Id, Vector3 Origin, Vector3 Velocity, uint StartTick, float Radius, float Below, float Above)
+public sealed record MovingFrame(ushort Id, Vector3 Origin, Vector3 Velocity, uint StartTick, float Radius, float Below, float Above, uint ShapeSeed = 0)
 {
     /// <summary>Extra distance before something already aboard counts as having left.</summary>
     private const float LeaveMargin = 6f;
@@ -32,10 +32,11 @@ public sealed record MovingFrame(ushort Id, Vector3 Origin, Vector3 Velocity, ui
         w.Single(Radius);
         w.Single(Below);
         w.Single(Above);
+        w.UInt32(ShapeSeed);
     }
 
     public static MovingFrame Read(ref PacketReader r) =>
-        new(r.UInt16(), r.Vector3(), r.Vector3(), r.UInt32(), r.Single(), r.Single(), r.Single());
+        new(r.UInt16(), r.Vector3(), r.Vector3(), r.UInt32(), r.Single(), r.Single(), r.Single(), r.UInt32());
 }
 
 /// <summary>All the moving frames in the world. Frame 0 is the mainland, which never moves.</summary>

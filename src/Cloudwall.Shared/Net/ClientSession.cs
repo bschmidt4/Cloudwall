@@ -124,6 +124,7 @@ public sealed class ClientSession : IDisposable
         bool attacked = false;
         if (_collision != null)
         {
+            _collision.PlaceFrames(Frames, ServerTick(now));
             attacked = Locomotion.Step(ref Predicted, input, _collision, Frames, ServerTick(now));
             VisualOffset *= 0.8f;
         }
@@ -260,6 +261,7 @@ public sealed class ClientSession : IDisposable
         // The server disagreed. Start again from its answer and replay everything it hasn't seen yet.
         double nowTick = ServerTick(_now);
         Vector3 before = Frames.PositionAt(Predicted.Frame, nowTick) + Predicted.Position + VisualOffset;
+        _collision!.PlaceFrames(Frames, nowTick);
         Predicted = self;
         for (int k = 0; k < _history.Count; k++)
         {

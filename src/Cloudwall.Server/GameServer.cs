@@ -11,6 +11,8 @@ public sealed class ServerOptions
     /// <summary>Where a new player appears, in world space.</summary>
     public Func<uint, Vector3> SpawnPoint { get; init; } = _ => Vector3.Zero;
     public ushort SpawnFrame { get; init; }
+    /// <summary>Anyone who falls below this height is lost to the void and respawns.</summary>
+    public float VoidHeight { get; init; } = -150f;
 }
 
 /// <summary>The authoritative world. Call <see cref="Tick"/> 30 times per second.</summary>
@@ -66,6 +68,7 @@ public sealed class GameServer
         CurrentTick++;
         _net.Poll();
         KickSilentPeers();
+        _collision.PlaceFrames(Frames, CurrentTick);
 
         foreach (var p in _players.Values)
             Simulate(p);
@@ -165,9 +168,7 @@ public sealed class GameServer
         }
 
         var p = new ServerPlayer(peer, _nextId++, name);
-        p.State.Frame = _options.SpawnFrame;
-        p.World = _options.SpawnPoint(p.Id);
-        p.State.Position = p.World - Frames.PositionAt(p.State.Frame, CurrentTick);
+        Spawn(p);
         _byPeer[peer] = p;
         _players[p.Id] = p;
         _grid.Set(p.Id, p.World);
@@ -179,6 +180,13 @@ public sealed class GameServer
         WriteFrames();
         Send(peer, Delivery.Reliable);
         return true;
+    }
+
+    private void Spawn(ServerPlayer p)
+    {
+        p.State = new MoveState { Frame = _options.SpawnFrame };
+        p.World = _options.SpawnPoint(p.Id);
+        p.State.Position = p.World - Frames.PositionAt(p.State.Frame, CurrentTick);
     }
 
     private static bool OnInput(ServerPlayer p, ref PacketReader r)
@@ -225,6 +233,8 @@ public sealed class GameServer
             StepPlayer(p, new PlayerInput(p.LastSequence, 0, 0, 0, Buttons.None));
         }
         p.World = Frames.PositionAt(p.State.Frame, CurrentTick) + p.State.Position;
+        if (p.World.Y < _options.VoidHeight)
+            Spawn(p);
         _grid.Set(p.Id, p.World);
     }
 

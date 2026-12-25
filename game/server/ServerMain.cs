@@ -4,7 +4,10 @@ using Cloudwall.Game.World;
 using Cloudwall.Server;
 using Cloudwall.Shared;
 using Cloudwall.Shared.Net;
+using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
 using Godot;
+using NVector3 = System.Numerics.Vector3;
 
 namespace Cloudwall.Game.Server;
 
@@ -15,8 +18,9 @@ public partial class ServerMain(LaunchArgs args) : Node3D
 
     private LiteNetTransport _net = null!;
     private GameServer _server = null!;
+    private GodotCollision _collision = null!;
     private StreamWriter? _log;
-    private int _ticks;
+    private int _ticks, _attacksLanded;
 
     public ServerMain() : this(new LaunchArgs([])) { }
 
@@ -24,13 +28,10 @@ public partial class ServerMain(LaunchArgs args) : Node3D
     {
         Engine.MaxFps = 120;
         int port = args.Get("port", SimConfig.DefaultPort);
-        AddFloor();
         _net = LiteNetTransport.Listen(port, args.Get("max-players", 250));
-        _server = new GameServer(_net, new GodotCollision(GetWorld3D().Space), new ServerOptions
-        {
-            // Scatter arrivals over a small disc.
-            SpawnPoint = id => new(MathF.Cos(id * 2.4f) * MathF.Sqrt(id), 0.05f, MathF.Sin(id * 2.4f) * MathF.Sqrt(id)),
-        });
+        _collision = new GodotCollision(GetWorld3D().Space);
+        _server = args.Get("map", "flat") == "island" ? IslandMap() : FlatMap();
+        _server.HitLanded += (_, _) => _attacksLanded++;
         if (args.Get("metrics", "") is { Length: > 0 } path)
         {
             _log = new StreamWriter(path) { AutoFlush = true };
@@ -45,20 +46,44 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         if (++_ticks % (ReportSeconds * SimConfig.TickRate) != 0)
             return;
         var m = _server.Metrics.Take(_server.PlayerCount, 1000.0 / SimConfig.TickRate);
-        FormattableString line = $"{_ticks / SimConfig.TickRate},{m.Players},{m.P50Ms:0.00},{m.P99Ms:0.00},{m.MaxMs:0.00},{m.WithinBudgetPercent:0.00},{m.DownKBpsPerPlayer:0.0},{m.Disconnects}";
-        _log?.WriteLine(FormattableString.Invariant(line));
+        _log?.WriteLine(FormattableString.Invariant(
+            $"{_ticks / SimConfig.TickRate},{m.Players},{m.P50Ms:0.00},{m.P99Ms:0.00},{m.MaxMs:0.00},{m.WithinBudgetPercent:0.00},{m.DownKBpsPerPlayer:0.0},{m.Disconnects}"));
         GD.Print($"[server] players={m.Players} tick p50={m.P50Ms:0.00}ms p99={m.P99Ms:0.00}ms max={m.MaxMs:0.00}ms " +
-                 $"on-time={m.WithinBudgetPercent:0.00}% down={m.DownKBpsPerPlayer:0.0}KB/s/player lost={m.Disconnects}");
+                 $"on-time={m.WithinBudgetPercent:0.00}% down={m.DownKBpsPerPlayer:0.0}KB/s/player left={m.Disconnects} hits={_attacksLanded}");
     }
 
     public override void _ExitTree()
     {
         _net?.Dispose();
+        _collision?.Free();
         _log?.Dispose();
     }
 
-    /// <summary>A flat floor with scattered blocks, until there is real terrain.</summary>
-    private void AddFloor()
+    /// <summary>One large island drifting at 1 m/s over nothing at all.</summary>
+    private GameServer IslandMap()
+    {
+        const float radius = 60f;
+        uint seed = (uint)args.Get("seed", 1);
+        var shape = new IslandShape(seed, radius);
+        var start = new NVector3(0, 100, 0);
+        GameServer server = null!;
+        server = new GameServer(_net, _collision, new ServerOptions
+        {
+            SpawnFrame = 1,
+            SpawnPoint = id =>
+            {
+                float x = MathF.Cos(id * 2.4f) * 6f, z = MathF.Sin(id * 2.4f) * 6f;
+                return server.Frames.PositionAt(1, server.CurrentTick) + new NVector3(x, shape.TopAt(x, z) + 1f, z);
+            },
+            VoidHeight = 0f,
+        });
+        server.SetFrame(new MovingFrame(1, start, new NVector3(0.8f, 0, 0.6f), server.CurrentTick, radius,
+            Below: shape.Depth * 1.3f, Above: 40f, ShapeSeed: seed));
+        return server;
+    }
+
+    /// <summary>A flat floor with scattered blocks, for load tests.</summary>
+    private GameServer FlatMap()
     {
         AddBox(new Vector3(0, -1, 0), new Vector3(2400, 2, 2400));
         var random = new Random(1);
@@ -67,6 +92,12 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             float height = 0.3f + random.NextSingle() * 3f;
             AddBox(new Vector3(random.Next(-900, 900), height / 2f, random.Next(-900, 900)), new Vector3(4, height, 4));
         }
+        // Scatter arrivals evenly over a disc. A wide one is used for load tests.
+        float scatter = args.Get("scatter", 1);
+        return new GameServer(_net, _collision, new ServerOptions
+        {
+            SpawnPoint = id => new(MathF.Cos(id * 2.4f) * MathF.Sqrt(id) * scatter, 0.05f, MathF.Sin(id * 2.4f) * MathF.Sqrt(id) * scatter),
+        });
     }
 
     private void AddBox(Vector3 center, Vector3 size)

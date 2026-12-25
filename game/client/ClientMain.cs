@@ -1,0 +1,170 @@
+using System.Collections.Generic;
+using System.Linq;
+using Cloudwall.Game.World;
+using Cloudwall.Shared;
+using Cloudwall.Shared.Net;
+using Cloudwall.Shared.Sim;
+using Godot;
+using NVector3 = System.Numerics.Vector3;
+
+namespace Cloudwall.Game.Client;
+
+/// <summary>The playable client: sends input, predicts, and draws the world.</summary>
+public partial class ClientMain(LaunchArgs args) : Node3D
+{
+    private const float MouseSensitivity = 0.0025f;
+    private const float CameraDistance = 5f;
+
+    private ClientSession _session = null!;
+    private GodotCollision _collision = null!;
+    private Autopilot? _autopilot;
+    private readonly Camera3D _camera = new() { Fov = 65, Far = 4000 };
+    private readonly Label _status = new() { Position = new Vector2(16, 12) };
+    private readonly CharacterView _self = new(new Color(0.25f, 0.55f, 0.9f), "") { Visible = false };
+    private readonly Dictionary<uint, CharacterView> _others = [];
+    private readonly Dictionary<ushort, IslandView> _islands = [];
+    private readonly List<uint> _gone = [];
+
+    private MoveState _previous;
+    private NVector3 _previousOffset;
+    private double _clock;
+    private float _yaw, _pitch = -0.25f;
+
+    public ClientMain() : this(new LaunchArgs([])) { }
+
+    public override void _Ready()
+    {
+        AddChild(_camera);
+        AddChild(_self);
+        var layer = new CanvasLayer();
+        layer.AddChild(_status);
+        AddChild(layer);
+        AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-48, -35, 0), ShadowEnabled = true, LightEnergy = 1.3f });
+        AddChild(new WorldEnvironment
+        {
+            Environment = new Godot.Environment
+            {
+                BackgroundMode = Godot.Environment.BGMode.Sky,
+                Sky = new Sky { SkyMaterial = new ProceduralSkyMaterial() },
+                TonemapMode = Godot.Environment.ToneMapper.Filmic,
+            },
+        });
+
+        _collision = new GodotCollision(GetWorld3D().Space);
+        var net = LiteNetTransport.Connect(args.Get("host", "127.0.0.1"), args.Get("port", SimConfig.DefaultPort));
+        _session = new ClientSession(net, args.Get("name", "Wanderer"), _collision);
+        _session.HitReceived += (_, target) =>
+            (target == _session.LocalId ? _self : _others.GetValueOrDefault(target))?.Flash();
+        if (args.Has("autopilot"))
+        {
+            Engine.MaxFps = 120;
+            _autopilot = new Autopilot(_session, args.Get("seconds", 60));
+        }
+        else
+        {
+            Input.MouseMode = Input.MouseModeEnum.Captured;
+        }
+    }
+
+    public override void _ExitTree()
+    {
+        _session?.Dispose();
+        _collision?.Free();
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (e is InputEventMouseMotion motion && Input.MouseMode == Input.MouseModeEnum.Captured)
+        {
+            _yaw -= motion.Relative.X * MouseSensitivity;
+            _pitch = Mathf.Clamp(_pitch - motion.Relative.Y * MouseSensitivity, -1.3f, 1.0f);
+        }
+        else if (e.IsActionPressed("ui_cancel"))
+        {
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+        else if (e is InputEventMouseButton { Pressed: true } && _autopilot == null)
+        {
+            Input.MouseMode = Input.MouseModeEnum.Captured;
+        }
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        _clock += delta;
+        _session.Poll(_clock);
+        if (!_session.Joined)
+            return;
+        _previous = _session.Predicted;
+        _previousOffset = _session.VisualOffset;
+        var (move, yaw, buttons) = _autopilot?.Decide(_clock) ?? ReadControls();
+        _yaw = yaw;
+        _session.Tick(move.X, move.Y, yaw, buttons, _clock);
+    }
+
+    private (Vector2 Move, float Yaw, Buttons Buttons) ReadControls()
+    {
+        static float Axis(Key plus, Key minus) =>
+            (Input.IsPhysicalKeyPressed(plus) ? 1f : 0f) - (Input.IsPhysicalKeyPressed(minus) ? 1f : 0f);
+        var buttons = Buttons.None;
+        if (Input.IsPhysicalKeyPressed(Key.Space)) buttons |= Buttons.Jump;
+        if (Input.IsPhysicalKeyPressed(Key.Shift)) buttons |= Buttons.Sprint;
+        if (Input.IsMouseButtonPressed(MouseButton.Left)) buttons |= Buttons.Attack;
+        return (new Vector2(Axis(Key.D, Key.A), Axis(Key.W, Key.S)), _yaw, buttons);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!_session.Joined)
+        {
+            _status.Text = _session.DisconnectReason is { } reason ? $"Disconnected: {reason}" : "Connecting...";
+            return;
+        }
+        // The simulation runs at 30 steps per second. Drawing blends between the last two steps.
+        float blend = (float)Engine.GetPhysicsInterpolationFraction();
+        double renderClock = _clock + (blend - 1.0) * SimConfig.TickDelta;
+        double now = _session.ServerTick(renderClock);
+
+        foreach (var frame in _session.Frames.All)
+        {
+            if (!_islands.TryGetValue(frame.Id, out var island))
+                AddChild(_islands[frame.Id] = island = new IslandView(frame.ShapeSeed, frame.Radius));
+            island.Position = frame.PositionAt(now).ToGodot();
+        }
+
+        var state = _session.Predicted;
+        NVector3 local = _previous.Frame == state.Frame
+            ? NVector3.Lerp(_previous.Position + _previousOffset, state.Position + _session.VisualOffset, blend)
+            : state.Position;
+        _self.Visible = true;
+        _self.Position = (_session.Frames.PositionAt(state.Frame, now) + local).ToGodot();
+        _self.Rotation = new Vector3(0, state.Facing, 0);
+
+        double view = _session.ViewTick(renderClock);
+        foreach (var (id, entity) in _session.Entities)
+        {
+            var pose = entity.Sample(view);
+            if (!_others.TryGetValue(id, out var other))
+                AddChild(_others[id] = other = new CharacterView(new Color(0.9f, 0.6f, 0.3f), entity.Name));
+            // Drawn where they stood on the island then, but on the island where it is now.
+            other.Position = (_session.Frames.PositionAt(pose.Frame, now) + pose.Position).ToGodot();
+            other.Rotation = new Vector3(0, pose.Facing, 0);
+        }
+        _gone.Clear();
+        _gone.AddRange(_others.Keys.Where(id => !_session.Entities.ContainsKey(id)));
+        foreach (uint id in _gone)
+        {
+            _others.Remove(id, out var view3D);
+            view3D!.QueueFree();
+        }
+
+        _camera.Rotation = new Vector3(_pitch, _yaw, 0);
+        _camera.Position = _self.Position + new Vector3(0, 1.6f, 0) + _camera.Basis.Z * CameraDistance;
+        _status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Count}\n" +
+                       $"corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
+                       "WASD move, Shift sprint, Space jump, left click attack, Esc free mouse";
+
+        if (_autopilot?.Observe(now, local, state.Frame) == true)
+            GetTree().Quit(_autopilot.Report());
+    }
+}

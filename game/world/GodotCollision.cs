@@ -1,4 +1,7 @@
+using System.Collections.Generic;
+using System.Linq;
 using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
 using Godot;
 using NVector3 = System.Numerics.Vector3;
 
@@ -13,13 +16,16 @@ public sealed class GodotCollision : ICollisionWorld
     public const uint WorldLayer = 1;
     private const float Margin = 0.01f;
 
+    private readonly Rid _space;
     private readonly Rid _probe;
     private readonly CapsuleShape3D _shape = new() { Radius = Locomotion.CapsuleRadius, Height = Locomotion.CapsuleHeight };
     private readonly PhysicsTestMotionParameters3D _parameters = new() { Margin = Margin, MaxCollisions = 1 };
     private readonly PhysicsTestMotionResult3D _result = new();
+    private readonly Dictionary<ushort, (Rid Body, ConcavePolygonShape3D Shape)> _islands = [];
 
     public GodotCollision(Rid space)
     {
+        _space = space;
         _probe = PhysicsServer3D.BodyCreate();
         PhysicsServer3D.BodySetMode(_probe, PhysicsServer3D.BodyMode.Kinematic);
         PhysicsServer3D.BodyAddShape(_probe, _shape.GetRid());
@@ -32,12 +38,44 @@ public sealed class GodotCollision : ICollisionWorld
     {
         _parameters.From = new Transform3D(Basis.Identity,
             new Vector3(feet.X, feet.Y + Locomotion.CapsuleHeight / 2f, feet.Z));
-        _parameters.Motion = new Vector3(motion.X, motion.Y, motion.Z);
+        _parameters.Motion = motion.ToGodot();
         hit = default;
         if (!PhysicsServer3D.BodyTestMotion(_probe, _parameters, _result))
             return false;
-        Vector3 travel = _result.GetTravel(), normal = _result.GetCollisionNormal();
-        hit = new SweepHit { Travel = new(travel.X, travel.Y, travel.Z), Normal = new(normal.X, normal.Y, normal.Z) };
+        hit = new SweepHit { Travel = _result.GetTravel().ToShared(), Normal = _result.GetCollisionNormal().ToShared() };
         return true;
+    }
+
+    public void PlaceFrames(FrameTable frames, double tick)
+    {
+        foreach (var frame in frames.All)
+        {
+            if (!_islands.TryGetValue(frame.Id, out var island))
+                _islands[frame.Id] = island = BuildIsland(frame);
+            // Static bodies jump to a new place at once. Kinematic ones would wait for the next physics step.
+            PhysicsServer3D.BodySetState(island.Body, PhysicsServer3D.BodyState.Transform,
+                new Transform3D(Basis.Identity, frame.PositionAt(tick).ToGodot()));
+        }
+    }
+
+    private (Rid, ConcavePolygonShape3D) BuildIsland(MovingFrame frame)
+    {
+        var solid = new IslandShape(frame.ShapeSeed, frame.Radius);
+        var shape = new ConcavePolygonShape3D { Data = [.. solid.Indices.Select(i => solid.Vertices[i].ToGodot())] };
+        Rid body = PhysicsServer3D.BodyCreate();
+        PhysicsServer3D.BodySetMode(body, PhysicsServer3D.BodyMode.Static);
+        PhysicsServer3D.BodyAddShape(body, shape.GetRid());
+        PhysicsServer3D.BodySetCollisionLayer(body, WorldLayer);
+        PhysicsServer3D.BodySetSpace(body, _space);
+        return (body, shape);
+    }
+
+    /// <summary>Frees the engine-side objects. Call before the scene shuts down.</summary>
+    public void Free()
+    {
+        PhysicsServer3D.FreeRid(_probe);
+        foreach (var (body, _) in _islands.Values)
+            PhysicsServer3D.FreeRid(body);
+        _islands.Clear();
     }
 }
