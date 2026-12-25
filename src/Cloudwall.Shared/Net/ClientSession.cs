@@ -1,5 +1,6 @@
 using System.Numerics;
 using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
 
 namespace Cloudwall.Shared.Net;
 
@@ -66,6 +67,8 @@ public sealed class ClientSession : IDisposable
     public string? DisconnectReason { get; private set; }
     public uint LocalId { get; private set; }
     public FrameTable Frames { get; } = new();
+    /// <summary>The ground, once joined. Null on worlds without any.</summary>
+    public TerrainMap? Terrain { get; private set; }
     public IReadOnlyDictionary<uint, RemoteEntity> Entities => _entities;
 
     /// <summary>The local player right now, ahead of what the server has confirmed.</summary>
@@ -82,6 +85,7 @@ public sealed class ClientSession : IDisposable
     public int RoundTripMs => _net.RoundTripMs(0);
 
     public event Action<uint, uint>? HitReceived;
+    public event Action<Cellar>? CellarAdded;
 
     /// <param name="collision">Leave null to skip prediction, as most bots do.</param>
     public ClientSession(ITransport net, string name, ICollisionWorld? collision)
@@ -135,6 +139,20 @@ public sealed class ClientSession : IDisposable
         return attacked;
     }
 
+    /// <summary>Asks to dig or raise the ground. Nothing changes until the server agrees.</summary>
+    public void Dig(Vector3 at, bool raise)
+    {
+        _writer.Begin(MessageType.Dig).Vector3(at);
+        _writer.Bool(raise);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    public void PlaceCellar(Vector3 at)
+    {
+        _writer.Begin(MessageType.PlaceCellar).Vector3(at);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     private void SendHello()
     {
         _writer.Begin(MessageType.Hello).UInt16(SimConfig.ProtocolVersion);
@@ -166,6 +184,9 @@ public sealed class ClientSession : IDisposable
                 LocalId = r.UInt32();
                 SetClock(r.UInt32());
                 Confirmed = Predicted = MoveState.Read(ref r);
+                uint landSeed = r.UInt32();
+                if (r.Single() is > 0f and var landRadius)
+                    Terrain = new TerrainMap(new LandShape(landSeed, landRadius));
                 Joined = !r.Failed;
                 break;
             case MessageType.Frames:
@@ -182,6 +203,14 @@ public sealed class ClientSession : IDisposable
                 break;
             case MessageType.Snapshot:
                 ReadSnapshot(ref r);
+                break;
+            case MessageType.Ground:
+                Terrain?.ReadPatch(ref r);
+                break;
+            case MessageType.Cellars:
+                for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+                    if (Cellar.Read(ref r) is var cellar && !r.Failed && Terrain?.AddCellar(cellar) == true)
+                        CellarAdded?.Invoke(cellar);
                 break;
             case MessageType.Hit:
                 HitReceived?.Invoke(r.UInt32(), r.UInt32());

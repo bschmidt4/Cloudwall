@@ -34,8 +34,12 @@ public sealed class GodotCollision : ICollisionWorld
         PhysicsServer3D.BodySetSpace(_probe, space);
     }
 
+    /// <summary>Set once the land is known. Worlds of only islands have none.</summary>
+    public GroundCollision? Ground { get; set; }
+
     public bool Sweep(NVector3 feet, NVector3 motion, out SweepHit hit)
     {
+        Ground?.Prepare(feet);
         _parameters.From = new Transform3D(Basis.Identity,
             new Vector3(feet.X, feet.Y + Locomotion.CapsuleHeight / 2f, feet.Z));
         _parameters.Motion = motion.ToGodot();
@@ -45,6 +49,8 @@ public sealed class GodotCollision : ICollisionWorld
         hit = new SweepHit { Travel = _result.GetTravel().ToShared(), Normal = _result.GetCollisionNormal().ToShared() };
         return true;
     }
+
+    public float GroundAt(NVector3 feet) => Ground?.HeightAt(feet) ?? float.NaN;
 
     public void PlaceFrames(FrameTable frames, double tick)
     {
@@ -73,6 +79,7 @@ public sealed class GodotCollision : ICollisionWorld
     /// <summary>Frees the engine-side objects. Call before the scene shuts down.</summary>
     public void Free()
     {
+        Ground?.Free();
         PhysicsServer3D.FreeRid(_probe);
         foreach (var (body, _) in _islands.Values)
             PhysicsServer3D.FreeRid(body);

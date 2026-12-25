@@ -1,0 +1,242 @@
+using System.Numerics;
+using Cloudwall.Shared.Net;
+
+namespace Cloudwall.Shared.World;
+
+/// <summary>A block of ground points, both ends included.</summary>
+public readonly record struct GroundRect(int MinX, int MinZ, int MaxX, int MaxZ)
+{
+    public bool Empty => MaxX < MinX || MaxZ < MinZ;
+    public bool Touches(in GroundRect o) => MinX <= o.MaxX && MaxX >= o.MinX && MinZ <= o.MaxZ && MaxZ >= o.MinZ;
+}
+
+/// <summary>
+/// The land plus every change made to it. Each 64 m tile keeps one grid of changes, so digging the
+/// same spot a thousand times takes no more space than digging it once.
+/// </summary>
+public sealed class TerrainMap(LandShape land)
+{
+    public const int TileSize = 64;
+    /// <summary>Heights change in steps of 1/64 m.</summary>
+    private const float Step = 1f / 64f;
+    private const short MaxChange = 8 * 64;
+    public const float BrushRadius = 2.2f;
+    private const float BrushDepth = 0.5f;
+
+    private sealed class Tile
+    {
+        public readonly short[] Change = new short[TileSize * TileSize];
+        public readonly bool[] Hole = new bool[TileSize * TileSize];
+    }
+
+    private readonly Dictionary<(int X, int Z), Tile> _tiles = [];
+    private readonly List<Cellar> _cellars = [];
+
+    public LandShape Land { get; } = land;
+    public IReadOnlyList<Cellar> Cellars => _cellars;
+    public IEnumerable<(int X, int Z)> ChangedTiles => _tiles.Keys;
+
+    /// <summary>Raised after ground points change, so collision and visuals can catch up.</summary>
+    public event Action<GroundRect>? Changed;
+
+    public static (int X, int Z) TileOf(int x, int z) => (x >> 6, z >> 6);
+    public static GroundRect RectOf((int X, int Z) t) =>
+        new(t.X * TileSize, t.Z * TileSize, t.X * TileSize + TileSize - 1, t.Z * TileSize + TileSize - 1);
+    private static int IndexOf(int x, int z) => (z & 63) * TileSize + (x & 63);
+
+    public bool HasChanges((int X, int Z) tile) => _tiles.ContainsKey(tile);
+
+    /// <summary>Height at a ground point, or NaN if there is a hole or no land.</summary>
+    public float HeightAt(int x, int z)
+    {
+        float h = Land.HeightAt(x, z);
+        if (_tiles.TryGetValue(TileOf(x, z), out var tile))
+        {
+            int i = IndexOf(x, z);
+            h = tile.Hole[i] ? float.NaN : h + tile.Change[i] * Step;
+        }
+        return h;
+    }
+
+    /// <summary>Height anywhere, blended between ground points.</summary>
+    public float HeightAt(float x, float z)
+    {
+        int ix = (int)MathF.Floor(x), iz = (int)MathF.Floor(z);
+        float u = x - ix, v = z - iz;
+        float near = HeightAt(ix, iz) * (1 - u) + HeightAt(ix + 1, iz) * u;
+        float far = HeightAt(ix, iz + 1) * (1 - u) + HeightAt(ix + 1, iz + 1) * u;
+        return near * (1 - v) + far * v;
+    }
+
+    private Tile Edit(int x, int z)
+    {
+        var key = TileOf(x, z);
+        if (!_tiles.TryGetValue(key, out var tile))
+            _tiles[key] = tile = new Tile();
+        return tile;
+    }
+
+    /// <summary>Lowers or raises a soft-edged patch. Returns the points that may have changed.</summary>
+    public GroundRect Dig(Vector3 center, bool raise)
+    {
+        const int reach = (int)BrushRadius + 1;
+        int cx = (int)MathF.Round(center.X), cz = (int)MathF.Round(center.Z);
+        int minX = int.MaxValue, minZ = int.MaxValue, maxX = int.MinValue, maxZ = int.MinValue;
+        for (int z = cz - reach; z <= cz + reach; z++)
+            for (int x = cx - reach; x <= cx + reach; x++)
+            {
+                float dx = x - center.X, dz = z - center.Z;
+                float falloff = 1f - (dx * dx + dz * dz) / (BrushRadius * BrushRadius);
+                if (falloff <= 0f || !Land.IsLand(x, z) || IsProtected(x, z))
+                    continue;
+                int amount = (int)MathF.Round(BrushDepth * falloff / Step) * (raise ? 1 : -1);
+                ref short change = ref Edit(x, z).Change[IndexOf(x, z)];
+                short next = (short)Math.Clamp(change + amount, -MaxChange, MaxChange);
+                if (next == change)
+                    continue;
+                change = next;
+                (minX, minZ) = (Math.Min(minX, x), Math.Min(minZ, z));
+                (maxX, maxZ) = (Math.Max(maxX, x), Math.Max(maxZ, z));
+            }
+        var rect = new GroundRect(minX, minZ, maxX, maxZ);
+        if (!rect.Empty)
+            Changed?.Invoke(rect);
+        return rect;
+    }
+
+    /// <summary>Ground height for keeping characters above it. NaN over cellars, where being below is normal.</summary>
+    public float DiggableHeightAt(float x, float z) =>
+        IsProtected((int)MathF.Round(x), (int)MathF.Round(z)) ? float.NaN : HeightAt(x, z);
+
+    private bool IsProtected(int x, int z)
+    {
+        foreach (var c in _cellars)
+            if (c.Covers(x, z))
+                return true;
+        return false;
+    }
+
+    /// <summary>Levels the ground and opens a hatch, if the spot allows it.</summary>
+    public bool TryPlaceCellar(uint id, Vector3 at, out Cellar cellar, out GroundRect rect)
+    {
+        int x0 = (int)MathF.Round(at.X), z0 = (int)MathF.Round(at.Z);
+        cellar = new Cellar(id, x0, z0, 0f);
+        rect = new GroundRect(cellar.MinX, cellar.MinZ, cellar.MaxX, cellar.MaxZ);
+        foreach (var other in _cellars)
+            if (other.Overlaps(cellar))
+                return false;
+        float level = HeightAt(x0, z0);
+        if (!float.IsFinite(level))
+            return false;
+        level = MathF.Round(level / Step) * Step;
+        const float maxSlope = 2.5f;
+        for (int z = rect.MinZ; z <= rect.MaxZ; z++)
+            for (int x = rect.MinX; x <= rect.MaxX; x++)
+                // Written this way round so that NaN (no ground) also counts as too steep.
+                if (!(MathF.Abs(HeightAt(x, z) - level) <= maxSlope) || MathF.Abs(level - Land.HeightAt(x, z)) > MaxChange * Step)
+                    return false;
+
+        cellar = cellar with { Height = level };
+        for (int z = rect.MinZ; z <= rect.MaxZ; z++)
+            for (int x = rect.MinX; x <= rect.MaxX; x++)
+                Edit(x, z).Change[IndexOf(x, z)] = (short)MathF.Round((level - Land.HeightAt(x, z)) / Step);
+        foreach (var (x, z) in cellar.Holes())
+            Edit(x, z).Hole[IndexOf(x, z)] = true;
+        _cellars.Add(cellar);
+        Changed?.Invoke(rect);
+        return true;
+    }
+
+    /// <summary>Records a cellar decided elsewhere (by the server or a save). Its ground arrives separately.</summary>
+    public bool AddCellar(in Cellar cellar)
+    {
+        uint id = cellar.Id;
+        if (_cellars.Exists(c => c.Id == id))
+            return false;
+        _cellars.Add(cellar);
+        return true;
+    }
+
+    /// <summary>Writes the final state of every point in the block, squeezing runs of equal values.</summary>
+    public void WritePatch(PacketWriter w, in GroundRect rect)
+    {
+        w.UInt32((uint)rect.MinX);
+        w.UInt32((uint)rect.MinZ);
+        w.VarUInt((uint)(rect.MaxX - rect.MinX));
+        w.VarUInt((uint)(rect.MaxZ - rect.MinZ));
+        uint run = 0, current = 0;
+        for (int z = rect.MinZ; z <= rect.MaxZ; z++)
+            for (int x = rect.MinX; x <= rect.MaxX; x++)
+            {
+                uint value = Packed(x, z);
+                if (run > 0 && value != current)
+                {
+                    w.VarUInt(run);
+                    w.VarUInt(current);
+                    run = 0;
+                }
+                current = value;
+                run++;
+            }
+        w.VarUInt(run);
+        w.VarUInt(current);
+    }
+
+    private uint Packed(int x, int z)
+    {
+        if (!_tiles.TryGetValue(TileOf(x, z), out var tile))
+            return 0;
+        int i = IndexOf(x, z), change = tile.Change[i];
+        return (uint)((change << 1) ^ (change >> 31)) << 1 | (tile.Hole[i] ? 1u : 0u);
+    }
+
+    /// <summary>Applies a patch. Returns false, changing nothing more, if the data is damaged.</summary>
+    public bool ReadPatch(ref PacketReader r)
+    {
+        int minX = (int)r.UInt32(), minZ = (int)r.UInt32();
+        uint width = r.VarUInt(), depth = r.VarUInt();
+        if (r.Failed || width > 255 || depth > 255)
+            return false;
+        uint run = 0, value = 0;
+        for (int z = minZ; z <= minZ + (int)depth; z++)
+            for (int x = minX; x <= minX + (int)width; x++)
+            {
+                if (run == 0)
+                {
+                    run = r.VarUInt();
+                    value = r.VarUInt();
+                    if (r.Failed || run == 0)
+                        return false;
+                }
+                run--;
+                uint zigzag = value >> 1;
+                var tile = Edit(x, z);
+                int i = IndexOf(x, z);
+                tile.Change[i] = (short)((int)(zigzag >> 1) ^ -(int)(zigzag & 1));
+                tile.Hole[i] = (value & 1) != 0;
+            }
+        Changed?.Invoke(new GroundRect(minX, minZ, minX + (int)width, minZ + (int)depth));
+        return true;
+    }
+
+    /// <summary>A fingerprint of all changes, for checking that two copies of the world match.</summary>
+    public ulong Fingerprint()
+    {
+        ulong hash = 14695981039346656037ul;
+        void Mix(long v) => hash = (hash ^ (ulong)v) * 1099511628211ul;
+        foreach (var key in _tiles.Keys.Order())
+            for (int i = 0; i < TileSize * TileSize; i++)
+            {
+                uint value = Packed(key.X * TileSize + (i & 63), key.Z * TileSize + (i >> 6));
+                if (value == 0)
+                    continue;
+                Mix(key.X);
+                Mix(key.Z);
+                Mix(i);
+                Mix(value);
+            }
+        foreach (var c in _cellars.OrderBy(c => c.Id))
+            Mix(((long)c.Id << 40) ^ ((long)c.X << 20) ^ c.Z);
+        return hash;
+    }
+}

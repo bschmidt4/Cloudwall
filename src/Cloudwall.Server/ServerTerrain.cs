@@ -1,0 +1,76 @@
+using System.Numerics;
+using Cloudwall.Shared.Net;
+using Cloudwall.Shared.World;
+
+namespace Cloudwall.Server;
+
+/// <summary>Owns the ground: loads it, checks what players may change, and saves what they did.</summary>
+internal sealed class ServerTerrain
+{
+    public const float Reach = 6f;
+    public const uint DigCooldownTicks = 6;
+
+    private readonly IWorldStore? _store;
+    private readonly HashSet<(int, int)> _dirty = [];
+    private readonly List<Cellar> _newCellars = [];
+    private uint _nextCellar = 1;
+
+    public TerrainMap Map { get; }
+
+    public ServerTerrain(TerrainMap map, IWorldStore? store)
+    {
+        Map = map;
+        _store = store;
+        if (store?.Load() is { } saved)
+        {
+            foreach (var (x, z, data) in saved.Tiles)
+            {
+                var r = new PacketReader(data);
+                if (!map.ReadPatch(ref r))
+                    throw new InvalidDataException($"Saved ground tile {x},{z} is damaged.");
+            }
+            foreach (var cellar in saved.Cellars)
+            {
+                map.AddCellar(cellar);
+                _nextCellar = Math.Max(_nextCellar, cellar.Id + 1);
+            }
+        }
+        map.Changed += MarkDirty;
+    }
+
+    public bool TryPlaceCellar(Vector3 at, out Cellar cellar, out GroundRect rect)
+    {
+        if (!Map.TryPlaceCellar(_nextCellar, at, out cellar, out rect))
+            return false;
+        _nextCellar++;
+        _newCellars.Add(cellar);
+        return true;
+    }
+
+    private void MarkDirty(GroundRect r)
+    {
+        var (x0, z0) = TerrainMap.TileOf(r.MinX, r.MinZ);
+        var (x1, z1) = TerrainMap.TileOf(r.MaxX, r.MaxZ);
+        for (int x = x0; x <= x1; x++)
+            for (int z = z0; z <= z1; z++)
+                _dirty.Add((x, z));
+    }
+
+    public void Save()
+    {
+        if (_store == null || (_dirty.Count == 0 && _newCellars.Count == 0))
+            return;
+        var changes = new WorldChanges();
+        var w = new PacketWriter(8192);
+        foreach (var (x, z) in _dirty)
+        {
+            w.Clear();
+            Map.WritePatch(w, TerrainMap.RectOf((x, z)));
+            changes.Tiles.Add((x, z, w.Span.ToArray()));
+        }
+        changes.Cellars.AddRange(_newCellars);
+        _dirty.Clear();
+        _newCellars.Clear();
+        _store.Save(changes);
+    }
+}

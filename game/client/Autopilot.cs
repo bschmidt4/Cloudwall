@@ -13,7 +13,7 @@ namespace Cloudwall.Game.Client;
 /// Plays by itself on the moving island and measures what a player would see: how smoothly it and
 /// others are drawn, how often the server corrects it, and whether attacks that look like hits are hits.
 /// </summary>
-public sealed class Autopilot
+public sealed class Autopilot : IPilot
 {
     private const double WarmUpSeconds = 3;
 

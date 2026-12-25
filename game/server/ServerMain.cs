@@ -6,6 +6,7 @@ using Cloudwall.Shared;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
+using Cloudwall.Storage;
 using Godot;
 using NVector3 = System.Numerics.Vector3;
 
@@ -19,6 +20,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
     private LiteNetTransport _net = null!;
     private GameServer _server = null!;
     private GodotCollision _collision = null!;
+    private SqliteWorldStore? _store;
     private StreamWriter? _log;
     private int _ticks, _attacksLanded;
 
@@ -30,7 +32,12 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         int port = args.Get("port", SimConfig.DefaultPort);
         _net = LiteNetTransport.Listen(port, args.Get("max-players", 250));
         _collision = new GodotCollision(GetWorld3D().Space);
-        _server = args.Get("map", "flat") == "island" ? IslandMap() : FlatMap();
+        _server = args.Get("map", "flat") switch
+        {
+            "island" => IslandMap(),
+            "land" => LandMap(),
+            _ => FlatMap(),
+        };
         _server.HitLanded += (_, _) => _attacksLanded++;
         if (args.Get("metrics", "") is { Length: > 0 } path)
         {
@@ -54,9 +61,35 @@ public partial class ServerMain(LaunchArgs args) : Node3D
 
     public override void _ExitTree()
     {
+        if (_store != null)
+        {
+            _server.SaveNow();
+            _store.Dispose();
+        }
         _net?.Dispose();
         _collision?.Free();
         _log?.Dispose();
+    }
+
+    /// <summary>A small piece of mainland with cliffs all around. Changes are saved to --world.</summary>
+    private GameServer LandMap()
+    {
+        var map = new TerrainMap(new LandShape((uint)args.Get("seed", 4), args.Get("radius", 220)));
+        string path = args.Get("world", "../saves/dev.db");
+        if (Path.GetDirectoryName(Path.GetFullPath(path)) is { } folder)
+            Directory.CreateDirectory(folder);
+        _store = new SqliteWorldStore(path);
+        _collision.Ground = new GroundCollision(map, GetWorld3D().Space);
+        return new GameServer(_net, _collision, new ServerOptions
+        {
+            Terrain = map,
+            Store = _store,
+            SpawnPoint = id =>
+            {
+                float x = MathF.Cos(id * 2.4f) * 5f, z = MathF.Sin(id * 2.4f) * 5f - 12f;
+                return new NVector3(x, map.Land.SurfaceAt(x, z) + 9f, z);
+            },
+        });
     }
 
     /// <summary>One large island drifting at 1 m/s over nothing at all.</summary>

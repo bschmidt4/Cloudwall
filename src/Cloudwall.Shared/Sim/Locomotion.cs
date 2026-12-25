@@ -17,6 +17,9 @@ public interface ICollisionWorld
 
     /// <summary>Puts moving islands where they are at this tick. Called before any sweeps for that tick.</summary>
     void PlaceFrames(FrameTable frames, double tick) { }
+
+    /// <summary>Height of diggable ground at this spot. NaN if there is none, or if a cellar is below it.</summary>
+    float GroundAt(Vector3 feet) => float.NaN;
 }
 
 /// <summary>
@@ -35,6 +38,8 @@ public static class Locomotion
     public const float StepHeight = 0.4f;
     public const float CapsuleRadius = 0.35f;
     public const float CapsuleHeight = 1.8f;
+    /// <summary>Several people can raise the same spot at once, so allow for a few digs together.</summary>
+    private const float MaxBuried = 2.5f;
     public const byte AttackTicks = 15;
 
     private static readonly float MinFloorY = MathF.Cos(48f * MathF.PI / 180f);
@@ -49,6 +54,12 @@ public static class Locomotion
         // That's why walking on a moving island needs no special handling.
         Vector3 frameOrigin = frames.PositionAt(s.Frame, tick);
         Vector3 feet = frameOrigin + s.Position;
+
+        // Someone may have raised the ground into this character. Lift them, or they would drop through it.
+        // Anyone deeper than the limit is under the land itself, such as falling past the cliffs.
+        float buried = world.GroundAt(feet) - feet.Y;
+        if (buried is > 0.2f and < MaxBuried)
+            feet.Y += buried;
 
         Vector2 move = new(input.MoveX / 127f, input.MoveY / 127f);
         if (move.LengthSquared() > 1f)
@@ -157,8 +168,9 @@ public static class Locomotion
         float length = motion.Length();
         if (length < 1e-4f)
             return false;
-        // Reach at least a little way onto the step, or slow walkers never get their weight over it.
-        motion *= MathF.Max(length, 0.08f) / length;
+        // The rounded capsule must get far enough past the edge that it rests on a walkable angle.
+        // With a 0.35 m radius and a 48 degree limit that takes 0.09 m, plus some slack.
+        motion *= MathF.Max(length, 0.14f) / length;
 
         Vector3 p = feet;
         p += world.Sweep(p, new Vector3(0f, StepHeight, 0f), out var up) ? up.Travel : new Vector3(0f, StepHeight, 0f);

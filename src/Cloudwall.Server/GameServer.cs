@@ -3,6 +3,7 @@ using System.Numerics;
 using Cloudwall.Shared;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
 
 namespace Cloudwall.Server;
 
@@ -13,6 +14,8 @@ public sealed class ServerOptions
     public ushort SpawnFrame { get; init; }
     /// <summary>Anyone who falls below this height is lost to the void and respawns.</summary>
     public float VoidHeight { get; init; } = -150f;
+    public TerrainMap? Terrain { get; init; }
+    public IWorldStore? Store { get; init; }
 }
 
 /// <summary>The authoritative world. Call <see cref="Tick"/> 30 times per second.</summary>
@@ -21,12 +24,16 @@ public sealed class GameServer
     private const int InterestEveryTicks = 6;
     private const int HelloTimeoutTicks = 5 * SimConfig.TickRate;
     private const int MaxStrikes = 10;
+    private const int SaveEveryTicks = 2 * SimConfig.TickRate;
+    /// <summary>Changed ground is sent this many tiles out from the player.</summary>
+    private const int GroundRange = 3;
     private const float AttackReach = 2.2f;
     private const float AttackHalfAngleCos = 0.5f;
 
     private readonly ITransport _net;
     private readonly ICollisionWorld _collision;
     private readonly ServerOptions _options;
+    private readonly ServerTerrain? _terrain;
 
     private readonly Dictionary<int, uint> _waiting = [];
     private readonly Dictionary<int, int> _strikes = [];
@@ -55,6 +62,8 @@ public sealed class GameServer
         _net = net;
         _collision = collision;
         _options = options;
+        if (options.Terrain != null)
+            _terrain = new ServerTerrain(options.Terrain, options.Store);
         net.PeerConnected += peer => _waiting[peer] = CurrentTick;
         net.PeerDisconnected += OnDisconnected;
         net.PacketReceived += OnPacket;
@@ -79,10 +88,16 @@ public sealed class GameServer
         {
             // Spread this work out so it doesn't all land on the same tick.
             if ((CurrentTick + p.Id) % InterestEveryTicks == 0)
+            {
                 UpdateInterest(p);
+                if (_terrain != null)
+                    UpdateGround(p);
+            }
             if ((CurrentTick + p.Id) % SimConfig.SnapshotEveryTicks == 0)
                 SendSnapshot(p);
         }
+        if (CurrentTick % SaveEveryTicks == 0)
+            _terrain?.Save();
         Metrics.AddTick(Stopwatch.GetElapsedTime(start).TotalMilliseconds, _players.Count, SimConfig.TickDelta);
     }
 
@@ -139,6 +154,8 @@ public sealed class GameServer
         {
             MessageType.Hello when !known => OnHello(peer, ref r),
             MessageType.Input when known => OnInput(player!, ref r),
+            MessageType.Dig when known => OnDig(player!, ref r),
+            MessageType.PlaceCellar when known => OnPlaceCellar(player!, ref r),
             // Inputs can overtake the greeting being processed. Harmless.
             MessageType.Input => true,
             _ => false,
@@ -176,9 +193,17 @@ public sealed class GameServer
         _writer.Begin(MessageType.Welcome).UInt32(p.Id);
         _writer.UInt32(CurrentTick);
         p.State.Write(_writer);
+        _writer.UInt32(_terrain?.Map.Land.Seed ?? 0);
+        _writer.Single(_terrain?.Map.Land.Radius ?? 0f);
         Send(peer, Delivery.Reliable);
         WriteFrames();
         Send(peer, Delivery.Reliable);
+        if (_terrain != null)
+        {
+            WriteCellars();
+            Send(peer, Delivery.Reliable);
+            UpdateGround(p);
+        }
         return true;
     }
 
@@ -187,6 +212,90 @@ public sealed class GameServer
         p.State = new MoveState { Frame = _options.SpawnFrame };
         p.World = _options.SpawnPoint(p.Id);
         p.State.Position = p.World - Frames.PositionAt(p.State.Frame, CurrentTick);
+    }
+
+    // --- Ground ---------------------------------------------------------------------------------
+
+    /// <summary>Saves anything outstanding and waits for it to reach the disk.</summary>
+    public void SaveNow()
+    {
+        _terrain?.Save();
+        _options.Store?.Flush();
+    }
+
+    private bool MayDig(ServerPlayer p, Vector3 at)
+    {
+        // Being out of reach or too quick is usually lag, so ignore it quietly instead of punishing it.
+        if (_terrain == null || p.State.Frame != 0 || CurrentTick < p.NextDigTick || Vector3.Distance(at, p.World) > ServerTerrain.Reach)
+            return false;
+        p.NextDigTick = CurrentTick + ServerTerrain.DigCooldownTicks;
+        return true;
+    }
+
+    private bool OnDig(ServerPlayer p, ref PacketReader r)
+    {
+        var at = r.Vector3();
+        bool raise = r.Bool();
+        if (!r.Complete)
+            return false;
+        if (MayDig(p, at) && _terrain!.Map.Dig(at, raise) is { Empty: false } rect)
+            SendGround(rect);
+        return true;
+    }
+
+    private bool OnPlaceCellar(ServerPlayer p, ref PacketReader r)
+    {
+        var at = r.Vector3();
+        if (!r.Complete)
+            return false;
+        if (!MayDig(p, at) || !_terrain!.TryPlaceCellar(at, out _, out var rect))
+            return true;
+        SendGround(rect);
+        WriteCellars();
+        foreach (int peer in _byPeer.Keys)
+            Send(peer, Delivery.Reliable);
+        return true;
+    }
+
+    private void WriteCellars()
+    {
+        _writer.Begin(MessageType.Cellars).VarUInt((uint)_terrain!.Map.Cellars.Count);
+        foreach (var c in _terrain.Map.Cellars)
+            c.Write(_writer);
+    }
+
+    /// <summary>Sends a change to everyone who already has any of the ground it touches.</summary>
+    private void SendGround(in GroundRect rect)
+    {
+        _writer.Begin(MessageType.Ground);
+        _terrain!.Map.WritePatch(_writer, rect);
+        var (x0, z0) = TerrainMap.TileOf(rect.MinX, rect.MinZ);
+        var (x1, z1) = TerrainMap.TileOf(rect.MaxX, rect.MaxZ);
+        foreach (var p in _byPeer.Values)
+        {
+            bool near = false;
+            for (int x = x0; x <= x1; x++)
+                for (int z = z0; z <= z1; z++)
+                    near |= p.KnownTiles.Contains((x, z));
+            if (near)
+                Send(p.Peer, Delivery.Reliable);
+        }
+    }
+
+    /// <summary>Brings a player up to date on ground that is now close enough to matter.</summary>
+    private void UpdateGround(ServerPlayer p)
+    {
+        var (cx, cz) = TerrainMap.TileOf((int)MathF.Floor(p.World.X), (int)MathF.Floor(p.World.Z));
+        p.KnownTiles.RemoveWhere(t => Math.Abs(t.X - cx) > GroundRange + 1 || Math.Abs(t.Z - cz) > GroundRange + 1);
+        for (int x = cx - GroundRange; x <= cx + GroundRange; x++)
+            for (int z = cz - GroundRange; z <= cz + GroundRange; z++)
+            {
+                if (!p.KnownTiles.Add((x, z)) || !_terrain!.Map.HasChanges((x, z)))
+                    continue;
+                _writer.Begin(MessageType.Ground);
+                _terrain.Map.WritePatch(_writer, TerrainMap.RectOf((x, z)));
+                Send(p.Peer, Delivery.Reliable);
+            }
     }
 
     private static bool OnInput(ServerPlayer p, ref PacketReader r)

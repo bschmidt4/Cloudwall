@@ -17,7 +17,7 @@ public partial class ClientMain(LaunchArgs args) : Node3D
 
     private ClientSession _session = null!;
     private GodotCollision _collision = null!;
-    private Autopilot? _autopilot;
+    private IPilot? _autopilot;
     private readonly Camera3D _camera = new() { Fov = 65, Far = 4000 };
     private readonly Label _status = new() { Position = new Vector2(16, 12) };
     private readonly CharacterView _self = new(new Color(0.25f, 0.55f, 0.9f), "") { Visible = false };
@@ -28,6 +28,8 @@ public partial class ClientMain(LaunchArgs args) : Node3D
     private MoveState _previous;
     private NVector3 _previousOffset;
     private double _clock;
+    private int _digWait;
+    private bool _cellarHeld;
     private float _yaw, _pitch = -0.25f;
 
     public ClientMain() : this(new LaunchArgs([])) { }
@@ -58,7 +60,9 @@ public partial class ClientMain(LaunchArgs args) : Node3D
         if (args.Has("autopilot"))
         {
             Engine.MaxFps = 120;
-            _autopilot = new Autopilot(_session, args.Get("seconds", 60));
+            _autopilot = args.Get("role", "") is { Length: > 0 } role
+                ? new DigPilot(_session, role)
+                : new Autopilot(_session, args.Get("seconds", 60));
         }
         else
         {
@@ -89,17 +93,50 @@ public partial class ClientMain(LaunchArgs args) : Node3D
         }
     }
 
+    private NVector3? AimPoint()
+    {
+        // Step along the view until it goes under the ground.
+        if (_session.Terrain is not { } ground)
+            return null;
+        NVector3 from = _camera.Position.ToShared(), dir = (-_camera.Basis.Z).ToShared();
+        for (float d = CameraDistance; d < 14f; d += 0.1f)
+            if (from + dir * d is var p && ground.HeightAt(p.X, p.Z) is var h && p.Y <= h)
+                return p with { Y = h };
+        return null;
+    }
+
     public override void _PhysicsProcess(double delta)
     {
         _clock += delta;
         _session.Poll(_clock);
         if (!_session.Joined)
             return;
+        if (_session.Terrain != null && _collision.Ground == null)
+        {
+            _collision.Ground = new GroundCollision(_session.Terrain, GetWorld3D().Space);
+            AddChild(new GroundView(_session.Terrain));
+        }
         _previous = _session.Predicted;
         _previousOffset = _session.VisualOffset;
         var (move, yaw, buttons) = _autopilot?.Decide(_clock) ?? ReadControls();
         _yaw = yaw;
         _session.Tick(move.X, move.Y, yaw, buttons, _clock);
+        if (_autopilot == null && AimPoint() is { } aim)
+        {
+            if (Input.IsMouseButtonPressed(MouseButton.Right) || Input.IsPhysicalKeyPressed(Key.F))
+            {
+                if (_digWait-- <= 0)
+                {
+                    _session.Dig(aim, raise: Input.IsPhysicalKeyPressed(Key.F));
+                    _digWait = 6;
+                }
+            }
+            else if (Input.IsPhysicalKeyPressed(Key.C) && !_cellarHeld)
+            {
+                _session.PlaceCellar(aim);
+            }
+            _cellarHeld = Input.IsPhysicalKeyPressed(Key.C);
+        }
     }
 
     private (Vector2 Move, float Yaw, Buttons Buttons) ReadControls()
@@ -162,7 +199,7 @@ public partial class ClientMain(LaunchArgs args) : Node3D
         _camera.Position = _self.Position + new Vector3(0, 1.6f, 0) + _camera.Basis.Z * CameraDistance;
         _status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Count}\n" +
                        $"corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
-                       "WASD move, Shift sprint, Space jump, left click attack, Esc free mouse";
+                       "WASD move, Shift sprint, Space jump, left click attack, right click dig, F raise, C cellar, Esc free mouse";
 
         if (_autopilot?.Observe(now, local, state.Frame) == true)
             GetTree().Quit(_autopilot.Report());

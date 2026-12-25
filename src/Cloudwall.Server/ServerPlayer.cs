@@ -22,6 +22,10 @@ internal sealed class ServerPlayer(int peer, uint id, string name)
     public int TicksWithoutInput;
     public float InputBudget;
 
+    /// <summary>Changed ground tiles this client already has.</summary>
+    public readonly HashSet<(int X, int Z)> KnownTiles = [];
+    public uint NextDigTick;
+
     public readonly Queue<PlayerInput> Inputs = new();
     private uint _newestQueued;
 
