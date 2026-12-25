@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Cloudwall.Game.Client.Scenery;
 using Cloudwall.Game.World;
 using Cloudwall.Shared.World;
 using Godot;
@@ -16,8 +17,8 @@ public partial class GroundView : Node3D
     private readonly Queue<(int X, int Z)> _waiting = new();
     private readonly HashSet<(int X, int Z)> _urgent = [];
     private readonly HashSet<uint> _cellars = [];
-    private readonly StandardMaterial3D _grass = new() { AlbedoColor = new Color(0.42f, 0.65f, 0.28f), Roughness = 1f };
-    private readonly StandardMaterial3D _stone = new() { AlbedoColor = new Color(0.55f, 0.52f, 0.5f), Roughness = 1f };
+    private readonly Material _grass = Look.Material("ground");
+    private readonly Material _stone = Look.Material("rock", ("moss", 0f));
 
     public GroundView() { }
 

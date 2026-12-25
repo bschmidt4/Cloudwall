@@ -56,4 +56,4 @@ This file records what has been decided. Change it when a decision changes.
 |---|---|
 | Godot (.NET) | 4.8 stable |
 | .NET SDK | 10.0 (LTS) |
-| Terrain3D | 1.1.0 |
+| Terrain3D | 1.1.0, not added yet: decide when the land grows to 2 km |

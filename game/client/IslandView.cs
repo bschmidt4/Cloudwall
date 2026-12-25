@@ -1,4 +1,6 @@
+using System;
 using System.Linq;
+using Cloudwall.Game.Client.Scenery;
 using Cloudwall.Game.World;
 using Cloudwall.Shared.World;
 using Godot;
@@ -13,21 +15,22 @@ public partial class IslandView : Node3D
     public IslandView(uint seed, float radius)
     {
         var shape = new IslandShape(seed, radius);
-        AddChild(Surface(shape, shape.Indices[..shape.TopIndexCount], new Color(0.45f, 0.68f, 0.3f)));
-        AddChild(Surface(shape, shape.Indices[shape.TopIndexCount..], new Color(0.52f, 0.46f, 0.42f)));
-    }
-
-    private static MeshInstance3D Surface(IslandShape shape, int[] indices, Color color)
-    {
         var tool = new SurfaceTool();
         tool.Begin(Mesh.PrimitiveType.Triangles);
-        foreach (var v in indices.Select(i => shape.Vertices[i].ToGodot()))
+        foreach (var v in shape.Indices.Select(i => shape.Vertices[i].ToGodot()))
             tool.AddVertex(v);
         tool.GenerateNormals();
-        return new MeshInstance3D
+        AddChild(new MeshInstance3D { Mesh = tool.Commit(), MaterialOverride = Look.Material("rock") });
+
+        var random = new Random((int)seed);
+        AddChild(Props.CloudBank(random, radius));
+        for (int i = 0; i < 12; i++)
         {
-            Mesh = tool.Commit(),
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = color, Roughness = 1f },
-        };
+            float a = random.NextSingle() * MathF.Tau, r = radius * (0.2f + random.NextSingle() * 0.5f);
+            float x = MathF.Cos(a) * r, z = MathF.Sin(a) * r;
+            var tree = Props.Tree(random);
+            tree.Position = new Vector3(x, shape.TopAt(x, z), z);
+            AddChild(tree);
+        }
     }
 }

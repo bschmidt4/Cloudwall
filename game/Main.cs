@@ -1,4 +1,5 @@
 using Cloudwall.Game.Client;
+using Cloudwall.Game.Client.Scenery;
 using Cloudwall.Game.Server;
 using Godot;
 
@@ -10,7 +11,9 @@ public partial class Main : Node
     public override void _Ready()
     {
         var args = new LaunchArgs(OS.GetCmdlineUserArgs());
-        if (args.Has("server") || OS.HasFeature("dedicated_server"))
+        if (args.Get("photos", "") is { Length: > 0 } folder)
+            AddChild(new PhotoTour(folder));
+        else if (args.Has("server") || OS.HasFeature("dedicated_server"))
             AddChild(new ServerMain(args) { Name = "Server" });
         else
             AddChild(new ClientMain(args) { Name = "Client" });

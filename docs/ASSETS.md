@@ -5,5 +5,5 @@ the rights to all of it.
 
 | Name | Used for | Source | License |
 |---|---|---|---|
-| Terrain3D 1.1.0 | Terrain rendering | https://github.com/TokisanGames/Terrain3D | MIT |
 | LiteNetLib | Networking | https://github.com/RevenantX/LiteNetLib | MIT |
+| Microsoft.Data.Sqlite, SQLite | Saving | https://github.com/dotnet/efcore | MIT, public domain |

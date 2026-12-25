@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Cloudwall.Game.Client.Scenery;
 using Cloudwall.Game.World;
 using Cloudwall.Shared;
 using Cloudwall.Shared.Net;
@@ -28,6 +29,10 @@ public partial class ClientMain(LaunchArgs args) : Node3D
     private MoveState _previous;
     private NVector3 _previousOffset;
     private double _clock;
+    private readonly PhysicsShapeQueryParameters3D _cameraQuery = new()
+    {
+        Shape = new SphereShape3D { Radius = 0.2f }, CollisionMask = GodotCollision.WorldLayer,
+    };
     private int _digWait;
     private bool _cellarHeld;
     private float _yaw, _pitch = -0.25f;
@@ -41,16 +46,7 @@ public partial class ClientMain(LaunchArgs args) : Node3D
         var layer = new CanvasLayer();
         layer.AddChild(_status);
         AddChild(layer);
-        AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-48, -35, 0), ShadowEnabled = true, LightEnergy = 1.3f });
-        AddChild(new WorldEnvironment
-        {
-            Environment = new Godot.Environment
-            {
-                BackgroundMode = Godot.Environment.BGMode.Sky,
-                Sky = new Sky { SkyMaterial = new ProceduralSkyMaterial() },
-                TonemapMode = Godot.Environment.ToneMapper.Filmic,
-            },
-        });
+        AddChild(new Atmosphere());
 
         _collision = new GodotCollision(GetWorld3D().Space);
         var net = LiteNetTransport.Connect(args.Get("host", "127.0.0.1"), args.Get("port", SimConfig.DefaultPort));
@@ -93,6 +89,16 @@ public partial class ClientMain(LaunchArgs args) : Node3D
         }
     }
 
+    /// <summary>How far back the camera can sit without going into the ground or a wall.</summary>
+    private float RoomBehind(Vector3 head, Vector3 back)
+    {
+        _collision.Ground?.Prepare((head + back * CameraDistance).ToShared());
+        _cameraQuery.Transform = new Transform3D(Basis.Identity, head);
+        _cameraQuery.Motion = back * CameraDistance;
+        float[] clear = GetWorld3D().DirectSpaceState.CastMotion(_cameraQuery);
+        return CameraDistance * clear[0];
+    }
+
     private NVector3? AimPoint()
     {
         // Step along the view until it goes under the ground.
@@ -115,6 +121,7 @@ public partial class ClientMain(LaunchArgs args) : Node3D
         {
             _collision.Ground = new GroundCollision(_session.Terrain, GetWorld3D().Space);
             AddChild(new GroundView(_session.Terrain));
+            AddChild(new LandScenery(_session.Terrain));
         }
         _previous = _session.Predicted;
         _previousOffset = _session.VisualOffset;
@@ -196,12 +203,17 @@ public partial class ClientMain(LaunchArgs args) : Node3D
         }
 
         _camera.Rotation = new Vector3(_pitch, _yaw, 0);
-        _camera.Position = _self.Position + new Vector3(0, 1.6f, 0) + _camera.Basis.Z * CameraDistance;
+        Vector3 head = _self.Position + new Vector3(0, 1.6f, 0);
+        _camera.Position = head + _camera.Basis.Z * RoomBehind(head, _camera.Basis.Z);
         _status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Count}\n" +
                        $"corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
                        "WASD move, Shift sprint, Space jump, left click attack, right click dig, F raise, C cellar, Esc free mouse";
 
         if (_autopilot?.Observe(now, local, state.Frame) == true)
+        {
+            if (args.Get("snapshot", "") is { Length: > 0 } picture)
+                GetViewport().GetTexture().GetImage().SavePng(picture);
             GetTree().Quit(_autopilot.Report());
+        }
     }
 }
