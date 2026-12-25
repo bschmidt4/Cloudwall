@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Plain C# so the whole server can be tested without the engine. -->
+  <ItemGroup>
+    <ProjectReference Include="../Cloudwall.Shared/Cloudwall.Shared.csproj" />
+  </ItemGroup>
+</Project>

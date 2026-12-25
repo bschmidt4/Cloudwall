@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Plain C#. Must never reference Godot: bots and tests run without the engine. -->
+  <ItemGroup>
+    <PackageReference Include="LiteNetLib" Version="2.1.6" />
+  </ItemGroup>
+</Project>

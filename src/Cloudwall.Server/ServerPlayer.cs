@@ -1,0 +1,60 @@
+using System.Numerics;
+using Cloudwall.Shared;
+using Cloudwall.Shared.Sim;
+
+namespace Cloudwall.Server;
+
+internal sealed class ServerPlayer(int peer, uint id, string name)
+{
+    private const int HistoryLength = 32;
+    private const int MaxQueued = 12;
+    /// <summary>Moves a player may catch up on after a network hiccup. Caps what a speed hack can gain.</summary>
+    private const float MaxBudget = 6f;
+
+    public readonly int Peer = peer;
+    public readonly uint Id = id;
+    public readonly string Name = name;
+
+    public MoveState State;
+    public Vector3 World;
+    public uint LastSequence;
+    public double ViewTick;
+    public int TicksWithoutInput;
+    public float InputBudget;
+
+    public readonly Queue<PlayerInput> Inputs = new();
+    private uint _newestQueued;
+
+    /// <summary>Entities this client knows about, with how overdue each one's next update is.</summary>
+    public readonly Dictionary<uint, float> Visible = [];
+
+    private readonly (uint Tick, ushort Frame, Vector3 Position)[] _history = new (uint, ushort, Vector3)[HistoryLength];
+
+    public void Enqueue(PlayerInput input)
+    {
+        // Packets repeat recent inputs in case one is lost, so most arrive more than once.
+        if (input.Sequence <= _newestQueued || Inputs.Count >= MaxQueued)
+            return;
+        _newestQueued = input.Sequence;
+        Inputs.Enqueue(input);
+    }
+
+    public void GrantBudget() => InputBudget = MathF.Min(InputBudget + 1f, MaxBudget);
+
+    public void Record(uint tick) => _history[tick % HistoryLength] = (tick, State.Frame, State.Position);
+
+    /// <summary>Where this player was at a past moment, for checking hits against what the attacker saw.</summary>
+    public bool TryRewind(double tick, out ushort frame, out Vector3 position)
+    {
+        uint t0 = (uint)tick;
+        var a = _history[t0 % HistoryLength];
+        var b = _history[(t0 + 1) % HistoryLength];
+        frame = a.Frame;
+        position = a.Position;
+        if (a.Tick != t0)
+            return false;
+        if (b.Tick == t0 + 1 && b.Frame == a.Frame)
+            position = Vector3.Lerp(a.Position, b.Position, (float)(tick - t0));
+        return true;
+    }
+}

@@ -1,0 +1,275 @@
+using System.Numerics;
+using Cloudwall.Shared.Sim;
+
+namespace Cloudwall.Shared.Net;
+
+public sealed class RemoteEntity(uint id, string name)
+{
+    private readonly List<(uint Tick, EntityPose Pose)> _samples = [];
+
+    public uint Id { get; } = id;
+    public string Name { get; } = name;
+
+    internal void Add(uint tick, in EntityPose pose)
+    {
+        if (_samples.Count > 0 && tick <= _samples[^1].Tick)
+            return;
+        _samples.Add((tick, pose));
+        if (_samples.Count > 24)
+            _samples.RemoveAt(0);
+    }
+
+    /// <summary>The pose at a moment slightly in the past, blended between the updates around it.</summary>
+    public EntityPose Sample(double tick)
+    {
+        for (int i = _samples.Count - 1; i >= 0; i--)
+        {
+            var (t0, a) = _samples[i];
+            if (t0 > tick)
+                continue;
+            if (i == _samples.Count - 1)
+                return a;
+            var (t1, b) = _samples[i + 1];
+            if (a.Frame != b.Frame)
+                return a;
+            float k = (float)((tick - t0) / (t1 - t0));
+            float turn = MathF.IEEERemainder(b.Facing - a.Facing, MathF.Tau);
+            return a with { Position = Vector3.Lerp(a.Position, b.Position, k), Facing = a.Facing + turn * k };
+        }
+        return _samples[0].Pose;
+    }
+}
+
+/// <summary>
+/// The client's half of the conversation: joining, prediction, correction and smoothing.
+/// Bots and the real game both use it, so load tests exercise the real thing.
+/// </summary>
+public sealed class ClientSession : IDisposable
+{
+    private const int InputRepeat = 4;
+    private const int HistoryLimit = 128;
+    /// <summary>Differences below this are rounding, not a wrong prediction.</summary>
+    private const float CorrectionThreshold = 0.01f;
+
+    private readonly ITransport _net;
+    private readonly string _name;
+    private readonly ICollisionWorld? _collision;
+    private readonly PacketWriter _writer = new();
+    private readonly Dictionary<uint, RemoteEntity> _entities = [];
+    private readonly List<(PlayerInput Input, MoveState After)> _history = [];
+    private uint _sequence;
+    private uint _latestSnapshot;
+    private double _clockOffset;
+    private bool _clockSet;
+
+    public bool Joined { get; private set; }
+    public string? DisconnectReason { get; private set; }
+    public uint LocalId { get; private set; }
+    public FrameTable Frames { get; } = new();
+    public IReadOnlyDictionary<uint, RemoteEntity> Entities => _entities;
+
+    /// <summary>The local player right now, ahead of what the server has confirmed.</summary>
+    public MoveState Predicted;
+    public MoveState Confirmed { get; private set; }
+
+    /// <summary>Added to the drawn position after a correction, then faded out so nothing visibly snaps.</summary>
+    public Vector3 VisualOffset { get; private set; }
+
+    public long BytesReceived { get; private set; }
+    public long SnapshotsReceived { get; private set; }
+    public int Corrections { get; private set; }
+    public float LargestCorrection { get; private set; }
+    public int RoundTripMs => _net.RoundTripMs(0);
+
+    public event Action<uint, uint>? HitReceived;
+
+    /// <param name="collision">Leave null to skip prediction, as most bots do.</param>
+    public ClientSession(ITransport net, string name, ICollisionWorld? collision)
+    {
+        _net = net;
+        _name = name;
+        _collision = collision;
+        net.PeerConnected += _ => SendHello();
+        net.PeerDisconnected += (_, reason) =>
+        {
+            Joined = false;
+            DisconnectReason = reason;
+        };
+        net.PacketReceived += OnPacket;
+    }
+
+    public void Dispose() => _net.Dispose();
+
+    /// <param name="now">Any steadily increasing clock, in seconds.</param>
+    public void Poll(double now)
+    {
+        _now = now;
+        _net.Poll();
+    }
+
+    private double _now;
+
+    /// <summary>Best estimate of the server's current tick, less the time messages take to get here.</summary>
+    public double ServerTick(double now) => now * SimConfig.TickRate + _clockOffset;
+
+    /// <summary>The moment other players are drawn at.</summary>
+    public double ViewTick(double now) => Math.Max(0, ServerTick(now) - SimConfig.InterpolationTicks);
+
+    /// <summary>Sends this tick's input and, if predicting, applies it immediately. Returns true if an attack started.</summary>
+    public bool Tick(float moveX, float moveY, float yaw, Buttons buttons, double now)
+    {
+        if (!Joined)
+            return false;
+        var input = PlayerInput.Create(++_sequence, moveX, moveY, yaw, buttons);
+        bool attacked = false;
+        if (_collision != null)
+        {
+            attacked = Locomotion.Step(ref Predicted, input, _collision, Frames, ServerTick(now));
+            VisualOffset *= 0.8f;
+        }
+        _history.Add((input, Predicted));
+        if (_history.Count > HistoryLimit)
+            _history.RemoveAt(0);
+        SendInputs(now);
+        return attacked;
+    }
+
+    private void SendHello()
+    {
+        _writer.Begin(MessageType.Hello).UInt16(SimConfig.ProtocolVersion);
+        _writer.String(_name);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    private void SendInputs(double now)
+    {
+        int count = Math.Min(InputRepeat, _history.Count);
+        double view = ViewTick(now);
+        uint whole = (uint)view;
+        _writer.Begin(MessageType.Input).UInt32(_sequence);
+        _writer.Single(Math.Clamp((float)(view - whole), 0f, 0.999f));
+        _writer.UInt32(whole);
+        _writer.Byte((byte)count);
+        for (int i = _history.Count - count; i < _history.Count; i++)
+            _history[i].Input.Write(_writer);
+        _net.Send(0, _writer.Span, Delivery.Unreliable);
+    }
+
+    private void OnPacket(int peer, ReadOnlySpan<byte> data)
+    {
+        BytesReceived += data.Length;
+        var r = new PacketReader(data);
+        switch ((MessageType)r.Byte())
+        {
+            case MessageType.Welcome:
+                LocalId = r.UInt32();
+                SetClock(r.UInt32());
+                Confirmed = Predicted = MoveState.Read(ref r);
+                Joined = !r.Failed;
+                break;
+            case MessageType.Frames:
+                for (int n = r.UInt16(); n > 0 && !r.Failed; n--)
+                    if (MovingFrame.Read(ref r) is var frame && !r.Failed)
+                        Frames.Set(frame);
+                break;
+            case MessageType.EntitiesEnter:
+                ReadEnter(ref r);
+                break;
+            case MessageType.EntitiesLeave:
+                for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+                    _entities.Remove(r.VarUInt());
+                break;
+            case MessageType.Snapshot:
+                ReadSnapshot(ref r);
+                break;
+            case MessageType.Hit:
+                HitReceived?.Invoke(r.UInt32(), r.UInt32());
+                break;
+        }
+    }
+
+    private void SetClock(uint serverTick)
+    {
+        double sample = serverTick - _now * SimConfig.TickRate;
+        if (!_clockSet || Math.Abs(sample - _clockOffset) > SimConfig.TickRate)
+        {
+            _clockOffset = sample;
+            _clockSet = true;
+            return;
+        }
+        // Early packets are the truest measure of the clock, so follow them faster than late ones.
+        _clockOffset += (sample - _clockOffset) * (sample > _clockOffset ? 0.1 : 0.01);
+    }
+
+    private void ReadEnter(ref PacketReader r)
+    {
+        uint tick = r.UInt32();
+        for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+        {
+            uint id = r.VarUInt();
+            var entity = new RemoteEntity(id, r.String(SimConfig.MaxNameLength * 4));
+            entity.Add(tick, new EntityPose(r.UInt16(), r.Vector3(), r.Single(), 0));
+            if (!r.Failed)
+                _entities[id] = entity;
+        }
+    }
+
+    private void ReadSnapshot(ref PacketReader r)
+    {
+        uint tick = r.UInt32();
+        uint acknowledged = r.UInt32();
+        var self = MoveState.Read(ref r);
+        int count = r.UInt16();
+        if (r.Failed || tick <= _latestSnapshot)
+            return;
+        _latestSnapshot = tick;
+        SnapshotsReceived++;
+        SetClock(tick);
+
+        Vector3 viewer = Frames.PositionAt(self.Frame, tick) + self.Position;
+        for (; count > 0 && !r.Failed; count--)
+        {
+            var (id, frame, offset, facing, flags) = SnapshotCodec.Read(ref r, self.Frame);
+            if (r.Failed || !_entities.TryGetValue(id, out var entity))
+                continue;
+            Vector3 origin = frame == self.Frame ? self.Position : viewer - Frames.PositionAt(frame, tick);
+            entity.Add(tick, new EntityPose(frame, origin + offset, facing, flags));
+        }
+
+        Confirmed = self;
+        if (_collision != null)
+            Reconcile(self, acknowledged, tick);
+        else
+            Predicted = self;
+    }
+
+    private void Reconcile(in MoveState self, uint acknowledged, uint tick)
+    {
+        int i = _history.FindIndex(h => h.Input.Sequence == acknowledged);
+        if (i < 0)
+            return;
+        var predictedThen = _history[i].After;
+        _history.RemoveRange(0, i + 1);
+
+        float error = predictedThen.Frame == self.Frame
+            ? Vector3.Distance(predictedThen.Position, self.Position)
+            : float.MaxValue;
+        if (error <= CorrectionThreshold && Vector3.Distance(predictedThen.Velocity, self.Velocity) < 0.1f)
+            return;
+
+        // The server disagreed. Start again from its answer and replay everything it hasn't seen yet.
+        double nowTick = ServerTick(_now);
+        Vector3 before = Frames.PositionAt(Predicted.Frame, nowTick) + Predicted.Position + VisualOffset;
+        Predicted = self;
+        for (int k = 0; k < _history.Count; k++)
+        {
+            Locomotion.Step(ref Predicted, _history[k].Input, _collision!, Frames, nowTick);
+            _history[k] = (_history[k].Input, Predicted);
+        }
+        Vector3 offset = before - (Frames.PositionAt(Predicted.Frame, nowTick) + Predicted.Position);
+        Corrections++;
+        LargestCorrection = MathF.Max(LargestCorrection, offset.Length());
+        // Large jumps are teleports or respawns: show those immediately.
+        VisualOffset = offset.Length() < 3f ? offset : Vector3.Zero;
+    }
+}

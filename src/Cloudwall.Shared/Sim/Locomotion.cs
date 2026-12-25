@@ -1,0 +1,206 @@
+using System.Numerics;
+
+namespace Cloudwall.Shared.Sim;
+
+public struct SweepHit
+{
+    /// <summary>How far the character got before touching something.</summary>
+    public Vector3 Travel;
+    public Vector3 Normal;
+}
+
+/// <summary>Answers "how far can a character capsule move?" The engine provides the real one, tests a simple one.</summary>
+public interface ICollisionWorld
+{
+    /// <summary>Sweeps a character standing at <paramref name="feet"/> (world space). True if it hit something.</summary>
+    bool Sweep(Vector3 feet, Vector3 motion, out SweepHit hit);
+}
+
+/// <summary>
+/// Character movement. The server and the predicting client run this same code, so given the same
+/// inputs they reach the same place.
+/// </summary>
+public static class Locomotion
+{
+    public const float WalkSpeed = 4.5f;
+    public const float SprintSpeed = 7.5f;
+    public const float GroundAcceleration = 45f;
+    public const float AirAcceleration = 12f;
+    public const float JumpSpeed = 8f;
+    public const float Gravity = 22f;
+    public const float MaxFallSpeed = 55f;
+    public const float StepHeight = 0.4f;
+    public const float CapsuleRadius = 0.35f;
+    public const float CapsuleHeight = 1.8f;
+    public const byte AttackTicks = 15;
+
+    private static readonly float MinFloorY = MathF.Cos(48f * MathF.PI / 180f);
+    private const int MaxSlides = 4;
+
+    /// <summary>Advances one tick. Returns true if an attack started.</summary>
+    public static bool Step(ref MoveState s, in PlayerInput input, ICollisionWorld world, FrameTable frames, double tick)
+    {
+        const float dt = SimConfig.TickDelta;
+
+        // Everything below happens relative to the frame, which stands still for the length of a step.
+        // That's why walking on a moving island needs no special handling.
+        Vector3 frameOrigin = frames.PositionAt(s.Frame, tick);
+        Vector3 feet = frameOrigin + s.Position;
+
+        Vector2 move = new(input.MoveX / 127f, input.MoveY / 127f);
+        if (move.LengthSquared() > 1f)
+            move = Vector2.Normalize(move);
+        bool sprinting = (input.Buttons & Buttons.Sprint) != 0 && move != Vector2.Zero;
+        s.Set(MoveFlags.Sprinting, sprinting);
+
+        (float sin, float cos) = MathF.SinCos(input.YawRadians);
+        // Yaw 0 looks along -Z, matching Godot.
+        Vector3 wish = new Vector3(move.X * cos - move.Y * sin, 0f, -move.X * sin - move.Y * cos)
+                       * (sprinting ? SprintSpeed : WalkSpeed);
+        if (move != Vector2.Zero)
+            s.Facing = MathF.Atan2(-wish.X, -wish.Z);
+
+        bool grounded = s.Grounded;
+        Vector3 horizontal = Approach(new Vector3(s.Velocity.X, 0f, s.Velocity.Z), wish,
+            (grounded ? GroundAcceleration : AirAcceleration) * dt);
+        float vertical = s.Velocity.Y;
+
+        bool jump = (input.Buttons & Buttons.Jump) != 0;
+        if (jump && grounded && (s.Flags & MoveFlags.JumpHeld) == 0)
+        {
+            vertical = JumpSpeed;
+            grounded = false;
+        }
+        s.Set(MoveFlags.JumpHeld, jump);
+
+        if (grounded)
+        {
+            vertical = 0f;
+            Vector3 before = feet;
+            SlideAlongGround(ref feet, ref horizontal, world);
+            // Stay glued to the ground when walking downhill or off small ledges.
+            grounded = world.Sweep(feet, new Vector3(0f, -StepHeight, 0f), out var floor) && floor.Normal.Y >= MinFloorY;
+            if (grounded)
+                feet += floor.Travel;
+            else if (feet.Y > before.Y + StepHeight)
+                feet.Y = before.Y + StepHeight;
+        }
+        else
+        {
+            vertical = MathF.Max(vertical - Gravity * dt, -MaxFallSpeed);
+            grounded = SlideThroughAir(ref feet, ref horizontal, ref vertical, world);
+        }
+
+        s.Set(MoveFlags.Grounded, grounded);
+        s.Velocity = horizontal with { Y = vertical };
+        s.Position = feet - frameOrigin;
+        frames.Reframe(ref s, tick);
+
+        return UpdateAttack(ref s, input);
+    }
+
+    private static bool UpdateAttack(ref MoveState s, in PlayerInput input)
+    {
+        if (s.AttackCooldown > 0)
+            s.AttackCooldown--;
+        bool held = (input.Buttons & Buttons.Attack) != 0;
+        bool pressed = held && (s.Flags & MoveFlags.AttackHeld) == 0;
+        s.Set(MoveFlags.AttackHeld, held);
+        if (!pressed || s.AttackCooldown > 0)
+            return false;
+        s.AttackCooldown = AttackTicks;
+        s.Facing = input.YawRadians;
+        return true;
+    }
+
+    private static void SlideAlongGround(ref Vector3 feet, ref Vector3 velocity, ICollisionWorld world)
+    {
+        Vector3 motion = velocity * SimConfig.TickDelta;
+        for (int i = 0; i < MaxSlides && motion.LengthSquared() > 1e-8f; i++)
+        {
+            if (!world.Sweep(feet, motion, out var hit))
+            {
+                feet += motion;
+                return;
+            }
+            feet += hit.Travel;
+            Vector3 left = motion - hit.Travel;
+            if (hit.Normal.Y >= MinFloorY)
+            {
+                // Walkable slope: follow it at the same horizontal speed.
+                float rise = -(hit.Normal.X * left.X + hit.Normal.Z * left.Z) / hit.Normal.Y;
+                motion = new Vector3(left.X, rise, left.Z);
+                continue;
+            }
+            if (TryStepUp(ref feet, left, world))
+                return;
+            // Wall or steep slope: slide sideways, never upward.
+            Vector3 wall = new(hit.Normal.X, 0f, hit.Normal.Z);
+            if (wall.LengthSquared() < 1e-6f)
+            {
+                velocity = Vector3.Zero;
+                return;
+            }
+            wall = Vector3.Normalize(wall);
+            left.Y = 0f;
+            motion = left - wall * MathF.Min(0f, Vector3.Dot(left, wall));
+            velocity -= wall * MathF.Min(0f, Vector3.Dot(velocity, wall));
+        }
+    }
+
+    private static bool TryStepUp(ref Vector3 feet, Vector3 motion, ICollisionWorld world)
+    {
+        motion.Y = 0f;
+        float length = motion.Length();
+        if (length < 1e-4f)
+            return false;
+        // Reach at least a little way onto the step, or slow walkers never get their weight over it.
+        motion *= MathF.Max(length, 0.08f) / length;
+
+        Vector3 p = feet;
+        p += world.Sweep(p, new Vector3(0f, StepHeight, 0f), out var up) ? up.Travel : new Vector3(0f, StepHeight, 0f);
+        float lifted = p.Y - feet.Y;
+        if (lifted < 0.02f || world.Sweep(p, motion, out _))
+            return false;
+        p += motion;
+        if (!world.Sweep(p, new Vector3(0f, -lifted, 0f), out var down) || down.Normal.Y < MinFloorY)
+            return false;
+        feet = p + down.Travel;
+        return true;
+    }
+
+    private static bool SlideThroughAir(ref Vector3 feet, ref Vector3 horizontal, ref float vertical, ICollisionWorld world)
+    {
+        Vector3 velocity = horizontal with { Y = vertical };
+        Vector3 motion = velocity * SimConfig.TickDelta;
+        bool landed = false;
+        for (int i = 0; i < MaxSlides && motion.LengthSquared() > 1e-8f; i++)
+        {
+            if (!world.Sweep(feet, motion, out var hit))
+            {
+                feet += motion;
+                break;
+            }
+            feet += hit.Travel;
+            if (hit.Normal.Y >= MinFloorY && velocity.Y <= 0f)
+            {
+                landed = true;
+                velocity.Y = 0f;
+                break;
+            }
+            Vector3 left = motion - hit.Travel;
+            motion = left - hit.Normal * MathF.Min(0f, Vector3.Dot(left, hit.Normal));
+            velocity -= hit.Normal * MathF.Min(0f, Vector3.Dot(velocity, hit.Normal));
+        }
+        horizontal = velocity with { Y = 0f };
+        vertical = velocity.Y;
+        return landed;
+    }
+
+    private static Vector3 Approach(Vector3 from, Vector3 to, float maxDelta)
+    {
+        Vector3 d = to - from;
+        float length = d.Length();
+        return length <= maxDelta ? to : from + d * (maxDelta / length);
+    }
+}

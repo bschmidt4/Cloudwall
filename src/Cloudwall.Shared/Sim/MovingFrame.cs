@@ -1,0 +1,80 @@
+using System.Numerics;
+using Cloudwall.Shared.Net;
+
+namespace Cloudwall.Shared.Sim;
+
+/// <summary>
+/// Something large that drifts through the world and carries whatever is on it. Its path is a formula,
+/// so clients work out its position themselves instead of being sent updates.
+/// </summary>
+public sealed record MovingFrame(ushort Id, Vector3 Origin, Vector3 Velocity, uint StartTick, float Radius, float Below, float Above)
+{
+    /// <summary>Extra distance before something already aboard counts as having left.</summary>
+    private const float LeaveMargin = 6f;
+
+    public Vector3 PositionAt(double tick) =>
+        Origin + Velocity * (float)((tick - StartTick) * SimConfig.TickDelta);
+
+    public bool Contains(Vector3 local, bool alreadyAboard)
+    {
+        float margin = alreadyAboard ? LeaveMargin : 0f;
+        float r = Radius + margin;
+        return local.X * local.X + local.Z * local.Z <= r * r
+            && local.Y >= -Below - margin && local.Y <= Above + margin;
+    }
+
+    public void Write(PacketWriter w)
+    {
+        w.UInt16(Id);
+        w.Vector3(Origin);
+        w.Vector3(Velocity);
+        w.UInt32(StartTick);
+        w.Single(Radius);
+        w.Single(Below);
+        w.Single(Above);
+    }
+
+    public static MovingFrame Read(ref PacketReader r) =>
+        new(r.UInt16(), r.Vector3(), r.Vector3(), r.UInt32(), r.Single(), r.Single(), r.Single());
+}
+
+/// <summary>All the moving frames in the world. Frame 0 is the mainland, which never moves.</summary>
+public sealed class FrameTable
+{
+    private readonly Dictionary<ushort, MovingFrame> _frames = [];
+
+    public IReadOnlyCollection<MovingFrame> All => _frames.Values;
+
+    public void Set(MovingFrame frame) => _frames[frame.Id] = frame;
+    public bool Remove(ushort id) => _frames.Remove(id);
+    public MovingFrame? Get(ushort id) => _frames.GetValueOrDefault(id);
+
+    public Vector3 PositionAt(ushort id, double tick) =>
+        _frames.TryGetValue(id, out var f) ? f.PositionAt(tick) : Vector3.Zero;
+
+    public Vector3 VelocityOf(ushort id) =>
+        _frames.TryGetValue(id, out var f) ? f.Velocity : Vector3.Zero;
+
+    /// <summary>Which frame a character at this world position belongs to.</summary>
+    public ushort FrameFor(Vector3 world, ushort current, double tick)
+    {
+        if (_frames.TryGetValue(current, out var c) && c.Contains(world - c.PositionAt(tick), alreadyAboard: true))
+            return current;
+        foreach (var f in _frames.Values)
+            if (f.Contains(world - f.PositionAt(tick), alreadyAboard: false))
+                return f.Id;
+        return 0;
+    }
+
+    /// <summary>Moves a character between frames without changing where it is or how fast it really moves.</summary>
+    public void Reframe(ref MoveState s, double tick)
+    {
+        Vector3 world = PositionAt(s.Frame, tick) + s.Position;
+        ushort next = FrameFor(world, s.Frame, tick);
+        if (next == s.Frame)
+            return;
+        s.Velocity += VelocityOf(s.Frame) - VelocityOf(next);
+        s.Position = world - PositionAt(next, tick);
+        s.Frame = next;
+    }
+}
