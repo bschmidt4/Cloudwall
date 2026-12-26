@@ -230,8 +230,8 @@ public sealed class CraftPilot : IPilot
                 print = (print ^ v) * 1099511628211;
         if (Of(ObjectKind.Bench).Count() != 1)
             _problems.Add($"there are {Of(ObjectKind.Bench).Count()} workbenches");
-        if (_role == "maker" && FirstSteps.Next(_session) != "")
-            _problems.Add("still gets advice for new players");
+        if (_role == "maker" && !FirstSteps.Next(_session).Contains("house"))
+            _problems.Add("isn't told about building");
         foreach (string p in _problems)
             GD.Print($"[craft] {_role} PROBLEM: {p}");
         foreach (string a in _advice.Distinct())

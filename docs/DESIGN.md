@@ -49,7 +49,7 @@ This file records what has been decided. Change it when a decision changes.
 **Gathering and carrying**
 - Trees fall and split into physical logs, and boulders into stones. Large things are carried on the shoulder (slower, unable to fight) or hauled in carts, which can be ambushed. Logs can also be cut into planks on the spot, and planks go in the pack.
 - The pack has limited slots and limited weight. Starting numbers: 24 slots, no effect up to 40 kg, half speed at the most, 60 kg.
-- **Hands:** the first 8 pack slots are chosen with the keys 1-8. Others see what someone holds. Working needs the right tool in hand: an axe for trees, trunks and logs, a pick for boulders, a shovel for digging. The free test cellar needs none.
+- **Hands:** the first 8 pack slots are chosen with the keys 1-8. Others see what someone holds. Working needs the right tool in hand: an axe for trees, trunks and logs, a pick for boulders, a shovel for digging. On test servers, C digs a cellar for free.
 - **Trees** take 6-10 axe hits. After each hit a notch is marked a step to the left or right, and a hit from there counts double, so moving around a tree fells it in about half the time.
 - **A felled tree topples away from whoever felled it**, as one physical trunk. Three more hits per log cut it into 2-4 logs and some branches, and 16 hits turn a log into 4 planks where it lies.
 - **An axe cuts a log. Anything else, or bare hands, rolls it.**
@@ -69,7 +69,7 @@ This file records what has been decided. Change it when a decision changes.
 - **Workbenches** are made by hand from 8 planks and 4 branches, and stand where they were made. Anyone can use any bench. Sawing a log there takes 3 seconds, and logs come from the shoulder, or from the ground and carts within 5 m.
 - **Carts** are made at a workbench from 12 planks and 6 branches.
 - **Repairs** need a workbench and cost up to half of what the tool took to make, by how worn it is.
-- **Advice** at the top of the screen leads new players as far as their first workbench.
+- **Advice** at the top of the screen leads new players to their first workbench, and on to the first foundation of a house.
 - Finding a new material reveals what it can make. Special recipes come from cloud islands and traders.
 
 **Staying alive**
@@ -79,10 +79,14 @@ This file records what has been decided. Change it when a decision changes.
 - Food comes from wild plants, fishing, farming and small harmless animals. Cooking mixes any ingredients, and good mixes are discovered and remembered.
 
 **Building**
-- Pieces are crafted at a workbench, then carried or carted to the site and snapped into place.
+- Pieces are crafted at a workbench, several in a row if wanted. Each goes into a cart within reach, else onto the shoulder, else on the ground, where large things last 24 hours. They are then carried or carted to the site and placed with a click. R turns them.
+- Each building has its own 3 m grid, set by its first foundation. Foundations need fairly even ground. Stairs also fit in front of a foundation, leading up from lower ground.
+- **Strength:** foundations have 100, and each piece has less than what holds it up. Wood loses 10 standing on top, 25 reaching sideways and 40 hanging. Stone loses 7, 45 and 60, and only stone can hold up stone. A piece at 0 falls, along with everything that relied on it.
+- **Cellars** are dug with a hatch, which is a piece made at a workbench. Foundations can go right up to the hatch. A cellar claims 10 m around itself, like any piece, but can't be taken down again.
+- Wooden walls can be climbed. Stone and better can't. Walls block reaching: nobody can take, load, craft or hit through them.
+- No building or digging within 60 m of where new players arrive.
 - Pieces need a path to the ground and weaken the further they reach from it.
-- Wooden walls can be climbed. Stone and better can't.
-- Taking a piece down returns everything for 10 minutes, then half.
+- Taking a piece down (X, with a hammer in hand) returns the piece whole for 10 minutes, then half of its materials. Fallen pieces follow the same rule. A chest must be emptied first, and spills if its floor falls. A hammer also lets anyone take a workbench along, unless it stands in someone else's claim. Putting it down sets it up again.
 - Each piece claims about 10 m around itself. There is no central hearth. The owner chooses who else may build, from people whose names they know.
 - **Upkeep:** exposed pieces are worn by weather, faster in harsh regions, and must be repaired by hand. Roofed and underground parts last much longer. Wood lasts about 1 week and stone about 3.
 - Repair costs rise steeply with the size of the base, and loose foundations decay within a day.

@@ -47,7 +47,7 @@ public static partial class Locomotion
         if (Vector3.Dot(wish, toward) < 0.5f * wish.Length())
             return false;
         var chest = new Vector3(0f, 0.9f, 0f);
-        if (world.Sweep(feet, chest, out _) || !world.Sweep(feet + chest, toward, out var hit) || !IsWall(hit.Normal))
+        if (world.Sweep(feet, chest, out _) || !world.Sweep(feet + chest, toward, out var hit) || !IsWall(hit.Normal) || hit.Smooth)
             return false;
         s.Facing = MathF.Atan2(-toward.X, -toward.Z);
         s.Set(MoveFlags.Climbing, true);
@@ -82,6 +82,12 @@ public static partial class Locomotion
         {
             // Nothing in front: this is the top, so hop onto it. Otherwise the wall was taken away.
             LetGo(ref s, move.Y > 0f ? toward * 3f + new Vector3(0f, 4f, 0f) : Vector3.Zero);
+            return;
+        }
+        // Someone may climb from a cliff onto a wall that is too smooth. A ledge at the top can still be reached.
+        if (wall.Smooth && wall.Normal.Y < 0.3f)
+        {
+            LetGo(ref s, Vector3.Zero);
             return;
         }
         if (wall.Normal.Y >= MinFloorY)

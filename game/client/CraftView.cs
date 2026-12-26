@@ -110,7 +110,7 @@ public partial class CraftView(ClientSession session) : PanelContainer
         while (_recipes.Count < recipes.Count)
         {
             var recipe = recipes[_recipes.Count];
-            _recipes.Add(NewRow(recipe.Makes, () => session.Craft(recipe, 1), recipe.Makes.Large ? null : () => session.Craft(recipe, 5)));
+            _recipes.Add(NewRow(recipe.Makes, () => session.Craft(recipe, 1), recipe.Makes.Stands != null ? null : () => session.Craft(recipe, 5)));
         }
         int hidden = 0;
         foreach (var recipe in recipes)

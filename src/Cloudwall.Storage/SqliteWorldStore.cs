@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Numerics;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
 using Microsoft.Data.Sqlite;
@@ -11,7 +12,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 3;
+    private const int Version = 5;
 
     private readonly SqliteConnection _db;
     private readonly BlockingCollection<(WorldChanges? Changes, ManualResetEventSlim? Done)> _queue = [];
@@ -83,6 +84,16 @@ public sealed class SqliteWorldStore : IWorldStore
                 """);
         if (version < 3)
             Run("ALTER TABLE players ADD COLUMN known TEXT NOT NULL DEFAULT ''");
+        if (version < 4)
+            Run("""
+                CREATE TABLE buildings (id INTEGER PRIMARY KEY, x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL, yaw REAL NOT NULL);
+                CREATE TABLE pieces (id INTEGER PRIMARY KEY, building INTEGER NOT NULL, item TEXT NOT NULL,
+                    x INTEGER NOT NULL, level INTEGER NOT NULL, z INTEGER NOT NULL, turn INTEGER NOT NULL,
+                    open INTEGER NOT NULL, shallow INTEGER NOT NULL, owner TEXT NOT NULL, placed INTEGER NOT NULL, chest TEXT NOT NULL);
+                CREATE TABLE allowed (owner TEXT, friend TEXT, PRIMARY KEY (owner, friend));
+                """);
+        if (version < 5)
+            Run("ALTER TABLE cellars ADD COLUMN margin INTEGER NOT NULL DEFAULT 0; ALTER TABLE cellars ADD COLUMN owner TEXT NOT NULL DEFAULT ''");
         if (version != Version)
             Run("INSERT OR REPLACE INTO facts VALUES ('version', $a)", ("$a", Version.ToString(CultureInfo.InvariantCulture)));
         transaction.Commit();
@@ -114,10 +125,14 @@ public sealed class SqliteWorldStore : IWorldStore
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Tiles.Add((r.GetInt32(0), r.GetInt32(1), r.GetFieldValue<byte[]>(2)));
-        command.CommandText = "SELECT id, x, z, height FROM cellars";
+        command.CommandText = "SELECT id, x, z, height, margin, owner FROM cellars";
         using (var r = command.ExecuteReader())
             while (r.Read())
-                world.Cellars.Add(new Cellar((uint)r.GetInt64(0), r.GetInt32(1), r.GetInt32(2), r.GetFloat(3)));
+            {
+                world.Cellars.Add(new Cellar((uint)r.GetInt64(0), r.GetInt32(1), r.GetInt32(2), r.GetFloat(3), r.GetInt32(4)));
+                if (r.GetString(5) is { Length: > 0 } owner)
+                    world.CellarOwners.Add(((uint)r.GetInt64(0), owner));
+            }
         command.CommandText = "SELECT name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known FROM players";
         using (var r = command.ExecuteReader())
             while (r.Read())
@@ -146,6 +161,20 @@ public sealed class SqliteWorldStore : IWorldStore
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Meetings.Add((r.GetString(0), r.GetString(1)));
+        command.CommandText = "SELECT id, x, y, z, yaw FROM buildings";
+        using (var r = command.ExecuteReader())
+            while (r.Read())
+                world.Buildings.Add(new SavedBuilding((uint)r.GetInt64(0), new Vector3(r.GetFloat(1), r.GetFloat(2), r.GetFloat(3)), r.GetFloat(4)));
+        command.CommandText = "SELECT id, building, item, x, level, z, turn, open, shallow, owner, placed, chest FROM pieces ORDER BY id";
+        using (var r = command.ExecuteReader())
+            while (r.Read())
+                world.Pieces.Add(new SavedPiece((uint)r.GetInt64(0), (uint)r.GetInt64(1), r.GetString(2),
+                    new Place(r.GetInt32(3), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6)), r.GetBoolean(7), r.GetBoolean(8),
+                    r.GetString(9), r.GetInt64(10), ReadStacks(r.GetString(11))));
+        command.CommandText = "SELECT owner, friend FROM allowed";
+        using (var r = command.ExecuteReader())
+            while (r.Read())
+                world.Allowances.Add((r.GetString(0), r.GetString(1), true));
         command.CommandText = "SELECT value FROM facts WHERE name = 'land'";
         if (command.ExecuteScalar() is string land)
             world.LandId = ulong.Parse(land, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
@@ -214,7 +243,9 @@ public sealed class SqliteWorldStore : IWorldStore
         foreach (var (x, z, data) in changes.Tiles)
             Run("INSERT OR REPLACE INTO terrain_tiles VALUES ($a, $b, $c)", ("$a", x), ("$b", z), ("$c", data));
         foreach (var c in changes.Cellars)
-            Run("INSERT OR REPLACE INTO cellars VALUES ($a, $b, $c, $d)", ("$a", c.Id), ("$b", c.X), ("$c", c.Z), ("$d", c.Height));
+            Run("INSERT OR REPLACE INTO cellars VALUES ($a, $b, $c, $d, $e, '')", ("$a", c.Id), ("$b", c.X), ("$c", c.Z), ("$d", c.Height), ("$e", c.Margin));
+        foreach (var (cellar, owner) in changes.CellarOwners)
+            Run("UPDATE cellars SET owner = $b WHERE id = $a", ("$a", cellar), ("$b", owner));
         foreach (var p in changes.Players)
         {
             var s = p.State;
@@ -236,6 +267,18 @@ public sealed class SqliteWorldStore : IWorldStore
             Run("INSERT OR REPLACE INTO gone_props VALUES ($a, $b, $c, $d)", ("$a", x), ("$b", z), ("$c", (long)gone.Rooted), ("$d", (long)gone.Finds));
         foreach (var (a, b) in changes.Meetings)
             Run("INSERT OR IGNORE INTO meetings VALUES ($a, $b)", ("$a", a), ("$b", b));
+        foreach (uint id in changes.GonePieces)
+            Run("DELETE FROM pieces WHERE id = $a", ("$a", id));
+        foreach (uint id in changes.GoneBuildings)
+            Run("DELETE FROM buildings WHERE id = $a", ("$a", id));
+        foreach (var b in changes.Buildings)
+            Run("INSERT OR REPLACE INTO buildings VALUES ($a, $x, $y, $z, $yaw)", ("$a", b.Id), ("$x", b.Origin.X), ("$y", b.Origin.Y), ("$z", b.Origin.Z), ("$yaw", b.Yaw));
+        foreach (var p in changes.Pieces)
+            Run("INSERT OR REPLACE INTO pieces VALUES ($a, $b, $item, $x, $level, $z, $turn, $open, $shallow, $owner, $placed, $chest)",
+                ("$a", p.Id), ("$b", p.Building), ("$item", p.Item), ("$x", p.At.X), ("$level", p.At.Level), ("$z", p.At.Z), ("$turn", p.At.Turn),
+                ("$open", p.Open), ("$shallow", p.Shallow), ("$owner", p.Owner), ("$placed", p.Placed), ("$chest", Write(p.Chest)));
+        foreach (var (owner, friend, allowed) in changes.Allowances)
+            Run(allowed ? "INSERT OR IGNORE INTO allowed VALUES ($a, $b)" : "DELETE FROM allowed WHERE owner = $a AND friend = $b", ("$a", owner), ("$b", friend));
         if (changes.LandId != 0)
             Run("INSERT OR REPLACE INTO facts VALUES ('land', $a)", ("$a", changes.LandId.ToString("x16", CultureInfo.InvariantCulture)));
         transaction.Commit();

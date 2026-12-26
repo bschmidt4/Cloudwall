@@ -21,6 +21,8 @@ public sealed class TerrainMap(LandMap land)
     private const float Step = 1f / 64f;
     private const short MaxChange = 8 * 64;
     public const float BrushRadius = 2.2f;
+    /// <summary>How far away someone can dig.</summary>
+    public const float DigReach = 6f;
     private const float BrushDepth = 0.5f;
 
     private sealed class Tile
@@ -89,7 +91,7 @@ public sealed class TerrainMap(LandMap land)
             {
                 float dx = x - center.X, dz = z - center.Z;
                 float falloff = 1f - (dx * dx + dz * dz) / (BrushRadius * BrushRadius);
-                if (falloff <= 0f || IsProtected(x, z))
+                if (falloff <= 0f || IsProtected(x, z) || (raise && BuiltAbove?.Invoke(x, z) == true))
                     continue;
                 int amount = (int)MathF.Round(BrushDepth * falloff / Step) * (raise ? 1 : -1);
                 ref short change = ref Edit(x, z).Change[IndexOf(x, z)];
@@ -111,7 +113,17 @@ public sealed class TerrainMap(LandMap land)
         InCellar((int)MathF.Round(x), (int)MathF.Round(z)) ? float.NaN : HeightAt(x, z);
 
     /// <summary>Ground nobody may change: cellars, the cliff edge, and around trees and boulders.</summary>
-    private bool IsProtected(int x, int z) => Land.IsBedrock(x, z) || !Land.IsLand(x, z) || InCellar(x, z) || Flora.Covers(x, z);
+    private bool IsProtected(int x, int z) => Land.IsBedrock(x, z) || !Land.IsLand(x, z) || InCellar(x, z) || Flora.Covers(x, z) || BuiltOver?.Invoke(x, z) == true;
+
+    /// <summary>Whether the room of a cellar is below a point.</summary>
+    public bool RoomBelow(float x, float z) => CellarAt((int)MathF.Round(x), (int)MathF.Round(z)) is { } cellar && cellar.RoomBelow(x, z);
+
+    /// <summary>Says which ground nobody may change because something is built on it.</summary>
+    public Func<int, int, bool>? BuiltOver { get; set; }
+    /// <summary>Says which ground nobody may raise, because it would come up through something built.</summary>
+    public Func<int, int, bool>? BuiltAbove { get; set; }
+    /// <summary>Says whether something built reaches into where a cellar would be.</summary>
+    public Func<Cellar, bool>? BuiltInto { get; set; }
 
     private bool InCellar(int x, int z) => CellarAt(x, z) != null;
 
@@ -160,6 +172,23 @@ public sealed class TerrainMap(LandMap land)
     /// <summary>Levels the ground and opens a hatch, if the spot allows it.</summary>
     public bool TryPlaceCellar(uint id, Vector3 at, out Cellar cellar, out GroundRect rect)
     {
+        if (!Fits(id, at, out cellar, out rect))
+            return false;
+        for (int z = rect.MinZ; z <= rect.MaxZ; z++)
+            for (int x = rect.MinX; x <= rect.MaxX; x++)
+                Edit(x, z).Change[IndexOf(x, z)] = (short)MathF.Round((cellar.Height - Land.HeightAt(x, z)) / Step);
+        foreach (var (x, z) in cellar.Holes())
+            Edit(x, z).Hole[IndexOf(x, z)] = true;
+        Register(cellar);
+        Changed?.Invoke(rect);
+        return true;
+    }
+
+    /// <summary>Whether a cellar could go here, as far as the ground is concerned.</summary>
+    public bool CanPlaceCellar(Vector3 at) => Fits(0, at, out _, out _);
+
+    private bool Fits(uint id, Vector3 at, out Cellar cellar, out GroundRect rect)
+    {
         int x0 = (int)MathF.Round(at.X), z0 = (int)MathF.Round(at.Z);
         cellar = new Cellar(id, x0, z0, 0f);
         rect = new GroundRect(cellar.MinX, cellar.MinZ, cellar.MaxX, cellar.MaxZ);
@@ -172,18 +201,11 @@ public sealed class TerrainMap(LandMap land)
             for (int x = rect.MinX; x <= rect.MaxX; x++)
                 // Written this way round so that NaN (no ground) also counts as too steep.
                 if (!(MathF.Abs(HeightAt(x, z) - level) <= maxSlope) || MathF.Abs(level - Land.HeightAt(x, z)) > MaxChange * Step
-                    || IsProtected(x, z) || Land.HasWater(x, z))
+                    || IsProtected(x, z) || Land.HasWater(x, z) || (HeightAt(x, z) < level && BuiltAbove?.Invoke(x, z) == true))
                     return false;
 
         cellar = cellar with { Height = level };
-        for (int z = rect.MinZ; z <= rect.MaxZ; z++)
-            for (int x = rect.MinX; x <= rect.MaxX; x++)
-                Edit(x, z).Change[IndexOf(x, z)] = (short)MathF.Round((level - Land.HeightAt(x, z)) / Step);
-        foreach (var (x, z) in cellar.Holes())
-            Edit(x, z).Hole[IndexOf(x, z)] = true;
-        Register(cellar);
-        Changed?.Invoke(rect);
-        return true;
+        return BuiltInto?.Invoke(cellar) != true;
     }
 
     /// <summary>Records a cellar decided elsewhere (by the server or a save). Its ground arrives separately.</summary>

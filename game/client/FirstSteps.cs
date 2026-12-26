@@ -1,19 +1,31 @@
 using System.Linq;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 
 namespace Cloudwall.Game.Client;
 
-/// <summary>Tells a new player what to do next, up to their first workbench.</summary>
+/// <summary>Tells a new player what to do next, up to the first piece of their house.</summary>
 public static class FirstSteps
 {
     public static string Next(ClientSession session)
     {
         var data = session.Data;
         if (data.Gathering is not { } rules || data.Items.FirstOrDefault(i => i.Stands == Shared.Sim.ObjectKind.Bench) is not { } bench
-            || data.RecipeFor(bench) is not { } recipe || session.Known.Contains(bench.Index))
+            || data.RecipeFor(bench) is not { } recipe)
             return "";
         bool Knows(ItemKind kind) => session.Known.Contains(kind.Index);
+        if (Knows(bench))
+        {
+            var foundations = data.Pieces.Where(p => p.Shape == PieceShape.Foundation).Select(p => p.Item).ToList();
+            // Whoever has held a wall has come this far, also when helping with a friend's house.
+            if (foundations.Count == 0 || data.Pieces.Any(p => p.Shape is not (PieceShape.Foundation or PieceShape.Chest or PieceShape.Hatch) && Knows(p.Item)))
+                return "";
+            if (!foundations.Any(Knows))
+                return $"Stand at a workbench and press E. A {foundations[0].Name.ToLowerInvariant()} is the first piece of a house";
+            return session.Builds?.Count > 0 || foundations.Find(f => f.Index == session.Shoulder) is not { } carried ? ""
+                : $"Carry the {carried.Name.ToLowerInvariant()} to where you want to live, away from where new players arrive, and click to build it";
+        }
         string Missing(Recipe r) => string.Join(" and ", r.Needs.Select(n => (n.Kind, Left: n.Count - session.Pack.CountOf(n.Kind.Index))).Where(n => n.Left > 0)
             .Select(n => $"{n.Left} more {n.Kind.Name.ToLowerInvariant()}{(n.Left > 1 ? n.Kind.Name.EndsWith("ch") ? "es" : "s" : "")}"));
         bool hasAxe = session.Pack.Slots.Any(s => !s.Empty && data.Items[s.Item].Tool == ToolKind.Axe);

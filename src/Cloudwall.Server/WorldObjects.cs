@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Cloudwall.Shared;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
@@ -136,7 +137,7 @@ public sealed class WorldObjects
     {
         var item = new Item(_nextId++, form ?? ObjectForm.Log, pose, contents ?? []) { LastReport = _tick };
         if (item.Kind == ObjectKind.Drop)
-            item.EndTick = _tick + (uint)_data.DropMinutes * 60 * SimConfig.TickRate;
+            item.EndTick = _tick + (item.Contents.Any(c => _data.Items[c.Item].Large) ? (uint)_data.LargeDropHours * 60 : (uint)_data.DropMinutes) * 60 * SimConfig.TickRate;
         if (resting)
             item.Round();
         _items[item.Id] = item;
@@ -358,12 +359,39 @@ public sealed class WorldObjects
         return false;
     }
 
+    /// <summary>Whether a cart or bench stands where something is to be built.</summary>
+    internal bool StandsIn(IReadOnlyList<SolidBox> boxes)
+    {
+        const float step = 0.3f;
+        foreach (var item in Near(boxes[0].Center, 6f))
+        {
+            if (!item.Form.Stands)
+                continue;
+            foreach (var box in boxes)
+            {
+                Vector3 half = Vector3.Max(box.Size / 2f - new Vector3(0.05f), Vector3.Zero);
+                int nx = (int)MathF.Ceiling(2f * half.X / step), ny = (int)MathF.Ceiling(2f * half.Y / step), nz = (int)MathF.Ceiling(2f * half.Z / step);
+                for (int x = 0; x <= nx; x++)
+                    for (int y = 0; y <= ny; y++)
+                        for (int z = 0; z <= nz; z++)
+                        {
+                            var part = new Vector3(nx == 0 ? 0.5f : (float)x / nx, ny == 0 ? 0.5f : (float)y / ny, nz == 0 ? 0.5f : (float)z / nz);
+                            Vector3 point = box.Center + Vector3.Transform((part * 2f - Vector3.One) * half, box.Turn);
+                            if ((item.Kind == ObjectKind.Cart ? CartShape.DistanceTo(item.Pose, point) : BenchShape.DistanceTo(item.Pose, point)) < 0.02f)
+                                return true;
+                        }
+            }
+        }
+        return false;
+    }
+
     /// <summary>Everything that lies still with its middle this close, nearest first.</summary>
     internal List<uint> LyingNear(Vector3 at, float radius) =>
         [.. Near(at, radius).Where(i => !i.Moving).OrderBy(i => Vector3.DistanceSquared(i.Pose.Position, at)).ThenBy(i => i.Id).Select(i => i.Id)];
 
     /// <summary>The nearest log or trunk in front of someone, with how far it is.</summary>
-    internal (uint Id, float Distance)? InFront(Vector3 feet, Vector3 forward, float reach)
+    /// <param name="sees">Whether nothing hides a point from them.</param>
+    internal (uint Id, float Distance)? InFront(Vector3 feet, Vector3 forward, float reach, Func<Vector3, bool> sees)
     {
         Item? best = null;
         float nearest = reach;
@@ -371,7 +399,8 @@ public sealed class WorldObjects
         {
             if (!item.Form.IsWood)
                 continue;
-            if (item.Form.InFront(item.Pose, feet, forward) is { } distance && distance < nearest)
+            if (item.Form.InFront(item.Pose, feet, forward) is { } distance && distance < nearest
+                && sees(item.Form.Nearest(item.Pose, feet + new Vector3(0f, 0.8f, 0f)) + new Vector3(0f, 0.1f, 0f)))
                 (best, nearest) = (item, distance);
         }
         return best == null ? null : (best.Id, nearest);

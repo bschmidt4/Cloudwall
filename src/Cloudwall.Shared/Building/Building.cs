@@ -1,0 +1,320 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Cloudwall.Shared.Net;
+
+namespace Cloudwall.Shared.Building;
+
+/// <summary>One built piece.</summary>
+public sealed class Piece(uint id, PieceKind kind, Place at)
+{
+    public uint Id { get; } = id;
+    public PieceKind Kind { get; } = kind;
+    public PieceShape Shape => Kind.Shape;
+    public Place At { get; } = at;
+    /// <summary>For doors.</summary>
+    public bool Open { get; set; }
+    /// <summary>For foundations over a cellar, which mustn't reach into it.</summary>
+    public bool Shallow { get; init; }
+    /// <summary>How firmly it is held up, from 100 on the ground. Set by its building.</summary>
+    public int Strength { get; internal set; }
+    /// <summary>What holds it up best, or null if it stands on the ground.</summary>
+    internal Piece? Support;
+
+    public void Write(PacketWriter w)
+    {
+        w.VarUInt(Id);
+        w.Byte(Kind.Index);
+        w.Byte((byte)(At.Turn | (Open ? 4 : 0) | (Shallow ? 8 : 0)));
+        At.Write(w);
+    }
+
+    /// <summary>Returns null if the message is damaged.</summary>
+    public static Piece? Read(ref PacketReader r, IReadOnlyList<PieceKind> kinds)
+    {
+        uint id = r.VarUInt();
+        byte kind = r.Byte(), flags = r.Byte();
+        var at = Place.Read(ref r, flags & 3);
+        return r.Failed || kind >= kinds.Count || !at.InRange ? null : new Piece(id, kinds[kind], at) { Open = (flags & 4) != 0, Shallow = (flags & 8) != 0 };
+    }
+}
+
+/// <summary>
+/// Pieces on one grid, which can lie at any angle in the world. Knows what holds what up: strength comes from the ground
+/// and gets less with every piece on the way.
+/// </summary>
+public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rules)
+{
+    public const int MaxPieces = 4000;
+    private const int Ground = 100;
+
+    /// <summary>A line along the edge of a floor, or a corner of the grid. Pieces that share one can hold each other.</summary>
+    private readonly record struct Joint(bool Corner, int X, int Level, int Z, int Side);
+    /// <summary>Which part of a piece is at a joint.</summary>
+    private enum Part : byte { Bottom, Level, Top }
+
+    private readonly Dictionary<Slot, Piece> _slots = [];
+    private readonly Dictionary<Joint, List<(Piece Piece, Part Part)>> _joints = [];
+    private readonly Dictionary<(int X, int Z), List<Piece>> _columns = [];
+
+    public uint Id { get; } = id;
+    /// <summary>The corner of cell 0, 0 at level 0.</summary>
+    public Vector3 Origin { get; } = origin;
+    public float Yaw { get; } = yaw;
+    public Quaternion Turn { get; } = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
+    public IReadOnlyCollection<Piece> Pieces => _slots.Values;
+    /// <summary>Everything is within this distance of <see cref="Middle"/>, on the map. Only ever grows.</summary>
+    public float Reach { get; private set; }
+    public Vector3 Middle { get; private set; } = origin;
+    private int _minX = int.MaxValue, _minZ = int.MaxValue, _maxX = int.MinValue, _maxZ = int.MinValue;
+
+    public Vector3 ToWorld(Vector3 local) => Origin + Vector3.Transform(local, Turn);
+    public Vector3 ToLocal(Vector3 world) => Vector3.Transform(world - Origin, Quaternion.Conjugate(Turn));
+    public static int CellOf(float local) => (int)MathF.Floor(local / PieceForm.Grid);
+
+    public Piece? At(in Slot slot) => _slots.GetValueOrDefault(slot);
+
+    public (Vector3 At, Quaternion Turn) PoseOf(PieceShape shape, in Place place)
+    {
+        var (at, turn) = PieceForm.Pose(shape, place);
+        return (ToWorld(at), Quaternion.Normalize(Turn * turn));
+    }
+
+    /// <summary>Where someone looks when they mean this piece.</summary>
+    public Vector3 MiddleOf(PieceShape shape, in Place place)
+    {
+        var (at, turn) = PoseOf(shape, place);
+        return at + Vector3.Transform(PieceForm.Middle(shape), turn);
+    }
+
+    /// <summary>The solid parts of a piece in the world.</summary>
+    public SolidBox[] BoxesOf(PieceShape shape, Place place, bool open = false, bool shallow = false)
+    {
+        var (at, turn) = PoseOf(shape, place);
+        return [.. PieceForm.Boxes(shape, open, shallow).Select(b => b.Within(at, turn))];
+    }
+
+    public SolidBox[] BoxesOf(Piece p) => BoxesOf(p.Shape, p.At, p.Open, p.Shallow);
+
+    /// <summary>Pieces in the columns of cells around a point, somewhat more than asked for.</summary>
+    public IEnumerable<Piece> Around(Vector3 world, float radius)
+    {
+        Vector3 local = ToLocal(world);
+        int x0 = Math.Max(_minX, CellOf(local.X - radius) - 1), x1 = Math.Min(_maxX, CellOf(local.X + radius) + 1);
+        int z0 = Math.Max(_minZ, CellOf(local.Z - radius) - 1), z1 = Math.Min(_maxZ, CellOf(local.Z + radius) + 1);
+        for (int x = x0; x <= x1; x++)
+            for (int z = z0; z <= z1; z++)
+                if (_columns.TryGetValue((x, z), out var column))
+                    foreach (var piece in column)
+                        yield return piece;
+    }
+
+    // --- What fits ------------------------------------------------------------------------------
+
+    /// <summary>Whether the grid has room for a piece and something to hold it up. Says nothing about the world around it.</summary>
+    public BuildProblem Fits(PieceKind kind, in Place p)
+    {
+        if (!p.InRange || (kind.Shape == PieceShape.Foundation && p.Level != 0) || (p.Level < 0 && kind.Shape != PieceShape.Stairs) || (!PieceForm.Turns(kind.Shape) && p.Turn != 0) || kind.Shape == PieceShape.Hatch)
+            return BuildProblem.Uneven;
+        if (_slots.Count >= MaxPieces)
+            return BuildProblem.Full;
+        var slot = PieceForm.SlotOf(kind.Shape, p);
+        // Stairs need the way up to stay open.
+        bool stairsBelow = slot.Kind == SlotKind.Cell && At(new Slot(SlotKind.Volume, p.X, p.Level - 1, p.Z))?.Shape == PieceShape.Stairs;
+        bool floorAbove = kind.Shape == PieceShape.Stairs && At(new Slot(SlotKind.Cell, p.X, p.Level + 1, p.Z)) != null;
+        if (_slots.ContainsKey(slot) || stairsBelow || floorAbove)
+            return BuildProblem.Taken;
+        if (kind.Shape == PieceShape.Stairs)
+            for (int side = 0; side < 4; side++)
+                if (_slots.ContainsKey(new Slot(SlotKind.Against, p.X, p.Level, p.Z, side)))
+                    return BuildProblem.Taken;
+        if (kind.Shape == PieceShape.Chest)
+        {
+            if (At(new Slot(SlotKind.Volume, p.X, p.Level, p.Z))?.Shape == PieceShape.Stairs)
+                return BuildProblem.Taken;
+            return At(new Slot(SlotKind.Cell, p.X, p.Level, p.Z)) == null ? BuildProblem.NeedsFloor : BuildProblem.None;
+        }
+        if (kind.Shape == PieceShape.Door)
+            return At(slot with { Kind = SlotKind.Edge })?.Shape != PieceShape.Doorway ? BuildProblem.NeedsDoorway : BuildProblem.None;
+        return StrengthFor(kind, p).Strength <= 0 ? BuildProblem.Unsupported : BuildProblem.None;
+    }
+
+    /// <summary>How strong a piece would be, and what would hold it.</summary>
+    public (int Strength, Piece? Support) StrengthFor(PieceKind kind, in Place p)
+    {
+        switch (kind.Shape)
+        {
+            case PieceShape.Foundation:
+                return (Ground, null);
+            case PieceShape.Chest:
+                return At(new Slot(SlotKind.Cell, p.X, p.Level, p.Z)) is { } floor ? (floor.Strength, floor) : (0, null);
+            case PieceShape.Door:
+                return At(new Slot(SlotKind.Edge, p.X, p.Level, p.Z, p.Turn & 1)) is { Shape: PieceShape.Doorway } frame ? (frame.Strength, frame) : (0, null);
+        }
+        int best = 0;
+        Piece? by = null;
+        foreach (var (joint, part) in JointsOf(kind.Shape, p))
+            foreach (var (other, there) in CollectionsMarshal.AsSpan(_joints.GetValueOrDefault(joint)))
+                if (Carries(other, kind) && other.Strength - Loss(kind, part, there) is var strength && strength > best)
+                    (best, by) = (strength, other);
+        return (best, by);
+    }
+
+    /// <summary>Stone is too heavy for anything but stone to carry.</summary>
+    private static bool Carries(Piece holder, PieceKind kind) => kind.Material != PieceMaterial.Stone || holder.Kind.Material == PieceMaterial.Stone;
+
+    private int Loss(PieceKind kind, Part mine, Part theirs)
+    {
+        var material = rules.For(kind.Material);
+        return mine switch
+        {
+            Part.Top => theirs == Part.Top ? material.Side : material.Hang,
+            Part.Bottom => theirs == Part.Bottom ? material.Side : material.Up,
+            _ => theirs == Part.Top ? material.Up : material.Side,
+        };
+    }
+
+    private static IEnumerable<(Joint, Part)> JointsOf(PieceShape shape, Place p)
+    {
+        static Joint Edge(int x, int level, int z, int side) => new(false, x, level, z, side);
+        static Joint Corner(int x, int level, int z) => new(true, x, level, z, 0);
+        // An edge and both of its corners
+        static IEnumerable<(Joint, Part)> Line(int x, int level, int z, int side, Part part) =>
+            [(Edge(x, level, z, side), part), (Corner(x, level, z), part), (side == 0 ? Corner(x + 1, level, z) : Corner(x, level, z + 1), part)];
+        int side = p.Turn & 1;
+        switch (shape)
+        {
+            case PieceShape.Foundation:
+            case PieceShape.Floor:
+                return [
+                    (Edge(p.X, p.Level, p.Z, 0), Part.Level), (Edge(p.X, p.Level, p.Z, 1), Part.Level),
+                    (Edge(p.X, p.Level, p.Z + 1, 0), Part.Level), (Edge(p.X + 1, p.Level, p.Z, 1), Part.Level),
+                    (Corner(p.X, p.Level, p.Z), Part.Level), (Corner(p.X + 1, p.Level, p.Z), Part.Level),
+                    (Corner(p.X, p.Level, p.Z + 1), Part.Level), (Corner(p.X + 1, p.Level, p.Z + 1), Part.Level),
+                ];
+            case PieceShape.Wall:
+            case PieceShape.Window:
+            case PieceShape.Doorway:
+                return Line(p.X, p.Level, p.Z, side, Part.Bottom).Concat(Line(p.X, p.Level + 1, p.Z, side, Part.Top));
+            case PieceShape.Gable:
+                // Only its high end reaches the level above: +X or, on the other edge, -Z, unless it is flipped.
+                bool far = (p.Turn & 2) == 0 == (side == 0);
+                var high = !far ? Corner(p.X, p.Level + 1, p.Z) : side == 0 ? Corner(p.X + 1, p.Level + 1, p.Z) : Corner(p.X, p.Level + 1, p.Z + 1);
+                return Line(p.X, p.Level, p.Z, side, Part.Bottom).Append((high, Part.Top));
+            case PieceShape.Stairs:
+            case PieceShape.Roof:
+                var near = Line(p.X, p.Level + 1, p.Z, side, Part.Top);
+                var away = side == 0 ? Line(p.X, p.Level + 1, p.Z + 1, 0, Part.Top) : Line(p.X + 1, p.Level + 1, p.Z, 1, Part.Top);
+                return p.Turn < 2
+                    ? near.Concat(side == 0 ? Line(p.X, p.Level, p.Z + 1, 0, Part.Bottom) : Line(p.X + 1, p.Level, p.Z, 1, Part.Bottom))
+                    : away.Concat(Line(p.X, p.Level, p.Z, side, Part.Bottom));
+            case PieceShape.Pillar:
+                return [(Corner(p.X, p.Level, p.Z), Part.Bottom), (Corner(p.X, p.Level + 1, p.Z), Part.Top)];
+            default:
+                return [];
+        }
+    }
+
+    // --- Changing it ----------------------------------------------------------------------------
+
+    /// <summary>Adds a piece, which may make others stronger. Pieces from saves and messages can come in any order.</summary>
+    public bool Add(Piece piece)
+    {
+        if (!_slots.TryAdd(PieceForm.SlotOf(piece.Shape, piece.At), piece))
+            return false;
+        var cell = (piece.At.X, piece.At.Z);
+        if (!_columns.TryGetValue(cell, out var column))
+            _columns[cell] = column = [];
+        column.Add(piece);
+        foreach (var (joint, part) in JointsOf(piece.Shape, piece.At))
+        {
+            if (!_joints.TryGetValue(joint, out var there))
+                _joints[joint] = there = [];
+            there.Add((piece, part));
+        }
+        (_minX, _maxX) = (Math.Min(_minX, piece.At.X), Math.Max(_maxX, piece.At.X));
+        (_minZ, _maxZ) = (Math.Min(_minZ, piece.At.Z), Math.Max(_maxZ, piece.At.Z));
+        Middle = ToWorld(new Vector3((_minX + _maxX + 1) / 2f, 0f, (_minZ + _maxZ + 1) / 2f) * PieceForm.Grid);
+        Reach = new Vector2(_maxX - _minX + 1, _maxZ - _minZ + 1).Length() / 2f * PieceForm.Grid;
+        (piece.Strength, piece.Support) = StrengthFor(piece.Kind, piece.At);
+        if (piece.Strength > 0)
+            Spread([piece]);
+        return true;
+    }
+
+    /// <summary>Removes a piece, and everything that nothing holds up any more. Returns those others.</summary>
+    public List<Piece> Remove(Piece piece)
+    {
+        Detach(piece);
+        // Everything that was held up by it, directly or not, has to look for something else.
+        var loose = new HashSet<Piece>();
+        var queue = new Queue<Piece>([piece]);
+        while (queue.TryDequeue(out var gone))
+            foreach (var other in Beside(gone))
+                if (other.Support == gone && loose.Add(other))
+                    queue.Enqueue(other);
+        foreach (var other in loose)
+            (other.Strength, other.Support) = (0, null);
+        var held = new List<Piece>();
+        foreach (var other in loose)
+        {
+            (other.Strength, other.Support) = StrengthFor(other.Kind, other.At);
+            if (other.Strength > 0)
+                held.Add(other);
+        }
+        Spread(held);
+        var fallen = loose.Where(p => p.Strength <= 0).OrderBy(p => p.Id).ToList();
+        foreach (var other in fallen)
+            Detach(other);
+        return fallen;
+    }
+
+    private void Detach(Piece piece)
+    {
+        _slots.Remove(PieceForm.SlotOf(piece.Shape, piece.At));
+        _columns[(piece.At.X, piece.At.Z)].Remove(piece);
+        foreach (var (joint, _) in JointsOf(piece.Shape, piece.At))
+            if (_joints.TryGetValue(joint, out var there))
+            {
+                there.RemoveAll(t => t.Piece == piece);
+                if (there.Count == 0)
+                    _joints.Remove(joint);
+            }
+    }
+
+    /// <summary>Everything that this piece could hold up.</summary>
+    private IEnumerable<Piece> Beside(Piece piece)
+    {
+        foreach (var (joint, _) in JointsOf(piece.Shape, piece.At))
+            foreach (var (other, _) in _joints.GetValueOrDefault(joint) ?? [])
+                if (other != piece)
+                    yield return other;
+        var p = piece.At;
+        if (piece.Shape is PieceShape.Foundation or PieceShape.Floor)
+            for (int side = 0; side < 4; side++)
+                if (At(new Slot(SlotKind.Against, p.X, p.Level, p.Z, side)) is { } chest)
+                    yield return chest;
+        if (piece.Shape == PieceShape.Doorway && At(new Slot(SlotKind.Door, p.X, p.Level, p.Z, p.Turn & 1)) is { } door)
+            yield return door;
+    }
+
+    /// <summary>Passes strength on from these pieces, the strongest first, for as long as it helps anyone.</summary>
+    private void Spread(List<Piece> from)
+    {
+        var queue = new PriorityQueue<Piece, int>(from.Select(p => (p, -p.Strength)));
+        while (queue.TryDequeue(out var piece, out int strength))
+        {
+            if (-strength != piece.Strength)
+                continue;
+            foreach (var other in Beside(piece).ToList())
+            {
+                if (other.Shape == PieceShape.Foundation || other.Strength >= piece.Strength)
+                    continue;
+                var (now, by) = StrengthFor(other.Kind, other.At);
+                if (now <= other.Strength)
+                    continue;
+                (other.Strength, other.Support) = (now, by);
+                queue.Enqueue(other, -now);
+            }
+        }
+    }
+}

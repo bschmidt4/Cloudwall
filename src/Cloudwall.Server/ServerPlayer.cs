@@ -51,12 +51,17 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>The pack as it goes into the next save.</summary>
     public SavedStack[] SavedPack = [];
     public bool PackToSend;
-    public uint NextDropTick, NextHaulTick, NextCraftTick;
+    public uint NextDropTick, NextHaulTick, NextCraftTick, NextRefusal;
     /// <summary>Every kind of item they have ever held, also as it goes into the next save.</summary>
     public readonly HashSet<ushort> Known = [];
     public string[] SavedKnown = [];
     public bool KnownToSend;
     public GameServer.Making? Making;
+    /// <summary>Buildings this client knows about.</summary>
+    public readonly HashSet<uint> Buildings = [];
+    /// <summary>The chest they have open, or 0.</summary>
+    public uint Chest;
+    public bool ChestToSend, PeopleToSend = true;
     /// <summary>The slot of the pack that is in hand.</summary>
     public int Hand;
     /// <summary>What others have been told is in hand and on the shoulder: one more than the item, or 0 for nothing.</summary>

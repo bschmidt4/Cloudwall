@@ -16,6 +16,10 @@ public sealed class GodotCollision : ICollisionWorld
     public const uint WorldLayer = 1;
     /// <summary>Parked carts. Solid to people, but not to other carts.</summary>
     public const uint CartLayer = 4;
+    /// <summary>Built pieces that nobody can reach through.</summary>
+    public const uint WallLayer = 16;
+    /// <summary>Built of stone, which nobody can climb.</summary>
+    public const uint SmoothLayer = 32;
     private const float Margin = 0.01f;
 
     private readonly Rid _space;
@@ -64,7 +68,25 @@ public sealed class GodotCollision : ICollisionWorld
             if (_result.GetCollisionNormal(i) is var other && other.Dot(_parameters.Motion) is var dot && dot < against)
                 (normal, against) = (other, dot);
         hit = new SweepHit { Travel = _result.GetTravel().ToShared(), Normal = normal.ToShared() };
+        // Asking for the layer takes time, and nobody climbs a floor.
+        if (normal.Y < 0.8f)
+        {
+            // Where wood and stone meet, both may be equally in the way. Then the wood can be held on to, on every computer.
+            hit.Smooth = true;
+            float nearly = against + 0.02f * _parameters.Motion.Length();
+            for (int i = 0; i < _result.GetCollisionCount() && hit.Smooth; i++)
+                if (_result.GetCollisionNormal(i).Dot(_parameters.Motion) <= nearly)
+                    hit.Smooth = (PhysicsServer3D.BodyGetCollisionLayer(_result.GetColliderRid(i)) & SmoothLayer) != 0;
+        }
         return true;
+    }
+
+    private readonly PhysicsRayQueryParameters3D _sight = new() { CollisionMask = WallLayer };
+
+    public bool WallBetween(NVector3 from, NVector3 to)
+    {
+        (_sight.From, _sight.To) = (from.ToGodot(), to.ToGodot());
+        return PhysicsServer3D.SpaceGetDirectState(_space).IntersectRay(_sight).Count > 0;
     }
 
     public float GroundAt(NVector3 feet) => Ground?.HeightAt(feet) ?? float.NaN;

@@ -1,4 +1,5 @@
 using System.Numerics;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
@@ -92,6 +93,8 @@ public sealed class ClientSession : IDisposable
     public long SnapshotsReceived { get; private set; }
     public int Corrections { get; private set; }
     public float LargestCorrection { get; private set; }
+    /// <summary>What the last correction was about, for finding out why: the prediction, and what the server said.</summary>
+    public (MoveState Mine, MoveState Theirs) LastCorrection { get; private set; }
     public int RoundTripMs => _net.RoundTripMs(0);
 
     public event Action<uint, uint>? HitReceived;
@@ -138,6 +141,20 @@ public sealed class ClientSession : IDisposable
     public IReadOnlySet<ushort> Known => _known;
     /// <summary>Some recipes were revealed. The first time after joining, these are all of them.</summary>
     public event Action<IReadOnlyList<Recipe>>? Revealed;
+
+    /// <summary>Buildings nearby, once joined. Null on worlds without ground.</summary>
+    public BuildingMap? Builds { get; private set; }
+    /// <summary>The chest that is open, or 0, and what is in it.</summary>
+    public uint ChestId { get; private set; }
+    public Pack? Chest { get; private set; }
+    public event Action? ChestChanged;
+    /// <summary>How many times the player closed a chest without an answer from the server yet.</summary>
+    private int _closing;
+    /// <summary>Everyone the local player has met, and whether they may build and open doors at their place.</summary>
+    public IReadOnlyList<(string Name, bool Allowed)> People { get; private set; } = [];
+    public event Action? PeopleChanged;
+    /// <summary>Something could not be built, taken down or used.</summary>
+    public event Action<BuildProblem>? BuildRefused;
 
     /// <param name="collision">Leave null to skip prediction, as most bots do.</param>
     /// <param name="land">Leave null to ignore the ground, as bots do.</param>
@@ -316,6 +333,68 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    /// <summary>Builds what is on the shoulder.</summary>
+    public void Place(in Site site)
+    {
+        _writer.Begin(MessageType.Place).VarUInt(site.Building);
+        _writer.Byte((byte)site.At.Turn);
+        site.At.Write(_writer);
+        if (site.Building == 0)
+        {
+            _writer.Vector3(site.Origin);
+            _writer.Single(site.Yaw);
+        }
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>Digs a cellar with the hatch that is on the shoulder. Its stairs start here.</summary>
+    public void PlaceHatch(Vector3 at) => Place(new Site(0, default, at));
+
+    private void AskPiece(MessageType type, uint id)
+    {
+        _writer.Begin(type).VarUInt(id);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    public void TakeDown(uint piece) => AskPiece(MessageType.TakeDown, piece);
+    /// <summary>Opens or closes a door, or opens a chest.</summary>
+    public void UsePiece(uint piece) => AskPiece(MessageType.UsePiece, piece);
+    /// <summary>Takes a workbench onto the shoulder.</summary>
+    public void TakeBench(uint id) => Ask(MessageType.TakeBench, id);
+
+    /// <summary>Moves things between the pack and the open chest, or within the chest.</summary>
+    public void MoveInChest(bool fromChest, int from, bool toChest, int to, int count)
+    {
+        if (Chest == null)
+            return;
+        _writer.Begin(MessageType.MoveInChest).Bool(fromChest);
+        _writer.Byte((byte)from);
+        _writer.Bool(toChest);
+        _writer.Byte((byte)to);
+        _writer.UInt16((fromChest ? Chest : Pack).Slots[from].Item);
+        _writer.UInt16((ushort)count);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    public void CloseChest()
+    {
+        if (ChestId == 0)
+            return;
+        (ChestId, Chest) = (0, null);
+        _closing++;
+        _writer.Begin(MessageType.CloseChest);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+        ChestChanged?.Invoke();
+    }
+
+    /// <summary>Chooses whether someone the player has met may build here, and open doors and chests.</summary>
+    public void Allow(string name, bool allowed)
+    {
+        _writer.Begin(MessageType.Allow).String(name);
+        _writer.Bool(allowed);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     /// <summary>For testing: creates a cart in front of the player.</summary>
     public void MakeCart()
     {
@@ -373,13 +452,15 @@ public sealed class ClientSession : IDisposable
                         break;
                     }
                     Terrain = new TerrainMap(_land);
+                    var builds = Builds = new BuildingMap(Data.Building);
+                    builds.Protect(Terrain);
                 }
                 Joined = !r.Failed;
                 break;
             case MessageType.GameData:
                 try
                 {
-                    Data = GameData.Parse(r.String(GameData.MaxText), r.String(GameData.MaxText), r.String(GameData.MaxText));
+                    Data = GameData.Parse(r.String(GameData.MaxText), r.String(GameData.MaxText), r.String(GameData.MaxText), r.String(GameData.MaxText));
                     Pack = new Pack(Data);
                 }
                 catch (InvalidDataException)
@@ -455,6 +536,63 @@ public sealed class ClientSession : IDisposable
                         _known.Add((ushort)item);
                 if (Data.Recipes.Where(recipe => recipe.KnownTo(_known) && !recipe.KnownTo(before)).ToList() is { Count: > 0 } revealed)
                     Revealed?.Invoke(revealed);
+                break;
+            }
+            case MessageType.BuildingEnter:
+            {
+                uint id = r.VarUInt();
+                var origin = r.Vector3();
+                float yaw = r.Single();
+                for (uint n = r.VarUInt(); n > 0 && !r.Failed && Builds != null; n--)
+                    if (Piece.Read(ref r, Data.Pieces) is { } piece)
+                        Builds.Add(Builds.Open(id, origin, yaw), piece);
+                break;
+            }
+            case MessageType.BuildingLeave:
+                Builds?.Forget(r.VarUInt());
+                break;
+            case MessageType.PieceBuilt:
+                if (Builds?.Buildings.GetValueOrDefault(r.VarUInt()) is { } building && Piece.Read(ref r, Data.Pieces) is { } built)
+                    Builds.Add(building, built);
+                break;
+            case MessageType.PiecesGone:
+                for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+                    Builds?.Remove(r.VarUInt());
+                break;
+            case MessageType.PieceOpen:
+                if (r.VarUInt() is var door && r.Bool() is var open && !r.Failed)
+                    Builds?.SetOpen(door, open);
+                break;
+            case MessageType.Refused:
+                BuildRefused?.Invoke((BuildProblem)r.Byte());
+                break;
+            case MessageType.Chest:
+            {
+                uint chestId = r.VarUInt();
+                var chest = chestId == 0 ? null : Pack.Read(ref r, Data, chest: true);
+                if (r.Failed)
+                    break;
+                // Until the server answers that it is closed, news about it is old and must not open it again.
+                if (_closing > 0)
+                {
+                    _closing -= chestId == 0 ? 1 : 0;
+                    break;
+                }
+                if (chest == null && Chest == null)
+                    break;
+                (ChestId, Chest) = (chest == null ? 0 : chestId, chest);
+                ChestChanged?.Invoke();
+                break;
+            }
+            case MessageType.People:
+            {
+                var people = new List<(string, bool)>();
+                for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+                    people.Add((r.String(SimConfig.MaxNameLength * 4), r.Bool()));
+                if (r.Failed)
+                    break;
+                People = people;
+                PeopleChanged?.Invoke();
                 break;
             }
             case MessageType.ToolBroke:
@@ -641,6 +779,7 @@ public sealed class ClientSession : IDisposable
             && predictedThen.AirTicks == self.AirTicks && predictedThen.JumpWait == self.JumpWait)
             return;
 
+        LastCorrection = (predictedThen, self);
         // The server disagreed. Start again from its answer and replay everything it hasn't seen yet.
         double nowTick = ServerTick(_now);
         Vector3 before = Frames.PositionAt(Predicted.Frame, nowTick) + Predicted.Position + VisualOffset;

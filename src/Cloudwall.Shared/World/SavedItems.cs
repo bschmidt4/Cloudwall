@@ -1,3 +1,5 @@
+using System.Numerics;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Sim;
 
@@ -19,6 +21,14 @@ public readonly record struct SavedStack(int Slot, string Item, int Count, int W
         return new ItemStack(kind.Index, (ushort)Count, (ushort)Wear);
     }
 }
+
+/// <summary>The grid of a building.</summary>
+public sealed record SavedBuilding(uint Id, Vector3 Origin, float Yaw);
+
+/// <param name="Item">The id of the item it is made from.</param>
+/// <param name="Owner">The key of the player it belongs to.</param>
+/// <param name="Placed">In seconds since 1970.</param>
+public sealed record SavedPiece(uint Id, uint Building, string Item, Place At, bool Open, bool Shallow, string Owner, long Placed, SavedStack[] Chest);
 
 /// <summary>A log, a felled tree, or things lying on the ground.</summary>
 public sealed record SavedObject(uint Id, ObjectForm Form, ObjectPose Pose, bool Resting, SavedStack[] Contents);

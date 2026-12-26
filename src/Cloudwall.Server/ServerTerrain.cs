@@ -7,12 +7,13 @@ namespace Cloudwall.Server;
 /// <summary>Owns the ground: loads it, checks what players may change, and remembers what needs saving.</summary>
 internal sealed class ServerTerrain
 {
-    public const float Reach = 6f;
     public const uint DigCooldownTicks = 6;
 
     private readonly HashSet<(int, int)> _dirty = [];
     private readonly HashSet<(int X, int Z)> _taken = [];
     private readonly List<Cellar> _newCellars = [];
+    private readonly Dictionary<uint, string> _cellarOwners = [];
+    private readonly List<(uint, string)> _newOwners = [];
     private uint _nextCellar = 1;
 
     public TerrainMap Map { get; }
@@ -36,6 +37,8 @@ internal sealed class ServerTerrain
                 map.AddCellar(cellar);
                 _nextCellar = Math.Max(_nextCellar, cellar.Id + 1);
             }
+            foreach (var (cellar, owner) in saved.CellarOwners)
+                _cellarOwners[cellar] = owner;
             foreach (var (x, z, gone) in saved.GoneProps)
                 map.Flora.SetGone((x, z), gone);
         }
@@ -43,12 +46,20 @@ internal sealed class ServerTerrain
         map.Flora.Changed += tile => _taken.Add(tile);
     }
 
-    public bool TryPlaceCellar(Vector3 at, out Cellar cellar, out GroundRect rect)
+    /// <summary>The key of whoever dug a cellar, or null if it is nobody's.</summary>
+    public string? OwnerOf(uint cellar) => _cellarOwners.GetValueOrDefault(cellar);
+
+    public bool TryPlaceCellar(Vector3 at, string? owner, out Cellar cellar, out GroundRect rect)
     {
         if (!Map.TryPlaceCellar(_nextCellar, at, out cellar, out rect))
             return false;
         _nextCellar++;
         _newCellars.Add(cellar);
+        if (owner != null)
+        {
+            _cellarOwners[cellar.Id] = owner;
+            _newOwners.Add((cellar.Id, owner));
+        }
         return true;
     }
 
@@ -73,6 +84,8 @@ internal sealed class ServerTerrain
             changes.Tiles.Add((x, z, w.Span.ToArray()));
         }
         changes.Cellars.AddRange(_newCellars);
+        changes.CellarOwners.AddRange(_newOwners);
+        _newOwners.Clear();
         foreach (var (x, z) in _taken)
             changes.GoneProps.Add((x, z, Map.Flora.GoneIn((x, z))));
         _taken.Clear();

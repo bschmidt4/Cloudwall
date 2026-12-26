@@ -63,7 +63,8 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
     /// <summary>How far a point is from the line through the middle of this.</summary>
     public float DistanceTo(in ObjectPose pose, Vector3 point) => (Nearest(pose, point) - point).Length();
 
-    private Vector3 Nearest(in ObjectPose pose, Vector3 point)
+    /// <summary>The point on the line through the middle of this that is closest to another.</summary>
+    public Vector3 Nearest(in ObjectPose pose, Vector3 point)
     {
         Vector3 axis = Vector3.Transform(Vector3.UnitY, pose.Rotation) * HalfAxis, a = pose.Position - axis;
         float length = 2f * axis.LengthSquared();

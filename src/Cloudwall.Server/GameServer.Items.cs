@@ -104,7 +104,7 @@ public sealed partial class GameServer
             return false;
         // Someone else may have been quicker, or it rolled away.
         if (Objects?.ContentsOf(id) is not { } contents || p.State.Frame != 0
-            || Vector3.Distance(Objects.PoseOf(id)!.Value.Position, p.World + new Vector3(0f, 0.9f, 0f)) > PickUpReach)
+            || Vector3.Distance(Objects.PoseOf(id)!.Value.Position, p.World + new Vector3(0f, 0.9f, 0f)) > PickUpReach || !SeesPart(p, id))
             return true;
         var left = new List<ItemStack>();
         bool any = false;
@@ -127,7 +127,12 @@ public sealed partial class GameServer
         ushort item = r.UInt16(), count = r.UInt16();
         if (!r.Complete)
             return false;
-        if (item < _options.Data.Items.Count && p.Pack.Add(new ItemStack(item, count)) > 0)
+        if (item < _options.Data.Items.Count && _options.Data.Items[item] is { Large: true, Stands: null })
+        {
+            if (Objects != null && CanLift(p))
+                Shoulder(p, new ItemStack(item, 1), Objects.NewId());
+        }
+        else if (item < _options.Data.Items.Count && p.Pack.Add(new ItemStack(item, count)) > 0)
             PackChanged(p);
         return true;
     }

@@ -11,6 +11,8 @@
   },
   // How long dropped things stay on the ground.
   "dropMinutes": 60,
+  // Large things, such as walls waiting to be built, stay longer. Logs stay for good.
+  "largeDropHours": 24,
   // Two numbers are for the smallest and the largest. Someone swings about twice a second.
   "gathering": {
     "treeHits": [6, 10],
@@ -28,5 +30,18 @@
     "cartHolds": 8,
     // How much slower each thing in a cart makes whoever pulls it.
     "slowPercentEach": 5
+  },
+  "building": {
+    // Only the owner, and people they allow, can build or dig this many meters around each piece.
+    "claimReach": 10,
+    // Nobody can build or dig this close to where new players arrive.
+    "startClear": 60,
+    // A piece taken down within this time comes back whole. After that, half of its materials do.
+    "fullRefundMinutes": 10,
+    "chestSlots": 16,
+    // Foundations have a strength of 100. Each piece has this much less than what holds it up, and falls at 0:
+    // "up" when standing on top of it, "side" when reaching out beside it, and "hang" when hanging below it.
+    "wood": { "up": 10, "side": 25, "hang": 40 },
+    "stone": { "up": 7, "side": 45, "hang": 60 }
   }
 }

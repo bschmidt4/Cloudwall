@@ -1,5 +1,6 @@
 using System.Numerics;
 using Cloudwall.Shared;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
@@ -37,6 +38,22 @@ public sealed partial class GameServer
         return Objects.ContentsOf(id) is [var only] && _options.Data.Items[only.Item].Large && only.Count == 1 ? only : default;
     }
 
+    /// <summary>Whether no built wall hides all of a loose object.</summary>
+    private bool SeesPart(ServerPlayer p, uint id)
+    {
+        var pose = Objects!.PoseOf(id)!.Value;
+        // Slightly above, because whatever it lies on is built too.
+        var up = new Vector3(0f, 0.3f, 0f);
+        if (Sees(p, pose.Position + up))
+            return true;
+        var form = Objects.FormOf(id)!.Value;
+        if (!form.IsWood)
+            return false;
+        // A log can stick out of a doorway.
+        Vector3 along = Vector3.Transform(Vector3.UnitY, pose.Rotation) * (form.HalfAxis * 0.9f);
+        return Sees(p, pose.Position + along + up) || Sees(p, pose.Position - along + up);
+    }
+
     private bool OnLift(ServerPlayer p, ref PacketReader r)
     {
         uint id = r.UInt32();
@@ -44,7 +61,8 @@ public sealed partial class GameServer
             return false;
         // Someone else may have been quicker, or it rolled away.
         if (!CanLift(p) || Liftable(id) is not { Empty: false } item
-            || Objects!.FormOf(id)!.Value.DistanceTo(Objects.PoseOf(id)!.Value, p.World + new Vector3(0f, 0.9f, 0f)) > PickUpReach || !MayHaul(p))
+            || Objects!.FormOf(id)!.Value.DistanceTo(Objects.PoseOf(id)!.Value, p.World + new Vector3(0f, 0.9f, 0f)) > PickUpReach
+            || !SeesPart(p, id) || !MayHaul(p))
             return true;
         Objects.Remove(id);
         Shoulder(p, item, id);
@@ -83,6 +101,20 @@ public sealed partial class GameServer
     {
         if (!r.Complete)
             return false;
+        // A workbench is set up, not dropped.
+        if (!p.Shoulder.Empty && p.State.Frame == 0 && _options.Data.Items[p.Shoulder.Item].Stands is { } stands)
+        {
+            if (SpotFor(p, stands) is { } spot)
+            {
+                Objects!.Add(spot, resting: false, new ObjectForm(stands));
+                UseUpShoulder(p);
+            }
+            else if (MayHaul(p))
+            {
+                Refuse(p, BuildProblem.Blocked);
+            }
+            return true;
+        }
         LetGo(p);
         return true;
     }
@@ -129,7 +161,7 @@ public sealed partial class GameServer
             return true;
         var pose = Objects.PoseOf(id)!.Value;
         // A little more than the client allows, because the player may have moved since.
-        if (!CartShape.AtShafts(pose, p.World, 0.4f))
+        if (!CartShape.AtShafts(pose, p.World, 0.4f) || !SeesPart(p, id))
             return true;
         if (!MayHaul(p))
             return true;
@@ -141,7 +173,7 @@ public sealed partial class GameServer
     }
 
     private bool NearCart(ServerPlayer p, uint id) => p.State.Frame == 0 && Objects?.CargoOf(id) != null
-        && CartShape.DistanceTo(Objects.PoseOf(id)!.Value, p.World + new Vector3(0f, 0.9f, 0f)) <= PickUpReach;
+        && CartShape.DistanceTo(Objects.PoseOf(id)!.Value, p.World + new Vector3(0f, 0.9f, 0f)) <= PickUpReach && SeesPart(p, id);
 
     private bool OnLoadCart(ServerPlayer p, ref PacketReader r)
     {
@@ -150,20 +182,25 @@ public sealed partial class GameServer
             return false;
         if (p.Shoulder.Empty || !NearCart(p, id))
             return true;
-        var cargo = Objects!.CargoOf(id)!.ToList();
-        if (cargo.Sum(c => c.Count) >= _options.Data.Hauling.CartHolds || !MayHaul(p))
+        if (Objects!.CargoOf(id)!.Sum(c => c.Count) >= _options.Data.Hauling.CartHolds || !MayHaul(p))
             return true;
-        var item = p.Shoulder;
+        PutInCart(id, p.Shoulder);
+        Objects.Forget(p.ShoulderId);
+        p.Shoulder = default;
+        p.State.LetGo();
+        return true;
+    }
+
+    private void PutInCart(uint id, in ItemStack one)
+    {
+        var item = one;
+        var cargo = Objects!.CargoOf(id)!.ToList();
         int same = cargo.FindIndex(c => c.Item == item.Item && c.Wear == item.Wear);
         if (same < 0)
             cargo.Add(item);
         else
             cargo[same] = item with { Count = (ushort)(cargo[same].Count + item.Count) };
         Objects.SetCargo(id, [.. cargo]);
-        Objects.Forget(p.ShoulderId);
-        p.Shoulder = default;
-        p.State.LetGo();
-        return true;
     }
 
     private bool OnUnloadCart(ServerPlayer p, ref PacketReader r)

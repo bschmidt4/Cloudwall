@@ -7,6 +7,8 @@ public struct SweepHit
     /// <summary>How far the character got before touching something.</summary>
     public Vector3 Travel;
     public Vector3 Normal;
+    /// <summary>Too smooth to climb, such as a built stone wall.</summary>
+    public bool Smooth;
 }
 
 /// <summary>Answers "how far can a character capsule move?" The engine provides the real one, tests a simple one.</summary>
@@ -17,6 +19,9 @@ public interface ICollisionWorld
 
     /// <summary>The same for the wheels of a cart, which other carts don't stop, or two left in one place would be stuck for good.</summary>
     bool SweepWheels(Vector3 axle, Vector3 motion, out SweepHit hit) => Sweep(axle, motion, out hit);
+
+    /// <summary>Whether a built wall is between two points.</summary>
+    bool WallBetween(Vector3 from, Vector3 to) => false;
 
     /// <summary>Puts moving islands where they are at this tick. Called before any sweeps for that tick.</summary>
     void PlaceFrames(FrameTable frames, double tick) { }
@@ -155,13 +160,18 @@ public static partial class Locomotion
                 s.Recover(StaminaRecovery);
             vertical = 0f;
             Vector3 before = feet;
-            SlideAlongGround(ref feet, ref horizontal, world);
+            bool blocked = SlideAlongGround(ref feet, ref horizontal, world);
             // Stay glued to the ground when walking downhill or off small ledges.
             grounded = world.Sweep(feet, new Vector3(0f, -StepHeight, 0f), out var floor) && floor.Normal.Y >= MinFloorY;
             if (grounded)
                 feet += floor.Travel;
             else if (feet.Y > before.Y + StepHeight)
                 feet.Y = before.Y + StepHeight;
+            // Someone pushing against a wall on a slope would otherwise creep down and hop back up without end, and never
+            // at the same moment on both sides of the connection.
+            if (blocked && grounded && Vector3.DistanceSquared(feet, before) < StuckDistance * StuckDistance)
+                // The speed along the wall stays, so that pushing at a slight angle still builds up to sliding past it.
+                feet = before;
         }
         else
         {
@@ -212,15 +222,20 @@ public static partial class Locomotion
         return held;
     }
 
-    private static void SlideAlongGround(ref Vector3 feet, ref Vector3 velocity, ICollisionWorld world)
+    /// <summary>Getting less far than this in a step, with a wall in the way, counts as standing still.</summary>
+    private const float StuckDistance = 0.008f;
+
+    /// <summary>Returns whether a wall was in the way.</summary>
+    private static bool SlideAlongGround(ref Vector3 feet, ref Vector3 velocity, ICollisionWorld world)
     {
+        bool blocked = false;
         Vector3 motion = velocity * SimConfig.TickDelta;
         for (int i = 0; i < MaxSlides && motion.LengthSquared() > 1e-8f; i++)
         {
             if (!world.Sweep(feet, motion, out var hit))
             {
                 feet += motion;
-                return;
+                return blocked;
             }
             feet += hit.Travel;
             Vector3 left = motion - hit.Travel;
@@ -232,19 +247,21 @@ public static partial class Locomotion
                 continue;
             }
             if (TryStepUp(ref feet, left, world))
-                return;
+                return false;
+            blocked = true;
             // Wall or steep slope: slide sideways, never upward.
             Vector3 wall = new(hit.Normal.X, 0f, hit.Normal.Z);
             if (wall.LengthSquared() < 1e-6f)
             {
                 velocity = Vector3.Zero;
-                return;
+                return true;
             }
             wall = Vector3.Normalize(wall);
             left.Y = 0f;
             motion = left - wall * MathF.Min(0f, Vector3.Dot(left, wall));
             velocity -= wall * MathF.Min(0f, Vector3.Dot(velocity, wall));
         }
+        return blocked;
     }
 
     private static bool TryStepUp(ref Vector3 feet, Vector3 motion, ICollisionWorld world)
@@ -260,7 +277,9 @@ public static partial class Locomotion
         Vector3 p = feet;
         p += world.Sweep(p, new Vector3(0f, StepHeight, 0f), out var up) ? up.Travel : new Vector3(0f, StepHeight, 0f);
         float lifted = p.Y - feet.Y;
-        if (lifted < 0.02f || world.Sweep(p, motion, out _))
+        // The physics lets things sink in by about 2 cm before calling it a hit. Without room to spare, someone pushing
+        // against a wall at the top of a slope would step into it and be thrown back out, over and over.
+        if (lifted < 0.02f || world.Sweep(p, motion * ((motion.Length() + 0.05f) / motion.Length()), out _))
             return false;
         p += motion;
         if (!world.Sweep(p, new Vector3(0f, -lifted, 0f), out var down) || down.Normal.Y < MinFloorY)

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
 
@@ -64,6 +65,12 @@ public sealed partial class GameData
     public string ItemsText { get; }
     public string RulesText { get; }
     public string RecipesText { get; }
+    public string PiecesText { get; }
+    /// <summary>How long large things, other than logs, stay on the ground.</summary>
+    public int LargeDropHours { get; }
+    public BuildRules Building { get; }
+    public IReadOnlyList<PieceKind> Pieces { get; }
+    private readonly Dictionary<ItemKind, PieceKind> _pieceOf = [];
 
     private sealed record ItemLine(
         [property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] decimal Kg,
@@ -78,7 +85,9 @@ public sealed partial class GameData
         [property: JsonRequired] int[] TreeHits, [property: JsonRequired] int[] BoulderHits, [property: JsonRequired] int[] BoulderStones,
         [property: JsonRequired] int TrunkHitsPerLog, [property: JsonRequired] int LogHits, [property: JsonRequired] int PlanksPerLog,
         [property: JsonRequired] int BranchesPerTree, [property: JsonRequired] int NotchCounts);
-    private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null);
+    private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
+        int LargeDropHours = 24, BuildRules? Building = null);
+    private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material);
 
     private static readonly JsonSerializerOptions Format = new()
     {
@@ -87,6 +96,8 @@ public sealed partial class GameData
         AllowTrailingCommas = true,
         // A misspelled setting must not be ignored silently.
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        // Nor may a missing one count as 0, which could turn a rule off.
+        RespectRequiredConstructorParameters = true,
     };
 
     /// <summary>No items at all, with ordinary rules. Must come after <see cref="Format"/>, which it needs.</summary>
@@ -97,11 +108,11 @@ public sealed partial class GameData
     private static partial Regex IdPattern();
 
     /// <summary>Throws <see cref="InvalidDataException"/> with a readable reason if anything is wrong.</summary>
-    public static GameData Parse(string items, string rules, string recipes = "[]")
+    public static GameData Parse(string items, string rules, string recipes = "[]", string pieces = "[]")
     {
         try
         {
-            return new GameData(items, rules, recipes);
+            return new GameData(items, rules, recipes, pieces);
         }
         catch (JsonException e)
         {
@@ -109,9 +120,9 @@ public sealed partial class GameData
         }
     }
 
-    private GameData(string items, string rules, string recipes)
+    private GameData(string items, string rules, string recipes, string pieces)
     {
-        (ItemsText, RulesText, RecipesText) = (items, rules, recipes);
+        (ItemsText, RulesText, RecipesText, PiecesText) = (items, rules, recipes, pieces);
         var file = JsonSerializer.Deserialize<RulesFile>(rules, Format) ?? throw new InvalidDataException("The rules are empty.");
         if (file.Pack == null)
             throw new InvalidDataException("rules.json: pack is empty.");
@@ -157,6 +168,17 @@ public sealed partial class GameData
         Check(Hauling.CartHolds is >= 1 and <= 50, "rules.json: cartHolds must be 1 to 50.");
         Check(Hauling.SlowPercentEach is >= 0 and <= 50, "rules.json: slowPercentEach must be 0 to 50.");
         Recipes = ReadRecipes(recipes);
+        LargeDropHours = file.LargeDropHours;
+        Check(LargeDropHours is >= 1 and <= 1000, "rules.json: largeDropHours must be 1 to 1000.");
+        Building = file.Building ?? new BuildRules(10, 0, 10, 16, new MaterialRules(10, 25, 40), new MaterialRules(7, 45, 60));
+        Check(Building is { Wood: not null, Stone: not null }, "rules.json: building needs wood and stone.");
+        Check(Building.ClaimReach is >= 0 and <= 50, "rules.json: claimReach must be 0 to 50.");
+        Check(Building.StartClear is >= 0 and <= 300, "rules.json: startClear must be 0 to 300.");
+        Check(Building.FullRefundMinutes is >= 0 and <= 10_000, "rules.json: fullRefundMinutes must be 0 to 10000.");
+        Check(Building.ChestSlots is >= 1 and <= MaxSlots, $"rules.json: chestSlots must be 1 to {MaxSlots}.");
+        foreach (var m in new[] { Building.Wood, Building.Stone })
+            Check(m is { Up: >= 1 and <= 100, Side: >= 1 and <= 100, Hang: >= 1 and <= 100 }, "rules.json: up, side and hang must be 1 to 100.");
+        Pieces = ReadPieces(pieces);
     }
 
     private List<Recipe> ReadRecipes(string text)
@@ -185,6 +207,29 @@ public sealed partial class GameData
         }
         return all;
     }
+
+    private List<PieceKind> ReadPieces(string text)
+    {
+        var all = new List<PieceKind>();
+        foreach (var line in JsonSerializer.Deserialize<PieceLine[]>(text, Format) ?? throw new InvalidDataException("The piece list is empty."))
+        {
+            Check(line is { Item: not null, Shape: not null, Material: not null }, "pieces.json: something is empty.");
+            var item = Find(line.Item);
+            Check(item != null, $"pieces.json: there is no item called \"{line.Item}\".");
+            Check(item is { Large: true, Stands: null } && item != Gathering?.Log, $"pieces.json: {line.Item} must be large, and not a log or something that stands by itself.");
+            Check(Enum.TryParse<PieceShape>(line.Shape, ignoreCase: true, out var shape) && Enum.IsDefined(shape) && !char.IsAsciiDigit(line.Shape[0]),
+                $"pieces.json: {line.Item} can't have the shape \"{line.Shape}\".");
+            Check(line.Material is "wood" or "stone", $"pieces.json: {line.Item} must be of wood or stone.");
+            Check(all.Count < 255, "pieces.json: there are too many.");
+            var kind = new PieceKind((byte)all.Count, item, shape, line.Material == "stone" ? PieceMaterial.Stone : PieceMaterial.Wood);
+            Check(_pieceOf.TryAdd(item, kind), $"pieces.json: {line.Item} is listed twice.");
+            all.Add(kind);
+        }
+        return all;
+    }
+
+    /// <summary>What an item can be built as, or null.</summary>
+    public PieceKind? PieceOf(ItemKind? item) => item == null ? null : _pieceOf.GetValueOrDefault(item);
 
     /// <summary>The first way to make something, or null.</summary>
     public Recipe? RecipeFor(ItemKind kind) => Recipes.FirstOrDefault(r => r.Makes == kind);

@@ -7,7 +7,8 @@ namespace Cloudwall.Shared.World;
 /// A hatch in the ground with stairs down (toward +Z) to a buried room. X and Z are the near-left
 /// corner of the opening and Height is the leveled ground around it.
 /// </summary>
-public readonly record struct Cellar(uint Id, int X, int Z, float Height)
+/// <param name="Margin">How much further than the room the ground is leveled on both sides. Cellars from older saves have none.</param>
+public readonly record struct Cellar(uint Id, int X, int Z, float Height, int Margin = 1)
 {
     public const int OpeningWidth = 2, OpeningLength = 5, RoomLength = 6;
     public const float FloorDepth = 3.5f, CeilingDepth = 0.9f;
@@ -15,14 +16,18 @@ public readonly record struct Cellar(uint Id, int X, int Z, float Height)
     private const float Wall = 0.3f;
     private const int HalfRoom = 3;
 
-    // Ground that is leveled for the cellar and can't be dug afterward.
-    public int MinX => X - HalfRoom;
-    public int MaxX => X + OpeningWidth + HalfRoom;
+    // Ground that is leveled for the cellar and can't be dug afterward. Wide enough for whole foundations over the room.
+    public int MinX => X - HalfRoom - Margin;
+    public int MaxX => X + OpeningWidth + HalfRoom + Margin;
     public int MinZ => Z - 1;
     public int MaxZ => Z + OpeningLength + RoomLength + 1;
 
     public bool Covers(int x, int z) => x >= MinX && x <= MaxX && z >= MinZ && z <= MaxZ;
     public bool Overlaps(in Cellar o) => MinX <= o.MaxX && MaxX >= o.MinX && MinZ <= o.MaxZ && MaxZ >= o.MinZ;
+
+    /// <summary>Whether the buried room, with its walls, is below a point. The stairs are not part of it.</summary>
+    public bool RoomBelow(float x, float z) => MathF.Abs(x - X - OpeningWidth / 2f) < HalfRoom + Wall
+        && z > Z + OpeningLength - Wall && z < Z + OpeningLength + RoomLength + Wall;
 
     /// <summary>
     /// Ground points to remove. Removing a point removes the four squares touching it, so one row
@@ -33,6 +38,19 @@ public readonly record struct Cellar(uint Id, int X, int Z, float Height)
         for (int z = Z + 1; z < Z + OpeningLength; z++)
             yield return (X + 1, z);
     }
+
+    /// <summary>All the space it takes up below ground, walls included: the way down and the room.</summary>
+    public IEnumerable<(Vector3 Center, Vector3 Size)> Space()
+    {
+        float cx = X + OpeningWidth / 2f, wide = 2f * Wall;
+        yield return (new(cx, Height - FloorDepth / 2f, Z + OpeningLength / 2f), new(OpeningWidth + wide, FloorDepth + wide, OpeningLength + wide));
+        float top = Height - CeilingDepth + Wall, bottom = Height - FloorDepth - Wall;
+        yield return (new(cx, (top + bottom) / 2f, Z + OpeningLength + RoomLength / 2f), new(2f * HalfRoom + wide, top - bottom, RoomLength + wide));
+    }
+
+    /// <summary>How far a point is from the leveled ground, on the map.</summary>
+    public float DistanceTo(float x, float z) =>
+        new Vector2(MathF.Max(MathF.Max(MinX - x, x - MaxX), 0f), MathF.Max(MathF.Max(MinZ - z, z - MaxZ), 0f)).Length();
 
     /// <summary>The solid parts as centers and sizes.</summary>
     public IEnumerable<(Vector3 Center, Vector3 Size)> Boxes()
@@ -69,7 +87,8 @@ public readonly record struct Cellar(uint Id, int X, int Z, float Height)
         w.UInt32((uint)X);
         w.UInt32((uint)Z);
         w.Single(Height);
+        w.Byte((byte)Margin);
     }
 
-    public static Cellar Read(ref PacketReader r) => new(r.UInt32(), (int)r.UInt32(), (int)r.UInt32(), r.Single());
+    public static Cellar Read(ref PacketReader r) => new(r.UInt32(), (int)r.UInt32(), (int)r.UInt32(), r.Single(), r.Byte());
 }

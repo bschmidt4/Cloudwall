@@ -151,7 +151,7 @@ public sealed partial class GameServer
     // --- Whether it can go on -------------------------------------------------------------------
 
     private uint BenchNear(ServerPlayer p) => p.State.Frame != 0 || Objects == null ? 0
-        : Objects.Closest(ObjectKind.Bench, p.World, BenchShape.Reach + BenchShape.Width, pose => BenchShape.InReach(pose, p.World, 0.5f));
+        : Objects.Closest(ObjectKind.Bench, p.World, BenchShape.Reach + BenchShape.Width, pose => BenchShape.InReach(pose, p.World, 0.5f) && Sees(p, pose.Position + new Vector3(0f, 1f, 0f)));
 
     /// <summary>Whatever makes it impossible right now. Cheap enough to check in every tick.</summary>
     private CraftProblem Obstacle(ServerPlayer p, Making m)
@@ -160,7 +160,9 @@ public sealed partial class GameServer
             || p.State.Frame != 0 || !BenchShape.InReach(Objects.PoseOf(m.Bench)!.Value, p.World, 0.5f)))
             return CraftProblem.NoBench;
         // What is on the shoulder may be just what is needed.
-        bool useful = p.State.Burden == Burden.Shoulder && m.Recipe?.Needs.Any(n => n.Kind.Index == p.Shoulder.Item) == true;
+        // And whoever makes several large things in a row has the first of them there.
+        bool useful = p.State.Burden == Burden.Shoulder && m.Recipe is { } r
+            && (r.Makes is { Large: true, Stands: null } || r.Needs.Any(n => n.Kind.Index == p.Shoulder.Item));
         if (p.State.Swimming || p.State.Climbing || (p.State.Burden != Burden.None && !useful))
             return CraftProblem.HandsFull;
         if (m.Recipe == null && (m.Slot >= p.Pack.Slots.Count || p.Pack.Slots[m.Slot] != m.Tool))
@@ -177,13 +179,12 @@ public sealed partial class GameServer
                 return CraftProblem.Materials;
         if (m.Recipe is not { } recipe)
             return CraftProblem.None;
-        // Whatever doesn't fit in the pack is put down, which needs a place to do so.
-        if (recipe.Makes.Large && p.State.Burden == Burden.Shoulder && recipe.Needs.All(n => n.Kind.Index != p.Shoulder.Item))
-            return CraftProblem.HandsFull;
+        // Whatever can't be held is put down, which needs a place to do so.
         if (Objects == null || p.State.Frame != 0)
             return recipe.Makes.Large || p.Pack.RoomFor(new ItemStack(recipe.Makes.Index, (ushort)recipe.Count)) < recipe.Count ? CraftProblem.NoRoom : CraftProblem.None;
         // A full world only stops what would add to it.
         bool adds = recipe.Makes.Stands != null
+            || (recipe.Makes.Large && p.State.Burden != Burden.None && CartWithRoom(p, m.Bench) == 0)
             || (!recipe.Makes.Large && p.Pack.RoomFor(new ItemStack(recipe.Makes.Index, (ushort)recipe.Count)) < recipe.Count);
         if ((adds && !RoomFor(1)) || (recipe.Makes.Stands is { } stands && SpotFor(p, stands) == null))
             return CraftProblem.NoRoom;
@@ -201,7 +202,9 @@ public sealed partial class GameServer
             all.Add((0, 1));
         if (Objects?.PoseOf(bench) is { } at)
             foreach (uint id in Objects.LyingNear(at.Position, Crafting.SupplyReach))
-                if (Objects.CargoOf(id) is { } cargo)
+                if (_collision.WallBetween(at.Position + new Vector3(0f, 1f, 0f), Objects.PoseOf(id)!.Value.Position + new Vector3(0f, 0.3f, 0f)))
+                    continue;
+                else if (Objects.CargoOf(id) is { } cargo)
                     all.Add((id, cargo.Where(c => c.Item == item).Sum(c => c.Count)));
                 else if (Liftable(id) is { Empty: false } large && large.Item == item)
                     all.Add((id, 1));
@@ -251,11 +254,11 @@ public sealed partial class GameServer
         if (m.Recipe is not { } recipe)
             p.Pack.Mend(m.Slot);
         else
-            Hand(p, recipe, spot);
+            Hand(p, recipe, spot, m.Bench);
         PackChanged(p);
     }
 
-    private void Hand(ServerPlayer p, Recipe recipe, ObjectPose? spot)
+    private void Hand(ServerPlayer p, Recipe recipe, ObjectPose? spot, uint bench)
     {
         var made = new ItemStack(recipe.Makes.Index, (ushort)recipe.Count);
         Learn(p, made.Item);
@@ -266,7 +269,13 @@ public sealed partial class GameServer
         }
         if (recipe.Makes.Large)
         {
-            Shoulder(p, made, Objects!.NewId());
+            // A cart is the easiest to work into. After that the first can be carried, and any more are set down.
+            if (CartWithRoom(p, bench) is not 0 and var cart)
+                PutInCart(cart, made);
+            else if (p.State.Burden == Burden.None)
+                Shoulder(p, made, Objects!.NewId());
+            else if (Lying(made) is var (form, contents))
+                Objects!.Add(OnShoulder(p, 0.8f), resting: false, form, contents);
             return;
         }
         int left = made.Count - p.Pack.Add(made);
@@ -274,6 +283,17 @@ public sealed partial class GameServer
             return;
         (float sin, float cos) = MathF.SinCos(p.State.Facing);
         Objects!.Drop(p.World + new Vector3(0f, 0.9f, 0f), [made with { Count = (ushort)left }], new Vector3(-sin, 1f, -cos));
+    }
+
+    /// <summary>The nearest cart beside a bench that can take one more, or 0.</summary>
+    private uint CartWithRoom(ServerPlayer p, uint bench)
+    {
+        if (Objects?.PoseOf(bench) is not { } at)
+            return 0;
+        foreach (uint id in Objects.LyingNear(at.Position, Crafting.SupplyReach))
+            if (Objects.CargoOf(id) is { } cargo && cargo.Sum(c => c.Count) < _options.Data.Hauling.CartHolds && SeesPart(p, id))
+                return id;
+        return 0;
     }
 
     private void TakeLarge(ServerPlayer p, uint bench, ushort item, int count)

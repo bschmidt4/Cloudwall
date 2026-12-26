@@ -1,0 +1,580 @@
+using System.Numerics;
+using Cloudwall.Shared;
+using Cloudwall.Shared.Building;
+using Cloudwall.Shared.Items;
+using Cloudwall.Shared.Net;
+using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
+
+namespace Cloudwall.Server;
+
+/// <summary>Building: placing and taking down pieces, who may do so, doors, chests and telling everyone nearby.</summary>
+public sealed partial class GameServer
+{
+    private const float BuildingEnter = 180f, BuildingLeave = 220f;
+    /// <summary>Joining beside a large base spreads the news over a few moments.</summary>
+    private const int MaxPiecesAtOnce = 1500, PiecesPerMessage = 400;
+    private const int MaxPieces = 60_000;
+    private const float UseReach = 4f;
+
+    /// <summary>What only the server knows about a piece.</summary>
+    private sealed class PieceInfo(string owner, long placed)
+    {
+        /// <summary>The key of the player it belongs to.</summary>
+        public readonly string Owner = owner;
+        /// <summary>When it was built, in seconds since 1970.</summary>
+        public readonly long Placed = placed;
+        public Pack? Chest;
+    }
+
+    private readonly Dictionary<uint, PieceInfo> _pieceInfo = [];
+    /// <summary>What nothing holds up any more since the rules changed, until it can be dropped.</summary>
+    private List<Fallen> _fallenOnLoad = [];
+    private readonly record struct Fallen(Vector3 At, PieceKind Kind, PieceInfo Info);
+
+    /// <summary>How many pieces fell when this world was opened, because the rules are stricter than when they were built.</summary>
+    public int FellOnLoad { get; private set; }
+    private readonly HashSet<uint> _unsavedPieces = [], _unsavedBuildings = [];
+    private readonly List<uint> _gonePieces = [], _goneBuildings = [];
+    private uint _nextPiece = 1, _nextBuilding = 1;
+
+    /// <summary>Everything built, or null on worlds without land.</summary>
+    public BuildingMap? Builds { get; }
+
+    /// <summary>Seconds since 1970. Tests replace it.</summary>
+    public Func<long> Clock { get; set; } = () => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+    private BuildingMap LoadBuildings(WorldChanges? saved)
+    {
+        var map = new BuildingMap(_options.Data.Building);
+        foreach (var b in saved?.Buildings ?? [])
+        {
+            map.Open(b.Id, b.Origin, b.Yaw);
+            _nextBuilding = Math.Max(_nextBuilding, b.Id + 1);
+        }
+        foreach (var s in saved?.Pieces ?? [])
+        {
+            var kind = _options.Data.PieceOf(_options.Data.Find(s.Item))
+                ?? throw new InvalidDataException($"This world contains a built \"{s.Item}\", which is not in pieces.json. Put it back to open this world.");
+            if (!map.Buildings.TryGetValue(s.Building, out var building) || !s.At.InRange
+                || !map.Add(building, new Piece(s.Id, kind, s.At) { Open = s.Open, Shallow = s.Shallow }))
+                throw new InvalidDataException($"Saved piece {s.Id} is damaged.");
+            var info = _pieceInfo[s.Id] = new PieceInfo(s.Owner, s.Placed);
+            if (kind.Shape == PieceShape.Chest)
+            {
+                info.Chest = NewChest(s.Chest.Select(c => c.Slot + 1).DefaultIfEmpty().Max());
+                foreach (var stack in s.Chest)
+                    info.Chest.Restore(stack.Slot, stack.ToStack(_options.Data));
+            }
+            _nextPiece = Math.Max(_nextPiece, s.Id + 1);
+        }
+        // Only now, because pieces can be held up by ones that were built later.
+        foreach (var (building, weak) in map.Buildings.Values.SelectMany(b => b.Pieces.Where(p => p.Strength <= 0).Select(p => (b, p))).ToList())
+        {
+            if (map.Find(weak.Id) == null)
+                continue;
+            foreach (var gone in map.Remove(weak.Id).Prepend(weak))
+            {
+                _fallenOnLoad.Add(new Fallen(building.MiddleOf(gone.Shape, gone.At), gone.Kind, _pieceInfo[gone.Id]));
+                ForgetPiece(gone.Id);
+            }
+            if (building.Pieces.Count == 0)
+                _goneBuildings.Add(building.Id);
+        }
+        FellOnLoad = _fallenOnLoad.Count;
+        return map;
+    }
+
+    private void ForgetPiece(uint id)
+    {
+        _pieceInfo.Remove(id);
+        _unsavedPieces.Remove(id);
+        _gonePieces.Add(id);
+    }
+
+    /// <summary>Call once there is a place for loose things.</summary>
+    private void DropFallenOnLoad()
+    {
+        if (Objects == null || _fallenOnLoad.Count == 0)
+            return;
+        var small = new Dictionary<ItemKind, int>();
+        Drop(_fallenOnLoad, small);
+        DropMaterials(small, _fallenOnLoad[0].At);
+        _fallenOnLoad = [];
+    }
+
+    /// <summary>Turns pieces that fell into things on the ground, and adds the materials of older ones to the rest.</summary>
+    private void Drop(IEnumerable<Fallen> fallen, Dictionary<ItemKind, int> small)
+    {
+        foreach (var (at, kind, info) in fallen)
+        {
+            if (info.Chest is { Empty: false } chest)
+                Objects!.Drop(at, chest.Clear(), default);
+            // Nothing is lost if there is no room for more things, but it comes in one pile.
+            if (IsFresh(info) && RoomFor(small.Count + 8))
+                Objects!.Drop(at, [new ItemStack(kind.Item.Index, 1)], default);
+            else
+                AddHalf(small, kind);
+        }
+    }
+
+    private void DropMaterials(Dictionary<ItemKind, int> small, Vector3 at)
+    {
+        foreach (var (kind, count) in small)
+            for (int left = count; left > 0; left -= GameData.MaxStack)
+                Objects!.Drop(at, [new ItemStack(kind.Index, (ushort)Math.Min(left, GameData.MaxStack))], default);
+    }
+
+    private Pack NewChest(int atLeast = 0) => new(_options.Data, Math.Max(atLeast, _options.Data.Building.ChestSlots), chest: true);
+
+    private void SaveBuildings(WorldChanges changes)
+    {
+        if (Builds == null)
+            return;
+        foreach (uint id in _unsavedBuildings)
+            if (Builds.Buildings.TryGetValue(id, out var b))
+                changes.Buildings.Add(new SavedBuilding(id, b.Origin, b.Yaw));
+        foreach (uint id in _unsavedPieces)
+            if (Builds.Find(id) is var (building, piece) && _pieceInfo[id] is var info)
+                changes.Pieces.Add(new SavedPiece(id, building.Id, piece.Kind.Item.Id, piece.At, piece.Open, piece.Shallow, info.Owner, info.Placed,
+                    info.Chest == null ? [] : SavedStack.From(info.Chest.Slots, _options.Data)));
+        changes.GonePieces.AddRange(_gonePieces);
+        changes.GoneBuildings.AddRange(_goneBuildings);
+        _unsavedBuildings.Clear();
+        _unsavedPieces.Clear();
+        _gonePieces.Clear();
+        _goneBuildings.Clear();
+    }
+
+    // --- Who may do what ------------------------------------------------------------------------
+
+    private static Vector3 Eyes(ServerPlayer p) => p.World + new Vector3(0f, 1.5f, 0f);
+
+    /// <summary>Whether no built wall is between someone and a point.</summary>
+    private bool Sees(ServerPlayer p, Vector3 at) => !_collision.WallBetween(Eyes(p), at);
+
+    private bool Allowed(ServerPlayer p, string owner) => owner == p.Key || _book.Allows(owner, p.Key);
+
+    /// <summary>Whether someone may build or dig here. If so, says whose claim it is, or null if it is nobody's yet.</summary>
+    /// <param name="ground">For digging, where a base far above or below counts too.</param>
+    private BuildProblem MayChange(ServerPlayer p, Vector3 at, out string? owner, bool ground = false)
+    {
+        owner = null;
+        if (_terrain == null || Builds == null)
+            return BuildProblem.None;
+        int reach = _options.Data.Building.ClaimReach;
+        float nearest = float.MaxValue;
+        foreach (var (_, piece, distance) in Builds.PiecesNear(at, reach, ground))
+        {
+            string whose = _pieceInfo[piece.Id].Owner;
+            if (!Allowed(p, whose))
+                return BuildProblem.Claimed;
+            if (distance < nearest)
+                (owner, nearest) = (whose, distance);
+        }
+        // A cellar belongs to whoever dug it, or strangers could shut them in.
+        foreach (var cellar in _terrain.Map.Cellars)
+        {
+            if (cellar.DistanceTo(at.X, at.Z) is var distance && distance > reach || _terrain.OwnerOf(cellar.Id) is not { } whose)
+                continue;
+            if (!Allowed(p, whose))
+                return BuildProblem.Claimed;
+            if (distance < nearest)
+                (owner, nearest) = (whose, distance);
+        }
+        // Last, because what stands in a claim is private even here.
+        int clear = _options.BuildAnywhere ? 0 : _options.Data.Building.StartClear;
+        foreach (var start in _terrain.Map.Land.Starts)
+            if (new Vector2(start.X - at.X, start.Z - at.Z).LengthSquared() < clear * clear)
+                return BuildProblem.NearStart;
+        return BuildProblem.None;
+    }
+
+    private void Refuse(ServerPlayer p, BuildProblem problem)
+    {
+        _writer.Begin(MessageType.Refused).Byte((byte)problem);
+        Send(p.Peer, Delivery.Reliable);
+    }
+
+    // --- Placing --------------------------------------------------------------------------------
+
+    private bool OnPlace(ServerPlayer p, ref PacketReader r)
+    {
+        uint into = r.VarUInt();
+        int turn = r.Byte();
+        var place = Place.Read(ref r, turn);
+        var origin = into == 0 ? r.Vector3() : default;
+        float yaw = into == 0 ? r.Single() : 0f;
+        if (!r.Complete || turn > 3 || !place.InRange || !(origin.Length() < 1e6f) || !(MathF.Abs(yaw) < 10f))
+            return false;
+        if (Builds == null || _terrain == null || p.State.Frame != 0 || p.Shoulder.Empty || _options.Data.PieceOf(_options.Data.Items[p.Shoulder.Item]) is not { } kind || !MayHaul(p))
+            return true;
+        if (kind.Shape == PieceShape.Hatch)
+        {
+            if (TryCellar(p, origin) is not BuildProblem.None and var refused)
+                Refuse(p, refused);
+            else
+                UseUpShoulder(p);
+            return true;
+        }
+        var site = new Site(into, place, origin, yaw);
+        // It may have just been taken down.
+        if (!Builds.TryOpen(site, out var building))
+            return true;
+        if (TryPlace(p, building, kind, place) is not BuildProblem.None and var problem)
+            Refuse(p, problem);
+        return true;
+    }
+
+    /// <summary>Puts up a whole building at once, for load tests. Pieces that nothing would hold up are left out.</summary>
+    public void AddBuilding(Vector3 origin, float yaw, IEnumerable<(PieceKind Kind, Place At)> pieces, string owner)
+    {
+        var building = Builds!.Open(_nextBuilding++, origin, yaw);
+        _unsavedBuildings.Add(building.Id);
+        foreach (var (kind, at) in pieces)
+        {
+            if (building.Fits(kind, at) != BuildProblem.None)
+                continue;
+            var piece = new Piece(_nextPiece++, kind, at);
+            _pieceInfo[piece.Id] = new PieceInfo(owner, Clock()) { Chest = kind.Shape == PieceShape.Chest ? NewChest() : null };
+            Builds.Add(building, piece);
+            _unsavedPieces.Add(piece.Id);
+        }
+    }
+
+    private void UseUpShoulder(ServerPlayer p)
+    {
+        Objects!.Forget(p.ShoulderId);
+        p.Shoulder = default;
+        p.State.LetGo();
+        p.LeftAMark = true;
+    }
+
+    private BuildProblem TryPlace(ServerPlayer p, Building building, PieceKind kind, Place place)
+    {
+        Vector3 middle = building.MiddleOf(kind.Shape, place);
+        // A little more than the client allows, because the player may have moved since.
+        if (Vector3.Distance(middle, Eyes(p)) > BuildingMap.Reach + 1f)
+            return BuildProblem.TooFar;
+        if (Builds!.Count >= MaxPieces)
+            return BuildProblem.Full;
+        if (MayChange(p, middle, out string? owner) is not BuildProblem.None and var problem)
+            return problem;
+        if (BuildingMap.Check(building, kind, place, _terrain!.Map, out bool shallow) is not BuildProblem.None and var wrong)
+            return wrong;
+        if (Builds.OverlapsAnother(building, kind.Shape, place, shallow))
+            return BuildProblem.Taken;
+        var boxes = building.BoxesOf(kind.Shape, place, open: false, shallow).ToList();
+        bool slab = kind.Shape is PieceShape.Foundation or PieceShape.Floor;
+        var lifted = new List<ServerPlayer>();
+        foreach (var other in _players.Values)
+        {
+            if (other.State.Frame != 0 || Vector3.DistanceSquared(other.World, middle) > 36f || !BuildingMap.Touches(boxes, other.World))
+                continue;
+            // Someone whose feet are in a new floor can step up onto it.
+            if (!slab || other.World.Y < middle.Y - 0.7f)
+                return BuildProblem.Blocked;
+            lifted.Add(other);
+        }
+        if (Objects?.StandsIn(boxes) == true)
+            return BuildProblem.Blocked;
+        if (building.Id == 0)
+        {
+            building = Builds.Open(_nextBuilding++, building.Origin, building.Yaw);
+            _unsavedBuildings.Add(building.Id);
+        }
+        var piece = new Piece(_nextPiece++, kind, place) { Shallow = shallow };
+        _pieceInfo[piece.Id] = new PieceInfo(owner ?? p.Key, Clock()) { Chest = kind.Shape == PieceShape.Chest ? NewChest() : null };
+        Builds.Add(building, piece);
+        _unsavedPieces.Add(piece.Id);
+        foreach (var other in lifted)
+            other.State.Position.Y = other.World.Y = middle.Y + 0.01f;
+        UseUpShoulder(p);
+        if (!p.Buildings.Contains(building.Id))
+            SendBuilding(p, building);
+        _writer.Begin(MessageType.PieceBuilt).VarUInt(building.Id);
+        piece.Write(_writer);
+        SendToViewers(building);
+        // Whatever lies there has to get out of the way.
+        Objects?.WakeNear(middle, 3f);
+        return BuildProblem.None;
+    }
+
+    /// <summary>Digs a cellar with its stairs starting at a spot.</summary>
+    private BuildProblem TryCellar(ServerPlayer p, Vector3 at)
+    {
+        at = OnGround(at);
+        // Written this way round so that no ground at all also counts as too far.
+        if (!(Vector3.Distance(at, p.World) <= TerrainMap.DigReach + 1f))
+            return BuildProblem.TooFar;
+        var area = new Cellar(0, (int)MathF.Round(at.X), (int)MathF.Round(at.Z), 0f);
+        string? owner = null;
+        // The corners too, because the room reaches further than one claim.
+        foreach (var spot in new[] { at, new Vector3(area.MinX, at.Y, area.MinZ), new Vector3(area.MaxX, at.Y, area.MinZ), new Vector3(area.MinX, at.Y, area.MaxZ), new Vector3(area.MaxX, at.Y, area.MaxZ) })
+        {
+            if (MayChange(p, spot, out string? whose, ground: true) is not BuildProblem.None and var problem)
+                return problem;
+            owner ??= whose;
+        }
+        return PlaceCellar(p, at, owner ?? p.Key) ? BuildProblem.None : BuildProblem.Uneven;
+    }
+
+    // --- Taking down ----------------------------------------------------------------------------
+
+    private bool HoldsHammer(ServerPlayer p) => p.State.Burden == Burden.None && p.Pack.KindIn(p.Hand)?.Tool == ToolKind.Hammer;
+
+    private bool OnTakeDown(ServerPlayer p, ref PacketReader r)
+    {
+        uint id = r.VarUInt();
+        if (!r.Complete)
+            return false;
+        if (Builds?.Find(id) is not var (building, piece) || p.State.Frame != 0 || p.State.Swimming || p.State.Climbing || !MayHaul(p))
+            return true;
+        if (TryTakeDown(p, building, piece) is not BuildProblem.None and var problem)
+            Refuse(p, problem);
+        return true;
+    }
+
+    private BuildProblem TryTakeDown(ServerPlayer p, Building building, Piece piece)
+    {
+        if (p.State.Burden != Burden.None)
+            return BuildProblem.HandsFull;
+        if (!HoldsHammer(p))
+            return BuildProblem.NeedsHammer;
+        if (building.BoxesOf(piece).Min(b => b.DistanceTo(Eyes(p))) > BuildingMap.Reach)
+            return BuildProblem.TooFar;
+        if (!Allowed(p, _pieceInfo[piece.Id].Owner))
+            return BuildProblem.Private;
+        if (_pieceInfo[piece.Id].Chest is { Empty: false })
+            return BuildProblem.NotEmpty;
+        Vector3 middle = building.MiddleOf(piece.Shape, piece.At);
+        var fallen = Builds!.Remove(piece.Id);
+        WearTool(p);
+        var small = new Dictionary<ItemKind, int>();
+        if (IsFresh(_pieceInfo[piece.Id]))
+            Shoulder(p, new ItemStack(piece.Kind.Item.Index, 1), Objects!.NewId());
+        else
+            AddHalf(small, piece.Kind);
+        Drop(fallen.Select(f => new Fallen(building.MiddleOf(f.Shape, f.At), f.Kind, _pieceInfo[f.Id])), small);
+        DropMaterials(small, p.World + new Vector3(0f, 1f, 0f));
+        _writer.Begin(MessageType.PiecesGone).VarUInt((uint)fallen.Count + 1);
+        foreach (var gone in fallen.Prepend(piece))
+        {
+            _writer.VarUInt(gone.Id);
+            ForgetPiece(gone.Id);
+        }
+        SendToViewers(building);
+        foreach (var gone in fallen.Prepend(piece))
+            Objects?.WakeNear(building.MiddleOf(gone.Shape, gone.At), 3f);
+        if (building.Pieces.Count == 0)
+        {
+            _goneBuildings.Add(building.Id);
+            foreach (var other in _players.Values)
+                other.Buildings.Remove(building.Id);
+        }
+        return BuildProblem.None;
+    }
+
+    private bool IsFresh(PieceInfo piece) => Clock() - piece.Placed < _options.Data.Building.FullRefundMinutes * 60L;
+
+    /// <summary>Half of the materials of a piece, but never whole logs.</summary>
+    private void AddHalf(Dictionary<ItemKind, int> to, PieceKind piece)
+    {
+        foreach (var (kind, count) in _options.Data.RecipeFor(piece.Item)?.Needs ?? [])
+            if (count / 2 > 0 && !kind.Large)
+                to[kind] = to.GetValueOrDefault(kind) + count / 2;
+    }
+
+    /// <summary>Takes down a workbench, which then can be carried somewhere else.</summary>
+    private bool OnTakeBench(ServerPlayer p, ref PacketReader r)
+    {
+        uint id = r.UInt32();
+        if (!r.Complete)
+            return false;
+        if (Objects?.FormOf(id)?.Kind != ObjectKind.Bench || Objects.IsMoving(id) || p.State.Frame != 0 || p.State.Swimming || p.State.Climbing
+            || _options.Data.Items.FirstOrDefault(i => i.Stands == ObjectKind.Bench) is not { } bench || !MayHaul(p))
+            return true;
+        var pose = Objects.PoseOf(id)!.Value;
+        // Anyone may move a bench, unless it stands in someone's claim. Near the start points too, or it could be in the way for good.
+        var problem = p.State.Burden != Burden.None ? BuildProblem.HandsFull : !HoldsHammer(p) ? BuildProblem.NeedsHammer
+            : !BenchShape.InReach(pose, p.World, 0.5f) || !Sees(p, pose.Position + new Vector3(0f, 0.8f, 0f)) ? BuildProblem.TooFar : MayChange(p, pose.Position, out _);
+        if (problem is not BuildProblem.None and not BuildProblem.NearStart)
+        {
+            Refuse(p, problem == BuildProblem.Claimed ? BuildProblem.Private : problem);
+            return true;
+        }
+        Objects.Remove(id);
+        WearTool(p);
+        Shoulder(p, new ItemStack(bench.Index, 1), id);
+        return true;
+    }
+
+    // --- Doors and chests -----------------------------------------------------------------------
+
+    private bool OnUsePiece(ServerPlayer p, ref PacketReader r)
+    {
+        uint id = r.VarUInt();
+        if (!r.Complete)
+            return false;
+        if (Builds?.Find(id) is not var (building, piece) || p.State.Frame != 0 || piece.Shape is not (PieceShape.Door or PieceShape.Chest) || !MayHaul(p))
+            return true;
+        if (building.BoxesOf(piece).Min(b => b.DistanceTo(Eyes(p))) > UseReach)
+            return true;
+        if (!Allowed(p, _pieceInfo[id].Owner))
+        {
+            Refuse(p, BuildProblem.Private);
+            return true;
+        }
+        if (piece.Shape == PieceShape.Chest)
+        {
+            if (Sees(p, building.MiddleOf(piece.Shape, piece.At)))
+                (p.Chest, p.ChestToSend) = (id, true);
+            return true;
+        }
+        var after = building.BoxesOf(piece.Shape, piece.At, !piece.Open).ToList();
+        if (_players.Values.Any(o => o.State.Frame == 0 && Vector3.DistanceSquared(o.World, after[0].Center) < 16f && BuildingMap.Touches(after, o.World)))
+        {
+            Refuse(p, BuildProblem.Blocked);
+            return true;
+        }
+        Builds.SetOpen(id, !piece.Open);
+        _unsavedPieces.Add(id);
+        _writer.Begin(MessageType.PieceOpen).VarUInt(id);
+        _writer.Bool(piece.Open);
+        SendToViewers(building);
+        return true;
+    }
+
+    private bool OnCloseChest(ServerPlayer p, ref PacketReader r)
+    {
+        if (!r.Complete)
+            return false;
+        p.Chest = 0;
+        // Always answered, because news about the chest may still be on its way and would open it again.
+        _writer.Begin(MessageType.Chest).VarUInt(0);
+        Send(p.Peer, Delivery.Reliable);
+        return true;
+    }
+
+    /// <summary>Moves things between the pack and the open chest, or within the chest.</summary>
+    private bool OnMoveInChest(ServerPlayer p, ref PacketReader r)
+    {
+        bool fromChest = r.Bool();
+        int from = r.Byte();
+        bool toChest = r.Bool();
+        int to = r.Byte();
+        ushort item = r.UInt16(), count = r.UInt16();
+        if (!r.Complete || !(fromChest || toChest))
+            return false;
+        if (p.Chest == 0 || !_pieceInfo.TryGetValue(p.Chest, out var info) || info.Chest is not { } chest)
+            return true;
+        Pack source = fromChest ? chest : p.Pack, target = toChest ? chest : p.Pack;
+        // Someone else may have been quicker, so show how things are.
+        p.ChestToSend = p.PackToSend = true;
+        if (from >= source.Slots.Count || source.Slots[from] is not { Empty: false } stack || stack.Item != item || !Pack.Transfer(source, from, target, to, count))
+            return true;
+        if (!fromChest || !toChest)
+            PackChanged(p);
+        _unsavedPieces.Add(p.Chest);
+        foreach (var other in _players.Values)
+            other.ChestToSend |= other.Chest == p.Chest;
+        return true;
+    }
+
+    /// <summary>Keeps the open chest up to date, and closes it once it is gone or out of reach.</summary>
+    private void UpdateChest(ServerPlayer p)
+    {
+        if (p.Chest == 0)
+            return;
+        bool there = Builds?.Find(p.Chest) is var (building, piece) && p.State.Frame == 0 && Allowed(p, _pieceInfo[p.Chest].Owner)
+            && building.BoxesOf(piece)[0].DistanceTo(Eyes(p)) <= UseReach + 0.5f;
+        if (there && !p.ChestToSend)
+            return;
+        p.ChestToSend = false;
+        _writer.Begin(MessageType.Chest).VarUInt(there ? p.Chest : 0);
+        if (there)
+            _pieceInfo[p.Chest].Chest!.Write(_writer);
+        else
+            p.Chest = 0;
+        Send(p.Peer, Delivery.Reliable);
+    }
+
+    // --- People ---------------------------------------------------------------------------------
+
+    private bool OnAllow(ServerPlayer p, ref PacketReader r)
+    {
+        string name = r.String(SimConfig.MaxNameLength * 4);
+        bool allow = r.Bool();
+        if (!r.Complete)
+            return false;
+        string key = PlayerRecord.KeyOf(name);
+        if (_book.HaveMet(p.Key, key))
+            _book.Allow(p.Key, key, allow);
+        p.PeopleToSend = true;
+        return true;
+    }
+
+    /// <summary>Everyone a player has met, and whether they may build and open doors here.</summary>
+    private void SendPeople(ServerPlayer p)
+    {
+        p.PeopleToSend = false;
+        var met = _book.MetBy(p.Key);
+        _writer.Begin(MessageType.People).VarUInt((uint)met.Count);
+        foreach (string key in met)
+        {
+            _writer.String(_book.Find(key)?.Name ?? _players.Values.FirstOrDefault(o => o.Key == key)?.Name ?? key);
+            _writer.Bool(_book.Allows(p.Key, key));
+        }
+        Send(p.Peer, Delivery.Reliable);
+    }
+
+    // --- Telling clients ------------------------------------------------------------------------
+
+    /// <summary>Sends what was just written to everyone who knows a building.</summary>
+    private void SendToViewers(Building building)
+    {
+        foreach (var p in _players.Values)
+            if (p.Buildings.Contains(building.Id))
+                Send(p.Peer, Delivery.Reliable);
+    }
+
+    private void SendBuilding(ServerPlayer p, Building building)
+    {
+        p.Buildings.Add(building.Id);
+        foreach (var some in building.Pieces.Chunk(PiecesPerMessage))
+        {
+            _writer.Begin(MessageType.BuildingEnter).VarUInt(building.Id);
+            _writer.Vector3(building.Origin);
+            _writer.Single(building.Yaw);
+            _writer.VarUInt((uint)some.Length);
+            foreach (var piece in some)
+                piece.Write(_writer);
+            Send(p.Peer, Delivery.Reliable);
+        }
+    }
+
+    private void UpdateBuildings(ServerPlayer p)
+    {
+        if (Builds == null)
+            return;
+        p.Buildings.RemoveWhere(id =>
+        {
+            if (Builds.Buildings.TryGetValue(id, out var b) && Flat(b) < BuildingLeave)
+                return false;
+            _writer.Begin(MessageType.BuildingLeave).VarUInt(id);
+            Send(p.Peer, Delivery.Reliable);
+            return true;
+        });
+        int sent = 0;
+        // The nearest first, or someone could run into a wall they don't know about.
+        foreach (var building in Builds.Near(p.World, BuildingEnter).Where(b => !p.Buildings.Contains(b.Id)).OrderBy(Flat).ToList())
+        {
+            if (sent > 0 && sent + building.Pieces.Count > MaxPiecesAtOnce)
+                break;
+            SendBuilding(p, building);
+            sent += building.Pieces.Count;
+        }
+
+        float Flat(Building b) => new Vector2(b.Middle.X - p.World.X, b.Middle.Z - p.World.Z).Length() - b.Reach;
+    }
+}

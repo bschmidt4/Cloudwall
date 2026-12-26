@@ -1,0 +1,24 @@
+[
+  // What can be built. "item" is from items.json, where each must be large. Saved worlds use the item's id.
+  // "shape" is foundation, floor, wall, window, doorway, door, stairs, roof, gable, pillar, chest or hatch.
+  // "material" is wood or stone: stone can only be held up by stone, and can't be climbed.
+  { "item": "wood_foundation", "shape": "foundation", "material": "wood" },
+  { "item": "wood_floor", "shape": "floor", "material": "wood" },
+  { "item": "wood_wall", "shape": "wall", "material": "wood" },
+  { "item": "wood_window", "shape": "window", "material": "wood" },
+  { "item": "wood_doorway", "shape": "doorway", "material": "wood" },
+  { "item": "wood_door", "shape": "door", "material": "wood" },
+  { "item": "wood_stairs", "shape": "stairs", "material": "wood" },
+  { "item": "wood_roof", "shape": "roof", "material": "wood" },
+  { "item": "wood_gable", "shape": "gable", "material": "wood" },
+  { "item": "wood_pillar", "shape": "pillar", "material": "wood" },
+  { "item": "stone_foundation", "shape": "foundation", "material": "stone" },
+  { "item": "stone_floor", "shape": "floor", "material": "stone" },
+  { "item": "stone_wall", "shape": "wall", "material": "stone" },
+  { "item": "stone_window", "shape": "window", "material": "stone" },
+  { "item": "stone_doorway", "shape": "doorway", "material": "stone" },
+  { "item": "stone_stairs", "shape": "stairs", "material": "stone" },
+  { "item": "stone_pillar", "shape": "pillar", "material": "stone" },
+  { "item": "chest", "shape": "chest", "material": "wood" },
+  { "item": "hatch", "shape": "hatch", "material": "stone" }
+]

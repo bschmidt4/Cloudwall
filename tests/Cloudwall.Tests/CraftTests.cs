@@ -30,7 +30,7 @@ public sealed class CraftTests : IDisposable
           { "makes": "workbench", "needs": { "plank": 2 }, "seconds": 1, "at": "hand" },
           { "makes": "plank", "count": 4, "needs": { "log": 1 }, "seconds": 1, "at": "bench" },
           { "makes": "cart", "needs": { "plank": 3 }, "seconds": 1, "at": "bench" },
-          { "makes": "beam", "needs": { "plank": 1 }, "seconds": 1, "at": "hand" }
+          { "makes": "beam", "needs": { "plank": 1 }, "seconds": 1, "at": "bench" }
         ]
         """;
     private static readonly GameData Data = GameData.Parse(Items, GatherTests.Data.RulesText, Recipes);
@@ -285,6 +285,7 @@ public sealed class CraftTests : IDisposable
     public void Something_large_goes_onto_the_shoulder_and_a_full_pack_spills()
     {
         var s = World();
+        AddBench(s);
         var ann = Join(s, "Ann", ("plank", 1));
         ann.Craft(For("beam"), 1);
         s.Run(45);
@@ -307,6 +308,29 @@ public sealed class CraftTests : IDisposable
         uint drop = Assert.Single(Of(t, ObjectKind.Drop));
         Assert.Equal(4, Assert.Single(t.Objects.ContentsOf(drop)!).Count);
         Assert.Equal(0, Logs(t));
+    }
+
+    [Fact]
+    public void Several_large_things_in_a_row_go_into_a_cart_or_onto_the_ground()
+    {
+        ushort beam = Data.Find("beam")!.Index;
+        var s = World();
+        AddBench(s);
+        var ann = Join(s, "Ann", ("plank", 3));
+        ann.Craft(For("beam"), 3);
+        s.Run(130);
+        Assert.Equal((0, beam), (Has(ann, "plank"), ann.Shoulder));
+        Assert.Equal(2, Of(s, ObjectKind.Drop).Count());
+
+        var t = World();
+        AddBench(t);
+        var at = Start() + new Vector3(3f, 0, 0);
+        uint cart = t.Objects.Add(new ObjectPose(at with { Y = t.Map.HeightAt(at.X, at.Z) }, Quaternion.Identity), resting: true, ObjectForm.Cart);
+        var ben = Join(t, "Ben", ("plank", 3));
+        ben.Craft(For("beam"), 3);
+        t.Run(130);
+        Assert.Null(ben.Shoulder);
+        Assert.Equal(3, Assert.Single(t.Objects.CargoOf(cart)!).Count);
     }
 
     [Fact]

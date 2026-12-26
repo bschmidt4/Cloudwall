@@ -60,7 +60,7 @@ public sealed class TerrainTests : IDisposable
         {
             var net = new FakeNetwork(delay: 4, lossPercent: 5);
             var map = NewMap();
-            var server = new GameServer(net.ServerEnd, new FlatCollision(), new ServerOptions { Terrain = map, Store = store, SpawnPoint = (_, _) => Open });
+            var server = new GameServer(net.ServerEnd, new DugGround(map), new ServerOptions { Terrain = map, Store = store, AllowShortcuts = true, SpawnPoint = (_, _) => Open with { Y = map.HeightAt(Open.X, Open.Z) } });
             var a = new ClientSession(net.AddClient(), "Ann", null, Land);
             var b = new ClientSession(net.AddClient(), "Ben", null, Land);
             ClientSession? late = null;

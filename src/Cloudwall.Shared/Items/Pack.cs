@@ -35,12 +35,18 @@ public sealed class Pack
     private readonly GameData _data;
     private readonly ItemStack[] _slots;
 
+    private readonly bool _chest;
+
     /// <param name="slots">More than the rules allow only if a saved pack already uses them.</param>
-    public Pack(GameData data, int slots = 0)
+    /// <param name="chest">A chest has exactly this many slots, and no limit to its weight.</param>
+    public Pack(GameData data, int slots = 0, bool chest = false)
     {
         _data = data;
-        _slots = new ItemStack[Math.Max(slots, data.Pack.Slots)];
+        _chest = chest;
+        _slots = new ItemStack[chest ? slots : Math.Max(slots, data.Pack.Slots)];
     }
+
+    private int MaxGrams => _chest ? int.MaxValue : _data.Pack.MaxGrams;
 
     public IReadOnlyList<ItemStack> Slots => _slots;
     public int Grams { get; private set; }
@@ -90,7 +96,7 @@ public sealed class Pack
         int grams = Kind(stack).Grams, space = 0;
         for (int i = 0; i < _slots.Length && space < stack.Count; i++)
             space += Room(i, stack);
-        int weight = grams == 0 ? stack.Count : Math.Max(0, _data.Pack.MaxGrams - Grams) / grams;
+        int weight = grams == 0 ? stack.Count : Math.Max(0, MaxGrams - Grams) / grams;
         return Math.Min(stack.Count, Math.Min(space, weight));
     }
 
@@ -178,6 +184,39 @@ public sealed class Pack
         return true;
     }
 
+    /// <summary>
+    /// Moves some of a slot into a slot of another pack or chest, as far as there is room. Different things swap places, if
+    /// both can carry them. Returns false if nothing changed.
+    /// </summary>
+    public static bool Transfer(Pack from, int slot, Pack to, int toSlot, int count)
+    {
+        if (from == to)
+            return from.Move(slot, toSlot, count);
+        if (slot < 0 || toSlot < 0 || slot >= from._slots.Length || toSlot >= to._slots.Length || count <= 0 || from._slots[slot].Empty)
+            return false;
+        ItemStack a = from._slots[slot], b = to._slots[toSlot];
+        count = Math.Min(count, a.Count);
+        if (!b.Empty && (b.Item != a.Item || b.Wear != a.Wear))
+        {
+            int gain = to.Kind(a).Grams * a.Count - to.Kind(b).Grams * b.Count;
+            // Whoever is over the limit already may still make it better.
+            if (count < a.Count || (gain > 0 && to.Grams + gain > to.MaxGrams) || (gain < 0 && from.Grams - gain > from.MaxGrams))
+                return false;
+            from.Set(slot, b);
+            to.Set(toSlot, a);
+            return true;
+        }
+        int grams = to.Kind(a).Grams;
+        count = Math.Min(count, to.Room(toSlot, a));
+        if (grams > 0)
+            count = Math.Min(count, Math.Max(0, to.MaxGrams - to.Grams) / grams);
+        if (count == 0)
+            return false;
+        to.Set(toSlot, a with { Count = (ushort)(b.Count + count) });
+        from.Set(slot, a with { Count = (ushort)(a.Count - count) });
+        return true;
+    }
+
     /// <summary>Puts a saved stack back exactly where it was, even if the rules have become stricter.</summary>
     public void Restore(int slot, in ItemStack stack) => Set(slot, stack);
 
@@ -198,9 +237,9 @@ public sealed class Pack
     }
 
     /// <summary>Returns null if the message is damaged.</summary>
-    public static Pack? Read(ref PacketReader r, GameData data)
+    public static Pack? Read(ref PacketReader r, GameData data, bool chest = false)
     {
-        var pack = new Pack(data, r.Byte());
+        var pack = new Pack(data, r.Byte(), chest);
         for (int i = 0; i < pack._slots.Length && !r.Failed; i++)
         {
             var stack = ItemStack.Read(ref r);

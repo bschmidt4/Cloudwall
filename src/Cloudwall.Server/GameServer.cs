@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using Cloudwall.Shared;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
@@ -25,6 +26,10 @@ public sealed class ServerOptions
     public IObjectPhysics? ObjectPhysics { get; init; }
     /// <summary>Lets players jump anywhere. For testing only.</summary>
     public bool AllowShortcuts { get; init; }
+    /// <summary>Lets players build and dig right at the start points. For testing only.</summary>
+    public bool BuildAnywhere { get; init; }
+    /// <summary>Called before anything is put into the world, because it may stand on a floor.</summary>
+    public Action<BuildingMap>? BuildingsLoaded { get; init; }
 }
 
 /// <summary>The authoritative world. Call <see cref="Tick"/> 30 times per second.</summary>
@@ -99,10 +104,20 @@ public sealed partial class GameServer
         _book = new PlayerBook(saved);
         if (options.Terrain != null)
             _terrain = new ServerTerrain(options.Terrain, saved);
+        if (_terrain != null)
+        {
+            Builds = LoadBuildings(saved);
+            var builds = Builds;
+            builds.Protect(_terrain.Map);
+            options.BuildingsLoaded?.Invoke(builds);
+        }
+        else if (saved is { Pieces.Count: > 0 })
+            throw new InvalidDataException("This saved world has buildings, which this kind of map can't hold.");
         if (options.ObjectPhysics != null)
             Objects = new WorldObjects(options.ObjectPhysics, options.VoidHeight, options.Data, saved);
         else if (saved is { Objects.Count: > 0 })
             throw new InvalidDataException("This saved world has things lying around, which this kind of map can't hold.");
+        DropFallenOnLoad();
         _sendToViewer = delivery => Send(_viewerPeer, delivery);
         net.PeerConnected += peer => _waiting[peer] = CurrentTick;
         net.PeerDisconnected += OnDisconnected;
@@ -132,6 +147,9 @@ public sealed partial class GameServer
                 SendPack(p);
             if (p.KnownToSend)
                 SendKnown(p);
+            if (p.PeopleToSend)
+                SendPeople(p);
+            UpdateChest(p);
             Objects?.SendChanges(p.Objects, p.World, _writer, _sendToViewer);
             // Spread this work out so it doesn't all land on the same tick.
             if ((CurrentTick + p.Id) % InterestEveryTicks == 0)
@@ -144,7 +162,10 @@ public sealed partial class GameServer
                 }
             }
             if ((CurrentTick + p.Id) % ObjectInterestEveryTicks == 0)
+            {
                 Objects?.UpdateInterest(p.Objects, p.World, _writer, _sendToViewer);
+                UpdateBuildings(p);
+            }
             if ((CurrentTick + p.Id) % SimConfig.SnapshotEveryTicks == 0)
             {
                 ShowHeld(p);
@@ -219,7 +240,14 @@ public sealed partial class GameServer
             MessageType.Hello when !known => OnHello(peer, ref r),
             MessageType.Input when known => OnInput(player!, ref r),
             MessageType.Dig when known => OnDig(player!, ref r),
-            MessageType.PlaceCellar when known => OnPlaceCellar(player!, ref r),
+            MessageType.Place when known => OnPlace(player!, ref r),
+            MessageType.TakeDown when known => OnTakeDown(player!, ref r),
+            MessageType.TakeBench when known => OnTakeBench(player!, ref r),
+            MessageType.UsePiece when known => OnUsePiece(player!, ref r),
+            MessageType.MoveInChest when known => OnMoveInChest(player!, ref r),
+            MessageType.CloseChest when known => OnCloseChest(player!, ref r),
+            MessageType.Allow when known => OnAllow(player!, ref r),
+            MessageType.PlaceCellar when known && _options.AllowShortcuts => OnPlaceCellar(player!, ref r),
             MessageType.Greet when known => OnGreet(player!, ref r),
             MessageType.Teleport when known && _options.AllowShortcuts => OnTeleport(player!, ref r),
             MessageType.DropLog when known && _options.AllowShortcuts => OnDropLog(player!, ref r),
@@ -290,6 +318,7 @@ public sealed partial class GameServer
         _writer.Begin(MessageType.GameData).String(_options.Data.ItemsText);
         _writer.String(_options.Data.RulesText);
         _writer.String(_options.Data.RecipesText);
+        _writer.String(_options.Data.PiecesText);
         Send(peer, Delivery.Reliable);
         _writer.Begin(MessageType.Welcome).UInt32(p.Id);
         _writer.UInt32(CurrentTick);
@@ -306,6 +335,8 @@ public sealed partial class GameServer
         {
             UpdateGround(p);
             UpdateProps(p);
+            // Before the first move, or whoever logged out in a tower would fall.
+            UpdateBuildings(p);
         }
         return true;
     }
@@ -330,6 +361,10 @@ public sealed partial class GameServer
             if (state.Position.Y > groundThen - StandingSlack && ground > state.Position.Y)
                 state.Position.Y = ground;
         }
+        // Someone allowed there may have built around them.
+        if (state.Frame == 0 && Builds != null)
+            for (int i = 0; i < 20 && Builds.PiecesNear(state.Position, 3f).Any(n => BuildingMap.Touches(n.Building.BoxesOf(n.Piece), state.Position)); i++)
+                state.Position.Y += 0.25f;
         state.LetGo();
         p.State = state;
         p.World = Frames.PositionAt(state.Frame, CurrentTick) + state.Position;
@@ -356,6 +391,9 @@ public sealed partial class GameServer
         LetGo(p);
         float water = _terrain.Map.Land.WaterAt(x, z, out _);
         p.World = new Vector3(x, (water > ground ? water : ground) + 0.5f, z);
+        // On top of whatever is built there
+        if (Builds?.PiecesNear(p.World, 40f).Any() == true && _collision.Sweep(p.World + new Vector3(0f, 60f, 0f), new Vector3(0f, -60f, 0f), out var top))
+            p.World.Y += 60f + top.Travel.Y;
         p.State = new MoveState { Position = p.World, Facing = p.State.Facing };
         return true;
     }
@@ -389,7 +427,7 @@ public sealed partial class GameServer
         if (other.GreetedId == p.Id && CurrentTick - other.GreetedTick < GreetTicks)
         {
             _book.Meet(p.Key, other.Key);
-            p.LeftAMark = other.LeftAMark = true;
+            p.LeftAMark = other.LeftAMark = p.PeopleToSend = other.PeopleToSend = true;
             other.GreetedId = 0;
             SendName(p, other);
             SendName(other, p);
@@ -436,6 +474,7 @@ public sealed partial class GameServer
         _terrain?.Collect(changes);
         Objects?.Collect(changes);
         SaveShoulders(changes);
+        SaveBuildings(changes);
         if (!changes.Empty)
             _options.Store.Save(changes);
     }
@@ -469,13 +508,24 @@ public sealed partial class GameServer
         return rect;
     }
 
+    /// <summary>Only the height that the ground really has counts, or a false one could get around reach and claims.</summary>
+    private Vector3 OnGround(Vector3 at) => at with { Y = _terrain!.Map.StandingHeightAt(at.X, at.Z) };
+
     private bool MayDig(ServerPlayer p, Vector3 at)
     {
         // Being out of reach or too quick is usually lag, so ignore it quietly instead of punishing it.
-        if (_terrain == null || p.State.Frame != 0 || p.State.Burden != Burden.None || CurrentTick < p.NextDigTick || Vector3.Distance(at, p.World) > ServerTerrain.Reach)
+        if (_terrain == null || p.State.Frame != 0 || p.State.Burden != Burden.None || CurrentTick < p.NextDigTick || !(MathF.Abs(at.X) + MathF.Abs(at.Z) < 1e6f)
+            || !(Vector3.Distance(OnGround(at), p.World) <= TerrainMap.DigReach))
             return false;
         p.NextDigTick = CurrentTick + ServerTerrain.DigCooldownTicks;
-        return true;
+        var problem = MayChange(p, OnGround(at), out _, ground: true);
+        if (problem == BuildProblem.None)
+            return true;
+        if (CurrentTick >= p.NextRefusal)
+            Refuse(p, problem);
+        // Holding the button must not repeat this many times a second.
+        p.NextRefusal = CurrentTick + 2 * SimConfig.TickRate;
+        return false;
     }
 
     private bool OnDig(ServerPlayer p, ref PacketReader r)
@@ -501,18 +551,27 @@ public sealed partial class GameServer
         var at = r.Vector3();
         if (!r.Complete)
             return false;
+        if (CurrentTick < p.NextCellarTick || !(MathF.Abs(at.X) + MathF.Abs(at.Z) < 1e6f)
+            || !MayDig(p, at))
+            return true;
+        if (PlaceCellar(p, at, owner: null))
+            p.NextCellarTick = CurrentTick + CellarCooldownTicks;
+        return true;
+    }
+
+    /// <param name="owner">The key of whoever it belongs to, or null for nobody, as with the test shortcut.</param>
+    private bool PlaceCellar(ServerPlayer p, Vector3 at, string? owner)
+    {
         var area = new Cellar(0, (int)MathF.Round(at.X), (int)MathF.Round(at.Z), 0f);
         // Whatever stands there would drop into the stairs.
-        if (CurrentTick < p.NextCellarTick || !(MathF.Abs(at.X) + MathF.Abs(at.Z) < 1e6f)
-            || Objects?.StandsOn(new GroundRect(area.MinX, area.MinZ, area.MaxX, area.MaxZ)) == true || !MayDig(p, at))
-            return true;
+        if (Objects?.StandsOn(new GroundRect(area.MinX, area.MinZ, area.MaxX, area.MaxZ)) == true)
+            return false;
         Cellar cellar = default;
         var nothing = new GroundRect(0, 0, -1, -1);
-        var rect = ChangeGround(() => _terrain!.TryPlaceCellar(at, out cellar, out var changed) ? changed : nothing);
+        var rect = ChangeGround(() => _terrain!.TryPlaceCellar(at, owner, out cellar, out var changed) ? changed : nothing);
         if (rect.Empty)
-            return true;
+            return false;
         p.LeftAMark = true;
-        p.NextCellarTick = CurrentTick + CellarCooldownTicks;
         SendGround(rect);
         WriteCellars([cellar]);
         SendToNear(rect);
@@ -657,7 +716,8 @@ public sealed partial class GameServer
                 continue;
             to.Y = 0f;
             float distance = to.Length();
-            if (distance > AttackReach || (distance > 0.3f && Vector3.Dot(to / distance, forward) < AttackHalfAngleCos))
+            if (distance > AttackReach || (distance > 0.3f && Vector3.Dot(to / distance, forward) < AttackHalfAngleCos)
+                || (attacker.State.Frame == 0 && !Sees(attacker, target.World + new Vector3(0f, 1f, 0f))))
                 continue;
 
             _writer.Begin(MessageType.Hit).UInt32(attacker.Id);

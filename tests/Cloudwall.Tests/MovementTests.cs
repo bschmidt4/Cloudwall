@@ -92,6 +92,22 @@ public class MovementTests
     }
 
     [Fact]
+    public void Pushing_almost_straight_at_a_wall_from_rest_still_slides_along_it()
+    {
+        var world = new BoxCollision(Floor, Plateau(12));
+        var s = new MoveState { Position = new Vector3(0, 0.01f, -5 + Locomotion.CapsuleRadius + 0.002f) };
+        Run(ref s, world, 5, 0, 0);
+        Run(ref s, world, 60, 0.1f, 1);
+        Assert.InRange(s.Position.X, 0.3f, 2f);
+        // Straight at it, nothing moves.
+        float x = s.Position.X;
+        Run(ref s, world, 30, 0, 0);
+        x = s.Position.X;
+        Run(ref s, world, 60, 0, 1);
+        Assert.Equal(x, s.Position.X, 3);
+    }
+
+    [Fact]
     public void A_full_stamina_bar_climbs_about_25_meters_then_falls()
     {
         var world = new BoxCollision(Floor, Plateau(60));

@@ -42,6 +42,17 @@ public enum MessageType : byte
     /// <summary>Start repairing something in the pack.</summary>
     Repair = 21,
     StopMaking = 22,
+    /// <summary>Build what is on the shoulder.</summary>
+    Place = 23,
+    TakeDown = 24,
+    /// <summary>Open or close a door, or open a chest.</summary>
+    UsePiece = 25,
+    MoveInChest = 26,
+    CloseChest = 27,
+    /// <summary>Choose whether someone may build here and open doors.</summary>
+    Allow = 28,
+    /// <summary>Take a workbench onto the shoulder.</summary>
+    TakeBench = 29,
 
     // Server to client
     Welcome = 64,
@@ -81,6 +92,19 @@ public enum MessageType : byte
     Making = 86,
     /// <summary>Every kind of item the player has ever held.</summary>
     Known = 87,
+    /// <summary>A building that came into range, or more of its pieces.</summary>
+    BuildingEnter = 88,
+    BuildingLeave = 89,
+    PieceBuilt = 90,
+    PiecesGone = 91,
+    /// <summary>A door was opened or closed.</summary>
+    PieceOpen = 92,
+    /// <summary>Why something could not be built, taken down or used.</summary>
+    Refused = 93,
+    /// <summary>What is in the chest the player has open, or that it closed.</summary>
+    Chest = 94,
+    /// <summary>Everyone the player has met, and who of them may build.</summary>
+    People = 95,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

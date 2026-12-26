@@ -83,8 +83,10 @@ public sealed partial class GameServer
     /// </summary>
     private void Swing(ServerPlayer p, Vector3 forward)
     {
-        var item = Objects?.InFront(p.World, forward, AttackReach);
+        var item = Objects?.InFront(p.World, forward, AttackReach, at => Sees(p, at));
         var prop = _terrain?.Map.Flora.InFront(p.World, forward, AttackReach);
+        if (prop is { } hidden && !Sees(p, NearSide(hidden.Prop, p.World)))
+            prop = null;
         if (item == null && prop == null)
             return;
         var tool = p.Pack.KindIn(p.Hand);
@@ -102,6 +104,14 @@ public sealed partial class GameServer
         {
             StrikeProp(p, id, target, forward, tool, gathering);
         }
+    }
+
+    /// <summary>Where a swing meets a tree or boulder.</summary>
+    private static Vector3 NearSide(in Prop prop, Vector3 feet)
+    {
+        Vector3 away = (feet - prop.Position) with { Y = 0f };
+        float far = away.Length();
+        return prop.Position with { Y = feet.Y + 0.9f } + (far > prop.Radius ? away * (prop.Radius / far) : away);
     }
 
     private bool RoomFor(int more) => Objects != null && Objects.Count + more <= MaxLooseObjects;
@@ -229,7 +239,7 @@ public sealed partial class GameServer
             return true;
         // It lies on the ground as it is now, which may have been dug.
         Vector3 at = find.Position with { Y = _terrain.Map.StandingHeightAt(find.Position.X, find.Position.Z) };
-        if (!(Vector3.Distance(at, p.World + new Vector3(0f, 0.9f, 0f)) <= PickUpReach))
+        if (!(Vector3.Distance(at, p.World + new Vector3(0f, 0.9f, 0f)) <= PickUpReach) || !Sees(p, at + new Vector3(0f, 0.3f, 0f)))
             return true;
         var kind = find.Kind == PropKind.Branch ? rules.Branch : rules.Stone;
         if (p.Pack.Add(new ItemStack(kind.Index, 1)) == 0)

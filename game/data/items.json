@@ -13,5 +13,25 @@
   { "id": "log", "name": "Log", "kg": 120, "color": "6b4a30", "large": true },
   // "stands" is for large things that are ready for use where they were made: bench or cart.
   { "id": "workbench", "name": "Workbench", "kg": 40, "color": "9b7446", "large": true, "stands": "bench" },
-  { "id": "cart", "name": "Cart", "kg": 60, "color": "805a38", "large": true, "stands": "cart" }
+  { "id": "cart", "name": "Cart", "kg": 60, "color": "805a38", "large": true, "stands": "cart" },
+  // What houses are made of. See pieces.json.
+  { "id": "wood_foundation", "name": "Wooden foundation", "kg": 60, "color": "b98a55", "large": true },
+  { "id": "wood_floor", "name": "Wooden floor", "kg": 40, "color": "b98a55", "large": true },
+  { "id": "wood_wall", "name": "Wooden wall", "kg": 40, "color": "b98a55", "large": true },
+  { "id": "wood_window", "name": "Wooden window wall", "kg": 40, "color": "b98a55", "large": true },
+  { "id": "wood_doorway", "name": "Wooden doorway", "kg": 40, "color": "b98a55", "large": true },
+  { "id": "wood_door", "name": "Wooden door", "kg": 25, "color": "b98a55", "large": true },
+  { "id": "wood_stairs", "name": "Wooden stairs", "kg": 60, "color": "b98a55", "large": true },
+  { "id": "wood_roof", "name": "Wooden roof", "kg": 40, "color": "b98a55", "large": true },
+  { "id": "wood_gable", "name": "Wooden gable", "kg": 25, "color": "b98a55", "large": true },
+  { "id": "wood_pillar", "name": "Wooden pillar", "kg": 25, "color": "b98a55", "large": true },
+  { "id": "stone_foundation", "name": "Stone foundation", "kg": 150, "color": "8d9196", "large": true },
+  { "id": "stone_floor", "name": "Stone floor", "kg": 120, "color": "8d9196", "large": true },
+  { "id": "stone_wall", "name": "Stone wall", "kg": 120, "color": "8d9196", "large": true },
+  { "id": "stone_window", "name": "Stone window wall", "kg": 100, "color": "8d9196", "large": true },
+  { "id": "stone_doorway", "name": "Stone doorway", "kg": 100, "color": "8d9196", "large": true },
+  { "id": "stone_stairs", "name": "Stone stairs", "kg": 150, "color": "8d9196", "large": true },
+  { "id": "stone_pillar", "name": "Stone pillar", "kg": 60, "color": "8d9196", "large": true },
+  { "id": "chest", "name": "Chest", "kg": 30, "color": "a5713d", "large": true },
+  { "id": "hatch", "name": "Cellar hatch", "kg": 80, "color": "6d6a66", "large": true }
 ]

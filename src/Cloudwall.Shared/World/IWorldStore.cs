@@ -20,6 +20,8 @@ public sealed class WorldChanges
     public ulong LandId { get; set; }
     public List<(int X, int Z, byte[] Data)> Tiles { get; } = [];
     public List<Cellar> Cellars { get; } = [];
+    /// <summary>The key of whoever dug a cellar. Ones that belong to nobody are left out.</summary>
+    public List<(uint Cellar, string Owner)> CellarOwners { get; } = [];
     public List<PlayerRecord> Players { get; } = [];
     /// <summary>Pairs of players, by key, who know each other's names.</summary>
     public List<(string A, string B)> Meetings { get; } = [];
@@ -29,8 +31,16 @@ public sealed class WorldChanges
     public List<uint> GoneObjects { get; } = [];
     /// <summary>What has been taken from each changed tile.</summary>
     public List<(int X, int Z, GoneProps Gone)> GoneProps { get; } = [];
+    /// <summary>Buildings and pieces that are new or have changed, and ones that no longer exist.</summary>
+    public List<SavedBuilding> Buildings { get; } = [];
+    public List<SavedPiece> Pieces { get; } = [];
+    public List<uint> GoneBuildings { get; } = [];
+    public List<uint> GonePieces { get; } = [];
+    /// <summary>Who may build at whose place, by key, or no longer may.</summary>
+    public List<(string Owner, string Friend, bool Allowed)> Allowances { get; } = [];
     public bool Empty => Tiles.Count == 0 && Cellars.Count == 0 && Players.Count == 0 && Meetings.Count == 0
-        && Objects.Count == 0 && GoneObjects.Count == 0 && GoneProps.Count == 0;
+        && Objects.Count == 0 && GoneObjects.Count == 0 && GoneProps.Count == 0
+        && Buildings.Count == 0 && Pieces.Count == 0 && GoneBuildings.Count == 0 && GonePieces.Count == 0 && Allowances.Count == 0;
 }
 
 public interface IWorldStore : IDisposable

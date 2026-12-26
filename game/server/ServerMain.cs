@@ -23,6 +23,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
     private GodotCollision _collision = null!;
     private SqliteWorldStore? _store;
     private ObjectPhysics? _objects;
+    private BuildingCollision? _buildings;
     private LogTest? _logTest;
     private double _slowestStep;
     private StreamWriter? _log;
@@ -115,6 +116,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             _store?.Dispose();
             _net?.Dispose();
             _objects?.Free();
+            _buildings?.Free();
             _collision?.Free();
             _log?.Dispose();
         }
@@ -131,7 +133,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             string text = Godot.FileAccess.GetFileAsString($"{folder}/{name}");
             return text != "" ? text : throw new InvalidDataException($"{folder}/{name} is missing or empty.");
         }
-        return GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"));
+        return GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"), Read("pieces.json"));
     }
 
     /// <summary>The mainland. Changes are saved to --world. "--start N" puts everyone at one start point.</summary>
@@ -152,6 +154,8 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             Data = LoadData(),
             Store = _store,
             AllowShortcuts = args.Has("shortcuts"),
+            BuildAnywhere = args.Has("build-anywhere"),
+            BuildingsLoaded = builds => _buildings = new BuildingCollision(builds, GetWorld3D().Space),
             // Far below the clouds, so the fall lasts about 17 seconds.
             VoidHeight = -850f,
             StartPoints = map.Land.Starts.Count,
@@ -162,6 +166,10 @@ public partial class ServerMain(LaunchArgs args) : Node3D
                 return new NVector3(x, map.StandingHeightAt(x, z) + 1f, z);
             },
         });
+        if (server.FellOnLoad > 0)
+            GD.Print($"[server] {server.FellOnLoad} built pieces fell, because the building rules are stricter now");
+        if (args.Get("pieces", 0) is > 0 and var pieces)
+            HouseTest.Build(server, map, LoadData(), pieces, args.Get("apart", 22));
         // Risk test: scatter logs around the first start point and keep some of them rolling.
         if (args.Get("logs", 0) is > 0 and var logs)
             _logTest = new LogTest(server.Objects!, map, logs, args.Get("rolling", 30), args.Get("log-radius", 90));

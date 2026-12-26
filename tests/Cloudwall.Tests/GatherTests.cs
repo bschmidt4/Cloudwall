@@ -36,6 +36,9 @@ public sealed class GatherTests : IDisposable
     /// <summary>Everyone stands on the ground wherever they are.</summary>
     internal sealed class Ground(TerrainMap map) : ICollisionWorld
     {
+        public Func<Vector3, Vector3, bool>? Wall;
+        public bool WallBetween(Vector3 from, Vector3 to) => Wall?.Invoke(from, to) == true;
+
         public bool Sweep(Vector3 feet, Vector3 motion, out SweepHit hit)
         {
             hit = default;
@@ -57,11 +60,14 @@ public sealed class GatherTests : IDisposable
         private int _tick;
         public double Now => _tick * (double)SimConfig.TickDelta;
         public WorldObjects Objects => Server.Objects!;
+        /// <summary>Says whether a wall is between two points.</summary>
+        public Func<Vector3, Vector3, bool>? Wall { set => _ground.Wall = value; }
+        private readonly Ground _ground;
 
         public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null)
         {
             Net = new FakeNetwork(1);
-            Server = new GameServer(Net.ServerEnd, new Ground(Map), new ServerOptions
+            Server = new GameServer(Net.ServerEnd, _ground = new Ground(Map), new ServerOptions
             {
                 Terrain = Map, Store = store, Data = data ?? Data, ObjectPhysics = Physics, AllowShortcuts = true, VoidHeight = -850f,
                 SpawnPoint = (_, _) => spawn,

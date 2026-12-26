@@ -23,6 +23,7 @@ project/assembly_name="Cloudwall"
 3d/physics_engine="Jolt Physics"
 common/physics_ticks_per_second=30
 common/max_physics_steps_per_frame=4
+jolt_physics_3d/limits/max_bodies=131072
 
 [rendering]
 
