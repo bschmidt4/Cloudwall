@@ -195,7 +195,7 @@ public sealed partial class GameServer
     {
         var item = one;
         var cargo = Objects!.CargoOf(id)!.ToList();
-        int same = cargo.FindIndex(c => c.Item == item.Item && c.Wear == item.Wear);
+        int same = cargo.FindIndex(c => c.Same(item));
         if (same < 0)
             cargo.Add(item);
         else

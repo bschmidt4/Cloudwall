@@ -16,7 +16,7 @@ public sealed partial class BuildTests : IDisposable
 {
     private static string At(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "data", name));
     /// <summary>The real rules, except that building is allowed at the start points.</summary>
-    private static readonly GameData Data = GameData.Parse(At("items.json"), At("rules.json").Replace("\"startClear\": 60", "\"startClear\": 0"), At("recipes.json"), At("pieces.json"));
+    private static readonly GameData Data = GameData.Parse(At("items.json"), At("rules.json").Replace("\"startClear\": 60", "\"startClear\": 0"), At("recipes.json"), At("pieces.json"), At("dishes.json"));
     private readonly string _folder = Directory.CreateTempSubdirectory("cloudwall-build").FullName;
     public void Dispose() => Directory.Delete(_folder, true);
 
@@ -452,7 +452,7 @@ public sealed partial class BuildTests : IDisposable
         Assert.Equal(BuildProblem.Blocked, Build(s, ann, "wood_stairs", new Site(house, new Place(0, 0, 0))));
         Assert.Equal(BuildProblem.TooFar, Build(s, ann, "wood_foundation", Foundation(Start + new Vector3(0, 0, -14))));
 
-        var real = GameData.Parse(At("items.json"), At("rules.json"), At("recipes.json"), At("pieces.json"));
+        var real = GameData.Parse(At("items.json"), At("rules.json"), At("recipes.json"), At("pieces.json"), At("dishes.json"));
         var strict = new Session(Start, null, real);
         var ben = Join(strict, "Ben");
         Assert.Equal(BuildProblem.NearStart, Build(strict, ben, "wood_foundation", Foundation(Ahead)));

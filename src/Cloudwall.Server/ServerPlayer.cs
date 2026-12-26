@@ -55,11 +55,13 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>Every kind of item they have ever held, also as it goes into the next save.</summary>
     public readonly HashSet<ushort> Known = [];
     public string[] SavedKnown = [];
+    /// <summary>Every dish they have cooked.</summary>
+    public readonly HashSet<byte> Dishes = [];
     public bool KnownToSend;
     public GameServer.Making? Making;
     public Vitals Vitals = new();
     /// <summary>What the player was last told about them.</summary>
-    public (byte Health, byte Food, byte Water, sbyte Exposure, sbyte Feels, bool Wet)? ShownVitals;
+    public (byte Health, byte Food, byte Water, sbyte Exposure, sbyte Feels, bool Wet, Effect Effect, byte Tens)? ShownVitals;
     public uint NextDrinkTick, NextEatTick;
     /// <summary>Buildings this client knows about.</summary>
     public readonly HashSet<uint> Buildings = [];

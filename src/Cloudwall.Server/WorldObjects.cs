@@ -191,7 +191,7 @@ public sealed class WorldObjects
             return;
         Item? pile = null;
         foreach (var other in Near(landed.Pose.Position, PileDistance))
-            if (other != landed && !other.Moving && other.Contents is [{ Wear: 0 } there] && there.Item == stack.Item
+            if (other != landed && !other.Moving && other.Contents is [var there] && there.Same(stack)
                 && there.Count + stack.Count <= GameData.MaxStack)
             {
                 pile = other;

@@ -136,6 +136,11 @@ public sealed class ClientSession : IDisposable
     public float MakingProgress(double now) => Making is { } m ? (float)Math.Clamp((now - _makingSince) * SimConfig.TickRate / m.Ticks, 0, 1) : 0f;
     /// <summary>Making something began, went on or ended. Says why if it could not go on.</summary>
     public event Action<CraftProblem>? MakingChanged;
+    private readonly HashSet<byte> _dishes = [];
+    /// <summary>Every dish the local player has cooked, by its place in the list.</summary>
+    public IReadOnlySet<byte> Dishes => _dishes;
+    /// <summary>The local player cooked a dish for the first time. After joining, also for every one from before.</summary>
+    public event Action<Dish>? DishFound;
     private readonly HashSet<ushort> _known = [];
     /// <summary>Every kind of item the local player has ever held.</summary>
     public IReadOnlySet<ushort> Known => _known;
@@ -420,6 +425,17 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    /// <summary>Cooks a meal of these on a fire. The ingredients come from the pack once it is done.</summary>
+    public void Cook(uint fire, IReadOnlyList<ItemKind> pot, int times = 1)
+    {
+        _writer.Begin(MessageType.Cook).UInt32(fire);
+        _writer.Byte((byte)Math.Clamp(times, 1, Crafting.MostAtOnce));
+        _writer.Byte((byte)pot.Count);
+        foreach (var item in pot)
+            _writer.UInt16(item.Index);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     /// <summary>Puts one of what is in a slot of the pack on a fire.</summary>
     public void AddFuel(uint fire, int slot)
     {
@@ -503,7 +519,7 @@ public sealed class ClientSession : IDisposable
             case MessageType.GameData:
                 try
                 {
-                    Data = GameData.Parse(r.String(GameData.MaxText), r.String(GameData.MaxText), r.String(GameData.MaxText), r.String(GameData.MaxText));
+                    Data = GameData.Parse(r.String(GameData.MaxText), r.String(GameData.MaxText), r.String(GameData.MaxText), r.String(GameData.MaxText), r.String(GameData.MaxText));
                     Pack = new Pack(Data);
                 }
                 catch (InvalidDataException)
@@ -520,6 +536,7 @@ public sealed class ClientSession : IDisposable
             {
                 var vitals = new Vitals { Health = r.Byte(), Food = r.Byte(), Water = r.Byte(), Exposure = r.SByte() };
                 var weather = (r.SByte() / 50f, r.Bool());
+                (vitals.Effect, vitals.EffectFor) = ((Effect)r.Byte(), r.Byte() * 10f);
                 if (!r.Failed)
                     (Vitals, Weather) = (vitals, weather);
                 break;
@@ -598,6 +615,9 @@ public sealed class ClientSession : IDisposable
                         _known.Add((ushort)item);
                 if (Data.Recipes.Where(recipe => recipe.KnownTo(_known) && !recipe.KnownTo(before)).ToList() is { Count: > 0 } revealed)
                     Revealed?.Invoke(revealed);
+                for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+                    if (r.Byte() is var dish && !r.Failed && dish < Data.Cooking?.Dishes.Count && _dishes.Add(dish))
+                        DishFound?.Invoke(Data.Cooking.Dishes[dish]);
                 break;
             }
             case MessageType.BuildingEnter:

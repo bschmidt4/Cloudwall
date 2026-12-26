@@ -106,6 +106,11 @@ Chosen by Claude to keep going, and to be confirmed by playing, except where the
 - **Eating:** click with food in hand, or right-click it in the pack. Raw food gives little, about 6 plants an hour are enough. Nothing can be eaten on a full stomach.
 - **Campfires** are made by hand from 5 stones and 4 branches, and burn 12 minutes. A branch adds 3 minutes and a plank 6, up to 60. Anyone can feed any fire, and one that went out burns again with new wood. An hour after going out it disappears. A hammer (X) takes one apart at once, unless it stands in someone else's claim, and nothing of it is left. Fires go on burning while the server is off.
 - A fire takes away all cold within 3 m, less up to 6 m, and nothing through walls or the ground. It never makes anyone hot. Several fires don't add up.
+- **Cooking:** Tab beside a burning fire. Any 1 to 5 raw foods make one meal in 5 seconds, which fills half as much again. Only what goes in counts, not how much of each, so `dishes.json` lists a dish for a set of ingredients.
+- A mix with a name fills another quarter more. Players find names by trying and never forget them. The cooking window says when a mix is unknown, but not whether it is worth trying.
+- **Effects:** berries can be cooling, mushrooms tireless and roots warming, but only with a herb, and only if they don't work against each other. Some dishes have an effect of their own. Each ingredient that adds to it gives 3 minutes, up to 15. There is one effect at a time, and the newest replaces the last.
+- Warming and cooling take away about as much as half of a mountain day or a canyon noon. Tireless brings stamina back twice as fast.
+- Meals stack only with exactly the same ones. A full person can still eat one whose effect helps.
 - Dying of any of these leaves a bag, and you start again with everything full. Meters stand still while logged out.
 - Clouds have no weather of their own until Milestone 4.
 

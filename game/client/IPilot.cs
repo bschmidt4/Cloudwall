@@ -10,6 +10,10 @@ public interface IPilot
     (Vector2 Move, float Yaw, Buttons Buttons) Decide(double clock);
     /// <summary>Called once per drawn frame. Returns true when finished.</summary>
     bool Observe(double tick, NVector3 local, ushort frame);
+    /// <summary>The name of a picture to take of this frame, or null.</summary>
+    string? Picture => null;
+    /// <summary>Whether the pack should be open, or null if it doesn't matter.</summary>
+    bool? WantsPack => null;
     /// <summary>Prints the result and returns the exit code.</summary>
     int Report();
 }

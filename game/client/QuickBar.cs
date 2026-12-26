@@ -73,8 +73,8 @@ public partial class QuickBar(ClientSession session) : HBoxContainer
                 continue;
             }
             var stack = session.Pack.Slots[i];
-            color.Color = new Color(kind.Color << 8 | 0xFF);
-            name.Text = kind.Name;
+            color.Color = new Color(session.Data.ColorOf(stack) << 8 | 0xFF);
+            name.Text = session.Data.NameOf(stack);
             count.Text = kind.Uses > 0 ? $"{100 - 100 * stack.Wear / kind.Uses}%" : stack.Count > 1 ? $"{stack.Count}" : "";
         }
     }

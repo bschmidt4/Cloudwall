@@ -16,6 +16,8 @@ public enum MoveFlags : byte
     Swimming = 32,
     /// <summary>Ran out of stamina: no sprinting or climbing until some of it is back.</summary>
     Exhausted = 64,
+    /// <summary>Ate something that brings stamina back faster. Set by the server.</summary>
+    Tireless = 128,
 }
 
 /// <summary>
@@ -65,7 +67,7 @@ public struct MoveState()
 
     internal void Recover(int amount)
     {
-        Stamina = (ushort)Math.Min(Locomotion.MaxStamina, Stamina + amount);
+        Stamina = (ushort)Math.Min(Locomotion.MaxStamina, Stamina + (Has(MoveFlags.Tireless) ? 2 * amount : amount));
         if (Stamina >= Locomotion.MaxStamina / 3)
             Set(MoveFlags.Exhausted, false);
     }

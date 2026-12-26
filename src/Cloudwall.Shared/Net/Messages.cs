@@ -61,6 +61,8 @@ public enum MessageType : byte
     Eat = 32,
     /// <summary>Put wood from the pack on a fire.</summary>
     AddFuel = 33,
+    /// <summary>Cook something on a fire.</summary>
+    Cook = 34,
 
     // Server to client
     Welcome = 64,
@@ -98,7 +100,7 @@ public enum MessageType : byte
     Cargo = 85,
     /// <summary>What the player is making now, or why that stopped.</summary>
     Making = 86,
-    /// <summary>Every kind of item the player has ever held.</summary>
+    /// <summary>Every kind of item the player has ever held, and every dish they have cooked.</summary>
     Known = 87,
     /// <summary>A building that came into range, or more of its pieces.</summary>
     BuildingEnter = 88,

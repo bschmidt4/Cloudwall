@@ -1,0 +1,16 @@
+[
+  // Mixes that have a name. Players find them by trying, and then remember them.
+  // "of" is what goes in, in any amounts. Anything else in it makes it another dish.
+  // "effect" is only needed for one that its ingredients would not have: warming, cooling or tireless.
+  { "id": "stewed_berries", "name": "Stewed berries", "of": ["berries"], "color": "8f2f55" },
+  { "id": "grilled_mushrooms", "name": "Grilled mushrooms", "of": ["mushroom"], "color": "9a6a40" },
+  { "id": "baked_roots", "name": "Baked roots", "of": ["root"], "color": "c97a35" },
+  { "id": "herb_crisps", "name": "Herb crisps", "of": ["herb"], "color": "4f8a4a" },
+  { "id": "frost_berries", "name": "Frost berries", "of": ["berries", "herb"], "color": "7a6fd0" },
+  { "id": "ember_roots", "name": "Ember roots", "of": ["root", "herb"], "color": "e2622c" },
+  { "id": "runners_skewer", "name": "Runner's skewer", "of": ["mushroom", "herb"], "color": "b59a3f" },
+  { "id": "sweet_roots", "name": "Sweet roots", "of": ["berries", "root"], "color": "d4683f" },
+  { "id": "forest_stew", "name": "Forest stew", "of": ["mushroom", "root"], "color": "8a5a35" },
+  { "id": "wanderers_stew", "name": "Wanderer's stew", "of": ["mushroom", "root", "herb"], "effect": "tireless", "color": "a87434" },
+  { "id": "cliffside_feast", "name": "Cliffside feast", "of": ["berries", "mushroom", "root", "herb"], "effect": "warming", "color": "d08a3a" }
+]

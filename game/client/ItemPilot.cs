@@ -20,6 +20,8 @@ public sealed class ItemPilot(ClientSession session) : IPilot
     private int _step, _turn;
     /// <summary>How many more chances it takes to drop or pick up everything, however many kinds of item there are.</summary>
     private int _dropsLeft = 40, _pickupsLeft = 40;
+    /// <summary>How many more ticks things may take to come to rest, and how many they took.</summary>
+    private int _settleLeft = 300, _settling;
     private readonly List<string> _problems = [];
     private string _before = "";
     private int _askedAgain;
@@ -63,6 +65,11 @@ public sealed class ItemPilot(ClientSession session) : IPilot
                 break;
             case 290 when !session.Pack.Empty && _dropsLeft-- > 0:
                 _step -= 8;
+                break;
+            // How soon depends on when the last request arrived, so give them time. What never settles still fails.
+            case 330 when !things.TrueForAll(o => o.Resting) && _settleLeft-- > 0:
+                _settling++;
+                _step--;
                 break;
             case 330:
                 Expect(session.Pack.Empty, $"still carries {Carried()}");
@@ -134,7 +141,7 @@ public sealed class ItemPilot(ClientSession session) : IPilot
     {
         foreach (string problem in _problems)
             GD.Print($"[items] PROBLEM: {problem}");
-        GD.Print($"[items] RESULT problems={_problems.Count} dropped and got back: {_before}, asking twice for {_askedAgain}; floating {_lowest:0.00} to {_highest:0.00} m from the surface; " +
+        GD.Print($"[items] RESULT problems={_problems.Count} dropped and got back: {_before}, asking twice for {_askedAgain}; waited {_settling} more ticks for them to settle; floating {_lowest:0.00} to {_highest:0.00} m from the surface; " +
                  $"river carried a log {_drift:0.0} m{(_wentOver ? " and over the edge" : "")}; corrections={session.Corrections} largest={session.LargestCorrection:0.00}m");
         return _problems.Count == 0 ? 0 : 1;
     }

@@ -132,10 +132,14 @@ public sealed partial class GameServer
             if (Objects != null && CanLift(p))
                 Shoulder(p, new ItemStack(item, 1), Objects.NewId());
         }
-        else if (item < _options.Data.Items.Count && p.Pack.Add(new ItemStack(item, count)) > 0)
+        else if (item < _options.Data.Items.Count && p.Pack.Add(Sample(item) with { Count = count }) > 0)
             PackChanged(p);
         return true;
     }
+
+    /// <summary>For testing. A meal that nobody cooked would have nothing in it, so this one is made of the first real dish.</summary>
+    private ItemStack Sample(ushort item) => _options.Data.Cooking is { } rules && item == rules.Makes.Index && rules.Dishes.FirstOrDefault(d => d.Of.Count > 1) is { } dish
+        ? Cooked([.. dish.Of]) : new ItemStack(item, 1);
 
     /// <summary>The void destroys everything a player carried. Anywhere else it is left behind for whoever comes.</summary>
     private void LosePack(ServerPlayer p, DeathCause cause)

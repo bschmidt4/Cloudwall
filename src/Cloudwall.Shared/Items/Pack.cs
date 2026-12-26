@@ -3,23 +3,39 @@ using Cloudwall.Shared.Net;
 namespace Cloudwall.Shared.Items;
 
 /// <param name="Wear">How many uses are gone, for things that wear out.</param>
-public readonly record struct ItemStack(ushort Item, ushort Count, ushort Wear = 0)
+/// <param name="Meal">What each of them gives, for cooked meals.</param>
+public readonly record struct ItemStack(ushort Item, ushort Count, ushort Wear = 0, Meal Meal = default)
 {
     public bool Empty => Count == 0;
 
+    /// <summary>Whether these can be told apart from others in no way but their number.</summary>
+    public bool Same(in ItemStack other) => Item == other.Item && Wear == other.Wear && Meal == other.Meal;
+
     public void Write(PacketWriter w)
     {
-        w.VarUInt(Count);
+        // Nearly nothing is a meal, so that costs no more than one bit.
+        bool meal = !Empty && Meal != default;
+        w.VarUInt(Count * 2u + (meal ? 1u : 0u));
         if (Empty)
             return;
         w.VarUInt(Item);
         w.VarUInt(Wear);
+        if (!meal)
+            return;
+        w.Byte(Meal.Dish);
+        w.Byte(Meal.Food);
+        w.Byte(Meal.Water);
+        w.Byte((byte)Meal.Effect);
+        w.Byte(Meal.Minutes);
     }
 
     public static ItemStack Read(ref PacketReader r)
     {
-        ushort count = (ushort)r.VarUInt();
-        return count == 0 ? default : new ItemStack((ushort)r.VarUInt(), count, (ushort)r.VarUInt());
+        uint code = r.VarUInt();
+        if ((ushort)(code / 2) is not (> 0 and var count))
+            return default;
+        var stack = new ItemStack((ushort)r.VarUInt(), count, (ushort)r.VarUInt());
+        return code % 2 == 0 ? stack : stack with { Meal = new Meal(r.Byte(), r.Byte(), r.Byte(), (Effect)r.Byte(), r.Byte()) };
     }
 }
 
@@ -85,7 +101,7 @@ public sealed class Pack
         if (there.Empty)
             return Kind(stack).Stack;
         // A stack can be over the limit if the limit was lowered since.
-        return there.Item == stack.Item && there.Wear == stack.Wear ? Math.Max(0, Kind(stack).Stack - there.Count) : 0;
+        return there.Same(stack) ? Math.Max(0, Kind(stack).Stack - there.Count) : 0;
     }
 
     /// <summary>How many of these could be picked up, going by both space and weight.</summary>
@@ -168,7 +184,7 @@ public sealed class Pack
             return false;
         ItemStack a = _slots[from], b = _slots[to];
         count = Math.Min(count, a.Count);
-        if (b.Empty && count == a.Count || !b.Empty && (b.Item != a.Item || b.Wear != a.Wear))
+        if (b.Empty && count == a.Count || !b.Empty && !b.Same(a))
         {
             if (count < a.Count)
                 return false;
@@ -196,7 +212,7 @@ public sealed class Pack
             return false;
         ItemStack a = from._slots[slot], b = to._slots[toSlot];
         count = Math.Min(count, a.Count);
-        if (!b.Empty && (b.Item != a.Item || b.Wear != a.Wear))
+        if (!b.Empty && !b.Same(a))
         {
             int gain = to.Kind(a).Grams * a.Count - to.Kind(b).Grams * b.Count;
             // Whoever is over the limit already may still make it better.

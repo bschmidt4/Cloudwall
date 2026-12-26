@@ -46,6 +46,7 @@ public sealed class FireView(ClientSession session, ICollisionWorld collision)
         if (fire == null)
             return;
         Fire = fire;
+        bool cooks = session.Data.Cooking != null && session.Vitals != null;
         float left = fire.SecondsLeft(tick);
         string burns = left <= 0f ? "The fire is out" : left < 90f ? $"The fire burns for {left:0} more seconds" : $"The fire burns for {left / 60f:0} more minutes";
         if (FuelSlot() is not (>= 0 and var slot) || session.Pack.KindIn(slot) is not { } wood)
@@ -54,6 +55,8 @@ public sealed class FireView(ClientSession session, ICollisionWorld collision)
             Prompt = burns + ". It can't hold more wood";
         else
             (Prompt, _act) = ($"{burns}. E: add a {wood.Name.ToLowerInvariant()}", () => session.AddFuel(fire.Id, slot));
+        if (cooks && left > 0f)
+            Prompt += "\nTab: cook";
     }
 
     /// <summary>What is in hand if it burns, and otherwise whatever in the pack burns shortest. -1 if there is nothing.</summary>

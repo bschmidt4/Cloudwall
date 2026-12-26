@@ -18,8 +18,11 @@ public sealed partial class GameServer
 
     internal sealed class Making
     {
-        /// <summary>Null when repairing.</summary>
+        /// <summary>Null when cooking or repairing.</summary>
         public Recipe? Recipe;
+        /// <summary>The ingredients of a meal and the fire it is cooked on, or null and 0.</summary>
+        public ItemKind[]? Pot;
+        public uint Fire;
         /// <summary>The tool being repaired.</summary>
         public int Slot;
         public ItemStack Tool;
@@ -31,6 +34,9 @@ public sealed partial class GameServer
 
     // --- What a player knows --------------------------------------------------------------------
 
+    /// <summary>Dishes are saved among the items someone knows, as "dish:" and their id.</summary>
+    private const string DishMark = "dish:";
+
     private void LoadKnown(ServerPlayer p, PlayerRecord? record)
     {
         p.SavedKnown = record?.Known ?? [];
@@ -38,6 +44,8 @@ public sealed partial class GameServer
         foreach (string id in p.SavedKnown)
             if (_options.Data.Find(id) is { } kind)
                 p.Known.Add(kind.Index);
+            else if (id.StartsWith(DishMark, StringComparison.Ordinal) && _options.Data.Cooking?.Dishes.FirstOrDefault(d => d.Id == id[DishMark.Length..]) is { } dish)
+                p.Dishes.Add(dish.Index);
         foreach (var stack in p.Pack.Slots)
             if (!stack.Empty)
                 Learn(p, stack.Item);
@@ -58,6 +66,9 @@ public sealed partial class GameServer
         _writer.Begin(MessageType.Known).VarUInt((uint)p.Known.Count);
         foreach (ushort item in p.Known)
             _writer.VarUInt(item);
+        _writer.VarUInt((uint)p.Dishes.Count);
+        foreach (byte dish in p.Dishes)
+            _writer.Byte(dish);
         Send(p.Peer, Delivery.Reliable);
     }
 
@@ -109,6 +120,39 @@ public sealed partial class GameServer
         return true;
     }
 
+    /// <summary>Which slots the ingredients are in doesn't matter. They are only used up at the end.</summary>
+    private bool OnCook(ServerPlayer p, ref PacketReader r)
+    {
+        uint fire = r.UInt32();
+        int times = r.Byte(), size = r.Byte();
+        if (_options.Data.Cooking is not { } rules || times is 0 or > Crafting.MostAtOnce || size == 0 || size > rules.Most)
+            return false;
+        var pot = new ItemKind[size];
+        for (int i = 0; i < size; i++)
+            if (r.UInt16() is var item && item < _options.Data.Items.Count && _options.Data.Items[item].Edible)
+                pot[i] = _options.Data.Items[item];
+            else
+                return false;
+        if (!r.Complete)
+            return false;
+        Array.Sort(pot, (a, b) => a.Index.CompareTo(b.Index));
+        if (p.Making is { } now)
+        {
+            if (now.Pot?.SequenceEqual(pot) == true)
+            {
+                now.Left = Math.Min(Crafting.MostAtOnce, now.Left + times);
+                SendMaking(p);
+            }
+            return true;
+        }
+        if (_options.Data.Living == null || !MayCraft(p))
+            return true;
+        if (Objects?.PoseOf(fire) is not { } pose || !Sees(p, pose.Position + FireShape.Seen))
+            fire = 0;
+        Begin(p, new Making { Pot = pot, Fire = fire, Left = times, Ticks = rules.Ticks, Since = CurrentTick });
+        return true;
+    }
+
     private bool OnStopMaking(ServerPlayer p, ref PacketReader r)
     {
         if (!r.Complete)
@@ -140,7 +184,7 @@ public sealed partial class GameServer
     {
         var m = p.Making;
         _writer.Begin(MessageType.Making).VarUInt(m?.Recipe is { } recipe ? recipe.Index + 1u : 0u);
-        _writer.VarUInt(m == null ? 0u : m.Recipe?.Makes.Index ?? m.Tool.Item);
+        _writer.VarUInt(m == null ? 0u : m.Recipe?.Makes.Index ?? (m.Pot != null ? _options.Data.Cooking!.Makes.Index : m.Tool.Item));
         _writer.VarUInt((uint)(m?.Left ?? 0));
         _writer.VarUInt((uint)(m?.Ticks ?? 0));
         _writer.VarUInt(m == null ? 0 : CurrentTick - m.Since);
@@ -156,6 +200,9 @@ public sealed partial class GameServer
     /// <summary>Whatever makes it impossible right now. Cheap enough to check in every tick.</summary>
     private CraftProblem Obstacle(ServerPlayer p, Making m)
     {
+        if (m.Pot != null)
+            return p.State.Frame != 0 || Objects?.BurnsFor(m.Fire) is not > 0 || !FireShape.InReach(Objects.PoseOf(m.Fire)!.Value, p.World, 0.5f) ? CraftProblem.NoFire
+                : p.State.Swimming || p.State.Climbing || p.State.Burden != Burden.None ? CraftProblem.HandsFull : CraftProblem.None;
         if ((m.Recipe == null || m.Recipe.AtBench) && (m.Bench == 0 || Objects?.FormOf(m.Bench)?.Kind != ObjectKind.Bench
             || p.State.Frame != 0 || !BenchShape.InReach(Objects.PoseOf(m.Bench)!.Value, p.World, 0.5f)))
             return CraftProblem.NoBench;
@@ -170,13 +217,15 @@ public sealed partial class GameServer
         return CraftProblem.None;
     }
 
-    private IReadOnlyList<(ItemKind Kind, int Count)> CostOf(Making m) => m.Recipe?.Needs ?? Crafting.RepairCost(_options.Data, m.Tool);
+    private IReadOnlyList<(ItemKind Kind, int Count)> CostOf(Making m) => m.Pot != null ? [.. m.Pot.GroupBy(i => i).Select(g => (g.Key, g.Count()))] : m.Recipe?.Needs ?? Crafting.RepairCost(_options.Data, m.Tool);
 
     private CraftProblem Shortage(ServerPlayer p, Making m)
     {
         foreach (var (kind, count) in CostOf(m))
             if ((kind.Large ? LargeSupply(p, m.Bench, kind.Index).Sum(s => s.Count) : p.Pack.CountOf(kind.Index)) < count)
                 return CraftProblem.Materials;
+        if (m.Pot != null)
+            return p.Pack.RoomFor(Cooked(m.Pot)) == 1 || RoomFor(1) ? CraftProblem.None : CraftProblem.NoRoom;
         if (m.Recipe is not { } recipe)
             return CraftProblem.None;
         // Whatever can't be held is put down, which needs a place to do so.
@@ -251,11 +300,26 @@ public sealed partial class GameServer
                 TakeLarge(p, m.Bench, kind.Index, count);
             else
                 p.Pack.Spend(kind.Index, count);
-        if (m.Recipe is not { } recipe)
+        if (m.Pot != null)
+            Serve(p, m.Pot);
+        else if (m.Recipe is not { } recipe)
             p.Pack.Mend(m.Slot);
         else
             Hand(p, recipe, spot, m.Bench);
         PackChanged(p);
+    }
+
+    private ItemStack Cooked(ItemKind[] pot) => new(_options.Data.Cooking!.Makes.Index, 1, Meal: _options.Data.Cooking.Cook(pot));
+
+    private void Serve(ServerPlayer p, ItemKind[] pot)
+    {
+        var meal = Cooked(pot);
+        if (_options.Data.DishOf(meal) is { } dish && p.Dishes.Add(dish.Index))
+        {
+            p.SavedKnown = [.. p.SavedKnown, DishMark + dish.Id];
+            p.KnownToSend = p.LeftAMark = true;
+        }
+        GiveOrDrop(p, meal);
     }
 
     private void Hand(ServerPlayer p, Recipe recipe, ObjectPose? spot, uint bench)
@@ -280,6 +344,12 @@ public sealed partial class GameServer
                 Objects!.Add(OnShoulder(p, 0.8f), resting: false, form, contents);
             return;
         }
+        GiveOrDrop(p, made);
+    }
+
+    /// <summary>What doesn't fit in the pack falls at their feet.</summary>
+    private void GiveOrDrop(ServerPlayer p, ItemStack made)
+    {
         int left = made.Count - p.Pack.Add(made);
         if (left == 0)
             return;

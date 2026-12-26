@@ -1,3 +1,4 @@
+using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Godot;
@@ -54,6 +55,8 @@ public partial class Hud : CanvasLayer
     private readonly VBoxContainer _meters = new() { Visible = false };
     private readonly Meter _health = new("Health"), _food = new("Food"), _water = new("Water"), _exposure = new();
     private readonly Label _weather = new();
+    /// <summary>What the last good meal does.</summary>
+    private readonly Label _meal = new();
 
     /// <param name="vitals">Null on worlds without needs.</param>
     public void ShowVitals(Vitals? vitals, (float Feels, bool Wet) weather, float clock)
@@ -72,6 +75,8 @@ public partial class Hud : CanvasLayer
         {
             < -0.7f => "Freezing", < -Vitals.Pleasant => "Cold", > 0.7f => "Scorching", > Vitals.Pleasant => "Hot", _ => "",
         };
+        _meal.Text = v.Effect == Effect.None ? "" : $"{v.Effect}, {(v.EffectFor > 90f ? $"{v.EffectFor / 60f:0} min" : $"{v.EffectFor:0} s")}";
+        _meal.Visible = _meal.Text != "";
         _weather.Text = weather.Wet ? feels == "" ? "Wet" : feels + ", wet" : feels;
     }
 
@@ -83,8 +88,9 @@ public partial class Hud : CanvasLayer
         Status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         (Status.AnchorRight, Status.OffsetRight) = (1f, -16f);
         AddChild(Status);
-        foreach (var part in new Control[] { _weather, _exposure, _health, _food, _water })
+        foreach (var part in new Control[] { _meal, _weather, _exposure, _health, _food, _water })
             _meters.AddChild(part);
+        _meal.AddThemeColorOverride("font_color", new Color(1f, 0.85f, 0.5f));
         _meters.GrowVertical = Control.GrowDirection.Begin;
         _meters.Alignment = BoxContainer.AlignmentMode.End;
         Place(_meters, 0f, 1f, new Rect2(20, -160, 270, 140));

@@ -31,10 +31,10 @@ public static class Crafting
 }
 
 /// <summary>Why making something stopped or could not begin.</summary>
-public enum CraftProblem : byte { None, NoBench, HandsFull, Materials, NoRoom }
+public enum CraftProblem : byte { None, NoBench, HandsFull, Materials, NoRoom, NoFire }
 
-/// <summary>What a player is making or repairing.</summary>
-/// <param name="Recipe">Null when repairing.</param>
+/// <summary>What a player is making, cooking or repairing.</summary>
+/// <param name="Recipe">Null when cooking or repairing.</param>
 /// <param name="Item">What will come of it.</param>
 /// <param name="Left">How many times it is still to be made, with the one in progress.</param>
 public readonly record struct MakingInfo(Recipe? Recipe, ushort Item, int Left, int Ticks);

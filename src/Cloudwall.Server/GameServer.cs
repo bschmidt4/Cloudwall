@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using System.Numerics;
 using Cloudwall.Shared;
-using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
@@ -277,6 +277,7 @@ public sealed partial class GameServer
             MessageType.MakeCart when known && _options.AllowShortcuts => OnMakeCart(player!, ref r),
             MessageType.Drink when known => OnDrink(player!, ref r),
             MessageType.Eat when known => OnEat(player!, ref r),
+            MessageType.Cook when known => OnCook(player!, ref r),
             MessageType.AddFuel when known => OnAddFuel(player!, ref r),
             MessageType.SkipTime when known && _options.AllowShortcuts => OnSkipTime(player!, ref r),
             // Inputs can overtake the greeting being processed. Harmless.
@@ -333,6 +334,7 @@ public sealed partial class GameServer
         _writer.String(_options.Data.RulesText);
         _writer.String(_options.Data.RecipesText);
         _writer.String(_options.Data.PiecesText);
+        _writer.String(_options.Data.DishesText);
         Send(peer, Delivery.Reliable);
         _writer.Begin(MessageType.Welcome).UInt32(p.Id);
         _writer.UInt32(CurrentTick);
@@ -675,6 +677,7 @@ public sealed partial class GameServer
     private void Simulate(ServerPlayer p)
     {
         p.State.Slow = (byte)Math.Min(90, p.Pack.Slow + CartSlow(p));
+        p.State.Set(MoveFlags.Tireless, p.Vitals.Effect == Effect.Tireless);
         p.GrantBudget();
         // Normally exactly one input is waiting. After a hiccup several arrive together, so catch up quickly.
         int steps = p.Inputs.Count > 3 ? 2 : 1;

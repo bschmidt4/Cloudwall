@@ -42,7 +42,7 @@ public sealed class CraftPilot : IPilot
 
     public string? Picture { get; private set; }
     /// <summary>Whether the pack should be open.</summary>
-    public bool WantsPack { get; private set; }
+    public bool? WantsPack { get; private set; } = false;
 
     /// <summary>A recipe whose button should be clicked now, with the mouse.</summary>
     public Recipe? Click { get; private set; }

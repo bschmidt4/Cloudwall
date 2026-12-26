@@ -77,7 +77,7 @@ public sealed partial class GameServer
         var biome = _terrain.Map.Land.BiomeAt((int)MathF.Floor(at.X), (int)MathF.Floor(at.Z));
         bool below = Underground(at);
         bool roof = below || _collision.WallBetween(Eyes(p), Eyes(p) + new Vector3(0f, RoofReach, 0f));
-        return Vitals.Feels(new Surroundings(biome, DayTime.Daylight(DayTime.At(DaySeconds, rules.DayMinutes)), p.Vitals.Wet, roof, below || roof && Walled(p), FireFor(p)), rules);
+        return Vitals.Feels(new Surroundings(biome, DayTime.Daylight(DayTime.At(DaySeconds, rules.DayMinutes)), p.Vitals.Wet, roof, below || roof && Walled(p), FireFor(p), _options.Data.Cooking?.Eases(p.Vitals.Effect) ?? 0f), rules);
     }
 
     /// <summary>
@@ -105,7 +105,9 @@ public sealed partial class GameServer
         // Rounded up, so that nobody walks around with 0 health.
         static byte Whole(float value) => (byte)Math.Clamp(MathF.Ceiling(value), 0f, 100f);
         var show = (Whole(p.Vitals.Health), Whole(p.Vitals.Food), Whole(p.Vitals.Water), (sbyte)p.Vitals.Exposure,
-            (sbyte)Math.Clamp(FeelsTo(p, rules) * 50f, -127f, 127f), p.Vitals.Wet);
+            (sbyte)Math.Clamp(FeelsTo(p, rules) * 50f, -127f, 127f), p.Vitals.Wet,
+            // In steps of ten seconds, because nobody needs to hear about each one.
+            p.Vitals.Effect, (byte)Math.Clamp(MathF.Ceiling(p.Vitals.EffectFor / 10f), 0f, 255f));
         if (p.ShownVitals == show)
             return;
         p.ShownVitals = show;
@@ -115,6 +117,8 @@ public sealed partial class GameServer
         _writer.SByte(show.Item4);
         _writer.SByte(show.Item5);
         _writer.Bool(show.Item6);
+        _writer.Byte((byte)show.Item7);
+        _writer.Byte(show.Item8);
         Send(p.Peer, Delivery.Reliable);
     }
 
@@ -136,11 +140,10 @@ public sealed partial class GameServer
         ushort item = r.UInt16();
         if (!r.Complete)
             return false;
-        if (_options.Data.Living == null || CurrentTick < p.NextEatTick || !Holds(p, slot, item) || !p.Vitals.Wants(_options.Data.Items[item]))
+        if (_options.Data.Living == null || CurrentTick < p.NextEatTick || !Holds(p, slot, item) || !p.Vitals.Wants(_options.Data.FoodOf(p.Pack.Slots[slot])))
             return true;
         p.NextEatTick = CurrentTick + Vitals.EatTicks;
-        p.Pack.Take(slot, 1);
-        p.Vitals.Eat(_options.Data.Items[item]);
+        p.Vitals.Eat(_options.Data.FoodOf(p.Pack.Take(slot, 1)));
         PackChanged(p);
         SendVitals(p);
         return true;

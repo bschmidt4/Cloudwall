@@ -18,9 +18,12 @@ namespace Cloudwall.Shared.Items;
 /// <param name="Stands">What it becomes when it is made, for things that are used where they stand.</param>
 /// <param name="Food">How much of a full stomach eating it gives, and how much water.</param>
 /// <param name="BurnSeconds">How much longer a fire burns with it.</param>
+/// <param name="Effect">What it can do once it is cooked with a seasoning.</param>
+/// <param name="Seasoning">Brings out the effect of whatever it is cooked with.</param>
 public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, int Stack, int Uses, uint Color, ToolKind Tool, int Power, bool Large = false, ObjectKind? Stands = null,
-    int Food = 0, int Water = 0, int BurnSeconds = 0)
+    int Food = 0, int Water = 0, int BurnSeconds = 0, Effect Effect = Effect.None, bool Seasoning = false)
 {
+    /// <summary>Whether it can be eaten as it is, or cooked.</summary>
     public bool Edible => Food > 0 || Water > 0;
 }
 
@@ -72,6 +75,7 @@ public sealed partial class GameData
     public string RulesText { get; }
     public string RecipesText { get; }
     public string PiecesText { get; }
+    public string DishesText { get; }
     /// <summary>How long large things, other than logs, stay on the ground.</summary>
     public int LargeDropHours { get; }
     public BuildRules Building { get; }
@@ -82,12 +86,14 @@ public sealed partial class GameData
     public WildRules? Wild { get; }
     /// <summary>Null if there are no campfires here.</summary>
     public FireRules? Fires { get; }
+    /// <summary>Null if nothing can be cooked here.</summary>
+    public CookRules? Cooking { get; }
     private readonly Dictionary<ItemKind, PieceKind> _pieceOf = [];
 
     private sealed record ItemLine(
         [property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] decimal Kg,
         int Stack = 1, int Uses = 0, string Color = "ffffff", string Tool = "", int Power = 1, bool Large = false, string Stands = "",
-        int Food = 0, int Water = 0, float BurnMinutes = 0f);
+        int Food = 0, int Water = 0, float BurnMinutes = 0f, string Effect = "", bool Seasoning = false);
     private sealed record RecipeLine(
         [property: JsonRequired] string Makes, [property: JsonRequired] Dictionary<string, int> Needs, [property: JsonRequired] decimal Seconds,
         [property: JsonRequired] string At, int Count = 1);
@@ -103,8 +109,10 @@ public sealed partial class GameData
         float ExposedMinutes, int DrinkGives, Dictionary<string, RegionClimate> Climate, float WetChill, int WetSeconds, float Shelter);
     private sealed record PlantLine(string Item, int Count, Dictionary<string, float> Grows);
     private sealed record WildLine(float RegrowMinutes, Dictionary<string, PlantLine> Plants);
+    private sealed record CookLine(string Makes, int Most, float Seconds, float Better, float NamedBetter, int MinutesEach, int MostMinutes, float Warms, float Cools);
+    private sealed record DishLine([property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] string[] Of, string Effect = "", string Color = "c98a4b");
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
-        int LargeDropHours = 24, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null);
+        int LargeDropHours = 24, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null);
     private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material);
 
     private static readonly JsonSerializerOptions Format = new()
@@ -126,11 +134,11 @@ public sealed partial class GameData
     private static partial Regex IdPattern();
 
     /// <summary>Throws <see cref="InvalidDataException"/> with a readable reason if anything is wrong.</summary>
-    public static GameData Parse(string items, string rules, string recipes = "[]", string pieces = "[]")
+    public static GameData Parse(string items, string rules, string recipes = "[]", string pieces = "[]", string dishes = "[]")
     {
         try
         {
-            return new GameData(items, rules, recipes, pieces);
+            return new GameData(items, rules, recipes, pieces, dishes);
         }
         catch (JsonException e)
         {
@@ -138,9 +146,9 @@ public sealed partial class GameData
         }
     }
 
-    private GameData(string items, string rules, string recipes, string pieces)
+    private GameData(string items, string rules, string recipes, string pieces, string dishes)
     {
-        (ItemsText, RulesText, RecipesText, PiecesText) = (items, rules, recipes, pieces);
+        (ItemsText, RulesText, RecipesText, PiecesText, DishesText) = (items, rules, recipes, pieces, dishes);
         var file = JsonSerializer.Deserialize<RulesFile>(rules, Format) ?? throw new InvalidDataException("The rules are empty.");
         if (file.Pack == null)
             throw new InvalidDataException("rules.json: pack is empty.");
@@ -169,6 +177,7 @@ public sealed partial class GameData
             Check(line.Food is >= 0 and <= 100 && line.Water is >= 0 and <= 100, $"items.json: the food and water of {line.Id} must be 0 to 100.");
             Check(line.BurnMinutes is >= 0f and <= 1000f, $"items.json: the burnMinutes of {line.Id} must be 0 to 1000.");
             Check((line.Food == 0 && line.Water == 0 && line.BurnMinutes == 0f) || line is { Large: false, Uses: 0 }, $"items.json: {line.Id} is large or wears out, so it can't be eaten or burned.");
+            Check(line.Effect == "" && !line.Seasoning || line.Food > 0 || line.Water > 0, $"items.json: {line.Id} can only have an effect or be a seasoning if it can be eaten.");
             Check(line.Stands == "" || line.Large, $"items.json: {line.Id} stands, so it must be large.");
             Check(line.Power is >= 1 and <= 100, $"items.json: the power of {line.Id} must be 1 to 100.");
             Check(uint.TryParse(line.Color, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint color) && line.Color.Length == 6,
@@ -176,7 +185,7 @@ public sealed partial class GameData
             var kind = new ItemKind((ushort)kinds.Count, line.Id, line.Name, Grams(line.Kg), line.Stack, line.Uses, color,
                 line.Tool == "" ? ToolKind.None : Enum.Parse<ToolKind>(line.Tool, ignoreCase: true), line.Power, line.Large,
                 line.Stands switch { "" => null, "bench" => ObjectKind.Bench, "fire" => ObjectKind.Campfire, _ => ObjectKind.Cart },
-                line.Food, line.Water, (int)MathF.Round(line.BurnMinutes * 60f));
+                line.Food, line.Water, (int)MathF.Round(line.BurnMinutes * 60f), EffectCalled(line.Effect, $"items.json: the effect of {line.Id}"), line.Seasoning);
             Check(_byId.TryAdd(kind.Id, kind), $"items.json: {line.Id} is listed twice.");
             kinds.Add(kind);
         }
@@ -212,7 +221,55 @@ public sealed partial class GameData
             Check(fires.Warmth is >= 0f and <= 10f, "rules.json: warmth must be 0 to 10.");
             Check(fires.Reach is >= 1f and <= 30f, "rules.json: reach must be 1 to 30.");
         }
+        Cooking = file.Cooking is { } cooking ? ReadCooking(cooking, dishes) : null;
+        Check(Cooking != null || JsonSerializer.Deserialize<DishLine[]>(dishes, Format) is { Length: 0 }, "dishes.json: rules.json needs cooking before there can be dishes.");
     }
+
+    private static Effect EffectCalled(string? name, string where)
+    {
+        if (name == "")
+            return Effect.None;
+        Check(name is "warming" or "cooling" or "tireless", $"{where} must be warming, cooling or tireless.");
+        return Enum.Parse<Effect>(name, ignoreCase: true);
+    }
+
+    private CookRules ReadCooking(CookLine c, string text)
+    {
+        var makes = Find(c.Makes ?? "");
+        Check(makes is { Large: false, Uses: 0, Edible: false, BurnSeconds: 0 }, $"rules.json: \"{c.Makes}\" can't be what cooking makes. It needs an item that is not large, does not wear out, and has no food of its own.");
+        Check(c.Most is >= 1 and <= 10, "rules.json: most must be 1 to 10.");
+        Check(c.Seconds is > 0f and <= 600f, "rules.json: the seconds of cooking must be up to 600.");
+        Check(c.Better is >= 0.1f and <= 10f && c.NamedBetter is >= 0.1f and <= 10f, "rules.json: better and namedBetter must be 0.1 to 10.");
+        Check(c.MinutesEach is >= 0 and <= 250 && c.MostMinutes is >= 0 and <= 40, "rules.json: minutesEach must be 0 to 250, and mostMinutes 0 to 40.");
+        Check(c.Warms is >= 0f and <= 3f && c.Cools is >= 0f and <= 3f, "rules.json: warms and cools must be 0 to 3.");
+        var all = new List<Dish>();
+        foreach (var line in JsonSerializer.Deserialize<DishLine[]>(text, Format) ?? throw new InvalidDataException("The dish list is empty."))
+        {
+            Check(line is { Id: not null, Name: not null, Of: not null, Color: not null }, "dishes.json: something is empty.");
+            Check(IdPattern().IsMatch(line.Id) && all.TrueForAll(d => d.Id != line.Id), $"dishes.json: \"{line.Id}\" is listed twice, or not a usable id. Use small letters, numbers and _.");
+            Check(line.Name.Length is >= 1 and <= 40, $"dishes.json: {line.Id} needs a name of up to 40 letters.");
+            Check(line.Of.Length >= 1 && line.Of.Length <= c.Most && line.Of.Distinct().Count() == line.Of.Length, $"dishes.json: {line.Id} needs 1 to {c.Most} different ingredients.");
+            Check(all.Count < 250, "dishes.json: there are too many.");
+            var of = new List<ItemKind>();
+            foreach (string id in line.Of)
+            {
+                var kind = Find(id ?? "");
+                Check(kind is { Edible: true }, $"dishes.json: {line.Id} can't be made of \"{id}\".");
+                of.Add(kind);
+            }
+            Check(all.Find(d => d.Of.ToHashSet().SetEquals(of)) is not { } same, $"dishes.json: {line.Id} has the same ingredients as another dish.");
+            Check(line.Color.Length == 6 && uint.TryParse(line.Color, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _), $"dishes.json: the color of {line.Id} must look like 8a6240.");
+            all.Add(new Dish((byte)all.Count, line.Id, line.Name, of, EffectCalled(line.Effect, $"dishes.json: the effect of {line.Id}"), uint.Parse(line.Color, NumberStyles.HexNumber, CultureInfo.InvariantCulture)));
+        }
+        return new CookRules(makes, c.Most, Math.Max(1, (int)(c.Seconds * SimConfig.TickRate)), c.Better, c.NamedBetter, c.MinutesEach, c.MostMinutes, c.Warms, c.Cools, all);
+    }
+
+    /// <summary>The dish that a cooked meal is, or null.</summary>
+    public Dish? DishOf(in ItemStack stack) => stack.Meal.Dish is > 0 and var dish && dish <= Cooking?.Dishes.Count ? Cooking.Dishes[dish - 1] : null;
+    public string NameOf(in ItemStack stack) => DishOf(stack)?.Name ?? Items[stack.Item].Name;
+    public uint ColorOf(in ItemStack stack) => DishOf(stack)?.Color ?? Items[stack.Item].Color;
+    /// <summary>What eating one gives, raw or cooked.</summary>
+    public Meal FoodOf(in ItemStack stack) => stack.Empty ? default : stack.Meal != default ? stack.Meal : new Meal(0, (byte)Items[stack.Item].Food, (byte)Items[stack.Item].Water);
 
     private WildRules ReadWild(WildLine w)
     {

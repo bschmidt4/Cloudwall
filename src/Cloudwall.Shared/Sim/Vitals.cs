@@ -20,7 +20,8 @@ public sealed record LivingRules(
 /// <param name="Shade">There is a roof above them.</param>
 /// <param name="Indoors">There are walls around them as well.</param>
 /// <param name="Fire">How much of the cold a fire takes away here.</param>
-public readonly record struct Surroundings(Biome Biome, float Daylight, bool Wet = false, bool Shade = false, bool Indoors = false, float Fire = 0f);
+/// <param name="Meal">The same for what they ate, or below 0 how much of the heat it takes away.</param>
+public readonly record struct Surroundings(Biome Biome, float Daylight, bool Wet = false, bool Shade = false, bool Indoors = false, float Fire = 0f, float Meal = 0f);
 
 /// <summary>Health and needs. Each goes from 0 to 100, except exposure, which goes from -100 (freezing) to 100 (overheated).</summary>
 public record struct Vitals()
@@ -36,6 +37,9 @@ public record struct Vitals()
     public float Health = Full, Food = Full, Water = Full, Exposure;
     /// <summary>How long they stay wet, in seconds.</summary>
     public float WetFor;
+    /// <summary>What the last good meal does, and for how many more seconds.</summary>
+    public Effect Effect;
+    public float EffectFor;
     /// <summary>Ticks lived since the last whole second. Kept across logins, or joining again and again would stop time.</summary>
     public int Ticks;
 
@@ -53,16 +57,23 @@ public record struct Vitals()
         if (at.Wet)
             feels -= rules.WetChill;
         // A fire helps against the cold, but nobody has to fear sitting beside it.
-        return feels < 0f ? MathF.Min(0f, feels + at.Fire) : feels;
+        // Nor does food ever make the weather unpleasant.
+        return feels < 0f ? MathF.Min(0f, feels + at.Fire + MathF.Max(0f, at.Meal)) : MathF.Max(0f, feels + MathF.Min(0f, at.Meal));
     }
 
     /// <summary>Whether something to eat would do them any good.</summary>
-    public readonly bool Wants(ItemKind food) => (food.Food > 0 && Food < Enough) || (food.Water > 0 && Water < Enough);
+    public readonly bool Wants(in Meal food) => (food.Food > 0 && Food < Enough) || (food.Water > 0 && Water < Enough) || (food.Edible && Helps(food));
 
-    public void Eat(ItemKind food)
+    /// <summary>Whether its effect is another one than they have, or lasts at least a minute longer.</summary>
+    private readonly bool Helps(in Meal food) => food.Effect != Effect.None && (food.Effect != Effect || EffectFor < (food.Minutes - 1) * 60f);
+
+    public void Eat(in Meal food)
     {
         Food = MathF.Min(Full, Food + food.Food);
         Water = MathF.Min(Full, Water + food.Water);
+        // Only one at a time. A plain meal leaves the last one be.
+        if (food.Effect != Effect.None)
+            (Effect, EffectFor) = (food.Effect, food.Effect == Effect ? MathF.Max(EffectFor, food.Minutes * 60f) : food.Minutes * 60f);
     }
 
     /// <summary>What a stretch of time does to someone.</summary>
@@ -70,6 +81,9 @@ public record struct Vitals()
     {
         float minutes = seconds / 60f;
         WetFor = MathF.Max(0f, WetFor - seconds);
+        EffectFor = MathF.Max(0f, EffectFor - seconds);
+        if (EffectFor == 0f)
+            Effect = Effect.None;
         Food = MathF.Max(0f, Food - Full * minutes / rules.FoodMinutes);
         Water = MathF.Max(0f, Water - Full * minutes / rules.WaterMinutes);
         // Someone too cold recovers anywhere that isn't cold, and faster than they got cold. So does someone too hot.

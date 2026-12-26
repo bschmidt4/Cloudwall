@@ -201,7 +201,7 @@ public sealed class WildTests : IDisposable
         var at = Bush.Prop.Position;
         string path = Path.Combine(_folder, "house.db");
         string rules = Data.RulesText[..Data.RulesText.IndexOf("  // Plants to pick", StringComparison.Ordinal)] + Data.RulesText[Data.RulesText.IndexOf("  \"fires\"", StringComparison.Ordinal)..];
-        var before = GameData.Parse(Data.ItemsText, rules, Data.RecipesText, Data.PiecesText);
+        var before = GameData.Parse(Data.ItemsText, rules, Data.RecipesText, Data.PiecesText, Data.DishesText);
         Assert.Null(before.Wild);
         using (var store = new SqliteWorldStore(path))
         {
@@ -422,6 +422,6 @@ public sealed class WildTests : IDisposable
     public void Mistakes_in_the_rules_are_refused(string right, string wrong)
     {
         Assert.Contains(right, Data.RulesText);
-        Assert.Throws<InvalidDataException>(() => GameData.Parse(Data.ItemsText, Data.RulesText.Replace(right, wrong), Data.RecipesText, Data.PiecesText));
+        Assert.Throws<InvalidDataException>(() => GameData.Parse(Data.ItemsText, Data.RulesText.Replace(right, wrong), Data.RecipesText, Data.PiecesText, Data.DishesText));
     }
 }

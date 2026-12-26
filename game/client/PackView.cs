@@ -10,7 +10,7 @@ namespace Cloudwall.Game.Client;
 /// The pack window. Drag to move, right-drag to move half, and drag outside to drop. It only ever shows
 /// what the server has confirmed.
 /// </summary>
-public partial class PackView(ClientSession session, QuickBar quickBar, CraftView craft, PeopleView people) : CanvasLayer
+public partial class PackView(ClientSession session, QuickBar quickBar, CraftView craft, CookView cook, PeopleView people) : CanvasLayer
 {
     private const int Columns = Pack.HandSlots, SlotSize = 92, Gap = 6;
 
@@ -27,13 +27,22 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     private bool _letThrough;
     private ItemStack _dragged;
 
+    private const string Help = "Drag to move, right-drag for half, right-click food to eat it, shift-click to move to or from a chest, drag outside to drop. Keys 1 to 8 hold what is in the top row.";
+    private bool _cooking;
+
+    private void Show(bool cooking)
+    {
+        _cooking = cooking;
+        Refresh();
+    }
+
     private readonly PanelContainer _chestWindow = new() { Visible = false };
     private readonly GridContainer _chestGrid = new() { Columns = 4 };
     private readonly List<Slot> _chestSlots = [];
     /// <summary>Whether what is being dragged came from the chest.</summary>
     private bool _fromChest;
 
-    public PackView() : this(null!, null!, null!, null!) { }
+    public PackView() : this(null!, null!, null!, null!, null!) { }
 
     /// <summary>Whether it was opened to look into a chest.</summary>
     public bool ForChest { get; private set; }
@@ -54,6 +63,9 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         left.AddChild(people);
         both.AddChild(left);
         both.AddChild(craft);
+        both.AddChild(cook);
+        craft.SwitchPressed += () => Show(cooking: true);
+        cook.SwitchPressed += () => Show(cooking: false);
         var back = new StyleBoxFlat { BgColor = new Color(0.1f, 0.12f, 0.14f, 0.92f) };
         back.SetCornerRadiusAll(8);
         _window.AddThemeStyleboxOverride("panel", back);
@@ -77,7 +89,9 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         _grid.AddThemeConstantOverride("h_separation", Gap);
         _grid.AddThemeConstantOverride("v_separation", Gap);
         _weight.AddThemeStyleboxOverride("fill", _weightFill);
-        _hint.Text = "Drag to move, right-drag for half, right-click food to eat it, shift-click to move to or from a chest, drag outside to drop. Keys 1 to 8 hold what is in the top row.";
+        _hint.Text = Help;
+        _hint.CustomMinimumSize = new Vector2(0, 52);
+        _hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _hint.AddThemeColorOverride("font_color", new Color(1, 1, 1, 0.6f));
         foreach (var child in new Control[] { _grid, _weight, _weightText, _hint })
             box.AddChild(child);
@@ -93,11 +107,13 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         session.ChestChanged -= Refresh;
     }
 
-    public void Toggle()
+    /// <param name="cooking">Whether to show what can be cooked, rather than what can be made.</param>
+    public void Toggle(bool cooking)
     {
         Visible = !Visible;
         _letThrough = false;
         ForChest = Visible && session.Chest != null;
+        _cooking = cooking;
         Release();
         Refresh();
     }
@@ -112,7 +128,8 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     {
         // There is only room for one of them beside the pack.
         _chestWindow.Visible = session.Chest != null;
-        craft.Visible = session.Chest == null;
+        craft.Visible = session.Chest == null && !_cooking;
+        cook.Visible = session.Chest == null && _cooking;
         if (!Visible)
             return;
         var pack = session.Pack;
@@ -127,7 +144,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             (pack.Slow > 0 ? $", {pack.Slow}% slower" : $", slows you above {rules.ComfortGrams / 1000f:0} kg");
         // What was being dragged may be gone, or something else may have taken its place.
         var source = _fromChest ? session.Chest : pack;
-        if (_from >= 0 && (source == null || _from >= source.Slots.Count || source.Slots[_from] is var now && (now.Empty || now.Item != _dragged.Item || now.Wear != _dragged.Wear)))
+        if (_from >= 0 && (source == null || _from >= source.Slots.Count || source.Slots[_from] is var now && (now.Empty || !now.Same(_dragged))))
             Release();
     }
 
@@ -147,8 +164,8 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
                 continue;
             }
             var kind = session.Data.Items[stack.Item];
-            slot.Color.Color = new Color(kind.Color << 8 | 0xFF);
-            slot.Name.Text = kind.Name;
+            slot.Color.Color = new Color(session.Data.ColorOf(stack) << 8 | 0xFF);
+            slot.Name.Text = session.Data.NameOf(stack);
             slot.Count.Text = kind.Uses > 0 ? $"{100 - 100 * stack.Wear / kind.Uses}%" : stack.Count > 1 ? $"{stack.Count}" : "";
         }
     }
@@ -178,7 +195,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         : _window.GetGlobalRect().HasPoint(at) ? -1 : quickBar.SlotAt(at);
 
     /// <summary>Parts of the window with buttons of their own.</summary>
-    private bool HasButtons(Vector2 at) => (craft.IsVisibleInTree() && craft.GetGlobalRect().HasPoint(at)) || (people.IsVisibleInTree() && people.GetGlobalRect().HasPoint(at));
+    private bool HasButtons(Vector2 at) => (cook.IsVisibleInTree() && cook.GetGlobalRect().HasPoint(at)) || (craft.IsVisibleInTree() && craft.GetGlobalRect().HasPoint(at)) || (people.IsVisibleInTree() && people.GetGlobalRect().HasPoint(at));
 
     /// <summary>Moves a whole stack across, onto the same kind if there is any, and otherwise to the first free place.</summary>
     private void MoveAcross(bool fromChest, int slot, in ItemStack stack)
@@ -190,7 +207,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         for (int i = to.Count - 1; i >= 0; i--)
             if (to[i].Empty && (best < 0 || to[best].Empty))
                 best = i;
-            else if (!to[i].Empty && to[i].Item == stack.Item && to[i].Wear == stack.Wear && to[i].Count < session.Data.Items[stack.Item].Stack)
+            else if (!to[i].Empty && to[i].Same(stack) && to[i].Count < session.Data.Items[stack.Item].Stack)
                 best = i;
         if (best >= 0)
             session.MoveInChest(fromChest, slot, !fromChest, best, stack.Count);
@@ -203,6 +220,9 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         if (e is InputEventMouseMotion motion)
         {
             _held.Position = motion.Position + new Vector2(14, 10);
+            var (chest, over) = SlotAt(motion.Position);
+            _hint.Text = over >= 0 && (chest ? session.Chest : session.Pack) is { } shown && over < shown.Slots.Count && session.Data.FoodOf(shown.Slots[over]) is { Edible: true } food
+                ? $"{session.Data.NameOf(shown.Slots[over])}: {CookView.Describe(food)}. {(chest ? "Shift-click to take it." : "Right-click to eat it.")}" : Help;
             return;
         }
         if (e is not InputEventMouseButton button)
@@ -231,7 +251,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             (_fromChest, _from) = (inChest, slot);
             _dragged = stack;
             _count = button.ButtonIndex == MouseButton.Left ? stack.Count : (stack.Count + 1) / 2;
-            _held.Text = $"{_count} {session.Data.Items[stack.Item].Name}";
+            _held.Text = $"{_count} {session.Data.NameOf(stack)}";
             _held.Position = button.Position + new Vector2(14, 10);
             _held.Visible = true;
         }
@@ -239,7 +259,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         {
             var (toChest, to) = SlotAt(button.Position);
             int count = Math.Min(_count, (_fromChest ? session.Chest! : session.Pack).Slots[_from].Count);
-            if (to == _from && !_fromChest && !toChest && button.ButtonIndex == MouseButton.Right && session.Pack.KindIn(to) is { Edible: true })
+            if (to == _from && !_fromChest && !toChest && button.ButtonIndex == MouseButton.Right && session.Data.FoodOf(session.Pack.Slots[to]).Edible)
                 session.Eat(to);
             else if (to >= 0 && (_fromChest || toChest))
                 session.MoveInChest(_fromChest, _from, toChest, to, count);

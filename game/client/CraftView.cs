@@ -22,10 +22,16 @@ public partial class CraftView(ClientSession session) : PanelContainer
     private readonly VBoxContainer _list = new();
     private readonly List<Row> _recipes = [];
     private readonly Dictionary<int, Row> _repairs = [];
+    private readonly Button _cook = new() { Text = "Cook on the fire", FocusMode = FocusModeEnum.None };
+    /// <summary>The player would rather cook.</summary>
+    public event Action? SwitchPressed;
     private double _wait;
     private bool? _sortedForBench;
 
     public CraftView() : this(null!) { }
+
+    /// <summary>Whether there is a fire to cook on instead.</summary>
+    public bool AtFire { set => _cook.Visible = value; }
 
     /// <summary>The bench the player stands at, or null.</summary>
     public RemoteObject? Bench { get; private set; }
@@ -52,7 +58,8 @@ public partial class CraftView(ClientSession session) : PanelContainer
         _list.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _list.AddThemeConstantOverride("separation", 8);
         scroll.AddChild(_list);
-        foreach (var child in new Control[] { _title, now, _progress, scroll, _hint })
+        _cook.Pressed += () => SwitchPressed?.Invoke();
+        foreach (var child in new Control[] { _title, _cook, now, _progress, scroll, _hint })
             box.AddChild(child);
     }
 
@@ -75,7 +82,7 @@ public partial class CraftView(ClientSession session) : PanelContainer
 
     /// <summary>What the player is making, for when this is closed.</summary>
     public string Doing(double now) => session.Making is not { } m ? ""
-        : $"{(m.Recipe == null ? "Repairing" : "Making")} {session.Data.Items[m.Item].Name.ToLowerInvariant()}{(m.Left > 1 ? $" ({m.Left} left)" : "")} {100 * session.MakingProgress(now):0}%";
+        : $"{(m.Recipe != null ? "Making" : m.Item == session.Data.Cooking?.Makes.Index ? "Cooking" : "Repairing")} {session.Data.Items[m.Item].Name.ToLowerInvariant()}{(m.Left > 1 ? $" ({m.Left} left)" : "")} {100 * session.MakingProgress(now):0}%";
 
     private int Have(ItemKind kind)
     {

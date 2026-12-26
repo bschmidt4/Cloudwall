@@ -119,7 +119,7 @@ public partial class ObjectField(ClientSession session) : Node3D
     /// <summary>A box in the color of the item. A bag of several things is brown.</summary>
     private Mesh DropMesh(ItemStack items)
     {
-        uint color = items.Empty || items.Item >= session.Data.Items.Count ? 0x6b4a2fu : session.Data.Items[items.Item].Color;
+        uint color = items.Empty || items.Item >= session.Data.Items.Count ? 0x6b4a2fu : session.Data.ColorOf(items);
         if (!_drops.TryGetValue(color, out var mesh))
             _drops[color] = mesh = new BoxMesh
             {

@@ -15,7 +15,7 @@ namespace Cloudwall.Tests;
 public sealed partial class BuildTests
 {
     private static GameData Rules(string find, string replace) => GameData.Parse(At("items.json"),
-        At("rules.json").Replace("\"startClear\": 60", "\"startClear\": 0").Replace(find, replace), At("recipes.json"), At("pieces.json"));
+        At("rules.json").Replace("\"startClear\": 60", "\"startClear\": 0").Replace(find, replace), At("recipes.json"), At("pieces.json"), At("dishes.json"));
 
     private static uint AddBench(Session s, Vector3 at) =>
         s.Objects.Add(new ObjectPose(at with { Y = s.Map.HeightAt(at.X, at.Z) }, Quaternion.Identity), resting: true, ObjectForm.Bench);
@@ -115,7 +115,7 @@ public sealed partial class BuildTests
             db.Open();
             using var command = db.CreateCommand();
             command.CommandText = "ALTER TABLE cellars DROP COLUMN margin; ALTER TABLE cellars DROP COLUMN owner; ALTER TABLE players DROP COLUMN health; ALTER TABLE players DROP COLUMN food; "
-                + "ALTER TABLE players DROP COLUMN water; ALTER TABLE players DROP COLUMN exposure; ALTER TABLE players DROP COLUMN wet; ALTER TABLE objects DROP COLUMN burns; DROP TABLE plants; UPDATE facts SET value = '4' WHERE name = 'version'";
+                + "ALTER TABLE players DROP COLUMN water; ALTER TABLE players DROP COLUMN exposure; ALTER TABLE players DROP COLUMN wet; ALTER TABLE objects DROP COLUMN burns; ALTER TABLE players DROP COLUMN effect; ALTER TABLE players DROP COLUMN effect_for; DROP TABLE plants; UPDATE facts SET value = '4' WHERE name = 'version'";
             command.ExecuteNonQuery();
         }
         using var again = new SqliteWorldStore(path);
@@ -170,7 +170,7 @@ public sealed partial class BuildTests
     [Fact]
     public void A_bench_in_a_claim_is_private_near_the_start_too()
     {
-        var strict = GameData.Parse(At("items.json"), At("rules.json"), At("recipes.json"), At("pieces.json"));
+        var strict = GameData.Parse(At("items.json"), At("rules.json"), At("recipes.json"), At("pieces.json"), At("dishes.json"));
         var s = new Session(Start, null, strict);
         var house = Start + new Vector3(63f, 0f, 0f);
         house.Y = s.Map.HeightAt(house.X, house.Z) + 1f;
