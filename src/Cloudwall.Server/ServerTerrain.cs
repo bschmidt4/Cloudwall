@@ -5,7 +5,7 @@ using Cloudwall.Shared.World;
 namespace Cloudwall.Server;
 
 /// <summary>Owns the ground: loads it, checks what players may change, and remembers what needs saving.</summary>
-internal sealed class ServerTerrain
+internal sealed partial class ServerTerrain
 {
     public const uint DigCooldownTicks = 6;
 
@@ -42,6 +42,7 @@ internal sealed class ServerTerrain
             }
             foreach (var (cellar, owner) in saved.CellarOwners)
                 _cellarOwners[cellar] = owner;
+            LoadRock(saved);
             foreach (var (x, z, gone) in saved.GoneProps)
                 map.Flora.SetGone((x, z), gone);
             foreach (var (id, ready) in saved.Plants)
@@ -65,8 +66,7 @@ internal sealed class ServerTerrain
         _newCellars.Add(cellar);
         if (owner != null)
         {
-            _cellarOwners[cellar.Id] = owner;
-            _newOwners.Add((cellar.Id, owner));
+            SetOwner(cellar.Id, owner);
         }
         return true;
     }
@@ -121,6 +121,7 @@ internal sealed class ServerTerrain
         changes.Cellars.AddRange(_newCellars);
         changes.CellarOwners.AddRange(_newOwners);
         _newOwners.Clear();
+        CollectRock(changes);
         foreach (var (x, z) in _taken)
             changes.GoneProps.Add((x, z, Map.Flora.GoneIn((x, z))));
         _taken.Clear();

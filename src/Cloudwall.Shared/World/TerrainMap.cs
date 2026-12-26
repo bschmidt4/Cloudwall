@@ -14,7 +14,7 @@ public readonly record struct GroundRect(int MinX, int MinZ, int MaxX, int MaxZ)
 /// The land plus every change made to it. Each 64 m tile keeps one grid of changes, so digging the
 /// same spot a thousand times takes no more space than digging it once.
 /// </summary>
-public sealed class TerrainMap(LandMap land)
+public sealed partial class TerrainMap(LandMap land)
 {
     public const int TileSize = 64;
     /// <summary>Heights change in steps of 1/64 m.</summary>
@@ -96,7 +96,8 @@ public sealed class TerrainMap(LandMap land)
                 int amount = (int)MathF.Round(BrushDepth * falloff / Step) * (raise ? 1 : -1);
                 ref short change = ref Edit(x, z).Change[IndexOf(x, z)];
                 short next = (short)Math.Clamp(change + amount, -MaxChange, MaxChange);
-                if (next == change)
+                // A tunnel below keeps its ceiling.
+                if (next == change || (!raise && Land.HeightAt(x, z) + next * Step < LeastHeightAt(x, z)))
                     continue;
                 change = next;
                 (minX, minZ) = (Math.Min(minX, x), Math.Min(minZ, z));
@@ -112,11 +113,11 @@ public sealed class TerrainMap(LandMap land)
     public float DiggableHeightAt(float x, float z) =>
         InCellar((int)MathF.Round(x), (int)MathF.Round(z)) ? float.NaN : HeightAt(x, z);
 
+    /// <summary>The same for someone or something at a certain height, who may be in a tunnel.</summary>
+    public float DiggableHeightAt(Vector3 at) => Inside(at) != null ? float.NaN : DiggableHeightAt(at.X, at.Z);
+
     /// <summary>Ground nobody may change: cellars, the cliff edge, and around trees and boulders.</summary>
     private bool IsProtected(int x, int z) => Land.IsBedrock(x, z) || !Land.IsLand(x, z) || InCellar(x, z) || Flora.Covers(x, z) || BuiltOver?.Invoke(x, z) == true;
-
-    /// <summary>Whether the room of a cellar is below a point.</summary>
-    public bool RoomBelow(float x, float z) => CellarAt((int)MathF.Round(x), (int)MathF.Round(z)) is { } cellar && cellar.RoomBelow(x, z);
 
     /// <summary>Says which ground nobody may change because something is built on it.</summary>
     public Func<int, int, bool>? BuiltOver { get; set; }
@@ -205,7 +206,7 @@ public sealed class TerrainMap(LandMap land)
                     return false;
 
         cellar = cellar with { Height = level };
-        return BuiltInto?.Invoke(cellar) != true;
+        return BuiltInto?.Invoke(cellar) != true && !MeetsTunnels(cellar, rect);
     }
 
     /// <summary>Records a cellar decided elsewhere (by the server or a save). Its ground arrives separately.</summary>
@@ -297,7 +298,11 @@ public sealed class TerrainMap(LandMap land)
                 Mix(value);
             }
         foreach (var c in _cellars.OrderBy(c => c.Id))
+        {
             Mix(((long)c.Id << 40) ^ ((long)c.X << 20) ^ c.Z);
+            foreach (var (cell, state) in RockOf(c.Id).OrderBy(k => k.Key.X * 256 + k.Key.Z))
+                Mix(((long)cell.X << 20) ^ ((long)cell.Z << 8) ^ (state.Left ?? 255));
+        }
         return hash;
     }
 }

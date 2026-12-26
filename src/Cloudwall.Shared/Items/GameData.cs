@@ -94,6 +94,8 @@ public sealed partial class GameData
     public WeatherRules? Weather { get; }
     /// <summary>Null on worlds where buildings last for ever.</summary>
     public WearRules? Wear { get; }
+    /// <summary>Null if nobody can dig tunnels here.</summary>
+    public TunnelRules? Tunnels { get; }
     /// <summary>Null if nothing can be picked here.</summary>
     public WildRules? Wild { get; }
     /// <summary>Null if there are no campfires here.</summary>
@@ -144,7 +146,7 @@ public sealed partial class GameData
     private sealed record DishLine([property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] string[] Of, string Effect = "", string Color = "c98a4b");
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
         int LargeDropHours = 24, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null,
-        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null);
+        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null);
     private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material);
 
     private static readonly JsonSerializerOptions Format = new()
@@ -253,6 +255,16 @@ public sealed partial class GameData
         Living = file.Living is { } living ? ReadLiving(living) : null;
         Weather = file.Weather is { } weather ? ReadWeather(weather) : null;
         Wear = file.Wear is { } wear ? ReadWear(wear) : null;
+        Tunnels = file.Tunnels;
+        if (Tunnels is { } t)
+        {
+            Check(t.BlockHits is >= 1 and <= 10_000 && t.VeinHits is >= 1 and <= 10_000, "rules.json: blockHits and veinHits must be 1 to 10000.");
+            Check(t.BlockStones is >= 0 and <= MaxStack, $"rules.json: blockStones must be 0 to {MaxStack}.");
+            Check(t.MostBlocks is >= 0 and <= 500, "rules.json: mostBlocks must be 0 to 500.");
+            Check(t.VeinChance is >= 0f and <= 0.5f, "rules.json: veinChance must be 0 to 0.5.");
+            Check(t.VeinStones is >= 1 and <= 100_000, "rules.json: veinStones must be 1 to 100000.");
+            Check(t.VeinDays is >= 0.0001f and <= 10_000f && t.IdleDays is >= 0.0001f and <= 10_000f, "rules.json: veinDays and idleDays must be 0.0001 to 10000.");
+        }
         Wild = file.Wild is { } wild ? ReadWild(wild) : null;
         Fires = file.Fires;
         if (Fires is { } fires)

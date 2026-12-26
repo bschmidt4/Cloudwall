@@ -15,8 +15,9 @@ public sealed class GroundCollision
     private readonly TerrainMap _map;
     private readonly Rid _space;
     private readonly Dictionary<(int X, int Z), (Rid Body, HeightMapShape3D Shape)> _tiles = [];
-    private readonly Dictionary<uint, (Rid Body, List<BoxShape3D> Shapes)> _cellars = [];
+    private readonly Dictionary<uint, (Rid Body, List<BoxShape3D> Shapes, int Dug)> _cellars = [];
     private readonly HashSet<(int X, int Z)> _stale = [];
+    private readonly HashSet<uint> _staleCellars = [];
     /// <summary>Trees and boulders, one body for each tile. Its shapes are in the same order as the list they were made from.</summary>
     private readonly Dictionary<(int X, int Z), (Rid Body, Shape3D[] Shapes, IReadOnlyList<Prop> From)> _props = [];
     /// <summary>Bodies that never change. The shapes are kept so the engine doesn't free them.</summary>
@@ -28,6 +29,7 @@ public sealed class GroundCollision
         _space = space;
         map.Changed += OnChanged;
         map.Flora.Changed += OnPropsChanged;
+        map.RockChanged += OnRockChanged;
         var cliffs = new CliffShape(map.Land);
         for (int i = 0; i < cliffs.Sectors; i++)
         {
@@ -49,7 +51,9 @@ public sealed class GroundCollision
                 _stale.Add((x, z));
     }
 
-    public float HeightAt(NVector3 at) => _map.DiggableHeightAt(at.X, at.Z);
+    public float HeightAt(NVector3 at) => _map.DiggableHeightAt(at);
+
+    private void OnRockChanged(uint cellar) => _staleCellars.Add(cellar);
 
     public float WaterAt(NVector3 at, out NVector3 flow)
     {
@@ -67,11 +71,12 @@ public sealed class GroundCollision
             for (int z = z0; z <= z1; z++)
                 if (!_tiles.ContainsKey((x, z)) || _stale.Contains((x, z)))
                     Build((x, z));
-        if (_cellars.Count == _map.Cellars.Count)
+        if (_cellars.Count == _map.Cellars.Count && _staleCellars.Count == 0)
             return;
         foreach (var cellar in _map.Cellars)
-            if (!_cellars.ContainsKey(cellar.Id))
+            if (!_cellars.TryGetValue(cellar.Id, out var old) || (_staleCellars.Contains(cellar.Id) && old.Dug != _map.DugFrom(cellar.Id).Count))
                 Build(cellar);
+        _staleCellars.Clear();
     }
 
     private void Build((int X, int Z) key)
@@ -133,15 +138,20 @@ public sealed class GroundCollision
 
     private void Build(in Cellar cellar)
     {
+        if (_cellars.Remove(cellar.Id, out var old))
+            PhysicsServer3D.FreeRid(old.Body);
         Rid body = NewBody(Vector3.Zero);
+        // Nobody can reach through rock either.
+        PhysicsServer3D.BodySetCollisionLayer(body, GodotCollision.WorldLayer | GodotCollision.WallLayer);
         var shapes = new List<BoxShape3D>();
-        foreach (var (center, size) in cellar.Boxes())
+        var dug = _map.DugFrom(cellar.Id);
+        foreach (var (center, size) in cellar.Boxes(dug).Concat(Tunnels.Boxes(cellar, dug)))
         {
             var shape = new BoxShape3D { Size = size.ToGodot() };
             shapes.Add(shape);
             PhysicsServer3D.BodyAddShape(body, shape.GetRid(), new Transform3D(Basis.Identity, center.ToGodot()));
         }
-        _cellars[cellar.Id] = (body, shapes);
+        _cellars[cellar.Id] = (body, shapes, dug.Count);
     }
 
     private Rid NewBody(Vector3 at)
@@ -158,11 +168,12 @@ public sealed class GroundCollision
     {
         _map.Changed -= OnChanged;
         _map.Flora.Changed -= OnPropsChanged;
+        _map.RockChanged -= OnRockChanged;
         foreach (var (body, _, _) in _props.Values)
             PhysicsServer3D.FreeRid(body);
         foreach (var (body, _) in _tiles.Values)
             PhysicsServer3D.FreeRid(body);
-        foreach (var (body, _) in _cellars.Values)
+        foreach (var (body, _, _) in _cellars.Values)
             PhysicsServer3D.FreeRid(body);
         foreach (var (body, _) in _fixed)
             PhysicsServer3D.FreeRid(body);

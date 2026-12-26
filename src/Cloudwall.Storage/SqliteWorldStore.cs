@@ -13,7 +13,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 12;
+    private const int Version = 13;
 
     private readonly SqliteConnection _db;
     private readonly BlockingCollection<(WorldChanges? Changes, ManualResetEventSlim? Done)> _queue = [];
@@ -120,6 +120,11 @@ public sealed class SqliteWorldStore : IWorldStore
                 """);
         if (version < 12)
             Run("ALTER TABLE pieces ADD COLUMN worn REAL NOT NULL DEFAULT 0");
+        if (version < 13)
+            Run("""
+                ALTER TABLE cellars ADD COLUMN idle INTEGER NOT NULL DEFAULT 0;
+                CREATE TABLE rock (cellar INTEGER, x INTEGER, z INTEGER, stones REAL, at INTEGER NOT NULL, PRIMARY KEY (cellar, x, z))
+                """);
         if (version != Version)
             Run("INSERT OR REPLACE INTO facts VALUES ('version', $a)", ("$a", Version.ToString(CultureInfo.InvariantCulture)));
         transaction.Commit();
@@ -161,14 +166,20 @@ public sealed class SqliteWorldStore : IWorldStore
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Tiles.Add((r.GetInt32(0), r.GetInt32(1), r.GetFieldValue<byte[]>(2)));
-        command.CommandText = "SELECT id, x, z, height, margin, owner FROM cellars";
+        command.CommandText = "SELECT id, x, z, height, margin, owner, idle FROM cellars";
         using (var r = command.ExecuteReader())
             while (r.Read())
             {
                 world.Cellars.Add(new Cellar((uint)r.GetInt64(0), r.GetInt32(1), r.GetInt32(2), r.GetFloat(3), r.GetInt32(4)));
                 if (r.GetString(5) is { Length: > 0 } owner)
                     world.CellarOwners.Add(((uint)r.GetInt64(0), owner));
+                if (r.GetInt64(6) is > 0 and var idle)
+                    world.IdleCellars.Add(((uint)r.GetInt64(0), idle));
             }
+        command.CommandText = "SELECT cellar, x, z, stones, at FROM rock";
+        using (var r = command.ExecuteReader())
+            while (r.Read())
+                world.Rock.Add(new SavedRock((uint)r.GetInt64(0), new RockCell((sbyte)r.GetInt32(1), (sbyte)r.GetInt32(2)), r.IsDBNull(3) ? null : r.GetDouble(3), r.GetInt64(4)));
         command.CommandText = "SELECT name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known, health, food, water, exposure, wet, effect, effect_for FROM players";
         using (var r = command.ExecuteReader())
             while (r.Read())
@@ -296,9 +307,13 @@ public sealed class SqliteWorldStore : IWorldStore
         foreach (var (x, z, data) in changes.Tiles)
             Run("INSERT OR REPLACE INTO terrain_tiles VALUES ($a, $b, $c)", ("$a", x), ("$b", z), ("$c", data));
         foreach (var c in changes.Cellars)
-            Run("INSERT OR REPLACE INTO cellars VALUES ($a, $b, $c, $d, $e, '')", ("$a", c.Id), ("$b", c.X), ("$c", c.Z), ("$d", c.Height), ("$e", c.Margin));
+            Run("INSERT OR REPLACE INTO cellars VALUES ($a, $b, $c, $d, $e, '', 0)", ("$a", c.Id), ("$b", c.X), ("$c", c.Z), ("$d", c.Height), ("$e", c.Margin));
         foreach (var (cellar, owner) in changes.CellarOwners)
             Run("UPDATE cellars SET owner = $b WHERE id = $a", ("$a", cellar), ("$b", owner));
+        foreach (var (cellar, seconds) in changes.IdleCellars)
+            Run("UPDATE cellars SET idle = $b WHERE id = $a", ("$a", cellar), ("$b", seconds));
+        foreach (var k in changes.Rock)
+            Run("INSERT OR REPLACE INTO rock VALUES ($a, $b, $c, $d, $e)", ("$a", k.Cellar), ("$b", (int)k.Cell.X), ("$c", (int)k.Cell.Z), ("$d", (object?)k.Stones ?? DBNull.Value), ("$e", k.At));
         foreach (var p in changes.Players)
         {
             var s = p.State;

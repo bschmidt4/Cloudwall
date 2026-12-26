@@ -686,6 +686,11 @@ public sealed class ClientSession : IDisposable
                     if (Cellar.Read(ref r) is var cellar && !r.Failed && Terrain?.AddCellar(cellar) == true)
                         CellarAdded?.Invoke(cellar);
                 break;
+            case MessageType.Rock:
+                for (uint of = r.VarUInt(), n = r.VarUInt(); n > 0 && !r.Failed; n--)
+                    if (new RockCell((sbyte)r.Byte(), (sbyte)r.Byte()) is var cell && r.Byte() is var left && !r.Failed)
+                        Terrain?.SetRock(of, cell, left == 0 ? RockState.Dug : new RockState((byte)(left - 1)));
+                break;
             case MessageType.PropsGone:
                 for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
                     if (((int)r.Int16(), (int)r.Int16()) is var tile && new GoneProps(r.UInt64(), r.UInt64(), r.UInt64()) is var goneProps

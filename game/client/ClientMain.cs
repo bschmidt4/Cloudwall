@@ -172,6 +172,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "drinker" or "climber" or "stargazer" ? new LivingPilot(_session, role, args.Has("again"))
                     : role is "hunter" or "companion" or "wearer" ? new HuntPilot(_session, role)
                     : role is "mender" or "neglecter" or "returner" ? new WearPilot(_session, role)
+                    : role is "miner" or "mate" or "heir" ? new TunnelPilot(_session, role)
                     : role is "rained" or "sheltered" ? new WeatherPilot(_session, role)
                     : role is "planter" or "ranger" or "forester" ? new ForestPilot(_session, role)
                     : role is "gardener" or "friend" or "harvester" ? new GardenPilot(_session, role).Listening()
@@ -449,10 +450,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (item.Kind != ObjectKind.Drop || (!item.Items.Empty && _session.Data.Items[item.Items.Item].Large) || NVector3.DistanceSquared(item.Latest.Position, chest) > PickUpReach * PickUpReach)
                 continue;
             float dot = NVector3.Dot(NVector3.Normalize(item.Latest.Position - eye), look);
-            if (dot > bestDot)
+            if (dot > bestDot && InSight(item.Latest.Position))
                 (_target, bestDot) = (item, dot);
         }
         _aim = bestDot;
+        // The server doesn't let anyone reach through walls or rock either.
+        bool InSight(NVector3 at) => !_collision.WallBetween(feet + new NVector3(0, Drinking.EyeHeight, 0), at + new NVector3(0, 0.3f, 0));
         if (_session.Terrain is not { } ground || _session.Predicted.Frame != 0)
             return;
         var (x0, z0) = TerrainMap.TileOf((int)MathF.Floor(feet.X - PickUpReach), (int)MathF.Floor(feet.Z - PickUpReach));
@@ -465,7 +468,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     if (!(NVector3.DistanceSquared(at, chest) <= PickUpReach * PickUpReach) || !ground.Flora.Stands((x, z), find) || _session.Data.YieldOf(find.Kind) == null)
                         continue;
                     float dot = NVector3.Dot(NVector3.Normalize(at - eye), look);
-                    if (dot > bestDot)
+                    if (dot > bestDot && InSight(at))
                         (_target, _find, _aim, bestDot) = (null, (new PropId((short)x, (short)z, find.Index), find), dot, dot);
                 }
     }
@@ -546,8 +549,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         return Lines(items.Empty ? "E: take what is in the bag" : $"E: pick up {(items.Count > 1 ? items.Count + " " : "")}{_session.Data.NameOf(items)}", BuildLine);
     }
 
-    /// <summary>What a click or X would do to a building, which matters even with something to pick up in front of it.</summary>
-    private string? BuildLine => _pack.Visible ? "" : _build?.Prompt;
+    /// <summary>What a click or X would do to a building or rock, which matters even with something to pick up in front of it.</summary>
+    private string? BuildLine => _pack.Visible ? "" : _work is { AtRock: true } work ? work.Prompt : _build?.Prompt;
 
     /// <summary>The person closest to where the camera points, within talking distance.</summary>
     private uint? Facing()
@@ -578,7 +581,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private NVector3? AimPoint()
     {
         // Step along the view until it goes under the ground.
-        if (_session.Terrain is not { } ground)
+        if (_session.Terrain is not { } ground || ground.Inside(_session.Predicted.Position) != null)
             return null;
         NVector3 from = _camera.Position.ToShared(), dir = (-_camera.Basis.Z).ToShared();
         for (float d = _cameraDistance; d < _cameraDistance + 9f; d += 0.1f)
@@ -748,7 +751,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             view3D!.QueueFree();
         }
 
-        _pitch = (_autopilot as BuildPilot)?.Pitch ?? (_autopilot as GardenPilot)?.Pitch ?? (_autopilot as WearPilot)?.Pitch ?? _pitch;
+        _pitch = (_autopilot as BuildPilot)?.Pitch ?? (_autopilot as GardenPilot)?.Pitch ?? (_autopilot as WearPilot)?.Pitch ?? (_autopilot as TunnelPilot)?.Pitch ?? _pitch;
         _camera.Rotation = new Vector3(_pitch, _yaw, 0);
         // From higher up and further back while pulling a cart, or it would fill the view.
         _cameraLift = Mathf.MoveToward(_cameraLift, state.Burden == Burden.Cart ? 1.4f : 0f, (float)delta * 2.5f);

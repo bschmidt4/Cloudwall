@@ -43,6 +43,9 @@ public sealed class GatherTests : IDisposable
         {
             hit = default;
             float ground = map.HeightAt(feet.X, feet.Z);
+            // Underground there are only floors. Stairs are as low as where they lead.
+            if (map.Inside(feet) is var (cellar, cell))
+                ground = cellar.Height - (cell.InRoom ? Cellar.FloorDepth : Tunnels.FloorDepth);
             if (motion.Y >= 0f || !(feet.Y + motion.Y < ground))
                 return false;
             hit = new SweepHit { Travel = new Vector3(0f, MathF.Min(0f, ground - feet.Y), 0f), Normal = Vector3.UnitY };

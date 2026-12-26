@@ -112,6 +112,8 @@ public sealed partial class GameServer
         {
             options.Terrain.Flora.Wild = options.Data.Wild;
             _terrain = new ServerTerrain(options.Terrain, saved);
+            if (options.Data.Tunnels is { } tunnels)
+                _terrain.Refill(Clock(), tunnels);
         }
         if (_terrain != null)
         {
@@ -191,6 +193,7 @@ public sealed partial class GameServer
         if (CurrentTick % RegrowEveryTicks == 0)
         {
             Regrow();
+            RefillVeins();
             Wither();
             GrowTrees();
         }
@@ -198,6 +201,7 @@ public sealed partial class GameServer
         {
             ChangeWeather();
             WearDown();
+            LeaveCellars();
         }
         if (CurrentTick % SpreadEveryTicks == 0)
             SpreadTrees();
@@ -509,6 +513,7 @@ public sealed partial class GameServer
     public void SaveNow()
     {
         FinishWear();
+        _terrain?.SaveIdle();
         Save();
         _options.Store?.Flush();
     }
@@ -565,8 +570,8 @@ public sealed partial class GameServer
 
     private bool MayDig(ServerPlayer p, Vector3 at)
     {
-        // Being out of reach or too quick is usually lag, so ignore it quietly instead of punishing it.
-        if (_terrain == null || p.State.Frame != 0 || p.State.Burden != Burden.None || CurrentTick < p.NextDigTick || !(MathF.Abs(at.X) + MathF.Abs(at.Z) < 1e6f)
+        // Being out of reach or too quick is usually lag, so ignore it quietly instead of punishing it. The surface can't be dug from below.
+        if (_terrain == null || p.State.Frame != 0 || _terrain.Map.Inside(p.World) != null || p.State.Burden != Burden.None || CurrentTick < p.NextDigTick || !(MathF.Abs(at.X) + MathF.Abs(at.Z) < 1e6f)
             || !(Vector3.Distance(OnGround(at), p.World) <= TerrainMap.DigReach))
             return false;
         p.NextDigTick = CurrentTick + ServerTerrain.DigCooldownTicks;
@@ -684,6 +689,12 @@ public sealed partial class GameServer
                 {
                     WriteCellars(cellars);
                     Send(p.Peer, Delivery.Reliable);
+                    foreach (var cellar in cellars)
+                        if (_terrain.Map.RockOf(cellar.Id) is { Count: > 0 } rock)
+                        {
+                            WriteRock(cellar.Id, [.. rock.Keys]);
+                            Send(p.Peer, Delivery.Reliable);
+                        }
                 }
                 _writer.Begin(MessageType.Ground);
                 _terrain.Map.WritePatch(_writer, TerrainMap.RectOf((x, z)));

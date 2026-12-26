@@ -117,6 +117,20 @@ public sealed class BuildingMap(BuildRules rules)
         ground.BuiltOver = (x, z) => AnyCell(x, z, 1.1f, static (b, cx, cz) => b.At(new Slot(SlotKind.Cell, cx, 0, cz))?.Shape == PieceShape.Foundation);
         ground.BuiltAbove = (x, z) => AnyCell(x, z, 1f, static (b, cx, cz) => b.At(new Slot(SlotKind.Cell, cx, 0, cz)) != null || b.At(new Slot(SlotKind.Volume, cx, Place.Below, cz)) != null);
         ground.BuiltInto = StairsIn;
+        ground.BuiltAround = ReachesInto;
+    }
+
+    /// <summary>Whether anything built comes into a space below the ground.</summary>
+    private bool ReachesInto(Vector3 middle, Vector3 size)
+    {
+        var space = new SolidBox(middle, size, Quaternion.Identity);
+        float reach = size.Length() / 2f + PieceForm.Grid;
+        foreach (var building in Near(middle, reach))
+            foreach (var piece in building.Around(middle, reach))
+                foreach (var box in building.BoxesOf(piece))
+                    if (box.Overlaps(space, 0.02f))
+                        return true;
+        return false;
     }
 
     /// <summary>Whether a column of cells at or near a ground point is wanted.</summary>
@@ -249,9 +263,15 @@ public sealed class BuildingMap(BuildRules rules)
         Vector3 corner = new Vector3(place.X, place.Level, place.Z) * PieceForm.Grid;
         if (kind.Shape is PieceShape.Foundation or PieceShape.Floor)
         {
+            bool leavesRoom = false;
             for (int i = 0; i < 49 && kind.Shape == PieceShape.Foundation; i++)
                 if (building.ToWorld(corner + new Vector3(i % 7, 0f, i / 7) * (PieceForm.Grid / 6f)) is var at)
-                    shallow |= ground.RoomBelow(at.X, at.Z);
+                {
+                    shallow |= ground.RoofBelow(at.X, at.Z) > at.Y - PieceForm.FoundationDepth - 0.05f;
+                    leavesRoom |= ground.StairsMayBeBelow(at.X, at.Z);
+                }
+            // Where stairs down to tunnels may be dug one day it stays out of their way, if the ground is even enough for that.
+            shallow |= leavesRoom && Array.TrueForAll(Samples, point => building.ToWorld(corner + point) is var at && ground.HeightAt(at.X, at.Z) >= at.Y - PieceForm.ShallowDepth + 0.05f);
             float depth = shallow ? PieceForm.ShallowDepth : PieceForm.FoundationDepth;
             foreach (var point in Samples)
             {
@@ -272,7 +292,7 @@ public sealed class BuildingMap(BuildRules rules)
         {
             // Most of these stairs are in the ground, but they must not come out in someone's cellar.
             for (int i = 0; i < 49; i++)
-                if (building.ToWorld(corner + new Vector3(i % 7, 0f, i / 7) * (PieceForm.Grid / 6f)) is var at && (!float.IsFinite(ground.HeightAt(at.X, at.Z)) || ground.RoomBelow(at.X, at.Z)))
+                if (building.ToWorld(corner + new Vector3(i % 7, 0f, i / 7) * (PieceForm.Grid / 6f)) is var at && (!float.IsFinite(ground.HeightAt(at.X, at.Z)) || ground.RoofBelow(at.X, at.Z) > at.Y - 0.1f))
                     return BuildProblem.Uneven;
         }
         else if (building.MiddleOf(kind.Shape, place) is var middle && ground.HeightAt(middle.X, middle.Z) > middle.Y)

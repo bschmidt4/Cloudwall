@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Cloudwall.Game.World;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
@@ -21,7 +22,7 @@ public partial class WorkView(ClientSession session) : Node3D
     /// <summary>News of hits further away than this may not arrive, so what was known is forgotten. The server sends it up to 60 m.</summary>
     private const float KnownRange = 45f;
 
-    private readonly Dictionary<(PropId? Prop, uint Object), (StruckInfo Struck, double Time)> _progress = [];
+    private readonly Dictionary<(PropId? Prop, uint Object, (uint, RockCell)? Rock), (StruckInfo Struck, double Time)> _progress = [];
     private readonly MeshInstance3D _notch = new()
     {
         Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
@@ -34,6 +35,8 @@ public partial class WorkView(ClientSession session) : Node3D
 
     /// <summary>What a click would do right now, or nothing.</summary>
     public string Prompt { get; private set; } = "";
+    /// <summary>Whether that is about the rock around a tunnel.</summary>
+    public bool AtRock { get; private set; }
 
     public override void _Ready()
     {
@@ -45,12 +48,22 @@ public partial class WorkView(ClientSession session) : Node3D
 
     private void OnStruck(StruckInfo struck)
     {
-        var key = (struck.Prop, struck.Object);
+        var key = (struck.Prop, struck.Object, struck.Rock);
         if (struck.Progress < 1f)
             _progress[key] = (struck, _time);
         else
             _progress.Remove(key);
-        if (struck.Prop is { } id && FindProp(id) is { } prop && WhereIs(struck.By) is { } from)
+        if (struck.Rock is var (cellar, cell))
+        {
+            if (WhereIs(struck.By) is { } digger && session.Terrain!.Cellars.FirstOrDefault(c => c.Id == cellar) is { Id: > 0 } room)
+            {
+                // Where the way from whoever dug to the middle of the block meets its side
+                var to = Tunnels.MiddleOf(room, cell) - digger;
+                float far = MathF.Max(MathF.Abs(to.X), MathF.Abs(to.Z));
+                Chips((digger + to * Math.Clamp((far - Tunnels.Size / 2f - 0.1f) / MathF.Max(far, 0.1f), 0f, 1f)).ToGodot() with { Y = digger.Y + 1.1f }, Stone, 14);
+            }
+        }
+        else if (struck.Prop is { } id && FindProp(id) is { } prop && WhereIs(struck.By) is { } from)
         {
             var side = NVector3.Normalize(new NVector3(from.X - prop.Position.X, 0.001f, from.Z - prop.Position.Z));
             Chips(OnSurface(prop, MathF.Atan2(side.X, side.Z)), prop.IsTree ? Wood : Stone, struck.OnNotch ? 22 : 10);
@@ -98,7 +111,7 @@ public partial class WorkView(ClientSession session) : Node3D
     /// <summary>Works out what is in front of the player, the same way the server does.</summary>
     public void Aim(in MoveState me, float yaw)
     {
-        Prompt = "";
+        (Prompt, AtRock) = ("", false);
         _notch.Visible = false;
         if (session.Terrain is not { } ground || session.Data.Gathering == null || me.Frame != 0 || me.Swimming || me.Climbing || me.Burden != Burden.None)
             return;
@@ -112,12 +125,22 @@ public partial class WorkView(ClientSession session) : Node3D
                 (item, nearest) = (o, distance);
 
         var tool = session.InHand?.Tool ?? ToolKind.None;
+        if (session.Data.Tunnels != null && (tool == ToolKind.Pick || item == null) && ground.RockInFront(me.Position, forward, Reach) is var (cellar, cell, _, away) && !(item != null && away > nearest))
+        {
+            AtRock = true;
+            Prompt = ground.RockAt(cellar.Id, cell)?.Left is { } left
+                ? left == 0 ? "This vein is used up. It fills again over a few days"
+                    : $"{(tool == ToolKind.Pick ? "Left click: mine stone" : "You need a pick in hand to mine this stone")} ({left * 100 / RockState.Full}% left)"
+                : tool != ToolKind.Pick ? "You need a pick in hand to dig into the rock"
+                : (cell.IsStairs ? "Left click: dig stairs down into the rock" : "Left click: dig further into the rock") + Percent((null, 0, (cellar.Id, cell)));
+            return;
+        }
         if (item != null && !(prop?.Distance < nearest))
         {
             if (!item.Resting)
                 return;
             bool trunk = item.Kind == ObjectKind.Trunk;
-            Prompt = tool == ToolKind.Axe ? $"Left click: cut into {(trunk ? "logs" : "planks")}{Percent((null, item.Id))}"
+            Prompt = tool == ToolKind.Axe ? $"Left click: cut into {(trunk ? "logs" : "planks")}{Percent((null, item.Id, null))}"
                 : trunk ? "You need an axe in hand to cut this trunk" : "Left click: roll the log. An axe cuts it into planks";
         }
         else if (prop is var (id, target, _))
@@ -127,8 +150,8 @@ public partial class WorkView(ClientSession session) : Node3D
                 Prompt = target.IsTree ? "You need an axe in hand to fell this tree" : "You need a pick in hand to break this boulder";
                 return;
             }
-            Prompt = (target.IsTree ? "Left click: fell the tree" : "Left click: break the boulder") + Percent((id, 0));
-            if (_progress.TryGetValue((id, 0), out var known) && known.Struck.Notch is { } side)
+            Prompt = (target.IsTree ? "Left click: fell the tree" : "Left click: break the boulder") + Percent((id, 0, null));
+            if (_progress.TryGetValue((id, 0, null), out var known) && known.Struck.Notch is { } side)
             {
                 _notch.Visible = true;
                 _notch.Position = OnSurface(target, side);
@@ -137,7 +160,7 @@ public partial class WorkView(ClientSession session) : Node3D
         }
     }
 
-    private string Percent((PropId?, uint) key) => _progress.TryGetValue(key, out var known) ? $" ({known.Struck.Progress * 100f:0}%)" : "";
+    private string Percent((PropId?, uint, (uint, RockCell)?) key) => _progress.TryGetValue(key, out var known) ? $" ({known.Struck.Progress * 100f:0}%)" : "";
 
     public override void _Process(double delta)
     {
@@ -147,7 +170,8 @@ public partial class WorkView(ClientSession session) : Node3D
         _nextForget = _time + 0.5;
         foreach (var (key, known) in _progress)
         {
-            var at = key.Prop is { } id ? FindProp(id)?.Position : session.Objects.GetValueOrDefault(key.Object)?.Latest.Position;
+            var at = key.Rock is var (cellar, cell) ? session.Terrain!.Cellars.FirstOrDefault(c => c.Id == cellar) is { Id: > 0 } room ? Tunnels.MiddleOf(room, cell) : null
+                : key.Prop is { } id ? FindProp(id)?.Position : session.Objects.GetValueOrDefault(key.Object)?.Latest.Position;
             if (at is not { } place || NVector3.Distance(place, session.Predicted.Position) > KnownRange || _time - known.Time > GatherRules.ForgetMinutes * 60)
                 _progress.Remove(key);
         }

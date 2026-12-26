@@ -59,6 +59,21 @@
     // Where everything wears faster, and how many times.
     "harsh": { "mountains": 1.5, "canyon": 1.5 }
   },
+  // From the room of a cellar, stairs and tunnels can be dug with a pick, 3 m at a time and only below your own claim.
+  "tunnels": {
+    "blockHits": 20,
+    "blockStones": 6,
+    // How many blocks can be dug from one cellar.
+    "mostBlocks": 100,
+    // How many of the blocks hold a vein of stone instead, how much is in one, and how many swings each stone takes.
+    "veinChance": 0.12,
+    "veinStones": 100,
+    "veinHits": 2,
+    // How long an empty vein takes to fill up again, whether the server runs or not.
+    "veinDays": 5,
+    // A cellar is nobody's any more after none of its people came near it for this long while the server runs.
+    "idleDays": 30
+  },
   "living": {
     // Three quarters of a day are light.
     "dayMinutes": 60,

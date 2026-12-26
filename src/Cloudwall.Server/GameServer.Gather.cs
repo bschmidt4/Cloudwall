@@ -92,7 +92,8 @@ public sealed partial class GameServer
         var prop = _terrain?.Map.Flora.InFront(p.World, forward, AttackReach);
         if (prop is { } hidden && !Sees(p, NearSide(hidden.Prop, p.World)))
             prop = null;
-        if (item == null && prop == null)
+        // Rock is behind anything that lies in front of it.
+        if (SwingAtRock(p, forward, item?.Distance ?? AttackReach) || (item == null && prop == null))
             return;
         var tool = p.Pack.KindIn(p.Hand);
         if (item is { } o && !(prop?.Distance < o.Distance))
@@ -137,6 +138,9 @@ public sealed partial class GameServer
         foreach (var (id, work) in _workedObjects)
             if (CurrentTick - work.LastTick > WorkedTicks || Objects?.FormOf(id) == null)
                 _workedObjects.Remove(id);
+        foreach (var (id, work) in _workedRock)
+            if (CurrentTick - work.LastTick > WorkedTicks)
+                _workedRock.Remove(id);
     }
 
     private void StrikeProp(ServerPlayer p, PropId id, in Prop target, Vector3 forward, ItemKind tool, GatherRules rules)

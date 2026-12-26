@@ -144,6 +144,9 @@ Chosen by Claude to keep going, and to be confirmed by playing.
 - A foundation with nothing built on it or beside it lasts a day, so that nobody claims land with bare slabs.
 - A piece that wears out is gone. What it held up falls, with half of its materials, and what was in a chest lies on the ground for anyone.
 - **Repairs:** a blow with a hammer makes a piece like new, for up to half of its materials depending on how worn it is. Whoever owns more than 100 pieces pays more for each, twice as much for 400, but never more than taking it down and making it again would. The same people may repair as may build. Everyone can see how worn something is.
+- **Tunnels** start in the room of a cellar. With a pick, anyone who may build there digs out blocks of 3 m. The first one is a stairway down, because tunnels lie 5.6 m deep, where no foundation reaches. They only go where the digger's own claim is above, up to 100 blocks for each cellar, and never close to a cliff or where the ground above is too low. Each block gives 6 stones. Tunnels never wear and can't be filled in again. The ground above can't be dug down to their ceiling.
+- **Veins:** about one in eight blocks can't be dug out, but holds 100 stones, one for every two swings. An empty vein fills up again over 5 days. All the veins of a base give more than its repairs take, so nobody has to go far for stone, but large building projects do.
+- **Abandoned cellars:** a cellar that none of its people came near for 30 days, while the server ran, is nobody's any more. Whoever digs there next takes it over.
 - Taking down something worn gives back less, or it would be a cheap way to repair it.
 
 ## Voice chat (Milestone 4)

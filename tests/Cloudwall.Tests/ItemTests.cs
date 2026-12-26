@@ -516,7 +516,7 @@ public sealed class ItemServerTests : IDisposable
         Sql("UPDATE facts SET value = '999' WHERE name = 'version'");
         Assert.Contains("newer", Assert.Throws<InvalidDataException>(() => new SqliteWorldStore(path)).Message);
         // The refusal must not leave the file locked.
-        Sql("UPDATE facts SET value = '12' WHERE name = 'version'");
+        Sql("UPDATE facts SET value = '13' WHERE name = 'version'");
         new SqliteWorldStore(path).Dispose();
     }
 

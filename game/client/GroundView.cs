@@ -110,11 +110,7 @@ public partial class GroundView : Node3D
             return;
         foreach (var cellar in _map.Cellars)
             if (_cellars.Add(cellar.Id))
-                foreach (var (center, size) in cellar.Boxes())
-                    AddChild(new MeshInstance3D
-                    {
-                        Mesh = new BoxMesh { Size = size.ToGodot() }, Position = center.ToGodot(), MaterialOverride = _stone,
-                    });
+                AddChild(new CellarView(_map, cellar, _stone));
     }
 
     /// <summary>Placeholder ground colors. Alpha is how much of the meadow's painted green to use.</summary>

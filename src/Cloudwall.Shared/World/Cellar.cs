@@ -52,8 +52,9 @@ public readonly record struct Cellar(uint Id, int X, int Z, float Height, int Ma
     public float DistanceTo(float x, float z) =>
         new Vector2(MathF.Max(MathF.Max(MinX - x, x - MaxX), 0f), MathF.Max(MathF.Max(MinZ - z, z - MaxZ), 0f)).Length();
 
-    /// <summary>The solid parts as centers and sizes.</summary>
-    public IEnumerable<(Vector3 Center, Vector3 Size)> Boxes()
+    /// <summary>The solid parts as centers and sizes, without those of the tunnels.</summary>
+    /// <param name="dug">The blocks around it that were dug out. Where stairs lead down to them, a wall is open.</param>
+    public IEnumerable<(Vector3 Center, Vector3 Size)> Boxes(IReadOnlySet<RockCell> dug)
     {
         float floor = Height - FloorDepth, cx = X + OpeningWidth / 2f;
         float roomZ = Z + OpeningLength, roomEnd = roomZ + RoomLength, half = HalfRoom;
@@ -72,9 +73,17 @@ public readonly record struct Cellar(uint Id, int X, int Z, float Height, int Ma
         // Room: floor, ceiling, sides, far end, and the near end either side of the stairs
         yield return Box(cx - half, cx + half, floor - Wall, floor, roomZ, roomEnd);
         yield return Box(cx - half, cx + half, Height - CeilingDepth, Height - CeilingDepth + Wall, roomZ, roomEnd);
-        yield return Box(cx - half - Wall, cx - half, floor - Wall, Height - CeilingDepth + Wall, roomZ - Wall, roomEnd + Wall);
-        yield return Box(cx + half, cx + half + Wall, floor - Wall, Height - CeilingDepth + Wall, roomZ - Wall, roomEnd + Wall);
-        yield return Box(cx - half, cx + half, floor - Wall, Height - CeilingDepth + Wall, roomEnd, roomEnd + Wall);
+        float middle = (roomZ + roomEnd) / 2f, low = floor - Wall, top = Height - CeilingDepth + Wall;
+        for (sbyte i = 0; i < 2; i++)
+        {
+            float from = i == 0 ? roomZ - Wall : middle, to = i == 0 ? middle : roomEnd + Wall;
+            if (!dug.Contains(new RockCell(-1, i)))
+                yield return Box(cx - half - Wall, cx - half, low, top, from, to);
+            if (!dug.Contains(new RockCell(2, i)))
+                yield return Box(cx + half, cx + half + Wall, low, top, from, to);
+            if (!dug.Contains(new RockCell(i, 2)))
+                yield return Box(i == 0 ? cx - half : cx, i == 0 ? cx : cx + half, low, top, roomEnd, roomEnd + Wall);
+        }
         yield return Box(cx - half, X, floor - Wall, Height - CeilingDepth + Wall, roomZ - Wall, roomZ);
         yield return Box(X + OpeningWidth, cx + half, floor - Wall, Height - CeilingDepth + Wall, roomZ - Wall, roomZ);
         // Above the doorway, up to the surface

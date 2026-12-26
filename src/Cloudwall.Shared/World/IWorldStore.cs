@@ -22,6 +22,10 @@ public sealed record SavedCrop(int X, int Z, string Item, long Planted, string O
 /// <param name="Planted">When, in seconds since 1970.</param>
 public sealed record SavedTree(PropId Id, NewTree? Tree, long Planted);
 
+/// <param name="Stones">How many are left in a vein, or null if this was dug out.</param>
+/// <param name="At">When that was, in seconds since 1970.</param>
+public sealed record SavedRock(uint Cellar, RockCell Cell, double? Stones, long At);
+
 /// <summary>Everything that changed since the last save. Written all together or not at all.</summary>
 public sealed class WorldChanges
 {
@@ -29,8 +33,12 @@ public sealed class WorldChanges
     public ulong LandId { get; set; }
     public List<(int X, int Z, byte[] Data)> Tiles { get; } = [];
     public List<Cellar> Cellars { get; } = [];
-    /// <summary>The key of whoever dug a cellar. Ones that belong to nobody are left out.</summary>
+    /// <summary>The key of whoever dug a cellar. Empty if it is nobody's any more.</summary>
     public List<(uint Cellar, string Owner)> CellarOwners { get; } = [];
+    /// <summary>For how many seconds none of the people of a cellar have been near it. Only while the server runs.</summary>
+    public List<(uint Cellar, long Seconds)> IdleCellars { get; } = [];
+    /// <summary>Blocks of rock that were dug out, and veins from which something was taken.</summary>
+    public List<SavedRock> Rock { get; } = [];
     public List<PlayerRecord> Players { get; } = [];
     /// <summary>Pairs of players, by key, who know each other's names.</summary>
     public List<(string A, string B)> Meetings { get; } = [];
@@ -57,7 +65,8 @@ public sealed class WorldChanges
     public bool Empty => Tiles.Count == 0 && Cellars.Count == 0 && Players.Count == 0 && Meetings.Count == 0
         && Objects.Count == 0 && GoneObjects.Count == 0 && GoneProps.Count == 0 && Plants.Count == 0
         && Buildings.Count == 0 && Pieces.Count == 0 && GoneBuildings.Count == 0 && GonePieces.Count == 0 && Allowances.Count == 0
-        && Crops.Count == 0 && GoneCrops.Count == 0 && Trees.Count == 0;
+        && Crops.Count == 0 && GoneCrops.Count == 0 && Trees.Count == 0
+        && CellarOwners.Count == 0 && IdleCellars.Count == 0 && Rock.Count == 0;
 }
 
 public interface IWorldStore : IDisposable
