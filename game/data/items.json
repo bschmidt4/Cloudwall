@@ -9,7 +9,7 @@
   { "id": "plank", "name": "Plank", "kg": 2, "stack": 10, "color": "c79a62", "burnMinutes": 6 },
   // "food" and "water" are how much of a full 100 eating one gives.
   // One that "cures" ends poisoning when eaten raw.
-  // "effect" is warming, cooling, tireless or healing. It only comes out when cooked together with a "seasoning".
+  // "effect" is warming, cooling, tireless, healing or breathing, with which poison air does nothing. It only comes out when cooked together with a "seasoning".
   { "id": "berries", "name": "Berries", "kg": 0.1, "stack": 20, "color": "b03a5b", "food": 4, "water": 3, "effect": "cooling" },
   { "id": "mushroom", "name": "Mushroom", "kg": 0.1, "stack": 20, "color": "b5835a", "food": 7, "effect": "tireless" },
   { "id": "root", "name": "Root", "kg": 0.3, "stack": 20, "color": "d98b45", "food": 10, "effect": "warming" },
@@ -30,6 +30,17 @@
   { "id": "shell", "name": "Scorpion shell", "kg": 0.8, "stack": 20, "color": "a4482f" },
   { "id": "venom", "name": "Venom", "kg": 0.1, "stack": 20, "color": "8fd14f" },
   { "id": "stone_scale", "name": "Stone scale", "kg": 1, "stack": 20, "color": "6f7a86" },
+  { "id": "spotted_hide", "name": "Spotted hide", "kg": 0.6, "stack": 20, "color": "c98d3a" },
+  { "id": "toad_skin", "name": "Toad skin", "kg": 0.6, "stack": 20, "color": "7c8f3f" },
+  { "id": "ember_hide", "name": "Ember hide", "kg": 1, "stack": 20, "color": "b5402a" },
+  // From the swamp and the jungle. Lotus only grows where the air is poison.
+  { "id": "reed", "name": "Reed", "kg": 0.1, "stack": 20, "color": "a9a65a", "burnMinutes": 0.5 },
+  { "id": "lotus", "name": "Bog lotus", "kg": 0.1, "stack": 20, "color": "e6a6d8", "food": 2, "effect": "breathing", "cures": true },
+  { "id": "fruit", "name": "Sun fruit", "kg": 0.3, "stack": 20, "color": "f0862e", "food": 9, "water": 9, "effect": "healing" },
+  // From boulders and caves in the volcanic land.
+  { "id": "black_glass", "name": "Black glass", "kg": 0.4, "stack": 20, "color": "26222e" },
+  { "id": "iron_ore", "name": "Iron ore", "kg": 1, "stack": 20, "color": "8a5648" },
+  { "id": "iron", "name": "Iron", "kg": 0.8, "stack": 20, "color": "a7adb5" },
   // Only from the ruins on cloud islands.
   { "id": "cloud_silk", "name": "Cloud silk", "kg": 0.1, "stack": 20, "color": "dff2fa" },
   // Only from vaults. One that "grants" health, stamina, running, gliding or carrying makes whoever takes it in a little better at that,
@@ -51,15 +62,23 @@
   { "id": "feather", "name": "Feather", "kg": 0.01, "stack": 50, "color": "c9553a" },
   // "worn" is head or body. "warmth" and "shade" are how much of the cold and heat it takes away, compared with "climate"
   // in rules.json.
+  // One that "filters" keeps poison air out, one that is "dry" keeps the rain off, and with one that "hides" people can come that part
+  // closer to animals before they notice.
   { "id": "fur_cloak", "name": "Fur cloak", "kg": 2, "stack": 1, "color": "7d5a3c", "worn": "body", "warmth": 0.7 },
   { "id": "straw_hat", "name": "Straw hat", "kg": 0.3, "stack": 1, "color": "e0c068", "worn": "head", "shade": 0.4 },
   { "id": "bear_cloak", "name": "Bear cloak", "kg": 5, "stack": 1, "uses": 150, "color": "4a3526", "worn": "body", "warmth": 1.1, "armor": 0.15 },
+  { "id": "reed_mask", "name": "Reed mask", "kg": 0.4, "stack": 1, "color": "a9a65a", "worn": "head", "filters": true },
+  { "id": "toad_cloak", "name": "Toad skin cloak", "kg": 1.5, "stack": 1, "uses": 120, "color": "7c8f3f", "worn": "body", "armor": 0.1, "dry": true },
+  { "id": "spotted_cloak", "name": "Spotted cloak", "kg": 2, "stack": 1, "uses": 120, "color": "c98d3a", "worn": "body", "armor": 0.12, "warmth": 0.2, "hides": 0.5 },
+  { "id": "ember_vest", "name": "Ember vest", "kg": 6, "stack": 1, "uses": 220, "color": "b5402a", "worn": "body", "armor": 0.34, "shade": 0.8 },
   // "holds" is how many drinks of water fit in.
   { "id": "water_flask", "name": "Water flask", "kg": 0.5, "stack": 1, "color": "6f8f9a", "holds": 4 },
   // Whatever is cooked becomes one of these. What it gives depends on what went in. See "cooking" in rules.json.
   { "id": "meal", "name": "Mixed food", "kg": 0.3, "stack": 5, "color": "a9835c" },
   { "id": "stone_axe", "name": "Stone axe", "kg": 2, "stack": 1, "uses": 120, "color": "b0573f", "tool": "axe", "breaks": 1 },
   { "id": "stone_pick", "name": "Stone pick", "kg": 2.5, "stack": 1, "uses": 120, "color": "4f7fa8", "tool": "pick", "breaks": 1 },
+  { "id": "iron_axe", "name": "Iron axe", "kg": 2, "stack": 1, "uses": 400, "color": "a7adb5", "tool": "axe", "power": 2, "breaks": 1 },
+  { "id": "iron_pick", "name": "Iron pick", "kg": 2.5, "stack": 1, "uses": 400, "color": "a7adb5", "tool": "pick", "power": 2, "breaks": 1 },
   { "id": "stone_shovel", "name": "Stone shovel", "kg": 2, "stack": 1, "uses": 600, "color": "6f9a4e", "tool": "shovel" },
   { "id": "stone_hammer", "name": "Stone hammer", "kg": 1.5, "stack": 1, "uses": 200, "color": "9a70b0", "tool": "hammer" },
   { "id": "fishing_rod", "name": "Fishing rod", "kg": 0.7, "stack": 1, "uses": 40, "color": "d9cfa8", "tool": "rod" },
@@ -69,6 +88,10 @@
   { "id": "stone_spear", "name": "Stone spear", "kg": 1.8, "stack": 1, "uses": 120, "color": "8d9196", "weapon": { "damage": 16, "reach": 3.2, "seconds": 0.65, "twoHanded": true } },
   { "id": "fang_spear", "name": "Fang spear", "kg": 1.8, "stack": 1, "uses": 200, "color": "ece3cc", "weapon": { "damage": 21, "reach": 3.2, "seconds": 0.65, "twoHanded": true } },
   { "id": "stone_sword", "name": "Stone sword", "kg": 2, "stack": 1, "uses": 150, "color": "9fa9b8", "weapon": { "damage": 24, "reach": 2.3, "seconds": 0.75 } },
+  { "id": "iron_sword", "name": "Iron sword", "kg": 1.8, "stack": 1, "uses": 350, "color": "a7adb5", "weapon": { "damage": 30, "reach": 2.4, "seconds": 0.7 } },
+  { "id": "iron_spear", "name": "Iron spear", "kg": 2, "stack": 1, "uses": 350, "color": "a7adb5", "weapon": { "damage": 26, "reach": 3.2, "seconds": 0.65, "twoHanded": true } },
+  // Sharper than anything else, but it soon breaks.
+  { "id": "glass_blade", "name": "Black glass blade", "kg": 1.2, "stack": 1, "uses": 50, "color": "26222e", "weapon": { "damage": 36, "reach": 2.2, "seconds": 0.65 } },
   // A "glide" is how many meters a glider flies for each one it sinks. Each flight wears it out by one.
   { "id": "glider", "name": "Glider", "kg": 4, "stack": 1, "uses": 40, "color": "d8b26a", "glide": 6 },
   { "id": "silk_glider", "name": "Silk glider", "kg": 2.5, "stack": 1, "uses": 100, "color": "bfe3f2", "glide": 8 },
@@ -78,6 +101,7 @@
   { "id": "arrow", "name": "Arrow", "kg": 0.05, "stack": 30, "color": "d8c9a0", "arrow": { "damage": 8, "keeps": 0.75 } },
   // "poison" is how much health it takes in the seconds after a hit, unless a shield or dodge stops the arrow.
   { "id": "venom_arrow", "name": "Venom arrow", "kg": 0.05, "stack": 30, "color": "8fd14f", "arrow": { "damage": 8, "keeps": 0.25, "poison": 14 } },
+  { "id": "glass_arrow", "name": "Glass arrow", "kg": 0.05, "stack": 30, "color": "26222e", "arrow": { "damage": 15, "keeps": 0.2 } },
   // A gun "loads" into another item, with one powder and one ball. Loaded, it is a "bow" that needs no arrow. It does all its damage up to
   // "range" meters, and a quarter at twice that. Both must have the same "uses".
   { "id": "matchlock", "name": "Matchlock", "kg": 5, "stack": 1, "uses": 80, "color": "6e6a63", "loads": { "into": "loaded_matchlock", "powder": "fire_powder", "ball": "stone_shot", "seconds": 6 } },
@@ -94,6 +118,9 @@
   // "armor" is which part of every blow it takes away. A shield on the arm stops blows from in front while guarding.
   { "id": "wooden_shield", "name": "Wooden shield", "kg": 3, "stack": 1, "uses": 80, "color": "a5713d", "worn": "arm" },
   { "id": "shell_shield", "name": "Shell shield", "kg": 3, "stack": 1, "uses": 250, "color": "a4482f", "worn": "arm" },
+  { "id": "iron_shield", "name": "Iron shield", "kg": 5, "stack": 1, "uses": 450, "color": "a7adb5", "worn": "arm" },
+  { "id": "iron_cap", "name": "Iron cap", "kg": 2, "stack": 1, "uses": 350, "color": "a7adb5", "worn": "head", "armor": 0.22 },
+  { "id": "iron_vest", "name": "Iron vest", "kg": 8, "stack": 1, "uses": 450, "color": "a7adb5", "worn": "body", "armor": 0.4 },
   { "id": "hide_cap", "name": "Hide cap", "kg": 0.6, "stack": 1, "uses": 80, "color": "86613f", "worn": "head", "armor": 0.1 },
   { "id": "hide_vest", "name": "Hide vest", "kg": 2.5, "stack": 1, "uses": 80, "color": "74512f", "worn": "body", "warmth": 0.2, "armor": 0.25 },
   { "id": "boar_vest", "name": "Boarhide vest", "kg": 5, "stack": 1, "uses": 160, "color": "5f4430", "worn": "body", "warmth": 0.25, "armor": 0.32 },

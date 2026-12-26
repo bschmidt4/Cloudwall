@@ -32,7 +32,8 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
     /// <summary>How far they stay from water and the edge. More than half a fine step, so no corner is cut unnoticed.</summary>
     private const float Shy = 0.15f;
 
-    public sealed partial class Creature(uint id, CreatureRules rules, (int, int) tile, Leg leg)
+    /// <param name="strength">How many times as strong it is as others of its kind.</param>
+    public sealed partial class Creature(uint id, CreatureRules rules, (int, int) tile, Leg leg, float strength = 1f)
     {
         public readonly uint Id = id;
         public readonly CreatureRules Rules = rules;
@@ -41,7 +42,10 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         /// <summary>The cloud island it lives on, or 0.</summary>
         public ushort Frame { get; internal init; }
         public readonly Trail Trail = new(leg);
-        public int Health = rules.Health;
+        /// <summary>In steps of 0.01, as it is told to players.</summary>
+        public readonly float Strength = MathF.Round(strength * 100f) / 100f;
+        public readonly int Most = (int)MathF.Round(rules.Health * strength);
+        public int Health = (int)MathF.Round(rules.Health * strength);
         internal Vector2 Home = leg.From;
         /// <summary>When it began to run, or 0, and when it may do something else.</summary>
         public uint RunsSince { get; internal set; }
@@ -72,7 +76,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
     /// <param name="people">Where everyone is who could see animals here, and those in cellars too.</param>
     /// <param name="scary">Which of those an animal would run from. Everyone if left out.</param>
     /// <param name="prey">Everyone that could be attacked.</param>
-    public void Update(uint tick, IReadOnlyList<Vector3> people, IReadOnlyList<Vector3>? scary = null, IReadOnlyList<Person>? prey = null, bool night = false)
+    public void Update(uint tick, IReadOnlyList<Vector3> people, IReadOnlyList<Person>? scary = null, IReadOnlyList<Person>? prey = null, bool night = false)
     {
         if (tick % SimConfig.TickRate == 0 && island == null)
             Populate(tick, people, night);
@@ -82,7 +86,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
             else if (c.Rules.Attack != null && !IsShy(c))
                 ThinkFierce(c, tick, prey ?? [], night);
             else
-                Think(c, tick, scary ?? people);
+                Think(c, tick, scary ??= [.. people.Select(p => new Person(0, p))]);
         Fight(tick, prey ?? []);
     }
 
@@ -115,8 +119,9 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         {
             _missing[tile] = missing = [];
             var biome = map.Land.BiomeAt(tile.X * TerrainMap.TileSize + TerrainMap.TileSize / 2, tile.Z * TerrainMap.TileSize + TerrainMap.TileSize / 2);
+            float more = 1f + (rules.Danger?.More ?? 0f) * DangerAt((new Vector2(tile.X, tile.Z) + Half) * TerrainMap.TileSize);
             foreach (var kind in Kinds)
-                for (float left = kind.Attack != null && NearStart(tile) ? 0f : kind.Lives.GetValueOrDefault(biome); left > 0f; left--)
+                for (float left = kind.Attack == null ? kind.Lives.GetValueOrDefault(biome) : NearStart(tile) ? 0f : kind.Lives.GetValueOrDefault(biome) * more; left > 0f; left--)
                     if (_random.NextSingle() < left)
                     {
                         bool atNight = _random.NextSingle() < kind.Attack?.OnlyAtNight;
@@ -149,10 +154,14 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
     {
         if (island != null)
             tile = (site ?? -1, 0);
-        var c = new Creature(ids?.Invoke() ?? _nextId++, kind, tile ?? TerrainMap.TileOf((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y)), Leg.Standing(tick, at, _random.NextSingle() * MathF.Tau, cave != 0 ? Stance.Hangs : Stance.Free)) { Cave = cave, Frame = frame };
+        var c = new Creature(ids?.Invoke() ?? _nextId++, kind, tile ?? TerrainMap.TileOf((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y)), Leg.Standing(tick, at, _random.NextSingle() * MathF.Tau, cave != 0 ? Stance.Hangs : Stance.Free),
+            kind.Attack == null ? 1f : 1f + (rules.Danger?.Stronger ?? 0f) * DangerAt(at)) { Cave = cave, Frame = frame };
         c.Until = tick + (uint)_random.Next(30, 200);
         return _all[c.Id] = c;
     }
+
+    /// <summary>From 0 in the calm middle of the land to 1 near its edge. Islands are as they are.</summary>
+    private float DangerAt(Vector2 at) => island != null ? 0f : rules.Danger?.At(at.X, at.Y) ?? 0f;
 
     /// <summary>For testing: adds some around a place, whether anyone sees it or not.</summary>
     public void Scatter(Vector2 around, float within, int count, uint tick)
@@ -208,7 +217,17 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         return best;
     }
 
-    private void Think(Creature c, uint tick, IReadOnlyList<Vector3> scary)
+    /// <summary>Whoever is hidden well counts as further away.</summary>
+    private static (Vector2 Where, float Distance) NearestTo(Vector2 at, IReadOnlyList<Person> people)
+    {
+        (Vector2 Where, float Distance) best = (default, float.MaxValue);
+        foreach (var p in people)
+            if (Vector2.Distance(at, p.Flat) / (1f - p.Hidden) is var distance && distance < best.Distance)
+                best = (p.Flat, distance);
+        return best;
+    }
+
+    private void Think(Creature c, uint tick, IReadOnlyList<Person> scary)
     {
         if (tick < c.Busy)
             return;
@@ -228,7 +247,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
                 Go(c, Leg.Standing(tick, here, c.Trail.Latest.Facing));
                 return;
             }
-            Vector2 away = distance > 0.01f ? (here - threat) / distance : Vector2.UnitX;
+            Vector2 away = distance > 0.01f ? Vector2.Normalize(here - threat) : Vector2.UnitX;
             Flee(c, tick, here, away);
             c.Until = tick + SimConfig.TickRate / 2;
             return;

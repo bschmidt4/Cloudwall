@@ -55,6 +55,8 @@ public sealed class LandMap
         /// <summary>Null if everything is dry.</summary>
         public short[]? Water;
         public sbyte[]? FlowX, FlowZ;
+        /// <summary>Whether someone looked at it since it was last decided what to forget.</summary>
+        public bool Used;
 
         public byte KindAt(int i) => Kind.Length == 1 ? Kind[0] : Kind[i];
     }
@@ -140,7 +142,30 @@ public sealed class LandMap
     private Tile TileAt(int x, int z)
     {
         int i = ((z + _half) >> 6) * _across + ((x + _half) >> 6);
-        return Volatile.Read(ref _tiles[i]) ?? Unpack(i);
+        var tile = Volatile.Read(ref _tiles[i]) ?? Unpack(i);
+        if (!tile.Used)
+            tile.Used = true;
+        return tile;
+    }
+
+    /// <summary>With this many tiles unpacked, those are forgotten that nobody looked at lately. They can be unpacked again at any time.</summary>
+    public const int Plenty = 4096;
+    private int _unpacked;
+
+    private void Forget()
+    {
+        // Whoever still reads one that is forgotten just keeps it for that long.
+        int kept = 0;
+        for (int i = 0; i < _tiles.Length; i++)
+            if (Volatile.Read(ref _tiles[i]) is { } tile && tile != Nothing)
+            {
+                if (!tile.Used)
+                    Volatile.Write(ref _tiles[i], null);
+                else
+                    kept++;
+                tile.Used = false;
+            }
+        Volatile.Write(ref _unpacked, Math.Min(kept, Plenty - Plenty / 8));
     }
 
     private static int IndexOf(int x, int z) => (z & 63) * Size + (x & 63);
@@ -295,6 +320,8 @@ public sealed class LandMap
         var tile = _from[i] == _from[i + 1] ? Nothing : Unpack(_packed.AsSpan(_from[i], _from[i + 1] - _from[i]));
         // Two threads may do this at once. Both get the same, so it doesn't matter whose stays.
         Volatile.Write(ref _tiles[i], tile);
+        if (tile != Nothing && Interlocked.Increment(ref _unpacked) == Plenty)
+            Forget();
         return tile;
     }
 

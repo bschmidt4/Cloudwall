@@ -150,6 +150,8 @@ public sealed class BeastTests
     [InlineData(CreatureKind.Wolf, 7f, 2, 4)]
     [InlineData(CreatureKind.Bear, 7f, 1, 4)]
     [InlineData(CreatureKind.Scorpion, 5f, 1, 4)]
+    [InlineData(CreatureKind.Toad, 6f, 1, 4)]
+    [InlineData(CreatureKind.Lizard, 7f, 1, 4)]
     [InlineData(CreatureKind.Crawler, 0f, 1, 4)]
     public void Someone_careful_with_a_spear_beats_it(CreatureKind kind, float away, int count, int delay)
     {
@@ -174,6 +176,8 @@ public sealed class BeastTests
     [InlineData(CreatureKind.Wolf, 7f, 3, DeathCause.Wolf)]
     [InlineData(CreatureKind.Bear, 7f, 1, DeathCause.Bear)]
     [InlineData(CreatureKind.Scorpion, 5f, 1, DeathCause.Scorpion)]
+    [InlineData(CreatureKind.Toad, 5f, 1, DeathCause.Toad)]
+    [InlineData(CreatureKind.Lizard, 6f, 1, DeathCause.Lizard)]
     [InlineData(CreatureKind.Crawler, 2f, 1, DeathCause.Crawler)]
     public void Someone_careless_dies(CreatureKind kind, float away, int count, DeathCause cause)
     {

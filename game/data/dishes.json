@@ -1,7 +1,7 @@
 [
   // Mixes that have a name. Players find them by trying, and then remember them.
   // "of" is what goes in, in any amounts. Anything else in it makes it another dish.
-  // "effect" is only needed for one that its ingredients would not have: warming, cooling, tireless or healing.
+  // "effect" is only needed for one that its ingredients would not have: warming, cooling, tireless, healing or breathing.
   { "id": "stewed_berries", "name": "Stewed berries", "of": ["berries"], "color": "8f2f55" },
   { "id": "grilled_mushrooms", "name": "Grilled mushrooms", "of": ["mushroom"], "color": "9a6a40" },
   { "id": "baked_roots", "name": "Baked roots", "of": ["root"], "color": "c97a35" },
@@ -28,5 +28,10 @@
   { "id": "fish_cakes", "name": "Fish cakes", "of": ["carp", "grain"], "color": "c79a55" },
   { "id": "moonlit_broth", "name": "Moonlit broth", "of": ["moonfin", "herb", "mushroom"], "effect": "healing", "color": "6fb5cf" },
   { "id": "healers_stew", "name": "Healer's stew", "of": ["raw_meat", "root", "herb"], "effect": "healing", "color": "b5563c" },
+  { "id": "marsh_tea", "name": "Marsh tea", "of": ["lotus", "herb"], "effect": "breathing", "color": "d9a6cf" },
+  { "id": "clear_broth", "name": "Clear broth", "of": ["lotus", "mushroom"], "effect": "breathing", "color": "c9b6c0" },
+  { "id": "baked_fruit", "name": "Baked sun fruit", "of": ["fruit"], "color": "e0752a" },
+  { "id": "jungle_salad", "name": "Jungle salad", "of": ["fruit", "berries"], "effect": "cooling", "color": "e8683f" },
+  { "id": "sweet_roast", "name": "Sweet roast", "of": ["fruit", "raw_meat"], "effect": "healing", "color": "c4622e" },
   { "id": "mending_porridge", "name": "Mending porridge", "of": ["grain", "berries", "herb"], "effect": "healing", "color": "c6a07f" }
 ]

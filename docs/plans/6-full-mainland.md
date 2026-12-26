@@ -57,7 +57,7 @@ Each step ends with something you can try, passing tests, a review and a commit.
 | # | Step | Finished when |
 |---|---|---|
 | 1 (done) | **The large land.** Map in tiles, new layout, drawing it, old worlds | A client joins as fast as before, and the whole land can be crossed without a stutter |
-| 2 | **New regions and danger.** Climate, plants, animals, materials | Each region has a reason to go there and a reason to be careful |
+| 2 (done) | **New regions and danger.** Climate, plants, animals, materials | Each region has a reason to go there and a reason to be careful |
 | 3 | **Strong weather** | Every kind gives a warning, and can be survived by someone prepared |
 | 4 | **Roads, horses and boats** | Riding is smooth with 100 ms of lag |
 | 5 | **Coins, traders and jobs** | Someone can earn coins, spend them and lose them |

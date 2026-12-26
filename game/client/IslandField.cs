@@ -48,7 +48,7 @@ public partial class IslandField : Node3D
     private void OnPicked(ushort island) => Of(island)?.Update(_session.PickedOn(island));
 
     /// <summary>Whether an island has come up out of the clouds, so that its ground is where it seems to be.</summary>
-    public bool Risen(ushort id) => _views.TryGetValue(id, out var view) && _session.Frames.Get(id) is { } frame && SunkBy(frame.Origin with { X = view.Position.X, Z = view.Position.Z }, view.Shape!) <= 0f;
+    public bool Risen(ushort id, double clock) => _session.Frames.Get(id) is { } frame && frame.PositionAt(_session.ServerTick(clock)) is var at && SunkBy(frame.Origin with { X = at.X, Z = at.Z }, IslandShape.Of(frame.ShapeSeed, frame.Radius)) <= 0f;
 
     public IslandView? Of(ushort id) => _views.GetValueOrDefault(id);
 

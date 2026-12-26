@@ -235,7 +235,9 @@ public sealed partial class GameServer
         }
         var region = _terrain!.Map.Land.BiomeAt((int)MathF.Floor(boulder.Position.X), (int)MathF.Floor(boulder.Position.Z));
         if (_options.Data.Minerals?.Boulders.TryGetValue(region, out var also) == true)
-            Objects!.Drop(boulder.Position + new Vector3(0f, 0.9f, 0f), [new ItemStack(also.Item.Index, (ushort)Random.Shared.Next(also.Least, also.Most + 1))], new Vector3(0f, 2f, 0f));
+            foreach (var (item, least, most, chance) in also)
+                if (Random.Shared.NextSingle() < chance)
+                    Objects!.Drop(boulder.Position + new Vector3(0f, 0.9f, 0f), [new ItemStack(item.Index, (ushort)Random.Shared.Next(least, most + 1))], new Vector3(0f, 2f, 0f));
     }
 
     /// <summary>Cuts a trunk into logs, or a log into planks.</summary>

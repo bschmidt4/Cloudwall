@@ -246,6 +246,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _autopilot = args.Get("role", "") is { Length: > 0 } role
                 ? role is "roam" or "return" or "travel" ? new WorldPilot(_session, role)
                     : role == "porter" ? new ItemPilot(_session)
+                    : role == "ranger" ? new RegionPilot(_session)
                     : role is "cutter" or "witness" or "after" ? new GatherPilot(_session, role)
                     : role is "builder" or "helper" or "guest" ? new BuildPilot(_session, role)
                     : role is "maker" or "visitor" ? new CraftPilot(_session, role)
@@ -555,7 +556,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         else if (key == Key.J && _session.ShortcutsAllowed)
         {
             // One kind after another
-            _session.Summon(_summons = _summons >= CreatureKind.Crawler ? CreatureKind.Boar : _summons + 1);
+            _session.Summon(_summons = _summons >= CreatureKind.Lizard ? CreatureKind.Boar : _summons + 1);
             _hud.Say($"{_summons}", 2f);
         }
         else if (key == Key.K && _session.ShortcutsAllowed)
@@ -576,7 +577,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         else if (_session.ShortcutsAllowed && _session.Terrain?.Land is { } land)
         {
             // Whoever comes to one that is leaving is lost with it.
-            if (key == Key.F12 && _session.Frames.All.Where(f => f.LeavesAt > _session.ServerTick(_clock) && _islands.Risen(f.Id)).OrderBy(f => f.Id).ToList() is { Count: > 0 } islands)
+            if (key == Key.F12 && _session.Frames.All.Where(f => f.LeavesAt > _session.ServerTick(_clock) && _islands.Risen(f.Id, _clock)).OrderBy(f => f.Id).ToList() is { Count: > 0 } islands)
             {
                 // The next one each time, beside its wind
                 var island = islands.FirstOrDefault(f => f.Id > _visited) ?? islands[0];
@@ -589,6 +590,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             }
             var places = land.Starts.Concat(land.Places).ToList();
             int n = key is >= Key.F1 and <= Key.F11 ? (int)(key - Key.F1) : -1;
+            // The last of these keys goes through all that is left, one after another.
+            if (key == Key.F11 && places.Count > n)
+                n += _further++ % (places.Count - n);
             if (n >= 0 && n < places.Count)
             {
                 _session.Teleport(places[n].X, places[n].Z);
@@ -758,6 +762,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private float _bodyAim;
     /// <summary>What the test shortcut called last.</summary>
     private CreatureKind _summons = CreatureKind.Fowl;
+    private int _further;
     private bool CanRob => _body is { } id && _session.Entities.TryGetValue(id, out var entity) && entity.Slumber == Slumber.Asleep && !AtPeace;
     /// <summary>Whether they stand where new players arrive and nobody can hurt anyone.</summary>
     private bool AtPeace => _session.Data.Combat is { } rules && _session.Terrain is { } ground && _session.Predicted is { Frame: 0, Position: var me }
@@ -1100,7 +1105,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _build?.Aim(_camera, _cameraDistance, state, _yaw);
         _canDrink = _session.Vitals is { } needs && (needs.Water < Vitals.Enough || _session.Pack.Thirsty) && _session.Terrain != null && Drinking.WaterNear(_session.Terrain, state, _collision) != null;
         ShowWeather(now, (float)delta);
-        _hud.ShowVitals(_session.Vitals, _session.Weather, (float)_clock);
+        _hud.ShowVitals(_session.Vitals, _session.Weather, (float)_clock, _session.Predicted.Frame == 0 && _session.Terrain?.Flora.Air.Holds(_session.Predicted.Position) == true);
         _hud.Prompt.Text = Prompt() is { Length: > 0 } prompt ? prompt : _emptied && !_pack.Visible ? "This chest is empty" : "";
         if (_tried.Id != 0 && _clock > _tried.Until)
         {
@@ -1113,7 +1118,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Values.Count(e => e.Slumber == Slumber.Awake)}\n" +
                        $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
                        "WASD move, Shift sprint, Space jump, or open and fold a glider in the air, Ctrl let go, left click attack, use tool, eat, drink or fish, hold it with a weapon to strike harder or with a bow to draw it, right click lowers a bow, right click with a weapon or shield to guard, Q dodge, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, or load and fire a cannon, X take down with a hammer or pull up a plant, E pick up, harvest, feed a fire, drink or exchange names, T talk, Y whisper, talk or shout, O open the microphone, M mute whoever you look at, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
-                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, F12 the next island, L drop a log, K make a cart, U a cannon, C dig a cellar, G get items, N skip an eighth of the day, V change the weather, J call the next kind of wild animal" : "");
+                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 where people start, F6-F10 other places, F11 the next of the remaining ones, F12 the next island, L drop a log, K make a cart, U a cannon, C dig a cellar, G get items, N skip an eighth of the day, V change the weather, J call the next kind of wild animal" : "");
 
         if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album && DisplayServer.GetName() != "headless")
             GetViewport().GetTexture().GetImage().SavePng($"{album}/{photo}.png");

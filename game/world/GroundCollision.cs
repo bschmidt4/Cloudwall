@@ -14,7 +14,19 @@ public sealed class GroundCollision
 
     private readonly TerrainMap _map;
     private readonly Rid _space;
-    private readonly Dictionary<(int X, int Z), (Rid Body, HeightMapShape3D Shape)> _tiles = [];
+    private sealed class Tile
+    {
+        public required Rid Body;
+        public required HeightMapShape3D Shape;
+        /// <summary>When someone last moved there, in milliseconds.</summary>
+        public long Used;
+    }
+
+    /// <summary>With more tiles than this, those are let go again where nobody was for a while. Whoever comes back has them made again.</summary>
+    private const int Plenty = 600;
+    private const long Unused = 120_000;
+
+    private readonly Dictionary<(int X, int Z), Tile> _tiles = [];
     private readonly Dictionary<uint, (Rid Body, List<Shape3D> Shapes, int Dug)> _cellars = [];
     private readonly HashSet<(int X, int Z)> _stale = [];
     private readonly HashSet<uint> _staleCellars = [];
@@ -78,8 +90,10 @@ public sealed class GroundCollision
         var (x1, z1) = TerrainMap.TileOf((int)MathF.Floor(at.X + reach), (int)MathF.Floor(at.Z + reach));
         for (int x = x0; x <= x1; x++)
             for (int z = z0; z <= z1; z++)
-                if (!_tiles.ContainsKey((x, z)) || _stale.Contains((x, z)))
+                if (!_tiles.TryGetValue((x, z), out var tile) || _stale.Contains((x, z)))
                     Build((x, z));
+                else
+                    tile.Used = System.Environment.TickCount64;
         if (_cellars.Count == _map.Cellars.Count && _staleCellars.Count == 0)
             return;
         foreach (var cellar in _map.Cellars)
@@ -97,15 +111,43 @@ public sealed class GroundCollision
             const float half = TerrainMap.TileSize / 2f;
             Rid body = NewBody(new Vector3(key.X * TerrainMap.TileSize + half, 0, key.Z * TerrainMap.TileSize + half));
             PhysicsServer3D.BodyAddShape(body, shape.GetRid());
-            _tiles[key] = tile = (body, shape);
+            _tiles[key] = tile = new Tile { Body = body, Shape = shape };
             AddProps(key);
+            LetGo();
         }
+        tile.Used = System.Environment.TickCount64;
         var heights = new float[Points * Points];
         for (int z = 0; z < Points; z++)
             for (int x = 0; x < Points; x++)
                 heights[z * Points + x] = _map.HeightAt(key.X * TerrainMap.TileSize + x, key.Z * TerrainMap.TileSize + z);
         tile.Shape.MapData = heights;
     }
+
+    /// <summary>Takes away the ground that nobody has used for the longest time, unless there are plenty of recent ones or a log lies on it.</summary>
+    private void LetGo()
+    {
+        if (_tiles.Count <= Plenty)
+            return;
+        var (key, oldest) = _tiles.Where(t => t.Value.Used != 0).MinBy(t => t.Value.Used);
+        if (oldest == null || System.Environment.TickCount64 - oldest.Used < Unused)
+            return;
+        const float size = TerrainMap.TileSize;
+        _above ??= new PhysicsShapeQueryParameters3D { Shape = new BoxShape3D { Size = new Vector3(size + 8f, 2000f, size + 8f) }, CollisionMask = Server.ObjectPhysics.LooseLayer };
+        _above.Transform = new Transform3D(Basis.Identity, new Vector3((key.X + 0.5f) * size, 0f, (key.Z + 0.5f) * size));
+        if (PhysicsServer3D.SpaceGetDirectState(_space).IntersectShape(_above, 1).Count > 0)
+        {
+            // Looked at again later.
+            oldest.Used = System.Environment.TickCount64;
+            return;
+        }
+        _tiles.Remove(key);
+        PhysicsServer3D.FreeRid(oldest.Body);
+        if (_props.Remove(key, out var props))
+            PhysicsServer3D.FreeRid(props.Body);
+        _stale.Remove(key);
+    }
+
+    private PhysicsShapeQueryParameters3D? _above;
 
     private void AddProps((int X, int Z) key)
     {
@@ -184,8 +226,8 @@ public sealed class GroundCollision
         _map.RockChanged -= OnRockChanged;
         foreach (var (body, _, _) in _props.Values)
             PhysicsServer3D.FreeRid(body);
-        foreach (var (body, _) in _tiles.Values)
-            PhysicsServer3D.FreeRid(body);
+        foreach (var tile in _tiles.Values)
+            PhysicsServer3D.FreeRid(tile.Body);
         foreach (var (body, _, _) in _cellars.Values)
             PhysicsServer3D.FreeRid(body);
         foreach (var (body, _) in _fixed)

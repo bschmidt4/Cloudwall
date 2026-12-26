@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace Cloudwall.Shared.Sim;
 
-public enum CreatureKind : byte { Rabbit, Fowl, Boar, Wolf, Bear, Scorpion, Crawler }
+public enum CreatureKind : byte { Rabbit, Fowl, Boar, Wolf, Bear, Scorpion, Crawler, Cat, Toad, Lizard }
 
 /// <summary>What a creature is up to, which everyone near it can see.</summary>
 public enum Stance : byte
@@ -28,6 +28,8 @@ public enum Stance : byte
     Hangs,
     /// <summary>Falls from there onto someone.</summary>
     Drops,
+    /// <summary>Lies low and waits for someone to come by.</summary>
+    Lurks,
 }
 
 /// <summary>
@@ -142,8 +144,22 @@ public sealed record FierceRules(
     [property: JsonRequired] int Damage, [property: JsonRequired] float Reach, [property: JsonRequired] float Ready, [property: JsonRequired] float Rest, [property: JsonRequired] float Chase,
     float AtNight = 1f, int Poison = 0, bool Breaks = false, bool FearsFire = false, int PackLeast = 1, int PackMost = 1, float OnlyAtNight = 0f, int InCaves = 0);
 
+/// <summary>How much worse it gets toward the edge of the land.</summary>
+/// <param name="From">Up to this far from the middle of the land nothing changes.</param>
+/// <param name="To">From here on it is as bad as it gets.</param>
+/// <param name="More">Which part more of the animals that attack live there.</param>
+/// <param name="Stronger">Which part more health they have, and more harm they do.</param>
+public sealed record DangerRules([property: JsonRequired] float From, [property: JsonRequired] float To, [property: JsonRequired] float More, [property: JsonRequired] float Stronger)
+{
+    /// <summary>What fits in a message.</summary>
+    public const float MostStronger = 2.5f;
+
+    /// <summary>From 0 where it is calm to 1.</summary>
+    public float At(float x, float z) => Math.Clamp((MathF.Sqrt(x * x + z * z) - From) / (To - From), 0f, 1f);
+}
+
 /// <param name="ReturnMinutes">How long after one is killed another comes to live there.</param>
-public sealed record AnimalRules(float ReturnMinutes, IReadOnlyList<CreatureRules> Kinds)
+public sealed record AnimalRules(float ReturnMinutes, IReadOnlyList<CreatureRules> Kinds, DangerRules? Danger = null)
 {
     public uint ReturnTicks => (uint)Math.Max(1f, ReturnMinutes * 60f * SimConfig.TickRate);
 }

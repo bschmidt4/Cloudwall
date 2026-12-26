@@ -14,6 +14,8 @@ public enum Effect : byte
     Tireless,
     /// <summary>Health comes back faster.</summary>
     Healing,
+    /// <summary>Poison air does nothing.</summary>
+    Breathing,
 }
 
 /// <summary>What eating something gives. Every cooked meal is different, so each carries its own.</summary>

@@ -69,7 +69,7 @@ public partial class Hud : CanvasLayer
     private readonly Label _poison = new();
 
     /// <param name="vitals">Null on worlds without needs.</param>
-    public void ShowVitals(Vitals? vitals, (float Feels, bool Wet) weather, float clock)
+    public void ShowVitals(Vitals? vitals, (float Feels, bool Wet) weather, float clock, bool badAir = false)
     {
         _meters.Visible = vitals != null;
         if (vitals is not { } v)
@@ -86,7 +86,7 @@ public partial class Hud : CanvasLayer
             < -0.7f => "Freezing", < -Vitals.Pleasant => "Cold", > 0.7f => "Scorching", > Vitals.Pleasant => "Hot", _ => "",
         };
         _meal.Text = v.Effect == Effect.None ? "" : $"{v.Effect}, {(v.EffectFor > 90f ? $"{v.EffectFor / 60f:0} min" : $"{v.EffectFor:0} s")}";
-        _poison.Text = "Poisoned. A raw herb helps";
+        _poison.Text = badAir ? "This air is poison. Get out of it, or wear a mask" : "Poisoned. A raw herb helps";
         _poison.Visible = v.Poison > 0f;
         _meal.Visible = _meal.Text != "";
         _weather.Text = weather.Wet ? feels == "" ? "Wet" : feels + ", wet" : feels;
@@ -215,6 +215,9 @@ public partial class Hud : CanvasLayer
             DeathCause.Wolf => "Wolves killed you.",
             DeathCause.Bear => "A bear killed you.",
             DeathCause.Scorpion => "A scorpion killed you.",
+            DeathCause.Cat => "A cat got you from behind.",
+            DeathCause.Toad => "A giant toad killed you.",
+            DeathCause.Lizard => "An ember lizard killed you.",
             DeathCause.Crawler => "Something in the dark killed you.",
             DeathCause.Lost => "You were lost with the island.",
             DeathCause.Blast => "You were blown up.",

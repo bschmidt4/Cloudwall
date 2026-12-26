@@ -19,6 +19,8 @@ public partial class CreatureField(ClientSession session) : Node3D
         public Node3D? Front;
         /// <summary>How far each part has turned, and how much it is upside down.</summary>
         public float Pitch, Nod, Over;
+        /// <summary>How far it has crouched, in meters.</summary>
+        public float Low;
         public required CreatureKind Kind;
         public float Walked, Flash, Turn;
         public Vector3 Last;
@@ -78,6 +80,17 @@ public partial class CreatureField(ClientSession session) : Node3D
             // The tail comes over its head.
             (CreatureKind.Scorpion, Stance.Readies) => (0.35f, 0.3f),
             (CreatureKind.Scorpion, Stance.Strikes) => (-0.6f, -0.2f),
+            (CreatureKind.Cat, Stance.Lurks) => (0f, -0.15f),
+            (CreatureKind.Cat, Stance.Warns) => (-0.05f, 0.25f),
+            (CreatureKind.Cat, Stance.Readies) => (-0.1f, -0.1f),
+            (CreatureKind.Cat, Stance.Strikes) => (moving ? 0.35f : -0.1f, 0.2f),
+            // It opens wide before its tongue comes out.
+            (CreatureKind.Toad, Stance.Warns) => (0.25f, 0.2f),
+            (CreatureKind.Toad, Stance.Readies) => (0.5f, 0.35f),
+            (CreatureKind.Toad, Stance.Strikes) => (-0.25f, -0.15f),
+            (CreatureKind.Lizard, Stance.Warns) => (0.25f, 0.35f),
+            (CreatureKind.Lizard, Stance.Readies) => (0.55f, 0.4f),
+            (CreatureKind.Lizard, Stance.Strikes) => (-0.12f, -0.45f),
             (CreatureKind.Crawler, Stance.Readies) => (0.7f, 0.3f),
             (CreatureKind.Crawler, Stance.Strikes) => (-0.15f, -0.4f),
             (_, Stance.Warns) => (0f, 0.3f),
@@ -104,12 +117,13 @@ public partial class CreatureField(ClientSession session) : Node3D
         view.Nod = Mathf.Lerp(view.Nod, nod, quick);
         view.Over = Mathf.MoveToward(view.Over, leg.Stance == Stance.Hangs ? 1f : 0f, delta * 3f);
         float step = moving ? Mathf.Sin(view.Walked / (view.Kind == CreatureKind.Bear ? 1.3f : 0.8f) * Mathf.Pi) : 0f;
-        bool gallops = runs && view.Kind is CreatureKind.Boar or CreatureKind.Wolf or CreatureKind.Bear;
+        bool gallops = runs && view.Kind is CreatureKind.Boar or CreatureKind.Wolf or CreatureKind.Bear or CreatureKind.Cat or CreatureKind.Toad;
+        view.Low = Mathf.MoveToward(view.Low, view.Kind == CreatureKind.Cat ? leg.Stance switch { Stance.Lurks => 0.36f, Stance.Readies => 0.26f, _ => 0f } : 0f, delta * 1.5f);
         view.Flash = Mathf.MoveToward(view.Flash, 0f, delta * 4f);
         // One that leans back stands on its hind legs, so the turning point is behind the middle.
         float hind = view.Pitch > 0f ? 0.5f : 0f;
         view.Body.Rotation = new Vector3(view.Pitch + (gallops ? step * 0.12f : 0f), 0, roll + (gallops ? 0f : step * 0.05f) + view.Over * Mathf.Pi);
-        view.Body.Position = new Vector3(shake, (gallops ? Mathf.Abs(step) * 0.12f : 0f) + hind * Mathf.Sin(Mathf.Max(0f, view.Pitch)) + view.Over * 0.45f, back);
+        view.Body.Position = new Vector3(shake, (gallops ? Mathf.Abs(step) * 0.12f : 0f) + hind * Mathf.Sin(Mathf.Max(0f, view.Pitch)) + view.Over * 0.45f - view.Low, back);
         view.Body.Scale = Vector3.One * (1f - 0.18f * view.Flash);
         view.Front!.Rotation = new Vector3(view.Nod, 0, 0);
     }
@@ -125,7 +139,8 @@ public partial class CreatureField(ClientSession session) : Node3D
             if (!_views.TryGetValue(c.Id, out var view))
             {
                 var (body, front) = CreatureModel.Create(c.Kind);
-                var node = new Node3D();
+                // Strong ones can be told by their size.
+                var node = new Node3D { Scale = Vector3.One * (1f + 0.3f * (c.Strength - 1f)) };
                 node.AddChild(body);
                 AddChild(node);
                 _views[c.Id] = view = new View { Node = node, Body = body, Front = front, Over = c.Trail.LegAt(tick).Stance == Stance.Hangs ? 1f : 0f, Kind = c.Kind, Turn = c.Trail.LegAt(tick).Facing };

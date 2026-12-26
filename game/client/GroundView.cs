@@ -16,7 +16,7 @@ namespace Cloudwall.Game.Client;
 /// </summary>
 public partial class GroundView : Node3D
 {
-    private const double BudgetMs = 3;
+    private const double BudgetMs = 3, HurryMs = 10;
 
     private sealed class Tile
     {
@@ -36,6 +36,8 @@ public partial class GroundView : Node3D
         public List<Tile>? Tiles;
         /// <summary>Whether all of those are drawn, and shown instead.</summary>
         public bool Ready;
+        /// <summary>Whether each tile shows as soon as it is drawn, because there is no rough mesh that it would lie in.</summary>
+        public bool OneByOne;
     }
 
     private const int BlockTiles = 8, BlockSize = BlockTiles * TerrainMap.TileSize, FarStep = 16;
@@ -98,14 +100,15 @@ public partial class GroundView : Node3D
     {
         const int size = TerrainMap.TileSize;
         block.Tiles = [];
+        block.OneByOne = block.Far == null;
         for (int z = block.Key.Z * BlockTiles; z < (block.Key.Z + 1) * BlockTiles; z++)
             for (int x = block.Key.X * BlockTiles; x < (block.Key.X + 1) * BlockTiles; x++)
             {
                 var (any, edge) = LandIn(x * size, z * size, size);
                 if (!any)
                     continue;
-                // Nothing shows until all of the block is ready.
-                var view = new MeshInstance3D { MaterialOverride = _ground, Visible = false };
+                // Otherwise nothing shows until all of the block is ready.
+                var view = new MeshInstance3D { MaterialOverride = _ground, Visible = block.OneByOne };
                 AddChild(view);
                 var tile = new Tile { Key = (x, z), AtEdge = edge, View = view };
                 block.Tiles.Add(tile);
@@ -123,7 +126,7 @@ public partial class GroundView : Node3D
         }
         _tiles.RemoveAll(t => !_byKey.ContainsKey(t.Key));
         block.Tiles = null;
-        block.Ready = false;
+        block.Ready = block.OneByOne = false;
         block.Far!.Visible = true;
     }
 
@@ -156,7 +159,7 @@ public partial class GroundView : Node3D
             return false;
         AddChild(wanted.Far = new MeshInstance3D
         {
-            MaterialOverride = _ground, Mesh = BuildFar(wanted.Key), Visible = !wanted.Ready,
+            MaterialOverride = _ground, Mesh = BuildFar(wanted.Key), Visible = !wanted.Ready && !wanted.OneByOne,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
         return nearest < 1e5f;
@@ -242,12 +245,14 @@ public partial class GroundView : Node3D
         bool busy = ChooseBlocks(eye);
         const float half = TerrainMap.TileSize / 2f;
         _due.Clear();
+        // Whoever has just come from far away stands on rough ground, or on none, until this block is done.
+        var here = _blocks.Find(b => b.Tiles != null && !b.Ready && DistanceTo(b, eye) == 0f);
         foreach (var tile in _tiles)
         {
             float distance = new Vector2(tile.Key.X * 2 * half + half - eye.X, tile.Key.Z * 2 * half + half - eye.Z).Length();
             int step = StepAt(tile, distance);
             if (step != tile.Step)
-                _due.Add((distance + (tile.Step == 0 ? 0f : 200f), tile, step));
+                _due.Add((distance + (tile.Step == 0 ? 0f : 200f) - (here?.Tiles!.Contains(tile) == true ? 2000f : 0f), tile, step));
         }
         if (_due.Count > 0)
         {
@@ -256,7 +261,7 @@ public partial class GroundView : Node3D
             foreach (var (_, tile, step) in _due)
             {
                 Build(tile, step);
-                if (Stopwatch.GetElapsedTime(start).TotalMilliseconds > (busy ? BudgetMs / 2 : BudgetMs))
+                if (Stopwatch.GetElapsedTime(start).TotalMilliseconds > (here != null ? HurryMs : busy ? BudgetMs / 2 : BudgetMs))
                     break;
             }
         }

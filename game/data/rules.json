@@ -260,15 +260,22 @@
     // "count" is how many items one gives. "grows" is the chance of one in each 8 m square of a region.
     "plants": {
       "berries": { "item": "berries", "count": 4, "grows": { "meadow": 0.03, "forest": 0.03, "highlands": 0.02 } },
-      "mushroom": { "item": "mushroom", "count": 2, "grows": { "meadow": 0.01, "forest": 0.06 } },
+      "mushroom": { "item": "mushroom", "count": 2, "grows": { "meadow": 0.01, "forest": 0.06, "swamp": 0.05 } },
       "root": { "item": "root", "count": 2, "grows": { "meadow": 0.015, "highlands": 0.04, "canyon": 0.04 } },
-      "herb": { "item": "herb", "count": 2, "grows": { "meadow": 0.03, "highlands": 0.02, "mountains": 0.03, "canyon": 0.01 } },
-      "grain": { "item": "grain", "count": 3, "grows": { "meadow": 0.03, "highlands": 0.02 } }
+      "herb": { "item": "herb", "count": 2, "grows": { "meadow": 0.03, "highlands": 0.02, "mountains": 0.03, "canyon": 0.01, "swamp": 0.01, "jungle": 0.03 } },
+      "grain": { "item": "grain", "count": 3, "grows": { "meadow": 0.03, "highlands": 0.02 } },
+      "reed": { "item": "reed", "count": 3, "grows": { "swamp": 0.12 } },
+      // Lotus only grows where the air is poison, and this is its chance there.
+      "lotus": { "item": "lotus", "count": 1, "grows": { "swamp": 0.4 } },
+      "fruit": { "item": "fruit", "count": 2, "grows": { "jungle": 0.06 } }
     }
   },
   "animals": {
     // How long after one is killed another comes to live there.
     "returnMinutes": 20,
+    // Up to "from" meters from the middle of the land it is as calm as it gets, and from "to" on it is at its worst. There are this part
+    // "more" animals with an "attack" there, and they are up to this part "stronger", and give that much more.
+    "danger": { "from": 1200, "to": 3400, "more": 0.5, "stronger": 0.5 },
     // "health" is on the same scale as that of people, who have 100. "walk" and "flee" are meters a second, where a player
     // walks at 4.5 and sprints at 7.5. They run from anyone closer than "alarm" meters, and are out of breath after 4 seconds.
     // "lives" is how many there are on average in each 64 m square of a region.
@@ -281,9 +288,9 @@
     // there are in each natural cave.
     "kinds": {
       "rabbit": { "health": 10, "walk": 1.2, "flee": 7, "alarm": 8, "gives": { "raw_meat": 1, "hide": 1 },
-        "lives": { "meadow": 0.8, "forest": 0.5, "highlands": 0.6, "mountains": 0.2, "canyon": 0.2 } },
+        "lives": { "meadow": 0.8, "forest": 0.5, "highlands": 0.6, "mountains": 0.2, "canyon": 0.2, "swamp": 0.2, "jungle": 0.3 } },
       "fowl": { "health": 10, "walk": 0.8, "flee": 6, "alarm": 8, "gives": { "raw_meat": 1, "feather": 2 },
-        "lives": { "meadow": 0.4, "forest": 0.6, "highlands": 0.2 } },
+        "lives": { "meadow": 0.4, "forest": 0.6, "highlands": 0.2, "swamp": 0.4, "jungle": 0.7 } },
       "boar": { "health": 90, "walk": 1, "flee": 10, "alarm": 7, "gives": { "raw_meat": 4, "thick_hide": 1, "hide": 1 },
         "lives": { "meadow": 0.05, "forest": 0.1 },
         "attack": { "damage": 30, "reach": 1.2, "ready": 0.8, "rest": 1.8, "chase": 40 } },
@@ -297,7 +304,17 @@
         "lives": { "canyon": 0.12 },
         "attack": { "damage": 12, "reach": 2.3, "ready": 0.7, "rest": 1.5, "chase": 25, "poison": 24 } },
       "crawler": { "health": 65, "walk": 1, "flee": 4.8, "alarm": 3, "gives": { "stone_scale": 3 }, "lives": {},
-        "attack": { "damage": 22, "reach": 1.6, "ready": 0.55, "rest": 1.1, "chase": 30, "inCaves": 4 } }
+        "attack": { "damage": 22, "reach": 1.6, "ready": 0.55, "rest": 1.1, "chase": 30, "inCaves": 4 } },
+      // A cat lies in wait. It only growls at whoever keeps an eye on it, and leaps at everyone else. Then it runs, and comes back.
+      "cat": { "health": 70, "walk": 1.4, "flee": 8.5, "alarm": 14, "gives": { "raw_meat": 2, "spotted_hide": 2, "fang": 1 },
+        "lives": { "jungle": 0.1 },
+        "attack": { "damage": 32, "reach": 1.3, "ready": 0.8, "rest": 1.1, "chase": 50, "atNight": 1.4, "fearsFire": true } },
+      "toad": { "health": 130, "walk": 0.8, "flee": 4, "alarm": 7, "gives": { "raw_meat": 2, "toad_skin": 2, "venom": 1 },
+        "lives": { "swamp": 0.13 },
+        "attack": { "damage": 14, "reach": 3.4, "ready": 0.75, "rest": 1.6, "chase": 25, "poison": 16 } },
+      "lizard": { "health": 160, "walk": 1, "flee": 6, "alarm": 8, "gives": { "raw_meat": 3, "ember_hide": 2 },
+        "lives": { "volcanic": 0.11 },
+        "attack": { "damage": 34, "reach": 2.1, "ready": 0.7, "rest": 1.3, "chase": 45 } }
     }
   },
   // How many seconds it takes until something bites, and how long there is to pull it out.
@@ -371,10 +388,15 @@
     "powder": "fire_powder", "powderEach": 4, "ball": "cannonball", "loadSeconds": 12,
     "damage": 400, "speed": 80, "turn": 15, "lowest": -10, "highest": 30
   },
-  // What else than stone is in rock: with this chance beside each stone from a vein in a natural cave, and in boulders of a region.
+  // What else than stone is in rock: with this chance beside each stone from a vein in any natural cave, more in the "caves" of some
+  // regions, and what is in their boulders.
   "minerals": {
     "cave": { "item": "saltpeter", "chance": 0.15 },
-    "boulders": { "canyon": { "item": "sulfur", "least": 1, "most": 3 } }
+    "caves": { "volcanic": { "item": "iron_ore", "chance": 0.35 }, "canyon": { "item": "sulfur", "chance": 0.15 } },
+    "boulders": {
+      "canyon": [{ "item": "sulfur", "least": 1, "most": 3 }],
+      "volcanic": [{ "item": "black_glass", "least": 1, "most": 3 }, { "item": "iron_ore", "least": 2, "most": 4, "chance": 0.6 }]
+    }
   },
   // How many can be in one clan, and how long someone who left one must wait until they can be in another.
   "clans": { "most": 8, "rejoinMinutes": 60 },

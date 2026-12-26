@@ -21,6 +21,7 @@ public partial class LandScenery : Node3D
         AddChild(new Water(land));
         AddChild(new GrassField(map));
         AddChild(new PropField(map));
+        AddChild(new PoisonAir(map.Flora.Air));
 
         var random = new Random(4);
         // Banks of cloud standing up out of the sea give it depth.

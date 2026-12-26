@@ -76,6 +76,15 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     /// <summary>What there is to know about something, or "".</summary>
     private string About(in ItemStack stack)
     {
+        string about = Use(stack);
+        if (!stack.Empty && session.Data.KindOf(stack) is { } kind)
+            foreach (var also in new[] { kind.Filters ? "keeps poison air out" : "", kind.Dry ? "keeps the rain off" : "", kind.Hides > 0f ? "hides you from animals" : "", kind.Armor > 0f && kind.Shade > 0f ? "keeps the heat away" : "" })
+                about += also == "" ? "" : about == "" ? also : $", {also}";
+        return about;
+    }
+
+    private string Use(in ItemStack stack)
+    {
         if (stack.Empty)
             return "";
         var kind = session.Data.KindOf(stack);

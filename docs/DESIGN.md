@@ -236,6 +236,11 @@ Chosen by Claude to keep going, and to be confirmed by playing. The numbers are 
 - **Starts:** five, all within about 1.2 km of the middle, in meadow, forest and highlands.
 - **Roads:** old ones lead from the starts into every region, through fords and around mountains. Nothing grows on them.
 - **Old worlds** keep the 2 km land they began on, and open with it by themselves. New worlds get the full mainland.
+- **Danger:** none up to 1.2 km from the middle, and all of it from 3.4 km. There, dangerous animals are half as many again and up to half as strong again. Stronger ones look larger and leave more behind.
+- **Swamp:** hollows hold poison air, seen as a yellow haze about as high as a person. It hurts whoever breathes it. A reed mask, made from reeds, or marsh tea keeps it out. Lotus grows only inside. Toads reach far with a poisonous tongue, and their skin makes a cloak that keeps the rain off.
+- **Jungle:** cats lie in wait and leap at whoever is not looking at them. Looked at, they growl and hold back. Sun fruit grows there.
+- **Volcanic land:** scorching day and night. Black glass comes from its boulders, and iron ore from its caves, the only place for it. Iron makes the best tools and armor that can be crafted, and glass blades cut hardest but soon break. Lizards are slow and hard to hurt.
+- **Caves** are never dug where a road runs.
 - **Islands:** six for each kilometer from the middle to the cliffs, so 24 at once.
 - **Travel:** horses to tame, roads, and boats on the rivers.
 - **Traders** only wander, and are never safe. Coins are things that are carried, stolen and lost. Jobs come from traders only.

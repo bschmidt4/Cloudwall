@@ -55,6 +55,9 @@ public sealed partial class GameServer
         p.Vitals.Ticks = 0;
         if (p.State.Frame == 0 && (p.State.Swimming || _collision.WaterAt(p.State.Position, out _) - p.State.Position.Y > WadeDepth) || RainedOn(p))
             p.Vitals.WetFor = Math.Max(1, rules.WetSeconds);
+        // It goes on for a moment after they are out of it.
+        if (BreathesPoison(p) && p.Vitals.Poison < BadAirPoison)
+            (p.Vitals.Poison, p.PoisonedBy) = (BadAirPoison, p.Vitals.Poison > 0f ? p.PoisonedBy : null);
         bool poisoned = p.Vitals.Poison > 0f;
         p.Vitals.Pass(1f, FeelsTo(p, rules), rules, _options.Data.Cooking?.Hastens(p.Vitals.Effect) ?? 1f);
         if (p.Vitals.Dead)
@@ -66,6 +69,12 @@ public sealed partial class GameServer
         else
             SendVitals(p);
     }
+
+    private const float BadAirPoison = 4f;
+
+    /// <summary>Whether someone is in poison air, with nothing that keeps it out.</summary>
+    private bool BreathesPoison(ServerPlayer p) => _terrain != null && p.State.Frame == 0 && _terrain.Map.Flora.Air.Holds(p.World) && !Underground(p.World)
+        && p.Vitals.Effect != Cloudwall.Shared.Items.Effect.Breathing && !p.Pack.Worn.Any(s => !s.Empty && _options.Data.KindOf(s).Filters);
 
     /// <summary>Tells whoever shot the arrow that its poison killed someone.</summary>
     private void TellOfPoison(ServerPlayer dead, ServerPlayer? by)

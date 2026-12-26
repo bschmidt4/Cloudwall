@@ -1,4 +1,5 @@
 using Cloudwall.Shared.Sim;
+using System.Linq;
 using Godot;
 
 namespace Cloudwall.Game.Client.Scenery;
@@ -26,6 +27,13 @@ public static class CreatureModel
     private static readonly Material Stone = Look.Material("cloth", ("color", new Color(0.4f, 0.45f, 0.5f)));
     private static readonly Material Glow = Look.Material("cloth", ("color", new Color(0.55f, 0.95f, 0.9f)));
 
+    private static readonly Material Gold = Look.Material("cloth", ("color", new Color(0.76f, 0.5f, 0.2f)));
+    private static readonly Material Spots = Look.Material("cloth", ("color", new Color(0.2f, 0.13f, 0.09f)));
+    private static readonly Material Slime = Look.Material("cloth", ("color", new Color(0.42f, 0.49f, 0.2f)));
+    private static readonly Material Wart = Look.Material("cloth", ("color", new Color(0.66f, 0.62f, 0.25f)));
+    private static readonly Material Char = Look.Material("cloth", ("color", new Color(0.17f, 0.13f, 0.13f)));
+    private static readonly Material Ember = Look.Material("cloth", ("color", new Color(1f, 0.38f, 0.1f)));
+
     /// <param name="Front">The head, or whatever else shows what it is about to do, and where that turns. Null for harmless ones.</param>
     private readonly record struct Model(Mesh Body, Mesh? Front, Vector3 Neck);
 
@@ -41,6 +49,9 @@ public static class CreatureModel
                 CreatureKind.Wolf => Wolf(),
                 CreatureKind.Bear => Bear(),
                 CreatureKind.Scorpion => Scorpion(),
+                CreatureKind.Cat => Cat(),
+                CreatureKind.Toad => Toad(),
+                CreatureKind.Lizard => Lizard(),
                 _ => Crawler(),
             };
         var node = new Node3D();
@@ -120,6 +131,50 @@ public static class CreatureModel
                 (Spike(0.07f, 0.36f), new Vector3(side * 0.48f, 0.06f, -0.85f), Tilt(-1.57f)), (Spike(0.05f, 0.3f), new Vector3(side * 0.31f, 0.06f, -0.82f), Tilt(-1.57f)));
         }
         return new(body, claws, new Vector3(0, 0.35f, -0.4f));
+    }
+
+    private static Model Cat()
+    {
+        var body = new ArrayMesh();
+        Props.Add(body, Gold, [(Ball(0.25f, 1.25f), new Vector3(0, 0.66f, 0.05f), Tilt(1.57f)), (Ball(0.045f, 0.75f), new Vector3(0, 0.6f, 0.85f), Tilt(1.25f)), (Ball(0.045f, 0.45f), new Vector3(0, 0.55f, 1.25f), Tilt(2f)), .. Legs(0.06f, 0.55f, 0.15f, 0.38f, 0.42f)]);
+        Props.Add(body, Spots, [.. System.Linq.Enumerable.Range(0, 22).Select(i =>
+        {
+            float around = i * 2.4f, along = -0.45f + i * 0.043f, wide = 0.245f * Mathf.Sqrt(Mathf.Max(0.1f, 1f - along * along / 0.39f));
+            return (Ball(0.05f, 0.1f), new Vector3(Mathf.Sin(around) * wide, 0.66f + Mathf.Abs(Mathf.Cos(around)) * wide, 0.05f + along), Basis.Identity);
+        })]);
+        var head = new ArrayMesh();
+        Props.Add(head, Gold, (Ball(0.18f, 0.36f), new Vector3(0, 0.05f, -0.12f), Basis.Identity), (Ball(0.055f, 0.13f), new Vector3(-0.12f, 0.21f, -0.06f), Basis.Identity), (Ball(0.055f, 0.13f), new Vector3(0.12f, 0.21f, -0.06f), Basis.Identity));
+        Props.Add(head, Belly, (Ball(0.085f, 0.18f), new Vector3(0, -0.01f, -0.27f), Tilt(1.57f)));
+        Props.Add(head, Sting, Eyes(0.028f, 0.075f, 0.1f, 0.27f));
+        Props.Add(head, Eye, (Ball(0.028f, 0.05f), new Vector3(0, 0.03f, -0.35f), Basis.Identity));
+        return new(body, head, new Vector3(0, 0.78f, -0.55f));
+    }
+
+    private static Model Toad()
+    {
+        var body = new ArrayMesh();
+        Props.Add(body, Slime, [(Ball(0.6f, 0.95f), new Vector3(0, 0.45f, 0.1f), Basis.Identity), (Ball(0.26f, 0.7f), new Vector3(-0.55f, 0.27f, 0.35f), Tilt(1.1f)), (Ball(0.26f, 0.7f), new Vector3(0.55f, 0.27f, 0.35f), Tilt(1.1f)),
+            (Leg(0.09f, 0.4f), new Vector3(-0.42f, 0.2f, -0.35f), Tilt(0.2f, -0.3f)), (Leg(0.09f, 0.4f), new Vector3(0.42f, 0.2f, -0.35f), Tilt(0.2f, 0.3f))]);
+        Props.Add(body, Wart, [.. System.Linq.Enumerable.Range(0, 14).Select(i => (Ball(0.07f, 0.12f),
+            new Vector3(Mathf.Cos(i * 2.4f) * (0.1f + i * 0.03f), 0.45f + 0.46f * Mathf.Sqrt(1f - (0.1f + i * 0.03f) * (0.1f + i * 0.03f) / 0.36f), 0.1f + Mathf.Sin(i * 2.4f) * (0.1f + i * 0.03f)), Basis.Identity))]);
+        var head = new ArrayMesh();
+        Props.Add(head, Slime, (Ball(0.42f, 0.5f), new Vector3(0, 0, -0.12f), Basis.Identity), (Ball(0.13f, 0.26f), new Vector3(-0.23f, 0.23f, -0.15f), Basis.Identity), (Ball(0.13f, 0.26f), new Vector3(0.23f, 0.23f, -0.15f), Basis.Identity));
+        Props.Add(head, Comb, (Ball(0.3f, 0.07f), new Vector3(0, -0.06f, -0.27f), Basis.Identity));
+        Props.Add(head, Beak, Eyes(0.07f, 0.24f, 0.26f, 0.25f));
+        return new(body, head, new Vector3(0, 0.55f, -0.4f));
+    }
+
+    private static Model Lizard()
+    {
+        var body = new ArrayMesh();
+        Props.Add(body, Char, [(Ball(0.36f, 1.5f), new Vector3(0, 0.42f, 0.05f), Tilt(1.57f)), (Ball(0.2f, 1.1f), new Vector3(0, 0.36f, 1f), Tilt(1.5f)), (Ball(0.11f, 0.9f), new Vector3(0, 0.28f, 1.65f), Tilt(1.45f)),
+            .. new[] { (-1, -0.4f), (1, -0.4f), (-1, 0.45f), (1, 0.45f) }.Select(l => (Leg(0.09f, 0.55f), new Vector3(l.Item1 * 0.42f, 0.24f, l.Item2), Tilt(0f, l.Item1 * 0.7f)))]);
+        // Glowing cracks along its back
+        Props.Add(body, Ember, [.. System.Linq.Enumerable.Range(0, 8).Select(i => (Spike(0.07f, 0.26f), new Vector3(0, i < 5 ? 0.82f - Mathf.Abs(i - 2) * 0.04f : 0.62f - (i - 5) * 0.09f, -0.45f + i * 0.24f), Tilt(0.4f)))]);
+        var head = new ArrayMesh();
+        Props.Add(head, Char, (Ball(0.24f, 0.62f), new Vector3(0, 0, -0.22f), Tilt(1.5f)), (Spike(0.05f, 0.22f), new Vector3(-0.13f, 0.2f, -0.02f), Tilt(0.7f, 0.3f)), (Spike(0.05f, 0.22f), new Vector3(0.13f, 0.2f, -0.02f), Tilt(0.7f, -0.3f)));
+        Props.Add(head, Ember, Eyes(0.045f, 0.15f, 0.12f, 0.33f));
+        return new(body, head, new Vector3(0, 0.52f, -0.7f));
     }
 
     private static Model Crawler()

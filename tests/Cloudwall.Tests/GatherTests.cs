@@ -63,7 +63,7 @@ public sealed class GatherTests : IDisposable
         public float WaterAt(Vector3 feet, out Vector3 flow)
         {
             flow = default;
-            return map.Inside(feet) == null ? Land.WaterAt(feet.X, feet.Z, out _) : float.NaN;
+            return map.Inside(feet) == null ? map.Land.WaterAt(feet.X, feet.Z, out _) : float.NaN;
         }
 
         private readonly Dictionary<ushort, IslandShape> _shapes = [];
@@ -101,7 +101,7 @@ public sealed class GatherTests : IDisposable
     {
         public readonly FakeNetwork Net;
         public readonly GameServer Server;
-        public readonly TerrainMap Map = new(Land);
+        public readonly TerrainMap Map;
         public readonly FakeObjectPhysics Physics = new();
         public readonly List<ClientSession> Clients = [];
         private int _tick;
@@ -116,8 +116,9 @@ public sealed class GatherTests : IDisposable
         public Func<ClientSession, (float X, float Y, float Yaw, Buttons Buttons)>? Control;
         public Func<ClientSession, float>? Pitch;
 
-        public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null, bool caves = false, int delay = 1, Func<long>? clock = null, bool tame = true, uint tick = 1, bool islands = false, int? islandSeed = null)
+        public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null, bool caves = false, int delay = 1, Func<long>? clock = null, bool tame = true, uint tick = 1, bool islands = false, int? islandSeed = null, LandMap? land = null)
         {
+            Map = new TerrainMap(land ?? Land);
             Net = new FakeNetwork(delay);
             Server = new GameServer(Net.ServerEnd, _ground = new Ground(Map), new ServerOptions
             {
@@ -133,7 +134,7 @@ public sealed class GatherTests : IDisposable
 
         public ClientSession Join(string name, params string[] tools)
         {
-            var c = new ClientSession(Net.AddClient(), name, Predicts ? new Ground(Map) : null, Land);
+            var c = new ClientSession(Net.AddClient(), name, Predicts ? new Ground(Map) : null, Map.Land);
             Clients.Add(c);
             Run(10);
             foreach (string tool in tools)

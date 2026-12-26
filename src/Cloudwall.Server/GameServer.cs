@@ -869,7 +869,7 @@ public sealed partial class GameServer
             p.InputBudget -= 1f;
             p.Acting = input.Sequence;
             StepPlayer(p, input);
-            (p.LastSequence, p.LastButtons) = (input.Sequence, input.Buttons);
+            (p.LastSequence, p.LastButtons, p.LooksAt) = (input.Sequence, input.Buttons, input.YawRadians);
             ran++;
         }
         p.Shorten(ran > 1f);

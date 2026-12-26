@@ -159,13 +159,21 @@ public sealed partial class GameServer
             return;
         p.LeftAMark = true;
         stones = p.Pack.Add(stone with { Count = (ushort)stones });
-        if (cellar.Natural && _options.Data.Minerals is { Cave: var (mineral, chance) })
-            for (int i = 0; i < stones; i++)
-                if (Random.Shared.NextSingle() < chance)
-                {
-                    GiveOrDrop(p, new ItemStack(mineral.Index, 1));
-                    Learn(p, mineral.Index);
-                }
+        if (cellar.Natural && _options.Data.Minerals is { } minerals)
+        {
+            void Mine((ItemKind Item, float Chance) mineral)
+            {
+                for (int i = 0; i < stones; i++)
+                    if (Random.Shared.NextSingle() < mineral.Chance)
+                    {
+                        GiveOrDrop(p, new ItemStack(mineral.Item.Index, 1));
+                        Learn(p, mineral.Item.Index);
+                    }
+            }
+            Mine(minerals.Cave);
+            if (minerals.Caves.TryGetValue(_terrain.Map.Land.BiomeAt(cellar.MinX, cellar.MinZ), out var also))
+                Mine(also);
+        }
         PackChanged(p);
         if (_terrain.SetVein(cellar.Id, cell, left - stones, Clock(), veins))
             SendRock(cellar, [cell]);

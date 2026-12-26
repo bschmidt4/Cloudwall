@@ -64,8 +64,10 @@ public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null
 
 /// <summary>An animal nearby.</summary>
 /// <param name="island">The shape of the island it lives on, or null.</param>
-public sealed class RemoteCreature(uint id, CreatureKind kind, uint cave, Leg leg, ushort frame = 0, IslandShape? island = null)
+public sealed class RemoteCreature(uint id, CreatureKind kind, uint cave, Leg leg, ushort frame = 0, IslandShape? island = null, float strength = 1f)
 {
+    /// <summary>How many times as strong it is as others of its kind.</summary>
+    public float Strength { get; } = strength;
     public uint Id { get; } = id;
     public CreatureKind Kind { get; } = kind;
     /// <summary>The cave it lives in, or 0.</summary>
@@ -1292,8 +1294,8 @@ public sealed class ClientSession : IDisposable
                 break;
             case MessageType.CreaturesEnter:
                 for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
-                    if ((r.VarUInt(), (CreatureKind)r.Byte(), r.VarUInt(), (ushort)r.VarUInt(), Leg.Read(ref r)) is var (creature, kind, cave, of, leg) && !r.Failed && Enum.IsDefined(kind))
-                        _creatures[creature] = new RemoteCreature(creature, kind, cave, leg, of, Frames.Get(of) is { } home ? IslandShape.Of(home.ShapeSeed, home.Radius) : null);
+                    if ((r.VarUInt(), (CreatureKind)r.Byte(), r.VarUInt(), (ushort)r.VarUInt(), 1f + r.Byte() / 100f, Leg.Read(ref r)) is var (creature, kind, cave, of, strength, leg) && !r.Failed && Enum.IsDefined(kind))
+                        _creatures[creature] = new RemoteCreature(creature, kind, cave, leg, of, Frames.Get(of) is { } home ? IslandShape.Of(home.ShapeSeed, home.Radius) : null, strength);
                 break;
             case MessageType.CreatureGo:
                 if ((r.VarUInt(), Leg.Read(ref r)) is var (goes, next) && !r.Failed)

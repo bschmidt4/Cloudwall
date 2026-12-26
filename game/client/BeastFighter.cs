@@ -37,7 +37,7 @@ public sealed class BeastFighter(ClientSession session)
         if (_aside > 0 && Vector3.Distance(me, _before) < 0.02f)
             _side = -_side;
         _before = me;
-        bool rushes = foe.Kind is CreatureKind.Boar or CreatureKind.Wolf;
+        bool rushes = foe.Kind is CreatureKind.Boar or CreatureKind.Wolf or CreatureKind.Cat;
         bool danger = leg.Stance is Stance.Readies or Stance.Drops || leg is { Stance: Stance.Strikes, Speed: > 0f } && !leg.Over(tick);
         if (danger)
         {

@@ -30,6 +30,7 @@ public static class Props
     private static readonly Material Cap = Look.Material("cloth", ("color", new Color(0.72f, 0.36f, 0.2f)));
     private static readonly Material Carrot = Look.Material("cloth", ("color", new Color(0.88f, 0.5f, 0.2f)));
     private static readonly Material Leaf = Look.Material("cloth", ("color", new Color(0.36f, 0.6f, 0.4f)));
+    private static readonly Material Petal = Look.Material("cloth", ("color", new Color(0.93f, 0.62f, 0.85f)));
     private static readonly Material Straw = Look.Material("cloth", ("color", new Color(0.72f, 0.68f, 0.34f)));
     private static readonly Material Ear = Look.Material("cloth", ("color", new Color(0.9f, 0.74f, 0.32f)));
     private static readonly Material Blossom = Look.Material("cloth", ("color", new Color(0.62f, 0.45f, 0.82f)));
@@ -111,6 +112,38 @@ public static class Props
             var stalks = Enumerable.Range(0, 14).Select(i => new Transform3D(new Basis(Vector3.Up, i * 2.4f) * new Basis(Vector3.Right, 0.1f + i % 4 * 0.06f), new Vector3(Mathf.Cos(i * 2.4f), 0, Mathf.Sin(i * 2.4f)) * (0.03f + i * 0.017f))).ToList();
             Add(mesh, Straw, [.. stalks.Select(s => ((Mesh)new CylinderMesh { TopRadius = 0.008f, BottomRadius = 0.014f, Height = 0.9f, RadialSegments = 4, Rings = 1 }, s * new Vector3(0, 0.45f, 0), s.Basis))]);
             Add(mesh, Ear, [.. stalks.Select(s => ((Mesh)new SphereMesh { Radius = 0.032f, Height = 0.24f, RadialSegments = 6, Rings = 4 }, s * new Vector3(0, 0.95f, 0), s.Basis))]);
+            return mesh;
+        }
+        if (kind == PropKind.Reed)
+        {
+            var stalks = Enumerable.Range(0, 12).Select(i => new Transform3D(new Basis(Vector3.Up, i * 2.4f) * new Basis(Vector3.Right, 0.04f + i % 3 * 0.05f), new Vector3(Mathf.Cos(i * 2.4f), 0, Mathf.Sin(i * 2.4f)) * (0.04f + i * 0.03f))).ToList();
+            Add(mesh, Straw, [.. stalks.Select((s, i) => ((Mesh)new CylinderMesh { TopRadius = 0.006f, BottomRadius = 0.02f, Height = 1.7f + i % 4 * 0.15f, RadialSegments = 4, Rings = 1 }, s * new Vector3(0, 0.85f, 0), s.Basis))]);
+            Add(mesh, Bark, [.. stalks.Where((_, i) => i % 2 == 0).Select(s => ((Mesh)new CylinderMesh { TopRadius = 0.035f, BottomRadius = 0.035f, Height = 0.28f, RadialSegments = 6, Rings = 1 }, s * new Vector3(0, 1.6f, 0), s.Basis))]);
+            return mesh;
+        }
+        if (kind == PropKind.Lotus)
+        {
+            Add(mesh, Leaf, [.. Enumerable.Range(0, 5).Select(i => ((Mesh)new CylinderMesh { TopRadius = 0.2f, BottomRadius = 0.17f, Height = 0.03f, RadialSegments = 10, Rings = 1 },
+                new Vector3(Mathf.Cos(i * 1.26f) * 0.3f, 0.06f + i % 2 * 0.03f, Mathf.Sin(i * 1.26f) * 0.3f), Basis.Identity))]);
+            Add(mesh, Petal, [.. Enumerable.Range(0, 11).Select(i =>
+            {
+                var turn = new Basis(Vector3.Up, i * 2.4f) * new Basis(Vector3.Right, i < 6 ? 0.95f : 0.45f);
+                return ((Mesh)new SphereMesh { Radius = 0.06f, Height = 0.34f, RadialSegments = 6, Rings = 4 }, new Vector3(0, 0.2f, 0) + turn * new Vector3(0, 0.15f, 0), turn);
+            })]);
+            Add(mesh, Ear, (new SphereMesh { Radius = 0.06f, Height = 0.12f, RadialSegments = 8, Rings = 4 }, new Vector3(0, 0.27f, 0), Basis.Identity));
+            return mesh;
+        }
+        if (kind == PropKind.Fruit)
+        {
+            // Wide leaves around a stem, with the fruit hanging where a hand can reach it
+            Add(mesh, Bark, (new CylinderMesh { TopRadius = 0.05f, BottomRadius = 0.08f, Height = 1.2f, RadialSegments = 6, Rings = 1 }, new Vector3(0, 0.6f, 0), Basis.Identity));
+            Add(mesh, Crown, [.. Enumerable.Range(0, 8).Select(i =>
+            {
+                var turn = new Basis(Vector3.Up, i * 0.785f) * new Basis(Vector3.Right, 1.1f + i % 2 * 0.35f);
+                return ((Mesh)new SphereMesh { Radius = 0.13f, Height = 1f, RadialSegments = 6, Rings = 4 }, new Vector3(0, 1.2f, 0) + turn * new Vector3(0, 0.45f, 0), turn.Scaled(new Vector3(1f, 0.6f, 1f)));
+            })]);
+            Add(mesh, Carrot, [.. Enumerable.Range(0, 4).Select(i => ((Mesh)new SphereMesh { Radius = 0.1f, Height = 0.23f, RadialSegments = 8, Rings = 5 },
+                new Vector3(Mathf.Cos(i * 1.57f + 0.4f) * 0.17f, 0.95f - i % 2 * 0.1f, Mathf.Sin(i * 1.57f + 0.4f) * 0.17f), Basis.Identity))]);
             return mesh;
         }
         if (kind is PropKind.Root or PropKind.Herb)

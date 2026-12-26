@@ -54,6 +54,8 @@ public sealed record BlastKind(
 }
 
 /// <summary>What else than stone comes out of rock.</summary>
-/// <param name="Cave">What is in the veins of natural caves, and how often one comes with each stone.</param>
-/// <param name="Boulders">What is in the boulders of some regions, and how many at least and at most.</param>
-public sealed record MineralRules((ItemKind Item, float Chance) Cave, IReadOnlyDictionary<Biome, (ItemKind Item, int Least, int Most)> Boulders);
+/// <param name="Cave">What is in the veins of all natural caves, and how often one comes with each stone.</param>
+/// <param name="Caves">What else is in those of some regions.</param>
+/// <param name="Boulders">What is in the boulders of some regions, how many at least and at most, and how often.</param>
+public sealed record MineralRules((ItemKind Item, float Chance) Cave, IReadOnlyDictionary<Biome, (ItemKind Item, float Chance)> Caves,
+    IReadOnlyDictionary<Biome, IReadOnlyList<(ItemKind Item, int Least, int Most, float Chance)>> Boulders);

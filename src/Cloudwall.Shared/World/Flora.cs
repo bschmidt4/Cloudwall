@@ -8,7 +8,7 @@ namespace Cloudwall.Shared.World;
 /// Branch and Stone are small things lying around that can be picked up. Those after them are plants that can be picked too,
 /// but grow back. The rest is rooted and solid.
 /// </summary>
-public enum PropKind : byte { Broadleaf, Pine, DeadTree, Rock, Branch, Stone, Berries, Mushroom, Root, Herb, Grain }
+public enum PropKind : byte { Broadleaf, Pine, DeadTree, Rock, Branch, Stone, Berries, Mushroom, Root, Herb, Grain, Reed, Lotus, Fruit }
 
 /// <summary>Names one tree, boulder or find for ever. Each has a spot of its own in its tile.</summary>
 public readonly record struct PropId(short TileX, short TileZ, byte Index)
@@ -92,6 +92,8 @@ public sealed class Flora(LandMap land)
     /// <summary>More lies around here, so that a new player finds enough for a first tool.</summary>
     private const float Beginnings = 60f;
 
+    /// <summary>Where the air is poison. Some plants only grow there.</summary>
+    public BadAir Air { get; } = new(land);
     private readonly Noise _groves = new(9001u);
     private readonly Dictionary<(int, int), Prop[]> _tiles = [], _finds = [], _plants = [];
     private WildRules? _wild;
@@ -387,6 +389,8 @@ public sealed class Flora(LandMap land)
         var biome = land.BiomeAt(ix, iz);
         foreach (var plant in _wild.Plants)
         {
+            if (plant.Kind == PropKind.Lotus && !Air.Holds(new Vector3(x, land.SurfaceAt(x, z), z)))
+                continue;
             roll -= plant.Grows.GetValueOrDefault(biome);
             if (roll >= 0f)
                 continue;

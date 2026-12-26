@@ -20,8 +20,8 @@ public sealed partial class GameServer
     /// <summary>With nobody this close to the middle of an island, its animals stand still.</summary>
     private const float HerdSleeps = 260f;
     private uint _nextCreature = 1;
-    private readonly List<Vector3> _people = [], _scary = [];
-    private readonly List<WorldCreatures.Person> _prey = [];
+    private readonly List<Vector3> _people = [];
+    private readonly List<WorldCreatures.Person> _scary = [], _prey = [];
     /// <summary>What a guard costs that stops an animal, compared with a blow of a person.</summary>
     private const float AnimalCrush = 1.5f;
     private const uint ParriedAnimalTicks = 60;
@@ -118,9 +118,9 @@ public sealed partial class GameServer
                 continue;
             // Nobody in a cellar scares anything, but the animals above are still there when they come up.
             bool below = Underground(p.World);
-            if (!below)
-                _scary.Add(p.World);
             _prey.Add(PreyOf(p, below));
+            if (!below)
+                _scary.Add(_prey[^1]);
         }
         bool night = _options.Data.Living is { } living && DayTime.Daylight(DayTime.At(DaySeconds, living.DayMinutes)) < 0.3f;
         Creatures.Update(CurrentTick, _people, _scary, _prey, night);
@@ -137,7 +137,7 @@ public sealed partial class GameServer
                     _people.Add(p.State.Position);
                     _prey.Add(PreyOf(p, below: false));
                 }
-            herd.Update(CurrentTick, _people, _people, _prey, night);
+            herd.Update(CurrentTick, _people, _prey, _prey, night);
         }
         foreach (var p in _players.Values)
             if ((p.Id + CurrentTick) % CreaturesEvery == 0)
@@ -145,7 +145,8 @@ public sealed partial class GameServer
     }
 
     private WorldCreatures.Person PreyOf(ServerPlayer p, bool below) => new(p.Id, p.State.Position,
-        p.State.Swimming || _options.Data.Combat is not { } rules || InPeace(p, rules), below ? _terrain!.Map.Inside(p.World)?.Cellar.Id ?? uint.MaxValue : 0, p.State.Gliding);
+        p.State.Swimming || _options.Data.Combat is not { } rules || InPeace(p, rules), below ? _terrain!.Map.Inside(p.World)?.Cellar.Id ?? uint.MaxValue : 0, p.State.Gliding,
+        p.Pack.Worn.Max(s => s.Empty ? 0f : _options.Data.KindOf(s).Hides), p.LooksAt);
 
     /// <summary>An animal strikes at everyone in front of it. Sleepers are left alone.</summary>
     private void Maul(WorldCreatures.Creature c)
@@ -169,7 +170,7 @@ public sealed partial class GameServer
                 || _collision.WallBetween(at + new Vector3(0f, 0.6f, 0f), p.World + new Vector3(0f, 1f, 0f)))
                 continue;
             c.Struck.Add(p.Id);
-            float damage = attack.Damage;
+            float damage = attack.Damage * c.Strength;
             var result = Defend(at, attack.Breaks, AnimalCrush, p, ref damage);
             if (result == BlowResult.Parried)
                 HerdOf(c).Stun(c, CurrentTick, ParriedAnimalTicks);
@@ -195,7 +196,7 @@ public sealed partial class GameServer
     private static DeathCause CauseOf(CreatureKind kind) => kind switch
     {
         CreatureKind.Boar => DeathCause.Boar, CreatureKind.Wolf => DeathCause.Wolf, CreatureKind.Bear => DeathCause.Bear,
-        CreatureKind.Scorpion => DeathCause.Scorpion, _ => DeathCause.Crawler,
+        CreatureKind.Scorpion => DeathCause.Scorpion, CreatureKind.Cat => DeathCause.Cat, CreatureKind.Toad => DeathCause.Toad, CreatureKind.Lizard => DeathCause.Lizard, _ => DeathCause.Crawler,
     };
 
     private bool OnSummon(ServerPlayer p, ref PacketReader r)
@@ -257,6 +258,7 @@ public sealed partial class GameServer
             _writer.Byte((byte)c.Rules.Kind);
             _writer.VarUInt(c.Cave);
             _writer.VarUInt(c.Frame);
+            _writer.Byte((byte)Math.Clamp(MathF.Round((c.Strength - 1f) * 100f), 0f, 255f));
             c.Trail.Latest.Write(_writer);
         }
         Send(p.Peer, Delivery.Reliable);
@@ -329,7 +331,9 @@ public sealed partial class GameServer
                 // Nothing rolls apart on an island.
                 if (ShapeOf(target.Frame)?.GroundAt(aside.X - island.X, aside.Z - island.Z) is { } soil && !float.IsNaN(soil) && !_collision.WallBetween(from, aside))
                     from = aside;
-                Leave(target.Frame, from, [new ItemStack(item.Index, (ushort)count)], new Vector3(sin * 1.2f, 2f, cos * 1.2f));
+                // Strong ones give more. A part of one more is a matter of luck.
+                int more = (int)(count * (target.Strength - 1f) + Random.Shared.NextSingle());
+                Leave(target.Frame, from, [new ItemStack(item.Index, (ushort)Math.Min(count + more, item.Stack))], new Vector3(sin * 1.2f, 2f, cos * 1.2f));
             }
     }
 }

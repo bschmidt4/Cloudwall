@@ -9,6 +9,17 @@ public sealed partial class GameServer
     /// <summary>How far around a cave nobody may be asleep, and nothing may lie or grow that people left there, because the ground is leveled.</summary>
     private const float CaveSpace = 25f;
 
+    /// <summary>Whether its mouth, or a boulder beside it, would be in the way of whoever follows a road.</summary>
+    internal static bool OnRoad(LandMap land, in Cellar cave)
+    {
+        const int margin = 6;
+        for (int z = cave.MinZ - margin; z <= cave.MaxZ + margin; z++)
+            for (int x = cave.MinX - margin; x <= cave.MaxX + margin; x++)
+                if (land.IsRoad(x, z))
+                    return true;
+        return false;
+    }
+
     /// <summary>Gives the caves their places the first time a world is opened, away from everything people did there already.</summary>
     private void PlaceCaves(WorldChanges? saved)
     {
@@ -38,7 +49,7 @@ public sealed partial class GameServer
             var at = new Vector3(x, map.HeightAt(x, z), z);
             // Going into a hill rather than out of one.
             if (!(map.HeightAt(x, z + 25) > at.Y - 1f) || map.Cellars.Any(c => c.DistanceTo(x, z) < keep) || Builds.PiecesNear(at, keep, flat: true).Any()
-                || map.SketchCave(_terrain.NextCellar, at, shape) is not { } sketch
+                || map.SketchCave(_terrain.NextCellar, at, shape) is not { } sketch || OnRoad(land, sketch)
                 || Objects?.IsClear(at, CaveSpace) == false
                 || CavePlan.Lay(map, sketch, rules.RichChance) is not var (open, veins)
                 || !_terrain.TryPlaceCellar(at, null, out var cave, out var rect, shape))

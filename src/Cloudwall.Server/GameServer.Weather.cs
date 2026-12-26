@@ -94,7 +94,7 @@ public sealed partial class GameServer
     /// <summary>Whether rain falls on someone. A roof or being underground keeps it off, and so does a tree, but not in a storm.</summary>
     private bool RainedOn(ServerPlayer p) =>
         RegionOf(p) is { } biome && SkyOver(biome) is { Falling: >= SkyState.Wets } sky && !_options.Data.Weather!.Regions[biome].Snow
-        && !(sky.Falling <= SkyState.Heavy && CrownOver(p) != null) && !Underground(p.World) && !Roofed(p);
+        && !p.Pack.Worn.Any(s => !s.Empty && _options.Data.KindOf(s).Dry) && !(sky.Falling <= SkyState.Heavy && CrownOver(p) != null) && !Underground(p.World) && !Roofed(p);
 
     private bool Roofed(ServerPlayer p) => _collision.WallBetween(Eyes(p), Eyes(p) + new Vector3(0f, SkyState.RoofReach, 0f));
 }

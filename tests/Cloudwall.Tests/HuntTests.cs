@@ -155,7 +155,7 @@ public sealed class HuntTests : IDisposable
         var rabbit = creatures.Add(Rabbit, new(Meadow.X + 3f, Meadow.Z), 1);
         for (uint t = 2; t < 30 * 60; t++)
         {
-            creatures.Update(t, [below, other], [other]);
+            creatures.Update(t, [below, other], [new(1, other)]);
             Assert.Equal(0u, rabbit.RunsSince);
         }
         Assert.Contains(rabbit.Id, creatures.All.Keys);
