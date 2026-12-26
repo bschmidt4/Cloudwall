@@ -145,7 +145,15 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (struck.By != _session.LocalId)
                 _others.GetValueOrDefault(struck.By)?.Swing();
         };
-        _session.Died += _hud.ShowDeath;
+        _session.Died += (cause, by) => _hud.ShowDeath(cause, by, _session.Woke);
+        _session.Slept += sleep => _hud.ShowSleep(sleep, _session.Woke);
+        _session.BedChanged += () =>
+        {
+            // The first message only says how things are.
+            if (_bed is { } before && before != _session.Bed.Piece)
+                _hud.Say(_session.Bed.Piece == 0 ? "Your bed is gone." : "This is your bed now. You wake up here if you die.");
+            _bed = _session.Bed.Piece;
+        };
         _session.Greeted += id =>
         {
             _greeter = id;
@@ -203,6 +211,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "fighter" or "rival" ? new FightPilot(_session, role)
                     : role is "duelist" or "defender" ? new DuelPilot(_session, role)
                     : role is "archer" or "runner" ? new BowPilot(_session, role)
+                    : role is "dreamer" or "thief" or "waker" ? new SleepPilot(_session, role)
                     : role is "hunter" or "companion" or "wearer" ? new HuntPilot(_session, role)
                     : role is "mender" or "neglecter" or "returner" ? new WearPilot(_session, role)
                     : role is "miner" or "mate" or "heir" ? new TunnelPilot(_session, role)
@@ -421,6 +430,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             else
                 _session.Harvest(grown.At.X, grown.At.Z);
         }
+        else if (key == Key.E && Robs)
+        {
+            _session.Rob(_body!.Value);
+        }
         else if (key == Key.E && _haul.Act())
         {
         }
@@ -506,6 +519,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 (_target, bestDot) = (item, dot);
         }
         _aim = bestDot;
+        (_body, _bodyAim) = (null, 0.75f);
+        if (_session.Predicted is { Frame: 0, Burden: Burden.None })
+            foreach (var (id, entity) in _session.Entities)
+                if (entity.Slumber != Slumber.Awake && entity.Sample(double.MaxValue).Position is var lies && NVector3.Distance(lies, feet) < SleepRules.RobReach
+                    && NVector3.Dot(NVector3.Normalize(lies + new NVector3(0f, 0.3f, 0f) - eye), look) is var dot && dot > _bodyAim && InSight(lies + new NVector3(0f, 0.1f, 0f)))
+                    (_body, _bodyAim) = (id, dot);
         // The server doesn't let anyone reach through walls or rock either.
         bool InSight(NVector3 at) => !_collision.WallBetween(feet + new NVector3(0, Drinking.EyeHeight, 0), at + new NVector3(0, 0.3f, 0));
         if (_session.Terrain is not { } ground || _session.Predicted.Frame != 0)
@@ -571,7 +590,22 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// Whether E would open the door or chest in the middle of the screen. Something lying near it only comes first when the
     /// player looks right at that.
     /// </summary>
-    private bool UsesPiece => _build?.CanUse == true && (_session.Predicted.Burden != Burden.None || (_target == null && _find == null) || _aim < 0.985f);
+    private bool UsesPiece => _build?.CanUse == true && (_session.Predicted.Burden != Burden.None || (_target == null && _find == null) || _aim < 0.985f)
+        && !(_body != null && CanRob && _build.LooksAt is { } piece && BodyBefore(piece));
+    /// <summary>The bed the player had when we last heard, or null before that.</summary>
+    private uint? _bed;
+    /// <summary>Someone asleep whom the player looks at.</summary>
+    private uint? _body;
+    /// <summary>How directly the player looks at them: 1 at most.</summary>
+    private float _bodyAim;
+    private bool CanRob => _body is { } id && _session.Entities.TryGetValue(id, out var entity) && entity.Slumber == Slumber.Asleep;
+    /// <summary>Whether the player means the sleeper and not something else. Someone lying on a bed comes before the bed.</summary>
+    private bool BodyBefore(Vector3 other) => _bodyAim > (other - _camera.Position).Normalized().Dot(-_camera.Basis.Z) - 0.01f;
+    /// <summary>Whether E would rob the sleeper.</summary>
+    private bool Robs => CanRob && !(_haul.Item is { } large && !BodyBefore(large.Latest.Position.ToGodot())) && !(AtBench && !BodyBefore(_craft.Bench!.Latest.Position.ToGodot()))
+        && !(AtFire && !BodyBefore(_fire.Fire!.Latest.Position.ToGodot())) && !(Facing() is { } awake && _others[awake].Position is var there && !BodyBefore(there + new Vector3(0, 1.2f, 0)));
+    private string BodyPrompt => _body is not { } id || !_session.Entities.TryGetValue(id, out var entity) ? ""
+        : (entity.Name == "" ? "Someone" : entity.Name) + " is asleep here. " + (entity.Slumber == Slumber.Asleep ? "E: take what they carry" : "There is nothing to take");
     /// <summary>How directly the player looks at what they could pick up: 1 at most.</summary>
     private float _aim;
 
@@ -594,7 +628,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             return Lines(garden.Prompt, _build?.Prompt);
         if (_target == null)
             return _pack.Visible ? ""
-                : Lines(_garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : !_haul.CanAct && AtFire ? _fire.Prompt : "",
+                : Robs ? Lines(BodyPrompt, _build?.Prompt) : Lines(CanRob ? "" : BodyPrompt, _garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : !_haul.CanAct && AtFire ? _fire.Prompt : "",
                     !_haul.CanAct && !AtBench && _canDrink && !(AtFire && _fire.CanAct) ? _session.Vitals is not { Water: < Vitals.Enough } ? "E: fill your flask" : _session.Pack.Thirsty ? "E: drink and fill your flask" : "E: drink" : "",
                     AtFire && !AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the fire apart" : "",
                     FoodInHand is { } food && _session.Vitals!.Value.Wants(food) ? $"Click: {(_session.InHand!.Holds > 0 ? "drink from" : "eat")} {_session.Data.NameOf(_session.Pack.Slots[_session.Hand]).ToLowerInvariant()} ({CookView.Describe(food)})" : "", _build?.Prompt,
@@ -614,6 +648,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         float bestDot = 0.5f;
         foreach (var (id, view) in _others)
         {
+            if (_session.Entities.GetValueOrDefault(id)?.Slumber != Slumber.Awake)
+                continue;
             Vector3 to = view.Position - _self.Position;
             if (to.Length() < 5f && (to with { Y = 0 }).Normalized().Dot(look.Normalized()) is var dot && dot > bestDot)
                 (best, bestDot) = (id, dot);
@@ -863,7 +899,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.Prompt.Text = Prompt();
         _hud.Advice.Text = _autopilot is null or CraftPilot ? FirstSteps.Next(_session, now, _collision) : "";
         _hud.Show(state, _self.Position.Y, (float)delta, _yaw);
-        _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Count}\n" +
+        _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Values.Count(e => e.Slumber == Slumber.Awake)}\n" +
                        $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
                        "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack, use tool, eat, drink or fish, hold it with a weapon to strike harder or with a bow to draw it, right click lowers a bow, right click with a weapon or shield to guard, Q dodge, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, X take down with a hammer or pull up a plant, E pick up, harvest, feed a fire, drink or exchange names, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
                        (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, L drop a log, K make a cart, C dig a cellar, G get items, N skip an eighth of the day, V change the weather" : "");

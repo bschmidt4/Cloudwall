@@ -52,11 +52,11 @@ public sealed class BuildPilot : IPilot
     private void GoTo(NVector3 at) => _session.Teleport(at.X, at.Z);
 
     /// <summary>A flat and open place far enough from the start points, the same for everyone.</summary>
-    private NVector3 FindSpot()
+    internal static NVector3 FindSpot(ClientSession session)
     {
-        var ground = new TerrainMap(_session.Terrain!.Land);
+        var ground = new TerrainMap(session.Terrain!.Land);
         var start = ground.Land.Starts[0];
-        int clear = _session.Data.Building.StartClear + 25;
+        int clear = session.Data.Building.StartClear + 25;
         for (int ring = clear; ring < 500; ring += 8)
             for (int i = 0; i < 24; i++)
             {
@@ -372,7 +372,7 @@ public sealed class BuildPilot : IPilot
             _before = _session.Corrections;
         }
         if (_step == 20)
-            _spot = FindSpot();
+            _spot = FindSpot(_session);
         if (_step < 30 || _done)
             return (Vector2.Zero, _yaw, Buttons.None);
         if (_wait > 0)

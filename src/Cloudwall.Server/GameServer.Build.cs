@@ -29,6 +29,8 @@ public sealed partial class GameServer
         public long Since;
         /// <summary>From 0 when new to 1 when it crumbles, and the same as it was last saved.</summary>
         public double Worn, SavedWorn;
+        /// <summary>For a bed, the key of whoever wakes up there.</summary>
+        public string Sleeper = "";
     }
 
     private readonly Dictionary<uint, PieceInfo> _pieceInfo = [];
@@ -63,7 +65,9 @@ public sealed partial class GameServer
             if (!map.Buildings.TryGetValue(s.Building, out var building) || !s.At.InRange
                 || !map.Add(building, new Piece(s.Id, kind, s.At) { Open = s.Open, Shallow = s.Shallow }))
                 throw new InvalidDataException($"Saved piece {s.Id} is damaged.");
-            var info = new PieceInfo(s.Owner, s.Placed) { Worn = s.Worn, SavedWorn = s.Worn };
+            var info = new PieceInfo(s.Owner, s.Placed) { Worn = s.Worn, SavedWorn = s.Worn, Sleeper = s.Sleeper };
+            if (s.Sleeper != "")
+                _beds[s.Sleeper] = s.Id;
             AddInfo(s.Id, info);
             if (kind.Shape == PieceShape.Chest)
             {
@@ -92,8 +96,12 @@ public sealed partial class GameServer
 
     private void ForgetPiece(uint id)
     {
-        if (_pieceInfo.Remove(id, out var info) && --_owned[info.Owner] == 0)
-            _owned.Remove(info.Owner);
+        if (_pieceInfo.Remove(id, out var info))
+        {
+            if (--_owned[info.Owner] == 0)
+                _owned.Remove(info.Owner);
+            ForgetBed(info);
+        }
         _unsavedPieces.Remove(id);
         _gonePieces.Add(id);
     }
@@ -145,7 +153,7 @@ public sealed partial class GameServer
             {
                 info.SavedWorn = info.Worn;
                 changes.Pieces.Add(new SavedPiece(id, building.Id, piece.Kind.Item.Id, piece.At, piece.Open, piece.Shallow, info.Owner, info.Placed,
-                    info.Chest == null ? [] : SavedStack.From(info.Chest.Slots, _options.Data), info.Worn));
+                    info.Chest == null ? [] : SavedStack.From(info.Chest.Slots, _options.Data), info.Worn, info.Sleeper));
             }
         changes.GonePieces.AddRange(_gonePieces);
         changes.GoneBuildings.AddRange(_goneBuildings);
@@ -279,7 +287,7 @@ public sealed partial class GameServer
         var boxes = building.BoxesOf(kind.Shape, place, open: false, shallow).ToList();
         bool slab = kind.Shape is PieceShape.Foundation or PieceShape.Floor;
         var lifted = new List<ServerPlayer>();
-        foreach (var other in _players.Values)
+        foreach (var other in People)
         {
             if (other.State.Frame != 0 || Vector3.DistanceSquared(other.World, middle) > 36f || !BuildingMap.Touches(boxes, other.World))
                 continue;
@@ -299,8 +307,14 @@ public sealed partial class GameServer
         AddInfo(piece.Id, new PieceInfo(owner ?? p.Key, Clock()) { Chest = kind.Shape == PieceShape.Chest ? NewChest() : null });
         Builds.Add(building, piece);
         _unsavedPieces.Add(piece.Id);
+        if (kind.Shape == PieceShape.Bed && !_beds.ContainsKey(p.Key))
+            Claim(p, piece.Id);
         foreach (var other in lifted)
+        {
             other.State.Position.Y = other.World.Y = middle.Y + 0.01f;
+            if (other.Asleep)
+                Changed(other);
+        }
         UseUpShoulder(p);
         if (!p.Buildings.Contains(building.Id))
             SendBuilding(p, building);
@@ -385,7 +399,10 @@ public sealed partial class GameServer
         }
         SendToViewers(building);
         foreach (var gone in all)
+        {
             Objects?.WakeNear(building.MiddleOf(gone.Shape, gone.At), 3f);
+            Unsettle(building.MiddleOf(gone.Shape, gone.At), 3f);
+        }
         if (building.Pieces.Count == 0)
         {
             _goneBuildings.Add(building.Id);
@@ -461,7 +478,7 @@ public sealed partial class GameServer
         uint id = r.VarUInt();
         if (!r.Complete)
             return false;
-        if (Builds?.Find(id) is not var (building, piece) || p.State.Frame != 0 || piece.Shape is not (PieceShape.Door or PieceShape.Chest) || !MayHaul(p))
+        if (Builds?.Find(id) is not var (building, piece) || p.State.Frame != 0 || piece.Shape is not (PieceShape.Door or PieceShape.Chest or PieceShape.Bed) || !MayHaul(p))
             return true;
         if (building.BoxesOf(piece).Min(b => b.DistanceTo(Eyes(p))) > UseReach)
             return true;
@@ -474,6 +491,12 @@ public sealed partial class GameServer
         {
             if (Sees(p, building.MiddleOf(piece.Shape, piece.At)))
                 (p.Chest, p.ChestToSend) = (id, true);
+            return true;
+        }
+        if (piece.Shape == PieceShape.Bed)
+        {
+            if (Sees(p, building.MiddleOf(piece.Shape, piece.At)))
+                UseBed(p, id);
             return true;
         }
         var after = building.BoxesOf(piece.Shape, piece.At, !piece.Open).ToList();
@@ -555,6 +578,8 @@ public sealed partial class GameServer
         string key = PlayerRecord.KeyOf(name);
         if (_book.HaveMet(p.Key, key))
             _book.Allow(p.Key, key, allow);
+        if (!allow)
+            TakeBedFrom(key, p.Key);
         p.PeopleToSend = true;
         return true;
     }

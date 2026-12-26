@@ -34,6 +34,7 @@
   { "makes": "wood_gable", "needs": { "plank": 2 }, "seconds": 2, "at": "bench" },
   { "makes": "wood_pillar", "needs": { "plank": 2 }, "seconds": 2, "at": "bench" },
   { "makes": "chest", "needs": { "plank": 6, "branch": 2 }, "seconds": 4, "at": "bench" },
+  { "makes": "bed", "needs": { "plank": 5, "hide": 2 }, "seconds": 5, "at": "bench" },
   { "makes": "stone_foundation", "needs": { "stone": 14 }, "seconds": 6, "at": "bench" },
   { "makes": "stone_floor", "needs": { "stone": 10 }, "seconds": 5, "at": "bench" },
   { "makes": "stone_wall", "needs": { "stone": 10 }, "seconds": 5, "at": "bench" },

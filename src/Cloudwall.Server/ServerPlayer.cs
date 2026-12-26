@@ -26,6 +26,16 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>Who they last offered to exchange names with.</summary>
     public uint GreetedId, GreetedTick, NextGreetTick;
 
+    /// <summary>Whether this is only the body of someone who left.</summary>
+    public bool Asleep => Peer < 0;
+    public Sleep Sleep;
+    /// <summary>The height of the ground where a body lies, or NaN if there is none.</summary>
+    public float Ground;
+    /// <summary>From when on their bed works again, in seconds since 1970, and where they last woke up.</summary>
+    public long BedReady;
+    public Waking Woke;
+    public bool BedToSend = true;
+
     public MoveState State;
     public Vector3 World;
     public uint LastSequence;
@@ -139,6 +149,11 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>Where this player was at a past moment, for checking hits against what the attacker saw.</summary>
     public bool TryRewind(double tick, out ushort frame, out Vector3 position)
     {
+        if (Asleep)
+        {
+            (frame, position) = (State.Frame, State.Position);
+            return true;
+        }
         uint t0 = (uint)tick;
         var a = _history[t0 % HistoryLength];
         var b = _history[(t0 + 1) % HistoryLength];

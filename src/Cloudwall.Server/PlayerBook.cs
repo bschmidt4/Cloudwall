@@ -26,6 +26,8 @@ internal sealed class PlayerBook
                 _allowed.Add((owner, friend));
     }
 
+    public IEnumerable<KeyValuePair<string, PlayerRecord>> All => _records;
+
     public PlayerRecord? Find(string key) => _records.GetValueOrDefault(key);
 
     public void Update(string key, PlayerRecord record)

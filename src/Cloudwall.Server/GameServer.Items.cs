@@ -144,8 +144,8 @@ public sealed partial class GameServer
     {
         if (p.Pack.Empty || (cause != DeathCause.Void && (Objects == null || p.State.Frame != 0)))
             return;
-        var everything = p.Pack.Clear();
-        if (cause != DeathCause.Void)
+        var everything = p.Asleep && cause != DeathCause.Void ? TakeFrom(p) : p.Pack.Clear();
+        if (cause != DeathCause.Void && everything.Length > 0)
             Objects!.Drop(p.World + new Vector3(0f, 0.9f, 0f), everything, default);
         PackChanged(p);
     }

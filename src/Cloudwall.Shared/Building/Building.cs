@@ -157,10 +157,15 @@ public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rule
             for (int side = 0; side < 4; side++)
                 if (_slots.ContainsKey(new Slot(SlotKind.Against, p.X, p.Level, p.Z, side)))
                     return BuildProblem.Taken;
-        if (kind.Shape == PieceShape.Chest)
+        if (PieceForm.OnFloor(kind.Shape))
         {
             if (At(new Slot(SlotKind.Volume, p.X, p.Level, p.Z))?.Shape == PieceShape.Stairs)
                 return BuildProblem.Taken;
+            // A bed reaches into the corners, where it could meet what stands against the next side.
+            var box = BoxesOf(kind.Shape, p, open: false, shallow: false)[0];
+            for (int side = 0; side < 4; side++)
+                if (At(new Slot(SlotKind.Against, p.X, p.Level, p.Z, side)) is { } beside && box.Overlaps(BoxesOf(beside)[0], 0.02f))
+                    return BuildProblem.Taken;
             return At(new Slot(SlotKind.Cell, p.X, p.Level, p.Z)) == null ? BuildProblem.NeedsFloor : BuildProblem.None;
         }
         if (kind.Shape == PieceShape.Door)
@@ -176,6 +181,7 @@ public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rule
             case PieceShape.Foundation:
                 return (Ground, null);
             case PieceShape.Chest:
+            case PieceShape.Bed:
                 return At(new Slot(SlotKind.Cell, p.X, p.Level, p.Z)) is { } floor ? (floor.Strength, floor) : (0, null);
             case PieceShape.Door:
                 return At(new Slot(SlotKind.Edge, p.X, p.Level, p.Z, p.Turn & 1)) is { Shape: PieceShape.Doorway } frame ? (frame.Strength, frame) : (0, null);

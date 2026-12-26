@@ -145,6 +145,8 @@ public sealed partial class GameServer
             return true;
         }
         SendVitals(p);
+        if (p.Asleep)
+            Remember(p);
         return false;
     }
 
@@ -168,6 +170,8 @@ public sealed partial class GameServer
 
     private void KnockDown(ServerPlayer p, Vector3 velocity)
     {
+        if (p.Asleep)
+            return;
         LetGo(p);
         p.State.Knock(velocity, CombatRules.DownTicks);
     }
@@ -186,7 +190,7 @@ public sealed partial class GameServer
             _inTheWay.Clear();
             _grid.Query(pose.Position, form.Reach + 2f, _inTheWay);
             foreach (uint id in _inTheWay)
-                if (_players.TryGetValue(id, out var p) && p.State.Frame == 0 && CurrentTick >= p.NextCrushTick && !InPeace(p, rules)
+                if (TryPerson(id, out var p) && p.State.Frame == 0 && CurrentTick >= p.NextCrushTick && !InPeace(p, rules)
                     && Blow(form, pose, velocity, turning, p.World) is var blow && rules.LogHarm(blow.Length()) is > 0f and var harm)
                 {
                     p.NextCrushTick = CurrentTick + CrushEveryTicks;

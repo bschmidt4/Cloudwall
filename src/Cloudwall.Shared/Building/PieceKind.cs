@@ -4,7 +4,7 @@ using Cloudwall.Shared.Net;
 
 namespace Cloudwall.Shared.Building;
 
-public enum PieceShape : byte { Foundation, Floor, Wall, Window, Doorway, Door, Stairs, Roof, Gable, Pillar, Chest, Hatch }
+public enum PieceShape : byte { Foundation, Floor, Wall, Window, Doorway, Door, Stairs, Roof, Gable, Pillar, Chest, Hatch, Bed }
 
 public enum PieceMaterial : byte { Wood, Stone }
 
@@ -27,7 +27,7 @@ public sealed record BuildRules(int ClaimReach, int StartClear, int FullRefundMi
 }
 
 /// <summary>Why something can't be built, taken down or used.</summary>
-public enum BuildProblem : byte { None, Taken, Unsupported, NeedsDoorway, NeedsFloor, Uneven, Blocked, TooFar, Claimed, NearStart, Full, Private, NotEmpty, NeedsHammer, HandsFull, Soil, TooManyCrops, TreesTooClose, Materials, TooThin, BuiltAbove, NotYours, TunnelsFull, PackFull, NearCave, Littered }
+public enum BuildProblem : byte { None, Taken, Unsupported, NeedsDoorway, NeedsFloor, Uneven, Blocked, TooFar, Claimed, NearStart, Full, Private, NotEmpty, NeedsHammer, HandsFull, Soil, TooManyCrops, TreesTooClose, Materials, TooThin, BuiltAbove, NotYours, TunnelsFull, PackFull, NearCave, Littered, TakenBed }
 
 /// <summary>Which place in a building's grid something takes. Only one thing fits in each.</summary>
 public enum SlotKind : byte { Cell, Edge, Volume, Corner, Door, Against }
@@ -97,20 +97,23 @@ public static class PieceForm
     /// <summary>How far foundations reach down, so that they can stand on a slope. Less over a cellar.</summary>
     public const float FoundationDepth = 2.5f, ShallowDepth = 0.55f;
     public const float DoorWidth = 1.2f, DoorHeight = 2.3f;
-    public static readonly Vector3 ChestSize = new(1.2f, 0.8f, 0.6f);
+    public static readonly Vector3 ChestSize = new(1.2f, 0.8f, 0.6f), BedSize = new(2f, 0.5f, 0.9f);
     private const float Half = Grid / 2f;
 
     public static bool OnEdge(PieceShape shape) => shape is PieceShape.Wall or PieceShape.Window or PieceShape.Doorway or PieceShape.Gable or PieceShape.Door;
 
+    /// <summary>Whether it stands on a floor, against one of its sides.</summary>
+    public static bool OnFloor(PieceShape shape) => shape is PieceShape.Chest or PieceShape.Bed;
+
     /// <summary>Whether turning it makes any difference.</summary>
-    public static bool Turns(PieceShape shape) => OnEdge(shape) || shape is PieceShape.Stairs or PieceShape.Roof or PieceShape.Chest;
+    public static bool Turns(PieceShape shape) => OnEdge(shape) || OnFloor(shape) || shape is PieceShape.Stairs or PieceShape.Roof;
 
     public static Slot SlotOf(PieceShape shape, in Place p) => shape switch
     {
         PieceShape.Foundation or PieceShape.Floor => new Slot(SlotKind.Cell, p.X, p.Level, p.Z),
         PieceShape.Stairs or PieceShape.Roof => new Slot(SlotKind.Volume, p.X, p.Level, p.Z),
         PieceShape.Pillar => new Slot(SlotKind.Corner, p.X, p.Level, p.Z),
-        PieceShape.Chest => new Slot(SlotKind.Against, p.X, p.Level, p.Z, p.Turn),
+        PieceShape.Chest or PieceShape.Bed => new Slot(SlotKind.Against, p.X, p.Level, p.Z, p.Turn),
         PieceShape.Door => new Slot(SlotKind.Door, p.X, p.Level, p.Z, p.Turn & 1),
         _ => new Slot(SlotKind.Edge, p.X, p.Level, p.Z, p.Turn & 1),
     };
@@ -133,6 +136,7 @@ public static class PieceForm
     {
         PieceShape.Foundation or PieceShape.Floor => Vector3.Zero,
         PieceShape.Chest => new Vector3(0f, ChestSize.Y / 2f, -Half + ChestSize.Z / 2f + 0.15f),
+        PieceShape.Bed => new Vector3(0f, BedSize.Y / 2f, -Half + BedSize.Z / 2f + 0.15f),
         PieceShape.Door => new Vector3(0f, DoorHeight / 2f, 0f),
         _ => new Vector3(0f, Half, 0f),
     };
@@ -176,8 +180,8 @@ public static class PieceForm
             case PieceShape.Pillar:
                 return [Box(-Thick, Thick, 0f, Grid, 0f, 2f * Thick)];
             case PieceShape.Chest:
-                Vector3 middle = Middle(PieceShape.Chest);
-                return [new SolidBox(middle, ChestSize, Quaternion.Identity)];
+            case PieceShape.Bed:
+                return [new SolidBox(Middle(shape), shape == PieceShape.Bed ? BedSize : ChestSize, Quaternion.Identity)];
             default:
                 return [];
         }

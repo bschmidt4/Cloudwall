@@ -213,7 +213,7 @@ public sealed class BuildingMap(BuildRules rules)
     {
         if (shape is PieceShape.Stairs or PieceShape.Roof)
             return [((ahead % 4) + 4) % 4];
-        if (shape == PieceShape.Chest)
+        if (PieceForm.OnFloor(shape))
             return [0, 1, 2, 3];
         int flip = (turns & 1) * 2;
         return PieceForm.OnEdge(shape) ? [flip, flip + 1] : [0];

@@ -133,6 +133,15 @@
     // This close to where new players arrive, people and logs hurt nobody.
     "peace": 60
   },
+  // Whoever leaves the game stays behind asleep, and can be hurt, killed and robbed, except close to where new players arrive.
+  "sleep": {
+    // After this many days a body is no longer in the world, and safe.
+    "sleepDays": 30,
+    // How much of what they carry people lose who are robbed or killed asleep: 1 is all of it. That happens once until they are back.
+    "sleeperLoses": 1,
+    // After waking up in their own bed, for how long people can't do so again.
+    "bedMinutes": 5
+  },
   // Each region has its own weather, the same for everyone there. Rain wets whoever has no roof or tree above them.
   "weather": {
     "shortestMinutes": 10,

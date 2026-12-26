@@ -315,6 +315,9 @@ public sealed partial class GameServer
     private void RemoveProp(PropId id)
     {
         bool grewLater = _terrain!.Map.Flora.NewAt(id) != null;
+        // Someone may sleep on a rock.
+        if (_terrain.Map.Flora.At(id) is { Kind: PropKind.Rock } rock)
+            Unsettle(rock.Position, rock.Radius + 0.5f);
         _terrain.Map.Flora.Remove(id);
         if (grewLater)
             TreeChanged(id);

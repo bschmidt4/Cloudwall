@@ -69,6 +69,8 @@ public partial class CharacterView : Node3D
         Part(new CylinderMesh { TopRadius = 0.12f, BottomRadius = 0.34f, Height = 0.95f }, dark, new Vector3(0, 0.98f, 0.13f), new Vector3(-8, 0, 0));
     }
 
+    private bool _posed;
+
     public void ShowAs(string name) => _name.Text = name;
 
     public void ShowName(bool show) => _name.Visible = show;
@@ -82,9 +84,12 @@ public partial class CharacterView : Node3D
         float target = down ? -1.5f : (flags & MoveFlags.Swimming) != 0 ? -1.1f : (flags & MoveFlags.Climbing) != 0 ? -0.12f
             
             : (flags & MoveFlags.Staggered) != 0 ? 0.35f : (flags & MoveFlags.Dodging) != 0 ? -0.45f : (flags & MoveFlags.Sprinting) != 0 ? -0.22f : 0f;
-        _lean = Mathf.Lerp(_lean, target, 0.15f);
+        // Whoever comes into view asleep was lying there already.
+        float blend = _posed ? 0.15f : 1f;
+        _posed = true;
+        _lean = Mathf.Lerp(_lean, target, blend);
         _body.Rotation = new Vector3(_lean, 0, 0);
-        _drop = Mathf.Lerp(_drop, down ? 0.85f : 0f, 0.15f);
+        _drop = Mathf.Lerp(_drop, down ? 0.85f : 0f, blend);
         _body.Position = new Vector3(0, -_lean * 0.75f - _drop, 0);
         bool winding = (flags & MoveFlags.Winding) != 0;
         _guarding = (flags & MoveFlags.Guarding) != 0;

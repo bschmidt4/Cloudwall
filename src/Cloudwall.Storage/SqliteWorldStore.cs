@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Numerics;
 using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
+using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
 using Microsoft.Data.Sqlite;
@@ -13,7 +14,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 14;
+    private const int Version = 15;
 
     private readonly SqliteConnection _db;
     private readonly BlockingCollection<(WorldChanges? Changes, ManualResetEventSlim? Done)> _queue = [];
@@ -127,6 +128,15 @@ public sealed class SqliteWorldStore : IWorldStore
                 """);
         if (version < 14)
             Run("ALTER TABLE cellars ADD COLUMN cave INTEGER NOT NULL DEFAULT 0");
+        if (version < 15)
+            Run("""
+                ALTER TABLE players ADD COLUMN slept INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE players ADD COLUMN fate INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE players ADD COLUMN cause INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE players ADD COLUMN fate_by TEXT NOT NULL DEFAULT '';
+                ALTER TABLE players ADD COLUMN bed_ready INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE pieces ADD COLUMN sleeper TEXT NOT NULL DEFAULT '';
+                """);
         if (version != Version)
             Run("INSERT OR REPLACE INTO facts VALUES ('version', $a)", ("$a", Version.ToString(CultureInfo.InvariantCulture)));
         transaction.Commit();
@@ -182,7 +192,7 @@ public sealed class SqliteWorldStore : IWorldStore
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Rock.Add(new SavedRock((uint)r.GetInt64(0), new RockCell((sbyte)r.GetInt32(1), (sbyte)r.GetInt32(2)), r.IsDBNull(3) ? null : r.GetDouble(3), r.GetInt64(4)));
-        command.CommandText = "SELECT name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known, health, food, water, exposure, wet, effect, effect_for FROM players";
+        command.CommandText = "SELECT name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known, health, food, water, exposure, wet, effect, effect_for, slept, fate, cause, fate_by, bed_ready FROM players";
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Players.Add(new PlayerRecord(r.GetString(0), r.GetInt32(1), new MoveState
@@ -195,7 +205,8 @@ public sealed class SqliteWorldStore : IWorldStore
                     Stamina = (ushort)r.GetInt32(11),
                 }, r.IsDBNull(12) ? float.NaN : r.GetFloat(12), ReadStacks(r.GetString(13)),
                     r.GetString(14).Split(' ', StringSplitOptions.RemoveEmptyEntries),
-                    new Vitals { Health = r.GetFloat(15), Food = r.GetFloat(16), Water = r.GetFloat(17), Exposure = r.GetFloat(18), WetFor = r.GetFloat(19), Effect = (Effect)r.GetByte(20), EffectFor = r.GetFloat(21) }));
+                    new Vitals { Health = r.GetFloat(15), Food = r.GetFloat(16), Water = r.GetFloat(17), Exposure = r.GetFloat(18), WetFor = r.GetFloat(19), Effect = (Effect)r.GetByte(20), EffectFor = r.GetFloat(21) },
+                    new Sleep(r.GetInt64(22), (SleepFate)r.GetByte(23), (DeathCause)r.GetByte(24), r.GetString(25)), r.GetInt64(26)));
         command.CommandText = "SELECT id, kind, x, y, z, turn, resting, contents, details, burns FROM objects ORDER BY id";
         using (var r = command.ExecuteReader())
             while (r.Read())
@@ -231,12 +242,12 @@ public sealed class SqliteWorldStore : IWorldStore
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Buildings.Add(new SavedBuilding((uint)r.GetInt64(0), new Vector3(r.GetFloat(1), r.GetFloat(2), r.GetFloat(3)), r.GetFloat(4)));
-        command.CommandText = "SELECT id, building, item, x, level, z, turn, open, shallow, owner, placed, chest, worn FROM pieces ORDER BY id";
+        command.CommandText = "SELECT id, building, item, x, level, z, turn, open, shallow, owner, placed, chest, worn, sleeper FROM pieces ORDER BY id";
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Pieces.Add(new SavedPiece((uint)r.GetInt64(0), (uint)r.GetInt64(1), r.GetString(2),
                     new Place(r.GetInt32(3), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6)), r.GetBoolean(7), r.GetBoolean(8),
-                    r.GetString(9), r.GetInt64(10), ReadStacks(r.GetString(11)), r.GetDouble(12)));
+                    r.GetString(9), r.GetInt64(10), ReadStacks(r.GetString(11)), r.GetDouble(12), r.GetString(13)));
         command.CommandText = "SELECT owner, friend FROM allowed";
         using (var r = command.ExecuteReader())
             while (r.Read())
@@ -322,14 +333,15 @@ public sealed class SqliteWorldStore : IWorldStore
         {
             var s = p.State;
             var v = p.Vitals ?? new Vitals();
-            Run("INSERT OR REPLACE INTO players VALUES ($key, $name, $start, $frame, $x, $y, $z, $vx, $vy, $vz, $facing, $flags, $stamina, $ground, $pack, $known, $health, $food, $water, $exposure, $wet, $effect, $effectFor)",
+            Run("INSERT OR REPLACE INTO players VALUES ($key, $name, $start, $frame, $x, $y, $z, $vx, $vy, $vz, $facing, $flags, $stamina, $ground, $pack, $known, $health, $food, $water, $exposure, $wet, $effect, $effectFor, $slept, $fate, $cause, $by, $bed)",
                 ("$key", PlayerRecord.KeyOf(p.Name)), ("$name", p.Name), ("$start", p.Start), ("$frame", s.Frame),
                 ("$x", s.Position.X), ("$y", s.Position.Y), ("$z", s.Position.Z),
                 ("$vx", s.Velocity.X), ("$vy", s.Velocity.Y), ("$vz", s.Velocity.Z),
                 ("$facing", s.Facing), ("$flags", (int)s.Flags), ("$stamina", s.Stamina),
                 ("$ground", float.IsNaN(p.Ground) ? DBNull.Value : p.Ground), ("$pack", Write(p.Pack)),
                 ("$known", string.Join(' ', p.Known ?? [])), ("$health", v.Health), ("$food", v.Food), ("$water", v.Water), ("$exposure", v.Exposure), ("$wet", v.WetFor),
-                ("$effect", (int)v.Effect), ("$effectFor", v.EffectFor));
+                ("$effect", (int)v.Effect), ("$effectFor", v.EffectFor),
+                ("$slept", p.Sleep.Since), ("$fate", (int)p.Sleep.Fate), ("$cause", (int)p.Sleep.Cause), ("$by", p.Sleep.By ?? ""), ("$bed", p.BedReady));
         }
         foreach (uint id in changes.GoneObjects)
             Run("DELETE FROM objects WHERE id = $a", ("$a", id));
@@ -363,9 +375,9 @@ public sealed class SqliteWorldStore : IWorldStore
         foreach (var b in changes.Buildings)
             Run("INSERT OR REPLACE INTO buildings VALUES ($a, $x, $y, $z, $yaw)", ("$a", b.Id), ("$x", b.Origin.X), ("$y", b.Origin.Y), ("$z", b.Origin.Z), ("$yaw", b.Yaw));
         foreach (var p in changes.Pieces)
-            Run("INSERT OR REPLACE INTO pieces VALUES ($a, $b, $item, $x, $level, $z, $turn, $open, $shallow, $owner, $placed, $chest, $worn)",
+            Run("INSERT OR REPLACE INTO pieces VALUES ($a, $b, $item, $x, $level, $z, $turn, $open, $shallow, $owner, $placed, $chest, $worn, $sleeper)",
                 ("$a", p.Id), ("$b", p.Building), ("$item", p.Item), ("$x", p.At.X), ("$level", p.At.Level), ("$z", p.At.Z), ("$turn", p.At.Turn),
-                ("$open", p.Open), ("$shallow", p.Shallow), ("$owner", p.Owner), ("$placed", p.Placed), ("$chest", Write(p.Chest)), ("$worn", p.Worn));
+                ("$open", p.Open), ("$shallow", p.Shallow), ("$owner", p.Owner), ("$placed", p.Placed), ("$chest", Write(p.Chest)), ("$worn", p.Worn), ("$sleeper", p.Sleeper));
         foreach (var (owner, friend, allowed) in changes.Allowances)
             Run(allowed ? "INSERT OR IGNORE INTO allowed VALUES ($a, $b)" : "DELETE FROM allowed WHERE owner = $a AND friend = $b", ("$a", owner), ("$b", friend));
         if (changes.CavesPlaced)

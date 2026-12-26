@@ -36,6 +36,8 @@ public sealed class ServerOptions
     public SkyKind? Sky { get; init; }
     /// <summary>Called before anything is put into the world, because it may stand on a floor.</summary>
     public Action<BuildingMap>? BuildingsLoaded { get; init; }
+    /// <summary>The time in seconds since 1970. Null for the real clock.</summary>
+    public Func<long>? Clock { get; init; }
 }
 
 /// <summary>The authoritative world. Call <see cref="Tick"/> 30 times per second.</summary>
@@ -105,6 +107,7 @@ public sealed partial class GameServer
         _net = net;
         _collision = collision;
         _options = options;
+        Clock = options.Clock ?? Clock;
         StartDay();
         StartWeather();
         var saved = options.Store?.Load();
@@ -130,7 +133,10 @@ public sealed partial class GameServer
         else if (saved is { Pieces.Count: > 0 })
             throw new InvalidDataException("This saved world has buildings, which this kind of map can't hold.");
         if (options.ObjectPhysics != null)
+        {
             Objects = new WorldObjects(options.ObjectPhysics, options.VoidHeight, options.Data, saved, () => Clock());
+            Objects.LeftFrom += (at, reach) => Unsettle(at, reach + 0.5f);
+        }
         else if (saved is { Objects.Count: > 0 })
             throw new InvalidDataException("This saved world has things lying around, which this kind of map can't hold.");
         LoadCrops(saved);
@@ -139,6 +145,7 @@ public sealed partial class GameServer
         DropFallenOnLoad();
         ClearPlantsOnLoad();
         PlaceCaves(saved);
+        LoadSleepers();
         _sendToViewer = delivery => Send(_viewerPeer, delivery);
         net.PeerConnected += peer => _waiting[peer] = CurrentTick;
         net.PeerDisconnected += OnDisconnected;
@@ -161,6 +168,7 @@ public sealed partial class GameServer
 
         foreach (var p in _players.Values)
             Simulate(p);
+        UpdateSleepers();
         CrushPeople();
         foreach (var p in _players.Values)
             p.Record(CurrentTick);
@@ -176,6 +184,8 @@ public sealed partial class GameServer
                 SendKnown(p);
             if (p.PeopleToSend)
                 SendPeople(p);
+            if (p.BedToSend)
+                SendBed(p);
             UpdateChest(p);
             Objects?.SendChanges(p.Objects, p.World, _writer, _sendToViewer);
             // Spread this work out so it doesn't all land on the same tick.
@@ -241,6 +251,8 @@ public sealed partial class GameServer
 
     private void Send(int peer, Delivery delivery)
     {
+        if (peer == NoPeer)
+            return;
         _net.Send(peer, _writer.Span, delivery);
         Metrics.AddBytes(_writer.Length);
     }
@@ -270,6 +282,7 @@ public sealed partial class GameServer
         Remember(player);
         _players.Remove(player.Id);
         _grid.Remove(player.Id);
+        FallAsleep(player);
     }
 
     private void OnPacket(int peer, ReadOnlySpan<byte> data)
@@ -297,6 +310,7 @@ public sealed partial class GameServer
             MessageType.CloseChest when known => OnCloseChest(player!, ref r),
             MessageType.Allow when known => OnAllow(player!, ref r),
             MessageType.PlaceCellar when known && _options.AllowShortcuts => OnPlaceCellar(player!, ref r),
+            MessageType.Rob when known => OnRob(player!, ref r),
             MessageType.Greet when known => OnGreet(player!, ref r),
             MessageType.Teleport when known && _options.AllowShortcuts => OnTeleport(player!, ref r),
             MessageType.DropLog when known && _options.AllowShortcuts => OnDropLog(player!, ref r),
@@ -362,12 +376,15 @@ public sealed partial class GameServer
             _net.Disconnect(oldPeer, "You joined from somewhere else.");
         }
 
+        if (SleeperOf(key) is { } body)
+            ForgetSleeper(body);
         var record = _book.Find(key);
         var p = new ServerPlayer(peer, _nextId++, record?.Name ?? name, key)
         {
             Start = record != null && record.Start < _options.StartPoints ? record.Start : Random.Shared.Next(_options.StartPoints),
+            BedReady = record?.BedReady ?? 0,
         };
-        if (record == null || !TryReturn(p, record.State, record.Ground))
+        if (record == null || record.Sleep.Fate == SleepFate.Killed || !TryReturn(p, record.State, record.Ground))
             Spawn(p);
         LoadPack(p, record);
         p.Vitals = record?.Vitals ?? new Vitals();
@@ -397,6 +414,7 @@ public sealed partial class GameServer
         if (WriteSkies())
             Send(peer, Delivery.Reliable);
         SendVitals(p);
+        SendSlept(p, record?.Sleep ?? default);
         WriteFrames();
         Send(peer, Delivery.Reliable);
         if (_terrain != null)
@@ -411,6 +429,12 @@ public sealed partial class GameServer
 
     private void Spawn(ServerPlayer p)
     {
+        p.Woke = Waking.Start;
+        if (BesideBed(p) is { } bed)
+        {
+            p.State = new MoveState { Position = p.World = bed };
+            return;
+        }
         p.State = new MoveState { Frame = _options.SpawnFrame };
         p.World = _options.SpawnPoint(p.Id, p.Start);
         p.State.Position = p.World - Frames.PositionAt(p.State.Frame, CurrentTick);
@@ -443,15 +467,28 @@ public sealed partial class GameServer
     /// <param name="by">Who killed them, if anyone did.</param>
     private void Die(ServerPlayer p, DeathCause cause, ServerPlayer? by = null)
     {
+        if (p.Asleep)
+        {
+            DieAsleep(p, cause, by);
+            return;
+        }
         StopMaking(p);
         EndLine(p);
         LetGo(p);
         LosePack(p, cause);
         Spawn(p);
+        if (_terrain != null)
+        {
+            // They may wake up far away, and would fall through a floor they don't know of yet.
+            UpdateGround(p);
+            UpdateProps(p);
+            UpdateBuildings(p);
+        }
         p.Vitals = new Vitals();
         SendVitals(p);
         _writer.Begin(MessageType.Died).Byte((byte)cause);
-        _writer.String(by != null && _book.HaveMet(p.Key, by.Key) ? by.Name : "");
+        _writer.String(NameFor(p, by?.Key));
+        _writer.Byte((byte)p.Woke);
         Send(p.Peer, Delivery.Reliable);
     }
 
@@ -563,7 +600,7 @@ public sealed partial class GameServer
             return;
         float ground = p.State.Frame == 0 && _terrain != null
             ? _terrain.Map.StandingHeightAt(p.State.Position.X, p.State.Position.Z) : float.NaN;
-        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, p.State, ground, p.SavedPack, p.SavedKnown, p.Vitals));
+        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, p.State, ground, p.SavedPack, p.SavedKnown, p.Vitals, p.Sleep, p.BedReady));
     }
 
     /// <summary>Changes the ground, lifting anyone standing on it so that they aren't buried.</summary>
@@ -582,6 +619,7 @@ public sealed partial class GameServer
             if (ground > p.State.Position.Y)
                 p.State.Position.Y = p.World.Y = ground;
         }
+        Unsettle(new Vector3((rect.MinX + rect.MaxX) / 2f, 0f, (rect.MinZ + rect.MaxZ) / 2f), new Vector2(rect.MaxX - rect.MinX, rect.MaxZ - rect.MinZ).Length() / 2f + 1f);
         Objects?.WakeOn(rect);
         return rect;
     }
@@ -821,7 +859,7 @@ public sealed partial class GameServer
         Vector3 line = default;
         foreach (uint id in attacker.Visible.Keys)
         {
-            if (!_players.TryGetValue(id, out var target) || !target.TryRewind(view, out ushort frame, out var position))
+            if (!TryPerson(id, out var target) || !target.TryRewind(view, out ushort frame, out var position))
                 continue;
             // Within one frame, compare local positions: the island's own motion then can't affect the result.
             Vector3 to = frame == attacker.State.Frame
@@ -831,8 +869,8 @@ public sealed partial class GameServer
                 continue;
             to.Y = 0f;
             float distance = to.Length(), ahead = distance > 0.3f ? Vector3.Dot(to / distance, forward) : AttackHalfAngleCos;
-            // Whoever they aim at comes first, and then whoever is nearest.
-            bool aimed = ahead >= AimedCos, better = victim == null || (aimed == straight ? distance < nearest : aimed);
+            // Whoever they aim at comes first, then whoever can hit back, and then whoever is nearest.
+            bool aimed = ahead >= AimedCos, better = victim == null || (aimed != straight ? aimed : victim.Asleep != target.Asleep ? victim.Asleep : distance < nearest);
             if (distance > reach || !better || ahead < AttackHalfAngleCos
                 || (attacker.State.Frame == 0 && !Sees(attacker, target.World + new Vector3(0f, 1f, 0f))))
                 continue;
@@ -858,7 +896,8 @@ public sealed partial class GameServer
         {
             if (id == viewer.Id)
                 continue;
-            var other = _players[id];
+            if (!TryPerson(id, out var other))
+                continue;
             bool seen = viewer.Visible.ContainsKey(id);
             float limit = seen ? SimConfig.InterestLeave : SimConfig.InterestEnter;
             if (Vector3.DistanceSquared(other.World, viewer.World) > limit * limit)
@@ -882,32 +921,38 @@ public sealed partial class GameServer
             Send(viewer.Peer, Delivery.Reliable);
         }
         if (_entered.Count > 0)
+            SendEntered(viewer);
+    }
+
+    /// <summary>Shows everyone in the list to someone.</summary>
+    private void SendEntered(ServerPlayer viewer)
+    {
+        _writer.Begin(MessageType.EntitiesEnter).UInt32(CurrentTick);
+        _writer.VarUInt((uint)_entered.Count);
+        foreach (var other in _entered)
         {
-            _writer.Begin(MessageType.EntitiesEnter).UInt32(CurrentTick);
-            _writer.VarUInt((uint)_entered.Count);
-            foreach (var other in _entered)
-            {
-                // New arrivals start overdue, so their first position goes out quickly.
-                viewer.Visible[other.Id] = 100f;
-                _writer.VarUInt(other.Id);
-                _writer.String(_book.HaveMet(viewer.Key, other.Key) ? other.Name : "");
-                _writer.UInt16(other.State.Frame);
-                _writer.Vector3(other.State.Position);
-                _writer.Single(other.State.Facing);
-                _writer.VarUInt(other.ShownHeld.Hand);
-                _writer.VarUInt(other.ShownHeld.Shoulder);
-                _writer.VarUInt(other.ShownHeld.Head);
-                _writer.VarUInt(other.ShownHeld.Body);
-                _writer.VarUInt(other.ShownHeld.Arm);
-            }
-            Send(viewer.Peer, Delivery.Reliable);
-            foreach (var other in _entered)
-                if (other.Line.State != LineState.None)
-                {
-                    WriteLine(other);
-                    Send(viewer.Peer, Delivery.Reliable);
-                }
+            // New arrivals start overdue, so their first position goes out quickly.
+            viewer.Visible[other.Id] = 100f;
+            _writer.VarUInt(other.Id);
+            _writer.String(_book.HaveMet(viewer.Key, other.Key) ? other.Name : "");
+            _writer.UInt16(other.State.Frame);
+            _writer.Vector3(other.State.Position);
+            _writer.Single(other.State.Facing);
+            _writer.Byte(other.State.Seen);
+            _writer.Byte((byte)SlumberOf(other));
+            _writer.VarUInt(other.ShownHeld.Hand);
+            _writer.VarUInt(other.ShownHeld.Shoulder);
+            _writer.VarUInt(other.ShownHeld.Head);
+            _writer.VarUInt(other.ShownHeld.Body);
+            _writer.VarUInt(other.ShownHeld.Arm);
         }
+        Send(viewer.Peer, Delivery.Reliable);
+        foreach (var other in _entered)
+            if (other.Line.State != LineState.None)
+            {
+                WriteLine(other);
+                Send(viewer.Peer, Delivery.Reliable);
+            }
     }
 
     private void SendSnapshot(ServerPlayer viewer)

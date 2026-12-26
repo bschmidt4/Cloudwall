@@ -77,6 +77,8 @@ public enum MessageType : byte
     Mend = 40,
     /// <summary>Ask how worn a built piece is.</summary>
     Inspect = 41,
+    /// <summary>Go through the pockets of someone who is asleep.</summary>
+    Rob = 42,
 
     // Server to client
     Welcome = 64,
@@ -163,6 +165,10 @@ public enum MessageType : byte
     ArrowFlies = 111,
     /// <summary>When an arrow in the air ended, and how.</summary>
     ArrowEnds = 112,
+    /// <summary>Which bed the player wakes up in, or 0 for none, and for how many more seconds it can't be used.</summary>
+    Bed = 113,
+    /// <summary>What became of the player while they were away.</summary>
+    Slept = 114,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

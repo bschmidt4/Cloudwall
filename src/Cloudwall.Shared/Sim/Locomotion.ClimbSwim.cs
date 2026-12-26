@@ -20,7 +20,7 @@ public static partial class Locomotion
 
     /// <summary>Feet this far under the surface means out of depth.</summary>
     private const float SwimDepth = 1.45f;
-    private const float FloatDepth = 1.35f;
+    public const float FloatDepth = 1.35f;
     private const float OutOfWater = 0.2f;
     /// <summary>Falling faster than this, there is no catching hold of a wall.</summary>
     private const float MaxGrabSpeed = 14f;

@@ -36,9 +36,20 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
 
     /// <summary>What the keys would do right now.</summary>
     public string Prompt { get; private set; } = "";
-    /// <summary>Whether E would open a door or chest.</summary>
-    public bool CanUse => _piece != 0 && session.Builds?.Find(_piece)?.Piece.Shape is PieceShape.Door or PieceShape.Chest && _near;
-    public string UsePrompt => session.Builds?.Find(_piece)?.Piece is { } p ? p.Shape == PieceShape.Chest ? "E: open the chest" : p.Open ? "E: close the door" : "E: open the door" : "";
+    private bool IsMyBed => _piece != 0 && session.Bed.Piece == _piece;
+    /// <summary>Whether E would open a door or chest, or choose a bed.</summary>
+    public bool CanUse => !IsMyBed && _piece != 0 && session.Builds?.Find(_piece)?.Piece.Shape is PieceShape.Door or PieceShape.Chest or PieceShape.Bed && _near;
+    public string UsePrompt => session.Builds?.Find(_piece)?.Piece is not { } p ? "" : p.Shape switch
+    {
+        PieceShape.Chest => "E: open the chest",
+        PieceShape.Bed => "E: make this your bed",
+        _ => p.Open ? "E: close the door" : "E: open the door",
+    };
+    /// <summary>There is nothing to do with it, so other things nearby can still be used.</summary>
+    private string MyBed => !IsMyBed || !_near ? "" : session.Bed.In is > 0 and var wait
+        ? $"Your bed. You can wake up here again in {(wait > 90 ? $"{Math.Ceiling(wait / 60)} minutes" : $"{Math.Ceiling(wait)} seconds")}\n" : "Your bed. You wake up here if you die\n";
+    /// <summary>The middle of the piece the player looks at, if there is one.</summary>
+    public Vector3? LooksAt => session.Builds?.Find(_piece) is var (building, piece) ? building.MiddleOf(piece.Shape, piece.At).ToGodot() : null;
     private bool _near;
     public BuildProblem Problem { get; private set; }
     public bool Placing { get; private set; }
@@ -85,6 +96,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         BuildProblem.TunnelsFull => "This cellar already has as many tunnels as it can hold",
         BuildProblem.NearCave => "Nobody can build, dig or plant this close to a cave",
         BuildProblem.Littered => "Too much is lying around in the world. Use up some logs first, or cut them into planks",
+        BuildProblem.TakenBed => "Someone else sleeps in this bed",
         BuildProblem.PackFull => "Your pack is full",
         BuildProblem.Soil => "That does not grow in this region",
         BuildProblem.TreesTooClose => "Another tree is too close. Leave about 8 m between them",
@@ -117,7 +129,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         if (carried is { } item && session.Data.PieceOf(session.Data.Items[item]) is { } kind)
             Preview(kind, hit.Count > 0 ? hit["position"].AsVector3() - look * 0.3f : from + look * 4.5f, hit.Count > 0, yaw, eyes, builds, ground);
         else if (_piece != 0 && me.Burden == Burden.None)
-            Prompt = Condition(builds.Find(_piece)!.Value.Piece.Kind.Item.Name.ToLowerInvariant(), session.InHand?.Tool == ToolKind.Hammer);
+            Prompt = (MyBed + Condition(builds.Find(_piece)!.Value.Piece.Kind.Item.Name.ToLowerInvariant(), session.InHand?.Tool == ToolKind.Hammer)).TrimEnd('\n');
     }
 
     /// <summary>How worn the piece is that the player looks at, and what they can do about it.</summary>

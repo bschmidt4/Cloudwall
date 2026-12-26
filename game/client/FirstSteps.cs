@@ -74,7 +74,7 @@ public static class FirstSteps
         {
             var foundations = data.Pieces.Where(p => p.Shape == PieceShape.Foundation).Select(p => p.Item).ToList();
             // Whoever has held a wall has come this far, also when helping with a friend's house.
-            if (foundations.Count == 0 || data.Pieces.Any(p => p.Shape is not (PieceShape.Foundation or PieceShape.Chest or PieceShape.Hatch) && Knows(p.Item)))
+            if (foundations.Count == 0 || data.Pieces.Any(p => p.Shape is not (PieceShape.Foundation or PieceShape.Chest or PieceShape.Hatch or PieceShape.Bed) && Knows(p.Item)))
                 return "";
             if (!foundations.Any(Knows))
                 return $"Stand at a workbench and press E. A {foundations[0].Name.ToLowerInvariant()} is the first piece of a house";

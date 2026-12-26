@@ -173,6 +173,12 @@ Chosen by Claude to keep going, and still to be confirmed by playing. The number
 - Hide armor takes away 10% (cap) and 25% (vest) of each blow, and wears out. It takes the place of the straw hat or fur cloak, so it is a choice between safety and weather.
 - With something to fight with in hand, the camera looks over the shoulder.
 - Whoever dies is told what killed them, and by whom if the two have exchanged names.
+- Whoever leaves the game, or is still playing when the server stops, stays behind asleep. A body can be hit, shot, crushed, killed and robbed, and falls when the floor, log or cart below it goes. Hunger, thirst, cold and animals leave it alone, and it doesn't heal. Someone who leaves in the middle of a fall still lands.
+- Robbing takes one key press beside the body. Everything the sleeper carries falls out in a bag, and they live. How much they lose is a number (now all of it), and they lose it once until they are back.
+- Someone killed asleep has no body in the world until they return, or they could be killed over and over. They are told what happened, and wake up in their bed or at their start point.
+- Bodies within 60 m of where new players arrive are not in the world, since nobody could be hurt there anyway. After 30 days away a body is no longer in the world either, and safe.
+- A bed stands on a floor and works for one person, who chooses it by pressing E. Building the first one chooses it at once. Each person has one bed. Friends who are allowed at a base can have theirs there, until they are no longer allowed.
+- The dead wake up beside their bed. For 5 minutes after that it doesn't work, and they wake up at their start point instead. The same happens if there is no room to stand near the bed.
 
 ## Voice chat (Milestone 4)
 

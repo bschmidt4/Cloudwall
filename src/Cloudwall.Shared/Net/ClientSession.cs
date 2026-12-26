@@ -23,6 +23,8 @@ public sealed class RemoteEntity(uint id, string name)
     public ushort? Arm { get; internal set; }
     /// <summary>Their fishing line.</summary>
     public FishingLine Line { get; internal set; }
+    /// <summary>Whether whoever this is has left, and only their body lies here.</summary>
+    public Slumber Slumber { get; internal set; }
 
     internal void Add(uint tick, in EntityPose pose)
     {
@@ -139,6 +141,15 @@ public sealed class ClientSession : IDisposable
     public event Action<uint, string>? Met;
     /// <summary>What killed this player, and who, if it was someone they know.</summary>
     public event Action<DeathCause, string>? Died;
+    /// <summary>Where they woke up after that.</summary>
+    public Waking Woke { get; private set; }
+    /// <summary>The bed the player wakes up in, or 0 for none, and in how many seconds that works again.</summary>
+    public (uint Piece, double In) Bed => (_bed, Math.Max(0, _bedReady - _now));
+    public event Action? BedChanged;
+    /// <summary>What happened to them while they were away, and who did it, if it was someone they know.</summary>
+    public event Action<Sleep>? Slept;
+    private uint _bed;
+    private double _bedReady;
     /// <summary>A loose object appeared, came to rest, or started moving.</summary>
     public event Action<RemoteObject>? ObjectChanged;
     public event Action<uint>? ObjectGone;
@@ -338,6 +349,9 @@ public sealed class ClientSession : IDisposable
         _writer.Begin(MessageType.Greet).UInt32(id);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
+
+    /// <summary>Takes what someone carries who is asleep.</summary>
+    public void Rob(uint id) => Ask(MessageType.Rob, id);
 
     public void Teleport(float x, float z)
     {
@@ -882,8 +896,24 @@ public sealed class ClientSession : IDisposable
                 Met?.Invoke(met, name);
                 break;
             case MessageType.Died:
-                Died?.Invoke((DeathCause)r.Byte(), r.String(SimConfig.MaxNameLength * 4));
+            {
+                var (cause, by) = ((DeathCause)r.Byte(), r.String(SimConfig.MaxNameLength * 4));
+                Woke = (Waking)r.Byte();
+                Died?.Invoke(cause, by);
                 break;
+            }
+            case MessageType.Bed:
+                (_bed, _bedReady) = (r.VarUInt(), _now + r.VarUInt());
+                BedChanged?.Invoke();
+                break;
+            case MessageType.Slept:
+            {
+                var sleep = new Sleep(r.VarUInt(), (SleepFate)r.Byte(), (DeathCause)r.Byte(), r.String(SimConfig.MaxNameLength * 4));
+                Woke = (Waking)r.Byte();
+                if (!r.Failed)
+                    Slept?.Invoke(sleep);
+                break;
+            }
             case MessageType.ObjectsEnter:
             {
                 uint tick = r.UInt32();
@@ -1029,7 +1059,8 @@ public sealed class ClientSession : IDisposable
         {
             uint id = r.VarUInt();
             var entity = new RemoteEntity(id, r.String(SimConfig.MaxNameLength * 4));
-            entity.Add(tick, new EntityPose(r.UInt16(), r.Vector3(), r.Single(), 0));
+            entity.Add(tick, new EntityPose(r.UInt16(), r.Vector3(), r.Single(), r.Byte()));
+            entity.Slumber = (Slumber)r.Byte();
             (entity.Held, entity.Shoulder, entity.Head, entity.Body, entity.Arm) = (ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r));
             if (!r.Failed)
                 _entities[id] = entity;

@@ -144,7 +144,33 @@ public partial class Hud : CanvasLayer
         _hurtAlpha = Mathf.Clamp(0.15f + amount / 100f, 0.15f, 0.6f);
     }
 
-    public void ShowDeath(DeathCause cause, string by)
+    public static string HowTheyWoke(Waking woke) => woke switch
+    {
+        Waking.Bed => " You wake up in your bed.",
+        Waking.BedNotReady => " You used your bed only a moment ago, so you wake up where you first arrived.",
+        Waking.NoRoom => " There is no room to stand beside your bed, so you wake up where you first arrived.",
+        _ => "",
+    };
+
+    /// <summary>What became of the player while they were away. Nothing is said about a quiet night.</summary>
+    public void ShowSleep(Sleep sleep, Waking woke)
+    {
+        string who = string.IsNullOrEmpty(sleep.By) ? "Someone" : sleep.By;
+        string says = (sleep.Fate, sleep.Cause) switch
+        {
+            (SleepFate.Robbed, _) => $"{who} robbed you while you were asleep.",
+            (SleepFate.Killed, DeathCause.Slain) => $"{who} killed you while you were asleep.",
+            (SleepFate.Killed, DeathCause.Void) => "You fell into the void while you were asleep.",
+            (SleepFate.Killed, DeathCause.Fell) => "You fell to your death while you were asleep.",
+            (SleepFate.Killed, DeathCause.Crushed) => "You were crushed by a log while you were asleep.",
+            (SleepFate.Killed, _) => "You died while you were asleep.",
+            _ => "",
+        };
+        if (says != "")
+            Say(says + (sleep.Fate == SleepFate.Killed ? HowTheyWoke(woke) : ""), 12f);
+    }
+
+    public void ShowDeath(DeathCause cause, string by, Waking woke)
 
     {
         _flash = 1f;
@@ -167,7 +193,7 @@ public partial class Hud : CanvasLayer
             DeathCause.Fell => "You fell to your death.",
             DeathCause.Crushed => "You were crushed by a log.",
             _ => "You died.",
-        });
+        } + HowTheyWoke(woke), woke == Waking.Start ? 5f : 8f);
     }
 
     /// <param name="height">The character's height in the world. Far below the clouds, all light fades.</param>

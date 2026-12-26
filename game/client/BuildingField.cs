@@ -129,6 +129,14 @@ public partial class BuildingField(BuildingMap map) : Node3D
             foreach (float x in new[] { -0.4f, 0.4f })
                 Box(2, at + new Vector3(x, 0.005f, 0), new Vector3(0.08f, size.Y + 0.03f, size.Z + 0.06f));
         }
+        else if (shape == PieceShape.Bed)
+        {
+            Vector3 size = PieceForm.BedSize.ToGodot(), at = PieceForm.Middle(shape).ToGodot();
+            Box(2, at - new Vector3(0, size.Y / 2f - 0.15f, 0), new Vector3(size.X, 0.3f, size.Z));
+            Box(0, at + new Vector3(0.05f, 0.1f, 0), new Vector3(size.X - 0.14f, 0.24f, size.Z - 0.08f));
+            Box(1, at + new Vector3(-0.72f, 0.2f, 0), new Vector3(0.4f, 0.14f, size.Z - 0.2f));
+            Box(2, at + new Vector3(-size.X / 2f + 0.04f, 0.15f, 0), new Vector3(0.08f, size.Y + 0.3f, size.Z));
+        }
         else if (shape == PieceShape.Stairs)
         {
             // The slope that people walk on runs through the middle of each step.

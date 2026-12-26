@@ -1,6 +1,6 @@
 [
   // What can be built. "item" is from items.json, where each must be large. Saved worlds use the item's id.
-  // "shape" is foundation, floor, wall, window, doorway, door, stairs, roof, gable, pillar, chest or hatch.
+  // "shape" is foundation, floor, wall, window, doorway, door, stairs, roof, gable, pillar, chest, hatch or bed.
   // "material" is wood or stone: stone can only be held up by stone, and can't be climbed.
   { "item": "wood_foundation", "shape": "foundation", "material": "wood" },
   { "item": "wood_floor", "shape": "floor", "material": "wood" },
@@ -20,5 +20,6 @@
   { "item": "stone_stairs", "shape": "stairs", "material": "stone" },
   { "item": "stone_pillar", "shape": "pillar", "material": "stone" },
   { "item": "chest", "shape": "chest", "material": "wood" },
+  { "item": "bed", "shape": "bed", "material": "wood" },
   { "item": "hatch", "shape": "hatch", "material": "stone" }
 ]

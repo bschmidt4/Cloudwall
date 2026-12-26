@@ -18,6 +18,9 @@ public sealed class HaulView(ClientSession session)
 
     public bool CanAct => _act != null;
 
+    /// <summary>The log or cart that E would do something with, if there is one.</summary>
+    public RemoteObject? Item { get; private set; }
+
     /// <summary>Returns whether there was anything to do.</summary>
     public bool Act()
     {
@@ -27,7 +30,7 @@ public sealed class HaulView(ClientSession session)
 
     public void Aim(in MoveState me, float yaw)
     {
-        (Prompt, _act) = ("", null);
+        (Prompt, _act, Item) = ("", null, null);
         if (me.Frame != 0 || me.Swimming || me.Climbing)
             return;
         var forward = new NVector3(-MathF.Sin(yaw), 0, -MathF.Cos(yaw));
@@ -74,6 +77,7 @@ public sealed class HaulView(ClientSession session)
         if (item != null && (cart == null || nearestItem < nearest || (inside == 0 && !CartShape.AtShafts(cart.Latest, feet, 0f))))
         {
             (Prompt, _act) = (item.Kind == ObjectKind.Log ? "E: lift the log onto your shoulder" : $"E: lift {NameOf(item.Items.Item)}", () => session.Lift(item.Id));
+            Item = item;
             return;
         }
         if (cart != null)
@@ -85,6 +89,7 @@ public sealed class HaulView(ClientSession session)
                 (Prompt, _act) = ($"E: take {NameOf(last)} out of the cart ({inside} of {holds})", () => session.UnloadCart(cart.Id, last));
             else
                 Prompt = "An empty cart. Stand at the end of its shafts to pull it";
+            Item = _act != null ? cart : null;
         }
     }
 

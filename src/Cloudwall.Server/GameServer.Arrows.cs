@@ -112,7 +112,7 @@ public sealed partial class GameServer
         _grid.Query(to, length + ElsewhereDistance, _inTheWay);
         foreach (uint id in _inTheWay)
         {
-            if (id == arrow.By.Id || arrow.Dodged.Contains(id) || !_players.TryGetValue(id, out var target)
+            if (id == arrow.By.Id || arrow.Dodged.Contains(id) || !TryPerson(id, out var target)
                 || Vector3.DistanceSquared(target.World, to) > (length + ElsewhereDistance) * (length + ElsewhereDistance)
                 || !target.TryRewind(before, out ushort frame, out var then) || !target.TryRewind(after, out ushort nextFrame, out var next))
                 continue;

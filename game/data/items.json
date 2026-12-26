@@ -73,5 +73,6 @@
   { "id": "stone_stairs", "name": "Stone stairs", "kg": 150, "color": "8d9196", "large": true },
   { "id": "stone_pillar", "name": "Stone pillar", "kg": 60, "color": "8d9196", "large": true },
   { "id": "chest", "name": "Chest", "kg": 30, "color": "a5713d", "large": true },
+  { "id": "bed", "name": "Bed", "kg": 35, "color": "b08a5a", "large": true },
   { "id": "hatch", "name": "Cellar hatch", "kg": 80, "color": "6d6a66", "large": true }
 ]

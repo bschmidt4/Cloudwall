@@ -139,6 +139,15 @@ public sealed class WorldObjects
         _added.Clear();
     }
 
+    /// <summary>Something solid is no longer where it was, given that place and its reach.</summary>
+    public event Action<Vector3, float>? LeftFrom;
+
+    private void Leaves(Item item)
+    {
+        if (item.Kind != ObjectKind.Drop)
+            LeftFrom?.Invoke(item.Pose.Position, item.Form.Reach);
+    }
+
     public int Count => _items.Count;
     public int MovingCount => _moving.Count;
     public IEnumerable<uint> Ids => _items.Keys;
@@ -176,6 +185,7 @@ public sealed class WorldObjects
         _removed.Add(id);
         _unsaved.Remove(id);
         _unsavedGone.Add(id);
+        Leaves(item);
         // Anything that was leaning on it should fall.
         WakeAround(item.Pose.Position, item.Form.Reach + LogShape.Length);
     }
@@ -401,6 +411,19 @@ public sealed class WorldObjects
         return false;
     }
 
+    /// <summary>Whether something solid is in the way of someone who would stand here.</summary>
+    internal bool Blocks(Vector3 feet)
+    {
+        const float radius = Locomotion.CapsuleRadius;
+        foreach (var item in Near(feet, ObjectForm.LongestReach + Locomotion.CapsuleHeight))
+            if (item.Form.Stands || item.Form.IsWood)
+                for (float up = radius; up < Locomotion.CapsuleHeight; up += (Locomotion.CapsuleHeight - 2f * radius) / 3f)
+                    if (feet + new Vector3(0f, up, 0f) is var point
+                        && (item.Form.Stands ? item.Form.DistanceOutside(item.Pose, point) : item.Form.DistanceTo(item.Pose, point) - item.Form.Radius) < radius - 0.05f)
+                        return true;
+        return false;
+    }
+
     /// <summary>Whether a cart, bench or fire stands on some ground.</summary>
     internal bool StandsOn(in GroundRect r)
     {
@@ -466,6 +489,7 @@ public sealed class WorldObjects
 
     private void StartMoving(Item item)
     {
+        Leaves(item);
         item.Moving = true;
         item.ReachedTick = item.LastReport = _tick;
         item.Reached = item.Pose.Position;
