@@ -338,7 +338,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         {
             (float sin, float cos) = MathF.SinCos(angle + aside);
             var direction = new Vector2(cos, sin);
-            float clear = Clear(from, direction, length, c.Cave);
+            float clear = Clear(c, from, direction, length);
             if (clear > best.Length + 0.1f)
                 best = (from + direction * clear, clear);
             if (clear > length * 0.8f)
@@ -359,17 +359,19 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
     }
 
     /// <summary>How far the way is free, up to a length.</summary>
-    private float Clear(Vector2 from, Vector2 direction, float length, uint cave = 0)
+    private float Clear(Creature c, Vector2 from, Vector2 direction, float length)
     {
+        uint cave = c.Cave;
+        float wades = c.Party != null ? Wades : 0f;
         float height = OnGround(from, cave).Y;
         for (float done = 0f; done < length; done += Step)
         {
             float next = MathF.Min(length, done + Step);
             var (a, b) = (from + direction * done, from + direction * next);
-            if (!CanStand(b, height, out float there, cave) || WallBetween(a, b, cave))
+            if (!CanStand(b, height, out float there, cave, wades) || WallBetween(a, b, cave))
                 return done;
             for (float between = done + FineStep; cave == 0 && between < next; between += FineStep)
-                if (!IsDry(from + direction * between))
+                if (!IsDry(from + direction * between, wades))
                     return done;
             height = there;
         }
@@ -378,18 +380,22 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
 
     private bool WallBetween(Vector2 a, Vector2 b, uint cave = 0) => wall(OnGround(a, cave) + new Vector3(0f, 0.3f, 0f), OnGround(b, cave) + new Vector3(0f, 0.3f, 0f));
 
-    private bool IsDry(Vector2 at)
+    /// <summary>How deep people go into the water.</summary>
+    private const float Wades = 0.85f;
+
+    /// <param name="wades">How deep the water may be.</param>
+    private bool IsDry(Vector2 at, float wades = 0f)
     {
         if (island != null)
             return IsDryAboard(at);
         foreach (var (x, z) in (ReadOnlySpan<(float, float)>)[(0f, 0f), (Shy, Shy), (-Shy, Shy), (Shy, -Shy), (-Shy, -Shy)])
-            if (map.StandingHeightAt(at.X + x, at.Y + z) is var height && (!float.IsFinite(height) || map.Land.WaterAt(at.X + x, at.Y + z, out _) > height))
+            if (map.StandingHeightAt(at.X + x, at.Y + z) is var height && (!float.IsFinite(height) || map.Land.WaterAt(at.X + x, at.Y + z, out _) > height + wades))
                 return false;
         return true;
     }
 
     /// <param name="before">The height a step away, or null to only look at the place itself.</param>
-    private bool CanStand(Vector2 at, float? before, out float height, uint cave = 0)
+    private bool CanStand(Vector2 at, float? before, out float height, uint cave = 0, float wades = 0f)
     {
         if (cave != 0)
         {
@@ -403,7 +409,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         }
         height = map.StandingHeightAt(at.X, at.Y);
         int x = (int)MathF.Floor(at.X), z = (int)MathF.Floor(at.Y);
-        return IsDry(at) && !(MathF.Abs(height - (before ?? height)) > Step * 1.1f) && !map.Land.IsBedrock(x, z)
+        return IsDry(at, wades) && !(MathF.Abs(height - (before ?? height)) > Step * 1.1f) && !map.Land.IsBedrock(x, z)
             && !map.Flora.Covers(x, z) && !map.AtCave(x, z)
             // They may wander through an open door, but nobody finds one that began its life indoors.
             && (before != null || (map.BuiltAbove?.Invoke(x, z) != true && map.BuiltOver?.Invoke(x, z) != true));

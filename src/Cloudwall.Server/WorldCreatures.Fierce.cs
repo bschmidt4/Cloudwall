@@ -252,13 +252,13 @@ public sealed partial class WorldCreatures
                 Go(c, Leg.Standing(tick, here, Leg.FacingTo(here, prey.Flat), Stance.Warns));
                 break;
             case CreatureKind.Cat:
-                if (level && distance < PounceFrom && Clears(here, prey.Flat, distance, 1f, c.Cave))
+                if (level && distance < PounceFrom && Clears(c, here, prey.Flat, distance, 1f))
                     Ready(c, tick, here, prey);
                 else
                     Follow(c, tick, here, prey.Flat, distance > PounceFrom ? PounceFrom - 1.5f : 0.9f, c.Rules.Flee, Stance.Free);
                 break;
             case CreatureKind.Boar:
-                if (level && distance is > 1f and < 13f && Clears(here, prey.Flat, distance, 1f, c.Cave))
+                if (level && distance is > 1f and < 13f && Clears(c, here, prey.Flat, distance, 1f))
                     Ready(c, tick, here, prey);
                 else if (distance <= 1f || level && distance < attack.Reach + ThrustReach * 0.95f && !WallBetween(here, prey.Flat, c.Cave))
                     // Too close to charge, or they stand where it can't, such as beside a tree or an edge. So it turns its tusks on them.
@@ -293,7 +293,7 @@ public sealed partial class WorldCreatures
         if (distance <= but)
             return IsLevel(c, here, p) && !WallBetween(here, p.Flat, c.Cave);
         float length = MathF.Min(distance - but, 8f);
-        return Clear(here, (p.Flat - here) / distance, length, c.Cave) >= length - 0.05f && (distance > but + 1f || IsLevel(c, here, p) && !WallBetween(here, p.Flat, c.Cave));
+        return Clear(c, here, (p.Flat - here) / distance, length) >= length - 0.05f && (distance > but + 1f || IsLevel(c, here, p) && !WallBetween(here, p.Flat, c.Cave));
     }
 
     /// <summary>Whether something was put in its way since it set off, such as a door that was closed.</summary>
@@ -321,8 +321,8 @@ public sealed partial class WorldCreatures
     }
 
     /// <summary>Whether the way to someone is free, except for the last bit.</summary>
-    private bool Clears(Vector2 here, Vector2 there, float distance, float but, uint cave) =>
-        distance <= but || Clear(here, (there - here) / distance, distance - but, cave) >= distance - but - 0.05f;
+    private bool Clears(Creature c, Vector2 here, Vector2 there, float distance, float but) =>
+        distance <= but || Clear(c, here, (there - here) / distance, distance - but) >= distance - but - 0.05f;
 
     private void CalmDown(Creature c, uint tick, Vector2 here)
     {
@@ -382,7 +382,7 @@ public sealed partial class WorldCreatures
         if (turn)
             foreach (var other in _all.Values)
                 turn &= !IsMate(c, other) || other is { StrikeAt: 0, RushesUntil: 0 };
-        if (turn && level && Clears(here, prey.Flat, distance, 1f, c.Cave))
+        if (turn && level && Clears(c, here, prey.Flat, distance, 1f))
         {
             Ready(c, tick, here, prey);
             return;
@@ -423,7 +423,7 @@ public sealed partial class WorldCreatures
         c.Struck.Clear();
         _fighting.Add(c);
         Vector2 to = onto?.Flat - here ?? default;
-        float length = to.Length() is > 0.1f and var far ? Clear(here, to / far, MathF.Min(far, Below), c.Cave) : 0f;
+        float length = to.Length() is > 0.1f and var far ? Clear(c, here, to / far, MathF.Min(far, Below)) : 0f;
         Go(c, length > 0.1f ? Leg.Between(tick, here, here + to / to.Length() * length, length * SimConfig.TickRate / Leg.DropTicks + 0.05f, Stance.Drops)
             : Leg.Standing(tick, here, c.Trail.Latest.Facing, Stance.Drops));
     }
@@ -488,7 +488,7 @@ public sealed partial class WorldCreatures
         float length = 4f;
         if (prey?.Flat - here is { } to && to.Length() is > 0.1f and var distance)
             (direction, length) = (to / distance, boar ? distance + 5f : Math.Clamp(distance - 0.6f, 0.5f, cat ? PounceFrom : 5f));
-        float clear = Clear(here, direction, length, c.Cave);
+        float clear = Clear(c, here, direction, length);
         var leg = Leg.Between(tick, here, here + direction * clear, boar ? c.Rules.Flee : cat ? PounceSpeed : LungeSpeed, Stance.Strikes);
         // Only a boar is fast enough to hurt itself, and not on every little slope.
         c.RunsIntoSomething = boar && clear < length - 1f;
@@ -515,7 +515,7 @@ public sealed partial class WorldCreatures
             return;
         var here = c.Trail.At(tick);
         Vector2 way = Vector2.Normalize(direction);
-        if (Clear(here, way, distance, c.Cave) is > 0.1f and var clear)
+        if (Clear(c, here, way, distance) is > 0.1f and var clear)
             Go(c, Leg.Between(tick, here, here + way * clear, 12f, Stance.Stunned));
     }
 

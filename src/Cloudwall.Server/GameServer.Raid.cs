@@ -255,13 +255,15 @@ public sealed partial class GameServer
                     KnockDown(p, (away.Length() > 0.1f ? Vector3.Normalize(away) : Vector3.UnitX) * (8f * share) + new Vector3(0f, 4f * share, 0f));
                 }
         }
-        // Animals only exist while someone is near enough to know of them. They blame whoever lit it, who may have left and come back.
+        // Animals only exist while someone is near enough to know of them. They blame whoever lit it, who may have left and come back,
+        // and nobody else, even if that person is gone.
         var felt = new HashSet<uint>();
-        foreach (var by in _players.Values.Where(p => Vector3.DistanceSquared(p.World, middle) < BlastRange * BlastRange).OrderBy(p => p.Key != charge.By.Key).ToList())
-            foreach (uint id in by.Creatures.ToList())
+        var by = _players.Values.FirstOrDefault(p => p.Key == charge.By.Key) ?? charge.By;
+        foreach (var near in _players.Values.Where(p => Vector3.DistanceSquared(p.World, middle) < BlastRange * BlastRange).ToList())
+            foreach (uint id in near.Creatures.ToList())
                 if (felt.Add(id) && CreatureOf(id) is { } c && PlaceOf(c, CurrentTick, CurrentTick) + new Vector3(0f, 0.4f, 0f) is var place && !_collision.WallBetween(middle, place)
                     && kind.Hurts * BlastKind.ShareAt(Vector3.Distance(place, middle), kind.HurtReach) is > 0f and var harm)
-                    Wound(by, c, harm);
+                    Wound(by, c, harm, peaceful: false);
         if (_options.Data.Raiding is { } rules && Builds != null)
             foreach (var (building, piece, distance) in Builds.PiecesNear(middle, kind.Reach).ToList())
                 // It may have fallen with another one.

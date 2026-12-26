@@ -91,6 +91,10 @@ public sealed partial class GameServer
             Tell(p, why);
             return true;
         }
+        // Nobody is paid for finding a place that they are nearly at.
+        if (party.Offers.RemoveAll(o => o.Kind == JobKind.Scout && Vector2.Distance(o.Place, party.At) < Trade!.Jobs.ScoutFrom) > 0)
+            foreach (var other in _players.Values)
+                other.WaresToSend |= other.Trader == id;
         (p.Trader, p.WaresToSend, p.SpokeTick) = (id, true, CurrentTick);
         Creatures.Listen(party, new Vector2(p.World.X, p.World.Z), CurrentTick);
         return true;
@@ -157,6 +161,12 @@ public sealed partial class GameServer
             return false;
         if (Trade is not { } trade)
             return true;
+        // The list may have become shorter since they saw it.
+        if (act is TradeAct.GiveUp or TradeAct.HandIn && b != p.Jobs.Count)
+        {
+            Tell(p, TradeResult.Gone);
+            return true;
+        }
         if (act == TradeAct.GiveUp)
         {
             if (a < p.Jobs.Count)
@@ -203,10 +213,11 @@ public sealed partial class GameServer
             return (TradeResult.TooFewCoins, cost);
         var goods = GameData.New(kind, count);
         // The coins make room for what they buy.
+        var before = p.Pack.All.ToArray();
         p.Pack.Spend(trade.Coin.Index, cost);
         if (p.Pack.RoomFor(goods) < count)
         {
-            p.Pack.Add(GameData.New(trade.Coin, cost));
+            PutBack(p, before);
             return (TradeResult.NoRoom, 0);
         }
         p.Pack.Add(goods);
@@ -239,6 +250,13 @@ public sealed partial class GameServer
         party.Purse -= worth;
         PackChanged(p);
         return (TradeResult.Sold, worth);
+    }
+
+    /// <summary>Makes a pack what it was, whatever its limits are.</summary>
+    private static void PutBack(ServerPlayer p, ItemStack[] before)
+    {
+        for (int i = 0; i < before.Length; i++)
+            p.Pack.Restore(i, before[i]);
     }
 
     /// <summary>Puts coins into someone's pack, all of them or none.</summary>
@@ -274,12 +292,12 @@ public sealed partial class GameServer
         var brings = job.Kind == JobKind.Bring ? _options.Data.Find(job.What) : null;
         if (!job.Complete || job.Kind == JobKind.Bring && (brings == null || p.Pack.CountOf(brings.Index) < job.Count))
             return (TradeResult.NotDone, 0);
+        var before = p.Pack.All.ToArray();
         if (brings != null)
             p.Pack.Spend(brings.Index, job.Count);
         if (!Earn(p, trade, job.Pay))
         {
-            if (brings != null)
-                p.Pack.Add(GameData.New(brings, job.Count));
+            PutBack(p, before);
             return (TradeResult.NoRoom, 0);
         }
         p.Jobs.RemoveAt(index);
@@ -333,7 +351,7 @@ public sealed partial class GameServer
         var (party, trade) = (c.Party!, Trade!);
         uint until = CurrentTick + (uint)(trade.GrudgeMinutes * (killed ? 1f : HurtGrudge) * 60f * SimConfig.TickRate);
         _grudges[p.Key] = Math.Max(_grudges.GetValueOrDefault(p.Key), until);
-        Creatures!.Alarm(party, PreyOf(p, Underground(p.World)), CurrentTick);
+        Creatures!.Alarm(party, SeenFrom(c, p), CurrentTick);
         if (!killed)
             return;
         var loot = new List<ItemStack>();

@@ -192,7 +192,7 @@ public sealed partial class GameServer
         }
         End(arrow, when, end.Value);
         if (animal != null)
-            Wound(arrow.By, animal, arrow.DamageAt(place) + arrow.Poison);
+            Wound(arrow.By, animal, arrow.DamageAt(place) + arrow.Poison, peaceful: arrow.Peaceful);
         // Nobody can be hurt where a peaceful one came from, so nobody could stop whoever burns a house down from there.
         if (end == ArrowEnd.Stuck && arrow.Shot.Breaks > 0f && !(arrow.Peaceful && _options.Data.Combat != null))
             Smash(place, arrow.Shot.Breaks, onlyWood: arrow.Shot.Look == ShotLook.Fire);

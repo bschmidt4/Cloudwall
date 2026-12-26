@@ -309,12 +309,22 @@ public sealed partial class GameServer
         Wound(p, target, DamageOf(p, _options.Data.Combat ?? Harmless), WeaponOf(p) != null && p.State.Has(MoveFlags.Heavy));
     }
 
+    /// <summary>Someone as an animal sees them. Whoever shoots from outside its island is out of its reach.</summary>
+    private WorldCreatures.Person SeenFrom(WorldCreatures.Creature c, ServerPlayer p)
+    {
+        var by = PreyOf(p, p.State.Frame == 0 && Underground(p.World));
+        return p.State.Frame == c.Frame ? by : by with { At = p.World - Frames.PositionAt(c.Frame, CurrentTick), Safe = true };
+    }
+
+    /// <summary>Not even traders can be harmed where new players arrive, nor from there, as nobody could fight back.</summary>
+    private bool Protected(WorldCreatures.Creature c, bool peaceful) => c.Party != null && (peaceful || AtPeace(c.Trail.At(CurrentTick)));
+
     /// <summary>Hurts an animal, and leaves behind what it gives if that kills it.</summary>
     /// <param name="heavy">Whether it was a heavy strike.</param>
-    private void Wound(ServerPlayer p, WorldCreatures.Creature target, float damage, bool heavy = false)
+    /// <param name="peaceful">Whether it came from where nobody can be hurt. If left out, that is where the attacker is now.</param>
+    private void Wound(ServerPlayer p, WorldCreatures.Creature target, float damage, bool heavy = false, bool? peaceful = null)
     {
-        // Not even traders can be harmed where new players arrive.
-        if (target.Party != null && AtPeace(target.Trail.At(CurrentTick)))
+        if (Protected(target, peaceful ?? _options.Data.Combat is { } rules && InPeace(p, rules)))
             return;
         var herd = HerdOf(target);
         Vector3 where = PlaceOf(target, CurrentTick, CurrentTick), island = Frames.PositionAt(target.Frame, CurrentTick);
@@ -326,9 +336,7 @@ public sealed partial class GameServer
         SendToWatchers(target.Id);
         if (!herd.Hurt(target, Math.Max(1, (int)MathF.Round(damage)), CurrentTick))
         {
-            // Whoever shoots from outside its island is out of its reach.
-            var by = PreyOf(p, p.State.Frame == 0 && Underground(p.World));
-            herd.Provoke(target, p.State.Frame == target.Frame ? by : by with { At = p.World - island, Safe = true }, heavy && !guarded, CurrentTick);
+            herd.Provoke(target, SeenFrom(target, p), heavy && !guarded, CurrentTick);
             if (target.Party != null)
                 Robbed(p, target, killed: false, where);
             return;

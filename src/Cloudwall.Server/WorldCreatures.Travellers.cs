@@ -31,6 +31,8 @@ public sealed partial class WorldCreatures
         public Creature? Guard { get; internal set; }
         public Creature? Mule { get; internal set; }
         internal bool Appeared, GuardDied, MuleDied;
+        /// <summary>They had a rest since someone of them was killed, so somebody new comes along once nobody sees it.</summary>
+        internal bool Renewed;
         internal IEnumerable<Creature> Members => new[] { Trader, Guard, Mule }.OfType<Creature>();
         /// <summary>When another trader takes their place, or 0 while they are alive.</summary>
         public uint GoneUntil { get; internal set; }
@@ -90,7 +92,7 @@ public sealed partial class WorldCreatures
             }
         (party.Along, party.Back) = (_random.NextSingle() * party.Way.Length, _random.Next(2) == 0);
         (party.GoneUntil, party.ScaredUntil, party.RestsUntil, party.TalksUntil, party.BlockedSince, party.WaitsSince, party.Rested) = (0, 0, 0, 0, 0, 0, false);
-        (party.GuardDied, party.MuleDied) = (false, false);
+        (party.GuardDied, party.MuleDied, party.Renewed) = (false, false, false);
         Stocked?.Invoke(party);
     }
 
@@ -125,13 +127,19 @@ public sealed partial class WorldCreatures
                 }
                 continue;
             }
-            if (!party.Appeared && NearestTo(party.At, people).Distance < Appears)
+            if (!party.Appeared && party.Renewed)
+                (party.GuardDied, party.MuleDied, party.Renewed) = (false, false, false);
+            if (!party.Appeared && NearestTo(party.At, people).Distance < Appears && !IsBuilt(party))
                 Appear(party, tick);
             bool goes = Advance(party, tick);
             if (party.Appeared)
                 Lead(party, tick, goes);
         }
     }
+
+    /// <summary>Whether someone built where they are. As long as nobody sees them they just walk on.</summary>
+    private bool IsBuilt(Party party) => new[] { Spot(party, 0f, 0f), Spot(party, 3f, 0.8f), Spot(party, -2.8f, -0.3f) }.Any(at =>
+        (int)MathF.Floor(at.X) is var x && (int)MathF.Floor(at.Y) is var z && (map.BuiltAbove?.Invoke(x, z) == true || map.BuiltOver?.Invoke(x, z) == true));
 
     private void Appear(Party party, uint tick)
     {
@@ -187,7 +195,7 @@ public sealed partial class WorldCreatures
         float left = party.Back ? party.Along : party.Way.Length - party.Along;
         if (!party.Rested && left < MathF.Min(end < _roads!.Starts ? RestFromStart : 2f, party.Way.Length / 2f))
         {
-            party.Rested = true;
+            party.Rested = party.Renewed = true;
             party.RestsUntil = tick + (uint)(_trade.HaltMinutes * 60f * SimConfig.TickRate);
             Stocked?.Invoke(party);
             return false;

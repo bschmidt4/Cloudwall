@@ -570,8 +570,8 @@ public sealed class ClientSession : IDisposable
     /// <param name="index">Its place among those in <see cref="Wares"/>.</param>
     public void TakeJob(int index) => Trade(TradeAct.TakeJob, index, Wares?.Jobs.Count ?? 0);
     /// <param name="index">Its place among <see cref="Jobs"/>.</param>
-    public void HandIn(int index) => Trade(TradeAct.HandIn, index);
-    public void GiveUp(int index) => Trade(TradeAct.GiveUp, index);
+    public void HandIn(int index) => Trade(TradeAct.HandIn, index, Jobs.Count);
+    public void GiveUp(int index) => Trade(TradeAct.GiveUp, index, Jobs.Count);
 
     public void LeaveTrader()
     {

@@ -86,9 +86,12 @@ public sealed partial class GameServer
         foreach (uint id in p.Creatures.ToList())
             if (CreatureOf(id) is { } c && PlaceOf(c, CurrentTick, CurrentTick) + new Vector3(0f, 0.4f, 0f) is var place && Share(place) is > 0f and var share && !_collision.WallBetween(eyes, place))
             {
+                if (Protected(c, p.State.Frame == 0 && _options.Data.Combat is { } peace && InPeace(p, peace)))
+                    continue;
                 var herd = HerdOf(c);
-                Vector3 island = Frames.PositionAt(c.Frame, CurrentTick);
-                herd.Provoke(c, p.State.Frame == c.Frame ? PreyOf(p, p.State.Frame == 0 && Underground(p.World)) : PreyOf(p, false) with { At = p.World - island, Safe = true }, heavy: false, CurrentTick);
+                herd.Provoke(c, SeenFrom(c, p), heavy: false, CurrentTick);
+                if (c.Party != null)
+                    Robbed(p, c, killed: false, place);
                 herd.Shove(c, CurrentTick, new Vector2(flat.X, flat.Z), gust.Reach * 0.6f * share);
             }
         foreach (var arrow in _arrows.ToList())

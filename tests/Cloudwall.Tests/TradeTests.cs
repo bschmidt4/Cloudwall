@@ -321,6 +321,30 @@ public sealed class TradeTests
     }
 
     [Fact]
+    public void A_deal_that_fails_leaves_the_pack_exactly_as_it_was()
+    {
+        var (s, ann, party) = Meet(pack: [("coin", 200), ("coin", 200)]);
+        ann.MoveItem(1, 5, 100);
+        ann.MoveItem(0, 6, 100);
+        for (int i = 0; i < 40; i++)
+            ann.GiveItem(Item("straw_hat").Index, 1);
+        party.Stock.Clear();
+        party.Stock.Add((Item("iron_axe"), 2));
+        s.Run(10);
+        Assert.Equal(4, ann.Pack.Slots.Count(i => i.Item == Coin && !i.Empty));
+        ItemStack[] before = [.. ann.Pack.Slots];
+        var heard = Listen(ann);
+        ann.Buy(Item("iron_axe").Index, 1);
+        s.Run(5);
+        Assert.Equal([(TradeResult.NoRoom, 0)], heard);
+        // Whatever changes next shows what the server has.
+        ann.GiveItem(Item("straw_hat").Index, 1);
+        ann.MoveItem(8, 9, 1);
+        s.Run(5);
+        Assert.Equal(before, ann.Pack.Slots);
+    }
+
+    [Fact]
     public void Two_who_trade_at_once_never_make_or_lose_a_coin()
     {
         var (s, ann, party) = Meet(pack: [("coin", 150), ("fang", 20), ("hide", 20), ("iron_axe", 1)]);
@@ -378,6 +402,157 @@ public sealed class TradeTests
         Assert.Equal(0u, party.ScaredUntil);
     }
 
+    [Theory]
+    [InlineData(59.4f, false)]
+    [InlineData(60.6f, true)]
+    public void Nobody_robs_them_from_where_nobody_can_fight_back(float from, bool robs)
+    {
+        var start = GatherTests.Land.Starts[0];
+        var a = new Vector2(start.X, start.Z);
+        // Some direction in which the ground is level there.
+        var way = Enumerable.Range(0, 64).Select(i => new Vector2(MathF.Cos(i * MathF.Tau / 64f), MathF.Sin(i * MathF.Tau / 64f)))
+            .MinBy(d => Enumerable.Range(50, 25).Sum(i => MathF.Abs(GatherTests.Land.SurfaceAt((a + d * i).X, (a + d * i).Y) - GatherTests.Land.SurfaceAt((a + d * (i + 1)).X, (a + d * (i + 1)).Y)) is var step && float.IsNaN(step) ? 99f : step));
+        Vector3 At(float along) => (a + way * along) is var p ? new Vector3(p.X, GatherTests.Land.SurfaceAt(p.X, p.Y) + 0.05f, p.Y) : default;
+        var roads = RoadMap.Create(GatherTests.Land.Id, [start, new("B", (a + way * 90f).X, (a + way * 90f).Y)], 1, [new RoadWay(0, 1, [a, a + way * 90f])]);
+        var s = new Session(At(from), data: Data, roads: roads);
+        var party = Assert.Single(s.Server.Creatures!.Parties);
+        (party.Along, party.Back, party.RestsUntil, party.Rested) = (61.2f, false, uint.MaxValue, true);
+        var ann = s.Join("Ann");
+        ann.GiveItem(Item("stone_axe").Index, 1);
+        s.Run(20);
+        for (int i = 0; i < 60; i++)
+            s.Run(1, ann, At(61.2f));
+        Assert.Equal(robs, party.ScaredUntil != 0);
+        Assert.Equal(robs, party.Trader!.Health < party.Trader.Most);
+    }
+
+    [Fact]
+    public void A_gust_is_an_attack_too()
+    {
+        var (s, ann, party) = Meet(pack: [("staff_wind", 1)]);
+        s.Until(() => party.ScaredUntil != 0, ann, AtOf(s, party.Trader!));
+        Assert.Null(ann.Wares);
+        s.Run(20 * SimConfig.TickRate);
+        Assert.Equal(party.Trader!.Most, party.Trader.Health);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Only_whoever_lit_a_charge_is_blamed_for_it(bool leaves)
+    {
+        var (s, ann, party) = Meet(pack: [("powder_charge", 1)]);
+        ann.SetCharge(0, Field + new Vector3(0f, 0.8f, 1f));
+        s.Run(5);
+        var ben = s.Join("Ben");
+        s.Server.MoveTo(ben.LocalId, Field + new Vector3(3f, 0.05f, 25f));
+        s.Server.MoveTo(ann.LocalId, Field + new Vector3(-3f, 0.05f, 25f));
+        party.RestsUntil = uint.MaxValue;
+        if (leaves)
+        {
+            s.Clients.Remove(ann);
+            s.Net.ServerEnd.Disconnect(0, "");
+        }
+        for (int i = 0; i < 400 && party.ScaredUntil == 0; i++)
+            s.Run(1);
+        // The guard may have been too far away to be killed, but not the others.
+        foreach (var c in party.Members.ToList())
+            s.Server.Creatures!.Hurt(c, 1000, s.Server.CurrentTick);
+        party.Appeared = false;
+        s.Server.Creatures!.Fetch(new Vector2(Field.X, Field.Z), 10f, s.Server.CurrentTick);
+        party.RestsUntil = uint.MaxValue;
+        var heard = Listen(ben);
+        for (int i = 0; i < 2; i++)
+        {
+            s.Server.MoveTo(ben.LocalId, AtOf(s, party.Trader!) + new Vector3(0f, Field.Y + 0.05f, 1.5f));
+            s.Run(16);
+        }
+        ben.Talk(party.Trader!.Id);
+        s.Run(5);
+        Assert.Empty(heard);
+        Assert.NotNull(ben.Wares);
+        if (leaves)
+            ann = s.Join("Ann");
+        heard = Listen(ann);
+        for (int i = 0; i < 2; i++)
+        {
+            s.Server.MoveTo(ann.LocalId, AtOf(s, party.Trader!) + new Vector3(0f, Field.Y + 0.05f, -1.5f));
+            s.Run(16);
+        }
+        ann.Talk(party.Trader!.Id);
+        s.Run(5);
+        Assert.Equal([(TradeResult.Grudge, 0)], heard);
+    }
+
+    /// <summary>Their creatures alone, without a server around them.</summary>
+    private static (WorldCreatures Creatures, WorldCreatures.Party Party, TerrainMap Map) Alone(RoadMap roads, LandMap? land = null)
+    {
+        var map = new TerrainMap(land ?? GatherTests.Land);
+        var creatures = new WorldCreatures(map, Data.Animals!, (_, _) => false);
+        creatures.SendTraders(roads, Rules);
+        var party = Assert.Single(creatures.Parties);
+        (party.Along, party.Back, party.RestsUntil, party.Rested) = (5f, false, 0, false);
+        return (creatures, party, map);
+    }
+
+    [Fact]
+    public void They_dont_appear_inside_a_house()
+    {
+        var (creatures, party, map) = Alone(Roads());
+        int from = (int)(party.At.X - 6f), to = (int)(party.At.X + 12f);
+        map.BuiltAbove = (x, _) => x >= from && x <= to;
+        for (uint tick = 1; tick < 1200 && !party.Appeared; tick++)
+            creatures.Update(tick, [Field + new Vector3(0f, 0f, 60f)]);
+        Assert.True(party.Appeared);
+        Assert.All(party.Members, c => Assert.True(c.Home.X > to, $"{c.Home}"));
+    }
+
+    [Fact]
+    public void Somebody_new_comes_along_after_a_rest()
+    {
+        var (creatures, party, _) = Alone(Roads());
+        uint tick = 1;
+        void Go(float away, int ticks)
+        {
+            for (int i = 0; i < ticks; i++, tick++)
+                creatures.Update(tick, [Field + new Vector3(0f, 0f, away)]);
+        }
+        Go(60f, 10);
+        creatures.Hurt(party.Guard!, 1000, tick);
+        creatures.Hurt(party.Mule!, 1000, tick);
+        Go(400f, 60);
+        party.Along = 54f;
+        Go(60f, 10);
+        Assert.Equal((true, null, null), (party.Trader != null, party.Guard, party.Mule));
+        // They rest at the end of the way, before someone's eyes.
+        Go(60f, 120);
+        Assert.True(party.Rested);
+        Assert.Null(party.Guard);
+        Go(400f, 60);
+        Go(60f, 10);
+        Assert.Equal(3, party.Members.Count());
+    }
+
+    [Fact]
+    public void They_run_even_from_the_middle_of_a_ford()
+    {
+        var land = MainlandTests.Land;
+        var roads = RoadMap.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "mainland.cwroads")));
+        bool Wet(Vector2 at) => land.WaterAt(at.X, at.Y, out _) - land.SurfaceAt(at.X, at.Y) is > 0.1f and < 0.8f;
+        var (way, along) = (from w in roads.Ways from i in Enumerable.Range(2, (int)w.Length / 2 - 4) where Enumerable.Range(-2, 5).All(j => Wet(w.At(i * 2f + j))) select (w, i * 2f)).First();
+        Vector2 ford = way.At(along), ahead = way.At(along + 12f);
+        var (creatures, party, _) = Alone(roads, land);
+        (party.Way, party.Along, party.RestsUntil) = (way, along, uint.MaxValue);
+        var who = new WorldCreatures.Person(7, new(ahead.X, land.SurfaceAt(ahead.X, ahead.Y), ahead.Y));
+        for (uint tick = 1; tick < 150; tick++)
+        {
+            creatures.Update(tick, [who.At], [who], [who]);
+            if (tick == 10)
+                creatures.Alarm(party, who, tick);
+        }
+        Assert.InRange(Vector2.Distance(party.Trader!.Trail.At(150), ford), 5f, 100f);
+    }
+
     // --- Jobs -----------------------------------------------------------------------------------
 
     [Fact]
@@ -432,6 +607,40 @@ public sealed class TradeTests
         ann.HandIn(0);
         s.Run(5);
         Assert.Equal((59, 0), (Count(ann, "coin"), ann.Jobs.Count));
+    }
+
+    [Fact]
+    public void A_late_click_never_gives_up_another_job()
+    {
+        var (s, ann, party) = Meet();
+        party.Offers.Clear();
+        party.Offers.AddRange([new Job(JobKind.Bring, "fang", 8, 34), new Job(JobKind.Bring, "hide", 8, 5), new Job(JobKind.Hunt, "Wolf", 2, 30)]);
+        ann.Sell(0, 1);
+        s.Run(5);
+        for (int i = 0; i < 3; i++)
+        {
+            ann.TakeJob(0);
+            s.Run(5);
+        }
+        var heard = Listen(ann);
+        // Before the first one was answered. By then the second one means another job.
+        ann.GiveUp(0);
+        ann.GiveUp(1);
+        s.Run(5);
+        Assert.Equal([(TradeResult.GaveUp, 0), (TradeResult.Gone, 0)], heard);
+        Assert.Equal(["hide", "Wolf"], ann.Jobs.Select(j => j.What));
+    }
+
+    [Fact]
+    public void Nobody_is_paid_for_finding_a_place_close_by()
+    {
+        var (s, ann, party) = Meet();
+        ann.LeaveTrader();
+        party.Offers.Clear();
+        party.Offers.AddRange([new Job(JobKind.Scout, "Close", 1, 20, Place: new Vector2(Field.X, Field.Z + 200f)), new Job(JobKind.Scout, "Far", 1, 20, Place: new Vector2(Field.X, Field.Z + 1200f))]);
+        ann.Talk(party.Trader!.Id);
+        s.Run(5);
+        Assert.Equal("Far", Assert.Single(ann.Wares!.Jobs).What);
     }
 
     [Fact]

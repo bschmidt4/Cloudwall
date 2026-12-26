@@ -46,6 +46,8 @@ public partial class TradeView(ClientSession session) : PanelContainer
     private readonly List<Row> _goodsRows = [], _offerRows = [], _ownRows = [];
     /// <summary>The job to give up, until that is confirmed with a second click.</summary>
     private Job? _sure;
+    /// <summary>The trader whose words are shown.</summary>
+    private uint? _with;
     private (NVector2 At, double When)? _heard;
     private double _clock;
 
@@ -96,8 +98,9 @@ public partial class TradeView(ClientSession session) : PanelContainer
     {
         if (session.Wares is { Next: { } next })
             _heard = (new NVector2(session.Here.X, session.Here.Z) + next, _clock);
-        if (session.Wares == null)
-            (_says.Text, _sure) = ("", null);
+        // Nor does what an earlier one said count for the next.
+        if (session.Wares?.Trader != _with)
+            (_says.Text, _sure, _with) = ("", null, session.Wares?.Trader);
         Refresh();
     }
 
