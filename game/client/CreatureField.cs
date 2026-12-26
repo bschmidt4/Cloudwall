@@ -138,7 +138,7 @@ public partial class CreatureField(ClientSession session) : Node3D
         {
             if (!_views.TryGetValue(c.Id, out var view))
             {
-                var (body, front) = CreatureModel.Create(c.Kind);
+                var (body, front) = c.Kind == CreatureKind.Horse ? (new HorseModel((int)(c.Id % MountShape.Coats), saddle: false), null) : CreatureModel.Create(c.Kind);
                 // Strong ones can be told by their size.
                 var node = new Node3D { Scale = Vector3.One * ArrowFlight.Grown(c.Strength) };
                 node.AddChild(body);
@@ -153,6 +153,13 @@ public partial class CreatureField(ClientSession session) : Node3D
             view.Turn = Mathf.LerpAngle(view.Turn, leg.Facing, Mathf.Min(1f, delta * 12f));
             view.Node.Position = place + session.Frames.PositionAt(c.Frame, now).ToGodot();
             view.Node.Rotation = new Vector3(0, view.Turn, 0);
+            if (view.Body is HorseModel horse)
+            {
+                horse.Step(delta, graze: leg.Speed == 0f);
+                view.Flash = Mathf.MoveToward(view.Flash, 0f, delta * 4f);
+                view.Body.Scale = Vector3.One * (1f - 0.12f * view.Flash);
+                continue;
+            }
             if (view.Front != null)
             {
                 Pose(view, leg, tick, moving, runs, delta);

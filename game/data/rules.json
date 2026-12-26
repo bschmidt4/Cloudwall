@@ -32,7 +32,9 @@
   "hauling": {
     "cartHolds": 8,
     // How much slower each thing in a cart makes whoever pulls it.
-    "slowPercentEach": 5
+    // This counts half on a road, and half for a horse.
+    "slowPercentEach": 5,
+    "boatHolds": 4
   },
   "building": {
     // Only the owner, and people they allow, can build or dig this many meters around each piece.
@@ -313,6 +315,11 @@
         "attack": { "damage": 12, "reach": 2.3, "ready": 0.7, "rest": 1.5, "chase": 25, "poison": 24 } },
       "crawler": { "health": 65, "walk": 1, "flee": 4.8, "alarm": 3, "gives": { "stone_scale": 3 }, "lives": {},
         "attack": { "damage": 22, "reach": 1.6, "ready": 0.55, "rest": 1.1, "chase": 30, "inCaves": 4 } },
+      // One that can be tame "eats" out of the hand of whoever comes slowly. After that many "meals", with "seconds" to chew on each, it
+      // can be ridden.
+      "horse": { "health": 90, "walk": 1.3, "flee": 11, "alarm": 16, "gives": { "raw_meat": 5, "hide": 3 },
+        "lives": { "meadow": 0.05, "highlands": 0.05 },
+        "tame": { "eats": ["root", "grain", "fruit", "berries"], "meals": 4, "seconds": 5 } },
       // A cat lies in wait. It only growls at whoever keeps an eye on it, and leaps at everyone else. Then it runs, and comes back.
       "cat": { "health": 70, "walk": 1.4, "flee": 8.5, "alarm": 14, "gives": { "raw_meat": 2, "spotted_hide": 2, "fang": 1 },
         "lives": { "jungle": 0.1 },

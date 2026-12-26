@@ -52,7 +52,7 @@ public static partial class Locomotion
                 if (hit.Normal.Y >= MinFloorY)
                     // Along the ground, up or down with it.
                     motion = new Vector3(rest.X, -(hit.Normal.X * rest.X + hit.Normal.Z * rest.Z) / hit.Normal.Y, rest.Z);
-                else if (!TryStepUp(ref feet, rest with { Y = 0f }, world))
+                else if (!TryStepUp(ref feet, rest with { Y = 0f }, world, 0.14f))
                     (stopped, motion) = (true, default);
                 else
                     break;

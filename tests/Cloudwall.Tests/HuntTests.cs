@@ -142,7 +142,7 @@ public sealed class HuntTests : IDisposable
             }
         }
         // They ran, but nobody jumped.
-        Assert.InRange(fastest, 5f, 7.2f);
+        Assert.InRange(fastest, 5f, Data.Animals!.Kinds.Where(k => k.Attack == null).Max(k => k.Flee) + 0.2f);
     }
 
     [Fact]
@@ -260,7 +260,7 @@ public sealed class HuntTests : IDisposable
         int before = creatures.All.Count;
         Assert.True(before > 5);
         foreach (var c in creatures.All.Values.ToList())
-            creatures.Hurt(c, 10, 300);
+            creatures.Hurt(c, 1000, 300);
         for (uint t = 301; t < 300 + 890; t++)
             creatures.Update(t, here);
         Assert.Empty(creatures.All);

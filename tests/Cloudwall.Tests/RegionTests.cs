@@ -207,6 +207,26 @@ public sealed class RegionTests
     }
 
     [Fact]
+    public void Someone_behind_a_wall_does_not_hide_others_from_a_cat()
+    {
+        var ground = new TerrainMap(MainlandTests.Land);
+        var jungle = MainlandTests.Land.Places.First(p => p.Name == "Jungle 1");
+        Vector2 at = new(jungle.X, jungle.Z);
+        // The nearer one doesn't look, but is behind a wall.
+        var cats = new WorldCreatures(ground, Data.Animals!, (_, to) => to.X > at.X + 1f);
+        var cat = cats.Add(Rules(CreatureKind.Cat), at, 1);
+        Vector3 Stand(float x, float z) => new(at.X + x, ground.StandingHeightAt(at.X + x, at.Y + z), at.Y + z);
+        List<WorldCreatures.Person> people = [new(1, Stand(4f, 0f), Facing: -MathF.PI / 2f), new(2, Stand(-6f, 0f), Facing: MathF.PI / 2f)];
+        bool struck = false;
+        for (uint t = 2; t < 30 * 8 && !struck; t++)
+        {
+            cats.Update(t, [.. people.Select(p => p.At)], people, people);
+            struck = cat.Trail.Latest.Stance is Stance.Readies or Stance.Strikes or Stance.Lurks;
+        }
+        Assert.True(struck);
+    }
+
+    [Fact]
     public void A_cat_only_growls_at_whoever_watches_it_and_leaps_at_everyone_else()
     {
         var (seen, lost) = Meet(to => MathF.Atan2(-to.X, -to.Y));

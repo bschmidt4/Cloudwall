@@ -381,7 +381,7 @@ public sealed partial class GameServer
         if (Objects?.PoseOf(bench) is not { } at)
             return 0;
         foreach (uint id in Objects.LyingNear(at.Position, Crafting.SupplyReach))
-            if (Objects.CargoOf(id) is { } cargo && cargo.Sum(c => c.Count) < _options.Data.Hauling.CartHolds && SeesPart(p, id))
+            if (Objects.CargoOf(id) is { } cargo && cargo.Sum(c => c.Count) < HoldsOf(id) && SeesPart(p, id))
                 return id;
         return 0;
     }
@@ -424,6 +424,8 @@ public sealed partial class GameServer
     /// <summary>A clear, fairly level place beside someone, preferably in front of them. Null if there is none.</summary>
     private ObjectPose? SpotFor(ServerPlayer p, ObjectKind kind)
     {
+        if (kind == ObjectKind.Boat)
+            return SpotForBoat(p);
         for (int i = 0; i < 4; i++)
         {
             float yaw = p.State.Facing + i switch { 0 => 0f, 1 => MathF.PI / 2f, 2 => -MathF.PI / 2f, _ => MathF.PI };

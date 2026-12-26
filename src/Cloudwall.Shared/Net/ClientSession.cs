@@ -21,6 +21,8 @@ public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null
     public ushort? Head { get; internal set; }
     public ushort? Body { get; internal set; }
     public ushort? Arm { get; internal set; }
+    /// <summary>The horse or boat they are on, or null.</summary>
+    public Ridden? Rides { get; internal set; }
     /// <summary>Their fishing line.</summary>
     public FishingLine Line { get; internal set; }
     /// <summary>Whether the player doesn't want to hear them.</summary>
@@ -37,6 +39,20 @@ public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null
             _samples.RemoveAt(0);
     }
 
+    /// <summary>
+    /// News about people further away comes too rarely to be there in time, so until then they go on as before. Otherwise a
+    /// horse at a gallop would stand still and leap ahead several times a second.
+    /// </summary>
+    private static EntityPose Onward(in (uint Tick, EntityPose Pose) before, in (uint Tick, EntityPose Pose) last, double tick)
+    {
+        float gap = last.Tick - before.Tick;
+        Vector3 way = last.Pose.Position - before.Pose.Position;
+        // After a second without any news they stand where they were last seen.
+        if (gap > 10f || tick > last.Tick + SimConfig.TickRate || before.Pose.Frame != last.Pose.Frame || way.LengthSquared() > 20f * 20f)
+            return last.Pose;
+        return last.Pose with { Position = last.Pose.Position + way * (MathF.Min(gap, (float)(tick - last.Tick)) / gap) };
+    }
+
     /// <summary>The pose at a moment slightly in the past, blended between the updates around it.</summary>
     public EntityPose Sample(double tick)
     {
@@ -46,7 +62,7 @@ public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null
             if (t0 > tick)
                 continue;
             if (i == _samples.Count - 1)
-                return a;
+                return i == 0 ? a : Onward(_samples[i - 1], _samples[i], tick);
             var (t1, b) = _samples[i + 1];
             // Someone who glides to an island is measured from there halfway through.
             if (a.Frame != b.Frame)
@@ -194,6 +210,10 @@ public sealed class ClientSession : IDisposable
     public ItemKind? InHand => Pack.KindIn(Hand);
     /// <summary>What the local player carries on their shoulder, or null for nothing.</summary>
     public ushort? Shoulder { get; private set; }
+    /// <summary>The horse or boat the local player is on, or null.</summary>
+    public Ridden? Rides { get; private set; }
+    /// <summary>An animal ate out of the local player's hand: which, how often so far, and how often it takes until it is tame.</summary>
+    public event Action<uint, int, int>? Fed;
     /// <summary>The local player took hold of a cart, or let go of one: its id, or 0.</summary>
     public event Action<uint>? PullChanged;
     /// <summary>Someone nearby, or the local player, hit something with the right tool.</summary>
@@ -412,7 +432,7 @@ public sealed class ClientSession : IDisposable
             Vector3 Feet(double tick) => other.Sample(tick) is var pose ? Frames.PositionAt(pose.Frame, tick) + pose.Position : default;
             // Arrows fly over whoever lies on the ground.
             bool lies = other.Slumber != Slumber.Awake || (MoveState.FromSeen(other.Sample(after).Flags) & MoveFlags.Down) != 0;
-            var (radius, height) = ArrowFlight.SizeOf(new MoveState { Down = lies ? (byte)1 : (byte)0 });
+            var (radius, height) = ArrowFlight.SizeOf(new MoveState { Down = lies ? (byte)1 : (byte)0, Burden = other.Rides is not { } ridden ? Burden.None : ridden.Form.Kind == ObjectKind.Horse ? Burden.Horse : Burden.Boat });
             if (ArrowFlight.Meets(from - Feet(before), to - Feet(after), radius, height) is { } where && !(where >= met))
                 met = where;
         }
@@ -508,6 +528,16 @@ public sealed class ClientSession : IDisposable
     public void Lift(uint id) => Ask(MessageType.Lift, id);
     /// <summary>Takes hold of a cart by its shafts.</summary>
     public void Pull(uint cart) => Ask(MessageType.Pull, cart);
+    /// <summary>Gets on a tame horse or into a boat.</summary>
+    public void Mount(uint id) => Ask(MessageType.Mount, id);
+    /// <summary>Gets into a boat that someone rows.</summary>
+    public void Board(uint driver) => Ask(MessageType.Board, driver);
+    /// <summary>Holds out what is in hand to an animal.</summary>
+    public void Feed(uint creature)
+    {
+        _writer.Begin(MessageType.Feed).VarUInt(creature);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
     /// <summary>Puts what is on the shoulder into a cart.</summary>
     public void LoadCart(uint cart) => Ask(MessageType.LoadCart, cart);
 
@@ -837,9 +867,9 @@ public sealed class ClientSession : IDisposable
     }
 
     /// <summary>For testing: creates a cart in front of the player.</summary>
-    public void MakeCart(bool cannon = false)
+    public void MakeCart(ObjectKind kind = ObjectKind.Cart)
     {
-        _writer.Begin(MessageType.MakeCart).Bool(cannon);
+        _writer.Begin(MessageType.MakeCart).Byte((byte)kind);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
@@ -1062,12 +1092,17 @@ public sealed class ClientSession : IDisposable
             {
                 uint holder = r.VarUInt();
                 var (hand, shoulder, head, body, arm) = (ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r));
+                var rides = Ridden.Read(ref r);
                 if (holder == LocalId)
-                    Shoulder = shoulder;
+                    (Shoulder, Rides) = (shoulder, rides);
                 else if (_entities.TryGetValue(holder, out var other))
-                    (other.Held, other.Shoulder, other.Head, other.Body, other.Arm) = (hand, shoulder, head, body, arm);
+                    (other.Held, other.Shoulder, other.Head, other.Body, other.Arm, other.Rides) = (hand, shoulder, head, body, arm, rides);
                 break;
             }
+            case MessageType.Fed:
+                if ((r.VarUInt(), (int)r.Byte(), (int)r.Byte()) is var (fed, meals, takes) && !r.Failed)
+                    Fed?.Invoke(fed, meals, takes);
+                break;
             case MessageType.Cargo:
                 if (_objects.GetValueOrDefault(r.VarUInt()) is { } cart && ReadCargo(ref r) is { } cargo)
                 {
@@ -1271,7 +1306,7 @@ public sealed class ClientSession : IDisposable
                     ushort on = (ushort)r.VarUInt();
                     var pose = ObjectPose.Read(ref r);
                     var items = form.Kind == ObjectKind.Drop ? ItemStack.Read(ref r) : default;
-                    var load = form.Wheeled ? ReadCargo(ref r) : [];
+                    var load = form.HasCargo ? ReadCargo(ref r) : [];
                     uint burns = form.Kind == ObjectKind.Campfire ? r.VarUInt() : 0;
                     bool full = form.Kind == ObjectKind.Cache && r.Bool();
                     if (r.Failed || load == null)
@@ -1410,6 +1445,7 @@ public sealed class ClientSession : IDisposable
             entity.Add(tick, new EntityPose(r.UInt16(), r.Vector3(), r.Single(), r.Byte()));
             entity.Slumber = (Slumber)r.Byte();
             (entity.Held, entity.Shoulder, entity.Head, entity.Body, entity.Arm) = (ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r));
+            entity.Rides = Ridden.Read(ref r);
             if (!r.Failed)
                 _entities[id] = entity;
         }
@@ -1495,6 +1531,14 @@ public sealed class ClientSession : IDisposable
         int i = _history.FindIndex(h => h.Input.Sequence == acknowledged);
         if (i < 0)
             return;
+        // Whoever sits in someone else's boat goes where that goes, and has nothing to predict.
+        if (self.Burden == Burden.Seat)
+        {
+            _history.RemoveRange(0, i + 1);
+            VisualOffset = Vector3.Zero;
+            Predicted = self;
+            return;
+        }
         var predictedThen = _history[i].After;
         _history.RemoveRange(0, i + 1);
 
@@ -1502,7 +1546,7 @@ public sealed class ClientSession : IDisposable
             ? Vector3.Distance(predictedThen.Position, self.Position)
             : float.MaxValue;
         if (error <= CorrectionThreshold && Vector3.Distance(predictedThen.Velocity, self.Velocity) < 0.1f
-            && predictedThen.Stamina == self.Stamina && predictedThen.Flags == self.Flags && predictedThen.Slow == self.Slow
+            && predictedThen.Stamina == self.Stamina && predictedThen.Flags == self.Flags && predictedThen.Slow == self.Slow && predictedThen.Load == self.Load
             && predictedThen.Burden == self.Burden && predictedThen.Cart == self.Cart && Vector3.Distance(predictedThen.Axle, self.Axle) <= CorrectionThreshold
             && predictedThen.AirTicks == self.AirTicks && predictedThen.JumpWait == self.JumpWait && predictedThen.Down == self.Down
             && (predictedThen.SwingTicks, predictedThen.DrawTicks, predictedThen.Guard, predictedThen.Windup, predictedThen.Guarded, predictedThen.GuardRest, predictedThen.Dodge, predictedThen.Stagger, predictedThen.Glider, predictedThen.Breath, predictedThen.Fleet, predictedThen.Spell, predictedThen.SpellCost, predictedThen.SpellReach, predictedThen.SpellRest, predictedThen.SpellWait, predictedThen.ClickHeld)

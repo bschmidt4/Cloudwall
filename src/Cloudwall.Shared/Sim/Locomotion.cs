@@ -20,6 +20,12 @@ public interface ICollisionWorld
     /// <summary>The same for the wheels of a cart, which other carts don't stop, or two left in one place would be stuck for good.</summary>
     bool SweepWheels(Vector3 axle, Vector3 motion, out SweepHit hit) => Sweep(axle, motion, out hit);
 
+    /// <summary>The same world for someone on a horse or in a boat, who takes up more room.</summary>
+    ICollisionWorld Riding => this;
+
+    /// <summary>Whether someone stands on an old road.</summary>
+    bool OnRoad(Vector3 feet) => false;
+
     /// <summary>The first solid thing on a straight line: ground, trees, logs or anything built.</summary>
     bool Ray(Vector3 from, Vector3 to, out Vector3 at)
     {
@@ -137,6 +143,20 @@ public static partial class Locomotion
         // Even while they can't do anything, or a button that is still held would count as a new press afterwards.
         s.Set(MoveFlags.JumpHeld, (given.Buttons & Buttons.Jump) != 0);
 
+        if (s.Burden.Rides())
+        {
+            Ride(ref s, direction, (input.Buttons & Buttons.Sprint) != 0 && move != Vector2.Zero, (input.Buttons & Buttons.Jump) != 0, ref feet, surface, flow, world);
+            s.Position = feet - frameOrigin;
+            frames.Reframe(ref s, tick);
+            // Horses and boats stay behind on the land.
+            if (s.Frame != 0)
+                s.LetGo();
+            CoolDown(ref s, input);
+            s.Disarm();
+            s.Set(MoveFlags.AttackHeld, false);
+            return false;
+        }
+
         if (s.Climbing && depth > SwimDepth && move.Y < 0f)
             s.Set(MoveFlags.Climbing, false);
         if (!s.Climbing && !s.Swimming && depth > SwimDepth)
@@ -169,7 +189,8 @@ public static partial class Locomotion
             StartDodge(ref s, move != Vector2.Zero ? Vector3.Normalize(direction) : new Vector3(sin, 0f, cos));
         s.Set(MoveFlags.DodgeHeld, dodgeHeld);
         float speed = sprinting ? SprintSpeed * (1f + s.Fleet / 100f) : dazed ? WalkSpeed * 0.3f : s.Guarded > 0 ? WalkSpeed * 0.55f : s.Windup > 0 ? WalkSpeed * (s.DrawTicks > 0 ? 0.5f : 0.75f) : WalkSpeed;
-        Vector3 wish = direction * (speed * WadeFactor(depth) * s.Pace);
+        bool road = s.Grounded && world.OnRoad(feet);
+        Vector3 wish = direction * (speed * WadeFactor(depth) * s.PaceOn(road) * (road ? RoadSpeed : 1f));
         bool fast = s.Dodge > CombatRules.DodgeEndTicks;
         if (fast)
             // Straight on, wherever they look or walk by now.
@@ -234,7 +255,7 @@ public static partial class Locomotion
                 horizontal = new Vector3(vertical = 0f);
         }
 
-        if (s.Burden == Burden.Cart)
+        if (s.Burden.Pulls())
             Haul(ref s, start, ref feet, ref horizontal, grounded, world);
 
         s.AirTicks = grounded ? (byte)0 : jumped || s.AirTicks == byte.MaxValue || s.Climbing ? byte.MaxValue : (byte)(s.AirTicks + 1);
@@ -391,7 +412,8 @@ public static partial class Locomotion
     private const float StuckDistance = 0.008f;
 
     /// <summary>Returns whether a wall was in the way.</summary>
-    private static bool SlideAlongGround(ref Vector3 feet, ref Vector3 velocity, ICollisionWorld world)
+    /// <param name="step">How far past an edge they must get to stand on it.</param>
+    private static bool SlideAlongGround(ref Vector3 feet, ref Vector3 velocity, ICollisionWorld world, float step = 0.14f)
     {
         bool blocked = false;
         Vector3 motion = velocity * SimConfig.TickDelta;
@@ -411,7 +433,7 @@ public static partial class Locomotion
                 motion = new Vector3(left.X, rise, left.Z);
                 continue;
             }
-            if (TryStepUp(ref feet, left, world))
+            if (TryStepUp(ref feet, left, world, step))
                 return false;
             blocked = true;
             // Wall or steep slope: slide sideways, never upward.
@@ -429,7 +451,7 @@ public static partial class Locomotion
         return blocked;
     }
 
-    private static bool TryStepUp(ref Vector3 feet, Vector3 motion, ICollisionWorld world)
+    private static bool TryStepUp(ref Vector3 feet, Vector3 motion, ICollisionWorld world, float step)
     {
         motion.Y = 0f;
         float length = motion.Length();
@@ -437,7 +459,7 @@ public static partial class Locomotion
             return false;
         // The rounded capsule must get far enough past the edge that it rests on a walkable angle.
         // With a 0.35 m radius and a 48 degree limit that takes 0.09 m, plus some slack.
-        motion *= MathF.Max(length, 0.14f) / length;
+        motion *= MathF.Max(length, step) / length;
 
         Vector3 p = feet;
         p += world.Sweep(p, new Vector3(0f, StepHeight, 0f), out var up) ? up.Travel : new Vector3(0f, StepHeight, 0f);

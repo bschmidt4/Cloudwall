@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace Cloudwall.Shared.Sim;
 
-public enum CreatureKind : byte { Rabbit, Fowl, Boar, Wolf, Bear, Scorpion, Crawler, Cat, Toad, Lizard }
+public enum CreatureKind : byte { Rabbit, Fowl, Boar, Wolf, Bear, Scorpion, Crawler, Cat, Toad, Lizard, Horse }
 
 /// <summary>What a creature is up to, which everyone near it can see.</summary>
 public enum Stance : byte
@@ -126,7 +126,21 @@ public sealed class Trail(Leg first)
 /// <param name="Gives">What it leaves behind.</param>
 /// <param name="Lives">How many there are, on average, in each 64 m square of a region.</param>
 public sealed record CreatureRules(CreatureKind Kind, int Health, float Walk, float Flee, float Alarm,
-    IReadOnlyList<(ItemKind Item, int Count)> Gives, IReadOnlyDictionary<Biome, float> Lives, FierceRules? Attack = null);
+    IReadOnlyList<(ItemKind Item, int Count)> Gives, IReadOnlyDictionary<Biome, float> Lives, FierceRules? Attack = null, TameRules? Tame = null);
+
+/// <summary>How a creature gets used to people.</summary>
+/// <param name="Eats">Whoever holds one of these and doesn't run can get closer to it.</param>
+/// <param name="Meals">How many it takes until it lets people ride it.</param>
+/// <param name="Seconds">How long it chews on each.</param>
+public sealed record TameRules(IReadOnlyList<ItemKind> Eats, int Meals, float Seconds)
+{
+    /// <summary>How far away someone can feed it.</summary>
+    public const float Reach = 3.6f;
+    /// <summary>With food in hand they can come this close before it runs. Once it has eaten something, closer still.</summary>
+    public const float Wary = 2.4f, Used = 1f;
+    /// <summary>It looks at food from this far away.</summary>
+    public const float Sees = 14f;
+}
 
 /// <summary>How a creature fights.</summary>
 /// <param name="Reach">In meters, from the middle of its body.</param>

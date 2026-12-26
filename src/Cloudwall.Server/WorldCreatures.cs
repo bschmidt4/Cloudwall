@@ -50,6 +50,9 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         /// <summary>When it began to run, or 0, and when it may do something else.</summary>
         public uint RunsSince { get; internal set; }
         internal uint Until;
+        /// <summary>How often it ate out of someone's hand since it last ran away, and until when it chews.</summary>
+        public int Meals { get; internal set; }
+        internal uint Chews;
     }
 
     private readonly Dictionary<uint, Creature> _all = [];
@@ -178,7 +181,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         }
     }
 
-    private void Remove(Creature c, bool killed, uint tick)
+    private void Remove(Creature c, bool killed, uint tick, bool taken = false)
     {
         _all.Remove(c.Id);
         _fighting.Remove(c);
@@ -191,7 +194,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         {
             if (!_missing.TryGetValue(c.Tile, out var missing))
                 _missing[c.Tile] = missing = [];
-            missing.Add((c.Rules, killed ? tick + rules.ReturnTicks : 0, c.AtNight));
+            missing.Add((c.Rules, killed || taken ? tick + rules.ReturnTicks : 0, c.AtNight));
         }
         Left?.Invoke(c, killed);
     }
@@ -232,12 +235,12 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         if (tick < c.Busy)
             return;
         var here = c.Trail.At(tick);
-        var (threat, distance) = NearestTo(here, scary);
+        var (threat, distance) = c.Rules.Tame is { } tame ? NearestTo(here, c, tame, scary) : NearestTo(here, scary);
         // Once it runs it wants to get further away than what made it run.
         if (distance < c.Rules.Alarm * (c.RunsSince != 0 ? 2f : 1f))
         {
             if (c.RunsSince == 0)
-                (c.RunsSince, c.Until) = (tick, 0);
+                (c.RunsSince, c.Until, c.Meals) = (tick, 0, 0);
             if (tick < c.Until)
                 return;
             if (tick - c.RunsSince > RunTicks)
@@ -260,8 +263,55 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
             if (Vector2.Distance(c.Home, here) > Roam)
                 c.Home = here;
         }
+        if (c.Rules.Tame is { } eats && Waits(c, tick, here, eats, scary))
+            return;
         Wander(c, tick, here);
     }
+
+    // --- Taming ---------------------------------------------------------------------------------
+
+    /// <summary>Someone who holds out food seems further away, so that they can come closer.</summary>
+    private static (Vector2 Where, float Distance) NearestTo(Vector2 at, Creature c, TameRules tame, IReadOnlyList<Person> people)
+    {
+        (Vector2 Where, float Distance) best = (default, float.MaxValue);
+        foreach (var p in people)
+        {
+            float bold = p.Offers is { } food && tame.Eats.Contains(food) ? c.Rules.Alarm / (c.Meals > 0 ? TameRules.Used : TameRules.Wary) : 1f;
+            if (Vector2.Distance(at, p.Flat) * bold / (1f - p.Hidden) is var distance && distance < best.Distance)
+                best = (p.Flat, distance);
+        }
+        return best;
+    }
+
+    /// <summary>Stands still and looks at whoever holds out food, or chews.</summary>
+    private bool Waits(Creature c, uint tick, Vector2 here, TameRules tame, IReadOnlyList<Person> people)
+    {
+        Person? giver = null;
+        float nearest = TameRules.Sees;
+        foreach (var p in people)
+            if (p.Offers is { } food && tame.Eats.Contains(food) && Vector2.Distance(p.Flat, here) is var distance && distance < nearest)
+                (giver, nearest) = (p, distance);
+        if (giver is not { } them)
+            return tick < c.Chews;
+        float facing = Leg.FacingTo(here, them.Flat);
+        if (c.Trail.Latest is { Speed: > 0f } going && !going.Over(tick) || MathF.Abs(MathF.IEEERemainder(facing - c.Trail.Latest.Facing, MathF.Tau)) > 0.35f)
+            Go(c, Leg.Standing(tick, here, facing));
+        c.Until = tick + 40;
+        return true;
+    }
+
+    /// <summary>It eats out of someone's hand. False if it is still busy with the last bite, or runs.</summary>
+    public bool Feed(Creature c, uint tick)
+    {
+        if (c.Rules.Tame is not { } tame || tick < c.Chews || c.RunsSince != 0)
+            return false;
+        c.Meals++;
+        c.Chews = tick + (uint)(tame.Seconds * SimConfig.TickRate);
+        return true;
+    }
+
+    /// <summary>Someone took it with them, so another one comes to live there after a while.</summary>
+    public void TakeAway(Creature c, uint tick) => Remove(c, killed: false, tick, taken: true);
 
     private void Flee(Creature c, uint tick, Vector2 here, Vector2 away) =>
         Head(c, tick, here, MathF.Atan2(away.Y, away.X) + (_random.NextSingle() - 0.5f), c.Rules.Flee, c.Rules.Flee);

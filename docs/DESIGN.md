@@ -242,7 +242,11 @@ Chosen by Claude to keep going, and to be confirmed by playing. The numbers are 
 - **Volcanic land:** scorching day and night. Black glass comes from its boulders, and iron ore from its caves, the only place for it. Iron makes the best tools and armor that can be crafted, and glass blades cut hardest but soon break. Lizards are slow and hard to hurt.
 - **Caves** are never dug where a road runs.
 - **Islands:** six for each kilometer from the middle to the cliffs, so 24 at once.
-- **Travel:** horses to tame, roads, and boats on the rivers.
+- **Travel:** everyone is a tenth faster on a road, and a cart's load counts half there.
+  - *Horses* live in meadow and highlands and run from people. Whoever walks up with roots, grain, fruit or berries in hand can feed one, and after four meals it can be ridden. Trot 7 m/s, gallop 12 m/s, and 8 m/s with a cart, whose load counts half for a horse. They never tire, and swim slowly.
+  - A tame horse belongs to nobody: anyone who gets to it can take it, so a stable needs a door. It can't be hurt, but wanders off if nobody rides it for as long as an unused cart lasts.
+  - *Boats* are made at a workbench from 14 planks and 4 branches. One rows, another can sit behind, and 4 large things fit in. They go twice as fast with a river as swimmers do, and slowly against it. An empty one can be carried on the shoulder, such as around a fall.
+  - Riders can't fight, dig or use anything but doors. Horses are too large for a doorway. Whoever leaves the game leaves the horse or boat where they are.
 - **Traders** only wander, and are never safe. Coins are things that are carried, stolen and lost. Jobs come from traders only.
 - **Hostile people** hold camps and ambush roads, but never attack bases. **Events** are announced to everyone nearby.
 - **Strong weather** is announced a minute ahead to whoever is in the region, and lasts 4 to 8 minutes. Whoever is prepared can stay outside.
@@ -251,7 +255,7 @@ Chosen by Claude to keep going, and to be confirmed by playing. The numbers are 
   - *Blizzards* in the mountains are far colder than a storm. Only walls with a roof keep the wind off.
   - *Fog* hides everything further than a stone's throw, and makes the poison air in the swamp twice as wide.
   - *Ash* in volcanic land hurts whoever has neither mask nor roof. In an *eruption* glowing rocks fall as well. They can be stepped away from, and some leave black glass.
-  - A roof keeps off lightning and rocks. Weather never harms what is built, and strikes never come down where new players arrive.
+  - A roof keeps off lightning and rocks, and nobody asleep is ever struck. Walls, boulders and slopes against the wind keep off sand. Weather never harms what is built, and strikes never come down where new players arrive.
 - **Looks:** only the land and the light are improved for now.
 
 ## Working defaults (not yet confirmed by playtests)

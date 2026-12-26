@@ -133,10 +133,14 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>How far up they looked with their last input.</summary>
     public float Pitch;
     /// <summary>What others have been told is in hand, on the shoulder and worn: one more than the item, or 0 for nothing.</summary>
-    public (uint Hand, uint Shoulder, uint Head, uint Body, uint Arm) ShownHeld;
+    public (uint Hand, uint Shoulder, uint Head, uint Body, uint Arm, Ridden? Rides) ShownHeld;
     /// <summary>What is on the shoulder, and the id it has in saves.</summary>
     public ItemStack Shoulder;
     public uint ShoulderId;
+    /// <summary>The horse or boat they are on, with the load of the boat and the id it has in saves. Not for someone who only sits in one.</summary>
+    public (ObjectForm Form, ItemStack[] Contents, uint Id)? Mount;
+    /// <summary>Who rows the boat they sit in, or 0.</summary>
+    public uint Driver;
     /// <summary>The cart they pull, or 0.</summary>
     public uint Cart;
     /// <summary>The tile this client was last told about missing trees from.</summary>

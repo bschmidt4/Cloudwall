@@ -1,4 +1,5 @@
 using System.Numerics;
+using Cloudwall.Shared.Items;
 using Cloudwall.Shared;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
@@ -17,7 +18,8 @@ public sealed partial class WorldCreatures
     /// <param name="Glides">No animal starts to care about someone who glides past. One that hunts them already goes on for as long as it can reach them.</param>
     /// <param name="Hidden">Which part closer they can come before they are noticed.</param>
     /// <param name="Facing">Where they look, or null if that is not known.</param>
-    public readonly record struct Person(uint Id, Vector3 At, bool Safe = false, uint Cave = 0, bool Glides = false, float Hidden = 0f, float? Facing = null)
+    /// <param name="Offers">What they hold out, unless they run.</param>
+    public readonly record struct Person(uint Id, Vector3 At, bool Safe = false, uint Cave = 0, bool Glides = false, float Hidden = 0f, float? Facing = null, ItemKind? Offers = null)
     {
         /// <summary>Whether they look roughly at a place.</summary>
         public bool Watches(Vector2 at)
@@ -311,7 +313,8 @@ public sealed partial class WorldCreatures
         float limit = within;
         foreach (var p in people)
             if (!p.Safe && !p.Glides && p.Cave == c.Cave && Vector2.Distance(p.Flat, here) / (1f - p.Hidden) is var distance && distance < limit
-                // A cat goes for whoever isn't looking first.
+                // A cat goes for whoever isn't looking first. Someone behind a wall must not hide the others from it.
+                && !(c.Rules.Kind == CreatureKind.Cat && wall(OnGround(here, c.Cave) + new Vector3(0f, 0.8f, 0f), p.At + new Vector3(0f, 1f, 0f)))
                 && (c.Rules.Kind == CreatureKind.Cat && best is { } other && p.Watches(here) != other.Watches(here) ? other.Watches(here) : distance < within))
                 (best, within) = (p, distance);
         return best is { } near && !wall(OnGround(here, c.Cave) + new Vector3(0f, 0.8f, 0f), near.At + new Vector3(0f, 1f, 0f)) ? best : null;

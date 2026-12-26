@@ -128,9 +128,10 @@
   { "id": "scale_vest", "name": "Stone scale vest", "kg": 9, "stack": 1, "uses": 250, "color": "6f7a86", "worn": "body", "armor": 0.4 },
   // "large" things can't go in a pack. They are carried on the shoulder, one at a time, or in a cart.
   { "id": "log", "name": "Log", "kg": 120, "color": "6b4a30", "large": true },
-  // "stands" is for large things that are ready for use where they were made: bench, cart, fire or cannon.
+  // "stands" is for large things that are ready for use where they were made: bench, cart, fire, cannon or boat.
   { "id": "workbench", "name": "Workbench", "kg": 40, "color": "9b7446", "large": true, "stands": "bench" },
   { "id": "cart", "name": "Cart", "kg": 60, "color": "805a38", "large": true, "stands": "cart" },
+  { "id": "boat", "name": "Boat", "kg": 50, "color": "a5713f", "large": true, "stands": "boat" },
   { "id": "campfire", "name": "Campfire", "kg": 10, "color": "d8742c", "large": true, "stands": "fire" },
   { "id": "cannon", "name": "Cannon", "kg": 300, "color": "4d4f55", "large": true, "stands": "cannon" },
   // What houses are made of. See pieces.json.

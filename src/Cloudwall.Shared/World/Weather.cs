@@ -76,13 +76,14 @@ public sealed record RegionWeather(float Clear, float Cloudy, float Rain, float 
     public IReadOnlyList<float> Chances { get; } = [Clear, Cloudy, Rain, Storm, Blizzard, Sandstorm, Fog, Ash, Eruption];
 
     /// <param name="roll">0 to 1.</param>
-    public SkyKind Pick(float roll)
+    /// <param name="except">Not this one.</param>
+    public SkyKind Pick(float roll, SkyKind? except = null)
     {
-        roll *= Chances.Sum();
+        roll *= Chances.Where((_, i) => i != (int?)except).Sum();
         var last = SkyKind.Clear;
         for (int i = 0; i < Chances.Count; i++)
         {
-            if (Chances[i] <= 0f)
+            if (Chances[i] <= 0f || i == (int?)except)
                 continue;
             last = (SkyKind)i;
             if ((roll -= Chances[i]) < 0f)

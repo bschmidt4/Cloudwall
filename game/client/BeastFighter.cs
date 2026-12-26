@@ -26,7 +26,7 @@ public sealed class BeastFighter(ClientSession session)
         double tick = session.ViewTick(now);
         var me = session.Predicted.Position;
         float Away(RemoteCreature c) => Vector2.Distance(c.Trail.At(tick), new Vector2(me.X, me.Z));
-        Foe = session.Creatures.Values.Where(c => Only != null ? c.Kind == Only : c.Kind > CreatureKind.Fowl).MinBy(c =>
+        Foe = session.Creatures.Values.Where(c => Only != null ? c.Kind == Only : c.Kind is > CreatureKind.Fowl and not CreatureKind.Horse).MinBy(c =>
             Away(c) - (c.Trail.LegAt(tick).Stance is Stance.Readies || c.Trail.LegAt(tick) is { Stance: Stance.Strikes, Speed: > 0f } ? 6f : 0f));
         if (Foe is not { } foe || session.Terrain == null)
             return default;

@@ -85,7 +85,8 @@ public partial class StrikeField(ClientSession session, ChargeField effects, Atm
     }
 
     /// <param name="tick">Now, on the server.</param>
-    public void Draw(double tick, in SkyState weather, float delta)
+    /// <param name="open">How much of the light gets to the player.</param>
+    public void Draw(double tick, in SkyState weather, float delta, float open = 1f)
     {
         _time += delta;
         for (int i = _coming.Count - 1; i >= 0; i--)
@@ -142,7 +143,7 @@ public partial class StrikeField(ClientSession session, ChargeField effects, Atm
                 _heard.RemoveAt(i);
             }
         _flare = Mathf.MoveToward(_flare, 0f, delta * 4f);
-        atmosphere.Flare = _flare;
+        atmosphere.Flare = _flare * open;
     }
 
     private void Land(Coming c)

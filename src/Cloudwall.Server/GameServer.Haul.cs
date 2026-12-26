@@ -33,6 +33,9 @@ public sealed partial class GameServer
     {
         if (Objects?.FormOf(id) is not { } form || Objects.IsMoving(id))
             return default;
+        // An empty boat can be carried past a fall.
+        if (form.Kind == ObjectKind.Boat)
+            return Objects.CargoOf(id) is { Count: 0 } && _options.Data.Items.FirstOrDefault(i => i.Stands == ObjectKind.Boat) is { } boat ? new ItemStack(boat.Index, 1) : default;
         if (form.Kind == ObjectKind.Log)
             return _options.Data.Gathering is { } rules ? new ItemStack(rules.Log.Index, 1) : default;
         return Objects.ContentsOf(id) is [var only] && _options.Data.Items[only.Item].Large && only.Count == 1 ? only : default;
@@ -61,7 +64,7 @@ public sealed partial class GameServer
             return false;
         // Someone else may have been quicker, or it rolled away.
         if (!CanLift(p) || Liftable(id) is not { Empty: false } item
-            || Objects!.FormOf(id)!.Value.DistanceTo(Objects.PoseOf(id)!.Value, p.World + new Vector3(0f, 0.9f, 0f)) > PickUpReach
+            || Objects!.FormOf(id)!.Value is var form && (form.Stands ? form.DistanceOutside(Objects.PoseOf(id)!.Value, p.World + new Vector3(0f, 0.9f, 0f)) : form.DistanceTo(Objects.PoseOf(id)!.Value, p.World + new Vector3(0f, 0.9f, 0f))) > PickUpReach
             || !SeesPart(p, id) || !MayHaul(p))
             return true;
         Objects.Remove(id);
@@ -115,7 +118,10 @@ public sealed partial class GameServer
             }
             return true;
         }
-        LetGo(p);
+        if (p.State.Burden.Rides())
+            GetOff(p);
+        else
+            LetGo(p);
         return true;
     }
 
@@ -139,9 +145,13 @@ public sealed partial class GameServer
             // Beside a wall it slides down along them, which is nothing to be knocked over by.
             p.NextCrushTick = Math.Max(p.NextCrushTick, CurrentTick + CrushEveryTicks);
         }
+        if (p.Mount != null && p.State.Burden is not (Burden.Horse or Burden.Team or Burden.Boat))
+            LeaveMount(p);
+        if (p.State.Burden != Burden.Seat)
+            p.Driver = 0;
         if (p.Cart != 0)
         {
-            if (p.State.Burden == Burden.Cart)
+            if (p.State.Burden.Pulls())
             {
                 Objects!.MovePulled(p.Cart, CartShape.Pose(p.State.Axle, p.World));
                 return;
@@ -151,8 +161,8 @@ public sealed partial class GameServer
         }
     }
 
-    /// <summary>How much slower a cart's load makes whoever pulls it.</summary>
-    private int CartSlow(ServerPlayer p) => p.Cart == 0 ? 0 : (Objects!.CargoOf(p.Cart)?.Sum(c => c.Count) ?? CannonWeighs) * _options.Data.Hauling.SlowPercentEach;
+    /// <summary>How much slower the load of a cart or boat makes whoever pulls or rows it.</summary>
+    private int LoadOf(ServerPlayer p) => p.Cart == 0 ? (p.Mount?.Contents.Sum(c => c.Count) ?? 0) * _options.Data.Hauling.SlowPercentEach : (Objects!.CargoOf(p.Cart)?.Sum(c => c.Count) ?? CannonWeighs) * _options.Data.Hauling.SlowPercentEach;
     /// <summary>A cannon is as heavy as this many large things in a cart.</summary>
     private const int CannonWeighs = 8;
 
@@ -161,23 +171,25 @@ public sealed partial class GameServer
         uint id = r.UInt32();
         if (!r.Complete)
             return false;
-        if (!CanLift(p) || !p.State.Grounded || Objects?.FormOf(id) is not { Wheeled: true } || Objects.IsMoving(id))
+        // A horse can be put before a cart too.
+        bool rides = p.State.Burden == Burden.Horse;
+        if (!rides && !CanLift(p) || !p.State.Grounded || Objects?.FormOf(id) is not { Wheeled: true } || Objects.IsMoving(id))
             return true;
         var pose = Objects.PoseOf(id)!.Value;
         // A little more than the client allows, because the player may have moved since.
-        if (!CartShape.AtShafts(pose, p.World, 0.4f) || !SeesPart(p, id))
+        if (!CartShape.AtShafts(pose, p.World, rides ? CartShape.HitchSlack + 0.4f : 0.4f) || !SeesPart(p, id))
             return true;
         if (!MayHaul(p))
             return true;
         p.Cart = p.State.Cart = id;
-        (p.State.Burden, p.State.Axle) = (Burden.Cart, pose.Position);
+        (p.State.Burden, p.State.Axle) = (rides ? Burden.Team : Burden.Cart, pose.Position);
         p.LeftAMark = true;
         Objects.StartPull(id);
         return true;
     }
 
     private bool NearCart(ServerPlayer p, uint id) => p.State.Frame == 0 && Objects?.CargoOf(id) != null
-        && CartShape.DistanceTo(Objects.PoseOf(id)!.Value, p.World + new Vector3(0f, 0.9f, 0f)) <= PickUpReach && SeesPart(p, id);
+        && Objects.FormOf(id)!.Value.DistanceOutside(Objects.PoseOf(id)!.Value, p.World + new Vector3(0f, 0.9f, 0f)) <= PickUpReach && SeesPart(p, id);
 
     private bool OnLoadCart(ServerPlayer p, ref PacketReader r)
     {
@@ -186,7 +198,7 @@ public sealed partial class GameServer
             return false;
         if (p.Shoulder.Empty || !NearCart(p, id))
             return true;
-        if (Objects!.CargoOf(id)!.Sum(c => c.Count) >= _options.Data.Hauling.CartHolds || !MayHaul(p))
+        if (Objects!.CargoOf(id)!.Sum(c => c.Count) >= HoldsOf(id) || !MayHaul(p))
             return true;
         PutInCart(id, p.Shoulder);
         Objects.Forget(p.ShoulderId);
@@ -232,13 +244,19 @@ public sealed partial class GameServer
     /// <summary>For testing.</summary>
     private bool OnMakeCart(ServerPlayer p, ref PacketReader r)
     {
-        bool cannon = r.Bool();
-        if (!r.Complete)
+        var kind = (ObjectKind)r.Byte();
+        if (!r.Complete || !(new ObjectForm(kind) is { Wheeled: true } or { Rideable: true }))
             return false;
-        if (Objects == null || p.State.Frame != 0 || Objects.Count >= MaxLooseObjects || cannon && _options.Data.Cannon == null)
+        if (Objects == null || p.State.Frame != 0 || Objects.Count >= MaxLooseObjects || kind == ObjectKind.Cannon && _options.Data.Cannon == null)
             return true;
+        if (new ObjectForm(kind).Rideable)
+        {
+            if (SpotForBoat(p) is { } spot)
+                Objects.Add(spot, resting: false, kind == ObjectKind.Horse ? ObjectForm.HorseOf(Objects.NewId()) : ObjectForm.Boat);
+            return true;
+        }
         (float sin, float cos) = MathF.SinCos(p.State.Facing);
-        Objects.Add(CartShape.Pose(p.World + new Vector3(-sin, 0f, -cos) * CartShape.Longest, p.World), resting: false, cannon ? ObjectForm.Cannon : ObjectForm.Cart);
+        Objects.Add(CartShape.Pose(p.World + new Vector3(-sin, 0f, -cos) * CartShape.Longest, p.World), resting: false, new ObjectForm(kind));
         return true;
     }
 

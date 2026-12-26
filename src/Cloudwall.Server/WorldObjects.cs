@@ -351,9 +351,9 @@ public sealed class WorldObjects
 
     // --- Carts and shoulders --------------------------------------------------------------------
 
-    /// <summary>What is in a cart, or null if there is no such cart.</summary>
+    /// <summary>What is in a cart or boat, or null if there is no such thing.</summary>
     public IReadOnlyList<ItemStack>? CargoOf(uint id) =>
-        _items.TryGetValue(id, out var item) && item.Kind == ObjectKind.Cart ? item.Contents : null;
+        _items.TryGetValue(id, out var item) && item.Form.Carries ? item.Contents : null;
 
     /// <summary>The ball in a cannon, if it is loaded, or null if there is no such cannon.</summary>
     public IReadOnlyList<ItemStack>? CannonLoad(uint id) =>
@@ -495,7 +495,7 @@ public sealed class WorldObjects
     {
         const float radius = Locomotion.CapsuleRadius;
         foreach (var item in Near(feet, ObjectForm.LongestReach + Locomotion.CapsuleHeight))
-            if (item.Form.Stands || item.Form.IsWood)
+            if (item.Form is { Stands: true, Rideable: false } || item.Form.IsWood)
                 for (float up = radius; up < Locomotion.CapsuleHeight; up += (Locomotion.CapsuleHeight - 2f * radius) / 3f)
                     if (feet + new Vector3(0f, up, 0f) is var point
                         && (item.Form.Stands ? item.Form.DistanceOutside(item.Pose, point) : item.Form.DistanceTo(item.Pose, point) - item.Form.Radius) < radius - 0.05f)
@@ -843,7 +843,7 @@ public sealed class WorldObjects
             item.Write(w);
             if (item.Kind == ObjectKind.Drop)
                 (item.Contents is [var only] ? only : default).Write(w);
-            else if (item.Form.Wheeled)
+            else if (item.Form.HasCargo)
                 WriteCargo(w, item.Contents);
             else if (item.Kind == ObjectKind.Campfire)
                 w.VarUInt((uint)SecondsLeft(item));

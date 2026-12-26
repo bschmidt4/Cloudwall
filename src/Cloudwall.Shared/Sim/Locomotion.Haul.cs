@@ -3,7 +3,25 @@ using System.Numerics;
 namespace Cloudwall.Shared.Sim;
 
 /// <summary>Something large that a character has hold of. They can only walk until they let go.</summary>
-public enum Burden : byte { None, Shoulder, Cart }
+public enum Burden : byte
+{
+    None, Shoulder, Cart,
+    /// <summary>They ride a horse.</summary>
+    Horse,
+    /// <summary>The horse they ride pulls a cart.</summary>
+    Team,
+    /// <summary>They row a boat.</summary>
+    Boat,
+    /// <summary>They sit in a boat that someone else rows.</summary>
+    Seat,
+}
+
+public static class Burdens
+{
+    public static bool Pulls(this Burden b) => b is Burden.Cart or Burden.Team;
+    /// <summary>Whether they are on a horse or in a boat.</summary>
+    public static bool Rides(this Burden b) => b >= Burden.Horse;
+}
 
 public static partial class Locomotion
 {
@@ -14,7 +32,9 @@ public static partial class Locomotion
     /// <summary>How deep the wheels can go into water.</summary>
     private const float MaxCartDepth = 0.8f;
     private const float WheelLift = 0.35f, WheelDrop = 0.6f;
-    private const float MaxCartStep = 0.25f;
+    private const float MaxCartStep = 0.32f;
+    /// <summary>A horse is longer than a person, so its cart stays further back.</summary>
+    private const float HorseLength = 0.6f;
     /// <summary>Someone who gets this far from the end of the shafts, or this far above or below the wheels, has lost hold.</summary>
     private const float CartSlip = 1.6f, MaxCartTilt = 2.2f;
 
@@ -34,13 +54,14 @@ public static partial class Locomotion
             s.Axle += below.Travel;
         Vector3 to = Flat(feet - s.Axle);
         float distance = to.Length();
-        if (distance > CartShape.Longest + CartSlip || distance < 0.2f || MathF.Abs(feet.Y - s.Axle.Y) > MaxCartTilt)
+        float more = s.Burden == Burden.Team ? HorseLength : 0f, shortest = CartShape.Shortest + more, longest = CartShape.Longest + more;
+        if (distance > longest + CartSlip || distance < 0.2f || MathF.Abs(feet.Y - s.Axle.Y) > MaxCartTilt)
         {
-            s.LetGo();
+            s.Unhitch();
             return;
         }
         // More than the longest pulls it along, less than the shortest pushes it back.
-        float gap = distance - Math.Clamp(distance, CartShape.Shortest, CartShape.Longest);
+        float gap = distance - Math.Clamp(distance, shortest, longest);
         if (gap == 0f)
             return;
         Vector3 motion = to / distance * Math.Clamp(gap, -MaxCartStep, MaxCartStep);
@@ -48,12 +69,12 @@ public static partial class Locomotion
             return;
         // It is stuck, so only let them move in a way that slackens the shafts.
         float gapBefore = Flat(before - s.Axle).Length();
-        gapBefore -= Math.Clamp(gapBefore, CartShape.Shortest, CartShape.Longest);
+        gapBefore -= Math.Clamp(gapBefore, shortest, longest);
         if (MathF.Abs(gap) <= MathF.Abs(gapBefore))
             return;
         if (!grounded)
         {
-            s.LetGo();
+            s.Unhitch();
             return;
         }
         feet = before;

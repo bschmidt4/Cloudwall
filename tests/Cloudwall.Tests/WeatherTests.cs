@@ -340,6 +340,56 @@ public sealed class WeatherTests
     }
 
     [Fact]
+    public void Nobody_asleep_is_struck_and_neither_is_whoever_stands_below_a_high_house()
+    {
+        // On what is built, for whoever stands on it. Those beside it are far enough below.
+        var at = Bare();
+        var w = World(at, SkyKind.Cloudy);
+        var a = w.Join("a");
+        var hurt = new List<DeathCause>();
+        a.Hurt += (cause, _, _) => hurt.Add(cause);
+        w.Server.AddBuilding(at + new Vector3(3f, 0.2f, 0f), 0f, [(Real.PieceOf(Real.Find("stone_foundation"))!, default)], "ben");
+        float roof = at.Y + 9f;
+        w.Ground.Wall = (from, to) => from.Y > roof && to.Y <= roof && from.X == to.X && from.Z == to.Z;
+        w.Server.Aim(StrikeKind.Rock, at.X + 1f, at.Z);
+        Assert.InRange(Assert.Single(w.Server.Strikes).At.Y, roof - 4f, roof + 1f);
+        w.Run(100);
+        Assert.Empty(hurt);
+        w.Ground.Wall = null;
+        w.Net.ServerEnd.RaiseDisconnected(0, "");
+        w.Clients.Remove(a);
+        w.Run(30 * 20);
+        var health = w.Server.StateOf(1);
+        w.Server.Aim(StrikeKind.Rock, at.X + 1f, at.Z);
+        w.Run(100);
+        Assert.Equal(health, w.Server.StateOf(1));
+    }
+
+    [Fact]
+    public void Slopes_and_boulders_keep_off_sand_too()
+    {
+        // Somewhere with a steep slope against the wind
+        var place = (from r in Enumerable.Range(5, 100) from i in Enumerable.Range(0, 16)
+            let x = Canyon.X + r * 4f * MathF.Cos(i * 0.39f) let z = Canyon.Z + r * 4f * MathF.Sin(i * 0.39f)
+            where Land.BiomeAt((int)x, (int)z) == Biome.Canyon && Land.SurfaceAt(x + Upwind.X * 3f, z + Upwind.Z * 3f) > Land.SurfaceAt(x, z) + 3f
+                && Land.WaterAt(x, z, out _) is var water && !(water > Land.SurfaceAt(x, z))
+            select new Vector3(x, Land.SurfaceAt(x, z), z)).First();
+        var w = World(place, SkyKind.Sandstorm);
+        var a = w.Join("a");
+        w.Run(65);
+        Assert.Equal(Trouble.None, a.Trouble);
+    }
+
+    [Fact]
+    public void Strong_weather_never_comes_twice_in_a_row()
+    {
+        foreach (var region in Real.Weather!.Regions.Values)
+            foreach (var sky in Enum.GetValues<SkyKind>().Where(k => k > SkyKind.Storm))
+                for (float roll = 0f; roll <= 1f; roll += 0.05f)
+                    Assert.NotEqual(sky, region.Pick(roll, sky));
+    }
+
+    [Fact]
     public void Lightning_goes_into_a_tree_nearby_and_never_to_where_people_arrive()
     {
         var w = World(Bare(), SkyKind.Cloudy);

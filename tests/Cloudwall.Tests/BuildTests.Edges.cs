@@ -328,7 +328,7 @@ public sealed partial class BuildTests
     [Theory]
     [InlineData("\"claimReach\": 10,", "claimReach")]
     [InlineData("\"startClear\": 0,", "startClear")]
-    [InlineData("\"slowPercentEach\": 5", "slowPercentEach")]
+    [InlineData("\"slowPercentEach\": 5,", "slowPercentEach")]
     public void A_missing_rule_is_an_error_instead_of_none_at_all(string line, string name) =>
         Assert.Contains(name, Assert.Throws<InvalidDataException>(() => Rules(line, "")).Message);
 

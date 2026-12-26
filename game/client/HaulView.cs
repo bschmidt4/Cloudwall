@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
@@ -12,12 +13,22 @@ public sealed class HaulView(ClientSession session)
 {
     private const float LiftReach = 1.8f, CartReach = 1.4f;
 
-    private Action? _act;
+    /// <summary>From a horse or the water, things are a little further away.</summary>
+    private const float MountReach = 1.6f;
+
+    private Action? _act, _other;
 
     /// <summary>What E would do right now, or nothing.</summary>
     public string Prompt { get; private set; } = "";
 
     public bool CanAct => _act != null;
+
+    /// <summary>What X would do. Returns whether there was anything to do.</summary>
+    public bool ActOther()
+    {
+        _other?.Invoke();
+        return _other != null;
+    }
 
     /// <summary>The log or cart that E would do something with, if there is one.</summary>
     public RemoteObject? Item { get; private set; }
@@ -29,11 +40,17 @@ public sealed class HaulView(ClientSession session)
         return _act != null;
     }
 
-    public void Aim(in MoveState me, float yaw)
+    /// <param name="tick">The moment at which others are shown.</param>
+    public void Aim(in MoveState me, float yaw, double tick)
     {
-        (Prompt, _act, Item) = ("", null, null);
-        if (me.Frame != 0 || me.Swimming || me.Climbing)
+        (Prompt, _act, _other, Item) = ("", null, null, null);
+        if (me.Frame != 0 || me.Climbing)
             return;
+        if (me.Burden.Rides())
+        {
+            Riding(me);
+            return;
+        }
         var forward = new NVector3(-MathF.Sin(yaw), 0, -MathF.Cos(yaw));
         NVector3 feet = me.Position, chest = feet + new NVector3(0, 0.9f, 0);
         if (me.Burden == Burden.Cart)
@@ -41,6 +58,9 @@ public sealed class HaulView(ClientSession session)
             (Prompt, _act) = ($"E: let go of the {(session.Objects.GetValueOrDefault(me.Cart)?.Kind == ObjectKind.Cannon ? "cannon" : "cart")}", session.PutDown);
             return;
         }
+
+        if (Mounts(me, chest, forward, tick) || Animals(me, forward, tick) || me.Swimming)
+            return;
 
         RemoteObject? cart = null;
         float nearest = CartReach;
@@ -95,6 +115,94 @@ public sealed class HaulView(ClientSession session)
                 Prompt = "An empty cart. Stand at the end of its shafts to pull it";
             Item = _act != null ? cart : null;
         }
+    }
+
+    private void Riding(in MoveState me)
+    {
+        if (me.Burden == Burden.Team)
+        {
+            (Prompt, _act) = ($"E: unhitch the {(session.Objects.GetValueOrDefault(me.Cart)?.Kind == ObjectKind.Cannon ? "cannon" : "cart")}", session.PutDown);
+            return;
+        }
+        if (me.Burden == Burden.Horse && me.Grounded)
+            foreach (var o in session.Objects.Values)
+                if (o.Form.Wheeled && o.Resting && NVector3.DistanceSquared(o.Latest.Position, me.Position) < 40f && CartShape.AtShafts(o.Latest, me.Position, CartShape.HitchSlack))
+                {
+                    (Prompt, _act, Item) = ($"E: hitch your horse to the {(o.Kind == ObjectKind.Cannon ? "cannon" : "cart")}", () => session.Pull(o.Id), o);
+                    return;
+                }
+        (Prompt, _act) = (me.Burden == Burden.Horse ? "E: get off the horse" : "E: get out of the boat", session.PutDown);
+    }
+
+    /// <summary>Horses that trust people, and boats, with or without someone in them.</summary>
+    private bool Mounts(in MoveState me, NVector3 chest, NVector3 forward, double tick)
+    {
+        NVector3 feet = me.Position;
+        bool Before(NVector3 at) => at - feet is var to && NVector3.Dot(to, forward) > 0.2f * new NVector3(to.X, 0, to.Z).Length() - 0.3f;
+        RemoteObject? best = null;
+        float nearest = MountReach;
+        foreach (var o in session.Objects.Values)
+            if (o.Form.Rideable && o.Resting && (o.Kind == ObjectKind.Boat || me.Burden == Burden.None) && NVector3.DistanceSquared(o.Latest.Position, feet) < 25f
+                && o.Form.DistanceOutside(o.Latest, chest) is var distance && distance < nearest && Before(o.Latest.Position))
+                (best, nearest) = (o, distance);
+        if (me.Burden == Burden.Shoulder)
+        {
+            int full = best?.Cargo.Sum(c => c.Count) ?? 0, room = session.Data.Hauling.BoatHolds;
+            if (best == null || full >= room)
+                return false;
+            (Prompt, _act, Item) = ($"E: put {(session.Shoulder is { } carried ? NameOf(carried) : "it")} in the boat ({full} of {room})", () => session.LoadCart(best.Id), best);
+            return true;
+        }
+        if (me.Burden != Burden.None)
+            return false;
+        foreach (var (id, them) in session.Entities)
+        {
+            if (them.Rides is not { Form.Kind: ObjectKind.Boat, Driver: 0 } || them.Sample(tick) is not { Frame: 0 } at || session.Entities.Values.Any(e => e.Rides?.Driver == id)
+                || ObjectForm.Boat.DistanceOutside(MountShape.Pose(at.Position, at.Facing), chest) is var distance && distance >= nearest || !Before(at.Position))
+                continue;
+            (Prompt, _act) = ($"E: get into {(them.Name == "" ? "their" : them.Name + "'s")} boat", () => session.Board(id));
+            return true;
+        }
+        if (best == null)
+            return false;
+        Item = best;
+        _act = () => session.Mount(best.Id);
+        if (best.Kind == ObjectKind.Horse)
+        {
+            Prompt = "E: get on the horse";
+            return true;
+        }
+        Prompt = "E: get into the boat";
+        if (me.Swimming)
+            return true;
+        if (best.Cargo.Length == 0)
+            (Prompt, _other) = (Prompt + "\nX: lift the boat onto your shoulder", () => session.Lift(best.Id));
+        else if (best.Cargo[^1].Item is var last)
+            (Prompt, _other) = (Prompt + $"\nX: take {NameOf(last)} out ({best.Cargo.Sum(c => c.Count)} of {session.Data.Hauling.BoatHolds})", () => session.UnloadCart(best.Id, last));
+        return true;
+    }
+
+    /// <summary>Wild animals that can get used to people.</summary>
+    private bool Animals(in MoveState me, NVector3 forward, double tick)
+    {
+        if (me.Burden != Burden.None || me.Swimming || session.Terrain is not { } ground || session.Data.Animals is not { } animals)
+            return false;
+        foreach (var c in session.Creatures.Values)
+        {
+            if (c.Frame != 0 || animals.Kinds.FirstOrDefault(k => k.Kind == c.Kind)?.Tame is not { } tame)
+                continue;
+            NVector3 to = c.PositionAt(tick, ground) - me.Position;
+            float distance = to.Length();
+            if (distance > TameRules.Sees || NVector3.Dot(to, forward) < 0.7f * distance)
+                continue;
+            bool offers = session.InHand is { } food && tame.Eats.Contains(food);
+            if (offers && distance < TameRules.Reach - 0.3f)
+                (Prompt, _act) = ($"E: feed {NameOf(session.InHand!.Index)} to the horse", () => session.Feed(c.Id));
+            else
+                Prompt = offers ? "Walk up to the horse, but don't run" : $"A wild horse. It would eat {string.Join(" or ", tame.Eats.Select(i => i.Name.ToLowerInvariant()))} out of your hand";
+            return true;
+        }
+        return false;
     }
 
     private bool IsLarge(RemoteObject o) => o.Kind == ObjectKind.Log ? session.Data.Gathering != null

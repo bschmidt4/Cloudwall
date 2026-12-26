@@ -30,6 +30,9 @@ public static class CartShape
         return pose.Position + along * (Longest / MathF.Max(0.1f, new Vector2(along.X, along.Z).Length()));
     }
 
+    /// <summary>From a horse, the shafts can be this much further away.</summary>
+    public const float HitchSlack = 0.8f;
+
     /// <summary>Whether someone stands where they can take hold of the shafts: anywhere in front of the body, and not far above or below the wheels.</summary>
     public static bool AtShafts(in ObjectPose pose, Vector3 feet, float slack)
     {

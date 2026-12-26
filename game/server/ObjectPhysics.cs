@@ -54,7 +54,7 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
         {
             // Never simulated. It only moves when someone pulls it, or when the ground below it changes.
             PhysicsServer3D.BodySetMode(body, PhysicsServer3D.BodyMode.Static);
-            var (shape, middle) = form.Kind switch { ObjectKind.Cart or ObjectKind.Cannon => (_cart, CartMiddle), ObjectKind.Campfire => (_fire, FireMiddle), _ => (_bench, BenchMiddle) };
+            var (shape, middle) = form.Kind switch { ObjectKind.Cart or ObjectKind.Cannon => (_cart, CartMiddle), ObjectKind.Campfire => (_fire, FireMiddle), ObjectKind.Horse or ObjectKind.Boat => (_drop, Transform3D.Identity), _ => (_bench, BenchMiddle) };
             PhysicsServer3D.BodyAddShape(body, shape.GetRid(), middle);
             PhysicsServer3D.BodySetSpace(body, space);
             if (resting)
@@ -109,6 +109,15 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
     {
         var (body, form) = _bodies[id];
         ground.Prepare(pose.Position, CartShape.Longest + 1.5f);
+        if (form.Rideable)
+        {
+            // On whatever is below it, however far down, or on the water. Below the edge of the land there is nothing.
+            float stands = Below(pose.Position, body, 400f) ?? pose.Position.Y - 1000f, floats = ground.WaterAt(pose.Position, out _) - MountShape.DraftOf(form.Kind);
+            var settled = pose with { Position = pose.Position with { Y = floats > stands && floats < pose.Position.Y + 4f ? floats : stands } };
+            _moved[id] = new Motion(settled, Vector3.Zero, Vector3.Zero);
+            Place(body, settled);
+            return;
+        }
         if (!form.Wheeled)
         {
             // Level, on the highest ground below it
@@ -133,11 +142,11 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
     }
 
     /// <summary>The height of whatever is solid below a point, or above it if ground was raised over it.</summary>
-    private float? Below(NVector3 at, Rid self)
+    private float? Below(NVector3 at, Rid self, float reach = 12f)
     {
         float top = Mathf.Max(at.Y, ground.HeightAt(at) is var h && h - at.Y is > 0f and < 4f ? h : at.Y) + 0.6f;
         _down.From = new Vector3(at.X, top, at.Z);
-        _down.To = new Vector3(at.X, top - 12f, at.Z);
+        _down.To = new Vector3(at.X, top - reach, at.Z);
         _down.Exclude = [self];
         var hit = PhysicsServer3D.SpaceGetDirectState(space).IntersectRay(_down);
         return hit.Count > 0 ? hit["position"].AsVector3().Y : null;
@@ -164,7 +173,8 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
         if (_bodies[id].Form is { Stands: true, Kind: var kind })
         {
             Place(body, pose);
-            PhysicsServer3D.BodySetCollisionLayer(body, (kind is ObjectKind.Cart or ObjectKind.Cannon ? GodotCollision.CartLayer : GodotCollision.WorldLayer) | LooseLayer);
+            // Nobody bumps into a horse or boat.
+            PhysicsServer3D.BodySetCollisionLayer(body, new ObjectForm(kind).Rideable ? 0 : (kind is ObjectKind.Cart or ObjectKind.Cannon ? GodotCollision.CartLayer : GodotCollision.WorldLayer) | LooseLayer);
             return;
         }
         PhysicsServer3D.BodySetState(body, PhysicsServer3D.BodyState.LinearVelocity, Vector3.Zero);

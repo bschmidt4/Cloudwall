@@ -23,6 +23,37 @@ public partial class CharacterView : Node3D
     /// <summary>Everything but the name, so the body can lean without moving it.</summary>
     private readonly Node3D _body = new();
     private float _flash, _lean, _drop;
+    private Ridden? _rides;
+    private Node3D? _mount;
+    /// <summary>How much higher someone sits than they would stand.</summary>
+    private float _seat;
+    private readonly List<MeshInstance3D> _legs = [];
+
+    /// <summary>Puts them on a horse or in a boat, or takes that away again.</summary>
+    public void Ride(Ridden? what)
+    {
+        if (what is { Form.Kind: ObjectKind.Boat } boat && _mount is BoatModel shown)
+            shown.Show(boat.Cargo);
+        if (what?.Form == _rides?.Form && what?.Driver == _rides?.Driver)
+            return;
+        _rides = what;
+        _mount?.QueueFree();
+        _mount = what is not { Driver: 0 } it ? null : it.Form.Kind == ObjectKind.Horse ? new HorseModel(it.Form.Variant, saddle: true) : new BoatModel();
+        if (_mount != null)
+            AddChild(_mount);
+        (_mount as BoatModel)?.Show(what!.Value.Cargo);
+        bool horse = what?.Form.Kind == ObjectKind.Horse;
+        _seat = what == null ? 0f : horse ? 0.95f : -0.3f;
+        for (int i = 0; i < 2; i++)
+        {
+            float side = i == 0 ? -1f : 1f;
+            // Astride, or stretched out in front of them
+            _legs[i].Position = what == null ? new Vector3(side * 0.13f, 0.37f, 0) : horse ? new Vector3(side * 0.4f, 0.42f, -0.06f) : new Vector3(side * 0.13f, 0.66f, -0.36f);
+            _legs[i].RotationDegrees = what == null ? Vector3.Zero : horse ? new Vector3(-12, 0, side * 24) : new Vector3(80, 0, 0);
+        }
+        _name.Position = new Vector3(0, 2.2f + _seat, 0);
+        _voice.Position = new Vector3(0, 2.45f + _seat, 0);
+    }
     /// <summary>The right arm turns around this shoulder, and whatever is in hand turns with it.</summary>
     private readonly Node3D _shoulder = new() { Position = new Vector3(0.26f, 1.36f, 0) };
     /// <summary>The left arm, with a shield on it.</summary>
@@ -55,7 +86,9 @@ public partial class CharacterView : Node3D
 
         foreach (float side in new[] { -0.13f, 0.13f })
         {
-            Part(new CapsuleMesh { Radius = 0.1f, Height = 0.75f }, dark, new Vector3(side, 0.37f, 0));
+            var leg = new MeshInstance3D { Mesh = new CapsuleMesh { Radius = 0.1f, Height = 0.75f }, MaterialOverride = dark, Position = new Vector3(side, 0.37f, 0) };
+            _legs.Add(leg);
+            _body.AddChild(leg);
         }
         _body.AddChild(_left);
         _left.AddChild(new MeshInstance3D
@@ -128,14 +161,14 @@ public partial class CharacterView : Node3D
         Rotation = new Vector3(0, facing, 0);
         bool down = (flags & MoveFlags.Down) != 0;
         float target = down ? -1.5f : (flags & MoveFlags.Swimming) != 0 ? -1.1f : (flags & MoveFlags.Climbing) != 0 ? -0.12f : glides ? -0.5f
-            : (flags & MoveFlags.Staggered) != 0 ? 0.35f : (flags & MoveFlags.Dodging) != 0 ? -0.45f : (flags & MoveFlags.Sprinting) != 0 ? -0.22f : 0f;
+            : (flags & MoveFlags.Staggered) != 0 ? 0.35f : (flags & MoveFlags.Dodging) != 0 ? -0.45f : (flags & MoveFlags.Sprinting) != 0 ? _rides != null ? -0.3f : -0.22f : 0f;
         // Whoever comes into view asleep was lying there already.
         float blend = _posed ? 0.15f : 1f;
         _posed = true;
         _lean = Mathf.Lerp(_lean, target, blend);
         _body.Rotation = new Vector3(_lean, 0, 0);
         _drop = Mathf.Lerp(_drop, down ? 0.85f : 0f, blend);
-        _body.Position = new Vector3(0, -_lean * 0.75f - _drop, 0);
+        _body.Position = new Vector3(0, (_rides != null ? 0f : -_lean * 0.75f) - _drop + _seat, _rides != null ? -_lean * 0.6f : 0f);
         bool winding = (flags & MoveFlags.Winding) != 0;
         _guarding = (flags & MoveFlags.Guarding) != 0;
         // A weapon that comes down was swung, unless something kept them from it.
@@ -313,6 +346,8 @@ public partial class CharacterView : Node3D
 
     public override void _Process(double delta)
     {
+        (_mount as HorseModel)?.Step((float)delta, graze: false);
+        (_mount as BoatModel)?.Step((float)delta, rowed: true);
         // Up over the shoulder, then down hard.
         // A bow is held out in front instead.
         float rest = _held == null || _bow ? 0f : 0.45f, high = _bow ? 1.55f : 2.5f, done = 1f - _swing;

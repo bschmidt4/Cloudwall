@@ -98,6 +98,13 @@ public enum MessageType : byte
     /// <summary>Load a cannon, or fire it.</summary>
     UseCannon = 51,
 
+    /// <summary>Get on a tame horse or into a boat.</summary>
+    Mount = 52,
+    /// <summary>Get into a boat that someone rows.</summary>
+    Board = 53,
+    /// <summary>Feed the food in hand to an animal.</summary>
+    Feed = 54,
+
     // Server to client
     Welcome = 64,
     EntitiesEnter = 65,
@@ -221,6 +228,8 @@ public enum MessageType : byte
     WardStruck = 130,
     /// <summary>Lightning or a glowing rock is about to come down: which, where and at which tick.</summary>
     Strike = 131,
+    /// <summary>An animal ate out of the player's hand: which, how often so far, and how often it takes.</summary>
+    Fed = 132,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

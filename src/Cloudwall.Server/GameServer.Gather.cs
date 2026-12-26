@@ -33,10 +33,10 @@ public sealed partial class GameServer
 
     // --- In hand --------------------------------------------------------------------------------
 
-    private static (uint Hand, uint Shoulder, uint Head, uint Body, uint Arm) HeldCode(ServerPlayer p)
+    private static (uint Hand, uint Shoulder, uint Head, uint Body, uint Arm, Ridden? Rides) HeldCode(ServerPlayer p)
     {
         static uint Code(in ItemStack stack) => stack.Empty ? 0u : stack.Item + 1u;
-        return (p.Pack.KindIn(p.Hand) is { } held ? held.Index + 1u : 0u, Code(p.Shoulder), Code(p.Pack.Worn[0]), Code(p.Pack.Worn[1]), Code(p.Pack.Worn[2]));
+        return (p.Pack.KindIn(p.Hand) is { } held ? held.Index + 1u : 0u, Code(p.Shoulder), Code(p.Pack.Worn[0]), Code(p.Pack.Worn[1]), Code(p.Pack.Worn[2]), RiddenBy(p));
     }
 
     private bool OnHold(ServerPlayer p, ref PacketReader r)
@@ -64,6 +64,7 @@ public sealed partial class GameServer
         _writer.VarUInt(held.Head);
         _writer.VarUInt(held.Body);
         _writer.VarUInt(held.Arm);
+        Ridden.Write(_writer, held.Rides);
         Send(p.Peer, Delivery.Reliable);
         foreach (var other in _players.Values)
             if (other.Visible.ContainsKey(p.Id))

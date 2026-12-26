@@ -20,6 +20,11 @@ public sealed partial class GameServer
     /// <summary>Where one is about to come down, there isn't another this close. Otherwise a crowd would have no place left to stand.</summary>
     private const float StrikeApart = 12f;
 
+    /// <summary>How far above the ground it can strike what was built.</summary>
+    private const float HighestRoof = 60f;
+    /// <summary>Whoever is this much lower than where it strikes is safe, such as beside a house.</summary>
+    private const float StrikeBelow = 4f;
+
     private readonly record struct SkyStrike(StrikeKind Kind, Vector3 At, uint Lands);
 
     private readonly List<SkyStrike> _fromSky = [];
@@ -61,6 +66,9 @@ public sealed partial class GameServer
         float ground = _terrain!.Map.StandingHeightAt(x, z);
         if (float.IsNaN(ground) || _terrain.Map.Land.Starts.Any(s => new Vector2(s.X - x, s.Z - z).Length() < (_options.Data.Combat?.Peace ?? 0f) + StrikeApart))
             return;
+        // Up on whatever is built there, or its mark would be hidden below the feet of whoever stands on it.
+        if (Builds?.PiecesNear(new Vector3(x, ground, z), 12f).Any() == true && _collision.Ray(new Vector3(x, ground + HighestRoof, z), new Vector3(x, ground + 0.1f, z), out var top))
+            ground = top.Y;
         // Not a number where there is no water
         var at = new Vector3(x, _terrain.Map.Land.WaterAt(x, z, out _) is var water && water > ground ? water : ground, z);
         if (_fromSky.Any(s => Vector2.Distance(new(s.At.X, s.At.Z), new(x, z)) < StrikeApart))
@@ -95,9 +103,9 @@ public sealed partial class GameServer
         _grid.Query(strike.At, reach + 2f, _inTheWay);
         foreach (uint id in _inTheWay.ToList())
         {
-            // A roof takes the blow for whoever is below it. Bases are never harmed by the weather.
-            if (!TryPerson(id, out var p) || p.State.Frame != 0 || InPeace(p, combat) || Vector2.Distance(new(p.World.X, p.World.Z), new(strike.At.X, strike.At.Z)) >= reach
-                || p.World.Y > strike.At.Y + Prop.TrunkHeight || Underground(p.World) || Roofed(p))
+            // A roof takes the blow for whoever is below it. Bases are never harmed by the weather, and neither is anyone asleep, who can't step aside.
+            if (!_players.TryGetValue(id, out var p) || p.State.Frame != 0 || InPeace(p, combat) || Vector2.Distance(new(p.World.X, p.World.Z), new(strike.At.X, strike.At.Z)) >= reach
+                || p.World.Y > strike.At.Y + Prop.TrunkHeight || p.World.Y < strike.At.Y - StrikeBelow || Underground(p.World) || Roofed(p))
                 continue;
             float harm = rock ? rules.RockHarm : rules.BoltHarm;
             if (Warded(p, ref harm))
@@ -134,8 +142,9 @@ public sealed partial class GameServer
 
     private bool OutOfTheWind(ServerPlayer p)
     {
-        Vector3 chest = p.World + new Vector3(0f, 1f, 0f);
-        return _collision.WallBetween(chest, chest - new Vector3(SkyState.WindWay.X, 0f, SkyState.WindWay.Y) * WindReach);
+        Vector3 chest = p.World + new Vector3(0f, 1f, 0f), against = chest - new Vector3(SkyState.WindWay.X, 0f, SkyState.WindWay.Y) * WindReach;
+        // Boulders, slopes and tree trunks do as well as anything built.
+        return _collision.WallBetween(chest, against) || _collision.Ray(chest, against, out _);
     }
 
     private bool BreathesClean(ServerPlayer p) => p.Vitals.Effect == Effect.Breathing || p.Pack.Worn.Any(s => !s.Empty && _options.Data.KindOf(s).Filters);

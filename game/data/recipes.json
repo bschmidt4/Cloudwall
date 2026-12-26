@@ -51,6 +51,7 @@
   { "makes": "cannon", "needs": { "stone_scale": 20, "plank": 12, "fang": 4 }, "seconds": 30, "at": "bench" },
   { "makes": "plank", "count": 4, "needs": { "log": 1 }, "seconds": 3, "at": "bench" },
   { "makes": "cart", "needs": { "plank": 12, "branch": 6 }, "seconds": 12, "at": "bench" },
+  { "makes": "boat", "needs": { "plank": 14, "branch": 4 }, "seconds": 20, "at": "bench" },
   { "makes": "wood_foundation", "needs": { "plank": 6 }, "seconds": 4, "at": "bench" },
   { "makes": "wood_floor", "needs": { "plank": 4 }, "seconds": 3, "at": "bench" },
   { "makes": "wood_wall", "needs": { "plank": 4 }, "seconds": 3, "at": "bench" },

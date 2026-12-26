@@ -146,7 +146,7 @@ public sealed partial class GameServer
 
     private WorldCreatures.Person PreyOf(ServerPlayer p, bool below) => new(p.Id, p.State.Position,
         p.State.Swimming || _options.Data.Combat is not { } rules || InPeace(p, rules), below ? _terrain!.Map.Inside(p.World)?.Cellar.Id ?? uint.MaxValue : 0, p.State.Gliding,
-        p.Pack.Worn.Max(s => s.Empty ? 0f : _options.Data.KindOf(s).Hides), p.LooksAt);
+        p.Pack.Worn.Max(s => s.Empty ? 0f : _options.Data.KindOf(s).Hides), p.LooksAt, OfferedBy(p));
 
     /// <summary>An animal strikes at everyone in front of it. Sleepers are left alone.</summary>
     private void Maul(WorldCreatures.Creature c)

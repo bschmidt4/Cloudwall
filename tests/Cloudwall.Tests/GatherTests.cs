@@ -607,7 +607,9 @@ public sealed class GatherTests : IDisposable
     public void Damaged_forms_are_refused()
     {
         Assert.Equal(ObjectForm.TrunkOf(Tree.Prop), ObjectForm.From((byte)ObjectKind.Trunk, ObjectForm.TrunkOf(Tree.Prop).Details));
-        Assert.Null(ObjectForm.From(9, 0));
+        Assert.Null(ObjectForm.From((byte)(Enum.GetValues<ObjectKind>().Max() + 1), 0));
+        Assert.Null(ObjectForm.From((byte)ObjectKind.Horse, MountShape.Coats));
+        Assert.Null(ObjectForm.From((byte)ObjectKind.Boat, 1));
         Assert.Null(ObjectForm.From((byte)ObjectKind.Log, 5));
         Assert.Null(ObjectForm.From((byte)ObjectKind.Trunk, 0));
         Assert.Null(ObjectForm.From((byte)ObjectKind.Trunk, (uint)PropKind.Rock | 100 << 16));

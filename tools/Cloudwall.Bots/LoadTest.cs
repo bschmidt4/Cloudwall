@@ -251,7 +251,7 @@ internal static class LoadTest
                     s.UseCannon(cannon.Id, fires: cannon.Cargo.Length > 0, yaw, 0f);
             }
             else if (waited % 150 == 100)
-                s.MakeCart(cannon: true);
+                s.MakeCart(ObjectKind.Cannon);
             s.Tick(0f, 0f, yaw, Buttons.None, now);
             return;
         }

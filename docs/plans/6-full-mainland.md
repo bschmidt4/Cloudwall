@@ -46,7 +46,7 @@ The decisions behind this are in [DESIGN.md](../DESIGN.md).
 | Volcanic land | Hot, day and night. Black glass and iron, which make the best tools and weapons that can be made |
 | Horses | Live in meadow and highlands. Calmed by feeding, then ridden at 12 m/s, or 8 m/s with a cart. Anyone can take one that is not locked up |
 | Roads | Lead from every start to every region. Walking on one is a tenth faster, and carts are slowed half as much |
-| Boats | Made of planks at a workbench, for two people and a few large things. They go where the river goes, and slowly against it |
+| Boats | Made of planks and branches at a workbench, for two people and a few large things. They go where the river goes, and slowly against it |
 | Traders | Walk the roads with a pack animal and a guard. They buy most things and sell a few, and what they have changes |
 | Camps | Several in every region, more and stronger toward the edge. Whoever clears one gets its chests, and others move in some hours later |
 
@@ -59,7 +59,7 @@ Each step ends with something you can try, passing tests, a review and a commit.
 | 1 (done) | **The large land.** Map in tiles, new layout, drawing it, old worlds | A client joins as fast as before, and the whole land can be crossed without a stutter |
 | 2 (done) | **New regions and danger.** Climate, plants, animals, materials | Each region has a reason to go there and a reason to be careful |
 | 3 (done) | **Strong weather** | Every kind gives a warning, and can be survived by someone prepared |
-| 4 | **Roads, horses and boats** | Riding is smooth with 100 ms of lag |
+| 4 (done) | **Roads, horses and boats** | Riding is smooth with 100 ms of lag |
 | 5 | **Coins, traders and jobs** | Someone can earn coins, spend them and lose them |
 | 6 | **Hostile people and events** | One careful player can clear a small camp, and a group a large one |
 | 7 | **Land and light** | The regions can be told apart at a glance, at 60 frames a second |

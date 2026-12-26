@@ -76,6 +76,9 @@ public sealed class GroundCollision
 
     private void OnRockChanged(uint cellar) => _staleCellars.Add(cellar);
 
+    /// <summary>Whether someone stands on an old road, and not on a floor above it or in a cave below.</summary>
+    public bool OnRoad(NVector3 at) => _map.Land.IsRoad((int)MathF.Round(at.X), (int)MathF.Round(at.Z)) && MathF.Abs(at.Y - _map.StandingHeightAt(at.X, at.Z)) < 0.6f;
+
     public float WaterAt(NVector3 at, out NVector3 flow)
     {
         float surface = _map.Land.WaterAt(at.X, at.Z, out flow);

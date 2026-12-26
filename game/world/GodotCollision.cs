@@ -25,7 +25,9 @@ public sealed class GodotCollision : ICollisionWorld
 
     private readonly Rid _space;
     private readonly Rid _probe;
-    private readonly CapsuleShape3D _shape = new() { Radius = Locomotion.CapsuleRadius, Height = Locomotion.CapsuleHeight };
+    private readonly CapsuleShape3D _shape = new() { Radius = Locomotion.CapsuleRadius, Height = Locomotion.CapsuleHeight }, _riderShape = new() { Radius = Locomotion.RiderRadius, Height = Locomotion.RiderHeight };
+    private readonly Rid _rider;
+    private readonly Rider _riding;
     private readonly PhysicsTestMotionParameters3D _parameters = new() { Margin = Margin, MaxCollisions = 6 };
     private readonly PhysicsTestMotionResult3D _result = new();
     /// <summary>The ground with its trees and boulders, the ruins, which nobody can see or reach through, and the door of the vault.</summary>
@@ -34,13 +36,31 @@ public sealed class GodotCollision : ICollisionWorld
     public GodotCollision(Rid space)
     {
         _space = space;
-        _probe = PhysicsServer3D.BodyCreate();
-        PhysicsServer3D.BodySetMode(_probe, PhysicsServer3D.BodyMode.Kinematic);
-        PhysicsServer3D.BodyAddShape(_probe, _shape.GetRid());
-        PhysicsServer3D.BodySetCollisionLayer(_probe, 0);
-        PhysicsServer3D.BodySetCollisionMask(_probe, WorldLayer | CartLayer);
-        PhysicsServer3D.BodySetSpace(_probe, space);
+        _probe = Probe(_shape);
+        _rider = Probe(_riderShape);
+        _riding = new Rider(this);
     }
+
+    private Rid Probe(Shape3D shape)
+    {
+        Rid probe = PhysicsServer3D.BodyCreate();
+        PhysicsServer3D.BodySetMode(probe, PhysicsServer3D.BodyMode.Kinematic);
+        PhysicsServer3D.BodyAddShape(probe, shape.GetRid());
+        PhysicsServer3D.BodySetCollisionLayer(probe, 0);
+        PhysicsServer3D.BodySetCollisionMask(probe, WorldLayer | CartLayer);
+        PhysicsServer3D.BodySetSpace(probe, _space);
+        return probe;
+    }
+
+    /// <summary>The same world for someone on a horse or in a boat.</summary>
+    private sealed class Rider(GodotCollision world) : ICollisionWorld
+    {
+        public bool Sweep(NVector3 feet, NVector3 motion, out SweepHit hit) => world.Sweep(world._rider, Locomotion.RiderHeight, feet, motion, out hit);
+    }
+
+    public ICollisionWorld Riding => _riding;
+
+    public bool OnRoad(NVector3 feet) => Ground?.OnRoad(feet) == true;
 
     /// <summary>Set once the land is known. Worlds of only islands have none.</summary>
     public GroundCollision? Ground { get; set; }
@@ -53,14 +73,16 @@ public sealed class GodotCollision : ICollisionWorld
         return any;
     }
 
-    public bool Sweep(NVector3 feet, NVector3 motion, out SweepHit hit)
+    public bool Sweep(NVector3 feet, NVector3 motion, out SweepHit hit) => Sweep(_probe, Locomotion.CapsuleHeight, feet, motion, out hit);
+
+    private bool Sweep(Rid probe, float height, NVector3 feet, NVector3 motion, out SweepHit hit)
     {
         Ground?.Prepare(feet);
         _parameters.From = new Transform3D(Basis.Identity,
-            new Vector3(feet.X, feet.Y + Locomotion.CapsuleHeight / 2f, feet.Z));
+            new Vector3(feet.X, feet.Y + height / 2f, feet.Z));
         _parameters.Motion = motion.ToGodot();
         hit = default;
-        if (!PhysicsServer3D.BodyTestMotion(_probe, _parameters, _result))
+        if (!PhysicsServer3D.BodyTestMotion(probe, _parameters, _result))
             return false;
         // Touching several things at once, the engine lists them in an order that differs between computers.
         // Taking the one most in the way gives the client and server the same answer.
@@ -178,6 +200,7 @@ public sealed class GodotCollision : ICollisionWorld
     {
         Ground?.Free();
         PhysicsServer3D.FreeRid(_probe);
+        PhysicsServer3D.FreeRid(_rider);
         foreach (var (ground, ruins, door, _) in _islands.Values)
         {
             PhysicsServer3D.FreeRid(ground);

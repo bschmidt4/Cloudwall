@@ -38,7 +38,8 @@ public sealed partial class GameServer
         foreach (var (biome, region) in rules.Regions)
             if (CurrentTick >= _skies[biome].Until)
             {
-                var next = region.Pick(Random.Shared.NextSingle());
+                // The same strong weather again would go on for longer than was announced.
+                var next = region.Pick(Random.Shared.NextSingle(), _skies[biome].Sky.To is var now && RegionSky.IsStrong(now) ? now : null);
                 changed |= Turn(biome, next);
                 _skies[biome] = (_skies[biome].Sky, CurrentTick + SkyTicks(rules, next));
             }

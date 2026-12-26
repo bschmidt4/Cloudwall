@@ -145,6 +145,9 @@ public partial class Hud : CanvasLayer
     /// <summary>How a blow ended. It has a line of its own, so that it never hides anything more important.</summary>
     public void ShowBlow(string text) => (_blow.Text, _blowTime) = (text, 1.2f);
 
+    /// <summary>Whether there is still something to read that <see cref="Say"/> would replace.</summary>
+    public bool Speaking => _messageTime > 0f;
+
     public void Say(string text, float seconds = 5f)
     {
         _message.Text = text;

@@ -112,6 +112,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         AddChild(_fish = new FishView(_session, _collision));
         AddChild(_voice = new VoiceChat(_session, _collision));
         _session.MuteChanged += (id, muted) => _hud.Say(muted ? $"You don't hear {NameOf(id)} any more. Look at them and press M to change that." : $"You hear {NameOf(id)} again.");
+        _session.Fed += (_, meals, needs) => _hud.Say(meals >= needs ? "The horse trusts you now. Anyone can ride it." : $"The horse eats out of your hand ({meals} of {needs}). Wait until it has finished.", 4f);
         _session.Caught += kind => _hud.Say($"You pulled out a {kind.Name.ToLowerInvariant()}!", 3f);
         var quickBar = new QuickBar(_session);
         _hud.AddChild(quickBar);
@@ -280,6 +281,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "caller" or "hearer" ? new VoicePilot(_session, role, _voice)
                     : role is "blessed" or "reborn" ? new RelicPilot(_session, role)
                     : role is "settler" or "islander" or "castaway" ? new AboardPilot(_session, role)
+                    : role is "rower" or "passenger" or "stabler" ? new RidePilot(_session, role)
                     : role == "rafter" ? new RaftPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
                 : new Autopilot(_session, args.Get("seconds", 60));
@@ -485,7 +487,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     _session.Harvest(sprout.At.X, sprout.At.Z, early: true);
                 return;
             }
-            if (_build?.TakeDown() == true)
+            if (_haul.ActOther() || _build?.TakeDown() == true)
                 return;
             if (_craft.Bench is { } bench && AtBench)
                 _session.TakeBench(bench.Id);
@@ -560,7 +562,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         else if (key == Key.J && _session.ShortcutsAllowed)
         {
             // One kind after another
-            _session.Summon(_summons = _summons >= CreatureKind.Lizard ? CreatureKind.Boar : _summons + 1);
+            _session.Summon(_summons = _summons >= CreatureKind.Horse ? CreatureKind.Boar : _summons + 1);
             _hud.Say($"{_summons}", 2f);
         }
         else if (key == Key.K && _session.ShortcutsAllowed)
@@ -569,7 +571,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
         else if (key == Key.U && _session.ShortcutsAllowed)
         {
-            _session.MakeCart(cannon: true);
+            _session.MakeCart(ObjectKind.Cannon);
+        }
+        else if (key is Key.H or Key.B && _session.ShortcutsAllowed)
+        {
+            _session.MakeCart(key == Key.H ? ObjectKind.Horse : ObjectKind.Boat);
         }
         else if (key == Key.L && _session.ShortcutsAllowed)
         {
@@ -713,23 +719,34 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>The announced weather they were last told about.</summary>
     private (Biome, uint)? _warned;
 
+    /// <summary>1 for someone well below the ground.</summary>
+    private float _buried;
+
     private void ShowWeather(double tick, float delta)
     {
         var region = Region;
         var there = _session.SkyOver(region, tick);
         // One must stop before the other begins, or rain would turn into snow in the air. There is neither over the void.
         bool snows = _session.Data.Weather?.Regions.GetValueOrDefault(region)?.Snow ?? false;
-        var falls = there.Sand > 0f ? FallKind.Sand : there.Ash > 0f ? FallKind.Ash : there.Falling <= 0f ? _falls : snows ? FallKind.Snow : FallKind.Rain;
-        if (falls != _falls && MathF.Max(_weather.Falling, MathF.Max(_weather.Sand, _weather.Ash)) > 0.02f)
-            there = there with { Falling = 0f, Sand = 0f, Ash = 0f };
+        // There is only thunder where lightning can strike.
+        if (snows || _session.Predicted.Frame != 0)
+            there = there with { Bolts = 0f };
+        // Whatever there is most of
+        float most = MathF.Max(there.Falling, MathF.Max(there.Sand, there.Ash));
+        var falls = most <= 0f ? _falls : there.Sand >= most ? FallKind.Sand : there.Ash >= most ? FallKind.Ash : snows ? FallKind.Snow : FallKind.Rain;
+        if (falls != _falls && _falls switch { FallKind.Sand => _weather.Sand, FallKind.Ash => _weather.Ash, _ => _weather.Falling } > 0.02f)
+            there = _falls switch { FallKind.Sand => there with { Sand = 0f }, FallKind.Ash => there with { Ash = 0f }, _ => there with { Falling = 0f } };
         else
             _falls = falls;
         _weather = SkyState.Lerp(_weather, there, 1f - MathF.Exp(-delta * 0.7f));
-        _atmosphere.SetTime(_session.DayTimeAt(tick) ?? DayTime.Always, _weather);
+        // None of it gets into a cave or cellar, though someone near the entrance still sees some.
+        bool below = _session is { Predicted: { Frame: 0, Position: var me }, Terrain: { } land } && land.StandingHeightAt(me.X, me.Z) > me.Y + 1f;
+        _buried = Mathf.MoveToward(_buried, below ? 1f : 0f, delta * 0.8f);
+        _atmosphere.SetTime(_session.DayTimeAt(tick) ?? DayTime.Always, _buried <= 0f ? _weather : SkyState.Lerp(_weather, _weather with { Falling = 0f, Frost = 0f, Sand = 0f, Mist = 0f, Ash = 0f, Fire = 0f }, _buried));
         _downfall.Show(_camera, _weather, _falls, Crown, _atmosphere.Brightness, delta);
-        _strikes.Draw(tick, _weather, delta);
+        _strikes.Draw(tick, _weather, delta, 1f - _buried);
         _scenery?.Haze(_session.SkyOver(Biome.Swamp, tick).Swell);
-        if (_session.SkyTurning(region) is { } sky && sky.IsComing(tick) && _warned != (region, sky.Since))
+        if (_session.SkyTurning(region) is { } sky && sky.IsComing(tick) && !_hud.Speaking && _warned != (region, sky.Since))
         {
             _warned = (region, sky.Since);
             _hud.Say(sky.To switch
@@ -1030,23 +1047,31 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             ? NVector3.Lerp(before + _previousOffset, state.Position + _session.VisualOffset, blend)
             : state.Position;
         _self.Visible = true;
+        double view = _session.ViewTick(renderClock);
+        float facing = state.Facing;
+        // Whoever only sits in a boat is drawn in it, wherever it is drawn.
+        if (state.Burden == Burden.Seat && _session.Rides is { Driver: var rower } && _session.Entities.TryGetValue(rower, out var rows))
+        {
+            var boat = rows.Sample(view);
+            (local, facing) = (boat.Position + MountShape.SeatOf(boat.Facing), boat.Facing);
+        }
         _self.Position = (_session.Frames.PositionAt(state.Frame, now) + local).ToGodot();
+        _self.Ride(state.Burden.Rides() ? _session.Rides : null);
         _islands.Draw(now, _self.Position);
         _hud.Island.Text = _islands.Text;
         _self.Hold(state.Burden == Burden.None ? _session.InHand?.Index : null, _session.Data);
         _self.Carry(state.Burden == Burden.Shoulder ? _session.Shoulder : null, _session.Data);
         _self.Wear(Worn(WornOn.Head), Worn(WornOn.Body), Worn(WornOn.Arm), _session.Data);
-        _self.Pose(state.Facing, state.Flags, swings: false);
+        _self.Pose(facing, state.Flags, swings: false);
 
-        double view = _session.ViewTick(renderClock);
         ObjectPose? cart = null;
-        if (state.Burden == Burden.Cart)
+        if (state.Burden.Pulls())
         {
             NVector3 axle = _previous.Cart == state.Cart ? NVector3.Lerp(_previous.Axle + _previousOffset, state.Axle + _session.VisualOffset, blend) : state.Axle;
             cart = CartShape.Pose(axle, local);
         }
         Cart = cart;
-        _objects?.Draw(view, now, cart);
+        _objects?.Draw(view, now, cart, (float)delta);
         _creatures?.Draw(view, now, (float)delta);
         _arrows.Draw(view);
         foreach (var (id, entity) in _session.Entities)
@@ -1056,6 +1081,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 AddChild(_others[id] = other = new CharacterView(new Color(0.9f, 0.6f, 0.3f), entity.Name));
             // Drawn where they stood on the island then, but on the island where it is now.
             other.Position = (_session.Frames.PositionAt(pose.Frame, now) + pose.Position).ToGodot();
+            other.Ride(entity.Rides);
+            if (entity.Rides?.Driver is { } driver && driver == _session.LocalId && state.Burden == Burden.Boat)
+                other.Position = _self.Position + MountShape.SeatOf(state.Facing).ToGodot();
             other.Hold(entity.Shoulder == null ? entity.Held : null, _session.Data);
             other.Carry(entity.Shoulder, _session.Data);
             other.Wear(entity.Head, entity.Body, entity.Arm, _session.Data);
@@ -1081,7 +1109,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _pitch = _autopilot?.Pitch ?? _pitch;
         _camera.Rotation = new Vector3(_pitch, _yaw, 0);
         // From higher up and further back while pulling a cart, or it would fill the view.
-        _cameraLift = Mathf.MoveToward(_cameraLift, state.Burden == Burden.Cart ? 1.4f : 0f, (float)delta * 2.5f);
+        _cameraLift = Mathf.MoveToward(_cameraLift, state.Burden switch { Burden.Cart => 1.4f, Burden.Horse => 1f, Burden.Team => 1.8f, _ => 0f }, (float)delta * 2.5f);
         Vector3 head = _self.Position + new Vector3(0, 1.6f, 0);
         if (_cameraLift > 0f)
         {
@@ -1117,7 +1145,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _magic.Draw(now, view, delta);
         _guns.Aim(_camera, _cameraDistance, state, _yaw);
         _objects?.Aim(_guns.Aimed);
-        _haul.Aim(state, _yaw);
+        _haul.Aim(state, _yaw, view);
         _fire.Aim(state, _yaw, now);
         _garden?.Aim(_pack.Visible ? null : AimPoint(), _clock);
         _garden?.Draw(_clock);
@@ -1143,8 +1171,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.Show(state, _self.Position.Y, (float)delta, _yaw);
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Values.Count(e => e.Slumber == Slumber.Awake)}\n" +
                        $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
-                       "WASD move, Shift sprint, Space jump, or open and fold a glider in the air, Ctrl let go, left click attack, use tool, eat, drink or fish, hold it with a weapon to strike harder or with a bow to draw it, right click lowers a bow, right click with a weapon or shield to guard, Q dodge, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, or load and fire a cannon, X take down with a hammer or pull up a plant, E pick up, harvest, feed a fire, drink or exchange names, T talk, Y whisper, talk or shout, O open the microphone, M mute whoever you look at, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
-                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 where people start, F6-F10 other places, F11 the next of the remaining ones, F12 the next island, L drop a log, K make a cart, U a cannon, C dig a cellar, G get items, N skip an eighth of the day, V change the weather, J call the next kind of wild animal" : "");
+                       "WASD move, Shift sprint, Space jump, or open and fold a glider in the air, Ctrl let go, left click attack, use tool, eat, drink or fish, hold it with a weapon to strike harder or with a bow to draw it, right click lowers a bow, right click with a weapon or shield to guard, Q dodge, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, or load and fire a cannon, X take down with a hammer or pull up a plant, or lift a boat, E pick up, harvest, feed a fire or a horse, ride, drink or exchange names, T talk, Y whisper, talk or shout, O open the microphone, M mute whoever you look at, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
+                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 where people start, F6-F10 other places, F11 the next of the remaining ones, F12 the next island, L drop a log, K make a cart, U a cannon, H a horse, B a boat, C dig a cellar, G get items, N skip an eighth of the day, V change the weather, J call the next kind of wild animal" : "");
 
         if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album && DisplayServer.GetName() != "headless")
             GetViewport().GetTexture().GetImage().SavePng($"{album}/{photo}.png");

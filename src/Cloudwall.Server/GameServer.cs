@@ -183,6 +183,7 @@ public sealed partial class GameServer
 
         foreach (var p in _players.Values)
             Simulate(p);
+        SeatPassengers();
         UpdateSleepers();
         CrushPeople();
         BurnCharges();
@@ -359,6 +360,9 @@ public sealed partial class GameServer
             MessageType.Repair when known => OnRepair(player!, ref r),
             MessageType.StopMaking when known => OnStopMaking(player!, ref r),
             MessageType.Summon when known && _options.AllowShortcuts => OnSummon(player!, ref r),
+            MessageType.Mount when known => OnMount(player!, ref r),
+            MessageType.Board when known => OnBoard(player!, ref r),
+            MessageType.Feed when known => OnFeed(player!, ref r),
             MessageType.MakeCart when known && _options.AllowShortcuts => OnMakeCart(player!, ref r),
             MessageType.Drink when known => OnDrink(player!, ref r),
             MessageType.Eat when known => OnEat(player!, ref r),
@@ -653,6 +657,7 @@ public sealed partial class GameServer
         _terrain?.Collect(changes);
         Objects?.Collect(changes);
         SaveShoulders(changes);
+        SaveMounts(changes);
         SaveBuildings(changes);
         SaveCrops(changes);
         SaveForest(changes);
@@ -856,7 +861,7 @@ public sealed partial class GameServer
 
     private void Simulate(ServerPlayer p)
     {
-        p.State.Slow = (byte)Math.Min(90, p.Pack.Slow + CartSlow(p));
+        (p.State.Slow, p.State.Load) = ((byte)Math.Min(90, (int)p.Pack.Slow), (byte)Math.Min(90, LoadOf(p)));
         Arm(p);
         p.State.Glider = GliderOf(p);
         Strengthen(p, ref p.State);
@@ -1049,6 +1054,7 @@ public sealed partial class GameServer
             _writer.VarUInt(other.ShownHeld.Head);
             _writer.VarUInt(other.ShownHeld.Body);
             _writer.VarUInt(other.ShownHeld.Arm);
+            Ridden.Write(_writer, other.ShownHeld.Rides);
         }
         Send(viewer.Peer, Delivery.Reliable);
         foreach (var other in _entered)

@@ -173,7 +173,7 @@ public sealed class GunPilot : IPilot
         (_yaw, Pitch) = (0f, -0.1f);
         yield return 60;
         _session.Hold(5);
-        _session.MakeCart(cannon: true);
+        _session.MakeCart(ObjectKind.Cannon);
         foreach (int w in Until(() => Cannon is { Resting: true } && _prompt().Contains("E: pull the cannon"), "there is a cannon to pull"))
             yield return w;
         _session.Pull(Cannon!.Id);

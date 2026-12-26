@@ -54,6 +54,8 @@ public struct MoveState()
     public ushort Stamina = Locomotion.MaxStamina;
     /// <summary>Percent slower than usual, because of a heavy pack. Set by the server.</summary>
     public byte Slow;
+    /// <summary>Percent slower than that, because of what is in the cart they pull. Half as much on a road, and half as much for a horse. Set by the server.</summary>
+    public byte Load;
     /// <summary>Ticks since standing on something, or 255 if jumping is no longer allowed.</summary>
     public byte AirTicks;
     /// <summary>For this many more ticks, the character still jumps as soon as it can.</summary>
@@ -175,8 +177,12 @@ public struct MoveState()
 
     public void LetGo() => (Burden, Cart, Axle) = (Burden.None, 0, default);
 
+    /// <summary>Lets go of a cart, but stays on the horse that pulled it.</summary>
+    public void Unhitch() => (Burden, Cart, Axle) = (Burden == Burden.Team ? Burden.Horse : Burden.None, 0, default);
+
     /// <summary>1 is full speed.</summary>
-    public readonly float Pace => 1f - Slow / 100f;
+    public readonly float Pace => PaceOn(road: false);
+    public readonly float PaceOn(bool road) => 1f - Math.Min(90f, Slow / (Burden.Rides() ? 2f : 1f) + Load / ((road ? 2f : 1f) * (Burden == Burden.Team ? 2f : 1f))) / 100f;
     /// <summary>What weight leaves of a glider's reach. It counts half as much as on foot, or the wind that carries the heaviest home would carry others too high to get down in time.</summary>
     public readonly float GlidePace => GlidePaceAt(Slow);
     public static float GlidePaceAt(int slow) => 1f - slow / 200f;
@@ -213,6 +219,7 @@ public struct MoveState()
         w.Byte(AttackCooldown);
         w.UInt16(Stamina);
         w.Byte(Slow);
+        w.Byte(Load);
         w.Byte(AirTicks);
         w.Byte(JumpWait);
         w.Byte(Down);
@@ -236,7 +243,7 @@ public struct MoveState()
             w.Byte(SpellRest);
         }
         w.Byte((byte)Burden);
-        if (Burden != Burden.Cart)
+        if (!Burden.Pulls())
             return;
         w.VarUInt(Cart);
         w.Vector3(Axle);
@@ -250,7 +257,7 @@ public struct MoveState()
         if (s.Spell != Spell.None)
             (s.SpellCost, s.SpellReach, s.SpellRest) = (r.UInt16(), r.Byte(), r.Byte());
         s.Burden = (Burden)r.Byte();
-        if (s.Burden == Burden.Cart)
+        if (s.Burden.Pulls())
             (s.Cart, s.Axle) = (r.VarUInt(), r.Vector3());
         return s;
     }
@@ -265,6 +272,7 @@ public struct MoveState()
         AttackCooldown = r.Byte(),
         Stamina = r.UInt16(),
         Slow = r.Byte(),
+        Load = r.Byte(),
         AirTicks = r.Byte(),
         JumpWait = r.Byte(),
         Down = r.Byte(),

@@ -16,7 +16,7 @@ public sealed class BeastTests
 {
     private static readonly GameData Data = LivingTests.Real;
     private static readonly LandMap Land = GatherTests.Land;
-    private static Vector3 Field => CombatTests.Field;
+    internal static Vector3 Field => CombatTests.Field;
     private static CreatureRules Rules(CreatureKind kind) => Data.Animals!.Kinds.Single(k => k.Kind == kind);
 
     [Fact]
