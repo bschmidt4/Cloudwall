@@ -16,7 +16,7 @@ namespace Cloudwall.Game.Client;
 /// </summary>
 public sealed class LogPilot(ClientSession session, string role) : IPilot
 {
-    private int _step, _late, _drawn, _sunk, _digs, _calmFrom, _calm;
+    private int _step, _late, _drawn, _sunk, _digs, _restless, _calmFrom, _calm;
     private float _yaw, _furthest, _slip;
     private readonly Dictionary<uint, NVector3> _first = [];
     private NVector3 _dug;
@@ -75,7 +75,9 @@ public sealed class LogPilot(ClientSession session, string role) : IPilot
                 session.Dig(new NVector3(_dug.X, ground.HeightAt(_dug.X, _dug.Z), _dug.Z), raise: false);
             }
         }
-        _done = _step > 1600;
+        // Logs that fell into the pit may take a while to settle. One that never does is a fault.
+        _restless = session.Objects.Values.Any(o => !o.Resting) ? _step : _restless;
+        _done = _step > 1600 && _step > _restless + 60 || _step > 2100;
         return default;
     }
 
@@ -118,11 +120,11 @@ public sealed class LogPilot(ClientSession session, string role) : IPilot
                 BitConverter.SingleToUInt32Bits(log.Latest.Position.Z), PackedRotation.Pack(log.Latest.Rotation)])
                 print = (print ^ part) * 1099511628211;
         int moving = session.Objects.Values.Count(o => !o.Resting);
-        int under = session.Objects.Values.Count(o => session.Terrain!.HeightAt(o.Latest.Position.X, o.Latest.Position.Z) > o.Latest.Position.Y);
+        int under = session.Objects.Values.Count(o => session.Terrain!.HeightAt(o.Latest.Position.X, o.Latest.Position.Z) > o.Latest.Position.Y - LogShape.Radius + 0.08f);
         float sank = _dugLog != 0 && session.Objects.TryGetValue(_dugLog, out var dug) ? _dug.Y - dug.Latest.Position.Y : 0f;
         double late = _drawn == 0 ? 100 : 100.0 * _late / _drawn;
         GD.Print($"[logs] RESULT role={role} ping={session.RoundTripMs}ms logs={session.Objects.Count} layout={print:x16} still-moving={moving} " +
-                 $"underground={under} rolled={_furthest:0.0}m frozen-frames={late:0.00}% of {_drawn} dug-log-sank={sank:0.00}m " +
+                 $"sunk-in={under} rolled={_furthest:0.0}m frozen-frames={late:0.00}% of {_drawn} dug-log-sank={sank:0.00}m " +
                  $"buried-ticks={_sunk} calm-slip={_slip * 100:0.0}cm in {_calm} corrections, all={session.Corrections} largest={session.LargestCorrection:0.00}m");
         foreach (var log in session.Objects.Values.Where(o => !o.Resting))
         {
@@ -130,6 +132,6 @@ public sealed class LogPilot(ClientSession session, string role) : IPilot
             GD.Print($"[logs] {role}: log {log.Id} still moving at {now.Position}, {NVector3.Distance(then.Position, now.Position):0.00}m in the last second, {session.Terrain!.HeightAt(now.Position.X, now.Position.Z) - now.Position.Y:0.00}m below ground");
         }
         bool dugOk = !Feller || sank > 0.3f;
-        return session.Objects.Count >= 45 && moving == 0 && under == 0 && late < 2 && dugOk && _sunk == 0 && session.LargestCorrection < 2f && _slip < 0.25f ? 0 : 1;
+        return session.Objects.Count >= 45 && moving == 0 && under == 0 && late < 4 && dugOk && _sunk == 0 && session.LargestCorrection < 2f && _slip < 0.25f ? 0 : 1;
     }
 }

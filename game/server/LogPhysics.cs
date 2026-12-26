@@ -13,6 +13,8 @@ public sealed class LogPhysics(Rid space, GroundCollision ground) : IObjectPhysi
     /// <summary>Bodies that are moving. Players don't collide with these.</summary>
     private const uint LogLayer = 2;
     private const float Mass = 120f;
+    /// <summary>Contacts always sink in a little.</summary>
+    private const float SinkSlack = 0.06f;
 
     private readonly CapsuleShape3D _shape = new() { Radius = LogShape.Radius, Height = LogShape.Length };
     private readonly Dictionary<uint, Rid> _bodies = [];
@@ -85,18 +87,34 @@ public sealed class LogPhysics(Rid space, GroundCollision ground) : IObjectPhysi
             var report = seen;
             NVector3 at = report.Pose.Position;
             ground.Prepare(at, LogShape.Length);
-            // Raised ground can swallow a log. Bring it back up, unless it's in a cellar or past the cliffs.
-            float depth = ground.HeightAt(at) - at.Y;
-            if (depth is > 0.05f and < 4f)
+            // Logs can get stuck partly in the ground, or raised ground can swallow them. Lift them out, unless
+            // they are far below it, such as past the cliffs. In cellars there is no ground height to compare with.
+            float sunk = SunkBy(report.Pose);
+            if (sunk is > SinkSlack and < 4f)
             {
-                at.Y += depth + LogShape.Radius;
+                at.Y += sunk;
                 report = report with { Pose = report.Pose with { Position = at } };
                 Place(_bodies[id], report.Pose);
-                PhysicsServer3D.BodySetState(_bodies[id], PhysicsServer3D.BodyState.LinearVelocity, Vector3.Zero);
+                Vector3 v = PhysicsServer3D.BodyGetState(_bodies[id], PhysicsServer3D.BodyState.LinearVelocity).AsVector3();
+                PhysicsServer3D.BodySetState(_bodies[id], PhysicsServer3D.BodyState.LinearVelocity, v with { Y = Mathf.Max(0f, v.Y) });
             }
             reports.Add(report);
         }
         _moved.Clear();
+    }
+
+    /// <summary>How far the most buried part of a log is below where it would just touch the ground.</summary>
+    private float SunkBy(in ObjectPose pose)
+    {
+        NVector3 half = NVector3.Transform(NVector3.UnitY, pose.Rotation) * (LogShape.Length / 2f - LogShape.Radius);
+        float sunk = float.NegativeInfinity;
+        for (int i = -1; i <= 1; i++)
+        {
+            NVector3 at = pose.Position + half * i;
+            if (ground.HeightAt(at) + LogShape.Radius - at.Y is var depth && depth > sunk)
+                sunk = depth;
+        }
+        return sunk;
     }
 
     private void OnMoved(uint id, PhysicsDirectBodyState3D state)

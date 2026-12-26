@@ -49,14 +49,15 @@ the logs, and kept kicking them, so about 100 were rolling rather than the plann
 | Slowest step with physics | 13 ms | 20 ms | 26 ms | 33 ms |
 | Download per player | 14.2 KB/s | 22.4 KB/s | 23.0 KB/s | 32 KB/s |
 
-The middle column was measured on the final version, the others just before a small speed-up. Each run
-lasted about 35 seconds. Logs add about 5 ms per update; what takes that time hasn't been pinned down.
+The first two columns were measured on the final version, the last on a slightly earlier one. Each run lasted
+about 35 seconds. Logs add about 5 ms per update; what takes that time hasn't been pinned down.
 
 Two players, one lagged, dropping, striking, climbing over and digging under 50 logs
-(`tools/test-logs.sh`): both end up with every log in exactly the same place.
+(`tools/test-logs.sh`): both end up with every log in exactly the same place,
+in 8 of 8 final runs. Earlier runs found logs that shook for ever, half sunk into the ground; those are now lifted out.
 
 - Walking over logs at rest is usually predicted within 3 cm. Bigger slips happen now and then when
-  wedged between several logs at once: the largest was 8 cm since the last fix.
-- Being on a log when someone knocks it away corrects a lagged player by up to about 1.4 m.
+  wedged between several logs at once: the largest was 16 cm since the last fix to it.
+- Being on a log when someone knocks it away corrects a lagged player by up to about 1.5 m.
 - Rolling logs pass through players, and logs in water sink.
 - Logs aren't saved yet, and only exist on the mainland, not on islands.

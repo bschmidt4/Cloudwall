@@ -43,6 +43,7 @@ public sealed class WorldObjects
     private const int RestTicks = 15;
     /// <summary>Wedged objects can shake on the spot, so the physics calls them fast although they go nowhere.</summary>
     private const int StillRestTicks = 30;
+    private const float ShakeDistance = 0.08f, ShakeTurn = 0.9986f;
     /// <summary>Counts as moving, but the physics stopped mentioning it: it fell asleep by itself.</summary>
     private const int SilentTicks = 4;
 
@@ -210,8 +211,8 @@ public sealed class WorldObjects
         _physics.SetResting(item.Id, item.Pose);
     }
 
-    private static bool SamePlace(in ObjectPose a, in ObjectPose b) =>
-        Vector3.DistanceSquared(a.Position, b.Position) < NudgeDistance * NudgeDistance && MathF.Abs(Quaternion.Dot(a.Rotation, b.Rotation)) > NudgeTurn;
+    private static bool SamePlace(in ObjectPose a, in ObjectPose b, float distance, float turn) =>
+        Vector3.DistanceSquared(a.Position, b.Position) < distance * distance && MathF.Abs(Quaternion.Dot(a.Rotation, b.Rotation)) > turn;
 
     /// <summary>Takes in the last physics step. Call once per tick, before sending anything.</summary>
     internal void Update(uint tick)
@@ -226,7 +227,7 @@ public sealed class WorldObjects
             if (!_items.TryGetValue(report.Id, out var item))
                 continue;
             item.LastReport = tick;
-            if (!item.Moving && !SamePlace(report.Pose, item.Pose))
+            if (!item.Moving && !SamePlace(report.Pose, item.Pose, NudgeDistance, NudgeTurn))
             {
                 StartMoving(item);
                 // Whatever leaned on it gets a fresh chance to fall.
@@ -236,7 +237,7 @@ public sealed class WorldObjects
             float patience = item.Moving ? 1f + (tick - item.MovingSince) / (6f * SimConfig.TickRate) : 1f;
             item.SlowTicks = report.Speed < RestSpeed * patience && report.Spin < RestSpin * patience ? item.SlowTicks + 1 : 0;
             item.StillTicks++;
-            if (!SamePlace(report.Pose, item.Anchor))
+            if (!SamePlace(report.Pose, item.Anchor, ShakeDistance, ShakeTurn))
                 (item.Anchor, item.StillTicks) = (report.Pose, 0);
             if (item.Moving)
             {
