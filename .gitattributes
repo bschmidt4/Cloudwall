@@ -28,3 +28,6 @@
 *.res filter=lfs diff=lfs merge=lfs -text
 *.cwmap filter=lfs diff=lfs merge=lfs -text
 *.cmd text eol=crlf
+
+# Bash cannot run scripts with Windows line endings
+*.sh text eol=lf
