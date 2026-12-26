@@ -211,9 +211,13 @@ Chosen by Claude to keep going, and to be confirmed by playing. The numbers are 
 
 ## Voice chat (Milestone 4)
 
-- Push-to-talk by default, with an open microphone as a setting.
-- Whisper, talk and shout, switched with a key. Louder voices carry further, so more people can find you.
-- Voices have direction and fade with distance, are muffled by walls and ground, and echo in enclosed spaces.
+- Push-to-talk by default (T), with an open microphone as a setting (O). The microphone is only on while it is needed.
+- Whisper, talk and shout, switched with a key (Y). They carry 5, 25 and 60 m. Louder voices carry further, so more people can find you. The numbers are under "voice" in `rules.json`.
+- Voices have direction and fade with distance, are muffled by walls and ground, and echo in enclosed spaces. Dots above someone show that they are talking.
+- Anyone can mute whoever they look at (M). It lasts until the server restarts, even if that person leaves and comes back.
+- If more than 6 people talk around someone, they hear the nearest. That keeps crowds understandable, and takes at most about 13 KB/s for each player.
+- The server only passes voices on. It never listens to them or keeps them. Until connections are encrypted (Milestone 8), someone who can watch the network could listen in.
+- Whoever was knocked down can still talk. Those who are asleep hear and say nothing.
 - Clan radio is a later, craftable item that works at any distance.
 
 ## Working defaults (not yet confirmed by playtests)

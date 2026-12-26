@@ -170,6 +170,7 @@ public sealed partial class GameServer
         long start = Stopwatch.GetTimestamp();
         CurrentTick++;
         _net.Poll();
+        SendVoices();
         KickSilentPeers();
         UpdateIslands();
         UpdatePuzzles();
@@ -302,7 +303,7 @@ public sealed partial class GameServer
         bool known = _byPeer.TryGetValue(peer, out var player);
         // Whoever lies on the ground can only watch and tidy up.
         if (known && player!.State.Down > 0 && type is not (MessageType.Input or MessageType.Hold or MessageType.MoveItem or MessageType.Greet or MessageType.Allow
-            or MessageType.StopMaking or MessageType.CloseChest or MessageType.Inspect or MessageType.Teleport or MessageType.DropLog or MessageType.GiveItem
+            or MessageType.Voice or MessageType.Mute or MessageType.StopMaking or MessageType.CloseChest or MessageType.Inspect or MessageType.Teleport or MessageType.DropLog or MessageType.GiveItem
             or MessageType.ChangeSky or MessageType.SkipTime))
             return;
         bool ok = type switch
@@ -344,6 +345,8 @@ public sealed partial class GameServer
             MessageType.Drink when known => OnDrink(player!, ref r),
             MessageType.Eat when known => OnEat(player!, ref r),
             MessageType.Absorb when known => OnAbsorb(player!, ref r),
+            MessageType.Voice when known => OnVoice(player!, ref r),
+            MessageType.Mute when known => OnMute(player!, ref r),
             MessageType.Cook when known => OnCook(player!, ref r),
             MessageType.AddFuel when known => OnAddFuel(player!, ref r),
             MessageType.Cast when known => OnCast(player!, ref r),
@@ -1001,11 +1004,15 @@ public sealed partial class GameServer
         }
         Send(viewer.Peer, Delivery.Reliable);
         foreach (var other in _entered)
+        {
             if (other.Line.State != LineState.None)
             {
                 WriteLine(other);
                 Send(viewer.Peer, Delivery.Reliable);
             }
+            if (Muted(viewer, other))
+                SendMuted(viewer, other);
+        }
     }
 
     private void SendSnapshot(ServerPlayer viewer)

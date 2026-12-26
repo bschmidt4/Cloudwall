@@ -23,6 +23,8 @@ public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null
     public ushort? Arm { get; internal set; }
     /// <summary>Their fishing line.</summary>
     public FishingLine Line { get; internal set; }
+    /// <summary>Whether the player doesn't want to hear them.</summary>
+    public bool Muted { get; internal set; }
     /// <summary>Whether whoever this is has left, and only their body lies here.</summary>
     public Slumber Slumber { get; internal set; }
 
@@ -661,6 +663,37 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    private ushort _said;
+    /// <summary>Someone nearby says something: who, which piece of it, how loudly, and the packed sound.</summary>
+    public event HeardHandler? Heard;
+    public delegate void HeardHandler(uint speaker, ushort sequence, Loudness loudness, ReadOnlySpan<byte> sound);
+    private readonly HashSet<uint> _muting = [];
+    /// <summary>The player now hears someone again, or no longer, because they asked for it. Not raised for someone muted long ago who comes near, as that would give them away.</summary>
+    public event Action<uint, bool>? MuteChanged;
+
+    /// <summary>Says something to whoever is near.</summary>
+    /// <param name="sound">Packed sound of <see cref="VoiceRules.FrameMs"/>.</param>
+    public void Say(Loudness loudness, ReadOnlySpan<byte> sound)
+    {
+        if (!Joined)
+            return;
+        _writer.Begin(MessageType.Voice).UInt16(++_said);
+        _writer.Byte((byte)loudness);
+        _writer.Bytes(sound);
+        _net.Send(0, _writer.Span, Delivery.Unreliable);
+    }
+
+    /// <summary>Lets time pass between two things said, so that a pause isn't taken for a loss.</summary>
+    public void Pause() => _said += 100;
+
+    public void Mute(uint id, bool mute)
+    {
+        _muting.Add(id);
+        _writer.Begin(MessageType.Mute).VarUInt(id);
+        _writer.Bool(mute);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     /// <summary>Whether taking in one of these would still do anything.</summary>
     public bool Gains(Power power) => Data.Powers?.Helps(Powers[power]) == true;
 
@@ -803,6 +836,29 @@ public sealed class ClientSession : IDisposable
                 vitals.Poison = r.Byte();
                 if (!r.Failed)
                     (Vitals, Weather) = (vitals, weather);
+                break;
+            }
+            case MessageType.Heard:
+                while (r.Remaining > 0)
+                {
+                    uint speaker = r.VarUInt();
+                    ushort said = r.UInt16();
+                    var loudness = (Loudness)r.Byte();
+                    var sound = r.Bytes(VoiceRules.MaxBytes);
+                    if (!r.Failed && _entities.ContainsKey(speaker))
+                        Heard?.Invoke(speaker, said, loudness, sound);
+                }
+                break;
+            case MessageType.Muted:
+            {
+                uint whom = r.VarUInt();
+                bool muted = r.Bool();
+                if (r.Complete && _entities.TryGetValue(whom, out var silent))
+                {
+                    silent.Muted = muted;
+                    if (_muting.Remove(whom))
+                        MuteChanged?.Invoke(whom, muted);
+                }
                 break;
             }
             case MessageType.Powers:

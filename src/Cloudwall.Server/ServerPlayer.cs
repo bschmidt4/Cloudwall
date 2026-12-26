@@ -1,6 +1,7 @@
 using System.Numerics;
 using Cloudwall.Shared;
 using Cloudwall.Shared.Items;
+using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
 
@@ -91,6 +92,17 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public uint NextCrushTick;
     /// <summary>When they may touch a stone of a puzzle again.</summary>
     public uint NextTouchTick;
+    /// <summary>How many pieces of speech they may send now, as of when.</summary>
+    public float VoiceLeft;
+    public uint VoiceTick;
+    /// <summary>Whom they hear now, when they last did, and how far away that was as a part of how far that voice carries.</summary>
+    public readonly List<(uint Speaker, uint Tick, float Part)> Voices = [];
+    /// <summary>What they hear in this tick.</summary>
+    public readonly PacketWriter ToHear = new(0);
+    /// <summary>Who hears them, for how long that holds, and for which kind of voice.</summary>
+    public readonly List<ServerPlayer> Listeners = [];
+    public uint ListenersUntil;
+    public Loudness ListenersFor;
     /// <summary>Buildings this client knows about.</summary>
     public readonly HashSet<uint> Buildings = [];
     /// <summary>Animals this client knows about.</summary>

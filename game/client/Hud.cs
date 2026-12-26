@@ -19,6 +19,9 @@ public partial class Hud : CanvasLayer
     /// <summary>What a key would do right now.</summary>
     public Label Prompt { get; } = new() { HorizontalAlignment = HorizontalAlignment.Center };
 
+    /// <summary>How the player's own voice is set.</summary>
+    public Label Voice { get; } = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
+
     /// <summary>What a new player could do next.</summary>
     public Label Advice { get; } = new() { HorizontalAlignment = HorizontalAlignment.Center };
 
@@ -120,6 +123,7 @@ public partial class Hud : CanvasLayer
         Place(Advice, 0.5f, 0f, new Rect2(-700, 140, 1400, 30));
         Island.AddThemeFontSizeOverride("font_size", 20);
         Place(Island, 0.5f, 0f, new Rect2(-500, 176, 1000, 30));
+        Place(Voice, 1f, 1f, new Rect2(-640, -70, 620, 50));
         Prompt.AddThemeFontSizeOverride("font_size", 20);
         Place(Prompt, 0.5f, 0.6f, new Rect2(-400, 0, 800, 30));
     }

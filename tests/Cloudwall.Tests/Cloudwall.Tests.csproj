@@ -6,11 +6,13 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" Version="4.0.4" />
+    <PackageReference Include="Concentus" Version="2.2.2" />
     <ProjectReference Include="../../src/Cloudwall.Shared/Cloudwall.Shared.csproj" />
     <ProjectReference Include="../../src/Cloudwall.Server/Cloudwall.Server.csproj" />
     <ProjectReference Include="../../src/Cloudwall.Storage/Cloudwall.Storage.csproj" />
     <ProjectReference Include="../../tools/Cloudwall.WorldGen/Cloudwall.WorldGen.csproj" />
     <Compile Include="../../game/client/BeastFighter.cs" Link="BeastFighter.cs" />
+    <Compile Include="../../game/client/voice/VoiceCodec.cs;../../game/client/voice/VoiceStream.cs;../../game/client/voice/VoiceGate.cs;../../game/client/voice/Resampler.cs" LinkBase="voice" />
     <None Include="../../game/world/mainland.cwmap" Link="mainland.cwmap" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../game/data/*.json" Link="data/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

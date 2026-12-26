@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cloudwall.Game.Client.Scenery;
+using Cloudwall.Game.Client.Voice;
 using Cloudwall.Game.World;
 using Cloudwall.Shared;
 using Cloudwall.Shared.Items;
@@ -46,6 +47,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private PackView _pack = null!;
     private CraftView _craft = null!;
     private CookView _cook = null!;
+    private VoiceChat _voice = null!;
     private Recipe? _clicked;
     private readonly Atmosphere _atmosphere = new();
     private readonly Downfall _downfall = new();
@@ -102,6 +104,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _haul = new HaulView(_session);
         _fire = new FireView(_session, _collision);
         AddChild(_fish = new FishView(_session, _collision));
+        AddChild(_voice = new VoiceChat(_session, _collision));
+        _session.MuteChanged += (id, muted) => _hud.Say(muted ? $"You don't hear {NameOf(id)} any more. Look at them and press M to change that." : $"You hear {NameOf(id)} again.");
         _session.Caught += kind => _hud.Say($"You pulled out a {kind.Name.ToLowerInvariant()}!", 3f);
         var quickBar = new QuickBar(_session);
         _hud.AddChild(quickBar);
@@ -245,6 +249,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role == "looker" ? new LookPilot(args.Get("seconds", 20))
                     : role == "sailor" ? new GlidePilot(_session)
                     : role is "solver" or "guesser" or "late" ? new PuzzlePilot(_session, role, () => _stone, id => _islands.Of(id)?.Puzzle)
+                    : role is "caller" or "hearer" ? new VoicePilot(_session, role, _voice)
                     : role is "blessed" or "reborn" ? new RelicPilot(_session, role)
                     : role is "settler" or "islander" or "castaway" ? new AboardPilot(_session, role)
                     : role == "rafter" ? new RaftPilot(_session)
@@ -394,6 +399,18 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         else if (key is >= Key.Key1 and <= Key.Key8 && _session.Joined && (Controlling || _pack.Visible))
         {
             _session.Hold((int)(key - Key.Key1));
+        }
+        else if (key == Key.Y && _session.Joined && _session.Data.Voice != null)
+        {
+            _voice.Switch((Loudness)(((int)_voice.Loudness + 1) % 3));
+        }
+        else if (key == Key.O && _session.Joined && _session.Data.Voice != null)
+        {
+            _voice.SetOpen(!_voice.Open);
+        }
+        else if (key == Key.M && _session.Joined && Controlling && SomeoneAhead() is { } them)
+        {
+            _session.Mute(them, !_session.Entities[them].Muted);
         }
         else if (!_session.Joined || !Controlling || Lying)
         {
@@ -777,6 +794,20 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         return best;
     }
 
+    private string NameOf(uint id) => _session.Entities.GetValueOrDefault(id)?.Name is { Length: > 0 } name ? name : "them";
+
+    /// <summary>Whoever the camera points at, however far away, or null.</summary>
+    private uint? SomeoneAhead()
+    {
+        uint? best = null;
+        float bestDot = 0.97f;
+        foreach (var (id, view) in _others)
+            if (_session.Entities.GetValueOrDefault(id)?.Slumber == Slumber.Awake
+                && (view.Position + new Vector3(0, 1f, 0) - _camera.Position).Normalized().Dot(-_camera.Basis.Z) is var dot && dot > bestDot)
+                (best, bestDot) = (id, dot);
+        return best;
+    }
+
     /// <summary>How far back the camera can sit without going into the ground or a wall.</summary>
     private float RoomBehind(Vector3 head, Vector3 back)
     {
@@ -956,6 +987,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             other.Wear(entity.Head, entity.Body, entity.Arm, _session.Data);
             other.Pose(pose.Facing, MoveState.FromSeen(pose.Flags), swings: true);
             other.ShowName(other.Position.DistanceSquaredTo(_camera.Position) < NameRange * NameRange);
+            other.ShowVoice(_voice.HowLoud(id), entity.Muted);
         }
         _gone.Clear();
         _gone.AddRange(_others.Keys.Where(id => !_session.Entities.ContainsKey(id)));
@@ -964,6 +996,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _others.Remove(id, out var view3D);
             view3D!.QueueFree();
         }
+
+        if (_autopilot == null)
+            _voice.Held = Input.IsPhysicalKeyPressed(Key.T) && GetWindow().HasFocus();
+        _voice.Update(_clock + (blend - 1.0) * SimConfig.TickDelta, delta, _self.Position, id => _others.GetValueOrDefault(id)?.Position);
+        _hud.Voice.Text = _voice.Text;
+        _hud.Voice.Modulate = _voice.Talking ? new Color(0.6f, 1f, 0.6f) : new Color(1f, 1f, 1f, 0.75f);
 
         _pitch = _autopilot?.Pitch ?? _pitch;
         _camera.Rotation = new Vector3(_pitch, _yaw, 0);
@@ -1025,7 +1063,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.Show(state, _self.Position.Y, (float)delta, _yaw);
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Values.Count(e => e.Slumber == Slumber.Awake)}\n" +
                        $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
-                       "WASD move, Shift sprint, Space jump, or open and fold a glider in the air, Ctrl let go, left click attack, use tool, eat, drink or fish, hold it with a weapon to strike harder or with a bow to draw it, right click lowers a bow, right click with a weapon or shield to guard, Q dodge, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, X take down with a hammer or pull up a plant, E pick up, harvest, feed a fire, drink or exchange names, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
+                       "WASD move, Shift sprint, Space jump, or open and fold a glider in the air, Ctrl let go, left click attack, use tool, eat, drink or fish, hold it with a weapon to strike harder or with a bow to draw it, right click lowers a bow, right click with a weapon or shield to guard, Q dodge, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, X take down with a hammer or pull up a plant, E pick up, harvest, feed a fire, drink or exchange names, T talk, Y whisper, talk or shout, O open the microphone, M mute whoever you look at, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
                        (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, F12 the next island, L drop a log, K make a cart, C dig a cellar, G get items, N skip an eighth of the day, V change the weather, J call the next kind of wild animal" : "");
 
         if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album && DisplayServer.GetName() != "headless")

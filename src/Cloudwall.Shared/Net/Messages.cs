@@ -85,6 +85,10 @@ public enum MessageType : byte
     Touch = 44,
     /// <summary>Take in an essence from a slot of the pack.</summary>
     Absorb = 45,
+    /// <summary>A piece of what the player says. May be lost.</summary>
+    Voice = 46,
+    /// <summary>Not hear someone any more, or hear them again.</summary>
+    Mute = 47,
 
     // Server to client
     Welcome = 64,
@@ -183,6 +187,10 @@ public enum MessageType : byte
     Tablet = 117,
     /// <summary>How many essences of each kind the player has taken in.</summary>
     Powers = 118,
+    /// <summary>Pieces of what people nearby say. May be lost.</summary>
+    Heard = 119,
+    /// <summary>Whether the player hears someone.</summary>
+    Muted = 120,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

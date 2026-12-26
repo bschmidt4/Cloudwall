@@ -9,6 +9,7 @@ namespace Cloudwall.Bots;
 /// Connects many simulated players. Scenario "spread" has each walk its own way,
 /// "crowd" keeps everyone packed around the spawn point. "battle" takes a crowd to where nobody is safe, and has everyone
 /// fight whoever is nearest with a bow, a spear, or a sword and shield. The server has to allow shortcuts for that.
+/// "voices" is a crowd in which everyone talks all the time. "island" sends the first 60 of a crowd to one cloud island, which needs shortcuts too.
 /// </summary>
 internal static class LoadTest
 {
@@ -19,12 +20,14 @@ internal static class LoadTest
         public float Yaw;
         public int NextTurn;
         public bool WasJoined, Lost;
+        public readonly bool Visits = seed < 60;
         /// <summary>A crowd stays around where it arrived.</summary>
         public System.Numerics.Vector3 Home;
         public readonly int Kind = seed % 3;
         /// <summary>The tick at which it arrived or died, after which it gets everything again.</summary>
         public int Since;
-        public int Deaths, Wounds, Bites;
+        public int Deaths, Wounds, Bites, Heard;
+        public float ToSay;
     }
 
     public static int Run(Options o)
@@ -34,7 +37,7 @@ internal static class LoadTest
         var bots = new List<Bot>();
         var clock = Stopwatch.StartNew();
         double next = 0, end = double.MaxValue, nextReport = 10;
-        long measuredFrom = 0, snapshotsFrom = 0;
+        long measuredFrom = 0, snapshotsFrom = 0, heardFrom = 0;
         double measureStart = 0;
         int tick = 0;
 
@@ -53,6 +56,7 @@ internal static class LoadTest
                 var added = new Bot(new ClientSession(LiteNetTransport.Connect(host, port), $"Bot{bots.Count + 1}", null), bots.Count);
                 added.Session.Died += (_, _) => (added.Since, added.Deaths) = (tick, added.Deaths + 1);
                 added.Session.Hurt += (cause, _, _) => (added.Wounds, added.Bites) = (added.Wounds + 1, added.Bites + (cause >= DeathCause.Boar ? 1 : 0));
+                added.Session.Heard += (_, _, _, _) => added.Heard++;
                 bots.Add(added);
                 if (bots.Count == count)
                 {
@@ -64,6 +68,7 @@ internal static class LoadTest
             {
                 measuredFrom = bots.Sum(b => b.Session.BytesReceived);
                 snapshotsFrom = bots.Sum(b => b.Session.SnapshotsReceived);
+                heardFrom = bots.Sum(b => (long)b.Heard);
             }
             foreach (var bot in bots)
                 Drive(bot, scenario, tick, now);
@@ -82,12 +87,30 @@ internal static class LoadTest
                           $"down={kbps:0.0}KB/s/player snapshots={rate:0.0}/s visible={bots.Average(b => b.Session.Entities.Count):0} logs={bots.Average(b => b.Session.Objects.Count):0}");
         if (scenario == "battle")
             Console.WriteLine($"[bots] FIGHT wounds={bots.Sum(b => b.Wounds)} by animals={bots.Sum(b => b.Bites)} deaths={bots.Sum(b => b.Deaths)}");
+        if (scenario == "island")
+        {
+            int aboard = bots.Where(b => b.Session.Joined).GroupBy(b => b.Session.Confirmed.Frame).Where(g => g.Key != 0).Select(g => g.Count()).DefaultIfEmpty().Max();
+            Console.WriteLine($"[bots] ISLAND aboard={aboard} deaths={bots.Sum(b => b.Deaths)}");
+            // A few may have died there and be on their way back.
+            if (aboard < 50)
+                Console.WriteLine("[bots] PROBLEM: too few are on the island");
+        }
+        if (scenario == "voices")
+        {
+            double voices = (bots.Sum(b => (long)b.Heard) - heardFrom) / span / count / VoiceRules.FramesPerSecond;
+            Console.WriteLine($"[bots] VOICES each hears {voices:0.0} at once");
+            if (voices < 5)
+                Console.WriteLine("[bots] PROBLEM: too few voices get through");
+        }
         foreach (string? reason in bots.Select(b => b.Session.DisconnectReason).Where(r => r != null).Distinct())
             Console.WriteLine($"[bots] disconnect reason: {reason}");
         foreach (var bot in bots)
             bot.Session.Dispose();
-        return joined == count && lost == 0 && kbps < 32 ? 0 : 1;
+        return joined == count && lost == 0 && kbps < (scenario == "voices" ? 48 : 32) ? 0 : 1;
     }
+
+    /// <summary>As much as real speech takes. The server never looks into it.</summary>
+    private static readonly byte[] Speech = new byte[82];
 
     private static void Drive(Bot bot, string scenario, int tick, double now)
     {
@@ -99,12 +122,30 @@ internal static class LoadTest
             return;
         }
         if (!bot.WasJoined)
-            (bot.Home, bot.Since) = (scenario == "crowd" ? s.Confirmed.Position : default, tick);
+            (bot.Home, bot.Since) = (scenario is "crowd" or "voices" or "island" ? s.Confirmed.Position : default, tick);
         bot.WasJoined = true;
         if (scenario == "battle")
         {
             Fight(bot, tick, now);
             return;
+        }
+        if (scenario == "island")
+        {
+            scenario = "crowd";
+            if (bot.Visits && s.Confirmed.Frame != 0)
+                bot.Home = default;
+            // The one that stays the longest, so that all of them choose the same.
+            else if (bot.Visits && (tick - bot.Since) % 60 == 40 && s.Frames.All.Where(f => f.LeavesAt > 0).OrderByDescending(f => f.LeavesAt).ThenBy(f => f.Id).FirstOrDefault() is { } island)
+            {
+                var middle = island.PositionAt(s.ServerTick(now));
+                s.Teleport(middle.X + bot.Random.Next(-10, 11), middle.Z + bot.Random.Next(-10, 11));
+            }
+        }
+        if (scenario == "voices")
+        {
+            for (bot.ToSay += (float)VoiceRules.FramesPerSecond / SimConfig.TickRate; bot.ToSay >= 1f; bot.ToSay--)
+                s.Say(Loudness.Talk, Speech);
+            scenario = "crowd";
         }
         if (tick >= bot.NextTurn)
         {

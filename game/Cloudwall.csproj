@@ -6,6 +6,7 @@
     <AssemblyName>Cloudwall</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Concentus" Version="2.2.2" />
     <ProjectReference Include="../src/Cloudwall.Shared/Cloudwall.Shared.csproj" />
     <ProjectReference Include="../src/Cloudwall.Server/Cloudwall.Server.csproj" />
     <ProjectReference Include="../src/Cloudwall.Storage/Cloudwall.Storage.csproj" />

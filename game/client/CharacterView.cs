@@ -15,6 +15,11 @@ public partial class CharacterView : Node3D
     {
         Position = new Vector3(0, 2.2f, 0), FontSize = 48, PixelSize = 0.006f, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
     };
+    /// <summary>Three dots above whoever is talking, larger for louder voices.</summary>
+    private readonly Label3D _voice = new()
+    {
+        Text = "• • •", Position = new Vector3(0, 2.45f, 0), FontSize = 40, PixelSize = 0.006f, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Visible = false,
+    };
     /// <summary>Everything but the name, so the body can lean without moving it.</summary>
     private readonly Node3D _body = new();
     private float _flash, _lean, _drop;
@@ -40,6 +45,7 @@ public partial class CharacterView : Node3D
     {
         AddChild(_body);
         AddChild(_name);
+        AddChild(_voice);
         ShowAs(label);
         _tunic = Look.Material("cloth", ("color", color));
         var skin = Look.Material("cloth", ("color", new Color(0.86f, 0.66f, 0.5f)));
@@ -92,6 +98,17 @@ public partial class CharacterView : Node3D
     public void ShowAs(string name) => _name.Text = name;
 
     public void ShowName(bool show) => _name.Visible = show;
+
+    /// <param name="loudness">Null while they are silent.</param>
+    public void ShowVoice(Loudness? loudness, bool muted)
+    {
+        _voice.Visible = loudness != null || muted;
+        if (!_voice.Visible)
+            return;
+        _voice.Text = muted ? "muted" : "• • •";
+        _voice.Modulate = muted ? new Color(1f, 0.6f, 0.5f) : Colors.White;
+        _voice.Scale = Vector3.One * (muted ? 0.6f : loudness switch { Loudness.Whisper => 0.6f, Loudness.Shout => 1.6f, _ => 1f });
+    }
 
     /// <summary>Placeholder poses: lean forward to swim, lie against the wall to climb.</summary>
     /// <param name="swings">Whether to swing for as long as the attack button is down. Otherwise call <see cref="Swing"/> for each attack.</param>
