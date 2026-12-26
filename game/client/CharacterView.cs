@@ -171,6 +171,17 @@ public partial class CharacterView : Node3D
         var color = Look.Material("cloth", ("color", new Color(kind.Color << 8 | 0xFF)));
         void Part(Mesh mesh, Material material, Vector3 at, Vector3 degrees = default) =>
             _tool.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = material, Position = at, RotationDegrees = degrees });
+        if (kind.Loads != null || kind.Bow is { Gun: true })
+        {
+            // Held along the arm once that points ahead, like a bow
+            _bow = kind.Bow != null;
+            var stock = Look.Material("cloth", ("color", new Color(0.42f, 0.29f, 0.19f)));
+            Part(new CylinderMesh { TopRadius = 0.022f, BottomRadius = 0.028f, Height = 1.15f, RadialSegments = 8 }, Look.Material("cloth", ("color", new Color(0.3f, 0.31f, 0.34f))), new Vector3(0f, -0.62f, 0.05f));
+            Part(new BoxMesh { Size = new Vector3(0.05f, 0.9f, 0.07f) }, stock, new Vector3(0f, -0.3f, 0f));
+            Part(new BoxMesh { Size = new Vector3(0.05f, 0.32f, 0.14f) }, stock, new Vector3(0f, 0.25f, -0.04f), new Vector3(12f, 0f, 0f));
+            Part(new BoxMesh { Size = new Vector3(0.06f, 0.06f, 0.06f) }, color, new Vector3(0.03f, -0.05f, 0.05f));
+            return;
+        }
         if (kind.Bow != null)
         {
             _bow = true;

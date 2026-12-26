@@ -31,8 +31,9 @@ behind this are in [DESIGN.md](../DESIGN.md).
 | Asleep | 15 minutes after the last of an owner's clan went offline, their pieces take a fifth of the damage. Coming back ends that at once. Damage within the last 15 minutes puts it off, but does not end it once it has begun, so that logging out is no way out of a raid |
 | Alarm | None. Only people near enough to see or hear an attack know of it |
 | Safe area | 60 m around each start, as now. Nobody can be hurt or robbed there, whatever they carry, and nobody can build there |
-| Matchlock | 60 damage up to about 60 m, 6 seconds to load, heard from 200 m, needs powder and a ball for each shot |
-| Cannon | A large thing on wheels that is pulled like a cart. Needs powder and a stone ball. 400 to whatever it hits, 12 seconds to load |
+| Matchlock | 60 damage up to 60 m, and less beyond, down to a quarter from 120 m. 6 seconds to load with one powder and one stone shot, and it stays loaded until it is fired. Heard from 200 m. A shield lets half of a ball's damage through |
+| Cannon | A large thing on wheels that is pulled like a cart, as heavy as one with 8 logs. 12 seconds to load with 4 powder and a stone ball, which stays in it. 400 to whatever or whoever it hits, so a stone wall takes 5 shots, or 25 while its owners are away. It turns 15 degrees to each side by itself, and has to be pulled around for more. Heard from 400 m. Nobody owns one, so whoever finds it can use it or take it away |
+| What guns cost | Scales of stone beasts, planks and hide or fangs, at a workbench: 6 scales for a matchlock and 20 for a cannon |
 | Powder | From saltpeter in caves, sulfur in the canyon and charcoal from a fire |
 | Magic | Four staffs: a bolt of fire that burns people, animals and wood, a gust that throws people back and turns arrows aside, a ward that takes the next blows for everyone near, and a jump of about 8 m through the air, but never through walls |
 | Cost of magic | Stamina, and the staff wears out. Staffs are only found in ruins and vaults on islands |
@@ -45,7 +46,7 @@ Each step ends with something you can try, passing tests, a review and a commit.
 |---|---|---|
 | 1 (done) | **Clans.** Founding, inviting, leaving, sharing, saving | Members use each other's doors and chests, others can't, and it survives a restart |
 | 2 (done) | **Breaking in.** Damage to pieces, fire powder, mending, toughness while away | A raid takes about as long as planned, awake and asleep, and nobody gets around the rules by logging out |
-| 3 | **Guns and cannons** | Shots land for a shooter with 100 ms of lag, and a cannon opens a stone wall |
+| 3 (done) | **Guns and cannons** | Shots land for a shooter with 100 ms of lag, and a cannon opens a stone wall |
 | 4 | **First magic** | Each staff is worth carrying, and none replaces a weapon |
 | 5 | **Review and full checks**, and new builds | Everything below passes |
 

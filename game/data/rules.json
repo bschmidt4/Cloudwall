@@ -350,6 +350,12 @@
     "awayMinutes": 15,
     "awayTimes": 5
   },
+  // What a shot with a cannon takes and does, to people and to what is built. It turns this many degrees to each side, and aims from
+  // "lowest" to "highest". To turn it further, someone has to pull it around.
+  "cannon": {
+    "powder": "fire_powder", "powderEach": 4, "ball": "cannonball", "loadSeconds": 12,
+    "damage": 400, "speed": 80, "turn": 15, "lowest": -10, "highest": 30
+  },
   // What else than stone is in rock: with this chance beside each stone from a vein in a natural cave, and in boulders of a region.
   "minerals": {
     "cave": { "item": "saltpeter", "chance": 0.15 },

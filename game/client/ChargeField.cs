@@ -19,7 +19,7 @@ public partial class ChargeField(ClientSession session, GodotCollision solid) : 
     private sealed record Burning(Node3D View, OmniLight3D Spark, double Ends);
 
     private readonly Dictionary<uint, Burning> _burning = [];
-    private readonly List<(OmniLight3D Light, double Since)> _flashes = [];
+    private readonly List<(OmniLight3D Light, double Since, float Energy)> _flashes = [];
     private readonly MeshInstance3D _ghost = new()
     {
         Visible = false, Mesh = Keg(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
@@ -110,7 +110,7 @@ public partial class ChargeField(ClientSession session, GodotCollision solid) : 
         _burning[id] = new Burning(view, spark, _time + seconds);
     }
 
-    private static BoxMesh Glowing(float size, Color color) => new()
+    internal static BoxMesh Glowing(float size, Color color) => new()
     {
         Size = Vector3.One * size, Material = new StandardMaterial3D { AlbedoColor = color, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded },
     };
@@ -120,23 +120,36 @@ public partial class ChargeField(ClientSession session, GodotCollision solid) : 
         if (_burning.Remove(id, out var burning))
             burning.View.QueueFree();
         var place = at.ToGodot();
-        var light = new OmniLight3D { Position = place + new Vector3(0f, 0.8f, 0f), LightColor = new Color(1f, 0.7f, 0.35f), OmniRange = 22f, LightEnergy = 12f };
-        AddChild(light);
-        _flashes.Add((light, _time));
+        Flash(place + new Vector3(0f, 0.8f, 0f), 22f, 12f);
         Burst(place, 60, 0.5, 4f, 9f, -4f, Glowing(0.28f, new Color(1f, 0.6f, 0.2f)));
         Burst(place, 50, 1.6, 4f, 12f, -14f, new BoxMesh { Size = new Vector3(0.16f, 0.08f, 0.12f), Material = new StandardMaterial3D { AlbedoColor = new Color(0.3f, 0.25f, 0.2f) } });
-        Burst(place, 40, 2.6, 0.6f, 3f, 0.8f, new SphereMesh
-        {
-            Radius = 0.45f, Height = 0.9f, RadialSegments = 8, Rings = 4,
-            Material = new StandardMaterial3D { AlbedoColor = new Color(0.55f, 0.53f, 0.5f, 0.4f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha },
-        });
-        var boom = new AudioStreamPlayer3D { Stream = Boom.Value, Position = place, UnitSize = 60f, MaxDistance = 400f, VolumeDb = 6f };
-        AddChild(boom);
-        boom.Finished += boom.QueueFree;
-        boom.Play();
+        Burst(place, 40, 2.6, 0.6f, 3f, 0.8f, Smoke(0.45f));
+        Play(Boom.Value, place, 60f, 400f);
     }
 
-    private void Burst(Vector3 at, int count, double seconds, float slow, float fast, float pull, Mesh mesh)
+    internal static SphereMesh Smoke(float radius) => new()
+    {
+        Radius = radius, Height = radius * 2f, RadialSegments = 8, Rings = 4,
+        Material = new StandardMaterial3D { AlbedoColor = new Color(0.55f, 0.53f, 0.5f, 0.4f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha },
+    };
+
+    /// <summary>A light that fades within half a second.</summary>
+    internal void Flash(Vector3 at, float range, float energy)
+    {
+        var light = new OmniLight3D { Position = at, LightColor = new Color(1f, 0.7f, 0.35f), OmniRange = range, LightEnergy = energy };
+        AddChild(light);
+        _flashes.Add((light, _time, energy));
+    }
+
+    internal void Play(AudioStream sound, Vector3 at, float size, float heard)
+    {
+        var player = new AudioStreamPlayer3D { Stream = sound, Position = at, UnitSize = size, MaxDistance = heard, VolumeDb = 6f };
+        AddChild(player);
+        player.Finished += player.QueueFree;
+        player.Play();
+    }
+
+    internal void Burst(Vector3 at, int count, double seconds, float slow, float fast, float pull, Mesh mesh)
     {
         var burst = new CpuParticles3D
         {
@@ -166,7 +179,7 @@ public partial class ChargeField(ClientSession session, GodotCollision solid) : 
             float left = 1f - (float)(_time - _flashes[i].Since) / 0.5f;
             if (left > 0f)
             {
-                _flashes[i].Light.LightEnergy = 12f * left * left;
+                _flashes[i].Light.LightEnergy = _flashes[i].Energy * left * left;
                 continue;
             }
             _flashes[i].Light.QueueFree();
@@ -176,7 +189,7 @@ public partial class ChargeField(ClientSession session, GodotCollision solid) : 
 
     // --- Sounds, until there are real ones ------------------------------------------------------
 
-    private static AudioStreamWav Sound(float seconds, bool loops, Func<float, float> at)
+    internal static AudioStreamWav Sound(float seconds, bool loops, Func<float, float> at)
     {
         const int rate = 22050;
         int length = (int)(rate * seconds);
@@ -204,7 +217,7 @@ public partial class ChargeField(ClientSession session, GodotCollision solid) : 
         });
     }
 
-    private static AudioStreamWav MakeBoom()
+    internal static AudioStreamWav MakeBoom()
     {
         var random = new Random(2);
         float low = 0f;

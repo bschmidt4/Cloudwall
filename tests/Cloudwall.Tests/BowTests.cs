@@ -10,7 +10,7 @@ using Session = Cloudwall.Tests.GatherTests.Session;
 namespace Cloudwall.Tests;
 
 /// <summary>Drawing a bow, how arrows fly, and what they hit.</summary>
-public class BowTests
+public partial class BowTests
 {
     private static readonly GameData Data = LivingTests.Real;
     private static BowKind Bow => Data.Find("bow")!.Bow!;
@@ -46,6 +46,7 @@ public class BowTests
         /// <summary>What she aims at. Ben, as she sees him, if left out.</summary>
         public Func<Vector3>? Target;
         public bool Leads;
+        public float Speed = Bow.Speed;
         public int T;
         private readonly Queue<(double, Vector3)> _seen = [];
 
@@ -85,7 +86,7 @@ public class BowTests
                 if (_seen.Count > 8)
                     _seen.Dequeue();
                 Vector3 way = Leads && _seen.Count > 1 ? (seen - _seen.Peek().Item2) / (float)((view - _seen.Peek().Item1) * SimConfig.TickDelta) : default;
-                (float yaw, pitch) = Aim(Ann.Predicted.Position, Target?.Invoke() ?? seen + new Vector3(0f, 1f, 0f), way);
+                (float yaw, pitch) = Aim(Ann.Predicted.Position, Target?.Invoke() ?? seen + new Vector3(0f, 1f, 0f), way, Speed);
                 return (0f, 0f, yaw, AnnDoes(T));
             };
         }
@@ -101,7 +102,7 @@ public class BowTests
         }
     }
 
-    internal static (float Yaw, float Pitch) Aim(Vector3 feet, Vector3 at, Vector3 way)
+    internal static (float Yaw, float Pitch) Aim(Vector3 feet, Vector3 at, Vector3 way, float speed = 0f)
     {
         float yaw = 0f, pitch = 0f, seconds = 0f;
         for (int i = 0; i < 8; i++)
@@ -109,7 +110,7 @@ public class BowTests
             Vector3 to = at + way * seconds - ArrowFlight.Shoulder(feet, yaw);
             float far = new Vector2(to.X, to.Z).Length();
             (yaw, pitch) = (MathF.Atan2(-to.X, -to.Z), MathF.Atan2(to.Y + ArrowFlight.Gravity / 2f * seconds * seconds, far));
-            seconds = far / (Bow.Speed * MathF.Cos(pitch));
+            seconds = far / ((speed > 0f ? speed : Bow.Speed) * MathF.Cos(pitch));
         }
         return (yaw, pitch);
     }

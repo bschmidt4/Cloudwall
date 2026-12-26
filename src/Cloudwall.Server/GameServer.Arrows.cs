@@ -9,13 +9,19 @@ namespace Cloudwall.Server;
 /// <summary>Arrows in the air, and what they hit.</summary>
 public sealed partial class GameServer
 {
-    private sealed class Arrow(uint id, ServerPlayer by, ArrowFlight flight, ItemKind kind, float damage, bool peaceful)
+    /// <summary>What is shot, and what it does.</summary>
+    /// <param name="Breaks">What it does to whatever is built.</param>
+    /// <param name="Gun">Where it came from, if it gets weaker with distance.</param>
+    private readonly record struct Shot(ItemKind Kind, float Damage, ShotLook Look, float Breaks = 0f, BowKind? Gun = null);
+
+    private sealed class Arrow(uint id, ServerPlayer by, ArrowFlight flight, Shot shot, bool peaceful)
     {
         public readonly uint Id = id;
         public readonly ServerPlayer By = by;
         public readonly ArrowFlight Flight = flight;
-        public readonly ItemKind Kind = kind;
-        public readonly float Damage = damage;
+        public readonly Shot Shot = shot;
+        public int Poison => Shot.Kind.Arrow?.Poison ?? 0;
+        public float DamageAt(Vector3 at) => Shot.Damage * (Shot.Gun?.ShareAt(Vector3.Distance(Flight.From, at)) ?? 1f);
         /// <summary>Shot from where nobody can hurt anyone.</summary>
         public readonly bool Peaceful = peaceful;
         /// <summary>
@@ -52,25 +58,45 @@ public sealed partial class GameServer
     /// <param name="drawn">For how many ticks they drew the bow.</param>
     private void Shoot(ServerPlayer p, in PlayerInput input, int drawn)
     {
-        if (p.Pack.KindIn(p.Hand)?.Bow is not { } bow || ArrowSlot(p, _options.Data.Items) is not (>= 0 and var slot))
+        if (p.Pack.KindIn(p.Hand) is not { Bow: { } bow } held)
             return;
-        var kind = p.Pack.KindIn(slot)!;
-        p.Pack.Take(slot, 1);
+        ItemKind kind;
+        if (_options.Data.Emptied(held) is { Loads: { } load } empty)
+        {
+            kind = load.Ball;
+            p.Pack.Change(p.Hand, empty);
+        }
+        else if (ArrowSlot(p, _options.Data.Items) is >= 0 and var slot && !bow.Gun)
+        {
+            kind = p.Pack.KindIn(slot)!;
+            p.Pack.Take(slot, 1);
+        }
+        else
+            return;
         PackChanged(p);
         WearTool(p);
         double view = SeenBy(p);
-        float strength = ArrowFlight.Strength(drawn, bow.Ticks);
+        float strength = bow.Gun ? 1f : ArrowFlight.Strength(drawn, bow.Ticks);
         Vector3 feet = Frames.PositionAt(p.State.Frame, view) + p.State.Position, from = ArrowFlight.Shoulder(feet, input.YawRadians);
         // Beside a wall, the shoulder may be on its other side.
         if (_collision.Ray(ArrowFlight.Head(feet), from, out _))
             from = ArrowFlight.Head(feet);
-        var arrow = new Arrow(_nextArrow++, p, ArrowFlight.Loose(view, from, input.YawRadians, input.PitchRadians, bow, strength, Frames.VelocityOf(p.State.Frame)),
-            kind, (bow.Damage + kind.Arrow!.Damage) * strength, _options.Data.Combat is not { } rules || InPeace(p, rules));
+        Launch(p, input.Sequence, ArrowFlight.Loose(view, from, input.YawRadians, input.PitchRadians, bow, strength, Frames.VelocityOf(p.State.Frame)),
+            new Shot(kind, (bow.Damage + (kind.Arrow?.Damage ?? 0)) * strength, bow.Gun ? ShotLook.Ball : ShotLook.Arrow, Gun: bow));
+        if (bow.Gun)
+            TellShot(from, GunHeard, cannon: false, except: p);
+    }
+
+    /// <param name="sequence">The input with which they shot it, or 0 if they can't know of it yet.</param>
+    private void Launch(ServerPlayer p, uint sequence, ArrowFlight flight, Shot shot)
+    {
+        var arrow = new Arrow(_nextArrow++, p, flight, shot, _options.Data.Combat is not { } rules || InPeace(p, rules));
         _arrows.Add(arrow);
         _writer.Begin(MessageType.ArrowFlies).VarUInt(arrow.Id);
         _writer.VarUInt(p.Id);
-        _writer.VarUInt(input.Sequence);
+        _writer.VarUInt(sequence);
         arrow.Flight.Write(_writer);
+        _writer.Byte((byte)shot.Look);
         foreach (var other in _players.Values)
             if (other == p || other.Visible.ContainsKey(p.Id) && Vector3.DistanceSquared(other.World, p.World) < ArrowRange * ArrowRange)
             {
@@ -151,7 +177,7 @@ public sealed partial class GameServer
         }
         double when = before + met;
         Vector3 place = arrow.Flight.At(when), flying = arrow.Flight.VelocityAt(when);
-        if (person != null && !Pierce(arrow, person, flying))
+        if (person != null && !Pierce(arrow, person, place, flying))
         {
             // Past them, but whatever is behind them in the same moment still counts.
             arrow.Dodged.Add(person.Id);
@@ -160,10 +186,12 @@ public sealed partial class GameServer
         }
         End(arrow, when, end.Value);
         if (animal != null)
-            Wound(arrow.By, animal, arrow.Damage + arrow.Kind.Arrow!.Poison);
-        if (end != ArrowEnd.Lost && Random.Shared.NextSingle() < arrow.Kind.Arrow!.Keeps && RoomFor(1))
+            Wound(arrow.By, animal, arrow.DamageAt(place) + arrow.Poison);
+        if (end == ArrowEnd.Stuck && arrow.Shot.Breaks > 0f)
+            Smash(place, arrow.Shot.Breaks);
+        if (end != ArrowEnd.Lost && Random.Shared.NextSingle() < arrow.Shot.Kind.Arrow?.Keeps && RoomFor(1))
             // Back out of whatever it hit, or it would fall inside a wall.
-            Leave(Frames.FrameFor(place, 0, CurrentTick), place - Vector3.Normalize(flying) * 0.3f, [new ItemStack(arrow.Kind.Index, 1)], default);
+            Leave(Frames.FrameFor(place, 0, CurrentTick), place - Vector3.Normalize(flying) * 0.3f, [new ItemStack(arrow.Shot.Kind.Index, 1)], default);
         return false;
     }
 
@@ -178,18 +206,18 @@ public sealed partial class GameServer
     }
 
     /// <summary>An arrow reaches someone. Returns false if they dodged it.</summary>
-    private bool Pierce(Arrow arrow, ServerPlayer target, Vector3 flying)
+    private bool Pierce(Arrow arrow, ServerPlayer target, Vector3 place, Vector3 flying)
     {
         bool killed = false;
         var result = _options.Data.Combat == null ? BlowResult.Hit : BlowResult.Peaceful;
         if (!arrow.Peaceful && _options.Data.Combat is { } rules && !InPeace(target, rules))
         {
-            float damage = arrow.Damage;
+            float damage = arrow.DamageAt(place);
             Vector3 source = target.World - flying;
-            result = DefendShot(target, source, ref damage);
+            result = DefendShot(target, source, ref damage, arrow.Shot.Look == ShotLook.Arrow ? 0f : 0.5f);
             Absorb(target, ref damage);
-            if (damage > 0f && !target.Asleep && arrow.Kind.Arrow!.Poison > target.Vitals.Poison)
-                (target.Vitals.Poison, target.PoisonedBy) = (arrow.Kind.Arrow.Poison, arrow.By);
+            if (damage > 0f && !target.Asleep && arrow.Poison > target.Vitals.Poison)
+                (target.Vitals.Poison, target.PoisonedBy) = (arrow.Poison, arrow.By);
             HitLanded?.Invoke(arrow.By.Id, target.Id);
             killed = Hurt(target, damage, DeathCause.Slain, source, arrow.By);
             if (result == BlowResult.Hit && !killed)
@@ -206,7 +234,8 @@ public sealed partial class GameServer
     }
 
     /// <summary>What someone can do against an arrow: dodge it, or stop it with a shield. A weapon is too thin for that.</summary>
-    private BlowResult DefendShot(ServerPlayer target, Vector3 source, ref float damage)
+    /// <param name="through">Which part of it goes through a shield. An arrow stops there, but not a ball.</param>
+    private BlowResult DefendShot(ServerPlayer target, Vector3 source, ref float damage, float through)
     {
         ref var state = ref target.State;
         if (DodgesNow(target))
@@ -216,7 +245,7 @@ public sealed partial class GameServer
         }
         if (state.Guarded == 0 || state.Guard != Guard.Shield || !Faces(target, source))
             return BlowResult.Hit;
-        damage = 0f;
+        damage *= through;
         WearOut(target, target.Pack.SlotFor(WornOn.Arm));
         state.Spend(CombatRules.ShieldGuardCost);
         if (!state.Has(MoveFlags.Exhausted))

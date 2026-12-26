@@ -31,11 +31,12 @@ namespace Cloudwall.Shared.Items;
 /// <param name="Glide">How many meters it glides for each one it sinks, if it is a glider.</param>
 /// <param name="Breaks">What each swing with it does to what others built.</param>
 /// <param name="Blast">What it does when it goes off, if it can be set and lit.</param>
+/// <param name="Loads">What it takes to load it, if it is an empty gun.</param>
 /// <param name="Holds">How many drinks of water fit in. How many are missing is kept as its wear.</param>
 public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, int Stack, int Uses, uint Color, ToolKind Tool, int Power, bool Large = false, ObjectKind? Stands = null,
     int Food = 0, int Water = 0, int BurnSeconds = 0, Effect Effect = Effect.None, bool Seasoning = false,
     WornOn Worn = WornOn.None, float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f, Power? Grants = null,
-    float Breaks = 0f, BlastKind? Blast = null)
+    float Breaks = 0f, BlastKind? Blast = null, GunLoad? Loads = null)
 {
     /// <summary>Whether it can be eaten as it is, or cooked.</summary>
     public bool Edible => Food > 0 || Water > 0;
@@ -61,8 +62,12 @@ public sealed record WeaponKind(
 /// <param name="Damage">What it adds to that of the arrow when fully drawn.</param>
 /// <param name="Speed">How fast an arrow flies then, in meters a second.</param>
 /// <param name="Seconds">Until it is fully drawn.</param>
-public sealed record BowKind([property: JsonRequired] int Damage, [property: JsonRequired] float Speed, [property: JsonRequired] float Seconds)
+/// <param name="Gun">Whether it is a loaded gun, which needs no arrow and always shoots with full strength.</param>
+/// <param name="Range">How far it does all its damage, in meters. At twice that it does a quarter. 0 if that makes no difference.</param>
+public sealed record BowKind([property: JsonRequired] int Damage, [property: JsonRequired] float Speed, [property: JsonRequired] float Seconds, bool Gun = false, float Range = 0f)
 {
+    public float ShareAt(float distance) => Range <= 0f ? 1f : Math.Clamp(1f - 0.75f * (distance - Range) / Range, 0.25f, 1f);
+
     [JsonIgnore]
     public byte Ticks => (byte)MathF.Round(Seconds * SimConfig.TickRate);
 }
@@ -167,6 +172,13 @@ public sealed partial class GameData
     public VoiceRules? Voice { get; }
     /// <summary>Null if nobody can break what others built.</summary>
     public RaidRules? Raiding { get; }
+    /// <summary>Null if there are no cannons.</summary>
+    public CannonRules? Cannon { get; }
+    private readonly Dictionary<ushort, ItemKind> _emptied = [];
+    /// <summary>What a loaded gun is after a shot, or null for anything else.</summary>
+    public ItemKind? Emptied(ItemKind gun) => _emptied.GetValueOrDefault(gun.Index);
+    /// <summary>Whether this is shot out of a gun or cannon.</summary>
+    public bool IsBall(ItemKind kind) => kind == Cannon?.Ball || Items.Any(i => i.Loads?.Ball == kind);
     /// <summary>Null if there is only stone in rock.</summary>
     public MineralRules? Minerals { get; }
     /// <summary>Null if there are no clans.</summary>
@@ -178,7 +190,10 @@ public sealed partial class GameData
         int Stack = 1, int Uses = 0, string Color = "ffffff", string Tool = "", int Power = 1, bool Large = false, string Stands = "",
         int Food = 0, int Water = 0, float BurnMinutes = 0f, string Effect = "", bool Seasoning = false,
         string Worn = "", float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f, string Grants = "",
-        float Breaks = 0f, BlastKind? Blast = null);
+        float Breaks = 0f, BlastKind? Blast = null, GunLine? Loads = null);
+    private sealed record GunLine([property: JsonRequired] string Into, [property: JsonRequired] string Powder, [property: JsonRequired] string Ball, [property: JsonRequired] float Seconds);
+    private sealed record CannonLine([property: JsonRequired] string Powder, [property: JsonRequired] int PowderEach, [property: JsonRequired] string Ball, [property: JsonRequired] float LoadSeconds,
+        [property: JsonRequired] float Damage, [property: JsonRequired] float Speed, [property: JsonRequired] float Turn, [property: JsonRequired] float Lowest, [property: JsonRequired] float Highest);
     private sealed record RecipeLine(
         [property: JsonRequired] string Makes, [property: JsonRequired] Dictionary<string, int> Needs, [property: JsonRequired] decimal Seconds,
         [property: JsonRequired] string At, int Count = 1);
@@ -208,7 +223,7 @@ public sealed partial class GameData
     private sealed record DishLine([property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] string[] Of, string Effect = "", string Color = "c98a4b");
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
         int LargeDropHours = 24, int LogDays = 14, int StandDays = 30, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null,
-        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null, IslandRules? Islands = null, TreasureLine? Treasure = null, TraitRules? Traits = null, PowerRules? Powers = null, VoiceRules? Voice = null, ClanRules? Clans = null, RaidRules? Raiding = null, MineralLine? Minerals = null);
+        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null, IslandRules? Islands = null, TreasureLine? Treasure = null, TraitRules? Traits = null, PowerRules? Powers = null, VoiceRules? Voice = null, ClanRules? Clans = null, RaidRules? Raiding = null, MineralLine? Minerals = null, CannonLine? Cannon = null);
     private sealed record CaveLine([property: JsonRequired] string Item, [property: JsonRequired] float Chance);
     private sealed record BoulderLine([property: JsonRequired] string Item, [property: JsonRequired] int Least, [property: JsonRequired] int Most);
     private sealed record MineralLine([property: JsonRequired] CaveLine Cave, [property: JsonRequired] Dictionary<string, BoulderLine> Boulders);
@@ -246,6 +261,39 @@ public sealed partial class GameData
         {
             throw new InvalidDataException($"The game data can't be read: {e.Message}", e);
         }
+    }
+
+    private ItemKind Named(string id, string where)
+    {
+        Check(id != null && _byId.ContainsKey(id), $"rules.json: {where}: \"{id}\" is not in items.json.");
+        Check(_byId[id!] is { Large: false, Uses: 0 }, $"rules.json: {where}: {id} must be small and not wear out.");
+        return _byId[id!];
+    }
+
+    private static int Ticks(float seconds, string where)
+    {
+        Check(seconds is >= 0.1f and <= 600f, $"{where}: loading must take 0.1 to 600 seconds.");
+        return (int)MathF.Round(seconds * SimConfig.TickRate);
+    }
+
+    /// <summary>An empty gun and the same one loaded are two items that belong together.</summary>
+    private void ReadGuns(ItemLine[] lines, List<ItemKind> kinds)
+    {
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (lines[i].Loads is not { } load)
+                continue;
+            var empty = kinds[i];
+            string id = empty.Id;
+            Check(empty is { Large: false, Stack: 1, Tool: ToolKind.None, Weapon: null, Bow: null, Arrow: null, Holds: 0, Worn: WornOn.None }, $"items.json: {id} is a gun, so it can't be good for anything else, or stack.");
+            Check(load.Into != null && _byId.TryGetValue(load.Into, out var full) && full is { Bow.Gun: true } && full.Uses == empty.Uses && !_emptied.ContainsKey(full.Index),
+                $"items.json: {id} must load into a gun of its own that has as many uses.");
+            empty = empty with { Loads = new GunLoad(_byId[load.Into!], Named(load.Powder, id), Named(load.Ball, id), Ticks(load.Seconds, id)) };
+            kinds[i] = _byId[id] = empty;
+            _emptied[empty.Loads.Into.Index] = empty;
+        }
+        foreach (var kind in kinds)
+            Check(kind.Bow is not { Gun: true } || _emptied.ContainsKey(kind.Index), $"items.json: nothing loads into {kind.Id}.");
     }
 
     private LootTable ReadLoot(LootTableLine? table, string name)
@@ -292,7 +340,8 @@ public sealed partial class GameData
             Check(line.Uses == 0 || line.Stack == 1, $"items.json: {line.Id} wears out, so its stack must be 1.");
             Check(line.Tool is "" or "axe" or "pick" or "shovel" or "hammer" or "rod", $"items.json: the tool of {line.Id} must be axe, pick, shovel, hammer or rod.");
             Check(!line.Large || line is { Stack: 1, Uses: 0, Tool: "" }, $"items.json: {line.Id} is large, so it can't stack, wear out or be a tool.");
-            Check(line.Stands is "" or "bench" or "cart" or "fire", $"items.json: {line.Id} can only stand as a bench, cart or fire.");
+            Check(line.Stands is "" or "bench" or "cart" or "fire" or "cannon", $"items.json: {line.Id} can only stand as a bench, cart, fire or cannon.");
+            Check(line.Stands != "cannon" || file.Cannon != null, $"items.json: {line.Id} is a cannon, so rules.json needs cannon.");
             Check(line.Stands != "fire" || file.Fires != null, $"items.json: {line.Id} is a fire, so rules.json needs fires.");
             Check(line.Food is >= 0 and <= 100 && line.Water is >= 0 and <= 100, $"items.json: the food and water of {line.Id} must be 0 to 100.");
             Check(line.BurnMinutes is >= 0f and <= 1000f, $"items.json: the burnMinutes of {line.Id} must be 0 to 1000.");
@@ -308,7 +357,7 @@ public sealed partial class GameData
                 $"items.json: {line.Id} is a bow or an arrow, so it can't be both, large, worn, eaten, hold water or be a tool or weapon.");
             Check(line.Bow is null || line.Stack == 1, $"items.json: the bow {line.Id} can't stack.");
             Check(line.Arrow is null || line.Uses == 0, $"items.json: the arrow {line.Id} can't wear out.");
-            Check(line.Bow is null or { Damage: >= 0 and <= 100, Speed: >= 10f and <= 100f, Seconds: >= 0.3f and <= 5f }, $"items.json: the bow {line.Id} needs a damage of 0 to 100, a speed of 10 to 100 and 0.3 to 5 seconds.");
+            Check(line.Bow is null or { Damage: >= 0 and <= 100, Speed: >= 10f and <= 300f, Seconds: >= 0.3f and <= 5f, Range: >= 0f and <= 1000f }, $"items.json: the bow {line.Id} needs a damage of 0 to 100, a speed of 10 to 300, 0.3 to 5 seconds and a range of 0 to 1000.");
             Check(line.Arrow is null or { Damage: >= 1 and <= 100, Keeps: >= 0f and <= 1f, Poison: >= 0 and <= 100 }, $"items.json: the arrow {line.Id} needs a damage of 1 to 100, a poison of 0 to 100 and must keep 0 to 1.");
             Check(!line.Cures || line.Food > 0 || line.Water > 0, $"items.json: {line.Id} can only cure if it can be eaten.");
             Check(line.Glide is 0f or >= 1f and <= 20f && (line.Glide == 0f || line is { Large: false, Stack: 1, Tool: "", Weapon: null, Holds: 0, Worn: "" }), $"items.json: the glide of {line.Id} must be 1 to 20, and it can't be large, stack, be worn, hold water or be a tool or weapon.");
@@ -327,13 +376,14 @@ public sealed partial class GameData
                 $"items.json: the color of {line.Id} must look like 8a6240.");
             var kind = new ItemKind((ushort)kinds.Count, line.Id, line.Name, Grams(line.Kg), line.Stack, line.Uses, color,
                 line.Tool == "" ? ToolKind.None : Enum.Parse<ToolKind>(line.Tool, ignoreCase: true), line.Power, line.Large,
-                line.Stands switch { "" => null, "bench" => ObjectKind.Bench, "fire" => ObjectKind.Campfire, _ => ObjectKind.Cart },
+                line.Stands switch { "" => null, "bench" => ObjectKind.Bench, "fire" => ObjectKind.Campfire, "cannon" => ObjectKind.Cannon, _ => ObjectKind.Cart },
                 line.Food, line.Water, (int)MathF.Round(line.BurnMinutes * 60f), EffectCalled(line.Effect, $"items.json: the effect of {line.Id}"), line.Seasoning,
                 line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, "arm" => WornOn.Arm, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds, line.Weapon, line.Armor, line.Bow, line.Arrow, line.Cures, line.Glide,
                 line.Grants == "" ? null : Enum.Parse<Power>(line.Grants, ignoreCase: true), line.Breaks, line.Blast);
             Check(_byId.TryAdd(kind.Id, kind), $"items.json: {line.Id} is listed twice.");
             kinds.Add(kind);
         }
+        ReadGuns(lines, kinds);
         Items = kinds;
         HasShovels = kinds.Exists(k => k.Tool == ToolKind.Shovel);
         if (file.Gathering is { } g)
@@ -392,6 +442,12 @@ public sealed partial class GameData
         Check(Traits?.Problem == null, $"rules.json: traits: {Traits?.Problem}.");
         Powers = file.Powers;
         Check(Powers?.Problem == null, $"rules.json: powers: {Powers?.Problem}.");
+        if (file.Cannon is { } cannon)
+        {
+            Cannon = new CannonRules(Named(cannon.Powder, "cannon"), cannon.PowderEach, Named(cannon.Ball, "cannon"), Ticks(cannon.LoadSeconds, "cannon"), cannon.Damage, cannon.Speed, cannon.Turn, cannon.Lowest, cannon.Highest);
+            Check(cannon.PowderEach is >= 1 and <= 100 && cannon.Damage is >= 0f and <= 100_000f && cannon.Speed is >= 10f and <= 300f, "rules.json: cannon: powderEach must be 1 to 100, damage 0 to 100000 and speed 10 to 300.");
+            Check(cannon.Turn is >= 0f and <= 45f && cannon.Lowest is >= -30f and <= 0f && cannon.Highest is >= 0f and <= 60f, "rules.json: cannon: turn must be 0 to 45, lowest -30 to 0 and highest 0 to 60.");
+        }
         Raiding = file.Raiding;
         Check(Raiding?.Problem == null, $"rules.json: raiding: {Raiding?.Problem}.");
         Minerals = file.Minerals is { } minerals ? ReadMinerals(minerals) : null;

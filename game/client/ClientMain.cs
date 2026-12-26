@@ -42,6 +42,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private FireView _fire = null!;
     private FishView _fish = null!;
     private ChargeField _charges = null!;
+    private GunField _guns = null!;
     private GardenView? _garden;
     private BuildingCollision? _buildings;
     private BuildView? _build;
@@ -126,6 +127,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     CraftProblem.NoBench => "You are too far from a workbench.",
                     CraftProblem.HandsFull => "You need both hands free to make something.",
                     CraftProblem.Materials => "You have run out of materials.",
+                    CraftProblem.Interrupted => "You stopped loading.",
                     CraftProblem.NoFire => "You need a burning fire for that.",
                     _ => "There is no room for it here.",
                 }, 3f);
@@ -162,6 +164,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 _others.GetValueOrDefault(by)?.Swing();
         };
         AddChild(_charges = new ChargeField(_session, _collision));
+        AddChild(_guns = new GunField(_session, _charges, _collision));
         _session.Died += (cause, by) =>
         {
             // Or it would hide what happened.
@@ -260,6 +263,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "solver" or "guesser" or "late" ? new PuzzlePilot(_session, role, () => _stone, id => _islands.Of(id)?.Puzzle)
                     : role is "founder" or "recruit" or "defector" ? new ClanPilot(_session, role, _clan)
                     : role is "owner" or "raider" ? new RaidPilot(_session, role, Prompt)
+                    : role is "gunner" or "mark" ? new GunPilot(_session, role, Prompt, _guns)
                     : role is "caller" or "hearer" ? new VoicePilot(_session, role, _voice)
                     : role is "blessed" or "reborn" ? new RelicPilot(_session, role)
                     : role is "settler" or "islander" or "castaway" ? new AboardPilot(_session, role)
@@ -330,7 +334,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             _hud.Say("You have no arrows.", 2f);
         }
-        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && (_fish.Click() || _charges.Click()))
+        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && (_fish.Click() || _charges.Click() || _guns.Click()))
         {
             _ignoreClick = true;
         }
@@ -443,7 +447,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
         else if (key == Key.R)
         {
-            _build?.Turn();
+            if (!_guns.Use())
+                _build?.Turn();
         }
         else if (key == Key.X)
         {
@@ -546,6 +551,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         else if (key == Key.K && _session.ShortcutsAllowed)
         {
             _session.MakeCart();
+        }
+        else if (key == Key.U && _session.ShortcutsAllowed)
+        {
+            _session.MakeCart(cannon: true);
         }
         else if (key == Key.L && _session.ShortcutsAllowed)
         {
@@ -774,7 +783,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             return Lines(garden.Prompt, BuildLine);
         if (_target == null)
             return _pack.Visible ? ""
-                : Robs ? Lines(BodyPrompt, BuildLine) : Lines(CanRob ? "" : BodyPrompt, _charges.Prompt, _garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : !_haul.CanAct && AtFire ? _fire.Prompt : "",
+                : Robs ? Lines(BodyPrompt, BuildLine) : Lines(CanRob ? "" : BodyPrompt, _charges.Prompt, _guns.Prompt, _garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : !_haul.CanAct && AtFire ? _fire.Prompt : "",
                     !_haul.CanAct && !AtBench && _canDrink && !(AtFire && _fire.CanAct) ? _session.Vitals is not { Water: < Vitals.Enough } ? "E: fill your flask" : _session.Pack.Thirsty ? "E: drink and fill your flask" : "E: drink" : "",
                     AtFire && !AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the fire apart" : "",
                     FoodInHand is { } food && _session.Vitals!.Value.Wants(food, _session.InHand!.Cures) ? $"Click: {(_session.InHand!.Holds > 0 ? "drink from" : "eat")} {_session.Data.NameOf(_session.Pack.Slots[_session.Hand]).ToLowerInvariant()} ({CookView.Describe(food)})" : "", EssenceInHand is { } power && _session.Gains(power) ? $"Click: take in the {_session.InHand!.Name.ToLowerInvariant()}" : "", _build?.Prompt,
@@ -786,7 +795,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     }
 
     /// <summary>What a click or X would do to a building or rock, which matters even with something to pick up in front of it.</summary>
-    private string? BuildLine => _pack.Visible ? "" : Lines(_charges.Prompt, WorkLine);
+    private string? BuildLine => _pack.Visible ? "" : Lines(_charges.Prompt, _guns.Prompt, WorkLine);
     private string? WorkLine => _work is { AtRock: true } work ? work.Prompt : _work is { AtPiece: true } breaks ? Lines(breaks.Prompt, _build?.Prompt) : _build?.Prompt;
 
     /// <summary>The person closest to where the camera points, within talking distance.</summary>
@@ -1044,7 +1053,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         // With a bow it looks along the way of the arrow.
         _cameraSide = Mathf.MoveToward(_cameraSide, HasBow ? ArrowFlight.Side : state.SwingTicks > 0 || state.Guard != Guard.None ? 0.8f : 0f, (float)delta * 2.5f);
         float drawn = ArrowFlight.Strength(state.Windup, state.DrawTicks);
-        _crosshair.Show(HasBow && state.Burden == Burden.None && !_pack.Visible ? drawn : null);
+        _crosshair.Show(HasBow && state.Burden == Burden.None && !_pack.Visible ? drawn : _guns.Fires && !_pack.Visible ? 1f : null);
         _camera.Fov = Mathf.MoveToward(_camera.Fov, drawn > 0f ? 50f : 65f, (float)delta * 45f);
         if (_cameraSide > 0f)
         {
@@ -1063,6 +1072,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             FindTarget(_session.Here);
         _work?.Aim(state, _yaw, _autopilot?.Pitch ?? _pitch);
         _charges.Aim(_camera, _cameraDistance, state);
+        _guns.Aim(_camera, _cameraDistance, state, _yaw);
+        _objects?.Aim(_guns.Aimed);
         _haul.Aim(state, _yaw);
         _fire.Aim(state, _yaw, now);
         _garden?.Aim(_pack.Visible ? null : AimPoint(), _clock);
@@ -1089,8 +1100,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.Show(state, _self.Position.Y, (float)delta, _yaw);
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Values.Count(e => e.Slumber == Slumber.Awake)}\n" +
                        $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
-                       "WASD move, Shift sprint, Space jump, or open and fold a glider in the air, Ctrl let go, left click attack, use tool, eat, drink or fish, hold it with a weapon to strike harder or with a bow to draw it, right click lowers a bow, right click with a weapon or shield to guard, Q dodge, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, X take down with a hammer or pull up a plant, E pick up, harvest, feed a fire, drink or exchange names, T talk, Y whisper, talk or shout, O open the microphone, M mute whoever you look at, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
-                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, F12 the next island, L drop a log, K make a cart, C dig a cellar, G get items, N skip an eighth of the day, V change the weather, J call the next kind of wild animal" : "");
+                       "WASD move, Shift sprint, Space jump, or open and fold a glider in the air, Ctrl let go, left click attack, use tool, eat, drink or fish, hold it with a weapon to strike harder or with a bow to draw it, right click lowers a bow, right click with a weapon or shield to guard, Q dodge, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, or load and fire a cannon, X take down with a hammer or pull up a plant, E pick up, harvest, feed a fire, drink or exchange names, T talk, Y whisper, talk or shout, O open the microphone, M mute whoever you look at, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
+                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, F12 the next island, L drop a log, K make a cart, U a cannon, C dig a cellar, G get items, N skip an eighth of the day, V change the weather, J call the next kind of wild animal" : "");
 
         if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album && DisplayServer.GetName() != "headless")
             GetViewport().GetTexture().GetImage().SavePng($"{album}/{photo}.png");

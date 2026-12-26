@@ -54,7 +54,7 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
         {
             // Never simulated. It only moves when someone pulls it, or when the ground below it changes.
             PhysicsServer3D.BodySetMode(body, PhysicsServer3D.BodyMode.Static);
-            var (shape, middle) = form.Kind switch { ObjectKind.Cart => (_cart, CartMiddle), ObjectKind.Campfire => (_fire, FireMiddle), _ => (_bench, BenchMiddle) };
+            var (shape, middle) = form.Kind switch { ObjectKind.Cart or ObjectKind.Cannon => (_cart, CartMiddle), ObjectKind.Campfire => (_fire, FireMiddle), _ => (_bench, BenchMiddle) };
             PhysicsServer3D.BodyAddShape(body, shape.GetRid(), middle);
             PhysicsServer3D.BodySetSpace(body, space);
             if (resting)
@@ -109,7 +109,7 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
     {
         var (body, form) = _bodies[id];
         ground.Prepare(pose.Position, CartShape.Longest + 1.5f);
-        if (form.Kind != ObjectKind.Cart)
+        if (!form.Wheeled)
         {
             // Level, on the highest ground below it
             NVector3 side = NVector3.Transform(NVector3.UnitX, pose.Rotation) * (form.Length * 0.4f);
@@ -164,7 +164,7 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
         if (_bodies[id].Form is { Stands: true, Kind: var kind })
         {
             Place(body, pose);
-            PhysicsServer3D.BodySetCollisionLayer(body, (kind == ObjectKind.Cart ? GodotCollision.CartLayer : GodotCollision.WorldLayer) | LooseLayer);
+            PhysicsServer3D.BodySetCollisionLayer(body, (kind is ObjectKind.Cart or ObjectKind.Cannon ? GodotCollision.CartLayer : GodotCollision.WorldLayer) | LooseLayer);
             return;
         }
         PhysicsServer3D.BodySetState(body, PhysicsServer3D.BodyState.LinearVelocity, Vector3.Zero);

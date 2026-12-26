@@ -15,7 +15,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 20;
+    private const int Version = 21;
 
     private readonly SqliteConnection _db;
     private readonly BlockingCollection<(WorldChanges? Changes, ManualResetEventSlim? Done)> _queue = [];
@@ -155,6 +155,7 @@ public sealed class SqliteWorldStore : IWorldStore
                 ALTER TABLE islands ADD COLUMN puzzle BLOB;
                 ALTER TABLE islands ADD COLUMN open INTEGER NOT NULL DEFAULT 0;
                 """);
+        // Version 21 changed no tables, but older ones know of no cannons.
         // Version 19 also writes what is better about relics behind other items, which older ones could not read.
         if (version < 19)
             Run("ALTER TABLE players ADD COLUMN powers TEXT NOT NULL DEFAULT ''");

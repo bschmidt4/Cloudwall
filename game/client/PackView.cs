@@ -82,6 +82,8 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         return kind.Grants is { } power ? session.Gains(power) ? $"{Doing(power)} {Gain(session.Powers[power] + 1) - Gain(session.Powers[power]):0.#}% more, for good" : "you have taken in all that can help you"
             : kind.Holds > 0 ? stack.Wear >= kind.Holds ? "empty. Press E beside water to fill it" : $"water for {kind.Holds - stack.Wear} {(kind.Holds - stack.Wear == 1 ? "drink" : "drinks")}"
             : kind.Weapon is { } w ? $"does {w.Damage}, reaches {w.Reach:0.#} m{(w.TwoHanded ? ", takes both hands" : "")}. Click to strike, hold for a heavy one, right-click to guard"
+            : kind.Bow is { Gun: true } g ? $"does {g.Damage} up to {g.Range:0} meters away, and less beyond. Hold to aim, let go to fire, right-click to lower it"
+            : kind.Loads is { } load ? $"takes one {load.Powder.Name.ToLowerInvariant()} and one {load.Ball.Name.ToLowerInvariant()} to load. Click with it in hand"
             : kind.Bow is { } b ? $"does {b.Damage} and what the arrow does. Hold to draw it, let go to shoot, right-click to lower it"
             : kind.Arrow is { } arrow ? $"does {arrow.Damage} more than the bow alone{(arrow.Poison > 0 ? $", and {arrow.Poison} by poison" : "")}"
             : kind.Worn == WornOn.Arm ? "right-click to guard behind it" + (stack.Traits != Trait.None ? $". Lasts {kind.Uses} blows and weighs {kind.Grams / 1000f:0.#} kg" : "") : kind.Armor > 0f ? $"takes away {kind.Armor * 100f:0}% of every blow{(kind.Warmth > 0.5f ? " and keeps the cold away" : kind.Warmth > 0f ? " and a little of the cold" : "")}"

@@ -93,6 +93,10 @@ public enum MessageType : byte
     Clan = 48,
     /// <summary>Set down a charge from a slot of the pack and light it.</summary>
     SetCharge = 49,
+    /// <summary>Load the gun in hand.</summary>
+    LoadGun = 50,
+    /// <summary>Load a cannon, or fire it.</summary>
+    UseCannon = 51,
 
     // Server to client
     Welcome = 64,
@@ -207,6 +211,8 @@ public enum MessageType : byte
     ChargeSet = 125,
     /// <summary>A charge went off.</summary>
     Blast = 126,
+    /// <summary>A gun or cannon was fired somewhere. Says nothing about who did.</summary>
+    Shot = 127,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

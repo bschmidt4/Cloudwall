@@ -105,6 +105,15 @@ public sealed class GodotCollision : ICollisionWorld
         return true;
     }
 
+    /// <summary>The first solid thing on a long line, for looking only: ground that nobody has been near yet is not there.</summary>
+    public bool FarRay(NVector3 from, NVector3 to, out NVector3 at)
+    {
+        (_flight.From, _flight.To) = (from.ToGodot(), to.ToGodot());
+        var hit = PhysicsServer3D.SpaceGetDirectState(_space).IntersectRay(_flight);
+        at = hit.Count == 0 ? to : hit["position"].AsVector3().ToShared();
+        return hit.Count > 0;
+    }
+
     public float GroundAt(NVector3 feet) => Ground?.HeightAt(feet) ?? float.NaN;
 
     public float WaterAt(NVector3 feet, out NVector3 flow)

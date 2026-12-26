@@ -15,6 +15,9 @@ public enum ArrowEnd : byte
     Lost,
 }
 
+/// <summary>What it is that flies.</summary>
+public enum ShotLook : byte { Arrow, Ball, Cannonball }
+
 /// <summary>The way of one arrow. It is a formula, so the server tells everyone once and they work out the rest.</summary>
 /// <param name="Birth">The moment it was let go, as the archer saw the world then.</param>
 public readonly record struct ArrowFlight(double Birth, Vector3 From, Vector3 Velocity)
@@ -55,6 +58,9 @@ public readonly record struct ArrowFlight(double Birth, Vector3 From, Vector3 Ve
         // Rounded as it travels over the network, so that everyone works out the same way.
         return new ArrowFlight(Math.Floor(birth * BirthStep) / BirthStep, from, new Vector3(Rounded(velocity.X), Rounded(velocity.Y), Rounded(velocity.Z)));
     }
+
+    /// <summary>One that nobody draws or throws.</summary>
+    public static ArrowFlight Launch(double birth, Vector3 from, Vector3 velocity) => new(birth, from, new Vector3(Rounded(velocity.X), Rounded(velocity.Y), Rounded(velocity.Z)));
 
     private static float Rounded(float speed) => Packed(speed) / SpeedStep;
     private static short Packed(float speed) => (short)Math.Clamp(MathF.Round(speed * SpeedStep), short.MinValue, short.MaxValue);

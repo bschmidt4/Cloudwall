@@ -152,14 +152,16 @@ public sealed partial class GameServer
     }
 
     /// <summary>How much slower a cart's load makes whoever pulls it.</summary>
-    private int CartSlow(ServerPlayer p) => p.Cart == 0 ? 0 : Objects!.CargoOf(p.Cart)!.Sum(c => c.Count) * _options.Data.Hauling.SlowPercentEach;
+    private int CartSlow(ServerPlayer p) => p.Cart == 0 ? 0 : (Objects!.CargoOf(p.Cart)?.Sum(c => c.Count) ?? CannonWeighs) * _options.Data.Hauling.SlowPercentEach;
+    /// <summary>A cannon is as heavy as this many large things in a cart.</summary>
+    private const int CannonWeighs = 8;
 
     private bool OnPull(ServerPlayer p, ref PacketReader r)
     {
         uint id = r.UInt32();
         if (!r.Complete)
             return false;
-        if (!CanLift(p) || !p.State.Grounded || Objects?.CargoOf(id) == null || Objects.IsMoving(id))
+        if (!CanLift(p) || !p.State.Grounded || Objects?.FormOf(id) is not { Wheeled: true } || Objects.IsMoving(id))
             return true;
         var pose = Objects.PoseOf(id)!.Value;
         // A little more than the client allows, because the player may have moved since.
@@ -230,12 +232,13 @@ public sealed partial class GameServer
     /// <summary>For testing.</summary>
     private bool OnMakeCart(ServerPlayer p, ref PacketReader r)
     {
+        bool cannon = r.Bool();
         if (!r.Complete)
             return false;
-        if (Objects == null || p.State.Frame != 0 || Objects.Count >= MaxLooseObjects)
+        if (Objects == null || p.State.Frame != 0 || Objects.Count >= MaxLooseObjects || cannon && _options.Data.Cannon == null)
             return true;
         (float sin, float cos) = MathF.SinCos(p.State.Facing);
-        Objects.Add(CartShape.Pose(p.World + new Vector3(-sin, 0f, -cos) * CartShape.Longest, p.World), resting: false, ObjectForm.Cart);
+        Objects.Add(CartShape.Pose(p.World + new Vector3(-sin, 0f, -cos) * CartShape.Longest, p.World), resting: false, cannon ? ObjectForm.Cannon : ObjectForm.Cart);
         return true;
     }
 

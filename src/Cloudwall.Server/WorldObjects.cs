@@ -355,6 +355,10 @@ public sealed class WorldObjects
     public IReadOnlyList<ItemStack>? CargoOf(uint id) =>
         _items.TryGetValue(id, out var item) && item.Kind == ObjectKind.Cart ? item.Contents : null;
 
+    /// <summary>The ball in a cannon, if it is loaded, or null if there is no such cannon.</summary>
+    public IReadOnlyList<ItemStack>? CannonLoad(uint id) =>
+        _items.TryGetValue(id, out var item) && item.Kind == ObjectKind.Cannon ? item.Contents : null;
+
     internal void SetCargo(uint id, ItemStack[] cargo)
     {
         _items[id].Idle = 0;
@@ -839,7 +843,7 @@ public sealed class WorldObjects
             item.Write(w);
             if (item.Kind == ObjectKind.Drop)
                 (item.Contents is [var only] ? only : default).Write(w);
-            else if (item.Kind == ObjectKind.Cart)
+            else if (item.Form.Wheeled)
                 WriteCargo(w, item.Contents);
             else if (item.Kind == ObjectKind.Campfire)
                 w.VarUInt((uint)SecondsLeft(item));

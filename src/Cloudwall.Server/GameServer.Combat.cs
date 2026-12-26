@@ -33,12 +33,12 @@ public sealed partial class GameServer
     private void Arm(ServerPlayer p)
     {
         var held = p.Pack.KindIn(p.Hand);
-        byte swing = held?.Weapon?.Ticks ?? 0, draw = held?.Bow is not { } bow ? (byte)0 : ArrowSlot(p, _options.Data.Items) >= 0 ? bow.Ticks : MoveState.NoArrow;
+        byte swing = held?.Weapon?.Ticks ?? 0, draw = held?.Bow is not { } bow ? (byte)0 : bow.Gun || ArrowSlot(p, _options.Data.Items) >= 0 ? bow.Ticks : MoveState.NoArrow;
         // Or whoever drew a bow and took a sword instead would strike heavily at once.
         if ((swing, draw) != (p.State.SwingTicks, p.State.DrawTicks))
             p.State.Windup = 0;
         (p.State.SwingTicks, p.State.DrawTicks) = (swing, draw);
-        bool shield = !p.Pack.Worn[(int)WornOn.Arm - 1].Empty && held is not ({ Weapon.TwoHanded: true } or { Bow: not null } or { Tool: ToolKind.Shovel or ToolKind.Rod });
+        bool shield = !p.Pack.Worn[(int)WornOn.Arm - 1].Empty && held is not ({ Weapon.TwoHanded: true } or { Bow: not null } or { Loads: not null } or { Tool: ToolKind.Shovel or ToolKind.Rod });
         p.State.Guard = shield ? Guard.Shield : held?.Weapon != null ? Guard.Weapon : Guard.None;
     }
 

@@ -78,6 +78,12 @@
   { "id": "arrow", "name": "Arrow", "kg": 0.05, "stack": 30, "color": "d8c9a0", "arrow": { "damage": 8, "keeps": 0.75 } },
   // "poison" is how much health it takes in the seconds after a hit, unless a shield or dodge stops the arrow.
   { "id": "venom_arrow", "name": "Venom arrow", "kg": 0.05, "stack": 30, "color": "8fd14f", "arrow": { "damage": 8, "keeps": 0.25, "poison": 14 } },
+  // A gun "loads" into another item, with one powder and one ball. Loaded, it is a "bow" that needs no arrow. It does all its damage up to
+  // "range" meters, and a quarter at twice that. Both must have the same "uses".
+  { "id": "matchlock", "name": "Matchlock", "kg": 5, "stack": 1, "uses": 80, "color": "6e6a63", "loads": { "into": "loaded_matchlock", "powder": "fire_powder", "ball": "stone_shot", "seconds": 6 } },
+  { "id": "loaded_matchlock", "name": "Loaded matchlock", "kg": 5, "stack": 1, "uses": 80, "color": "a8452f", "bow": { "damage": 60, "speed": 200, "seconds": 0.5, "gun": true, "range": 60 } },
+  { "id": "stone_shot", "name": "Stone shot", "kg": 0.1, "stack": 50, "color": "7f8388" },
+  { "id": "cannonball", "name": "Cannonball", "kg": 6, "stack": 5, "color": "6b6e73" },
   // "armor" is which part of every blow it takes away. A shield on the arm stops blows from in front while guarding.
   { "id": "wooden_shield", "name": "Wooden shield", "kg": 3, "stack": 1, "uses": 80, "color": "a5713d", "worn": "arm" },
   { "id": "shell_shield", "name": "Shell shield", "kg": 3, "stack": 1, "uses": 250, "color": "a4482f", "worn": "arm" },
@@ -88,10 +94,11 @@
   { "id": "scale_vest", "name": "Stone scale vest", "kg": 9, "stack": 1, "uses": 250, "color": "6f7a86", "worn": "body", "armor": 0.4 },
   // "large" things can't go in a pack. They are carried on the shoulder, one at a time, or in a cart.
   { "id": "log", "name": "Log", "kg": 120, "color": "6b4a30", "large": true },
-  // "stands" is for large things that are ready for use where they were made: bench, cart or fire.
+  // "stands" is for large things that are ready for use where they were made: bench, cart, fire or cannon.
   { "id": "workbench", "name": "Workbench", "kg": 40, "color": "9b7446", "large": true, "stands": "bench" },
   { "id": "cart", "name": "Cart", "kg": 60, "color": "805a38", "large": true, "stands": "cart" },
   { "id": "campfire", "name": "Campfire", "kg": 10, "color": "d8742c", "large": true, "stands": "fire" },
+  { "id": "cannon", "name": "Cannon", "kg": 300, "color": "4d4f55", "large": true, "stands": "cannon" },
   // What houses are made of. See pieces.json.
   { "id": "wood_foundation", "name": "Wooden foundation", "kg": 60, "color": "b98a55", "large": true },
   { "id": "wood_floor", "name": "Wooden floor", "kg": 40, "color": "b98a55", "large": true },

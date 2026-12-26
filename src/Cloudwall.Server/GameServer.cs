@@ -369,6 +369,8 @@ public sealed partial class GameServer
             MessageType.Reel when known => OnReel(player!, ref r),
             MessageType.Plant when known => OnPlant(player!, ref r),
             MessageType.SetCharge when known => OnSetCharge(player!, ref r),
+            MessageType.LoadGun when known => OnLoadGun(player!, ref r),
+            MessageType.UseCannon when known => OnUseCannon(player!, ref r),
             MessageType.Harvest when known => OnHarvest(player!, ref r),
             MessageType.ChangeSky when known && _options.AllowShortcuts => OnChangeSky(player!, ref r),
             MessageType.SkipTime when known && _options.AllowShortcuts => OnSkipTime(player!, ref r),

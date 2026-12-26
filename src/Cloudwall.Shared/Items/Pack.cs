@@ -190,6 +190,9 @@ public sealed class Pack
     /// <summary>Makes a tool like new.</summary>
     public void Mend(int slot) => Set(slot, _slots[slot] with { Wear = 0 });
 
+    /// <summary>Turns something into something else that is worn just as much, such as a gun that was loaded.</summary>
+    public void Change(int slot, ItemKind into) => Set(slot, _slots[slot] with { Item = into.Index });
+
     /// <summary>Whether something in here could hold more water.</summary>
     public bool Thirsty => Slots.Any(s => !s.Empty && Kind(s).Holds > 0 && s.Wear > 0);
 

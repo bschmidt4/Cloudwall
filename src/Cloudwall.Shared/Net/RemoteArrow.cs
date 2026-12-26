@@ -3,7 +3,7 @@ using Cloudwall.Shared.Sim;
 namespace Cloudwall.Shared.Net;
 
 /// <summary>An arrow in the air, as a client knows it.</summary>
-public sealed class RemoteArrow(uint owner, uint sequence, ArrowFlight flight)
+public sealed class RemoteArrow(uint owner, uint sequence, ArrowFlight flight, ShotLook look = ShotLook.Arrow)
 {
     /// <summary>Its end is sent in parts of a tick after it was let go.</summary>
     public const float EndSteps = 16f;
@@ -11,6 +11,7 @@ public sealed class RemoteArrow(uint owner, uint sequence, ArrowFlight flight)
     /// <summary>0 for one of the player's own that the server has not confirmed yet.</summary>
     public uint Id { get; internal set; }
     public uint Owner { get; } = owner;
+    public ShotLook Look { get; } = look;
     internal uint Sequence { get; } = sequence;
     public ArrowFlight Flight { get; internal set; } = flight;
     /// <summary>When it ends, once that is known.</summary>

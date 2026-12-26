@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
@@ -37,7 +38,7 @@ public sealed class HaulView(ClientSession session)
         NVector3 feet = me.Position, chest = feet + new NVector3(0, 0.9f, 0);
         if (me.Burden == Burden.Cart)
         {
-            (Prompt, _act) = ("E: let go of the cart", session.PutDown);
+            (Prompt, _act) = ($"E: let go of the {(session.Objects.GetValueOrDefault(me.Cart)?.Kind == ObjectKind.Cannon ? "cannon" : "cart")}", session.PutDown);
             return;
         }
 
@@ -45,7 +46,7 @@ public sealed class HaulView(ClientSession session)
         float nearest = CartReach;
         foreach (var o in session.Objects.Values)
         {
-            if (o.Kind != ObjectKind.Cart || NVector3.DistanceSquared(o.Latest.Position, feet) > 40f)
+            if (!(o.Kind == ObjectKind.Cart || o.Kind == ObjectKind.Cannon && me.Burden != Burden.Shoulder) || NVector3.DistanceSquared(o.Latest.Position, feet) > 40f)
                 continue;
             float distance = CartShape.AtShafts(o.Latest, feet, 0f) ? 0.8f : CartShape.DistanceTo(o.Latest, chest);
             NVector3 to = o.Latest.Position - feet;
@@ -53,6 +54,7 @@ public sealed class HaulView(ClientSession session)
             if (distance < nearest && NVector3.Dot(to, forward) > 0.3f * to.Length())
                 (cart, nearest) = (o, distance);
         }
+        bool cannon = cart?.Kind == ObjectKind.Cannon;
         int inside = 0;
         foreach (var stack in cart?.Cargo ?? [])
             inside += stack.Count;
@@ -74,7 +76,7 @@ public sealed class HaulView(ClientSession session)
                 && o.Form.InFront(o.Latest, feet, forward) is { } distance && distance < nearestItem)
                 (item, nearestItem) = (o, distance);
         // Whichever is nearer, so that logs beside a cart can still be reached.
-        if (item != null && (cart == null || nearestItem < nearest || (inside == 0 && !CartShape.AtShafts(cart.Latest, feet, 0f))))
+        if (item != null && (cart == null || nearestItem < nearest || ((cannon || inside == 0) && !CartShape.AtShafts(cart.Latest, feet, 0f))))
         {
             (Prompt, _act) = (item.Kind == ObjectKind.Log ? "E: lift the log onto your shoulder" : $"E: lift {NameOf(item.Items.Item)}", () => session.Lift(item.Id));
             Item = item;
@@ -84,7 +86,9 @@ public sealed class HaulView(ClientSession session)
         {
             bool atShafts = cart.Resting && CartShape.AtShafts(cart.Latest, feet, 0f);
             if (atShafts)
-                (Prompt, _act) = ("E: pull the cart", () => session.Pull(cart.Id));
+                (Prompt, _act) = ($"E: pull the {(cannon ? "cannon" : "cart")}", () => session.Pull(cart.Id));
+            else if (cannon)
+                Prompt = "Stand at the end of its shafts to pull the cannon";
             else if (inside > 0 && cart.Cargo[^1].Item is var last)
                 (Prompt, _act) = ($"E: take {NameOf(last)} out of the cart ({inside} of {holds})", () => session.UnloadCart(cart.Id, last));
             else

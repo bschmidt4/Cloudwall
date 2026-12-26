@@ -350,7 +350,9 @@ public sealed class ClientSession : IDisposable
         if (_collision!.Ray(ArrowFlight.Head(feet), from, out _))
             from = ArrowFlight.Head(feet);
         _arrows.Add(new RemoteArrow(LocalId, input.Sequence, ArrowFlight.Loose(view, from, input.YawRadians, input.PitchRadians, bow,
-            ArrowFlight.Strength(drawn, bow.Ticks), Frames.VelocityOf(Predicted.Frame))));
+            bow.Gun ? 1f : ArrowFlight.Strength(drawn, bow.Ticks), Frames.VelocityOf(Predicted.Frame)), bow.Gun ? ShotLook.Ball : ShotLook.Arrow));
+        if (bow.Gun)
+            Shot?.Invoke(from, false);
     }
 
     private void FlyArrows(double view)
@@ -637,6 +639,27 @@ public sealed class ClientSession : IDisposable
     public event Action<uint, Vector3, float>? ChargeSet;
     public event Action<uint, Vector3>? Blast;
 
+    /// <summary>A gun or cannon was fired: where, and whether it was a cannon.</summary>
+    public event Action<Vector3, bool>? Shot;
+
+    /// <summary>Loads the gun in hand. That takes a few seconds, like making something.</summary>
+    public void LoadGun()
+    {
+        _writer.Begin(MessageType.LoadGun).Byte((byte)Hand);
+        _writer.UInt16(Pack.Slots[Hand].Item);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>Loads a cannon, or fires it to where someone looks, as far as it can turn there.</summary>
+    public void UseCannon(uint id, bool fires, float yaw, float pitch)
+    {
+        _writer.Begin(MessageType.UseCannon).UInt32(id);
+        _writer.Bool(fires);
+        _writer.Single(MathF.IEEERemainder(yaw, MathF.Tau));
+        _writer.Single(pitch);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     /// <summary>Sets down a charge and lights it.</summary>
     public void SetCharge(int slot, Vector3 at)
     {
@@ -775,9 +798,9 @@ public sealed class ClientSession : IDisposable
     }
 
     /// <summary>For testing: creates a cart in front of the player.</summary>
-    public void MakeCart()
+    public void MakeCart(bool cannon = false)
     {
-        _writer.Begin(MessageType.MakeCart);
+        _writer.Begin(MessageType.MakeCart).Bool(cannon);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
@@ -1089,6 +1112,10 @@ public sealed class ClientSession : IDisposable
                 if ((r.VarUInt(), r.Vector3()) is var (blown, blownAt) && !r.Failed)
                     Blast?.Invoke(blown, blownAt);
                 break;
+            case MessageType.Shot:
+                if ((r.Vector3(), r.Bool()) is var (firedAt, cannon) && !r.Failed)
+                    Shot?.Invoke(firedAt, cannon);
+                break;
             case MessageType.Refused:
                 BuildRefused?.Invoke((BuildProblem)r.Byte());
                 break;
@@ -1188,7 +1215,7 @@ public sealed class ClientSession : IDisposable
                     ushort on = (ushort)r.VarUInt();
                     var pose = ObjectPose.Read(ref r);
                     var items = form.Kind == ObjectKind.Drop ? ItemStack.Read(ref r) : default;
-                    var load = form.Kind == ObjectKind.Cart ? ReadCargo(ref r) : [];
+                    var load = form.Wheeled ? ReadCargo(ref r) : [];
                     uint burns = form.Kind == ObjectKind.Campfire ? r.VarUInt() : 0;
                     bool full = form.Kind == ObjectKind.Cache && r.Bool();
                     if (r.Failed || load == null)
@@ -1276,11 +1303,12 @@ public sealed class ClientSession : IDisposable
             {
                 uint id = r.VarUInt(), owner = r.VarUInt(), sequence = r.VarUInt();
                 var flight = ArrowFlight.Read(ref r);
+                var look = (ShotLook)r.Byte();
                 if (r.Failed)
                     break;
                 var arrow = owner == LocalId ? _arrows.Find(a => a.Id == 0 && a.Sequence == sequence) : null;
                 if (arrow == null)
-                    _arrows.Add(arrow = new RemoteArrow(owner, sequence, flight));
+                    _arrows.Add(arrow = new RemoteArrow(owner, sequence, flight, look));
                 (arrow.Id, arrow.Flight) = (id, flight);
                 break;
             }

@@ -227,7 +227,7 @@ Chosen by Claude to keep going, and to be confirmed by playing. The numbers are 
 - **No alarm.** Nobody is told that their base is under attack, unless they are near enough to notice.
 - **Clans** of up to 8 share houses, doors and chests. Members can hurt each other.
 - **Safe area:** 60 m around each start, for everyone, whatever they carry.
-- **Guns:** a matchlock and a cannon on wheels.
+- **Guns:** a matchlock that hits harder than any bow, but takes 6 seconds to load, and a cannon on wheels against walls. Both need fire powder and stone balls, and are heard far away.
 - **Magic:** staffs from islands for a bolt of fire, a gust, a ward and a short jump. They cost stamina and wear out.
 
 ## Working defaults (not yet confirmed by playtests)

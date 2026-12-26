@@ -34,7 +34,12 @@ public static class Crafting
 }
 
 /// <summary>Why making something stopped or could not begin.</summary>
-public enum CraftProblem : byte { None, NoBench, HandsFull, Materials, NoRoom, NoFire }
+public enum CraftProblem : byte
+{
+    None, NoBench, HandsFull, Materials, NoRoom, NoFire,
+    /// <summary>They put away the gun that they were loading, or left the cannon.</summary>
+    Interrupted,
+}
 
 /// <summary>What a player is making, cooking or repairing.</summary>
 /// <param name="Recipe">Null when cooking or repairing.</param>

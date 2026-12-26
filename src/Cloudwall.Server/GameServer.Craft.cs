@@ -26,6 +26,10 @@ public sealed partial class GameServer
         /// <summary>The tool being repaired.</summary>
         public int Slot;
         public ItemStack Tool;
+        /// <summary>How the gun in that slot is loaded, or null.</summary>
+        public GunLoad? Gun;
+        /// <summary>The cannon being loaded, or 0.</summary>
+        public uint Cannon;
         /// <summary>The workbench it is made at, or 0.</summary>
         public uint Bench;
         public int Left, Ticks;
@@ -184,7 +188,7 @@ public sealed partial class GameServer
     {
         var m = p.Making;
         _writer.Begin(MessageType.Making).VarUInt(m?.Recipe is { } recipe ? recipe.Index + 1u : 0u);
-        _writer.VarUInt(m == null ? 0u : m.Recipe?.Makes.Index ?? (m.Pot != null ? _options.Data.Cooking!.Makes.Index : m.Tool.Item));
+        _writer.VarUInt(m == null ? 0u : m.Recipe?.Makes.Index ?? (m.Pot != null ? _options.Data.Cooking!.Makes.Index : m.Gun?.Ball.Index ?? (m.Cannon != 0 ? _options.Data.Cannon!.Ball.Index : m.Tool.Item)));
         _writer.VarUInt((uint)(m?.Left ?? 0));
         _writer.VarUInt((uint)(m?.Ticks ?? 0));
         _writer.VarUInt(m == null ? 0 : CurrentTick - m.Since);
@@ -206,6 +210,10 @@ public sealed partial class GameServer
         if (m.Pot != null || m.Recipe?.AtFire == true)
             return Objects?.BurnsFor(m.Fire) is not > 0 || !FireShape.InReach(Objects.PoseOf(m.Fire)!.Value, p.World, 0.5f) ? CraftProblem.NoFire
                 : p.State.Swimming || p.State.Climbing || p.State.Burden != Burden.None ? CraftProblem.HandsFull : CraftProblem.None;
+        if (m.Cannon != 0)
+            return !NearCannon(p, m.Cannon) || Objects!.IsMoving(m.Cannon) || !CanLift(p) || Objects.CannonLoad(m.Cannon) is { Count: > 0 } ? CraftProblem.Interrupted : CraftProblem.None;
+        if (m.Gun != null)
+            return p.State.Swimming || p.State.Climbing || p.State.Burden != Burden.None ? CraftProblem.HandsFull : p.Hand != m.Slot || p.Pack.All[m.Slot] != m.Tool ? CraftProblem.Interrupted : CraftProblem.None;
         if ((m.Recipe == null || m.Recipe.AtBench) && (m.Bench == 0 || Objects?.FormOf(m.Bench)?.Kind != ObjectKind.Bench
             || p.State.Frame != 0 || !BenchShape.InReach(Objects.PoseOf(m.Bench)!.Value, p.World, 0.5f)))
             return CraftProblem.NoBench;
@@ -220,7 +228,8 @@ public sealed partial class GameServer
         return CraftProblem.None;
     }
 
-    private IReadOnlyList<(ItemKind Kind, int Count)> CostOf(Making m) => m.Pot != null ? [.. m.Pot.GroupBy(i => i).Select(g => (g.Key, g.Count()))] : m.Recipe?.Needs ?? Crafting.RepairCost(_options.Data, m.Tool);
+    private IReadOnlyList<(ItemKind Kind, int Count)> CostOf(Making m) => m.Pot != null ? [.. m.Pot.GroupBy(i => i).Select(g => (g.Key, g.Count()))] 
+        : m.Gun?.Needs ?? (m.Cannon != 0 ? _options.Data.Cannon!.Needs : null) ?? m.Recipe?.Needs ?? Crafting.RepairCost(_options.Data, m.Tool);
 
     private CraftProblem Shortage(ServerPlayer p, Making m)
     {
@@ -305,6 +314,10 @@ public sealed partial class GameServer
                 p.Pack.Spend(kind.Index, count);
         if (m.Pot != null)
             Serve(p, m.Pot);
+        else if (m.Gun is { } gun)
+            p.Pack.Change(m.Slot, gun.Into);
+        else if (m.Cannon != 0)
+            Objects!.SetCargo(m.Cannon, [new ItemStack(_options.Data.Cannon!.Ball.Index, 1)]);
         else if (m.Recipe is not { } recipe)
             p.Pack.Mend(m.Slot);
         else
@@ -416,19 +429,19 @@ public sealed partial class GameServer
             float yaw = p.State.Facing + i switch { 0 => 0f, 1 => MathF.PI / 2f, 2 => -MathF.PI / 2f, _ => MathF.PI };
             (float sin, float cos) = MathF.SinCos(yaw);
             Vector3 forward = new(-sin, 0f, -cos), side = new(cos, 0f, -sin);
-            var (ahead, clear, half) = kind == ObjectKind.Cart
+            var (ahead, clear, half) = new ObjectForm(kind).Wheeled
                 ? (CartShape.Longest, CartShape.Longest + CartShape.Length / 2f - Locomotion.CapsuleRadius, CartShape.Width / 2f - Locomotion.CapsuleRadius)
                 : (BenchAhead, BenchAhead, new ObjectForm(kind).Length / 2f - Locomotion.CapsuleRadius);
             if (LevelGround(p.World, forward, side, ahead, clear, half) is not { } ground)
                 continue;
             var at = (p.World + forward * ahead) with { Y = ground };
-            var pose = kind == ObjectKind.Cart ? CartShape.Pose(at, p.World) : new ObjectPose(at, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
+            var pose = new ObjectForm(kind).Wheeled ? CartShape.Pose(at, p.World) : new ObjectPose(at, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
             float From(Vector3 point) => new ObjectForm(kind).DistanceOutside(pose, point);
             // Nobody may be shut in: not by standing where it goes, and not by a bench in the way into a cellar or across a tunnel.
             if (kind == ObjectKind.Bench && _terrain?.Map.Inside(at + new Vector3(0f, 0.3f, 0f)) is { } spot && (spot.Cellar.Natural || !spot.Cell.InRoom))
                 continue;
             if (_players.Values.Any(o => o != p && Vector3.DistanceSquared(o.World, at) < 25f && From(o.World + new Vector3(0f, 0.9f, 0f)) < 0.5f)
-                || (kind != ObjectKind.Cart && _terrain?.Map.NearCellarEntrance(at, new ObjectForm(kind).Length / 2f + 0.8f) == true)
+                || (!new ObjectForm(kind).Wheeled && _terrain?.Map.NearCellarEntrance(at, new ObjectForm(kind).Length / 2f + 0.8f) == true)
                 || Objects!.WoodNear(at, 3f, (point, radius) => From(point) < radius))
                 continue;
             return pose;

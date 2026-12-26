@@ -56,7 +56,7 @@ public partial class ObjectField(ClientSession session) : Node3D
             // Nothing that lies on an island is solid, and the chests there belong to the ruins.
             if (item.Kind is not (ObjectKind.Drop or ObjectKind.Cache) && item.Frame == 0)
                 body = NewBody(item.Form);
-            _logs[item.Id] = log = (item.Kind == ObjectKind.Trunk ? Trunk(item.Form) : item.Kind == ObjectKind.Cart ? new CartModel() : item.Kind == ObjectKind.Bench ? new BenchModel()
+            _logs[item.Id] = log = (item.Kind == ObjectKind.Trunk ? Trunk(item.Form) : item.Kind == ObjectKind.Cart ? new CartModel() : item.Kind == ObjectKind.Cannon ? new CannonModel() : item.Kind == ObjectKind.Bench ? new BenchModel()
                 : item.Kind == ObjectKind.Campfire ? new FireModel() : item.Kind == ObjectKind.Cache ? new ChestModel(item.Full)
                 : new MeshInstance3D { Mesh = item.Kind == ObjectKind.Log ? Log : DropMesh(item.Items) }, body);
             AddChild(log.View);
@@ -68,9 +68,22 @@ public partial class ObjectField(ClientSession session) : Node3D
         {
             if (item.Resting)
                 PhysicsServer3D.BodySetState(log.Body, PhysicsServer3D.BodyState.Transform, item.Latest.ToGodot());
-            PhysicsServer3D.BodySetCollisionLayer(log.Body, !item.Resting || item.Id == _pulled ? 0 : item.Kind == ObjectKind.Cart ? GodotCollision.CartLayer : GodotCollision.WorldLayer);
+            PhysicsServer3D.BodySetCollisionLayer(log.Body, !item.Resting || item.Id == _pulled ? 0 : item.Form.Wheeled ? GodotCollision.CartLayer : GodotCollision.WorldLayer);
         }
         (item.Frame == 0 ? _lively : _aboard).Add(item.Id);
+    }
+
+    private uint _aimed;
+
+    /// <summary>Turns the barrel of the cannon that the local player would fire. Nobody else sees that.</summary>
+    public void Aim((uint Id, System.Numerics.Vector3 Way)? cannon)
+    {
+        uint id = cannon?.Id ?? 0;
+        if (_aimed != id && _logs.TryGetValue(_aimed, out var last))
+            (last.View as CannonModel)?.Aim(null);
+        _aimed = id;
+        if (cannon is { } aimed && _logs.TryGetValue(id, out var log))
+            (log.View as CannonModel)?.Aim(aimed.Way.ToGodot());
     }
 
     private void OnPull(uint cart)
@@ -97,7 +110,7 @@ public partial class ObjectField(ClientSession session) : Node3D
 
     private Rid NewBody(in ObjectForm form)
     {
-        if (form.Kind == ObjectKind.Cart)
+        if (form.Wheeled)
             return NewBody(_cart, new Transform3D(Basis.Identity, new Vector3(0, CartShape.Bottom + CartShape.Height / 2f, 0)));
         if (form.Kind == ObjectKind.Bench)
             return NewBody(_bench, new Transform3D(Basis.Identity, new Vector3(0, BenchShape.Height / 2f, 0)));
