@@ -10,6 +10,9 @@ namespace Cloudwall.Storage;
 /// <summary>Keeps the world in one SQLite file. A background thread does the writing so the game never waits.</summary>
 public sealed class SqliteWorldStore : IWorldStore
 {
+    /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
+    private const int Version = 1;
+
     private readonly SqliteConnection _db;
     private readonly BlockingCollection<(WorldChanges? Changes, ManualResetEventSlim? Done)> _queue = [];
     private readonly Thread _writer;
@@ -33,9 +36,26 @@ public sealed class SqliteWorldStore : IWorldStore
         }
         _db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
         _db.Open();
+        try
+        {
+            Run("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;");
+            Upgrade();
+        }
+        catch
+        {
+            _db.Dispose();
+            _lock.Dispose();
+            throw;
+        }
+        _writer = new Thread(WriteLoop) { Name = "World saver", IsBackground = true };
+        _writer.Start();
+    }
+
+    /// <summary>Brings a world saved by an older version of the game up to date, all at once or not at all.</summary>
+    private void Upgrade()
+    {
+        using var transaction = _db.BeginTransaction();
         Run("""
-            PRAGMA journal_mode = WAL;
-            PRAGMA synchronous = FULL;
             CREATE TABLE IF NOT EXISTS terrain_tiles (x INTEGER, z INTEGER, data BLOB NOT NULL, PRIMARY KEY (x, z));
             CREATE TABLE IF NOT EXISTS cellars (id INTEGER PRIMARY KEY, x INTEGER, z INTEGER, height REAL);
             CREATE TABLE IF NOT EXISTS facts (name TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -45,8 +65,37 @@ public sealed class SqliteWorldStore : IWorldStore
                 facing REAL NOT NULL, flags INTEGER NOT NULL, stamina INTEGER NOT NULL, ground REAL);
             CREATE TABLE IF NOT EXISTS meetings (a TEXT, b TEXT, PRIMARY KEY (a, b));
             """);
-        _writer = new Thread(WriteLoop) { Name = "World saver", IsBackground = true };
-        _writer.Start();
+        using var command = _db.CreateCommand();
+        command.CommandText = "SELECT value FROM facts WHERE name = 'version'";
+        int version = command.ExecuteScalar() is string text ? int.Parse(text, CultureInfo.InvariantCulture) : 0;
+        if (version > Version)
+            throw new InvalidDataException("This world was saved by a newer version of the game. Please update the server.");
+        if (version < 1)
+            Run("""
+                ALTER TABLE players ADD COLUMN pack TEXT NOT NULL DEFAULT '';
+                CREATE TABLE objects (id INTEGER PRIMARY KEY, kind INTEGER NOT NULL, x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL,
+                    turn INTEGER NOT NULL, resting INTEGER NOT NULL, contents TEXT NOT NULL);
+                """);
+        if (version != Version)
+            Run("INSERT OR REPLACE INTO facts VALUES ('version', $a)", ("$a", Version.ToString(CultureInfo.InvariantCulture)));
+        transaction.Commit();
+    }
+
+    /// <summary>Items as text, such as "0 stone 5 0;3 plank 2 0": slot, item, count and wear.</summary>
+    private static string Write(SavedStack[] stacks) =>
+        string.Join(';', stacks.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.Slot} {s.Item} {s.Count} {s.Wear}")));
+
+    private static SavedStack[] ReadStacks(string text)
+    {
+        try
+        {
+            return [.. text.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(part => part.Split(' ')).Select(f =>
+                new SavedStack(int.Parse(f[0], CultureInfo.InvariantCulture), f[1], int.Parse(f[2], CultureInfo.InvariantCulture), int.Parse(f[3], CultureInfo.InvariantCulture)))];
+        }
+        catch (Exception e) when (e is FormatException or OverflowException or IndexOutOfRangeException)
+        {
+            throw new InvalidDataException($"Saved items are damaged: \"{text}\"", e);
+        }
     }
 
     /// <summary>Call before the first <see cref="Save"/>.</summary>
@@ -62,7 +111,7 @@ public sealed class SqliteWorldStore : IWorldStore
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Cellars.Add(new Cellar((uint)r.GetInt64(0), r.GetInt32(1), r.GetInt32(2), r.GetFloat(3)));
-        command.CommandText = "SELECT name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground FROM players";
+        command.CommandText = "SELECT name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack FROM players";
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Players.Add(new PlayerRecord(r.GetString(0), r.GetInt32(1), new MoveState
@@ -73,7 +122,13 @@ public sealed class SqliteWorldStore : IWorldStore
                     Facing = r.GetFloat(9),
                     Flags = (MoveFlags)r.GetInt32(10),
                     Stamina = (ushort)r.GetInt32(11),
-                }, r.IsDBNull(12) ? float.NaN : r.GetFloat(12)));
+                }, r.IsDBNull(12) ? float.NaN : r.GetFloat(12), ReadStacks(r.GetString(13))));
+        command.CommandText = "SELECT id, kind, x, y, z, turn, resting, contents FROM objects ORDER BY id";
+        using (var r = command.ExecuteReader())
+            while (r.Read())
+                world.Objects.Add(new SavedObject((uint)r.GetInt64(0), (ObjectKind)r.GetInt32(1),
+                    new ObjectPose(new Vector3(r.GetFloat(2), r.GetFloat(3), r.GetFloat(4)), PackedRotation.Unpack((uint)r.GetInt64(5))),
+                    r.GetBoolean(6), ReadStacks(r.GetString(7))));
         command.CommandText = "SELECT a, b FROM meetings";
         using (var r = command.ExecuteReader())
             while (r.Read())
@@ -150,13 +205,19 @@ public sealed class SqliteWorldStore : IWorldStore
         foreach (var p in changes.Players)
         {
             var s = p.State;
-            Run("INSERT OR REPLACE INTO players VALUES ($key, $name, $start, $frame, $x, $y, $z, $vx, $vy, $vz, $facing, $flags, $stamina, $ground)",
+            Run("INSERT OR REPLACE INTO players VALUES ($key, $name, $start, $frame, $x, $y, $z, $vx, $vy, $vz, $facing, $flags, $stamina, $ground, $pack)",
                 ("$key", PlayerRecord.KeyOf(p.Name)), ("$name", p.Name), ("$start", p.Start), ("$frame", s.Frame),
                 ("$x", s.Position.X), ("$y", s.Position.Y), ("$z", s.Position.Z),
                 ("$vx", s.Velocity.X), ("$vy", s.Velocity.Y), ("$vz", s.Velocity.Z),
                 ("$facing", s.Facing), ("$flags", (int)s.Flags), ("$stamina", s.Stamina),
-                ("$ground", float.IsNaN(p.Ground) ? DBNull.Value : p.Ground));
+                ("$ground", float.IsNaN(p.Ground) ? DBNull.Value : p.Ground), ("$pack", Write(p.Pack)));
         }
+        foreach (uint id in changes.GoneObjects)
+            Run("DELETE FROM objects WHERE id = $a", ("$a", id));
+        foreach (var o in changes.Objects)
+            Run("INSERT OR REPLACE INTO objects VALUES ($a, $b, $x, $y, $z, $turn, $resting, $contents)",
+                ("$a", o.Id), ("$b", (int)o.Kind), ("$x", o.Pose.Position.X), ("$y", o.Pose.Position.Y), ("$z", o.Pose.Position.Z),
+                ("$turn", PackedRotation.Pack(o.Pose.Rotation)), ("$resting", o.Resting), ("$contents", Write(o.Contents)));
         foreach (var (a, b) in changes.Meetings)
             Run("INSERT OR IGNORE INTO meetings VALUES ($a, $b)", ("$a", a), ("$b", b));
         if (changes.LandId != 0)

@@ -11,5 +11,6 @@
     <ProjectReference Include="../../src/Cloudwall.Storage/Cloudwall.Storage.csproj" />
     <ProjectReference Include="../../tools/Cloudwall.WorldGen/Cloudwall.WorldGen.csproj" />
     <None Include="../../game/world/mainland.cwmap" Link="mainland.cwmap" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../game/data/*.json" Link="data/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

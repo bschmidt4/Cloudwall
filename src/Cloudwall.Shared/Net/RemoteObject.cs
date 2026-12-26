@@ -1,13 +1,17 @@
+using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Sim;
 
 namespace Cloudwall.Shared.Net;
 
 /// <summary>A loose object as this client knows it.</summary>
-public sealed class RemoteObject(uint id)
+public sealed class RemoteObject(uint id, ObjectKind kind, ItemStack items = default)
 {
     private readonly List<(uint Tick, ObjectPose Pose)> _samples = [];
 
     public uint Id { get; } = id;
+    public ObjectKind Kind { get; } = kind;
+    /// <summary>What was dropped, or empty for a bag of several things.</summary>
+    public ItemStack Items { get; } = items;
     /// <summary>At rest, so solid and exactly where the server has it.</summary>
     public bool Resting { get; private set; }
     public ObjectPose Latest => _samples[^1].Pose;

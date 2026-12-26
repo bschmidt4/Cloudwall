@@ -1,0 +1,14 @@
+{
+  // The server sends this file to players when they join, so changes only need a server restart.
+  "pack": {
+    "slots": 24,
+    // Up to this weight there is no effect.
+    "comfortKg": 40,
+    // Nothing can be picked up beyond this weight.
+    "maxKg": 60,
+    // How much slower a player is at the maximum weight.
+    "slowestPercent": 50
+  },
+  // How long dropped things stay on the ground.
+  "dropMinutes": 60
+}

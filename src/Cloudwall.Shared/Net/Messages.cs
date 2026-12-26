@@ -13,6 +13,12 @@ public enum MessageType : byte
     Teleport = 6,
     /// <summary>Drop a loose log nearby. Refused unless the server allows test shortcuts.</summary>
     DropLog = 7,
+    /// <summary>Move things between two slots of the pack.</summary>
+    MoveItem = 8,
+    DropItem = 9,
+    PickUp = 10,
+    /// <summary>Create items. Refused unless the server allows test shortcuts.</summary>
+    GiveItem = 11,
 
     // Server to client
     Welcome = 64,
@@ -34,6 +40,10 @@ public enum MessageType : byte
     ObjectsMove = 77,
     /// <summary>Objects that stopped, and exactly where.</summary>
     ObjectsRest = 78,
+    /// <summary>The items and rules this server uses. Comes before Welcome.</summary>
+    GameData = 79,
+    /// <summary>Everything in the player's own pack.</summary>
+    Pack = 80,
 }
 
 public enum DeathCause : byte { Void, Drowned }

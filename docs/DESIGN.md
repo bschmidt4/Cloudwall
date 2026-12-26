@@ -48,7 +48,9 @@ This file records what has been decided. Change it when a decision changes.
 
 **Gathering and carrying**
 - Trees fall and split into physical logs, and boulders into stones. Large things are carried on the shoulder (slower, unable to fight) or hauled in carts, which can be ambushed. Logs can also be cut into planks on the spot, and planks go in the pack.
-- The pack has limited slots and limited weight.
+- The pack has limited slots and limited weight. Starting numbers: 24 slots, no effect up to 40 kg, half speed at the most, 60 kg.
+- **Logs and dropped things float**, and rivers carry them along, over the edge if nobody catches them.
+- **Rolling logs** pass through players for now. In Milestone 3, with health, they knock people back and hurt them.
 - **Trees** spread seedlings nearby until an area is full. A fully cleared area stays bare unless seeds spread in or someone plants there. They never grow inside bases.
 - **Surface stone** runs out for good. **Underground nodes** last a long time and slowly refill. They are reached through private shafts dug from hatches, or through natural caves with richer nodes that everyone fights over.
 - Finding a new material reveals what it can make. Special recipes come from cloud islands and traders.
@@ -77,7 +79,8 @@ This file records what has been decided. Change it when a decision changes.
 
 ## Working defaults (not yet confirmed by playtests)
 
-- Falling into the void destroys what you carry.
+- Falling into the void destroys what you carry. Drowning leaves it behind in a bag that floats.
+- Dropped things disappear after 60 minutes. Loose logs stay. A server restart starts the hour again.
 - Permanent powers top out at about +30% per stat.
 - The safe area only protects newcomers. Anyone carrying cloud loot can be attacked there.
 - Being asleep on an island when it leaves means being lost with it.

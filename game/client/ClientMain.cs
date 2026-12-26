@@ -19,6 +19,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private const float NearestCamera = 2f, FurthestCamera = 9f;
     /// <summary>Names of people we have met show up to this far away, but never through walls.</summary>
     private const float NameRange = 40f;
+    private const float PickUpReach = 3f;
 
     private ClientSession _session = null!;
     private GodotCollision _collision = null!;
@@ -28,7 +29,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private readonly CharacterView _self = new(new Color(0.25f, 0.55f, 0.9f), "") { Visible = false };
     private readonly Dictionary<uint, CharacterView> _others = [];
     private readonly Dictionary<ushort, IslandView> _islands = [];
-    private LogField? _logs;
+    private ObjectField? _objects;
+    private PackView _pack = null!;
+    /// <summary>The dropped thing that E would pick up.</summary>
+    private RemoteObject? _target;
     private readonly List<uint> _gone = [];
 
     private MoveState _previous;
@@ -63,6 +67,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _collision = new GodotCollision(GetWorld3D().Space);
         var net = LiteNetTransport.Connect(host, args.Get("port", SimConfig.DefaultPort));
         _session = new ClientSession(net, playerName, _collision, Mainland.Map);
+        AddChild(_pack = new PackView(_session));
         _session.Died += _hud.ShowDeath;
         _session.Greeted += id =>
         {
@@ -83,6 +88,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             Engine.MaxFps = 120;
             _autopilot = args.Get("role", "") is { Length: > 0 } role
                 ? role is "roam" or "return" ? new WorldPilot(_session, role)
+                    : role == "porter" ? new ItemPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
                 : new Autopilot(_session, args.Get("seconds", 60));
         }
@@ -126,7 +132,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
     private void OnKey(Key key)
     {
-        if (key == Key.Escape)
+        if (_pack.Visible && (key is Key.Escape or Key.Tab))
+        {
+            _pack.Toggle();
+            Input.MouseMode = Input.MouseModeEnum.Captured;
+        }
+        else if (key == Key.Escape)
         {
             // Once frees the mouse. Again, or while still connecting, goes back to the menu.
             if (Controlling)
@@ -138,6 +149,15 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             return;
         }
+        else if (key == Key.Tab)
+        {
+            _pack.Toggle();
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+        else if (key == Key.E && _target != null)
+        {
+            PickUp(_target);
+        }
         else if (key == Key.C && AimPoint() is { } aim)
             _session.PlaceCellar(aim);
         else if (key == Key.E && Facing() is { } id)
@@ -145,6 +165,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _session.Greet(id);
             if (_session.Entities[id].Name == "" && (id != _greeter || _clock - _greetedAt > GreetSeconds))
                 _hud.Say("You offer to exchange names.");
+        }
+        else if (key == Key.G && _session.ShortcutsAllowed)
+        {
+            foreach (var item in _session.Data.Items)
+                _session.GiveItem(item.Index, (item.Stack + 1) / 2);
         }
         else if (key == Key.L && _session.ShortcutsAllowed)
         {
@@ -163,6 +188,41 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 _hud.Say(places[n].Name);
             }
         }
+    }
+
+    private void PickUp(RemoteObject item)
+    {
+        // A bag's contents aren't known, so just try.
+        if (!item.Items.Empty && _session.Pack.RoomFor(item.Items) == 0)
+            _hud.Say(_session.Pack.Grams + _session.Data.Items[item.Items.Item].Grams > _session.Data.Pack.MaxGrams
+                ? "That is too heavy to carry as well." : "Your pack is full.", 2f);
+        else
+            _session.PickUp(item.Id);
+    }
+
+    /// <summary>The dropped thing closest to where the camera points, within reach.</summary>
+    private RemoteObject? FindTarget(NVector3 feet)
+    {
+        NVector3 look = (-_camera.Basis.Z).ToShared(), eye = _camera.Position.ToShared(), chest = feet + new NVector3(0, 0.9f, 0);
+        RemoteObject? best = null;
+        float bestDot = 0.8f;
+        foreach (var item in _session.Objects.Values)
+        {
+            if (item.Kind != ObjectKind.Drop || NVector3.DistanceSquared(item.Latest.Position, chest) > PickUpReach * PickUpReach)
+                continue;
+            float dot = NVector3.Dot(NVector3.Normalize(item.Latest.Position - eye), look);
+            if (dot > bestDot)
+                (best, bestDot) = (item, dot);
+        }
+        return best;
+    }
+
+    private string Prompt()
+    {
+        if (_target == null)
+            return "";
+        var items = _target.Items;
+        return items.Empty ? "E: take what is in the bag" : $"E: pick up {(items.Count > 1 ? items.Count + " " : "")}{_session.Data.Items[items.Item].Name}";
     }
 
     /// <summary>The person closest to where the camera points, within talking distance.</summary>
@@ -226,7 +286,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _collision.Ground = new GroundCollision(_session.Terrain, GetWorld3D().Space);
             AddChild(new GroundView(_session.Terrain));
             AddChild(new LandScenery(_session.Terrain));
-            AddChild(_logs = new LogField(_session));
+            AddChild(_objects = new ObjectField(_session));
         }
         _previous = _session.Predicted;
         _previousOffset = _session.VisualOffset;
@@ -257,7 +317,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     {
         if (!Input.IsMouseButtonPressed(MouseButton.Left) && !Input.IsMouseButtonPressed(MouseButton.Right))
             _ignoreClick = false;
-        if (!Controlling)
+        if (!Controlling && !_pack.Visible)
             return (Vector2.Zero, _yaw, Buttons.None);
         static float Axis(Key plus, Key minus) =>
             (Input.IsPhysicalKeyPressed(plus) ? 1f : 0f) - (Input.IsPhysicalKeyPressed(minus) ? 1f : 0f);
@@ -265,7 +325,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (Input.IsPhysicalKeyPressed(Key.Space)) buttons |= Buttons.Jump;
         if (Input.IsPhysicalKeyPressed(Key.Ctrl)) buttons |= Buttons.Drop;
         if (Input.IsPhysicalKeyPressed(Key.Shift)) buttons |= Buttons.Sprint;
-        if (Input.IsMouseButtonPressed(MouseButton.Left) && !_ignoreClick) buttons |= Buttons.Attack;
+        if (Input.IsMouseButtonPressed(MouseButton.Left) && !_ignoreClick && Controlling) buttons |= Buttons.Attack;
         return (new Vector2(Axis(Key.D, Key.A), Axis(Key.W, Key.S)), _yaw, buttons);
     }
 
@@ -297,7 +357,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _self.Pose(state.Facing, state.Flags);
 
         double view = _session.ViewTick(renderClock);
-        _logs?.Draw(view);
+        _objects?.Draw(view);
         foreach (var (id, entity) in _session.Entities)
         {
             var pose = entity.Sample(view);
@@ -319,11 +379,13 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _camera.Rotation = new Vector3(_pitch, _yaw, 0);
         Vector3 head = _self.Position + new Vector3(0, 1.6f, 0);
         _camera.Position = head + _camera.Basis.Z * RoomBehind(head, _camera.Basis.Z);
+        _target = _pack.Visible ? null : FindTarget(state.Position);
+        _hud.Prompt.Text = Prompt();
         _hud.Show(state, _self.Position.Y, (float)delta);
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Count}\n" +
-                       $"logs nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
-                       "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack, right click dig, F raise, C cellar, E exchange names, wheel zoom, Esc free mouse, twice to leave" +
-                       (_session.ShortcutsAllowed ? "\nTest shortcuts: 1-5 regions, 6 8 0 lakes, 7 9 - river mouths, L drop a log" : "");
+                       $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
+                       "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack, right click dig, F raise, C cellar, E pick up or exchange names, Tab pack, wheel zoom, Esc free mouse, twice to leave" +
+                       (_session.ShortcutsAllowed ? "\nTest shortcuts: 1-5 regions, 6 8 0 lakes, 7 9 - river mouths, L drop a log, G get items" : "");
 
         if (_autopilot?.Observe(now, local, state.Frame) == true)
         {

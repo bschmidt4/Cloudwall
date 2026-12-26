@@ -17,7 +17,7 @@ internal sealed class FakeObjectPhysics : IObjectPhysics
     /// <summary>Shakes on the spot at this speed once it has slowed down.</summary>
     public float Shake;
 
-    public void Add(uint id, in ObjectPose pose, bool resting) => _bodies[id] = new Body { Pose = pose, Awake = !resting };
+    public void Add(uint id, ObjectKind kind, in ObjectPose pose, bool resting) => _bodies[id] = new Body { Pose = pose, Awake = !resting };
     public void Remove(uint id) => _bodies.Remove(id);
     public void Wake(uint id) => _bodies[id].Awake = true;
     public void Push(uint id, Vector3 velocity, Vector3 spin) { _bodies[id].Awake = true; _bodies[id].Velocity += velocity; }

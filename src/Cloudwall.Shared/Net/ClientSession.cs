@@ -1,4 +1,5 @@
 using System.Numerics;
+using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
 
@@ -103,6 +104,12 @@ public sealed class ClientSession : IDisposable
     /// <summary>The server lets players jump around for testing.</summary>
     public bool ShortcutsAllowed { get; private set; }
 
+    /// <summary>The server's items and rules.</summary>
+    public GameData Data { get; private set; } = GameData.Empty;
+    /// <summary>What the local player carries, as last confirmed by the server.</summary>
+    public Pack Pack { get; private set; } = new(GameData.Empty);
+    public event Action? PackChanged;
+
     /// <param name="collision">Leave null to skip prediction, as most bots do.</param>
     /// <param name="land">Leave null to ignore the ground, as bots do.</param>
     public ClientSession(ITransport net, string name, ICollisionWorld? collision, LandMap? land = null)
@@ -192,6 +199,39 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    /// <summary>Asks to move some of one slot to another. Nothing changes until the server agrees.</summary>
+    public void MoveItem(int from, int to, int count)
+    {
+        // Saying which item was meant stops a late request from moving something else that has since taken its place.
+        _writer.Begin(MessageType.MoveItem).Byte((byte)from);
+        _writer.Byte((byte)to);
+        _writer.UInt16(Pack.Slots[from].Item);
+        _writer.UInt16((ushort)count);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    public void DropItem(int slot, int count)
+    {
+        _writer.Begin(MessageType.DropItem).Byte((byte)slot);
+        _writer.UInt16(Pack.Slots[slot].Item);
+        _writer.UInt16((ushort)count);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    public void PickUp(uint id)
+    {
+        _writer.Begin(MessageType.PickUp).UInt32(id);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>For testing: creates items.</summary>
+    public void GiveItem(ushort item, int count)
+    {
+        _writer.Begin(MessageType.GiveItem).UInt16(item);
+        _writer.UInt16((ushort)count);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     private void SendHello()
     {
         _writer.Begin(MessageType.Hello).UInt16(SimConfig.ProtocolVersion);
@@ -237,6 +277,25 @@ public sealed class ClientSession : IDisposable
                 }
                 Joined = !r.Failed;
                 break;
+            case MessageType.GameData:
+                try
+                {
+                    Data = GameData.Parse(r.String(GameData.MaxText), r.String(GameData.MaxText));
+                    Pack = new Pack(Data);
+                }
+                catch (InvalidDataException)
+                {
+                    DisconnectReason = "The server's rules could not be read. Please update your game.";
+                    _net.Disconnect(0, DisconnectReason);
+                }
+                break;
+            case MessageType.Pack:
+                if (Pack.Read(ref r, Data) is { } pack)
+                {
+                    Pack = pack;
+                    PackChanged?.Invoke();
+                }
+                break;
             case MessageType.Frames:
                 for (int n = r.UInt16(); n > 0 && !r.Failed; n--)
                     if (MovingFrame.Read(ref r) is var frame && !r.Failed)
@@ -281,11 +340,13 @@ public sealed class ClientSession : IDisposable
                 for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
                 {
                     uint id = r.VarUInt();
+                    var kind = (ObjectKind)r.Byte();
                     bool resting = r.Bool();
                     var pose = ObjectPose.Read(ref r);
+                    var items = kind == ObjectKind.Drop ? ItemStack.Read(ref r) : default;
                     if (r.Failed)
                         break;
-                    var item = _objects[id] = new RemoteObject(id);
+                    var item = _objects[id] = new RemoteObject(id, kind, items);
                     item.Add(tick, pose, resting);
                     ObjectChanged?.Invoke(item);
                 }
@@ -400,7 +461,7 @@ public sealed class ClientSession : IDisposable
             ? Vector3.Distance(predictedThen.Position, self.Position)
             : float.MaxValue;
         if (error <= CorrectionThreshold && Vector3.Distance(predictedThen.Velocity, self.Velocity) < 0.1f
-            && predictedThen.Stamina == self.Stamina && predictedThen.Flags == self.Flags)
+            && predictedThen.Stamina == self.Stamina && predictedThen.Flags == self.Flags && predictedThen.Slow == self.Slow)
             return;
 
         // The server disagreed. Start again from its answer and replay everything it hasn't seen yet.

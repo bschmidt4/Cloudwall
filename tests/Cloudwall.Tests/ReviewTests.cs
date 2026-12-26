@@ -89,7 +89,7 @@ public sealed class ReviewTests : IDisposable
         float ground = Land.HeightAt((int)Open.X, (int)Open.Z);
         // Six meters below the surface when they left, as when climbing where the cliff cuts back.
         var state = new MoveState { Position = Open with { Y = ground - 6f }, Flags = MoveFlags.Climbing };
-        var game = new Game(new MemoryStore(new PlayerRecord("Ann", 0, state, ground)));
+        var game = new Game(new MemoryStore(new PlayerRecord("Ann", 0, state, ground, [])));
         var ann = game.Join("Ann");
         Assert.True(ann.Confirmed.Position.Y < ground - 5f);
     }
@@ -98,7 +98,7 @@ public sealed class ReviewTests : IDisposable
     public void Coming_back_to_raised_ground_or_a_new_cellar_puts_you_on_top()
     {
         float ground = Land.HeightAt((int)Open.X, (int)Open.Z);
-        var record = new PlayerRecord("Ann", 0, new MoveState { Position = Open with { Y = ground }, Flags = MoveFlags.Grounded }, ground);
+        var record = new PlayerRecord("Ann", 0, new MoveState { Position = Open with { Y = ground }, Flags = MoveFlags.Grounded }, ground, []);
         foreach (bool cellar in new[] { false, true })
         {
             var game = new Game(new MemoryStore(record));
@@ -147,7 +147,7 @@ public sealed class ReviewTests : IDisposable
         // Past the edge of the land there is nothing to stand on.
         var state = new Vector3(2000, 0, 2000);
         var game2 = new Game(new MemoryStore(
-            new PlayerRecord("Ann", 0, new MoveState { Position = state }, float.NaN), new PlayerRecord("Ben", 0, new MoveState { Position = state }, float.NaN)));
+            new PlayerRecord("Ann", 0, new MoveState { Position = state }, float.NaN, []), new PlayerRecord("Ben", 0, new MoveState { Position = state }, float.NaN, [])));
         honest = game2.Join("Ann");
         cheat = game2.Join("Ben");
         game2.Run(240, i =>
@@ -169,7 +169,7 @@ public sealed class ReviewTests : IDisposable
         Assert.Single(near.Terrain!.Cellars);
 
         // The small test map is only three tiles from side to side, so stand off the map entirely.
-        var away = new Game(new MemoryStore(new PlayerRecord("Ben", 0, new MoveState { Position = new Vector3(1500, 0, 0) }, float.NaN)));
+        var away = new Game(new MemoryStore(new PlayerRecord("Ben", 0, new MoveState { Position = new Vector3(1500, 0, 0) }, float.NaN, [])));
         Assert.True(away.Map.TryPlaceCellar(1, Open + new Vector3(-1, 0, -5), out _, out _));
         Assert.Empty(away.Join("Ben").Terrain!.Cellars);
     }
@@ -211,7 +211,7 @@ public sealed class ReviewTests : IDisposable
     public void Saving_survives_a_short_hiccup_and_reports_a_lasting_one()
     {
         string path = Path.Combine(_folder, "world.db");
-        var record = new PlayerRecord("Ann", 0, new MoveState(), float.NaN);
+        var record = new PlayerRecord("Ann", 0, new MoveState(), float.NaN, []);
         WorldChanges Changes() { var c = new WorldChanges(); c.Players.Add(record); return c; }
         void Break(string sql)
         {

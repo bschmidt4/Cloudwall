@@ -1,0 +1,178 @@
+using Cloudwall.Shared.Net;
+
+namespace Cloudwall.Shared.Items;
+
+/// <param name="Wear">How many uses are gone, for things that wear out.</param>
+public readonly record struct ItemStack(ushort Item, ushort Count, ushort Wear = 0)
+{
+    public bool Empty => Count == 0;
+
+    public void Write(PacketWriter w)
+    {
+        w.VarUInt(Count);
+        if (Empty)
+            return;
+        w.VarUInt(Item);
+        w.VarUInt(Wear);
+    }
+
+    public static ItemStack Read(ref PacketReader r)
+    {
+        ushort count = (ushort)r.VarUInt();
+        return count == 0 ? default : new ItemStack((ushort)r.VarUInt(), count, (ushort)r.VarUInt());
+    }
+}
+
+/// <summary>
+/// What a player carries. Nothing here creates or destroys items except <see cref="Add"/> and
+/// <see cref="Take"/>, and both say exactly how many.
+/// </summary>
+public sealed class Pack
+{
+    private readonly GameData _data;
+    private readonly ItemStack[] _slots;
+
+    /// <param name="slots">More than the rules allow only if a saved pack already uses them.</param>
+    public Pack(GameData data, int slots = 0)
+    {
+        _data = data;
+        _slots = new ItemStack[Math.Max(slots, data.Pack.Slots)];
+    }
+
+    public IReadOnlyList<ItemStack> Slots => _slots;
+    public int Grams { get; private set; }
+    public bool Empty => Array.TrueForAll(_slots, s => s.Empty);
+
+    /// <summary>How many percent slower this weight makes someone.</summary>
+    public byte Slow
+    {
+        get
+        {
+            var rules = _data.Pack;
+            long over = Math.Clamp(Grams - rules.ComfortGrams, 0, rules.MaxGrams - rules.ComfortGrams);
+            return (byte)(over * rules.SlowestPercent / (rules.MaxGrams - rules.ComfortGrams));
+        }
+    }
+
+    private ItemKind Kind(in ItemStack stack) => _data.Items[stack.Item];
+
+    private void Set(int slot, in ItemStack stack)
+    {
+        ref var old = ref _slots[slot];
+        if (!old.Empty)
+            Grams -= Kind(old).Grams * old.Count;
+        old = stack.Empty ? default : stack;
+        if (!old.Empty)
+            Grams += Kind(old).Grams * old.Count;
+    }
+
+    /// <summary>How many more of the same could go on top of what is in a slot.</summary>
+    private int Room(int slot, in ItemStack stack)
+    {
+        var there = _slots[slot];
+        if (there.Empty)
+            return Kind(stack).Stack;
+        // A stack can be over the limit if the limit was lowered since.
+        return there.Item == stack.Item && there.Wear == stack.Wear ? Math.Max(0, Kind(stack).Stack - there.Count) : 0;
+    }
+
+    /// <summary>How many of these could be picked up, going by both space and weight.</summary>
+    public int RoomFor(in ItemStack stack)
+    {
+        if (stack.Empty)
+            return 0;
+        int grams = Kind(stack).Grams, space = 0;
+        for (int i = 0; i < _slots.Length && space < stack.Count; i++)
+            space += Room(i, stack);
+        int weight = grams == 0 ? stack.Count : Math.Max(0, _data.Pack.MaxGrams - Grams) / grams;
+        return Math.Min(stack.Count, Math.Min(space, weight));
+    }
+
+    /// <summary>Puts in as many as fit and returns how many that was. Fills started stacks first.</summary>
+    public int Add(in ItemStack stack)
+    {
+        int left = RoomFor(stack), added = left;
+        for (int pass = 0; pass < 2; pass++)
+            for (int i = 0; i < _slots.Length && left > 0; i++)
+            {
+                if (_slots[i].Empty != (pass == 1))
+                    continue;
+                int count = Math.Min(left, Room(i, stack));
+                if (count == 0)
+                    continue;
+                Set(i, stack with { Count = (ushort)(_slots[i].Count + count) });
+                left -= count;
+            }
+        return added - left;
+    }
+
+    /// <summary>Removes up to this many from a slot and returns them.</summary>
+    public ItemStack Take(int slot, int count)
+    {
+        if (slot < 0 || slot >= _slots.Length || count <= 0 || _slots[slot].Empty)
+            return default;
+        var there = _slots[slot];
+        count = Math.Min(count, there.Count);
+        Set(slot, there with { Count = (ushort)(there.Count - count) });
+        return there with { Count = (ushort)count };
+    }
+
+    /// <summary>
+    /// Moves some of one slot to another: onto more of the same, into an empty one, or swapping two whole
+    /// stacks. Returns false if nothing changed.
+    /// </summary>
+    public bool Move(int from, int to, int count)
+    {
+        if (from == to || from < 0 || to < 0 || from >= _slots.Length || to >= _slots.Length || count <= 0 || _slots[from].Empty)
+            return false;
+        ItemStack a = _slots[from], b = _slots[to];
+        count = Math.Min(count, a.Count);
+        if (b.Empty && count == a.Count || !b.Empty && (b.Item != a.Item || b.Wear != a.Wear))
+        {
+            if (count < a.Count)
+                return false;
+            Set(from, b);
+            Set(to, a);
+            return true;
+        }
+        count = Math.Min(count, Room(to, a));
+        if (count == 0)
+            return false;
+        Set(from, a with { Count = (ushort)(a.Count - count) });
+        Set(to, a with { Count = (ushort)(b.Count + count) });
+        return true;
+    }
+
+    /// <summary>Puts a saved stack back exactly where it was, even if the rules have become stricter.</summary>
+    public void Restore(int slot, in ItemStack stack) => Set(slot, stack);
+
+    /// <summary>Empties the pack and returns everything that was in it.</summary>
+    public ItemStack[] Clear()
+    {
+        var all = _slots.Where(s => !s.Empty).ToArray();
+        Array.Clear(_slots);
+        Grams = 0;
+        return all;
+    }
+
+    public void Write(PacketWriter w)
+    {
+        w.Byte((byte)_slots.Length);
+        foreach (var s in _slots)
+            s.Write(w);
+    }
+
+    /// <summary>Returns null if the message is damaged.</summary>
+    public static Pack? Read(ref PacketReader r, GameData data)
+    {
+        var pack = new Pack(data, r.Byte());
+        for (int i = 0; i < pack._slots.Length && !r.Failed; i++)
+        {
+            var stack = ItemStack.Read(ref r);
+            if (!stack.Empty && stack.Item >= data.Items.Count)
+                return null;
+            pack.Set(i, stack);
+        }
+        return r.Failed ? null : pack;
+    }
+}

@@ -1,0 +1,11 @@
+[
+  // "id" is what saved worlds use. Never rename one or remove it while a world still has some.
+  // "stack" is how many fit in one slot. "uses" is for things that wear out.
+  { "id": "branch", "name": "Branch", "kg": 0.5, "stack": 20, "color": "8a6240" },
+  { "id": "stone", "name": "Stone", "kg": 1.5, "stack": 20, "color": "8d9196" },
+  { "id": "plank", "name": "Plank", "kg": 2, "stack": 10, "color": "c79a62" },
+  { "id": "stone_axe", "name": "Stone axe", "kg": 2, "stack": 1, "uses": 120, "color": "b0573f" },
+  { "id": "stone_pick", "name": "Stone pick", "kg": 2.5, "stack": 1, "uses": 120, "color": "4f7fa8" },
+  { "id": "stone_shovel", "name": "Stone shovel", "kg": 2, "stack": 1, "uses": 200, "color": "6f9a4e" },
+  { "id": "stone_hammer", "name": "Stone hammer", "kg": 1.5, "stack": 1, "uses": 200, "color": "9a70b0" }
+]

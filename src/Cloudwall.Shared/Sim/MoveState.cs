@@ -32,7 +32,11 @@ public struct MoveState()
     /// <summary>Ticks until the character may attack again.</summary>
     public byte AttackCooldown;
     public ushort Stamina = Locomotion.MaxStamina;
+    /// <summary>Percent slower than usual, because of a heavy pack. Set by the server.</summary>
+    public byte Slow;
 
+    /// <summary>1 is full speed.</summary>
+    public readonly float Pace => 1f - Slow / 100f;
     public readonly bool Grounded => Has(MoveFlags.Grounded);
     public readonly bool Climbing => Has(MoveFlags.Climbing);
     public readonly bool Swimming => Has(MoveFlags.Swimming);
@@ -64,6 +68,7 @@ public struct MoveState()
         w.Byte((byte)Flags);
         w.Byte(AttackCooldown);
         w.UInt16(Stamina);
+        w.Byte(Slow);
     }
 
     public static MoveState Read(ref PacketReader r) => new()
@@ -75,5 +80,6 @@ public struct MoveState()
         Flags = (MoveFlags)r.Byte(),
         AttackCooldown = r.Byte(),
         Stamina = r.UInt16(),
+        Slow = r.Byte(),
     };
 }

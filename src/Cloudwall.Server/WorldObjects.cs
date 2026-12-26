@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Cloudwall.Shared;
+using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
@@ -14,7 +15,7 @@ public readonly record struct ObjectReport(uint Id, ObjectPose Pose, float Speed
 public interface IObjectPhysics
 {
     /// <summary>Resting objects are solid to players and cost nothing until something disturbs them.</summary>
-    void Add(uint id, in ObjectPose pose, bool resting);
+    void Add(uint id, ObjectKind kind, in ObjectPose pose, bool resting);
     void Remove(uint id);
     /// <summary>Lets an object react again, such as after the ground below it changed.</summary>
     void Wake(uint id);
@@ -47,9 +48,13 @@ public sealed class WorldObjects
     /// <summary>Counts as moving, but the physics stopped mentioning it: it fell asleep by itself.</summary>
     private const int SilentTicks = 4;
 
-    private sealed class Item(uint id, ObjectPose pose)
+    private sealed class Item(uint id, ObjectKind kind, ObjectPose pose, ItemStack[] contents)
     {
         public readonly uint Id = id;
+        public readonly ObjectKind Kind = kind;
+        public ItemStack[] Contents = contents;
+        /// <summary>When it disappears, or 0 for never.</summary>
+        public uint EndTick;
         public ObjectPose Pose = pose;
         public bool Moving;
         public uint MovingSince, LastReport;
@@ -77,6 +82,9 @@ public sealed class WorldObjects
 
     private readonly IObjectPhysics _physics;
     private readonly float _voidHeight;
+    private readonly GameData _data;
+    private readonly HashSet<uint> _unsaved = [];
+    private readonly List<uint> _unsavedGone = [];
     private readonly Dictionary<uint, Item> _items = [];
     private readonly HashSet<uint> _moving = [];
     private readonly InterestGrid _grid = new();
@@ -86,10 +94,17 @@ public sealed class WorldObjects
     private readonly List<uint> _rested = [], _removed = [];
     private uint _nextId = 1, _tick;
 
-    public WorldObjects(IObjectPhysics physics, float voidHeight)
+    public WorldObjects(IObjectPhysics physics, float voidHeight, GameData data, WorldChanges? saved)
     {
         _physics = physics;
         _voidHeight = voidHeight;
+        _data = data;
+        foreach (var o in saved?.Objects ?? [])
+        {
+            _nextId = o.Id;
+            Add(o.Pose, o.Resting, o.Kind, [.. o.Contents.Select(s => s.ToStack(data))]);
+        }
+        _unsaved.Clear();
     }
 
     public int Count => _items.Count;
@@ -98,14 +113,17 @@ public sealed class WorldObjects
     public ObjectPose? PoseOf(uint id) => _items.TryGetValue(id, out var item) ? item.Pose : null;
     public bool IsMoving(uint id) => _moving.Contains(id);
 
-    public uint Add(ObjectPose pose, bool resting)
+    public uint Add(ObjectPose pose, bool resting, ObjectKind kind = ObjectKind.Log, ItemStack[]? contents = null)
     {
-        var item = new Item(_nextId++, pose) { LastReport = _tick };
+        var item = new Item(_nextId++, kind, pose, contents ?? []) { LastReport = _tick };
+        if (kind == ObjectKind.Drop)
+            item.EndTick = _tick + (uint)_data.DropMinutes * 60 * SimConfig.TickRate;
         if (resting)
             item.Round();
         _items[item.Id] = item;
+        _unsaved.Add(item.Id);
         _grid.Set(item.Id, pose.Position);
-        _physics.Add(item.Id, item.Pose, resting);
+        _physics.Add(item.Id, kind, item.Pose, resting);
         if (!resting)
             StartMoving(item);
         return item.Id;
@@ -119,8 +137,59 @@ public sealed class WorldObjects
         _grid.Remove(id);
         _physics.Remove(id);
         _removed.Add(id);
+        _unsaved.Remove(id);
+        _unsavedGone.Add(id);
         // Anything that was leaning on it should fall.
         WakeAround(item.Pose.Position, LogShape.Length * 2f);
+    }
+
+    /// <summary>Things of the same kind dropped this close together become one pile.</summary>
+    private const float PileDistance = 1.5f;
+
+    /// <summary>Lets items fall to the ground.</summary>
+    public void Drop(Vector3 at, ItemStack[] contents, Vector3 velocity)
+    {
+        if (contents is [{ Wear: 0 } stack] && _data.Items[stack.Item].Uses == 0)
+            foreach (var item in Near(at, PileDistance))
+                if (item.Contents is [{ Wear: 0 } pile] && pile.Item == stack.Item && pile.Count + stack.Count <= GameData.MaxStack)
+                {
+                    contents = [stack with { Count = (ushort)(pile.Count + stack.Count) }];
+                    Remove(item.Id);
+                    break;
+                }
+        uint id = Add(new ObjectPose(at, Quaternion.Identity), resting: false, ObjectKind.Drop, contents);
+        Push(id, velocity, default);
+    }
+
+    /// <summary>What is in a pile or bag, or null if there is no such thing.</summary>
+    public IReadOnlyList<ItemStack>? ContentsOf(uint id) =>
+        _items.TryGetValue(id, out var item) && item.Kind == ObjectKind.Drop ? item.Contents : null;
+
+    /// <summary>Changes what is left of a pile. An empty one disappears.</summary>
+    public void SetContents(uint id, ItemStack[] contents)
+    {
+        var old = _items[id];
+        Remove(id);
+        if (contents.Length == 0)
+            return;
+        // A new object, so that nobody can act on what used to be in it.
+        uint rest = Add(old.Pose, !old.Moving, old.Kind, contents);
+        _items[rest].EndTick = old.EndTick;
+    }
+
+    /// <summary>Adds everything unsaved to the next save.</summary>
+    internal void Collect(WorldChanges changes)
+    {
+        // Moving things are saved where they are now, and carry on from there.
+        _unsaved.UnionWith(_moving);
+        foreach (uint id in _unsaved)
+        {
+            var item = _items[id];
+            changes.Objects.Add(new SavedObject(id, item.Kind, item.Pose, !item.Moving, SavedStack.From(item.Contents, _data)));
+        }
+        changes.GoneObjects.AddRange(_unsavedGone);
+        _unsaved.Clear();
+        _unsavedGone.Clear();
     }
 
     public void Push(uint id, Vector3 velocity, Vector3 spin)
@@ -170,6 +239,8 @@ public sealed class WorldObjects
         float nearest = reach;
         foreach (var item in Near(feet, reach + LogShape.Length))
         {
+            if (item.Kind != ObjectKind.Log)
+                continue;
             Vector3 axis = Vector3.Transform(Vector3.UnitY, item.Pose.Rotation) * (LogShape.Length / 2f - LogShape.Radius);
             // The closest part of the log to the attacker's middle
             Vector3 chest = feet + new Vector3(0f, 0.8f, 0f), a = item.Pose.Position - axis;
@@ -207,6 +278,7 @@ public sealed class WorldObjects
             item.Round();
             _moving.Remove(item.Id);
             _rested.Add(item.Id);
+            _unsaved.Add(item.Id);
         }
         _physics.SetResting(item.Id, item.Pose);
     }
@@ -260,6 +332,14 @@ public sealed class WorldObjects
                 _ended.Add(id);
         foreach (uint id in _ended)
             Rest(_items[id]);
+        if (tick % (10 * SimConfig.TickRate) != 0)
+            return;
+        _ended.Clear();
+        foreach (var item in _items.Values)
+            if (item.EndTick != 0 && tick >= item.EndTick)
+                _ended.Add(item.Id);
+        foreach (uint id in _ended)
+            Remove(id);
     }
 
     // --- Telling clients ------------------------------------------------------------------------
@@ -337,8 +417,11 @@ public sealed class WorldObjects
             var item = _sorted[i].Item;
             viewer.Known[item.Id] = 0f;
             w.VarUInt(item.Id);
+            w.Byte((byte)item.Kind);
             w.Bool(!item.Moving);
             item.Write(w);
+            if (item.Kind == ObjectKind.Drop)
+                (item.Contents is [var only] ? only : default).Write(w);
         }
         send(Delivery.Reliable);
     }

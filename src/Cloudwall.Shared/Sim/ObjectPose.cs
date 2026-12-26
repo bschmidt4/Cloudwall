@@ -19,10 +19,23 @@ public readonly record struct ObjectPose(Vector3 Position, Quaternion Rotation)
         new(Vector3.Lerp(a.Position, b.Position, k), Quaternion.Slerp(a.Rotation, b.Rotation, k));
 }
 
+public enum ObjectKind : byte
+{
+    Log,
+    /// <summary>Dropped items. Players can walk through these.</summary>
+    Drop,
+}
+
 /// <summary>A log lies along its own Y axis. Its ends are rounded for collision, which rolls more steadily.</summary>
 public static class LogShape
 {
     public const float Length = 3f, Radius = 0.28f;
+}
+
+/// <summary>A bundle of dropped items.</summary>
+public static class DropShape
+{
+    public const float Width = 0.4f, Height = 0.3f;
 }
 
 /// <summary>Fits a rotation into 4 bytes, accurate to about 0.2 degrees.</summary>

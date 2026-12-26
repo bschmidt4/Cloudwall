@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using Cloudwall.Shared;
+using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
@@ -18,6 +19,8 @@ public sealed class ServerOptions
     public float VoidHeight { get; init; } = -150f;
     public TerrainMap? Terrain { get; init; }
     public IWorldStore? Store { get; init; }
+    /// <summary>Items and rules.</summary>
+    public GameData Data { get; init; } = GameData.Empty;
     /// <summary>Leave null for worlds without loose objects.</summary>
     public IObjectPhysics? ObjectPhysics { get; init; }
     /// <summary>Lets players jump anywhere. For testing only.</summary>
@@ -25,7 +28,7 @@ public sealed class ServerOptions
 }
 
 /// <summary>The authoritative world. Call <see cref="Tick"/> 30 times per second.</summary>
-public sealed class GameServer
+public sealed partial class GameServer
 {
     private const int InterestEveryTicks = 6;
     /// <summary>There can be thousands of objects and few of them move, so look less often.</summary>
@@ -46,7 +49,7 @@ public sealed class GameServer
     private const float StandingSlack = 0.25f;
     private const float GreetReach = 5f;
     private const uint GreetTicks = 20 * SimConfig.TickRate;
-    /// <summary>Only test shortcuts can add logs for now.</summary>
+    /// <summary>More than this many logs and dropped things, and nothing more can be dropped.</summary>
     private const int MaxLooseObjects = 5000;
     private const float AttackReach = 2.2f;
     private const float AttackHalfAngleCos = 0.5f;
@@ -93,7 +96,9 @@ public sealed class GameServer
         if (options.Terrain != null)
             _terrain = new ServerTerrain(options.Terrain, saved);
         if (options.ObjectPhysics != null)
-            Objects = new WorldObjects(options.ObjectPhysics, options.VoidHeight);
+            Objects = new WorldObjects(options.ObjectPhysics, options.VoidHeight, options.Data, saved);
+        else if (saved is { Objects.Count: > 0 })
+            throw new InvalidDataException("This saved world has things lying around, which this kind of map can't hold.");
         _sendToViewer = delivery => Send(_viewerPeer, delivery);
         net.PeerConnected += peer => _waiting[peer] = CurrentTick;
         net.PeerDisconnected += OnDisconnected;
@@ -119,6 +124,8 @@ public sealed class GameServer
         foreach (var p in _players.Values)
         {
             _viewerPeer = p.Peer;
+            if (p.PackToSend)
+                SendPack(p);
             Objects?.SendChanges(p.Objects, _writer, _sendToViewer);
             // Spread this work out so it doesn't all land on the same tick.
             if ((CurrentTick + p.Id) % InterestEveryTicks == 0)
@@ -203,6 +210,10 @@ public sealed class GameServer
             MessageType.Greet when known => OnGreet(player!, ref r),
             MessageType.Teleport when known && _options.AllowShortcuts => OnTeleport(player!, ref r),
             MessageType.DropLog when known && _options.AllowShortcuts => OnDropLog(player!, ref r),
+            MessageType.MoveItem when known => OnMoveItem(player!, ref r),
+            MessageType.DropItem when known => OnDropItem(player!, ref r),
+            MessageType.PickUp when known => OnPickUp(player!, ref r),
+            MessageType.GiveItem when known && _options.AllowShortcuts => OnGiveItem(player!, ref r),
             // Inputs can overtake the greeting being processed. Harmless.
             MessageType.Input => true,
             _ => false,
@@ -247,10 +258,14 @@ public sealed class GameServer
         };
         if (record == null || !TryReturn(p, record.State, record.Ground))
             Spawn(p);
+        LoadPack(p, record);
         _byPeer[peer] = p;
         _players[p.Id] = p;
         _grid.Set(p.Id, p.World);
 
+        _writer.Begin(MessageType.GameData).String(_options.Data.ItemsText);
+        _writer.String(_options.Data.RulesText);
+        Send(peer, Delivery.Reliable);
         _writer.Begin(MessageType.Welcome).UInt32(p.Id);
         _writer.UInt32(CurrentTick);
         p.State.Write(_writer);
@@ -259,6 +274,7 @@ public sealed class GameServer
         _writer.UInt32((uint)(land >> 32));
         _writer.Bool(_options.AllowShortcuts);
         Send(peer, Delivery.Reliable);
+        SendPack(p);
         WriteFrames();
         Send(peer, Delivery.Reliable);
         if (_terrain != null)
@@ -295,6 +311,7 @@ public sealed class GameServer
 
     private void Die(ServerPlayer p, DeathCause cause)
     {
+        LosePack(p, cause);
         Spawn(p);
         _writer.Begin(MessageType.Died).Byte((byte)cause);
         Send(p.Peer, Delivery.Reliable);
@@ -387,6 +404,7 @@ public sealed class GameServer
             Remember(p);
         _book.Collect(changes);
         _terrain?.Collect(changes);
+        Objects?.Collect(changes);
         if (!changes.Empty)
             _options.Store.Save(changes);
     }
@@ -397,7 +415,7 @@ public sealed class GameServer
             return;
         float ground = p.State.Frame == 0 && _terrain != null
             ? _terrain.Map.StandingHeightAt(p.State.Position.X, p.State.Position.Z) : float.NaN;
-        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, p.State, ground));
+        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, p.State, ground, p.SavedPack));
     }
 
     /// <summary>Changes the ground, lifting anyone standing on it so that they aren't buried.</summary>
@@ -539,6 +557,7 @@ public sealed class GameServer
 
     private void Simulate(ServerPlayer p)
     {
+        p.State.Slow = p.Pack.Slow;
         p.GrantBudget();
         // Normally exactly one input is waiting. After a hiccup several arrive together, so catch up quickly.
         int steps = p.Inputs.Count > 3 ? 2 : 1;

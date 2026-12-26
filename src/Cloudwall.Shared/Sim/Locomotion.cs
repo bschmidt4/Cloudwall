@@ -109,7 +109,7 @@ public static partial class Locomotion
             return false;
         }
 
-        Vector3 wish = direction * (sprinting ? SprintSpeed : WalkSpeed) * WadeFactor(depth);
+        Vector3 wish = direction * ((sprinting ? SprintSpeed : WalkSpeed) * WadeFactor(depth) * s.Pace);
         if (move != Vector2.Zero)
             s.Facing = MathF.Atan2(-wish.X, -wish.Z);
 

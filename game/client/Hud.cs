@@ -15,6 +15,8 @@ public partial class Hud : CanvasLayer
     private Color _flashColor;
 
     public Label Status { get; } = new() { Position = new Vector2(16, 12) };
+    /// <summary>What a key would do right now.</summary>
+    public Label Prompt { get; } = new() { HorizontalAlignment = HorizontalAlignment.Center };
 
     public override void _Ready()
     {
@@ -26,6 +28,8 @@ public partial class Hud : CanvasLayer
         Place(_stamina, 0.5f, 1f, new Rect2(-140, -60, 280, 12));
         _message.AddThemeFontSizeOverride("font_size", 26);
         Place(_message, 0.5f, 0.72f, new Rect2(-500, 0, 1000, 40));
+        Prompt.AddThemeFontSizeOverride("font_size", 20);
+        Place(Prompt, 0.5f, 0.6f, new Rect2(-300, 0, 600, 30));
     }
 
     private void Place(Control c, float x, float y, Rect2 at)

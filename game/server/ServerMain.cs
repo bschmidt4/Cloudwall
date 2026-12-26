@@ -3,6 +3,7 @@ using System.IO;
 using Cloudwall.Game.World;
 using Cloudwall.Server;
 using Cloudwall.Shared;
+using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
@@ -21,7 +22,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
     private GameServer? _server;
     private GodotCollision _collision = null!;
     private SqliteWorldStore? _store;
-    private LogPhysics? _logs;
+    private ObjectPhysics? _objects;
     private LogTest? _logTest;
     private double _slowestStep;
     private StreamWriter? _log;
@@ -113,13 +114,25 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         {
             _store?.Dispose();
             _net?.Dispose();
-            _logs?.Free();
+            _objects?.Free();
             _collision?.Free();
             _log?.Dispose();
         }
     }
 
     private string WorldPath => args.Get("world", "../saves/world.db");
+
+    /// <summary>Items and rules. "--data folder" uses other files than the ones that come with the game.</summary>
+    private GameData LoadData()
+    {
+        string folder = args.Get("data", "res://data");
+        string Read(string name)
+        {
+            string text = Godot.FileAccess.GetFileAsString($"{folder}/{name}");
+            return text != "" ? text : throw new InvalidDataException($"{folder}/{name} is missing or empty.");
+        }
+        return GameData.Parse(Read("items.json"), Read("rules.json"));
+    }
 
     /// <summary>The mainland. Changes are saved to --world. "--start N" puts everyone at one start point.</summary>
     private GameServer LandMap()
@@ -131,11 +144,12 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         _store = new SqliteWorldStore(path);
         _collision.Ground = new GroundCollision(map, GetWorld3D().Space);
         int only = args.Get("start", -1);
-        _logs = new LogPhysics(GetWorld3D().Space, _collision.Ground);
+        _objects = new ObjectPhysics(GetWorld3D().Space, _collision.Ground);
         var server = new GameServer(_net!, _collision, new ServerOptions
         {
             Terrain = map,
-            ObjectPhysics = _logs,
+            ObjectPhysics = _objects,
+            Data = LoadData(),
             Store = _store,
             AllowShortcuts = args.Has("shortcuts"),
             // Far below the clouds, so the fall lasts about 17 seconds.

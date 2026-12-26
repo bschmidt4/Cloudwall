@@ -1,5 +1,9 @@
 using Cloudwall.Bots;
 
-if (args is ["proxy", ..])
-    return LagProxy.Run(new Options(args[1..]));
-return LoadTest.Run(new Options(args));
+return args switch
+{
+    ["proxy", ..] => LagProxy.Run(new Options(args[1..])),
+    ["trade", ..] => TradeTest.Run(new Options(args[1..])),
+    ["count", ..] => TradeTest.Count(new Options(args[1..])),
+    _ => LoadTest.Run(new Options(args)),
+};

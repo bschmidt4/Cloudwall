@@ -107,7 +107,7 @@ public static partial class Locomotion
         Vector3 right = Vector3.Normalize(Vector3.Cross(toward, up));
         Vector3 before = feet;
         feet += wall.Travel;
-        Vector3 motion = (up * move.Y + right * move.X) * (ClimbSpeed * SimConfig.TickDelta);
+        Vector3 motion = (up * move.Y + right * move.X) * (ClimbSpeed * s.Pace * SimConfig.TickDelta);
         for (int i = 0; i < MaxSlides && motion.LengthSquared() > 1e-8f; i++)
         {
             if (!world.Sweep(feet, motion, out var hit))
@@ -147,7 +147,7 @@ public static partial class Locomotion
         if (moving)
             s.Facing = MathF.Atan2(-direction.X, -direction.Z);
         Vector3 horizontal = Approach(new Vector3(s.Velocity.X, 0f, s.Velocity.Z),
-            direction * (fast ? FastSwimSpeed : SwimSpeed) + flow, AirAcceleration * dt);
+            direction * ((fast ? FastSwimSpeed : SwimSpeed) * s.Pace) + flow, AirAcceleration * dt);
         // Float up to the surface, or slow down after diving in.
         float rise = Math.Clamp((surface - FloatDepth - feet.Y) * 4f, -3f, 3f);
         float vertical = Approach(new Vector3(0f, s.Velocity.Y, 0f), new Vector3(0f, rise, 0f), 40f * dt).Y;
