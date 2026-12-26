@@ -108,13 +108,16 @@ public sealed partial class GameServer
         Send(p.Peer, Delivery.Reliable);
     }
 
+    /// <summary>The health of animals is counted in hits, and this is one.</summary>
+    private const float DamagePerHit = 5f;
+
     /// <summary>Hits the nearest animal in front, where the attacker saw it. Returns false if there was none.</summary>
-    private bool HitCreature(ServerPlayer p, double view, Vector3 forward)
+    private bool HitCreature(ServerPlayer p, double view, Vector3 forward, float reach)
     {
         if (Creatures == null || p.State.Frame != 0)
             return false;
         WorldCreatures.Creature? target = null;
-        float nearest = AttackReach;
+        float nearest = reach;
         foreach (uint id in p.Creatures)
         {
             if (!Creatures.All.TryGetValue(id, out var c))
@@ -134,7 +137,10 @@ public sealed partial class GameServer
         var where = Creatures.PositionOf(target, CurrentTick);
         _writer.Begin(MessageType.CreatureHurt).VarUInt(target.Id);
         SendToWatchers(target.Id);
-        if (!Creatures.Hurt(target, p.Pack.KindIn(p.Hand) is { Tool: not ToolKind.None } ? 2 : 1, CurrentTick))
+        int hits = Math.Max(1, (int)MathF.Round(DamageOf(p, _options.Data.Combat ?? Harmless) / DamagePerHit));
+        if (WeaponOf(p) != null)
+            WearTool(p);
+        if (!Creatures.Hurt(target, hits, CurrentTick))
             return true;
         p.LeftAMark = true;
         int i = 0;

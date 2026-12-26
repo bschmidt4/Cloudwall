@@ -72,6 +72,10 @@ public sealed class GatherTests : IDisposable
         /// <summary>Says whether a wall is between two points.</summary>
         public Func<Vector3, Vector3, bool>? Wall { set => _ground.Wall = value; }
         private readonly Ground _ground;
+        /// <summary>Someone whose connection hangs, so that nothing arrives from them.</summary>
+        public ClientSession? Silent;
+        /// <summary>What everyone does, if they should do more than stand and swing.</summary>
+        public Func<ClientSession, (float X, float Y, float Yaw, Buttons Buttons)>? Control;
 
         public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null, bool caves = false)
         {
@@ -104,6 +108,14 @@ public sealed class GatherTests : IDisposable
                 foreach (var c in Clients)
                 {
                     c.Poll(Now);
+                    if (c == Silent)
+                        continue;
+                    if (Control != null)
+                    {
+                        var (x, y, yaw, buttons) = Control(c);
+                        c.Tick(x, y, yaw, buttons, Now);
+                        continue;
+                    }
                     Vector3 from = c.Predicted.Position - at;
                     c.Tick(0, 0, MathF.Atan2(from.X, from.Z), c == busy ? Buttons.Attack : Buttons.None, Now);
                 }

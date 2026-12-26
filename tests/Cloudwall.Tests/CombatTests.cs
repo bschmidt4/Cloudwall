@@ -17,7 +17,7 @@ public sealed class CombatTests
     private static readonly CombatRules Rules = Data.Combat!;
     private static readonly LandMap Land = GatherTests.Land;
     /// <summary>Level ground away from where new players arrive, with nothing else to hit.</summary>
-    private static readonly Vector3 Field = FindField();
+    internal static readonly Vector3 Field = FindField();
 
     private static Vector3 FindField()
     {
@@ -62,7 +62,7 @@ public sealed class CombatTests
         int hits = 0, kills = 0, hurt = 0;
         float? from = null;
         (DeathCause, string)? died = null;
-        ann.HitReceived += (by, whom, killed) =>
+        ann.HitReceived += (by, whom, killed, _) =>
         {
             Assert.Equal((ann.LocalId, ben.LocalId), (by, whom));
             hits++;
@@ -108,7 +108,7 @@ public sealed class CombatTests
     {
         var (s, ann, ben) = Two(Start, "stone_axe");
         int hits = 0;
-        ann.HitReceived += (_, _, _) => hits++;
+        ann.HitReceived += (_, _, _, _) => hits++;
         s.Run(100, ann, ben.Predicted.Position);
         Assert.True(hits > 3);
         Assert.Equal(100f, Health(ben));

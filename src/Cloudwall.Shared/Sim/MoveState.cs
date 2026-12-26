@@ -16,12 +16,25 @@ public enum MoveFlags : ushort
     /// <summary>Holding on to a wall. Facing points into it.</summary>
     Climbing = 16,
     Swimming = 32,
+    Guarding = 64,
+    /// <summary>Raises a weapon to strike.</summary>
+    Winding = 128,
     JumpHeld = 256,
     /// <summary>Ran out of stamina: no sprinting or climbing until some of it is back.</summary>
     Exhausted = 512,
     /// <summary>Ate something that brings stamina back faster. Set by the server.</summary>
     Tireless = 1024,
+    DodgeHeld = 2048,
+    /// <summary>Lost their balance for a moment, and can only stumble around.</summary>
+    Staggered = 4096,
+    /// <summary>In the part of a dodge where nothing hits.</summary>
+    Dodging = 8192,
+    /// <summary>The last strike was a heavy one.</summary>
+    Heavy = 16384,
 }
+
+/// <summary>What someone can stop blows with. Set by the server, from what they hold and wear.</summary>
+public enum Guard : byte { None, Weapon, Shield }
 
 /// <summary>
 /// Everything needed to simulate one character's next tick. Position and velocity are relative to
@@ -52,6 +65,62 @@ public struct MoveState()
     /// <summary>For this many more ticks they lie on the ground.</summary>
     public byte Down;
 
+    /// <summary>Ticks between strikes with the weapon in hand, or 0 if it is none. Set by the server.</summary>
+    public byte SwingTicks;
+    public Guard Guard;
+    /// <summary>For how many ticks they have been raising a weapon, or 0.</summary>
+    public byte Windup;
+    /// <summary>For how many ticks they have been guarding, or 0.</summary>
+    public byte Guarded;
+    /// <summary>For this many more ticks, a new guard comes too soon to parry with.</summary>
+    public byte GuardRest;
+    /// <summary>Ticks left of a dodge.</summary>
+    public byte Dodge;
+    /// <summary>For this many more ticks they stumble.</summary>
+    public byte Stagger;
+
+    /// <summary>What others see. Two things that need no bit of their own are pairs that never happen otherwise.</summary>
+    public readonly byte Seen => (byte)((byte)Flags | (byte)(Has(MoveFlags.Staggered) ? MoveFlags.Guarding | MoveFlags.Winding : 0)
+        | (byte)(Has(MoveFlags.Dodging) ? MoveFlags.Down | MoveFlags.Sprinting : 0));
+
+    public static MoveFlags FromSeen(byte seen)
+    {
+        const MoveFlags dazed = MoveFlags.Guarding | MoveFlags.Winding, dodging = MoveFlags.Down | MoveFlags.Sprinting;
+        var flags = (MoveFlags)seen;
+        if ((flags & dazed) == dazed)
+            flags = flags & ~dazed | MoveFlags.Staggered;
+        if ((flags & dodging) == dodging)
+            flags = flags & ~dodging | MoveFlags.Dodging;
+        return flags;
+    }
+
+    /// <summary>Makes someone lose their balance, and whatever they were about to do.</summary>
+    public void Daze(byte ticks)
+    {
+        Stagger = Math.Max(Stagger, ticks);
+        Set(MoveFlags.Staggered, true);
+        Disarm();
+    }
+
+    /// <summary>Ends a strike, guard or dodge that is under way.</summary>
+    internal void Disarm()
+    {
+        if (Guarded > 0)
+            GuardRest = CombatRules.GuardRestTicks;
+        (Windup, Guarded, Dodge) = (0, 0, 0);
+        Set(MoveFlags.Winding | MoveFlags.Guarding | MoveFlags.Dodging, false);
+    }
+
+    /// <summary>A blow spoils a strike that is still being prepared.</summary>
+    public void Flinch()
+    {
+        if (Windup == 0)
+            return;
+        // Or whoever keeps the button down would have it up again at once.
+        AttackCooldown = Math.Max(AttackCooldown, CombatRules.FlinchTicks);
+        Daze(CombatRules.SpoiledTicks);
+    }
+
     /// <summary>Throws someone off their feet.</summary>
     public void Knock(Vector3 velocity, byte ticks)
     {
@@ -59,6 +128,7 @@ public struct MoveState()
         Down = Math.Max(Down, ticks);
         Set(MoveFlags.Down, true);
         Set(MoveFlags.Climbing | MoveFlags.Sprinting, false);
+        Disarm();
         if (velocity.Y > 0f)
         {
             Set(MoveFlags.Grounded, false);
@@ -71,7 +141,7 @@ public struct MoveState()
     {
         Flags &= MoveFlags.Grounded | MoveFlags.Climbing | MoveFlags.Swimming;
         Set(MoveFlags.Exhausted, Stamina < Locomotion.MaxStamina / 3);
-        Down = 0;
+        (Down, Stagger, Windup, Guarded, GuardRest, Dodge) = (0, 0, 0, 0, 0, 0);
     }
 
     public void LetGo() => (Burden, Cart, Axle) = (Burden.None, 0, default);
@@ -86,7 +156,7 @@ public struct MoveState()
     public void Set(MoveFlags flag, bool on) => Flags = on ? Flags | flag : Flags & ~flag;
 
     /// <summary>Uses stamina. At zero the character is exhausted.</summary>
-    internal void Spend(int amount)
+    public void Spend(int amount)
     {
         Stamina = (ushort)Math.Max(0, Stamina - amount);
         if (Stamina == 0)
@@ -113,6 +183,13 @@ public struct MoveState()
         w.Byte(AirTicks);
         w.Byte(JumpWait);
         w.Byte(Down);
+        w.Byte(SwingTicks);
+        w.Byte((byte)Guard);
+        w.Byte(Windup);
+        w.Byte(Guarded);
+        w.Byte(GuardRest);
+        w.Byte(Dodge);
+        w.Byte(Stagger);
         w.Byte((byte)Burden);
         if (Burden != Burden.Cart)
             return;
@@ -142,5 +219,12 @@ public struct MoveState()
         AirTicks = r.Byte(),
         JumpWait = r.Byte(),
         Down = r.Byte(),
+        SwingTicks = r.Byte(),
+        Guard = (Guard)r.Byte(),
+        Windup = r.Byte(),
+        Guarded = r.Byte(),
+        GuardRest = r.Byte(),
+        Dodge = r.Byte(),
+        Stagger = r.Byte(),
     };
 }

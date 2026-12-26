@@ -161,6 +161,14 @@ Chosen by Claude to keep going, and still to be confirmed by playing. The number
 - A blow lands on whoever is aimed at, and otherwise on whoever is nearest in front. Someone working on a tree or log hits a friend only when aiming at them with nothing in between.
 - Falls are harmless up to 4 m and deadly from 16 m. A meter of water breaks any fall, and half a meter takes away half the harm.
 - Rolling logs hurt by how fast they really move, also whoever set them off. A hard hit or a hard fall knocks someone down for a second, in which they can do nothing.
+- Weapons, from what the first biomes give: a club (18, hard to block), a spear (16, reaches 3.2 m, takes both hands) and a stone sword (24, needs a workbench). Fists do 5 and tools 10.
+- A quick click strikes at once. Holding for 0.8 s makes a heavy strike, with twice the damage, that breaks a guard. A third of a second later it comes down by itself, so nobody can walk around with one ready. That is long enough to see it coming and answer with 120 ms of lag.
+- Each choice loses to another: a guard stops quick strikes, a heavy strike breaks a guard, a quick strike spoils a heavy one that is still being raised, and a parry or dodge beats either if timed right.
+- Blocking costs stamina, and none comes back meanwhile. A weapon lets 30% of a blow through and a shield nothing, but only from in front. A guard raised in the last quarter of a second parries: it costs nothing and the attacker stumbles for a second. Raising it over and over doesn't work.
+- Whether a guard or dodge was in time goes by when the server heard of it. That way lag never lets a blow through that was already stopped.
+- Someone out of breath strikes half as hard, and can't strike heavily, guard or dodge.
+- Hide armor takes away 10% (cap) and 25% (vest) of each blow, and wears out. It takes the place of the straw hat or fur cloak, so it is a choice between safety and weather.
+- With something to fight with in hand, the camera looks over the shoulder.
 - Whoever dies is told what killed them, and by whom if the two have exchanged names.
 
 ## Voice chat (Milestone 4)

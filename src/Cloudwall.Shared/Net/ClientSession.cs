@@ -20,6 +20,7 @@ public sealed class RemoteEntity(uint id, string name)
     /// <summary>What they wear, or null for nothing.</summary>
     public ushort? Head { get; internal set; }
     public ushort? Body { get; internal set; }
+    public ushort? Arm { get; internal set; }
     /// <summary>Their fishing line.</summary>
     public FishingLine Line { get; internal set; }
 
@@ -123,7 +124,7 @@ public sealed class ClientSession : IDisposable
     public int RoundTripMs => _net.RoundTripMs(0);
 
     /// <summary>Someone hit someone, one of them being this player: who, whom, and whether it killed them.</summary>
-    public event Action<uint, uint, bool>? HitReceived;
+    public event Action<uint, uint, bool, BlowResult>? HitReceived;
     /// <summary>What hurt this player, how much, and where it came from, or null if it came from nowhere.</summary>
     public event Action<DeathCause, int, float?>? Hurt;
     public event Action<Cellar>? CellarAdded;
@@ -708,11 +709,11 @@ public sealed class ClientSession : IDisposable
             case MessageType.Held:
             {
                 uint holder = r.VarUInt();
-                var (hand, shoulder, head, body) = (ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r));
+                var (hand, shoulder, head, body, arm) = (ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r));
                 if (holder == LocalId)
                     Shoulder = shoulder;
                 else if (_entities.TryGetValue(holder, out var other))
-                    (other.Held, other.Shoulder, other.Head, other.Body) = (hand, shoulder, head, body);
+                    (other.Held, other.Shoulder, other.Head, other.Body, other.Arm) = (hand, shoulder, head, body, arm);
                 break;
             }
             case MessageType.Cargo:
@@ -926,7 +927,7 @@ public sealed class ClientSession : IDisposable
                 CreatureHurt?.Invoke(r.VarUInt());
                 break;
             case MessageType.Hit:
-                HitReceived?.Invoke(r.UInt32(), r.UInt32(), r.Bool());
+                HitReceived?.Invoke(r.UInt32(), r.UInt32(), r.Bool(), (BlowResult)r.Byte());
                 break;
             case MessageType.Hurt:
                 Hurt?.Invoke((DeathCause)r.Byte(), r.Byte(), r.Bool() ? r.Single() : null);
@@ -955,7 +956,7 @@ public sealed class ClientSession : IDisposable
             uint id = r.VarUInt();
             var entity = new RemoteEntity(id, r.String(SimConfig.MaxNameLength * 4));
             entity.Add(tick, new EntityPose(r.UInt16(), r.Vector3(), r.Single(), 0));
-            (entity.Held, entity.Shoulder, entity.Head, entity.Body) = (ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r));
+            (entity.Held, entity.Shoulder, entity.Head, entity.Body, entity.Arm) = (ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r));
             if (!r.Failed)
                 _entities[id] = entity;
         }
@@ -1050,7 +1051,9 @@ public sealed class ClientSession : IDisposable
         if (error <= CorrectionThreshold && Vector3.Distance(predictedThen.Velocity, self.Velocity) < 0.1f
             && predictedThen.Stamina == self.Stamina && predictedThen.Flags == self.Flags && predictedThen.Slow == self.Slow
             && predictedThen.Burden == self.Burden && predictedThen.Cart == self.Cart && Vector3.Distance(predictedThen.Axle, self.Axle) <= CorrectionThreshold
-            && predictedThen.AirTicks == self.AirTicks && predictedThen.JumpWait == self.JumpWait && predictedThen.Down == self.Down)
+            && predictedThen.AirTicks == self.AirTicks && predictedThen.JumpWait == self.JumpWait && predictedThen.Down == self.Down
+            && (predictedThen.SwingTicks, predictedThen.Guard, predictedThen.Windup, predictedThen.Guarded, predictedThen.GuardRest, predictedThen.Dodge, predictedThen.Stagger)
+                == (self.SwingTicks, self.Guard, self.Windup, self.Guarded, self.GuardRest, self.Dodge, self.Stagger))
             return;
 
         LastCorrection = (predictedThen, self);

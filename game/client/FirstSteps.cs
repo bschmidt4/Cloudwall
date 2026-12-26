@@ -17,11 +17,13 @@ public static class FirstSteps
             return "";
         float feels = session.Weather.Feels;
         // Something that helps may already be in the pack.
-        string Unworn(System.Func<ItemKind, bool> helps) => session.Pack.Slots.Where(s => !s.Empty).Select(s => session.Data.Items[s.Item])
-            .FirstOrDefault(k => helps(k) && session.Pack.Worn[(int)k.Worn - 1].Empty) is { } clothes ? $"Press Tab and right-click your {clothes.Name.ToLowerInvariant()} to put it on" : "";
-        if (feels < -Vitals.Pleasant && Unworn(k => k.Warmth > 0f) is { Length: > 0 } cloak)
+        // The best of them, if it is better than what is worn there already.
+        string Unworn(System.Func<ItemKind, float> helps) => session.Pack.Slots.Where(s => !s.Empty).Select(s => session.Data.Items[s.Item])
+            .Where(k => k.Worn != WornOn.None && helps(k) > (session.Pack.Worn[(int)k.Worn - 1] is { Empty: false } worn ? helps(session.Data.Items[worn.Item]) : 0f))
+            .MaxBy(helps) is { } clothes ? $"Press Tab and right-click your {clothes.Name.ToLowerInvariant()} to put it on" : "";
+        if (feels < -Vitals.Pleasant && Unworn(k => k.Warmth) is { Length: > 0 } cloak)
             return cloak;
-        if (feels > Vitals.Pleasant && Unworn(k => k.Shade > 0f) is { Length: > 0 } hat)
+        if (feels > Vitals.Pleasant && Unworn(k => k.Shade) is { Length: > 0 } hat)
             return hat;
         if (me.Exposure is < -20f and > -50f && feels < -Vitals.Pleasant && Rained(session, tick, walls) is { Length: > 0 } cover)
             return cover;

@@ -102,6 +102,9 @@ public partial class Hud : CanvasLayer
         Place(_stamina, 0.5f, 1f, new Rect2(-140, -112, 280, 12));
         _message.AddThemeFontSizeOverride("font_size", 26);
         Place(_message, 0.5f, 0.72f, new Rect2(-500, 0, 1000, 40));
+        _blow.AddThemeFontSizeOverride("font_size", 24);
+        _blow.AddThemeColorOverride("font_color", new Color(1f, 0.92f, 0.65f));
+        Place(_blow, 0.5f, 0.3f, new Rect2(-400, 0, 800, 36));
         Advice.AddThemeFontSizeOverride("font_size", 18);
         Advice.AddThemeColorOverride("font_color", new Color(1f, 0.92f, 0.65f));
         Place(Advice, 0.5f, 0f, new Rect2(-700, 140, 1400, 30));
@@ -115,6 +118,12 @@ public partial class Hud : CanvasLayer
         (c.OffsetLeft, c.OffsetTop, c.OffsetRight, c.OffsetBottom) = (at.Position.X, at.Position.Y, at.End.X, at.End.Y);
         AddChild(c);
     }
+
+    private readonly Label _blow = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    private float _blowTime;
+
+    /// <summary>How a blow ended. It has a line of its own, so that it never hides anything more important.</summary>
+    public void ShowBlow(string text) => (_blow.Text, _blowTime) = (text, 1.2f);
 
     public void Say(string text, float seconds = 5f)
     {
@@ -170,6 +179,8 @@ public partial class Hud : CanvasLayer
 
         _messageTime -= delta;
         _message.Visible = _messageTime > 0f;
+        _blowTime -= delta;
+        _blow.Visible = _blowTime > 0f;
         _flash = Mathf.MoveToward(_flash, 0f, delta * 0.5f);
         float dark = Mathf.SmoothStep(-250f, -800f, height);
         _hurtTime = Mathf.MoveToward(_hurtTime, 0f, delta * 1.5f);

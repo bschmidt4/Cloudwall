@@ -72,6 +72,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>How far behind the head the camera really is, after walls push it in.</summary>
     private float _cameraDistance;
     private float _cameraLift;
+    /// <summary>To the right while someone can fight, or their own back would hide whoever stands in front of them.</summary>
+    private float _cameraSide;
     /// <summary>The click that takes hold of the mouse shouldn't also attack or dig.</summary>
     private bool _ignoreClick;
     /// <summary>The server forgets an offer after 20 seconds.</summary>
@@ -150,9 +152,17 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _others.GetValueOrDefault(id)?.ShowAs(name);
             _hud.Say($"You have met {name}.");
         };
-        _session.HitReceived += (attacker, target, killed) =>
+        _session.HitReceived += (attacker, target, killed, result) =>
         {
-            (target == _session.LocalId ? _self : _others.GetValueOrDefault(target))?.Flash();
+            if (result is BlowResult.Hit or BlowResult.Broken)
+                (target == _session.LocalId ? _self : _others.GetValueOrDefault(target))?.Flash();
+            string says = (result, target == _session.LocalId) switch
+            {
+                (BlowResult.Blocked, false) => "Blocked", (BlowResult.Parried, true) => "Parried! Strike back", (BlowResult.Parried, false) => "They turned your blow aside",
+                (BlowResult.Broken, true) => "Your guard broke", (BlowResult.Broken, false) => "You broke their guard", (BlowResult.Dodged, false) => "They dodged", _ => "",
+            };
+            if (says != "" && !killed)
+                _hud.ShowBlow(says);
             if (killed && attacker == _session.LocalId)
                 _hud.Say($"You killed {(_session.Entities.GetValueOrDefault(target)?.Name is { Length: > 0 } name ? name : "someone")}.");
         };
@@ -185,6 +195,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "hauler" or "onlooker" or "later" ? new HaulPilot(_session, role)
                     : role is "drinker" or "climber" or "stargazer" ? new LivingPilot(_session, role, args.Has("again"))
                     : role is "fighter" or "rival" ? new FightPilot(_session, role)
+                    : role is "duelist" or "defender" ? new DuelPilot(_session, role)
                     : role is "hunter" or "companion" or "wearer" ? new HuntPilot(_session, role)
                     : role is "mender" or "neglecter" or "returner" ? new WearPilot(_session, role)
                     : role is "miner" or "mate" or "heir" ? new TunnelPilot(_session, role)
@@ -281,6 +292,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private Meal? FoodInHand => _session.Vitals != null && _session.Predicted.Burden == Burden.None && _session.InHand != null && _session.Data.FoodOf(_session.Pack.Slots[_session.Hand]) is { Edible: true } food ? food : null;
 
     /// <summary>What the player wears there, or null.</summary>
+    /// <summary>Whether the right button guards rather than digs or plants.</summary>
+    private bool Guards => _guarding || Guardable;
+    /// <summary>The right button was pressed to guard, and does nothing else until it is let go, whatever breaks or happens to them.</summary>
+    private bool _guarding;
+    private bool Guardable => _session.Predicted.Guard != Guard.None && _garden?.Holding != true;
+
     private ushort? Worn(WornOn place) => _session.Pack.Worn[(int)place - 1] is { Empty: false } stack ? stack.Item : null;
 
     private void Leave(string reason)
@@ -659,7 +676,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _self.Swing();
         if (_autopilot == null && Controlling && !Lying && !_ignoreClick && AimPoint() is { } aim)
         {
-            if (Input.IsMouseButtonPressed(MouseButton.Right) || Input.IsPhysicalKeyPressed(Key.F))
+            if ((Input.IsMouseButtonPressed(MouseButton.Right) && !Guards) || Input.IsPhysicalKeyPressed(Key.F))
             {
                 if (_session.Predicted.Burden != Burden.None)
                 {
@@ -704,6 +721,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (Input.IsPhysicalKeyPressed(Key.Space)) buttons |= Buttons.Jump;
         if (Input.IsPhysicalKeyPressed(Key.Ctrl)) buttons |= Buttons.Drop;
         if (Input.IsPhysicalKeyPressed(Key.Shift)) buttons |= Buttons.Sprint;
+        if (Input.IsPhysicalKeyPressed(Key.Q)) buttons |= Buttons.Dodge;
+        _guarding = Input.IsMouseButtonPressed(MouseButton.Right) && (_guarding || !_ignoreClick && Controlling && Guardable);
+        if (_guarding && Controlling) buttons |= Buttons.Guard;
         if (Input.IsMouseButtonPressed(MouseButton.Left) && !_ignoreClick && Controlling) buttons |= Buttons.Attack;
         return (new Vector2(Axis(Key.D, Key.A), Axis(Key.W, Key.S)), _yaw, buttons);
     }
@@ -742,7 +762,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _self.Position = (_session.Frames.PositionAt(state.Frame, now) + local).ToGodot();
         _self.Hold(state.Burden == Burden.None ? _session.InHand?.Index : null, _session.Data);
         _self.Carry(state.Burden == Burden.Shoulder ? _session.Shoulder : null, _session.Data);
-        _self.Wear(Worn(WornOn.Head), Worn(WornOn.Body), _session.Data);
+        _self.Wear(Worn(WornOn.Head), Worn(WornOn.Body), Worn(WornOn.Arm), _session.Data);
         _self.Pose(state.Facing, state.Flags, swings: false);
 
         double view = _session.ViewTick(renderClock);
@@ -764,8 +784,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             other.Position = (_session.Frames.PositionAt(pose.Frame, now) + pose.Position).ToGodot();
             other.Hold(entity.Shoulder == null ? entity.Held : null, _session.Data);
             other.Carry(entity.Shoulder, _session.Data);
-            other.Wear(entity.Head, entity.Body, _session.Data);
-            other.Pose(pose.Facing, (MoveFlags)pose.Flags, swings: true);
+            other.Wear(entity.Head, entity.Body, entity.Arm, _session.Data);
+            other.Pose(pose.Facing, MoveState.FromSeen(pose.Flags), swings: true);
             other.ShowName(other.Position.DistanceSquaredTo(_camera.Position) < NameRange * NameRange);
         }
         _gone.Clear();
@@ -788,7 +808,18 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _cameraQuery.Motion = Vector3.Up * _cameraLift;
             head += Vector3.Up * _cameraLift * GetWorld3D().DirectSpaceState.CastMotion(_cameraQuery)[0];
         }
+        Vector3 middle = head;
+        _cameraSide = Mathf.MoveToward(_cameraSide, state.SwingTicks > 0 || state.Guard != Guard.None ? 0.8f : 0f, (float)delta * 2.5f);
+        if (_cameraSide > 0f)
+        {
+            _cameraQuery.Transform = new Transform3D(Basis.Identity, head);
+            _cameraQuery.Motion = _camera.Basis.X * _cameraSide;
+            head += _camera.Basis.X * _cameraSide * GetWorld3D().DirectSpaceState.CastMotion(_cameraQuery)[0];
+        }
         _camera.Position = head + _camera.Basis.Z * RoomBehind(head, _camera.Basis.Z);
+        // Turned in a little, so that the middle of the screen is where a blow goes at the usual distance.
+        const float reach = 2f;
+        _camera.Rotation = new Vector3(_pitch, _yaw + Mathf.Atan2((head - middle).Dot(_camera.Basis.X), _cameraDistance + reach), 0);
         if (_pack.Visible)
             (_target, _find) = (null, null);
         else
@@ -814,7 +845,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.Show(state, _self.Position.Y, (float)delta, _yaw);
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Count}\n" +
                        $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
-                       "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack, use tool, eat, drink or fish, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, X take down with a hammer or pull up a plant, E pick up, harvest, feed a fire, drink or exchange names, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
+                       "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack, use tool, eat, drink or fish, hold it with a weapon to strike harder, right click with a weapon or shield to guard, Q dodge, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, X take down with a hammer or pull up a plant, E pick up, harvest, feed a fire, drink or exchange names, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
                        (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, L drop a log, K make a cart, C dig a cellar, G get items, N skip an eighth of the day, V change the weather" : "");
 
         if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album && DisplayServer.GetName() != "headless")

@@ -23,17 +23,33 @@ namespace Cloudwall.Shared.Items;
 /// <param name="Worn">Where it can be worn, if it can.</param>
 /// <param name="Warmth">How much of the cold it takes away when worn, in the numbers of the climate.</param>
 /// <param name="Shade">How much of the heat.</param>
+/// <param name="Weapon">How it strikes, if it was made for that.</param>
+/// <param name="Armor">Which part of every blow it takes away when worn.</param>
 /// <param name="Holds">How many drinks of water fit in. How many are missing is kept as its wear.</param>
 public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, int Stack, int Uses, uint Color, ToolKind Tool, int Power, bool Large = false, ObjectKind? Stands = null,
     int Food = 0, int Water = 0, int BurnSeconds = 0, Effect Effect = Effect.None, bool Seasoning = false,
-    WornOn Worn = WornOn.None, float Warmth = 0f, float Shade = 0f, int Holds = 0)
+    WornOn Worn = WornOn.None, float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f)
 {
     /// <summary>Whether it can be eaten as it is, or cooked.</summary>
     public bool Edible => Food > 0 || Water > 0;
 }
 
 /// <summary>Where something is worn. Each has a slot of its own.</summary>
-public enum WornOn : byte { None, Head, Body }
+public enum WornOn : byte { None, Head, Body, Arm }
+
+/// <param name="Damage">What a quick strike does. A heavy one does twice as much.</param>
+/// <param name="Reach">How far it strikes, in meters.</param>
+/// <param name="Seconds">From one strike to the next.</param>
+/// <param name="Crush">How much more stamina it costs to stop its blows.</param>
+/// <param name="TwoHanded">Leaves no hand for a shield.</param>
+public sealed record WeaponKind(
+    [property: JsonRequired] int Damage, [property: JsonRequired] float Reach, [property: JsonRequired] float Seconds, float Crush = 1f, bool TwoHanded = false)
+{
+    /// <summary>Longer than the ways a player can move while someone far away still sees them where they were.</summary>
+    public const float LongestReach = 4f;
+    [JsonIgnore]
+    public byte Ticks => (byte)MathF.Round(Seconds * SimConfig.TickRate);
+}
 
 public enum ToolKind : byte { None, Axe, Pick, Shovel, Hammer, Rod }
 
@@ -121,7 +137,7 @@ public sealed partial class GameData
         [property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] decimal Kg,
         int Stack = 1, int Uses = 0, string Color = "ffffff", string Tool = "", int Power = 1, bool Large = false, string Stands = "",
         int Food = 0, int Water = 0, float BurnMinutes = 0f, string Effect = "", bool Seasoning = false,
-        string Worn = "", float Warmth = 0f, float Shade = 0f, int Holds = 0);
+        string Worn = "", float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f);
     private sealed record RecipeLine(
         [property: JsonRequired] string Makes, [property: JsonRequired] Dictionary<string, int> Needs, [property: JsonRequired] decimal Seconds,
         [property: JsonRequired] string At, int Count = 1);
@@ -217,8 +233,12 @@ public sealed partial class GameData
             Check(line.BurnMinutes is >= 0f and <= 1000f, $"items.json: the burnMinutes of {line.Id} must be 0 to 1000.");
             Check((line.Food == 0 && line.Water == 0 && line.BurnMinutes == 0f) || line is { Large: false, Uses: 0 }, $"items.json: {line.Id} is large or wears out, so it can't be eaten or burned.");
             Check(line.Effect == "" && !line.Seasoning || line.Food > 0 || line.Water > 0, $"items.json: {line.Id} can only have an effect or be a seasoning if it can be eaten.");
-            Check(line.Worn is "" or "head" or "body", $"items.json: {line.Id} can only be worn on the head or body.");
-            Check(line.Worn == "" || line is { Large: false, Stack: 1, Uses: 0, Holds: 0 }, $"items.json: {line.Id} is worn, so it can't be large, stack, wear out or hold water.");
+            Check(line.Worn is "" or "head" or "body" or "arm", $"items.json: {line.Id} can only be worn on the head, body or arm.");
+            Check(line.Worn == "" || line is { Large: false, Stack: 1, Holds: 0, Tool: "", Weapon: null }, $"items.json: {line.Id} is worn, so it can't be large, stack, hold water, or be a tool or weapon.");
+            Check(line.Armor is >= 0f and <= 0.4f && (line.Armor == 0f || line.Worn != ""), $"items.json: the armor of {line.Id} must be 0 to 0.4, and needs a place where it is worn.");
+            Check(line.Weapon is null || line is { Large: false, Stack: 1, Tool: "", Holds: 0 }, $"items.json: {line.Id} is a weapon, so it can't be large, stack, hold water or be a tool.");
+            Check(line.Weapon is null or { Damage: >= 1 and <= 100, Reach: >= 1f and <= WeaponKind.LongestReach, Seconds: >= 0.2f and <= 3f, Crush: >= 0.1f and <= 10f },
+                $"items.json: the weapon {line.Id} needs a damage of 1 to 100, a reach of 1 to {WeaponKind.LongestReach}, 0.2 to 3 seconds and a crush of 0.1 to 10.");
             Check(line.Warmth is >= 0f and <= 3f && line.Shade is >= 0f and <= 3f, $"items.json: the warmth and shade of {line.Id} must be 0 to 3.");
             Check(line.Worn != "" || line is { Warmth: 0f, Shade: 0f }, $"items.json: {line.Id} can only have warmth or shade if it is worn.");
             Check(line.Holds is >= 0 and <= 100, $"items.json: {line.Id} must hold 0 to 100 drinks.");
@@ -231,7 +251,7 @@ public sealed partial class GameData
                 line.Tool == "" ? ToolKind.None : Enum.Parse<ToolKind>(line.Tool, ignoreCase: true), line.Power, line.Large,
                 line.Stands switch { "" => null, "bench" => ObjectKind.Bench, "fire" => ObjectKind.Campfire, _ => ObjectKind.Cart },
                 line.Food, line.Water, (int)MathF.Round(line.BurnMinutes * 60f), EffectCalled(line.Effect, $"items.json: the effect of {line.Id}"), line.Seasoning,
-                line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds);
+                line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, "arm" => WornOn.Arm, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds, line.Weapon, line.Armor);
             Check(_byId.TryAdd(kind.Id, kind), $"items.json: {line.Id} is listed twice.");
             kinds.Add(kind);
         }

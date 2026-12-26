@@ -29,7 +29,7 @@ public sealed class FightPilot : IPilot
     public FightPilot(ClientSession session, string role)
     {
         (_session, _role, _winner) = (session, role, role == "fighter");
-        session.HitReceived += (attacker, _, killed) =>
+        session.HitReceived += (attacker, _, killed, _) =>
         {
             _hits += attacker == session.LocalId ? 1 : 0;
             _hitsTaken += attacker == session.LocalId ? 0 : 1;
@@ -63,9 +63,8 @@ public sealed class FightPilot : IPilot
     }
 
     /// <summary>Level ground out of reach of the peace around the starts.</summary>
-    private (float X, float Z) Field()
+    internal static (float X, float Z) Field(Cloudwall.Shared.World.TerrainMap map)
     {
-        var map = _session.Terrain!;
         var start = map.Land.Starts[0];
         for (int ring = 75; ring < 400; ring += 5)
             for (int i = 0; i < 48; i++)
@@ -136,7 +135,7 @@ public sealed class FightPilot : IPilot
                 {
                     Expect(_wounds.Count == 0, $"was hurt where new players arrive: {string.Join(", ", _wounds)}");
                     Next("peace");
-                    var (x, z) = Field();
+                    var (x, z) = Field(_session.Terrain!);
                     _session.Teleport(x + (_winner ? 1.5f : -1.5f), z);
                     break;
                 }
@@ -172,7 +171,7 @@ public sealed class FightPilot : IPilot
                 }
                 Expect(_session.Pack.Empty, "still has something after dying");
                 Expect(Health >= 99f, $"woke up with {Health:0} health");
-                var (fx, fz) = Field();
+                var (fx, fz) = Field(_session.Terrain!);
                 _session.Teleport(fx, fz);
                 _wounds.Clear();
                 Next();
@@ -180,7 +179,7 @@ public sealed class FightPilot : IPilot
             case 4:
                 if (_winner)
                 {
-                    _downSeen += other != null && ((MoveFlags)other.Sample(_session.ViewTick(clock)).Flags & MoveFlags.Down) != 0 ? 1 : 0;
+                    _downSeen += other != null && (MoveState.FromSeen(other.Sample(_session.ViewTick(clock)).Flags) & MoveFlags.Down) != 0 ? 1 : 0;
                     // Out of the way of the log, but close enough to throw it. The other stands still by now.
                     if (other != null && waited == 30)
                         _session.Teleport(there.X + 8f, there.Z);

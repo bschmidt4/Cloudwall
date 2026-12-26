@@ -48,7 +48,7 @@ public sealed class Pack
     /// <summary>The first slots are the ones a player can hold in their hand.</summary>
     public const int HandSlots = 8;
     /// <summary>After the ordinary slots of a pack comes one for each place where something can be worn.</summary>
-    public const int WornSlots = 2;
+    public const int WornSlots = 3;
 
     private readonly GameData _data;
     private readonly ItemStack[] _slots;

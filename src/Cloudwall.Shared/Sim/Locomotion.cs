@@ -70,6 +70,9 @@ public static partial class Locomotion
     /// <summary>Four seconds from empty to full.</summary>
     private const int StaminaRecovery = 25;
 
+    /// <summary>The least that is left when someone gets into deep water.</summary>
+    public const ushort FirstBreath = 300;
+
     private static readonly float MinFloorY = MathF.Cos(48f * MathF.PI / 180f);
     private const int MaxSlides = 4;
 
@@ -80,10 +83,16 @@ public static partial class Locomotion
 
         // Whoever lies on the ground can't do anything, but still falls and slides.
         bool down = s.Down > 0;
-        var input = down ? given with { MoveX = 0, MoveY = 0, Buttons = Buttons.None } : given;
+        bool dazed = !down && s.Stagger > 0;
+        var input = down ? given with { MoveX = 0, MoveY = 0, Buttons = Buttons.None } : dazed ? given with { Buttons = Buttons.None } : given;
         if (down)
             s.Down--;
+        if (s.Stagger > 0)
+            s.Stagger--;
+        if (s.GuardRest > 0)
+            s.GuardRest--;
         s.Set(MoveFlags.Down, down);
+        s.Set(MoveFlags.Staggered, dazed);
 
         // Everything below happens relative to the frame, which stands still for the length of a step.
         // That's why walking on a moving island needs no special handling.
@@ -105,14 +114,15 @@ public static partial class Locomotion
         Vector2 move = new(input.MoveX / 127f, input.MoveY / 127f);
         if (move.LengthSquared() > 1f)
             move = Vector2.Normalize(move);
-        bool sprinting = (input.Buttons & Buttons.Sprint) != 0 && move != Vector2.Zero && !s.Has(MoveFlags.Exhausted) && !s.Climbing && !loaded;
+        bool sprinting = (input.Buttons & Buttons.Sprint) != 0 && move != Vector2.Zero && !s.Has(MoveFlags.Exhausted) && !s.Climbing && !loaded
+            && s.Windup == 0 && s.Guarded == 0 && s.Dodge == 0;
         s.Set(MoveFlags.Sprinting, sprinting);
 
         (float sin, float cos) = MathF.SinCos(input.YawRadians);
         // Yaw 0 looks along -Z, matching Godot.
         var direction = new Vector3(move.X * cos - move.Y * sin, 0f, -move.X * sin - move.Y * cos);
         bool jumpHeld = (input.Buttons & Buttons.Jump) != 0;
-        bool jump = jumpHeld && !s.Has(MoveFlags.JumpHeld) && !loaded;
+        bool jump = jumpHeld && !s.Has(MoveFlags.JumpHeld) && !loaded && s.Dodge == 0;
         s.Set(MoveFlags.JumpHeld, jumpHeld);
 
         if (s.Climbing && depth > SwimDepth && move.Y < 0f)
@@ -120,6 +130,8 @@ public static partial class Locomotion
         if (!s.Climbing && !s.Swimming && depth > SwimDepth)
         {
             s.Set(MoveFlags.Swimming, true);
+            // Nobody drowns the moment they touch the water, however out of breath they were.
+            s.Stamina = Math.Max(s.Stamina, FirstBreath);
             s.Set(MoveFlags.Grounded, false);
             // Nobody can swim with a log on their shoulder.
             s.LetGo();
@@ -132,15 +144,28 @@ public static partial class Locomotion
                 Swim(ref s, ref feet, direction, sprinting, (input.Buttons & Buttons.Drop) != 0, surface, flow, world);
             s.AirTicks = s.Grounded ? (byte)0 : byte.MaxValue;
             s.JumpWait = 0;
+            s.Disarm();
             s.Position = feet - frameOrigin;
             frames.Reframe(ref s, tick);
             CoolDown(ref s, input);
             return false;
         }
 
-        Vector3 wish = direction * ((sprinting ? SprintSpeed : WalkSpeed) * WadeFactor(depth) * s.Pace);
-        if (move != Vector2.Zero)
+        bool dodgeHeld = (input.Buttons & Buttons.Dodge) != 0;
+        if (dodgeHeld && !s.Has(MoveFlags.DodgeHeld | MoveFlags.Exhausted) && s.Stamina > CombatRules.DodgeCost && s.Grounded && !loaded && s.Dodge == 0 && !jump && s.JumpWait == 0)
+            StartDodge(ref s, move != Vector2.Zero ? Vector3.Normalize(direction) : new Vector3(sin, 0f, cos));
+        s.Set(MoveFlags.DodgeHeld, dodgeHeld);
+        float speed = sprinting ? SprintSpeed : dazed ? WalkSpeed * 0.3f : s.Guarded > 0 ? WalkSpeed * 0.55f : s.Windup > 0 ? WalkSpeed * 0.75f : WalkSpeed;
+        Vector3 wish = direction * (speed * WadeFactor(depth) * s.Pace);
+        bool fast = s.Dodge > CombatRules.DodgeEndTicks;
+        if (fast)
+            // Straight on, wherever they look or walk by now.
+            wish = new Vector3(s.Velocity.X, 0f, s.Velocity.Z) is var going && going.LengthSquared() > 1f ? Vector3.Normalize(going) * (DodgeSpeed * WadeFactor(depth) * s.Pace) : default;
+        else if (move != Vector2.Zero)
             s.Facing = MathF.Atan2(-wish.X, -wish.Z);
+        // Whoever fights keeps looking at the other, whichever way they step.
+        if (s.Windup > 0 || s.Guarded > 0 || s.Dodge > 0)
+            s.Facing = input.YawRadians;
 
         // In the air too, or hopping along would make sprinting free.
         if (sprinting)
@@ -165,7 +190,7 @@ public static partial class Locomotion
 
         if (grounded)
         {
-            if (!sprinting)
+            if (!sprinting && s.Guarded == 0 && s.Windup == 0 && s.Dodge == 0)
                 s.Recover(StaminaRecovery);
             vertical = 0f;
             Vector3 before = feet;
@@ -205,6 +230,7 @@ public static partial class Locomotion
         if (s.Climbing || loaded)
         {
             CoolDown(ref s, input);
+            s.Disarm();
             if (loaded)
                 s.Set(MoveFlags.AttackHeld, false);
             return false;
@@ -212,14 +238,82 @@ public static partial class Locomotion
         return UpdateAttack(ref s, input);
     }
 
+    public const float DodgeSpeed = 9f;
+
+    private static void StartDodge(ref MoveState s, Vector3 direction)
+    {
+        s.Disarm();
+        s.Spend(CombatRules.DodgeCost);
+        s.Dodge = CombatRules.DodgeTicks;
+        s.Velocity = direction * (DodgeSpeed * s.Pace);
+    }
+
     private static bool UpdateAttack(ref MoveState s, in PlayerInput input)
     {
+        if (s.Dodge > 0)
+            s.Dodge--;
+        s.Set(MoveFlags.Dodging, s.Dodge > CombatRules.DodgeEndTicks);
+        bool free = s.Dodge == 0 && s.Down == 0 && s.Stagger == 0;
+        UpdateGuard(ref s, free && (input.Buttons & Buttons.Guard) != 0, input.YawRadians);
+        if (s.SwingTicks > 0)
+            return UpdateWeapon(ref s, input, free);
+        // Whoever switched to a tool has nothing raised any more.
+        s.Windup = 0;
+        s.Set(MoveFlags.Winding, false);
+        if (!free || s.Guarded > 0)
+        {
+            CoolDown(ref s, input);
+            s.Set(MoveFlags.AttackHeld, false);
+            return false;
+        }
         // Holding the button keeps swinging, or felling a tree would take a lot of clicking.
         if (!CoolDown(ref s, input) || s.AttackCooldown > 0)
             return false;
         s.AttackCooldown = AttackTicks;
         s.Facing = input.YawRadians;
         return true;
+    }
+
+    /// <summary>Nobody can guard right after a strike, or striking would never be a risk.</summary>
+    private static void UpdateGuard(ref MoveState s, bool wanted, float yaw)
+    {
+        bool guards = wanted && s.Guard != Guard.None && !s.Has(MoveFlags.Exhausted) && s.Windup == 0
+            && (s.Guarded > 0 || s.AttackCooldown <= Math.Max(s.SwingTicks, AttackTicks) / 3);
+        if (guards)
+        {
+            s.Guarded = s.Guarded > 0 ? (byte)Math.Min(byte.MaxValue, s.Guarded + 1) : s.GuardRest > 0 ? (byte)(CombatRules.ParryTicks + 1) : (byte)1;
+            // From the first moment on, also for someone who was walking away.
+            s.Facing = yaw;
+        }
+        else if (s.Guarded > 0)
+            (s.Guarded, s.GuardRest) = (0, CombatRules.GuardRestTicks);
+        s.Set(MoveFlags.Guarding, guards);
+    }
+
+    /// <summary>Pressing the button raises a weapon, and letting go strikes. Held long enough, the strike is a heavy one, and
+    /// soon after that it comes down by itself, or someone could walk around with it and give no warning.</summary>
+    private static bool UpdateWeapon(ref MoveState s, in PlayerInput input, bool free)
+    {
+        bool held = CoolDown(ref s, input), strikes = false;
+        s.Set(MoveFlags.AttackHeld, false);
+        if (!free || s.Guarded > 0)
+            s.Windup = 0;
+        else if (s.Windup == 0)
+            s.Windup = held && s.AttackCooldown == 0 ? (byte)1 : (byte)0;
+        else if (s.Windup < CombatRules.LightTicks || held && s.Windup < CombatRules.LongestTicks)
+            s.Windup++;
+        else
+        {
+            bool heavy = s.Windup >= CombatRules.HeavyTicks && !s.Has(MoveFlags.Exhausted);
+            s.Set(MoveFlags.Heavy, heavy);
+            s.Windup = 0;
+            s.AttackCooldown = heavy ? (byte)(s.SwingTicks * 3 / 2) : s.SwingTicks;
+            s.Spend(heavy ? CombatRules.HeavyCost : CombatRules.LightCost);
+            s.Facing = input.YawRadians;
+            strikes = true;
+        }
+        s.Set(MoveFlags.Winding, s.Windup > 0);
+        return strikes;
     }
 
     /// <summary>Returns true if the attack button is down.</summary>

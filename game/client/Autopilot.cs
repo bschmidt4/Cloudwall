@@ -31,7 +31,7 @@ public sealed class Autopilot : IPilot
     {
         _session = session;
         _seconds = seconds;
-        session.HitReceived += (attacker, _, _) => _landed += attacker == session.LocalId ? 1 : 0;
+        session.HitReceived += (attacker, _, _, _) => _landed += attacker == session.LocalId ? 1 : 0;
     }
 
     public (Vector2 Move, float Yaw, Buttons Buttons) Decide(double clock)

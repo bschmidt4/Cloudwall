@@ -390,7 +390,7 @@ public sealed class HuntTests : IDisposable
         var larger = SavedStack.ToPack(saved, LivingTests.With(("slots", "40")));
         Assert.Equal(40, larger.Slots.Count);
         Assert.False(larger.Worn[1].Empty);
-        Assert.Throws<InvalidDataException>(() => new SavedStack(SavedStack.FirstWorn + 2, "stone", 1, 0).ToStack(Data));
+        Assert.Throws<InvalidDataException>(() => new SavedStack(SavedStack.FirstWorn + Pack.WornSlots, "stone", 1, 0).ToStack(Data));
     }
 
     [Fact]
@@ -540,7 +540,7 @@ public sealed class HuntTests : IDisposable
         Assert.Single(GameData.Parse($"[{stone}]", Animal("rabbit", "\"stone\": 1", "\"meadow\": 1")).Animals!.Kinds);
         foreach (string rules in new[] { Animal("dragon"), Animal("rabbit", "\"gold\": 1"), Animal("rabbit", "\"stone\": 2"), Animal("rabbit", "", "\"moon\": 1"), Animal("rabbit", "", "\"meadow\": -1"), Animal("rabbit", health: "0") })
             Assert.Throws<InvalidDataException>(() => GameData.Parse($"[{stone}]", rules));
-        foreach (string item in new[] { "\"worn\": \"feet\"", "\"warmth\": 1", "\"worn\": \"head\", \"stack\": 5", "\"worn\": \"head\", \"uses\": 5", "\"holds\": 4, \"food\": 3", "\"holds\": 4, \"stack\": 2", "\"holds\": -1" })
+        foreach (string item in new[] { "\"worn\": \"feet\"", "\"warmth\": 1", "\"worn\": \"head\", \"stack\": 5", "\"holds\": 4, \"food\": 3", "\"holds\": 4, \"stack\": 2", "\"holds\": -1" })
             Assert.Throws<InvalidDataException>(() => GameData.Parse($$"""[{ "id": "thing", "name": "Thing", "kg": 1, {{item}} }]""", "{" + pack + "}"));
         Assert.Equal(WornOn.Head, GameData.Parse("""[{ "id": "cap", "name": "Cap", "kg": 1, "worn": "head", "warmth": 0.2, "shade": 0.1 }]""", "{" + pack + "}").Items[0].Worn);
     }

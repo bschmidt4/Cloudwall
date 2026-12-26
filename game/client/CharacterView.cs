@@ -20,6 +20,12 @@ public partial class CharacterView : Node3D
     private float _flash, _lean, _drop;
     /// <summary>The right arm turns around this shoulder, and whatever is in hand turns with it.</summary>
     private readonly Node3D _shoulder = new() { Position = new Vector3(0.26f, 1.36f, 0) };
+    /// <summary>The left arm, with a shield on it.</summary>
+    private readonly Node3D _left = new() { Position = new Vector3(-0.26f, 1.36f, 0) };
+    private MeshInstance3D? _shield;
+    private bool _weapon, _winding, _guarding;
+    /// <summary>1 while a weapon is held up to strike, and while guarding.</summary>
+    private float _raised, _guard;
     private Node3D? _tool;
     private ushort? _held;
     /// <summary>1 at the start of a swing, 0 when there is none.</summary>
@@ -45,7 +51,11 @@ public partial class CharacterView : Node3D
         {
             Part(new CapsuleMesh { Radius = 0.1f, Height = 0.75f }, dark, new Vector3(side, 0.37f, 0));
         }
-        Part(new CapsuleMesh { Radius = 0.075f, Height = 0.66f }, _tunic, new Vector3(-0.3f, 1.08f, 0), new Vector3(0, 0, -11.7f));
+        _body.AddChild(_left);
+        _left.AddChild(new MeshInstance3D
+        {
+            Mesh = new CapsuleMesh { Radius = 0.075f, Height = 0.66f }, MaterialOverride = _tunic, Position = new Vector3(-0.04f, -0.28f, 0), RotationDegrees = new Vector3(0, 0, -11.7f),
+        });
         _body.AddChild(_shoulder);
         _shoulder.AddChild(new MeshInstance3D
         {
@@ -70,11 +80,18 @@ public partial class CharacterView : Node3D
         Rotation = new Vector3(0, facing, 0);
         bool down = (flags & MoveFlags.Down) != 0;
         float target = down ? -1.5f : (flags & MoveFlags.Swimming) != 0 ? -1.1f : (flags & MoveFlags.Climbing) != 0 ? -0.12f
-            : (flags & MoveFlags.Sprinting) != 0 ? -0.22f : 0f;
+            
+            : (flags & MoveFlags.Staggered) != 0 ? 0.35f : (flags & MoveFlags.Dodging) != 0 ? -0.45f : (flags & MoveFlags.Sprinting) != 0 ? -0.22f : 0f;
         _lean = Mathf.Lerp(_lean, target, 0.15f);
         _body.Rotation = new Vector3(_lean, 0, 0);
         _drop = Mathf.Lerp(_drop, down ? 0.85f : 0f, 0.15f);
         _body.Position = new Vector3(0, -_lean * 0.75f - _drop, 0);
+        bool winding = (flags & MoveFlags.Winding) != 0;
+        _guarding = (flags & MoveFlags.Guarding) != 0;
+        // A weapon that comes down was swung, unless something kept them from it.
+        if (swings && _weapon && _winding && !winding && (flags & (MoveFlags.Guarding | MoveFlags.Staggered | MoveFlags.Down | MoveFlags.Dodging | MoveFlags.Swimming | MoveFlags.Climbing)) == 0)
+            Swing();
+        _winding = winding;
         if (swings && _untilNext <= 0f && (flags & (MoveFlags.AttackHeld | MoveFlags.Swimming | MoveFlags.Climbing)) == MoveFlags.AttackHeld)
             Swing();
     }
@@ -83,7 +100,8 @@ public partial class CharacterView : Node3D
     public void Swing()
     {
         _untilNext = SecondsBetweenSwings;
-        _swing = _swing > 0f ? _swing : 1f;
+        // A weapon is up already.
+        _swing = _weapon ? 0.6f : _swing > 0f ? _swing : 1f;
     }
 
     /// <summary>Puts something in the hand: a tool on a handle, or a lump of anything else.</summary>
@@ -92,6 +110,7 @@ public partial class CharacterView : Node3D
         if (item == _held)
             return;
         _held = item;
+        _weapon = false;
         _tool?.QueueFree();
         _tool = _tip = null;
         if (item is not { } index || index >= data.Items.Count)
@@ -102,6 +121,27 @@ public partial class CharacterView : Node3D
         var color = Look.Material("cloth", ("color", new Color(kind.Color << 8 | 0xFF)));
         void Part(Mesh mesh, Material material, Vector3 at, Vector3 degrees = default) =>
             _tool.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = material, Position = at, RotationDegrees = degrees });
+        if (kind.Weapon is { } weapon)
+        {
+            _weapon = true;
+            var wood = Look.Material("cloth", ("color", new Color(0.42f, 0.29f, 0.19f)));
+            if (weapon.TwoHanded)
+            {
+                Part(new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.025f, Height = 2.2f, RadialSegments = 8 }, wood, new Vector3(0, 0, -0.6f), new Vector3(-90, 0, 0));
+                Part(new CylinderMesh { TopRadius = 0f, BottomRadius = 0.06f, Height = 0.32f, RadialSegments = 4 }, color, new Vector3(0, 0, -1.8f), new Vector3(-90, 0, 0));
+            }
+            else if (weapon.Crush > 1f)
+            {
+                Part(new CylinderMesh { TopRadius = 0.09f, BottomRadius = 0.03f, Height = 0.95f, RadialSegments = 8 }, color, new Vector3(0, 0, -0.4f), new Vector3(-90, 0, 0));
+            }
+            else
+            {
+                Part(new BoxMesh { Size = new Vector3(0.03f, 0.09f, 0.95f) }, color, new Vector3(0, 0, -0.62f));
+                Part(new BoxMesh { Size = new Vector3(0.05f, 0.26f, 0.05f) }, wood, new Vector3(0, 0, -0.14f));
+                Part(new CylinderMesh { TopRadius = 0.025f, BottomRadius = 0.025f, Height = 0.24f, RadialSegments = 8 }, wood, Vector3.Zero, new Vector3(-90, 0, 0));
+            }
+            return;
+        }
         if (kind.Tool == ToolKind.None)
         {
             Part(new BoxMesh { Size = new Vector3(0.18f, 0.18f, 0.3f) }, color, new Vector3(0, -0.05f, -0.1f));
@@ -149,15 +189,23 @@ public partial class CharacterView : Node3D
         _body.AddChild(_load);
     }
 
-    private (ushort? Head, ushort? Body) _worn;
+    private (ushort? Head, ushort? Body, ushort? Arm) _worn;
     private readonly List<Node3D> _clothes = [];
 
     /// <summary>Shows what is worn: a hat with a wide brim, and a cloak with a thick collar.</summary>
-    public void Wear(ushort? head, ushort? body, GameData data)
+    public void Wear(ushort? head, ushort? body, ushort? arm, GameData data)
     {
-        if (_worn == (head, body))
+        if (_worn == (head, body, arm))
             return;
-        _worn = (head, body);
+        _worn = (head, body, arm);
+        _shield?.QueueFree();
+        _shield = null;
+        if (arm is { } shield && shield < data.Items.Count)
+            _left.AddChild(_shield = new MeshInstance3D
+            {
+                Mesh = new CylinderMesh { TopRadius = 0.36f, BottomRadius = 0.36f, Height = 0.05f }, MaterialOverride = Look.Material("cloth", ("color", new Color(data.Items[shield].Color << 8 | 0xFF))),
+                Position = new Vector3(-0.17f, -0.45f, 0), RotationDegrees = new Vector3(0, 0, 90),
+            });
         foreach (var old in _clothes)
             old.QueueFree();
         _clothes.Clear();
@@ -167,12 +215,16 @@ public partial class CharacterView : Node3D
             _body.AddChild(part);
             _clothes.Add(part);
         }
-        if (head is { } hat && hat < data.Items.Count)
+        if (head is { } cap && cap < data.Items.Count && data.Items[cap].Armor > 0f)
+            Part(cap, new SphereMesh { Radius = 0.27f, Height = 0.34f, IsHemisphere = true }, new Vector3(0, 1.62f, 0.05f));
+        else if (head is { } hat && hat < data.Items.Count)
         {
             Part(hat, new CylinderMesh { TopRadius = 0.44f, BottomRadius = 0.5f, Height = 0.04f }, new Vector3(0, 1.74f, 0.02f), new Vector3(-6, 0, 0));
             Part(hat, new CylinderMesh { TopRadius = 0.13f, BottomRadius = 0.25f, Height = 0.22f }, new Vector3(0, 1.85f, 0.03f), new Vector3(-6, 0, 0));
         }
-        if (body is { } cloak && cloak < data.Items.Count)
+        if (body is { } vest && vest < data.Items.Count && data.Items[vest].Armor > 0f)
+            Part(vest, new CylinderMesh { TopRadius = 0.25f, BottomRadius = 0.32f, Height = 0.6f }, new Vector3(0, 1.12f, 0));
+        else if (body is { } cloak && cloak < data.Items.Count)
         {
             Part(cloak, new CylinderMesh { TopRadius = 0.27f, BottomRadius = 0.48f, Height = 1.1f }, new Vector3(0, 0.88f, 0.13f), new Vector3(-6, 0, 0));
             Part(cloak, new TorusMesh { InnerRadius = 0.16f, OuterRadius = 0.36f }, new Vector3(0, 1.4f, 0.03f), new Vector3(-8, 0, 0));
@@ -185,7 +237,12 @@ public partial class CharacterView : Node3D
     {
         // Up over the shoulder, then down hard.
         float rest = _held == null ? 0f : 0.45f, done = 1f - _swing;
-        _shoulder.Rotation = new Vector3(_swing <= 0f ? rest : done < 0.4f ? Mathf.Lerp(rest, 2.5f, done / 0.4f) : Mathf.Lerp(2.5f, 0.5f, Mathf.Min(1f, (done - 0.4f) / 0.3f)), 0, 0);
+        _raised = Mathf.MoveToward(_raised, _winding ? 1f : 0f, (float)delta * 8f);
+        _guard = Mathf.MoveToward(_guard, _guarding ? 1f : 0f, (float)delta * 10f);
+        // Behind the shield if there is one, or else with the weapon across the chest.
+        _left.Rotation = new Vector3(_shield != null ? _guard * 1.35f : _guard * 0.9f, _shield != null ? -_guard * 1.1f : 0f, 0);
+        float across = _shield == null ? _guard : 0f;
+        _shoulder.Rotation = new Vector3(_swing <= 0f ? Mathf.Lerp(Mathf.Lerp(rest, 2.5f, _raised), 1.1f, across) : done < 0.4f ? Mathf.Lerp(rest, 2.5f, done / 0.4f) : Mathf.Lerp(2.5f, 0.5f, Mathf.Min(1f, (done - 0.4f) / 0.3f)), across * 1.1f, 0);
         _swing = Mathf.MoveToward(_swing, 0f, (float)delta / SwingSeconds);
         _untilNext -= (float)delta;
         if (_flash <= 0f)

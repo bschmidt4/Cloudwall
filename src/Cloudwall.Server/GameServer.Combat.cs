@@ -16,19 +16,104 @@ public sealed partial class GameServer
     private bool InPeace(ServerPlayer p, CombatRules rules) => _terrain != null && p.State.Frame == 0
         && _terrain.Map.Land.Starts.Any(s => new Vector2(s.X - p.World.X, s.Z - p.World.Z).LengthSquared() < rules.Peace * rules.Peace);
 
+    /// <summary>For worlds without rules for fighting, where animals can be hunted all the same.</summary>
+    private static readonly CombatRules Harmless = new(5, 10, 0f, 4f, 16f, 4f, 14f, 0);
+
+    private static WeaponKind? WeaponOf(ServerPlayer p) => p.Pack.KindIn(p.Hand)?.Weapon;
+
+    /// <summary>What a blow with whatever is in hand does. Someone out of breath only does half as much.</summary>
+    private static float DamageOf(ServerPlayer p, CombatRules rules)
+    {
+        var weapon = WeaponOf(p);
+        float damage = weapon?.Damage ?? (p.Pack.KindIn(p.Hand) is { Tool: not ToolKind.None } ? rules.ToolDamage : rules.FistDamage);
+        return damage * (weapon != null && p.State.Has(MoveFlags.Heavy) ? 2f : 1f) * (p.Tired ? 0.5f : 1f);
+    }
+
+    /// <summary>Tells the movement code what someone can strike and guard with. A shield needs a hand that isn't busy.</summary>
+    private static void Arm(ServerPlayer p)
+    {
+        var held = p.Pack.KindIn(p.Hand);
+        p.State.SwingTicks = held?.Weapon?.Ticks ?? 0;
+        bool shield = !p.Pack.Worn[(int)WornOn.Arm - 1].Empty && held is not ({ Weapon.TwoHanded: true } or { Tool: ToolKind.Shovel or ToolKind.Rod });
+        p.State.Guard = shield ? Guard.Shield : held?.Weapon != null ? Guard.Weapon : Guard.None;
+    }
+
+    private static bool Faces(ServerPlayer p, Vector3 other)
+    {
+        Vector3 to = (other - p.World) with { Y = 0f };
+        (float sin, float cos) = MathF.SinCos(p.State.Facing);
+        return Vector3.Dot(to, new Vector3(-sin, 0f, -cos)) >= CombatRules.GuardCos * to.Length();
+    }
+
+    /// <summary>
+    /// Works out what the other can do against a blow. That goes by what they do now and not by what the attacker saw, or lag
+    /// would let blows through that were stopped in time.
+    /// </summary>
+    /// <param name="damage">What is left of it afterwards.</param>
+    private BlowResult Defend(ServerPlayer attacker, ServerPlayer target, ref float damage)
+    {
+        ref var state = ref target.State;
+        // Their time goes on while nothing arrives from them, or holding it back would stretch the best moments.
+        int late = target.TicksWithoutInput;
+        if (state.Has(MoveFlags.Dodging) && state.Dodge - late > CombatRules.DodgeEndTicks)
+        {
+            damage = 0f;
+            return BlowResult.Dodged;
+        }
+        if (state.Guarded == 0 || !Faces(target, attacker.World))
+            return BlowResult.Hit;
+        if (state.Guarded + late <= CombatRules.ParryTicks)
+        {
+            damage = 0f;
+            attacker.State.Daze(CombatRules.ParriedTicks);
+            return BlowResult.Parried;
+        }
+        bool shield = state.Guard == Guard.Shield, heavy = WeaponOf(attacker) != null && attacker.State.Has(MoveFlags.Heavy);
+        WearOut(target, shield ? target.Pack.SlotFor(WornOn.Arm) : target.Hand);
+        state.Spend((int)((shield ? CombatRules.ShieldGuardCost : CombatRules.WeaponGuardCost) * (WeaponOf(attacker)?.Crush ?? 1f)));
+        damage *= heavy ? 0.5f : shield ? 0f : CombatRules.WeaponGuardLeak;
+        if (!heavy && !state.Has(MoveFlags.Exhausted))
+            return BlowResult.Blocked;
+        state.Daze(CombatRules.BrokenTicks);
+        return BlowResult.Broken;
+    }
+
+    /// <summary>Takes away what the armor someone wears stops, and wears it out.</summary>
+    private void Absorb(ServerPlayer p, ref float damage)
+    {
+        float armor = 0f;
+        for (int i = 0; i < Pack.WornSlots && damage > 0f; i++)
+            if (p.Pack.Worn[i] is { Empty: false } worn && _options.Data.Items[worn.Item].Armor is > 0f and var some)
+            {
+                armor += some;
+                WearOut(p, p.Pack.SlotFor((WornOn)(i + 1)));
+            }
+        damage *= 1f - MathF.Min(armor, 0.8f);
+    }
+
     private void Strike(ServerPlayer attacker, ServerPlayer target)
     {
         bool killed = false;
+        var result = BlowResult.Hit;
         // Neither may stand in peace, or one could strike from there without ever being struck.
         if (_options.Data.Combat is { } rules && !InPeace(target, rules) && !InPeace(attacker, rules))
         {
-            int damage = attacker.Pack.KindIn(attacker.Hand) is { Tool: not ToolKind.None } ? rules.ToolDamage : rules.FistDamage;
+            float damage = DamageOf(attacker, rules);
+            result = Defend(attacker, target, ref damage);
+            Absorb(target, ref damage);
             killed = Hurt(target, damage, DeathCause.Slain, attacker.World, attacker);
+            if (result == BlowResult.Hit && !killed)
+            {
+                target.State.Flinch();
+                if (WeaponOf(attacker) != null && attacker.State.Has(MoveFlags.Heavy))
+                    target.State.Daze(CombatRules.HeavyHitTicks);
+            }
             WearTool(attacker);
         }
         _writer.Begin(MessageType.Hit).UInt32(attacker.Id);
         _writer.UInt32(target.Id);
         _writer.Bool(killed);
+        _writer.Byte((byte)result);
         Send(attacker.Peer, Delivery.Reliable);
         Send(target.Peer, Delivery.Reliable);
     }

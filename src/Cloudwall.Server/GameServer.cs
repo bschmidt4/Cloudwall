@@ -743,6 +743,7 @@ public sealed partial class GameServer
     private void Simulate(ServerPlayer p)
     {
         p.State.Slow = (byte)Math.Min(90, p.Pack.Slow + CartSlow(p));
+        Arm(p);
         p.State.Set(MoveFlags.Tireless, p.Vitals.Effect == Effect.Tireless);
         p.GrantBudget();
         // Normally exactly one input is waiting. After a hiccup several arrive together, so catch up quickly.
@@ -765,7 +766,9 @@ public sealed partial class GameServer
             p.Debt -= 1f;
             // This tick is used up, so late inputs can't run on top of it.
             p.InputBudget = MathF.Max(0f, p.InputBudget - 1f);
-            StepPlayer(p, new PlayerInput(p.LastSequence, 0, 0, 0, Buttons.None));
+            // Nobody let go of the button, so nothing may strike, and they keep looking where they looked.
+            p.State.Windup = 0;
+            StepPlayer(p, new PlayerInput(p.LastSequence, 0, 0, (ushort)(int)MathF.Round(p.State.Facing / PlayerInput.YawToRadians), Buttons.None));
         }
         p.World = Frames.PositionAt(p.State.Frame, CurrentTick) + p.State.Position;
         EndBurden(p);
@@ -786,6 +789,7 @@ public sealed partial class GameServer
         bool attacks = Locomotion.Step(ref p.State, input, _collision, Frames, CurrentTick);
         if (Landed(p, before))
             return;
+        p.Tired = before.Has(MoveFlags.Exhausted);
         if (attacks)
             ResolveAttack(p);
     }
@@ -799,10 +803,11 @@ public sealed partial class GameServer
         (float sin, float cos) = MathF.SinCos(attacker.State.Facing);
         var forward = new Vector3(-sin, 0f, -cos);
 
-        if (attacker.State.Frame == 0 && HitCreature(attacker, view, forward))
+        float reach = WeaponOf(attacker)?.Reach ?? AttackReach;
+        if (attacker.State.Frame == 0 && HitCreature(attacker, view, forward, reach))
             return;
         ServerPlayer? victim = null;
-        float nearest = AttackReach;
+        float nearest = reach;
         bool straight = false;
         Vector3 line = default;
         foreach (uint id in attacker.Visible.Keys)
@@ -819,7 +824,7 @@ public sealed partial class GameServer
             float distance = to.Length(), ahead = distance > 0.3f ? Vector3.Dot(to / distance, forward) : AttackHalfAngleCos;
             // Whoever they aim at comes first, and then whoever is nearest.
             bool aimed = ahead >= AimedCos, better = victim == null || (aimed == straight ? distance < nearest : aimed);
-            if (distance > AttackReach || !better || ahead < AttackHalfAngleCos
+            if (distance > reach || !better || ahead < AttackHalfAngleCos
                 || (attacker.State.Frame == 0 && !Sees(attacker, target.World + new Vector3(0f, 1f, 0f))))
                 continue;
             (victim, nearest, straight, line) = (target, distance, aimed, to);
@@ -884,6 +889,7 @@ public sealed partial class GameServer
                 _writer.VarUInt(other.ShownHeld.Shoulder);
                 _writer.VarUInt(other.ShownHeld.Head);
                 _writer.VarUInt(other.ShownHeld.Body);
+                _writer.VarUInt(other.ShownHeld.Arm);
             }
             Send(viewer.Peer, Delivery.Reliable);
             foreach (var other in _entered)
@@ -927,7 +933,7 @@ public sealed partial class GameServer
             Vector3 origin = s.Frame == viewer.State.Frame
                 ? viewer.State.Position
                 : viewer.World - Frames.PositionAt(s.Frame, CurrentTick);
-            SnapshotCodec.Write(_writer, id, new EntityPose(s.Frame, s.Position, s.Facing, (byte)s.Flags), viewer.State.Frame, origin);
+            SnapshotCodec.Write(_writer, id, new EntityPose(s.Frame, s.Position, s.Facing, s.Seen), viewer.State.Frame, origin);
             viewer.Visible[id] = 0f;
             count++;
         }

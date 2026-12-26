@@ -1,5 +1,18 @@
 namespace Cloudwall.Shared.Sim;
 
+/// <summary>What became of a blow.</summary>
+public enum BlowResult : byte
+{
+    Hit,
+    /// <summary>Stopped by a guard.</summary>
+    Blocked,
+    /// <summary>Stopped in the last moment, so that the attacker lost their balance.</summary>
+    Parried,
+    /// <summary>A heavy blow went through a guard, or the guard gave way.</summary>
+    Broken,
+    Dodged,
+}
+
 /// <summary>What hurts people, and how much. Health goes from 0 to 100.</summary>
 /// <param name="FistDamage">What a blow with bare hands does, or with anything that is no tool.</param>
 /// <param name="HealDelay">For how many seconds after being hurt nothing heals.</param>
@@ -17,6 +30,34 @@ public sealed record CombatRules(int FistDamage, int ToolDamage, float HealDelay
 
     /// <summary>Beyond this height nobody falls any faster, so a longer fall can't be told apart.</summary>
     public const float HighestFall = Locomotion.MaxFallSpeed * Locomotion.MaxFallSpeed / (2f * Locomotion.Gravity);
+
+    // Timing, which client and server must agree on. The strength of things is in the rules and items.
+
+    /// <summary>A quick strike lands this long after pressing the button, however soon it is let go.</summary>
+    public const byte LightTicks = 4;
+    /// <summary>
+    /// Holding the button this long makes a heavy strike. With 120 ms of lag that leaves the other about half a second to see it
+    /// coming and answer. A quick strike can only be guessed.
+    /// </summary>
+    public const byte HeavyTicks = 24;
+    /// <summary>After this long it comes down by itself.</summary>
+    public const byte LongestTicks = HeavyTicks + 10;
+    public const int LightCost = 200, HeavyCost = 500, DodgeCost = 600;
+    /// <summary>A guard raised at most this long before a blow lands turns it back on the attacker.</summary>
+    public const byte ParryTicks = 8;
+    /// <summary>After lowering a guard it takes this long until the next can do that, or raising it over and over would always work.</summary>
+    public const byte GuardRestTicks = 20;
+    /// <summary>Stamina for each blow stopped with a weapon, or with a shield.</summary>
+    public const int WeaponGuardCost = 500, ShieldGuardCost = 250;
+    /// <summary>How much of a blow comes through a weapon held against it. A shield stops all of it.</summary>
+    public const float WeaponGuardLeak = 0.3f;
+    /// <summary>A guard stops what comes from in front, up to 70 degrees to either side.</summary>
+    public const float GuardCos = 0.342f;
+    public const byte ParriedTicks = 30, BrokenTicks = 24, HeavyHitTicks = 10, FlinchTicks = 10;
+    /// <summary>How long a strike that was spoiled can be seen.</summary>
+    public const byte SpoiledTicks = 5;
+    /// <summary>A whole dodge, and its last part, in which blows hit again.</summary>
+    public const byte DodgeTicks = 13, DodgeEndTicks = 5;
 
     /// <param name="speed">How fast someone was falling when they hit the ground.</param>
     public float FallHarm(float speed) => Harm(speed * speed / (2f * Locomotion.Gravity), SafeFall, DeadlyFall);

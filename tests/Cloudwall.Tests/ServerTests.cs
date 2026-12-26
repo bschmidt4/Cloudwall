@@ -204,7 +204,7 @@ public class ServerTests
         w.Join("Ben");
         w.Run(20);
         var hits = new List<(uint, uint)>();
-        a.HitReceived += (x, y, _) => hits.Add((x, y));
+        a.HitReceived += (x, y, _, _) => hits.Add((x, y));
         w.Run(40, i => a.Tick(0, 0, 0, i == 10 ? Buttons.Attack : Buttons.None, w.Now));
         Assert.Equal((1u, 2u), Assert.Single(hits));
     }

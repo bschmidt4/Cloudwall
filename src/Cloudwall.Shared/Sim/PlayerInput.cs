@@ -11,6 +11,10 @@ public enum Buttons : ushort
     Attack = 4,
     /// <summary>Let go of a wall.</summary>
     Drop = 8,
+    /// <summary>Hold a weapon or shield in front of oneself.</summary>
+    Guard = 16,
+    /// <summary>A quick step to one side.</summary>
+    Dodge = 32,
 }
 
 /// <summary>One tick of what a player is pressing. This is the only way a client can influence movement.</summary>

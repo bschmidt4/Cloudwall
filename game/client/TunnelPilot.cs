@@ -157,8 +157,15 @@ public sealed class TunnelPilot : IPilot
         foreach (int w in Until(() => _session.Entities.Count > 0, "someone else is there", 20))
             yield return w;
         yield return leads ? 30 : 60;
-        _session.Greet(_session.Entities.Keys.FirstOrDefault());
-        foreach (int w in Until(() => _session.People.Count == 1, "they have met", 10))
+        // Again now and then, because the other may still have been too far away the first time.
+        int offered = 0;
+        bool Met()
+        {
+            if (_session.People.Count == 0 && offered++ % 60 == 0)
+                _session.Greet(_session.Entities.Keys.FirstOrDefault());
+            return _session.People.Count == 1;
+        }
+        foreach (int w in Until(Met, "they have met", 20))
             yield return w;
         for (int i = 0; i < 2; i++)
             _session.GiveItem(_session.Data.Find("stone_pick")!.Index, 1);
