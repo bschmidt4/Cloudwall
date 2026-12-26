@@ -111,7 +111,11 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public readonly HashSet<uint> Creatures = [];
     /// <summary>The chest they have open, or 0.</summary>
     public uint Chest;
-    public bool ChestToSend, PeopleToSend = true;
+    public bool ChestToSend, PeopleToSend = true, ClanToSend = true;
+    /// <summary>The clan that asked them to join, or 0, and when it did.</summary>
+    public uint InvitedTo, InvitedTick;
+    /// <summary>From when on they can be in a clan again, in seconds since 1970.</summary>
+    public long ClanReady;
     /// <summary>The slot of the pack that is in hand.</summary>
     public int Hand;
     /// <summary>When their present dodge and guard began. Goes by the server's time, whatever the client does with its own.</summary>

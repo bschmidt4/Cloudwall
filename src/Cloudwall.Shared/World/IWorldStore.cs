@@ -12,12 +12,16 @@ namespace Cloudwall.Shared.World;
 /// <param name="Sleep">Since when they have been away, and what became of them.</param>
 /// <param name="BedReady">From when on they can wake up in their bed again, in seconds since 1970.</param>
 /// <param name="Powers">The essences they took in. Here together with the pack, so that none is ever both in there and used.</param>
+/// <param name="ClanReady">From when on they can be in a clan again after they left one, in seconds since 1970.</param>
 public sealed record PlayerRecord(string Name, int Start, MoveState State, float Ground, SavedStack[] Pack, string[]? Known = null, Vitals? Vitals = null,
-    Sleep Sleep = default, long BedReady = 0, Powers Powers = default)
+    Sleep Sleep = default, long BedReady = 0, Powers Powers = default, long ClanReady = 0)
 {
     /// <summary>Names that differ only in capital letters are the same player.</summary>
     public static string KeyOf(string name) => name.ToLowerInvariant();
 }
+
+/// <param name="Members">Their keys, in the order in which they joined. Without any, the clan is gone.</param>
+public sealed record SavedClan(uint Id, string Name, string[] Members);
 
 /// <param name="Planted">When, in seconds since 1970.</param>
 /// <param name="Owner">The key of whoever planted it.</param>
@@ -69,13 +73,15 @@ public sealed class WorldChanges
     public List<uint> GonePieces { get; } = [];
     /// <summary>Who may build at whose place, by key, or no longer may.</summary>
     public List<(string Owner, string Friend, bool Allowed)> Allowances { get; } = [];
+    /// <summary>Clans that are new, have changed or are gone.</summary>
+    public List<SavedClan> Clans { get; } = [];
     /// <summary>All islands there are, or null if that was not saved this time.</summary>
     public List<SavedIsland>? Islands { get; set; }
     public ushort NextIsland { get; set; } = 1;
     /// <summary>Whether nothing but the way of the islands changed.</summary>
     public bool Empty => Tiles.Count == 0 && Cellars.Count == 0 && Players.Count == 0 && Meetings.Count == 0
         && Objects.Count == 0 && GoneObjects.Count == 0 && GoneProps.Count == 0 && Plants.Count == 0
-        && Buildings.Count == 0 && Pieces.Count == 0 && GoneBuildings.Count == 0 && GonePieces.Count == 0 && Allowances.Count == 0
+        && Buildings.Count == 0 && Pieces.Count == 0 && GoneBuildings.Count == 0 && GonePieces.Count == 0 && Allowances.Count == 0 && Clans.Count == 0
         && Crops.Count == 0 && GoneCrops.Count == 0 && Trees.Count == 0
         && CellarOwners.Count == 0 && IdleCellars.Count == 0 && Rock.Count == 0 && !CavesPlaced && Islands == null;
 }

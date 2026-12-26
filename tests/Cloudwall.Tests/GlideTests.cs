@@ -351,11 +351,73 @@ public sealed class GlideTests
             var ann = again.Join("Ann");
             again.Run(20);
             Assert.Equal(1, ann.Pack.CountOf(LivingTests.Real.Find("glider")!.Index));
+            // That was a flight like any other.
+            Assert.Equal(1, ann.Pack.Slots[0].Wear);
         }
         finally
         {
             Directory.Delete(folder, true);
         }
+    }
+
+    [Fact]
+    public void Whoever_is_back_before_their_body_has_landed_flies_on()
+    {
+        string folder = Directory.CreateTempSubdirectory("cloudwall-glide").FullName;
+        try
+        {
+            using var store = new SqliteWorldStore(Path.Combine(folder, "world.db"));
+            var (s, _, _) = OverTheVoid(store, 30f, 60f);
+            s.Run(100);
+            s.Server.SaveNow();
+            var again = AboardTests.Start(store, seed: 5);
+            var ann = again.Join("Ann");
+            Assert.True(again.Server.StateOf(ann.LocalId)!.Value.Gliding);
+            again.Run(30);
+            Assert.True(ann.Predicted.Gliding);
+            Assert.Equal(-1.5f, again.Server.StateOf(ann.LocalId)!.Value.Velocity.Y, 0.01f);
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Fact]
+    public void Whoever_leaves_over_the_void_out_of_breath_still_gets_as_far_as_they_would_have()
+    {
+        var (s, ann, _) = OverTheVoid(null, 15f, 45f);
+        s.Server.Exhaust(ann.LocalId);
+        s.Clients.Remove(ann);
+        s.Net.ServerEnd.Disconnect(0, "");
+        s.Run(40);
+        Assert.NotNull(s.Server.BodyOf("ann"));
+    }
+
+    [Fact]
+    public void Whoever_leaves_in_flight_above_a_start_has_landed_when_they_are_back()
+    {
+        var start = GatherTests.Land.Starts[0];
+        var s = new Session(new Vector3(start.X, new TerrainMap(GatherTests.Land).HeightAt(start.X, start.Z), start.Z), data: LivingTests.Real);
+        var ann = s.Join("Ann");
+        ann.GiveItem(LivingTests.Real.Find("glider")!.Index, 1);
+        s.Run(10);
+        s.Server.MoveTo(ann.LocalId, ann.Predicted.Position + new Vector3(0f, 40f, 0f));
+        s.Run(10);
+        int t = 0;
+        s.Control = _ => (0f, 0f, 0f, t++ < 2 ? Buttons.Jump : Buttons.None);
+        s.Run(12);
+        Assert.True(ann.Predicted.Gliding);
+        s.Clients.Remove(ann);
+        s.Net.ServerEnd.Disconnect(0, "");
+        s.Run(40);
+        // Nobody lies around there.
+        Assert.Equal(0, s.Server.SleeperCount);
+        ann = s.Join("Ann");
+        Assert.True(s.Server.StateOf(ann.LocalId)!.Value.Grounded);
+        s.Run(60);
+        Assert.Equal(100, ann.Vitals!.Value.Health);
+        Assert.Equal(1, ann.Pack.Slots[0].Wear);
     }
 
     [Theory]

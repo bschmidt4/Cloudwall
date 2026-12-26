@@ -80,10 +80,19 @@ public sealed partial class GameServer
     }
 
     /// <summary>For tests: puts a player somewhere, which may be underground.</summary>
+    /// <summary>For tests: takes someone's breath away.</summary>
+    internal void Exhaust(uint id)
+    {
+        _players[id].State.Stamina = 0;
+        _players[id].State.Set(MoveFlags.Exhausted, true);
+    }
+
     internal void MoveTo(uint id, System.Numerics.Vector3 at) => _players[id].State.Position = _players[id].World = at;
 
     /// <summary>For tests: what a player carries.</summary>
     internal Cloudwall.Shared.Items.Pack PackOf(uint id) => _players[id].Pack;
+
+    internal string NameOf(uint id) => _players[id].Name;
 
     /// <summary>For tests: puts a player in some state.</summary>
     internal void VitalsOf(uint id, Vitals vitals) => _players[id].Vitals = vitals with { Most = MostHealth(_players[id]) };

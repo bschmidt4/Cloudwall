@@ -11,7 +11,7 @@ namespace Cloudwall.Game.Client;
 /// The pack window. Drag to move, right-drag to move half, and drag outside to drop. It only ever shows
 /// what the server has confirmed.
 /// </summary>
-public partial class PackView(ClientSession session, QuickBar quickBar, CraftView craft, CookView cook, PeopleView people) : CanvasLayer
+public partial class PackView(ClientSession session, QuickBar quickBar, CraftView craft, CookView cook, PeopleView people, ClanView clan) : CanvasLayer
 {
     private const int Columns = Pack.HandSlots, SlotSize = 92, Gap = 6;
 
@@ -111,7 +111,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     /// <summary>Whether what is being dragged came from the chest.</summary>
     private bool _fromChest;
 
-    public PackView() : this(null!, null!, null!, null!, null!) { }
+    public PackView() : this(null!, null!, null!, null!, null!, null!) { }
 
     /// <summary>Whether it was opened to look into a chest.</summary>
     public bool ForChest { get; private set; }
@@ -129,7 +129,12 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         var left = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         left.AddThemeConstantOverride("separation", 14);
         left.AddChild(_window);
-        left.AddChild(people);
+        // Side by side, or they would reach down to the quick bar.
+        var below = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        below.AddThemeConstantOverride("separation", 14);
+        below.AddChild(clan);
+        below.AddChild(people);
+        left.AddChild(below);
         both.AddChild(left);
         both.AddChild(craft);
         both.AddChild(cook);
@@ -288,7 +293,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         : _window.GetGlobalRect().HasPoint(at) ? -1 : quickBar.SlotAt(at);
 
     /// <summary>Parts of the window with buttons of their own.</summary>
-    private bool HasButtons(Vector2 at) => (cook.IsVisibleInTree() && cook.GetGlobalRect().HasPoint(at)) || (craft.IsVisibleInTree() && craft.GetGlobalRect().HasPoint(at)) || (people.IsVisibleInTree() && people.GetGlobalRect().HasPoint(at));
+    private bool HasButtons(Vector2 at) => (cook.IsVisibleInTree() && cook.GetGlobalRect().HasPoint(at)) || (craft.IsVisibleInTree() && craft.GetGlobalRect().HasPoint(at)) || (people.IsVisibleInTree() && people.GetGlobalRect().HasPoint(at)) || (clan.IsVisibleInTree() && clan.GetGlobalRect().HasPoint(at));
 
     /// <summary>Moves a whole stack across, onto the same kind if there is any, and otherwise to the first free place.</summary>
     private void MoveAcross(bool fromChest, int slot, in ItemStack stack)
@@ -321,6 +326,9 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         }
         if (e is not InputEventMouseButton button)
             return;
+        // Typing ends with a click anywhere else.
+        if (button.Pressed && GetViewport().GuiGetFocusOwner() is LineEdit field && !field.GetGlobalRect().HasPoint(button.Position))
+            field.ReleaseFocus();
         // What can be made has buttons of its own.
         // A button must also hear of the release, wherever that happens.
         if (button.Pressed ? _from < 0 && HasButtons(button.Position) : _letThrough)
@@ -334,6 +342,8 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             return;
         if (button.Pressed)
         {
+            // A list that opened may have swallowed the last release.
+            _letThrough = false;
             var (inChest, slot) = SlotAt(button.Position);
             if (_from >= 0 || slot < 0 || (inChest ? session.Chest : session.Pack)?.All[slot] is not { Empty: false } stack)
                 return;

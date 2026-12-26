@@ -13,6 +13,21 @@ internal sealed class PlayerBook
     private readonly HashSet<(string Owner, string Friend)> _allowed = [];
     private readonly HashSet<(string Owner, string Friend)> _changedAllowances = [];
 
+    /// <summary>People who share what they build.</summary>
+    public sealed class Clan(uint id, string name, IEnumerable<string> members)
+    {
+        public readonly uint Id = id;
+        public readonly string Name = name;
+        /// <summary>Their keys, in the order in which they joined. The first one leads.</summary>
+        public readonly List<string> Members = [.. members];
+        public string Leader => Members[0];
+    }
+
+    private readonly Dictionary<uint, Clan> _clans = [];
+    private readonly Dictionary<string, Clan> _clanOf = [];
+    private readonly HashSet<uint> _changedClans = [];
+    private uint _nextClan = 1;
+
     public PlayerBook(WorldChanges? saved)
     {
         if (saved == null)
@@ -24,7 +39,50 @@ internal sealed class PlayerBook
         foreach (var (owner, friend, allowed) in saved.Allowances)
             if (allowed)
                 _allowed.Add((owner, friend));
+        foreach (var c in saved.Clans)
+        {
+            var clan = _clans[c.Id] = new Clan(c.Id, c.Name, c.Members);
+            _nextClan = Math.Max(_nextClan, c.Id + 1);
+            foreach (string key in c.Members)
+                _clanOf[key] = clan;
+        }
     }
+
+    // --- Clans ----------------------------------------------------------------------------------
+
+    public Clan? ClanOf(string key) => _clanOf.GetValueOrDefault(key);
+    public Clan? FindClan(uint id) => _clans.GetValueOrDefault(id);
+    public bool SameClan(string a, string b) => _clanOf.TryGetValue(a, out var clan) && _clanOf.GetValueOrDefault(b) == clan;
+
+    /// <summary>Makes a new clan, or returns null if another one has that name.</summary>
+    public Clan? Found(string name, string leader)
+    {
+        if (_clans.Values.Any(c => PlayerRecord.KeyOf(c.Name) == PlayerRecord.KeyOf(name)))
+            return null;
+        var clan = _clans[_nextClan] = new Clan(_nextClan, name, []);
+        _nextClan++;
+        Join(clan, leader);
+        return clan;
+    }
+
+    public void Join(Clan clan, string key)
+    {
+        clan.Members.Add(key);
+        _clanOf[key] = clan;
+        _changedClans.Add(clan.Id);
+    }
+
+    /// <summary>A clan that nobody is in any more is gone.</summary>
+    public void Leave(Clan clan, string key)
+    {
+        clan.Members.Remove(key);
+        _clanOf.Remove(key);
+        _changedClans.Add(clan.Id);
+        if (clan.Members.Count == 0)
+            _clans.Remove(clan.Id);
+    }
+
+    // --- Meeting --------------------------------------------------------------------------------
 
     public IEnumerable<KeyValuePair<string, PlayerRecord>> All => _records;
 
@@ -69,6 +127,9 @@ internal sealed class PlayerBook
         changes.Meetings.AddRange(_newMeetings);
         foreach (var (owner, friend) in _changedAllowances)
             changes.Allowances.Add((owner, friend, Allows(owner, friend)));
+        foreach (uint id in _changedClans)
+            changes.Clans.Add(_clans.TryGetValue(id, out var clan) ? new SavedClan(id, clan.Name, [.. clan.Members]) : new SavedClan(id, "", []));
+        _changedClans.Clear();
         _changedAllowances.Clear();
         _dirty.Clear();
         _newMeetings.Clear();

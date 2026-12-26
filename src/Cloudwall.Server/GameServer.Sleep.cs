@@ -63,7 +63,8 @@ public sealed partial class GameServer
         if (_options.Data.Sleep == null)
             return;
         uint placed = 0;
-        foreach (var (key, found) in _book.All.ToList())
+        // Whoever was in the middle of a flight or fall comes first.
+        foreach (var (key, found) in _book.All.OrderBy(b => b.Value.Sleep.Since > 0).ToList())
         {
             var record = found;
             MoveState? left = null;
@@ -77,13 +78,18 @@ public sealed partial class GameServer
                 continue;
             var body = new ServerPlayer(NoPeer, _nextId++, record.Name, key)
             {
-                Start = record.Start, State = record.State, BedReady = record.BedReady, Sleep = record.Sleep, Powers = record.Powers,
+                Start = record.Start, State = record.State, BedReady = record.BedReady, ClanReady = record.ClanReady, Sleep = record.Sleep, Powers = record.Powers,
             };
             body.Vitals = VitalsFor(body, record);
             LieDown(body, record);
             // How well they glide isn't saved, as it depends on what they carry.
             if (left is { } flying)
+            {
                 left = flying with { Glider = GliderOf(body), Slow = body.State.Slow };
+                // A flight that the server ended is one like any other. Saved once they have landed.
+                if (flying.Gliding && body.BestGlider >= 0)
+                    WearOut(body, body.BestGlider);
+            }
             // The floor below them may be gone, or they were in the middle of a fall. A few at a time, as there may be many.
             if (_sleepers.ContainsKey(body.Id))
                 _unsettled[body.Id] = new Falling(CurrentTick + 1 + placed++ / 4, left, Unknown: true);
@@ -97,7 +103,7 @@ public sealed partial class GameServer
             return;
         var body = new ServerPlayer(NoPeer, _nextId++, p.Name, p.Key)
         {
-            Start = p.Start, State = p.State, Vitals = p.Vitals, Powers = p.Powers, BedReady = p.BedReady, Sleep = new Sleep(Clock()),
+            Start = p.Start, State = p.State, Vitals = p.Vitals, Powers = p.Powers, BedReady = p.BedReady, ClanReady = p.ClanReady, Sleep = new Sleep(Clock()),
             // The log that just slid off their shoulder does them no harm.
             NextCrushTick = p.NextCrushTick,
         };
@@ -120,14 +126,16 @@ public sealed partial class GameServer
         LoadPack(body, record);
         body.State.LetGo();
         body.World = Frames.PositionAt(body.State.Frame, CurrentTick) + body.State.Position;
-        // Nobody may be hurt or robbed where newcomers arrive, so bodies would only pile up there.
-        if (body.Sleep.Fate == SleepFate.Killed || Overslept(body) || _options.Data.Combat is { } rules && InPeace(body, rules))
+        // Nobody may be hurt or robbed where newcomers arrive, so bodies would only pile up there. Whoever left in the air has to land first.
+        if (body.Sleep.Fate == SleepFate.Killed || Overslept(body) || Peaceful(body) && (body.State.Grounded || body.State.Climbing || body.State.Swimming))
             return;
         body.Ground = StandingAt(body);
         _sleepers[body.Id] = body;
         _grid.Set(body.Id, body.World);
         Flatten(body);
     }
+
+    private bool Peaceful(ServerPlayer body) => _options.Data.Combat is { } rules && InPeace(body, rules);
 
     /// <summary>Others see them lying there, and arrows fly over them.</summary>
     private static void Flatten(ServerPlayer body)
@@ -276,6 +284,8 @@ public sealed partial class GameServer
         }
         if (fellAsleep || MathF.Abs(fell) > 0.02f)
             Changed(body);
+        if (Peaceful(body))
+            ForgetSleeper(body);
     }
 
     /// <summary>Remembers what happened to a body, and shows it to everyone anew.</summary>
@@ -369,7 +379,7 @@ public sealed partial class GameServer
     {
         var info = _pieceInfo[id];
         // Whoever slept there before may no longer be welcome.
-        if (info.Sleeper is { Length: > 0 } other && other != p.Key && (other == info.Owner || _book.Allows(info.Owner, other)))
+        if (info.Sleeper is { Length: > 0 } other && other != p.Key && Allowed(other, info.Owner))
             Refuse(p, BuildProblem.TakenBed);
         else if (info.Sleeper != p.Key)
             Claim(p, id);

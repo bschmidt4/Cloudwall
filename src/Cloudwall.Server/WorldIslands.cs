@@ -143,13 +143,15 @@ public sealed class WorldIslands
     /// <param name="ratio">How far the glider flies for each meter down.</param>
     public (ushort Frame, Vector3 At)? LandingFrom(Vector3 from, float ratio, int stamina, uint tick)
     {
-        float most = stamina / (float)Locomotion.GlideCost * SimConfig.TickDelta * Locomotion.GlideSpeed;
+        // Beyond this they are out of breath, and sink faster.
+        float fresh = stamina / (float)Locomotion.GlideCost * SimConfig.TickDelta * Locomotion.GlideSpeed, nearest = float.MaxValue;
         (ushort, Vector3)? best = null;
         void Try(ushort frame, Vector3 at)
         {
             float far = new Vector2(at.X - from.X, at.Z - from.Z).Length();
-            if (far < most && from.Y - far / ratio > at.Y)
-                (best, most) = ((frame, at), far);
+            float sinks = (MathF.Min(far, fresh) + MathF.Max(0f, far - fresh) * Locomotion.GlideTired) / ratio;
+            if (far < nearest && from.Y - sinks > at.Y)
+                (best, nearest) = ((frame, at), far);
         }
         foreach (var ledge in _ledges)
             Try(0, ledge);

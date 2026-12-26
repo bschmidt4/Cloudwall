@@ -336,6 +336,8 @@
     "warmth": 1.8,
     "reach": 6
   },
+  // How many can be in one clan, and how long someone who left one must wait until they can be in another.
+  "clans": { "most": 8, "rejoinMinutes": 60 },
   // How many meters each kind of voice carries, and how many people someone hears at once. If more talk, those are the nearest.
   "voice": { "whisper": 5, "talk": 25, "shout": 60, "voices": 6 },
   "cooking": {

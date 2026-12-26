@@ -48,6 +48,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private CraftView _craft = null!;
     private CookView _cook = null!;
     private VoiceChat _voice = null!;
+    private ClanView _clan = null!;
     private Recipe? _clicked;
     private readonly Atmosphere _atmosphere = new();
     private readonly Downfall _downfall = new();
@@ -114,7 +115,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         AddChild(_islands = new IslandField(_session));
         _islands.News += text => _hud.Say(text, 6f);
         _session.TabletRead += island => _hud.Say(PuzzleView.Known(_session.CluesFor(island)!), 8f);
-        AddChild(_pack = new PackView(_session, quickBar, _craft = new CraftView(_session), _cook = new CookView(_session, _collision), new PeopleView(_session)));
+        AddChild(_pack = new PackView(_session, quickBar, _craft = new CraftView(_session), _cook = new CookView(_session, _collision), new PeopleView(_session), _clan = new ClanView(_session)));
+        _clan.News += text => _hud.Say(text, 6f);
         _session.MakingChanged += problem =>
         {
             if (problem != CraftProblem.None)
@@ -249,6 +251,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role == "looker" ? new LookPilot(args.Get("seconds", 20))
                     : role == "sailor" ? new GlidePilot(_session)
                     : role is "solver" or "guesser" or "late" ? new PuzzlePilot(_session, role, () => _stone, id => _islands.Of(id)?.Puzzle)
+                    : role is "founder" or "recruit" or "defector" ? new ClanPilot(_session, role, _clan)
                     : role is "caller" or "hearer" ? new VoicePilot(_session, role, _voice)
                     : role is "blessed" or "reborn" ? new RelicPilot(_session, role)
                     : role is "settler" or "islander" or "castaway" ? new AboardPilot(_session, role)
@@ -915,6 +918,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
     }
 
+    /// <summary>Whether what is typed goes into a text field.</summary>
+    private bool Typing => GetViewport().GuiGetFocusOwner() is LineEdit;
+
     private (Vector2 Move, float Yaw, Buttons Buttons) ReadControls()
     {
         if (!Input.IsMouseButtonPressed(MouseButton.Left) && !Input.IsMouseButtonPressed(MouseButton.Right))
@@ -922,6 +928,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         // Letting go shoots. Whoever opens the pack or leaves the window with a bow drawn only lowers it.
         bool lowers = HasBow && _session.Predicted.Windup > 0 && (!Controlling || _ignoreClick || !GetWindow().HasFocus());
         if (!Controlling && !_pack.Visible)
+            return (Vector2.Zero, _yaw, lowers ? Buttons.Guard : Buttons.None);
+        if (Typing)
             return (Vector2.Zero, _yaw, lowers ? Buttons.Guard : Buttons.None);
         static float Axis(Key plus, Key minus) =>
             (Input.IsPhysicalKeyPressed(plus) ? 1f : 0f) - (Input.IsPhysicalKeyPressed(minus) ? 1f : 0f);
@@ -994,6 +1002,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             other.Wear(entity.Head, entity.Body, entity.Arm, _session.Data);
             other.Pose(pose.Facing, MoveState.FromSeen(pose.Flags), swings: true);
             other.ShowName(other.Position.DistanceSquaredTo(_camera.Position) < NameRange * NameRange);
+            other.ShowMate(entity.Name != "" && _session.Clan?.Members.Any(m => m.Name == entity.Name) == true);
             other.ShowVoice(_voice.HowLoud(id), entity.Muted);
         }
         _gone.Clear();
@@ -1005,7 +1014,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
 
         if (_autopilot == null)
-            _voice.Held = Input.IsPhysicalKeyPressed(Key.T) && GetWindow().HasFocus();
+            _voice.Held = Input.IsPhysicalKeyPressed(Key.T) && GetWindow().HasFocus() && !Typing;
         _voice.Update(_clock + (blend - 1.0) * SimConfig.TickDelta, delta, _self.Position, id => _others.GetValueOrDefault(id)?.Position);
         _hud.Voice.Text = _voice.Text;
         _hud.Voice.Modulate = _voice.Talking ? new Color(0.6f, 1f, 0.6f) : new Color(1f, 1f, 1f, 0.75f);

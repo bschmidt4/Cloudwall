@@ -1,0 +1,71 @@
+# Milestone 5: raiding and clans
+
+**Status:** planned 2026-12-26. The user decided how hard raids are, what a clan shares, the safe area, the guns, the magic
+and that there is no alarm. The other numbers were chosen by Claude, and are to be confirmed by playing.
+
+**Goal:** what people build and bring home from the clouds is worth fighting over. Groups live and raid together,
+walls can be broken with enough effort, and newcomers have one place where they are left alone. The decisions
+behind this are in [DESIGN.md](../DESIGN.md).
+
+## What you will be able to do
+
+1. Found a clan of up to 8, and share houses, chests and doors with it.
+2. Break into someone's base with axes, fire powder and cannons, while they mend and defend it.
+3. Go to sleep knowing that your base is much harder to break while everyone in your clan is away.
+4. Shoot a matchlock and fire a cannon, both strong, slow and loud.
+5. Use the first magic, from staffs found only on islands.
+
+## Rules and starting numbers
+
+| Topic | Rule |
+|---|---|
+| Clans | Up to 8 members, with a name of its own. The cap is a number in the data files, so that an event can raise it |
+| Joining | Whoever leads invites someone they have met, and that person accepts. Everyone can leave at any time, and the leader can send people away. If the leader leaves, whoever has been there longest leads |
+| Sharing | What one member built, all may use, change and mend. Members always know each other's names |
+| Among members | Blows and arrows hurt members like anyone else, so accidents and betrayal can happen at any time |
+| Leaving | Whoever left a clan can't join another for one hour. What they built stays theirs, and the others lose it |
+| Damage to pieces | The same number as wear, from new to broken, so a neglected base is easier to break. A broken piece falls, with everything that relied on it |
+| Toughness | Wood 400, stone 2000, doors and hatches half of that. Fists and swords do nothing. An axe does 6 to wood, a pick 6 to stone |
+| Fire powder | A charge is set against a wall, burns for 8 seconds, and does 500 to everything within 2.5 m, people too |
+| Mending | Not within 60 seconds after a piece was last damaged |
+| Asleep | 15 minutes after the last of an owner's clan went offline, their pieces take a fifth of the damage. Coming back ends that at once. Damage within the last 15 minutes puts it off, so that logging out is no way out of a raid |
+| Alarm | None. Only people near enough to see or hear an attack know of it |
+| Safe area | 60 m around each start, as now. Nobody can be hurt or robbed there, whatever they carry, and nobody can build there |
+| Matchlock | 60 damage up to about 60 m, 6 seconds to load, heard from 200 m, needs powder and a ball for each shot |
+| Cannon | A large thing on wheels that is pulled like a cart. Needs powder and a stone ball. 400 to whatever it hits, 12 seconds to load |
+| Powder | From saltpeter in caves, sulfur in the canyon and charcoal from a fire |
+| Magic | Four staffs: a bolt of fire that burns people, animals and wood, a gust that throws people back and turns arrows aside, a ward that takes the next blows for everyone near, and a jump of about 8 m through the air, but never through walls |
+| Cost of magic | Stamina, and the staff wears out. Staffs are only found in ruins and vaults on islands |
+
+## Build order
+
+Each step ends with something you can try, passing tests, a review and a commit.
+
+| # | Step | Finished when |
+|---|---|---|
+| 1 (done) | **Clans.** Founding, inviting, leaving, sharing, saving | Members use each other's doors and chests, others can't, and it survives a restart |
+| 2 | **Breaking in.** Damage to pieces, fire powder, mending, toughness while away, the alarm | A raid takes about as long as planned, awake and asleep, and nobody gets around the rules by logging out |
+| 3 | **Guns and cannons** | Shots land for a shooter with 100 ms of lag, and a cannon opens a stone wall |
+| 4 | **First magic** | Each staff is worth carrying, and none replaces a weapon |
+| 5 | **Review and full checks**, and new builds | Everything below passes |
+
+## Checks
+
+- **Server:** 200 players raiding one large base with cannons and powder. 99% of updates within 33 ms, and under 32 KB/s per player.
+- **Fairness:** shots are judged by what the shooter saw, up to 200 ms back, like arrows.
+- **Cheating:** the server alone decides damage, clans, who is safe, and what is loaded. Nobody is told about bases or clans they have no part in.
+- **Saving:** nothing is lost or doubled when the server is killed in the middle of a raid or while a clan changes.
+
+## Not in this part
+
+- Clan radio, flags and events that raise the cap: later.
+- Traders and hostile groups: Milestone 6.
+- Better looks and sounds: after the gameplay works.
+
+## Main risks
+
+1. **Raids that are too easy** make building pointless, and raids that are too hard make bases vaults. How much
+   powder a wall takes is the number to watch, compared with how long it took to build.
+2. **Small groups.** If a clan of 8 rolls over everyone who plays alone, toughness and the cap need another look.
+3. **Magic and guns** must not make bows and swords pointless. Guns are slow and loud on purpose, and staffs are rare and wear out.
+4. **The safe area as a hiding place.** Loot from the clouds is safe there too, as decided. Watch whether people wait there with it.

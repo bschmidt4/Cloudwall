@@ -198,6 +198,8 @@ public sealed partial class GameServer
                 SendKnown(p);
             if (p.PeopleToSend)
                 SendPeople(p);
+            if (p.ClanToSend)
+                SendClan(p);
             if (p.BedToSend)
                 SendBed(p);
             UpdateChest(p);
@@ -303,6 +305,7 @@ public sealed partial class GameServer
         _players.Remove(player.Id);
         _grid.Remove(player.Id);
         FallAsleep(player);
+        TellClan(_book.ClanOf(player.Key));
     }
 
     private void OnPacket(int peer, ReadOnlySpan<byte> data)
@@ -329,6 +332,7 @@ public sealed partial class GameServer
             MessageType.MoveInChest when known => OnMoveInChest(player!, ref r),
             MessageType.CloseChest when known => OnCloseChest(player!, ref r),
             MessageType.Allow when known => OnAllow(player!, ref r),
+            MessageType.Clan when known => OnClan(player!, ref r),
             MessageType.PlaceCellar when known && _options.AllowShortcuts => OnPlaceCellar(player!, ref r),
             MessageType.Rob when known => OnRob(player!, ref r),
             MessageType.Touch when known => OnTouch(player!, ref r),
@@ -401,23 +405,39 @@ public sealed partial class GameServer
             _net.Disconnect(oldPeer, "You joined from somewhere else.");
         }
 
+        // Whoever is back before their body has landed flies on.
+        bool flies = false;
         if (SleeperOf(key) is { } body)
+        {
+            flies = _unsettled.GetValueOrDefault(body.Id).Left?.Gliding == true;
             ForgetSleeper(body);
+        }
         var record = _book.Find(key);
         var p = new ServerPlayer(peer, _nextId++, record?.Name ?? name, key)
         {
             Start = record != null && record.Start < _options.StartPoints ? record.Start : Random.Shared.Next(_options.StartPoints),
-            BedReady = record?.BedReady ?? 0, Powers = record?.Powers ?? default,
+            BedReady = record?.BedReady ?? 0, Powers = record?.Powers ?? default, ClanReady = record?.ClanReady ?? 0,
         };
         if (record == null || record.Sleep.Fate == SleepFate.Killed || !TryReturn(p, record.State, record.Ground))
             Spawn(p);
+        else if (flies)
+        {
+            p.State.Set(MoveFlags.Gliding, true);
+            p.State.Set(MoveFlags.Exhausted, record.State.Has(MoveFlags.Exhausted));
+        }
         LoadPack(p, record);
+        if (p.State.Gliding)
+        {
+            p.State.Glider = GliderOf(p);
+            p.Flew = true;
+        }
         p.Vitals = VitalsFor(p, record);
         // Leaving for a moment must not be a way to heal in the middle of a fight.
         p.Vitals.HurtFor = p.Vitals.Health < p.Vitals.Most ? _options.Data.Combat?.HealDelay ?? 0f : 0f;
         _byPeer[peer] = p;
         _players[p.Id] = p;
         _grid.Set(p.Id, p.World);
+        TellClan(_book.ClanOf(key));
 
         _writer.Begin(MessageType.GameData).String(_options.Data.ItemsText);
         _writer.String(_options.Data.RulesText);
@@ -641,7 +661,7 @@ public sealed partial class GameServer
             return;
         float ground = p.State.Frame == 0 && _terrain != null
             ? _terrain.Map.StandingHeightAt(p.State.Position.X, p.State.Position.Z) : float.NaN;
-        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, p.State, ground, p.SavedPack, p.SavedKnown, p.Vitals, p.Sleep, p.BedReady, p.Powers));
+        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, p.State, ground, p.SavedPack, p.SavedKnown, p.Vitals, p.Sleep, p.BedReady, p.Powers, p.ClanReady));
     }
 
     /// <summary>Changes the ground, lifting anyone standing on it so that they aren't buried.</summary>

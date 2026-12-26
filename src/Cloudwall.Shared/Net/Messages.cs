@@ -89,6 +89,8 @@ public enum MessageType : byte
     Voice = 46,
     /// <summary>Not hear someone any more, or hear them again.</summary>
     Mute = 47,
+    /// <summary>Found, join or leave a clan, or say who else may be in it.</summary>
+    Clan = 48,
 
     // Server to client
     Welcome = 64,
@@ -191,6 +193,12 @@ public enum MessageType : byte
     Heard = 119,
     /// <summary>Whether the player hears someone.</summary>
     Muted = 120,
+    /// <summary>Which clan the player is in, and who else.</summary>
+    ClanIs = 121,
+    /// <summary>Someone asks the player to join their clan.</summary>
+    Invited = 122,
+    /// <summary>Why something about a clan didn't work.</summary>
+    ClanRefused = 123,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

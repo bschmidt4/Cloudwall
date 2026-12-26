@@ -7,7 +7,7 @@ namespace Cloudwall.Game.Client;
 /// <summary>Everyone the player has met, below the pack, to choose who may build at their place.</summary>
 public partial class PeopleView(ClientSession session) : PanelContainer
 {
-    private readonly GridContainer _list = new() { Columns = 4 };
+    private readonly GridContainer _list = new() { Columns = 2 };
     private readonly Dictionary<string, CheckBox> _boxes = [];
 
     public PeopleView() : this(null!) { }
@@ -21,7 +21,8 @@ public partial class PeopleView(ClientSession session) : PanelContainer
         var box = new VBoxContainer();
         box.AddThemeConstantOverride("separation", 8);
         AddChild(box);
-        box.AddChild(new Label { Text = "Who may build at your place, and open its doors and chests:" });
+        SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        box.AddChild(new Label { Text = "Who may build at your place, and open its doors and chests:", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(280, 0) });
         var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(0, 74), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         _list.AddThemeConstantOverride("h_separation", 24);
         scroll.AddChild(_list);

@@ -170,7 +170,7 @@ public sealed partial class GameServer
     /// <summary>Whether no built wall is between someone and a point.</summary>
     private bool Sees(ServerPlayer p, Vector3 at) => !_collision.WallBetween(Eyes(p), at);
 
-    private bool Allowed(ServerPlayer p, string owner) => owner == p.Key || _book.Allows(owner, p.Key);
+    private bool Allowed(ServerPlayer p, string owner) => Allowed(p.Key, owner);
 
     /// <summary>Whether someone may build or dig here. If so, says whose claim it is, or null if it is nobody's yet.</summary>
     /// <param name="ground">For digging, where a base far above or below counts too.</param>
@@ -578,7 +578,7 @@ public sealed partial class GameServer
         string key = PlayerRecord.KeyOf(name);
         if (_book.HaveMet(p.Key, key))
             _book.Allow(p.Key, key, allow);
-        if (!allow)
+        if (!Allowed(key, p.Key))
             TakeBedFrom(key, p.Key);
         p.PeopleToSend = true;
         return true;

@@ -14,7 +14,7 @@ public static partial class Locomotion
     /// <summary>Full stamina lasts 50 seconds.</summary>
     public const int GlideCost = 2;
     /// <summary>How many times faster someone sinks who is out of breath. Still slow enough to land unharmed.</summary>
-    private const float GlideTired = 3f;
+    public const float GlideTired = 3f;
     /// <summary>Closer to the ground than this, a jump is meant for after landing.</summary>
     private const float LeastGlideHeight = 1.2f;
 

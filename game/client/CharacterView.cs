@@ -97,6 +97,9 @@ public partial class CharacterView : Node3D
 
     public void ShowAs(string name) => _name.Text = name;
 
+    /// <summary>The names of people of the same clan are green.</summary>
+    public void ShowMate(bool mate) => _name.Modulate = mate ? new Color(0.55f, 1f, 0.55f) : Colors.White;
+
     public void ShowName(bool show) => _name.Visible = show;
 
     /// <param name="loudness">Null while they are silent.</param>

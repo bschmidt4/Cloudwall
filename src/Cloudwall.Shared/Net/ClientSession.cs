@@ -581,6 +581,24 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    /// <summary>The clan the player is in, or null.</summary>
+    public ClanInfo? Clan { get; private set; }
+    /// <summary>For how many more seconds they can't be in a clan, as of when that was last heard.</summary>
+    public int ClanWait { get; private set; }
+    public event Action? ClanChanged;
+    /// <summary>Someone asks the player to join: the clan, and who.</summary>
+    public event Action<string, string>? Invited;
+    public event Action<ClanProblem>? ClanRefused;
+
+    /// <param name="name">Of the new clan, or of whoever to invite or send away.</param>
+    public void AskClan(ClanWish wish, string name = "")
+    {
+        _writer.Begin(MessageType.Clan).Byte((byte)wish);
+        if (wish is ClanWish.Found or ClanWish.Invite or ClanWish.Accept or ClanWish.Expel)
+            _writer.String(name);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     /// <summary>Throws out the fishing line. Does nothing without a rod in hand or enough water there.</summary>
     public void Cast(float x, float z)
     {
@@ -1067,6 +1085,26 @@ public sealed class ClientSession : IDisposable
                 PeopleChanged?.Invoke();
                 break;
             }
+            case MessageType.ClanIs:
+            {
+                var (its, wait, me) = (r.String(SimConfig.MaxNameLength * 4), r.VarUInt(), (int)r.VarUInt());
+                var members = new List<(string, bool)>();
+                for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+                    members.Add((r.String(SimConfig.MaxNameLength * 4), r.Bool()));
+                if (r.Failed)
+                    break;
+                (Clan, ClanWait) = (its == "" ? null : new ClanInfo(its, members, me), (int)wait);
+                ClanChanged?.Invoke();
+                break;
+            }
+            case MessageType.Invited:
+                if ((r.String(SimConfig.MaxNameLength * 4), r.String(SimConfig.MaxNameLength * 4)) is var (asking, asker) && !r.Failed)
+                    Invited?.Invoke(asking, asker);
+                break;
+            case MessageType.ClanRefused:
+                if ((ClanProblem)r.Byte() is var why && !r.Failed)
+                    ClanRefused?.Invoke(why);
+                break;
             case MessageType.ToolBroke:
                 if (r.UInt16() is var broken && !r.Failed && broken < Data.Items.Count)
                     ToolBroke?.Invoke(Data.Items[broken]);

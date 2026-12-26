@@ -162,6 +162,8 @@ public sealed partial class GameData
     public PowerRules? Powers { get; }
     /// <summary>Null if nobody can talk.</summary>
     public VoiceRules? Voice { get; }
+    /// <summary>Null if there are no clans.</summary>
+    public ClanRules? Clans { get; }
     private readonly Dictionary<ItemKind, PieceKind> _pieceOf = [];
 
     private sealed record ItemLine(
@@ -198,7 +200,7 @@ public sealed partial class GameData
     private sealed record DishLine([property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] string[] Of, string Effect = "", string Color = "c98a4b");
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
         int LargeDropHours = 24, int LogDays = 14, int StandDays = 30, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null,
-        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null, IslandRules? Islands = null, TreasureLine? Treasure = null, TraitRules? Traits = null, PowerRules? Powers = null, VoiceRules? Voice = null);
+        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null, IslandRules? Islands = null, TreasureLine? Treasure = null, TraitRules? Traits = null, PowerRules? Powers = null, VoiceRules? Voice = null, ClanRules? Clans = null);
     private sealed record LootLine([property: JsonRequired] string Item, int Least = 1, int Most = 1, float Chance = 1f, bool Relic = false);
     private sealed record LootTableLine([property: JsonRequired] int Picks, [property: JsonRequired] LootLine[] Of);
     private sealed record TreasureLine([property: JsonRequired] LootTableLine Ruins, [property: JsonRequired] LootTableLine Vault, [property: JsonRequired] LootTableLine Essences);
@@ -376,6 +378,8 @@ public sealed partial class GameData
         Check(Traits?.Problem == null, $"rules.json: traits: {Traits?.Problem}.");
         Powers = file.Powers;
         Check(Powers?.Problem == null, $"rules.json: powers: {Powers?.Problem}.");
+        Clans = file.Clans;
+        Check(Clans?.Problem == null, $"rules.json: clans: {Clans?.Problem}.");
         Voice = file.Voice;
         Check(Voice?.Problem == null, $"rules.json: voice: {Voice?.Problem}.");
         Treasure = file.Treasure is { } treasure ? new TreasureRules(ReadLoot(treasure.Ruins, "ruins"), ReadLoot(treasure.Vault, "vault"), ReadLoot(treasure.Essences, "essences")) : null;

@@ -14,7 +14,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 19;
+    private const int Version = 20;
 
     private readonly SqliteConnection _db;
     private readonly BlockingCollection<(WorldChanges? Changes, ManualResetEventSlim? Done)> _queue = [];
@@ -157,6 +157,11 @@ public sealed class SqliteWorldStore : IWorldStore
         // Version 19 also writes what is better about relics behind other items, which older ones could not read.
         if (version < 19)
             Run("ALTER TABLE players ADD COLUMN powers TEXT NOT NULL DEFAULT ''");
+        if (version < 20)
+            Run("""
+                ALTER TABLE players ADD COLUMN clan_ready INTEGER NOT NULL DEFAULT 0;
+                CREATE TABLE clans (id INTEGER PRIMARY KEY, name TEXT NOT NULL, members TEXT NOT NULL);
+                """);
         if (version != Version)
             Run("INSERT OR REPLACE INTO facts VALUES ('version', $a)", ("$a", Version.ToString(CultureInfo.InvariantCulture)));
         transaction.Commit();
@@ -215,7 +220,7 @@ public sealed class SqliteWorldStore : IWorldStore
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Rock.Add(new SavedRock((uint)r.GetInt64(0), new RockCell((sbyte)r.GetInt32(1), (sbyte)r.GetInt32(2)), r.IsDBNull(3) ? null : r.GetDouble(3), r.GetInt64(4)));
-        command.CommandText = "SELECT name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known, health, food, water, exposure, wet, effect, effect_for, slept, fate, cause, fate_by, bed_ready, powers FROM players";
+        command.CommandText = "SELECT name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known, health, food, water, exposure, wet, effect, effect_for, slept, fate, cause, fate_by, bed_ready, powers, clan_ready FROM players";
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Players.Add(new PlayerRecord(r.GetString(0), r.GetInt32(1), new MoveState
@@ -229,7 +234,7 @@ public sealed class SqliteWorldStore : IWorldStore
                 }, r.IsDBNull(12) ? float.NaN : r.GetFloat(12), ReadStacks(r.GetString(13)),
                     r.GetString(14).Split(' ', StringSplitOptions.RemoveEmptyEntries),
                     new Vitals { Health = r.GetFloat(15), Food = r.GetFloat(16), Water = r.GetFloat(17), Exposure = r.GetFloat(18), WetFor = r.GetFloat(19), Effect = (Effect)r.GetByte(20), EffectFor = r.GetFloat(21) },
-                    new Sleep(r.GetInt64(22), (SleepFate)r.GetByte(23), (DeathCause)r.GetByte(24), r.GetString(25)), r.GetInt64(26), Powers.Parse(r.GetString(27))));
+                    new Sleep(r.GetInt64(22), (SleepFate)r.GetByte(23), (DeathCause)r.GetByte(24), r.GetString(25)), r.GetInt64(26), Powers.Parse(r.GetString(27)), r.GetInt64(28)));
         command.CommandText = "SELECT id, kind, x, y, z, turn, resting, contents, details, burns, island FROM objects ORDER BY id";
         using (var r = command.ExecuteReader())
             while (r.Read())
@@ -261,6 +266,11 @@ public sealed class SqliteWorldStore : IWorldStore
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Meetings.Add((r.GetString(0), r.GetString(1)));
+        // No name has a line break in it.
+        command.CommandText = "SELECT id, name, members FROM clans";
+        using (var r = command.ExecuteReader())
+            while (r.Read())
+                world.Clans.Add(new SavedClan((uint)r.GetInt64(0), r.GetString(1), r.GetString(2).Split((char)10)));
         command.CommandText = "SELECT id, x, y, z, yaw FROM buildings";
         using (var r = command.ExecuteReader())
             while (r.Read())
@@ -365,7 +375,7 @@ public sealed class SqliteWorldStore : IWorldStore
         {
             var s = p.State;
             var v = p.Vitals ?? new Vitals();
-            Run("INSERT OR REPLACE INTO players VALUES ($key, $name, $start, $frame, $x, $y, $z, $vx, $vy, $vz, $facing, $flags, $stamina, $ground, $pack, $known, $health, $food, $water, $exposure, $wet, $effect, $effectFor, $slept, $fate, $cause, $by, $bed, $powers)",
+            Run("INSERT OR REPLACE INTO players VALUES ($key, $name, $start, $frame, $x, $y, $z, $vx, $vy, $vz, $facing, $flags, $stamina, $ground, $pack, $known, $health, $food, $water, $exposure, $wet, $effect, $effectFor, $slept, $fate, $cause, $by, $bed, $powers, $clan)",
                 ("$key", PlayerRecord.KeyOf(p.Name)), ("$name", p.Name), ("$start", p.Start), ("$frame", s.Frame),
                 ("$x", s.Position.X), ("$y", s.Position.Y), ("$z", s.Position.Z),
                 ("$vx", s.Velocity.X), ("$vy", s.Velocity.Y), ("$vz", s.Velocity.Z),
@@ -373,7 +383,7 @@ public sealed class SqliteWorldStore : IWorldStore
                 ("$ground", float.IsNaN(p.Ground) ? DBNull.Value : p.Ground), ("$pack", Write(p.Pack)),
                 ("$known", string.Join(' ', p.Known ?? [])), ("$health", v.Health), ("$food", v.Food), ("$water", v.Water), ("$exposure", v.Exposure), ("$wet", v.WetFor),
                 ("$effect", (int)v.Effect), ("$effectFor", v.EffectFor),
-                ("$slept", p.Sleep.Since), ("$fate", (int)p.Sleep.Fate), ("$cause", (int)p.Sleep.Cause), ("$by", p.Sleep.By ?? ""), ("$bed", p.BedReady), ("$powers", p.Powers.ToString()));
+                ("$slept", p.Sleep.Since), ("$fate", (int)p.Sleep.Fate), ("$cause", (int)p.Sleep.Cause), ("$by", p.Sleep.By ?? ""), ("$bed", p.BedReady), ("$powers", p.Powers.ToString()), ("$clan", p.ClanReady));
         }
         foreach (uint id in changes.GoneObjects)
             Run("DELETE FROM objects WHERE id = $a", ("$a", id));
@@ -400,6 +410,11 @@ public sealed class SqliteWorldStore : IWorldStore
                 Run("DELETE FROM trees WHERE x = $a AND z = $b AND spot = $c", ("$a", id.TileX), ("$b", id.TileZ), ("$c", id.Index));
         foreach (var (a, b) in changes.Meetings)
             Run("INSERT OR IGNORE INTO meetings VALUES ($a, $b)", ("$a", a), ("$b", b));
+        foreach (var c in changes.Clans)
+            if (c.Members.Length == 0)
+                Run("DELETE FROM clans WHERE id = $a", ("$a", c.Id));
+            else
+                Run("INSERT OR REPLACE INTO clans VALUES ($a, $b, $c)", ("$a", c.Id), ("$b", c.Name), ("$c", string.Join((char)10, c.Members)));
         foreach (uint id in changes.GonePieces)
             Run("DELETE FROM pieces WHERE id = $a", ("$a", id));
         foreach (uint id in changes.GoneBuildings)

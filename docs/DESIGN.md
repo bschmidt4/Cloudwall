@@ -220,13 +220,22 @@ Chosen by Claude to keep going, and to be confirmed by playing. The numbers are 
 - Whoever was knocked down can still talk. Those who are asleep hear and say nothing.
 - Clan radio is a later, craftable item that works at any distance.
 
+## Raiding and clans (decided for Milestone 5)
+
+- **Breaking in** takes planning. Axes bring down wood in a few minutes, and stone needs several charges of powder or a cannon.
+- **While everyone is away**, a base is five times tougher, from 15 minutes after the last member of its clan left. An attack puts that off.
+- **No alarm.** Nobody is told that their base is under attack, unless they are near enough to notice.
+- **Clans** of up to 8 share houses, doors and chests. Members can hurt each other.
+- **Safe area:** 60 m around each start, for everyone, whatever they carry.
+- **Guns:** a matchlock and a cannon on wheels.
+- **Magic:** staffs from islands for a bolt of fire, a gust, a ward and a short jump. They cost stamina and wear out.
+
 ## Working defaults (not yet confirmed by playtests)
 
 - Falling into the void destroys what you carry. Drowning leaves it behind in a bag that floats.
 - Dropped things disappear after 60 minutes. A server restart starts the hour again.
 - Logs and trunks that nobody touches for 14 days while the server runs rot away, and so do carts and benches that nobody uses for 30, with whatever is in the cart. Otherwise a world that never resets would fill up with them. If there are too many all the same, felling and tunnelling stop until some are used up, and the game says so.
 - Permanent powers top out at about +30% per stat.
-- The safe area only protects newcomers. Anyone carrying cloud loot can be attacked there.
 - Being asleep on an island when it leaves means being lost with it.
 - Hunger and thirst can kill. Good cooking adds buffs on top.
 - Windows first, Steam Deck later.
