@@ -34,6 +34,10 @@ public struct MoveState()
     public ushort Stamina = Locomotion.MaxStamina;
     /// <summary>Percent slower than usual, because of a heavy pack. Set by the server.</summary>
     public byte Slow;
+    /// <summary>Ticks since standing on something, or 255 if jumping is no longer allowed.</summary>
+    public byte AirTicks;
+    /// <summary>For this many more ticks, the character still jumps as soon as it can.</summary>
+    public byte JumpWait;
 
     /// <summary>1 is full speed.</summary>
     public readonly float Pace => 1f - Slow / 100f;
@@ -69,6 +73,8 @@ public struct MoveState()
         w.Byte(AttackCooldown);
         w.UInt16(Stamina);
         w.Byte(Slow);
+        w.Byte(AirTicks);
+        w.Byte(JumpWait);
     }
 
     public static MoveState Read(ref PacketReader r) => new()
@@ -81,5 +87,7 @@ public struct MoveState()
         AttackCooldown = r.Byte(),
         Stamina = r.UInt16(),
         Slow = r.Byte(),
+        AirTicks = r.Byte(),
+        JumpWait = r.Byte(),
     };
 }

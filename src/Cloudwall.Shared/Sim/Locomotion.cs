@@ -40,6 +40,11 @@ public static partial class Locomotion
     public const float GroundAcceleration = 45f;
     public const float AirAcceleration = 12f;
     public const float JumpSpeed = 8f;
+    /// <summary>
+    /// A jump still works this long after losing one's footing, and when pressed this long before landing. On uneven
+    /// things such as logs, footing comes and goes, and the server and client can disagree about it for a tick.
+    /// </summary>
+    public const byte JumpGraceTicks = 4;
     public const float Gravity = 22f;
     public const float MaxFallSpeed = 55f;
     public const float StepHeight = 0.4f;
@@ -103,6 +108,8 @@ public static partial class Locomotion
                 Climb(ref s, ref feet, move, jump, (input.Buttons & Buttons.Drop) != 0, world);
             else
                 Swim(ref s, ref feet, direction, sprinting, (input.Buttons & Buttons.Drop) != 0, surface, flow, world);
+            s.AirTicks = s.Grounded ? (byte)0 : byte.MaxValue;
+            s.JumpWait = 0;
             s.Position = feet - frameOrigin;
             frames.Reframe(ref s, tick);
             CoolDown(ref s, input);
@@ -122,10 +129,16 @@ public static partial class Locomotion
             (grounded ? GroundAcceleration : AirAcceleration) * dt);
         float vertical = s.Velocity.Y;
 
-        if (jump && grounded)
+        if (jump)
+            s.JumpWait = JumpGraceTicks + 1;
+        bool jumped = s.JumpWait > 0 && (grounded || s.AirTicks <= JumpGraceTicks);
+        if (s.JumpWait > 0)
+            s.JumpWait--;
+        if (jumped)
         {
             vertical = JumpSpeed;
             grounded = false;
+            s.JumpWait = 0;
         }
 
         if (grounded)
@@ -150,6 +163,7 @@ public static partial class Locomotion
                 horizontal = new Vector3(vertical = 0f);
         }
 
+        s.AirTicks = grounded ? (byte)0 : jumped || s.AirTicks == byte.MaxValue || s.Climbing ? byte.MaxValue : (byte)(s.AirTicks + 1);
         s.Set(MoveFlags.Grounded, grounded);
         s.Velocity = horizontal with { Y = vertical };
         s.Position = feet - frameOrigin;

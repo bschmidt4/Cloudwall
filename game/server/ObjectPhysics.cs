@@ -109,8 +109,8 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
                 Place(body, pose);
                 PhysicsServer3D.BodySetState(body, PhysicsServer3D.BodyState.LinearVelocity, seen.Velocity with { Y = Mathf.Max(0f, seen.Velocity.Y) });
             }
-            Float(body, kind, seen with { Pose = pose });
-            reports.Add(new ObjectReport(id, pose, seen.Velocity.Length(), seen.Spin.Length()));
+            bool carried = Float(body, kind, seen with { Pose = pose });
+            reports.Add(new ObjectReport(id, pose, seen.Velocity.Length(), seen.Spin.Length(), carried));
         }
         _moved.Clear();
     }
@@ -135,10 +135,12 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
     }
 
     /// <summary>Holds up whatever is under water and carries it along with the current. Lasts for one step.</summary>
-    private void Float(Rid body, ObjectKind kind, in Motion motion)
+    /// <returns>Whether there was a current.</returns>
+    private bool Float(Rid body, ObjectKind kind, in Motion motion)
     {
         var (half, radius) = Extent(kind, motion.Pose);
         float mass = (kind == ObjectKind.Log ? LogMass : DropMass) / 3f;
+        bool carried = false;
         for (int i = -1; i <= 1; i++)
         {
             NVector3 at = motion.Pose.Position + half * i;
@@ -146,10 +148,12 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
             if (!(under > 0f))
                 continue;
             under = Mathf.Min(under, 1f);
+            carried |= flow != default;
             Vector3 arm = (half * i).ToGodot(), speed = motion.Velocity + motion.Spin.Cross(arm);
             Vector3 force = new Vector3(0, Gravity * GravityScale * Buoyancy, 0) + (flow.ToGodot() - speed) * WaterDrag;
             PhysicsServer3D.BodyApplyForce(body, force * (mass * under), arm);
         }
+        return carried;
     }
 
     private void OnMoved(uint id, PhysicsDirectBodyState3D state)

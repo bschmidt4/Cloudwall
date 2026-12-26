@@ -461,7 +461,8 @@ public sealed class ClientSession : IDisposable
             ? Vector3.Distance(predictedThen.Position, self.Position)
             : float.MaxValue;
         if (error <= CorrectionThreshold && Vector3.Distance(predictedThen.Velocity, self.Velocity) < 0.1f
-            && predictedThen.Stamina == self.Stamina && predictedThen.Flags == self.Flags && predictedThen.Slow == self.Slow)
+            && predictedThen.Stamina == self.Stamina && predictedThen.Flags == self.Flags && predictedThen.Slow == self.Slow
+            && predictedThen.AirTicks == self.AirTicks && predictedThen.JumpWait == self.JumpWait)
             return;
 
         // The server disagreed. Start again from its answer and replay everything it hasn't seen yet.

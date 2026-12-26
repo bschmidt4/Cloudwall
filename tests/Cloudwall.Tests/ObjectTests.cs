@@ -16,6 +16,7 @@ internal sealed class FakeObjectPhysics : IObjectPhysics
     public float Grip = 0.9f;
     /// <summary>Shakes on the spot at this speed once it has slowed down.</summary>
     public float Shake;
+    public bool River;
 
     public void Add(uint id, ObjectKind kind, in ObjectPose pose, bool resting) => _bodies[id] = new Body { Pose = pose, Awake = !resting };
     public void Remove(uint id) => _bodies.Remove(id);
@@ -34,7 +35,7 @@ internal sealed class FakeObjectPhysics : IObjectPhysics
             if (!b.Awake) continue;
             b.Pose = b.Pose with { Position = b.Pose.Position + b.Velocity * SimConfig.TickDelta };
             b.Velocity *= Grip;
-            reports.Add(new ObjectReport(id, b.Pose, MathF.Max(Shake, b.Velocity.Length()), 0f));
+            reports.Add(new ObjectReport(id, b.Pose, MathF.Max(Shake, b.Velocity.Length()), 0f, River));
         }
     }
 }
@@ -151,6 +152,33 @@ public class ObjectTests
         Run(120);
         Assert.Equal(0, _server.Objects.MovingCount);
         Assert.Equal(0, _physics.Awake);
+    }
+
+    [Theory]
+    [InlineData(0.18f)]
+    [InlineData(0.5f)]
+    [InlineData(0.9f)]
+    public void ALogDriftingDownARiverNeverStops(float speed)
+    {
+        _physics.River = true;
+        uint id = _server.Objects!.Add(At(0), resting: true);
+        Run(30);
+        _physics.Grip = 1f;
+        _server.Objects.Push(id, new Vector3(speed, 0, 0), default);
+        Run(5);
+        Run(180 * SimConfig.TickRate, () => Assert.Equal(1, _server.Objects.MovingCount));
+        Assert.InRange(_server.Objects.PoseOf(id)!.Value.Position.X, speed * 179f, speed * 182f);
+    }
+
+    [Fact]
+    public void ALogCreepingDownAGentleSlopeStops()
+    {
+        uint id = _server.Objects!.Add(At(0), resting: true);
+        Run(30);
+        _physics.Grip = 1f;
+        _server.Objects.Push(id, new Vector3(0.5f, 0, 0), default);
+        Run(30 * SimConfig.TickRate);
+        Assert.Equal(0, _server.Objects.MovingCount);
     }
 
     [Fact]

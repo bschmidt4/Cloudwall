@@ -92,6 +92,10 @@ public sealed partial class GameServer
         _collision = collision;
         _options = options;
         var saved = options.Store?.Load();
+        // Better to refuse to open the world than to stop when that player joins.
+        foreach (var player in saved?.Players ?? [])
+            foreach (var stack in player.Pack)
+                stack.ToStack(options.Data);
         _book = new PlayerBook(saved);
         if (options.Terrain != null)
             _terrain = new ServerTerrain(options.Terrain, saved);

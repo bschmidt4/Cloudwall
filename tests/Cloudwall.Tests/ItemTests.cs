@@ -236,6 +236,42 @@ public sealed class ItemServerTests : IDisposable
     }
 
     [Fact]
+    public void Throwing_something_onto_a_pile_does_not_move_the_pile()
+    {
+        var s = new Session();
+        var ann = s.Join("Ann");
+        var objects = s.Server.Objects!;
+        objects.Drop(new Vector3(5, 0, 0), [new ItemStack(Branch, 40)], default);
+        s.Run(60);
+        var there = objects.PoseOf(objects.Ids.Single())!.Value;
+        objects.Drop(new Vector3(3, 0, 0), [new ItemStack(Branch, 1)], new Vector3(6, 0, 0));
+        s.Run(100);
+        var pile = Assert.Single(ann.Objects).Value;
+        Assert.Equal((41, there), (pile.Items.Count, pile.Latest));
+    }
+
+    [Fact]
+    public void Things_may_come_to_rest_and_disappear_in_the_same_tick()
+    {
+        var s = new Session();
+        s.Join("Ann");
+        var objects = s.Server.Objects!;
+        for (int i = 0; i < 60; i++)
+            objects.Drop(new Vector3(i - 30, 0, i % 2 * 5), [new ItemStack(i % 2 == 0 ? Stone : Axe, 1)], default);
+        var ids = objects.Ids.ToList();
+        s.Run(60);
+        // Push each a little later than the last, so that some settle in exactly the tick in which their time is up.
+        for (int i = 0; objects.Count > 0 && i < 200 * SimConfig.TickRate; i++)
+        {
+            uint left = 3900 - s.Server.CurrentTick;
+            if (left < ids.Count + 10 && left >= 10 && objects.PoseOf(ids[(int)left - 10]) != null)
+                objects.Push(ids[(int)left - 10], new Vector3(0, 0, 1), default);
+            s.Run(1);
+        }
+        Assert.Equal(3900u, s.Server.CurrentTick);
+    }
+
+    [Fact]
     public void Requests_about_something_else_than_what_is_there_do_nothing()
     {
         var s = new Session();
@@ -420,6 +456,21 @@ public sealed class ItemServerTests : IDisposable
             var s = new Session(store);
             s.Server.Objects!.Drop(Vector3.Zero, [new ItemStack(Stone, 1)], default);
             s.Run(40);
+            s.Server.SaveNow();
+        }
+        using var again = new SqliteWorldStore(path);
+        Assert.Contains("stone", Assert.Throws<InvalidDataException>(() => new Session(again, GameData.Empty)).Message);
+    }
+
+    [Fact]
+    public void A_world_with_unknown_items_in_a_pack_refuses_to_open()
+    {
+        string path = Path.Combine(_folder, "unknown-pack.db");
+        using (var store = new SqliteWorldStore(path))
+        {
+            var s = new Session(store);
+            s.Join("Ann").GiveItem(Stone, 1);
+            s.Run(10);
             s.Server.SaveNow();
         }
         using var again = new SqliteWorldStore(path);

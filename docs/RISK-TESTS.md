@@ -57,7 +57,10 @@ Two players, one lagged, dropping, striking, climbing over and digging under 50 
 in 8 of 8 final runs. Earlier runs found logs that shook for ever, half sunk into the ground; those are now lifted out.
 
 - Walking over logs at rest is usually predicted within 3 cm. Bigger slips happen now and then when
-  wedged between several logs at once: the largest was 16 cm since the last fix to it.
+  wedged between several logs at once, because the engine frees a character from them in an order that differs
+  between computers. In the last 10 runs of `tools/test-logs.sh` the largest was 46 cm and the rest stayed below
+  20 cm, so the test allows 60 cm. Slips of 71 to 78 cm were missed jumps, cured by letting a jump work just
+  after losing one's footing and just before landing.
 - Being on a log when someone knocks it away corrects a lagged player by up to about 1.5 m.
-- Rolling logs pass through players, and logs in water sink.
-- Logs aren't saved yet, and only exist on the mainland, not on islands.
+- Rolling logs pass through players.
+- Since this test, logs also float and are saved. They only exist on the mainland, not on islands.

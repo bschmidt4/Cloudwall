@@ -9,7 +9,8 @@ using Cloudwall.Shared.World;
 namespace Cloudwall.Server;
 
 /// <summary>What the physics did to one object in the last step.</summary>
-public readonly record struct ObjectReport(uint Id, ObjectPose Pose, float Speed, float Spin);
+/// <param name="Carried">Whether it floats in a current.</param>
+public readonly record struct ObjectReport(uint Id, ObjectPose Pose, float Speed, float Spin, bool Carried = false);
 
 /// <summary>Moves loose objects around. The engine provides the real one, tests a simple one.</summary>
 public interface IObjectPhysics
@@ -45,6 +46,11 @@ public sealed class WorldObjects
     /// <summary>Wedged objects can shake on the spot, so the physics calls them fast although they go nowhere.</summary>
     private const int StillRestTicks = 30;
     private const float ShakeDistance = 0.08f, ShakeTurn = 0.9986f;
+    /// <summary>
+    /// Something afloat that keeps getting this much further is being carried down a river, and must not stop. On land
+    /// a log can creep down a gentle slope for ever, so there it is stopped.
+    /// </summary>
+    private const float TravelDistance = 0.3f;
     /// <summary>Counts as moving, but the physics stopped mentioning it: it fell asleep by itself.</summary>
     private const int SilentTicks = 4;
 
@@ -57,7 +63,10 @@ public sealed class WorldObjects
         public uint EndTick;
         public ObjectPose Pose = pose;
         public bool Moving;
-        public uint MovingSince, LastReport;
+        public uint LastReport;
+        /// <summary>Where it was when it last got anywhere, and when that was.</summary>
+        public Vector3 Reached = pose.Position;
+        public uint ReachedTick;
         public int SlowTicks;
         /// <summary>Where it was when it last really went somewhere, and for how long it has stayed there.</summary>
         public ObjectPose Anchor = pose;
@@ -134,6 +143,8 @@ public sealed class WorldObjects
         if (!_items.Remove(id, out var item))
             return;
         _moving.Remove(id);
+        // It may have come to rest in this very tick.
+        _rested.Remove(id);
         _grid.Remove(id);
         _physics.Remove(id);
         _removed.Add(id);
@@ -143,22 +154,39 @@ public sealed class WorldObjects
         WakeAround(item.Pose.Position, LogShape.Length * 2f);
     }
 
-    /// <summary>Things of the same kind dropped this close together become one pile.</summary>
+    /// <summary>Things of the same kind that land this close together become one pile.</summary>
     private const float PileDistance = 1.5f;
 
     /// <summary>Lets items fall to the ground.</summary>
     public void Drop(Vector3 at, ItemStack[] contents, Vector3 velocity)
     {
-        if (contents is [{ Wear: 0 } stack] && _data.Items[stack.Item].Uses == 0)
-            foreach (var item in Near(at, PileDistance))
-                if (item.Contents is [{ Wear: 0 } pile] && pile.Item == stack.Item && pile.Count + stack.Count <= GameData.MaxStack)
-                {
-                    contents = [stack with { Count = (ushort)(pile.Count + stack.Count) }];
-                    Remove(item.Id);
-                    break;
-                }
         uint id = Add(new ObjectPose(at, Quaternion.Identity), resting: false, ObjectKind.Drop, contents);
         Push(id, velocity, default);
+    }
+
+    /// <summary>
+    /// Adds something that just landed to a pile of the same kind. The pile stays where it lies, so that nobody can
+    /// move other people's things by throwing something at them.
+    /// </summary>
+    private void JoinPile(uint id)
+    {
+        if (!_items.TryGetValue(id, out var landed) || landed.Contents is not [{ Wear: 0 } stack] || _data.Items[stack.Item].Uses != 0)
+            return;
+        Item? pile = null;
+        foreach (var other in Near(landed.Pose.Position, PileDistance))
+            if (other != landed && !other.Moving && other.Contents is [{ Wear: 0 } there] && there.Item == stack.Item
+                && there.Count + stack.Count <= GameData.MaxStack)
+            {
+                pile = other;
+                break;
+            }
+        if (pile == null)
+            return;
+        Remove(id);
+        Remove(pile.Id);
+        // A new object, so that nobody can act on what used to be in it.
+        uint both = Add(pile.Pose, resting: true, ObjectKind.Drop, [stack with { Count = (ushort)(pile.Contents[0].Count + stack.Count) }]);
+        _items[both].EndTick = Math.Max(landed.EndTick, pile.EndTick);
     }
 
     /// <summary>What is in a pile or bag, or null if there is no such thing.</summary>
@@ -262,7 +290,8 @@ public sealed class WorldObjects
     private void StartMoving(Item item)
     {
         item.Moving = true;
-        item.MovingSince = item.LastReport = _tick;
+        item.ReachedTick = item.LastReport = _tick;
+        item.Reached = item.Pose.Position;
         item.SlowTicks = item.StillTicks = 0;
         _moving.Add(item.Id);
         _physics.SetMoving(item.Id);
@@ -305,8 +334,10 @@ public sealed class WorldObjects
                 // Whatever leaned on it gets a fresh chance to fall.
                 WakeAround(item.Pose.Position, LogShape.Length);
             }
-            // Something still wobbling after a long time is stuck, so be less and less picky.
-            float patience = item.Moving ? 1f + (tick - item.MovingSince) / (6f * SimConfig.TickRate) : 1f;
+            if (report.Carried && Vector3.DistanceSquared(report.Pose.Position, item.Reached) > TravelDistance * TravelDistance)
+                (item.Reached, item.ReachedTick) = (report.Pose.Position, tick);
+            // Something still wobbling after a long time without getting anywhere is stuck, so be less and less picky.
+            float patience = item.Moving ? 1f + (tick - item.ReachedTick) / (6f * SimConfig.TickRate) : 1f;
             item.SlowTicks = report.Speed < RestSpeed * patience && report.Spin < RestSpin * patience ? item.SlowTicks + 1 : 0;
             item.StillTicks++;
             if (!SamePlace(report.Pose, item.Anchor, ShakeDistance, ShakeTurn))
@@ -332,6 +363,12 @@ public sealed class WorldObjects
                 _ended.Add(id);
         foreach (uint id in _ended)
             Rest(_items[id]);
+        _ended.Clear();
+        foreach (uint id in _rested)
+            if (_items[id].Kind == ObjectKind.Drop)
+                _ended.Add(id);
+        foreach (uint id in _ended)
+            JoinPile(id);
         if (tick % (10 * SimConfig.TickRate) != 0)
             return;
         _ended.Clear();

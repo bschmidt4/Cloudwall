@@ -12,6 +12,6 @@ play() { "$G" --headless --path game -- --autopilot --role "$1" --name "$1" --po
 play watcher $PORT & A=$!
 play feller $((PORT+1)); B=$?
 wait $A; A=$?
-grep -hE 'RESULT|still moving|ERROR|Exception|disconnected' "$T"/*.log
+grep -hE 'RESULT|slip\]|still moving|ERROR|Exception|disconnected' "$T"/*.log
 [ $A = 0 ] && [ $B = 0 ] && [ "$(grep -ho 'layout=[0-9a-f]*' "$T"/*.log | sort -u | wc -l)" = 1 ] \
   && echo "PASS: both saw the same logs" || { echo "FAIL (watcher=$A feller=$B)"; exit 1; }

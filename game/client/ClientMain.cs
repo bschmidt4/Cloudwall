@@ -89,6 +89,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _autopilot = args.Get("role", "") is { Length: > 0 } role
                 ? role is "roam" or "return" ? new WorldPilot(_session, role)
                     : role == "porter" ? new ItemPilot(_session)
+                    : role == "rafter" ? new RaftPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
                 : new Autopilot(_session, args.Get("seconds", 60));
         }
@@ -135,6 +136,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (_pack.Visible && (key is Key.Escape or Key.Tab))
         {
             _pack.Toggle();
+            // A button still held from dragging must not attack or dig.
+            _ignoreClick = true;
             Input.MouseMode = Input.MouseModeEnum.Captured;
         }
         else if (key == Key.Escape)

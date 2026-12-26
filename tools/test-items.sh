@@ -13,6 +13,8 @@ serve() { "$G" --headless --path game -- --server --map land --start 0 --shortcu
 serve porter $((PORT+1))
 $B proxy --listen $((PORT+2)) --port $((PORT+1)) --latency 100 --loss 2 > /dev/null 2>&1 &
 (sleep 3; timeout 70 "$G" --headless --path game -- --autopilot --role porter --name porter --port $((PORT+2)) > "$T/play.log" 2>&1; echo $? > "$T/porter.exit") & PORTER=$!
+# Another watches logs drift down a river for most of a minute.
+(sleep 3; timeout 80 "$G" --headless --path game -- --autopilot --role rafter --name rafter --port $((PORT+1)) > "$T/raft.log" 2>&1; echo $? > "$T/rafter.exit") & RAFTER=$!
 
 FAILED=0
 for ((i = 1; i <= ROUNDS; i++)); do
@@ -25,6 +27,6 @@ for ((i = 1; i <= ROUNDS; i++)); do
   sleep 0.5
   $B count --world "$W/trade.db" || FAILED=1
 done
-wait $PORTER
+wait $PORTER $RAFTER
 grep -hE 'RESULT|PROBLEM|ERROR:|Exception|disconnected' "$T"/*.log | grep -vE 'BUG: Unref|RID alloc' | sort | uniq -c
-[ $FAILED = 0 ] && [ "$(cat "$T/porter.exit")" = 0 ] && echo PASS || { echo FAIL; exit 1; }
+[ $FAILED = 0 ] && [ "$(cat "$T/porter.exit")" = 0 ] && [ "$(cat "$T/rafter.exit")" = 0 ] && echo PASS || { echo FAIL; exit 1; }

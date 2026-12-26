@@ -196,6 +196,47 @@ public class MovementTests
         Assert.InRange(changes, 1, 3);
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(4, true)]
+    [InlineData(8, false)]
+    public void A_jump_just_after_walking_off_an_edge_still_works(int late, bool jumps)
+    {
+        var world = new BoxCollision(Floor, (new(-5, 0, -5), new(5, 3, 5)));
+        var s = new MoveState { Position = new Vector3(0, 3.01f, 0) };
+        Run(ref s, world, 200, 0, 1, until: m => m.AirTicks == late && m.Position.Z < -5);
+        Assert.False(s.Grounded);
+        float highest = 0;
+        // Pressing again in the air must not jump a second time.
+        for (int i = 0; i < 40; i++)
+        {
+            Run(ref s, world, 1, 0, 1, i % 2 == 0 ? Buttons.Jump : Buttons.None);
+            if (i < 12) highest = MathF.Max(highest, s.Position.Y);
+            else Assert.True(s.Position.Y <= highest + 0.1f);
+        }
+        Assert.Equal(jumps, highest > 3.5f);
+        Assert.True(highest < 4.6f, $"reached {highest}");
+    }
+
+    [Theory]
+    [InlineData(3, true)]
+    [InlineData(8, false)]
+    public void A_jump_pressed_just_before_landing_still_works(int early, bool jumps)
+    {
+        var world = new BoxCollision(Floor);
+        var start = new MoveState { Position = new Vector3(0, 2, 0), AirTicks = 255 };
+        var s = start;
+        int fall = 0;
+        Run(ref s, world, 60, 0, 0, until: m => { fall++; return m.Grounded; });
+        s = start;
+        Run(ref s, world, fall - early, 0, 0);
+        Run(ref s, world, 1, 0, 0, Buttons.Jump);
+        float highest = 0;
+        Run(ref s, world, early + 1, 0, 0);
+        Run(ref s, world, 10, 0, 0, until: m => { highest = MathF.Max(highest, m.Position.Y); return false; });
+        Assert.Equal(jumps, highest > 0.5f);
+    }
+
     [Fact]
     public void Hopping_along_does_not_make_sprinting_free()
     {

@@ -50,6 +50,7 @@ This file records what has been decided. Change it when a decision changes.
 - Trees fall and split into physical logs, and boulders into stones. Large things are carried on the shoulder (slower, unable to fight) or hauled in carts, which can be ambushed. Logs can also be cut into planks on the spot, and planks go in the pack.
 - The pack has limited slots and limited weight. Starting numbers: 24 slots, no effect up to 40 kg, half speed at the most, 60 kg.
 - **Logs and dropped things float**, and rivers carry them along, over the edge if nobody catches them.
+- **Dropped things join a pile** of the same kind within 1.5 m once they land. The pile stays where it lies.
 - **Rolling logs** pass through players for now. In Milestone 3, with health, they knock people back and hurt them.
 - **Trees** spread seedlings nearby until an area is full. A fully cleared area stays bare unless seeds spread in or someone plants there. They never grow inside bases.
 - **Surface stone** runs out for good. **Underground nodes** last a long time and slowly refill. They are reached through private shafts dug from hatches, or through natural caves with richer nodes that everyone fights over.

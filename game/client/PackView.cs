@@ -24,6 +24,7 @@ public partial class PackView(ClientSession session) : CanvasLayer
     private readonly Label _held = new() { Visible = false };
     private readonly List<Slot> _slots = [];
     private int _from = -1, _count;
+    private ItemStack _dragged;
 
     public PackView() : this(null!) { }
 
@@ -100,8 +101,8 @@ public partial class PackView(ClientSession session) : CanvasLayer
         _weightFill.BgColor = pack.Grams > rules.ComfortGrams ? new Color(0.9f, 0.55f, 0.2f) : new Color(0.45f, 0.8f, 0.3f);
         _weightText.Text = $"{pack.Grams / 1000f:0.0} of {rules.MaxGrams / 1000f:0} kg" +
             (pack.Slow > 0 ? $", {pack.Slow}% slower" : $", slows you above {rules.ComfortGrams / 1000f:0} kg");
-        // What was being dragged may be gone.
-        if (_from >= 0 && (_from >= pack.Slots.Count || pack.Slots[_from].Empty))
+        // What was being dragged may be gone, or something else may have taken its place.
+        if (_from >= 0 && (_from >= pack.Slots.Count || pack.Slots[_from] is var now && (now.Empty || now.Item != _dragged.Item || now.Wear != _dragged.Wear)))
             Release();
     }
 
@@ -145,6 +146,7 @@ public partial class PackView(ClientSession session) : CanvasLayer
             if (_from >= 0 || slot < 0 || session.Pack.Slots[slot] is not { Empty: false } stack)
                 return;
             _from = slot;
+            _dragged = stack;
             _count = button.ButtonIndex == MouseButton.Left ? stack.Count : (stack.Count + 1) / 2;
             _held.Text = $"{_count} {session.Data.Items[stack.Item].Name}";
             _held.Position = button.Position + new Vector2(14, 10);
