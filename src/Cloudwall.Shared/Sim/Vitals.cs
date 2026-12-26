@@ -93,7 +93,8 @@ public record struct Vitals()
     }
 
     /// <summary>What a stretch of time does to someone.</summary>
-    public void Pass(float seconds, float feels, LivingRules rules)
+    /// <param name="healing">How many times faster than usual health comes back.</param>
+    public void Pass(float seconds, float feels, LivingRules rules, float healing = 1f)
     {
         float minutes = seconds / 60f;
         WetFor = MathF.Max(0f, WetFor - seconds);
@@ -122,7 +123,7 @@ public record struct Vitals()
         if (harm > 0f)
             Health = MathF.Max(0f, Health - Full * harm * minutes);
         else if (HurtFor <= 0f && poison <= 0f)
-            Health = MathF.Min(Full, Health + Full * minutes / rules.HealMinutes);
+            Health = MathF.Min(Full, Health + Full * healing * minutes / rules.HealMinutes);
         HurtFor = MathF.Max(0f, HurtFor - seconds);
     }
 }

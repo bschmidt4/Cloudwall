@@ -267,6 +267,8 @@
     "mostMinutes": 15,
     // How much of the cold or heat they take away, compared with "climate" above.
     "warms": 0.5,
-    "cools": 0.5
+    "cools": 0.5,
+    // How many times faster health comes back.
+    "heals": 3
   }
 }

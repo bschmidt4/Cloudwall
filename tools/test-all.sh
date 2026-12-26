@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds everything, then runs the unit tests and every game check side by side. With "load", also runs the
-# 200-player load test with 20,000 pieces, 2,000 logs, 300 animals and 200 fires in the rain afterwards, on its own so that nothing disturbs the timing. Logs go to the folder it prints.
+# 200-player load tests with 20,000 pieces, 2,000 logs, 300 animals and 200 fires in the rain afterwards, on their own so that nothing
+# disturbs the timing: first a peaceful crowd, then a battle in which everyone is armed. Logs go to the folder it prints.
 cd "$(dirname "$0")/.." || exit 1
 . tools/ready.sh
 G="${GODOT:?Set GODOT to the Godot console executable}"
@@ -35,15 +36,20 @@ for t in "${!JOBS[@]}"; do wait ${JOBS[$t]} && echo "PASS $t" || { echo "FAIL $t
 island $((P+10)) > "$D/island.txt" 2>&1
 smooth() { [ "$(grep -c 'corrections=0 ' "$D/island.txt")" = 2 ]; }
 smooth && echo "PASS island" || { echo "FAIL island"; BAD=1; grep RESULT "$D/island.txt"; }
-if [ "$1" = load ]; then
-  "$G" --headless --path game -- --server --map land --start 0 --pieces 20000 --logs 2000 --rolling 30 --animals 300 --fires 200 --weather rain --metrics "$W/load.csv" --world "$W/load.db" --port $((P+30)) > "$D/load-server.txt" 2>&1 & S=$!
-  ready "$D/load-server.txt"
+# The name of a scenario, and any other flags for its server
+load() {
+  "$G" --headless --path game -- --server --map land --start 0 --pieces 20000 --logs 2000 --rolling 30 ${2:-} --animals 300 --fires 200 --weather rain --metrics "$W/$1.csv" --world "$W/$1.db" --port $((P+30)) > "$D/$1-server.txt" 2>&1 & S=$!
+  ready "$D/$1-server.txt"
   "${BOTS[@]}" proxy --listen $((P+31)) --port $((P+30)) --latency 100 --loss 2 > /dev/null 2>&1 & Q=$!
   sleep 1
-  "${BOTS[@]}" --port $((P+31)) --count 200 --scenario crowd --seconds 36 2>&1 | grep RESULT
-  kill $S $Q
+  "${BOTS[@]}" --port $((P+31)) --count 200 --scenario $1 --seconds 36 2>&1 | grep -E "RESULT|FIGHT"
+  kill $S $Q; wait $S $Q 2>/dev/null
   # 99% of updates in time and nobody lost once all have joined. Under 32 KB/s for each player from ten seconds later:
   # until then they are still downloading the houses around them, which happens once.
-  awk -F, 'NR==1 {print} $2==200 {print; n++; if ($6 < 99 || $8 > 0 || (n > 1 && $7 > 32)) bad=1} END {exit !(n > 2 && !bad)}' "$D/load.csv" && echo "PASS load" || { echo "FAIL load"; BAD=1; }
+  awk -F, 'NR==1 {print} $2==200 {print; n++; if ($6 < 99 || $8 > 0 || (n > 1 && $7 > 32)) bad=1} END {exit !(n > 2 && !bad)}' "$D/$1.csv" && echo "PASS load $1" || { echo "FAIL load $1"; BAD=1; }
+}
+if [ "$1" = load ]; then
+  load crowd
+  load battle --shortcuts
 fi
 exit $BAD

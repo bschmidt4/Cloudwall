@@ -56,7 +56,7 @@ public sealed partial class GameServer
         if (p.State.Frame == 0 && (p.State.Swimming || _collision.WaterAt(p.State.Position, out _) - p.State.Position.Y > WadeDepth) || RainedOn(p))
             p.Vitals.WetFor = Math.Max(1, rules.WetSeconds);
         bool poisoned = p.Vitals.Poison > 0f;
-        p.Vitals.Pass(1f, FeelsTo(p, rules), rules);
+        p.Vitals.Pass(1f, FeelsTo(p, rules), rules, _options.Data.Cooking?.Hastens(p.Vitals.Effect) ?? 1f);
         if (p.Vitals.Dead)
             Die(p, poisoned ? DeathCause.Poison : CauseOf(p.Vitals));
         else

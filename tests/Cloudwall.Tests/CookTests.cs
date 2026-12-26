@@ -254,6 +254,32 @@ public sealed class CookTests : IDisposable
         return v;
     }
 
+    [Theory]
+    [InlineData("raw_meat root herb", "healers_stew")]
+    [InlineData("grain berries herb", "mending_porridge")]
+    [InlineData("moonfin mushroom herb", "moonlit_broth")]
+    public void Some_meals_heal_faster_but_not_right_after_a_blow(string pot, string dish)
+    {
+        Assert.Equal(dish, Rules.DishOf(Pot(pot))!.Id);
+        var v = new Vitals();
+        v.Hurt(60f, 10f);
+        var plain = v;
+        v = After(v, pot);
+        Assert.Equal(Effect.Healing, v.Effect);
+        for (int i = 0; i < 10; i++)
+            v.Pass(1f, 0f, Data.Living!, Rules.Hastens(v.Effect));
+        Assert.Equal(40f, v.Health);
+        for (int i = 0; i < 40; i++)
+        {
+            v.Pass(1f, 0f, Data.Living!, Rules.Hastens(v.Effect));
+            plain.Pass(1f, 0f, Data.Living!);
+        }
+        Assert.Equal(40f + 40f * Rules.Heals / 3f, v.Health, 0.1f);
+        Assert.InRange(plain.Health, 49f, 51f);
+        // Not once it wears off
+        Assert.Equal(1f, Rules.Hastens(Effect.None));
+    }
+
     [Fact]
     public void Effects_run_out_and_the_newest_replaces_the_last()
     {

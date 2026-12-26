@@ -179,7 +179,7 @@ public sealed partial class GameData
     private sealed record FarmLine(float GrowMinutes, float KeepHours, int MostEach, Dictionary<string, CropLine> Crops);
     private sealed record SeedLine(string Tree, string[] Soil);
     private sealed record ForestLine(float GrowHours, float SpreadHours, float SpreadMeters, int SeedsPerTree, float FindsHours, float StartFindsHours, Dictionary<string, SeedLine> Seeds);
-    private sealed record CookLine(string Makes, int Most, float Seconds, float Better, float NamedBetter, int MinutesEach, int MostMinutes, float Warms, float Cools);
+    private sealed record CookLine(string Makes, int Most, float Seconds, float Better, float NamedBetter, int MinutesEach, int MostMinutes, float Warms, float Cools, float Heals);
     private sealed record DishLine([property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] string[] Of, string Effect = "", string Color = "c98a4b");
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
         int LargeDropHours = 24, int LogDays = 14, int StandDays = 30, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null,
@@ -359,7 +359,7 @@ public sealed partial class GameData
     {
         if (name == "")
             return Effect.None;
-        Check(name is "warming" or "cooling" or "tireless", $"{where} must be warming, cooling or tireless.");
+        Check(name is "warming" or "cooling" or "tireless" or "healing", $"{where} must be warming, cooling, tireless or healing.");
         return Enum.Parse<Effect>(name, ignoreCase: true);
     }
 
@@ -372,6 +372,7 @@ public sealed partial class GameData
         Check(c.Better is >= 0.1f and <= 10f && c.NamedBetter is >= 0.1f and <= 10f, "rules.json: better and namedBetter must be 0.1 to 10.");
         Check(c.MinutesEach is >= 0 and <= 250 && c.MostMinutes is >= 0 and <= 40, "rules.json: minutesEach must be 0 to 250, and mostMinutes 0 to 40.");
         Check(c.Warms is >= 0f and <= 3f && c.Cools is >= 0f and <= 3f, "rules.json: warms and cools must be 0 to 3.");
+        Check(c.Heals is >= 1f and <= 20f, "rules.json: heals must be 1 to 20.");
         var all = new List<Dish>();
         foreach (var line in JsonSerializer.Deserialize<DishLine[]>(text, Format) ?? throw new InvalidDataException("The dish list is empty."))
         {
@@ -391,7 +392,7 @@ public sealed partial class GameData
             Check(line.Color.Length == 6 && uint.TryParse(line.Color, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _), $"dishes.json: the color of {line.Id} must look like 8a6240.");
             all.Add(new Dish((byte)all.Count, line.Id, line.Name, of, EffectCalled(line.Effect, $"dishes.json: the effect of {line.Id}"), uint.Parse(line.Color, NumberStyles.HexNumber, CultureInfo.InvariantCulture)));
         }
-        return new CookRules(makes, c.Most, Math.Max(1, (int)(c.Seconds * SimConfig.TickRate)), c.Better, c.NamedBetter, c.MinutesEach, c.MostMinutes, c.Warms, c.Cools, all);
+        return new CookRules(makes, c.Most, Math.Max(1, (int)(c.Seconds * SimConfig.TickRate)), c.Better, c.NamedBetter, c.MinutesEach, c.MostMinutes, c.Warms, c.Cools, c.Heals, all);
     }
 
     /// <summary>The dish that a cooked meal is, or null.</summary>

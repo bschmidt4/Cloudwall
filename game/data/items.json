@@ -8,7 +8,7 @@
   { "id": "plank", "name": "Plank", "kg": 2, "stack": 10, "color": "c79a62", "burnMinutes": 6 },
   // "food" and "water" are how much of a full 100 eating one gives.
   // One that "cures" ends poisoning when eaten raw.
-  // "effect" is warming, cooling or tireless. It only comes out when cooked together with a "seasoning".
+  // "effect" is warming, cooling, tireless or healing. It only comes out when cooked together with a "seasoning".
   { "id": "berries", "name": "Berries", "kg": 0.1, "stack": 20, "color": "b03a5b", "food": 4, "water": 3, "effect": "cooling" },
   { "id": "mushroom", "name": "Mushroom", "kg": 0.1, "stack": 20, "color": "b5835a", "food": 7, "effect": "tireless" },
   { "id": "root", "name": "Root", "kg": 0.3, "stack": 20, "color": "d98b45", "food": 10, "effect": "warming" },

@@ -4,7 +4,7 @@ namespace Cloudwall.Shared;
 public static class SimConfig
 {
     /// <summary>Bump whenever a message layout or movement rule changes. Mismatched clients are refused.</summary>
-    public const ushort ProtocolVersion = 25;
+    public const ushort ProtocolVersion = 26;
 
     public const int DefaultPort = 7777;
     public const int TickRate = 30;

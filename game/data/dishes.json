@@ -1,7 +1,7 @@
 [
   // Mixes that have a name. Players find them by trying, and then remember them.
   // "of" is what goes in, in any amounts. Anything else in it makes it another dish.
-  // "effect" is only needed for one that its ingredients would not have: warming, cooling or tireless.
+  // "effect" is only needed for one that its ingredients would not have: warming, cooling, tireless or healing.
   { "id": "stewed_berries", "name": "Stewed berries", "of": ["berries"], "color": "8f2f55" },
   { "id": "grilled_mushrooms", "name": "Grilled mushrooms", "of": ["mushroom"], "color": "9a6a40" },
   { "id": "baked_roots", "name": "Baked roots", "of": ["root"], "color": "c97a35" },
@@ -26,5 +26,7 @@
   { "id": "baked_carp", "name": "Baked carp", "of": ["carp"], "color": "a5793c" },
   { "id": "carp_stew", "name": "Carp stew", "of": ["carp", "root"], "color": "b0703a" },
   { "id": "fish_cakes", "name": "Fish cakes", "of": ["carp", "grain"], "color": "c79a55" },
-  { "id": "moonlit_broth", "name": "Moonlit broth", "of": ["moonfin", "herb", "mushroom"], "color": "6fb5cf" }
+  { "id": "moonlit_broth", "name": "Moonlit broth", "of": ["moonfin", "herb", "mushroom"], "effect": "healing", "color": "6fb5cf" },
+  { "id": "healers_stew", "name": "Healer's stew", "of": ["raw_meat", "root", "herb"], "effect": "healing", "color": "b5563c" },
+  { "id": "mending_porridge", "name": "Mending porridge", "of": ["grain", "berries", "herb"], "effect": "healing", "color": "c6a07f" }
 ]

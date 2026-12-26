@@ -12,6 +12,8 @@ public enum Effect : byte
     Cooling,
     /// <summary>Stamina comes back faster.</summary>
     Tireless,
+    /// <summary>Health comes back faster.</summary>
+    Healing,
 }
 
 /// <summary>What eating something gives. Every cooked meal is different, so each carries its own.</summary>
@@ -36,8 +38,9 @@ public sealed record Dish(byte Index, string Id, string Name, IReadOnlyList<Item
 /// <param name="MinutesEach">How long an effect lasts for each ingredient that adds to it.</param>
 /// <param name="Warms">How much of the cold a warming meal takes away, in the numbers of the climate.</param>
 /// <param name="Cools">How much of the heat a cooling one does.</param>
+/// <param name="Heals">How many times faster health comes back after a healing one.</param>
 public sealed record CookRules(ItemKind Makes, int Most, int Ticks, float Better, float NamedBetter, int MinutesEach, int MostMinutes,
-    float Warms, float Cools, IReadOnlyList<Dish> Dishes)
+    float Warms, float Cools, float Heals, IReadOnlyList<Dish> Dishes)
 {
     /// <summary>The dish with exactly these ingredients, or null.</summary>
     public Dish? DishOf(IReadOnlyCollection<ItemKind> pot)
@@ -62,4 +65,7 @@ public sealed record CookRules(ItemKind Makes, int Most, int Ticks, float Better
 
     /// <summary>How much an effect changes what the weather feels like: above 0 against the cold, below 0 against the heat.</summary>
     public float Eases(Effect effect) => effect switch { Effect.Warming => Warms, Effect.Cooling => -Cools, _ => 0f };
+
+    /// <summary>How many times faster than usual someone heals.</summary>
+    public float Hastens(Effect effect) => effect == Effect.Healing ? Heals : 1f;
 }
