@@ -57,14 +57,17 @@ public sealed partial class GameServer
             p.Vitals.WetFor = Math.Max(1, rules.WetSeconds);
         // It goes on for a moment after they are out of it.
         if (BreathesPoison(p) && p.Vitals.Poison < BadAirPoison)
-            (p.Vitals.Poison, p.PoisonedBy) = (BadAirPoison, p.Vitals.Poison > 0f ? p.PoisonedBy : null);
+            (p.Vitals.Poison, p.PoisonedBy) = (BadAirPoison, null);
         bool poisoned = p.Vitals.Poison > 0f;
+        var trouble = TroubleOf(p);
+        if (trouble != Trouble.None && _options.Data.Combat is { } combat && _options.Data.Weather is { } weather)
+            p.Vitals.Hurt(trouble == Trouble.Sand ? weather.Strong.SandHarm : weather.Strong.AshHarm, combat.HealDelay);
         p.Vitals.Pass(1f, FeelsTo(p, rules), rules, _options.Data.Cooking?.Hastens(p.Vitals.Effect) ?? 1f);
         if (p.Vitals.Dead)
         {
             if (poisoned)
                 TellOfPoison(p, p.PoisonedBy);
-            Die(p, poisoned ? DeathCause.Poison : CauseOf(p.Vitals), poisoned ? p.PoisonedBy : null);
+            Die(p, poisoned ? DeathCause.Poison : trouble == Trouble.Sand ? DeathCause.Sand : trouble == Trouble.Ash ? DeathCause.Ash : CauseOf(p.Vitals), poisoned ? p.PoisonedBy : null);
         }
         else
             SendVitals(p);
@@ -73,8 +76,7 @@ public sealed partial class GameServer
     private const float BadAirPoison = 4f;
 
     /// <summary>Whether someone is in poison air, with nothing that keeps it out.</summary>
-    private bool BreathesPoison(ServerPlayer p) => _terrain != null && p.State.Frame == 0 && _terrain.Map.Flora.Air.Holds(p.World) && !Underground(p.World)
-        && p.Vitals.Effect != Cloudwall.Shared.Items.Effect.Breathing && !p.Pack.Worn.Any(s => !s.Empty && _options.Data.KindOf(s).Filters);
+    private bool BreathesPoison(ServerPlayer p) => _terrain != null && p.State.Frame == 0 && _terrain.Map.Flora.Air.Holds(p.World, SkyOver(Biome.Swamp).Swell) && !Underground(p.World) && !BreathesClean(p);
 
     /// <summary>Tells whoever shot the arrow that its poison killed someone.</summary>
     private void TellOfPoison(ServerPlayer dead, ServerPlayer? by)
@@ -127,7 +129,7 @@ public sealed partial class GameServer
         var sky = SkyOver(biome);
         // Whoever has found shelter from the rain must not freeze in the wind instead, except in a storm.
         bool calm = indoors || sky.Falling <= SkyState.Heavy && (roof || CrownOver(p) != null);
-        float wind = calm || _options.Data.Weather is not { } weather ? 0f : sky.Wind * weather.WindChill;
+        float wind = calm || _options.Data.Weather is not { } weather ? 0f : sky.Wind * weather.WindChill + sky.Frost * weather.Strong.FrostChill;
         float eases = _options.Data.Cooking?.Eases(p.Vitals.Effect) ?? 0f;
         var clothes = p.Pack.Worn.Where(s => !s.Empty).Select(s => _options.Data.KindOf(s));
         return Vitals.Feels(new Surroundings(biome, DayTime.Daylight(DayTime.At(DaySeconds, rules.DayMinutes)), p.Vitals.Wet, roof, indoors, FireFor(p),
@@ -159,7 +161,7 @@ public sealed partial class GameServer
         // Rounded up, so that nobody walks around with 0 health.
         static byte Whole(float value) => (byte)Math.Clamp(MathF.Ceiling(value), 0f, 255f);
         var show = (Whole(p.Vitals.Most), Whole(p.Vitals.Health), Whole(p.Vitals.Food), Whole(p.Vitals.Water), (sbyte)p.Vitals.Exposure,
-            (sbyte)Math.Clamp(FeelsTo(p, rules) * 50f, -127f, 127f), p.Vitals.Wet,
+            (sbyte)Math.Clamp(FeelsTo(p, rules) * 50f, -127f, 127f), (byte)((p.Vitals.Wet ? 1 : 0) | (int)TroubleOf(p) << 1),
             // In steps of ten seconds, because nobody needs to hear about each one.
             p.Vitals.Effect, (byte)Math.Clamp(MathF.Ceiling(p.Vitals.EffectFor / 10f), 0f, 255f), Whole(p.Vitals.Poison));
         if (p.ShownVitals == show)
@@ -171,7 +173,7 @@ public sealed partial class GameServer
         _writer.Byte(show.Item4);
         _writer.SByte(show.Item5);
         _writer.SByte(show.Item6);
-        _writer.Bool(show.Item7);
+        _writer.Byte(show.Item7);
         _writer.Byte((byte)show.Item8);
         _writer.Byte(show.Item9);
         _writer.Byte(show.Item10);

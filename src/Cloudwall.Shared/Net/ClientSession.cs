@@ -241,6 +241,8 @@ public sealed class ClientSession : IDisposable
     public Vitals? Vitals { get; private set; }
     /// <summary>What the weather feels like to them, and whether they are wet.</summary>
     public (float Feels, bool Wet) Weather { get; private set; }
+    /// <summary>Whether sand or ash hurts them right now.</summary>
+    public Trouble Trouble { get; private set; }
     private readonly Dictionary<Biome, RegionSky> _skies = [];
     /// <summary>What the sky over some region is like. Always clear over the void.</summary>
     /// <param name="tick">Such as from <see cref="ServerTick"/>.</param>
@@ -673,6 +675,9 @@ public sealed class ClientSession : IDisposable
     /// <summary>What part of a ward is left. At 0 it is gone.</summary>
     public event Action<uint, float>? WardStruck;
 
+    /// <summary>Lightning or a rock is about to come down: where, and at which tick of the server.</summary>
+    public event Action<StrikeKind, Vector3, uint>? Strike;
+
     /// <summary>A gun or cannon was fired: where, and whether it was a cannon.</summary>
     public event Action<Vector3, bool>? Shot;
 
@@ -923,11 +928,12 @@ public sealed class ClientSession : IDisposable
             case MessageType.Vitals:
             {
                 var vitals = new Vitals { Most = r.Byte(), Health = r.Byte(), Food = r.Byte(), Water = r.Byte(), Exposure = r.SByte() };
-                var weather = (r.SByte() / 50f, r.Bool());
+                float feels = r.SByte() / 50f;
+                int flags = r.Byte();
                 (vitals.Effect, vitals.EffectFor) = ((Effect)r.Byte(), r.Byte() * 10f);
                 vitals.Poison = r.Byte();
                 if (!r.Failed)
-                    (Vitals, Weather) = (vitals, weather);
+                    (Vitals, Weather, Trouble) = (vitals, (feels, (flags & 1) != 0), (Trouble)(flags >> 1));
                 break;
             }
             case MessageType.Heard:
@@ -1157,6 +1163,10 @@ public sealed class ClientSession : IDisposable
             case MessageType.WardStruck:
                 if ((r.VarUInt(), r.Byte()) is var (struckWard, share) && !r.Failed)
                     WardStruck?.Invoke(struckWard, share / 100f);
+                break;
+            case MessageType.Strike:
+                if (((StrikeKind)r.Byte(), r.Vector3(), r.UInt32()) is var (strike, struckAt, lands) && !r.Failed && Enum.IsDefined(strike))
+                    Strike?.Invoke(strike, struckAt, lands);
                 break;
             case MessageType.Shot:
                 if ((r.Vector3(), r.Bool()) is var (firedAt, cannon) && !r.Failed)

@@ -219,6 +219,8 @@ public enum MessageType : byte
     WardRaised = 129,
     /// <summary>How much a ward can still take, or 0 once it is gone before its time.</summary>
     WardStruck = 130,
+    /// <summary>Lightning or a glowing rock is about to come down: which, where and at which tick.</summary>
+    Strike = 131,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>
@@ -258,4 +260,4 @@ public readonly record struct StruckInfo(uint By, PropId? Prop, uint Object, flo
     }
 }
 
-public enum DeathCause : byte { Void, Drowned, Starved, Thirst, Cold, Heat, Slain, Fell, Crushed, Poison, Boar, Wolf, Bear, Scorpion, Crawler, Lost, Blast, Cat, Toad, Lizard }
+public enum DeathCause : byte { Void, Drowned, Starved, Thirst, Cold, Heat, Slain, Fell, Crushed, Poison, Boar, Wolf, Bear, Scorpion, Crawler, Lost, Blast, Cat, Toad, Lizard, Lightning, Rock, Sand, Ash }

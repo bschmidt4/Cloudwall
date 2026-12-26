@@ -174,7 +174,7 @@ public static class CreatureModel
         var head = new ArrayMesh();
         Props.Add(head, Char, (Ball(0.24f, 0.62f), new Vector3(0, 0, -0.22f), Tilt(1.5f)), (Spike(0.05f, 0.22f), new Vector3(-0.13f, 0.2f, -0.02f), Tilt(0.7f, 0.3f)), (Spike(0.05f, 0.22f), new Vector3(0.13f, 0.2f, -0.02f), Tilt(0.7f, -0.3f)));
         Props.Add(head, Ember, Eyes(0.045f, 0.15f, 0.12f, 0.33f));
-        return new(body, head, new Vector3(0, 0.52f, -0.7f));
+        return new(body, head, new Vector3(0, 0.52f, -0.46f));
     }
 
     private static Model Crawler()

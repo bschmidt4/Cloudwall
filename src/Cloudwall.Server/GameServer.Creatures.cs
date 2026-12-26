@@ -282,7 +282,7 @@ public sealed partial class GameServer
             if (MathF.Abs(to.Y) > MathF.Max(Locomotion.CapsuleHeight, Leg.Ceiling + 0.3f))
                 continue;
             to.Y = 0f;
-            var (radius, height) = ArrowFlight.SizeOf(c.Rules.Kind);
+            var (radius, height) = ArrowFlight.SizeOf(c.Rules.Kind, c.Strength);
             // Large ones are reached where they begin, and not in their middle.
             float middle = to.Length(), distance = MathF.Max(0f, middle - radius + 0.3f), ahead = middle > 0.3f ? Vector3.Dot(to / middle, forward) : 1f;
             bool aimed = ahead >= AimedCos;

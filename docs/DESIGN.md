@@ -245,7 +245,13 @@ Chosen by Claude to keep going, and to be confirmed by playing. The numbers are 
 - **Travel:** horses to tame, roads, and boats on the rivers.
 - **Traders** only wander, and are never safe. Coins are things that are carried, stolen and lost. Jobs come from traders only.
 - **Hostile people** hold camps and ambush roads, but never attack bases. **Events** are announced to everyone nearby.
-- **Strong weather:** lightning, sandstorms and blizzards, fog and poison air, ash and eruptions.
+- **Strong weather** is announced a minute ahead to whoever is in the region, and lasts 4 to 8 minutes. Whoever is prepared can stay outside.
+  - *Lightning* strikes near people in the open during storms. Sparks and a ring show where, two seconds ahead. It goes into trees, and comes closer to whoever wears or holds iron. Armor doesn't help against it.
+  - *Sandstorms* in the canyon hurt whoever has no mask, unless a wall or rock stands between them and the wind.
+  - *Blizzards* in the mountains are far colder than a storm. Only walls with a roof keep the wind off.
+  - *Fog* hides everything further than a stone's throw, and makes the poison air in the swamp twice as wide.
+  - *Ash* in volcanic land hurts whoever has neither mask nor roof. In an *eruption* glowing rocks fall as well. They can be stepped away from, and some leave black glass.
+  - A roof keeps off lightning and rocks. Weather never harms what is built, and strikes never come down where new players arrive.
 - **Looks:** only the land and the light are improved for now.
 
 ## Working defaults (not yet confirmed by playtests)

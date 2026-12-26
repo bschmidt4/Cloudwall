@@ -9,6 +9,10 @@ uniform vec3 box = vec3(28.0, 18.0, 28.0);
 uniform float amount = 0.0;
 uniform float snow = 0.0;
 uniform vec3 light = vec3(1.0);
+uniform vec3 tint = vec3(0.72, 0.80, 0.88);
+// How much a streak hides.
+uniform float dense = 0.38;
+uniform float flake = 0.035;
 // The height of whatever is highest over each square meter, repeating every 32 m.
 uniform sampler2D tops : filter_nearest, repeat_enable;
 varying float fade;
@@ -27,7 +31,7 @@ void vertex() {
 	vec3 toward = normalize(CAMERA_POSITION_WORLD - world);
 	vec3 along = snow > 0.5 ? INV_VIEW_MATRIX[1].xyz : normalize(speed);
 	vec3 side = normalize(cross(along, toward));
-	vec2 size = snow > 0.5 ? vec2(0.035) * (0.6 + seed.x * 0.8) : vec2(0.007, 0.35 + seed.x * 0.25);
+	vec2 size = snow > 0.5 ? vec2(flake) * (0.6 + seed.x * 0.8) : vec2(0.007, 0.35 + seed.x * 0.25);
 	if (seed.w > amount || world.y < top) size = vec2(0.0);
 	world += side * VERTEX.x * size.x + along * VERTEX.y * size.y;
 	VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
@@ -36,6 +40,6 @@ void vertex() {
 
 void fragment() {
 	float round = 1.0 - smoothstep(0.5, 1.0, length(UV * 2.0 - 1.0));
-	ALBEDO = (snow > 0.5 ? vec3(0.95, 0.97, 1.0) : vec3(0.72, 0.80, 0.88)) * light;
-	ALPHA = fade * (snow > 0.5 ? round * 0.9 : 0.38);
+	ALBEDO = tint * light;
+	ALPHA = fade * (snow > 0.5 ? round * 0.9 : dense);
 }

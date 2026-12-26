@@ -5,7 +5,9 @@ using Godot;
 
 namespace Cloudwall.Game.Client.Scenery;
 
-/// <summary>Rain and snow around the camera. It stops at roofs and trees, just as the server has it.</summary>
+public enum FallKind { Rain, Snow, Sand, Ash }
+
+/// <summary>Rain, snow, sand and ash around the camera. It stops at roofs and trees, just as the server has it.</summary>
 public partial class Downfall : MultiMeshInstance3D
 {
     private const int Drops = 7000, Side = 32, LooksPerFrame = 64;
@@ -44,20 +46,27 @@ public partial class Downfall : MultiMeshInstance3D
 
     /// <param name="crown">The top of the leafy tree above a place, or null. Leaves keep off ordinary rain.</param>
     /// <param name="light">How much light there is.</param>
-    public void Show(Camera3D camera, in SkyState sky, bool snow, Func<System.Numerics.Vector3, float?>? crown, Vector3 light, float delta)
+    public void Show(Camera3D camera, in SkyState sky, FallKind kind, Func<System.Numerics.Vector3, float?>? crown, Vector3 light, float delta)
     {
-        Visible = sky.Falling > 0.01f;
+        float amount = kind == FallKind.Sand ? sky.Sand : kind == FallKind.Ash ? sky.Ash : sky.Falling;
+        Visible = amount > 0.01f;
         if (!Visible)
         {
             _known = false;
             return;
         }
-        Vector3 speed = snow ? new Vector3(1f + 4f * sky.Wind, -1.6f - sky.Wind, 0.6f + 1.5f * sky.Wind) : new Vector3(5f * sky.Wind, -13f, 2.2f * sky.Wind);
+        Vector3 speed = kind switch
+        {
+            FallKind.Snow => new Vector3(1f + 4f * sky.Wind + 9f * sky.Frost, -1.6f - sky.Wind, 0.6f + 1.5f * sky.Wind + 4f * sky.Frost),
+            FallKind.Sand => new Vector3(SkyState.WindWay.X, -0.05f, SkyState.WindWay.Y) * 20f,
+            FallKind.Ash => new Vector3(0.7f, -1.1f, 0.3f),
+            _ => new Vector3(5f * sky.Wind, -13f, 2.2f * sky.Wind),
+        };
         _moved = (_moved + speed * delta).PosMod(Box);
         Vector3 at = GlobalPosition = camera.GlobalPosition;
         // Everything at once when it starts, then a few in each frame.
         for (int i = _known ? LooksPerFrame : Side * Side; i > 0; i--)
-            LookUp(_next = (_next + 1) % (Side * Side), at, !snow && sky.Falling <= SkyState.Heavy ? crown : null);
+            LookUp(_next = (_next + 1) % (Side * Side), at, kind == FallKind.Rain && sky.Falling <= SkyState.Heavy ? crown : null);
         _known = true;
         Buffer.BlockCopy(_tops, 0, _bytes, 0, _bytes.Length);
         _image.SetData(Side, Side, false, Image.Format.Rf, _bytes);
@@ -65,8 +74,11 @@ public partial class Downfall : MultiMeshInstance3D
         _material.SetShaderParameter("around", at);
         _material.SetShaderParameter("moved", _moved);
         _material.SetShaderParameter("speed", speed);
-        _material.SetShaderParameter("amount", sky.Falling);
-        _material.SetShaderParameter("snow", snow ? 1f : 0f);
+        _material.SetShaderParameter("amount", amount);
+        _material.SetShaderParameter("snow", kind is FallKind.Snow or FallKind.Ash ? 1f : 0f);
+        _material.SetShaderParameter("tint", kind switch { FallKind.Snow => new Vector3(0.95f, 0.97f, 1f), FallKind.Sand => new Vector3(0.78f, 0.58f, 0.36f), FallKind.Ash => new Vector3(0.36f, 0.34f, 0.34f), _ => new Vector3(0.72f, 0.80f, 0.88f) });
+        _material.SetShaderParameter("dense", kind == FallKind.Sand ? 0.6f : 0.38f);
+        _material.SetShaderParameter("flake", 0.035f + 0.02f * sky.Frost);
         _material.SetShaderParameter("light", light);
     }
 

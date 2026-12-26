@@ -42,6 +42,9 @@ public partial class Atmosphere : Node3D
         return new Vector3(cos, sin * Mathf.Cos(Lean), -sin * Mathf.Sin(Lean));
     }
 
+    /// <summary>How brightly lightning lights up everything right now, from 0 to 1.</summary>
+    public float Flare { get; set; }
+
     private const float ClearHaze = 0.00055f;
 
     /// <summary>How much light there is out in the open, for things that glow by themselves.</summary>
@@ -85,8 +88,16 @@ public partial class Atmosphere : Node3D
         // Between day and night, when neither the sun nor the moon shines, the sky must not leave it darker than at midnight.
         _air.AmbientLightEnergy = 0.75f + 0.9f * (1f - (night ? moonUp : daylight));
         _air.AmbientLightColor = Dull(Ambient.At(daylight, low), gray * 0.6f);
-        _air.FogLightColor = Dull(Fog.At(daylight, low), gray);
-        _air.FogDensity = ClearHaze + 0.004f * weather.Falling;
+        // What fills the air takes over its color, and hides everything further away.
+        float bright = 0.12f + 0.88f * (night ? 0.12f * moonUp : daylight);
+        Color haze = Dull(Fog.At(daylight, low), gray), sand = new Color(0.82f, 0.62f, 0.40f) * bright, mist = new Color(0.78f, 0.82f, 0.84f) * bright,
+            snow = new Color(0.60f, 0.67f, 0.76f) * bright, ash = new Color(0.27f, 0.24f, 0.24f) * bright + new Color(0.30f, 0.09f, 0.02f) * weather.Fire;
+        haze = haze.Lerp(ash, weather.Ash).Lerp(sand, weather.Sand).Lerp(snow, weather.Frost).Lerp(mist, weather.Mist);
+        _air.FogLightColor = haze with { A = 1f };
+        // Each squared, so that it closes in slowly at first.
+        _air.FogDensity = ClearHaze + 0.004f * weather.Falling + 0.10f * weather.Sand * weather.Sand + 0.06f * weather.Mist * weather.Mist + 0.06f * weather.Frost * weather.Frost + 0.018f * weather.Ash * weather.Ash;
+        _air.FogSkyAffect = Mathf.Clamp(weather.Sand + weather.Mist + weather.Frost + 0.85f * weather.Ash, 0f, 1f);
+        _air.AmbientLightEnergy += 1.4f * Flare;
     }
 
     public override void _Ready()

@@ -242,16 +242,24 @@
     "longestMinutes": 40,
     // How much colder the wind of a storm makes it, compared with "climate" above. Rain brings about a third of that.
     "windChill": 0.4,
+    // Blizzards, sandstorms, fog, ash and eruptions are announced a minute before, and last this long. "sandHarm" and "ashHarm" are
+    // health out of 100 for each second in the open without a mask. Lightning in storms and rocks in eruptions come down near everyone
+    // in the open, every so many "seconds" on average, and hurt whoever is within "reach" meters. They can be seen coming.
+    // "rockGlass" is how many of the rocks leave a piece of black glass.
+    "strong": {
+      "shortestMinutes": 4, "longestMinutes": 8, "frostChill": 1.2, "sandHarm": 0.6, "ashHarm": 0.5,
+      "boltSeconds": 12, "boltHarm": 55, "boltReach": 3.5, "rockSeconds": 4, "rockHarm": 45, "rockReach": 2.5, "rockGlass": 0.25
+    },
     // How often each happens, compared with the others. Snow wets nobody.
     "regions": {
-      "meadow": { "clear": 6, "cloudy": 3, "rain": 1.5, "storm": 0.5 },
-      "forest": { "clear": 4, "cloudy": 3, "rain": 3, "storm": 0.5 },
-      "highlands": { "clear": 4, "cloudy": 3, "rain": 2, "storm": 1.5 },
-      "mountains": { "clear": 4, "cloudy": 3, "rain": 2, "storm": 1.5, "snow": true },
-      "canyon": { "clear": 10, "cloudy": 2, "rain": 0.4, "storm": 0.4 },
-      "swamp": { "clear": 2, "cloudy": 5, "rain": 3, "storm": 0.7 },
-      "jungle": { "clear": 2, "cloudy": 2, "rain": 5, "storm": 1.5 },
-      "volcanic": { "clear": 4, "cloudy": 6, "rain": 0.3, "storm": 0.6 }
+      "meadow": { "clear": 6, "cloudy": 3, "rain": 1.5, "storm": 0.5, "fog": 0.4 },
+      "forest": { "clear": 4, "cloudy": 3, "rain": 3, "storm": 0.5, "fog": 1 },
+      "highlands": { "clear": 4, "cloudy": 3, "rain": 2, "storm": 1.5, "fog": 0.5 },
+      "mountains": { "clear": 4, "cloudy": 3, "rain": 2, "storm": 1, "snow": true, "blizzard": 1.2 },
+      "canyon": { "clear": 10, "cloudy": 2, "rain": 0.4, "storm": 0.4, "sandstorm": 1.8 },
+      "swamp": { "clear": 2, "cloudy": 5, "rain": 3, "storm": 0.7, "fog": 2.5 },
+      "jungle": { "clear": 2, "cloudy": 2, "rain": 5, "storm": 1.5, "fog": 0.6 },
+      "volcanic": { "clear": 4, "cloudy": 6, "rain": 0.3, "storm": 0.6, "ash": 2, "eruption": 1.4 }
     }
   },
   // Plants to pick. They come back this long after, whether anyone is near or not.

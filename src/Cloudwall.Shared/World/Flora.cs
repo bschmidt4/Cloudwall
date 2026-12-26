@@ -299,6 +299,21 @@ public sealed class Flora(LandMap land)
         return null;
     }
 
+    /// <summary>The foot of the nearest standing tree, or null.</summary>
+    public Vector3? TreeNear(float x, float z, float reach)
+    {
+        Vector3? best = null;
+        float nearest = reach * reach;
+        var (x0, z0) = TerrainMap.TileOf((int)MathF.Floor(x - reach), (int)MathF.Floor(z - reach));
+        var (x1, z1) = TerrainMap.TileOf((int)MathF.Floor(x + reach), (int)MathF.Floor(z + reach));
+        for (int tz = z0; tz <= z1; tz++)
+            for (int tx = x0; tx <= x1; tx++)
+                foreach (var p in InTile((tx, tz)))
+                    if (p.Kind is PropKind.Broadleaf or PropKind.Pine or PropKind.DeadTree && Vector2.DistanceSquared(new(p.Position.X, p.Position.Z), new(x, z)) is var d && d < nearest && Stands((tx, tz), p))
+                        (best, nearest) = (p.Position, d);
+        return best;
+    }
+
     /// <summary>How far the leaves of a tree of ordinary size reach.</summary>
     public const float CrownRadius = 2.2f;
 

@@ -35,12 +35,13 @@ namespace Cloudwall.Shared.Items;
 /// <param name="Spell">What it does, if it is a staff.</param>
 /// <param name="Filters">Keeps poison air out when worn.</param>
 /// <param name="Dry">Keeps the rain off when worn.</param>
+/// <param name="Metal">Draws lightning when worn or held.</param>
 /// <param name="Hides">By how much closer someone who wears it can come before animals notice, from 0 to 1.</param>
 /// <param name="Holds">How many drinks of water fit in. How many are missing is kept as its wear.</param>
 public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, int Stack, int Uses, uint Color, ToolKind Tool, int Power, bool Large = false, ObjectKind? Stands = null,
     int Food = 0, int Water = 0, int BurnSeconds = 0, Effect Effect = Effect.None, bool Seasoning = false,
     WornOn Worn = WornOn.None, float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f, Power? Grants = null,
-    float Breaks = 0f, BlastKind? Blast = null, GunLoad? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f)
+    float Breaks = 0f, BlastKind? Blast = null, GunLoad? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false)
 {
     /// <summary>Whether it can be eaten as it is, or cooked.</summary>
     public bool Edible => Food > 0 || Water > 0;
@@ -194,7 +195,7 @@ public sealed partial class GameData
         int Stack = 1, int Uses = 0, string Color = "ffffff", string Tool = "", int Power = 1, bool Large = false, string Stands = "",
         int Food = 0, int Water = 0, float BurnMinutes = 0f, string Effect = "", bool Seasoning = false,
         string Worn = "", float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f, string Grants = "",
-        float Breaks = 0f, BlastKind? Blast = null, GunLine? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f);
+        float Breaks = 0f, BlastKind? Blast = null, GunLine? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false);
     private sealed record GunLine([property: JsonRequired] string Into, [property: JsonRequired] string Powder, [property: JsonRequired] string Ball, [property: JsonRequired] float Seconds);
     private sealed record CannonLine([property: JsonRequired] string Powder, [property: JsonRequired] int PowderEach, [property: JsonRequired] string Ball, [property: JsonRequired] float LoadSeconds,
         [property: JsonRequired] float Damage, [property: JsonRequired] float Speed, [property: JsonRequired] float Turn, [property: JsonRequired] float Lowest, [property: JsonRequired] float Highest);
@@ -211,7 +212,7 @@ public sealed partial class GameData
     private sealed record LivingLine(
         int DayMinutes, float FoodMinutes, float WaterMinutes, float StarveMinutes, float HealMinutes, float ExposeMinutes, float RecoverMinutes,
         float ExposedMinutes, int DrinkGives, Dictionary<string, RegionClimate> Climate, float WetChill, int WetSeconds, float Shelter);
-    private sealed record WeatherLine(float ShortestMinutes, float LongestMinutes, float WindChill, Dictionary<string, RegionWeather> Regions);
+    private sealed record WeatherLine(float ShortestMinutes, float LongestMinutes, float WindChill, StrongRules Strong, Dictionary<string, RegionWeather> Regions);
     private sealed record WearLine(float WoodDays, float StoneDays, float Roofed, float BareDays, float MendShare, int SmallBase, Dictionary<string, float> Harsh);
     private sealed record PlantLine(string Item, int Count, Dictionary<string, float> Grows);
     private sealed record WildLine(float RegrowMinutes, Dictionary<string, PlantLine> Plants);
@@ -388,7 +389,7 @@ public sealed partial class GameData
                 line.Stands switch { "" => null, "bench" => ObjectKind.Bench, "fire" => ObjectKind.Campfire, "cannon" => ObjectKind.Cannon, _ => ObjectKind.Cart },
                 line.Food, line.Water, (int)MathF.Round(line.BurnMinutes * 60f), EffectCalled(line.Effect, $"items.json: the effect of {line.Id}"), line.Seasoning,
                 line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, "arm" => WornOn.Arm, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds, line.Weapon, line.Armor, line.Bow, line.Arrow, line.Cures, line.Glide,
-                line.Grants == "" ? null : Enum.Parse<Power>(line.Grants, ignoreCase: true), line.Breaks, line.Blast, Spell: line.Spell, Filters: line.Filters, Dry: line.Dry, Hides: line.Hides);
+                line.Grants == "" ? null : Enum.Parse<Power>(line.Grants, ignoreCase: true), line.Breaks, line.Blast, Spell: line.Spell, Filters: line.Filters, Dry: line.Dry, Hides: line.Hides, Metal: line.Metal);
             Check(_byId.TryAdd(kind.Id, kind), $"items.json: {line.Id} is listed twice.");
             kinds.Add(kind);
         }
@@ -727,6 +728,15 @@ public sealed partial class GameData
         Check(w.ShortestMinutes is >= 0.05f and <= 10_000f, "rules.json: shortestMinutes must be 0.05 to 10000.");
         Check(w.LongestMinutes >= w.ShortestMinutes && w.LongestMinutes <= 10_000f, "rules.json: longestMinutes must be shortestMinutes to 10000.");
         Check(w.WindChill is >= 0f and <= 3f, "rules.json: windChill must be 0 to 3.");
+        Check(w.Strong != null, "rules.json: the weather needs \"strong\".");
+        var s = w.Strong;
+        Check(s.ShortestMinutes is >= 0.05f and <= 10_000f && s.LongestMinutes >= s.ShortestMinutes && s.LongestMinutes <= 10_000f, "rules.json: strong weather must last 0.05 to 10000 minutes.");
+        Check(s.FrostChill is >= 0f and <= 5f, "rules.json: frostChill must be 0 to 5.");
+        foreach (var (name, harm) in new[] { ("sandHarm", s.SandHarm), ("ashHarm", s.AshHarm), ("boltHarm", s.BoltHarm), ("rockHarm", s.RockHarm) })
+            Check(harm is >= 0f and <= 1000f, $"rules.json: {name} must be 0 to 1000.");
+        Check(s.BoltSeconds is >= 1f and <= 10_000f && s.RockSeconds is >= 1f and <= 10_000f, "rules.json: boltSeconds and rockSeconds must be 1 to 10000.");
+        Check(s.BoltReach is >= 0.5f and <= 10f && s.RockReach is >= 0.5f and <= 10f, "rules.json: boltReach and rockReach must be 0.5 to 10.");
+        Check(s.RockGlass is >= 0f and <= 1f, "rules.json: rockGlass must be 0 to 1.");
         Check(w.Regions != null, "rules.json: regions is empty.");
         var regions = new Dictionary<Biome, RegionWeather>();
         foreach (var biome in Enum.GetValues<Biome>())
@@ -734,12 +744,12 @@ public sealed partial class GameData
             if (biome == Biome.Void)
                 continue;
             string name = biome.ToString().ToLowerInvariant();
-            Check(w.Regions.Remove(name, out var r) && r is { Clear: >= 0f and <= 1000f, Cloudy: >= 0f and <= 1000f, Rain: >= 0f and <= 1000f, Storm: >= 0f and <= 1000f }
-                && r.Clear + r.Cloudy + r.Rain + r.Storm > 0f, $"rules.json: the weather needs {name}, with chances from 0 to 1000 that aren't all 0.");
+            Check(w.Regions.Remove(name, out var r) && r != null && r.Chances.All(c => c is >= 0f and <= 1000f) && r.Chances.Sum() > 0f, $"rules.json: the weather needs {name}, with chances from 0 to 1000 that aren't all 0.");
+            Check(r.Blizzard == 0f || r.Snow, $"rules.json: there can only be a blizzard where there is snow, not in {name}.");
             regions[biome] = r;
         }
         Check(w.Regions.Count == 0, $"rules.json: there is no region called \"{w.Regions.Keys.FirstOrDefault()}\".");
-        return new WeatherRules(w.ShortestMinutes, w.LongestMinutes, w.WindChill, regions);
+        return new WeatherRules(w.ShortestMinutes, w.LongestMinutes, w.WindChill, w.Strong, regions);
     }
 
     private MineralRules ReadMinerals(MineralLine m)

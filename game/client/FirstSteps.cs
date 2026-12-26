@@ -57,7 +57,7 @@ public static class FirstSteps
         var sky = session.SkyOver(region, tick);
         if (sky.Falling < SkyState.Wets || session.Data.Weather?.Regions[region].Snow == true)
             return "";
-        return sky.Falling > SkyState.Heavy ? "The storm makes you wet and cold. Find a roof or a cave, or sit beside a fire"
+        return sky.Falling > SkyState.Heavy ? "The storm makes you wet and cold. Find a roof or a cave, away from trees, which draw lightning"
             : (island != null ? island.CrownOver(session.Predicted.Position) : map.Flora.CrownOver(at)) == null ? "The rain makes you wet and cold. Stand under a tree with leaves, or a roof" : "";
     }
 

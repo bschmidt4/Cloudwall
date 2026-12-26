@@ -230,6 +230,7 @@ public sealed partial class GameServer
             }
         }
         Objects?.ChangesSent();
+        LandStrikes();
         if (CurrentTick % RegrowEveryTicks == 0)
         {
             Regrow();

@@ -22,6 +22,9 @@ public partial class PoisonAir : Node3D
 
     public PoisonAir(BadAir air) => _air = air;
 
+    /// <summary>How many times as wide as usual it lies. Fog makes it swell.</summary>
+    public float Swell { get; set; } = 1f;
+
     public override void _Process(double delta)
     {
         if (GetViewport().GetCamera3D() is not { } camera)
@@ -36,6 +39,8 @@ public partial class PoisonAir : Node3D
         foreach (var (cell, hollow) in near)
             if (!_hollows.ContainsKey(cell))
                 AddChild(_hollows[cell] = Build(cell, hollow));
+        foreach (var node in _hollows.Values)
+            node.Scale = new Vector3(Swell, 1f, Swell);
     }
 
     private Node3D Build((int X, int Z) cell, in BadAir.Hollow hollow)

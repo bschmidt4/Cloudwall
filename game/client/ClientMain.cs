@@ -57,7 +57,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private readonly Downfall _downfall = new();
     /// <summary>The weather as it is drawn. Someone who walks into another region sees it change little by little.</summary>
     private SkyState _weather;
-    private bool _snows;
+    private FallKind _falls;
+    private StrikeField _strikes = null!;
+    private LandScenery? _scenery;
     /// <summary>Whether there is water to drink within reach, and room for it.</summary>
     private bool _canDrink;
     /// <summary>The dropped thing, or the branch or stone lying around, that E would pick up. Never both.</summary>
@@ -172,6 +174,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 _others.GetValueOrDefault(by)?.Swing();
         };
         AddChild(_guns = new GunField(_session, _charges, _collision));
+        AddChild(_strikes = new StrikeField(_session, _charges, _atmosphere));
         _session.Died += (cause, by) =>
         {
             // Or it would hide what happened.
@@ -261,6 +264,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "mender" or "neglecter" or "returner" ? new WearPilot(_session, role)
                     : role is "miner" or "mate" or "heir" ? new TunnelPilot(_session, role)
                     : role is "explorer" or "prospector" or "successor" ? new CavePilot(_session, role, args.Get("cave", "0,0"))
+                    : role == "stormy" ? new StormPilot(_session, () => (_strikes.Seen, _strikes.Landed, _strikes.Next))
                     : role is "rained" or "sheltered" ? new WeatherPilot(_session, role)
                     : role is "planter" or "ranger" or "forester" ? new ForestPilot(_session, role)
                     : role is "gardener" or "friend" or "harvester" ? new GardenPilot(_session, role).Listening()
@@ -538,7 +542,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
         else if (key == Key.V && _session.ShortcutsAllowed)
         {
-            _session.ChangeSky((SkyKind)(((int)(_session.SkyTurning(Region)?.To ?? SkyKind.Clear) + 1) % 4));
+            _session.ChangeSky((SkyKind)(((int)(_session.SkyTurning(Region)?.To ?? SkyKind.Clear) + 1) % Enum.GetValues<SkyKind>().Length));
         }
         else if (key == Key.C && _session.ShortcutsAllowed && AimPoint() is { } aim)
             _session.PlaceCellar(aim);
@@ -702,19 +706,41 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private Biome Region => _session.Terrain == null ? Biome.Void : _session.Predicted.Frame != 0 ? _islands.Of(_session.Predicted.Frame)?.Shape!.Biome ?? Biome.Void
         : _session.Terrain.Land.BiomeAt((int)MathF.Floor(_session.Predicted.Position.X), (int)MathF.Floor(_session.Predicted.Position.Z));
 
+    /// <summary>Whether the air is what poisons them. The server decides the same way.</summary>
+    private bool BreathesPoison(double tick) => _session is { Predicted: { Frame: 0, Position: var at }, Terrain: { } map } && map.Flora.Air.Holds(at, _session.SkyOver(Biome.Swamp, tick).Swell)
+        && at.Y > map.StandingHeightAt(at.X, at.Z) - 1f && _session.Vitals?.Effect != Effect.Breathing && !_session.Pack.Worn.Any(s => !s.Empty && _session.Data.KindOf(s).Filters);
+
+    /// <summary>The announced weather they were last told about.</summary>
+    private (Biome, uint)? _warned;
+
     private void ShowWeather(double tick, float delta)
     {
         var region = Region;
         var there = _session.SkyOver(region, tick);
         // One must stop before the other begins, or rain would turn into snow in the air. There is neither over the void.
-        bool snows = _session.Data.Weather?.Regions.GetValueOrDefault(region)?.Snow ?? _snows;
-        if (snows != _snows && _weather.Falling > 0.02f)
-            there = there with { Falling = 0f };
+        bool snows = _session.Data.Weather?.Regions.GetValueOrDefault(region)?.Snow ?? false;
+        var falls = there.Sand > 0f ? FallKind.Sand : there.Ash > 0f ? FallKind.Ash : there.Falling <= 0f ? _falls : snows ? FallKind.Snow : FallKind.Rain;
+        if (falls != _falls && MathF.Max(_weather.Falling, MathF.Max(_weather.Sand, _weather.Ash)) > 0.02f)
+            there = there with { Falling = 0f, Sand = 0f, Ash = 0f };
         else
-            _snows = snows;
+            _falls = falls;
         _weather = SkyState.Lerp(_weather, there, 1f - MathF.Exp(-delta * 0.7f));
         _atmosphere.SetTime(_session.DayTimeAt(tick) ?? DayTime.Always, _weather);
-        _downfall.Show(_camera, _weather, _snows, Crown, _atmosphere.Brightness, delta);
+        _downfall.Show(_camera, _weather, _falls, Crown, _atmosphere.Brightness, delta);
+        _strikes.Draw(tick, _weather, delta);
+        _scenery?.Haze(_session.SkyOver(Biome.Swamp, tick).Swell);
+        if (_session.SkyTurning(region) is { } sky && sky.IsComing(tick) && _warned != (region, sky.Since))
+        {
+            _warned = (region, sky.Since);
+            _hud.Say(sky.To switch
+            {
+                SkyKind.Blizzard => "A blizzard is coming. Find walls and a roof, and a fire",
+                SkyKind.Sandstorm => "A sandstorm is coming. Put on a mask, or find a wall or rock against the wind",
+                SkyKind.Fog => region == Biome.Swamp ? "Fog is rising. The poison air spreads with it" : "Fog is rising",
+                SkyKind.Ash => "Ash is about to fall. Put on a mask, or find a roof",
+                _ => "The ground shakes. The volcano is about to erupt. Find a roof or a cave",
+            }, 10f);
+        }
     }
 
     /// <summary>The island that the test shortcut went to last.</summary>
@@ -897,7 +923,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             _collision.Ground = new GroundCollision(_session.Terrain, GetWorld3D().Space);
             AddChild(new GroundView(_session.Terrain));
-            AddChild(new LandScenery(_session.Terrain));
+            AddChild(_scenery = new LandScenery(_session.Terrain));
             AddChild(_objects = new ObjectField(_session));
             AddChild(_creatures = new CreatureField(_session));
             AddChild(_work = new WorkView(_session));
@@ -1105,7 +1131,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _build?.Aim(_camera, _cameraDistance, state, _yaw);
         _canDrink = _session.Vitals is { } needs && (needs.Water < Vitals.Enough || _session.Pack.Thirsty) && _session.Terrain != null && Drinking.WaterNear(_session.Terrain, state, _collision) != null;
         ShowWeather(now, (float)delta);
-        _hud.ShowVitals(_session.Vitals, _session.Weather, (float)_clock, _session.Predicted.Frame == 0 && _session.Terrain?.Flora.Air.Holds(_session.Predicted.Position) == true);
+        _hud.ShowVitals(_session.Vitals, _session.Weather, (float)_clock, BreathesPoison(now), _session.Trouble);
         _hud.Prompt.Text = Prompt() is { Length: > 0 } prompt ? prompt : _emptied && !_pack.Visible ? "This chest is empty" : "";
         if (_tried.Id != 0 && _clock > _tried.Until)
         {

@@ -140,7 +140,7 @@ public partial class CreatureField(ClientSession session) : Node3D
             {
                 var (body, front) = CreatureModel.Create(c.Kind);
                 // Strong ones can be told by their size.
-                var node = new Node3D { Scale = Vector3.One * (1f + 0.3f * (c.Strength - 1f)) };
+                var node = new Node3D { Scale = Vector3.One * ArrowFlight.Grown(c.Strength) };
                 node.AddChild(body);
                 AddChild(node);
                 _views[c.Id] = view = new View { Node = node, Body = body, Front = front, Over = c.Trail.LegAt(tick).Stance == Stance.Hangs ? 1f : 0f, Kind = c.Kind, Turn = c.Trail.LegAt(tick).Facing };

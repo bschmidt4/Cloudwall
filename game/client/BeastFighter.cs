@@ -32,7 +32,7 @@ public sealed class BeastFighter(ClientSession session)
             return default;
         var leg = foe.Trail.LegAt(tick);
         var at = leg.At(tick);
-        float distance = Away(foe), yaw = MathF.Atan2(me.X - at.X, me.Z - at.Y), radius = ArrowFlight.SizeOf(foe.Kind).Radius;
+        float distance = Away(foe), yaw = MathF.Atan2(me.X - at.X, me.Z - at.Y), radius = ArrowFlight.SizeOf(foe.Kind, foe.Strength).Radius;
         // Stuck against something, so it goes around the other way.
         if (_aside > 0 && Vector3.Distance(me, _before) < 0.02f)
             _side = -_side;

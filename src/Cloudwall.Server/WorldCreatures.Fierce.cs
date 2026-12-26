@@ -57,6 +57,8 @@ public sealed partial class WorldCreatures
         internal bool Thrusts, RunsIntoSomething;
         /// <summary>Whether it slips away as soon as it can.</summary>
         internal bool Leaves;
+        /// <summary>Someone hurt it, so being looked at no longer keeps it back.</summary>
+        internal bool Angry;
         /// <summary>When it last got anywhere with its hunt, and how far away the other was then.</summary>
         internal uint Reached;
         internal float Nearest;
@@ -198,7 +200,10 @@ public sealed partial class WorldCreatures
         float distance = Vector2.Distance(here, prey.Flat);
         if (c.Mood == Mood.Warning)
         {
-            if (distance > c.Rules.Alarm * (night ? attack.AtNight : 1f) * 1.1f)
+            if (c.Rules.Kind == CreatureKind.Cat && Notices(c, here, people, c.Rules.Alarm * (night ? attack.AtNight : 1f)) is { } careless && !careless.Watches(here))
+                // Being watched by one doesn't keep it from another.
+                Rouse(c, careless.Id, tick, here);
+            else if (distance > c.Rules.Alarm * (night ? attack.AtNight : 1f) * 1.1f)
                 CalmDown(c, tick, here);
             else if (c.Rules.Kind == CreatureKind.Cat && distance > Cornered && prey.Watches(here))
             {
@@ -240,6 +245,10 @@ public sealed partial class WorldCreatures
         }
         switch (c.Rules.Kind)
         {
+            case CreatureKind.Cat when !c.Angry && distance > Cornered && prey.Watches(here):
+                (c.Mood, c.Busy) = (Mood.Warning, tick + WarnTicks / 2);
+                Go(c, Leg.Standing(tick, here, Leg.FacingTo(here, prey.Flat), Stance.Warns));
+                break;
             case CreatureKind.Cat:
                 if (level && distance < PounceFrom && Clears(here, prey.Flat, distance, 1f, c.Cave))
                     Ready(c, tick, here, prey);
@@ -299,8 +308,11 @@ public sealed partial class WorldCreatures
     private Person? Notices(Creature c, Vector2 here, IReadOnlyList<Person> people, float within)
     {
         Person? best = null;
+        float limit = within;
         foreach (var p in people)
-            if (!p.Safe && !p.Glides && p.Cave == c.Cave && Vector2.Distance(p.Flat, here) / (1f - p.Hidden) is var distance && distance < within)
+            if (!p.Safe && !p.Glides && p.Cave == c.Cave && Vector2.Distance(p.Flat, here) / (1f - p.Hidden) is var distance && distance < limit
+                // A cat goes for whoever isn't looking first.
+                && (c.Rules.Kind == CreatureKind.Cat && best is { } other && p.Watches(here) != other.Watches(here) ? other.Watches(here) : distance < within))
                 (best, within) = (p, distance);
         return best is { } near && !wall(OnGround(here, c.Cave) + new Vector3(0f, 0.8f, 0f), near.At + new Vector3(0f, 1f, 0f)) ? best : null;
     }
@@ -312,7 +324,7 @@ public sealed partial class WorldCreatures
     private void CalmDown(Creature c, uint tick, Vector2 here)
     {
         (c.Mood, c.Prey, c.CalmSince, c.NextStrike, c.RunsSince) = (Mood.Calm, 0, tick, tick + ShunTicks, 0);
-        c.Leaves = false;
+        c.Leaves = c.Angry = false;
         c.Until = tick + (uint)_random.Next(10, 40);
         // A crawler climbs up again wherever it is.
         Go(c, Leg.Standing(tick, here, c.Trail.Latest.Facing, c.Cave != 0 ? Stance.Hangs : Stance.Free));
@@ -520,6 +532,7 @@ public sealed partial class WorldCreatures
     {
         if (c.Rules.Attack is not { } attack || !_all.ContainsKey(c.Id))
             return;
+        c.Angry = true;
         var here = c.Trail.At(tick);
         if (attack.PackLeast > 1 && Mates(c) == 0)
         {

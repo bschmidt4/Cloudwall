@@ -1,6 +1,7 @@
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
 using Godot;
 
 namespace Cloudwall.Game.Client;
@@ -66,10 +67,10 @@ public partial class Hud : CanvasLayer
     private readonly Label _weather = new();
     /// <summary>What the last good meal does.</summary>
     private readonly Label _meal = new();
-    private readonly Label _poison = new();
+    private readonly Label _poison = new(), _trouble = new();
 
     /// <param name="vitals">Null on worlds without needs.</param>
-    public void ShowVitals(Vitals? vitals, (float Feels, bool Wet) weather, float clock, bool badAir = false)
+    public void ShowVitals(Vitals? vitals, (float Feels, bool Wet) weather, float clock, bool badAir = false, Trouble trouble = Trouble.None)
     {
         _meters.Visible = vitals != null;
         if (vitals is not { } v)
@@ -88,6 +89,8 @@ public partial class Hud : CanvasLayer
         _meal.Text = v.Effect == Effect.None ? "" : $"{v.Effect}, {(v.EffectFor > 90f ? $"{v.EffectFor / 60f:0} min" : $"{v.EffectFor:0} s")}";
         _poison.Text = badAir ? "This air is poison. Get out of it, or wear a mask" : "Poisoned. A raw herb helps";
         _poison.Visible = v.Poison > 0f;
+        _trouble.Text = trouble == Trouble.Sand ? "The sand hurts. Wear a mask, or get behind a wall or rock" : "You are breathing ash. Wear a mask, or get under a roof";
+        _trouble.Visible = trouble != Trouble.None;
         _meal.Visible = _meal.Text != "";
         _weather.Text = weather.Wet ? feels == "" ? "Wet" : feels + ", wet" : feels;
     }
@@ -103,8 +106,9 @@ public partial class Hud : CanvasLayer
         Status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         (Status.AnchorRight, Status.OffsetRight) = (1f, -16f);
         AddChild(Status);
-        foreach (var part in new Control[] { _poison, _meal, _weather, _exposure, _health, _food, _water })
+        foreach (var part in new Control[] { _trouble, _poison, _meal, _weather, _exposure, _health, _food, _water })
             _meters.AddChild(part);
+        _trouble.AddThemeColorOverride("font_color", new Color(1f, 0.75f, 0.45f));
         _poison.AddThemeColorOverride("font_color", new Color(0.6f, 0.9f, 0.35f));
         _meal.AddThemeColorOverride("font_color", new Color(1f, 0.85f, 0.5f));
         _meters.GrowVertical = Control.GrowDirection.Begin;
@@ -215,10 +219,14 @@ public partial class Hud : CanvasLayer
             DeathCause.Wolf => "Wolves killed you.",
             DeathCause.Bear => "A bear killed you.",
             DeathCause.Scorpion => "A scorpion killed you.",
-            DeathCause.Cat => "A cat got you from behind.",
+            DeathCause.Cat => "A cat killed you.",
             DeathCause.Toad => "A giant toad killed you.",
             DeathCause.Lizard => "An ember lizard killed you.",
             DeathCause.Crawler => "Something in the dark killed you.",
+            DeathCause.Lightning => "You were struck by lightning.",
+            DeathCause.Rock => "A glowing rock hit you.",
+            DeathCause.Sand => "You died in the sandstorm.",
+            DeathCause.Ash => "You choked on ash.",
             DeathCause.Lost => "You were lost with the island.",
             DeathCause.Blast => "You were blown up.",
             _ => "You died.",

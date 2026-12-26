@@ -12,6 +12,11 @@ public partial class LandScenery : Node3D
 {
     private readonly (IslandView View, float Speed)[] _far = [];
 
+    private readonly PoisonAir _haze = null!;
+
+    /// <param name="swell">How many times as wide as usual poison air lies.</param>
+    public void Haze(float swell) => _haze.Swell = swell;
+
     public LandScenery() { }
 
     public LandScenery(TerrainMap map)
@@ -21,7 +26,7 @@ public partial class LandScenery : Node3D
         AddChild(new Water(land));
         AddChild(new GrassField(map));
         AddChild(new PropField(map));
-        AddChild(new PoisonAir(map.Flora.Air));
+        AddChild(_haze = new PoisonAir(map.Flora.Air));
 
         var random = new Random(4);
         // Banks of cloud standing up out of the sea give it depth.

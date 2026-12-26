@@ -19,12 +19,15 @@ public sealed partial class GameServer
         {
             var sky = _options.Sky ?? region.Pick(Random.Shared.NextSingle());
             // As if it had begun some time ago, or all regions would change at about the same time.
-            _skies[biome] = (new RegionSky(sky, sky, 0), _options.Sky != null ? uint.MaxValue : CurrentTick + (uint)(SkyTicks(rules) * Random.Shared.NextSingle()));
+            _skies[biome] = (new RegionSky(sky, sky, 0), _options.Sky != null ? uint.MaxValue : CurrentTick + (uint)(SkyTicks(rules, sky) * Random.Shared.NextSingle()));
         }
     }
 
-    private static uint SkyTicks(WeatherRules rules) =>
-        Math.Max(1, (uint)((rules.ShortestMinutes + Random.Shared.NextSingle() * (rules.LongestMinutes - rules.ShortestMinutes)) * 60f * SimConfig.TickRate));
+    private static uint SkyTicks(WeatherRules rules, SkyKind sky)
+    {
+        var (shortest, longest, warned) = RegionSky.IsStrong(sky) ? (rules.Strong.ShortestMinutes, rules.Strong.LongestMinutes, RegionSky.WarnSeconds) : (rules.ShortestMinutes, rules.LongestMinutes, 0f);
+        return Math.Max(1, (uint)(((shortest + Random.Shared.NextSingle() * (longest - shortest)) * 60f + warned) * SimConfig.TickRate));
+    }
 
     /// <summary>Once a second.</summary>
     private void ChangeWeather()
@@ -35,11 +38,13 @@ public sealed partial class GameServer
         foreach (var (biome, region) in rules.Regions)
             if (CurrentTick >= _skies[biome].Until)
             {
-                changed |= Turn(biome, region.Pick(Random.Shared.NextSingle()));
-                _skies[biome] = (_skies[biome].Sky, CurrentTick + SkyTicks(rules));
+                var next = region.Pick(Random.Shared.NextSingle());
+                changed |= Turn(biome, next);
+                _skies[biome] = (_skies[biome].Sky, CurrentTick + SkyTicks(rules, next));
             }
         if (changed)
             TellSkies();
+        AimStrikes();
     }
 
     /// <summary>Begins to change the sky over a region. False if it is like that already.</summary>
