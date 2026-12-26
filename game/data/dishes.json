@@ -12,5 +12,13 @@
   { "id": "sweet_roots", "name": "Sweet roots", "of": ["berries", "root"], "color": "d4683f" },
   { "id": "forest_stew", "name": "Forest stew", "of": ["mushroom", "root"], "color": "8a5a35" },
   { "id": "wanderers_stew", "name": "Wanderer's stew", "of": ["mushroom", "root", "herb"], "effect": "tireless", "color": "a87434" },
-  { "id": "cliffside_feast", "name": "Cliffside feast", "of": ["berries", "mushroom", "root", "herb"], "effect": "warming", "color": "d08a3a" }
+  { "id": "cliffside_feast", "name": "Cliffside feast", "of": ["berries", "mushroom", "root", "herb"], "effect": "warming", "color": "d08a3a" },
+  { "id": "roast_meat", "name": "Roast meat", "of": ["raw_meat"], "color": "8a4a2c" },
+  { "id": "hunters_stew", "name": "Hunter's stew", "of": ["raw_meat", "root"], "color": "a0562e" },
+  { "id": "glazed_meat", "name": "Berry-glazed meat", "of": ["raw_meat", "berries"], "color": "93324a" },
+  { "id": "herb_roast", "name": "Herb roast", "of": ["raw_meat", "herb"], "effect": "warming", "color": "8f6a35" },
+  { "id": "woodland_roast", "name": "Woodland roast", "of": ["raw_meat", "mushroom", "herb"], "effect": "tireless", "color": "7f5230" },
+  { "id": "flatbread", "name": "Flatbread", "of": ["grain"], "color": "d8b070" },
+  { "id": "porridge", "name": "Berry porridge", "of": ["grain", "berries"], "color": "c98f9a" },
+  { "id": "meat_pie", "name": "Meat pie", "of": ["grain", "raw_meat", "root"], "color": "c08a48" }
 ]

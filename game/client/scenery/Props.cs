@@ -30,6 +30,8 @@ public static class Props
     private static readonly Material Cap = Look.Material("cloth", ("color", new Color(0.72f, 0.36f, 0.2f)));
     private static readonly Material Carrot = Look.Material("cloth", ("color", new Color(0.88f, 0.5f, 0.2f)));
     private static readonly Material Leaf = Look.Material("cloth", ("color", new Color(0.36f, 0.6f, 0.4f)));
+    private static readonly Material Straw = Look.Material("cloth", ("color", new Color(0.72f, 0.68f, 0.34f)));
+    private static readonly Material Ear = Look.Material("cloth", ("color", new Color(0.9f, 0.74f, 0.32f)));
     private static readonly Material Blossom = Look.Material("cloth", ("color", new Color(0.62f, 0.45f, 0.82f)));
 
     private static readonly System.Collections.Generic.Dictionary<PropKind, Mesh[]> Looks = [];
@@ -56,7 +58,7 @@ public static class Props
         Mesh = Broadleaf(random), RotationDegrees = new Vector3(0, random.Next(360), 0), Scale = Vector3.One * (0.85f + random.NextSingle() * 0.6f),
     };
 
-    private static void Add(ArrayMesh mesh, Material material, params (Mesh Part, Vector3 At, Basis Turn)[] parts)
+    internal static void Add(ArrayMesh mesh, Material material, params (Mesh Part, Vector3 At, Basis Turn)[] parts)
     {
         var tool = new SurfaceTool();
         tool.Begin(Mesh.PrimitiveType.Triangles);
@@ -102,6 +104,13 @@ public static class Props
                 s.Item1 + new Vector3(0, 0.15f * s.Item2, 0), Basis.Identity))]);
             Add(mesh, Cap, [.. spots.Select(s => ((Mesh)new SphereMesh { Radius = 0.18f * s.Item2, Height = 0.18f * s.Item2, IsHemisphere = true, RadialSegments = 10, Rings = 4 },
                 s.Item1 + new Vector3(0, 0.27f * s.Item2, 0), Basis.Identity))]);
+            return mesh;
+        }
+        if (kind == PropKind.Grain)
+        {
+            var stalks = Enumerable.Range(0, 14).Select(i => new Transform3D(new Basis(Vector3.Up, i * 2.4f) * new Basis(Vector3.Right, 0.1f + i % 4 * 0.06f), new Vector3(Mathf.Cos(i * 2.4f), 0, Mathf.Sin(i * 2.4f)) * (0.03f + i * 0.017f))).ToList();
+            Add(mesh, Straw, [.. stalks.Select(s => ((Mesh)new CylinderMesh { TopRadius = 0.008f, BottomRadius = 0.014f, Height = 0.9f, RadialSegments = 4, Rings = 1 }, s * new Vector3(0, 0.45f, 0), s.Basis))]);
+            Add(mesh, Ear, [.. stalks.Select(s => ((Mesh)new SphereMesh { Radius = 0.032f, Height = 0.24f, RadialSegments = 6, Rings = 4 }, s * new Vector3(0, 0.95f, 0), s.Basis))]);
             return mesh;
         }
         if (kind is PropKind.Root or PropKind.Herb)

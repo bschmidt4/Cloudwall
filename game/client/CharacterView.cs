@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Cloudwall.Game.Client.Scenery;
 using Cloudwall.Shared;
 using Cloudwall.Shared.Items;
@@ -132,6 +133,36 @@ public partial class CharacterView : Node3D
         _load = CartModel.Large(data.Items[index], data);
         _load.Position = new Vector3(0.38f, 1.62f, 0);
         _body.AddChild(_load);
+    }
+
+    private (ushort? Head, ushort? Body) _worn;
+    private readonly List<Node3D> _clothes = [];
+
+    /// <summary>Shows what is worn: a hat with a wide brim, and a cloak with a thick collar.</summary>
+    public void Wear(ushort? head, ushort? body, GameData data)
+    {
+        if (_worn == (head, body))
+            return;
+        _worn = (head, body);
+        foreach (var old in _clothes)
+            old.QueueFree();
+        _clothes.Clear();
+        void Part(ushort item, Mesh mesh, Vector3 at, Vector3 degrees = default)
+        {
+            var part = new MeshInstance3D { Mesh = mesh, MaterialOverride = Look.Material("cloth", ("color", new Color(data.Items[item].Color << 8 | 0xFF))), Position = at, RotationDegrees = degrees };
+            _body.AddChild(part);
+            _clothes.Add(part);
+        }
+        if (head is { } hat && hat < data.Items.Count)
+        {
+            Part(hat, new CylinderMesh { TopRadius = 0.44f, BottomRadius = 0.5f, Height = 0.04f }, new Vector3(0, 1.74f, 0.02f), new Vector3(-6, 0, 0));
+            Part(hat, new CylinderMesh { TopRadius = 0.13f, BottomRadius = 0.25f, Height = 0.22f }, new Vector3(0, 1.85f, 0.03f), new Vector3(-6, 0, 0));
+        }
+        if (body is { } cloak && cloak < data.Items.Count)
+        {
+            Part(cloak, new CylinderMesh { TopRadius = 0.27f, BottomRadius = 0.48f, Height = 1.1f }, new Vector3(0, 0.88f, 0.13f), new Vector3(-6, 0, 0));
+            Part(cloak, new TorusMesh { InnerRadius = 0.16f, OuterRadius = 0.36f }, new Vector3(0, 1.4f, 0.03f), new Vector3(-8, 0, 0));
+        }
     }
 
     public void Flash() => _flash = 1f;

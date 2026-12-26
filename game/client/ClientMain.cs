@@ -32,6 +32,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private readonly Dictionary<uint, CharacterView> _others = [];
     private readonly Dictionary<ushort, IslandView> _islands = [];
     private ObjectField? _objects;
+    private CreatureField? _creatures;
     private WorkView? _work;
     private HaulView _haul = null!;
     private FireView _fire = null!;
@@ -160,6 +161,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "maker" or "visitor" ? new CraftPilot(_session, role)
                     : role is "hauler" or "onlooker" or "later" ? new HaulPilot(_session, role)
                     : role is "drinker" or "climber" or "stargazer" ? new LivingPilot(_session, role, args.Has("again"))
+                    : role is "hunter" or "companion" or "wearer" ? new HuntPilot(_session, role)
                     : role is "cook" or "diner" ? new CookPilot(_session, role)
                     : role is "camper" or "neighbor" or "fireside" ? new FirePilot(_session, role)
                     : role == "looker" ? new LookPilot(args.Get("seconds", 20))
@@ -221,7 +223,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             _ignoreClick = true;
             if (_session.Vitals is { } me && !me.Wants(food))
-                _hud.Say("You are full.", 2f);
+                _hud.Say(_session.InHand is { Holds: > 0 } ? "You are not thirsty." : "You are full.", 2f);
             else
                 _session.Eat(_session.Hand);
         }
@@ -234,6 +236,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
     /// <summary>What a click would eat, or null.</summary>
     private Meal? FoodInHand => _session.Vitals != null && _session.Predicted.Burden == Burden.None && _session.InHand != null && _session.Data.FoodOf(_session.Pack.Slots[_session.Hand]) is { Edible: true } food ? food : null;
+
+    /// <summary>What the player wears there, or null.</summary>
+    private ushort? Worn(WornOn place) => _session.Pack.Worn[(int)place - 1] is { Empty: false } stack ? stack.Item : null;
 
     private void Leave(string reason)
     {
@@ -458,9 +463,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (_target == null)
             return _pack.Visible ? ""
                 : Lines(_haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : !_haul.CanAct && AtFire ? _fire.Prompt : "",
-                    !_haul.CanAct && !AtBench && _canDrink && !(AtFire && _fire.CanAct) ? "E: drink" : "",
+                    !_haul.CanAct && !AtBench && _canDrink && !(AtFire && _fire.CanAct) ? _session.Vitals is not { Water: < Vitals.Enough } ? "E: fill your flask" : _session.Pack.Thirsty ? "E: drink and fill your flask" : "E: drink" : "",
                     AtFire && !AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the fire apart" : "",
-                    FoodInHand is { } food && _session.Vitals!.Value.Wants(food) ? $"Click: eat {_session.Data.NameOf(_session.Pack.Slots[_session.Hand]).ToLowerInvariant()} ({CookView.Describe(food)})" : "", _build?.Prompt,
+                    FoodInHand is { } food && _session.Vitals!.Value.Wants(food) ? $"Click: {(_session.InHand!.Holds > 0 ? "drink from" : "eat")} {_session.Data.NameOf(_session.Pack.Slots[_session.Hand]).ToLowerInvariant()} ({CookView.Describe(food)})" : "", _build?.Prompt,
                     AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the workbench with you" : "", FoodInHand == null ? _work?.Prompt : "", _craft.Doing(_clock));
         var items = _target.Items;
         return items.Empty ? "E: take what is in the bag" : $"E: pick up {(items.Count > 1 ? items.Count + " " : "")}{_session.Data.NameOf(items)}";
@@ -529,6 +534,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             AddChild(new GroundView(_session.Terrain));
             AddChild(new LandScenery(_session.Terrain));
             AddChild(_objects = new ObjectField(_session));
+            AddChild(_creatures = new CreatureField(_session));
             AddChild(_work = new WorkView(_session));
             _buildings = new BuildingCollision(_session.Builds!, GetWorld3D().Space);
             AddChild(new BuildingField(_session.Builds!));
@@ -623,6 +629,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _self.Position = (_session.Frames.PositionAt(state.Frame, now) + local).ToGodot();
         _self.Hold(state.Burden == Burden.None ? _session.InHand?.Index : null, _session.Data);
         _self.Carry(state.Burden == Burden.Shoulder ? _session.Shoulder : null, _session.Data);
+        _self.Wear(Worn(WornOn.Head), Worn(WornOn.Body), _session.Data);
         _self.Pose(state.Facing, state.Flags, swings: false);
 
         double view = _session.ViewTick(renderClock);
@@ -634,6 +641,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
         Cart = cart;
         _objects?.Draw(view, cart);
+        _creatures?.Draw(view, (float)delta);
         foreach (var (id, entity) in _session.Entities)
         {
             var pose = entity.Sample(view);
@@ -643,6 +651,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             other.Position = (_session.Frames.PositionAt(pose.Frame, now) + pose.Position).ToGodot();
             other.Hold(entity.Shoulder == null ? entity.Held : null, _session.Data);
             other.Carry(entity.Shoulder, _session.Data);
+            other.Wear(entity.Head, entity.Body, _session.Data);
             other.Pose(pose.Facing, (MoveFlags)pose.Flags, swings: true);
             other.ShowName(other.Position.DistanceSquaredTo(_camera.Position) < NameRange * NameRange);
         }
@@ -671,7 +680,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _cook.Update(_clock, delta, now);
         _craft.AtFire = _cook.Fire != null;
         _build?.Aim(_camera, _cameraDistance, state, _yaw);
-        _canDrink = _session.Vitals is { Water: < Vitals.Enough } && _session.Terrain != null && Drinking.WaterNear(_session.Terrain, state, _collision) != null;
+        _canDrink = _session.Vitals is { } needs && (needs.Water < Vitals.Enough || _session.Pack.Thirsty) && _session.Terrain != null && Drinking.WaterNear(_session.Terrain, state, _collision) != null;
         _atmosphere.SetTime(_session.DayTimeAt(now) ?? DayTime.Always);
         _hud.ShowVitals(_session.Vitals, _session.Weather, (float)_clock);
         _hud.Prompt.Text = Prompt();
@@ -679,7 +688,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.Show(state, _self.Position.Y, (float)delta);
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Count}\n" +
                        $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
-                       "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack, use tool or eat, 1-8 choose what to hold, right click dig, F raise, R turn a piece, X take down with a hammer, E pick up, feed a fire, drink or exchange names, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
+                       "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack, use tool, eat or drink, 1-8 choose what to hold, right click dig, F raise, R turn a piece, X take down with a hammer, E pick up, feed a fire, drink or exchange names, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
                        (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, L drop a log, K make a cart, C dig a cellar, G get items, N skip an eighth of the day" : "");
 
         if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album)
@@ -701,6 +710,14 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 button.EmitSignal(BaseButton.SignalName.Pressed);
             else
                 Press(button.GetGlobalRect().GetCenter());
+        }
+        if (_autopilot is HuntPilot { RightClick: { } thing })
+        {
+            if (DisplayServer.GetName() == "headless")
+                _session.Wear(thing);
+            else
+                foreach (bool down in new[] { true, false })
+                    GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = down, Position = _pack.CenterOf(thing), GlobalPosition = _pack.CenterOf(thing) });
         }
         if (_autopilot is BuildPilot { Click: true })
             _build?.Build();

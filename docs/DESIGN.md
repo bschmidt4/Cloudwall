@@ -111,6 +111,12 @@ Chosen by Claude to keep going, and to be confirmed by playing, except where the
 - **Effects:** berries can be cooling, mushrooms tireless and roots warming, but only with a herb, and only if they don't work against each other. Some dishes have an effect of their own. Each ingredient that adds to it gives 3 minutes, up to 15. There is one effect at a time, and the newest replaces the last.
 - Warming and cooling take away about as much as half of a mountain day or a canyon noon. Tireless brings stamina back twice as fast.
 - Meals stack only with exactly the same ones. A full person can still eat one whose effect helps.
+- **Animals:** rabbits and fowl live around players, about one to each 64 m square of meadow or forest, and first appear at least 45 m away. They run once someone is within 8 m, almost as fast as a sprint, and are out of breath after 4 seconds. They die of two blows, or one with any tool. 20 minutes later another comes to live there. They are not saved.
+- A rabbit leaves meat and a hide, a fowl meat and two feathers. Raw meat fills more than any plant, and more again when cooked. Feathers are for arrows, in Milestone 3.
+- **Clothes** have a slot each for head and body. Right-click puts them on or takes them off. What you wear can be seen, has weight, falls with you when you die, and does not wear out yet.
+- A **fur cloak** from 4 hides takes away most of the cold of a mountain day, but not of its night, nor of being wet. A **straw hat** from 6 wild grain takes away about half of the canyon heat. Neither ever makes the weather worse.
+- A **water flask** from 2 hides holds 4 drinks. E beside water fills it, also when you are not thirsty.
+- **Wild grain** grows in the meadow and highlands.
 - Dying of any of these leaves a bag, and you start again with everything full. Meters stand still while logged out.
 - Clouds have no weather of their own until Milestone 4.
 

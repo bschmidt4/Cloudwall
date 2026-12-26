@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Godot;
@@ -23,12 +24,56 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     private readonly Label _weightText = new(), _hint = new();
     private readonly Label _held = new() { Visible = false };
     private readonly List<Slot> _slots = [];
+    private readonly GridContainer _wornGrid = new() { Columns = Pack.WornSlots };
+    private readonly List<Slot> _worn = [];
     private int _from = -1, _count;
     private bool _letThrough;
     private ItemStack _dragged;
 
-    private const string Help = "Drag to move, right-drag for half, right-click food to eat it, shift-click to move to or from a chest, drag outside to drop. Keys 1 to 8 hold what is in the top row.";
+    private const string Help = "Drag to move, right-drag for half, right-click to eat, drink or wear something, shift-click to move to or from a chest, drag outside to drop. Keys 1 to 8 hold what is in the top row.";
+    private const string NoRoom = "There is no room in your pack to take it off.";
     private bool _cooking;
+
+    /// <summary>What to write in the corner of a slot: how many there are, how good a tool still is, or how full a flask.</summary>
+    public static string Amount(ItemKind kind, in ItemStack stack) => kind.Uses > 0 ? $"{100 - 100 * stack.Wear / kind.Uses}%"
+        : kind.Holds > 0 ? $"{kind.Holds - stack.Wear}/{kind.Holds}" : stack.Count > 1 ? $"{stack.Count}" : "";
+
+    /// <summary>What a right-click on something in the pack does, or "" for nothing.</summary>
+    private string Use(int slot, bool really)
+    {
+        var pack = session.Pack;
+        if (slot < 0 || slot >= pack.All.Count || pack.All[slot] is not { Empty: false } stack)
+            return "";
+        var kind = session.Data.Items[stack.Item];
+        if (slot >= pack.Slots.Count)
+        {
+            if (really && !session.TakeOff(kind.Worn))
+                _hint.Text = NoRoom;
+            return "take it off";
+        }
+        if (kind.Worn != WornOn.None)
+        {
+            if (really)
+                session.Wear(slot);
+            return "wear it";
+        }
+        if (!session.Data.FoodOf(stack).Edible)
+            return "";
+        if (really)
+            session.Eat(slot);
+        return kind.Holds > 0 ? "drink" : "eat it";
+    }
+
+    /// <summary>What there is to know about something, or "".</summary>
+    private string About(in ItemStack stack)
+    {
+        if (stack.Empty)
+            return "";
+        var kind = session.Data.Items[stack.Item];
+        return kind.Holds > 0 ? stack.Wear >= kind.Holds ? "empty. Press E beside water to fill it" : $"water for {kind.Holds - stack.Wear} {(kind.Holds - stack.Wear == 1 ? "drink" : "drinks")}"
+            : kind.Warmth > 0f ? "keeps the cold away" : kind.Shade > 0f ? "keeps the heat away"
+            : session.Data.FoodOf(stack) is { Edible: true } food ? CookView.Describe(food) : "";
+    }
 
     private void Show(bool cooking)
     {
@@ -93,7 +138,12 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         _hint.CustomMinimumSize = new Vector2(0, 52);
         _hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _hint.AddThemeColorOverride("font_color", new Color(1, 1, 1, 0.6f));
-        foreach (var child in new Control[] { _grid, _weight, _weightText, _hint })
+        _wornGrid.AddThemeConstantOverride("h_separation", Gap);
+        var worn = new HBoxContainer();
+        worn.AddThemeConstantOverride("separation", 14);
+        worn.AddChild(_wornGrid);
+        worn.AddChild(new Label { Text = "What you wear", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter });
+        foreach (var child in new Control[] { _grid, worn, _weight, _weightText, _hint })
             box.AddChild(child);
         AddChild(_held);
         session.PackChanged += Refresh;
@@ -133,9 +183,13 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         if (!Visible)
             return;
         var pack = session.Pack;
-        Fill(_slots, _grid, pack);
+        Fill(_slots, _grid, pack.Slots);
+        Fill(_worn, _wornGrid, pack.Worn);
+        for (int i = 0; i < _worn.Count; i++)
+            if (pack.Worn[i].Empty)
+                _worn[i].Name.Text = $"{(WornOn)(i + 1)}";
         if (session.Chest is { } chest)
-            Fill(_chestSlots, _chestGrid, chest);
+            Fill(_chestSlots, _chestGrid, chest.Slots);
         var rules = session.Data.Pack;
         _weight.MaxValue = rules.MaxGrams;
         _weight.Value = pack.Grams;
@@ -144,19 +198,19 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             (pack.Slow > 0 ? $", {pack.Slow}% slower" : $", slows you above {rules.ComfortGrams / 1000f:0} kg");
         // What was being dragged may be gone, or something else may have taken its place.
         var source = _fromChest ? session.Chest : pack;
-        if (_from >= 0 && (source == null || _from >= source.Slots.Count || source.Slots[_from] is var now && (now.Empty || !now.Same(_dragged))))
+        if (_from >= 0 && (source == null || _from >= source.All.Count || source.All[_from] is var now && (now.Empty || !now.Same(_dragged))))
             Release();
     }
 
-    private void Fill(List<Slot> slots, GridContainer grid, Pack pack)
+    private void Fill(List<Slot> slots, GridContainer grid, IReadOnlyList<ItemStack> stacks)
     {
-        while (slots.Count < pack.Slots.Count)
+        while (slots.Count < stacks.Count)
             slots.Add(NewSlot(grid));
         for (int i = 0; i < slots.Count; i++)
         {
             var slot = slots[i];
-            slot.Panel.Visible = i < pack.Slots.Count;
-            var stack = i < pack.Slots.Count ? pack.Slots[i] : default;
+            slot.Panel.Visible = i < stacks.Count;
+            var stack = i < stacks.Count ? stacks[i] : default;
             slot.Color.Visible = !stack.Empty;
             if (stack.Empty)
             {
@@ -166,7 +220,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             var kind = session.Data.Items[stack.Item];
             slot.Color.Color = new Color(session.Data.ColorOf(stack) << 8 | 0xFF);
             slot.Name.Text = session.Data.NameOf(stack);
-            slot.Count.Text = kind.Uses > 0 ? $"{100 - 100 * stack.Wear / kind.Uses}%" : stack.Count > 1 ? $"{stack.Count}" : "";
+            slot.Count.Text = Amount(kind, stack);
         }
     }
 
@@ -191,7 +245,12 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     private (bool Chest, int Slot) SlotAt(Vector2 at) => _chestWindow.IsVisibleInTree() && _chestWindow.GetGlobalRect().HasPoint(at)
         ? (true, _chestSlots.FindIndex(s => s.Panel.Visible && s.Panel.GetGlobalRect().HasPoint(at))) : (false, PackSlotAt(at));
 
+    /// <summary>For testing: the middle of a slot on the screen.</summary>
+    public Vector2 CenterOf(int slot) => _slots[slot].Panel.GetGlobalRect().GetCenter();
+
+    /// <summary>Counts like <see cref="Pack.All"/>.</summary>
     private int PackSlotAt(Vector2 at) => _slots.FindIndex(s => s.Panel.Visible && s.Panel.GetGlobalRect().HasPoint(at)) is >= 0 and var slot ? slot
+        : _worn.FindIndex(s => s.Panel.GetGlobalRect().HasPoint(at)) is >= 0 and var worn ? session.Pack.Slots.Count + worn
         : _window.GetGlobalRect().HasPoint(at) ? -1 : quickBar.SlotAt(at);
 
     /// <summary>Parts of the window with buttons of their own.</summary>
@@ -221,8 +280,9 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         {
             _held.Position = motion.Position + new Vector2(14, 10);
             var (chest, over) = SlotAt(motion.Position);
-            _hint.Text = over >= 0 && (chest ? session.Chest : session.Pack) is { } shown && over < shown.Slots.Count && session.Data.FoodOf(shown.Slots[over]) is { Edible: true } food
-                ? $"{session.Data.NameOf(shown.Slots[over])}: {CookView.Describe(food)}. {(chest ? "Shift-click to take it." : "Right-click to eat it.")}" : Help;
+            _hint.Text = Help;
+            if (over >= 0 && (chest ? session.Chest : session.Pack) is { } shown && over < shown.All.Count && About(shown.All[over]) is { Length: > 0 } about)
+                _hint.Text = $"{session.Data.NameOf(shown.All[over])}: {about}." + (chest ? " Shift-click to take it." : over >= session.Pack.Slots.Count && session.Pack.Slots.All(s => !s.Empty) ? " " + NoRoom : Use(over, really: false) is { Length: > 0 } use ? $" Right-click to {use}." : "");
             return;
         }
         if (e is not InputEventMouseButton button)
@@ -241,7 +301,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         if (button.Pressed)
         {
             var (inChest, slot) = SlotAt(button.Position);
-            if (_from >= 0 || slot < 0 || (inChest ? session.Chest : session.Pack)?.Slots[slot] is not { Empty: false } stack)
+            if (_from >= 0 || slot < 0 || (inChest ? session.Chest : session.Pack)?.All[slot] is not { Empty: false } stack)
                 return;
             if (button.ShiftPressed)
             {
@@ -258,9 +318,9 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         else if (_from >= 0)
         {
             var (toChest, to) = SlotAt(button.Position);
-            int count = Math.Min(_count, (_fromChest ? session.Chest! : session.Pack).Slots[_from].Count);
-            if (to == _from && !_fromChest && !toChest && button.ButtonIndex == MouseButton.Right && session.Data.FoodOf(session.Pack.Slots[to]).Edible)
-                session.Eat(to);
+            int count = Math.Min(_count, (_fromChest ? session.Chest! : session.Pack).All[_from].Count);
+            if (to == _from && !_fromChest && !toChest && button.ButtonIndex == MouseButton.Right)
+                Use(to, really: true);
             else if (to >= 0 && (_fromChest || toChest))
                 session.MoveInChest(_fromChest, _from, toChest, to, count);
             else if (to >= 0)

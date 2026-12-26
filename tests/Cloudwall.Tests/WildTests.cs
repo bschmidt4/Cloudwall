@@ -72,7 +72,7 @@ public sealed class WildTests : IDisposable
             Assert.InRange(id.Index, 128, 191);
             Assert.False(Land.HasWater((int)MathF.Floor(p.Position.X), (int)MathF.Floor(p.Position.Z)));
         }
-        Assert.Equal(4, all.Select(p => p.Prop.Kind).Distinct().Count());
+        Assert.Equal(5, all.Select(p => p.Prop.Kind).Distinct().Count());
         // A person needs 100 an hour, which is also how long plants take to come back.
         float food = all.Sum(p => (float)(Data.YieldOf(p.Prop.Kind) is { } gives ? gives.Count * Data.Items[gives.Item].Food : 0));
         Assert.True(food > 200 * 100f, $"there is food for {food / 100f:0} people");

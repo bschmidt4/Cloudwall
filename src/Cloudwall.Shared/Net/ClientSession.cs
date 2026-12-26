@@ -17,6 +17,9 @@ public sealed class RemoteEntity(uint id, string name)
     public ushort? Held { get; internal set; }
     /// <summary>What they carry on their shoulder, or null for nothing.</summary>
     public ushort? Shoulder { get; internal set; }
+    /// <summary>What they wear, or null for nothing.</summary>
+    public ushort? Head { get; internal set; }
+    public ushort? Body { get; internal set; }
 
     internal void Add(uint tick, in EntityPose pose)
     {
@@ -47,6 +50,14 @@ public sealed class RemoteEntity(uint id, string name)
         }
         return _samples[0].Pose;
     }
+}
+
+/// <summary>An animal nearby.</summary>
+public sealed class RemoteCreature(uint id, CreatureKind kind, Leg leg)
+{
+    public uint Id { get; } = id;
+    public CreatureKind Kind { get; } = kind;
+    public Trail Trail { get; } = new(leg);
 }
 
 /// <summary>
@@ -81,6 +92,11 @@ public sealed class ClientSession : IDisposable
     public TerrainMap? Terrain { get; private set; }
     public IReadOnlyDictionary<uint, RemoteEntity> Entities => _entities;
     public IReadOnlyDictionary<uint, RemoteObject> Objects => _objects;
+    private readonly Dictionary<uint, RemoteCreature> _creatures = [];
+    public IReadOnlyDictionary<uint, RemoteCreature> Creatures => _creatures;
+    /// <summary>An animal is out of sight, or was killed if true.</summary>
+    public event Action<uint, bool>? CreatureGone;
+    public event Action<uint>? CreatureHurt;
 
     /// <summary>The local player right now, ahead of what the server has confirmed.</summary>
     public MoveState Predicted;
@@ -267,7 +283,7 @@ public sealed class ClientSession : IDisposable
         // Saying which item was meant stops a late request from moving something else that has since taken its place.
         _writer.Begin(MessageType.MoveItem).Byte((byte)from);
         _writer.Byte((byte)to);
-        _writer.UInt16(Pack.Slots[from].Item);
+        _writer.UInt16(Pack.All[from].Item);
         _writer.UInt16((ushort)count);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
@@ -275,7 +291,7 @@ public sealed class ClientSession : IDisposable
     public void DropItem(int slot, int count)
     {
         _writer.Begin(MessageType.DropItem).Byte((byte)slot);
-        _writer.UInt16(Pack.Slots[slot].Item);
+        _writer.UInt16(Pack.All[slot].Item);
         _writer.UInt16((ushort)count);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
@@ -387,7 +403,7 @@ public sealed class ClientSession : IDisposable
         _writer.Byte((byte)from);
         _writer.Bool(toChest);
         _writer.Byte((byte)to);
-        _writer.UInt16((fromChest ? Chest : Pack).Slots[from].Item);
+        _writer.UInt16((fromChest ? Chest : Pack).All[from].Item);
         _writer.UInt16((ushort)count);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
@@ -417,7 +433,19 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
-    /// <summary>Eats one of what is in a slot of the pack.</summary>
+    /// <summary>Puts on what is in a slot of the pack. Whatever was worn there goes where that was.</summary>
+    public void Wear(int slot) => MoveItem(slot, Pack.SlotFor(Data.Items[Pack.Slots[slot].Item].Worn), 1);
+
+    /// <summary>Takes off what is worn. Returns false if there is no room for it.</summary>
+    public bool TakeOff(WornOn place)
+    {
+        int free = Pack.Slots.ToList().FindIndex(s => s.Empty);
+        if (free >= 0)
+            MoveItem(Pack.SlotFor(place), free, 1);
+        return free >= 0;
+    }
+
+    /// <summary>Eats one of what is in a slot of the pack, or drinks from it.</summary>
     public void Eat(int slot)
     {
         _writer.Begin(MessageType.Eat).Byte((byte)slot);
@@ -583,11 +611,11 @@ public sealed class ClientSession : IDisposable
             case MessageType.Held:
             {
                 uint holder = r.VarUInt();
-                var (hand, shoulder) = (ReadHeld(ref r), ReadHeld(ref r));
+                var (hand, shoulder, head, body) = (ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r));
                 if (holder == LocalId)
                     Shoulder = shoulder;
                 else if (_entities.TryGetValue(holder, out var other))
-                    (other.Held, other.Shoulder) = (hand, shoulder);
+                    (other.Held, other.Shoulder, other.Head, other.Body) = (hand, shoulder, head, body);
                 break;
             }
             case MessageType.Cargo:
@@ -737,6 +765,24 @@ public sealed class ClientSession : IDisposable
                     if (r.VarUInt() is var gone && _objects.Remove(gone))
                         ObjectGone?.Invoke(gone);
                 break;
+            case MessageType.CreaturesEnter:
+                for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+                    if ((r.VarUInt(), (CreatureKind)r.Byte(), Leg.Read(ref r)) is var (creature, kind, leg) && !r.Failed && Enum.IsDefined(kind))
+                        _creatures[creature] = new RemoteCreature(creature, kind, leg);
+                break;
+            case MessageType.CreatureGo:
+                if ((r.VarUInt(), Leg.Read(ref r)) is var (goes, next) && !r.Failed)
+                    _creatures.GetValueOrDefault(goes)?.Trail.Add(next);
+                break;
+            case MessageType.CreaturesLeave:
+                bool killed = r.Bool();
+                for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+                    if (r.VarUInt() is var lost && _creatures.Remove(lost))
+                        CreatureGone?.Invoke(lost, killed);
+                break;
+            case MessageType.CreatureHurt:
+                CreatureHurt?.Invoke(r.VarUInt());
+                break;
             case MessageType.Hit:
                 HitReceived?.Invoke(r.UInt32(), r.UInt32());
                 break;
@@ -764,7 +810,7 @@ public sealed class ClientSession : IDisposable
             uint id = r.VarUInt();
             var entity = new RemoteEntity(id, r.String(SimConfig.MaxNameLength * 4));
             entity.Add(tick, new EntityPose(r.UInt16(), r.Vector3(), r.Single(), 0));
-            (entity.Held, entity.Shoulder) = (ReadHeld(ref r), ReadHeld(ref r));
+            (entity.Held, entity.Shoulder, entity.Head, entity.Body) = (ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r));
             if (!r.Failed)
                 _entities[id] = entity;
         }

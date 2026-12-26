@@ -22,9 +22,7 @@ public sealed partial class GameServer
     private void LoadPack(ServerPlayer p, PlayerRecord? record)
     {
         var saved = record?.Pack ?? [];
-        p.Pack = new Pack(_options.Data, saved.Select(s => s.Slot + 1).DefaultIfEmpty().Max());
-        foreach (var s in saved)
-            p.Pack.Restore(s.Slot, s.ToStack(_options.Data));
+        p.Pack = SavedStack.ToPack(saved, _options.Data);
         p.SavedPack = saved;
         p.State.Slow = p.Pack.Slow;
         p.ShownHeld = HeldCode(p);
@@ -36,7 +34,7 @@ public sealed partial class GameServer
     {
         p.LeftAMark = true;
         p.PackToSend = true;
-        p.SavedPack = SavedStack.From(p.Pack.Slots, _options.Data);
+        p.SavedPack = SavedStack.From(p.Pack, _options.Data);
         foreach (var stack in p.Pack.Slots)
             if (!stack.Empty)
                 Learn(p, stack.Item);
@@ -53,7 +51,7 @@ public sealed partial class GameServer
     /// <summary>Whether the player still has in that slot what they thought they had.</summary>
     private static bool Holds(ServerPlayer p, int slot, ushort item)
     {
-        if (slot < p.Pack.Slots.Count && p.Pack.Slots[slot] is { Empty: false } stack && stack.Item == item)
+        if (slot < p.Pack.All.Count && p.Pack.All[slot] is { Empty: false } stack && stack.Item == item)
             return true;
         // Their view was out of date. Nothing is lost, so just show them how things are.
         p.PackToSend = true;

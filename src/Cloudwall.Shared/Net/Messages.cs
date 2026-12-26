@@ -92,7 +92,7 @@ public enum MessageType : byte
     PropsGone = 81,
     /// <summary>Someone hit a tree, boulder, trunk or log with the right tool.</summary>
     Struck = 82,
-    /// <summary>What someone nearby, or the player, has in their hand and on their shoulder.</summary>
+    /// <summary>What someone nearby, or the player, has in their hand on their shoulder, head and body.</summary>
     Held = 83,
     /// <summary>The player's own tool wore out.</summary>
     ToolBroke = 84,
@@ -121,6 +121,14 @@ public enum MessageType : byte
     Vitals = 97,
     /// <summary>How long a fire will burn now.</summary>
     Fire = 98,
+    /// <summary>Animals that came into range, and what each is doing.</summary>
+    CreaturesEnter = 99,
+    /// <summary>Animals that are out of range, or one that was killed.</summary>
+    CreaturesLeave = 100,
+    /// <summary>An animal nearby goes somewhere else, or stops.</summary>
+    CreatureGo = 101,
+    /// <summary>Someone hit an animal.</summary>
+    CreatureHurt = 102,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

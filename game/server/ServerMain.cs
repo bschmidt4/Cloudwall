@@ -97,7 +97,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             $"{_ticks / SimConfig.TickRate},{m.Players},{m.P50Ms:0.00},{m.P99Ms:0.00},{m.MaxMs:0.00},{m.WithinBudgetPercent:0.00},{m.DownKBpsPerPlayer:0.0},{m.Disconnects},{_slowestStep:0.00},{_server.Objects?.Count ?? 0},{_server.Objects?.MovingCount ?? 0}"));
         GD.Print($"[server] players={m.Players} tick p50={m.P50Ms:0.00}ms p99={m.P99Ms:0.00}ms max={m.MaxMs:0.00}ms " +
                  $"on-time={m.WithinBudgetPercent:0.00}% down={m.DownKBpsPerPlayer:0.0}KB/s/player left={m.Disconnects} hits={_attacksLanded}" +
-                 (_server.Objects is { Count: > 0 } o ? $" logs={o.Count} rolling={o.MovingCount}" : "") + $" slowest-step={_slowestStep:0.00}ms");
+                 (_server.Creatures is { All.Count: > 0 } c ? $" animals={c.All.Count}" : "") + (_server.Objects is { Count: > 0 } o ? $" logs={o.Count} rolling={o.MovingCount}" : "") + $" slowest-step={_slowestStep:0.00}ms");
         _slowestStep = 0;
     }
 
@@ -174,6 +174,9 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         // Risk test: scatter logs around the first start point and keep some of them rolling.
         if (args.Get("logs", 0) is > 0 and var logs)
             _logTest = new LogTest(server.Objects!, map, logs, args.Get("rolling", 30), args.Get("log-radius", 90));
+        // Load test: animals around the first start point.
+        if (args.Get("animals", 0) is > 0 and var animals)
+            server.Creatures?.Scatter(new(map.Land.Starts[0].X, map.Land.Starts[0].Z), args.Get("log-radius", 90), animals, server.CurrentTick);
         return server;
     }
 

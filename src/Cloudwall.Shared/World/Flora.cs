@@ -8,7 +8,7 @@ namespace Cloudwall.Shared.World;
 /// Branch and Stone are small things lying around that can be picked up. Those after them are plants that can be picked too,
 /// but grow back. The rest is rooted and solid.
 /// </summary>
-public enum PropKind : byte { Broadleaf, Pine, DeadTree, Rock, Branch, Stone, Berries, Mushroom, Root, Herb }
+public enum PropKind : byte { Broadleaf, Pine, DeadTree, Rock, Branch, Stone, Berries, Mushroom, Root, Herb, Grain }
 
 /// <summary>Names one tree, boulder or find for ever. Each has a spot of its own in its tile.</summary>
 public readonly record struct PropId(short TileX, short TileZ, byte Index)

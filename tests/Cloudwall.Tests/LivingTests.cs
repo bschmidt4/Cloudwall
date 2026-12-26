@@ -36,6 +36,8 @@ public sealed class LivingTests : IDisposable
         public readonly GatherTests.Ground Ground;
         public readonly List<ClientSession> Clients = [];
         private int _tick;
+        /// <summary>What each player does. Nothing if left out.</summary>
+        public Func<ClientSession, (float X, float Y, float Yaw, Buttons Buttons)>? Play;
         public double Now => _tick * (double)SimConfig.TickDelta;
 
         public World(Vector3 spawn, GameData data, IWorldStore? store = null, float? time = 0.3f, bool shortcuts = true)
@@ -66,7 +68,8 @@ public sealed class LivingTests : IDisposable
                 foreach (var c in Clients)
                 {
                     c.Poll(Now);
-                    c.Tick(0, 0, 0, Buttons.None, Now);
+                    var (x, y, yaw, buttons) = Play?.Invoke(c) ?? default;
+                    c.Tick(x, y, yaw, buttons, Now);
                 }
             }
         }
@@ -78,7 +81,7 @@ public sealed class LivingTests : IDisposable
     private static readonly Vector3 Meadow = new(Land.Starts[0].X, Land.SurfaceAt(Land.Starts[0].X, Land.Starts[0].Z), Land.Starts[0].Z);
 
     /// <summary>Dry ground right beside a lake.</summary>
-    private static Vector3 Shore()
+    internal static Vector3 Shore()
     {
         var lake = Land.Places.First(p => p.Name == "Lake 1");
         float r = 0;

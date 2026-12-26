@@ -82,7 +82,21 @@
       "berries": { "item": "berries", "count": 4, "grows": { "meadow": 0.03, "forest": 0.03, "highlands": 0.02 } },
       "mushroom": { "item": "mushroom", "count": 2, "grows": { "meadow": 0.01, "forest": 0.06 } },
       "root": { "item": "root", "count": 2, "grows": { "meadow": 0.015, "highlands": 0.04, "canyon": 0.04 } },
-      "herb": { "item": "herb", "count": 2, "grows": { "meadow": 0.03, "highlands": 0.02, "mountains": 0.03, "canyon": 0.01 } }
+      "herb": { "item": "herb", "count": 2, "grows": { "meadow": 0.03, "highlands": 0.02, "mountains": 0.03, "canyon": 0.01 } },
+      "grain": { "item": "grain", "count": 3, "grows": { "meadow": 0.03, "highlands": 0.02 } }
+    }
+  },
+  "animals": {
+    // How long after one is killed another comes to live there.
+    "returnMinutes": 20,
+    // "health" is how many hits it takes. One with a tool counts twice. "walk" and "flee" are meters a second, where a player
+    // walks at 4.5 and sprints at 7.5. They run from anyone closer than "alarm" meters, and are out of breath after 4 seconds.
+    // "lives" is how many there are on average in each 64 m square of a region.
+    "kinds": {
+      "rabbit": { "health": 2, "walk": 1.2, "flee": 7, "alarm": 8, "gives": { "raw_meat": 1, "hide": 1 },
+        "lives": { "meadow": 0.8, "forest": 0.5, "highlands": 0.6, "mountains": 0.2, "canyon": 0.2 } },
+      "fowl": { "health": 2, "walk": 0.8, "flee": 6, "alarm": 8, "gives": { "raw_meat": 1, "feather": 2 },
+        "lives": { "meadow": 0.4, "forest": 0.6, "highlands": 0.2 } }
     }
   },
   "fires": {

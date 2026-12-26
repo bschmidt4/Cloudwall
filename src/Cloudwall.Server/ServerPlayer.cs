@@ -65,13 +65,15 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public uint NextDrinkTick, NextEatTick;
     /// <summary>Buildings this client knows about.</summary>
     public readonly HashSet<uint> Buildings = [];
+    /// <summary>Animals this client knows about.</summary>
+    public readonly HashSet<uint> Creatures = [];
     /// <summary>The chest they have open, or 0.</summary>
     public uint Chest;
     public bool ChestToSend, PeopleToSend = true;
     /// <summary>The slot of the pack that is in hand.</summary>
     public int Hand;
-    /// <summary>What others have been told is in hand and on the shoulder: one more than the item, or 0 for nothing.</summary>
-    public (uint Hand, uint Shoulder) ShownHeld;
+    /// <summary>What others have been told is in hand, on the shoulder and worn: one more than the item, or 0 for nothing.</summary>
+    public (uint Hand, uint Shoulder, uint Head, uint Body) ShownHeld;
     /// <summary>What is on the shoulder, and the id it has in saves.</summary>
     public ItemStack Shoulder;
     public uint ShoulderId;

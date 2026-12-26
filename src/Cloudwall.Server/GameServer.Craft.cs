@@ -114,7 +114,7 @@ public sealed partial class GameServer
             return false;
         if (p.Making != null || !Holds(p, slot, item) || !MayCraft(p))
             return true;
-        var tool = p.Pack.Slots[slot];
+        var tool = p.Pack.All[slot];
         if (Crafting.RepairCost(_options.Data, tool).Count > 0)
             Begin(p, new Making { Slot = slot, Tool = tool, Left = 1, Ticks = Crafting.RepairTicks, Since = CurrentTick, Bench = BenchNear(p) });
         return true;
@@ -212,7 +212,7 @@ public sealed partial class GameServer
             && (r.Makes is { Large: true, Stands: null } || r.Needs.Any(n => n.Kind.Index == p.Shoulder.Item));
         if (p.State.Swimming || p.State.Climbing || (p.State.Burden != Burden.None && !useful))
             return CraftProblem.HandsFull;
-        if (m.Recipe == null && (m.Slot >= p.Pack.Slots.Count || p.Pack.Slots[m.Slot] != m.Tool))
+        if (m.Recipe == null && (m.Slot >= p.Pack.All.Count || p.Pack.All[m.Slot] != m.Tool))
             return CraftProblem.Materials;
         return CraftProblem.None;
     }
@@ -324,7 +324,7 @@ public sealed partial class GameServer
 
     private void Hand(ServerPlayer p, Recipe recipe, ObjectPose? spot, uint bench)
     {
-        var made = new ItemStack(recipe.Makes.Index, (ushort)recipe.Count);
+        var made = GameData.New(recipe.Makes, recipe.Count);
         Learn(p, made.Item);
         if (recipe.Makes.Stands is { } stands)
         {

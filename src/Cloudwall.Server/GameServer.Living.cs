@@ -77,7 +77,10 @@ public sealed partial class GameServer
         var biome = _terrain.Map.Land.BiomeAt((int)MathF.Floor(at.X), (int)MathF.Floor(at.Z));
         bool below = Underground(at);
         bool roof = below || _collision.WallBetween(Eyes(p), Eyes(p) + new Vector3(0f, RoofReach, 0f));
-        return Vitals.Feels(new Surroundings(biome, DayTime.Daylight(DayTime.At(DaySeconds, rules.DayMinutes)), p.Vitals.Wet, roof, below || roof && Walled(p), FireFor(p), _options.Data.Cooking?.Eases(p.Vitals.Effect) ?? 0f), rules);
+        float eases = _options.Data.Cooking?.Eases(p.Vitals.Effect) ?? 0f;
+        var clothes = p.Pack.Worn.Where(s => !s.Empty).Select(s => _options.Data.Items[s.Item]);
+        return Vitals.Feels(new Surroundings(biome, DayTime.Daylight(DayTime.At(DaySeconds, rules.DayMinutes)), p.Vitals.Wet, roof, below || roof && Walled(p), FireFor(p),
+            Warmer: MathF.Max(0f, eases) + clothes.Sum(k => k.Warmth), Cooler: MathF.Max(0f, -eases) + clothes.Sum(k => k.Shade)), rules);
     }
 
     /// <summary>
@@ -140,10 +143,14 @@ public sealed partial class GameServer
         ushort item = r.UInt16();
         if (!r.Complete)
             return false;
-        if (_options.Data.Living == null || CurrentTick < p.NextEatTick || !Holds(p, slot, item) || !p.Vitals.Wants(_options.Data.FoodOf(p.Pack.Slots[slot])))
+        if (_options.Data.Living == null || CurrentTick < p.NextEatTick || !Holds(p, slot, item) || !p.Vitals.Wants(_options.Data.FoodOf(p.Pack.All[slot])))
             return true;
         p.NextEatTick = CurrentTick + Vitals.EatTicks;
-        p.Vitals.Eat(_options.Data.FoodOf(p.Pack.Take(slot, 1)));
+        p.Vitals.Eat(_options.Data.FoodOf(p.Pack.All[slot]));
+        if (_options.Data.Items[item].Holds > 0)
+            p.Pack.Sip(slot);
+        else
+            p.Pack.Take(slot, 1);
         PackChanged(p);
         SendVitals(p);
         return true;
@@ -171,11 +178,16 @@ public sealed partial class GameServer
     {
         if (!r.Complete)
             return false;
-        if (_options.Data.Living is not { } rules || _terrain == null || CurrentTick < p.NextDrinkTick || p.Vitals.Water >= Vitals.Enough
+        if (_options.Data.Living is not { } rules || _terrain == null || CurrentTick < p.NextDrinkTick || (p.Vitals.Water >= Vitals.Enough && !p.Pack.Thirsty)
             || Drinking.WaterNear(_terrain.Map, p.State, _collision) == null)
             return true;
         p.NextDrinkTick = CurrentTick + Drinking.EveryTicks;
         p.Vitals.Water = MathF.Min(Vitals.Full, p.Vitals.Water + rules.DrinkGives);
+        if (p.Pack.Thirsty)
+        {
+            p.Pack.Fill();
+            PackChanged(p);
+        }
         SendVitals(p);
         return true;
     }

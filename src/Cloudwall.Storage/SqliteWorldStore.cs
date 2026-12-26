@@ -13,7 +13,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 8;
+    private const int Version = 9;
 
     private readonly SqliteConnection _db;
     private readonly BlockingCollection<(WorldChanges? Changes, ManualResetEventSlim? Done)> _queue = [];
@@ -110,6 +110,7 @@ public sealed class SqliteWorldStore : IWorldStore
                 """);
         if (version < 8)
             Run("ALTER TABLE players ADD COLUMN effect INTEGER NOT NULL DEFAULT 0; ALTER TABLE players ADD COLUMN effect_for REAL NOT NULL DEFAULT 0");
+        // Version 9 changed no tables, but older ones would take what is worn for things in a pack of 200 slots.
         if (version != Version)
             Run("INSERT OR REPLACE INTO facts VALUES ('version', $a)", ("$a", Version.ToString(CultureInfo.InvariantCulture)));
         transaction.Commit();

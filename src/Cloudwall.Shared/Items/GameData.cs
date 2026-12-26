@@ -20,12 +20,20 @@ namespace Cloudwall.Shared.Items;
 /// <param name="BurnSeconds">How much longer a fire burns with it.</param>
 /// <param name="Effect">What it can do once it is cooked with a seasoning.</param>
 /// <param name="Seasoning">Brings out the effect of whatever it is cooked with.</param>
+/// <param name="Worn">Where it can be worn, if it can.</param>
+/// <param name="Warmth">How much of the cold it takes away when worn, in the numbers of the climate.</param>
+/// <param name="Shade">How much of the heat.</param>
+/// <param name="Holds">How many drinks of water fit in. How many are missing is kept as its wear.</param>
 public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, int Stack, int Uses, uint Color, ToolKind Tool, int Power, bool Large = false, ObjectKind? Stands = null,
-    int Food = 0, int Water = 0, int BurnSeconds = 0, Effect Effect = Effect.None, bool Seasoning = false)
+    int Food = 0, int Water = 0, int BurnSeconds = 0, Effect Effect = Effect.None, bool Seasoning = false,
+    WornOn Worn = WornOn.None, float Warmth = 0f, float Shade = 0f, int Holds = 0)
 {
     /// <summary>Whether it can be eaten as it is, or cooked.</summary>
     public bool Edible => Food > 0 || Water > 0;
 }
+
+/// <summary>Where something is worn. Each has a slot of its own.</summary>
+public enum WornOn : byte { None, Head, Body }
 
 public enum ToolKind : byte { None, Axe, Pick, Shovel, Hammer }
 
@@ -88,12 +96,15 @@ public sealed partial class GameData
     public FireRules? Fires { get; }
     /// <summary>Null if nothing can be cooked here.</summary>
     public CookRules? Cooking { get; }
+    /// <summary>Null if no animals live here.</summary>
+    public AnimalRules? Animals { get; }
     private readonly Dictionary<ItemKind, PieceKind> _pieceOf = [];
 
     private sealed record ItemLine(
         [property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] decimal Kg,
         int Stack = 1, int Uses = 0, string Color = "ffffff", string Tool = "", int Power = 1, bool Large = false, string Stands = "",
-        int Food = 0, int Water = 0, float BurnMinutes = 0f, string Effect = "", bool Seasoning = false);
+        int Food = 0, int Water = 0, float BurnMinutes = 0f, string Effect = "", bool Seasoning = false,
+        string Worn = "", float Warmth = 0f, float Shade = 0f, int Holds = 0);
     private sealed record RecipeLine(
         [property: JsonRequired] string Makes, [property: JsonRequired] Dictionary<string, int> Needs, [property: JsonRequired] decimal Seconds,
         [property: JsonRequired] string At, int Count = 1);
@@ -109,10 +120,12 @@ public sealed partial class GameData
         float ExposedMinutes, int DrinkGives, Dictionary<string, RegionClimate> Climate, float WetChill, int WetSeconds, float Shelter);
     private sealed record PlantLine(string Item, int Count, Dictionary<string, float> Grows);
     private sealed record WildLine(float RegrowMinutes, Dictionary<string, PlantLine> Plants);
+    private sealed record CreatureLine(int Health, float Walk, float Flee, float Alarm, Dictionary<string, int> Gives, Dictionary<string, float> Lives);
+    private sealed record AnimalLine(float ReturnMinutes, Dictionary<string, CreatureLine> Kinds);
     private sealed record CookLine(string Makes, int Most, float Seconds, float Better, float NamedBetter, int MinutesEach, int MostMinutes, float Warms, float Cools);
     private sealed record DishLine([property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] string[] Of, string Effect = "", string Color = "c98a4b");
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
-        int LargeDropHours = 24, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null);
+        int LargeDropHours = 24, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null);
     private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material);
 
     private static readonly JsonSerializerOptions Format = new()
@@ -178,6 +191,12 @@ public sealed partial class GameData
             Check(line.BurnMinutes is >= 0f and <= 1000f, $"items.json: the burnMinutes of {line.Id} must be 0 to 1000.");
             Check((line.Food == 0 && line.Water == 0 && line.BurnMinutes == 0f) || line is { Large: false, Uses: 0 }, $"items.json: {line.Id} is large or wears out, so it can't be eaten or burned.");
             Check(line.Effect == "" && !line.Seasoning || line.Food > 0 || line.Water > 0, $"items.json: {line.Id} can only have an effect or be a seasoning if it can be eaten.");
+            Check(line.Worn is "" or "head" or "body", $"items.json: {line.Id} can only be worn on the head or body.");
+            Check(line.Worn == "" || line is { Large: false, Stack: 1, Uses: 0, Holds: 0 }, $"items.json: {line.Id} is worn, so it can't be large, stack, wear out or hold water.");
+            Check(line.Warmth is >= 0f and <= 3f && line.Shade is >= 0f and <= 3f, $"items.json: the warmth and shade of {line.Id} must be 0 to 3.");
+            Check(line.Worn != "" || line is { Warmth: 0f, Shade: 0f }, $"items.json: {line.Id} can only have warmth or shade if it is worn.");
+            Check(line.Holds is >= 0 and <= 100, $"items.json: {line.Id} must hold 0 to 100 drinks.");
+            Check(line.Holds == 0 || line is { Large: false, Stack: 1, Uses: 0, Food: 0, Water: 0, BurnMinutes: 0f }, $"items.json: {line.Id} holds water, so it can't be large, stack, wear out, be eaten or burn.");
             Check(line.Stands == "" || line.Large, $"items.json: {line.Id} stands, so it must be large.");
             Check(line.Power is >= 1 and <= 100, $"items.json: the power of {line.Id} must be 1 to 100.");
             Check(uint.TryParse(line.Color, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint color) && line.Color.Length == 6,
@@ -185,7 +204,8 @@ public sealed partial class GameData
             var kind = new ItemKind((ushort)kinds.Count, line.Id, line.Name, Grams(line.Kg), line.Stack, line.Uses, color,
                 line.Tool == "" ? ToolKind.None : Enum.Parse<ToolKind>(line.Tool, ignoreCase: true), line.Power, line.Large,
                 line.Stands switch { "" => null, "bench" => ObjectKind.Bench, "fire" => ObjectKind.Campfire, _ => ObjectKind.Cart },
-                line.Food, line.Water, (int)MathF.Round(line.BurnMinutes * 60f), EffectCalled(line.Effect, $"items.json: the effect of {line.Id}"), line.Seasoning);
+                line.Food, line.Water, (int)MathF.Round(line.BurnMinutes * 60f), EffectCalled(line.Effect, $"items.json: the effect of {line.Id}"), line.Seasoning,
+                line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds);
             Check(_byId.TryAdd(kind.Id, kind), $"items.json: {line.Id} is listed twice.");
             kinds.Add(kind);
         }
@@ -221,6 +241,7 @@ public sealed partial class GameData
             Check(fires.Warmth is >= 0f and <= 10f, "rules.json: warmth must be 0 to 10.");
             Check(fires.Reach is >= 1f and <= 30f, "rules.json: reach must be 1 to 30.");
         }
+        Animals = file.Animals is { } animals ? ReadAnimals(animals) : null;
         Cooking = file.Cooking is { } cooking ? ReadCooking(cooking, dishes) : null;
         Check(Cooking != null || JsonSerializer.Deserialize<DishLine[]>(dishes, Format) is { Length: 0 }, "dishes.json: rules.json needs cooking before there can be dishes.");
     }
@@ -269,7 +290,54 @@ public sealed partial class GameData
     public string NameOf(in ItemStack stack) => DishOf(stack)?.Name ?? Items[stack.Item].Name;
     public uint ColorOf(in ItemStack stack) => DishOf(stack)?.Color ?? Items[stack.Item].Color;
     /// <summary>What eating one gives, raw or cooked.</summary>
-    public Meal FoodOf(in ItemStack stack) => stack.Empty ? default : stack.Meal != default ? stack.Meal : new Meal(0, (byte)Items[stack.Item].Food, (byte)Items[stack.Item].Water);
+    public Meal FoodOf(in ItemStack stack)
+    {
+        if (stack.Empty || stack.Meal != default)
+            return stack.Meal;
+        var kind = Items[stack.Item];
+        return kind.Holds == 0 ? new Meal(0, (byte)kind.Food, (byte)kind.Water) : stack.Wear < kind.Holds ? new Meal(0, 0, (byte)(Living?.DrinkGives ?? 0)) : default;
+    }
+
+    /// <summary>Some of an item as it is when it was just made. What holds water is empty then.</summary>
+    public static ItemStack New(ItemKind kind, int count) => new(kind.Index, (ushort)count, (ushort)kind.Holds);
+
+    private static Dictionary<Biome, float> PerRegion(Dictionary<string, float> given, string what, float most)
+    {
+        var all = new Dictionary<Biome, float>();
+        foreach (var (region, value) in given)
+        {
+            Check(Enum.TryParse<Biome>(region, ignoreCase: true, out var biome) && biome != Biome.Void && Enum.IsDefined(biome) && char.IsAsciiLetter(region[0]),
+                $"rules.json: there is no region called \"{region}\".");
+            Check(value >= 0f && value <= most, $"rules.json: {what} from 0 to {most}.");
+            all[biome] = value;
+        }
+        return all;
+    }
+
+    private AnimalRules ReadAnimals(AnimalLine a)
+    {
+        Check(a.ReturnMinutes is >= 0.05f and <= 100_000f, "rules.json: returnMinutes must be 0.05 to 100000.");
+        Check(a.Kinds != null, "rules.json: the kinds of animals are empty.");
+        var kinds = new List<CreatureRules>();
+        foreach (var (name, line) in a.Kinds)
+        {
+            Check(name is "rabbit" or "fowl", $"rules.json: animals can be rabbit or fowl, but not \"{name}\".");
+            Check(line is { Gives: not null, Lives: not null }, $"rules.json: something of {name} is empty.");
+            Check(line.Health is >= 1 and <= 1000, $"rules.json: the health of {name} must be 1 to 1000.");
+            Check(line.Walk is >= 0.1f and <= 20f && line.Flee is >= 0.1f and <= 20f, $"rules.json: {name} must walk and flee at 0.1 to 20 meters a second.");
+            Check(line.Alarm is >= 0f and <= 40f, $"rules.json: the alarm of {name} must be 0 to 40.");
+            var gives = new List<(ItemKind, int)>();
+            foreach (var (id, count) in line.Gives)
+            {
+                var item = Find(id);
+                Check(item is { Large: false }, $"rules.json: there is no item called \"{id}\" that {name} could give.");
+                Check(count >= 1 && count <= item.Stack, $"rules.json: {name} must give 1 to {item.Stack} of {id}.");
+                gives.Add((item, count));
+            }
+            kinds.Add(new CreatureRules(Enum.Parse<CreatureKind>(name, ignoreCase: true), line.Health, line.Walk, line.Flee, line.Alarm, gives, PerRegion(line.Lives, $"{name} must live", 20f)));
+        }
+        return new AnimalRules(a.ReturnMinutes, kinds);
+    }
 
     private WildRules ReadWild(WildLine w)
     {
@@ -278,20 +346,12 @@ public sealed partial class GameData
         var plants = new List<WildPlant>();
         foreach (var (name, line) in w.Plants)
         {
-            Check(name is "berries" or "mushroom" or "root" or "herb", $"rules.json: plants can be berries, mushroom, root or herb, but not \"{name}\".");
+            Check(name is "berries" or "mushroom" or "root" or "herb" or "grain", $"rules.json: plants can be berries, mushroom, root, herb or grain, but not \"{name}\".");
             Check(line is { Item: not null, Grows: not null }, $"rules.json: something of {name} is empty.");
             var item = Find(line.Item);
             Check(item is { Large: false }, $"rules.json: there is no item called \"{line.Item}\" that {name} could give.");
             Check(line.Count >= 1 && line.Count <= item.Stack, $"rules.json: the count of {name} must be 1 to {item.Stack}.");
-            var grows = new Dictionary<Biome, float>();
-            foreach (var (region, chance) in line.Grows)
-            {
-                Check(Enum.TryParse<Biome>(region, ignoreCase: true, out var biome) && biome != Biome.Void && Enum.IsDefined(biome) && char.IsAsciiLetter(region[0]),
-                    $"rules.json: there is no region called \"{region}\".");
-                Check(chance is >= 0f and <= 1f, $"rules.json: {name} must grow with a chance of 0 to 1.");
-                grows[biome] = chance;
-            }
-            plants.Add(new WildPlant(Enum.Parse<PropKind>(name, ignoreCase: true), item, line.Count, grows));
+            plants.Add(new WildPlant(Enum.Parse<PropKind>(name, ignoreCase: true), item, line.Count, PerRegion(line.Grows, $"{name} must grow with a chance", 1f)));
         }
         return new WildRules(w.RegrowMinutes, plants);
     }

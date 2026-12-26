@@ -20,8 +20,9 @@ public sealed record LivingRules(
 /// <param name="Shade">There is a roof above them.</param>
 /// <param name="Indoors">There are walls around them as well.</param>
 /// <param name="Fire">How much of the cold a fire takes away here.</param>
-/// <param name="Meal">The same for what they ate, or below 0 how much of the heat it takes away.</param>
-public readonly record struct Surroundings(Biome Biome, float Daylight, bool Wet = false, bool Shade = false, bool Indoors = false, float Fire = 0f, float Meal = 0f);
+/// <param name="Warmer">The same for clothes and food.</param>
+/// <param name="Cooler">How much of the heat they take away.</param>
+public readonly record struct Surroundings(Biome Biome, float Daylight, bool Wet = false, bool Shade = false, bool Indoors = false, float Fire = 0f, float Warmer = 0f, float Cooler = 0f);
 
 /// <summary>Health and needs. Each goes from 0 to 100, except exposure, which goes from -100 (freezing) to 100 (overheated).</summary>
 public record struct Vitals()
@@ -57,8 +58,8 @@ public record struct Vitals()
         if (at.Wet)
             feels -= rules.WetChill;
         // A fire helps against the cold, but nobody has to fear sitting beside it.
-        // Nor does food ever make the weather unpleasant.
-        return feels < 0f ? MathF.Min(0f, feels + at.Fire + MathF.Max(0f, at.Meal)) : MathF.Max(0f, feels + MathF.Min(0f, at.Meal));
+        // Nor do food and clothes ever make the weather unpleasant.
+        return feels < 0f ? MathF.Min(0f, feels + at.Fire + at.Warmer) : MathF.Max(0f, feels - at.Cooler);
     }
 
     /// <summary>Whether something to eat would do them any good.</summary>

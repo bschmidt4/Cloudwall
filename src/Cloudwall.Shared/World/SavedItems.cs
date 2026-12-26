@@ -15,12 +15,27 @@ public readonly record struct SavedStack(int Slot, string Item, int Count, int W
         [.. slots.Select((s, i) => (s, i)).Where(p => !p.s.Empty).Select(p => new SavedStack(p.i, data.Items[p.s.Item].Id, p.s.Count, p.s.Wear,
             p.s.Meal is var m && m == default ? null : new SavedMeal(data.DishOf(p.s)?.Id ?? "", m.Food, m.Water, m.Effect, m.Minutes)))];
 
+    /// <summary>What someone wears is saved as if in slots from here on, whatever the size of their pack.</summary>
+    public const int FirstWorn = 200;
+
+    public static SavedStack[] From(Pack pack, GameData data) =>
+        [.. From(pack.Slots, data), .. From(pack.Worn, data).Select(s => s with { Slot = s.Slot + FirstWorn })];
+
+    /// <summary>A pack with these in it, exactly where they were.</summary>
+    public static Pack ToPack(IReadOnlyCollection<SavedStack> saved, GameData data)
+    {
+        var pack = new Pack(data, saved.Where(s => s.Slot < FirstWorn).Select(s => s.Slot + 1).DefaultIfEmpty().Max());
+        foreach (var s in saved)
+            pack.Restore(s.Slot < FirstWorn ? s.Slot : pack.Slots.Count + s.Slot - FirstWorn, s.ToStack(data));
+        return pack;
+    }
+
     public ItemStack ToStack(GameData data)
     {
         // Leaving the item out would destroy it for good, so refuse to open the world instead.
         var kind = data.Find(Item) ?? throw new InvalidDataException(
             $"This world contains \"{Item}\", which is not in items.json. Put it back to open this world.");
-        if (Count is < 1 or > ushort.MaxValue || Wear is < 0 or > ushort.MaxValue || Slot is < 0 or > byte.MaxValue)
+        if (Count is < 1 or > ushort.MaxValue || Wear is < 0 or > ushort.MaxValue || Slot is < 0 or >= FirstWorn + Pack.WornSlots)
             throw new InvalidDataException($"A saved stack of {Item} is damaged.");
         var stack = new ItemStack(kind.Index, (ushort)Count, (ushort)Wear);
         if (Meal is not { } meal)

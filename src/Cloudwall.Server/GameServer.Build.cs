@@ -498,7 +498,7 @@ public sealed partial class GameServer
         Pack source = fromChest ? chest : p.Pack, target = toChest ? chest : p.Pack;
         // Someone else may have been quicker, so show how things are.
         p.ChestToSend = p.PackToSend = true;
-        if (from >= source.Slots.Count || source.Slots[from] is not { Empty: false } stack || stack.Item != item || !Pack.Transfer(source, from, target, to, count))
+        if (from >= source.All.Count || source.All[from] is not { Empty: false } stack || stack.Item != item || !Pack.Transfer(source, from, target, to, count))
             return true;
         if (!fromChest || !toChest)
             PackChanged(p);

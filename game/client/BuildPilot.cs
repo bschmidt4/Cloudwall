@@ -189,10 +189,10 @@ public sealed class BuildPilot : IPilot
         {
             GoTo(middle + aside);
             // Jumping away drops whatever was carried.
-            foreach (int w in Until(() => _session.Shoulder == null, "its hands are free", 60))
+            foreach (int w in Until(() => _session.Shoulder == null, "its hands are free"))
                 yield return w;
             Give(piece.Item);
-            foreach (int w in Until(() => _session.Shoulder != null, $"it has {piece.Item}", 60))
+            foreach (int w in Until(() => _session.Shoulder != null, $"it has {piece.Item}"))
                 yield return w;
             yield return 3;
             _session.Place(site);

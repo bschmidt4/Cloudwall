@@ -301,8 +301,8 @@ public sealed class CookTests : IDisposable
             Assert.Equal(after, ann.Weather.Feels, 0.03f);
         }
         // Never so much that it turns around.
-        Assert.Equal(0f, Vitals.Feels(new Surroundings(Biome.Meadow, 0f, Meal: 0.5f), Data.Living!));
-        Assert.Equal(0f, Vitals.Feels(new Surroundings(Biome.Canyon, 0.5f, Shade: true, Meal: -0.5f), Data.Living!));
+        Assert.Equal(0f, Vitals.Feels(new Surroundings(Biome.Meadow, 0f, Warmer: 0.5f), Data.Living!));
+        Assert.Equal(0f, Vitals.Feels(new Surroundings(Biome.Canyon, 0.5f, Shade: true, Cooler: 0.5f), Data.Living!));
     }
 
     [Fact]

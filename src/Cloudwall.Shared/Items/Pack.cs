@@ -47,6 +47,8 @@ public sealed class Pack
 {
     /// <summary>The first slots are the ones a player can hold in their hand.</summary>
     public const int HandSlots = 8;
+    /// <summary>After the ordinary slots of a pack comes one for each place where something can be worn.</summary>
+    public const int WornSlots = 2;
 
     private readonly GameData _data;
     private readonly ItemStack[] _slots;
@@ -59,12 +61,22 @@ public sealed class Pack
     {
         _data = data;
         _chest = chest;
-        _slots = new ItemStack[chest ? slots : Math.Max(slots, data.Pack.Slots)];
+        int ordinary = chest ? slots : Math.Max(slots, data.Pack.Slots);
+        _slots = new ItemStack[ordinary + (chest ? 0 : WornSlots)];
+        Slots = new ArraySegment<ItemStack>(_slots, 0, ordinary);
+        Worn = new ArraySegment<ItemStack>(_slots, ordinary, _slots.Length - ordinary);
     }
 
     private int MaxGrams => _chest ? int.MaxValue : _data.Pack.MaxGrams;
 
-    public IReadOnlyList<ItemStack> Slots => _slots;
+    /// <summary>The ordinary slots, where anything can go.</summary>
+    public IReadOnlyList<ItemStack> Slots { get; }
+    /// <summary>What is worn, in the order of <see cref="WornOn"/>. Being worn, it is not used to make anything.</summary>
+    public IReadOnlyList<ItemStack> Worn { get; }
+    /// <summary>Both: first the ordinary ones, then what is worn.</summary>
+    public IReadOnlyList<ItemStack> All => _slots;
+    /// <summary>The slot among <see cref="All"/> for something worn there.</summary>
+    public int SlotFor(WornOn place) => Slots.Count + (int)place - 1;
     public int Grams { get; private set; }
     public bool Empty => Array.TrueForAll(_slots, s => s.Empty);
 
@@ -80,9 +92,12 @@ public sealed class Pack
     }
 
     /// <summary>The item in a slot, or null if it is empty.</summary>
-    public ItemKind? KindIn(int slot) => slot >= 0 && slot < _slots.Length && !_slots[slot].Empty ? Kind(_slots[slot]) : null;
+    public ItemKind? KindIn(int slot) => slot >= 0 && slot < Slots.Count && !_slots[slot].Empty ? Kind(_slots[slot]) : null;
 
     private ItemKind Kind(in ItemStack stack) => _data.Items[stack.Item];
+
+    /// <summary>Whether something may go into a slot at all.</summary>
+    private bool Suits(int slot, in ItemStack stack) => slot < Slots.Count || stack.Empty || (Kind(stack).Worn is not WornOn.None and var place && SlotFor(place) == slot);
 
     private void Set(int slot, in ItemStack stack)
     {
@@ -110,7 +125,7 @@ public sealed class Pack
         if (stack.Empty || Kind(stack).Large)
             return 0;
         int grams = Kind(stack).Grams, space = 0;
-        for (int i = 0; i < _slots.Length && space < stack.Count; i++)
+        for (int i = 0; i < Slots.Count && space < stack.Count; i++)
             space += Room(i, stack);
         int weight = grams == 0 ? stack.Count : Math.Max(0, MaxGrams - Grams) / grams;
         return Math.Min(stack.Count, Math.Min(space, weight));
@@ -121,7 +136,7 @@ public sealed class Pack
     {
         int left = RoomFor(stack), added = left;
         for (int pass = 0; pass < 2; pass++)
-            for (int i = 0; i < _slots.Length && left > 0; i++)
+            for (int i = 0; i < Slots.Count && left > 0; i++)
             {
                 if (_slots[i].Empty != (pass == 1))
                     continue;
@@ -148,7 +163,7 @@ public sealed class Pack
     public int CountOf(ushort item)
     {
         int count = 0;
-        foreach (var s in _slots)
+        foreach (var s in Slots)
             count += !s.Empty && s.Item == item ? s.Count : 0;
         return count;
     }
@@ -156,13 +171,27 @@ public sealed class Pack
     /// <summary>Uses up this many of something, from the last slots first. Only call when there are enough.</summary>
     public void Spend(ushort item, int count)
     {
-        for (int i = _slots.Length - 1; i >= 0 && count > 0; i--)
+        for (int i = Slots.Count - 1; i >= 0 && count > 0; i--)
             if (!_slots[i].Empty && _slots[i].Item == item)
                 count -= Take(i, count).Count;
     }
 
     /// <summary>Makes a tool like new.</summary>
     public void Mend(int slot) => Set(slot, _slots[slot] with { Wear = 0 });
+
+    /// <summary>Whether something in here could hold more water.</summary>
+    public bool Thirsty => Slots.Any(s => !s.Empty && Kind(s).Holds > 0 && s.Wear > 0);
+
+    /// <summary>Fills everything that holds water.</summary>
+    public void Fill()
+    {
+        for (int i = 0; i < Slots.Count; i++)
+            if (!_slots[i].Empty && Kind(_slots[i]).Holds > 0)
+                Set(i, _slots[i] with { Wear = 0 });
+    }
+
+    /// <summary>Takes one drink out of something that has some left.</summary>
+    public void Sip(int slot) => Set(slot, _slots[slot] with { Wear = (ushort)(_slots[slot].Wear + 1) });
 
     /// <summary>Uses a tool once. Returns true if that broke it.</summary>
     public bool Use(int slot)
@@ -183,6 +212,8 @@ public sealed class Pack
         if (from == to || from < 0 || to < 0 || from >= _slots.Length || to >= _slots.Length || count <= 0 || _slots[from].Empty)
             return false;
         ItemStack a = _slots[from], b = _slots[to];
+        if (!Suits(to, a) || !Suits(from, b) && !b.Same(a))
+            return false;
         count = Math.Min(count, a.Count);
         if (b.Empty && count == a.Count || !b.Empty && !b.Same(a))
         {
@@ -211,6 +242,8 @@ public sealed class Pack
         if (slot < 0 || toSlot < 0 || slot >= from._slots.Length || toSlot >= to._slots.Length || count <= 0 || from._slots[slot].Empty)
             return false;
         ItemStack a = from._slots[slot], b = to._slots[toSlot];
+        if (!to.Suits(toSlot, a) || !from.Suits(slot, b) && !b.Same(a))
+            return false;
         count = Math.Min(count, a.Count);
         if (!b.Empty && !b.Same(a))
         {
@@ -247,7 +280,7 @@ public sealed class Pack
 
     public void Write(PacketWriter w)
     {
-        w.Byte((byte)_slots.Length);
+        w.Byte((byte)Slots.Count);
         foreach (var s in _slots)
             s.Write(w);
     }

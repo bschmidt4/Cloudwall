@@ -15,6 +15,13 @@ public static class FirstSteps
         if (session.Vitals is not { } me)
             return "";
         float feels = session.Weather.Feels;
+        // Something that helps may already be in the pack.
+        string Unworn(System.Func<ItemKind, bool> helps) => session.Pack.Slots.Where(s => !s.Empty).Select(s => session.Data.Items[s.Item])
+            .FirstOrDefault(k => helps(k) && session.Pack.Worn[(int)k.Worn - 1].Empty) is { } clothes ? $"Press Tab and right-click your {clothes.Name.ToLowerInvariant()} to put it on" : "";
+        if (feels < -Vitals.Pleasant && Unworn(k => k.Warmth > 0f) is { Length: > 0 } cloak)
+            return cloak;
+        if (feels > Vitals.Pleasant && Unworn(k => k.Shade > 0f) is { Length: > 0 } hat)
+            return hat;
         if (me.Exposure < -35f && feels < -Vitals.Pleasant)
             return session.Data.Items.FirstOrDefault(i => i.Stands == ObjectKind.Campfire) is { } fire && session.Data.RecipeFor(fire) is { } recipe
                 ? $"You are freezing. Go somewhere warmer, or make a campfire from {string.Join(" and ", recipe.Needs.Select(n => $"{n.Count} {n.Kind.Name.ToLowerInvariant()}{(n.Kind.Name.EndsWith("ch") ? "es" : "s")}"))}"
@@ -22,7 +29,8 @@ public static class FirstSteps
         if (me.Exposure > 35f && feels > Vitals.Pleasant)
             return "It is too hot here. Look for shade or water, or go somewhere cooler";
         if (me.Water < 25f)
-            return "You are thirsty. Press E beside a river or lake to drink";
+            return session.Pack.Slots.Any(s => !s.Empty && session.Data.Items[s.Item].Holds > s.Wear) ? "You are thirsty. Take your flask in hand and click, or right-click it in your pack"
+                : "You are thirsty. Press E beside a river or lake to drink";
         if (me.Food < 25f)
             return session.Pack.Slots.Any(s => !s.Empty && session.Data.FoodOf(s).Food > 0) ? "You are hungry. Take food in hand and click, or right-click it in your pack"
                 : "You are hungry. Look for berries, mushrooms and roots";

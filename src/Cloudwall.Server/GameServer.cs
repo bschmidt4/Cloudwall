@@ -123,6 +123,7 @@ public sealed partial class GameServer
             Objects = new WorldObjects(options.ObjectPhysics, options.VoidHeight, options.Data, saved, () => Clock());
         else if (saved is { Objects.Count: > 0 })
             throw new InvalidDataException("This saved world has things lying around, which this kind of map can't hold.");
+        StartCreatures();
         DropFallenOnLoad();
         ClearPlantsOnLoad();
         _sendToViewer = delivery => Send(_viewerPeer, delivery);
@@ -146,6 +147,7 @@ public sealed partial class GameServer
             Simulate(p);
         foreach (var p in _players.Values)
             p.Record(CurrentTick);
+        UpdateCreatures();
 
         foreach (var p in _players.Values)
         {
@@ -727,7 +729,7 @@ public sealed partial class GameServer
         (float sin, float cos) = MathF.SinCos(attacker.State.Facing);
         var forward = new Vector3(-sin, 0f, -cos);
 
-        if (attacker.State.Frame == 0)
+        if (attacker.State.Frame == 0 && !HitCreature(attacker, view, forward))
             Swing(attacker, forward);
         foreach (uint id in attacker.Visible.Keys)
         {
@@ -804,6 +806,8 @@ public sealed partial class GameServer
                 _writer.Single(other.State.Facing);
                 _writer.VarUInt(other.ShownHeld.Hand);
                 _writer.VarUInt(other.ShownHeld.Shoulder);
+                _writer.VarUInt(other.ShownHeld.Head);
+                _writer.VarUInt(other.ShownHeld.Body);
             }
             Send(viewer.Peer, Delivery.Reliable);
         }

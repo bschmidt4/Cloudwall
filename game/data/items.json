@@ -12,6 +12,16 @@
   { "id": "mushroom", "name": "Mushroom", "kg": 0.1, "stack": 20, "color": "b5835a", "food": 7, "effect": "tireless" },
   { "id": "root", "name": "Root", "kg": 0.3, "stack": 20, "color": "d98b45", "food": 10, "effect": "warming" },
   { "id": "herb", "name": "Herb", "kg": 0.05, "stack": 20, "color": "6fae6a", "food": 1, "seasoning": true },
+  { "id": "grain", "name": "Wild grain", "kg": 0.1, "stack": 20, "color": "d9b95c", "food": 4 },
+  { "id": "raw_meat", "name": "Raw meat", "kg": 0.4, "stack": 20, "color": "b5474a", "food": 12 },
+  { "id": "hide", "name": "Hide", "kg": 0.4, "stack": 20, "color": "9a7352" },
+  { "id": "feather", "name": "Feather", "kg": 0.01, "stack": 50, "color": "c9553a" },
+  // "worn" is head or body. "warmth" and "shade" are how much of the cold and heat it takes away, compared with "climate"
+  // in rules.json.
+  { "id": "fur_cloak", "name": "Fur cloak", "kg": 2, "stack": 1, "color": "7d5a3c", "worn": "body", "warmth": 0.7 },
+  { "id": "straw_hat", "name": "Straw hat", "kg": 0.3, "stack": 1, "color": "e0c068", "worn": "head", "shade": 0.4 },
+  // "holds" is how many drinks of water fit in.
+  { "id": "water_flask", "name": "Water flask", "kg": 0.5, "stack": 1, "color": "6f8f9a", "holds": 4 },
   // Whatever is cooked becomes one of these. What it gives depends on what went in. See "cooking" in rules.json.
   { "id": "meal", "name": "Mixed food", "kg": 0.3, "stack": 5, "color": "a9835c" },
   { "id": "stone_axe", "name": "Stone axe", "kg": 2, "stack": 1, "uses": 120, "color": "b0573f", "tool": "axe" },
