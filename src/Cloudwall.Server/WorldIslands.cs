@@ -40,6 +40,8 @@ public sealed class WorldIslands
     private Task<Island?>? _planned;
     private readonly bool _waits;
     private readonly float _poorestGlide;
+    /// <summary>How many there are at once. A larger land has longer cliffs.</summary>
+    private readonly int _wanted;
 
     public ushort NextId { get; private set; } = 1;
     public IReadOnlyDictionary<ushort, Island> All => _islands;
@@ -49,6 +51,7 @@ public sealed class WorldIslands
     public WorldIslands(LandMap land, IslandRules rules, WorldChanges? saved, uint tick, float poorestGlide, Random? random = null)
     {
         (_land, _rules, _random, _waits, _poorestGlide) = (land, rules, random ?? new Random(), random != null, poorestGlide);
+        _wanted = (int)MathF.Round(rules.Count * MathF.Max(1f, land.Radius / 1000f));
         // About every 4 m
         int count = (int)(land.Radius * MathF.Tau / 4f);
         _rim = new Vector2[count];
@@ -74,7 +77,7 @@ public sealed class WorldIslands
                 Open(s.Id);
         }
         // The first time, some are already on their way.
-        for (int i = _islands.Count; i < rules.Count; i++)
+        for (int i = _islands.Count; i < _wanted; i++)
             for (int attempt = 0; attempt < 60; attempt++)
                 if (Begin(tick, saved is { Islands.Count: > 0 } ? 0f : i == 0 ? 0.4f : (float)_random.NextDouble() * 0.8f))
                     break;
@@ -103,7 +106,7 @@ public sealed class WorldIslands
             }
             _planned = null;
         }
-        else if (_planned == null && _islands.Count < _rules.Count)
+        else if (_planned == null && _islands.Count < _wanted)
         {
             // Thinking of a way takes about as long as a whole tick, so it happens on the side.
             var others = _islands.Values.ToList();

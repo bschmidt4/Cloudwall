@@ -339,6 +339,9 @@ public sealed class Flora(LandMap land)
             Biome.Highlands => (PropKind.Pine, grove > 0.2f ? 0.16f : 0.02f, 0.06f),
             Biome.Mountains => (PropKind.Pine, land.HeightAt(x, z) < 90f && grove > -0.1f ? 0.25f : 0f, 0.05f),
             Biome.Canyon => (PropKind.DeadTree, 0.02f, 0.06f),
+            Biome.Swamp => (grove > 0.1f ? PropKind.Broadleaf : PropKind.DeadTree, grove > 0.1f ? 0.3f : 0.13f, 0.008f),
+            Biome.Jungle => (PropKind.Broadleaf, grove < -0.5f ? 0.2f : 0.72f, 0.03f),
+            Biome.Volcanic => (PropKind.DeadTree, 0.012f, 0.09f),
             _ => default,
         };
         if (roll >= trees + rocks)
@@ -363,6 +366,9 @@ public sealed class Flora(LandMap land)
             Biome.Highlands => (0.05f, 0.1f),
             Biome.Mountains => (0.04f, 0.1f),
             Biome.Canyon => (0.07f, 0.1f),
+            Biome.Swamp => (0.16f, 0.02f),
+            Biome.Jungle => (0.2f, 0.03f),
+            Biome.Volcanic => (0.02f, 0.14f),
             _ => default,
         };
         if (roll >= branches + stones || !Fits(ix, iz, 1, 1f) || InsideRooted(x0, z0, x, z))
@@ -409,7 +415,7 @@ public sealed class Flora(LandMap land)
         float y = land.HeightAt(x, z);
         for (int dz = -near; dz <= near; dz += near)
             for (int dx = -near; dx <= near; dx += near)
-                if (land.IsBedrock(x + dx, z + dz) || land.HasWater(x + dx, z + dz) || !(MathF.Abs(land.HeightAt(x + dx, z + dz) - y) < slope))
+                if (land.IsBedrock(x + dx, z + dz) || land.IsRoad(x + dx, z + dz) || land.HasWater(x + dx, z + dz) || !(MathF.Abs(land.HeightAt(x + dx, z + dz) - y) < slope))
                     return false;
         return true;
     }

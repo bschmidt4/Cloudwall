@@ -11,7 +11,8 @@ namespace Cloudwall.Game.Client;
 
 /// <summary>
 /// Draws the ground as one mesh per tile: every meter up close, coarser with distance. A tile is
-/// rebuilt when someone digs in it or the viewer moves nearer or further.
+/// rebuilt when someone digs in it or the viewer moves nearer or further. Far away, whole blocks of tiles are drawn as
+/// one rough mesh, so that a large land takes neither long to draw nor much memory.
 /// </summary>
 public partial class GroundView : Node3D
 {
@@ -26,7 +27,23 @@ public partial class GroundView : Node3D
         public int Step;
     }
 
+    /// <summary>Some tiles, drawn together while they are far away.</summary>
+    private sealed class Block
+    {
+        public required (int X, int Z) Key;
+        public MeshInstance3D? Far;
+        /// <summary>Its tiles while it is near, or null.</summary>
+        public List<Tile>? Tiles;
+        /// <summary>Whether all of those are drawn, and shown instead.</summary>
+        public bool Ready;
+    }
+
+    private const int BlockTiles = 8, BlockSize = BlockTiles * TerrainMap.TileSize, FarStep = 16;
+    /// <summary>How close a block is before its tiles are drawn one by one, and how much further away it must be again.</summary>
+    private const float SplitAt = 640f, Slack = 90f;
+
     private readonly TerrainMap _map = null!;
+    private readonly List<Block> _blocks = [];
     private readonly List<Tile> _tiles = [];
     private readonly Dictionary<(int X, int Z), Tile> _byKey = [];
     private readonly HashSet<(int X, int Z)> _urgent = [];
@@ -48,23 +65,160 @@ public partial class GroundView : Node3D
                 for (int z = z0; z <= z1; z++)
                     _urgent.Add((x, z));
         };
-        const int size = TerrainMap.TileSize;
-        int range = (int)(map.Land.Radius / size) + 1;
+        int range = (int)(map.Land.Radius / BlockSize) + 1;
         for (int z = -range; z < range; z++)
             for (int x = -range; x < range; x++)
+                if (LandIn(x * BlockSize, z * BlockSize, BlockSize).Any)
+                    _blocks.Add(new Block { Key = (x, z) });
+    }
+
+    /// <summary>Whether there is any land in a square, and any void. Goes by the rough picture, a little beyond the square, so that no sliver is missed.</summary>
+    private (bool Any, bool Edge) LandIn(int x0, int z0, int size)
+    {
+        const int step = LandMap.OverviewStep;
+        bool any = false, edge = false;
+        for (int z = -step; z <= size + step; z += step)
+            for (int x = -step; x <= size + step; x += step)
+                if (_map.Land.RoughlyAt(x0 + x, z0 + z).Biome == Biome.Void)
+                    edge = true;
+                else
+                    any = true;
+        return (any, edge);
+    }
+
+    /// <summary>How far a point is from a block, on the ground.</summary>
+    private static float DistanceTo(Block b, Vector3 eye)
+    {
+        float x = MathF.Max(MathF.Max(b.Key.X * BlockSize - eye.X, eye.X - (b.Key.X + 1) * BlockSize), 0f);
+        float z = MathF.Max(MathF.Max(b.Key.Z * BlockSize - eye.Z, eye.Z - (b.Key.Z + 1) * BlockSize), 0f);
+        return MathF.Sqrt(x * x + z * z);
+    }
+
+    private void Split(Block block)
+    {
+        const int size = TerrainMap.TileSize;
+        block.Tiles = [];
+        for (int z = block.Key.Z * BlockTiles; z < (block.Key.Z + 1) * BlockTiles; z++)
+            for (int x = block.Key.X * BlockTiles; x < (block.Key.X + 1) * BlockTiles; x++)
             {
-                int land = 0, points = 0;
-                for (int dz = 0; dz <= size; dz += 4)
-                    for (int dx = 0; dx <= size; dx += 4, points++)
-                        land += map.Land.IsLand(x * size + dx, z * size + dz) ? 1 : 0;
-                if (land == 0)
+                var (any, edge) = LandIn(x * size, z * size, size);
+                if (!any)
                     continue;
-                var view = new MeshInstance3D { MaterialOverride = _ground };
+                // Nothing shows until all of the block is ready.
+                var view = new MeshInstance3D { MaterialOverride = _ground, Visible = false };
                 AddChild(view);
-                var tile = new Tile { Key = (x, z), AtEdge = land < points, View = view };
+                var tile = new Tile { Key = (x, z), AtEdge = edge, View = view };
+                block.Tiles.Add(tile);
                 _tiles.Add(tile);
                 _byKey[(x, z)] = tile;
             }
+    }
+
+    private void Join(Block block)
+    {
+        foreach (var tile in block.Tiles!)
+        {
+            tile.View.QueueFree();
+            _byKey.Remove(tile.Key);
+        }
+        _tiles.RemoveAll(t => !_byKey.ContainsKey(t.Key));
+        block.Tiles = null;
+        block.Ready = false;
+        block.Far!.Visible = true;
+    }
+
+    /// <summary>Decides which blocks are drawn as one. Returns whether this frame has done enough.</summary>
+    private bool ChooseBlocks(Vector3 eye)
+    {
+        Block? wanted = null;
+        float nearest = float.MaxValue;
+        foreach (var block in _blocks)
+        {
+            float away = DistanceTo(block, eye);
+            if (block.Tiles == null && away < SplitAt)
+                Split(block);
+            else if (block.Tiles != null && away > SplitAt + Slack && block.Far != null)
+                Join(block);
+            if (block is { Tiles: { } tiles, Ready: false } && tiles.TrueForAll(t => t.Step > 0))
+            {
+                block.Ready = true;
+                if (block.Far != null)
+                    block.Far.Visible = false;
+                foreach (var tile in tiles)
+                    tile.View.Visible = true;
+            }
+            // The rough ones are needed for what is far first, and later for when the viewer goes away.
+            float order = block.Tiles == null ? away : away + 1e5f;
+            if (block.Far == null && order < nearest)
+                (wanted, nearest) = (block, order);
+        }
+        if (wanted == null)
+            return false;
+        AddChild(wanted.Far = new MeshInstance3D
+        {
+            MaterialOverride = _ground, Mesh = BuildFar(wanted.Key), Visible = !wanted.Ready,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
+        return nearest < 1e5f;
+    }
+
+    private ArrayMesh? BuildFar((int X, int Z) key)
+    {
+        const int count = BlockSize / FarStep, row = count + 1;
+        int ox = key.X * BlockSize, oz = key.Z * BlockSize;
+        var land = _map.Land;
+        var (vertices, normals, colors, solid) = (new List<Vector3>(), new List<Vector3>(), new List<Color>(), new bool[row * row]);
+        for (int z = 0; z <= count; z++)
+            for (int x = 0; x <= count; x++)
+            {
+                float px = ox + x * FarStep, pz = oz + z * FarStep;
+                var (h, biome, wet) = land.RoughlyAt(px, pz);
+                solid[z * row + x] = biome != Biome.Void;
+                if (biome == Biome.Void && MathF.Sqrt(px * px + pz * pz) is > 1f and var r)
+                {
+                    // Move points beyond the cliffs back onto them, so that the ground ends where the rock begins.
+                    float outX = px / r, outZ = pz / r, edge = land.EdgeRadius(outX, outZ);
+                    if (r - edge < FarStep * 1.5f)
+                        (px, pz) = (outX * edge, outZ * edge);
+                    (h, biome, wet) = land.RoughlyAt(outX * (edge - 8f), outZ * (edge - 8f));
+                }
+                float Near(int dx, int dz) => land.RoughlyAt(ox + x * FarStep + dx, oz + z * FarStep + dz) is { Biome: not Biome.Void } n ? n.Height : h;
+                vertices.Add(new Vector3(px, h, pz));
+                normals.Add(new Vector3(Near(-FarStep, 0) - Near(FarStep, 0), 2f * FarStep, Near(0, -FarStep) - Near(0, FarStep)).Normalized());
+                colors.Add(wet ? new Color(0.05f, 0.14f, 0.19f, 0f) : ColorOf(biome, h));
+            }
+        var indices = new List<int>();
+        for (int z = 0; z < count; z++)
+            for (int x = 0; x < count; x++)
+            {
+                int a = z * row + x, b = a + 1, c = a + row, d = c + 1;
+                if (solid[a] || solid[b] || solid[c])
+                    indices.AddRange([a, b, c]);
+                if (solid[b] || solid[d] || solid[c])
+                    indices.AddRange([b, d, c]);
+            }
+        // Skirts, as between tiles, deep enough for the steepest walls
+        void Skirt(int from, int by)
+        {
+            for (int k = 0; k < count; k++)
+            {
+                int a = from + k * by, b = a + by, first = vertices.Count;
+                if (!solid[a] || !solid[b])
+                    continue;
+                foreach (int i in new[] { a, b })
+                {
+                    vertices.Add(vertices[i] - new Vector3(0, 14f, 0));
+                    normals.Add(normals[i]);
+                    colors.Add(colors[i]);
+                }
+                indices.AddRange([a, first, b, b, first, first + 1, a, b, first, b, first + 1, first]);
+            }
+        }
+        Skirt(0, 1);
+        Skirt(count * row, 1);
+        Skirt(0, row);
+        Skirt(count, row);
+        return indices.Count == 0 ? null : Look.Mesh(vertices, normals, indices, colors);
     }
 
     private static int StepAt(Tile tile, float distance)
@@ -85,6 +239,7 @@ public partial class GroundView : Node3D
         _urgent.Clear();
 
         Vector3 eye = GetViewport().GetCamera3D()?.GlobalPosition ?? Vector3.Zero;
+        bool busy = ChooseBlocks(eye);
         const float half = TerrainMap.TileSize / 2f;
         _due.Clear();
         foreach (var tile in _tiles)
@@ -101,7 +256,7 @@ public partial class GroundView : Node3D
             foreach (var (_, tile, step) in _due)
             {
                 Build(tile, step);
-                if (Stopwatch.GetElapsedTime(start).TotalMilliseconds > BudgetMs)
+                if (Stopwatch.GetElapsedTime(start).TotalMilliseconds > (busy ? BudgetMs / 2 : BudgetMs))
                     break;
             }
         }
@@ -116,6 +271,8 @@ public partial class GroundView : Node3D
     /// <summary>Placeholder ground colors. Alpha is how much of the meadow's painted green to use.</summary>
     private Color ColorAt(int x, int z, float height)
     {
+        if (_map.Land.IsRoad(x, z))
+            return new Color(0.24f, 0.19f, 0.12f, 0f);
         Color At(int px, int pz) => ColorOf(_map.Land.BiomeAt(px, pz), height);
         const int blur = 5;
         return (At(x - blur, z) + At(x + blur, z) + At(x, z - blur) + At(x, z + blur)) * 0.25f;
@@ -127,6 +284,9 @@ public partial class GroundView : Node3D
         Biome.Highlands => new Color(0.17f, 0.15f, 0.06f, 0.5f),
         Biome.Mountains => new Color(0.16f, 0.17f, 0.16f, 0.15f).Lerp(new Color(0.72f, 0.77f, 0.84f, 0f), Mathf.SmoothStep(70f, 90f, height)),
         Biome.Canyon => new Color(0.38f, 0.18f, 0.085f, 0f),
+        Biome.Swamp => new Color(0.055f, 0.065f, 0.03f, 0.15f),
+        Biome.Jungle => new Color(0.03f, 0.085f, 0.02f, 0.25f),
+        Biome.Volcanic => new Color(0.05f, 0.043f, 0.042f, 0f),
         _ => new Color(0.1f, 0.16f, 0.03f, 1f),
     };
 

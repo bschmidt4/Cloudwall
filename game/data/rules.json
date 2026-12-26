@@ -60,7 +60,7 @@
     // Whoever has more pieces than this pays more for each: twice as much for four times as many.
     "smallBase": 100,
     // Where everything wears faster, and how many times.
-    "harsh": { "mountains": 1.5, "canyon": 1.5 }
+    "harsh": { "mountains": 1.5, "canyon": 1.5, "jungle": 1.5, "volcanic": 2 }
   },
   // From the room of a cellar, stairs and tunnels can be dug with a pick, 3 m at a time and only below your own claim.
   "tunnels": {
@@ -110,7 +110,10 @@
       "forest": { "day": 0, "night": -0.35 },
       "highlands": { "day": -0.1, "night": -0.6 },
       "mountains": { "day": -0.8, "night": -1.3 },
-      "canyon": { "day": 0.9, "night": -0.3 }
+      "canyon": { "day": 0.9, "night": -0.3 },
+      "swamp": { "day": 0.1, "night": -0.4 },
+      "jungle": { "day": 0.6, "night": 0.1 },
+      "volcanic": { "day": 1.1, "night": 0.7 }
     },
     // How much colder it feels to be wet, and for how long after leaving the water.
     "wetChill": 0.5,
@@ -133,7 +136,8 @@
     // This close to where new players arrive, people and logs hurt nobody.
     "peace": 60
   },
-  // Cloud islands drift past the cliffs on straight lines. Lengths are in meters.
+  // Cloud islands drift past the cliffs on straight lines. Lengths are in meters. "count" is how many there are at once for each
+  // kilometer from the middle of the land to the cliffs.
   "islands": {
     "count": 6, "speed": 0.7,
     "leastRadius": 55, "mostRadius": 85,
@@ -244,7 +248,10 @@
       "forest": { "clear": 4, "cloudy": 3, "rain": 3, "storm": 0.5 },
       "highlands": { "clear": 4, "cloudy": 3, "rain": 2, "storm": 1.5 },
       "mountains": { "clear": 4, "cloudy": 3, "rain": 2, "storm": 1.5, "snow": true },
-      "canyon": { "clear": 10, "cloudy": 2, "rain": 0.4, "storm": 0.4 }
+      "canyon": { "clear": 10, "cloudy": 2, "rain": 0.4, "storm": 0.4 },
+      "swamp": { "clear": 2, "cloudy": 5, "rain": 3, "storm": 0.7 },
+      "jungle": { "clear": 2, "cloudy": 2, "rain": 5, "storm": 1.5 },
+      "volcanic": { "clear": 4, "cloudy": 6, "rain": 0.3, "storm": 0.6 }
     }
   },
   // Plants to pick. They come back this long after, whether anyone is near or not.

@@ -230,6 +230,19 @@ Chosen by Claude to keep going, and to be confirmed by playing. The numbers are 
 - **Guns:** a matchlock that hits harder than any bow, but takes 6 seconds to load, and a cannon on wheels against walls. Both need fire powder and stone balls, and are heard far away.
 - **Magic:** staffs from islands for a bolt of fire, a gust, a ward and a short jump. They cost stamina and wear out.
 
+## The full mainland (decided for Milestone 6)
+
+- **Land:** 8 km, with calm regions in the middle and danger rising toward the cliffs. Three regions are new: swamp, jungle and volcanic land. Each region comes in several patches.
+- **Starts:** five, all within about 1.2 km of the middle, in meadow, forest and highlands.
+- **Roads:** old ones lead from the starts into every region, through fords and around mountains. Nothing grows on them.
+- **Old worlds** keep the 2 km land they began on, and open with it by themselves. New worlds get the full mainland.
+- **Islands:** six for each kilometer from the middle to the cliffs, so 24 at once.
+- **Travel:** horses to tame, roads, and boats on the rivers.
+- **Traders** only wander, and are never safe. Coins are things that are carried, stolen and lost. Jobs come from traders only.
+- **Hostile people** hold camps and ambush roads, but never attack bases. **Events** are announced to everyone nearby.
+- **Strong weather:** lightning, sandstorms and blizzards, fog and poison air, ash and eruptions.
+- **Looks:** only the land and the light are improved for now.
+
 ## Working defaults (not yet confirmed by playtests)
 
 - Falling into the void destroys what you carry. Drowning leaves it behind in a bag that floats.
@@ -257,4 +270,4 @@ Chosen by Claude to keep going, and to be confirmed by playing. The numbers are 
 |---|---|
 | Godot (.NET) | 4.8 stable |
 | .NET SDK | 10.0 (LTS) |
-| Terrain3D | Not used. Our own ground, drawn coarser with distance, handles digging and the 2 km land |
+| Terrain3D | Not used. Our own ground, drawn coarser with distance, handles digging and the 8 km land. The map is kept squeezed in tiles, and each is only unpacked when someone looks at it |

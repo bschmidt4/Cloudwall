@@ -12,7 +12,7 @@ namespace Cloudwall.Tests;
 
 public sealed class GatherTests : IDisposable
 {
-    internal static readonly LandMap Land = LandMap.Load(Path.Combine(AppContext.BaseDirectory, "mainland.cwmap"));
+    internal static readonly LandMap Land = LandMap.Load(Path.Combine(AppContext.BaseDirectory, "testland.cwmap"));
     internal static readonly GameData Data = GameData.Parse("""
         [
           { "id": "branch", "name": "Branch", "kg": 0.5, "stack": 20 },

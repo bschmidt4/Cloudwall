@@ -14,7 +14,7 @@ if [ -z "$PICTURES" ]; then
     sed -i "s/\"${rule%:*}Minutes\": [0-9.]*/\"${rule%:*}Minutes\": ${rule#*:}/" "$T/data/rules.json"
   done
 fi
-serve() { "$G" --headless --path game -- --server --map land --tame --start 1 --shortcuts --time 0.2 --data "$W/data" --world "$W/world.db" --port $PORT > "$T/server$1.log" 2>&1 & SERVER=$!; disown $SERVER; ready "$T/server$1.log"; }
+serve() { "$G" --headless --path game -- --server --map testland --tame --start 1 --shortcuts --time 0.2 --data "$W/data" --world "$W/world.db" --port $PORT > "$T/server$1.log" 2>&1 & SERVER=$!; disown $SERVER; ready "$T/server$1.log"; }
 play() { timeout 70 "$G" $([ -n "$PICTURES" ] || echo --headless) --path game -- --autopilot --role "$1" --name "$1" --port "$2" $3 ${PICTURES:+--pictures "$PICTURES"} > "$T/$1$3.log" 2>&1; }
 serve 1
 if [ -n "$PICTURES" ]; then

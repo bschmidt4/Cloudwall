@@ -17,6 +17,9 @@ public sealed class SqliteWorldStore : IWorldStore
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
     private const int Version = 21;
 
+    /// <summary>By name, because worlds of different ages have them in different orders.</summary>
+    private const string PlayerColumns = "name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known, health, food, water, exposure, wet, effect, effect_for, slept, fate, cause, fate_by, bed_ready, powers, clan_ready";
+
     private readonly SqliteConnection _db;
     private readonly BlockingCollection<(WorldChanges? Changes, ManualResetEventSlim? Done)> _queue = [];
     private readonly Thread _writer;
@@ -24,6 +27,21 @@ public sealed class SqliteWorldStore : IWorldStore
     private readonly TimeSpan _retryFor;
     private volatile Exception? _failure;
     private volatile bool _closing;
+
+    /// <summary>The fingerprint of the land that a saved world is on, or null if there is no such world yet.</summary>
+    public static ulong? LandOf(string path)
+    {
+        if (!File.Exists(path))
+            return null;
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
+        db.Open();
+        using var command = db.CreateCommand();
+        command.CommandText = "SELECT count(*) FROM sqlite_master WHERE name = 'facts'";
+        if (command.ExecuteScalar() is not > 0L)
+            return null;
+        command.CommandText = "SELECT value FROM facts WHERE name = 'land'";
+        return command.ExecuteScalar() is string land ? ulong.Parse(land, NumberStyles.HexNumber, CultureInfo.InvariantCulture) : null;
+    }
 
     /// <param name="retryFor">How long to keep trying when the disk refuses a save. A minute if not given.</param>
     public SqliteWorldStore(string path, TimeSpan? retryFor = null)
@@ -164,6 +182,10 @@ public sealed class SqliteWorldStore : IWorldStore
                 ALTER TABLE players ADD COLUMN clan_ready INTEGER NOT NULL DEFAULT 0;
                 CREATE TABLE clans (id INTEGER PRIMARY KEY, name TEXT NOT NULL, members TEXT NOT NULL);
                 """);
+        // Some early worlds were opened while version 6 was still being made, and missed what was added to it last.
+        command.CommandText = "SELECT count(*) FROM pragma_table_info('players') WHERE name = 'wet'";
+        if (command.ExecuteScalar() is 0L)
+            Run("ALTER TABLE players ADD COLUMN wet REAL NOT NULL DEFAULT 0");
         if (version != Version)
             Run("INSERT OR REPLACE INTO facts VALUES ('version', $a)", ("$a", Version.ToString(CultureInfo.InvariantCulture)));
         transaction.Commit();
@@ -222,7 +244,7 @@ public sealed class SqliteWorldStore : IWorldStore
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Rock.Add(new SavedRock((uint)r.GetInt64(0), new RockCell((sbyte)r.GetInt32(1), (sbyte)r.GetInt32(2)), r.IsDBNull(3) ? null : r.GetDouble(3), r.GetInt64(4)));
-        command.CommandText = "SELECT name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known, health, food, water, exposure, wet, effect, effect_for, slept, fate, cause, fate_by, bed_ready, powers, clan_ready FROM players";
+        command.CommandText = $"SELECT {PlayerColumns} FROM players";
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Players.Add(new PlayerRecord(r.GetString(0), r.GetInt32(1), new MoveState
@@ -380,7 +402,7 @@ public sealed class SqliteWorldStore : IWorldStore
         {
             var s = p.State;
             var v = p.Vitals ?? new Vitals();
-            Run("INSERT OR REPLACE INTO players VALUES ($key, $name, $start, $frame, $x, $y, $z, $vx, $vy, $vz, $facing, $flags, $stamina, $ground, $pack, $known, $health, $food, $water, $exposure, $wet, $effect, $effectFor, $slept, $fate, $cause, $by, $bed, $powers, $clan)",
+            Run($"INSERT OR REPLACE INTO players (key, {PlayerColumns}) VALUES ($key, $name, $start, $frame, $x, $y, $z, $vx, $vy, $vz, $facing, $flags, $stamina, $ground, $pack, $known, $health, $food, $water, $exposure, $wet, $effect, $effectFor, $slept, $fate, $cause, $by, $bed, $powers, $clan)",
                 ("$key", PlayerRecord.KeyOf(p.Name)), ("$name", p.Name), ("$start", p.Start), ("$frame", s.Frame),
                 ("$x", s.Position.X), ("$y", s.Position.Y), ("$z", s.Position.Z),
                 ("$vx", s.Velocity.X), ("$vy", s.Velocity.Y), ("$vz", s.Velocity.Z),

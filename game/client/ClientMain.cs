@@ -28,7 +28,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private GodotCollision _collision = null!;
     private IPilot? _autopilot;
     private bool _fell;
-    private readonly Camera3D _camera = new() { Fov = 65, Far = 4000 };
+    private readonly Camera3D _camera = new() { Fov = 65, Far = 6000 };
     private readonly Hud _hud = new();
     private readonly CharacterView _self = new(new Color(0.25f, 0.55f, 0.9f), "") { Visible = false };
     private readonly Dictionary<uint, CharacterView> _others = [];
@@ -104,7 +104,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
         _collision = new GodotCollision(GetWorld3D().Space);
         var net = LiteNetTransport.Connect(host, args.Get("port", SimConfig.DefaultPort));
-        _session = new ClientSession(net, playerName, _collision, Mainland.Map);
+        _session = new ClientSession(net, playerName, _collision, lands: Mainland.Find);
         _haul = new HaulView(_session);
         _fire = new FireView(_session, _collision);
         AddChild(_fish = new FishView(_session, _collision));
@@ -244,7 +244,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 _frameTimes = [];
             }
             _autopilot = args.Get("role", "") is { Length: > 0 } role
-                ? role is "roam" or "return" ? new WorldPilot(_session, role)
+                ? role is "roam" or "return" or "travel" ? new WorldPilot(_session, role)
                     : role == "porter" ? new ItemPilot(_session)
                     : role is "cutter" or "witness" or "after" ? new GatherPilot(_session, role)
                     : role is "builder" or "helper" or "guest" ? new BuildPilot(_session, role)

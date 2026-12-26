@@ -17,6 +17,7 @@ public partial class IslandField : Node3D
     private static readonly int[] Warnings = [180, 60];
     /// <summary>From how far beyond its edge someone hears and reads about an island.</summary>
     private const float Near = 150f;
+    private const float SeenFrom = 2600f;
     /// <summary>How close to the vault someone reads what opens it.</summary>
     private const float HintsWithin = 14f;
 
@@ -63,13 +64,26 @@ public partial class IslandField : Node3D
             _sounded.RemoveWhere(s => s.Id == left);
         }
         ushort aboard = _session.Predicted.Frame;
+        bool built = false;
         (MovingFrame Frame, float Away)? nearest = null;
-        foreach (var frame in _session.Frames.All)
+        float Away(MovingFrame f) => f.Id == aboard ? 0f : ((f.PositionAt(tick).ToGodot() - here) with { Y = 0f }).Length();
+        foreach (var frame in _session.Frames.All.OrderBy(Away).ToList())
         {
+            // Nobody sees the ones on the other side of the land, and each takes a moment to build.
+            float far = Away(frame);
             if (!_views.TryGetValue(frame.Id, out var view))
             {
+                if (far > SeenFrom || built)
+                    continue;
+                built = _views.Count > 0;
                 AddChild(_views[frame.Id] = view = new IslandView(frame.ShapeSeed, frame.Radius, frame.Wind, _session.Data.Wild));
                 view.Update(_session.PickedOn(frame.Id));
+            }
+            else if (far > SeenFrom + 300f)
+            {
+                view.QueueFree();
+                _views.Remove(frame.Id);
+                continue;
             }
             var at = frame.PositionAt(tick);
             if (frame.Open && _shut.Remove(frame.Id) && frame.Id == _session.Predicted.Frame)

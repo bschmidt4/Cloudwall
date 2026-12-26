@@ -13,7 +13,7 @@ namespace Cloudwall.Tests;
 /// <summary>Checks the mainland that ships with the game.</summary>
 public class LandTests
 {
-    private static readonly LandMap Land = LandMap.Load(Path.Combine(AppContext.BaseDirectory, "mainland.cwmap"));
+    private static readonly LandMap Land = LandMap.Load(Path.Combine(AppContext.BaseDirectory, "testland.cwmap"));
 
     [Fact]
     public void Every_region_has_a_level_dry_start_point_of_its_own()

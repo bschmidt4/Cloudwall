@@ -41,7 +41,7 @@ internal static class LoadTest
         string host = o.Get("host", "127.0.0.1"), scenario = o.Get("scenario", "crowd");
         var bots = new List<Bot>();
         // Only whoever has the map hears of what is built on it. The rest is fine without.
-        var land = scenario == "raid" ? LandMap.Load("game/world/mainland.cwmap") : null;
+        var land = scenario == "raid" ? LandMap.Load("game/world/testland.cwmap") : null;
         var clock = Stopwatch.StartNew();
         double next = 0, end = double.MaxValue, nextReport = 10;
         long measuredFrom = 0, snapshotsFrom = 0, heardFrom = 0;

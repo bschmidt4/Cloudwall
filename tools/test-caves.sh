@@ -10,7 +10,7 @@ T=$(mktemp -d); W=$(cygpath -m "$T" 2>/dev/null || echo "$T")
 trap 'kill $(jobs -p) 2>/dev/null; wait 2>/dev/null; rm -rf "$T"' EXIT
 mkdir "$T/data"; cp game/data/*.json "$T/data"
 sed -i 's/"richStones": [0-9.]*/"richStones": 40/' "$T/data/rules.json"
-serve() { "$G" --headless --path game -- --server --map land --tame --weather clear --start 0 --shortcuts --time 0.3 --data "$W/data" --world "$W/world.db" --port $PORT >> "$T/server.log" 2>&1 & S=$!; disown $S; }
+serve() { "$G" --headless --path game -- --server --map testland --tame --weather clear --start 0 --shortcuts --time 0.3 --data "$W/data" --world "$W/world.db" --port $PORT >> "$T/server.log" 2>&1 & S=$!; disown $S; }
 play() { timeout 170 "$G" $([ -n "$PICTURES" ] && [ $1 != successor ] || echo --headless) --path game -- --autopilot --role "$1" --name "$1" --cave "$CAVE" --port $((PORT+1)) ${PICTURES:+--pictures "$PICTURES/$1"} > "$T/$1.log" 2>&1; }
 [ -n "$PICTURES" ] && mkdir -p "$PICTURES/explorer" "$PICTURES/prospector"
 dotnet tools/Cloudwall.Bots/bin/Release/net10.0/Cloudwall.Bots.dll proxy --listen $((PORT+1)) --port $PORT --latency 100 --loss 2 > /dev/null 2>&1 &

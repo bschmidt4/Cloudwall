@@ -10,16 +10,16 @@ namespace Cloudwall.Game.Client.Scenery;
 /// Visits fixed viewpoints without a server, saves a picture at each and measures the frame rate.
 /// Run with: -- --photos some/folder
 /// </summary>
-public partial class PhotoTour(string folder) : Node3D
+public partial class PhotoTour(string folder, LandMap picked) : Node3D
 {
     private const int SettleFrames = 240, MeasureFrames = 120;
 
     private readonly Camera3D _camera = new() { Fov = 65, Far = 5000 };
     private (string Name, Vector3 At, Vector3 Toward)[] _stops = [];
     private int _stop, _frame;
-    private double _gpuMs, _cpuMs;
+    private double _gpuMs, _cpuMs, _slowest;
 
-    public PhotoTour() : this("") { }
+    public PhotoTour() : this("", null!) { }
 
     public override void _Ready()
     {
@@ -27,7 +27,7 @@ public partial class PhotoTour(string folder) : Node3D
         // The window can be shorter than asked for, so render at 1440 lines whatever its size.
         GetViewport().Scaling3DScale = Mathf.Max(1f, 1440f / GetViewport().GetVisibleRect().Size.Y);
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
-        var map = new TerrainMap(Mainland.Map);
+        var map = new TerrainMap(picked);
         var land = map.Land;
         AddChild(new Atmosphere());
         AddChild(new GroundView(map));
@@ -47,7 +47,7 @@ public partial class PhotoTour(string folder) : Node3D
             var p = land.Starts.Concat(land.Places).First(m => m.Name == name);
             return new Vector3(p.X + x, land.SurfaceAt(p.X + x, p.Z + z) + y, p.Z + z);
         }
-        _stops =
+        _stops = land.Radius < 2000f ?
         [
             ("1-meadow-edge", Ground(20, 14.5f) + new Vector3(0, 2.4f, 0), Ground(20, -60) + new Vector3(0, 4, 0)),
             ("2-forest", Place("Forest", 40, 2, 0), Place("Forest", 0, 2, 0)),
@@ -57,7 +57,18 @@ public partial class PhotoTour(string folder) : Node3D
             ("6-river-mouth", Ground(33.2f, -90) + new Vector3(0, 20, 0), Ground(33.2f, 0) + new Vector3(0, -20, 0)),
             ("7-lake", Place("Lake 1", 60, 12, 30), Place("Lake 1", 0, 0, 0)),
             ("8-from-above", new Vector3(700, 600, 1300), new Vector3(0, 0, 0)),
-        ];
+        ] :
+            [
+                ("1-start", Place("Meadow", 6, 3, 6), Place("Meadow", -60, 4, -50)),
+                ("2-mountains", Place("Mountains 1", -500, 60, -300), Place("Mountains 1", 0, 0, 0)),
+                ("3-canyon", Place("Canyon 1", 0, 30, 80), Place("Canyon 1", 60, -10, -60)),
+                ("4-swamp", Place("Swamp 1", 0, 6, 0), Place("Swamp 1", 60, 0, 40)),
+                ("5-jungle", Place("Jungle 1", 0, 12, 0), Place("Jungle 1", 80, 0, 60)),
+                ("6-volcano", Place("Volcanic 1", 700, 30, 0), Place("Volcanic 1", 0, 20, 0)),
+                ("7-river-mouth", Place("River mouth 2", 60, 30, 130), Place("River mouth 2", 0, 0, 0)),
+                ("8-from-above", new Vector3(0, 700, 1500), new Vector3(0, 0, 0)),
+                ("9-over-the-edge", Ground(20, 300) + new Vector3(0, 90, 0), Ground(35, 0)),
+            ];
         Directory.CreateDirectory(folder);
     }
 
@@ -70,6 +81,7 @@ public partial class PhotoTour(string folder) : Node3D
         }
         var (name, at, toward) = _stops[_stop];
         _camera.LookAtFromPosition(at, toward);
+        _slowest = System.Math.Max(_slowest, _frame > 1 ? delta : 0);
         _frame++;
         if (_frame > SettleFrames)
         {
@@ -82,7 +94,9 @@ public partial class PhotoTour(string folder) : Node3D
         image.SavePng(Path.Combine(folder, name + ".png"));
         float scale = GetViewport().Scaling3DScale;
         GD.Print($"[photos] {name}: gpu {_gpuMs / MeasureFrames:0.0} ms, cpu {_cpuMs / MeasureFrames:0.0} ms per frame at {image.GetWidth() * scale:0}x{image.GetHeight() * scale:0}, " +
-                 $"{Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame) / 1e6:0.0}M triangles");
+                 $"{Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame) / 1e6:0.0}M triangles, " +
+                 $"{System.Environment.WorkingSet / 1e6:0} MB, slowest frame {_slowest * 1000:0} ms");
+        _slowest = 0;
         _stop++;
         _frame = 0;
         _gpuMs = _cpuMs = 0;

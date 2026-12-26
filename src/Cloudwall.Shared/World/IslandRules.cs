@@ -1,7 +1,7 @@
 namespace Cloudwall.Shared.World;
 
 /// <summary>How cloud islands come and go. All lengths in meters.</summary>
-/// <param name="Count">How many there are at once.</param>
+/// <param name="Count">How many there are at once for each kilometer from the middle of the land to the cliffs, but at least that many.</param>
 /// <param name="Speed">In meters per second.</param>
 /// <param name="LeastGap">How close to the cliff they come at least, and at most.</param>
 /// <param name="Reach">Up to which distance from the cliff someone can glide home.</param>

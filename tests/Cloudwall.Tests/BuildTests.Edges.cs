@@ -132,6 +132,32 @@ public sealed partial class BuildTests
     }
 
     [Fact]
+    public void A_world_from_the_middle_of_a_change_is_repaired_without_mixing_anything_up()
+    {
+        string path = Path.Combine(_folder, "half-done.db");
+        new SqliteWorldStore(path).Dispose();
+        using (var db = new SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            db.Open();
+            using var command = db.CreateCommand();
+            command.CommandText = "ALTER TABLE players DROP COLUMN wet";
+            command.ExecuteNonQuery();
+        }
+        var vitals = new Vitals { Health = 71f, Food = 62f, Water = 53f, Exposure = -14f, WetFor = 25f, Effect = Effect.Warming, EffectFor = 36f };
+        using (var store = new SqliteWorldStore(path))
+        {
+            var changes = new WorldChanges { LandId = GatherTests.Land.Id };
+            changes.Players.Add(new PlayerRecord("Ann", 2, new MoveState { Position = new(1, 2, 3), Stamina = 44 }, 5f, []) { Vitals = vitals });
+            store.Save(changes);
+        }
+        using var again = new SqliteWorldStore(path);
+        var ann = Assert.Single(again.Load().Players);
+        Assert.Equal(vitals, ann.Vitals);
+        Assert.Equal((2, 44, new Vector3(1, 2, 3)), (ann.Start, ann.State.Stamina, ann.State.Position));
+        Assert.Equal(GatherTests.Land.Id, SqliteWorldStore.LandOf(path));
+    }
+
+    [Fact]
     public void Nobody_works_or_gathers_through_a_wall()
     {
         var s = World();

@@ -27,6 +27,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
     private LogTest? _logTest;
     private double _slowestStep;
     private StreamWriter? _log;
+    private LandMap? _land;
     private int _ticks, _attacksLanded;
 
     public ServerMain() : this(new LaunchArgs([])) { }
@@ -49,13 +50,16 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         int port = args.Get("port", SimConfig.DefaultPort);
         _net = LiteNetTransport.Listen(port, args.Get("max-players", 250), args.Get("max-per-address", 4));
         _collision = new GodotCollision(GetWorld3D().Space);
-        string map = args.Get("map", "land");
+        string map = args.Get("map", "");
         _server = map switch
         {
-            "land" => LandMap(),
+            // A saved world opens with the land it began on, and a new one gets the full mainland.
+            "" => LandMap(SqliteWorldStore.LandOf(WorldPath) is { } saved && Mainland.Find(saved) is { } land ? land : Mainland.Map),
+            "mainland" => LandMap(Mainland.Map),
+            "testland" => LandMap(Mainland.TestLand),
             "island" => IslandMap(),
             "flat" => FlatMap(),
-            _ => throw new ArgumentException($"There is no map called \"{map}\". Use land, island or flat."),
+            _ => throw new ArgumentException($"There is no map called \"{map}\". Use mainland, testland, island or flat."),
         };
         _server.HitLanded += (_, _) => _attacksLanded++;
         if (args.Get("metrics", "") is { Length: > 0 } path)
@@ -63,7 +67,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             _log = new StreamWriter(path) { AutoFlush = true };
             _log.WriteLine("seconds,players,p50_ms,p99_ms,max_ms,within_budget_percent,down_kbps_per_player,disconnects,slowest_step_ms,logs,rolling");
         }
-        GD.Print($"[server] map {map} on port {port}, " + (_store == null ? "not saved" : $"saved to {Path.GetFullPath(WorldPath)}"));
+        GD.Print($"[server] map {(_land == null ? map : _land == Mainland.Map ? "mainland" : "testland")} on port {port}, " + (_store == null ? "not saved" : $"saved to {Path.GetFullPath(WorldPath)}"));
     }
 
     /// <summary>A server that can't run properly must end, not linger half working.</summary>
@@ -127,7 +131,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         }
     }
 
-    private string WorldPath => args.Get("world", "../saves/world.db");
+    private string WorldPath => args.Get("world", "../saves/mainland.db");
 
     /// <summary>Items and rules. "--data folder" uses other files than the ones that come with the game.</summary>
     private GameData LoadData()
@@ -141,10 +145,11 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         return GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"), Read("pieces.json"), Read("dishes.json"));
     }
 
-    /// <summary>The mainland. Changes are saved to --world. "--start N" puts everyone at one start point.</summary>
-    private GameServer LandMap()
+    /// <summary>A land. Changes are saved to --world. "--start N" puts everyone at one start point.</summary>
+    private GameServer LandMap(LandMap land)
     {
-        var map = new TerrainMap(Mainland.Map);
+        _land = land;
+        var map = new TerrainMap(land);
         string path = WorldPath;
         if (Path.GetDirectoryName(Path.GetFullPath(path)) is { } folder)
             Directory.CreateDirectory(folder);

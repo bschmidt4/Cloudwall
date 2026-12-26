@@ -8,7 +8,7 @@ G="${GODOT:?Set GODOT to the Godot console executable}"
 PORT="${1:-7991}"
 T=$(mktemp -d); W=$(cygpath -m "$T" 2>/dev/null || echo "$T")
 trap 'kill $(jobs -p) 2>/dev/null; wait 2>/dev/null; rm -rf "$T"' EXIT
-serve() { "$G" --headless --path game -- --server --map land --tame --start 1 --shortcuts --time 0.3 --world "$W/world.db" --port $PORT >> "$T/server.log" 2>&1 & S=$!; disown $S; }
+serve() { "$G" --headless --path game -- --server --map testland --tame --start 1 --shortcuts --time 0.3 --world "$W/world.db" --port $PORT >> "$T/server.log" 2>&1 & S=$!; disown $S; }
 play() { timeout 70 "$G" $([ -n "$PICTURES" ] || echo --headless) --path game -- --autopilot --role "$1" --name chef --port $((PORT+1)) ${PICTURES:+--pictures "$PICTURES"} > "$T/$1.log" 2>&1; }
 dotnet tools/Cloudwall.Bots/bin/Release/net10.0/Cloudwall.Bots.dll proxy --listen $((PORT+1)) --port $PORT --latency 100 --loss 2 > /dev/null 2>&1 &
 serve; ready "$T/server.log"

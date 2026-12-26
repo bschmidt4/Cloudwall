@@ -15,7 +15,7 @@ public partial class Main : Node
     {
         _args = new LaunchArgs(OS.GetCmdlineUserArgs());
         if (_args.Get("photos", "") is { Length: > 0 } folder)
-            AddChild(new PhotoTour(folder));
+            AddChild(new PhotoTour(folder, _args.Get("map", "") == "testland" ? World.Mainland.TestLand : World.Mainland.Map));
         else if (_args.Has("server") || OS.HasFeature("dedicated_server"))
             AddChild(new ServerMain(_args) { Name = "Server" });
         else if (_args.Get("name", "") is { Length: > 0 } name)

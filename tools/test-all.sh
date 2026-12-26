@@ -40,7 +40,7 @@ smooth() { [ "$(grep -cE 'corrections=(0 |[1-3] largest=0\.0[0-4][0-9]m)' "$D/is
 smooth && echo "PASS island" || { echo "FAIL island"; BAD=1; grep RESULT "$D/island.txt"; }
 # The name of a scenario, and any other flags for its server
 load() {
-  "$G" --headless --path game -- --server --map land --start 0 --pieces 20000 --logs 2000 --rolling 30 ${2:-} --animals 300 --fires 200 --weather rain --metrics "$W/$1.csv" --world "$W/$1.db" --port $((P+30)) > "$D/$1-server.txt" 2>&1 & S=$!
+  "$G" --headless --path game -- --server --map testland --start 0 --pieces 20000 --logs 2000 --rolling 30 ${2:-} --animals 300 --fires 200 --weather rain --metrics "$W/$1.csv" --world "$W/$1.db" --port $((P+30)) > "$D/$1-server.txt" 2>&1 & S=$!
   ready "$D/$1-server.txt"
   "${BOTS[@]}" proxy --listen $((P+31)) --port $((P+30)) --latency 100 --loss 2 > /dev/null 2>&1 & Q=$!
   sleep 1

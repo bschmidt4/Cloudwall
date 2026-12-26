@@ -13,7 +13,7 @@
     <ProjectReference Include="../../tools/Cloudwall.WorldGen/Cloudwall.WorldGen.csproj" />
     <Compile Include="../../game/client/BeastFighter.cs" Link="BeastFighter.cs" />
     <Compile Include="../../game/client/voice/VoiceCodec.cs;../../game/client/voice/VoiceStream.cs;../../game/client/voice/VoiceGate.cs;../../game/client/voice/Resampler.cs" LinkBase="voice" />
-    <None Include="../../game/world/mainland.cwmap" Link="mainland.cwmap" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../game/world/*.cwmap" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../game/data/*.json" Link="data/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

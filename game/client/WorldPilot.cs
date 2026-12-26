@@ -46,7 +46,7 @@ public sealed class WorldPilot : IPilot
         if (_quiet-- <= 0)
             _corrections += _session.Corrections - _correctionsSeen;
         _correctionsSeen = _session.Corrections;
-        _script ??= (_role == "return" ? Return() : Roam()).GetEnumerator();
+        _script ??= (_role == "return" ? Return() : _role == "travel" ? Travel() : Roam()).GetEnumerator();
         if (!_done && _script.MoveNext())
             return _script.Current;
         _done = true;
@@ -74,6 +74,67 @@ public sealed class WorldPilot : IPilot
         for (int i = 0; i < 90 && (i < 20 || !(Me.Grounded || Me.Swimming)); i++)
             yield return default;
         Check(new Vector2(Me.Position.X - x, Me.Position.Z - z).Length() < 6f, "did not arrive");
+    }
+
+    /// <summary>The nearest dry and level ground without a tree.</summary>
+    private (float X, float Z) LevelNear(Landmark place)
+    {
+        for (int i = 0; i < 4000; i++)
+        {
+            int x = (int)(place.X + MathF.Cos(i * 2.4f) * MathF.Sqrt(i) * 3f), z = (int)(place.Z + MathF.Sin(i * 2.4f) * MathF.Sqrt(i) * 3f);
+            float y = Land.HeightAt(x, z);
+            if (Enumerable.Range(0, 25).All(k => (x + (k % 5 - 2) * 2, z + (k / 5 - 2) * 2) is var (px, pz) && MathF.Abs(Land.HeightAt(px, pz) - y) < 1f && !Land.HasWater(px, pz) && !_session.Terrain!.Flora.Covers(px, pz)))
+                return (x, z);
+        }
+        return (place.X, place.Z);
+    }
+
+    /// <summary>Visits every region of the full mainland, runs around in each, and follows a road from one start point to another.</summary>
+    private IEnumerable<(Vector2, float, Buttons)> Travel()
+    {
+        Check(Land.Radius > 3500f, "is not on the full mainland");
+        var seen = new HashSet<Biome>();
+        foreach (var place in Land.Starts.Concat(Land.Places.Where(p => p.Name.EndsWith(" 1"))))
+        {
+            var (x, z) = LevelNear(place);
+            foreach (var s in Jump(x, z)) yield return s;
+            seen.Add(Land.BiomeAt((int)x, (int)z));
+            foreach (var s in Wait(20)) yield return s;
+            float yaw = Toward(-Me.Position);
+            for (int i = 0; i < 60; i++)
+                yield return (new Vector2(0, 1), yaw + i / 60f, Buttons.Sprint | (i % 40 == 30 ? Buttons.Jump : Buttons.None));
+            if (_session.Terrain!.HeightAt(Me.Position.X, Me.Position.Z) is var ground && _died == null)
+                Check(Me.Position.Y > ground - 0.6f, $"is under the ground near {place.Name}");
+        }
+        Check(seen.Count == 8, $"saw {seen.Count} of 8 regions");
+
+        // The way ahead is wherever the road goes on, without turning back.
+        var start = Land.Starts[0];
+        foreach (var s in Jump(start.X, start.Z)) yield return s;
+        var toward = new NVector3(-1f, 0f, 0.1f);
+        int onRoad = 0, ticks = 35 * SimConfig.TickRate;
+        for (int i = 0; i < ticks; i++)
+        {
+            var me = Me.Position;
+            NVector3? best = null;
+            float most = float.MinValue;
+            for (float a = -1.4f; a <= 1.4f; a += 0.1f)
+            {
+                (float sin, float cos) = MathF.SinCos(a);
+                var dir = new NVector3(toward.X * cos - toward.Z * sin, 0f, toward.X * sin + toward.Z * cos);
+                int ahead = Enumerable.Range(3, 7).Count(d => Land.IsRoad((int)MathF.Round(me.X + dir.X * d), (int)MathF.Round(me.Z + dir.Z * d)));
+                if (ahead - MathF.Abs(a) * 0.5f is var worth && ahead > 0 && worth > most)
+                    (best, most) = (dir, worth);
+            }
+            toward = best is { } to ? NVector3.Normalize(NVector3.Lerp(toward, to, 0.3f)) : toward;
+            onRoad += Land.IsRoad((int)MathF.Round(me.X), (int)MathF.Round(me.Z)) ? 1 : 0;
+            yield return (new Vector2(0, 1), Toward(toward), Buttons.Sprint);
+        }
+        float far = new Vector2(Me.Position.X - start.X, Me.Position.Z - start.Z).Length();
+        Check(far > 120f && onRoad > ticks * 0.75f, $"followed the road for only {far:0} m, and was on it {onRoad * 100 / ticks}% of the time");
+        _notes.Add($"followed a road for {far:0} m");
+        foreach (var s in Wait(30)) yield return s;
+        Check(_corrections <= 8, $"was corrected {_corrections} times");
     }
 
     private IEnumerable<(Vector2, float, Buttons)> Roam()
@@ -232,6 +293,6 @@ public sealed class WorldPilot : IPilot
         foreach (string problem in _problems)
             GD.Print($"[world] PROBLEM {problem}");
         GD.Print($"[world] RESULT role={_role} problems={_problems.Count} corrections={_corrections} {string.Join(", ", _notes)}");
-        return _problems.Count == 0 && _corrections <= 5 ? 0 : 1;
+        return _problems.Count == 0 && _corrections <= (_role == "travel" ? 8 : 5) ? 0 : 1;
     }
 }

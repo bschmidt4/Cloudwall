@@ -24,18 +24,18 @@ public partial class LandScenery : Node3D
 
         var random = new Random(4);
         // Banks of cloud standing up out of the sea give it depth.
-        for (int i = 0; i < 90; i++)
+        for (int i = 0; i < (land.Radius > 2000f ? 220 : 90); i++)
         {
-            float a = i * 2.39996f, distance = land.Radius * 1.05f + 60f + i * i * 0.2f;
+            float a = i * 2.39996f, distance = land.Radius * 1.05f + 60f + i % 90 * (i % 90) * 0.2f;
             var bank = Props.CloudBank(random, 45f + random.NextSingle() * 55f + i);
             bank.Position = new Vector3(MathF.Cos(a) * distance, -62f - random.NextSingle() * 22f, MathF.Sin(a) * distance);
             AddChild(bank);
         }
 
-        _far = new (IslandView, float)[11];
+        _far = new (IslandView, float)[land.Radius > 2000f ? 20 : 11];
         for (int i = 0; i < _far.Length; i++)
         {
-            float a = i * 2.39996f + 0.35f, distance = land.Radius + 560f + i * 85f;
+            float a = i * 2.39996f + 0.35f, distance = land.Radius + 560f + i % 11 * 85f;
             var island = new IslandView((uint)(i + 20), 55f + random.NextSingle() * 80f, 0f)
             {
                 Position = new Vector3(MathF.Cos(a) * distance, -8f + random.NextSingle() * 95f, MathF.Sin(a) * distance),

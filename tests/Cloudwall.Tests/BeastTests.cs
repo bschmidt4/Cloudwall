@@ -192,6 +192,9 @@ public sealed class BeastTests
             var a = new Arena(CreatureKind.Bear, 7f);
             a.Run(600, _ => a.Beast.Mood == WorldCreatures.Mood.Calm ? default : leaves ? (0f, -1f, a.Facing(Buttons.None).Item3, Buttons.None) : a.Facing(Buttons.None),
                 () => a.Beast.Mood == WorldCreatures.Mood.Hunting);
+            // It may have wandered after them, and be warning them again just now.
+            if (leaves && a.Beast.Mood == WorldCreatures.Mood.Warning)
+                a.Run(300, _ => (0f, -1f, a.Facing(Buttons.None).Item3, Buttons.None), () => a.Beast.Mood != WorldCreatures.Mood.Warning);
             Assert.True(a.Beast.Mood == (leaves ? WorldCreatures.Mood.Calm : WorldCreatures.Mood.Hunting), $"{leaves} {a.Beast.Mood} {a.Distance} {a.Ann.Predicted.Position - Field} {a.Beast.Trail.Latest}");
             Assert.Equal(100f, a.Least);
         }

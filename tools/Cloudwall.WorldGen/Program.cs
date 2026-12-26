@@ -5,6 +5,7 @@ using Cloudwall.WorldGen;
 
 // Makes the mainland and saves it. The result is committed, so this only runs when the land should change.
 // Usage: dotnet run -c Release --project tools/Cloudwall.WorldGen -- <output file> [seed] [radius] [preview.bmp]
+// The radius of the full mainland is 4000. With 1000 it makes the first test land, and with less a tiny one.
 if (args.Length == 0)
 {
     Console.WriteLine("Usage: <output file> [seed] [radius] [preview.bmp]");
@@ -12,8 +13,8 @@ if (args.Length == 0)
 }
 var clock = Stopwatch.StartNew();
 uint seed = args.Length > 1 ? uint.Parse(args[1], CultureInfo.InvariantCulture) : 4;
-float radius = args.Length > 2 ? float.Parse(args[2], CultureInfo.InvariantCulture) : 1000f;
-var map = new LandMap(LandGenerator.Create(seed, radius));
+float radius = args.Length > 2 ? float.Parse(args[2], CultureInfo.InvariantCulture) : 4000f;
+var map = new LandMap(radius > 2000f ? LandGenerator.Mainland(seed, radius) : LandGenerator.Create(seed, radius));
 map.Save(args[0]);
 if (args.Length > 3)
     Preview.Save(map, args[3]);

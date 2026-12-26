@@ -97,7 +97,7 @@ public sealed class ClientSession : IDisposable
     private readonly ITransport _net;
     private readonly string _name;
     private readonly ICollisionWorld? _collision;
-    private readonly LandMap? _land;
+    private readonly Func<ulong, LandMap?>? _lands;
     private readonly PacketWriter _writer = new();
     private readonly Dictionary<uint, RemoteEntity> _entities = [];
     private readonly Dictionary<uint, RemoteObject> _objects = [];
@@ -255,9 +255,10 @@ public sealed class ClientSession : IDisposable
 
     /// <param name="collision">Leave null to skip prediction, as most bots do.</param>
     /// <param name="land">Leave null to ignore the ground, as bots do.</param>
-    public ClientSession(ITransport net, string name, ICollisionWorld? collision, LandMap? land = null)
+    /// <param name="lands">Instead of one land: finds the one that the server uses by its fingerprint.</param>
+    public ClientSession(ITransport net, string name, ICollisionWorld? collision, LandMap? land = null, Func<ulong, LandMap?>? lands = null)
     {
-        _land = land;
+        _lands = lands ?? (land == null ? null : id => land.Id == id ? land : null);
         _net = net;
         _name = name;
         _collision = collision;
@@ -877,15 +878,15 @@ public sealed class ClientSession : IDisposable
                 Confirmed = Predicted = MoveState.Read(ref r);
                 ulong landId = r.UInt32() | (ulong)r.UInt32() << 32;
                 ShortcutsAllowed = r.Bool();
-                if (landId != 0 && _land != null)
+                if (landId != 0 && _lands != null)
                 {
-                    if (landId != _land.Id)
+                    if (_lands(landId) is not { } land)
                     {
                         DisconnectReason = "Your map is different from the server's. Please update your game.";
                         _net.Disconnect(0, DisconnectReason);
                         break;
                     }
-                    Terrain = new TerrainMap(_land);
+                    Terrain = new TerrainMap(land);
                     Terrain.Flora.Wild = Data.Wild;
                     var builds = Builds = new BuildingMap(Data.Building);
                     builds.Protect(Terrain);
