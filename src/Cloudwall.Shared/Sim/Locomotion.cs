@@ -98,6 +98,10 @@ public static partial class Locomotion
             s.Stagger--;
         if (s.GuardRest > 0)
             s.GuardRest--;
+        if (s.SpellWait > 0)
+            s.SpellWait--;
+        bool clicked = (given.Buttons & Buttons.Attack) != 0 && !s.ClickHeld, fell = !s.Grounded;
+        s.ClickHeld = (given.Buttons & Buttons.Attack) != 0;
         s.Set(MoveFlags.Down, down);
         s.Set(MoveFlags.Staggered, dazed);
 
@@ -251,7 +255,12 @@ public static partial class Locomotion
                 s.Set(MoveFlags.AttackHeld, false);
             return false;
         }
-        return UpdateAttack(ref s, input);
+        if (clicked && fell && grounded && s.Spell == Spell.Blink)
+        {
+            // They have to feel the ground first, or a jump in this very moment would save them from any fall. It comes one tick later.
+            s.ClickHeld = clicked = false;
+        }
+        return UpdateAttack(ref s, input, clicked, world, frames, tick);
     }
 
     public const float DodgeSpeed = 9f;
@@ -264,7 +273,8 @@ public static partial class Locomotion
         s.Velocity = direction * (DodgeSpeed * s.Pace);
     }
 
-    private static bool UpdateAttack(ref MoveState s, in PlayerInput input)
+    /// <param name="clicked">Whether they pressed the button just now.</param>
+    private static bool UpdateAttack(ref MoveState s, in PlayerInput input, bool clicked, ICollisionWorld world, FrameTable frames, double tick)
     {
         if (s.Dodge > 0)
             s.Dodge--;
@@ -278,6 +288,8 @@ public static partial class Locomotion
         // Whoever switched to a tool has nothing raised any more.
         s.Windup = 0;
         s.Set(MoveFlags.Winding, false);
+        if (s.Spell != Spell.None)
+            return UpdateSpell(ref s, input, free && clicked, world, frames, tick);
         if (!free || s.Guarded > 0)
         {
             CoolDown(ref s, input);

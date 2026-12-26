@@ -78,8 +78,8 @@ public sealed partial class GameServer
                 Send(p.Peer, Delivery.Reliable);
     }
 
-    /// <summary>A cannonball breaks whatever is built where it hits.</summary>
-    private void Smash(Vector3 at, float damage)
+    /// <summary>A cannonball breaks whatever is built where it hits, and a bolt of fire burns wood.</summary>
+    private void Smash(Vector3 at, float damage, bool onlyWood)
     {
         if (_options.Data.Raiding is not { } rules || Builds == null)
             return;
@@ -87,7 +87,7 @@ public sealed partial class GameServer
         foreach (var near in Builds.PiecesNear(at, 0.4f))
             if (hit == null || near.Distance < hit.Value.Distance)
                 hit = near;
-        if (hit is var (building, piece, _))
+        if (hit is var (building, piece, _) && !(onlyWood && piece.Kind.Material != PieceMaterial.Wood))
             Damage(building, piece, damage, rules);
     }
 }

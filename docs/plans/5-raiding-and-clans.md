@@ -35,8 +35,11 @@ behind this are in [DESIGN.md](../DESIGN.md).
 | Cannon | A large thing on wheels that is pulled like a cart, as heavy as one with 8 logs. 12 seconds to load with 4 powder and a stone ball, which stays in it. 400 to whatever or whoever it hits, so a stone wall takes 5 shots, or 25 while its owners are away. It turns 15 degrees to each side by itself, and has to be pulled around for more. Heard from 400 m. Nobody owns one, so whoever finds it can use it or take it away |
 | What guns cost | Scales of stone beasts, planks and hide or fangs, at a workbench: 6 scales for a matchlock and 20 for a cannon |
 | Powder | From saltpeter in caves, sulfur in the canyon and charcoal from a fire |
-| Magic | Four staffs: a bolt of fire that burns people, animals and wood, a gust that throws people back and turns arrows aside, a ward that takes the next blows for everyone near, and a jump of about 8 m through the air, but never through walls |
-| Cost of magic | Stamina, and the staff wears out. Staffs are only found in ruins and vaults on islands |
+| Staff of fire | A bolt that flies like a slow arrow, for 45 damage and 8 to wood, also to your own. 30% of all stamina, and ready again after 1 second. Lasts 60 uses |
+| Staff of wind | Throws back people and animals in front of you, up to 9 m away, and turns arrows around. It does no damage by itself, and does not stop balls of stone. 35% of all stamina, 2.5 seconds, 60 uses |
+| Staff of wards | A dome of 4 m around where you stand, which takes the next 150 damage for everyone in it, enemies too. It lasts 12 seconds, and each player can have one. 60% of all stamina, 8 seconds, 25 uses |
+| Staff of leaping | A jump of up to 8 m through the air, at once, up to 30 degrees upward, but never through walls. 45% of all stamina, 1.5 seconds, 80 uses |
+| Cost of magic | Stamina, and the staff wears out and can't be mended. Staffs are only found in ruins and vaults on islands, and those from vaults have a trait, like other relics |
 
 ## Build order
 
@@ -47,7 +50,7 @@ Each step ends with something you can try, passing tests, a review and a commit.
 | 1 (done) | **Clans.** Founding, inviting, leaving, sharing, saving | Members use each other's doors and chests, others can't, and it survives a restart |
 | 2 (done) | **Breaking in.** Damage to pieces, fire powder, mending, toughness while away | A raid takes about as long as planned, awake and asleep, and nobody gets around the rules by logging out |
 | 3 (done) | **Guns and cannons** | Shots land for a shooter with 100 ms of lag, and a cannon opens a stone wall |
-| 4 | **First magic** | Each staff is worth carrying, and none replaces a weapon |
+| 4 (done) | **First magic** | Each staff is worth carrying, and none replaces a weapon |
 | 5 | **Review and full checks**, and new builds | Everything below passes |
 
 ## Checks

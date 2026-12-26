@@ -173,6 +173,8 @@ public sealed partial class GameServer
             var result = Defend(at, attack.Breaks, AnimalCrush, p, ref damage);
             if (result == BlowResult.Parried)
                 HerdOf(c).Stun(c, CurrentTick, ParriedAnimalTicks);
+            if (Warded(p, ref damage))
+                result = BlowResult.Warded;
             Absorb(p, ref damage);
             _writer.Begin(MessageType.Hit).UInt32(0);
             _writer.UInt32(p.Id);

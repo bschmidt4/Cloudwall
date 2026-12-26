@@ -28,7 +28,7 @@ public partial class CharacterView : Node3D
     /// <summary>The left arm, with a shield on it.</summary>
     private readonly Node3D _left = new() { Position = new Vector3(-0.26f, 1.36f, 0) };
     private MeshInstance3D? _shield;
-    private bool _weapon, _bow, _winding, _guarding;
+    private bool _weapon, _bow, _staff, _winding, _guarding;
     /// <summary>1 while a weapon is held up to strike, and while guarding.</summary>
     private float _raised, _guard;
     private Node3D? _tool;
@@ -142,7 +142,7 @@ public partial class CharacterView : Node3D
         if (swings && _weapon && _winding && !winding && (flags & (MoveFlags.Guarding | MoveFlags.Staggered | MoveFlags.Down | MoveFlags.Dodging | MoveFlags.Swimming | MoveFlags.Climbing)) == 0)
             Swing();
         _winding = winding;
-        if (swings && _untilNext <= 0f && (flags & (MoveFlags.AttackHeld | MoveFlags.Swimming | MoveFlags.Climbing)) == MoveFlags.AttackHeld)
+        if (swings && !_staff && _untilNext <= 0f && (flags & (MoveFlags.AttackHeld | MoveFlags.Swimming | MoveFlags.Climbing)) == MoveFlags.AttackHeld)
             Swing();
     }
 
@@ -160,7 +160,7 @@ public partial class CharacterView : Node3D
         if (item == _held)
             return;
         _held = item;
-        _weapon = _bow = false;
+        _weapon = _bow = _staff = false;
         _tool?.QueueFree();
         _tool = _tip = null;
         if (item is not { } index || index >= data.Items.Count)
@@ -189,6 +189,14 @@ public partial class CharacterView : Node3D
             foreach (float side in new[] { -1f, 1f })
                 Part(new CylinderMesh { TopRadius = 0.012f, BottomRadius = 0.025f, Height = 0.75f, RadialSegments = 6 }, color, new Vector3(0, -0.1f, side * 0.35f), new Vector3(side * 75f, 0, 0));
             Part(new CylinderMesh { TopRadius = 0.005f, BottomRadius = 0.005f, Height = 1.42f, RadialSegments = 4 }, Look.Material("cloth", ("color", new Color(0.9f, 0.88f, 0.8f))), new Vector3(0, 0.02f, 0), new Vector3(90, 0, 0));
+            return;
+        }
+        if (kind.Spell != null)
+        {
+            // Used once for each press, so holding the button swings nothing.
+            _staff = true;
+            Part(new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.028f, Height = 1.5f, RadialSegments = 8 }, Look.Material("cloth", ("color", new Color(0.36f, 0.25f, 0.17f))), new Vector3(0f, 0f, -0.35f), new Vector3(-90f, 0f, 0f));
+            Part(new SphereMesh { Radius = 0.1f, Height = 0.2f, RadialSegments = 8, Rings = 4 }, new StandardMaterial3D { AlbedoColor = new Color(kind.Color << 8 | 0xFF), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded }, new Vector3(0f, 0f, -1.15f));
             return;
         }
         if (kind.Weapon is { } weapon)

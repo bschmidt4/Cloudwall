@@ -149,11 +149,11 @@ public partial class ChargeField(ClientSession session, GodotCollision solid) : 
         player.Play();
     }
 
-    internal void Burst(Vector3 at, int count, double seconds, float slow, float fast, float pull, Mesh mesh)
+    internal void Burst(Vector3 at, int count, double seconds, float slow, float fast, float pull, Mesh mesh, Vector3? way = null, float spread = 85f)
     {
         var burst = new CpuParticles3D
         {
-            Position = at, OneShot = true, Emitting = true, Explosiveness = 1f, Amount = count, Lifetime = seconds, Direction = Vector3.Up, Spread = 85f,
+            Position = at, OneShot = true, Emitting = true, Explosiveness = 1f, Amount = count, Lifetime = seconds, Direction = way ?? Vector3.Up, Spread = spread,
             InitialVelocityMin = slow, InitialVelocityMax = fast, Gravity = new Vector3(0f, pull, 0f), ScaleAmountMin = 0.4f, ScaleAmountMax = 1.4f, Mesh = mesh,
         };
         AddChild(burst);

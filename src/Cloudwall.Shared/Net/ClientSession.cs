@@ -319,20 +319,33 @@ public sealed class ClientSession : IDisposable
     /// <summary>The moment other players are drawn at.</summary>
     public double ViewTick(double now) => Math.Max(0, ServerTick(now) - SimConfig.InterpolationTicks);
 
+    /// <summary>Whether they just took a staff in hand or put it away, and the server's answer is still on its way.</summary>
+    public bool Settling => (InHand?.Spell?.Does ?? Spell.None) != Predicted.Spell;
+
     /// <summary>Sends this tick's input and, if predicting, applies it immediately. Returns true if an attack started.</summary>
     public bool Tick(float moveX, float moveY, float yaw, Buttons buttons, double now, float pitch = 0f)
     {
         if (!Joined)
             return false;
+        // Until the server has seen what is in hand now, a click would do what the last thing did, such as jumping far ahead.
+        if (_collision != null && Settling)
+            buttons &= ~Buttons.Attack;
         var input = PlayerInput.Create(++_sequence, moveX, moveY, yaw, buttons, pitch);
         bool attacked = false;
         if (_collision != null)
         {
             _collision.PlaceFrames(Frames, ServerTick(now));
             int drawn = Predicted.Windup;
+            Vector3 stood = Frames.PositionAt(Predicted.Frame, ServerTick(now)) + Predicted.Position;
             attacked = Locomotion.Step(ref Predicted, input, _collision, Frames, ServerTick(now));
             if (attacked && Predicted.DrawTicks > 0 && InHand?.Bow is { } bow)
                 Loose(input, bow, drawn, ViewTick(now));
+            if (attacked && Predicted.Spell != Spell.None)
+            {
+                if (InHand?.Spell?.Bolt is { } bolt)
+                    Loose(input, bolt, bolt.Ticks, ViewTick(now), ShotLook.Fire);
+                SpellCast?.Invoke(LocalId, Predicted.Spell, stood, input.YawRadians, input.PitchRadians);
+            }
             VisualOffset *= 0.8f;
         }
         _history.Add((input, Predicted));
@@ -344,13 +357,13 @@ public sealed class ClientSession : IDisposable
     }
 
     /// <summary>Shows the player's own arrow at once. The server does exactly the same when it hears of it.</summary>
-    private void Loose(in PlayerInput input, BowKind bow, int drawn, double view)
+    private void Loose(in PlayerInput input, BowKind bow, int drawn, double view, ShotLook look = ShotLook.Arrow)
     {
         Vector3 feet = Frames.PositionAt(Predicted.Frame, view) + Predicted.Position, from = ArrowFlight.Shoulder(feet, input.YawRadians);
         if (_collision!.Ray(ArrowFlight.Head(feet), from, out _))
             from = ArrowFlight.Head(feet);
         _arrows.Add(new RemoteArrow(LocalId, input.Sequence, ArrowFlight.Loose(view, from, input.YawRadians, input.PitchRadians, bow,
-            bow.Gun ? 1f : ArrowFlight.Strength(drawn, bow.Ticks), Frames.VelocityOf(Predicted.Frame)), bow.Gun ? ShotLook.Ball : ShotLook.Arrow));
+            bow.Gun ? 1f : ArrowFlight.Strength(drawn, bow.Ticks), Frames.VelocityOf(Predicted.Frame)), bow.Gun ? ShotLook.Ball : look));
         if (bow.Gun)
             Shot?.Invoke(from, false);
     }
@@ -638,6 +651,13 @@ public sealed class ClientSession : IDisposable
     /// <summary>Someone lit a charge: its id, where it lies, and for how many seconds it burns.</summary>
     public event Action<uint, Vector3, float>? ChargeSet;
     public event Action<uint, Vector3>? Blast;
+
+    /// <summary>Someone used a staff, the player too: who, what for, where their feet were, and which way they looked.</summary>
+    public event Action<uint, Spell, Vector3, float, float>? SpellCast;
+    /// <summary>A ward: its number, the island it is on, where on that, its radius, and for how many seconds it stays.</summary>
+    public event Action<uint, ushort, Vector3, float, float, bool>? WardRaised;
+    /// <summary>What part of a ward is left. At 0 it is gone.</summary>
+    public event Action<uint, float>? WardStruck;
 
     /// <summary>A gun or cannon was fired: where, and whether it was a cannon.</summary>
     public event Action<Vector3, bool>? Shot;
@@ -1112,6 +1132,18 @@ public sealed class ClientSession : IDisposable
                 if ((r.VarUInt(), r.Vector3()) is var (blown, blownAt) && !r.Failed)
                     Blast?.Invoke(blown, blownAt);
                 break;
+            case MessageType.SpellCast:
+                if ((r.VarUInt(), (Spell)r.Byte(), r.Vector3(), r.Single(), r.Single()) is var (caster, spell, castAt, castYaw, castPitch) && !r.Failed)
+                    SpellCast?.Invoke(caster, spell, castAt, castYaw, castPitch);
+                break;
+            case MessageType.WardRaised:
+                if ((r.VarUInt(), (ushort)r.VarUInt(), r.Vector3(), r.Single(), r.Single(), r.Bool()) is var (ward, wardOn, wardAt, wide, lasts, stood) && !r.Failed)
+                    WardRaised?.Invoke(ward, wardOn, wardAt, wide, lasts, stood);
+                break;
+            case MessageType.WardStruck:
+                if ((r.VarUInt(), r.Byte()) is var (struckWard, share) && !r.Failed)
+                    WardStruck?.Invoke(struckWard, share / 100f);
+                break;
             case MessageType.Shot:
                 if ((r.Vector3(), r.Bool()) is var (firedAt, cannon) && !r.Failed)
                     Shot?.Invoke(firedAt, cannon);
@@ -1449,8 +1481,8 @@ public sealed class ClientSession : IDisposable
             && predictedThen.Stamina == self.Stamina && predictedThen.Flags == self.Flags && predictedThen.Slow == self.Slow
             && predictedThen.Burden == self.Burden && predictedThen.Cart == self.Cart && Vector3.Distance(predictedThen.Axle, self.Axle) <= CorrectionThreshold
             && predictedThen.AirTicks == self.AirTicks && predictedThen.JumpWait == self.JumpWait && predictedThen.Down == self.Down
-            && (predictedThen.SwingTicks, predictedThen.DrawTicks, predictedThen.Guard, predictedThen.Windup, predictedThen.Guarded, predictedThen.GuardRest, predictedThen.Dodge, predictedThen.Stagger, predictedThen.Glider, predictedThen.Breath, predictedThen.Fleet)
-                == (self.SwingTicks, self.DrawTicks, self.Guard, self.Windup, self.Guarded, self.GuardRest, self.Dodge, self.Stagger, self.Glider, self.Breath, self.Fleet))
+            && (predictedThen.SwingTicks, predictedThen.DrawTicks, predictedThen.Guard, predictedThen.Windup, predictedThen.Guarded, predictedThen.GuardRest, predictedThen.Dodge, predictedThen.Stagger, predictedThen.Glider, predictedThen.Breath, predictedThen.Fleet, predictedThen.Spell, predictedThen.SpellCost, predictedThen.SpellReach, predictedThen.SpellRest, predictedThen.SpellWait, predictedThen.ClickHeld)
+                == (self.SwingTicks, self.DrawTicks, self.Guard, self.Windup, self.Guarded, self.GuardRest, self.Dodge, self.Stagger, self.Glider, self.Breath, self.Fleet, self.Spell, self.SpellCost, self.SpellReach, self.SpellRest, self.SpellWait, self.ClickHeld))
             return;
 
         LastCorrection = (predictedThen, self);

@@ -213,6 +213,12 @@ public enum MessageType : byte
     Blast = 126,
     /// <summary>A gun or cannon was fired somewhere. Says nothing about who did.</summary>
     Shot = 127,
+    /// <summary>Someone nearby used a staff.</summary>
+    SpellCast = 128,
+    /// <summary>A ward stands somewhere, and for how long.</summary>
+    WardRaised = 129,
+    /// <summary>How much a ward can still take, or 0 once it is gone before its time.</summary>
+    WardStruck = 130,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

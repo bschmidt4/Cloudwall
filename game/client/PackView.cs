@@ -83,6 +83,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             : kind.Holds > 0 ? stack.Wear >= kind.Holds ? "empty. Press E beside water to fill it" : $"water for {kind.Holds - stack.Wear} {(kind.Holds - stack.Wear == 1 ? "drink" : "drinks")}"
             : kind.Weapon is { } w ? $"does {w.Damage}, reaches {w.Reach:0.#} m{(w.TwoHanded ? ", takes both hands" : "")}. Click to strike, hold for a heavy one, right-click to guard"
             : kind.Bow is { Gun: true } g ? $"does {g.Damage} up to {g.Range:0} meters away, and less beyond. Hold to aim, let go to fire, right-click to lower it"
+            : kind.Spell is { } spell ? $"click to {MagicField.Describe(spell)}. Costs {spell.Cost}% of your breath"
             : kind.Loads is { } load ? $"takes one {load.Powder.Name.ToLowerInvariant()} and one {load.Ball.Name.ToLowerInvariant()} to load. Click with it in hand"
             : kind.Bow is { } b ? $"does {b.Damage} and what the arrow does. Hold to draw it, let go to shoot, right-click to lower it"
             : kind.Arrow is { } arrow ? $"does {arrow.Damage} more than the bow alone{(arrow.Poison > 0 ? $", and {arrow.Poison} by poison" : "")}"

@@ -82,6 +82,13 @@
   // "range" meters, and a quarter at twice that. Both must have the same "uses".
   { "id": "matchlock", "name": "Matchlock", "kg": 5, "stack": 1, "uses": 80, "color": "6e6a63", "loads": { "into": "loaded_matchlock", "powder": "fire_powder", "ball": "stone_shot", "seconds": 6 } },
   { "id": "loaded_matchlock", "name": "Loaded matchlock", "kg": 5, "stack": 1, "uses": 80, "color": "a8452f", "bow": { "damage": 60, "speed": 200, "seconds": 0.5, "gun": true, "range": 60 } },
+  // Staffs are only found on islands, and nothing repairs them. Each use costs stamina in percent, and "rest" is how many seconds go by until any staff
+  // can be used again. A "bolt" flies and does "strength" to people and animals and "burns" to wood, a "gust" throws people back this fast, a "ward" takes
+  // this much damage for everyone in it, and "blink" jumps this many meters.
+  { "id": "staff_fire", "name": "Staff of fire", "kg": 2, "stack": 1, "uses": 60, "color": "e0622a", "spell": { "does": "bolt", "cost": 30, "rest": 1, "strength": 45, "speed": 45, "burns": 8 } },
+  { "id": "staff_wind", "name": "Staff of wind", "kg": 2, "stack": 1, "uses": 60, "color": "cfe8df", "spell": { "does": "gust", "cost": 35, "rest": 2.5, "strength": 12, "reach": 9 } },
+  { "id": "staff_ward", "name": "Staff of wards", "kg": 2, "stack": 1, "uses": 25, "color": "5fa8e8", "spell": { "does": "ward", "cost": 60, "rest": 8, "strength": 150, "reach": 4, "seconds": 12 } },
+  { "id": "staff_leap", "name": "Staff of leaping", "kg": 2, "stack": 1, "uses": 80, "color": "a98be8", "spell": { "does": "blink", "cost": 45, "rest": 1.5, "reach": 8 } },
   { "id": "stone_shot", "name": "Stone shot", "kg": 0.1, "stack": 50, "color": "7f8388" },
   { "id": "cannonball", "name": "Cannonball", "kg": 6, "stack": 5, "color": "6b6e73" },
   // "armor" is which part of every blow it takes away. A shield on the arm stops blows from in front while guarding.

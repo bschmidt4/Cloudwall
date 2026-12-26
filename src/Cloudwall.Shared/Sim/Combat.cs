@@ -13,6 +13,8 @@ public enum BlowResult : byte
     Dodged,
     /// <summary>One of them stood where new players arrive, so nothing happened.</summary>
     Peaceful,
+    /// <summary>A ward took all of it.</summary>
+    Warded,
 }
 
 /// <summary>What hurts people, and how much. Health goes from 0 to 100.</summary>

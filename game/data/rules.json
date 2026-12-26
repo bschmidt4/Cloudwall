@@ -162,7 +162,11 @@
         { "item": "scale_cap", "chance": 1 },
         { "item": "shell_shield", "chance": 1 },
         { "item": "fang_spear", "chance": 1 },
-        { "item": "scale_vest", "chance": 0.5 }
+        { "item": "scale_vest", "chance": 0.5 },
+        { "item": "staff_fire", "chance": 0.5 },
+        { "item": "staff_wind", "chance": 0.5 },
+        { "item": "staff_ward", "chance": 0.5 },
+        { "item": "staff_leap", "chance": 0.5 }
       ]
     },
     // Behind the door in the middle of each island, which only opens once its puzzle is solved.
@@ -179,6 +183,10 @@
         { "item": "shell_shield", "chance": 3, "relic": true },
         { "item": "stone_sword", "chance": 3, "relic": true },
         { "item": "bow", "chance": 3, "relic": true },
+        { "item": "staff_fire", "chance": 2.5, "relic": true },
+        { "item": "staff_wind", "chance": 2.5, "relic": true },
+        { "item": "staff_ward", "chance": 2.5, "relic": true },
+        { "item": "staff_leap", "chance": 2.5, "relic": true },
         { "item": "venom_arrow", "least": 15, "most": 30, "chance": 3 },
         { "item": "stone_scale", "least": 8, "most": 15, "chance": 2 }
       ]

@@ -38,6 +38,8 @@ public sealed partial class GameServer
         if ((swing, draw) != (p.State.SwingTicks, p.State.DrawTicks))
             p.State.Windup = 0;
         (p.State.SwingTicks, p.State.DrawTicks) = (swing, draw);
+        (p.State.Spell, p.State.SpellCost, p.State.SpellReach, p.State.SpellRest) = held?.Spell is { } spell
+            ? (spell.Does, (ushort)(spell.Cost * Locomotion.MaxStamina / 100), (byte)MathF.Round(spell.Does == Spell.Blink ? spell.Reach * 10f : 0f), spell.RestTicks) : default;
         bool shield = !p.Pack.Worn[(int)WornOn.Arm - 1].Empty && held is not ({ Weapon.TwoHanded: true } or { Bow: not null } or { Loads: not null } or { Tool: ToolKind.Shovel or ToolKind.Rod });
         p.State.Guard = shield ? Guard.Shield : held?.Weapon != null ? Guard.Weapon : Guard.None;
     }
@@ -109,6 +111,8 @@ public sealed partial class GameServer
             result = Defend(attacker.World, WeaponOf(attacker) != null && attacker.State.Has(MoveFlags.Heavy), WeaponOf(attacker)?.Crush ?? 1f, target, ref damage);
             if (result == BlowResult.Parried)
                 attacker.State.Daze(CombatRules.ParriedTicks);
+            if (Warded(target, ref damage))
+                result = BlowResult.Warded;
             Absorb(target, ref damage);
             killed = Hurt(target, damage, DeathCause.Slain, attacker.World, attacker);
             if (result == BlowResult.Hit && !killed)

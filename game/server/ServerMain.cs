@@ -183,7 +183,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         if (server.FellOnLoad > 0)
             GD.Print($"[server] {server.FellOnLoad} built pieces fell, because the building rules are stricter now");
         if (args.Get("pieces", 0) is > 0 and var pieces)
-            HouseTest.Build(server, map, LoadData(), pieces, args.Get("apart", 22), doors: !args.Has("no-doors"));
+            HouseTest.Build(server, map, LoadData(), pieces, args.Get("apart", 22), doors: !args.Has("no-doors"), owner: args.Get("house-owner", "load test"));
         // Risk test: scatter logs around the first start point and keep some of them rolling.
         if (args.Get("logs", 0) is > 0 and var logs)
             _logTest = new LogTest(server.Objects!, map, logs, args.Get("rolling", 30), args.Get("log-radius", 90));

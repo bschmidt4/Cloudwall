@@ -43,6 +43,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private FishView _fish = null!;
     private ChargeField _charges = null!;
     private GunField _guns = null!;
+    private MagicField _magic = null!;
     private GardenView? _garden;
     private BuildingCollision? _buildings;
     private BuildView? _build;
@@ -164,6 +165,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 _others.GetValueOrDefault(by)?.Swing();
         };
         AddChild(_charges = new ChargeField(_session, _collision));
+        AddChild(_magic = new MagicField(_session, _charges));
+        _session.SpellCast += (by, _, _, _, _) =>
+        {
+            if (by != _session.LocalId)
+                _others.GetValueOrDefault(by)?.Swing();
+        };
         AddChild(_guns = new GunField(_session, _charges, _collision));
         _session.Died += (cause, by) =>
         {
@@ -203,7 +210,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             {
                 (BlowResult.Blocked, false) => "Blocked", (BlowResult.Parried, true) => "Parried! Strike back", (BlowResult.Parried, false) => "They turned your blow aside",
                 (BlowResult.Broken, true) => "Your guard broke", (BlowResult.Broken, false) => "You broke their guard", (BlowResult.Dodged, false) => "They dodged",
-                (BlowResult.Peaceful, false) => "Nobody can be hurt this close to where new players arrive", _ => "",
+                (BlowResult.Peaceful, false) => "Nobody can be hurt this close to where new players arrive", (BlowResult.Warded, true) => "The ward took it", (BlowResult.Warded, false) => "A ward protects them", _ => "",
             };
             if (says != "" && !killed)
                 _hud.ShowBlow(says);
@@ -264,6 +271,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "founder" or "recruit" or "defector" ? new ClanPilot(_session, role, _clan)
                     : role is "owner" or "raider" ? new RaidPilot(_session, role, Prompt)
                     : role is "gunner" or "mark" ? new GunPilot(_session, role, Prompt, _guns)
+                    : role is "mage" or "foil" ? new MagicPilot(_session, role, Prompt, _magic)
                     : role is "caller" or "hearer" ? new VoicePilot(_session, role, _voice)
                     : role is "blessed" or "reborn" ? new RelicPilot(_session, role)
                     : role is "settler" or "islander" or "castaway" ? new AboardPilot(_session, role)
@@ -373,6 +381,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private bool _guarding;
     /// <summary>With a bow it lowers that again without a shot.</summary>
     private bool HasBow => _session.InHand?.Bow != null;
+    /// <summary>Whether they aim with the middle of the screen.</summary>
+    private bool Aims => HasBow || _session.InHand?.Spell != null;
     private bool Guardable => (_session.Predicted.Guard != Guard.None || HasBow) && _garden?.Holding != true;
 
     private ushort? Worn(WornOn place) => _session.Pack.Worn[(int)place - 1] is { Empty: false } stack ? stack.Item : null;
@@ -783,7 +793,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             return Lines(garden.Prompt, BuildLine);
         if (_target == null)
             return _pack.Visible ? ""
-                : Robs ? Lines(BodyPrompt, BuildLine) : Lines(CanRob ? "" : BodyPrompt, _charges.Prompt, _guns.Prompt, _garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : !_haul.CanAct && AtFire ? _fire.Prompt : "",
+                : Robs ? Lines(BodyPrompt, BuildLine) : Lines(CanRob ? "" : BodyPrompt, _charges.Prompt, _guns.Prompt, _magic.Prompt, _garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : !_haul.CanAct && AtFire ? _fire.Prompt : "",
                     !_haul.CanAct && !AtBench && _canDrink && !(AtFire && _fire.CanAct) ? _session.Vitals is not { Water: < Vitals.Enough } ? "E: fill your flask" : _session.Pack.Thirsty ? "E: drink and fill your flask" : "E: drink" : "",
                     AtFire && !AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the fire apart" : "",
                     FoodInHand is { } food && _session.Vitals!.Value.Wants(food, _session.InHand!.Cures) ? $"Click: {(_session.InHand!.Holds > 0 ? "drink from" : "eat")} {_session.Data.NameOf(_session.Pack.Slots[_session.Hand]).ToLowerInvariant()} ({CookView.Describe(food)})" : "", EssenceInHand is { } power && _session.Gains(power) ? $"Click: take in the {_session.InHand!.Name.ToLowerInvariant()}" : "", _build?.Prompt,
@@ -795,7 +805,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     }
 
     /// <summary>What a click or X would do to a building or rock, which matters even with something to pick up in front of it.</summary>
-    private string? BuildLine => _pack.Visible ? "" : Lines(_charges.Prompt, _guns.Prompt, WorkLine);
+    private string? BuildLine => _pack.Visible ? "" : Lines(_charges.Prompt, _guns.Prompt, _magic.Prompt, WorkLine);
     private string? WorkLine => _work is { AtRock: true } work ? work.Prompt : _work is { AtPiece: true } breaks ? Lines(breaks.Prompt, _build?.Prompt) : _build?.Prompt;
 
     /// <summary>The person closest to where the camera points, within talking distance.</summary>
@@ -1051,9 +1061,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
         Vector3 middle = head;
         // With a bow it looks along the way of the arrow.
-        _cameraSide = Mathf.MoveToward(_cameraSide, HasBow ? ArrowFlight.Side : state.SwingTicks > 0 || state.Guard != Guard.None ? 0.8f : 0f, (float)delta * 2.5f);
+        _cameraSide = Mathf.MoveToward(_cameraSide, Aims ? ArrowFlight.Side : state.SwingTicks > 0 || state.Guard != Guard.None ? 0.8f : 0f, (float)delta * 2.5f);
         float drawn = ArrowFlight.Strength(state.Windup, state.DrawTicks);
-        _crosshair.Show(HasBow && state.Burden == Burden.None && !_pack.Visible ? drawn : _guns.Fires && !_pack.Visible ? 1f : null);
+        _crosshair.Show(Aims && state.Burden == Burden.None && !_pack.Visible ? HasBow ? drawn : state.SpellWait > 0 || state.Stamina < state.SpellCost ? 0f : 1f : _guns.Fires && !_pack.Visible ? 1f : null);
         _camera.Fov = Mathf.MoveToward(_camera.Fov, drawn > 0f ? 50f : 65f, (float)delta * 45f);
         if (_cameraSide > 0f)
         {
@@ -1064,7 +1074,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _camera.Position = head + _camera.Basis.Z * RoomBehind(head, _camera.Basis.Z);
         // Turned in a little, so that the middle of the screen is where a blow goes at the usual distance.
         const float reach = 2f;
-        _cameraTurn = Mathf.MoveToward(_cameraTurn, HasBow ? 0f : 1f, (float)delta * 4f);
+        _cameraTurn = Mathf.MoveToward(_cameraTurn, Aims ? 0f : 1f, (float)delta * 4f);
         _camera.Rotation = new Vector3(_pitch, _yaw + _cameraTurn * Mathf.Atan2((head - middle).Dot(_camera.Basis.X), _cameraDistance + reach), 0);
         if (_pack.Visible)
             (_target, _find, _stone) = (null, null, null);
@@ -1072,6 +1082,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             FindTarget(_session.Here);
         _work?.Aim(state, _yaw, _autopilot?.Pitch ?? _pitch);
         _charges.Aim(_camera, _cameraDistance, state);
+        _magic.Aim(state);
+        _magic.Draw(now, view, delta);
         _guns.Aim(_camera, _cameraDistance, state, _yaw);
         _objects?.Aim(_guns.Aimed);
         _haul.Aim(state, _yaw);

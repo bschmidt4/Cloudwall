@@ -87,6 +87,21 @@ public struct MoveState()
     public byte Glider;
     /// <summary>How many percent more stamina they have than others, and how much faster they run. Set by the server.</summary>
     public byte Breath, Fleet;
+    /// <summary>What the staff in hand does. Set by the server, like the next three.</summary>
+    public Spell Spell;
+    /// <summary>How much stamina that takes.</summary>
+    public ushort SpellCost;
+    /// <summary>How far it jumps, in tenths of a meter.</summary>
+    public byte SpellReach;
+    /// <summary>For how many ticks no staff can be used afterwards.</summary>
+    public byte SpellRest;
+    /// <summary>For this many more ticks no staff can be used.</summary>
+    public byte SpellWait;
+    /// <summary>
+    /// Whether the attack button was down in the last tick, whatever they could do with it. Staffs need a new press, and unlike
+    /// <see cref="MoveFlags.AttackHeld"/> this stays set for someone who holds the button while they lie on the ground or change what they hold.
+    /// </summary>
+    public bool ClickHeld;
     /// <summary>A full bar.</summary>
     public readonly ushort MostStamina => (ushort)(Locomotion.MaxStamina * (100 + Breath) / 100);
 
@@ -212,6 +227,14 @@ public struct MoveState()
         w.Byte(Glider);
         w.Byte(Breath);
         w.Byte(Fleet);
+        w.Byte(SpellWait);
+        w.Byte((byte)((byte)Spell | (ClickHeld ? 128 : 0)));
+        if (Spell != Spell.None)
+        {
+            w.UInt16(SpellCost);
+            w.Byte(SpellReach);
+            w.Byte(SpellRest);
+        }
         w.Byte((byte)Burden);
         if (Burden != Burden.Cart)
             return;
@@ -222,6 +245,10 @@ public struct MoveState()
     public static MoveState Read(ref PacketReader r)
     {
         var s = ReadBasics(ref r);
+        byte spell = r.Byte();
+        (s.Spell, s.ClickHeld) = ((Spell)(spell & 127), spell >= 128);
+        if (s.Spell != Spell.None)
+            (s.SpellCost, s.SpellReach, s.SpellRest) = (r.UInt16(), r.Byte(), r.Byte());
         s.Burden = (Burden)r.Byte();
         if (s.Burden == Burden.Cart)
             (s.Cart, s.Axle) = (r.VarUInt(), r.Vector3());
@@ -252,5 +279,6 @@ public struct MoveState()
         Glider = r.Byte(),
         Breath = r.Byte(),
         Fleet = r.Byte(),
+        SpellWait = r.Byte(),
     };
 }

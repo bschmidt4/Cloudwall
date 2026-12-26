@@ -32,11 +32,12 @@ namespace Cloudwall.Shared.Items;
 /// <param name="Breaks">What each swing with it does to what others built.</param>
 /// <param name="Blast">What it does when it goes off, if it can be set and lit.</param>
 /// <param name="Loads">What it takes to load it, if it is an empty gun.</param>
+/// <param name="Spell">What it does, if it is a staff.</param>
 /// <param name="Holds">How many drinks of water fit in. How many are missing is kept as its wear.</param>
 public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, int Stack, int Uses, uint Color, ToolKind Tool, int Power, bool Large = false, ObjectKind? Stands = null,
     int Food = 0, int Water = 0, int BurnSeconds = 0, Effect Effect = Effect.None, bool Seasoning = false,
     WornOn Worn = WornOn.None, float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f, Power? Grants = null,
-    float Breaks = 0f, BlastKind? Blast = null, GunLoad? Loads = null)
+    float Breaks = 0f, BlastKind? Blast = null, GunLoad? Loads = null, SpellKind? Spell = null)
 {
     /// <summary>Whether it can be eaten as it is, or cooked.</summary>
     public bool Edible => Food > 0 || Water > 0;
@@ -190,7 +191,7 @@ public sealed partial class GameData
         int Stack = 1, int Uses = 0, string Color = "ffffff", string Tool = "", int Power = 1, bool Large = false, string Stands = "",
         int Food = 0, int Water = 0, float BurnMinutes = 0f, string Effect = "", bool Seasoning = false,
         string Worn = "", float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f, string Grants = "",
-        float Breaks = 0f, BlastKind? Blast = null, GunLine? Loads = null);
+        float Breaks = 0f, BlastKind? Blast = null, GunLine? Loads = null, SpellKind? Spell = null);
     private sealed record GunLine([property: JsonRequired] string Into, [property: JsonRequired] string Powder, [property: JsonRequired] string Ball, [property: JsonRequired] float Seconds);
     private sealed record CannonLine([property: JsonRequired] string Powder, [property: JsonRequired] int PowderEach, [property: JsonRequired] string Ball, [property: JsonRequired] float LoadSeconds,
         [property: JsonRequired] float Damage, [property: JsonRequired] float Speed, [property: JsonRequired] float Turn, [property: JsonRequired] float Lowest, [property: JsonRequired] float Highest);
@@ -241,6 +242,7 @@ public sealed partial class GameData
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         // Nor may a missing one count as 0, which could turn a rule off.
         RespectRequiredConstructorParameters = true,
+        Converters = { new JsonStringEnumConverter<Spell>(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
     };
 
     /// <summary>No items at all, with ordinary rules. Must come after <see cref="Format"/>, which it needs.</summary>
@@ -366,6 +368,8 @@ public sealed partial class GameData
             Check(line.Breaks is >= 0f and <= 10_000f && (line.Breaks == 0f || line.Tool is "axe" or "pick"), $"items.json: only an axe or a pick can break anything, and {line.Id} must break 0 to 10000.");
             Check(line.Blast is null || line is { Large: false, Uses: 0, Holds: 0, Worn: "", Tool: "", Food: 0, Water: 0, Weapon: null, Bow: null, Arrow: null, Glide: 0f, Grants: "" } && line.Blast.Fine,
                 $"items.json: the blast of {line.Id} has a number that is too small or too large, or it is good for something else as well.");
+            Check(line.Spell is null || line is { Large: false, Stack: 1, Uses: > 0, Holds: 0, Worn: "", Tool: "", Food: 0, Water: 0, Weapon: null, Bow: null, Arrow: null, Glide: 0f, Grants: "", Blast: null, Loads: null } && line.Spell.Fine,
+                $"items.json: the spell of {line.Id} has a number that is missing, too small or too large, or it is good for something else as well, or never wears out.");
             Check(line.Warmth is >= 0f and <= 3f && line.Shade is >= 0f and <= 3f, $"items.json: the warmth and shade of {line.Id} must be 0 to 3.");
             Check(line.Worn != "" || line is { Warmth: 0f, Shade: 0f }, $"items.json: {line.Id} can only have warmth or shade if it is worn.");
             Check(line.Holds is >= 0 and <= 100, $"items.json: {line.Id} must hold 0 to 100 drinks.");
@@ -379,7 +383,7 @@ public sealed partial class GameData
                 line.Stands switch { "" => null, "bench" => ObjectKind.Bench, "fire" => ObjectKind.Campfire, "cannon" => ObjectKind.Cannon, _ => ObjectKind.Cart },
                 line.Food, line.Water, (int)MathF.Round(line.BurnMinutes * 60f), EffectCalled(line.Effect, $"items.json: the effect of {line.Id}"), line.Seasoning,
                 line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, "arm" => WornOn.Arm, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds, line.Weapon, line.Armor, line.Bow, line.Arrow, line.Cures, line.Glide,
-                line.Grants == "" ? null : Enum.Parse<Power>(line.Grants, ignoreCase: true), line.Breaks, line.Blast);
+                line.Grants == "" ? null : Enum.Parse<Power>(line.Grants, ignoreCase: true), line.Breaks, line.Blast, Spell: line.Spell);
             Check(_byId.TryAdd(kind.Id, kind), $"items.json: {line.Id} is listed twice.");
             kinds.Add(kind);
         }

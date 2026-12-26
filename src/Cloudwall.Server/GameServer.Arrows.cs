@@ -75,16 +75,22 @@ public sealed partial class GameServer
             return;
         PackChanged(p);
         WearTool(p);
-        double view = SeenBy(p);
         float strength = bow.Gun ? 1f : ArrowFlight.Strength(drawn, bow.Ticks);
+        Vector3 from = Loose(p, input, bow, strength, new Shot(kind, (bow.Damage + (kind.Arrow?.Damage ?? 0)) * strength, bow.Gun ? ShotLook.Ball : ShotLook.Arrow, Gun: bow));
+        if (bow.Gun)
+            TellShot(from, GunHeard, cannon: false, except: p);
+    }
+
+    /// <summary>Lets something fly from beside someone's head to where they look. The client does exactly the same. Returns where it began.</summary>
+    private Vector3 Loose(ServerPlayer p, in PlayerInput input, BowKind bow, float strength, Shot shot)
+    {
+        double view = SeenBy(p);
         Vector3 feet = Frames.PositionAt(p.State.Frame, view) + p.State.Position, from = ArrowFlight.Shoulder(feet, input.YawRadians);
         // Beside a wall, the shoulder may be on its other side.
         if (_collision.Ray(ArrowFlight.Head(feet), from, out _))
             from = ArrowFlight.Head(feet);
-        Launch(p, input.Sequence, ArrowFlight.Loose(view, from, input.YawRadians, input.PitchRadians, bow, strength, Frames.VelocityOf(p.State.Frame)),
-            new Shot(kind, (bow.Damage + (kind.Arrow?.Damage ?? 0)) * strength, bow.Gun ? ShotLook.Ball : ShotLook.Arrow, Gun: bow));
-        if (bow.Gun)
-            TellShot(from, GunHeard, cannon: false, except: p);
+        Launch(p, input.Sequence, ArrowFlight.Loose(view, from, input.YawRadians, input.PitchRadians, bow, strength, Frames.VelocityOf(p.State.Frame)), shot);
+        return from;
     }
 
     /// <param name="sequence">The input with which they shot it, or 0 if they can't know of it yet.</param>
@@ -187,8 +193,9 @@ public sealed partial class GameServer
         End(arrow, when, end.Value);
         if (animal != null)
             Wound(arrow.By, animal, arrow.DamageAt(place) + arrow.Poison);
-        if (end == ArrowEnd.Stuck && arrow.Shot.Breaks > 0f)
-            Smash(place, arrow.Shot.Breaks);
+        // Nobody can be hurt where a peaceful one came from, so nobody could stop whoever burns a house down from there.
+        if (end == ArrowEnd.Stuck && arrow.Shot.Breaks > 0f && !(arrow.Peaceful && _options.Data.Combat != null))
+            Smash(place, arrow.Shot.Breaks, onlyWood: arrow.Shot.Look == ShotLook.Fire);
         if (end != ArrowEnd.Lost && Random.Shared.NextSingle() < arrow.Shot.Kind.Arrow?.Keeps && RoomFor(1))
             // Back out of whatever it hit, or it would fall inside a wall.
             Leave(Frames.FrameFor(place, 0, CurrentTick), place - Vector3.Normalize(flying) * 0.3f, [new ItemStack(arrow.Shot.Kind.Index, 1)], default);
@@ -215,6 +222,8 @@ public sealed partial class GameServer
             float damage = arrow.DamageAt(place);
             Vector3 source = target.World - flying;
             result = DefendShot(target, source, ref damage, arrow.Shot.Look == ShotLook.Arrow ? 0f : 0.5f);
+            if (Warded(target, ref damage))
+                result = BlowResult.Warded;
             Absorb(target, ref damage);
             if (damage > 0f && !target.Asleep && arrow.Poison > target.Vitals.Poison)
                 (target.Vitals.Poison, target.PoisonedBy) = (arrow.Poison, arrow.By);

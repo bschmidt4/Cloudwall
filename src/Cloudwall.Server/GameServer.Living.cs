@@ -87,6 +87,12 @@ public sealed partial class GameServer
         _players[id].State.Set(MoveFlags.Exhausted, true);
     }
 
+    internal void Refresh(uint id)
+    {
+        _players[id].State.Stamina = _players[id].State.MostStamina;
+        _players[id].State.Set(MoveFlags.Exhausted, false);
+    }
+
     internal void MoveTo(uint id, System.Numerics.Vector3 at) => _players[id].State.Position = _players[id].World = at;
 
     /// <summary>For tests: what a player carries.</summary>

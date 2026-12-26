@@ -186,6 +186,7 @@ public sealed partial class GameServer
         UpdateSleepers();
         CrushPeople();
         BurnCharges();
+        FadeWards();
         foreach (var p in _players.Values)
             p.Record(CurrentTick);
         FlyArrows();
@@ -884,7 +885,9 @@ public sealed partial class GameServer
             p.InputBudget = MathF.Max(0f, p.InputBudget - 1f);
             // Nobody let go of any button, so nothing may strike, no glider folds, and they keep looking where they looked.
             p.State.Windup = 0;
+            bool click = p.State.ClickHeld;
             StepPlayer(p, new PlayerInput(p.LastSequence, 0, 0, (ushort)(int)MathF.Round(p.State.Facing / PlayerInput.YawToRadians), p.LastButtons & Buttons.Jump));
+            p.State.ClickHeld = click;
         }
         p.World = Frames.PositionAt(p.State.Frame, CurrentTick) + p.State.Position;
         EndBurden(p);
@@ -928,7 +931,9 @@ public sealed partial class GameServer
             return;
         StopMaking(p);
         EndLine(p);
-        if (p.State.DrawTicks > 0)
+        if (p.State.Spell != Spell.None)
+            Cast(p, input, Frames.PositionAt(before.Frame, CurrentTick) + before.Position);
+        else if (p.State.DrawTicks > 0)
             Shoot(p, input, before.Windup);
         else
             ResolveAttack(p);

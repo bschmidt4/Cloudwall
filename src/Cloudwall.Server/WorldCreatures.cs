@@ -210,6 +210,8 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
 
     private void Think(Creature c, uint tick, IReadOnlyList<Vector3> scary)
     {
+        if (tick < c.Busy)
+            return;
         var here = c.Trail.At(tick);
         var (threat, distance) = NearestTo(here, scary);
         // Once it runs it wants to get further away than what made it run.

@@ -28,6 +28,17 @@ public partial class ArrowField(ClientSession session) : Node3D
     private static Node3D Create(ShotLook look)
     {
         var node = new Node3D();
+        if (look == ShotLook.Fire)
+        {
+            foreach (var (size, back, color) in new[] { (0.2f, 0f, new Color(1f, 0.85f, 0.45f)), (0.15f, 0.25f, new Color(1f, 0.6f, 0.2f)), (0.1f, 0.5f, new Color(0.9f, 0.35f, 0.12f)) })
+                node.AddChild(new MeshInstance3D
+                {
+                    Mesh = new SphereMesh { Radius = size, Height = size * 2f, RadialSegments = 10, Rings = 5 }, Position = new Vector3(0f, 0f, back), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    MaterialOverride = new StandardMaterial3D { AlbedoColor = color, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded },
+                });
+            node.AddChild(new OmniLight3D { LightColor = new Color(1f, 0.65f, 0.3f), OmniRange = 7f, LightEnergy = 2.5f });
+            return node;
+        }
         if (look != ShotLook.Arrow)
         {
             float size = look == ShotLook.Cannonball ? 0.14f : 0.03f;

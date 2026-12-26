@@ -1,0 +1,197 @@
+using System.Numerics;
+using Cloudwall.Shared;
+using Cloudwall.Shared.Items;
+using Cloudwall.Shared.Net;
+using Cloudwall.Shared.Sim;
+
+namespace Cloudwall.Server;
+
+/// <summary>What staffs do. Whether someone can use theirs is part of moving, so that they see it at once. See Locomotion.Magic.cs.</summary>
+public sealed partial class GameServer
+{
+    private const float CastSeen = 120f;
+
+    /// <summary>A crash in the few seconds that it stays loses it, which is no reason to save it.</summary>
+    private sealed class Ward(uint id, string by, ushort frame, Vector3 at, SpellKind kind, uint ends)
+    {
+        public readonly uint Id = id;
+        public readonly string By = by;
+        /// <summary>The island it is on, and where on that.</summary>
+        public readonly ushort Frame = frame;
+        public readonly Vector3 At = at;
+        public readonly SpellKind Kind = kind;
+        public readonly uint Ends = ends;
+        public float Left = kind.Strength;
+        /// <summary>Everyone who was told about it.</summary>
+        public readonly HashSet<uint> Told = [];
+    }
+
+    private readonly List<Ward> _wards = [];
+    private uint _nextWard = 1;
+    internal int WardCount => _wards.Count;
+
+    /// <param name="before">Where they were before, which matters for a jump.</param>
+    private void Cast(ServerPlayer p, in PlayerInput input, Vector3 before)
+    {
+        if (p.Pack.KindIn(p.Hand) is not { Spell: { } spell } staff)
+            return;
+        WearTool(p);
+        p.World = Frames.PositionAt(p.State.Frame, CurrentTick) + p.State.Position;
+        _writer.Begin(MessageType.SpellCast).VarUInt(p.Id);
+        _writer.Byte((byte)spell.Does);
+        _writer.Vector3(spell.Does == Spell.Blink ? before : p.World);
+        _writer.Single(input.YawRadians);
+        _writer.Single(input.PitchRadians);
+        foreach (var other in _players.Values)
+            if (other != p && other.Visible.ContainsKey(p.Id) && Vector3.DistanceSquared(other.World, p.World) < CastSeen * CastSeen)
+                Send(other.Peer, Delivery.Reliable);
+        switch (spell.Does)
+        {
+            case Spell.Bolt:
+                Loose(p, input, spell.Bolt!, 1f, new Shot(staff, spell.Strength, ShotLook.Fire, Breaks: spell.Burns));
+                break;
+            case Spell.Gust:
+                Blow(p, input, spell);
+                break;
+            case Spell.Ward:
+                Protect(p, spell);
+                break;
+        }
+    }
+
+    /// <summary>Throws back everyone in front, and turns whatever flies there.</summary>
+    private void Blow(ServerPlayer p, in PlayerInput input, SpellKind gust)
+    {
+        Vector3 eyes = Eyes(p), way = CannonRules.Way(input.YawRadians, input.PitchRadians), flat = CannonRules.Way(input.YawRadians, 0f);
+        // How much of it gets somewhere, or 0.
+        float Share(Vector3 at)
+        {
+            Vector3 to = at - eyes;
+            float distance = to.Length();
+            return distance > gust.Reach || distance > 1f && Vector3.Dot(to, way) < SpellKind.GustCos * distance && Vector3.Dot(to, flat) < SpellKind.GustCos * distance ? 0f : 1f - 0.5f * distance / gust.Reach;
+        }
+        if (_options.Data.Combat is { } rules && !InPeace(p, rules))
+        {
+            _inTheWay.Clear();
+            _grid.Query(p.World, gust.Reach + 2f, _inTheWay);
+            foreach (uint id in _inTheWay.ToList())
+                if (id != p.Id && _players.TryGetValue(id, out var target) && !InPeace(target, rules) && !DodgesNow(target)
+                    && target.World + new Vector3(0f, 1f, 0f) is var chest && Share(chest) is > 0f and var share && !_collision.WallBetween(eyes, chest))
+                {
+                    StopMaking(target);
+                    EndLine(target);
+                    KnockDown(target, flat * (gust.Strength * share) + new Vector3(0f, gust.Strength * 0.4f * share, 0f));
+                }
+        }
+        foreach (uint id in p.Creatures.ToList())
+            if (CreatureOf(id) is { } c && PlaceOf(c, CurrentTick, CurrentTick) + new Vector3(0f, 0.4f, 0f) is var place && Share(place) is > 0f and var share && !_collision.WallBetween(eyes, place))
+            {
+                var herd = HerdOf(c);
+                Vector3 island = Frames.PositionAt(c.Frame, CurrentTick);
+                herd.Provoke(c, p.State.Frame == c.Frame ? PreyOf(p, p.State.Frame == 0 && Underground(p.World)) : PreyOf(p, false) with { At = p.World - island, Safe = true }, heavy: false, CurrentTick);
+                herd.Shove(c, CurrentTick, new Vector2(flat.X, flat.Z), gust.Reach * 0.6f * share);
+            }
+        foreach (var arrow in _arrows.ToList())
+        {
+            // Balls of stone are too heavy and too fast.
+            if (arrow.By == p || arrow.Shot.Look is not (ShotLook.Arrow or ShotLook.Fire))
+                continue;
+            Vector3 at = arrow.Flight.At(arrow.Now);
+            if (Share(at) <= 0f || _collision.WallBetween(eyes, at))
+                continue;
+            _arrows.Remove(arrow);
+            End(arrow, arrow.Now, ArrowEnd.Lost);
+            // From now on it belongs to whoever turned it.
+            Launch(p, 0, ArrowFlight.Launch(CurrentTick, at, way * MathF.Max(10f, arrow.Flight.VelocityAt(arrow.Now).Length() * 0.6f)), arrow.Shot);
+        }
+    }
+
+    private void Protect(ServerPlayer p, SpellKind spell)
+    {
+        // Everyone has one at a time.
+        if (_wards.Find(w => w.By == p.Key) is { } old)
+            EndWard(old);
+        var ward = new Ward(_nextWard++, p.Key, p.State.Frame, p.State.Position, spell, CurrentTick + (uint)(spell.Seconds * SimConfig.TickRate));
+        _wards.Add(ward);
+        ShowWard(ward, stood: false);
+    }
+
+    private Vector3 PlaceOf(Ward ward) => Frames.PositionAt(ward.Frame, CurrentTick) + ward.At;
+
+    private void EndWard(Ward ward)
+    {
+        _wards.Remove(ward);
+        ward.Left = 0f;
+        TellWard(ward);
+    }
+
+    private void TellWard(Ward ward)
+    {
+        _writer.Begin(MessageType.WardStruck).VarUInt(ward.Id);
+        _writer.Byte(ShareOf(ward));
+        foreach (uint id in ward.Told)
+            if (_players.TryGetValue(id, out var p))
+                Send(p.Peer, Delivery.Reliable);
+    }
+
+    private static byte ShareOf(Ward ward) => (byte)Math.Clamp(MathF.Ceiling(ward.Left / ward.Kind.Strength * 100f), 0f, 100f);
+
+    /// <summary>Tells everyone near a ward who doesn't know of it yet.</summary>
+    /// <param name="stood">Whether it has been there for a while.</param>
+    private void ShowWard(Ward ward, bool stood)
+    {
+        Vector3 place = PlaceOf(ward);
+        foreach (var p in _players.Values)
+        {
+            if (Vector3.DistanceSquared(p.World, place) > CastSeen * CastSeen || !ward.Told.Add(p.Id))
+                continue;
+            _writer.Begin(MessageType.WardRaised).VarUInt(ward.Id);
+            _writer.VarUInt(ward.Frame);
+            _writer.Vector3(ward.At);
+            _writer.Single(ward.Kind.Reach);
+            _writer.Single((ward.Ends - CurrentTick) * SimConfig.TickDelta);
+            _writer.Bool(stood);
+            Send(p.Peer, Delivery.Reliable);
+            if (!stood)
+                continue;
+            _writer.Begin(MessageType.WardStruck).VarUInt(ward.Id);
+            _writer.Byte(ShareOf(ward));
+            Send(p.Peer, Delivery.Reliable);
+        }
+    }
+
+    /// <summary>Call once per tick. Everyone was told how long they stay, so nobody needs to hear of the end.</summary>
+    private void FadeWards()
+    {
+        _wards.RemoveAll(w => CurrentTick >= w.Ends || w.Frame != 0 && Frames.Get(w.Frame) == null);
+        // Whoever comes closer or logs in sees those that already stand.
+        if (CurrentTick % 10 == 0)
+            foreach (var ward in _wards)
+                ShowWard(ward, stood: true);
+    }
+
+    /// <summary>Lets wards around someone take a blow for them. Returns whether nothing is left of it.</summary>
+    private bool Warded(ServerPlayer target, ref float damage)
+    {
+        if (damage <= 0f)
+            return false;
+        Vector3 chest = target.World + new Vector3(0f, 1f, 0f);
+        foreach (var ward in _wards.ToList())
+        {
+            if (Vector3.DistanceSquared(PlaceOf(ward), chest) > ward.Kind.Reach * ward.Kind.Reach)
+                continue;
+            float taken = MathF.Min(ward.Left, damage);
+            (ward.Left, damage) = (ward.Left - taken, damage - taken);
+            if (ward.Left <= 0.01f)
+                EndWard(ward);
+            else
+                TellWard(ward);
+            if (damage <= 0.01f)
+            {
+                damage = 0f;
+                return true;
+            }
+        }
+        return false;
+    }
+}

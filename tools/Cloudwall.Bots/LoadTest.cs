@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using Cloudwall.Shared;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
 
 namespace Cloudwall.Bots;
 
@@ -9,6 +11,7 @@ namespace Cloudwall.Bots;
 /// Connects many simulated players. Scenario "spread" has each walk its own way,
 /// "crowd" keeps everyone packed around the spawn point. "battle" takes a crowd to where nobody is safe, and has everyone
 /// fight whoever is nearest with a bow, a spear, or a sword and shield. The server has to allow shortcuts for that.
+/// "raid" takes them to the same place to break down the houses there with cannons, powder and axes, while some defend them with guns and staffs.
 /// "voices" is a crowd in which everyone talks all the time. "island" sends the first 60 of a crowd to one cloud island, which needs shortcuts too.
 /// </summary>
 internal static class LoadTest
@@ -28,6 +31,8 @@ internal static class LoadTest
         public int Since;
         public int Deaths, Wounds, Bites, Heard;
         public float ToSay;
+        /// <summary>What a raider attacks: the middle of a piece nearby.</summary>
+        public System.Numerics.Vector3? Target;
     }
 
     public static int Run(Options o)
@@ -35,11 +40,14 @@ internal static class LoadTest
         int count = o.Get("count", 200), seconds = o.Get("seconds", 60), port = o.Get("port", SimConfig.DefaultPort);
         string host = o.Get("host", "127.0.0.1"), scenario = o.Get("scenario", "crowd");
         var bots = new List<Bot>();
+        // Only whoever has the map hears of what is built on it. The rest is fine without.
+        var land = scenario == "raid" ? LandMap.Load("game/world/mainland.cwmap") : null;
         var clock = Stopwatch.StartNew();
         double next = 0, end = double.MaxValue, nextReport = 10;
         long measuredFrom = 0, snapshotsFrom = 0, heardFrom = 0;
         double measureStart = 0;
-        int tick = 0;
+        int tick = 0, shots = 0, blasts = 0, spells = 0;
+        var fallen = new HashSet<uint>();
 
         while (clock.Elapsed.TotalSeconds < end)
         {
@@ -53,10 +61,17 @@ internal static class LoadTest
             tick++;
             if (bots.Count < count)
             {
-                var added = new Bot(new ClientSession(LiteNetTransport.Connect(host, port), $"Bot{bots.Count + 1}", null), bots.Count);
+                var added = new Bot(new ClientSession(LiteNetTransport.Connect(host, port), $"Bot{bots.Count + 1}", null, land), bots.Count);
                 added.Session.Died += (_, _) => (added.Since, added.Deaths) = (tick, added.Deaths + 1);
                 added.Session.Hurt += (cause, _, _) => (added.Wounds, added.Bites) = (added.Wounds + 1, added.Bites + (cause >= DeathCause.Boar ? 1 : 0));
                 added.Session.Heard += (_, _, _, _) => added.Heard++;
+                added.Session.PieceStruck += (_, piece, worn, _) => { if (worn >= 0.999f) fallen.Add(piece); };
+                if (bots.Count == 0)
+                {
+                    added.Session.Shot += (_, cannon) => shots += cannon ? 1 : 0;
+                    added.Session.Blast += (_, _) => blasts++;
+                    added.Session.SpellCast += (_, _, _, _, _) => spells++;
+                }
                 bots.Add(added);
                 if (bots.Count == count)
                 {
@@ -87,6 +102,12 @@ internal static class LoadTest
                           $"down={kbps:0.0}KB/s/player snapshots={rate:0.0}/s visible={bots.Average(b => b.Session.Entities.Count):0} logs={bots.Average(b => b.Session.Objects.Count):0}");
         if (joined < count || lost > 0)
             Console.WriteLine("[bots] PROBLEM: not everyone is still connected");
+        if (scenario == "raid")
+        {
+            Console.WriteLine($"[bots] RAID pieces broken={fallen.Count} cannon shots={shots} blasts={blasts} spells={spells} wounds={bots.Sum(b => b.Wounds)} deaths={bots.Sum(b => b.Deaths)}");
+            if (fallen.Count < 50 || shots < 3 || blasts < 30 || spells < 50)
+                Console.WriteLine("[bots] PROBLEM: that was not much of a raid");
+        }
         if (scenario == "battle")
             Console.WriteLine($"[bots] FIGHT wounds={bots.Sum(b => b.Wounds)} by animals={bots.Sum(b => b.Bites)} deaths={bots.Sum(b => b.Deaths)}");
         if (scenario == "island")
@@ -131,6 +152,11 @@ internal static class LoadTest
             Fight(bot, tick, now);
             return;
         }
+        if (scenario == "raid")
+        {
+            Raid(bot, tick, now);
+            return;
+        }
         if (scenario == "island")
         {
             scenario = "crowd";
@@ -169,6 +195,94 @@ internal static class LoadTest
     private static readonly string[][] Kits = [["bow", "arrow"], ["stone_spear"], ["stone_sword", "wooden_shield"]];
     /// <summary>Where they fight, as seen from where new players arrive: outside the peace there.</summary>
     private const float Away = 85f;
+
+    // One in ten has a cannon, two set charges, three have axes, and four defend with guns and staffs.
+    private static readonly string[][] Raiders =
+    [
+        ["fire_powder:40", "cannonball:5"], ["powder_charge:5"], ["powder_charge:5"], ["stone_axe"], ["stone_axe"], ["stone_axe"], ["loaded_matchlock", "fire_powder:20", "stone_shot:20"],
+        ["staff_fire"], ["staff_wind"], ["staff_ward"],
+    ];
+
+    private static void Raid(Bot bot, int tick, double now)
+    {
+        var s = bot.Session;
+        int waited = tick - bot.Since, role = (int)(s.LocalId % (uint)Raiders.Length);
+        if (waited == 30)
+            bot.Home = s.Confirmed.Position;
+        // More powder and balls come from time to time.
+        if (waited >= 40 && (waited - 40) % 900 == 0)
+            foreach (string item in Raiders[role])
+                if (waited == 40 || item.Contains(':'))
+                    s.GiveItem(s.Data.Find(item.Split(':')[0])!.Index, item.Split(':') is [_, var n] ? int.Parse(n) : 1);
+        if (waited == 70)
+        {
+            float angle = bot.Random.NextSingle() * MathF.Tau, far = 25f * MathF.Sqrt(bot.Random.NextSingle());
+            s.Teleport(bot.Home.X + Away + far * MathF.Cos(angle), bot.Home.Z + far * MathF.Sin(angle));
+        }
+        if (waited < 90)
+        {
+            s.Tick(0f, 0f, 0f, Buttons.None, now);
+            return;
+        }
+        var me = s.Predicted.Position;
+        if ((tick + (int)s.LocalId) % 20 == 0)
+            bot.Target = s.Builds?.PiecesNear(me, 14f).Where(p => p.Piece.Shape is not (PieceShape.Foundation or PieceShape.Chest) && p.Building.MiddleOf(p.Piece.Shape, p.Piece.At).Y < me.Y + 2.5f).OrderBy(p => p.Distance)
+                .Select(p => (System.Numerics.Vector3?)p.Building.MiddleOf(p.Piece.Shape, p.Piece.At)).FirstOrDefault();
+        if (role >= 6)
+        {
+            Defend(bot, role, tick, now);
+            return;
+        }
+        if (bot.Target is not { } target)
+        {
+            // Back to the middle, where there are more houses.
+            var back = bot.Home + new System.Numerics.Vector3(Away, 0f, 0f) - me;
+            s.Tick(0f, 1f, MathF.Atan2(-back.X, -back.Z), Buttons.None, now);
+            return;
+        }
+        var to = target - me;
+        float yaw = MathF.Atan2(-to.X, -to.Z), away = new System.Numerics.Vector2(to.X, to.Z).Length();
+        if (role == 0)
+        {
+            // A cannon appears in front of them, and points to where they look.
+            if (Nearest(s, me) is { } cannon)
+            {
+                if (waited % 30 == 0)
+                    s.UseCannon(cannon.Id, fires: cannon.Cargo.Length > 0, yaw, 0f);
+            }
+            else if (waited % 150 == 100)
+                s.MakeCart(cannon: true);
+            s.Tick(0f, 0f, yaw, Buttons.None, now);
+            return;
+        }
+        if (role < 3 && away < 3.5f && (tick + (int)s.LocalId * 7) % 120 == 0 && s.Pack.Slots.ToList().FindIndex(i => !i.Empty && i.Item == s.Data.Find("powder_charge")!.Index) is >= 0 and var charge)
+            s.SetCharge(charge, me + new System.Numerics.Vector3(-MathF.Sin(yaw), 0.5f, -MathF.Cos(yaw)));
+        s.Tick(0f, away > 1.4f ? 1f : 0f, yaw, role >= 3 && (tick + (int)s.LocalId * 7) % 16 < 2 ? Buttons.Attack : Buttons.None, now, MathF.Atan2(to.Y - 1.6f, MathF.Max(1f, away)));
+    }
+
+    private static RemoteObject? Nearest(ClientSession s, System.Numerics.Vector3 me) => s.Objects.Values
+        .Where(o => o.Kind == ObjectKind.Cannon && System.Numerics.Vector3.Distance(o.Sample(double.MaxValue).Position, me) < 4f)
+        .MinBy(o => System.Numerics.Vector3.Distance(o.Sample(double.MaxValue).Position, me));
+
+    /// <summary>Shoots or uses a staff at whoever is nearest, whenever that is possible.</summary>
+    private static void Defend(Bot bot, int role, int tick, double now)
+    {
+        var s = bot.Session;
+        var me = s.Predicted.Position;
+        System.Numerics.Vector3 to = new(0f, 0f, -30f);
+        double view = s.ViewTick(now);
+        foreach (var other in s.Entities.Values)
+            if (other.Slumber == Slumber.Awake && other.Sample(view).Position - me is var way && way.Length() < to.Length())
+                to = way;
+        int turn = (tick + (int)s.LocalId * 13) % 300;
+        if (role == 6 && turn == 60 && s.InHand?.Loads != null)
+            s.LoadGun();
+        // Someone who loads stands still.
+        bool still = role == 6 && turn is >= 55 and < 250;
+        s.Tick(still ? 0f : turn % 60 < 30 ? 0.4f : -0.4f, !still && to.Length() > 8f ? 1f : 0f, MathF.Atan2(-to.X, -to.Z),
+            role == 6 ? turn is > 250 and < 285 ? Buttons.Attack : Buttons.None : turn % 100 < 2 ? Buttons.Attack : Buttons.None, now,
+            MathF.Atan2(to.Y, MathF.Max(1f, to.Length())));
+    }
 
     private static void Fight(Bot bot, int tick, double now)
     {

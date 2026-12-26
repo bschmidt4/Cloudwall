@@ -192,17 +192,15 @@ public sealed partial class GameServer
                 Send(p.Peer, Delivery.Reliable);
     }
 
-    /// <summary>Call once per tick. A heap of charges goes off over several ticks, so that none of them takes too long.</summary>
+    /// <summary>Call once per tick. A heap of charges goes off one by one, because each has a lot to tell everyone around.</summary>
     private void BurnCharges()
     {
-        for (int i = 0, left = 3; i < _charges.Count && left > 0; i++)
-            if (CurrentTick >= _charges[i].Ends)
-            {
-                var charge = _charges[i];
-                _charges.RemoveAt(i--);
-                left--;
-                GoOff(charge);
-            }
+        int next = _charges.FindIndex(c => CurrentTick >= c.Ends);
+        if (next < 0)
+            return;
+        var charge = _charges[next];
+        _charges.RemoveAt(next);
+        GoOff(charge);
     }
 
     private void GoOff(Charge charge)
@@ -223,6 +221,8 @@ public sealed partial class GameServer
                     Vector3 body = p.World with { Y = Math.Clamp(middle.Y, p.World.Y, p.World.Y + Locomotion.CapsuleHeight) }, chest = p.World + new Vector3(0f, 1f, 0f);
                     float share = BlastKind.ShareAt(Vector3.Distance(body, middle), kind.HurtReach), harm = kind.Hurts * share;
                     if (share <= 0f || _collision.WallBetween(middle, chest))
+                        continue;
+                    if (Warded(p, ref harm))
                         continue;
                     Absorb(p, ref harm);
                     if (Hurt(p, harm, DeathCause.Blast, middle, charge.By) || share < 0.3f)

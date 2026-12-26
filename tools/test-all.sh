@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds everything, then runs the unit tests and every game check side by side. With "load", also runs the
 # 200-player load tests with 20,000 pieces, 2,000 logs, 300 animals and 200 fires in the rain afterwards, on their own so that nothing
-# disturbs the timing: first a peaceful crowd, then a battle in which everyone is armed, then a crowd in which everyone talks, then 60 of them on one cloud island. Logs go to the folder it prints.
+# disturbs the timing: first a peaceful crowd, then a battle in which everyone is armed, then a raid with cannons, powder and staffs, then a crowd in which everyone talks, then 60 of them on one cloud island. Logs go to the folder it prints.
 cd "$(dirname "$0")/.." || exit 1
 . tools/ready.sh
 G="${GODOT:?Set GODOT to the Godot console executable}"
@@ -45,7 +45,7 @@ load() {
   "${BOTS[@]}" proxy --listen $((P+31)) --port $((P+30)) --latency 100 --loss 2 > /dev/null 2>&1 & Q=$!
   sleep 1
   "${BOTS[@]}" --port $((P+31)) --count 200 --scenario $1 --seconds 36 > "$D/$1-bots.txt" 2>&1
-  grep -E "RESULT|FIGHT|VOICES|ISLAND|PROBLEM" "$D/$1-bots.txt"
+  grep -E "RESULT|FIGHT|RAID|VOICES|ISLAND|PROBLEM" "$D/$1-bots.txt"
   kill -0 $S 2>/dev/null || { echo "PROBLEM: the server stopped by itself"; echo PROBLEM >> "$D/$1-bots.txt"; }
   kill $S $Q; wait $S $Q 2>/dev/null
   # 99% of updates in time and nobody lost once all have joined, or 97% in the seconds when all 200 of them arrive together (90% if they all talk meanwhile). Under 32 KB/s for each player from ten seconds later:
@@ -55,6 +55,7 @@ load() {
 if [ "$1" = load ]; then
   load crowd
   load battle --shortcuts
+  load raid "--shortcuts --house-owner bot1"
   load voices
   load island "--shortcuts --island-seed 3"
 fi

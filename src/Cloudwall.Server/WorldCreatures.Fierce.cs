@@ -442,6 +442,18 @@ public sealed partial class WorldCreatures
         Go(c, Leg.Standing(tick, c.Trail.At(tick), c.Trail.Latest.Facing, Stance.Stunned));
     }
 
+    /// <summary>Throws it back as far as nothing is in the way. It needs a moment to get up again.</summary>
+    public void Shove(Creature c, uint tick, Vector2 direction, float distance)
+    {
+        Stun(c, tick, 40);
+        if (!_all.ContainsKey(c.Id) || direction.LengthSquared() < 1e-4f)
+            return;
+        var here = c.Trail.At(tick);
+        Vector2 way = Vector2.Normalize(direction);
+        if (Clear(here, way, distance, c.Cave) is > 0.1f and var clear)
+            Go(c, Leg.Between(tick, here, here + way * clear, 12f, Stance.Stunned));
+    }
+
     /// <summary>Whether its claws are between it and someone.</summary>
     public static bool Guards(Creature c, Vector2 from, double tick)
     {
