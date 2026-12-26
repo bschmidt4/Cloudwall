@@ -11,6 +11,7 @@ internal sealed class ServerTerrain
     public const uint DigCooldownTicks = 6;
 
     private readonly HashSet<(int, int)> _dirty = [];
+    private readonly HashSet<(int X, int Z)> _taken = [];
     private readonly List<Cellar> _newCellars = [];
     private uint _nextCellar = 1;
 
@@ -35,8 +36,11 @@ internal sealed class ServerTerrain
                 map.AddCellar(cellar);
                 _nextCellar = Math.Max(_nextCellar, cellar.Id + 1);
             }
+            foreach (var (x, z, gone) in saved.GoneProps)
+                map.Flora.SetGone((x, z), gone);
         }
         map.Changed += MarkDirty;
+        map.Flora.Changed += tile => _taken.Add(tile);
     }
 
     public bool TryPlaceCellar(Vector3 at, out Cellar cellar, out GroundRect rect)
@@ -69,6 +73,9 @@ internal sealed class ServerTerrain
             changes.Tiles.Add((x, z, w.Span.ToArray()));
         }
         changes.Cellars.AddRange(_newCellars);
+        foreach (var (x, z) in _taken)
+            changes.GoneProps.Add((x, z, Map.Flora.GoneIn((x, z))));
+        _taken.Clear();
         _dirty.Clear();
         _newCellars.Clear();
     }

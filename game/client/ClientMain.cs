@@ -4,8 +4,10 @@ using System.Linq;
 using Cloudwall.Game.Client.Scenery;
 using Cloudwall.Game.World;
 using Cloudwall.Shared;
+using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
 using Godot;
 using NVector3 = System.Numerics.Vector3;
 
@@ -30,9 +32,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private readonly Dictionary<uint, CharacterView> _others = [];
     private readonly Dictionary<ushort, IslandView> _islands = [];
     private ObjectField? _objects;
+    private WorkView? _work;
     private PackView _pack = null!;
-    /// <summary>The dropped thing that E would pick up.</summary>
+    /// <summary>The dropped thing, or the branch or stone lying around, that E would pick up. Never both.</summary>
     private RemoteObject? _target;
+    private (PropId Id, Prop Prop)? _find;
+    private double _shovelHint;
     private readonly List<uint> _gone = [];
 
     private MoveState _previous;
@@ -67,7 +72,15 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _collision = new GodotCollision(GetWorld3D().Space);
         var net = LiteNetTransport.Connect(host, args.Get("port", SimConfig.DefaultPort));
         _session = new ClientSession(net, playerName, _collision, Mainland.Map);
-        AddChild(_pack = new PackView(_session));
+        var quickBar = new QuickBar(_session);
+        _hud.AddChild(quickBar);
+        AddChild(_pack = new PackView(_session, quickBar));
+        _session.ToolBroke += tool => _hud.Say($"Your {tool.Name.ToLowerInvariant()} broke.");
+        _session.Struck += struck =>
+        {
+            if (struck.By != _session.LocalId)
+                _others.GetValueOrDefault(struck.By)?.Swing();
+        };
         _session.Died += _hud.ShowDeath;
         _session.Greeted += id =>
         {
@@ -89,6 +102,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _autopilot = args.Get("role", "") is { Length: > 0 } role
                 ? role is "roam" or "return" ? new WorldPilot(_session, role)
                     : role == "porter" ? new ItemPilot(_session)
+                    : role is "cutter" or "witness" or "after" ? new GatherPilot(_session, role)
                     : role == "rafter" ? new RaftPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
                 : new Autopilot(_session, args.Get("seconds", 60));
@@ -148,6 +162,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             else if (!_over)
                 Leave("");
         }
+        else if (key is >= Key.Key1 and <= Key.Key8 && _session.Joined && (Controlling || _pack.Visible))
+        {
+            _session.Hold((int)(key - Key.Key1));
+        }
         else if (!_session.Joined || !Controlling)
         {
             return;
@@ -160,6 +178,14 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         else if (key == Key.E && _target != null)
         {
             PickUp(_target);
+        }
+        else if (key == Key.E && _find is { } find && _session.Data.Gathering is { } rules)
+        {
+            var kind = find.Prop.Kind == PropKind.Branch ? rules.Branch : rules.Stone;
+            if (_session.Pack.RoomFor(new ItemStack(kind.Index, 1)) == 0)
+                SayNoRoom(kind);
+            else
+                _session.Gather(find.Id);
         }
         else if (key == Key.C && AimPoint() is { } aim)
             _session.PlaceCellar(aim);
@@ -184,7 +210,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         else if (_session.ShortcutsAllowed && _session.Terrain?.Land is { } land)
         {
             var places = land.Starts.Concat(land.Places).ToList();
-            int n = key is >= Key.Key1 and <= Key.Key9 ? (int)(key - Key.Key1) : key == Key.Key0 ? 9 : key == Key.Minus ? 10 : -1;
+            int n = key is >= Key.F1 and <= Key.F11 ? (int)(key - Key.F1) : -1;
             if (n >= 0 && n < places.Count)
             {
                 _session.Teleport(places[n].X, places[n].Z);
@@ -197,17 +223,19 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     {
         // A bag's contents aren't known, so just try.
         if (!item.Items.Empty && _session.Pack.RoomFor(item.Items) == 0)
-            _hud.Say(_session.Pack.Grams + _session.Data.Items[item.Items.Item].Grams > _session.Data.Pack.MaxGrams
-                ? "That is too heavy to carry as well." : "Your pack is full.", 2f);
+            SayNoRoom(_session.Data.Items[item.Items.Item]);
         else
             _session.PickUp(item.Id);
     }
 
-    /// <summary>The dropped thing closest to where the camera points, within reach.</summary>
-    private RemoteObject? FindTarget(NVector3 feet)
+    private void SayNoRoom(ItemKind kind) => _hud.Say(_session.Pack.Grams + kind.Grams > _session.Data.Pack.MaxGrams
+        ? "That is too heavy to carry as well." : "Your pack is full.", 2f);
+
+    /// <summary>Finds whatever can be picked up closest to where the camera points, within reach.</summary>
+    private void FindTarget(NVector3 feet)
     {
+        (_target, _find) = (null, null);
         NVector3 look = (-_camera.Basis.Z).ToShared(), eye = _camera.Position.ToShared(), chest = feet + new NVector3(0, 0.9f, 0);
-        RemoteObject? best = null;
         float bestDot = 0.8f;
         foreach (var item in _session.Objects.Values)
         {
@@ -215,15 +243,31 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 continue;
             float dot = NVector3.Dot(NVector3.Normalize(item.Latest.Position - eye), look);
             if (dot > bestDot)
-                (best, bestDot) = (item, dot);
+                (_target, bestDot) = (item, dot);
         }
-        return best;
+        if (_session.Terrain is not { } ground || _session.Data.Gathering == null || _session.Predicted.Frame != 0)
+            return;
+        var (x0, z0) = TerrainMap.TileOf((int)MathF.Floor(feet.X - PickUpReach), (int)MathF.Floor(feet.Z - PickUpReach));
+        var (x1, z1) = TerrainMap.TileOf((int)MathF.Floor(feet.X + PickUpReach), (int)MathF.Floor(feet.Z + PickUpReach));
+        for (int x = x0; x <= x1; x++)
+            for (int z = z0; z <= z1; z++)
+                foreach (var find in ground.Flora.FindsIn((x, z)))
+                {
+                    NVector3 at = find.Position with { Y = ground.StandingHeightAt(find.Position.X, find.Position.Z) };
+                    if (!(NVector3.DistanceSquared(at, chest) <= PickUpReach * PickUpReach) || !ground.Flora.Stands((x, z), find))
+                        continue;
+                    float dot = NVector3.Dot(NVector3.Normalize(at - eye), look);
+                    if (dot > bestDot)
+                        (_target, _find, bestDot) = (null, (new PropId((short)x, (short)z, find.Index), find), dot);
+                }
     }
 
     private string Prompt()
     {
+        if (_find is { } find)
+            return find.Prop.Kind == PropKind.Branch ? "E: pick up branch" : "E: pick up stone";
         if (_target == null)
-            return "";
+            return _pack.Visible ? "" : _work?.Prompt ?? "";
         var items = _target.Items;
         return items.Empty ? "E: take what is in the bag" : $"E: pick up {(items.Count > 1 ? items.Count + " " : "")}{_session.Data.Items[items.Item].Name}";
     }
@@ -290,6 +334,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             AddChild(new GroundView(_session.Terrain));
             AddChild(new LandScenery(_session.Terrain));
             AddChild(_objects = new ObjectField(_session));
+            AddChild(_work = new WorkView(_session));
         }
         _previous = _session.Predicted;
         _previousOffset = _session.VisualOffset;
@@ -298,12 +343,19 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (_autopilot == null && Input.MouseMode == Input.MouseModeEnum.Visible && !_welcomed)
             Input.MouseMode = Input.MouseModeEnum.Captured;
         _welcomed = true;
-        _session.Tick(move.X, move.Y, yaw, buttons, _clock);
+        if (_session.Tick(move.X, move.Y, yaw, buttons, _clock))
+            _self.Swing();
         if (_autopilot == null && Controlling && !_ignoreClick && AimPoint() is { } aim)
         {
             if (Input.IsMouseButtonPressed(MouseButton.Right) || Input.IsPhysicalKeyPressed(Key.F))
             {
-                if (_digWait-- <= 0)
+                if (_session.Data.HasShovels && _session.InHand?.Tool != ToolKind.Shovel)
+                {
+                    if (_clock > _shovelHint)
+                        _hud.Say("You need a shovel in hand to dig.", 2f);
+                    _shovelHint = _clock + 3;
+                }
+                else if (_digWait-- <= 0)
                 {
                     _session.Dig(aim, raise: Input.IsPhysicalKeyPressed(Key.F));
                     _digWait = 6;
@@ -357,7 +409,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             : state.Position;
         _self.Visible = true;
         _self.Position = (_session.Frames.PositionAt(state.Frame, now) + local).ToGodot();
-        _self.Pose(state.Facing, state.Flags);
+        _self.Hold(_session.InHand?.Index, _session.Data);
+        _self.Pose(state.Facing, state.Flags, swings: false);
 
         double view = _session.ViewTick(renderClock);
         _objects?.Draw(view);
@@ -368,7 +421,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 AddChild(_others[id] = other = new CharacterView(new Color(0.9f, 0.6f, 0.3f), entity.Name));
             // Drawn where they stood on the island then, but on the island where it is now.
             other.Position = (_session.Frames.PositionAt(pose.Frame, now) + pose.Position).ToGodot();
-            other.Pose(pose.Facing, (MoveFlags)pose.Flags);
+            other.Hold(entity.Held, _session.Data);
+            other.Pose(pose.Facing, (MoveFlags)pose.Flags, swings: true);
             other.ShowName(other.Position.DistanceSquaredTo(_camera.Position) < NameRange * NameRange);
         }
         _gone.Clear();
@@ -382,14 +436,20 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _camera.Rotation = new Vector3(_pitch, _yaw, 0);
         Vector3 head = _self.Position + new Vector3(0, 1.6f, 0);
         _camera.Position = head + _camera.Basis.Z * RoomBehind(head, _camera.Basis.Z);
-        _target = _pack.Visible ? null : FindTarget(state.Position);
+        if (_pack.Visible)
+            (_target, _find) = (null, null);
+        else
+            FindTarget(state.Position);
+        _work?.Aim(state, _yaw);
         _hud.Prompt.Text = Prompt();
         _hud.Show(state, _self.Position.Y, (float)delta);
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Count}\n" +
                        $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
-                       "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack, right click dig, F raise, C cellar, E pick up or exchange names, Tab pack, wheel zoom, Esc free mouse, twice to leave" +
-                       (_session.ShortcutsAllowed ? "\nTest shortcuts: 1-5 regions, 6 8 0 lakes, 7 9 - river mouths, L drop a log, G get items" : "");
+                       "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack or use tool, 1-8 choose what to hold, right click dig, F raise, C cellar, E pick up or exchange names, Tab pack, wheel zoom, Esc free mouse, twice to leave" +
+                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, L drop a log, G get items" : "");
 
+        if (_autopilot is GatherPilot { Picture: { } name } && args.Get("pictures", "") is { Length: > 0 } album)
+            GetViewport().GetTexture().GetImage().SavePng($"{album}/{name}.png");
         if (_autopilot?.Observe(now, local, state.Frame) == true)
         {
             if (args.Get("snapshot", "") is { Length: > 0 } picture)

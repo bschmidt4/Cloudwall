@@ -1,0 +1,274 @@
+using System.Numerics;
+using Cloudwall.Shared;
+using Cloudwall.Shared.Items;
+using Cloudwall.Shared.Net;
+using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
+
+namespace Cloudwall.Server;
+
+/// <summary>Tools in hand, felling trees, cutting logs, breaking boulders and picking up what lies around.</summary>
+public sealed partial class GameServer
+{
+    /// <summary>Clients draw trees this many tiles away, so they must know which ones are gone.</summary>
+    private const int PropRange = 12;
+    private const uint WorkedTicks = GatherRules.ForgetMinutes * 60 * SimConfig.TickRate;
+    /// <summary>How far away the hits on something can be seen.</summary>
+    private const float StruckRange = 60f;
+    /// <summary>How far to the side of the notch still counts.</summary>
+    private const float NotchWidth = 22f * MathF.PI / 180f;
+    /// <summary>Room for everything that one tree or boulder turns into.</summary>
+    private const int MostPieces = 6;
+
+    private sealed class Work
+    {
+        public float Done;
+        public float? Notch;
+        public uint LastTick;
+    }
+
+    private readonly Dictionary<PropId, Work> _workedProps = [];
+    private readonly Dictionary<uint, Work> _workedObjects = [];
+
+    // --- In hand --------------------------------------------------------------------------------
+
+    private static uint HeldCode(ServerPlayer p) => p.Pack.KindIn(p.Hand) is { } held ? held.Index + 1u : 0u;
+
+    private bool OnHold(ServerPlayer p, ref PacketReader r)
+    {
+        int slot = r.Byte();
+        if (!r.Complete || slot >= Pack.HandSlots)
+            return false;
+        p.Hand = slot;
+        return true;
+    }
+
+    /// <summary>
+    /// Shows others what a player has in their hand, if that changed. Called now and then rather than after each change, so
+    /// that nobody can flood everyone nearby by switching quickly.
+    /// </summary>
+    private void ShowHeld(ServerPlayer p)
+    {
+        uint held = HeldCode(p);
+        if (held == p.ShownHeld)
+            return;
+        p.ShownHeld = held;
+        _writer.Begin(MessageType.Held).VarUInt(p.Id);
+        _writer.VarUInt(held);
+        foreach (var other in _players.Values)
+            if (other.Visible.ContainsKey(p.Id))
+                Send(other.Peer, Delivery.Reliable);
+    }
+
+    private void WearTool(ServerPlayer p)
+    {
+        if (p.Pack.KindIn(p.Hand) is not { Uses: > 0 } tool)
+            return;
+        if (p.Pack.Use(p.Hand))
+        {
+            _writer.Begin(MessageType.ToolBroke).UInt16(tool.Index);
+            Send(p.Peer, Delivery.Reliable);
+        }
+        PackChanged(p);
+    }
+
+    // --- Swinging -------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Works on whatever is nearest in front, if the tool in hand suits it. An axe cuts logs once they lie still, and anything
+    /// else pushes them. An axe never does, or holding the button would knock away the logs it just cut.
+    /// </summary>
+    private void Swing(ServerPlayer p, Vector3 forward)
+    {
+        var item = Objects?.InFront(p.World, forward, AttackReach);
+        var prop = _terrain?.Map.Flora.InFront(p.World, forward, AttackReach);
+        if (item == null && prop == null)
+            return;
+        var tool = p.Pack.KindIn(p.Hand);
+        if (item is { } o && !(prop?.Distance < o.Distance))
+        {
+            if (tool is { Tool: ToolKind.Axe } && _options.Data.Gathering is { } rules)
+            {
+                if (!Objects!.IsMoving(o.Id))
+                    Cut(p, o.Id, tool, rules);
+            }
+            else if (Objects!.FormOf(o.Id)?.Kind == ObjectKind.Log)
+                Objects.Roll(o.Id, forward);
+        }
+        else if (prop is var (id, target, _) && tool?.Tool == (target.IsTree ? ToolKind.Axe : ToolKind.Pick) && _options.Data.Gathering is { } gathering)
+        {
+            StrikeProp(p, id, target, forward, tool, gathering);
+        }
+    }
+
+    private bool RoomFor(int more) => Objects != null && Objects.Count + more <= MaxLooseObjects;
+
+    private static Work Begin<T>(Dictionary<T, Work> all, T id, uint tick) where T : notnull
+    {
+        if (!all.TryGetValue(id, out var work) || tick - work.LastTick > WorkedTicks)
+            all[id] = work = new Work();
+        work.LastTick = tick;
+        return work;
+    }
+
+    private void ForgetOldWork()
+    {
+        foreach (var (id, work) in _workedProps)
+            if (CurrentTick - work.LastTick > WorkedTicks)
+                _workedProps.Remove(id);
+        foreach (var (id, work) in _workedObjects)
+            if (CurrentTick - work.LastTick > WorkedTicks || Objects?.FormOf(id) == null)
+                _workedObjects.Remove(id);
+    }
+
+    private void StrikeProp(ServerPlayer p, PropId id, in Prop target, Vector3 forward, ItemKind tool, GatherRules rules)
+    {
+        if (!RoomFor(MostPieces))
+            return;
+        var work = Begin(_workedProps, id, CurrentTick);
+        float side = MathF.Atan2(p.World.X - target.Position.X, p.World.Z - target.Position.Z);
+        bool onNotch = work.Notch is { } notch && MathF.Abs(MathF.IEEERemainder(side - notch, MathF.Tau)) < NotchWidth;
+        work.Done += tool.Power * (onNotch ? rules.NotchCounts : 1);
+        float progress = work.Done / rules.HitsFor(target);
+        // The next one is a step to the left or right, so the quickest way is to keep moving around.
+        float step = (35f + Random.Shared.NextSingle() * 30f) * MathF.PI / 180f;
+        work.Notch = MathF.IEEERemainder(side + (Random.Shared.Next(2) == 0 ? step : -step), MathF.Tau);
+        SendStruck(p, new StruckInfo(p.Id, id, 0, progress, progress < 1f ? work.Notch : null, onNotch));
+        WearTool(p);
+        if (progress < 1f)
+            return;
+        _workedProps.Remove(id);
+        RemoveProp(id);
+        // Whatever lay on it or leaned on it should fall.
+        float half = target.IsTree ? Prop.TrunkHeight * target.Scale / 2f : 0f;
+        Objects!.WakeNear(target.Position + new Vector3(0f, half, 0f), MathF.Max(half, target.Radius) + 0.5f);
+        if (target.IsTree)
+            Fell(target, forward);
+        else
+            Break(target, rules);
+    }
+
+    /// <summary>Turns a standing tree into a trunk that topples away from whoever felled it.</summary>
+    private void Fell(in Prop tree, Vector3 forward)
+    {
+        const float spin = 0.4f;
+        var form = ObjectForm.TrunkOf(tree);
+        uint trunk = Objects!.Add(new ObjectPose(tree.Position + new Vector3(0f, form.Reach + 0.02f, 0f),
+            Quaternion.CreateFromAxisAngle(Vector3.UnitY, tree.Yaw)), resting: false, form);
+        Objects.Push(trunk, forward * (spin * form.Reach), Vector3.Cross(Vector3.UnitY, forward) * spin);
+    }
+
+    private void Break(in Prop boulder, GatherRules rules)
+    {
+        int left = rules.StonesFrom(boulder);
+        for (int i = 0; i < 3 && left > 0; i++)
+        {
+            int count = (left + 2 - i) / (3 - i);
+            (float sin, float cos) = MathF.SinCos(boulder.Yaw + i * MathF.Tau / 3f);
+            Objects!.Drop(boulder.Position + new Vector3(sin * 0.4f, 0.6f, cos * 0.4f), [new ItemStack(rules.Stone.Index, (ushort)count)],
+                new Vector3(sin * 1.5f, 2f, cos * 1.5f));
+            left -= count;
+        }
+    }
+
+    /// <summary>Cuts a trunk into logs, or a log into planks.</summary>
+    private void Cut(ServerPlayer p, uint id, ItemKind tool, GatherRules rules)
+    {
+        var form = Objects!.FormOf(id)!.Value;
+        // A log makes way for its planks, so even a full world can be cleared.
+        if (form.Kind != ObjectKind.Log && !RoomFor(form.Logs))
+            return;
+        var work = Begin(_workedObjects, id, CurrentTick);
+        work.Done += tool.Power;
+        float progress = work.Done / rules.HitsFor(form);
+        SendStruck(p, new StruckInfo(p.Id, null, id, progress, null, false));
+        WearTool(p);
+        if (progress < 1f)
+            return;
+        _workedObjects.Remove(id);
+        var pose = Objects.PoseOf(id)!.Value;
+        Objects.Remove(id);
+        if (form.Kind == ObjectKind.Log)
+        {
+            Objects.Drop(pose.Position + new Vector3(0f, 0.2f, 0f), [new ItemStack(rules.Plank.Index, (ushort)rules.PlanksPerLog)], default);
+            return;
+        }
+        Vector3 along = Vector3.Transform(Vector3.UnitY, pose.Rotation);
+        for (int i = 0; i < form.Logs; i++)
+            Objects.Add(pose with { Position = pose.Position + along * ((i - (form.Logs - 1) / 2f) * LogShape.Length) }, resting: false);
+        // The branches come from the crown.
+        Objects.Drop(pose.Position + along * (form.Reach - 1f) + new Vector3(0f, 0.7f, 0f),
+            [new ItemStack(rules.Branch.Index, (ushort)rules.BranchesPerTree)], default);
+    }
+
+    private void SendStruck(ServerPlayer by, in StruckInfo struck)
+    {
+        _writer.Begin(MessageType.Struck);
+        struck.Write(_writer);
+        foreach (var p in _players.Values)
+            if (p == by || (p.Visible.ContainsKey(by.Id) && Vector3.DistanceSquared(p.World, by.World) < StruckRange * StruckRange))
+                Send(p.Peer, Delivery.Reliable);
+    }
+
+    // --- What is gone ---------------------------------------------------------------------------
+
+    private bool OnGather(ServerPlayer p, ref PacketReader r)
+    {
+        var id = PropId.Read(ref r);
+        if (!r.Complete || id.Index is < 64 or > 127)
+            return false;
+        var (x, z) = TerrainMap.TileOf((int)MathF.Floor(p.World.X), (int)MathF.Floor(p.World.Z));
+        // Checked first, so that nobody can make the server work out distant tiles. Someone else may have been quicker.
+        if (_terrain == null || _options.Data.Gathering is not { } rules || p.State.Frame != 0
+            || Math.Abs(id.TileX - x) > 1 || Math.Abs(id.TileZ - z) > 1 || _terrain.Map.Flora.Find(id) is not { } find)
+            return true;
+        // It lies on the ground as it is now, which may have been dug.
+        Vector3 at = find.Position with { Y = _terrain.Map.StandingHeightAt(find.Position.X, find.Position.Z) };
+        if (!(Vector3.Distance(at, p.World + new Vector3(0f, 0.9f, 0f)) <= PickUpReach))
+            return true;
+        var kind = find.Kind == PropKind.Branch ? rules.Branch : rules.Stone;
+        if (p.Pack.Add(new ItemStack(kind.Index, 1)) == 0)
+            return true;
+        RemoveProp(id);
+        PackChanged(p);
+        return true;
+    }
+
+    private static bool InPropRange((int X, int Z) a, (int X, int Z) b) => Math.Abs(a.X - b.X) <= PropRange && Math.Abs(a.Z - b.Z) <= PropRange;
+
+    private void RemoveProp(PropId id)
+    {
+        var flora = _terrain!.Map.Flora;
+        flora.Remove(id);
+        _writer.Begin(MessageType.PropsGone).VarUInt(1);
+        WriteGone(id.Tile, flora.GoneIn(id.Tile));
+        foreach (var p in _players.Values)
+            if (p.PropsFrom is { } from && InPropRange(from, id.Tile))
+                Send(p.Peer, Delivery.Reliable);
+    }
+
+    private void WriteGone((int X, int Z) tile, GoneProps gone)
+    {
+        _writer.Int16((short)tile.X);
+        _writer.Int16((short)tile.Z);
+        _writer.UInt64(gone.Rooted);
+        _writer.UInt64(gone.Finds);
+    }
+
+    /// <summary>Tells a player what is missing from tiles that just came into range.</summary>
+    private void UpdateProps(ServerPlayer p)
+    {
+        var now = TerrainMap.TileOf((int)MathF.Floor(p.World.X), (int)MathF.Floor(p.World.Z));
+        if (p.PropsFrom == now)
+            return;
+        var before = p.PropsFrom;
+        p.PropsFrom = now;
+        var fresh = _terrain!.Map.Flora.Gone.Where(g => InPropRange(now, g.Key) && !(before is { } old && InPropRange(old, g.Key))).ToList();
+        if (fresh.Count == 0)
+            return;
+        _writer.Begin(MessageType.PropsGone).VarUInt((uint)fresh.Count);
+        foreach (var (tile, gone) in fresh)
+            WriteGone(tile, gone);
+        Send(p.Peer, Delivery.Reliable);
+    }
+}

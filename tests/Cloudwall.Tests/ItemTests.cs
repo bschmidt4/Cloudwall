@@ -31,6 +31,8 @@ public class PackTests
         string At(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "data", name));
         var data = GameData.Parse(At("items.json"), At("rules.json"));
         Assert.NotNull(data.Find("stone"));
+        Assert.NotNull(data.Gathering);
+        Assert.True(data.HasShovels);
         Assert.Equal(24, data.Pack.Slots);
         Assert.True(data.ItemsText.Length < GameData.MaxText);
     }
@@ -44,6 +46,8 @@ public class PackTests
     [InlineData("""[{ "id": "a", "name": "x" }]""", "kg")]
     [InlineData("""[{ "id": "a", "name": "x", "kg": 1, "stack": 5, "uses": 3 }]""", "stack must be 1")]
     [InlineData("""[null]""", "empty")]
+    [InlineData("""[{ "id": "a", "name": "x", "kg": 1, "tool": "saw" }]""", "must be axe")]
+    [InlineData("""[{ "id": "a", "name": "x", "kg": 1, "power": 0 }]""", "power")]
     [InlineData("""[{ "id": "a" """, "can't be read")]
     public void Mistakes_in_the_files_are_explained(string items, string reason) =>
         Assert.Contains(reason, Assert.Throws<InvalidDataException>(() => GameData.Parse(items, Rules)).Message);
@@ -512,7 +516,7 @@ public sealed class ItemServerTests : IDisposable
         Sql("UPDATE facts SET value = '999' WHERE name = 'version'");
         Assert.Contains("newer", Assert.Throws<InvalidDataException>(() => new SqliteWorldStore(path)).Message);
         // The refusal must not leave the file locked.
-        Sql("UPDATE facts SET value = '1' WHERE name = 'version'");
+        Sql("UPDATE facts SET value = '2' WHERE name = 'version'");
         new SqliteWorldStore(path).Dispose();
     }
 

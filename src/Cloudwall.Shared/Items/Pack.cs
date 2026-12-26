@@ -24,11 +24,14 @@ public readonly record struct ItemStack(ushort Item, ushort Count, ushort Wear =
 }
 
 /// <summary>
-/// What a player carries. Nothing here creates or destroys items except <see cref="Add"/> and
-/// <see cref="Take"/>, and both say exactly how many.
+/// What a player carries. Nothing here creates or destroys items except <see cref="Add"/>,
+/// <see cref="Take"/> and <see cref="Use"/>, and all say what happened.
 /// </summary>
 public sealed class Pack
 {
+    /// <summary>The first slots are the ones a player can hold in their hand.</summary>
+    public const int HandSlots = 8;
+
     private readonly GameData _data;
     private readonly ItemStack[] _slots;
 
@@ -53,6 +56,9 @@ public sealed class Pack
             return (byte)(over * rules.SlowestPercent / (rules.MaxGrams - rules.ComfortGrams));
         }
     }
+
+    /// <summary>The item in a slot, or null if it is empty.</summary>
+    public ItemKind? KindIn(int slot) => slot >= 0 && slot < _slots.Length && !_slots[slot].Empty ? Kind(_slots[slot]) : null;
 
     private ItemKind Kind(in ItemStack stack) => _data.Items[stack.Item];
 
@@ -115,6 +121,16 @@ public sealed class Pack
         count = Math.Min(count, there.Count);
         Set(slot, there with { Count = (ushort)(there.Count - count) });
         return there with { Count = (ushort)count };
+    }
+
+    /// <summary>Uses a tool once. Returns true if that broke it.</summary>
+    public bool Use(int slot)
+    {
+        if (slot < 0 || slot >= _slots.Length || _slots[slot] is not { Empty: false } tool || Kind(tool).Uses == 0)
+            return false;
+        bool broke = tool.Wear + 1 >= Kind(tool).Uses;
+        Set(slot, broke ? default : tool with { Wear = (ushort)(tool.Wear + 1) });
+        return broke;
     }
 
     /// <summary>

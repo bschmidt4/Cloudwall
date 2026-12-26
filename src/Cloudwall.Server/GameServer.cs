@@ -130,18 +130,22 @@ public sealed partial class GameServer
             _viewerPeer = p.Peer;
             if (p.PackToSend)
                 SendPack(p);
-            Objects?.SendChanges(p.Objects, _writer, _sendToViewer);
+            Objects?.SendChanges(p.Objects, p.World, _writer, _sendToViewer);
             // Spread this work out so it doesn't all land on the same tick.
             if ((CurrentTick + p.Id) % InterestEveryTicks == 0)
             {
                 UpdateInterest(p);
                 if (_terrain != null)
+                {
                     UpdateGround(p);
+                    UpdateProps(p);
+                }
             }
             if ((CurrentTick + p.Id) % ObjectInterestEveryTicks == 0)
                 Objects?.UpdateInterest(p.Objects, p.World, _writer, _sendToViewer);
             if ((CurrentTick + p.Id) % SimConfig.SnapshotEveryTicks == 0)
             {
+                ShowHeld(p);
                 SendSnapshot(p);
                 Objects?.SendMovers(p.Objects, p.World, _writer, _sendToViewer);
             }
@@ -149,6 +153,8 @@ public sealed partial class GameServer
         Objects?.ChangesSent();
         if (CurrentTick % SaveEveryTicks == 0)
             Save();
+        if (CurrentTick % WorkedTicks == 0)
+            ForgetOldWork();
         Metrics.AddTick(Stopwatch.GetElapsedTime(start).TotalMilliseconds, _players.Count, SimConfig.TickDelta);
     }
 
@@ -218,6 +224,8 @@ public sealed partial class GameServer
             MessageType.DropItem when known => OnDropItem(player!, ref r),
             MessageType.PickUp when known => OnPickUp(player!, ref r),
             MessageType.GiveItem when known && _options.AllowShortcuts => OnGiveItem(player!, ref r),
+            MessageType.Hold when known => OnHold(player!, ref r),
+            MessageType.Gather when known => OnGather(player!, ref r),
             // Inputs can overtake the greeting being processed. Harmless.
             MessageType.Input => true,
             _ => false,
@@ -284,6 +292,7 @@ public sealed partial class GameServer
         if (_terrain != null)
         {
             UpdateGround(p);
+            UpdateProps(p);
         }
         return true;
     }
@@ -457,10 +466,14 @@ public sealed partial class GameServer
         bool raise = r.Bool();
         if (!r.Complete)
             return false;
+        if (_options.Data.HasShovels && p.Pack.KindIn(p.Hand)?.Tool != ToolKind.Shovel)
+            return true;
         if (MayDig(p, at) && ChangeGround(() => _terrain!.Map.Dig(at, raise)) is { Empty: false } rect)
         {
             p.LeftAMark = true;
             SendGround(rect);
+            if (_options.Data.HasShovels)
+                WearTool(p);
         }
         return true;
     }
@@ -607,7 +620,7 @@ public sealed partial class GameServer
         var forward = new Vector3(-sin, 0f, -cos);
 
         if (attacker.State.Frame == 0)
-            Objects?.Strike(attacker.World, forward, AttackReach);
+            Swing(attacker, forward);
         foreach (uint id in attacker.Visible.Keys)
         {
             if (!_players.TryGetValue(id, out var target) || !target.TryRewind(view, out ushort frame, out var position))
@@ -680,6 +693,7 @@ public sealed partial class GameServer
                 _writer.UInt16(other.State.Frame);
                 _writer.Vector3(other.State.Position);
                 _writer.Single(other.State.Facing);
+                _writer.VarUInt(other.ShownHeld);
             }
             Send(viewer.Peer, Delivery.Reliable);
         }

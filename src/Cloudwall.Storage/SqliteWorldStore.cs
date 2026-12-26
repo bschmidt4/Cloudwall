@@ -11,7 +11,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 1;
+    private const int Version = 2;
 
     private readonly SqliteConnection _db;
     private readonly BlockingCollection<(WorldChanges? Changes, ManualResetEventSlim? Done)> _queue = [];
@@ -76,6 +76,11 @@ public sealed class SqliteWorldStore : IWorldStore
                 CREATE TABLE objects (id INTEGER PRIMARY KEY, kind INTEGER NOT NULL, x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL,
                     turn INTEGER NOT NULL, resting INTEGER NOT NULL, contents TEXT NOT NULL);
                 """);
+        if (version < 2)
+            Run("""
+                ALTER TABLE objects ADD COLUMN details INTEGER NOT NULL DEFAULT 0;
+                CREATE TABLE gone_props (x INTEGER, z INTEGER, rooted INTEGER NOT NULL, finds INTEGER NOT NULL, PRIMARY KEY (x, z));
+                """);
         if (version != Version)
             Run("INSERT OR REPLACE INTO facts VALUES ('version', $a)", ("$a", Version.ToString(CultureInfo.InvariantCulture)));
         transaction.Commit();
@@ -123,12 +128,17 @@ public sealed class SqliteWorldStore : IWorldStore
                     Flags = (MoveFlags)r.GetInt32(10),
                     Stamina = (ushort)r.GetInt32(11),
                 }, r.IsDBNull(12) ? float.NaN : r.GetFloat(12), ReadStacks(r.GetString(13))));
-        command.CommandText = "SELECT id, kind, x, y, z, turn, resting, contents FROM objects ORDER BY id";
+        command.CommandText = "SELECT id, kind, x, y, z, turn, resting, contents, details FROM objects ORDER BY id";
         using (var r = command.ExecuteReader())
             while (r.Read())
-                world.Objects.Add(new SavedObject((uint)r.GetInt64(0), (ObjectKind)r.GetInt32(1),
+                world.Objects.Add(new SavedObject((uint)r.GetInt64(0),
+                    ObjectForm.From((byte)r.GetInt32(1), (uint)r.GetInt64(8)) ?? throw new InvalidDataException($"Saved object {r.GetInt64(0)} is damaged."),
                     new ObjectPose(new Vector3(r.GetFloat(2), r.GetFloat(3), r.GetFloat(4)), PackedRotation.Unpack((uint)r.GetInt64(5))),
                     r.GetBoolean(6), ReadStacks(r.GetString(7))));
+        command.CommandText = "SELECT x, z, rooted, finds FROM gone_props";
+        using (var r = command.ExecuteReader())
+            while (r.Read())
+                world.GoneProps.Add((r.GetInt32(0), r.GetInt32(1), new GoneProps((ulong)r.GetInt64(2), (ulong)r.GetInt64(3))));
         command.CommandText = "SELECT a, b FROM meetings";
         using (var r = command.ExecuteReader())
             while (r.Read())
@@ -215,9 +225,11 @@ public sealed class SqliteWorldStore : IWorldStore
         foreach (uint id in changes.GoneObjects)
             Run("DELETE FROM objects WHERE id = $a", ("$a", id));
         foreach (var o in changes.Objects)
-            Run("INSERT OR REPLACE INTO objects VALUES ($a, $b, $x, $y, $z, $turn, $resting, $contents)",
-                ("$a", o.Id), ("$b", (int)o.Kind), ("$x", o.Pose.Position.X), ("$y", o.Pose.Position.Y), ("$z", o.Pose.Position.Z),
+            Run("INSERT OR REPLACE INTO objects VALUES ($a, $b, $x, $y, $z, $turn, $resting, $contents, $details)",
+                ("$details", o.Form.Details), ("$a", o.Id), ("$b", (int)o.Form.Kind), ("$x", o.Pose.Position.X), ("$y", o.Pose.Position.Y), ("$z", o.Pose.Position.Z),
                 ("$turn", PackedRotation.Pack(o.Pose.Rotation)), ("$resting", o.Resting), ("$contents", Write(o.Contents)));
+        foreach (var (x, z, gone) in changes.GoneProps)
+            Run("INSERT OR REPLACE INTO gone_props VALUES ($a, $b, $c, $d)", ("$a", x), ("$b", z), ("$c", (long)gone.Rooted), ("$d", (long)gone.Finds));
         foreach (var (a, b) in changes.Meetings)
             Run("INSERT OR IGNORE INTO meetings VALUES ($a, $b)", ("$a", a), ("$b", b));
         if (changes.LandId != 0)

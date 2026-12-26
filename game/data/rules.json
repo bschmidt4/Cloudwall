@@ -10,5 +10,18 @@
     "slowestPercent": 50
   },
   // How long dropped things stay on the ground.
-  "dropMinutes": 60
+  "dropMinutes": 60,
+  // Two numbers are for the smallest and the largest. Someone swings about twice a second.
+  "gathering": {
+    "treeHits": [6, 10],
+    "boulderHits": [4, 16],
+    "boulderStones": [3, 24],
+    // A trunk gives 2 to 4 logs, and takes this many hits for each.
+    "trunkHitsPerLog": 3,
+    "logHits": 16,
+    "planksPerLog": 4,
+    "branchesPerTree": 3,
+    // How many hits one on the marked notch counts for.
+    "notchCounts": 2
+  }
 }

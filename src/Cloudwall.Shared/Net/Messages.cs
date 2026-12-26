@@ -1,3 +1,5 @@
+using Cloudwall.Shared.World;
+
 namespace Cloudwall.Shared.Net;
 
 public enum MessageType : byte
@@ -19,6 +21,10 @@ public enum MessageType : byte
     PickUp = 10,
     /// <summary>Create items. Refused unless the server allows test shortcuts.</summary>
     GiveItem = 11,
+    /// <summary>Choose which slot of the pack is in hand.</summary>
+    Hold = 12,
+    /// <summary>Pick up a branch or stone that has always lain there.</summary>
+    Gather = 13,
 
     // Server to client
     Welcome = 64,
@@ -44,6 +50,43 @@ public enum MessageType : byte
     GameData = 79,
     /// <summary>Everything in the player's own pack.</summary>
     Pack = 80,
+    /// <summary>Which trees, boulders and finds are gone from some tiles.</summary>
+    PropsGone = 81,
+    /// <summary>Someone hit a tree, boulder, trunk or log with the right tool.</summary>
+    Struck = 82,
+    /// <summary>What someone nearby has in their hand.</summary>
+    Held = 83,
+    /// <summary>The player's own tool wore out.</summary>
+    ToolBroke = 84,
+}
+
+/// <summary>Someone hit something with the right tool.</summary>
+/// <param name="Prop">The tree or boulder, or null if it was a loose object.</param>
+/// <param name="Progress">0 to 1. At 1 it falls or breaks.</param>
+/// <param name="Notch">The direction from its middle where the next hit counts for more, or null if there is none.</param>
+public readonly record struct StruckInfo(uint By, PropId? Prop, uint Object, float Progress, float? Notch, bool OnNotch)
+{
+    public void Write(PacketWriter w)
+    {
+        w.VarUInt(By);
+        w.Byte((byte)((Prop != null ? 1 : 0) | (Notch != null ? 2 : 0) | (OnNotch ? 4 : 0)));
+        if (Prop is { } prop)
+            prop.Write(w);
+        else
+            w.VarUInt(Object);
+        w.Byte((byte)(Math.Clamp(Progress, 0f, 1f) * 255f));
+        if (Notch is { } notch)
+            w.Single(notch);
+    }
+
+    public static StruckInfo Read(ref PacketReader r)
+    {
+        uint by = r.VarUInt();
+        byte flags = r.Byte();
+        PropId? prop = (flags & 1) != 0 ? PropId.Read(ref r) : null;
+        uint item = prop == null ? r.VarUInt() : 0;
+        return new StruckInfo(by, prop, item, r.Byte() / 255f, (flags & 2) != 0 ? r.Single() : null, (flags & 4) != 0);
+    }
 }
 
 public enum DeathCause : byte { Void, Drowned }

@@ -42,13 +42,21 @@ This file records what has been decided. Change it when a decision changes.
 - **Falls on land:** hurt, and kill from high enough. This arrives with health in Milestone 3.
 - **Names:** strangers' names are never shown, and the server never sends them. Both people must agree to exchange names. Clan members always know each other.
 - **Camera:** third person with adjustable distance, over the shoulder when aiming.
-- **Test shortcuts:** only on servers started with `--shortcuts`.
+- **Test shortcuts:** only on servers started with `--shortcuts`. F1-F11 jump to places, L drops a log and G gives half a stack of everything.
 
 ## Survival and building (decided for Milestone 2)
 
 **Gathering and carrying**
 - Trees fall and split into physical logs, and boulders into stones. Large things are carried on the shoulder (slower, unable to fight) or hauled in carts, which can be ambushed. Logs can also be cut into planks on the spot, and planks go in the pack.
 - The pack has limited slots and limited weight. Starting numbers: 24 slots, no effect up to 40 kg, half speed at the most, 60 kg.
+- **Hands:** the first 8 pack slots are chosen with the keys 1-8. Others see what someone holds. Working needs the right tool in hand: an axe for trees, trunks and logs, a pick for boulders, a shovel for digging. The free test cellar needs none.
+- **Trees** take 6-10 axe hits. After each hit a notch is marked a step to the left or right, and a hit from there counts double, so moving around a tree fells it in about half the time.
+- **A felled tree topples away from whoever felled it**, as one physical trunk. Three more hits per log cut it into 2-4 logs and some branches, and 16 hits turn a log into 4 planks where it lies.
+- **An axe cuts a log. Anything else, or bare hands, rolls it.**
+- **Boulders** take 4-16 pick hits and give 3-24 stones, both by size.
+- **Branches and stones** lying around are picked up by hand. Nothing gathered comes back until regrowth is built (Milestone 2, part 3).
+- **Tools wear out:** a stone axe or pick lasts 120 hits and a stone shovel 600 uses. A hit that does no work costs nothing.
+- **Half-done work** is forgotten after 10 minutes without a hit, or when the server restarts.
 - **Logs and dropped things float**, and rivers carry them along, over the edge if nobody catches them.
 - **Dropped things join a pile** of the same kind within 1.5 m once they land. The pile stays where it lies.
 - **Rolling logs** pass through players for now. In Milestone 3, with health, they knock people back and hurt them.

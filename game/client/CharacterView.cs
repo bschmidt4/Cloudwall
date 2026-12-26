@@ -1,4 +1,6 @@
 using Cloudwall.Game.Client.Scenery;
+using Cloudwall.Shared;
+using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Sim;
 using Godot;
 
@@ -15,6 +17,15 @@ public partial class CharacterView : Node3D
     /// <summary>Everything but the name, so the body can lean without moving it.</summary>
     private readonly Node3D _body = new();
     private float _flash, _lean;
+    /// <summary>The right arm turns around this shoulder, and whatever is in hand turns with it.</summary>
+    private readonly Node3D _shoulder = new() { Position = new Vector3(0.26f, 1.36f, 0) };
+    private Node3D? _tool;
+    private ushort? _held;
+    /// <summary>1 at the start of a swing, 0 when there is none.</summary>
+    private float _swing;
+    private const float SwingSeconds = 0.42f, SecondsBetweenSwings = Locomotion.AttackTicks * SimConfig.TickDelta;
+    /// <summary>Time until a held button swings again.</summary>
+    private float _untilNext;
 
     public CharacterView() : this(Colors.White, "") { }
 
@@ -32,8 +43,13 @@ public partial class CharacterView : Node3D
         foreach (float side in new[] { -0.13f, 0.13f })
         {
             Part(new CapsuleMesh { Radius = 0.1f, Height = 0.75f }, dark, new Vector3(side, 0.37f, 0));
-            Part(new CapsuleMesh { Radius = 0.075f, Height = 0.66f }, _tunic, new Vector3(side * 2.3f, 1.08f, 0), new Vector3(0, 0, side * 90f));
         }
+        Part(new CapsuleMesh { Radius = 0.075f, Height = 0.66f }, _tunic, new Vector3(-0.3f, 1.08f, 0), new Vector3(0, 0, -11.7f));
+        _body.AddChild(_shoulder);
+        _shoulder.AddChild(new MeshInstance3D
+        {
+            Mesh = new CapsuleMesh { Radius = 0.075f, Height = 0.66f }, MaterialOverride = _tunic, Position = new Vector3(0.04f, -0.28f, 0), RotationDegrees = new Vector3(0, 0, 11.7f),
+        });
         Part(new CylinderMesh { TopRadius = 0.2f, BottomRadius = 0.31f, Height = 0.8f }, _tunic, new Vector3(0, 1.0f, 0));
         Part(new CylinderMesh { TopRadius = 0.265f, BottomRadius = 0.275f, Height = 0.08f }, dark, new Vector3(0, 0.94f, 0));
         Part(new SphereMesh { Radius = 0.2f, Height = 0.42f }, skin, new Vector3(0, 1.58f, 0));
@@ -47,7 +63,8 @@ public partial class CharacterView : Node3D
     public void ShowName(bool show) => _name.Visible = show;
 
     /// <summary>Placeholder poses: lean forward to swim, lie against the wall to climb.</summary>
-    public void Pose(float facing, MoveFlags flags)
+    /// <param name="swings">Whether to swing for as long as the attack button is down. Otherwise call <see cref="Swing"/> for each attack.</param>
+    public void Pose(float facing, MoveFlags flags, bool swings)
     {
         Rotation = new Vector3(0, facing, 0);
         float target = (flags & MoveFlags.Swimming) != 0 ? -1.1f : (flags & MoveFlags.Climbing) != 0 ? -0.12f
@@ -55,12 +72,59 @@ public partial class CharacterView : Node3D
         _lean = Mathf.Lerp(_lean, target, 0.15f);
         _body.Rotation = new Vector3(_lean, 0, 0);
         _body.Position = new Vector3(0, -_lean * 0.75f, 0);
+        if (swings && _untilNext <= 0f && (flags & (MoveFlags.AttackHeld | MoveFlags.Swimming | MoveFlags.Climbing)) == MoveFlags.AttackHeld)
+            Swing();
+    }
+
+    /// <summary>Starts a swing, unless one is under way. The next follows as long after this one as real attacks do.</summary>
+    public void Swing()
+    {
+        _untilNext = SecondsBetweenSwings;
+        _swing = _swing > 0f ? _swing : 1f;
+    }
+
+    /// <summary>Puts something in the hand: a tool on a handle, or a lump of anything else.</summary>
+    public void Hold(ushort? item, GameData data)
+    {
+        if (item == _held)
+            return;
+        _held = item;
+        _tool?.QueueFree();
+        _tool = null;
+        if (item is not { } index || index >= data.Items.Count)
+            return;
+        var kind = data.Items[index];
+        _tool = new Node3D { Position = new Vector3(0.09f, -0.6f, 0) };
+        _shoulder.AddChild(_tool);
+        var color = Look.Material("cloth", ("color", new Color(kind.Color << 8 | 0xFF)));
+        void Part(Mesh mesh, Material material, Vector3 at, Vector3 degrees = default) =>
+            _tool.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = material, Position = at, RotationDegrees = degrees });
+        if (kind.Tool == ToolKind.None)
+        {
+            Part(new BoxMesh { Size = new Vector3(0.18f, 0.18f, 0.3f) }, color, new Vector3(0, -0.05f, -0.1f));
+            return;
+        }
+        Part(new CylinderMesh { TopRadius = 0.022f, BottomRadius = 0.025f, Height = 0.8f, RadialSegments = 8 },
+            Look.Material("cloth", ("color", new Color(0.42f, 0.29f, 0.19f))), new Vector3(0, 0, -0.25f), new Vector3(-90, 0, 0));
+        var (size, at) = kind.Tool switch
+        {
+            ToolKind.Axe => (new Vector3(0.05f, 0.24f, 0.17f), new Vector3(0, -0.1f, -0.58f)),
+            ToolKind.Pick => (new Vector3(0.05f, 0.56f, 0.07f), new Vector3(0, 0, -0.6f)),
+            ToolKind.Shovel => (new Vector3(0.2f, 0.03f, 0.26f), new Vector3(0, 0, -0.74f)),
+            _ => (new Vector3(0.12f, 0.24f, 0.12f), new Vector3(0, 0, -0.58f)),
+        };
+        Part(new BoxMesh { Size = size }, color, at);
     }
 
     public void Flash() => _flash = 1f;
 
     public override void _Process(double delta)
     {
+        // Up over the shoulder, then down hard.
+        float rest = _held == null ? 0f : 0.45f, done = 1f - _swing;
+        _shoulder.Rotation = new Vector3(_swing <= 0f ? rest : done < 0.4f ? Mathf.Lerp(rest, 2.5f, done / 0.4f) : Mathf.Lerp(2.5f, 0.5f, Mathf.Min(1f, (done - 0.4f) / 0.3f)), 0, 0);
+        _swing = Mathf.MoveToward(_swing, 0f, (float)delta / SwingSeconds);
+        _untilNext -= (float)delta;
         if (_flash <= 0f)
             return;
         _flash = Mathf.MoveToward(_flash, 0f, (float)delta * 3f);

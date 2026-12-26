@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cloudwall.Shared;
+using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Godot;
@@ -44,6 +45,8 @@ public sealed class LogPilot(ClientSession session, string role) : IPilot
         }
         if (ground.HeightAt(me.Position.X, me.Position.Z) - me.Position.Y > 0.5f)
             _sunk++;
+        if (Feller && _step == 30 && session.Data.Items.FirstOrDefault(i => i.Tool == ToolKind.Shovel) is { } shovel)
+            session.GiveItem(shovel.Index, 1);
         if (_step < 60)
             return default;
         if (_step < 515)

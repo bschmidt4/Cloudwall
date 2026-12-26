@@ -26,8 +26,10 @@ public sealed class WorldChanges
     public List<SavedObject> Objects { get; } = [];
     /// <summary>Loose objects that no longer exist.</summary>
     public List<uint> GoneObjects { get; } = [];
+    /// <summary>What has been taken from each changed tile.</summary>
+    public List<(int X, int Z, GoneProps Gone)> GoneProps { get; } = [];
     public bool Empty => Tiles.Count == 0 && Cellars.Count == 0 && Players.Count == 0 && Meetings.Count == 0
-        && Objects.Count == 0 && GoneObjects.Count == 0;
+        && Objects.Count == 0 && GoneObjects.Count == 0 && GoneProps.Count == 0;
 }
 
 public interface IWorldStore : IDisposable

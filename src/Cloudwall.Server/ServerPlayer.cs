@@ -52,6 +52,12 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public SavedStack[] SavedPack = [];
     public bool PackToSend;
     public uint NextDropTick;
+    /// <summary>The slot of the pack that is in hand.</summary>
+    public int Hand;
+    /// <summary>What others have been told is in hand: one more than the item, or 0 for nothing.</summary>
+    public uint ShownHeld;
+    /// <summary>The tile this client was last told about missing trees from.</summary>
+    public (int X, int Z)? PropsFrom;
 
     private readonly (uint Tick, ushort Frame, Vector3 Position)[] _history = new (uint, ushort, Vector3)[HistoryLength];
 

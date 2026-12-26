@@ -7,15 +7,16 @@ using Godot;
 
 namespace Cloudwall.Game.Client.Scenery;
 
-/// <summary>Draws the trees and boulders around the viewer: detailed ones nearby, simple ones further off.</summary>
+/// <summary>Draws trees and boulders around the viewer: detailed ones nearby, simple ones further off. Finds only show nearby.</summary>
 public partial class PropField : Node3D
 {
     private const float DetailRange = 110f, Range = 750f;
     private const int BuildsPerFrame = 6;
 
     private readonly TerrainMap _map = null!;
-    private readonly Dictionary<PropKind, Mesh[]> _detailed = [];
-    private readonly Dictionary<PropKind, Mesh[]> _simple = [];
+    private readonly Dictionary<PropKind, Mesh> _simple = [];
+    /// <summary>Tiles in which something was taken away, or dug under what lies around.</summary>
+    private readonly HashSet<(int X, int Z)> _stale = [];
     private readonly Dictionary<(int X, int Z), (Node3D Node, bool Detailed)> _tiles = [];
 
     public PropField() { }
@@ -23,17 +24,28 @@ public partial class PropField : Node3D
     public PropField(TerrainMap map)
     {
         _map = map;
-        var random = new Random(4);
         foreach (var kind in Enum.GetValues<PropKind>())
-        {
-            _simple[kind] = [Props.Simple(kind)];
-            _detailed[kind] = kind switch
-            {
-                PropKind.Broadleaf => [Props.Broadleaf(random), Props.Broadleaf(random), Props.Broadleaf(random)],
-                PropKind.Rock => [Props.Boulder(random), Props.Boulder(random), Props.Boulder(random)],
-                _ => _simple[kind],
-            };
-        }
+            _simple[kind] = Props.Simple(kind);
+        map.Flora.Changed += OnTaken;
+        map.Changed += OnDug;
+    }
+
+    public override void _ExitTree()
+    {
+        _map.Flora.Changed -= OnTaken;
+        _map.Changed -= OnDug;
+    }
+
+    private void OnTaken((int X, int Z) tile) => _stale.Add(tile);
+
+    private void OnDug(GroundRect r)
+    {
+        var (x0, z0) = TerrainMap.TileOf(r.MinX - 1, r.MinZ - 1);
+        var (x1, z1) = TerrainMap.TileOf(r.MaxX, r.MaxZ);
+        for (int x = x0; x <= x1; x++)
+            for (int z = z0; z <= z1; z++)
+                if (_map.Flora.FindsIn((x, z)).Count > 0)
+                    _stale.Add((x, z));
     }
 
     public override void _Process(double delta)
@@ -56,7 +68,7 @@ public partial class PropField : Node3D
                    where distance < Range
                    let known = _tiles.TryGetValue((x, z), out var tile) ? tile.Detailed : (bool?)null
                    let detailed = distance < DetailRange || (known == true && distance < DetailRange + 20f)
-                   where known != detailed
+                   where known != detailed || _stale.Contains((x, z))
                    orderby distance
                    select (Key: (x, z), detailed)).Take(BuildsPerFrame).ToList();
         foreach (var (key, detailed) in due)
@@ -66,19 +78,23 @@ public partial class PropField : Node3D
             var node = Build(key, detailed);
             AddChild(node);
             _tiles[key] = (node, detailed);
+            _stale.Remove(key);
         }
     }
 
     private Node3D Build((int X, int Z) key, bool detailed)
     {
         var node = new Node3D();
-        foreach (var group in _map.Flora.InTile(key).GroupBy(p => (p.Kind, Variant: (int)(p.Yaw * 100f) % (detailed ? _detailed : _simple)[p.Kind].Length)))
+        var here = _map.Flora.InTile(key).AsEnumerable();
+        if (detailed)
+            here = here.Concat(_map.Flora.FindsIn(key).Select(p => p with { Position = p.Position with { Y = _map.StandingHeightAt(p.Position.X, p.Position.Z) } }));
+        foreach (var group in here.Where(p => _map.Flora.Stands(key, p)).GroupBy(p => (p.Kind, Variant: detailed ? p.Variant : 0)))
         {
             var props = group.ToList();
             var many = new MultiMesh
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-                Mesh = (detailed ? _detailed : _simple)[group.Key.Kind][group.Key.Variant],
+                Mesh = detailed ? Props.Detailed(group.Key.Kind, group.Key.Variant) : _simple[group.Key.Kind],
                 InstanceCount = props.Count,
             };
             for (int i = 0; i < props.Count; i++)

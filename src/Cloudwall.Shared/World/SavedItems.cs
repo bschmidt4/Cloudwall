@@ -20,5 +20,5 @@ public readonly record struct SavedStack(int Slot, string Item, int Count, int W
     }
 }
 
-/// <summary>A log, or things lying on the ground.</summary>
-public sealed record SavedObject(uint Id, ObjectKind Kind, ObjectPose Pose, bool Resting, SavedStack[] Contents);
+/// <summary>A log, a felled tree, or things lying on the ground.</summary>
+public sealed record SavedObject(uint Id, ObjectForm Form, ObjectPose Pose, bool Resting, SavedStack[] Contents);

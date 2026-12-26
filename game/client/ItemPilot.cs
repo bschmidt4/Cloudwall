@@ -20,7 +20,8 @@ public sealed class ItemPilot(ClientSession session) : IPilot
     private int _step;
     private readonly List<string> _problems = [];
     private string _before = "";
-    private int _dropped;
+    private int _askedAgain;
+    private readonly HashSet<uint> _asked = [];
     private float _highest = float.NegativeInfinity, _lowest = float.PositiveInfinity, _drift;
     private NVector3? _afloat;
     private bool _wentOver;
@@ -53,18 +54,21 @@ public sealed class ItemPilot(ClientSession session) : IPilot
                 _before = Carried();
                 Expect(session.Pack.Slots.Count(s => !s.Empty) >= session.Data.Items.Count, $"was only given {_before}");
                 break;
-            case > 60 and < 200 when _step % 8 == 7 && Array.FindIndex([.. session.Pack.Slots], s => !s.Empty) is >= 0 and var slot:
+            // With chances to spare: until a late answer arrives, it keeps trying to drop the same thing.
+            case > 60 and < 290 when _step % 8 == 7 && Array.FindIndex([.. session.Pack.Slots], s => !s.Empty) is >= 0 and var slot:
                 session.DropItem(slot, session.Pack.Slots[slot].Count);
-                _dropped++;
                 break;
             case 330:
                 Expect(session.Pack.Empty, $"still carries {Carried()}");
                 Expect(things.Count > 3 && things.TrueForAll(o => o.Resting), $"{things.Count(o => !o.Resting)} of {things.Count} things never settled");
                 foreach (var o in things)
-                    // They may lie on top of each other.
-                    Expect(o.Latest.Position.Y - session.Terrain!.HeightAt(o.Latest.Position.X, o.Latest.Position.Z) is > 0f and < 1.5f, $"something settled at {o.Latest.Position}");
+                    // They all land in one spot, so they may lie on top of each other.
+                    Expect(o.Latest.Position.Y - session.Terrain!.HeightAt(o.Latest.Position.X, o.Latest.Position.Z) is > 0f and < 2f, $"something settled at {o.Latest.Position}");
                 break;
-            case > 330 and < 420 when _step % 8 == 0 && things.FirstOrDefault() is { } next:
+            // First whatever it hasn't asked for yet, because the answer to the last request may be late.
+            case > 330 and < 445 when _step % 8 == 0 && things.OrderBy(o => _asked.Contains(o.Id)).FirstOrDefault() is { } next:
+                if (!_asked.Add(next.Id))
+                    _askedAgain++;
                 session.PickUp(next.Id);
                 break;
             case 460:
@@ -121,7 +125,7 @@ public sealed class ItemPilot(ClientSession session) : IPilot
     {
         foreach (string problem in _problems)
             GD.Print($"[items] PROBLEM: {problem}");
-        GD.Print($"[items] RESULT problems={_problems.Count} dropped and got back: {_before}; floating {_lowest:0.00} to {_highest:0.00} m from the surface; " +
+        GD.Print($"[items] RESULT problems={_problems.Count} dropped and got back: {_before}, asking twice for {_askedAgain}; floating {_lowest:0.00} to {_highest:0.00} m from the surface; " +
                  $"river carried a log {_drift:0.0} m{(_wentOver ? " and over the edge" : "")}; corrections={session.Corrections} largest={session.LargestCorrection:0.00}m");
         return _problems.Count == 0 ? 0 : 1;
     }

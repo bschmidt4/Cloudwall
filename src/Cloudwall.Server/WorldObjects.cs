@@ -16,7 +16,7 @@ public readonly record struct ObjectReport(uint Id, ObjectPose Pose, float Speed
 public interface IObjectPhysics
 {
     /// <summary>Resting objects are solid to players and cost nothing until something disturbs them.</summary>
-    void Add(uint id, ObjectKind kind, in ObjectPose pose, bool resting);
+    void Add(uint id, ObjectForm form, in ObjectPose pose, bool resting);
     void Remove(uint id);
     /// <summary>Lets an object react again, such as after the ground below it changed.</summary>
     void Wake(uint id);
@@ -54,10 +54,11 @@ public sealed class WorldObjects
     /// <summary>Counts as moving, but the physics stopped mentioning it: it fell asleep by itself.</summary>
     private const int SilentTicks = 4;
 
-    private sealed class Item(uint id, ObjectKind kind, ObjectPose pose, ItemStack[] contents)
+    private sealed class Item(uint id, ObjectForm form, ObjectPose pose, ItemStack[] contents)
     {
         public readonly uint Id = id;
-        public readonly ObjectKind Kind = kind;
+        public readonly ObjectForm Form = form;
+        public ObjectKind Kind => Form.Kind;
         public ItemStack[] Contents = contents;
         /// <summary>When it disappears, or 0 for never.</summary>
         public uint EndTick;
@@ -100,7 +101,7 @@ public sealed class WorldObjects
     private readonly List<ObjectReport> _reports = [];
     private readonly List<uint> _found = [], _ended = [];
     private readonly List<(float Order, Item Item)> _sorted = [];
-    private readonly List<uint> _rested = [], _removed = [];
+    private readonly List<uint> _rested = [], _removed = [], _added = [];
     private uint _nextId = 1, _tick;
 
     public WorldObjects(IObjectPhysics physics, float voidHeight, GameData data, WorldChanges? saved)
@@ -111,28 +112,32 @@ public sealed class WorldObjects
         foreach (var o in saved?.Objects ?? [])
         {
             _nextId = o.Id;
-            Add(o.Pose, o.Resting, o.Kind, [.. o.Contents.Select(s => s.ToStack(data))]);
+            Add(o.Pose, o.Resting, o.Form, [.. o.Contents.Select(s => s.ToStack(data))]);
         }
         _unsaved.Clear();
+        _added.Clear();
     }
 
     public int Count => _items.Count;
     public int MovingCount => _moving.Count;
     public IEnumerable<uint> Ids => _items.Keys;
     public ObjectPose? PoseOf(uint id) => _items.TryGetValue(id, out var item) ? item.Pose : null;
+    public ObjectForm? FormOf(uint id) => _items.TryGetValue(id, out var item) ? item.Form : null;
     public bool IsMoving(uint id) => _moving.Contains(id);
 
-    public uint Add(ObjectPose pose, bool resting, ObjectKind kind = ObjectKind.Log, ItemStack[]? contents = null)
+    /// <param name="form">A log, if not given.</param>
+    public uint Add(ObjectPose pose, bool resting, ObjectForm? form = null, ItemStack[]? contents = null)
     {
-        var item = new Item(_nextId++, kind, pose, contents ?? []) { LastReport = _tick };
-        if (kind == ObjectKind.Drop)
+        var item = new Item(_nextId++, form ?? ObjectForm.Log, pose, contents ?? []) { LastReport = _tick };
+        if (item.Kind == ObjectKind.Drop)
             item.EndTick = _tick + (uint)_data.DropMinutes * 60 * SimConfig.TickRate;
         if (resting)
             item.Round();
         _items[item.Id] = item;
         _unsaved.Add(item.Id);
+        _added.Add(item.Id);
         _grid.Set(item.Id, pose.Position);
-        _physics.Add(item.Id, kind, item.Pose, resting);
+        _physics.Add(item.Id, item.Form, item.Pose, resting);
         if (!resting)
             StartMoving(item);
         return item.Id;
@@ -151,7 +156,7 @@ public sealed class WorldObjects
         _unsaved.Remove(id);
         _unsavedGone.Add(id);
         // Anything that was leaning on it should fall.
-        WakeAround(item.Pose.Position, LogShape.Length * 2f);
+        WakeAround(item.Pose.Position, item.Form.Reach + LogShape.Length);
     }
 
     /// <summary>Things of the same kind that land this close together become one pile.</summary>
@@ -160,7 +165,7 @@ public sealed class WorldObjects
     /// <summary>Lets items fall to the ground.</summary>
     public void Drop(Vector3 at, ItemStack[] contents, Vector3 velocity)
     {
-        uint id = Add(new ObjectPose(at, Quaternion.Identity), resting: false, ObjectKind.Drop, contents);
+        uint id = Add(new ObjectPose(at, Quaternion.Identity), resting: false, ObjectForm.Drop, contents);
         Push(id, velocity, default);
     }
 
@@ -185,7 +190,7 @@ public sealed class WorldObjects
         Remove(id);
         Remove(pile.Id);
         // A new object, so that nobody can act on what used to be in it.
-        uint both = Add(pile.Pose, resting: true, ObjectKind.Drop, [stack with { Count = (ushort)(pile.Contents[0].Count + stack.Count) }]);
+        uint both = Add(pile.Pose, resting: true, ObjectForm.Drop, [stack with { Count = (ushort)(pile.Contents[0].Count + stack.Count) }]);
         _items[both].EndTick = Math.Max(landed.EndTick, pile.EndTick);
     }
 
@@ -201,7 +206,7 @@ public sealed class WorldObjects
         if (contents.Length == 0)
             return;
         // A new object, so that nobody can act on what used to be in it.
-        uint rest = Add(old.Pose, !old.Moving, old.Kind, contents);
+        uint rest = Add(old.Pose, !old.Moving, old.Form, contents);
         _items[rest].EndTick = old.EndTick;
     }
 
@@ -213,7 +218,7 @@ public sealed class WorldObjects
         foreach (uint id in _unsaved)
         {
             var item = _items[id];
-            changes.Objects.Add(new SavedObject(id, item.Kind, item.Pose, !item.Moving, SavedStack.From(item.Contents, _data)));
+            changes.Objects.Add(new SavedObject(id, item.Form, item.Pose, !item.Moving, SavedStack.From(item.Contents, _data)));
         }
         changes.GoneObjects.AddRange(_unsavedGone);
         _unsaved.Clear();
@@ -232,14 +237,21 @@ public sealed class WorldObjects
     internal void WakeOn(in GroundRect r)
     {
         var middle = new Vector3((r.MinX + r.MaxX) / 2f, 0f, (r.MinZ + r.MaxZ) / 2f);
-        WakeAround(middle, new Vector2(r.MaxX - r.MinX, r.MaxZ - r.MinZ).Length() / 2f + LogShape.Length, flat: true);
+        WakeAround(middle, new Vector2(r.MaxX - r.MinX, r.MaxZ - r.MinZ).Length() / 2f + LogShape.Length / 2f, flat: true);
     }
 
+    /// <summary>Lets objects settle again after something that may have held them up is gone.</summary>
+    internal void WakeNear(Vector3 at, float radius) => WakeAround(at, radius);
+
+    /// <summary>Wakes everything of which any part could be this close.</summary>
     private void WakeAround(Vector3 at, float radius, bool flat = false)
     {
-        foreach (var item in Near(at, radius, flat))
+        foreach (var item in Near(at, radius + ObjectForm.LongestReach, flat))
         {
-            if (item.Moving)
+            Vector3 to = item.Pose.Position - at;
+            if (flat)
+                to.Y = 0f;
+            if (item.Moving || to.Length() > radius + item.Form.Reach)
                 continue;
             item.SlowTicks = item.StillTicks = 0;
             _physics.Wake(item.Id);
@@ -260,30 +272,24 @@ public sealed class WorldObjects
         }
     }
 
-    /// <summary>Rolls any log in front of an attacker away from them. Returns true if one was hit.</summary>
-    internal bool Strike(Vector3 feet, Vector3 forward, float reach)
+    /// <summary>The nearest log or trunk in front of someone, with how far it is.</summary>
+    internal (uint Id, float Distance)? InFront(Vector3 feet, Vector3 forward, float reach)
     {
         Item? best = null;
         float nearest = reach;
-        foreach (var item in Near(feet, reach + LogShape.Length))
+        foreach (var item in Near(feet, reach + ObjectForm.LongestReach + 1f))
         {
-            if (item.Kind != ObjectKind.Log)
+            if (item.Kind == ObjectKind.Drop)
                 continue;
-            Vector3 axis = Vector3.Transform(Vector3.UnitY, item.Pose.Rotation) * (LogShape.Length / 2f - LogShape.Radius);
-            // The closest part of the log to the attacker's middle
-            Vector3 chest = feet + new Vector3(0f, 0.8f, 0f), a = item.Pose.Position - axis;
-            float k = Math.Clamp(Vector3.Dot(chest - a, axis) / (2f * axis.LengthSquared()), 0f, 1f);
-            Vector3 to = a + axis * 2f * k - chest;
-            float distance = to.Length();
-            to.Y = 0f;
-            if (distance < nearest && Vector3.Dot(to, forward) >= to.Length() * 0.5f)
+            if (item.Form.InFront(item.Pose, feet, forward) is { } distance && distance < nearest)
                 (best, nearest) = (item, distance);
         }
-        if (best == null)
-            return false;
-        Push(best.Id, forward * 3.5f + new Vector3(0f, 1f, 0f), Vector3.Cross(Vector3.UnitY, forward) * 5f);
-        return true;
+        return best == null ? null : (best.Id, nearest);
     }
+
+    /// <summary>Rolls a log away from someone who hit it.</summary>
+    internal void Roll(uint id, Vector3 forward) =>
+        Push(id, forward * 3.5f + new Vector3(0f, 1f, 0f), Vector3.Cross(Vector3.UnitY, forward) * 5f);
 
     // --- Moving and coming to rest ---------------------------------------------------------------
 
@@ -332,7 +338,7 @@ public sealed class WorldObjects
             {
                 StartMoving(item);
                 // Whatever leaned on it gets a fresh chance to fall.
-                WakeAround(item.Pose.Position, LogShape.Length);
+                WakeAround(item.Pose.Position, item.Form.Reach);
             }
             if (report.Carried && Vector3.DistanceSquared(report.Pose.Position, item.Reached) > TravelDistance * TravelDistance)
                 (item.Reached, item.ReachedTick) = (report.Pose.Position, tick);
@@ -381,8 +387,8 @@ public sealed class WorldObjects
 
     // --- Telling clients ------------------------------------------------------------------------
 
-    /// <summary>Tells one client about anything it knows that came to rest or disappeared this tick.</summary>
-    internal void SendChanges(Viewer viewer, PacketWriter w, Action<Delivery> send)
+    /// <summary>Tells one client about anything nearby that came to rest, disappeared or appeared this tick.</summary>
+    internal void SendChanges(Viewer viewer, Vector3 at, PacketWriter w, Action<Delivery> send)
     {
         int count = 0;
         foreach (uint id in _rested)
@@ -406,10 +412,21 @@ public sealed class WorldObjects
             if (viewer.Known.Remove(id))
                 _ended.Add(id);
         SendLeave(w, send);
+        // At once, so that there is no gap between a tree disappearing and its trunk falling.
+        _sorted.Clear();
+        foreach (uint id in _added)
+            if (_items.TryGetValue(id, out var item) && Vector3.DistanceSquared(item.Pose.Position, at) is var distance and < Enter * Enter
+                && !viewer.Known.ContainsKey(id))
+                _sorted.Add((distance, item));
+        SendEnter(viewer, w, send);
     }
 
     /// <summary>Call after every client has had <see cref="SendChanges"/>.</summary>
-    internal void ChangesSent() => _removed.Clear();
+    internal void ChangesSent()
+    {
+        _removed.Clear();
+        _added.Clear();
+    }
 
     private void SendLeave(PacketWriter w, Action<Delivery> send)
     {
@@ -443,6 +460,12 @@ public sealed class WorldObjects
             if (distance < Enter * Enter)
                 _sorted.Add((distance, item));
         }
+        SendEnter(viewer, w, send);
+    }
+
+    /// <summary>Introduces the nearest of what is in the list.</summary>
+    private void SendEnter(Viewer viewer, PacketWriter w, Action<Delivery> send)
+    {
         if (_sorted.Count == 0)
             return;
         _sorted.Sort(static (a, b) => a.Order.CompareTo(b.Order));
@@ -454,7 +477,7 @@ public sealed class WorldObjects
             var item = _sorted[i].Item;
             viewer.Known[item.Id] = 0f;
             w.VarUInt(item.Id);
-            w.Byte((byte)item.Kind);
+            item.Form.Write(w);
             w.Bool(!item.Moving);
             item.Write(w);
             if (item.Kind == ObjectKind.Drop)

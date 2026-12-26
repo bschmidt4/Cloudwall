@@ -27,6 +27,7 @@ public sealed partial class GameServer
             p.Pack.Restore(s.Slot, s.ToStack(_options.Data));
         p.SavedPack = saved;
         p.State.Slow = p.Pack.Slow;
+        p.ShownHeld = HeldCode(p);
     }
 
     /// <summary>Must be called after every change to a pack, in the same tick.</summary>

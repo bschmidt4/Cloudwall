@@ -18,11 +18,30 @@ public static class Props
         Look.Material("leaves", ("dark", new Color(0.24f, 0.40f, 0.13f)), ("bright", new Color(0.66f, 0.70f, 0.22f))),
         Look.Material("leaves", ("dark", new Color(0.12f, 0.33f, 0.20f)), ("bright", new Color(0.38f, 0.60f, 0.28f))),
     ];
+    private static readonly Material Pebble = Look.Material("cloth", ("color", new Color(0.55f, 0.57f, 0.6f)));
     private static readonly Material Puff = Look.Material("cloud_puff");
     private static readonly Mesh PuffMesh = new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 40, Rings = 20 };
 
     private static readonly Material Needles = Look.Material("cloth", ("color", new Color(0.13f, 0.30f, 0.17f)));
     private static readonly Material Crown = Look.Material("cloth", ("color", new Color(0.30f, 0.50f, 0.17f)));
+
+    private static readonly System.Collections.Generic.Dictionary<PropKind, Mesh[]> Looks = [];
+
+    /// <summary>One of a few looks of a kind, for up close.</summary>
+    public static Mesh Detailed(PropKind kind, int variant)
+    {
+        if (!Looks.TryGetValue(kind, out var looks))
+        {
+            var random = new Random(4 + (int)kind);
+            Looks[kind] = looks = kind switch
+            {
+                PropKind.Broadleaf => [Broadleaf(random), Broadleaf(random), Broadleaf(random)],
+                PropKind.Rock => [Boulder(random), Boulder(random), Boulder(random)],
+                _ => [Simple(kind)],
+            };
+        }
+        return looks[variant % looks.Length];
+    }
 
     /// <summary>A tree as a node of its own, at a random size.</summary>
     public static Node3D Tree(Random random) => new MeshInstance3D
@@ -48,6 +67,19 @@ public static class Props
     {
         var mesh = new ArrayMesh();
         float h = Prop.TrunkHeight;
+        if (kind == PropKind.Branch)
+        {
+            var lying = new Basis(Vector3.Back, 1.5f);
+            Add(mesh, Bark,
+                (new CylinderMesh { TopRadius = 0.025f, BottomRadius = 0.045f, Height = 1.1f, RadialSegments = 6, Rings = 1 }, new Vector3(0, 0.05f, 0), lying),
+                (new CylinderMesh { TopRadius = 0.015f, BottomRadius = 0.03f, Height = 0.5f, RadialSegments = 6, Rings = 1 }, new Vector3(-0.2f, 0.07f, 0.17f), new Basis(Vector3.Up, 0.8f) * lying));
+            return mesh;
+        }
+        if (kind == PropKind.Stone)
+        {
+            Add(mesh, Pebble, (new SphereMesh { Radius = 0.16f, Height = 0.22f, RadialSegments = 7, Rings = 4 }, new Vector3(0, 0.07f, 0), Basis.Identity));
+            return mesh;
+        }
         Add(mesh, kind == PropKind.Rock ? Rock : Bark, kind == PropKind.Rock
             ? (new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 9, Rings = 5 }, Vector3.Zero, Basis.Identity)
             : (Trunk(h), new Vector3(0, h / 2f - 0.3f, 0), Basis.Identity));

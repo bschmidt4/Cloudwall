@@ -8,7 +8,7 @@ using Godot;
 
 namespace Cloudwall.Game.Client;
 
-/// <summary>Draws logs and dropped things. Logs at rest are made solid, so that walking into them is predicted correctly.</summary>
+/// <summary>Draws logs, felled trees and dropped things. Logs and trunks at rest are made solid, so that walking into them is predicted correctly.</summary>
 public partial class ObjectField(ClientSession session) : Node3D
 {
     private static readonly Mesh Log = new CylinderMesh
@@ -18,8 +18,8 @@ public partial class ObjectField(ClientSession session) : Node3D
     };
 
     private readonly Dictionary<uint, Mesh> _drops = [];
-    private readonly CapsuleShape3D _shape = new() { Radius = LogShape.Radius, Height = LogShape.Length };
-    private readonly Dictionary<uint, (MeshInstance3D View, Rid Body)> _logs = [];
+    private readonly Dictionary<(float Radius, float Length), CapsuleShape3D> _capsules = [];
+    private readonly Dictionary<uint, (Node3D View, Rid Body)> _logs = [];
     /// <summary>Logs that still need redrawing. Ones that have settled on screen drop out.</summary>
     private readonly HashSet<uint> _lively = [];
     private readonly List<uint> _settled = [];
@@ -41,9 +41,10 @@ public partial class ObjectField(ClientSession session) : Node3D
         if (!_logs.TryGetValue(item.Id, out var log))
         {
             Rid body = default;
-            if (item.Kind == ObjectKind.Log)
-                body = NewBody();
-            _logs[item.Id] = log = (new MeshInstance3D { Mesh = item.Kind == ObjectKind.Log ? Log : DropMesh(item.Items) }, body);
+            if (item.Kind != ObjectKind.Drop)
+                body = NewBody(item.Form);
+            _logs[item.Id] = log = (item.Kind == ObjectKind.Trunk ? Trunk(item.Form)
+                : new MeshInstance3D { Mesh = item.Kind == ObjectKind.Log ? Log : DropMesh(item.Items) }, body);
             AddChild(log.View);
         }
         if (log.Body.IsValid)
@@ -55,11 +56,25 @@ public partial class ObjectField(ClientSession session) : Node3D
         _lively.Add(item.Id);
     }
 
-    private Rid NewBody()
+    /// <summary>The same tree as before it fell, hung from the middle of its trunk.</summary>
+    private static Node3D Trunk(in ObjectForm form)
     {
+        var view = new Node3D();
+        view.AddChild(new MeshInstance3D
+        {
+            Mesh = Props.Detailed(form.Tree, form.Variant), Scale = Vector3.One * form.Scale, Position = new Vector3(0, -form.Reach, 0),
+        });
+        return view;
+    }
+
+    private Rid NewBody(in ObjectForm form)
+    {
+        var size = (form.Radius, form.Length);
+        if (!_capsules.TryGetValue(size, out var shape))
+            _capsules[size] = shape = new CapsuleShape3D { Radius = form.Radius, Height = form.Length };
         Rid body = PhysicsServer3D.BodyCreate();
         PhysicsServer3D.BodySetMode(body, PhysicsServer3D.BodyMode.Static);
-        PhysicsServer3D.BodyAddShape(body, _shape.GetRid());
+        PhysicsServer3D.BodyAddShape(body, shape.GetRid());
         PhysicsServer3D.BodySetCollisionLayer(body, 0);
         PhysicsServer3D.BodySetSpace(body, _space);
         return body;

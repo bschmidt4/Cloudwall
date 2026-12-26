@@ -12,6 +12,8 @@ public sealed class RemoteEntity(uint id, string name)
     public uint Id { get; } = id;
     /// <summary>Empty for strangers. The server doesn't tell us who they are.</summary>
     public string Name { get; internal set; } = name;
+    /// <summary>What they have in their hand, or null for nothing.</summary>
+    public ushort? Held { get; internal set; }
 
     internal void Add(uint tick, in EntityPose pose)
     {
@@ -109,6 +111,13 @@ public sealed class ClientSession : IDisposable
     /// <summary>What the local player carries, as last confirmed by the server.</summary>
     public Pack Pack { get; private set; } = new(GameData.Empty);
     public event Action? PackChanged;
+    /// <summary>The slot of the pack that is in hand.</summary>
+    public int Hand { get; private set; }
+    public ItemKind? InHand => Pack.KindIn(Hand);
+    /// <summary>Someone nearby, or the local player, hit something with the right tool.</summary>
+    public event Action<StruckInfo>? Struck;
+    /// <summary>The local player's tool wore out.</summary>
+    public event Action<ItemKind>? ToolBroke;
 
     /// <param name="collision">Leave null to skip prediction, as most bots do.</param>
     /// <param name="land">Leave null to ignore the ground, as bots do.</param>
@@ -224,6 +233,21 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    /// <summary>Takes one of the first slots of the pack in hand.</summary>
+    public void Hold(int slot)
+    {
+        Hand = slot;
+        _writer.Begin(MessageType.Hold).Byte((byte)slot);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>Picks up a branch or stone that has always lain there.</summary>
+    public void Gather(PropId id)
+    {
+        id.Write(_writer.Begin(MessageType.Gather));
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     /// <summary>For testing: creates items.</summary>
     public void GiveItem(ushort item, int count)
     {
@@ -319,6 +343,23 @@ public sealed class ClientSession : IDisposable
                     if (Cellar.Read(ref r) is var cellar && !r.Failed && Terrain?.AddCellar(cellar) == true)
                         CellarAdded?.Invoke(cellar);
                 break;
+            case MessageType.PropsGone:
+                for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+                    if (((int)r.Int16(), (int)r.Int16()) is var tile && new GoneProps(r.UInt64(), r.UInt64()) is var goneProps && !r.Failed)
+                        Terrain?.Flora.SetGone(tile, goneProps);
+                break;
+            case MessageType.Struck:
+                if (StruckInfo.Read(ref r) is var struck && !r.Failed)
+                    Struck?.Invoke(struck);
+                break;
+            case MessageType.Held:
+                if (_entities.GetValueOrDefault(r.VarUInt()) is { } holder)
+                    holder.Held = ReadHeld(ref r);
+                break;
+            case MessageType.ToolBroke:
+                if (r.UInt16() is var broken && !r.Failed && broken < Data.Items.Count)
+                    ToolBroke?.Invoke(Data.Items[broken]);
+                break;
             case MessageType.Greeting:
                 Greeted?.Invoke(r.UInt32());
                 break;
@@ -340,13 +381,14 @@ public sealed class ClientSession : IDisposable
                 for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
                 {
                     uint id = r.VarUInt();
-                    var kind = (ObjectKind)r.Byte();
+                    if (ObjectForm.Read(ref r) is not { } form)
+                        break;
                     bool resting = r.Bool();
                     var pose = ObjectPose.Read(ref r);
-                    var items = kind == ObjectKind.Drop ? ItemStack.Read(ref r) : default;
+                    var items = form.Kind == ObjectKind.Drop ? ItemStack.Read(ref r) : default;
                     if (r.Failed)
                         break;
-                    var item = _objects[id] = new RemoteObject(id, kind, items);
+                    var item = _objects[id] = new RemoteObject(id, form, items);
                     item.Add(tick, pose, resting);
                     ObjectChanged?.Invoke(item);
                 }
@@ -399,10 +441,14 @@ public sealed class ClientSession : IDisposable
             uint id = r.VarUInt();
             var entity = new RemoteEntity(id, r.String(SimConfig.MaxNameLength * 4));
             entity.Add(tick, new EntityPose(r.UInt16(), r.Vector3(), r.Single(), 0));
+            entity.Held = ReadHeld(ref r);
             if (!r.Failed)
                 _entities[id] = entity;
         }
     }
+
+    /// <summary>One more than the item, so that 0 can mean an empty hand.</summary>
+    private ushort? ReadHeld(ref PacketReader r) => r.VarUInt() is > 0 and var item && item <= Data.Items.Count ? (ushort)(item - 1) : null;
 
     private void ReadMovers(ref PacketReader r)
     {

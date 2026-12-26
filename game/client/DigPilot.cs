@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Godot;
@@ -39,6 +40,8 @@ public sealed class DigPilot(ClientSession session, string role) : IPilot
             _done = _step > 120;
             return default;
         }
+        if (_step == 20 && session.Data.Items.FirstOrDefault(i => i.Tool == ToolKind.Shovel) is { } shovel)
+            session.GiveItem(shovel.Index, 1);
         if (role == "builder")
         {
             float mid = CellarX + 1f;

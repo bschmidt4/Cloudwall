@@ -179,23 +179,22 @@ public static partial class Locomotion
 
     private static bool UpdateAttack(ref MoveState s, in PlayerInput input)
     {
-        bool pressed = CoolDown(ref s, input);
-        if (!pressed || s.AttackCooldown > 0)
+        // Holding the button keeps swinging, or felling a tree would take a lot of clicking.
+        if (!CoolDown(ref s, input) || s.AttackCooldown > 0)
             return false;
         s.AttackCooldown = AttackTicks;
         s.Facing = input.YawRadians;
         return true;
     }
 
-    /// <summary>Returns true if the attack button was just pressed.</summary>
+    /// <summary>Returns true if the attack button is down.</summary>
     private static bool CoolDown(ref MoveState s, in PlayerInput input)
     {
         if (s.AttackCooldown > 0)
             s.AttackCooldown--;
         bool held = (input.Buttons & Buttons.Attack) != 0;
-        bool pressed = held && !s.Has(MoveFlags.AttackHeld);
         s.Set(MoveFlags.AttackHeld, held);
-        return pressed;
+        return held;
     }
 
     private static void SlideAlongGround(ref Vector3 feet, ref Vector3 velocity, ICollisionWorld world)

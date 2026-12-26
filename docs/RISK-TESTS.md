@@ -64,3 +64,17 @@ in 8 of 8 final runs. Earlier runs found logs that shook for ever, half sunk int
 - Being on a log when someone knocks it away corrects a lagged player by up to about 1.5 m.
 - Rolling logs pass through players.
 - Since this test, logs also float and are saved. They only exist on the mainland, not on islands.
+
+## Delays under packet loss (Milestone 2, gathering)
+
+How long a request takes to be answered, such as picking something up. 134 requests per run, on the 100 ms simulated line:
+
+| Packets lost | Typical | 99% faster than | Slowest |
+|---|---|---|---|
+| 0% | 0.17 s | 0.19 s | 0.19 s |
+| 2% (two runs) | 0.17 s | 0.45-0.51 s | 0.57-0.59 s |
+| 8% (two runs) | 0.17 s | 1.4-1.6 s | 1.7-2.0 s |
+
+These messages arrive in order, so one lost packet holds up the ones behind it, and the network library waits
+longer each time as its estimate of the ping grows. Moving isn't affected. Look at this again when
+Steam's networking is tried, or if players on bad connections complain.

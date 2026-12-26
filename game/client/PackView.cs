@@ -10,9 +10,9 @@ namespace Cloudwall.Game.Client;
 /// The pack window. Drag to move, right-drag to move half, and drag outside to drop. It only ever shows
 /// what the server has confirmed.
 /// </summary>
-public partial class PackView(ClientSession session) : CanvasLayer
+public partial class PackView(ClientSession session, QuickBar quickBar) : CanvasLayer
 {
-    private const int Columns = 6, SlotSize = 92, Gap = 6;
+    private const int Columns = Pack.HandSlots, SlotSize = 92, Gap = 6;
 
     private sealed record Slot(Panel Panel, ColorRect Color, Label Name, Label Count);
 
@@ -26,7 +26,7 @@ public partial class PackView(ClientSession session) : CanvasLayer
     private int _from = -1, _count;
     private ItemStack _dragged;
 
-    public PackView() : this(null!) { }
+    public PackView() : this(null!, null!) { }
 
     public override void _Ready()
     {
@@ -48,7 +48,7 @@ public partial class PackView(ClientSession session) : CanvasLayer
         _grid.AddThemeConstantOverride("h_separation", Gap);
         _grid.AddThemeConstantOverride("v_separation", Gap);
         _weight.AddThemeStyleboxOverride("fill", _weightFill);
-        _hint.Text = "Drag to move, right-drag for half, drag outside to drop";
+        _hint.Text = "Drag to move, right-drag for half, drag outside to drop. Keys 1 to 8 hold what is in the top row.";
         _hint.AddThemeColorOverride("font_color", new Color(1, 1, 1, 0.6f));
         foreach (var child in new Control[] { _grid, _weight, _weightText, _hint })
             box.AddChild(child);
@@ -123,7 +123,9 @@ public partial class PackView(ClientSession session) : CanvasLayer
         return new Slot(panel, color, name, count);
     }
 
-    private int SlotAt(Vector2 at) => _slots.FindIndex(s => s.Panel.Visible && s.Panel.GetGlobalRect().HasPoint(at));
+    /// <summary>The slot at a place on the screen, in the window or in the bar below it, which shows the same top row.</summary>
+    private int SlotAt(Vector2 at) => _slots.FindIndex(s => s.Panel.Visible && s.Panel.GetGlobalRect().HasPoint(at)) is >= 0 and var slot ? slot
+        : _window.GetGlobalRect().HasPoint(at) ? -1 : quickBar.SlotAt(at);
 
     public override void _Input(InputEvent e)
     {
@@ -157,7 +159,7 @@ public partial class PackView(ClientSession session) : CanvasLayer
             int to = SlotAt(button.Position), count = Math.Min(_count, session.Pack.Slots[_from].Count);
             if (to >= 0)
                 session.MoveItem(_from, to, count);
-            else if (!_window.GetGlobalRect().HasPoint(button.Position))
+            else if (!_window.GetGlobalRect().HasPoint(button.Position) && !quickBar.GetGlobalRect().HasPoint(button.Position))
                 session.DropItem(_from, count);
             Release();
         }

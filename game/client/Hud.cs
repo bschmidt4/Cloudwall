@@ -22,14 +22,17 @@ public partial class Hud : CanvasLayer
     {
         _fade.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         AddChild(_fade);
+        // Long lines wrap instead of running off the screen.
+        Status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        (Status.AnchorRight, Status.OffsetRight) = (1f, -16f);
         AddChild(Status);
         _fill.SetCornerRadiusAll(4);
         _stamina.AddThemeStyleboxOverride("fill", _fill);
-        Place(_stamina, 0.5f, 1f, new Rect2(-140, -60, 280, 12));
+        Place(_stamina, 0.5f, 1f, new Rect2(-140, -112, 280, 12));
         _message.AddThemeFontSizeOverride("font_size", 26);
         Place(_message, 0.5f, 0.72f, new Rect2(-500, 0, 1000, 40));
         Prompt.AddThemeFontSizeOverride("font_size", 20);
-        Place(Prompt, 0.5f, 0.6f, new Rect2(-300, 0, 600, 30));
+        Place(Prompt, 0.5f, 0.6f, new Rect2(-400, 0, 800, 30));
     }
 
     private void Place(Control c, float x, float y, Rect2 at)

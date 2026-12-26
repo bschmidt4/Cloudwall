@@ -18,9 +18,10 @@ internal sealed class FakeObjectPhysics : IObjectPhysics
     public float Shake;
     public bool River;
 
-    public void Add(uint id, ObjectKind kind, in ObjectPose pose, bool resting) => _bodies[id] = new Body { Pose = pose, Awake = !resting };
+    public void Add(uint id, ObjectForm form, in ObjectPose pose, bool resting) => _bodies[id] = new Body { Pose = pose, Awake = !resting };
     public void Remove(uint id) => _bodies.Remove(id);
-    public void Wake(uint id) => _bodies[id].Awake = true;
+    public readonly HashSet<uint> Woken = [];
+    public void Wake(uint id) { _bodies[id].Awake = true; Woken.Add(id); }
     public void Push(uint id, Vector3 velocity, Vector3 spin) { _bodies[id].Awake = true; _bodies[id].Velocity += velocity; }
     public void SetMoving(uint id) { }
     public void SetResting(uint id, in ObjectPose pose)
