@@ -108,6 +108,8 @@ public sealed partial class GameServer
                 && Gap(line, p.World, at => form.Nearest(pose, at)) > form.Radius)
                 item = null;
         }
+        if (SwingAtPiece(p, MathF.Min(prop?.Distance ?? float.MaxValue, item?.Distance ?? (aim != null ? reach : float.MaxValue))))
+            return true;
         // Rock is behind anything that lies in front of it.
         if (SwingAtRock(p, forward, item?.Distance ?? reach))
             return true;
@@ -231,6 +233,9 @@ public sealed partial class GameServer
                 new Vector3(sin * 1.5f, 2f, cos * 1.5f));
             left -= count;
         }
+        var region = _terrain!.Map.Land.BiomeAt((int)MathF.Floor(boulder.Position.X), (int)MathF.Floor(boulder.Position.Z));
+        if (_options.Data.Minerals?.Boulders.TryGetValue(region, out var also) == true)
+            Objects!.Drop(boulder.Position + new Vector3(0f, 0.9f, 0f), [new ItemStack(also.Item.Index, (ushort)Random.Shared.Next(also.Least, also.Most + 1))], new Vector3(0f, 2f, 0f));
     }
 
     /// <summary>Cuts a trunk into logs, or a log into planks.</summary>

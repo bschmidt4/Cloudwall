@@ -31,6 +31,8 @@ public sealed partial class GameServer
         public double Worn, SavedWorn;
         /// <summary>For a bed, the key of whoever wakes up there.</summary>
         public string Sleeper = "";
+        /// <summary>When someone last damaged it, or 0.</summary>
+        public uint HitTick;
     }
 
     private readonly Dictionary<uint, PieceInfo> _pieceInfo = [];
@@ -374,6 +376,9 @@ public sealed partial class GameServer
             return BuildProblem.Private;
         if (_pieceInfo[piece.Id].Chest is { Empty: false })
             return BuildProblem.NotEmpty;
+        // Or a new one could take its place in the middle of a raid.
+        if (JustHit(_pieceInfo[piece.Id]))
+            return BuildProblem.JustHit;
         Vector3 middle = building.MiddleOf(piece.Shape, piece.At);
         var fallen = Builds!.Remove(piece.Id);
         WearTool(p);
@@ -412,7 +417,8 @@ public sealed partial class GameServer
         }
     }
 
-    private bool IsFresh(PieceInfo piece) => Clock() - piece.Placed < _options.Data.Building.FullRefundMinutes * 60L;
+    /// <summary>Whether it comes back whole. Not once it is damaged, or taking it down and building it again would repair it.</summary>
+    private bool IsFresh(PieceInfo piece) => piece.Worn < WearRules.Least && Clock() - piece.Placed < _options.Data.Building.FullRefundMinutes * 60L;
 
     /// <summary>Half of the materials of a piece, but never whole logs. Less if it is worn, or taking it down would be a cheap way to repair it.</summary>
     private void AddHalf(Dictionary<ItemKind, int> to, PieceKind piece, PieceInfo info)

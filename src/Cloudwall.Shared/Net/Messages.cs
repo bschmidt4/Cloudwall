@@ -91,6 +91,8 @@ public enum MessageType : byte
     Mute = 47,
     /// <summary>Found, join or leave a clan, or say who else may be in it.</summary>
     Clan = 48,
+    /// <summary>Set down a charge from a slot of the pack and light it.</summary>
+    SetCharge = 49,
 
     // Server to client
     Welcome = 64,
@@ -199,6 +201,12 @@ public enum MessageType : byte
     Invited = 122,
     /// <summary>Why something about a clan didn't work.</summary>
     ClanRefused = 123,
+    /// <summary>Something built was damaged: by whom or 0 for a blast, how worn it is now, and whether it is tougher because its owners are away.</summary>
+    PieceStruck = 124,
+    /// <summary>Someone lit a charge: where, and how many ticks until it goes off.</summary>
+    ChargeSet = 125,
+    /// <summary>A charge went off.</summary>
+    Blast = 126,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>
@@ -238,4 +246,4 @@ public readonly record struct StruckInfo(uint By, PropId? Prop, uint Object, flo
     }
 }
 
-public enum DeathCause : byte { Void, Drowned, Starved, Thirst, Cold, Heat, Slain, Fell, Crushed, Poison, Boar, Wolf, Bear, Scorpion, Crawler, Lost }
+public enum DeathCause : byte { Void, Drowned, Starved, Thirst, Cold, Heat, Slain, Fell, Crushed, Poison, Boar, Wolf, Bear, Scorpion, Crawler, Lost, Blast }

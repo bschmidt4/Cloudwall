@@ -159,6 +159,13 @@ public sealed partial class GameServer
             return;
         p.LeftAMark = true;
         stones = p.Pack.Add(stone with { Count = (ushort)stones });
+        if (cellar.Natural && _options.Data.Minerals is { Cave: var (mineral, chance) })
+            for (int i = 0; i < stones; i++)
+                if (Random.Shared.NextSingle() < chance)
+                {
+                    GiveOrDrop(p, new ItemStack(mineral.Index, 1));
+                    Learn(p, mineral.Index);
+                }
         PackChanged(p);
         if (_terrain.SetVein(cellar.Id, cell, left - stones, Clock(), veins))
             SendRock(cellar, [cell]);

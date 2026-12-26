@@ -111,6 +111,29 @@ public sealed class BuildingMap(BuildRules rules)
             }
     }
 
+    /// <summary>How far someone reaches with a tool to break what is built, from their eyes.</summary>
+    public const float BreakReach = 2.6f;
+
+    /// <summary>The piece that someone means who swings at it: where they look, or else straight ahead.</summary>
+    public (Building Building, Piece Piece, float Distance)? InFront(Vector3 eyes, float yaw, float pitch)
+    {
+        (float sin, float cos) = MathF.SinCos(yaw);
+        (float up, float level) = MathF.SinCos(pitch);
+        var forward = new Vector3(-sin, 0f, -cos);
+        return First(eyes, forward * level + new Vector3(0f, up, 0f)) ?? First(eyes - new Vector3(0f, 0.5f, 0f), forward);
+    }
+
+    private (Building, Piece, float)? First(Vector3 from, Vector3 way)
+    {
+        (Building, Piece, float)? first = null;
+        float nearest = 1f;
+        foreach (var (building, piece, _) in PiecesNear(from, BreakReach))
+            foreach (var box in building.BoxesOf(piece))
+                if (box.Meets(from, from + way * BreakReach) is { } at && at < nearest)
+                    (first, nearest) = ((building, piece, at * BreakReach), at);
+        return first;
+    }
+
     /// <summary>Makes sure that nobody digs away, buries or tunnels into what is built.</summary>
     public void Protect(TerrainMap ground)
     {

@@ -20,7 +20,7 @@ public sealed partial class GameServer
     {
         /// <summary>Null when cooking or repairing.</summary>
         public Recipe? Recipe;
-        /// <summary>The ingredients of a meal and the fire it is cooked on, or null and 0.</summary>
+        /// <summary>The ingredients of a meal, or null, and the fire it is cooked or made on, or 0.</summary>
         public ItemKind[]? Pot;
         public uint Fire;
         /// <summary>The tool being repaired.</summary>
@@ -102,7 +102,7 @@ public sealed partial class GameServer
         }
         if (!recipe.KnownTo(p.Known) || !MayCraft(p))
             return true;
-        Begin(p, new Making { Recipe = recipe, Left = count, Ticks = recipe.Ticks, Since = CurrentTick, Bench = recipe.AtBench ? BenchNear(p) : 0 });
+        Begin(p, new Making { Recipe = recipe, Left = count, Ticks = recipe.Ticks, Since = CurrentTick, Bench = recipe.AtBench ? BenchNear(p) : 0, Fire = recipe.AtFire ? FireNear(p) : 0 });
         return true;
     }
 
@@ -197,10 +197,13 @@ public sealed partial class GameServer
     private uint BenchNear(ServerPlayer p) => p.State.Frame != 0 || Objects == null ? 0
         : Objects.Closest(ObjectKind.Bench, p.World, BenchShape.Reach + BenchShape.Width, pose => BenchShape.InReach(pose, p.World, 0.5f) && Sees(p, pose.Position + new Vector3(0f, 1f, 0f)));
 
+    private uint FireNear(ServerPlayer p) =>
+        Objects?.Closest(ObjectKind.Campfire, p.World, FireShape.Reach + FireShape.Width, burning: true, suits: pose => FireShape.InReach(pose, p.World, 0.5f) && Sees(p, pose.Position + FireShape.Seen)) ?? 0;
+
     /// <summary>Whatever makes it impossible right now. Cheap enough to check in every tick.</summary>
     private CraftProblem Obstacle(ServerPlayer p, Making m)
     {
-        if (m.Pot != null)
+        if (m.Pot != null || m.Recipe?.AtFire == true)
             return Objects?.BurnsFor(m.Fire) is not > 0 || !FireShape.InReach(Objects.PoseOf(m.Fire)!.Value, p.World, 0.5f) ? CraftProblem.NoFire
                 : p.State.Swimming || p.State.Climbing || p.State.Burden != Burden.None ? CraftProblem.HandsFull : CraftProblem.None;
         if ((m.Recipe == null || m.Recipe.AtBench) && (m.Bench == 0 || Objects?.FormOf(m.Bench)?.Kind != ObjectKind.Bench

@@ -181,6 +181,7 @@ public partial class Hud : CanvasLayer
             (SleepFate.Killed, DeathCause.Fell) => "You fell to your death while you were asleep.",
             (SleepFate.Killed, DeathCause.Crushed) => "You were crushed by a log while you were asleep.",
             (SleepFate.Killed, DeathCause.Poison) => "You left while poisoned, and died of it." + (string.IsNullOrEmpty(sleep.By) ? "" : $" It was {sleep.By}."),
+            (SleepFate.Killed, DeathCause.Blast) => "You were blown up while you were asleep.",
             (SleepFate.Killed, _) => "You died while you were asleep.",
             _ => "",
         };
@@ -216,6 +217,7 @@ public partial class Hud : CanvasLayer
             DeathCause.Scorpion => "A scorpion killed you.",
             DeathCause.Crawler => "Something in the dark killed you.",
             DeathCause.Lost => "You were lost with the island.",
+            DeathCause.Blast => "You were blown up.",
             _ => "You died.",
         } + HowTheyWoke(woke), woke == Waking.Start ? 5f : 8f);
     }

@@ -195,6 +195,8 @@ public sealed class CaveTests : IDisposable
         // Those hold far more than one below a base.
         Assert.Equal(9, (int)ben.Terrain!.RockAt(cave.Id, vein)!.Value.Left!.Value);
         s.Until(() => ben.Pack.CountOf(Stone) >= 2, ben, Tunnels.MiddleOf(cave, vein), 1000);
+        // About one in seven stones comes with what fire powder is made of.
+        Assert.InRange(ann.Pack.CountOf(Data.Find("saltpeter")!.Index), 1, 30);
         // At a wall without a vein, nothing happens.
         var solid = (from cell in s.Map.DugFrom(cave.Id) where !cell.IsStairs from side in Enumerable.Range(0, 4)
             let next = cell.Next(side) where s.Map.RockAt(cave.Id, next) == null && !next.InRoom && !next.IsStairs select (cell, side)).First();

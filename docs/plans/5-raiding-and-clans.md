@@ -25,10 +25,10 @@ behind this are in [DESIGN.md](../DESIGN.md).
 | Among members | Blows and arrows hurt members like anyone else, so accidents and betrayal can happen at any time |
 | Leaving | Whoever left a clan can't join another for one hour. What they built stays theirs, and the others lose it |
 | Damage to pieces | The same number as wear, from new to broken, so a neglected base is easier to break. A broken piece falls, with everything that relied on it |
-| Toughness | Wood 400, stone 2000, doors and hatches half of that. Fists and swords do nothing. An axe does 6 to wood, a pick 6 to stone |
-| Fire powder | A charge is set against a wall, burns for 8 seconds, and does 500 to everything within 2.5 m, people too |
+| Toughness | Wood 400, stone 2000. Doors, chests and beds take half of that, and foundations twice as much. Fists and swords do nothing. An axe does 1 to wood and a pick 1 to stone, about twice a second, so a wooden wall lasts a bit over 3 minutes and a stone one over 15. Blows of the owners do no harm. Cellars have open stairs instead of hatches, so what protects one is the house above |
+| Fire powder | A charge is set against a wall, burns for 8 seconds, and does 500 to everything built within 1 m, then less and less up to 2.5 m. A stone wall takes 4 of them, or 20 while its owners are away. People and animals lose up to 130 health within 4.5 m, unless a wall is between. Charges close to each other go off together. Whoever sets one hits their own base just as hard |
 | Mending | Not within 60 seconds after a piece was last damaged |
-| Asleep | 15 minutes after the last of an owner's clan went offline, their pieces take a fifth of the damage. Coming back ends that at once. Damage within the last 15 minutes puts it off, so that logging out is no way out of a raid |
+| Asleep | 15 minutes after the last of an owner's clan went offline, their pieces take a fifth of the damage. Coming back ends that at once. Damage within the last 15 minutes puts it off, but does not end it once it has begun, so that logging out is no way out of a raid |
 | Alarm | None. Only people near enough to see or hear an attack know of it |
 | Safe area | 60 m around each start, as now. Nobody can be hurt or robbed there, whatever they carry, and nobody can build there |
 | Matchlock | 60 damage up to about 60 m, 6 seconds to load, heard from 200 m, needs powder and a ball for each shot |
@@ -44,7 +44,7 @@ Each step ends with something you can try, passing tests, a review and a commit.
 | # | Step | Finished when |
 |---|---|---|
 | 1 (done) | **Clans.** Founding, inviting, leaving, sharing, saving | Members use each other's doors and chests, others can't, and it survives a restart |
-| 2 | **Breaking in.** Damage to pieces, fire powder, mending, toughness while away, the alarm | A raid takes about as long as planned, awake and asleep, and nobody gets around the rules by logging out |
+| 2 (done) | **Breaking in.** Damage to pieces, fire powder, mending, toughness while away | A raid takes about as long as planned, awake and asleep, and nobody gets around the rules by logging out |
 | 3 | **Guns and cannons** | Shots land for a shooter with 100 ms of lag, and a cannon opens a stone wall |
 | 4 | **First magic** | Each staff is worth carrying, and none replaces a weapon |
 | 5 | **Review and full checks**, and new builds | Everything below passes |
@@ -61,6 +61,11 @@ Each step ends with something you can try, passing tests, a review and a commit.
 - Clan radio, flags and events that raise the cap: later.
 - Traders and hostile groups: Milestone 6.
 - Better looks and sounds: after the gameplay works.
+
+## Open questions
+
+- Friends who are allowed to build at a base, but are not in its clan, do not count as its owners. So a base that belongs to someone who never
+  comes back stays five times tougher, even while such friends live in it. Should they count?
 
 ## Main risks
 

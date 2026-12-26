@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Text.Json;
 using System.Numerics;
 using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
@@ -290,6 +291,9 @@ public sealed class SqliteWorldStore : IWorldStore
             world.LandId = ulong.Parse(land, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
         command.CommandText = "SELECT value FROM facts WHERE name = 'caves'";
         world.CavesPlaced = command.ExecuteScalar() != null;
+        command.CommandText = "SELECT value FROM facts WHERE name = 'watched'";
+        if (command.ExecuteScalar() is string watched)
+            world.Watched = JsonSerializer.Deserialize<Dictionary<string, long>>(watched);
         command.CommandText = "SELECT value FROM facts WHERE name = 'next_island'";
         if (command.ExecuteScalar() is string next)
             world.NextIsland = ushort.Parse(next, CultureInfo.InvariantCulture);
@@ -438,6 +442,8 @@ public sealed class SqliteWorldStore : IWorldStore
         }
         if (changes.CavesPlaced)
             Run("INSERT OR REPLACE INTO facts VALUES ('caves', 'placed')");
+        if (changes.Watched is { } watched)
+            Run("INSERT OR REPLACE INTO facts VALUES ('watched', $a)", ("$a", JsonSerializer.Serialize(watched)));
         if (changes.LandId != 0)
             Run("INSERT OR REPLACE INTO facts VALUES ('land', $a)", ("$a", changes.LandId.ToString("x16", CultureInfo.InvariantCulture)));
         transaction.Commit();

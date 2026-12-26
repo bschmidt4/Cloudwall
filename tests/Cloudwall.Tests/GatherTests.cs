@@ -339,6 +339,25 @@ public sealed class GatherTests : IDisposable
     }
 
     [Fact]
+    public void Boulders_of_the_canyon_have_sulfur_in_them_and_others_do_not()
+    {
+        var data = LivingTests.Real;
+        ushort sulfur = data.Find("sulfur")!.Index;
+        foreach (bool canyon in new[] { true, false })
+        {
+            var (id, boulder) = Pick(p => p.Kind == PropKind.Rock && p.Scale is > 0.8f and < 1.6f
+                && Land.BiomeAt((int)MathF.Floor(p.Position.X), (int)MathF.Floor(p.Position.Z)) == Biome.Canyon == canyon);
+            var s = new Session(Beside(boulder), data: data);
+            var ann = s.Join("Ann");
+            ann.GiveItem(data.Find("stone_pick")!.Index, 1);
+            s.Until(() => s.Map.Flora.Find(id) == null, ann, boulder.Position, 4000);
+            s.Run(90);
+            int found = Of(ann, ObjectKind.Drop).Where(o => o.Items.Item == sulfur).Sum(o => o.Items.Count) + ann.Pack.CountOf(sulfur);
+            Assert.InRange(found, canyon ? 1 : 0, canyon ? 3 : 0);
+        }
+    }
+
+    [Fact]
     public void Logs_stay_put_when_the_button_is_held_after_cutting_them()
     {
         var (_, tree) = Tree;

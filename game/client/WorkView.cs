@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cloudwall.Game.World;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
@@ -29,7 +30,9 @@ public partial class WorkView(ClientSession session) : Node3D
         Mesh = new SphereMesh { Radius = 0.11f, Height = 0.22f, RadialSegments = 12, Rings = 6 },
         MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(1f, 0.55f, 0.1f) },
     };
-    private double _time, _nextForget;
+    private double _time, _nextForget, _nextAsk;
+    /// <summary>What is known about pieces that the player had in front of them, or saw someone hit.</summary>
+    private readonly Dictionary<uint, (bool? Mine, float Worn, bool Tough, double Time, double Asked)> _pieces = [];
 
     public WorkView() : this(null!) { }
 
@@ -37,14 +40,38 @@ public partial class WorkView(ClientSession session) : Node3D
     public string Prompt { get; private set; } = "";
     /// <summary>Whether that is about the rock around a tunnel.</summary>
     public bool AtRock { get; private set; }
+    /// <summary>Whether that is about something someone else built.</summary>
+    public bool AtPiece { get; private set; }
 
     public override void _Ready()
     {
         AddChild(_notch);
         session.Struck += OnStruck;
+        session.PieceStruck += OnPieceStruck;
+        session.ConditionTold += OnTold;
     }
 
-    public override void _ExitTree() => session.Struck -= OnStruck;
+    public override void _ExitTree()
+    {
+        session.Struck -= OnStruck;
+        session.PieceStruck -= OnPieceStruck;
+        session.ConditionTold -= OnTold;
+    }
+
+    private void OnTold(uint id, float worn, bool mine) => _pieces[id] = (mine, worn, _pieces.GetValueOrDefault(id).Tough, _time, _time);
+
+    private void OnPieceStruck(uint by, uint id, float worn, bool tough)
+    {
+        var before = _pieces.GetValueOrDefault(id);
+        _pieces[id] = (before.Mine, worn, tough, _time, before.Asked);
+        if (session.Builds?.Find(id) is not var (building, piece))
+            return;
+        var color = piece.Kind.Material == PieceMaterial.Stone ? Stone : Wood;
+        if (by == 0)
+            Chips(building.MiddleOf(piece.Shape, piece.At).ToGodot(), color, 24);
+        else if (WhereIs(by) is { } feet && feet + new NVector3(0f, Drinking.EyeHeight - 0.2f, 0f) is var eyes)
+            Chips(building.BoxesOf(piece).Select(b => b.Nearest(eyes)).MinBy(p => NVector3.DistanceSquared(p, eyes)).ToGodot(), color, 14);
+    }
 
     private void OnStruck(StruckInfo struck)
     {
@@ -109,9 +136,9 @@ public partial class WorkView(ClientSession session) : Node3D
     }
 
     /// <summary>Works out what is in front of the player, the same way the server does.</summary>
-    public void Aim(in MoveState me, float yaw)
+    public void Aim(in MoveState me, float yaw, float pitch)
     {
-        (Prompt, AtRock) = ("", false);
+        (Prompt, AtRock, AtPiece) = ("", false, false);
         _notch.Visible = false;
         if (session.Terrain is not { } ground || session.Data.Gathering == null || me.Frame != 0 || me.Swimming || me.Climbing || me.Burden != Burden.None)
             return;
@@ -125,6 +152,19 @@ public partial class WorkView(ClientSession session) : Node3D
                 (item, nearest) = (o, distance);
 
         var tool = session.InHand?.Tool ?? ToolKind.None;
+        if (session.InHand is { Breaks: > 0f } breaker && session.Data.Raiding is { } raiding && session.Builds is { } builds
+            && builds.InFront(me.Position + new NVector3(0f, Drinking.EyeHeight, 0f), yaw, pitch) is var (_, piece, far)
+            && far <= MathF.Min(prop?.Distance ?? float.MaxValue, item != null ? nearest : float.MaxValue) && !IsMine(piece.Id))
+        {
+            AtPiece = true;
+            var known = _pieces.GetValueOrDefault(piece.Id);
+            string name = piece.Kind.Item.Name.ToLowerInvariant();
+            Prompt = RaidRules.Harm(breaker, piece.Kind) <= 0f
+                ? piece.Kind.Material == PieceMaterial.Stone ? $"Only a pick or fire powder breaks the {name}" : $"Only an axe or fire powder breaks the {name}"
+                : $"Left click: break the {name}{(known.Worn >= 0.01f ? $" ({known.Worn * 100f:0}% broken)" : "")}"
+                    + (known.Tough ? $"\nIts owners are away, which makes it {raiding.AwayTimes:0.#} times tougher" : "");
+            return;
+        }
         if (session.Data.Tunnels != null && (tool == ToolKind.Pick || item == null) && ground.RockInFront(me.Position, forward, Reach) is var (cellar, cell, _, away) && !(item != null && away > nearest))
         {
             AtRock = true;
@@ -160,6 +200,19 @@ public partial class WorkView(ClientSession session) : Node3D
         }
     }
 
+    /// <summary>Whether they may do as they like with it, in which case their blows do it no harm. Until the server has said so, it is taken to be theirs.</summary>
+    private bool IsMine(uint piece)
+    {
+        var known = _pieces.GetValueOrDefault(piece);
+        // Someone may join a clan or allow them, so it is asked again now and then.
+        if ((known.Mine == null || _time - known.Asked > 5) && _time > _nextAsk)
+        {
+            _nextAsk = _time + 0.3;
+            session.Inspect(piece);
+        }
+        return known.Mine ?? true;
+    }
+
     private string Percent((PropId?, uint, (uint, RockCell)?) key) => _progress.TryGetValue(key, out var known) ? $" ({known.Struck.Progress * 100f:0}%)" : "";
 
     public override void _Process(double delta)
@@ -168,6 +221,9 @@ public partial class WorkView(ClientSession session) : Node3D
         if (_time < _nextForget)
             return;
         _nextForget = _time + 0.5;
+        foreach (var (id, known) in _pieces)
+            if (_time - known.Time > 60 || session.Builds?.Find(id) == null)
+                _pieces.Remove(id);
         foreach (var (key, known) in _progress)
         {
             var at = key.Rock is var (cellar, cell) ? session.Terrain!.Cellars.FirstOrDefault(c => c.Id == cellar) is { Id: > 0 } room ? Tunnels.MiddleOf(room, cell) : null

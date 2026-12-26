@@ -2,6 +2,7 @@
   // "id" is what saved worlds use. Never rename one or remove it while a world still has some.
   // "stack" is how many fit in one slot. "uses" is for things that wear out.
   // "burnMinutes" is how much longer a fire burns with one.
+  // "breaks" is how much damage a swing does to what others built: an axe to wood, a pick to stone. See "raiding" in rules.json.
   // "tool" is axe, pick, shovel, hammer or rod. "power" is how many hits each hit counts for, 1 if left out.
   { "id": "branch", "name": "Branch", "kg": 0.5, "stack": 20, "color": "8a6240", "burnMinutes": 3 },
   { "id": "stone", "name": "Stone", "kg": 1.5, "stack": 20, "color": "8d9196" },
@@ -38,6 +39,15 @@
   { "id": "essence_running", "name": "Essence of running", "kg": 0.1, "stack": 10, "color": "ffd45e", "grants": "running" },
   { "id": "essence_gliding", "name": "Essence of gliding", "kg": 0.1, "stack": 10, "color": "8fd8ff", "grants": "gliding" },
   { "id": "essence_carrying", "name": "Essence of carrying", "kg": 0.1, "stack": 10, "color": "c79bff", "grants": "carrying" },
+  // What fire powder is made of: from the veins of caves, from boulders in the canyon, and from wood on a fire.
+  { "id": "saltpeter", "name": "Saltpeter", "kg": 0.2, "stack": 50, "color": "e8e6dc" },
+  { "id": "sulfur", "name": "Sulfur", "kg": 0.3, "stack": 50, "color": "e3cf3a" },
+  { "id": "charcoal", "name": "Charcoal", "kg": 0.2, "stack": 50, "color": "2b2b2e" },
+  { "id": "fire_powder", "name": "Fire powder", "kg": 0.1, "stack": 50, "color": "55524f" },
+  // A "blast" goes off "seconds" after someone set it down and lit it. It does "damage" to whatever is built within a meter, and less
+  // and less up to "reach". People and animals lose "hurts" of 100 beside it, and less and less up to "hurtReach".
+  { "id": "powder_charge", "name": "Powder charge", "kg": 2, "stack": 5, "color": "8c3b2a",
+    "blast": { "damage": 500, "reach": 2.5, "hurts": 130, "hurtReach": 4.5, "seconds": 8 } },
   { "id": "feather", "name": "Feather", "kg": 0.01, "stack": 50, "color": "c9553a" },
   // "worn" is head or body. "warmth" and "shade" are how much of the cold and heat it takes away, compared with "climate"
   // in rules.json.
@@ -48,8 +58,8 @@
   { "id": "water_flask", "name": "Water flask", "kg": 0.5, "stack": 1, "color": "6f8f9a", "holds": 4 },
   // Whatever is cooked becomes one of these. What it gives depends on what went in. See "cooking" in rules.json.
   { "id": "meal", "name": "Mixed food", "kg": 0.3, "stack": 5, "color": "a9835c" },
-  { "id": "stone_axe", "name": "Stone axe", "kg": 2, "stack": 1, "uses": 120, "color": "b0573f", "tool": "axe" },
-  { "id": "stone_pick", "name": "Stone pick", "kg": 2.5, "stack": 1, "uses": 120, "color": "4f7fa8", "tool": "pick" },
+  { "id": "stone_axe", "name": "Stone axe", "kg": 2, "stack": 1, "uses": 120, "color": "b0573f", "tool": "axe", "breaks": 1 },
+  { "id": "stone_pick", "name": "Stone pick", "kg": 2.5, "stack": 1, "uses": 120, "color": "4f7fa8", "tool": "pick", "breaks": 1 },
   { "id": "stone_shovel", "name": "Stone shovel", "kg": 2, "stack": 1, "uses": 600, "color": "6f9a4e", "tool": "shovel" },
   { "id": "stone_hammer", "name": "Stone hammer", "kg": 1.5, "stack": 1, "uses": 200, "color": "9a70b0", "tool": "hammer" },
   { "id": "fishing_rod", "name": "Fishing rod", "kg": 0.7, "stack": 1, "uses": 40, "color": "d9cfa8", "tool": "rod" },

@@ -124,6 +124,7 @@ public sealed partial class GameServer
     /// <summary>Someone is no longer in a clan. What they built stays theirs, and what the others built stays with them.</summary>
     private void PutOut(PlayerBook.Clan clan, string key)
     {
+        PartFrom([.. clan.Members]);
         _book.Leave(clan, key);
         foreach (string other in clan.Members)
         {

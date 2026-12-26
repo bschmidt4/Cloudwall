@@ -1,0 +1,250 @@
+using System.Numerics;
+using Cloudwall.Shared;
+using Cloudwall.Shared.Building;
+using Cloudwall.Shared.Items;
+using Cloudwall.Shared.Net;
+using Cloudwall.Shared.Sim;
+
+namespace Cloudwall.Server;
+
+/// <summary>
+/// Breaking what others built. Damage is the same number as wear, so a neglected base is easier to break into. Once all of its
+/// owners have been away for a while it is much tougher.
+/// </summary>
+public sealed partial class GameServer
+{
+    /// <summary>How far the server lets someone set a charge. Players see a little less.</summary>
+    private const float ChargeReach = 4.5f;
+    private const float ChargeRange = 200f, BlastRange = 400f;
+    private const int MostCharges = 300;
+    /// <summary>Other charges nearby go off this long after one.</summary>
+    private const uint ChainTicks = 4;
+
+    /// <summary>A charge that burns. A crash in these few seconds loses it, which is no reason to save them.</summary>
+    private sealed class Charge(uint id, Vector3 at, uint ends, BlastKind kind, ServerPlayer by)
+    {
+        public readonly uint Id = id;
+        public readonly Vector3 At = at;
+        public uint Ends = ends;
+        public readonly BlastKind Kind = kind;
+        public readonly ServerPlayer By = by;
+    }
+
+    private readonly List<Charge> _charges = [];
+    private uint _nextCharge = 1;
+    /// <summary>When each player left, and when something of theirs was last damaged. Whoever isn't in here has been away for long.</summary>
+    private readonly Dictionary<string, uint> _leftAt = [], _raidedAt = [];
+
+    /// <summary>
+    /// Whether everyone who owns something has been away for so long that it is tougher. Damage puts that off, or logging out
+    /// would be a way out of a raid, but only until it has begun.
+    /// </summary>
+    private bool Unattended(string owner, RaidRules rules)
+    {
+        IEnumerable<string> owners = _book.ClanOf(owner)?.Members ?? [owner];
+        foreach (string key in owners)
+            if (_players.Values.Any(p => p.Key == key) || Lately(_leftAt, key, rules) || Lately(_raidedAt, key, rules))
+                return false;
+        return true;
+    }
+
+    /// <summary>
+    /// Before a clan loses someone: whoever of it is away was looked after until now if any of them is here, or leaving a clan would make a base
+    /// tougher in the middle of a raid.
+    /// </summary>
+    private void PartFrom(IReadOnlyList<string> members)
+    {
+        bool here = _players.Values.Any(p => members.Contains(p.Key));
+        foreach (var when in new[] { _leftAt, _raidedAt })
+            if (here && when == _leftAt || members.Any(when.ContainsKey))
+            {
+                uint latest = here && when == _leftAt ? CurrentTick : CurrentTick - members.Where(when.ContainsKey).Min(m => CurrentTick - when[m]);
+                foreach (string member in members)
+                    when[member] = latest;
+            }
+    }
+
+    /// <summary>Who was here or raided so recently that it matters after a restart, and when, in seconds since 1970.</summary>
+    private Dictionary<string, long>? Watched()
+    {
+        if (_options.Data.Raiding is not { } rules)
+            return null;
+        var all = new Dictionary<string, long>();
+        foreach (var when in new[] { _leftAt, _raidedAt })
+            foreach (var (key, tick) in when.ToList())
+                if (Lately(when, key, rules))
+                    all[key] = Math.Max(all.GetValueOrDefault(key), Clock() - (CurrentTick - tick) / SimConfig.TickRate);
+                else
+                    when.Remove(key);
+        foreach (var p in _players.Values)
+            all[p.Key] = Clock();
+        return all;
+    }
+
+    private void WatchAgain(Dictionary<string, long>? saved)
+    {
+        foreach (var (key, at) in saved ?? [])
+            if (Clock() - at is >= 0 and < 1_000_000 and var ago)
+                // Before the first tick, which is fine as only differences count.
+                _leftAt[key] = CurrentTick - (uint)ago * SimConfig.TickRate;
+    }
+
+    private bool Lately(Dictionary<string, uint> when, string key, RaidRules rules) => when.TryGetValue(key, out uint tick) && CurrentTick - tick < rules.AwayAfter;
+
+    /// <summary>Whether a piece was damaged so recently that nobody can repair or replace it. A restart forgets that, which matters for a minute at most.</summary>
+    private bool JustHit(PieceInfo piece) => _options.Data.Raiding is { } rules && piece.HitTick != 0 && CurrentTick - piece.HitTick < rules.MendWait;
+
+    /// <summary>Breaks a piece a little further. Returns whether nothing is left of it.</summary>
+    /// <param name="by">Who struck it, or 0 for a blast.</param>
+    private bool Damage(Building building, Piece piece, float amount, RaidRules rules, uint by = 0)
+    {
+        if (amount <= 0f)
+            return false;
+        var info = _pieceInfo[piece.Id];
+        bool tough = Unattended(info.Owner, rules);
+        if (!tough)
+            _raidedAt[info.Owner] = CurrentTick;
+        info.Worn += amount / (rules.Toughness(piece.Kind) * (tough ? rules.AwayTimes : 1f));
+        info.HitTick = CurrentTick;
+        // A hair less than all of it would look and feel like nothing is left.
+        bool broken = info.Worn >= 0.9999;
+        Vector3 middle = building.MiddleOf(piece.Shape, piece.At);
+        _writer.Begin(MessageType.PieceStruck).VarUInt(by);
+        _writer.VarUInt(piece.Id);
+        _writer.Byte((byte)(broken ? 100.0 : Math.Clamp(info.Worn * 100.0, 0.0, 99.0)));
+        _writer.Bool(tough);
+        foreach (var p in _players.Values)
+            if (p.Id == by || Vector3.DistanceSquared(p.World, middle) < StruckRange * StruckRange && p.Buildings.Contains(building.Id))
+                Send(p.Peer, Delivery.Reliable);
+        if (broken)
+            Crumble(building, piece);
+        else
+            _unsavedPieces.Add(piece.Id);
+        return broken;
+    }
+
+    /// <summary>Swings an axe or a pick at what somebody else built, if that is in front of them and nothing else is nearer.</summary>
+    private bool SwingAtPiece(ServerPlayer p, float nearer)
+    {
+        if (_options.Data.Raiding is not { } rules || Builds == null || p.Pack.KindIn(p.Hand) is not { Breaks: > 0f } tool
+            || Builds.InFront(Eyes(p), p.State.Facing, p.Pitch) is not var (building, piece, distance) || distance > nearer
+            || Allowed(p, _pieceInfo[piece.Id].Owner))
+            return false;
+        float harm = RaidRules.Harm(tool, piece.Kind);
+        if (harm > 0f)
+        {
+            WearTool(p);
+            Damage(building, piece, harm, rules, p.Id);
+        }
+        return true;
+    }
+
+    // --- Fire powder ----------------------------------------------------------------------------
+
+    /// <summary>Sets down a charge and lights it.</summary>
+    private bool OnSetCharge(ServerPlayer p, ref PacketReader r)
+    {
+        int slot = r.Byte();
+        ushort item = r.UInt16();
+        var at = r.Vector3();
+        if (!r.Complete || !(at.Length() < 1e6f))
+            return false;
+        if (p.State.Burden != Burden.None || p.State.Swimming || p.State.Climbing || !Holds(p, slot, item) || _options.Data.Items[item].Blast is not { } kind || !MayHaul(p))
+            return true;
+        if (_charges.Count >= MostCharges)
+        {
+            Refuse(p, BuildProblem.Littered);
+            return true;
+        }
+        if (Vector3.Distance(at, Eyes(p)) > ChargeReach || !Sees(p, at))
+        {
+            Refuse(p, BuildProblem.TooFar);
+            return true;
+        }
+        // It lies on whatever is below. On an island it would stay behind, and in water it goes out.
+        if (p.State.Frame != 0 || !_collision.Ray(at, at - new Vector3(0f, 6f, 0f), out var ground) || _collision.WaterAt(ground, out _) > ground.Y
+            || _options.Data.Combat is { } combat && _terrain?.Map.Land.Starts.Any(s => new Vector2(s.X - ground.X, s.Z - ground.Z).Length() < combat.Peace + kind.HurtReach) == true)
+        {
+            Refuse(p, BuildProblem.NotHere);
+            return true;
+        }
+        if (Objects?.LooseAt(ground) == true)
+        {
+            // It would hang in the air once that is moved.
+            Refuse(p, BuildProblem.NotHere);
+            return true;
+        }
+        p.Pack.Take(slot, 1);
+        PackChanged(p);
+        var charge = new Charge(_nextCharge++, ground, CurrentTick + kind.Ticks, kind, p);
+        _charges.Add(charge);
+        _writer.Begin(MessageType.ChargeSet).VarUInt(charge.Id);
+        _writer.Vector3(ground);
+        _writer.VarUInt(kind.Ticks);
+        SendAround(ground, ChargeRange);
+        return true;
+    }
+
+    private void SendAround(Vector3 at, float range)
+    {
+        foreach (var p in _players.Values)
+            if (Vector3.DistanceSquared(p.World, at) < range * range)
+                Send(p.Peer, Delivery.Reliable);
+    }
+
+    /// <summary>Call once per tick. A heap of charges goes off over several ticks, so that none of them takes too long.</summary>
+    private void BurnCharges()
+    {
+        for (int i = 0, left = 3; i < _charges.Count && left > 0; i++)
+            if (CurrentTick >= _charges[i].Ends)
+            {
+                var charge = _charges[i];
+                _charges.RemoveAt(i--);
+                left--;
+                GoOff(charge);
+            }
+    }
+
+    private void GoOff(Charge charge)
+    {
+        var kind = charge.Kind;
+        Vector3 middle = charge.At + new Vector3(0f, 0.3f, 0f);
+        _writer.Begin(MessageType.Blast).VarUInt(charge.Id);
+        _writer.Vector3(middle);
+        SendAround(middle, BlastRange);
+        // People before walls, as those still protect whoever is behind them.
+        if (_options.Data.Combat is { } combat)
+        {
+            _inTheWay.Clear();
+            _grid.Query(middle, kind.HurtReach + 2f, _inTheWay);
+            foreach (uint id in _inTheWay.ToList())
+                if (TryPerson(id, out var p) && !InPeace(p, combat))
+                {
+                    Vector3 body = p.World with { Y = Math.Clamp(middle.Y, p.World.Y, p.World.Y + Locomotion.CapsuleHeight) }, chest = p.World + new Vector3(0f, 1f, 0f);
+                    float share = BlastKind.ShareAt(Vector3.Distance(body, middle), kind.HurtReach), harm = kind.Hurts * share;
+                    if (share <= 0f || _collision.WallBetween(middle, chest))
+                        continue;
+                    Absorb(p, ref harm);
+                    if (Hurt(p, harm, DeathCause.Blast, middle, charge.By) || share < 0.3f)
+                        continue;
+                    Vector3 away = (p.World - middle) with { Y = 0f };
+                    KnockDown(p, (away.Length() > 0.1f ? Vector3.Normalize(away) : Vector3.UnitX) * (8f * share) + new Vector3(0f, 4f * share, 0f));
+                }
+        }
+        // Animals only exist while someone is near enough to know of them. They blame whoever lit it, who may have left and come back.
+        var felt = new HashSet<uint>();
+        foreach (var by in _players.Values.Where(p => Vector3.DistanceSquared(p.World, middle) < BlastRange * BlastRange).OrderBy(p => p.Key != charge.By.Key).ToList())
+            foreach (uint id in by.Creatures.ToList())
+                if (felt.Add(id) && CreatureOf(id) is { } c && PlaceOf(c, CurrentTick, CurrentTick) + new Vector3(0f, 0.4f, 0f) is var place && !_collision.WallBetween(middle, place)
+                    && kind.Hurts * BlastKind.ShareAt(Vector3.Distance(place, middle), kind.HurtReach) is > 0f and var harm)
+                    Wound(by, c, harm);
+        if (_options.Data.Raiding is { } rules && Builds != null)
+            foreach (var (building, piece, distance) in Builds.PiecesNear(middle, kind.Reach).ToList())
+                // It may have fallen with another one.
+                if (Builds.Find(piece.Id) != null)
+                    Damage(building, piece, kind.Damage * BlastKind.ShareAt(distance, kind.Reach), rules);
+        foreach (var other in _charges)
+            if (Vector3.Distance(other.At, charge.At) < kind.Reach)
+                other.Ends = Math.Min(other.Ends, CurrentTick + ChainTicks);
+    }
+}

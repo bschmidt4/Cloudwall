@@ -122,6 +122,7 @@ public sealed partial class GameServer
             foreach (var stack in player.Pack)
                 stack.ToStack(options.Data);
         _book = new PlayerBook(saved);
+        WatchAgain(saved?.Watched);
         if (options.Terrain != null)
         {
             options.Terrain.Flora.Wild = options.Data.Wild;
@@ -184,6 +185,7 @@ public sealed partial class GameServer
             Simulate(p);
         UpdateSleepers();
         CrushPeople();
+        BurnCharges();
         foreach (var p in _players.Values)
             p.Record(CurrentTick);
         FlyArrows();
@@ -303,6 +305,7 @@ public sealed partial class GameServer
         }
         Remember(player);
         _players.Remove(player.Id);
+        _leftAt[player.Key] = CurrentTick;
         _grid.Remove(player.Id);
         FallAsleep(player);
         TellClan(_book.ClanOf(player.Key));
@@ -365,6 +368,7 @@ public sealed partial class GameServer
             MessageType.Cast when known => OnCast(player!, ref r),
             MessageType.Reel when known => OnReel(player!, ref r),
             MessageType.Plant when known => OnPlant(player!, ref r),
+            MessageType.SetCharge when known => OnSetCharge(player!, ref r),
             MessageType.Harvest when known => OnHarvest(player!, ref r),
             MessageType.ChangeSky when known && _options.AllowShortcuts => OnChangeSky(player!, ref r),
             MessageType.SkipTime when known && _options.AllowShortcuts => OnSkipTime(player!, ref r),
@@ -652,7 +656,10 @@ public sealed partial class GameServer
         if (!changes.Empty || Islands?.Changed == true)
             Islands?.Collect(changes, CurrentTick);
         if (!changes.Empty)
+        {
+            changes.Watched = Watched();
             _options.Store.Save(changes);
+        }
     }
 
     private void Remember(ServerPlayer p)
@@ -914,6 +921,7 @@ public sealed partial class GameServer
         if (before.Guarded == 0 && p.State.Guarded > 0)
             p.GuardTick = CurrentTick;
         p.Tired = before.Has(MoveFlags.Exhausted);
+        p.Pitch = input.PitchRadians;
         if (!attacks)
             return;
         StopMaking(p);

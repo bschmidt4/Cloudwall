@@ -117,6 +117,30 @@ public sealed class BeastTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_blast_hurts_animals_even_if_whoever_lit_it_was_gone_in_between(bool leaves)
+    {
+        var a = new Arena(CreatureKind.Bear, 12f, weapon: null);
+        Cloudwall.Shared.Net.ClientSession bob = a.S.Join("Bob"), ann = a.Ann;
+        ann.GiveItem(Data.Find("powder_charge")!.Index, 1);
+        a.S.Run(5);
+        ann.SetCharge(0, Field + new Vector3(0f, 0.8f, -1f));
+        a.S.Run(5);
+        a.S.Server.MoveTo(ann.LocalId, Field + new Vector3(0f, 0f, 30f));
+        a.S.Server.MoveTo(bob.LocalId, Field + new Vector3(4f, 0f, 30f));
+        if (leaves)
+        {
+            a.S.Clients.Remove(ann);
+            a.S.Net.ServerEnd.Disconnect(0, "");
+        }
+        a.S.Run(7 * SimConfig.TickRate + 10);
+        var bear = a.Creatures.Add(a.Beast.Rules, new Vector2(Field.X, Field.Z - 1f), a.S.Server.CurrentTick);
+        a.S.Run(SimConfig.TickRate);
+        Assert.True(!a.Alive(bear) || bear.Health < bear.Rules.Health);
+    }
+
+    [Theory]
     [InlineData(CreatureKind.Boar, 6f, 1, 1)]
     [InlineData(CreatureKind.Wolf, 7f, 2, 1)]
     [InlineData(CreatureKind.Bear, 7f, 1, 1)]

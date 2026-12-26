@@ -75,10 +75,12 @@ public sealed class WorldChanges
     public List<(string Owner, string Friend, bool Allowed)> Allowances { get; } = [];
     /// <summary>Clans that are new, have changed or are gone.</summary>
     public List<SavedClan> Clans { get; } = [];
+    /// <summary>When players, by key, were last there or raided, in seconds since 1970, if that was recent. Null if it was not saved this time.</summary>
+    public Dictionary<string, long>? Watched { get; set; }
     /// <summary>All islands there are, or null if that was not saved this time.</summary>
     public List<SavedIsland>? Islands { get; set; }
     public ushort NextIsland { get; set; } = 1;
-    /// <summary>Whether nothing but the way of the islands changed.</summary>
+    /// <summary>Whether nothing but the way of the islands and the time players were last there changed.</summary>
     public bool Empty => Tiles.Count == 0 && Cellars.Count == 0 && Players.Count == 0 && Meetings.Count == 0
         && Objects.Count == 0 && GoneObjects.Count == 0 && GoneProps.Count == 0 && Plants.Count == 0
         && Buildings.Count == 0 && Pieces.Count == 0 && GoneBuildings.Count == 0 && GonePieces.Count == 0 && Allowances.Count == 0 && Clans.Count == 0

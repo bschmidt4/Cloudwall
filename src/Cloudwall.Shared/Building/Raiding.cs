@@ -1,0 +1,59 @@
+using System.Text.Json.Serialization;
+using Cloudwall.Shared.Items;
+using Cloudwall.Shared.World;
+
+namespace Cloudwall.Shared.Building;
+
+/// <summary>How much it takes to break what others built.</summary>
+/// <param name="Wood">How much damage a wooden piece takes until it falls.</param>
+/// <param name="Weak">How much of that doors, chests and beds take.</param>
+/// <param name="Foundation">How many times as much foundations take.</param>
+/// <param name="MendWaitSeconds">For how long after the last damage a piece can't be repaired.</param>
+/// <param name="AwayMinutes">How long after the last of its owners left a base gets tougher, and how long after it was last damaged.</param>
+/// <param name="AwayTimes">How many times tougher it is then.</param>
+public sealed record RaidRules(float Wood, float Stone, float Weak, float Foundation, float MendWaitSeconds, float AwayMinutes, float AwayTimes)
+{
+    [JsonIgnore]
+    public string? Problem => Wood is not (>= 1f and <= 1e6f) || Stone is not (>= 1f and <= 1e6f) ? "wood and stone must be 1 to 1000000"
+        : Weak is not (>= 0.01f and <= 100f) || Foundation is not (>= 0.01f and <= 100f) ? "weak and foundation must be 0.01 to 100"
+        : MendWaitSeconds is not (>= 0f and <= 86400f) ? "mendWaitSeconds must be 0 to 86400"
+        : AwayMinutes is not (>= 0f and <= 10_000f) || AwayTimes is not (>= 1f and <= 1000f) ? "awayMinutes must be 0 to 10000 and awayTimes 1 to 1000" : null;
+
+    [JsonIgnore]
+    public uint MendWait => (uint)MathF.Round(MendWaitSeconds * SimConfig.TickRate);
+    [JsonIgnore]
+    public uint AwayAfter => (uint)MathF.Round(AwayMinutes * 60f * SimConfig.TickRate);
+
+    /// <summary>How much damage a new piece takes until it falls. One that is worn takes less.</summary>
+    public float Toughness(PieceKind kind) => (kind.Material == PieceMaterial.Stone ? Stone : Wood)
+        * (kind.Shape is PieceShape.Door or PieceShape.Chest or PieceShape.Bed ? Weak : kind.Shape == PieceShape.Foundation ? Foundation : 1f);
+
+    /// <summary>What a swing with a tool does to a piece: an axe cuts wood, and a pick breaks stone.</summary>
+    public static float Harm(ItemKind? tool, PieceKind kind) =>
+        tool?.Tool == (kind.Material == PieceMaterial.Stone ? ToolKind.Pick : ToolKind.Axe) ? tool.Breaks : 0f;
+}
+
+/// <summary>Something that is set down and goes off a little later.</summary>
+/// <param name="Damage">What it does to whatever is built right beside it.</param>
+/// <param name="Reach">How far away that ends, in meters.</param>
+/// <param name="Hurts">What it does to people and animals right beside it.</param>
+/// <param name="HurtReach">How far away that ends.</param>
+/// <param name="Seconds">How long there is to get away.</param>
+public sealed record BlastKind(
+    [property: JsonRequired] float Damage, [property: JsonRequired] float Reach, [property: JsonRequired] float Hurts, [property: JsonRequired] float HurtReach,
+    [property: JsonRequired] float Seconds)
+{
+    [JsonIgnore]
+    public uint Ticks => (uint)MathF.Round(Seconds * SimConfig.TickRate);
+
+    [JsonIgnore]
+    public bool Fine => Damage is >= 0f and <= 1e6f && Hurts is >= 0f and <= 1000f && Reach is >= 0.5f and <= 10f && HurtReach is >= 0.5f and <= 20f && Seconds is >= 1f and <= 120f;
+
+    /// <summary>All of it within a meter, then less and less.</summary>
+    public static float ShareAt(float distance, float reach) => distance <= MathF.Min(1f, reach) ? 1f : distance >= reach ? 0f : (reach - distance) / (reach - 1f);
+}
+
+/// <summary>What else than stone comes out of rock.</summary>
+/// <param name="Cave">What is in the veins of natural caves, and how often one comes with each stone.</param>
+/// <param name="Boulders">What is in the boulders of some regions, and how many at least and at most.</param>
+public sealed record MineralRules((ItemKind Item, float Chance) Cave, IReadOnlyDictionary<Biome, (ItemKind Item, int Least, int Most)> Boulders);

@@ -233,7 +233,7 @@ public sealed class ClientSession : IDisposable
     public event Action<BuildProblem>? BuildRefused;
 
     /// <summary>The last piece the player asked about: how worn it is, from 0 to 1, and what it takes to repair it. Nothing if it isn't worth it, or not theirs.</summary>
-    public (uint Piece, float Worn, IReadOnlyList<(ItemKind Kind, int Count)> Cost)? Condition { get; private set; }
+    public (uint Piece, float Worn, bool Mine, IReadOnlyList<(ItemKind Kind, int Count)> Cost)? Condition { get; private set; }
 
     /// <summary>The local player's health and needs, in whole numbers, or null on worlds without them.</summary>
     public Vitals? Vitals { get; private set; }
@@ -627,6 +627,23 @@ public sealed class ClientSession : IDisposable
                 trees.Add(tree);
         }
         return [.. trees];
+    }
+
+    /// <summary>The server answered how worn a piece is, and whether they may do as they like with it.</summary>
+    public event Action<uint, float, bool>? ConditionTold;
+    /// <summary>Something built was damaged: by whom or 0 for a blast, how worn it is now, and whether its owners are away.</summary>
+    public event Action<uint, uint, float, bool>? PieceStruck;
+    /// <summary>Someone lit a charge: its id, where it lies, and for how many seconds it burns.</summary>
+    public event Action<uint, Vector3, float>? ChargeSet;
+    public event Action<uint, Vector3>? Blast;
+
+    /// <summary>Sets down a charge and lights it.</summary>
+    public void SetCharge(int slot, Vector3 at)
+    {
+        _writer.Begin(MessageType.SetCharge).Byte((byte)slot);
+        _writer.UInt16(Pack.Slots[slot].Item);
+        _writer.Vector3(at);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
     public void Plant(int slot, int x, int z)
@@ -1045,14 +1062,33 @@ public sealed class ClientSession : IDisposable
                 break;
             case MessageType.Condition:
             {
-                var (piece, worn, cost) = (r.VarUInt(), r.Byte() / 100f, new List<(ItemKind, int)>());
+                var (piece, worn, mine, cost) = (r.VarUInt(), r.Byte() / 100f, r.Bool(), new List<(ItemKind, int)>());
                 for (int i = r.Byte(); i > 0 && !r.Failed; i--)
                     if ((r.UInt16(), r.UInt16()) is var (item, count) && item < Data.Items.Count)
                         cost.Add((Data.Items[item], count));
                 if (!r.Failed)
-                    Condition = (piece, worn, cost);
+                {
+                    Condition = (piece, worn, mine, cost);
+                    ConditionTold?.Invoke(piece, worn, mine);
+                }
                 break;
             }
+            case MessageType.PieceStruck:
+                if ((r.VarUInt(), r.VarUInt(), r.Byte() / 100f, r.Bool()) is var (striker, struckPiece, nowWorn, tough) && !r.Failed)
+                {
+                    if (Condition is { } shown && shown.Piece == struckPiece)
+                        Condition = shown with { Worn = nowWorn };
+                    PieceStruck?.Invoke(striker, struckPiece, nowWorn, tough);
+                }
+                break;
+            case MessageType.ChargeSet:
+                if ((r.VarUInt(), r.Vector3(), r.VarUInt()) is var (lit, laid, fuse) && !r.Failed)
+                    ChargeSet?.Invoke(lit, laid, fuse / (float)SimConfig.TickRate);
+                break;
+            case MessageType.Blast:
+                if ((r.VarUInt(), r.Vector3()) is var (blown, blownAt) && !r.Failed)
+                    Blast?.Invoke(blown, blownAt);
+                break;
             case MessageType.Refused:
                 BuildRefused?.Invoke((BuildProblem)r.Byte());
                 break;

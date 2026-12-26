@@ -336,6 +336,25 @@
     "warmth": 1.8,
     "reach": 6
   },
+  // How much damage it takes to break something new that others built. What is worn takes less. Tools and charges are in items.json.
+  "raiding": {
+    "wood": 400,
+    "stone": 2000,
+    // How many times that for doors, chests and beds, and for foundations.
+    "weak": 0.5,
+    "foundation": 2,
+    // For how long after the last damage a piece can't be repaired.
+    "mendWaitSeconds": 60,
+    // This long after the last of its owners has left, and after it was last damaged, everything is this many times tougher until
+    // one of them is back.
+    "awayMinutes": 15,
+    "awayTimes": 5
+  },
+  // What else than stone is in rock: with this chance beside each stone from a vein in a natural cave, and in boulders of a region.
+  "minerals": {
+    "cave": { "item": "saltpeter", "chance": 0.15 },
+    "boulders": { "canyon": { "item": "sulfur", "least": 1, "most": 3 } }
+  },
   // How many can be in one clan, and how long someone who left one must wait until they can be in another.
   "clans": { "most": 8, "rejoinMinutes": 60 },
   // How many meters each kind of voice carries, and how many people someone hears at once. If more talk, those are the nearest.

@@ -146,6 +146,11 @@ public sealed partial class GameServer
         }
         if (_pieceInfo[id] is var info && info.Worn >= WearRules.Least)
         {
+            if (JustHit(info))
+            {
+                Refuse(p, BuildProblem.JustHit);
+                return true;
+            }
             var cost = MendCost(piece, rules);
             if (cost.Exists(c => p.Pack.CountOf(c.Kind.Index) < c.Count))
             {
@@ -185,6 +190,7 @@ public sealed partial class GameServer
         double worn = _pieceInfo[piece.Id].Worn;
         _writer.Begin(MessageType.Condition).VarUInt(piece.Id);
         _writer.Byte((byte)Math.Clamp(worn * 100.0, 0.0, 99.0));
+        _writer.Bool(Allowed(p, _pieceInfo[piece.Id].Owner));
         var cost = worn >= WearRules.Least && Allowed(p, _pieceInfo[piece.Id].Owner) ? MendCost(piece, rules) : [];
         _writer.Byte((byte)cost.Count);
         foreach (var (kind, count) in cost)

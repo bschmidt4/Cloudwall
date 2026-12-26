@@ -26,12 +26,13 @@ public partial class CraftView(ClientSession session) : PanelContainer
     /// <summary>The player would rather cook.</summary>
     public event Action? SwitchPressed;
     private double _wait;
-    private bool? _sortedForBench;
+    private (bool Bench, bool Fire)? _sortedFor;
+    private bool _atFire;
 
     public CraftView() : this(null!) { }
 
     /// <summary>Whether there is a fire to cook on instead.</summary>
-    public bool AtFire { set => _cook.Visible = value; }
+    public bool AtFire { set => _cook.Visible = _atFire = value; }
 
     /// <summary>The bench the player stands at, or null.</summary>
     public RemoteObject? Bench { get; private set; }
@@ -128,8 +129,8 @@ public partial class CraftView(ClientSession session) : PanelContainer
             if (!row.Box.Visible)
                 continue;
             row.Name.Text = (recipe.Count > 1 ? $"{recipe.Count} " : "") + recipe.Makes.Name;
-            bool enough = Fill(row.Needs, recipe.Needs, recipe.AtBench && Bench == null ? "At a workbench:   " : "");
-            row.One.Disabled = !enough || (recipe.AtBench && Bench == null) || (making != null && making.Value.Recipe != recipe);
+            bool enough = Fill(row.Needs, recipe.Needs, recipe.AtBench && Bench == null ? "At a workbench:   " : recipe.AtFire && !_atFire ? "At a burning fire:   " : "");
+            row.One.Disabled = !enough || !Here(recipe) || (making != null && making.Value.Recipe != recipe);
             if (row.Five != null)
                 row.Five.Disabled = row.One.Disabled;
         }
@@ -152,18 +153,21 @@ public partial class CraftView(ClientSession session) : PanelContainer
             row.Name.Text = $"{kind.Name}, {100 - 100 * tool.Wear / kind.Uses}% left";
             row.One.Disabled = !Fill(row.Needs, cost, Bench == null ? "At a workbench:   " : "") || Bench == null || making != null;
         }
-        Sort(Bench != null);
+        Sort();
         _hint.Text = hidden > 0 ? "Pick up new materials to find out what else can be made." : "";
     }
 
-    /// <summary>What a bench is for comes first at one. Only when arriving or leaving, so that nothing moves away from under the mouse.</summary>
-    private void Sort(bool atBench)
+    private bool Here(Recipe recipe) => recipe.AtBench ? Bench != null : !recipe.AtFire || _atFire;
+
+    /// <summary>What a bench or fire is for comes first at one. Only when arriving or leaving, so that nothing moves away from under the mouse.</summary>
+    private void Sort()
     {
-        if (_sortedForBench == atBench)
+        bool atBench = Bench != null;
+        if (_sortedFor == (atBench, _atFire))
             return;
-        _sortedForBench = atBench;
+        _sortedFor = (atBench, _atFire);
         var recipes = session.Data.Recipes;
-        var rows = recipes.OrderBy(r => r.AtBench != atBench).Select(r => _recipes[r.Index].Box);
+        var rows = recipes.OrderBy(r => !Here(r) ? 2 : r.AtBench || r.AtFire ? 0 : 1).Select(r => _recipes[r.Index].Box);
         rows = atBench ? _repairs.Values.Select(r => r.Box).Concat(rows) : rows.Concat(_repairs.Values.Select(r => r.Box));
         int i = 0;
         foreach (var row in rows.ToList())

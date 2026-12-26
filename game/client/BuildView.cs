@@ -100,6 +100,8 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         BuildProblem.PackFull => "Your pack is full",
         BuildProblem.Soil => "That does not grow in this region",
         BuildProblem.TreesTooClose => "Another tree is too close. Leave about 8 m between them",
+        BuildProblem.JustHit => "Someone just damaged it. Wait a minute",
+        BuildProblem.NotHere => "Fire powder can't be set off here",
         BuildProblem.TooManyCrops => "You already have as many plants in the ground as you can look after",
         _ => "",
     };
@@ -144,7 +146,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         var known = session.Condition is { } c && c.Piece == _piece ? c : default;
         string worn = $"{known.Worn * 100f:0}% worn", down = $"X: take down the {name}";
         if (!hammer)
-            return known.Worn > 0.5f && _near ? $"The {name} is {worn}. It can be repaired with a hammer" : "";
+            return known.Worn > 0.5f && known.Mine && _near ? $"The {name} is {worn}. It can be repaired with a hammer" : "";
         if (known.Cost is not { Count: > 0 } cost)
             return known.Worn >= WearRules.Least ? $"{down} ({worn})" : down;
         string takes = string.Join(" and ", cost.Select(n => $"{n.Count} {n.Kind.Name.ToLowerInvariant()}{(n.Count > 1 ? n.Kind.Name.EndsWith("ch") ? "es" : "s" : "")}"));

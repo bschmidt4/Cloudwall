@@ -5,7 +5,8 @@ namespace Cloudwall.Shared.Items;
 /// <summary>What can be made from what.</summary>
 /// <param name="Index">Its place in the list. Used on the network.</param>
 /// <param name="AtBench">Only beside a workbench.</param>
-public sealed record Recipe(ushort Index, ItemKind Makes, int Count, IReadOnlyList<(ItemKind Kind, int Count)> Needs, int Ticks, bool AtBench)
+/// <param name="AtFire">Only beside a burning fire.</param>
+public sealed record Recipe(ushort Index, ItemKind Makes, int Count, IReadOnlyList<(ItemKind Kind, int Count)> Needs, int Ticks, bool AtBench, bool AtFire = false)
 {
     /// <summary>Players find out about a recipe once they have held everything it needs.</summary>
     public bool KnownTo(IReadOnlySet<ushort> held) => Needs.All(n => held.Contains(n.Kind.Index));

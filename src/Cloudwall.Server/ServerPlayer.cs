@@ -128,6 +128,8 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public bool Flew;
     /// <summary>Whether they were out of breath when they struck, and not only because of it.</summary>
     public bool Tired;
+    /// <summary>How far up they looked with their last input.</summary>
+    public float Pitch;
     /// <summary>What others have been told is in hand, on the shoulder and worn: one more than the item, or 0 for nothing.</summary>
     public (uint Hand, uint Shoulder, uint Head, uint Body, uint Arm) ShownHeld;
     /// <summary>What is on the shoulder, and the id it has in saves.</summary>

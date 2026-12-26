@@ -41,6 +41,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private HaulView _haul = null!;
     private FireView _fire = null!;
     private FishView _fish = null!;
+    private ChargeField _charges = null!;
     private GardenView? _garden;
     private BuildingCollision? _buildings;
     private BuildView? _build;
@@ -125,7 +126,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     CraftProblem.NoBench => "You are too far from a workbench.",
                     CraftProblem.HandsFull => "You need both hands free to make something.",
                     CraftProblem.Materials => "You have run out of materials.",
-                    CraftProblem.NoFire => "You need a burning fire to cook.",
+                    CraftProblem.NoFire => "You need a burning fire for that.",
                     _ => "There is no room for it here.",
                 }, 3f);
         };
@@ -155,6 +156,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (struck.By != _session.LocalId)
                 _others.GetValueOrDefault(struck.By)?.Swing();
         };
+        _session.PieceStruck += (by, _, _, _) =>
+        {
+            if (by != 0 && by != _session.LocalId)
+                _others.GetValueOrDefault(by)?.Swing();
+        };
+        AddChild(_charges = new ChargeField(_session, _collision));
         _session.Died += (cause, by) =>
         {
             // Or it would hide what happened.
@@ -252,6 +259,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role == "sailor" ? new GlidePilot(_session)
                     : role is "solver" or "guesser" or "late" ? new PuzzlePilot(_session, role, () => _stone, id => _islands.Of(id)?.Puzzle)
                     : role is "founder" or "recruit" or "defector" ? new ClanPilot(_session, role, _clan)
+                    : role is "owner" or "raider" ? new RaidPilot(_session, role, Prompt)
                     : role is "caller" or "hearer" ? new VoicePilot(_session, role, _voice)
                     : role is "blessed" or "reborn" ? new RelicPilot(_session, role)
                     : role is "settler" or "islander" or "castaway" ? new AboardPilot(_session, role)
@@ -322,7 +330,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             _hud.Say("You have no arrows.", 2f);
         }
-        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && _fish.Click())
+        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && (_fish.Click() || _charges.Click()))
         {
             _ignoreClick = true;
         }
@@ -757,20 +765,20 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (_session.Line.State != LineState.None && !_pack.Visible)
             return _fish.Prompt;
         if (UsesPiece && !_pack.Visible)
-            return Lines(_build!.UsePrompt, _build.Prompt);
+            return Lines(_build!.UsePrompt, BuildLine);
         if (_find is { } find)
             return Lines(_session.Data.YieldOf(find.Prop.Kind) is { } gives ? $"E: pick {(find.Prop.IsPlant ? "" : "up ")}{_session.Data.Items[gives.Item].Name.ToLowerInvariant()}{(gives.Count > 1 ? $" ({gives.Count})" : "")}" : "", BuildLine);
         if (_stone != null)
             return StonePrompt;
         if (_target == null && !_pack.Visible && _garden is { Target.Ripe: true } garden)
-            return Lines(garden.Prompt, _build?.Prompt);
+            return Lines(garden.Prompt, BuildLine);
         if (_target == null)
             return _pack.Visible ? ""
-                : Robs ? Lines(BodyPrompt, _build?.Prompt) : Lines(CanRob ? "" : BodyPrompt, _garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : !_haul.CanAct && AtFire ? _fire.Prompt : "",
+                : Robs ? Lines(BodyPrompt, BuildLine) : Lines(CanRob ? "" : BodyPrompt, _charges.Prompt, _garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : !_haul.CanAct && AtFire ? _fire.Prompt : "",
                     !_haul.CanAct && !AtBench && _canDrink && !(AtFire && _fire.CanAct) ? _session.Vitals is not { Water: < Vitals.Enough } ? "E: fill your flask" : _session.Pack.Thirsty ? "E: drink and fill your flask" : "E: drink" : "",
                     AtFire && !AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the fire apart" : "",
                     FoodInHand is { } food && _session.Vitals!.Value.Wants(food, _session.InHand!.Cures) ? $"Click: {(_session.InHand!.Holds > 0 ? "drink from" : "eat")} {_session.Data.NameOf(_session.Pack.Slots[_session.Hand]).ToLowerInvariant()} ({CookView.Describe(food)})" : "", EssenceInHand is { } power && _session.Gains(power) ? $"Click: take in the {_session.InHand!.Name.ToLowerInvariant()}" : "", _build?.Prompt,
-                    AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the workbench with you" : "", FoodInHand == null && EssenceInHand == null && _fish.Prompt == "" ? _work?.Prompt : "", _craft.Doing(_clock));
+                    AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the workbench with you" : "", FoodInHand == null && EssenceInHand == null && _session.InHand?.Blast == null && _fish.Prompt == "" ? _work?.Prompt : "", _craft.Doing(_clock));
         if (_target.Kind == ObjectKind.Cache)
             return Lines("E: open the chest", BuildLine);
         var items = _target.Items;
@@ -778,7 +786,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     }
 
     /// <summary>What a click or X would do to a building or rock, which matters even with something to pick up in front of it.</summary>
-    private string? BuildLine => _pack.Visible ? "" : _work is { AtRock: true } work ? work.Prompt : _build?.Prompt;
+    private string? BuildLine => _pack.Visible ? "" : Lines(_charges.Prompt, WorkLine);
+    private string? WorkLine => _work is { AtRock: true } work ? work.Prompt : _work is { AtPiece: true } breaks ? Lines(breaks.Prompt, _build?.Prompt) : _build?.Prompt;
 
     /// <summary>The person closest to where the camera points, within talking distance.</summary>
     private uint? Facing()
@@ -1052,7 +1061,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             (_target, _find, _stone) = (null, null, null);
         else
             FindTarget(_session.Here);
-        _work?.Aim(state, _yaw);
+        _work?.Aim(state, _yaw, _autopilot?.Pitch ?? _pitch);
+        _charges.Aim(_camera, _cameraDistance, state);
         _haul.Aim(state, _yaw);
         _fire.Aim(state, _yaw, now);
         _garden?.Aim(_pack.Visible ? null : AimPoint(), _clock);

@@ -452,14 +452,23 @@ public sealed class WorldObjects
     }
 
     /// <summary>The nearest thing of a kind that lies still and suits, or 0.</summary>
-    internal uint Closest(ObjectKind kind, Vector3 at, float radius, Func<ObjectPose, bool> suits)
+    internal uint Closest(ObjectKind kind, Vector3 at, float radius, Func<ObjectPose, bool> suits, bool burning = false)
     {
         uint best = 0;
         float nearest = float.MaxValue;
         foreach (var item in Near(at, radius))
-            if (item.Kind == kind && !item.Moving && Vector3.DistanceSquared(item.Pose.Position, at) is var distance && distance < nearest && suits(item.Pose))
+            if (item.Kind == kind && !item.Moving && Vector3.DistanceSquared(item.Pose.Position, at) is var distance && distance < nearest && (!burning || BurnsFor(item.Id) > 0) && suits(item.Pose))
                 (best, nearest) = (item.Id, distance);
         return best;
+    }
+
+    /// <summary>Whether something that can be moved is at a point.</summary>
+    internal bool LooseAt(Vector3 at)
+    {
+        foreach (var item in Near(at, ObjectForm.LongestReach + 1f))
+            if (item.Form.Holds(item.Pose, at))
+                return true;
+        return false;
     }
 
     /// <summary>Whether any point along a log or trunk is somewhere, given each point and how thick the wood is there.</summary>

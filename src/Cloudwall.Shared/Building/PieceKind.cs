@@ -27,7 +27,7 @@ public sealed record BuildRules(int ClaimReach, int StartClear, int FullRefundMi
 }
 
 /// <summary>Why something can't be built, taken down or used.</summary>
-public enum BuildProblem : byte { None, Taken, Unsupported, NeedsDoorway, NeedsFloor, Uneven, Blocked, TooFar, Claimed, NearStart, Full, Private, NotEmpty, NeedsHammer, HandsFull, Soil, TooManyCrops, TreesTooClose, Materials, TooThin, BuiltAbove, NotYours, TunnelsFull, PackFull, NearCave, Littered, TakenBed }
+public enum BuildProblem : byte { None, Taken, Unsupported, NeedsDoorway, NeedsFloor, Uneven, Blocked, TooFar, Claimed, NearStart, Full, Private, NotEmpty, NeedsHammer, HandsFull, Soil, TooManyCrops, TreesTooClose, Materials, TooThin, BuiltAbove, NotYours, TunnelsFull, PackFull, NearCave, Littered, TakenBed, JustHit, NotHere }
 
 /// <summary>Which place in a building's grid something takes. Only one thing fits in each.</summary>
 public enum SlotKind : byte { Cell, Edge, Volume, Corner, Door, Against }
@@ -64,6 +64,29 @@ public readonly record struct SolidBox(Vector3 Center, Vector3 Size, Quaternion 
     {
         Vector3 local = Vector3.Abs(Vector3.Transform(point - Center, Quaternion.Conjugate(Turn)));
         return Vector3.Max(local - Size / 2f, Vector3.Zero).Length();
+    }
+
+    /// <summary>The point of it that is closest to another.</summary>
+    public Vector3 Nearest(Vector3 point) => Center + Vector3.Transform(Vector3.Clamp(Vector3.Transform(point - Center, Quaternion.Conjugate(Turn)), Size / -2f, Size / 2f), Turn);
+
+    /// <summary>Where a line first meets it, from 0 at its beginning to 1 at its end, or null if it misses.</summary>
+    public float? Meets(Vector3 from, Vector3 to)
+    {
+        Vector3 start = Vector3.Transform(from - Center, Quaternion.Conjugate(Turn)), way = Vector3.Transform(to - from, Quaternion.Conjugate(Turn));
+        float enter = 0f, leave = 1f;
+        for (int i = 0; i < 3; i++)
+        {
+            float half = Size[i] / 2f;
+            if (MathF.Abs(way[i]) < 1e-6f)
+            {
+                if (MathF.Abs(start[i]) > half)
+                    return null;
+                continue;
+            }
+            float a = (-half - start[i]) / way[i], b = (half - start[i]) / way[i];
+            (enter, leave) = (MathF.Max(enter, MathF.Min(a, b)), MathF.Min(leave, MathF.Max(a, b)));
+        }
+        return enter <= leave ? enter : null;
     }
 
     /// <summary>Whether two boxes run into each other by more than this in every direction. Merely touching doesn't count.</summary>

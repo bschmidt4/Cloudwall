@@ -72,6 +72,12 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
         ObjectKind.Cart => CartShape.DistanceTo(pose, point), ObjectKind.Campfire => FireShape.DistanceTo(pose, point), _ => BenchShape.DistanceTo(pose, point),
     };
 
+    /// <summary>Whether something at this point lies on or in it, and it could be moved from there. Bags and fires hold up nothing.</summary>
+    public bool Holds(in ObjectPose pose, Vector3 point) => Kind switch
+    {
+        ObjectKind.Cart or ObjectKind.Bench => DistanceOutside(pose, point) < 0.1f, ObjectKind.Log or ObjectKind.Trunk => DistanceTo(pose, point) < Radius + 0.1f, _ => false,
+    };
+
     /// <summary>How far a point is from the line through the middle of this.</summary>
     public float DistanceTo(in ObjectPose pose, Vector3 point) => (Nearest(pose, point) - point).Length();
 
