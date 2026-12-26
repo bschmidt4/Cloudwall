@@ -20,8 +20,6 @@ public sealed class TerrainMap(LandMap land)
     /// <summary>Heights change in steps of 1/64 m.</summary>
     private const float Step = 1f / 64f;
     private const short MaxChange = 8 * 64;
-    /// <summary>The most a spot can rise between being dug to the bottom and piled to the top.</summary>
-    public const float MaxRise = 2 * MaxChange * Step + 0.5f;
     public const float BrushRadius = 2.2f;
     private const float BrushDepth = 0.5f;
 
@@ -33,6 +31,7 @@ public sealed class TerrainMap(LandMap land)
 
     private readonly Dictionary<(int X, int Z), Tile> _tiles = [];
     private readonly List<Cellar> _cellars = [];
+    private readonly Dictionary<(int X, int Z), List<Cellar>> _cellarsByTile = [];
 
     public LandMap Land { get; } = land;
     public Flora Flora { get; } = new(land);
@@ -114,13 +113,36 @@ public sealed class TerrainMap(LandMap land)
     /// <summary>Ground nobody may change: cellars, the cliff edge, and around trees and boulders.</summary>
     private bool IsProtected(int x, int z) => Land.IsBedrock(x, z) || !Land.IsLand(x, z) || InCellar(x, z) || Flora.Covers(x, z);
 
-    private bool InCellar(int x, int z)
+    private bool InCellar(int x, int z) => CellarAt(x, z) != null;
+
+    private Cellar? CellarAt(int x, int z)
     {
-        foreach (var c in _cellars)
+        foreach (var c in CellarsIn(TileOf(x, z)))
             if (c.Covers(x, z))
-                return true;
-        return false;
+                return c;
+        return null;
     }
+
+    /// <summary>Cellars that reach into a tile.</summary>
+    public IReadOnlyList<Cellar> CellarsIn((int X, int Z) tile) => _cellarsByTile.TryGetValue(tile, out var list) ? list : [];
+
+    private void Register(in Cellar cellar)
+    {
+        _cellars.Add(cellar);
+        var (x0, z0) = TileOf(cellar.MinX, cellar.MinZ);
+        var (x1, z1) = TileOf(cellar.MaxX, cellar.MaxZ);
+        for (int x = x0; x <= x1; x++)
+            for (int z = z0; z <= z1; z++)
+            {
+                if (!_cellarsByTile.TryGetValue((x, z), out var list))
+                    _cellarsByTile[(x, z)] = list = [];
+                list.Add(cellar);
+            }
+    }
+
+    /// <summary>Where someone above ground stands. Over a cellar that is its leveled ground, even above the open hatch.</summary>
+    public float StandingHeightAt(float x, float z) =>
+        CellarAt((int)MathF.Round(x), (int)MathF.Round(z)) is { } c ? c.Height : HeightAt(x, z);
 
     /// <summary>Levels the ground and opens a hatch, if the spot allows it.</summary>
     public bool TryPlaceCellar(uint id, Vector3 at, out Cellar cellar, out GroundRect rect)
@@ -128,9 +150,6 @@ public sealed class TerrainMap(LandMap land)
         int x0 = (int)MathF.Round(at.X), z0 = (int)MathF.Round(at.Z);
         cellar = new Cellar(id, x0, z0, 0f);
         rect = new GroundRect(cellar.MinX, cellar.MinZ, cellar.MaxX, cellar.MaxZ);
-        foreach (var other in _cellars)
-            if (other.Overlaps(cellar))
-                return false;
         float level = HeightAt(x0, z0);
         if (!float.IsFinite(level))
             return false;
@@ -149,7 +168,7 @@ public sealed class TerrainMap(LandMap land)
                 Edit(x, z).Change[IndexOf(x, z)] = (short)MathF.Round((level - Land.HeightAt(x, z)) / Step);
         foreach (var (x, z) in cellar.Holes())
             Edit(x, z).Hole[IndexOf(x, z)] = true;
-        _cellars.Add(cellar);
+        Register(cellar);
         Changed?.Invoke(rect);
         return true;
     }
@@ -160,7 +179,7 @@ public sealed class TerrainMap(LandMap land)
         uint id = cellar.Id;
         if (_cellars.Exists(c => c.Id == id))
             return false;
-        _cellars.Add(cellar);
+        Register(cellar);
         return true;
     }
 

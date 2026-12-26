@@ -17,8 +17,8 @@ public partial class ServerMain(LaunchArgs args) : Node3D
 {
     private const int ReportSeconds = 10;
 
-    private LiteNetTransport _net = null!;
-    private GameServer _server = null!;
+    private LiteNetTransport? _net;
+    private GameServer? _server;
     private GodotCollision _collision = null!;
     private SqliteWorldStore? _store;
     private StreamWriter? _log;
@@ -29,14 +29,28 @@ public partial class ServerMain(LaunchArgs args) : Node3D
     public override void _Ready()
     {
         Engine.MaxFps = 120;
-        int port = args.Get("port", SimConfig.DefaultPort);
-        _net = LiteNetTransport.Listen(port, args.Get("max-players", 250));
-        _collision = new GodotCollision(GetWorld3D().Space);
-        _server = args.Get("map", "flat") switch
+        try
         {
-            "island" => IslandMap(),
+            Start();
+        }
+        catch (Exception e)
+        {
+            Stop("could not start", e);
+        }
+    }
+
+    private void Start()
+    {
+        int port = args.Get("port", SimConfig.DefaultPort);
+        _net = LiteNetTransport.Listen(port, args.Get("max-players", 250), args.Get("max-per-address", 4));
+        _collision = new GodotCollision(GetWorld3D().Space);
+        string map = args.Get("map", "land");
+        _server = map switch
+        {
             "land" => LandMap(),
-            _ => FlatMap(),
+            "island" => IslandMap(),
+            "flat" => FlatMap(),
+            _ => throw new ArgumentException($"There is no map called \"{map}\". Use land, island or flat."),
         };
         _server.HitLanded += (_, _) => _attacksLanded++;
         if (args.Get("metrics", "") is { Length: > 0 } path)
@@ -44,12 +58,29 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             _log = new StreamWriter(path) { AutoFlush = true };
             _log.WriteLine("seconds,players,p50_ms,p99_ms,max_ms,within_budget_percent,down_kbps_per_player,disconnects");
         }
-        GD.Print($"[server] listening on port {port}");
+        GD.Print($"[server] map {map} on port {port}, " + (_store == null ? "not saved" : $"saved to {Path.GetFullPath(WorldPath)}"));
+    }
+
+    /// <summary>A server that can't run properly must end, not linger half working.</summary>
+    private void Stop(string what, Exception e)
+    {
+        GD.PrintErr($"[server] {what}: {e.Message}{(e.InnerException is { } inner ? $" ({inner.Message})" : "")}\n{e.StackTrace}");
+        SetPhysicsProcess(false);
+        _server?.DisconnectAll("The server ran into a problem and had to stop.");
+        GetTree().Quit(1);
     }
 
     public override void _PhysicsProcess(double delta)
     {
-        _server.Tick();
+        try
+        {
+            _server!.Tick();
+        }
+        catch (Exception e)
+        {
+            Stop("stopped", e);
+            return;
+        }
         if (++_ticks % (ReportSeconds * SimConfig.TickRate) != 0)
             return;
         var m = _server.Metrics.Take(_server.PlayerCount, 1000.0 / SimConfig.TickRate);
@@ -61,27 +92,36 @@ public partial class ServerMain(LaunchArgs args) : Node3D
 
     public override void _ExitTree()
     {
-        if (_store != null)
+        try
         {
-            _server.SaveNow();
-            _store.Dispose();
+            _server?.SaveNow();
         }
-        _net?.Dispose();
-        _collision?.Free();
-        _log?.Dispose();
+        catch (Exception e)
+        {
+            GD.PrintErr($"[server] the last changes could not be saved: {e.Message}");
+        }
+        finally
+        {
+            _store?.Dispose();
+            _net?.Dispose();
+            _collision?.Free();
+            _log?.Dispose();
+        }
     }
+
+    private string WorldPath => args.Get("world", "../saves/world.db");
 
     /// <summary>The mainland. Changes are saved to --world. "--start N" puts everyone at one start point.</summary>
     private GameServer LandMap()
     {
         var map = new TerrainMap(Mainland.Map);
-        string path = args.Get("world", "../saves/world.db");
+        string path = WorldPath;
         if (Path.GetDirectoryName(Path.GetFullPath(path)) is { } folder)
             Directory.CreateDirectory(folder);
         _store = new SqliteWorldStore(path);
         _collision.Ground = new GroundCollision(map, GetWorld3D().Space);
         int only = args.Get("start", -1);
-        return new GameServer(_net, _collision, new ServerOptions
+        return new GameServer(_net!, _collision, new ServerOptions
         {
             Terrain = map,
             Store = _store,
@@ -93,9 +133,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             {
                 var place = map.Land.Starts[only >= 0 ? only : start];
                 float x = place.X + MathF.Cos(id * 2.4f) * 5f, z = place.Z + MathF.Sin(id * 2.4f) * 5f;
-                float ground = map.HeightAt(x, z);
-                // Someone may have dug or built a hatch here, so drop in from just above.
-                return new NVector3(x, (float.IsNaN(ground) ? map.Land.SurfaceAt(x, z) : ground) + 1f, z);
+                return new NVector3(x, map.StandingHeightAt(x, z) + 1f, z);
             },
         });
     }
@@ -108,7 +146,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         var shape = new IslandShape(seed, radius);
         var start = new NVector3(0, 100, 0);
         GameServer server = null!;
-        server = new GameServer(_net, _collision, new ServerOptions
+        server = new GameServer(_net!, _collision, new ServerOptions
         {
             SpawnFrame = 1,
             SpawnPoint = (id, _) =>
@@ -135,7 +173,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         }
         // Scatter arrivals evenly over a disc. A wide one is used for load tests.
         float scatter = args.Get("scatter", 1);
-        return new GameServer(_net, _collision, new ServerOptions
+        return new GameServer(_net!, _collision, new ServerOptions
         {
             SpawnPoint = (id, _) => new(MathF.Cos(id * 2.4f) * MathF.Sqrt(id) * scatter, 0.05f, MathF.Sin(id * 2.4f) * MathF.Sqrt(id) * scatter),
         });

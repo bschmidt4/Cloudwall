@@ -26,11 +26,20 @@ public sealed class ServerOptions
 public sealed class GameServer
 {
     private const int InterestEveryTicks = 6;
+    /// <summary>Missing ticks a player may owe before the server moves on without them.</summary>
+    private const float MaxDebt = 10f;
+    private const int IdleTimeoutTicks = 60 * SimConfig.TickRate;
+    /// <summary>New players are only remembered after playing this long, so passing visitors don't fill the save.</summary>
+    private const int RememberAfterTicks = 10 * SimConfig.TickRate;
+    /// <summary>Until cellars cost something to build.</summary>
+    private const uint CellarCooldownTicks = 10 * SimConfig.TickRate;
     private const int HelloTimeoutTicks = 5 * SimConfig.TickRate;
     private const int MaxStrikes = 10;
     private const int SaveEveryTicks = 2 * SimConfig.TickRate;
     /// <summary>Changed ground is sent this many tiles out from the player.</summary>
     private const int GroundRange = 3;
+    /// <summary>How far below the surface still counts as standing on it.</summary>
+    private const float StandingSlack = 0.25f;
     private const float GreetReach = 5f;
     private const uint GreetTicks = 20 * SimConfig.TickRate;
     private const float AttackReach = 2.2f;
@@ -53,6 +62,7 @@ public sealed class GameServer
     private readonly HashSet<uint> _nearbySet = [];
     private readonly List<uint> _left = [];
     private readonly List<ServerPlayer> _entered = [];
+    private readonly List<ServerPlayer> _standing = [];
     private readonly List<(float Priority, uint Id)> _order = [];
     private uint _nextId = 1;
 
@@ -136,6 +146,9 @@ public sealed class GameServer
 
     private void KickSilentPeers()
     {
+        foreach (var p in _players.Values)
+            if (p.TicksWithoutInput == IdleTimeoutTicks)
+                _net.Disconnect(p.Peer, "Your game stopped responding.");
         if (_waiting.Count == 0)
             return;
         foreach (var (peer, since) in _waiting)
@@ -190,9 +203,9 @@ public sealed class GameServer
             _net.Disconnect(peer, "Your game is a different version from the server. Please update.");
             return true;
         }
-        if (name.Length is 0 or > SimConfig.MaxNameLength || name.Any(char.IsControl))
+        if (!PlayerName.IsValid(name))
         {
-            _net.Disconnect(peer, "That name can't be used.");
+            _net.Disconnect(peer, PlayerName.Rule);
             return true;
         }
 
@@ -210,7 +223,7 @@ public sealed class GameServer
         {
             Start = record != null && record.Start < _options.StartPoints ? record.Start : Random.Shared.Next(_options.StartPoints),
         };
-        if (record == null || !TryReturn(p, record.State))
+        if (record == null || !TryReturn(p, record.State, record.Ground))
             Spawn(p);
         _byPeer[peer] = p;
         _players[p.Id] = p;
@@ -228,8 +241,6 @@ public sealed class GameServer
         Send(peer, Delivery.Reliable);
         if (_terrain != null)
         {
-            WriteCellars();
-            Send(peer, Delivery.Reliable);
             UpdateGround(p);
         }
         return true;
@@ -243,15 +254,16 @@ public sealed class GameServer
     }
 
     /// <summary>Puts a player back where they logged out, if that place still exists.</summary>
-    private bool TryReturn(ServerPlayer p, MoveState state)
+    private bool TryReturn(ServerPlayer p, MoveState state, float groundThen)
     {
         if (state.Frame != 0 && Frames.Get(state.Frame) == null)
             return false;
         if (state.Frame == 0 && _terrain != null)
         {
-            // Someone may have raised the ground there. Digging can never move it further than this.
-            float ground = _terrain.Map.DiggableHeightAt(state.Position.X, state.Position.Z);
-            if (ground > state.Position.Y && ground - state.Position.Y < TerrainMap.MaxRise)
+            // Someone may have raised the ground or built a cellar there. Leave anyone alone who was already
+            // below ground, such as in a cellar or climbing under the cliff edge.
+            float ground = _terrain.Map.StandingHeightAt(state.Position.X, state.Position.Z);
+            if (state.Position.Y > groundThen - StandingSlack && ground > state.Position.Y)
                 state.Position.Y = ground;
         }
         p.State = state;
@@ -292,6 +304,7 @@ public sealed class GameServer
         if (other.GreetedId == p.Id && CurrentTick - other.GreetedTick < GreetTicks)
         {
             _book.Meet(p.Key, other.Key);
+            p.LeftAMark = other.LeftAMark = true;
             other.GreetedId = 0;
             SendName(p, other);
             SendName(other, p);
@@ -313,6 +326,13 @@ public sealed class GameServer
 
     // --- Ground ---------------------------------------------------------------------------------
 
+    /// <summary>Tells everyone goodbye.</summary>
+    public void DisconnectAll(string reason)
+    {
+        foreach (int peer in _byPeer.Keys.ToList())
+            _net.Disconnect(peer, reason);
+    }
+
     /// <summary>Saves anything outstanding and waits for it to reach the disk.</summary>
     public void SaveNow()
     {
@@ -333,7 +353,33 @@ public sealed class GameServer
             _options.Store.Save(changes);
     }
 
-    private void Remember(ServerPlayer p) => _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, p.State));
+    private void Remember(ServerPlayer p)
+    {
+        if (p.StepsPlayed < RememberAfterTicks && !p.LeftAMark && _book.Find(p.Key) == null)
+            return;
+        float ground = p.State.Frame == 0 && _terrain != null
+            ? _terrain.Map.StandingHeightAt(p.State.Position.X, p.State.Position.Z) : float.NaN;
+        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, p.State, ground));
+    }
+
+    /// <summary>Changes the ground, lifting anyone standing on it so that they aren't buried.</summary>
+    private GroundRect ChangeGround(Func<GroundRect> change)
+    {
+        _standing.Clear();
+        foreach (var p in _players.Values)
+            if (p.State.Frame == 0 && p.State.Position.Y > _terrain!.Map.StandingHeightAt(p.State.Position.X, p.State.Position.Z) - StandingSlack)
+                _standing.Add(p);
+        var rect = change();
+        if (rect.Empty)
+            return rect;
+        foreach (var p in _standing)
+        {
+            float ground = _terrain!.Map.StandingHeightAt(p.State.Position.X, p.State.Position.Z);
+            if (ground > p.State.Position.Y)
+                p.State.Position.Y = p.World.Y = ground;
+        }
+        return rect;
+    }
 
     private bool MayDig(ServerPlayer p, Vector3 at)
     {
@@ -350,8 +396,11 @@ public sealed class GameServer
         bool raise = r.Bool();
         if (!r.Complete)
             return false;
-        if (MayDig(p, at) && _terrain!.Map.Dig(at, raise) is { Empty: false } rect)
+        if (MayDig(p, at) && ChangeGround(() => _terrain!.Map.Dig(at, raise)) is { Empty: false } rect)
+        {
+            p.LeftAMark = true;
             SendGround(rect);
+        }
         return true;
     }
 
@@ -360,19 +409,25 @@ public sealed class GameServer
         var at = r.Vector3();
         if (!r.Complete)
             return false;
-        if (!MayDig(p, at) || !_terrain!.TryPlaceCellar(at, out _, out var rect))
+        if (CurrentTick < p.NextCellarTick || !MayDig(p, at))
             return true;
+        Cellar cellar = default;
+        var nothing = new GroundRect(0, 0, -1, -1);
+        var rect = ChangeGround(() => _terrain!.TryPlaceCellar(at, out cellar, out var changed) ? changed : nothing);
+        if (rect.Empty)
+            return true;
+        p.LeftAMark = true;
+        p.NextCellarTick = CurrentTick + CellarCooldownTicks;
         SendGround(rect);
-        WriteCellars();
-        foreach (int peer in _byPeer.Keys)
-            Send(peer, Delivery.Reliable);
+        WriteCellars([cellar]);
+        SendToNear(rect);
         return true;
     }
 
-    private void WriteCellars()
+    private void WriteCellars(IReadOnlyList<Cellar> cellars)
     {
-        _writer.Begin(MessageType.Cellars).VarUInt((uint)_terrain!.Map.Cellars.Count);
-        foreach (var c in _terrain.Map.Cellars)
+        _writer.Begin(MessageType.Cellars).VarUInt((uint)cellars.Count);
+        foreach (var c in cellars)
             c.Write(_writer);
     }
 
@@ -381,6 +436,12 @@ public sealed class GameServer
     {
         _writer.Begin(MessageType.Ground);
         _terrain!.Map.WritePatch(_writer, rect);
+        SendToNear(rect);
+    }
+
+    /// <summary>Sends what was just written to everyone who knows any of the ground it is about.</summary>
+    private void SendToNear(in GroundRect rect)
+    {
         var (x0, z0) = TerrainMap.TileOf(rect.MinX, rect.MinZ);
         var (x1, z1) = TerrainMap.TileOf(rect.MaxX, rect.MaxZ);
         foreach (var p in _byPeer.Values)
@@ -404,6 +465,12 @@ public sealed class GameServer
             {
                 if (!p.KnownTiles.Add((x, z)) || !_terrain!.Map.HasChanges((x, z)))
                     continue;
+                // Only cellars nearby. Telling everyone about all of them would give away every hidden room.
+                if (_terrain.Map.CellarsIn((x, z)) is { Count: > 0 } cellars)
+                {
+                    WriteCellars(cellars);
+                    Send(p.Peer, Delivery.Reliable);
+                }
                 _writer.Begin(MessageType.Ground);
                 _terrain.Map.WritePatch(_writer, TerrainMap.RectOf((x, z)));
                 Send(p.Peer, Delivery.Reliable);
@@ -434,23 +501,26 @@ public sealed class GameServer
     private void Simulate(ServerPlayer p)
     {
         p.GrantBudget();
-        bool moved = false;
         // Normally exactly one input is waiting. After a hiccup several arrive together, so catch up quickly.
         int steps = p.Inputs.Count > 3 ? 2 : 1;
+        float ran = 0f;
         while (steps-- > 0 && p.InputBudget >= 1f && p.Inputs.TryDequeue(out var input))
         {
             p.InputBudget -= 1f;
             StepPlayer(p, input);
             p.LastSequence = input.Sequence;
-            moved = true;
+            ran++;
         }
-        if (moved)
+        p.StepsPlayed += (int)ran;
+        p.TicksWithoutInput = ran > 0f ? 0 : p.TicksWithoutInput + 1;
+        // Every player's time must pass at the same rate, or holding back inputs would let someone hang in
+        // mid-air. A hiccup may be caught up on; beyond that the character stands still or falls.
+        p.Debt = MathF.Max(0f, p.Debt + 1f - ran - 0.01f);
+        if (p.Debt > MaxDebt)
         {
-            p.TicksWithoutInput = 0;
-        }
-        else if (++p.TicksWithoutInput > SimConfig.TickRate / 2)
-        {
-            // The connection has stalled: let them stand still or finish falling instead of freezing in mid-air.
+            p.Debt -= 1f;
+            // This tick is used up, so late inputs can't run on top of it.
+            p.InputBudget = MathF.Max(0f, p.InputBudget - 1f);
             StepPlayer(p, new PlayerInput(p.LastSequence, 0, 0, 0, Buttons.None));
         }
         p.World = Frames.PositionAt(p.State.Frame, CurrentTick) + p.State.Position;

@@ -13,10 +13,24 @@ public sealed class SqliteWorldStore : IWorldStore
     private readonly SqliteConnection _db;
     private readonly BlockingCollection<(WorldChanges? Changes, ManualResetEventSlim? Done)> _queue = [];
     private readonly Thread _writer;
+    private readonly FileStream _lock;
+    private readonly TimeSpan _retryFor;
     private volatile Exception? _failure;
+    private volatile bool _closing;
 
-    public SqliteWorldStore(string path)
+    /// <param name="retryFor">How long to keep trying when the disk refuses a save. A minute if not given.</param>
+    public SqliteWorldStore(string path, TimeSpan? retryFor = null)
     {
+        _retryFor = retryFor ?? TimeSpan.FromMinutes(1);
+        try
+        {
+            // Held until this store closes. The system releases it even if the server is killed.
+            _lock = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException e)
+        {
+            throw new InvalidOperationException($"The world {path} is already open in another server.", e);
+        }
         _db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
         _db.Open();
         Run("""
@@ -28,7 +42,7 @@ public sealed class SqliteWorldStore : IWorldStore
             CREATE TABLE IF NOT EXISTS players (key TEXT PRIMARY KEY, name TEXT NOT NULL, start INTEGER NOT NULL,
                 frame INTEGER NOT NULL, x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL,
                 vx REAL NOT NULL, vy REAL NOT NULL, vz REAL NOT NULL,
-                facing REAL NOT NULL, flags INTEGER NOT NULL, stamina INTEGER NOT NULL);
+                facing REAL NOT NULL, flags INTEGER NOT NULL, stamina INTEGER NOT NULL, ground REAL);
             CREATE TABLE IF NOT EXISTS meetings (a TEXT, b TEXT, PRIMARY KEY (a, b));
             """);
         _writer = new Thread(WriteLoop) { Name = "World saver", IsBackground = true };
@@ -48,7 +62,7 @@ public sealed class SqliteWorldStore : IWorldStore
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Cellars.Add(new Cellar((uint)r.GetInt64(0), r.GetInt32(1), r.GetInt32(2), r.GetFloat(3)));
-        command.CommandText = "SELECT name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina FROM players";
+        command.CommandText = "SELECT name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground FROM players";
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Players.Add(new PlayerRecord(r.GetString(0), r.GetInt32(1), new MoveState
@@ -59,7 +73,7 @@ public sealed class SqliteWorldStore : IWorldStore
                     Facing = r.GetFloat(9),
                     Flags = (MoveFlags)r.GetInt32(10),
                     Stamina = (ushort)r.GetInt32(11),
-                }));
+                }, r.IsDBNull(12) ? float.NaN : r.GetFloat(12)));
         command.CommandText = "SELECT a, b FROM meetings";
         using (var r = command.ExecuteReader())
             while (r.Read())
@@ -98,13 +112,31 @@ public sealed class SqliteWorldStore : IWorldStore
             try
             {
                 if (changes != null && _failure == null)
-                    Write(changes);
+                    WriteWithRetries(changes);
             }
             catch (Exception e)
             {
                 _failure = e;
             }
             done?.Set();
+        }
+    }
+
+    private void WriteWithRetries(WorldChanges changes)
+    {
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        while (true)
+        {
+            try
+            {
+                Write(changes);
+                return;
+            }
+            catch (SqliteException) when (!_closing && System.Diagnostics.Stopwatch.GetElapsedTime(start) < _retryFor)
+            {
+                // A full disk or a backup program may only be in the way for a moment.
+                Thread.Sleep(500);
+            }
         }
     }
 
@@ -118,11 +150,12 @@ public sealed class SqliteWorldStore : IWorldStore
         foreach (var p in changes.Players)
         {
             var s = p.State;
-            Run("INSERT OR REPLACE INTO players VALUES ($key, $name, $start, $frame, $x, $y, $z, $vx, $vy, $vz, $facing, $flags, $stamina)",
+            Run("INSERT OR REPLACE INTO players VALUES ($key, $name, $start, $frame, $x, $y, $z, $vx, $vy, $vz, $facing, $flags, $stamina, $ground)",
                 ("$key", PlayerRecord.KeyOf(p.Name)), ("$name", p.Name), ("$start", p.Start), ("$frame", s.Frame),
                 ("$x", s.Position.X), ("$y", s.Position.Y), ("$z", s.Position.Z),
                 ("$vx", s.Velocity.X), ("$vy", s.Velocity.Y), ("$vz", s.Velocity.Z),
-                ("$facing", s.Facing), ("$flags", (int)s.Flags), ("$stamina", s.Stamina));
+                ("$facing", s.Facing), ("$flags", (int)s.Flags), ("$stamina", s.Stamina),
+                ("$ground", float.IsNaN(p.Ground) ? DBNull.Value : p.Ground));
         }
         foreach (var (a, b) in changes.Meetings)
             Run("INSERT OR IGNORE INTO meetings VALUES ($a, $b)", ("$a", a), ("$b", b));
@@ -142,8 +175,10 @@ public sealed class SqliteWorldStore : IWorldStore
 
     public void Dispose()
     {
+        _closing = true;
         _queue.CompleteAdding();
         _writer.Join();
         _db.Dispose();
+        _lock.Dispose();
     }
 }

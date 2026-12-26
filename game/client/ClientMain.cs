@@ -40,7 +40,14 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private int _digWait;
     private float _zoom = 5f;
     private uint _greeter;
-    private bool _over;
+    private double _greetedAt;
+    /// <summary>How far behind the head the camera really is, after walls push it in.</summary>
+    private float _cameraDistance;
+    /// <summary>The click that takes hold of the mouse shouldn't also attack or dig.</summary>
+    private bool _ignoreClick;
+    /// <summary>The server forgets an offer after 20 seconds.</summary>
+    private const double GreetSeconds = 19;
+    private bool _over, _welcomed;
     private float _yaw, _pitch = -0.25f;
 
     public ClientMain() : this(new LaunchArgs([]), "", "", _ => { }) { }
@@ -59,10 +66,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _session.Greeted += id =>
         {
             _greeter = id;
+            _greetedAt = _clock;
             _hud.Say("Someone nearby offers to exchange names. Press E facing them to accept.", 10f);
         };
         _session.Met += (id, name) =>
         {
+            _greeter = id == _greeter ? 0 : _greeter;
             _others.GetValueOrDefault(id)?.ShowAs(name);
             _hud.Say($"You have met {name}.");
         };
@@ -75,11 +84,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 ? role is "roam" or "return" ? new WorldPilot(_session, role) : new DigPilot(_session, role)
                 : new Autopilot(_session, args.Get("seconds", 60));
         }
-        else
-        {
-            Input.MouseMode = Input.MouseModeEnum.Captured;
-        }
     }
+
+    private bool Controlling => Input.MouseMode == Input.MouseModeEnum.Captured;
 
     public override void _ExitTree()
     {
@@ -98,26 +105,43 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             _zoom = Mathf.Clamp(_zoom + (wheel.ButtonIndex == MouseButton.WheelUp ? -0.5f : 0.5f), NearestCamera, FurthestCamera);
         }
-        else if (e is InputEventKey { Pressed: true, Echo: false } key && _session.Joined && _autopilot == null)
+        else if (e is InputEventKey { Pressed: true, Echo: false } key && _autopilot == null)
         {
             OnKey(key.PhysicalKeycode);
         }
-        else if (e is InputEventMouseButton { Pressed: true } && _autopilot == null)
+        else if (e is InputEventMouseButton { Pressed: true } && _autopilot == null && !Controlling && _session.Joined)
         {
+            _ignoreClick = true;
             Input.MouseMode = Input.MouseModeEnum.Captured;
         }
+    }
+
+    private void Leave(string reason)
+    {
+        _over = true;
+        left(reason);
     }
 
     private void OnKey(Key key)
     {
         if (key == Key.Escape)
-            Input.MouseMode = Input.MouseModeEnum.Visible;
+        {
+            // Once frees the mouse. Again, or while still connecting, goes back to the menu.
+            if (Controlling)
+                Input.MouseMode = Input.MouseModeEnum.Visible;
+            else if (!_over)
+                Leave("");
+        }
+        else if (!_session.Joined || !Controlling)
+        {
+            return;
+        }
         else if (key == Key.C && AimPoint() is { } aim)
             _session.PlaceCellar(aim);
         else if (key == Key.E && Facing() is { } id)
         {
             _session.Greet(id);
-            if (_session.Entities[id].Name == "" && id != _greeter)
+            if (_session.Entities[id].Name == "" && (id != _greeter || _clock - _greetedAt > GreetSeconds))
                 _hud.Say("You offer to exchange names.");
         }
         else if (_session.ShortcutsAllowed && _session.Terrain?.Land is { } land)
@@ -140,8 +164,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         float bestDot = 0.5f;
         foreach (var (id, view) in _others)
         {
-            Vector3 to = (view.Position - _self.Position) with { Y = 0 };
-            if (to.Length() < 5f && to.Normalized().Dot(look.Normalized()) is var dot && dot > bestDot)
+            Vector3 to = view.Position - _self.Position;
+            if (to.Length() < 5f && (to with { Y = 0 }).Normalized().Dot(look.Normalized()) is var dot && dot > bestDot)
                 (best, bestDot) = (id, dot);
         }
         return best;
@@ -154,7 +178,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _cameraQuery.Transform = new Transform3D(Basis.Identity, head);
         _cameraQuery.Motion = back * _zoom;
         float[] clear = GetWorld3D().DirectSpaceState.CastMotion(_cameraQuery);
-        return _zoom * clear[0];
+        return _cameraDistance = _zoom * clear[0];
     }
 
     private NVector3? AimPoint()
@@ -163,7 +187,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (_session.Terrain is not { } ground)
             return null;
         NVector3 from = _camera.Position.ToShared(), dir = (-_camera.Basis.Z).ToShared();
-        for (float d = _zoom; d < _zoom + 9f; d += 0.1f)
+        for (float d = _cameraDistance; d < _cameraDistance + 9f; d += 0.1f)
             if (from + dir * d is var p && ground.HeightAt(p.X, p.Z) is var h && p.Y <= h)
                 return p with { Y = h };
         return null;
@@ -183,7 +207,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             }
             else
             {
-                left(reason);
+                Leave(reason);
             }
         }
         if (!_session.Joined || _over)
@@ -198,8 +222,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _previousOffset = _session.VisualOffset;
         var (move, yaw, buttons) = _autopilot?.Decide(_clock) ?? ReadControls();
         _yaw = yaw;
+        if (_autopilot == null && Input.MouseMode == Input.MouseModeEnum.Visible && !_welcomed)
+            Input.MouseMode = Input.MouseModeEnum.Captured;
+        _welcomed = true;
         _session.Tick(move.X, move.Y, yaw, buttons, _clock);
-        if (_autopilot == null && AimPoint() is { } aim)
+        if (_autopilot == null && Controlling && !_ignoreClick && AimPoint() is { } aim)
         {
             if (Input.IsMouseButtonPressed(MouseButton.Right) || Input.IsPhysicalKeyPressed(Key.F))
             {
@@ -218,13 +245,17 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
     private (Vector2 Move, float Yaw, Buttons Buttons) ReadControls()
     {
+        if (!Input.IsMouseButtonPressed(MouseButton.Left) && !Input.IsMouseButtonPressed(MouseButton.Right))
+            _ignoreClick = false;
+        if (!Controlling)
+            return (Vector2.Zero, _yaw, Buttons.None);
         static float Axis(Key plus, Key minus) =>
             (Input.IsPhysicalKeyPressed(plus) ? 1f : 0f) - (Input.IsPhysicalKeyPressed(minus) ? 1f : 0f);
         var buttons = Buttons.None;
         if (Input.IsPhysicalKeyPressed(Key.Space)) buttons |= Buttons.Jump;
         if (Input.IsPhysicalKeyPressed(Key.Ctrl)) buttons |= Buttons.Drop;
         if (Input.IsPhysicalKeyPressed(Key.Shift)) buttons |= Buttons.Sprint;
-        if (Input.IsMouseButtonPressed(MouseButton.Left)) buttons |= Buttons.Attack;
+        if (Input.IsMouseButtonPressed(MouseButton.Left) && !_ignoreClick) buttons |= Buttons.Attack;
         return (new Vector2(Axis(Key.D, Key.A), Axis(Key.W, Key.S)), _yaw, buttons);
     }
 
@@ -232,7 +263,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     {
         if (!_session.Joined)
         {
-            _hud.Status.Text = "Connecting...";
+            _hud.Status.Text = "Connecting... (Esc to cancel)";
             return;
         }
         // The simulation runs at 30 steps per second. Drawing blends between the last two steps.
@@ -280,7 +311,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.Show(state, _self.Position.Y, (float)delta);
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Count}\n" +
                        $"corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
-                       "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack, right click dig, F raise, C cellar, E exchange names, wheel zoom, Esc free mouse" +
+                       "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack, right click dig, F raise, C cellar, E exchange names, wheel zoom, Esc free mouse, twice to leave" +
                        (_session.ShortcutsAllowed ? "\nTest shortcuts: 1-5 regions, 6 8 0 lakes, 7 9 - river mouths" : "");
 
         if (_autopilot?.Observe(now, local, state.Frame) == true)

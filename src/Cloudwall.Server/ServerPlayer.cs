@@ -28,10 +28,15 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public double ViewTick;
     public int TicksWithoutInput;
     public float InputBudget;
+    /// <summary>Ticks this player is behind the world because their inputs did not arrive.</summary>
+    public float Debt;
+    public int StepsPlayed;
+    /// <summary>Has changed something others can see, so must be remembered.</summary>
+    public bool LeftAMark;
 
     /// <summary>Changed ground tiles this client already has.</summary>
     public readonly HashSet<(int X, int Z)> KnownTiles = [];
-    public uint NextDigTick;
+    public uint NextDigTick, NextCellarTick;
 
     public readonly Queue<PlayerInput> Inputs = new();
     private uint _newestQueued;

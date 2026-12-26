@@ -1,5 +1,6 @@
 using System;
 using Cloudwall.Shared;
+using Cloudwall.Shared.Net;
 using Godot;
 
 namespace Cloudwall.Game.Client;
@@ -45,9 +46,9 @@ public partial class JoinMenu(string message, Action<string, string> join) : Can
     private void Join()
     {
         string name = _name.Text.Trim(), host = _host.Text.Trim();
-        if (name == "" || host == "")
+        if (host == "" || !PlayerName.IsValid(name))
         {
-            _message.Text = "Enter a name and a server address.";
+            _message.Text = host == "" ? "Enter a server address." : PlayerName.Rule;
             return;
         }
         var settings = new ConfigFile();

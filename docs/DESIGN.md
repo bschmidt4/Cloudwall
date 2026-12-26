@@ -44,6 +44,30 @@ This file records what has been decided. Change it when a decision changes.
 - **Camera:** third person with adjustable distance, over the shoulder when aiming.
 - **Test shortcuts:** only on servers started with `--shortcuts`.
 
+## Survival and building (decided for Milestone 2)
+
+**Gathering and carrying**
+- Trees fall and split into physical logs, and boulders into stones. Large things are carried on the shoulder (slower, unable to fight) or hauled in carts, which can be ambushed. Logs can also be cut into planks on the spot, and planks go in the pack.
+- The pack has limited slots and limited weight.
+- **Trees** spread seedlings nearby until an area is full. A fully cleared area stays bare unless seeds spread in or someone plants there. They never grow inside bases.
+- **Surface stone** runs out for good. **Underground nodes** last a long time and slowly refill. They are reached through private shafts dug from hatches, or through natural caves with richer nodes that everyone fights over.
+- Finding a new material reveals what it can make. Special recipes come from cloud islands and traders.
+
+**Staying alive**
+- A full stomach lasts about 60 minutes and water about 40. Both pause while logged out.
+- Cold mountains and the hot canyon kill slowly, over several minutes. Clothing, fires, shade, water and warm food help.
+- A day lasts 1 hour: about 45 minutes of light and 15 of dark, colder night.
+- Food comes from wild plants, fishing, farming and small harmless animals. Cooking mixes any ingredients, and good mixes are discovered and remembered.
+
+**Building**
+- Pieces are crafted at a workbench, then carried or carted to the site and snapped into place.
+- Pieces need a path to the ground and weaken the further they reach from it.
+- Wooden walls can be climbed. Stone and better can't.
+- Taking a piece down returns everything for 10 minutes, then half.
+- Each piece claims about 10 m around itself. There is no central hearth. The owner chooses who else may build, from people whose names they know.
+- **Upkeep:** exposed pieces are worn by weather, faster in harsh regions, and must be repaired by hand. Roofed and underground parts last much longer. Wood lasts about 1 week and stone about 3.
+- Repair costs rise steeply with the size of the base, and loose foundations decay within a day.
+
 ## Voice chat (Milestone 4)
 
 - Push-to-talk by default, with an open microphone as a setting.

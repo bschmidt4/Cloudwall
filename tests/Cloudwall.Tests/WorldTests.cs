@@ -134,7 +134,7 @@ public sealed class PlayerTests : IDisposable
             var s = new Session(new ServerOptions { Store = store, StartPoints = 5, SpawnPoint = Spread });
             var ann = s.Join("Ann");
             start = MathF.Round(ann.Predicted.Position.X / 500f);
-            s.Run(150, () => ann.Tick(0, 1, 0.5f, Buttons.Sprint, s.Now));
+            s.Run(300, () => ann.Tick(0, 1, 0.5f, Buttons.Sprint, s.Now));
             s.Run(70, () => ann.Tick(0, 0, 0, Buttons.None, s.Now));
             left = s.Server.StateOf(ann.LocalId)!.Value.Position;
             // No clean shutdown: only what was already queued is on disk.
@@ -160,7 +160,7 @@ public sealed class PlayerTests : IDisposable
     {
         var s = new Session(new ServerOptions());
         var ann = s.Join("Ann");
-        s.Run(60, () => ann.Tick(0, 1, 0, Buttons.None, s.Now));
+        s.Run(330, () => ann.Tick(0, 1, 0, Buttons.None, s.Now));
         var left = s.Server.StateOf(ann.LocalId)!.Value.Position;
         s.Clients.Remove(ann);
         // Joining under the same name takes over from the old connection.
@@ -245,7 +245,8 @@ public sealed class PlayerTests : IDisposable
         using (var store = new SqliteWorldStore(path))
         {
             var s = new Session(On(4, store));
-            s.Join("Ann");
+            var ann = s.Join("Ann");
+            s.Run(330, () => ann.Tick(0, 0, 0, Buttons.None, s.Now));
             s.Server.SaveNow();
         }
         using (var store = new SqliteWorldStore(path))

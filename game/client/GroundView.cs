@@ -167,8 +167,23 @@ public partial class GroundView : Node3D
                 indices.AddRange([a, b, c, b, d, c]);
             }
         // A hanging skirt hides the cracks where a neighbor is drawn at a different detail.
+        // It must reach the lowest ground the coarsest neighbor could skip over.
+        const int coarsest = 8;
         void Skirt(Func<int, int> at)
         {
+            var (from, to) = (vertices[at(0)], vertices[at(count)]);
+            var lowest = new float[size / coarsest];
+            for (int i = 0; i < lowest.Length; i++)
+            {
+                lowest[i] = float.MaxValue;
+                for (int m = 0; m <= coarsest; m++)
+                {
+                    var p = from.Lerp(to, (i * coarsest + m) / (float)size);
+                    float y = _map.HeightAt(Mathf.RoundToInt(p.X), Mathf.RoundToInt(p.Z));
+                    if (y < lowest[i])
+                        lowest[i] = y;
+                }
+            }
             for (int k = 0; k < count; k++)
             {
                 int a = at(k), b = at(k + 1);
@@ -177,7 +192,7 @@ public partial class GroundView : Node3D
                 int first = vertices.Count;
                 foreach (int i in new[] { a, b })
                 {
-                    vertices.Add(vertices[i] - new Vector3(0, 0.4f + step, 0));
+                    vertices.Add(vertices[i] with { Y = MathF.Min(vertices[i].Y, lowest[k * step / coarsest]) - 0.4f });
                     normals.Add(normals[i]);
                     colors.Add(colors[i]);
                 }

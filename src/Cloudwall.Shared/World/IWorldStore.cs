@@ -4,7 +4,8 @@ namespace Cloudwall.Shared.World;
 
 /// <summary>What is remembered about a player while they are away.</summary>
 /// <param name="Start">Which start point they were given.</param>
-public sealed record PlayerRecord(string Name, int Start, MoveState State)
+/// <param name="Ground">Height of the ground where they stood, or NaN if they were not above any.</param>
+public sealed record PlayerRecord(string Name, int Start, MoveState State, float Ground)
 {
     /// <summary>Names that differ only in capital letters are the same player.</summary>
     public static string KeyOf(string name) => name.ToLowerInvariant();

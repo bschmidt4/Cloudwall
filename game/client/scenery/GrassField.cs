@@ -108,6 +108,7 @@ public partial class GrassField : Node3D
             for (int x = 0; x <= size; x++)
                 h[x, z] = _map.HeightAt(ox + x, oz + z);
 
+        var hatches = _map.Cellars.Where(c => c.X - 1 < ox + size && c.X + 3 > ox && c.Z - 1 < oz + size && c.Z + 6 > oz).ToArray();
         var random = new Random(HashCode.Combine(key.X, key.Z, size));
         var buffer = new List<float>(ring.Count * 16);
         for (int i = 0; i < ring.Count; i++)
@@ -123,7 +124,7 @@ public partial class GrassField : Node3D
             var normal = new Vector3(a - b + c - d, 2f, a - c + b - d).Normalized();
             float wx = ox + fx, wz = oz + fz;
             // Thin out on slopes and over the stones of a cellar entrance.
-            if (normal.Y < 0.86f + vary * 0.05f || _map.Cellars.Any(cellar => cellar.Covers((int)wx, (int)wz) && wx > cellar.X - 1 && wx < cellar.X + 3 && wz < cellar.Z + 6))
+            if (normal.Y < 0.86f + vary * 0.05f || hatches.Any(cellar => cellar.Covers((int)wx, (int)wz) && wx > cellar.X - 1 && wx < cellar.X + 3 && wz < cellar.Z + 6))
                 continue;
             float grows = _map.Land.BiomeAt((int)wx, (int)wz) switch { Biome.Meadow => 1f, Biome.Highlands => 0.45f, Biome.Forest => 0.3f, _ => 0f };
             if (random.NextSingle() >= grows || _map.Land.WaterAt((int)wx, (int)wz) > y)

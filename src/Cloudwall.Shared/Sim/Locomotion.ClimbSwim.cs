@@ -12,6 +12,8 @@ public static partial class Locomotion
     private const int ClimbCost = 7;
     private const int HangCost = 2;
     private const int LeapCost = 300;
+    /// <summary>More than climbing the same height costs, so bouncing between two walls gains nothing.</summary>
+    private const int JumpOffCost = 150;
     private const int SwimCost = 5;
     private const int FastSwimCost = 14;
     private const int FloatCost = 1;
@@ -19,6 +21,7 @@ public static partial class Locomotion
     /// <summary>Feet this far under the surface means out of depth.</summary>
     private const float SwimDepth = 1.45f;
     private const float FloatDepth = 1.35f;
+    private const float OutOfWater = 0.2f;
     /// <summary>Falling faster than this, there is no catching hold of a wall.</summary>
     private const float MaxGrabSpeed = 14f;
     /// <summary>Overhangs steeper than this can't be climbed.</summary>
@@ -70,7 +73,7 @@ public static partial class Locomotion
         if (jump)
         {
             bool leapUp = move.Y > 0f;
-            s.Spend(leapUp ? LeapCost : 0);
+            s.Spend(leapUp ? LeapCost : JumpOffCost);
             LetGo(ref s, leapUp ? new Vector3(0f, 7f, 0f) : toward * -4.5f + new Vector3(0f, 5f, 0f));
             return;
         }
@@ -134,9 +137,9 @@ public static partial class Locomotion
     private static void Swim(ref MoveState s, ref Vector3 feet, Vector3 direction, bool fast, bool drop, float surface, Vector3 flow, ICollisionWorld world)
     {
         const float dt = SimConfig.TickDelta;
-        if (float.IsNaN(surface))
+        if (!(surface - feet.Y > OutOfWater))
         {
-            // Carried past the end of the water, such as over a waterfall.
+            // Pushed up out of the water, or carried past the end of it, such as over a waterfall.
             s.Set(MoveFlags.Swimming, false);
             return;
         }
@@ -178,7 +181,7 @@ public static partial class Locomotion
         {
             s.Velocity = Vector3.Zero;
         }
-        else if (Vector3.Dot(wall, direction) < -0.3f)
+        else if (Vector3.Dot(wall, direction) < -0.3f && surface - feet.Y > OutOfWater + 0.1f)
         {
             // A ledge too low to grab: kick upward to get over it.
             s.Velocity.Y = 2.5f;

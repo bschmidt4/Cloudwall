@@ -113,6 +113,10 @@ public static partial class Locomotion
         if (move != Vector2.Zero)
             s.Facing = MathF.Atan2(-wish.X, -wish.Z);
 
+        // In the air too, or hopping along would make sprinting free.
+        if (sprinting)
+            s.Spend(SprintCost);
+
         bool grounded = s.Grounded;
         Vector3 horizontal = Approach(new Vector3(s.Velocity.X, 0f, s.Velocity.Z), wish,
             (grounded ? GroundAcceleration : AirAcceleration) * dt);
@@ -126,9 +130,7 @@ public static partial class Locomotion
 
         if (grounded)
         {
-            if (sprinting)
-                s.Spend(SprintCost);
-            else
+            if (!sprinting)
                 s.Recover(StaminaRecovery);
             vertical = 0f;
             Vector3 before = feet;

@@ -195,4 +195,48 @@ public class MovementTests
         Assert.True(s.Position.Y > 3.2f, $"stopped at {s.Position} {s.Flags}");
         Assert.InRange(changes, 1, 3);
     }
+
+    [Fact]
+    public void Hopping_along_does_not_make_sprinting_free()
+    {
+        var world = new BoxCollision((new(-20, -1, -2000), new(20, 0, 20)));
+        var s = new MoveState { Position = new Vector3(0, 0.01f, 0) };
+        Run(ref s, world, 10, 0, 0);
+        int ticks = 0;
+        for (; ticks < 900 && !s.Has(MoveFlags.Exhausted); ticks++)
+            Run(ref s, world, 1, 0, 1, s.Grounded && !s.Has(MoveFlags.JumpHeld) ? Buttons.Sprint | Buttons.Jump : Buttons.Sprint);
+        Assert.InRange(ticks, 290, 330);
+    }
+
+    [Fact]
+    public void Bouncing_between_two_walls_gains_no_more_than_climbing()
+    {
+        // Two walls 1.7 m apart
+        var world = new BoxCollision(Floor, (new(-50, 0, -100), new(50, 200, -5)), (new(-50, 0, -3.3f), new(50, 200, 90)));
+        var s = new MoveState { Position = new Vector3(0, 0.01f, -4.2f) };
+        float highest = 0, y = 1;
+        for (int i = 0; i < 1800; i++)
+        {
+            if (s.Climbing)
+                y = s.Facing is > 1.5f or < -1.5f ? 1 : -1;
+            // Climbers face the wall they hold, so push toward the opposite one and jump off without going forward.
+            Run(ref s, world, 1, 0, s.Climbing ? 0 : y, i % 2 == 0 ? Buttons.Jump : Buttons.None);
+            highest = MathF.Max(highest, s.Position.Y);
+        }
+        Assert.InRange(highest, 1f, 29f);
+    }
+
+    [Fact]
+    public void Swimmers_cannot_climb_the_air_above_the_water()
+    {
+        var world = new BoxCollision(Floor, Plateau(40)) { Water = 6f };
+        var s = new MoveState { Position = new Vector3(0, 4.6f, -4) };
+        float highest = 0;
+        Run(ref s, world, 400, 0, 1, Buttons.Drop, until: m =>
+        {
+            highest = MathF.Max(highest, m.Position.Y);
+            return false;
+        });
+        Assert.True(highest < 6.5f, $"rose to {highest:0.0} m, water is at 6 m");
+    }
 }

@@ -115,7 +115,7 @@ public static class Props
         foreach (int i in arrays[(int)Mesh.ArrayType.Index].AsInt32Array())
         {
             var v = vertices[i];
-            tool.AddVertex(v * (0.95f + 0.25f * noise.At(v.X * 1.5f + v.Y, v.Z * 1.5f - v.Y)));
+            tool.AddVertex(v * (0.98f + 0.05f * noise.At(v.X * 1.5f + v.Y, v.Z * 1.5f - v.Y)));
         }
         tool.GenerateNormals();
         var mesh = tool.Commit();

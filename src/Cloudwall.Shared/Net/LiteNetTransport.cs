@@ -10,14 +10,16 @@ public sealed class LiteNetTransport : ITransport, ILiteNetEventListener
     private const string ConnectionKey = "cloudwall";
 
     private readonly LiteNetManager _net;
-    private readonly int _maxPeers;
+    private readonly int _maxPeers, _maxPerAddress;
+    private readonly Dictionary<int, IPAddress> _addresses = [];
 
     public event Action<int>? PeerConnected;
     public event Action<int, string>? PeerDisconnected;
     public event PacketHandler? PacketReceived;
 
-    private LiteNetTransport(int maxPeers)
+    private LiteNetTransport(int maxPeers, int maxPerAddress = 0)
     {
+        _maxPerAddress = maxPerAddress;
         _maxPeers = maxPeers;
         _net = new LiteNetManager(this)
         {
@@ -28,9 +30,10 @@ public sealed class LiteNetTransport : ITransport, ILiteNetEventListener
         };
     }
 
-    public static LiteNetTransport Listen(int port, int maxPeers)
+    /// <param name="maxPerAddress">Stops one computer from filling the world. This PC itself is exempt, for tests.</param>
+    public static LiteNetTransport Listen(int port, int maxPeers, int maxPerAddress = 4)
     {
-        var t = new LiteNetTransport(maxPeers);
+        var t = new LiteNetTransport(maxPeers, maxPerAddress);
         if (!t._net.Start(port))
             throw new InvalidOperationException($"Could not listen on UDP port {port}. Is another server running?");
         return t;
@@ -63,10 +66,13 @@ public sealed class LiteNetTransport : ITransport, ILiteNetEventListener
 
     void ILiteNetEventListener.OnConnectionRequest(LiteConnectionRequest request)
     {
-        if (_net.ConnectedPeersCount < _maxPeers)
-            request.AcceptIfKey(ConnectionKey);
-        else
+        var address = request.RemoteEndPoint.Address;
+        if (_net.ConnectedPeersCount >= _maxPeers)
             request.Reject(Encoding.UTF8.GetBytes("The world is full."));
+        else if (!IPAddress.IsLoopback(address) && _addresses.Values.Count(address.Equals) >= _maxPerAddress)
+            request.Reject(Encoding.UTF8.GetBytes("Too many players are connected from your address."));
+        else if (request.AcceptIfKey(ConnectionKey) is { } peer)
+            _addresses[peer.Id] = address;
     }
 
     void ILiteNetEventListener.OnPeerConnected(LiteNetPeer peer) => PeerConnected?.Invoke(peer.Id);
@@ -75,8 +81,18 @@ public sealed class LiteNetTransport : ITransport, ILiteNetEventListener
     {
         string reason = info.AdditionalData is { AvailableBytes: > 0 and <= 256 } extra
             ? Encoding.UTF8.GetString(extra.GetRemainingBytesSpan())
-            : info.Reason.ToString();
-        PeerDisconnected?.Invoke(peer.Id, reason);
+            : info.Reason switch
+            {
+                DisconnectReason.UnknownHost => "That server address could not be found.",
+                DisconnectReason.ConnectionFailed => "The server did not answer.",
+                DisconnectReason.Timeout => "The connection to the server was lost.",
+                DisconnectReason.RemoteConnectionClose or DisconnectReason.DisconnectPeerCalled => "The server closed the connection.",
+                var other => other.ToString(),
+            };
+        // There is no peer when a server address couldn't be found at all.
+        int id = peer?.Id ?? 0;
+        _addresses.Remove(id);
+        PeerDisconnected?.Invoke(id, reason);
     }
 
     void ILiteNetEventListener.OnNetworkReceive(LiteNetPeer peer, NetPacketReader reader, DeliveryMethod method) =>
