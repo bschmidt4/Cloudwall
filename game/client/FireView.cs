@@ -29,17 +29,18 @@ public sealed class FireView(ClientSession session, ICollisionWorld collision)
     public void Aim(in MoveState me, float yaw, double tick)
     {
         (Prompt, _act, Fire) = ("", null, null);
-        if (session.Data.Fires is not { } rules || me.Frame != 0 || me.Swimming || me.Climbing || me.Burden != Burden.None)
+        if (session.Data.Fires is not { } rules || me.Swimming || me.Climbing || me.Burden != Burden.None)
             return;
+        NVector3 here = session.Here;
         var forward = new NVector3(-MathF.Sin(yaw), 0, -MathF.Cos(yaw));
         RemoteObject? fire = null;
         float nearest = float.MaxValue;
         foreach (var o in session.Objects.Values)
         {
-            if (o.Kind != ObjectKind.Campfire || !o.Resting || !FireShape.InReach(o.Latest, me.Position)
-                || collision.WallBetween(me.Position + new NVector3(0, Drinking.EyeHeight, 0), o.Latest.Position + FireShape.Seen))
+            if (o.Kind != ObjectKind.Campfire || !o.Resting || !FireShape.InReach(o.Latest, here)
+                || collision.WallBetween(here + new NVector3(0, Drinking.EyeHeight, 0), o.Latest.Position + FireShape.Seen))
                 continue;
-            NVector3 to = (o.Latest.Position - me.Position) with { Y = 0 };
+            NVector3 to = (o.Latest.Position - here) with { Y = 0 };
             if (to.Length() < nearest && (to.Length() < 0.5f || NVector3.Dot(to, forward) > 0.6f * to.Length()))
                 (fire, nearest) = (o, to.Length());
         }

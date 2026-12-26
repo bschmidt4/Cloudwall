@@ -12,7 +12,10 @@ namespace Cloudwall.Server;
 /// <param name="wall">Whether something built is between two points.</param>
 /// <param name="fire">Whether a fire burns this close to a place. Leave out where there are none.</param>
 /// <param name="tame">Leaves out everything that attacks people.</param>
-public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Func<Vector3, Vector3, bool> wall, Func<Vector3, float, bool>? fire = null, bool tame = false)
+/// <param name="island">The cloud island they live on, or null for those of the land. Then all places are measured from it.</param>
+/// <param name="ids">Gives each its number, if there are other herds too.</param>
+public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Func<Vector3, Vector3, bool> wall, Func<Vector3, float, bool>? fire = null, bool tame = false,
+    IslandShape? island = null, ushort frame = 0, Func<uint>? ids = null)
 {
     /// <summary>They appear in tiles this many away from a player's own, but never closer than anyone could notice.</summary>
     private const int TileRange = 2;
@@ -35,6 +38,8 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         public readonly CreatureRules Rules = rules;
         /// <summary>Another one appears in this tile once it is gone.</summary>
         public readonly (int X, int Z) Tile = tile;
+        /// <summary>The cloud island it lives on, or 0.</summary>
+        public ushort Frame { get; internal init; }
         public readonly Trail Trail = new(leg);
         public int Health = rules.Health;
         internal Vector2 Home = leg.From;
@@ -62,14 +67,14 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         return OnGround(leg.At(tick), c.Cave) + new Vector3(0f, leg.LiftAt(tick), 0f);
     }
 
-    private Vector3 OnGround(Vector2 at, uint cave = 0) => new(at.X, cave != 0 ? map.FloorOf(cave) : map.StandingHeightAt(at.X, at.Y), at.Y);
+    private Vector3 OnGround(Vector2 at, uint cave = 0) => new(at.X, island != null ? island.GroundAt(at.X, at.Y) : cave != 0 ? map.FloorOf(cave) : map.StandingHeightAt(at.X, at.Y), at.Y);
 
-    /// <param name="people">Where everyone on the land is, in cellars too.</param>
+    /// <param name="people">Where everyone is who could see animals here, and those in cellars too.</param>
     /// <param name="scary">Which of those an animal would run from. Everyone if left out.</param>
     /// <param name="prey">Everyone that could be attacked.</param>
     public void Update(uint tick, IReadOnlyList<Vector3> people, IReadOnlyList<Vector3>? scary = null, IReadOnlyList<Person>? prey = null, bool night = false)
     {
-        if (tick % SimConfig.TickRate == 0)
+        if (tick % SimConfig.TickRate == 0 && island == null)
             Populate(tick, people, night);
         foreach (var c in _all.Values)
             if ((c.Id + tick) % ThinkEvery != 0)
@@ -139,9 +144,12 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
     }
 
     /// <param name="cave">The cave it hangs in, or 0 if it lives above ground.</param>
-    public Creature Add(CreatureRules kind, Vector2 at, uint tick, (int, int)? tile = null, uint cave = 0)
+    /// <param name="site">On an island, the ruin it guards. Mates guard the same one.</param>
+    public Creature Add(CreatureRules kind, Vector2 at, uint tick, (int, int)? tile = null, uint cave = 0, int? site = null)
     {
-        var c = new Creature(_nextId++, kind, tile ?? TerrainMap.TileOf((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y)), Leg.Standing(tick, at, _random.NextSingle() * MathF.Tau, cave != 0 ? Stance.Hangs : Stance.Free)) { Cave = cave };
+        if (island != null)
+            tile = (site ?? -1, 0);
+        var c = new Creature(ids?.Invoke() ?? _nextId++, kind, tile ?? TerrainMap.TileOf((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y)), Leg.Standing(tick, at, _random.NextSingle() * MathF.Tau, cave != 0 ? Stance.Hangs : Stance.Free)) { Cave = cave, Frame = frame };
         c.Until = tick + (uint)_random.Next(30, 200);
         return _all[c.Id] = c;
     }
@@ -165,7 +173,10 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
     {
         _all.Remove(c.Id);
         _fighting.Remove(c);
-        if (c.Cave != 0)
+        if (island != null)
+        {
+        }
+        else if (c.Cave != 0)
             _missingInCaves.GetValueOrDefault(c.Cave)?.Add((c.Rules, killed ? tick + rules.ReturnTicks : 0));
         else
         {
@@ -294,6 +305,8 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
 
     private bool IsDry(Vector2 at)
     {
+        if (island != null)
+            return IsDryAboard(at);
         foreach (var (x, z) in (ReadOnlySpan<(float, float)>)[(0f, 0f), (Shy, Shy), (-Shy, Shy), (Shy, -Shy), (-Shy, -Shy)])
             if (map.StandingHeightAt(at.X + x, at.Y + z) is var height && (!float.IsFinite(height) || map.Land.WaterAt(at.X + x, at.Y + z, out _) > height))
                 return false;
@@ -307,6 +320,11 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         {
             height = map.FloorOf(cave);
             return map.InTunnel(cave, at, 0.6f);
+        }
+        if (island != null)
+        {
+            height = island.GroundAt(at.X, at.Y);
+            return IsDryAboard(at) && !(MathF.Abs(height - (before ?? height)) > Step * 1.1f) && !island.Covers(at, 0.4f);
         }
         height = map.StandingHeightAt(at.X, at.Y);
         int x = (int)MathF.Floor(at.X), z = (int)MathF.Floor(at.Y);

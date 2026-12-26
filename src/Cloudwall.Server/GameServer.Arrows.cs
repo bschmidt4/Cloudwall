@@ -128,16 +128,15 @@ public sealed partial class GameServer
             (met, end, person) = (where, ArrowEnd.Person, target);
         }
         WorldCreatures.Creature? animal = null;
-        if (Creatures != null)
-            foreach (uint id in arrow.By.Creatures)
+        foreach (uint id in arrow.By.Creatures)
             {
-                if (!Creatures.All.TryGetValue(id, out var c))
+                if (CreatureOf(id) is not { } c)
                     continue;
-                var here = c.Trail.At(after);
-                if (Vector2.DistanceSquared(here, new Vector2(to.X, to.Z)) > (length + 1f) * (length + 1f))
+                Vector3 island = Frames.PositionAt(c.Frame, after);
+                if (Vector2.DistanceSquared(c.Trail.At(after), new Vector2(to.X - island.X, to.Z - island.Z)) > (length + 1f) * (length + 1f))
                     continue;
                 var (radius, height) = ArrowFlight.SizeOf(c.Rules.Kind);
-                if (ArrowFlight.Meets(from - Creatures.PositionOf(c, before), to - Creatures.PositionOf(c, after), radius, height) is not { } where || (end != null && where >= met))
+                if (ArrowFlight.Meets(from - PlaceOf(c, before, before), to - PlaceOf(c, after, after), radius, height) is not { } where || (end != null && where >= met))
                     continue;
                 (met, end, person, animal) = (where, ArrowEnd.Animal, null, c);
             }
@@ -162,9 +161,9 @@ public sealed partial class GameServer
         End(arrow, when, end.Value);
         if (animal != null)
             Wound(arrow.By, animal, arrow.Damage + arrow.Kind.Arrow!.Poison);
-        if (end != ArrowEnd.Lost && Random.Shared.NextSingle() < arrow.Kind.Arrow!.Keeps && RoomFor(1) && Frames.FrameFor(place, 0, CurrentTick) == 0)
+        if (end != ArrowEnd.Lost && Random.Shared.NextSingle() < arrow.Kind.Arrow!.Keeps && RoomFor(1))
             // Back out of whatever it hit, or it would fall inside a wall.
-            Objects!.Drop(place - Vector3.Normalize(flying) * 0.3f, [new ItemStack(arrow.Kind.Index, 1)], default);
+            Leave(Frames.FrameFor(place, 0, CurrentTick), place - Vector3.Normalize(flying) * 0.3f, [new ItemStack(arrow.Kind.Index, 1)], default);
         return false;
     }
 

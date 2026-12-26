@@ -67,7 +67,11 @@ public sealed class WorldObjects
         public ItemStack[] Contents = contents;
         /// <summary>When it disappears, or 0 for never.</summary>
         public uint EndTick;
+        /// <summary>Where it is in the world.</summary>
         public ObjectPose Pose = pose;
+        /// <summary>The cloud island it lies on, or 0, and its place there. Such things never move by themselves, and the physics doesn't know them.</summary>
+        public ushort Frame;
+        public ObjectPose Local;
         /// <summary>How it moved at the <see cref="LastReport"/>.</summary>
         public Vector3 Velocity, Turning;
         /// <summary>Until when a fire has wood, in seconds since 1970.</summary>
@@ -92,9 +96,10 @@ public sealed class WorldObjects
         {
             _restingTurn = PackedRotation.Pack(Pose.Rotation);
             Pose = Pose with { Rotation = PackedRotation.Unpack(_restingTurn) };
+            Local = Local with { Rotation = Pose.Rotation };
         }
 
-        public void Write(PacketWriter w) => Pose.Write(w, Moving ? PackedRotation.Pack(Pose.Rotation) : _restingTurn);
+        public void Write(PacketWriter w) => (Frame != 0 ? Local : Pose).Write(w, Moving ? PackedRotation.Pack(Pose.Rotation) : _restingTurn);
     }
 
     internal sealed class Viewer
@@ -111,6 +116,9 @@ public sealed class WorldObjects
     private readonly Dictionary<uint, Item> _items = [];
     private readonly HashSet<uint> _moving = [];
     private readonly InterestGrid _grid = new();
+    private readonly FrameTable _frames;
+    /// <summary>Everything that lies on a cloud island.</summary>
+    private readonly HashSet<uint> _aboard = [];
     private readonly List<ObjectReport> _reports = [];
     private readonly List<uint> _found = [], _ended = [];
     private readonly List<(float Order, Item Item)> _sorted = [];
@@ -120,8 +128,10 @@ public sealed class WorldObjects
     private readonly HashSet<uint> _loaded = [];
     private uint _nextId = 1, _tick;
 
-    public WorldObjects(IObjectPhysics physics, float voidHeight, GameData data, WorldChanges? saved, Func<long>? clock = null)
+    public WorldObjects(IObjectPhysics physics, float voidHeight, GameData data, WorldChanges? saved, Func<long>? clock = null, FrameTable? frames = null, uint tick = 0)
     {
+        _frames = frames ?? new FrameTable();
+        _tick = tick;
         _clock = clock ?? (static () => DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         _physics = physics;
         _voidHeight = voidHeight;
@@ -129,7 +139,16 @@ public sealed class WorldObjects
         foreach (var o in saved?.Objects ?? [])
         {
             _nextId = o.Id;
-            uint id = Add(o.Pose, o.Resting, o.Form, [.. o.Contents.Select(s => s.ToStack(data))]);
+            ItemStack[] contents = [.. o.Contents.Select(s => s.ToStack(data))];
+            // Its island may have left just before the server stopped. A server that runs without islands leaves everything on them as it is.
+            if (o.Island != 0 && _frames.Get(o.Island) == null)
+            {
+                _nextId++;
+                if (_frames.All.Count > 0 || saved!.Islands?.Any(i => i.Id == o.Island) != true)
+                    _unsavedGone.Add(o.Id);
+                continue;
+            }
+            uint id = o.Island != 0 ? AddAboard(o.Island, o.Pose, o.Form, contents) : Add(o.Pose, o.Resting, o.Form, contents);
             if (o.Form.Kind == ObjectKind.Campfire)
                 _items[id].Burns = o.Burns;
             else
@@ -159,19 +178,65 @@ public sealed class WorldObjects
     public uint Add(ObjectPose pose, bool resting, ObjectForm? form = null, ItemStack[]? contents = null)
     {
         var item = new Item(_nextId++, form ?? ObjectForm.Log, pose, contents ?? []) { LastReport = _tick };
-        if (item.Kind == ObjectKind.Drop)
-            item.EndTick = _tick + (item.Contents.Any(c => _data.Items[c.Item].Large) ? (uint)_data.LargeDropHours * 60 : (uint)_data.DropMinutes) * 60 * SimConfig.TickRate;
         if (resting)
             item.Round();
-        _items[item.Id] = item;
-        _unsaved.Add(item.Id);
-        _added.Add(item.Id);
-        _grid.Set(item.Id, pose.Position);
+        Include(item);
         _physics.Add(item.Id, item.Form, item.Pose, resting);
         if (!resting)
             StartMoving(item);
         return item.Id;
     }
+
+    private void Include(Item item)
+    {
+        if (item.Kind == ObjectKind.Drop)
+            item.EndTick = _tick + (item.Contents.Any(c => _data.Items[c.Item].Large) ? (uint)_data.LargeDropHours * 60 : (uint)_data.DropMinutes) * 60 * SimConfig.TickRate;
+        _items[item.Id] = item;
+        _unsaved.Add(item.Id);
+        _added.Add(item.Id);
+        _grid.Set(item.Id, item.Pose.Position);
+    }
+
+    // --- On cloud islands -----------------------------------------------------------------------
+
+    /// <summary>Puts something on an island, where it stays until someone takes it or the island leaves.</summary>
+    /// <param name="local">Its place, measured from the island.</param>
+    public uint AddAboard(ushort island, ObjectPose local, ObjectForm form, ItemStack[]? contents = null)
+    {
+        var item = new Item(_nextId++, form, local with { Position = _frames.PositionAt(island, _tick) + local.Position }, contents ?? []) { Frame = island, Local = local };
+        item.Round();
+        _aboard.Add(item.Id);
+        Include(item);
+        return item.Id;
+    }
+
+    /// <summary>Leaves items on the ground of an island, on a pile of the same kind if there is one.</summary>
+    public void DropAboard(ushort island, ObjectPose local, ItemStack[] contents) => JoinPile(AddAboard(island, local, ObjectForm.Drop, contents));
+
+    /// <summary>The island something lies on, or 0.</summary>
+    public ushort FrameOf(uint id) => _items.TryGetValue(id, out var item) ? item.Frame : (ushort)0;
+
+    /// <summary>Everything on an island is gone with it.</summary>
+    internal void LoseAboard(ushort island)
+    {
+        foreach (uint id in _aboard.Where(id => _items[id].Frame == island).ToList())
+            Remove(id);
+    }
+
+    /// <summary>What is on an island moves along with it.</summary>
+    private void Drift()
+    {
+        foreach (uint id in _aboard)
+        {
+            var item = _items[id];
+            item.Pose = item.Local with { Position = _frames.PositionAt(item.Frame, _tick) + item.Local.Position };
+            _grid.Set(id, item.Pose.Position);
+        }
+    }
+
+    /// <summary>Something else in place of another. A new object, so that nobody can act on what used to be in it.</summary>
+    private uint Replace(Item old, ItemStack[] contents) =>
+        old.Frame != 0 ? AddAboard(old.Frame, old.Local, old.Form, contents) : Add(old.Pose, !old.Moving, old.Form, contents);
 
     public void Remove(uint id)
     {
@@ -181,10 +246,12 @@ public sealed class WorldObjects
         // It may have come to rest in this very tick.
         _rested.Remove(id);
         _grid.Remove(id);
-        _physics.Remove(id);
         _removed.Add(id);
         _unsaved.Remove(id);
         _unsavedGone.Add(id);
+        if (_aboard.Remove(id))
+            return;
+        _physics.Remove(id);
         Leaves(item);
         // Anything that was leaning on it should fall.
         WakeAround(item.Pose.Position, item.Form.Reach + LogShape.Length);
@@ -210,7 +277,7 @@ public sealed class WorldObjects
             return;
         Item? pile = null;
         foreach (var other in Near(landed.Pose.Position, PileDistance))
-            if (other != landed && !other.Moving && other.Contents is [var there] && there.Same(stack)
+            if (other != landed && !other.Moving && other.Kind == ObjectKind.Drop && other.Frame == landed.Frame && other.Contents is [var there] && there.Same(stack)
                 && there.Count + stack.Count <= GameData.MaxStack)
             {
                 pile = other;
@@ -220,24 +287,22 @@ public sealed class WorldObjects
             return;
         Remove(id);
         Remove(pile.Id);
-        // A new object, so that nobody can act on what used to be in it.
-        uint both = Add(pile.Pose, resting: true, ObjectForm.Drop, [stack with { Count = (ushort)(pile.Contents[0].Count + stack.Count) }]);
+        uint both = Replace(pile, [stack with { Count = (ushort)(pile.Contents[0].Count + stack.Count) }]);
         _items[both].EndTick = Math.Max(landed.EndTick, pile.EndTick);
     }
 
-    /// <summary>What is in a pile or bag, or null if there is no such thing.</summary>
+    /// <summary>What is in a pile, a bag or the chest of a ruin, or null if there is no such thing.</summary>
     public IReadOnlyList<ItemStack>? ContentsOf(uint id) =>
-        _items.TryGetValue(id, out var item) && item.Kind == ObjectKind.Drop ? item.Contents : null;
+        _items.TryGetValue(id, out var item) && item.Kind is ObjectKind.Drop or ObjectKind.Cache ? item.Contents : null;
 
-    /// <summary>Changes what is left of a pile. An empty one disappears.</summary>
+    /// <summary>Changes what is left of a pile. An empty one disappears, but an empty chest stays.</summary>
     public void SetContents(uint id, ItemStack[] contents)
     {
         var old = _items[id];
         Remove(id);
-        if (contents.Length == 0)
+        if (contents.Length == 0 && old.Kind != ObjectKind.Cache)
             return;
-        // A new object, so that nobody can act on what used to be in it.
-        uint rest = Add(old.Pose, !old.Moving, old.Form, contents);
+        uint rest = Replace(old, contents);
         _items[rest].EndTick = old.EndTick;
     }
 
@@ -249,7 +314,8 @@ public sealed class WorldObjects
         foreach (uint id in _unsaved)
         {
             var item = _items[id];
-            changes.Objects.Add(new SavedObject(id, item.Form, item.Pose, !item.Moving, SavedStack.From(item.Contents, _data), item.Kind == ObjectKind.Campfire ? item.Burns : item.Idle));
+            changes.Objects.Add(new SavedObject(id, item.Form, item.Frame != 0 ? item.Local : item.Pose, !item.Moving, SavedStack.From(item.Contents, _data),
+                item.Kind == ObjectKind.Campfire ? item.Burns : item.Idle, item.Frame));
         }
         changes.GoneObjects.AddRange(_unsavedGone);
         _unsaved.Clear();
@@ -329,7 +395,7 @@ public sealed class WorldObjects
 
     public void Push(uint id, Vector3 velocity, Vector3 spin)
     {
-        if (!_items.TryGetValue(id, out var item))
+        if (!_items.TryGetValue(id, out var item) || item.Frame != 0)
             return;
         item.SlowTicks = item.StillTicks = 0;
         _physics.Push(id, velocity, spin);
@@ -364,7 +430,7 @@ public sealed class WorldObjects
             if (flat)
                 to.Y = 0f;
             // Logs that move are simulated anyway. A cart that was just let go is only set down once, so it must hear of this.
-            if ((item.Moving && (!item.Form.Stands || item.Pulled)) || to.Length() > radius + item.Form.Reach)
+            if (item.Frame != 0 || (item.Moving && (!item.Form.Stands || item.Pulled)) || to.Length() > radius + item.Form.Reach)
                 continue;
             item.SlowTicks = item.StillTicks = 0;
             _physics.Wake(item.Id);
@@ -521,6 +587,7 @@ public sealed class WorldObjects
     internal void Update(uint tick)
     {
         _tick = tick;
+        Drift();
         _rested.Clear();
         _reports.Clear();
         _ended.Clear();
@@ -577,7 +644,18 @@ public sealed class WorldObjects
             if (_items[id].Kind == ObjectKind.Drop)
                 _ended.Add(id);
         foreach (uint id in _ended)
-            JoinPile(id);
+            // One that came to rest at the same moment may have joined a pile already.
+            if (!_items.TryGetValue(id, out var fallen))
+                continue;
+            // Dropped by someone who flew above an island
+            else if (fallen.Pose is var at && _frames.FrameFor(at.Position, 0, tick) is not 0 and var island)
+            {
+                ItemStack[] contents = fallen.Contents;
+                Remove(id);
+                DropAboard(island, at with { Position = at.Position - _frames.PositionAt(island, tick) }, contents);
+            }
+            else
+                JoinPile(id);
         if (tick % (10 * SimConfig.TickRate) != 0)
             return;
         _ended.Clear();
@@ -608,7 +686,7 @@ public sealed class WorldObjects
     {
         foreach (var item in _items.Values)
         {
-            if (item.Moving || item.Kind is ObjectKind.Drop or ObjectKind.Campfire)
+            if (item.Moving || item.Frame != 0 || item.Kind is ObjectKind.Drop or ObjectKind.Campfire)
                 continue;
             item.Idle += RotSeconds;
             if (item.Idle >= (item.Form.IsWood ? _data.LogDays : _data.StandDays) * 86400L)
@@ -748,6 +826,7 @@ public sealed class WorldObjects
             w.VarUInt(item.Id);
             item.Form.Write(w);
             w.Bool(!item.Moving);
+            w.VarUInt(item.Frame);
             item.Write(w);
             if (item.Kind == ObjectKind.Drop)
                 (item.Contents is [var only] ? only : default).Write(w);
@@ -755,6 +834,9 @@ public sealed class WorldObjects
                 WriteCargo(w, item.Contents);
             else if (item.Kind == ObjectKind.Campfire)
                 w.VarUInt((uint)SecondsLeft(item));
+            // What is in it is a surprise.
+            else if (item.Kind == ObjectKind.Cache)
+                w.Bool(item.Contents.Length > 0);
         }
         send(Delivery.Reliable);
     }

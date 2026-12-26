@@ -158,7 +158,7 @@ internal static class LoadTest
             if (other.Slumber == Slumber.Awake && other.Sample(view).Position - me is var way && way.Length() < nearest)
                 (to, nearest) = (way, way.Length());
         foreach (var animal in s.Creatures.Values)
-            if (animal.Kind > CreatureKind.Fowl && animal.Trail.At(view) is var at && new System.Numerics.Vector3(at.X - me.X, 0f, at.Y - me.Z) is var way && way.Length() < nearest)
+            if (animal.Frame == 0 && animal.Kind > CreatureKind.Fowl && animal.Trail.At(view) is var at && new System.Numerics.Vector3(at.X - me.X, 0f, at.Y - me.Z) is var way && way.Length() < nearest)
                 (to, nearest) = (way, way.Length());
         if (nearest > 60f)
         {

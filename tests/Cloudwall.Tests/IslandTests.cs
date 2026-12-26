@@ -169,7 +169,7 @@ public class IslandTests
         s.Run(45);
         Assert.Equal([("Ann", DeathCause.Lost)], deaths);
         Assert.Equal((0, 5), (ann.Pack.CountOf(LivingTests.Real.Find("stone")!.Index), cat.Pack.CountOf(LivingTests.Real.Find("stone")!.Index)));
-        Assert.Empty(s.Objects.Ids);
+        Assert.DoesNotContain(s.Objects.Ids, id => s.Objects.FrameOf(id) == island.Id || s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Drop);
         // And then the island itself is gone, for everyone.
         s.Server.CurrentTick = island.GoneAt / 30 * 30 + 1;
         s.Run(40);

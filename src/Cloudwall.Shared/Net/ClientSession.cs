@@ -61,18 +61,22 @@ public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null
 }
 
 /// <summary>An animal nearby.</summary>
-public sealed class RemoteCreature(uint id, CreatureKind kind, uint cave, Leg leg)
+/// <param name="island">The shape of the island it lives on, or null.</param>
+public sealed class RemoteCreature(uint id, CreatureKind kind, uint cave, Leg leg, ushort frame = 0, IslandShape? island = null)
 {
     public uint Id { get; } = id;
     public CreatureKind Kind { get; } = kind;
     /// <summary>The cave it lives in, or 0.</summary>
     public uint Cave { get; } = cave;
+    /// <summary>The cloud island it lives on, or 0.</summary>
+    public ushort Frame { get; } = frame;
 
+    /// <summary>Where it is at a moment, measured from the island it lives on, if any.</summary>
     public Vector3 PositionAt(double tick, TerrainMap map)
     {
         var leg = Trail.LegAt(tick);
         var at = leg.At(tick);
-        return new Vector3(at.X, (Cave != 0 ? map.FloorOf(Cave) : map.StandingHeightAt(at.X, at.Y)) + leg.LiftAt(tick), at.Y);
+        return new Vector3(at.X, (island != null ? island.GroundAt(at.X, at.Y) : Cave != 0 ? map.FloorOf(Cave) : map.StandingHeightAt(at.X, at.Y)) + leg.LiftAt(tick), at.Y);
     }
     public Trail Trail { get; } = new(leg);
 }
@@ -268,6 +272,18 @@ public sealed class ClientSession : IDisposable
     }
 
     private double _now;
+
+    /// <summary>Where the player stands in the world, on an island too.</summary>
+    public Vector3 Here => Frames.PositionAt(Predicted.Frame, ServerTick(_now)) + Predicted.Position;
+
+    /// <summary>The island the player is on, or null on land.</summary>
+    public IslandShape? Island => Frames.Get(Predicted.Frame) is { } frame ? IslandShape.Of(frame.ShapeSeed, frame.Radius) : null;
+
+    private readonly Dictionary<ushort, GoneProps> _picked = [];
+    /// <summary>What was picked on an island.</summary>
+    public GoneProps PickedOn(ushort island) => _picked.GetValueOrDefault(island);
+    /// <summary>Something was picked on this island.</summary>
+    public event Action<ushort>? IslandPicked;
 
     /// <summary>Best estimate of the server's current tick, less the time messages take to get here.</summary>
     public double ServerTick(double now) => now * SimConfig.TickRate + _clockOffset;
@@ -765,9 +781,20 @@ public sealed class ClientSession : IDisposable
                     if (MovingFrame.Read(ref r) is var frame && !r.Failed)
                         frames.Add(frame);
                 if (!r.Failed)
+                {
                     Frames.Replace(frames);
+                    foreach (ushort left in _picked.Keys.Where(id => Frames.Get(id) == null).ToList())
+                        _picked.Remove(left);
+                }
                 break;
             }
+            case MessageType.IslandGone:
+                if ((r.UInt16(), new GoneProps(0, r.UInt64(), r.UInt64())) is var (island, picked) && !r.Failed)
+                {
+                    _picked[island] = picked;
+                    IslandPicked?.Invoke(island);
+                }
+                break;
             case MessageType.EntitiesEnter:
                 ReadEnter(ref r);
                 break;
@@ -952,13 +979,15 @@ public sealed class ClientSession : IDisposable
                     if (ObjectForm.Read(ref r) is not { } form)
                         break;
                     bool resting = r.Bool();
+                    ushort on = (ushort)r.VarUInt();
                     var pose = ObjectPose.Read(ref r);
                     var items = form.Kind == ObjectKind.Drop ? ItemStack.Read(ref r) : default;
                     var load = form.Kind == ObjectKind.Cart ? ReadCargo(ref r) : [];
                     uint burns = form.Kind == ObjectKind.Campfire ? r.VarUInt() : 0;
+                    bool full = form.Kind == ObjectKind.Cache && r.Bool();
                     if (r.Failed || load == null)
                         break;
-                    var item = _objects[id] = new RemoteObject(id, form, items) { Cargo = load, BurnsUntil = tick + burns * (double)SimConfig.TickRate };
+                    var item = _objects[id] = new RemoteObject(id, form, items, on, on == 0 ? null : () => Frames.PositionAt(on, ServerTick(_now))) { Full = full, Cargo = load, BurnsUntil = tick + burns * (double)SimConfig.TickRate };
                     item.Add(tick, pose, resting);
                     ObjectChanged?.Invoke(item);
                 }
@@ -986,8 +1015,8 @@ public sealed class ClientSession : IDisposable
                 break;
             case MessageType.CreaturesEnter:
                 for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
-                    if ((r.VarUInt(), (CreatureKind)r.Byte(), r.VarUInt(), Leg.Read(ref r)) is var (creature, kind, cave, leg) && !r.Failed && Enum.IsDefined(kind))
-                        _creatures[creature] = new RemoteCreature(creature, kind, cave, leg);
+                    if ((r.VarUInt(), (CreatureKind)r.Byte(), r.VarUInt(), (ushort)r.VarUInt(), Leg.Read(ref r)) is var (creature, kind, cave, of, leg) && !r.Failed && Enum.IsDefined(kind))
+                        _creatures[creature] = new RemoteCreature(creature, kind, cave, leg, of, Frames.Get(of) is { } home ? IslandShape.Of(home.ShapeSeed, home.Radius) : null);
                 break;
             case MessageType.CreatureGo:
                 if ((r.VarUInt(), Leg.Read(ref r)) is var (goes, next) && !r.Failed)

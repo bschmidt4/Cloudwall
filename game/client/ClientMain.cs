@@ -195,7 +195,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _session.CreatureHurt += (id, guarded) =>
         {
             // Only their own blows matter to them.
-            if (guarded && _session.Creatures.GetValueOrDefault(id) is { } claws && NVector3.Distance(claws.PositionAt(_session.ViewTick(_clock), _session.Terrain!), _session.Predicted.Position) < 6f)
+            if (guarded && _session.Creatures.GetValueOrDefault(id) is { } claws && NVector3.Distance(claws.PositionAt(_session.ViewTick(_clock), _session.Terrain!) + _session.Frames.PositionAt(claws.Frame, _session.ServerTick(_clock)), _session.Here) < 6f)
                 _hud.ShowBlow("Its claws stop nearly everything");
         };
         _session.Hurt += (cause, amount, from) =>
@@ -242,6 +242,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "camper" or "neighbor" or "fireside" ? new FirePilot(_session, role)
                     : role == "looker" ? new LookPilot(args.Get("seconds", 20))
                     : role == "sailor" ? new GlidePilot(_session)
+                    : role is "settler" or "islander" or "castaway" ? new AboardPilot(_session, role)
                     : role == "rafter" ? new RaftPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
                 : new Autopilot(_session, args.Get("seconds", 60));
@@ -508,6 +509,18 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
         else if (_session.ShortcutsAllowed && _session.Terrain?.Land is { } land)
         {
+            // Whoever comes to one that is leaving is lost with it.
+            if (key == Key.F12 && _session.Frames.All.Where(f => f.LeavesAt > _session.ServerTick(_clock)).OrderBy(f => f.Id).ToList() is { Count: > 0 } islands)
+            {
+                // The next one each time, beside its wind
+                var island = islands.FirstOrDefault(f => f.Id > _visited) ?? islands[0];
+                _visited = island.Id;
+                var shape = IslandShape.Of(island.ShapeSeed, island.Radius);
+                var at = shape.Site(SiteKind.Wind).At + island.PositionAt(_session.ServerTick(_clock));
+                _session.Teleport(at.X, at.Z);
+                _hud.Say(shape.Name);
+                return;
+            }
             var places = land.Starts.Concat(land.Places).ToList();
             int n = key is >= Key.F1 and <= Key.F11 ? (int)(key - Key.F1) : -1;
             if (n >= 0 && n < places.Count)
@@ -524,8 +537,16 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (!item.Items.Empty && _session.Pack.RoomFor(item.Items) == 0)
             SayNoRoom(_session.Data.Items[item.Items.Item]);
         else
+        {
             _session.PickUp(item.Id);
+            _tried = item.Items.Empty ? (item.Id, _clock + 0.6 + _session.RoundTripMs / 1000.0) : default;
+        }
     }
+
+    /// <summary>A chest or bag that the player tried to empty, and by when something should have happened. Whatever is left in it is a new object.</summary>
+    private (uint Id, double Until) _tried;
+    /// <summary>Whether the player looks at a chest with nothing in it.</summary>
+    private bool _emptied;
 
     private void SayNoRoom(ItemKind kind, int count = 1) => _hud.Say(_session.Pack.Grams + kind.Grams * count > _session.Data.Pack.MaxGrams
         ? "That is too heavy to carry as well." : "Your pack is full.", 2f);
@@ -533,27 +554,45 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>Finds whatever can be picked up closest to where the camera points, within reach.</summary>
     private void FindTarget(NVector3 feet)
     {
-        (_target, _find, _aim) = (null, null, 0f);
+        (_target, _find, _aim, _emptied) = (null, null, 0f, false);
         NVector3 look = (-_camera.Basis.Z).ToShared(), eye = _camera.Position.ToShared(), chest = feet + new NVector3(0, 0.9f, 0);
         float bestDot = 0.8f;
         foreach (var item in _session.Objects.Values)
         {
-            if (item.Kind != ObjectKind.Drop || (!item.Items.Empty && _session.Data.Items[item.Items.Item].Large) || NVector3.DistanceSquared(item.Latest.Position, chest) > PickUpReach * PickUpReach)
+            // The lid of a chest, as the rest may be hidden
+            NVector3 lies = item.Latest.Position + (item.Kind == ObjectKind.Cache ? new NVector3(0f, IslandShape.ChestSize.Y, 0f) : default);
+            if (item.Kind is not (ObjectKind.Drop or ObjectKind.Cache) || (!item.Items.Empty && _session.Data.Items[item.Items.Item].Large) || NVector3.DistanceSquared(item.Latest.Position, chest) > PickUpReach * PickUpReach)
                 continue;
-            float dot = NVector3.Dot(NVector3.Normalize(item.Latest.Position - eye), look);
-            if (dot > bestDot && InSight(item.Latest.Position))
+            float dot = NVector3.Dot(NVector3.Normalize(lies - eye), look);
+            if (!(dot > bestDot) || !InSight(lies))
+                continue;
+            // An empty chest stays for good, and must not be in the way of anything beside it.
+            if (item is { Kind: ObjectKind.Cache, Full: false })
+                _emptied = true;
+            else
                 (_target, bestDot) = (item, dot);
         }
         _aim = bestDot;
         (_body, _bodyAim) = (null, 0.75f);
-        if (_session.Predicted is { Frame: 0, Burden: Burden.None })
+        NVector3 aboard = feet - _session.Predicted.Position;
+        if (_session.Predicted.Burden == Burden.None)
             foreach (var (id, entity) in _session.Entities)
-                if (entity.Slumber != Slumber.Awake && entity.Sample(double.MaxValue).Position is var lies && NVector3.Distance(lies, feet) < SleepRules.RobReach
+                if (entity.Slumber != Slumber.Awake && entity.Sample(double.MaxValue) is var body && body.Frame == _session.Predicted.Frame
+                    && aboard + body.Position is var lies && NVector3.Distance(lies, feet) < SleepRules.RobReach
                     && NVector3.Dot(NVector3.Normalize(lies + new NVector3(0f, 0.3f, 0f) - eye), look) is var dot && dot > _bodyAim && InSight(lies + new NVector3(0f, 0.1f, 0f)))
                     (_body, _bodyAim) = (id, dot);
         // The server doesn't let anyone reach through walls or rock either.
         bool InSight(NVector3 at) => !_collision.WallBetween(feet + new NVector3(0, Drinking.EyeHeight, 0), at + new NVector3(0, 0.3f, 0));
-        if (_session.Terrain is not { } ground || _session.Predicted.Frame != 0)
+        if (_session.Predicted.Frame is not 0 and var island)
+        {
+            var gone = _session.PickedOn(island);
+            foreach (var find in _islands.Of(island)?.Shape!.Small(_session.Data.Wild) ?? [])
+                if (NVector3.DistanceSquared(aboard + find.Position, chest) <= PickUpReach * PickUpReach && !gone.Has(find.Index) && _session.Data.YieldOf(find.Kind) != null
+                    && NVector3.Dot(NVector3.Normalize(aboard + find.Position - eye), look) is var dot && dot > bestDot && InSight(aboard + find.Position))
+                    (_target, _find, _aim, bestDot) = (null, (PropId.OnIsland(island, find.Index), find), dot, dot);
+            return;
+        }
+        if (_session.Terrain is not { } ground)
             return;
         var (x0, z0) = TerrainMap.TileOf((int)MathF.Floor(feet.X - PickUpReach), (int)MathF.Floor(feet.Z - PickUpReach));
         var (x1, z1) = TerrainMap.TileOf((int)MathF.Floor(feet.X + PickUpReach), (int)MathF.Floor(feet.Z + PickUpReach));
@@ -574,8 +613,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private bool Answering => _greeter != 0 && _clock - _greetedAt < GreetSeconds && Facing() == _greeter;
 
     /// <summary>Whether E would open the workbench: it is in reach, and the player looks at it more than at anyone they could greet.</summary>
-    /// <summary>The region the player is in. The void when on an island or past the edge.</summary>
-    private Biome Region => _session.Terrain == null || _session.Predicted.Frame != 0 ? Biome.Void
+    /// <summary>The region the player is in, or that their island is like. The void past the edge.</summary>
+    private Biome Region => _session.Terrain == null ? Biome.Void : _session.Predicted.Frame != 0 ? _islands.Of(_session.Predicted.Frame)?.Shape!.Biome ?? Biome.Void
         : _session.Terrain.Land.BiomeAt((int)MathF.Floor(_session.Predicted.Position.X), (int)MathF.Floor(_session.Predicted.Position.Z));
 
     private void ShowWeather(double tick, float delta)
@@ -590,7 +629,19 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _snows = snows;
         _weather = SkyState.Lerp(_weather, there, 1f - MathF.Exp(-delta * 0.7f));
         _atmosphere.SetTime(_session.DayTimeAt(tick) ?? DayTime.Always, _weather);
-        _downfall.Show(_camera, _weather, _snows, _session.Terrain?.Flora, _atmosphere.Brightness, delta);
+        _downfall.Show(_camera, _weather, _snows, Crown, _atmosphere.Brightness, delta);
+    }
+
+    /// <summary>The island that the test shortcut went to last.</summary>
+    private ushort _visited;
+
+    /// <summary>The top of the leafy tree above a place, or null.</summary>
+    private float? Crown(NVector3 at)
+    {
+        if (_islands.Of(_session.Predicted.Frame) is not { } island)
+            return _session.Terrain?.Flora.CrownOver(at);
+        NVector3 middle = island.Position.ToShared();
+        return island.Shape!.CrownOver(at - middle) + middle.Y;
     }
 
     private bool AtBench
@@ -664,6 +715,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     AtFire && !AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the fire apart" : "",
                     FoodInHand is { } food && _session.Vitals!.Value.Wants(food, _session.InHand!.Cures) ? $"Click: {(_session.InHand!.Holds > 0 ? "drink from" : "eat")} {_session.Data.NameOf(_session.Pack.Slots[_session.Hand]).ToLowerInvariant()} ({CookView.Describe(food)})" : "", _build?.Prompt,
                     AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the workbench with you" : "", FoodInHand == null && _fish.Prompt == "" ? _work?.Prompt : "", _craft.Doing(_clock));
+        if (_target.Kind == ObjectKind.Cache)
+            return Lines("E: open the chest", BuildLine);
         var items = _target.Items;
         return Lines(items.Empty ? "E: take what is in the bag" : $"E: pick up {(items.Count > 1 ? items.Count + " " : "")}{_session.Data.NameOf(items)}", BuildLine);
     }
@@ -702,7 +755,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private NVector3? AimPoint()
     {
         // Step along the view until it goes under the ground.
-        if (_session.Terrain is not { } ground || ground.Inside(_session.Predicted.Position) != null)
+        if (_session.Terrain is not { } ground || _session.Predicted.Frame != 0 || ground.Inside(_session.Predicted.Position) != null)
             return null;
         NVector3 from = _camera.Position.ToShared(), dir = (-_camera.Basis.Z).ToShared();
         for (float d = _cameraDistance; d < _cameraDistance + 9f; d += 0.1f)
@@ -852,8 +905,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             cart = CartShape.Pose(axle, local);
         }
         Cart = cart;
-        _objects?.Draw(view, cart);
-        _creatures?.Draw(view, (float)delta);
+        _objects?.Draw(view, now, cart);
+        _creatures?.Draw(view, now, (float)delta);
         _arrows.Draw(view);
         foreach (var (id, entity) in _session.Entities)
         {
@@ -908,7 +961,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (_pack.Visible)
             (_target, _find) = (null, null);
         else
-            FindTarget(state.Position);
+            FindTarget(_session.Here);
         _work?.Aim(state, _yaw);
         _haul.Aim(state, _yaw);
         _fire.Aim(state, _yaw, now);
@@ -925,13 +978,19 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _canDrink = _session.Vitals is { } needs && (needs.Water < Vitals.Enough || _session.Pack.Thirsty) && _session.Terrain != null && Drinking.WaterNear(_session.Terrain, state, _collision) != null;
         ShowWeather(now, (float)delta);
         _hud.ShowVitals(_session.Vitals, _session.Weather, (float)_clock);
-        _hud.Prompt.Text = Prompt();
+        _hud.Prompt.Text = Prompt() is { Length: > 0 } prompt ? prompt : _emptied && !_pack.Visible ? "This chest is empty" : "";
+        if (_tried.Id != 0 && _clock > _tried.Until)
+        {
+            if (_session.Objects.ContainsKey(_tried.Id))
+                _hud.Say("You can't carry any of what is in it.", 2f);
+            _tried = default;
+        }
         _hud.Advice.Text = _autopilot is null or CraftPilot ? FirstSteps.Next(_session, now, _collision) : "";
         _hud.Show(state, _self.Position.Y, (float)delta, _yaw);
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Values.Count(e => e.Slumber == Slumber.Awake)}\n" +
                        $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
                        "WASD move, Shift sprint, Space jump, or open and fold a glider in the air, Ctrl let go, left click attack, use tool, eat, drink or fish, hold it with a weapon to strike harder or with a bow to draw it, right click lowers a bow, right click with a weapon or shield to guard, Q dodge, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, X take down with a hammer or pull up a plant, E pick up, harvest, feed a fire, drink or exchange names, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
-                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, L drop a log, K make a cart, C dig a cellar, G get items, N skip an eighth of the day, V change the weather, J call the next kind of wild animal" : "");
+                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, F12 the next island, L drop a log, K make a cart, C dig a cellar, G get items, N skip an eighth of the day, V change the weather, J call the next kind of wild animal" : "");
 
         if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album && DisplayServer.GetName() != "headless")
             GetViewport().GetTexture().GetImage().SavePng($"{album}/{photo}.png");

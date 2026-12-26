@@ -42,9 +42,9 @@ public partial class Downfall : MultiMeshInstance3D
         Visible = false;
     }
 
-    /// <param name="flora">Whose leaves keep off ordinary rain. Null if there are none.</param>
+    /// <param name="crown">The top of the leafy tree above a place, or null. Leaves keep off ordinary rain.</param>
     /// <param name="light">How much light there is.</param>
-    public void Show(Camera3D camera, in SkyState sky, bool snow, Flora? flora, Vector3 light, float delta)
+    public void Show(Camera3D camera, in SkyState sky, bool snow, Func<System.Numerics.Vector3, float?>? crown, Vector3 light, float delta)
     {
         Visible = sky.Falling > 0.01f;
         if (!Visible)
@@ -57,7 +57,7 @@ public partial class Downfall : MultiMeshInstance3D
         Vector3 at = GlobalPosition = camera.GlobalPosition;
         // Everything at once when it starts, then a few in each frame.
         for (int i = _known ? LooksPerFrame : Side * Side; i > 0; i--)
-            LookUp(_next = (_next + 1) % (Side * Side), at, !snow && sky.Falling <= SkyState.Heavy ? flora : null);
+            LookUp(_next = (_next + 1) % (Side * Side), at, !snow && sky.Falling <= SkyState.Heavy ? crown : null);
         _known = true;
         Buffer.BlockCopy(_tops, 0, _bytes, 0, _bytes.Length);
         _image.SetData(Side, Side, false, Image.Format.Rf, _bytes);
@@ -71,7 +71,7 @@ public partial class Downfall : MultiMeshInstance3D
     }
 
     /// <summary>Finds out how high the highest thing is over one square meter. Which one the number means depends on where the camera is.</summary>
-    private void LookUp(int index, Vector3 at, Flora? flora)
+    private void LookUp(int index, Vector3 at, Func<System.Numerics.Vector3, float?>? crown)
     {
         static int Nearest(int part, float middle)
         {
@@ -82,7 +82,7 @@ public partial class Downfall : MultiMeshInstance3D
         (_down.From, _down.To) = (new Vector3(x, at.Y + Above, z), new Vector3(x, at.Y - Below, z));
         var hit = GetWorld3D().DirectSpaceState.IntersectRay(_down);
         float top = hit.Count > 0 ? hit["position"].AsVector3().Y : at.Y - Below;
-        if (flora?.CrownOver(new System.Numerics.Vector3(x, top, z)) is { } leaves)
+        if (crown?.Invoke(new System.Numerics.Vector3(x, top, z)) is { } leaves)
             top = MathF.Max(top, leaves);
         _tops[index] = top;
     }

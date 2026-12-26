@@ -101,7 +101,7 @@ public class BowTests
         }
     }
 
-    private static (float Yaw, float Pitch) Aim(Vector3 feet, Vector3 at, Vector3 way)
+    internal static (float Yaw, float Pitch) Aim(Vector3 feet, Vector3 at, Vector3 way)
     {
         float yaw = 0f, pitch = 0f, seconds = 0f;
         for (int i = 0; i < 8; i++)

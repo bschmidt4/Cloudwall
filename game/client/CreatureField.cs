@@ -115,7 +115,8 @@ public partial class CreatureField(ClientSession session) : Node3D
     }
 
     /// <param name="tick">The moment to show, a little in the past.</param>
-    public void Draw(double tick, float delta)
+    /// <param name="now">The moment that islands are drawn at.</param>
+    public void Draw(double tick, double now, float delta)
     {
         if (session.Terrain is not { } ground)
             return;
@@ -135,7 +136,7 @@ public partial class CreatureField(ClientSession session) : Node3D
             view.Walked = moving ? view.Walked + view.Last.DistanceTo(place) : 0f;
             view.Last = place;
             view.Turn = Mathf.LerpAngle(view.Turn, leg.Facing, Mathf.Min(1f, delta * 12f));
-            view.Node.Position = place;
+            view.Node.Position = place + session.Frames.PositionAt(c.Frame, now).ToGodot();
             view.Node.Rotation = new Vector3(0, view.Turn, 0);
             if (view.Front != null)
             {

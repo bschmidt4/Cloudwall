@@ -123,7 +123,6 @@ Chosen by Claude to keep going, and to be confirmed by playing, except where the
 - Grain grows in the meadow and highlands, mushrooms in the forest, the rest in all three. Crops need fairly even, dry, open ground, one square meter each, and follow the same claims as digging: near a base only its people can plant or harvest, in the open anyone can.
 - Twelve roots planted every two hours, cooked, feed one person. A ripe crop withers after 3 days. Each person can have 200 in the ground. Building over crops destroys them.
 - Dying of any of these leaves a bag, and you start again with everything full. Meters stand still while logged out.
-- Clouds have no weather of their own until Milestone 4.
 
 ## A lasting world (Milestone 2, part 3)
 
@@ -196,6 +195,10 @@ Chosen by Claude to keep going, and to be confirmed by playing. The numbers are 
 - **Leaving.** A horn sounds 3 minutes and 1 minute before it is out of reach. Whoever stays aboard is lost with everything they carry, asleep or awake.
 - **Glider.** Made at a workbench, and lasts 40 flights. Jump in the air opens or folds it. It flies at 9 m/s, 6 m forward for each meter down. Leaning forward or back changes the speed. A full bar of stamina lasts 50 seconds, and without any it folds. Whoever loses their connection in flight lands where the glider would have taken them, if there is anything within reach.
 - **Wind.** Every island has a column of rising wind, marked by a ring of stones, that carries gliders at least 30 m above the highest cliff on its way, and always high enough to get home until the countdown ends. That costs no stamina.
+- **Life on islands.** Each has the plants, trees, climate and weather of one region, and more plants than the same ground on land. What is picked there never grows back. Its trees and boulders can't be worked.
+- **Ruins.** Two or three on each island: a hall, the stump of a tower, or pillars around an altar. Each has a chest that anyone can empty, once. It holds four things from `rules.json` under "treasure", among them cloud silk, which is found nowhere else and makes a better glider.
+- **Guards.** Four ruins in five are guarded by dangerous animals of that region. A few harmless ones live on each island too. Nothing new comes after they are killed, but a server restart brings them back. Animals ignore whoever glides.
+- **Camps.** Campfires, bags and sleepers stay where they are on an island and leave with it. Whatever falls beside it is lost. Large things such as logs, carts and workbenches can't be put down there. Bags and fires there aren't solid.
 - **Restarts.** Islands go on where they were, and don't move while the server is off.
 
 ## Voice chat (Milestone 4)

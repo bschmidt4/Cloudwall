@@ -15,6 +15,11 @@ public sealed partial class GameServer
 
     /// <summary>Null where no animals live.</summary>
     public WorldCreatures? Creatures { get; private set; }
+    /// <summary>The animals of each cloud island.</summary>
+    private readonly Dictionary<ushort, WorldCreatures> _herds = [];
+    /// <summary>With nobody this close to the middle of an island, its animals stand still.</summary>
+    private const float HerdSleeps = 260f;
+    private uint _nextCreature = 1;
     private readonly List<Vector3> _people = [], _scary = [];
     private readonly List<WorldCreatures.Person> _prey = [];
     /// <summary>What a guard costs that stops an animal, compared with a blow of a person.</summary>
@@ -25,22 +30,69 @@ public sealed partial class GameServer
     {
         if (_terrain == null || _options.Data.Animals is not { } rules)
             return;
-        Creatures = new WorldCreatures(_terrain.Map, rules, _collision.WallBetween, (at, reach) => Objects?.NearestFire(at, reach, _ => true) != null, _options.Tame);
-        Creatures.Strikes += Maul;
-        Creatures.Turned += c =>
+        Creatures = new WorldCreatures(_terrain.Map, rules, _collision.WallBetween, (at, reach) => Objects?.NearestFire(at, reach, _ => true) != null, _options.Tame, ids: () => _nextCreature++);
+        Follow(Creatures);
+    }
+
+    private void SettleHerd(WorldIslands.Island island)
+    {
+        if (_herds.ContainsKey(island.Id) || Creatures == null)
+            return;
+        Vector3 Here() => Frames.PositionAt(island.Id, CurrentTick);
+        var herd = _herds[island.Id] = new WorldCreatures(_terrain!.Map, _options.Data.Animals!, (a, b) => _collision.WallBetween(a + Here(), b + Here()),
+            (at, reach) => Objects?.NearestFire(at + Here(), reach, _ => true) != null, _options.Tame, island.Shape, island.Id, () => _nextCreature++);
+        Follow(herd);
+        herd.Settle(CurrentTick);
+    }
+
+    private void LoseHerd(ushort island)
+    {
+        if (!_herds.Remove(island, out var herd))
+            return;
+        foreach (var c in herd.All.Values)
+            Vanish(c, killed: false);
+    }
+
+    /// <summary>All animals, of the land and of every island.</summary>
+    private IEnumerable<WorldCreatures> Herds => Creatures == null ? [] : _herds.Values.Prepend(Creatures);
+
+    private WorldCreatures HerdOf(WorldCreatures.Creature c) => c.Frame != 0 ? _herds[c.Frame] : Creatures!;
+
+    private WorldCreatures.Creature? CreatureOf(uint id)
+    {
+        foreach (var herd in Herds)
+            if (herd.All.TryGetValue(id, out var c))
+                return c;
+        return null;
+    }
+
+    /// <summary>For tests: the animals of an island.</summary>
+    internal WorldCreatures? HerdOn(ushort island) => _herds.GetValueOrDefault(island);
+
+    /// <summary>Where an animal is in the world.</summary>
+    /// <param name="tick">When it was in that place.</param>
+    /// <param name="island">The moment for which to say where its island is.</param>
+    private Vector3 PlaceOf(WorldCreatures.Creature c, double tick, double island) => HerdOf(c).PositionOf(c, tick) + Frames.PositionAt(c.Frame, island);
+
+    private void Vanish(WorldCreatures.Creature c, bool killed)
+    {
+        _writer.Begin(MessageType.CreaturesLeave).Bool(killed);
+        _writer.VarUInt(1);
+        _writer.VarUInt(c.Id);
+        SendToWatchers(c.Id);
+        foreach (var p in _players.Values)
+            p.Creatures.Remove(c.Id);
+    }
+
+    private void Follow(WorldCreatures herd)
+    {
+        herd.Strikes += Maul;
+        herd.Left += Vanish;
+        herd.Turned += c =>
         {
             _writer.Begin(MessageType.CreatureGo).VarUInt(c.Id);
             c.Trail.Latest.Write(_writer);
             SendToWatchers(c.Id);
-        };
-        Creatures.Left += (c, killed) =>
-        {
-            _writer.Begin(MessageType.CreaturesLeave).Bool(killed);
-            _writer.VarUInt(1);
-            _writer.VarUInt(c.Id);
-            SendToWatchers(c.Id);
-            foreach (var p in _players.Values)
-                p.Creatures.Remove(c.Id);
         };
     }
 
@@ -60,9 +112,10 @@ public sealed partial class GameServer
         _prey.Clear();
         foreach (var p in _players.Values)
         {
+            // From an island people see the animals on the shore, which must not come or go before their eyes.
+            _people.Add(p.World);
             if (p.State.Frame != 0)
                 continue;
-            _people.Add(p.World);
             // Nobody in a cellar scares anything, but the animals above are still there when they come up.
             bool below = Underground(p.World);
             if (!below)
@@ -71,13 +124,28 @@ public sealed partial class GameServer
         }
         bool night = _options.Data.Living is { } living && DayTime.Daylight(DayTime.At(DaySeconds, living.DayMinutes)) < 0.3f;
         Creatures.Update(CurrentTick, _people, _scary, _prey, night);
+        foreach (var (island, herd) in _herds)
+        {
+            Vector3 here = Frames.PositionAt(island, CurrentTick);
+            if (herd.All.Count == 0 || !_players.Values.Any(p => Vector3.DistanceSquared(p.World, here) < HerdSleeps * HerdSleeps))
+                continue;
+            _people.Clear();
+            _prey.Clear();
+            foreach (var p in _players.Values)
+                if (p.State.Frame == island)
+                {
+                    _people.Add(p.State.Position);
+                    _prey.Add(PreyOf(p, below: false));
+                }
+            herd.Update(CurrentTick, _people, _people, _prey, night);
+        }
         foreach (var p in _players.Values)
             if ((p.Id + CurrentTick) % CreaturesEvery == 0)
                 ShowCreatures(p);
     }
 
-    private WorldCreatures.Person PreyOf(ServerPlayer p, bool below) => new(p.Id, p.World,
-        p.State.Swimming || p.State.Frame != 0 || _options.Data.Combat is not { } rules || InPeace(p, rules), below ? _terrain!.Map.Inside(p.World)?.Cellar.Id ?? uint.MaxValue : 0);
+    private WorldCreatures.Person PreyOf(ServerPlayer p, bool below) => new(p.Id, p.State.Position,
+        p.State.Swimming || p.State.Gliding || _options.Data.Combat is not { } rules || InPeace(p, rules), below ? _terrain!.Map.Inside(p.World)?.Cellar.Id ?? uint.MaxValue : 0);
 
     /// <summary>An animal strikes at everyone in front of it. Sleepers are left alone.</summary>
     private void Maul(WorldCreatures.Creature c)
@@ -85,12 +153,12 @@ public sealed partial class GameServer
         if (_options.Data.Combat is not { } rules || c.Rules.Attack is not { } attack)
             return;
         var leg = c.Trail.LegAt(CurrentTick);
-        Vector3 at = Creatures!.PositionOf(c, CurrentTick);
+        Vector3 at = PlaceOf(c, CurrentTick, CurrentTick);
         (float sin, float cos) = MathF.SinCos(leg.Facing);
         var forward = new Vector3(-sin, 0f, -cos);
         foreach (var p in _players.Values.ToList())
         {
-            if (p.State.Frame != 0 || c.Struck.Contains(p.Id) || InPeace(p, rules))
+            if (p.State.Frame != c.Frame || c.Struck.Contains(p.Id) || InPeace(p, rules))
                 continue;
             Vector3 to = p.World - at;
             if (MathF.Abs(to.Y) > WorldCreatures.Tall)
@@ -104,7 +172,7 @@ public sealed partial class GameServer
             float damage = attack.Damage;
             var result = Defend(at, attack.Breaks, AnimalCrush, p, ref damage);
             if (result == BlowResult.Parried)
-                Creatures.Stun(c, CurrentTick, ParriedAnimalTicks);
+                HerdOf(c).Stun(c, CurrentTick, ParriedAnimalTicks);
             Absorb(p, ref damage);
             _writer.Begin(MessageType.Hit).UInt32(0);
             _writer.UInt32(p.Id);
@@ -133,16 +201,17 @@ public sealed partial class GameServer
         var kind = (CreatureKind)r.Byte();
         if (!r.Complete)
             return false;
-        if (Creatures == null || p.State.Frame != 0 || _options.Data.Animals!.Kinds.FirstOrDefault(k => k.Kind == kind) is not { } rules)
+        if (Creatures == null || p.State.Frame != 0 && !_herds.ContainsKey(p.State.Frame) || _options.Data.Animals!.Kinds.FirstOrDefault(k => k.Kind == kind) is not { } rules)
             return true;
         (float sin, float cos) = MathF.SinCos(p.State.Facing);
-        var there = new Vector2(p.World.X - sin * 12f, p.World.Z - cos * 12f);
-        uint cave = Underground(p.World) ? _terrain!.Map.Inside(p.World)?.Cellar.Id ?? 0 : 0;
+        var herd = p.State.Frame != 0 ? _herds[p.State.Frame] : Creatures;
+        var there = new Vector2(p.State.Position.X - sin * 12f, p.State.Position.Z - cos * 12f);
+        uint cave = p.State.Frame == 0 && Underground(p.World) ? _terrain!.Map.Inside(p.World)?.Cellar.Id ?? 0 : 0;
         // Close by in a tunnel, or it would be inside the rock.
         if (cave != 0)
             there = new Vector2(p.World.X - sin * 4f, p.World.Z - cos * 4f);
         for (int i = rules.Attack?.PackLeast ?? 1; i > 0; i--)
-            Creatures.Add(rules, there + new Vector2(i - 1, 0f), CurrentTick, cave: cave);
+            herd.Add(rules, there + new Vector2(i - 1, 0f), CurrentTick, cave: cave);
         return true;
     }
 
@@ -153,17 +222,18 @@ public sealed partial class GameServer
     {
         _appeared.Clear();
         _vanished.Clear();
-        var here = new Vector2(p.World.X, p.World.Z);
-        foreach (var c in Creatures!.All.Values)
-        {
-            bool known = p.Creatures.Contains(c.Id);
-            float limit = known ? LoseCreatures : SeeCreatures;
-            bool near = p.State.Frame == 0 && Vector2.DistanceSquared(c.Trail.At(CurrentTick), here) < limit * limit;
-            if (near && !known)
-                _appeared.Add(c);
-            else if (!near && known)
-                _vanished.Add(c.Id);
-        }
+        foreach (var herd in Herds)
+            foreach (var c in herd.All.Values)
+            {
+                bool known = p.Creatures.Contains(c.Id);
+                float limit = known ? LoseCreatures : SeeCreatures;
+                Vector3 island = Frames.PositionAt(c.Frame, CurrentTick);
+                bool near = Vector2.DistanceSquared(c.Trail.At(CurrentTick), new Vector2(p.World.X - island.X, p.World.Z - island.Z)) < limit * limit;
+                if (near && !known)
+                    _appeared.Add(c);
+                else if (!near && known)
+                    _vanished.Add(c.Id);
+            }
         if (_vanished.Count > 0)
         {
             _writer.Begin(MessageType.CreaturesLeave).Bool(false);
@@ -184,6 +254,7 @@ public sealed partial class GameServer
             _writer.VarUInt(c.Id);
             _writer.Byte((byte)c.Rules.Kind);
             _writer.VarUInt(c.Cave);
+            _writer.VarUInt(c.Frame);
             c.Trail.Latest.Write(_writer);
         }
         Send(p.Peer, Delivery.Reliable);
@@ -195,14 +266,13 @@ public sealed partial class GameServer
     /// <summary>The animal in front that a blow reaches, where the attacker saw it: whichever they aim at, or else the nearest.</summary>
     private (WorldCreatures.Creature Animal, float Distance, bool Aimed)? CreatureInFront(ServerPlayer p, double view, Vector3 forward, float reach)
     {
-        if (Creatures == null || p.State.Frame != 0)
-            return null;
         (WorldCreatures.Creature Animal, float Distance, bool Aimed)? best = null;
         foreach (uint id in p.Creatures)
         {
-            if (!Creatures.All.TryGetValue(id, out var c))
+            if (CreatureOf(id) is not { } c)
                 continue;
-            var at = Creatures.PositionOf(c, view);
+            // Both stand on the same island, wherever that is by now.
+            var at = PlaceOf(c, view, CurrentTick);
             Vector3 to = at - p.World;
             // Someone can reach up to the ceiling of a cave.
             if (MathF.Abs(to.Y) > MathF.Max(Locomotion.CapsuleHeight, Leg.Ceiling + 0.3f))
@@ -232,16 +302,19 @@ public sealed partial class GameServer
     /// <param name="heavy">Whether it was a heavy strike.</param>
     private void Wound(ServerPlayer p, WorldCreatures.Creature target, float damage, bool heavy = false)
     {
-        var where = Creatures!.PositionOf(target, CurrentTick);
-        bool guarded = WorldCreatures.Guards(target, new Vector2(p.World.X, p.World.Z), CurrentTick);
+        var herd = HerdOf(target);
+        Vector3 where = PlaceOf(target, CurrentTick, CurrentTick), island = Frames.PositionAt(target.Frame, CurrentTick);
+        bool guarded = WorldCreatures.Guards(target, new Vector2(p.World.X - island.X, p.World.Z - island.Z), CurrentTick);
         if (guarded)
             damage *= PastClaws;
         _writer.Begin(MessageType.CreatureHurt).VarUInt(target.Id);
         _writer.Bool(guarded);
         SendToWatchers(target.Id);
-        if (!Creatures.Hurt(target, Math.Max(1, (int)MathF.Round(damage)), CurrentTick))
+        if (!herd.Hurt(target, Math.Max(1, (int)MathF.Round(damage)), CurrentTick))
         {
-            Creatures.Provoke(target, PreyOf(p, Underground(p.World)), heavy && !guarded, CurrentTick);
+            // Whoever shoots from outside its island is out of its reach.
+            var by = PreyOf(p, p.State.Frame == 0 && Underground(p.World));
+            herd.Provoke(target, p.State.Frame == target.Frame ? by : by with { At = p.World - island, Safe = true }, heavy && !guarded, CurrentTick);
             return;
         }
         p.LeftAMark = true;
@@ -250,7 +323,11 @@ public sealed partial class GameServer
             if (RoomFor(1))
             {
                 (float sin, float cos) = MathF.SinCos(i++ * 2.4f);
-                Objects!.Drop(where + new Vector3(0f, 0.3f, 0f), [new ItemStack(item.Index, (ushort)count)], new Vector3(sin * 1.2f, 2f, cos * 1.2f));
+                Vector3 from = where + new Vector3(0f, 0.3f, 0f), aside = from + new Vector3(sin * 0.5f, 0.5f, cos * 0.5f);
+                // Nothing rolls apart on an island.
+                if (ShapeOf(target.Frame)?.GroundAt(aside.X - island.X, aside.Z - island.Z) is { } soil && !float.IsNaN(soil) && !_collision.WallBetween(from, aside))
+                    from = aside;
+                Leave(target.Frame, from, [new ItemStack(item.Index, (ushort)count)], new Vector3(sin * 1.2f, 2f, cos * 1.2f));
             }
     }
 }

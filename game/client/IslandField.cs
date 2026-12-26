@@ -32,7 +32,15 @@ public partial class IslandField : Node3D
     /// <summary>Raised with something the player should hear about right away.</summary>
     public event Action<string>? News;
 
-    public override void _Ready() => AddChild(_horn);
+    public override void _Ready()
+    {
+        AddChild(_horn);
+        _session.IslandPicked += OnPicked;
+    }
+
+    public override void _ExitTree() => _session.IslandPicked -= OnPicked;
+
+    private void OnPicked(ushort island) => Of(island)?.Update(_session.PickedOn(island));
 
     public IslandView? Of(ushort id) => _views.GetValueOrDefault(id);
 
@@ -51,7 +59,10 @@ public partial class IslandField : Node3D
         foreach (var frame in _session.Frames.All)
         {
             if (!_views.TryGetValue(frame.Id, out var view))
-                AddChild(_views[frame.Id] = view = new IslandView(frame.ShapeSeed, frame.Radius, frame.Wind));
+            {
+                AddChild(_views[frame.Id] = view = new IslandView(frame.ShapeSeed, frame.Radius, frame.Wind, _session.Data.Wild));
+                view.Update(_session.PickedOn(frame.Id));
+            }
             var at = frame.PositionAt(tick);
             view.Position = at.ToGodot() - new Vector3(0, SunkBy(at, view.Shape!), 0);
             float away = frame.Id == aboard ? 0f : MathF.Max(0f, ((view.Position - here) with { Y = 0f }).Length() - frame.Radius);

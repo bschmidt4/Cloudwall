@@ -26,12 +26,16 @@ public sealed partial class GameServer
         foreach (var island in Islands.All.Values)
             if (CurrentTick >= island.LostAt)
                 LoseAboard(island.Id);
+        var before = Islands.All.Keys.ToList();
         if (!Islands.Update(CurrentTick))
             return;
+        foreach (ushort gone in before.Where(id => !Islands.All.ContainsKey(id)))
+            LoseThings(gone);
         Frames.Replace(Islands.All.Values.Select(i => i.Frame));
         WriteFrames();
         foreach (int peer in _byPeer.Keys)
             Send(peer, Delivery.Reliable);
+        Settle();
     }
 
     /// <summary>For tests: puts a player on an island.</summary>
@@ -51,5 +55,12 @@ public sealed partial class GameServer
         if (_sleepers.Count > 0)
             foreach (var body in _sleepers.Values.Where(s => s.State.Frame == island).ToList())
                 Die(body, DeathCause.Lost);
+        LoseThings(island);
+    }
+
+    private void LoseThings(ushort island)
+    {
+        Objects?.LoseAboard(island);
+        LoseHerd(island);
     }
 }

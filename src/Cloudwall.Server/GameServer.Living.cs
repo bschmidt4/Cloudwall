@@ -94,15 +94,15 @@ public sealed partial class GameServer
     private float FeelsTo(ServerPlayer p, LivingRules rules)
     {
         var at = p.State.Position;
-        // Nothing is known about the weather up in the clouds yet.
-        if (_terrain == null || p.State.Frame != 0)
+        if (_terrain == null)
             return 0f;
-        var biome = _terrain.Map.Land.BiomeAt((int)MathF.Floor(at.X), (int)MathF.Floor(at.Z));
-        bool below = Underground(at);
+        // Over the void, between the land and an island, it is neither warm nor cold.
+        var biome = RegionOf(p) ?? Biome.Void;
+        bool below = p.State.Frame == 0 && Underground(at);
         bool roof = below || Roofed(p), indoors = below || roof && Walled(p);
         var sky = SkyOver(biome);
         // Whoever has found shelter from the rain must not freeze in the wind instead, except in a storm.
-        bool calm = indoors || sky.Falling <= SkyState.Heavy && (roof || _terrain.Map.Flora.CrownOver(at) != null);
+        bool calm = indoors || sky.Falling <= SkyState.Heavy && (roof || CrownOver(p) != null);
         float wind = calm || _options.Data.Weather is not { } weather ? 0f : sky.Wind * weather.WindChill;
         float eases = _options.Data.Cooking?.Eases(p.Vitals.Effect) ?? 0f;
         var clothes = p.Pack.Worn.Where(s => !s.Empty).Select(s => _options.Data.Items[s.Item]);
@@ -198,7 +198,7 @@ public sealed partial class GameServer
         ushort item = r.UInt16();
         if (!r.Complete)
             return false;
-        if (_options.Data.Fires is not { } rules || Objects?.BurnsFor(id) is not { } left || p.State.Frame != 0 || p.State.Burden != Burden.None || p.State.Swimming || p.State.Climbing
+        if (_options.Data.Fires is not { } rules || Objects?.BurnsFor(id) is not { } left || p.State.Burden != Burden.None || p.State.Swimming || p.State.Climbing
             || !MayHaul(p) || !Holds(p, slot, item) || Objects.PoseOf(id) is not { } pose || !FireShape.InReach(pose, p.World, 0.5f)
             || !Sees(p, pose.Position + FireShape.Seen) || !rules.Takes(left, _options.Data.Items[item].BurnSeconds))
             return true;

@@ -136,9 +136,10 @@ public sealed partial class GameServer
         }
         else if (saved is { Pieces.Count: > 0 })
             throw new InvalidDataException("This saved world has buildings, which this kind of map can't hold.");
+        StartIslands(saved);
         if (options.ObjectPhysics != null)
         {
-            Objects = new WorldObjects(options.ObjectPhysics, options.VoidHeight, options.Data, saved, () => Clock());
+            Objects = new WorldObjects(options.ObjectPhysics, options.VoidHeight, options.Data, saved, () => Clock(), Frames, CurrentTick);
             Objects.LeftFrom += (at, reach) => Unsettle(at, reach + 0.5f);
         }
         else if (saved is { Objects.Count: > 0 })
@@ -149,7 +150,7 @@ public sealed partial class GameServer
         DropFallenOnLoad();
         ClearPlantsOnLoad();
         PlaceCaves(saved);
-        StartIslands(saved);
+        Settle();
         LoadSleepers();
         _sendToViewer = delivery => Send(_viewerPeer, delivery);
         net.PeerConnected += peer => _waiting[peer] = CurrentTick;
@@ -424,6 +425,7 @@ public sealed partial class GameServer
         SendSlept(p, record?.Sleep ?? default);
         WriteFrames();
         Send(peer, Delivery.Reliable);
+        SendPicked(peer);
         if (_terrain != null)
         {
             UpdateGround(p);
@@ -504,6 +506,13 @@ public sealed partial class GameServer
         float x = r.Single(), z = r.Single();
         if (!r.Complete)
             return false;
+        foreach (var island in Islands?.All.Values ?? [])
+            if (CurrentTick < island.LostAt && Frames.PositionAt(island.Frame.Id, CurrentTick) is var middle && island.Shape.GroundAt(x - middle.X, z - middle.Z) is var soil && !float.IsNaN(soil))
+            {
+                LetGo(p);
+                PutAboard(p.Id, island.Frame.Id, new Vector3(x - middle.X, soil + 0.1f, z - middle.Z));
+                return true;
+            }
         if (_terrain?.Map.HeightAt(x, z) is not { } ground || float.IsNaN(ground))
             return true;
         LetGo(p);
@@ -898,7 +907,7 @@ public sealed partial class GameServer
             // Whoever they aim at comes first, then whoever can hit back, and then whoever is nearest.
             bool aimed = ahead >= AimedCos, better = victim == null || (aimed != straight ? aimed : victim.Asleep != target.Asleep ? victim.Asleep : distance < nearest);
             if (distance > reach || !better || ahead < AttackHalfAngleCos
-                || (attacker.State.Frame == 0 && !Sees(attacker, target.World + new Vector3(0f, 1f, 0f))))
+                || !Sees(attacker, target.World + new Vector3(0f, 1f, 0f)))
                 continue;
             (victim, nearest, straight, line) = (target, distance, aimed, to);
         }

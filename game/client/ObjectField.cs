@@ -24,6 +24,8 @@ public partial class ObjectField(ClientSession session) : Node3D
     /// <summary>Logs that still need redrawing. Ones that have settled on screen drop out.</summary>
     private readonly HashSet<uint> _lively = [];
     private readonly List<uint> _settled = [];
+    /// <summary>What lies on islands, and moves along with them.</summary>
+    private readonly HashSet<uint> _aboard = [];
     private readonly BoxShape3D _bench = new() { Size = new Vector3(BenchShape.Width, BenchShape.Height, BenchShape.Depth) };
     private readonly BoxShape3D _cart = new() { Size = new Vector3(CartShape.Width, CartShape.Height, CartShape.Length) };
     private readonly BoxShape3D _fire = new() { Size = new Vector3(FireShape.Width, FireShape.Height, FireShape.Width) };
@@ -51,10 +53,11 @@ public partial class ObjectField(ClientSession session) : Node3D
         if (!_logs.TryGetValue(item.Id, out var log))
         {
             Rid body = default;
-            if (item.Kind != ObjectKind.Drop)
+            // Nothing that lies on an island is solid, and the chests there belong to the ruins.
+            if (item.Kind is not (ObjectKind.Drop or ObjectKind.Cache) && item.Frame == 0)
                 body = NewBody(item.Form);
             _logs[item.Id] = log = (item.Kind == ObjectKind.Trunk ? Trunk(item.Form) : item.Kind == ObjectKind.Cart ? new CartModel() : item.Kind == ObjectKind.Bench ? new BenchModel()
-                : item.Kind == ObjectKind.Campfire ? new FireModel()
+                : item.Kind == ObjectKind.Campfire ? new FireModel() : item.Kind == ObjectKind.Cache ? new ChestModel(item.Full)
                 : new MeshInstance3D { Mesh = item.Kind == ObjectKind.Log ? Log : DropMesh(item.Items) }, body);
             AddChild(log.View);
             if (log.View is FireModel fire)
@@ -67,7 +70,7 @@ public partial class ObjectField(ClientSession session) : Node3D
                 PhysicsServer3D.BodySetState(log.Body, PhysicsServer3D.BodyState.Transform, item.Latest.ToGodot());
             PhysicsServer3D.BodySetCollisionLayer(log.Body, !item.Resting || item.Id == _pulled ? 0 : item.Kind == ObjectKind.Cart ? GodotCollision.CartLayer : GodotCollision.WorldLayer);
         }
-        _lively.Add(item.Id);
+        (item.Frame == 0 ? _lively : _aboard).Add(item.Id);
     }
 
     private void OnPull(uint cart)
@@ -135,6 +138,7 @@ public partial class ObjectField(ClientSession session) : Node3D
         if (!_logs.Remove(id, out var log))
             return;
         _lively.Remove(id);
+        _aboard.Remove(id);
         _fires.Remove(id);
         log.View.QueueFree();
         if (log.Body.IsValid)
@@ -142,9 +146,16 @@ public partial class ObjectField(ClientSession session) : Node3D
     }
 
     /// <param name="view">The moment being drawn, slightly in the past.</param>
+    /// <param name="now">The moment that islands are drawn at.</param>
     /// <param name="pulled">Where the local player has their cart.</param>
-    public void Draw(double view, in ObjectPose? pulled)
+    public void Draw(double view, double now, in ObjectPose? pulled)
     {
+        foreach (uint id in _aboard)
+        {
+            var item = session.Objects[id];
+            _logs[id].View.Visible = session.Frames.Get(item.Frame) != null;
+            _logs[id].View.Transform = (item.Placed with { Position = item.Placed.Position + session.Frames.PositionAt(item.Frame, now) }).ToGodot();
+        }
         foreach (var (id, fire) in _fires)
             fire.Burn(session.Objects[id].SecondsLeft(view));
         _settled.Clear();

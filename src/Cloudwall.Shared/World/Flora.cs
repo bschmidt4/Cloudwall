@@ -15,6 +15,11 @@ public readonly record struct PropId(short TileX, short TileZ, byte Index)
 {
     public (int X, int Z) Tile => (TileX, TileZ);
 
+    /// <summary>Something on a cloud island. No tile is that far away.</summary>
+    public static PropId OnIsland(ushort island, byte index) => new(short.MinValue, (short)island, index);
+    /// <summary>The island it is on, or 0.</summary>
+    public ushort Island => TileX == short.MinValue ? (ushort)TileZ : (ushort)0;
+
     public void Write(PacketWriter w)
     {
         w.Int16(TileX);

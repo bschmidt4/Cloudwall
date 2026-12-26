@@ -310,7 +310,7 @@ public sealed partial class GameServer
         if (!r.Complete)
             return false;
         // Someone else may have been quicker, or they woke up.
-        if (!_sleepers.TryGetValue(id, out var body) || SlumberOf(body) != Slumber.Asleep || body.State.Frame != 0 || p.State.Frame != 0 || !MayHaul(p) || Objects == null
+        if (!_sleepers.TryGetValue(id, out var body) || SlumberOf(body) != Slumber.Asleep || body.State.Frame != p.State.Frame || !MayHaul(p) || Objects == null
             || Vector3.Distance(body.World, p.World) > SleepRules.RobReach + 0.5f || !Sees(p, body.World + new Vector3(0f, 0.4f, 0f))
             || _options.Data.Combat is not { } rules || InPeace(body, rules) || InPeace(p, rules))
             return true;

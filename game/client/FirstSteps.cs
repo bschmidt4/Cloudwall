@@ -45,19 +45,20 @@ public static class FirstSteps
     /// <summary>What to do about the rain, for someone it falls on.</summary>
     private static string Rained(ClientSession session, double tick, ICollisionWorld? walls)
     {
-        var at = session.Predicted.Position;
-        if (!session.Weather.Wet || session.Terrain is not { } map || session.Predicted.Frame != 0)
+        var at = session.Here;
+        if (!session.Weather.Wet || session.Terrain is not { } map)
             return "";
         // They stay wet for a while after finding shelter.
         var eyes = at + new System.Numerics.Vector3(0f, Drinking.EyeHeight, 0f);
-        if (at.Y < map.StandingHeightAt(at.X, at.Z) - 1f || walls?.WallBetween(eyes, eyes + new System.Numerics.Vector3(0f, SkyState.RoofReach, 0f)) == true)
+        var island = session.Island;
+        if (island == null && at.Y < map.StandingHeightAt(at.X, at.Z) - 1f || walls?.WallBetween(eyes, eyes + new System.Numerics.Vector3(0f, SkyState.RoofReach, 0f)) == true)
             return "";
-        var region = map.Land.BiomeAt((int)System.MathF.Floor(at.X), (int)System.MathF.Floor(at.Z));
+        var region = island?.Biome ?? map.Land.BiomeAt((int)System.MathF.Floor(at.X), (int)System.MathF.Floor(at.Z));
         var sky = session.SkyOver(region, tick);
         if (sky.Falling < SkyState.Wets || session.Data.Weather?.Regions[region].Snow == true)
             return "";
         return sky.Falling > SkyState.Heavy ? "The storm makes you wet and cold. Find a roof or a cave, or sit beside a fire"
-            : map.Flora.CrownOver(at) == null ? "The rain makes you wet and cold. Stand under a tree with leaves, or a roof" : "";
+            : (island != null ? island.CrownOver(session.Predicted.Position) : map.Flora.CrownOver(at)) == null ? "The rain makes you wet and cold. Stand under a tree with leaves, or a roof" : "";
     }
 
     /// <param name="tick">Now. See <see cref="ClientSession.ServerTick"/>.</param>

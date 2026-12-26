@@ -33,6 +33,8 @@ public enum ObjectKind : byte
     Bench,
     /// <summary>See <see cref="FireShape"/>.</summary>
     Campfire,
+    /// <summary>A chest in a ruin on a cloud island. Its box is part of the ruin. See <see cref="IslandShape.Chests"/>.</summary>
+    Cache,
 }
 
 /// <summary>What a loose object looks like and how large it is. Trunks remember which tree they were.</summary>
@@ -47,6 +49,7 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
     public static ObjectForm Cart => new(ObjectKind.Cart);
     public static ObjectForm Bench => new(ObjectKind.Bench);
     public static ObjectForm Campfire => new(ObjectKind.Campfire);
+    public static ObjectForm Cache => new(ObjectKind.Cache);
     public static ObjectForm TrunkOf(in Prop tree) => new(ObjectKind.Trunk, tree.Kind, tree.Variant, (byte)MathF.Round(tree.Scale * 100f));
 
     public float Scale => Size / 100f;
@@ -56,8 +59,8 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
     public bool IsWood => Kind is ObjectKind.Log or ObjectKind.Trunk;
     /// <summary>How many logs a trunk is cut into.</summary>
     public int Logs => Scale < 1.05f ? 2 : Scale < 1.25f ? 3 : 4;
-    public float Length => Kind switch { ObjectKind.Drop => DropShape.Height, ObjectKind.Log => LogShape.Length, ObjectKind.Cart => CartShape.Length, ObjectKind.Bench => BenchShape.Width, ObjectKind.Campfire => FireShape.Width, _ => Logs * LogShape.Length };
-    public float Radius => Kind switch { ObjectKind.Drop => DropShape.Height / 2f, ObjectKind.Log => LogShape.Radius, ObjectKind.Cart => CartShape.Width / 2f, ObjectKind.Bench => BenchShape.Depth / 2f, ObjectKind.Campfire => FireShape.Width / 2f, _ => Prop.TrunkRadius * Scale };
+    public float Length => Kind switch { ObjectKind.Drop => DropShape.Height, ObjectKind.Log => LogShape.Length, ObjectKind.Cart => CartShape.Length, ObjectKind.Bench => BenchShape.Width, ObjectKind.Campfire => FireShape.Width, ObjectKind.Cache => IslandShape.ChestSize.X, _ => Logs * LogShape.Length };
+    public float Radius => Kind switch { ObjectKind.Drop => DropShape.Height / 2f, ObjectKind.Log => LogShape.Radius, ObjectKind.Cart => CartShape.Width / 2f, ObjectKind.Bench => BenchShape.Depth / 2f, ObjectKind.Campfire => FireShape.Width / 2f, ObjectKind.Cache => IslandShape.ChestSize.Z / 2f, _ => Prop.TrunkRadius * Scale };
     /// <summary>Furthest it reaches from its middle.</summary>
     public float Reach => Length / 2f;
     /// <summary>From the middle to the center of the rounded end. Zero for drops, which are treated as a ball.</summary>
@@ -98,7 +101,7 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
         var form = new ObjectForm((ObjectKind)kind, (PropKind)(byte)details, (byte)(details >> 8), (byte)(details >> 16));
         bool ok = form.Kind switch
         {
-            ObjectKind.Log or ObjectKind.Drop or ObjectKind.Cart or ObjectKind.Bench or ObjectKind.Campfire => details == 0,
+            ObjectKind.Log or ObjectKind.Drop or ObjectKind.Cart or ObjectKind.Bench or ObjectKind.Campfire or ObjectKind.Cache => details == 0,
             ObjectKind.Trunk => form.Tree <= PropKind.DeadTree && form.Variant < 3 && form.Size is >= 50 and <= 200 && details >> 24 == 0,
             _ => false,
         };

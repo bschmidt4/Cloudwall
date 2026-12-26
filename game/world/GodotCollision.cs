@@ -27,7 +27,8 @@ public sealed class GodotCollision : ICollisionWorld
     private readonly CapsuleShape3D _shape = new() { Radius = Locomotion.CapsuleRadius, Height = Locomotion.CapsuleHeight };
     private readonly PhysicsTestMotionParameters3D _parameters = new() { Margin = Margin, MaxCollisions = 6 };
     private readonly PhysicsTestMotionResult3D _result = new();
-    private readonly Dictionary<ushort, (Rid Body, ConcavePolygonShape3D Shape)> _islands = [];
+    /// <summary>The ground with its trees and boulders, and the ruins, which nobody can see or reach through.</summary>
+    private readonly Dictionary<ushort, (Rid Ground, Rid Ruins, Shape3D[] Shapes)> _islands = [];
 
     public GodotCollision(Rid space)
     {
@@ -116,7 +117,8 @@ public sealed class GodotCollision : ICollisionWorld
         if (_islands.Count > frames.All.Count || _islands.Keys.Any(id => frames.Get(id) == null))
             foreach (ushort gone in _islands.Keys.Where(id => frames.Get(id) == null).ToList())
             {
-                PhysicsServer3D.FreeRid(_islands[gone].Body);
+                PhysicsServer3D.FreeRid(_islands[gone].Ground);
+                PhysicsServer3D.FreeRid(_islands[gone].Ruins);
                 _islands.Remove(gone);
             }
         foreach (var frame in frames.All)
@@ -124,21 +126,34 @@ public sealed class GodotCollision : ICollisionWorld
             if (!_islands.TryGetValue(frame.Id, out var island))
                 _islands[frame.Id] = island = BuildIsland(frame);
             // Static bodies jump to a new place at once. Kinematic ones would wait for the next physics step.
-            PhysicsServer3D.BodySetState(island.Body, PhysicsServer3D.BodyState.Transform,
-                new Transform3D(Basis.Identity, frame.PositionAt(tick).ToGodot()));
+            var at = new Transform3D(Basis.Identity, frame.PositionAt(tick).ToGodot());
+            PhysicsServer3D.BodySetState(island.Ground, PhysicsServer3D.BodyState.Transform, at);
+            PhysicsServer3D.BodySetState(island.Ruins, PhysicsServer3D.BodyState.Transform, at);
         }
     }
 
-    private (Rid, ConcavePolygonShape3D) BuildIsland(MovingFrame frame)
+    private (Rid, Rid, Shape3D[]) BuildIsland(MovingFrame frame)
     {
         var solid = IslandShape.Of(frame.ShapeSeed, frame.Radius);
-        var shape = new ConcavePolygonShape3D { Data = [.. solid.Indices.Select(i => solid.Vertices[i].ToGodot())] };
-        Rid body = PhysicsServer3D.BodyCreate();
-        PhysicsServer3D.BodySetMode(body, PhysicsServer3D.BodyMode.Static);
-        PhysicsServer3D.BodyAddShape(body, shape.GetRid());
-        PhysicsServer3D.BodySetCollisionLayer(body, WorldLayer);
-        PhysicsServer3D.BodySetSpace(body, _space);
-        return (body, shape);
+        var shapes = new List<Shape3D>();
+        Rid Body(uint layers, IEnumerable<(Shape3D Shape, Transform3D At)> parts)
+        {
+            Rid body = PhysicsServer3D.BodyCreate();
+            PhysicsServer3D.BodySetMode(body, PhysicsServer3D.BodyMode.Static);
+            foreach (var (shape, at) in parts)
+            {
+                shapes.Add(shape);
+                PhysicsServer3D.BodyAddShape(body, shape.GetRid(), at);
+            }
+            PhysicsServer3D.BodySetCollisionLayer(body, layers);
+            // Last, or the engine would work it out anew for each shape.
+            PhysicsServer3D.BodySetSpace(body, _space);
+            return body;
+        }
+        var ground = new ConcavePolygonShape3D { Data = [.. solid.Indices.Select(i => solid.Vertices[i].ToGodot())] };
+        return (Body(WorldLayer, solid.Rooted.Select(GroundCollision.Solid).Prepend((ground, Transform3D.Identity))),
+            Body(WorldLayer | WallLayer, solid.Walls.Select(w => ((Shape3D)new BoxShape3D { Size = w.Size.ToGodot() },
+                new Transform3D(new Basis(new Quaternion(w.Turn.X, w.Turn.Y, w.Turn.Z, w.Turn.W)), w.Center.ToGodot())))), [.. shapes]);
     }
 
     /// <summary>Frees the engine-side objects. Call before the scene shuts down.</summary>
@@ -146,8 +161,11 @@ public sealed class GodotCollision : ICollisionWorld
     {
         Ground?.Free();
         PhysicsServer3D.FreeRid(_probe);
-        foreach (var (body, _) in _islands.Values)
-            PhysicsServer3D.FreeRid(body);
+        foreach (var (ground, ruins, _) in _islands.Values)
+        {
+            PhysicsServer3D.FreeRid(ground);
+            PhysicsServer3D.FreeRid(ruins);
+        }
         _islands.Clear();
     }
 }

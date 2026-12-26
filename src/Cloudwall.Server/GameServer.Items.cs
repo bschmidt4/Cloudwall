@@ -90,7 +90,7 @@ public sealed partial class GameServer
         if (count == 0 || !Holds(p, slot, item))
             return true;
         // Nobody lets go of what they hang from, or it would never wear out.
-        if (Objects == null || p.State.Frame != 0 || Objects.Count >= MaxLooseObjects || p.NextDropTick > CurrentTick + DropBurstTicks || p.Flew && slot == p.BestGlider)
+        if (Objects == null || Objects.Count >= MaxLooseObjects || p.NextDropTick > CurrentTick + DropBurstTicks || p.Flew && slot == p.BestGlider)
         {
             p.PackToSend = true;
             return true;
@@ -103,7 +103,7 @@ public sealed partial class GameServer
         if (_collision.Sweep(p.World, ahead, out var wall))
             ahead = wall.Travel;
         var stack = p.Pack.Take(slot, count);
-        Objects.Drop(p.World + ahead + new Vector3(0f, 0.9f, 0f), [stack], forward * 1.5f + new Vector3(0f, 1.5f, 0f));
+        Leave(p.State.Frame, p.World + ahead + new Vector3(0f, 0.9f, 0f), [stack], forward * 1.5f + new Vector3(0f, 1.5f, 0f));
         PackChanged(p);
         return true;
     }
@@ -114,7 +114,7 @@ public sealed partial class GameServer
         if (!r.Complete)
             return false;
         // Someone else may have been quicker, or it rolled away.
-        if (Objects?.ContentsOf(id) is not { } contents || p.State.Frame != 0
+        if (Objects?.ContentsOf(id) is not { } contents
             || Vector3.Distance(Objects.PoseOf(id)!.Value.Position, p.World + new Vector3(0f, 0.9f, 0f)) > PickUpReach || !SeesPart(p, id))
             return true;
         var left = new List<ItemStack>();
@@ -157,11 +157,11 @@ public sealed partial class GameServer
     /// <summary>The void destroys everything a player carried. Anywhere else it is left behind for whoever comes.</summary>
     private void LosePack(ServerPlayer p, DeathCause cause)
     {
-        if (p.Pack.Empty || (!IsLost(cause) && (Objects == null || p.State.Frame != 0)))
+        if (p.Pack.Empty || (!IsLost(cause) && Objects == null))
             return;
         var everything = p.Asleep && !IsLost(cause) ? TakeFrom(p) : p.Pack.Clear();
         if (!IsLost(cause) && everything.Length > 0)
-            Objects!.Drop(p.World + new Vector3(0f, 0.9f, 0f), everything, default);
+            Leave(p.State.Frame, p.World + new Vector3(0f, 0.9f, 0f), everything, default);
         PackChanged(p);
     }
 }

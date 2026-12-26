@@ -171,6 +171,8 @@ public enum MessageType : byte
     Bed = 113,
     /// <summary>What became of the player while they were away.</summary>
     Slept = 114,
+    /// <summary>What was picked on an island.</summary>
+    IslandGone = 115,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

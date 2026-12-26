@@ -96,7 +96,7 @@ public sealed class BuildPilot : IPilot
         int left = limit;
         while (!done() && left-- > 0)
             yield return 1;
-        Check(left > 0, $"waited in vain until {what}");
+        Check(left > 0, $"waited in vain until {what} (holding {_session.Shoulder}, {_session.Predicted.Burden}, at {_session.Predicted.Position}, ping {_session.RoundTripMs} ms, {_tries} tries)");
     }
 
     private IEnumerable<int> Work()

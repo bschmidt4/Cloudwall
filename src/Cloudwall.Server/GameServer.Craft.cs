@@ -201,7 +201,7 @@ public sealed partial class GameServer
     private CraftProblem Obstacle(ServerPlayer p, Making m)
     {
         if (m.Pot != null)
-            return p.State.Frame != 0 || Objects?.BurnsFor(m.Fire) is not > 0 || !FireShape.InReach(Objects.PoseOf(m.Fire)!.Value, p.World, 0.5f) ? CraftProblem.NoFire
+            return Objects?.BurnsFor(m.Fire) is not > 0 || !FireShape.InReach(Objects.PoseOf(m.Fire)!.Value, p.World, 0.5f) ? CraftProblem.NoFire
                 : p.State.Swimming || p.State.Climbing || p.State.Burden != Burden.None ? CraftProblem.HandsFull : CraftProblem.None;
         if ((m.Recipe == null || m.Recipe.AtBench) && (m.Bench == 0 || Objects?.FormOf(m.Bench)?.Kind != ObjectKind.Bench
             || p.State.Frame != 0 || !BenchShape.InReach(Objects.PoseOf(m.Bench)!.Value, p.World, 0.5f)))
@@ -228,8 +228,8 @@ public sealed partial class GameServer
             return p.Pack.RoomFor(Cooked(m.Pot)) == 1 || RoomFor(1) ? CraftProblem.None : CraftProblem.NoRoom;
         if (m.Recipe is not { } recipe)
             return CraftProblem.None;
-        // Whatever can't be held is put down, which needs a place to do so.
-        if (Objects == null || p.State.Frame != 0)
+        // Whatever can't be held is put down, which needs a place to do so. Nothing large can be made on an island but a fire.
+        if (Objects == null || p.State.Frame != 0 && recipe.Makes is { Large: true, Stands: not ObjectKind.Campfire })
             return recipe.Makes.Large || p.Pack.RoomFor(new ItemStack(recipe.Makes.Index, (ushort)recipe.Count)) < recipe.Count ? CraftProblem.NoRoom : CraftProblem.None;
         // A full world only stops what would add to it.
         bool adds = recipe.Makes.Stands != null
@@ -329,7 +329,8 @@ public sealed partial class GameServer
         Learn(p, made.Item);
         if (recipe.Makes.Stands is { } stands)
         {
-            uint id = Objects!.Add(spot!.Value, resting: false, new ObjectForm(stands));
+            uint id = p.State.Frame != 0 ? Objects!.AddAboard(p.State.Frame, spot!.Value with { Position = spot.Value.Position - Frames.PositionAt(p.State.Frame, CurrentTick) }, new ObjectForm(stands))
+                : Objects!.Add(spot!.Value, resting: false, new ObjectForm(stands));
             if (stands == ObjectKind.Campfire)
                 Objects.SetBurning(id, _options.Data.Fires!.StartSeconds);
             return;
@@ -355,7 +356,7 @@ public sealed partial class GameServer
         if (left == 0)
             return;
         (float sin, float cos) = MathF.SinCos(p.State.Facing);
-        Objects!.Drop(p.World + new Vector3(0f, 0.9f, 0f), [made with { Count = (ushort)left }], new Vector3(-sin, 1f, -cos));
+        Leave(p.State.Frame, p.World + new Vector3(0f, 0.9f, 0f), [made with { Count = (ushort)left }], new Vector3(-sin, 1f, -cos));
     }
 
     /// <summary>The nearest cart beside a bench that can take one more, or 0.</summary>
@@ -423,7 +424,7 @@ public sealed partial class GameServer
             // Nobody may be shut in: not by standing where it goes, and not by a bench in the way into a cellar or across a tunnel.
             if (kind == ObjectKind.Bench && _terrain?.Map.Inside(at + new Vector3(0f, 0.3f, 0f)) is { } spot && (spot.Cellar.Natural || !spot.Cell.InRoom))
                 continue;
-            if (_players.Values.Any(o => o != p && o.State.Frame == 0 && Vector3.DistanceSquared(o.World, at) < 25f && From(o.World + new Vector3(0f, 0.9f, 0f)) < 0.5f)
+            if (_players.Values.Any(o => o != p && Vector3.DistanceSquared(o.World, at) < 25f && From(o.World + new Vector3(0f, 0.9f, 0f)) < 0.5f)
                 || (kind != ObjectKind.Cart && _terrain?.Map.NearCellarEntrance(at, new ObjectForm(kind).Length / 2f + 0.8f) == true)
                 || Objects!.WoodNear(at, 3f, (point, radius) => From(point) < radius))
                 continue;

@@ -150,6 +150,8 @@ public sealed partial class GameData
     public SleepRules? Sleep { get; }
     /// <summary>Null where no cloud islands come.</summary>
     public IslandRules? Islands { get; }
+    /// <summary>Null if chests on islands are empty.</summary>
+    public TreasureRules? Treasure { get; }
     private readonly Dictionary<ItemKind, PieceKind> _pieceOf = [];
 
     private sealed record ItemLine(
@@ -186,7 +188,10 @@ public sealed partial class GameData
     private sealed record DishLine([property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] string[] Of, string Effect = "", string Color = "c98a4b");
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
         int LargeDropHours = 24, int LogDays = 14, int StandDays = 30, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null,
-        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null, IslandRules? Islands = null);
+        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null, IslandRules? Islands = null, TreasureLine? Treasure = null);
+    private sealed record LootLine([property: JsonRequired] string Item, int Least = 1, int Most = 1, float Chance = 1f);
+    private sealed record LootTableLine([property: JsonRequired] int Picks, [property: JsonRequired] LootLine[] Of);
+    private sealed record TreasureLine([property: JsonRequired] LootTableLine Ruins);
     private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material);
 
     private static readonly JsonSerializerOptions Format = new()
@@ -218,6 +223,23 @@ public sealed partial class GameData
         {
             throw new InvalidDataException($"The game data can't be read: {e.Message}", e);
         }
+    }
+
+    private LootTable ReadLoot(LootTableLine? table, string name)
+    {
+        string where = $"rules.json: treasure: {name}";
+        Check(table is { Of.Length: > 0 } && table.Picks is >= 1 and <= 16, $"{where} needs picks of 1 to 16 and something to pick from.");
+        var all = new List<Loot>();
+        foreach (var line in table!.Of)
+        {
+            Check(line is { Item: not null } && _byId.ContainsKey(line.Item), $"{where}: \"{line?.Item}\" is not in items.json.");
+            var item = _byId[line!.Item];
+            Check(!item.Large, $"{where}: {item.Id} is large, so it doesn't fit in a chest.");
+            Check(line.Least >= 1 && line.Most >= line.Least && line.Most <= item.Stack, $"{where}: least and most of {item.Id} must be 1 to {item.Stack}.");
+            Check(line.Chance is > 0f and <= 1000f, $"{where}: the chance of {item.Id} must be more than 0 and at most 1000.");
+            all.Add(new Loot(item, line.Least, line.Most, line.Chance));
+        }
+        return new LootTable(table.Picks, all);
     }
 
     private GameData(string items, string rules, string recipes, string pieces, string dishes)
@@ -336,6 +358,7 @@ public sealed partial class GameData
         }
         Islands = file.Islands;
         Check(Islands?.Problem == null, $"rules.json: islands: {Islands?.Problem}.");
+        Treasure = file.Treasure is { } treasure ? new TreasureRules(ReadLoot(treasure.Ruins, "ruins")) : null;
         Sleep = file.Sleep;
         if (Sleep is { } sleep)
         {

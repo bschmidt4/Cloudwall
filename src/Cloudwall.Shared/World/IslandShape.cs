@@ -15,7 +15,7 @@ public readonly record struct IslandSite(SiteKind Kind, Vector3 At, float Radius
 /// A cloud island's solid shape, built entirely from its seed: ground on top, tapering rock
 /// below. Server and client each build it and must get the same result.
 /// </summary>
-public sealed class IslandShape
+public sealed partial class IslandShape
 {
     private const int Segments = 96;
     private const int Rings = 28;
@@ -35,6 +35,7 @@ public sealed class IslandShape
     public int TopIndexCount { get; }
 
     private readonly Noise _noise;
+    private readonly uint _seed;
     private readonly float _ridge;
     private readonly (Vector2 At, float Height, float Width)[] _spires = [];
 
@@ -55,6 +56,9 @@ public sealed class IslandShape
 
     public IslandShape(uint seed, float radius)
     {
+        _seed = seed;
+        _rooted = new(GrowRooted);
+        _ruins = new(Build);
         Radius = radius;
         Depth = radius * 0.7f;
         _noise = new Noise(seed);

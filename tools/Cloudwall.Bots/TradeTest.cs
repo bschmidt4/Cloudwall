@@ -85,7 +85,8 @@ internal static class TradeTest
         int players = o.Get("players", 20);
         using var store = new SqliteWorldStore(o.Get("world", ""));
         var world = store.Load();
-        var found = world.Players.SelectMany(p => p.Pack).Concat(world.Objects.SelectMany(x => x.Contents))
+        // Nobody trades what lies in the ruins of islands.
+        var found = world.Players.SelectMany(p => p.Pack).Concat(world.Objects.Where(x => x.Form.Kind != ObjectKind.Cache).SelectMany(x => x.Contents))
             .GroupBy(s => s.Item).ToDictionary(g => g.Key, g => g.Sum(s => s.Count));
         bool right = Goods.All(g => found.GetValueOrDefault(g.Item) == g.Count * players) && found.Count == Goods.Length;
         Console.WriteLine($"[count] {(right ? "right" : "WRONG")}: {string.Join(", ", Goods.Select(g => $"{found.GetValueOrDefault(g.Item)} of {g.Count * players} {g.Item}"))}, " +

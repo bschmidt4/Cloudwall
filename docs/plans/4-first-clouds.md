@@ -1,6 +1,6 @@
 # Milestone 4: first clouds
 
-**Status:** steps 1 and 2 are built (2026-12-26). Everything under "Rules and starting numbers" was chosen by Claude to keep going,
+**Status:** steps 1 to 3 are built (2026-12-26). Everything under "Rules and starting numbers" was chosen by Claude to keep going,
 and is to be confirmed by playing. Anything there can still change.
 
 **Goal:** the first playable version of the whole idea. Survive on land, make a glider, cross to an island nobody has

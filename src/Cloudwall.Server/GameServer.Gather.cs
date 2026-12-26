@@ -287,6 +287,11 @@ public sealed partial class GameServer
         var id = PropId.Read(ref r);
         if (!r.Complete || id.Index is < Prop.FirstFind or >= Prop.Spots)
             return false;
+        if (id.Island != 0)
+        {
+            GatherAboard(p, id);
+            return true;
+        }
         var (x, z) = TerrainMap.TileOf((int)MathF.Floor(p.World.X), (int)MathF.Floor(p.World.Z));
         // Checked first, so that nobody can make the server work out distant tiles. Someone else may have been quicker.
         if (_terrain == null || p.State.Frame != 0

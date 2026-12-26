@@ -457,7 +457,7 @@ public sealed partial class GameServer
     /// </summary>
     private void TakeFireApart(ServerPlayer p, uint id)
     {
-        if (Objects!.IsMoving(id) || p.State.Frame != 0 || p.State.Swimming || p.State.Climbing || !MayHaul(p))
+        if (Objects!.IsMoving(id) || p.State.Swimming || p.State.Climbing || !MayHaul(p))
             return;
         var pose = Objects.PoseOf(id)!.Value;
         var problem = p.State.Burden != Burden.None ? BuildProblem.HandsFull : !HoldsHammer(p) ? BuildProblem.NeedsHammer

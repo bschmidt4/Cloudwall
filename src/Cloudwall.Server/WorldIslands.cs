@@ -21,6 +21,11 @@ public sealed class WorldIslands
     public sealed record Island(MovingFrame Frame, ulong Secret, uint LeavesAt, uint LostAt, uint GoneAt)
     {
         public ushort Id => Frame.Id;
+        public IslandShape Shape { get; } = IslandShape.Of(Frame.ShapeSeed, Frame.Radius);
+        /// <summary>What was picked there.</summary>
+        public GoneProps Gone { get; set; }
+        /// <summary>Whether its chests were filled.</summary>
+        public bool Stocked { get; set; }
     }
 
     private readonly LandMap _land;
@@ -61,7 +66,8 @@ public sealed class WorldIslands
         foreach (var s in saved?.Islands ?? [])
         {
             var frame = FrameOf(s.Id, s.Seed, s.At, s.Velocity, s.Radius, s.Wind, tick);
-            _islands[s.Id] = Timed(frame, s.Secret, tick);
+            var island = _islands[s.Id] = Timed(frame, s.Secret, tick);
+            (island.Gone, island.Stocked) = (s.Gone, s.Stocked);
         }
         // The first time, some are already on their way.
         for (int i = _islands.Count; i < rules.Count; i++)
@@ -108,7 +114,7 @@ public sealed class WorldIslands
     public void Collect(WorldChanges changes, uint tick)
     {
         changes.NextIsland = NextId;
-        changes.Islands = [.. _islands.Values.Select(i => new SavedIsland(i.Id, i.Frame.ShapeSeed, i.Secret, i.Frame.PositionAt(tick), i.Frame.Velocity, i.Frame.Radius, i.Frame.Wind))];
+        changes.Islands = [.. _islands.Values.Select(i => new SavedIsland(i.Id, i.Frame.ShapeSeed, i.Secret, i.Frame.PositionAt(tick), i.Frame.Velocity, i.Frame.Radius, i.Frame.Wind, i.Gone, i.Stocked))];
     }
 
     /// <summary>How far the nearest cliff is from the edge of an island.</summary>
@@ -234,7 +240,11 @@ public sealed class WorldIslands
         var wind = shape.Site(SiteKind.Wind).At;
         float above = MathF.Max(_rules.WindAbove, (_rules.Reach + radius + new Vector2(wind.X, wind.Z).Length()) / PoorestGlide + 3f);
         var frame = FrameOf(id, seed, new Vector3(start.X, y, start.Y), new Vector3(along.X, 0f, along.Y) * _rules.Speed, radius, high + above - y - wind.Y, tick);
-        return Clear(frame, others, tick) ? Timed(frame, (ulong)_random.NextInt64(), tick) : null;
+        if (!Clear(frame, others, tick))
+            return null;
+        // Worked out here, on the side, rather than when someone first asks.
+        _ = shape.Rooted.Count + shape.Walls.Count;
+        return Timed(frame, (ulong)_random.NextInt64(), tick);
     }
 
     /// <summary>The lowest and highest cliff within reach along the way.</summary>

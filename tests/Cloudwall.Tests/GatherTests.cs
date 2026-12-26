@@ -44,6 +44,18 @@ public sealed class GatherTests : IDisposable
             for (float t = 0f; t <= 1f; t += 0.05f)
                 if ((at = Vector3.Lerp(from, to, t)).Y < map.HeightAt(at.X, at.Z) || Wall?.Invoke(from, at) == true)
                     return true;
+            foreach (var (shape, place) in _islands)
+            {
+                if (Vector2.Distance(new Vector2(from.X, from.Z), new Vector2(place.X, place.Z)) > shape.Radius + 50f)
+                    continue;
+                // Fine enough for what is thrown and seen, and exact straight down.
+                for (float t = 0f, step = MathF.Min(0.05f, 0.1f / Vector3.Distance(from, to)); t <= 1f; t += step)
+                    if (Vector3.Lerp(from, to, t) - place is var p && shape.GroundAt(p.X, p.Z) is var top && p.Y < top && p.Y > top - 1.5f)
+                    {
+                        at = place + (from.X == to.X && from.Z == to.Z ? p with { Y = top } : p);
+                        return true;
+                    }
+            }
             at = to;
             return false;
         }

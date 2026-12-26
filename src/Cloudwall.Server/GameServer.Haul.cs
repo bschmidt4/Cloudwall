@@ -43,7 +43,7 @@ public sealed partial class GameServer
     {
         var pose = Objects!.PoseOf(id)!.Value;
         // Slightly above, because whatever it lies on is built too.
-        var up = new Vector3(0f, 0.3f, 0f);
+        var up = new Vector3(0f, Objects.FormOf(id)!.Value.Kind == ObjectKind.Cache ? IslandShape.ChestSize.Y + 0.15f : 0.3f, 0f);
         if (Sees(p, pose.Position + up))
             return true;
         var form = Objects.FormOf(id)!.Value;

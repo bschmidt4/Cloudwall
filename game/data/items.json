@@ -29,6 +29,8 @@
   { "id": "shell", "name": "Scorpion shell", "kg": 0.8, "stack": 20, "color": "a4482f" },
   { "id": "venom", "name": "Venom", "kg": 0.1, "stack": 20, "color": "8fd14f" },
   { "id": "stone_scale", "name": "Stone scale", "kg": 1, "stack": 20, "color": "6f7a86" },
+  // Only from the ruins on cloud islands.
+  { "id": "cloud_silk", "name": "Cloud silk", "kg": 0.1, "stack": 20, "color": "dff2fa" },
   { "id": "feather", "name": "Feather", "kg": 0.01, "stack": 50, "color": "c9553a" },
   // "worn" is head or body. "warmth" and "shade" are how much of the cold and heat it takes away, compared with "climate"
   // in rules.json.
@@ -52,6 +54,7 @@
   { "id": "stone_sword", "name": "Stone sword", "kg": 2, "stack": 1, "uses": 150, "color": "9fa9b8", "weapon": { "damage": 24, "reach": 2.3, "seconds": 0.75 } },
   // A "glide" is how many meters a glider flies for each one it sinks. Each flight wears it out by one.
   { "id": "glider", "name": "Glider", "kg": 4, "stack": 1, "uses": 40, "color": "d8b26a", "glide": 6 },
+  { "id": "silk_glider", "name": "Silk glider", "kg": 2.5, "stack": 1, "uses": 100, "color": "bfe3f2", "glide": 8 },
   // A "bow" adds its damage to that of the arrow. Drawn for less than "seconds", it does less and shoots less far. "speed" is in
   // meters a second. "keeps" is how often an arrow is still good after it hit something.
   { "id": "bow", "name": "Bow", "kg": 1, "stack": 1, "uses": 120, "color": "8f5f35", "bow": { "damage": 24, "speed": 55, "seconds": 1 } },

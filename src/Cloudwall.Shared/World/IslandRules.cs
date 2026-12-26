@@ -25,4 +25,6 @@ public sealed record IslandRules(int Count, float Speed, float LeastRadius, floa
 
 /// <summary>An island as it is saved. It goes on from there, since islands stand still while the server is off.</summary>
 /// <param name="Secret">What decides its treasure and the answers to its puzzles. Never sent to anyone.</param>
-public sealed record SavedIsland(ushort Id, uint Seed, ulong Secret, System.Numerics.Vector3 At, System.Numerics.Vector3 Velocity, float Radius, float Wind);
+/// <param name="Gone">What was picked there.</param>
+/// <param name="Stocked">Whether its chests have been filled. That happens once.</param>
+public sealed record SavedIsland(ushort Id, uint Seed, ulong Secret, System.Numerics.Vector3 At, System.Numerics.Vector3 Velocity, float Radius, float Wind, GoneProps Gone = default, bool Stocked = false);

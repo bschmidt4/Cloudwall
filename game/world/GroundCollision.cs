@@ -23,6 +23,15 @@ public sealed class GroundCollision
     /// <summary>Bodies that never change. The shapes are kept so the engine doesn't free them.</summary>
     private readonly List<(Rid Body, Shape3D[] Shapes)> _fixed = [];
 
+    /// <summary>What makes a tree or boulder solid, and where that is.</summary>
+    internal static (Shape3D, Transform3D) Solid(Prop p)
+    {
+        bool rock = p.Kind == PropKind.Rock;
+        float tall = Prop.TrunkHeight * p.Scale;
+        return (rock ? new SphereShape3D { Radius = p.Scale } : new CylinderShape3D { Radius = Prop.TrunkRadius * p.Scale, Height = tall },
+            new Transform3D(Basis.Identity, p.Position.ToGodot() + new Vector3(0, rock ? 0 : tall / 2f - 0.3f, 0)));
+    }
+
     public GroundCollision(TerrainMap map, Rid space)
     {
         _map = map;
@@ -107,12 +116,8 @@ public sealed class GroundCollision
         var shapes = new Shape3D[props.Count];
         for (int i = 0; i < shapes.Length; i++)
         {
-            var p = props[i];
-            bool rock = p.Kind == PropKind.Rock;
-            float tall = Prop.TrunkHeight * p.Scale;
-            shapes[i] = rock ? new SphereShape3D { Radius = p.Scale } : new CylinderShape3D { Radius = Prop.TrunkRadius * p.Scale, Height = tall };
-            PhysicsServer3D.BodyAddShape(body, shapes[i].GetRid(),
-                new Transform3D(Basis.Identity, p.Position.ToGodot() + new Vector3(0, rock ? 0 : tall / 2f - 0.3f, 0)));
+            (shapes[i], var at) = Solid(props[i]);
+            PhysicsServer3D.BodyAddShape(body, shapes[i].GetRid(), at);
         }
         _props[key] = (body, shapes, props);
         OnPropsChanged(key);

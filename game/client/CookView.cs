@@ -115,11 +115,11 @@ public partial class CookView(ClientSession session, ICollisionWorld collision) 
         if (_wait > 0)
             return;
         _wait = 0.15;
-        var me = session.Predicted;
-        Fire = me.Frame != 0 || session.Data.Cooking == null || session.Vitals == null ? null : session.Objects.Values
-            .Where(o => o.Kind == ObjectKind.Campfire && o.Resting && o.SecondsLeft(tick) > 0f && FireShape.InReach(o.Latest, me.Position)
-                && !collision.WallBetween(me.Position + new NVector3(0, Drinking.EyeHeight, 0), o.Latest.Position + FireShape.Seen))
-            .MinBy(o => NVector3.DistanceSquared(o.Latest.Position, me.Position));
+        NVector3 here = session.Here;
+        Fire = session.Data.Cooking == null || session.Vitals == null ? null : session.Objects.Values
+            .Where(o => o.Kind == ObjectKind.Campfire && o.Resting && o.SecondsLeft(tick) > 0f && FireShape.InReach(o.Latest, here)
+                && !collision.WallBetween(here + new NVector3(0, Drinking.EyeHeight, 0), o.Latest.Position + FireShape.Seen))
+            .MinBy(o => NVector3.DistanceSquared(o.Latest.Position, here));
         if (IsVisibleInTree())
             Refresh();
     }

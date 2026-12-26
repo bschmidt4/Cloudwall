@@ -1,0 +1,220 @@
+using System.Numerics;
+using Cloudwall.Shared.Building;
+
+namespace Cloudwall.Shared.World;
+
+/// <summary>A place inside a ruin where a chest stands.</summary>
+public readonly record struct ChestSpot(Vector3 At, float Yaw);
+
+/// <summary>
+/// What stands and grows on an island. All of it comes from the seed, like the ground. Trees and boulders can't be worked, and finds and
+/// plants grow there only once.
+/// </summary>
+public sealed partial class IslandShape
+{
+    /// <summary>The top of an island chest is this far above its place.</summary>
+    public static readonly Vector3 ChestSize = new(1f, 0.7f, 0.6f);
+    /// <summary>How much more grows here than on the mainland.</summary>
+    private const float Lush = 1.5f;
+
+    private readonly Lazy<Prop[]> _rooted;
+    private readonly Lazy<(SolidBox[] Walls, ChestSpot[] Chests)> _ruins;
+    private (WildRules? Rules, Prop[] Props)? _small;
+
+    /// <summary>Every tree and boulder. They stand for as long as the island does.</summary>
+    public IReadOnlyList<Prop> Rooted => _rooted.Value;
+    /// <summary>What is left of the ruins, and the chests in them. Solid, and nobody can see or strike through.</summary>
+    public IReadOnlyList<SolidBox> Walls => _ruins.Value.Walls;
+    public IReadOnlyList<ChestSpot> Chests => _ruins.Value.Chests;
+
+    /// <summary>Branches, stones and plants to pick, picked or not.</summary>
+    public IReadOnlyList<Prop> Small(WildRules? wild)
+    {
+        if (_small is not { } known || !ReferenceEquals(known.Rules, wild))
+            _small = known = (wild, GrowSmall(wild));
+        return known.Props;
+    }
+
+    /// <summary>A find or plant by its spot, picked or not.</summary>
+    public Prop? SmallAt(byte index, WildRules? wild)
+    {
+        foreach (var p in Small(wild))
+            if (p.Index == index)
+                return p;
+        return null;
+    }
+
+    /// <summary>The top of the leafy tree above someone, or null.</summary>
+    public float? CrownOver(Vector3 feet)
+    {
+        foreach (var p in Rooted)
+            if (p.Kind is PropKind.Broadleaf or PropKind.Pine && p.Position.Y + Prop.TrunkHeight * p.Scale is var top && feet.Y < top
+                && Vector2.Distance(Flat(p.Position), Flat(feet)) < Flora.CrownRadius * p.Scale)
+                return top;
+        return null;
+    }
+
+    /// <summary>Whether something solid is this close to a place on the ground.</summary>
+    public bool Covers(Vector2 at, float reach)
+    {
+        foreach (var p in Rooted)
+            if (Vector2.Distance(Flat(p.Position), at) < p.Radius + reach)
+                return true;
+        foreach (var wall in Walls)
+            if (Vector3.Distance(wall.Center, new Vector3(at.X, wall.Center.Y, at.Y)) < wall.Size.Length() / 2f + reach && wall.DistanceTo(new Vector3(at.X, wall.Center.Y, at.Y)) < reach)
+                return true;
+        return false;
+    }
+
+    private static Vector2 Flat(Vector3 v) => new(v.X, v.Z);
+
+    /// <summary>Random numbers for one spot only. If a computer ever rounds one of them differently, nothing but that spot changes.</summary>
+    private Dice DiceFor(uint what, int spot) => new(_seed ^ (what * 0x9E3779B9u + (uint)spot * 0x85EBCA77u));
+
+    /// <summary>A place in fairly level ground away from the edge and from everything that was built, or null.</summary>
+    private Vector3? Place(ref Dice dice, float slope, float clear)
+    {
+        var at = dice.InDisc(Radius * 0.88f);
+        at = new Vector2(MathF.Round(at.X * 4f) / 4f, MathF.Round(at.Y * 4f) / 4f);
+        float y = GroundAt(at.X, at.Y);
+        foreach (var (dx, dz) in (ReadOnlySpan<(float, float)>)[(2f, 0f), (-2f, 0f), (0f, 2f), (0f, -2f)])
+            if (!(MathF.Abs(GroundAt(at.X + dx, at.Y + dz) - y) < slope))
+                return null;
+        foreach (var site in Sites)
+            if (Vector2.Distance(at, Flat(site.At)) < site.Radius + clear)
+                return null;
+        return new Vector3(at.X, MathF.Round(y * 256f) / 256f, at.Y);
+    }
+
+    private Prop[] GrowRooted()
+    {
+        // How many trees and boulders there are on an island of 70 m.
+        var (kind, trees, rocks) = Biome switch
+        {
+            Biome.Meadow => (PropKind.Broadleaf, 14, 5), Biome.Forest => (PropKind.Broadleaf, 44, 5), Biome.Highlands => (PropKind.Pine, 20, 12),
+            Biome.Mountains => (PropKind.Pine, 12, 14), _ => (PropKind.DeadTree, 9, 12),
+        };
+        float larger = Radius * Radius / (70f * 70f);
+        (trees, rocks) = ((int)(trees * larger), (int)(rocks * larger));
+        if (trees + rocks > Prop.FirstFind)
+            (trees, rocks) = (Prop.FirstFind - Math.Min(rocks, 16), Math.Min(rocks, 16));
+        var all = new List<Prop>();
+        for (int i = 0; i < trees + rocks; i++)
+        {
+            var dice = DiceFor(1, i);
+            for (int tries = 0; tries < 8; tries++)
+            {
+                // Nothing may stand in the wind, or gliders would hit it.
+                if (Place(ref dice, 1.6f, 4f) is not { } at || all.Any(p => Vector2.Distance(Flat(p.Position), Flat(at)) < 4f))
+                    continue;
+                float size = dice.Between(0f, 1f), yaw = dice.Between(0f, MathF.Tau);
+                all.Add(i < trees ? new Prop(Biome == Biome.Forest && dice.Next(3) == 0 ? PropKind.Pine : kind, at, Prop.SmallestTree + size * 0.6f, yaw, (byte)i)
+                    : new Prop(PropKind.Rock, at, Prop.SmallestRock + size * size * 1.6f, yaw, (byte)i));
+                break;
+            }
+        }
+        return [.. all];
+    }
+
+    private Prop[] GrowSmall(WildRules? wild)
+    {
+        // One of these for each 8 m square of the mainland has its chance.
+        float squares = MathF.PI * Radius * Radius * 0.7f / 64f * Lush;
+        var all = new List<Prop>();
+        void Grow(uint what, PropKind kind, float chance, ref int spot, int end)
+        {
+            for (int left = (int)MathF.Round(chance * squares); left > 0 && spot < end; left--)
+            {
+                var dice = DiceFor(what, spot);
+                for (int tries = 0; tries < 4; tries++)
+                    if (Place(ref dice, 1.8f, 0.5f) is { } at && !Covers(Flat(at), 0.5f) && all.TrueForAll(p => Vector2.Distance(Flat(p.Position), Flat(at)) > 1f))
+                    {
+                        all.Add(new Prop(kind, at, 0.85f + dice.Between(0f, 0.35f), dice.Between(0f, MathF.Tau), (byte)spot));
+                        break;
+                    }
+                spot++;
+            }
+        }
+        int find = Prop.FirstFind, plant = Prop.FirstPlant;
+        var (branches, stones) = Biome switch { Biome.Forest => (0.09f, 0.02f), Biome.Canyon => (0.04f, 0.05f), Biome.Mountains => (0.03f, 0.05f), _ => (0.04f, 0.03f) };
+        Grow(2, PropKind.Branch, branches, ref find, Prop.FirstPlant);
+        Grow(2, PropKind.Stone, stones, ref find, Prop.FirstPlant);
+        foreach (var kind in wild?.Plants ?? [])
+            Grow(3, kind.Kind, kind.Grows.GetValueOrDefault(Biome), ref plant, Prop.Spots);
+        return [.. all];
+    }
+
+    // --- Ruins ----------------------------------------------------------------------------------
+
+    private (SolidBox[], ChestSpot[]) Build()
+    {
+        var walls = new List<SolidBox>();
+        var chests = new List<ChestSpot>();
+        int number = 0;
+        foreach (var site in Sites)
+        {
+            if (site.Kind != SiteKind.Ruin)
+                continue;
+            var dice = DiceFor(4, number++);
+            float yaw = dice.Between(0f, MathF.Tau);
+            var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
+            // Walls go a little way into the ground.
+            const float deep = 0.6f;
+            void Wall(float x, float z, float wide, float tall, float thick, float around = 0f) =>
+                walls.Add(new SolidBox(Snap(site.At + Vector3.Transform(new Vector3(x, (tall - deep) / 2f, z), turn)), new Vector3(wide, tall + deep, thick),
+                    Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw + around)));
+            void Chest(float x, float up, float z, float around = 0f)
+            {
+                var at = Snap(site.At + Vector3.Transform(new Vector3(x, up, z), turn));
+                chests.Add(new ChestSpot(at, yaw + around));
+                walls.Add(new SolidBox(at + new Vector3(0f, ChestSize.Y / 2f, 0f), ChestSize, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw + around)));
+            }
+            const float thick = 0.5f;
+            switch (dice.Next(3))
+            {
+                case 0:
+                {
+                    // A hall whose walls have crumbled to different heights, with a way in at the front.
+                    const float half = 3.9f, deepHalf = 2.7f;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float x = -half + (i + 0.5f) * half / 2f, tall = dice.Between(1.4f, 3.6f);
+                        Wall(x, -deepHalf, half / 2f, tall, thick);
+                        if (i is 0 or 3)
+                            Wall(x, deepHalf, half / 2f, dice.Between(0.9f, 2.8f), thick);
+                    }
+                    for (int side = -1; side <= 1; side += 2)
+                        for (int i = 0; i < 2; i++)
+                            Wall(side * half, (i - 0.5f) * deepHalf, thick, dice.Between(0.9f, 3.2f), deepHalf);
+                    Chest((dice.Next(2) * 2 - 1) * 2.6f, 0f, -1.9f);
+                    break;
+                }
+                case 1:
+                {
+                    // The stump of a round tower.
+                    const int sides = 9;
+                    const float far = 3.4f;
+                    float wide = 2f * far * MathF.Tan(MathF.PI / sides) + 0.25f, tall = dice.Between(3f, 6f);
+                    for (int i = 1; i < sides; i++)
+                    {
+                        float a = MathF.Tau * i / sides;
+                        Wall(MathF.Sin(a) * far, MathF.Cos(a) * far, wide, MathF.Max(1f, tall - dice.Between(0f, 2.5f)), thick, a);
+                    }
+                    Chest(0f, 0f, -1.7f);
+                    break;
+                }
+                default:
+                {
+                    // Two rows of pillars that lead to an altar.
+                    for (int side = -1; side <= 1; side += 2)
+                        for (int i = 0; i < 4; i++)
+                            Wall(side * 2.4f, 3.6f - i * 2.2f, 0.8f, dice.Next(4) == 0 ? 0.7f : dice.Between(1.8f, 4.2f), 0.8f);
+                    Wall(0f, -3.2f, 2.4f, 0.4f, 1.6f);
+                    Chest(0f, 0.4f, -3.2f);
+                    break;
+                }
+            }
+        }
+        return ([.. walls], [.. chests]);
+    }
+}
