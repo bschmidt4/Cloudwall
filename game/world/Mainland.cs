@@ -15,6 +15,11 @@ public static class Mainland
             : throw new InvalidOperationException($"world/{name}.cwmap is missing. Make it with tools/Cloudwall.WorldGen, or run: git lfs pull");
     }
 
+    private static readonly Lazy<RoadMap> Roads = new(() => RoadMap.Read(Godot.FileAccess.GetFileAsString("res://world/mainland.cwroads")));
+
+    /// <summary>The old roads of a land, or null if it has none.</summary>
+    public static RoadMap? RoadsOf(LandMap land) => land.Id == Map.Id ? Roads.Value : null;
+
     /// <summary>The mainland of 8 km.</summary>
     public static LandMap Map => Full.Value;
     /// <summary>The first land, of 2 km. Worlds from before the large one still open with it, and the automatic checks use it.</summary>

@@ -120,8 +120,10 @@ public sealed class RegionTests
         var (tx, tz) = TerrainMap.TileOf((int)place.X, (int)place.Z);
         var found = new HashSet<string>();
         var hits = new List<int>();
-        foreach (string tool in new[] { "stone_pick", "iron_pick", "iron_pick", "iron_pick", "iron_pick" })
+        // What is in it is up to chance, so there are as many tries as it takes.
+        for (int i = 0; i < 40 && (i < 2 || !found.Contains("black_glass") || !found.Contains("iron_ore")); i++)
         {
+            string tool = i == 0 ? "stone_pick" : "iron_pick";
             var (tile, rock) = (from x in Enumerable.Range(tx - 6, 12) from z in Enumerable.Range(tz - 6, 12) from p in flora.InTile((x, z))
                 where p.Kind == PropKind.Rock && p.Scale is > 0.9f and < 1.6f && Land.BiomeAt((int)p.Position.X, (int)p.Position.Z) == Biome.Volcanic
                 orderby p.Scale select ((x, z), p)).First();

@@ -60,7 +60,7 @@ Each step ends with something you can try, passing tests, a review and a commit.
 | 2 (done) | **New regions and danger.** Climate, plants, animals, materials | Each region has a reason to go there and a reason to be careful |
 | 3 (done) | **Strong weather** | Every kind gives a warning, and can be survived by someone prepared |
 | 4 (done) | **Roads, horses and boats** | Riding is smooth with 100 ms of lag |
-| 5 | **Coins, traders and jobs** | Someone can earn coins, spend them and lose them |
+| 5 (done) | **Coins, traders and jobs** | Someone can earn coins, spend them and lose them |
 | 6 | **Hostile people and events** | One careful player can clear a small camp, and a group a large one |
 | 7 | **Land and light** | The regions can be told apart at a glance, at 60 frames a second |
 | 8 | **Review and full checks**, and new builds | Everything below passes |

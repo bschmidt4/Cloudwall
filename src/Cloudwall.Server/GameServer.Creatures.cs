@@ -32,6 +32,7 @@ public sealed partial class GameServer
             return;
         Creatures = new WorldCreatures(_terrain.Map, rules, _collision.WallBetween, (at, reach) => Objects?.NearestFire(at, reach, _ => true) != null, _options.Tame, ids: () => _nextCreature++);
         Follow(Creatures);
+        StartTraders();
     }
 
     private void SettleHerd(WorldIslands.Island island)
@@ -196,7 +197,8 @@ public sealed partial class GameServer
     private static DeathCause CauseOf(CreatureKind kind) => kind switch
     {
         CreatureKind.Boar => DeathCause.Boar, CreatureKind.Wolf => DeathCause.Wolf, CreatureKind.Bear => DeathCause.Bear,
-        CreatureKind.Scorpion => DeathCause.Scorpion, CreatureKind.Cat => DeathCause.Cat, CreatureKind.Toad => DeathCause.Toad, CreatureKind.Lizard => DeathCause.Lizard, _ => DeathCause.Crawler,
+        CreatureKind.Scorpion => DeathCause.Scorpion, CreatureKind.Cat => DeathCause.Cat, CreatureKind.Toad => DeathCause.Toad, CreatureKind.Lizard => DeathCause.Lizard,
+        CreatureKind.Guard => DeathCause.Guard, _ => DeathCause.Crawler,
     };
 
     private bool OnSummon(ServerPlayer p, ref PacketReader r)
@@ -204,6 +206,11 @@ public sealed partial class GameServer
         var kind = (CreatureKind)r.Byte();
         if (!r.Complete)
             return false;
+        if (kind == CreatureKind.Trader && p.State.Frame == 0 && Creatures?.Parties.Count > 0)
+        {
+            Creatures.Fetch(new Vector2(p.World.X, p.World.Z), 20f, CurrentTick);
+            return true;
+        }
         if (Creatures == null || p.State.Frame != 0 && !_herds.ContainsKey(p.State.Frame) || _options.Data.Animals!.Kinds.FirstOrDefault(k => k.Kind == kind) is not { } rules)
             return true;
         (float sin, float cos) = MathF.SinCos(p.State.Facing);
@@ -306,6 +313,9 @@ public sealed partial class GameServer
     /// <param name="heavy">Whether it was a heavy strike.</param>
     private void Wound(ServerPlayer p, WorldCreatures.Creature target, float damage, bool heavy = false)
     {
+        // Not even traders can be harmed where new players arrive.
+        if (target.Party != null && AtPeace(target.Trail.At(CurrentTick)))
+            return;
         var herd = HerdOf(target);
         Vector3 where = PlaceOf(target, CurrentTick, CurrentTick), island = Frames.PositionAt(target.Frame, CurrentTick);
         bool guarded = WorldCreatures.Guards(target, new Vector2(p.World.X - island.X, p.World.Z - island.Z), CurrentTick);
@@ -319,9 +329,14 @@ public sealed partial class GameServer
             // Whoever shoots from outside its island is out of its reach.
             var by = PreyOf(p, p.State.Frame == 0 && Underground(p.World));
             herd.Provoke(target, p.State.Frame == target.Frame ? by : by with { At = p.World - island, Safe = true }, heavy && !guarded, CurrentTick);
+            if (target.Party != null)
+                Robbed(p, target, killed: false, where);
             return;
         }
         p.LeftAMark = true;
+        Hunted(p, target.Rules.Kind);
+        if (target.Party != null)
+            Robbed(p, target, killed: true, where);
         int i = 0;
         foreach (var (item, count) in target.Rules.Gives)
             if (RoomFor(1))

@@ -212,6 +212,16 @@ public sealed class ClientSession : IDisposable
     public ushort? Shoulder { get; private set; }
     /// <summary>The horse or boat the local player is on, or null.</summary>
     public Ridden? Rides { get; private set; }
+    /// <summary>What the trader has whom the local player talks to, or null.</summary>
+    public Wares? Wares { get; private set; }
+    public event Action? WaresChanged;
+    /// <summary>What traders promised the local player coins for.</summary>
+    public IReadOnlyList<Job> Jobs { get; private set; } = [];
+    public event Action? JobsChanged;
+    /// <summary>How a deal went, and for how many coins.</summary>
+    public event Action<TradeResult, int>? Dealt;
+    /// <summary>How often the player left a trader without having heard back yet. Until then news about wares is old.</summary>
+    private int _leaving;
     /// <summary>An animal ate out of the local player's hand: which, how often so far, and how often it takes until it is tame.</summary>
     public event Action<uint, int, int>? Fed;
     /// <summary>The local player took hold of a cart, or let go of one: its id, or 0.</summary>
@@ -538,6 +548,41 @@ public sealed class ClientSession : IDisposable
         _writer.Begin(MessageType.Feed).VarUInt(creature);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
+    /// <summary>Talks to a trader. If they deal with the player, <see cref="Wares"/> tells what they have.</summary>
+    public void Talk(uint trader)
+    {
+        _writer.Begin(MessageType.Talk).VarUInt(trader);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    private void Trade(TradeAct act, int a = 0, int b = 0, int c = 0)
+    {
+        _writer.Begin(MessageType.Trade).Byte((byte)act);
+        _writer.VarUInt((uint)a);
+        _writer.VarUInt((uint)b);
+        _writer.VarUInt((uint)c);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    public void Buy(ushort item, int count) => Trade(TradeAct.Buy, item, count);
+    /// <summary>Sells some of what is in a slot of the pack.</summary>
+    public void Sell(int slot, int count) => Trade(TradeAct.Sell, slot, Pack.Slots[slot].Item, count);
+    /// <param name="index">Its place among those in <see cref="Wares"/>.</param>
+    public void TakeJob(int index) => Trade(TradeAct.TakeJob, index, Wares?.Jobs.Count ?? 0);
+    /// <param name="index">Its place among <see cref="Jobs"/>.</param>
+    public void HandIn(int index) => Trade(TradeAct.HandIn, index);
+    public void GiveUp(int index) => Trade(TradeAct.GiveUp, index);
+
+    public void LeaveTrader()
+    {
+        if (Wares == null)
+            return;
+        Wares = null;
+        _leaving++;
+        Trade(TradeAct.Leave);
+        WaresChanged?.Invoke();
+    }
+
     /// <summary>Puts what is on the shoulder into a cart.</summary>
     public void LoadCart(uint cart) => Ask(MessageType.LoadCart, cart);
 
@@ -1102,6 +1147,28 @@ public sealed class ClientSession : IDisposable
             case MessageType.Fed:
                 if ((r.VarUInt(), (int)r.Byte(), (int)r.Byte()) is var (fed, meals, takes) && !r.Failed)
                     Fed?.Invoke(fed, meals, takes);
+                break;
+            case MessageType.Wares:
+                if (Wares.Read(ref r, Data) is not { } wares)
+                    break;
+                if (_leaving > 0)
+                {
+                    _leaving -= wares.Trader == 0 ? 1 : 0;
+                    break;
+                }
+                Wares = wares.Trader == 0 ? null : wares;
+                WaresChanged?.Invoke();
+                break;
+            case MessageType.Jobs:
+                if (Wares.ReadJobs(ref r) is var jobs && !r.Failed)
+                {
+                    Jobs = jobs;
+                    JobsChanged?.Invoke();
+                }
+                break;
+            case MessageType.Dealt:
+                if (((TradeResult)r.Byte(), (int)r.VarUInt()) is var (result, coins) && !r.Failed)
+                    Dealt?.Invoke(result, coins);
                 break;
             case MessageType.Cargo:
                 if (_objects.GetValueOrDefault(r.VarUInt()) is { } cart && ReadCargo(ref r) is { } cargo)

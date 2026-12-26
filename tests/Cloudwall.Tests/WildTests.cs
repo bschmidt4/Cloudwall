@@ -201,6 +201,8 @@ public sealed class WildTests : IDisposable
         var at = Bush.Prop.Position;
         string path = Path.Combine(_folder, "house.db");
         string rules = Data.RulesText[..Data.RulesText.IndexOf("  // Plants to pick", StringComparison.Ordinal)] + Data.RulesText[Data.RulesText.IndexOf("  \"fires\"", StringComparison.Ordinal)..];
+        // Nor were there traders then, who ask for animals.
+        rules = rules[..rules.IndexOf("  // Traders wander", StringComparison.Ordinal)] + rules[rules.IndexOf("  // How many can be in one clan", StringComparison.Ordinal)..];
         var before = GameData.Parse(Data.ItemsText, rules, Data.RecipesText, Data.PiecesText, Data.DishesText);
         Assert.Null(before.Wild);
         using (var store = new SqliteWorldStore(path))

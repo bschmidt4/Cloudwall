@@ -121,7 +121,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         AddChild(_islands = new IslandField(_session));
         _islands.News += text => _hud.Say(text, 6f);
         _session.TabletRead += island => _hud.Say(PuzzleView.Known(_session.CluesFor(island)!), 8f);
-        AddChild(_pack = new PackView(_session, quickBar, _craft = new CraftView(_session), _cook = new CookView(_session, _collision), new PeopleView(_session), _clan = new ClanView(_session)));
+        AddChild(_pack = new PackView(_session, quickBar, _craft = new CraftView(_session), _cook = new CookView(_session, _collision), new PeopleView(_session), _clan = new ClanView(_session), _trade = new TradeView(_session)));
         _clan.News += text => _hud.Say(text, 6f);
         _session.MakingChanged += problem =>
         {
@@ -142,6 +142,17 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             // Opening one opens the pack beside it, and leaving it closes both.
             if ((_session.Chest != null) != _pack.Visible && (_session.Chest != null || _pack.ForChest))
                 TogglePack();
+        };
+        _session.WaresChanged += () =>
+        {
+            if ((_session.Wares != null) != _pack.Visible && (_session.Wares != null || _pack.ForTrade))
+                TogglePack();
+        };
+        _session.Dealt += (result, coins) =>
+        {
+            // While they talk, the trader's own window says it.
+            if (_session.Wares == null && result != TradeResult.GaveUp)
+                _hud.Say(TradeView.Says(result, coins));
         };
         _session.Revealed += recipes =>
         {
@@ -183,6 +194,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             {
                 TogglePack();
                 _session.CloseChest();
+                _session.LeaveTrader();
             }
             _hud.ShowDeath(cause, by, _session.Woke);
         };
@@ -282,6 +294,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "blessed" or "reborn" ? new RelicPilot(_session, role)
                     : role is "settler" or "islander" or "castaway" ? new AboardPilot(_session, role)
                     : role is "rower" or "passenger" or "stabler" ? new RidePilot(_session, role)
+                    : role is "merchant" or "debtor" ? new TradePilot(_session, role, _trade, Prompt)
                     : role == "rafter" ? new RaftPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
                 : new Autopilot(_session, args.Get("seconds", 60));
@@ -419,6 +432,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             TogglePack();
             _session.CloseChest();
+            _session.LeaveTrader();
         }
         else if (key == Key.Escape)
         {
@@ -562,7 +576,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         else if (key == Key.J && _session.ShortcutsAllowed)
         {
             // One kind after another
-            _session.Summon(_summons = _summons >= CreatureKind.Horse ? CreatureKind.Boar : _summons + 1);
+            _session.Summon(_summons = _summons >= CreatureKind.Trader ? CreatureKind.Boar : _summons + 1);
             _hud.Say($"{_summons}", 2f);
         }
         else if (key == Key.K && _session.ShortcutsAllowed)
@@ -804,6 +818,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>How directly the player looks at them: 1 at most.</summary>
     private float _bodyAim;
     /// <summary>What the test shortcut called last.</summary>
+    private TradeView _trade = null!;
     private CreatureKind _summons = CreatureKind.Fowl;
     private int _further;
     private bool CanRob => _body is { } id && _session.Entities.TryGetValue(id, out var entity) && entity.Slumber == Slumber.Asleep && !AtPeace;
@@ -1160,6 +1175,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _canDrink = _session.Vitals is { } needs && (needs.Water < Vitals.Enough || _session.Pack.Thirsty) && _session.Terrain != null && Drinking.WaterNear(_session.Terrain, state, _collision) != null;
         ShowWeather(now, (float)delta);
         _hud.ShowVitals(_session.Vitals, _session.Weather, (float)_clock, BreathesPoison(now), _session.Trouble);
+        _hud.Jobs.Text = _pack.Visible ? "" : _trade.Reminder(_yaw);
         _hud.Prompt.Text = Prompt() is { Length: > 0 } prompt ? prompt : _emptied && !_pack.Visible ? "This chest is empty" : "";
         if (_tried.Id != 0 && _clock > _tried.Until)
         {

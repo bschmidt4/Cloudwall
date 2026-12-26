@@ -157,6 +157,7 @@
       "of": [
         { "item": "cloud_silk", "least": 2, "most": 4, "chance": 10 },
         { "item": "feather", "least": 6, "most": 15, "chance": 4 },
+        { "item": "coin", "least": 8, "most": 25, "chance": 4 },
         { "item": "arrow", "least": 8, "most": 20, "chance": 4 },
         { "item": "venom_arrow", "least": 4, "most": 10, "chance": 3 },
         { "item": "fang", "least": 2, "most": 6, "chance": 3 },
@@ -411,6 +412,76 @@
     "boulders": {
       "canyon": [{ "item": "sulfur", "least": 1, "most": 3 }],
       "volcanic": [{ "item": "black_glass", "least": 1, "most": 3 }, { "item": "iron_ore", "least": 2, "most": 4, "chance": 0.6 }]
+    }
+  },
+  // Traders wander along the old roads, each with a guard and a pack animal. What they ask for something is its "value" in items.json,
+  // and they pay "buysFor" times that, "wantedFor" times as much for the kinds of things they look for, and "relicFor" times as much for
+  // a relic. They have about "purse" coins, and get new goods, coins and jobs whenever they rest for "haltMinutes" at the end of a road.
+  // Anyone can rob them. Another one sets out "returnMinutes" after one was killed, and no trader deals with the killer for
+  // "grudgeMinutes".
+  "trade": {
+    "coin": "coin", "parties": 24, "returnMinutes": 40, "haltMinutes": 3, "purse": 120,
+    "buysFor": 0.4, "wantedFor": 1.5, "relicFor": 3, "grudgeMinutes": 60, "wants": 4,
+    "trader": { "health": 100, "walk": 1.8, "flee": 6 },
+    "guard": { "health": 220, "walk": 1.8, "flee": 6.6, "attack": { "damage": 26, "reach": 2.2, "ready": 0.55, "rest": 0.8, "chase": 60 } },
+    "mule": { "health": 120, "walk": 1.8, "flee": 6.5 },
+    // What they may have, and with which chance. Nothing here can be asked for in a job.
+    "stock": [
+      { "item": "arrow", "least": 20, "most": 60, "chance": 0.7 },
+      { "item": "water_flask", "least": 1, "most": 2, "chance": 0.5 },
+      { "item": "hide", "least": 4, "most": 15, "chance": 0.5 },
+      { "item": "charcoal", "least": 10, "most": 30, "chance": 0.4 },
+      { "item": "iron", "least": 2, "most": 8, "chance": 0.3 },
+      { "item": "saltpeter", "least": 5, "most": 20, "chance": 0.3 },
+      { "item": "sulfur", "least": 3, "most": 12, "chance": 0.3 },
+      { "item": "fire_powder", "least": 3, "most": 12, "chance": 0.25 },
+      { "item": "fur_cloak", "chance": 0.35 },
+      { "item": "straw_hat", "chance": 0.35 },
+      { "item": "reed_mask", "chance": 0.35 },
+      { "item": "bow", "chance": 0.3 },
+      { "item": "fishing_rod", "chance": 0.3 },
+      { "item": "glider", "chance": 0.3 },
+      { "item": "stone_sword", "chance": 0.25 },
+      { "item": "wooden_shield", "chance": 0.25 },
+      { "item": "iron_axe", "chance": 0.12 },
+      { "item": "iron_pick", "chance": 0.12 },
+      { "item": "iron_sword", "chance": 0.1 },
+      { "item": "iron_cap", "chance": 0.1 },
+      { "item": "matchlock", "chance": 0.08 },
+      { "item": "stone_shot", "least": 10, "most": 40, "chance": 0.25 },
+      { "item": "herb", "least": 3, "most": 10, "chance": 0.4 }
+    ],
+    // How many jobs each trader has to offer, and how many someone can take on at once. Bringing something pays more than selling it.
+    // Going to see a place pays "scoutPay" and "scoutPerKm" more for each kilometer to it, and it is at least "scoutFrom" meters away.
+    "jobs": {
+      "offers": 3, "atOnce": 3,
+      "bring": [
+        { "item": "berries", "count": 30, "pay": 10 },
+        { "item": "mushroom", "count": 20, "pay": 10 },
+        { "item": "root", "count": 20, "pay": 12 },
+        { "item": "raw_meat", "count": 12, "pay": 15 },
+        { "item": "trout", "count": 6, "pay": 14 },
+        { "item": "carp", "count": 6, "pay": 14 },
+        { "item": "moonfin", "count": 4, "pay": 24 },
+        { "item": "plank", "count": 40, "pay": 25 },
+        { "item": "feather", "count": 25, "pay": 14 },
+        { "item": "thick_hide", "count": 4, "pay": 25 },
+        { "item": "fang", "count": 8, "pay": 34 },
+        { "item": "shell", "count": 6, "pay": 42 },
+        { "item": "lotus", "count": 8, "pay": 32 },
+        { "item": "black_glass", "count": 8, "pay": 48 },
+        { "item": "cloud_silk", "count": 5, "pay": 80 }
+      ],
+      "hunt": [
+        { "animal": "boar", "count": 3, "pay": 25 },
+        { "animal": "wolf", "count": 4, "pay": 35 },
+        { "animal": "bear", "count": 1, "pay": 40 },
+        { "animal": "scorpion", "count": 3, "pay": 40 },
+        { "animal": "cat", "count": 3, "pay": 45 },
+        { "animal": "toad", "count": 3, "pay": 40 },
+        { "animal": "lizard", "count": 3, "pay": 55 }
+      ],
+      "scoutPay": 10, "scoutPerKm": 8, "scoutFrom": 1000
     }
   },
   // How many can be in one clan, and how long someone who left one must wait until they can be in another.

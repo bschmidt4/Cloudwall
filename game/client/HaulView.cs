@@ -59,7 +59,7 @@ public sealed class HaulView(ClientSession session)
             return;
         }
 
-        if (Mounts(me, chest, forward, tick) || Animals(me, forward, tick) || me.Swimming)
+        if (Traders(me, forward, tick) || Mounts(me, chest, forward, tick) || Animals(me, forward, tick) || me.Swimming)
             return;
         Carts(me, chest, feet, forward);
         if (Prompt == "")
@@ -187,6 +187,18 @@ public sealed class HaulView(ClientSession session)
         else if (best.Cargo[^1].Item is var last)
             (Prompt, _other) = (Prompt + $"\nX: take {NameOf(last)} out ({best.Cargo.Sum(c => c.Count)} of {session.Data.Hauling.BoatHolds})", () => session.UnloadCart(best.Id, last));
         return true;
+    }
+
+    /// <summary>Whether there is a trader to talk to.</summary>
+    private bool Traders(in MoveState me, NVector3 forward, double tick)
+    {
+        if (session.Terrain is not { } ground)
+            return false;
+        float nearest = TradeRules.Reach - 0.3f;
+        foreach (var c in session.Creatures.Values)
+            if (c.Kind == CreatureKind.Trader && c.Frame == 0 && c.PositionAt(tick, ground) - me.Position is var to && to.Length() < nearest && NVector3.Dot(to, forward) > 0.4f * to.Length())
+                (nearest, Prompt, _act) = (to.Length(), "E: talk to the trader", () => session.Talk(c.Id));
+        return _act != null;
     }
 
     /// <summary>What to say about a wild horse further away, if there is nothing else to do here.</summary>

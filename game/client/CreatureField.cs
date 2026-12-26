@@ -24,6 +24,8 @@ public partial class CreatureField(ClientSession session) : Node3D
         public required CreatureKind Kind;
         public float Walked, Flash, Turn;
         public Vector3 Last;
+        /// <summary>Whether someone with a weapon has swung it already.</summary>
+        public bool Struck;
     }
 
     private readonly Dictionary<uint, View> _views = [];
@@ -58,6 +60,29 @@ public partial class CreatureField(ClientSession session) : Node3D
             _falling.Add((view.Node, 0f));
         else
             view.Node.QueueFree();
+    }
+
+    /// <summary>Those who walk the roads look like players, but dress alike.</summary>
+    private CharacterView Person(CreatureKind kind)
+    {
+        bool guard = kind == CreatureKind.Guard;
+        var person = new CharacterView(guard ? new Color(0.36f, 0.4f, 0.48f) : new Color(0.82f, 0.6f, 0.2f), "");
+        ushort? Of(string id) => session.Data.Find(id)?.Index;
+        if (guard)
+        {
+            person.Hold(Of("iron_sword"), session.Data);
+            person.Wear(Of("iron_cap"), Of("hide_vest"), Of("wooden_shield"), session.Data);
+        }
+        else
+            person.Wear(Of("straw_hat"), Of("fur_cloak"), null, session.Data);
+        return person;
+    }
+
+    private static HorseModel Mule()
+    {
+        var mule = new HorseModel(2, saddle: false);
+        mule.Load();
+        return mule;
     }
 
     /// <summary>What it is about to do has to be clear at a glance, since that is all a player has to go by.</summary>
@@ -138,9 +163,15 @@ public partial class CreatureField(ClientSession session) : Node3D
         {
             if (!_views.TryGetValue(c.Id, out var view))
             {
-                var (body, front) = c.Kind == CreatureKind.Horse ? (new HorseModel((int)(c.Id % MountShape.Coats), saddle: false), null) : CreatureModel.Create(c.Kind);
+                var (body, front) = c.Kind switch
+                {
+                    CreatureKind.Horse => (new HorseModel((int)(c.Id % MountShape.Coats), saddle: false), null),
+                    CreatureKind.Mule => (Mule(), null),
+                    CreatureKind.Trader or CreatureKind.Guard => (Person(c.Kind), null),
+                    _ => CreatureModel.Create(c.Kind),
+                };
                 // Strong ones can be told by their size.
-                var node = new Node3D { Scale = Vector3.One * ArrowFlight.Grown(c.Strength) };
+                var node = new Node3D { Scale = Vector3.One * ArrowFlight.Grown(c.Strength) * (c.Kind == CreatureKind.Mule ? 0.84f : 1f) };
                 node.AddChild(body);
                 AddChild(node);
                 _views[c.Id] = view = new View { Node = node, Body = body, Front = front, Over = c.Trail.LegAt(tick).Stance == Stance.Hangs ? 1f : 0f, Kind = c.Kind, Turn = c.Trail.LegAt(tick).Facing };
@@ -158,6 +189,18 @@ public partial class CreatureField(ClientSession session) : Node3D
                 horse.Step(delta, graze: leg.Speed == 0f);
                 view.Flash = Mathf.MoveToward(view.Flash, 0f, delta * 4f);
                 view.Body.Scale = Vector3.One * (1f - 0.12f * view.Flash);
+                continue;
+            }
+            if (view.Body is CharacterView person)
+            {
+                bool strikes = leg.Stance == Stance.Strikes;
+                person.Pose(0f, leg.Stance switch { Stance.Readies => MoveFlags.Winding, Stance.Stunned => MoveFlags.Staggered, _ when moving && runs => MoveFlags.Sprinting, _ => MoveFlags.None }, swings: false);
+                if (strikes && !view.Struck)
+                    person.Swing();
+                view.Struck = strikes;
+                if (view.Flash > 0f)
+                    person.Flash();
+                view.Flash = 0f;
                 continue;
             }
             if (view.Front != null)

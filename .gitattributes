@@ -9,6 +9,7 @@
 *.gdshaderinc text eol=lf
 *.godot text eol=lf
 *.json text eol=lf
+*.cwroads text eol=lf
 *.md text eol=lf
 
 # Art, audio and native libraries go through Git LFS

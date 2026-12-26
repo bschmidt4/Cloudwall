@@ -29,6 +29,9 @@ public partial class Hud : CanvasLayer
     /// <summary>The island someone is on or near.</summary>
     public Label Island { get; } = new() { HorizontalAlignment = HorizontalAlignment.Center };
 
+    /// <summary>What the player has taken on for coins.</summary>
+    public Label Jobs { get; } = new() { HorizontalAlignment = HorizontalAlignment.Right };
+
     /// <summary>Someone's health and needs, from full to empty.</summary>
     private sealed partial class Meter : HBoxContainer
     {
@@ -128,6 +131,10 @@ public partial class Hud : CanvasLayer
         Island.AddThemeFontSizeOverride("font_size", 20);
         Place(Island, 0.5f, 0f, new Rect2(-500, 176, 1000, 30));
         Place(Voice, 1f, 1f, new Rect2(-640, -70, 620, 50));
+        Jobs.AddThemeColorOverride("font_color", new Color(1f, 0.92f, 0.65f));
+        Jobs.AddThemeConstantOverride("outline_size", 6);
+        Jobs.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 0.6f));
+        Place(Jobs, 1f, 0.25f, new Rect2(-520, 0, 500, 120));
         Prompt.AddThemeFontSizeOverride("font_size", 20);
         Place(Prompt, 0.5f, 0.6f, new Rect2(-400, 0, 800, 30));
     }
@@ -230,6 +237,7 @@ public partial class Hud : CanvasLayer
             DeathCause.Rock => "A glowing rock hit you.",
             DeathCause.Sand => "You died in the sandstorm.",
             DeathCause.Ash => "You choked on ash.",
+            DeathCause.Guard => "The guard of a trader killed you.",
             DeathCause.Lost => "You were lost with the island.",
             DeathCause.Blast => "You were blown up.",
             _ => "You died.",

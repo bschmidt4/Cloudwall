@@ -123,6 +123,7 @@ public sealed partial class GameServer
 
     private void LieDown(ServerPlayer body, PlayerRecord record)
     {
+        LoadJobs(body, record);
         LoadPack(body, record);
         body.State.LetGo();
         body.World = Frames.PositionAt(body.State.Frame, CurrentTick) + body.State.Position;

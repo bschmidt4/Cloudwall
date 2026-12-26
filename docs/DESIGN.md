@@ -248,6 +248,12 @@ Chosen by Claude to keep going, and to be confirmed by playing. The numbers are 
   - *Boats* are made at a workbench from 14 planks and 4 branches. One rows, another can sit behind, and 4 large things fit in. They go twice as fast with a river as swimmers do, and slowly against it. An empty one can be carried on the shoulder, such as around a fall.
   - Riders can't fight, dig or use anything but doors. Horses are too large for a doorway. Whoever leaves the game leaves the horse or boat where they are.
 - **Traders** only wander, and are never safe. Coins are things that are carried, stolen and lost. Jobs come from traders only.
+  - 24 of them walk the old roads, each with a guard and a mule. They rest at the end of each road, and have new goods, wishes and jobs when they go on. Each says roughly where the next one is.
+  - They pay 0.4 of what something is worth, half as much again for four things they look for, and three times as much for relics. They can't pay more than the coins they have with them.
+  - Jobs are to bring something, to hunt, or to go and see a place. Someone can take on three at once, and any trader pays for them. Jobs are kept after dying, but coins are not.
+  - Whoever kills a trader gets the coins, and part of the goods from the mule. The guard fights back, and no trader deals with them for an hour. Another party sets out after 40 minutes.
+  - Within 60 m of where new players arrive nobody can harm traders, and they don't deal there either.
+  - Traders are not saved. After a restart they start somewhere else, with new goods, and have forgotten who hurt them.
 - **Hostile people** hold camps and ambush roads, but never attack bases. **Events** are announced to everyone nearby.
 - **Strong weather** is announced a minute ahead to whoever is in the region, and lasts 4 to 8 minutes. Whoever is prepared can stay outside.
   - *Lightning* strikes near people in the open during storms. Sparks and a ring show where, two seconds ahead. It goes into trees, and comes closer to whoever wears or holds iron. Armor doesn't help against it.

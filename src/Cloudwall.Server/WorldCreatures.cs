@@ -84,12 +84,14 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         if (tick % SimConfig.TickRate == 0 && island == null)
             Populate(tick, people, night);
         foreach (var c in _all.Values)
-            if ((c.Id + tick) % ThinkEvery != 0)
+            if ((c.Id + tick) % ThinkEvery != 0 || c.Party != null && c.Mood == Mood.Calm)
                 continue;
             else if (c.Rules.Attack != null && !IsShy(c))
                 ThinkFierce(c, tick, prey ?? [], night);
             else
                 Think(c, tick, scary ??= [.. people.Select(p => new Person(0, p))]);
+        if (_parties.Count > 0)
+            UpdateParties(tick, people);
         Fight(tick, prey ?? []);
     }
 
@@ -99,7 +101,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
     {
         _forgotten.Clear();
         foreach (var c in _all.Values)
-            if (people.Count > 0 && NearestTo(c.Trail.At(tick), people).Distance is var distance && (distance > Forget || c.AtNight && !night && c.Mood == Mood.Calm && distance > Unseen))
+            if (people.Count > 0 && c.Party == null && NearestTo(c.Trail.At(tick), people).Distance is var distance && (distance > Forget || c.AtNight && !night && c.Mood == Mood.Calm && distance > Unseen))
                 _forgotten.Add(c.Id);
         foreach (uint id in _forgotten)
             Remove(_all[id], killed: false, tick);
@@ -185,7 +187,9 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
     {
         _all.Remove(c.Id);
         _fighting.Remove(c);
-        if (island != null)
+        if (c.Party is { } party)
+            Lose(party, c, killed, tick);
+        else if (island != null)
         {
         }
         else if (c.Cave != 0)

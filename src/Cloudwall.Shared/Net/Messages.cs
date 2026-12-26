@@ -104,6 +104,10 @@ public enum MessageType : byte
     Board = 53,
     /// <summary>Feed the food in hand to an animal.</summary>
     Feed = 54,
+    /// <summary>Talk to a trader.</summary>
+    Talk = 55,
+    /// <summary>Buy from a trader, sell to them, or take on a job or hand it in.</summary>
+    Trade = 56,
 
     // Server to client
     Welcome = 64,
@@ -230,6 +234,12 @@ public enum MessageType : byte
     Strike = 131,
     /// <summary>An animal ate out of the player's hand: which, how often so far, and how often it takes.</summary>
     Fed = 132,
+    /// <summary>What a trader has who the player talks to, or that this is over.</summary>
+    Wares = 133,
+    /// <summary>What the player was promised coins for.</summary>
+    Jobs = 134,
+    /// <summary>How a deal went, or why there was none, and for how many coins.</summary>
+    Dealt = 135,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>
@@ -269,4 +279,4 @@ public readonly record struct StruckInfo(uint By, PropId? Prop, uint Object, flo
     }
 }
 
-public enum DeathCause : byte { Void, Drowned, Starved, Thirst, Cold, Heat, Slain, Fell, Crushed, Poison, Boar, Wolf, Bear, Scorpion, Crawler, Lost, Blast, Cat, Toad, Lizard, Lightning, Rock, Sand, Ash }
+public enum DeathCause : byte { Void, Drowned, Starved, Thirst, Cold, Heat, Slain, Fell, Crushed, Poison, Boar, Wolf, Bear, Scorpion, Crawler, Lost, Blast, Cat, Toad, Lizard, Lightning, Rock, Sand, Ash, Guard }

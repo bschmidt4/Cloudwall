@@ -19,6 +19,8 @@ public sealed class ServerOptions
     /// <summary>Anyone who falls below this height is lost to the void and respawns.</summary>
     public float VoidHeight { get; init; } = -150f;
     public TerrainMap? Terrain { get; init; }
+    /// <summary>The old roads of that land, which traders wander along. Null for a land without any.</summary>
+    public RoadMap? Roads { get; init; }
     public IWorldStore? Store { get; init; }
     /// <summary>Items and rules.</summary>
     public GameData Data { get; init; } = GameData.Empty;
@@ -207,6 +209,7 @@ public sealed partial class GameServer
             if (p.BedToSend)
                 SendBed(p);
             UpdateChest(p);
+            UpdateTrade(p);
             Objects?.SendChanges(p.Objects, p.World, _writer, _sendToViewer);
             // Spread this work out so it doesn't all land on the same tick.
             if ((CurrentTick + p.Id) % InterestEveryTicks == 0)
@@ -367,6 +370,8 @@ public sealed partial class GameServer
             MessageType.Mount when known => OnMount(player!, ref r),
             MessageType.Board when known => OnBoard(player!, ref r),
             MessageType.Feed when known => OnFeed(player!, ref r),
+            MessageType.Talk when known => OnTalk(player!, ref r),
+            MessageType.Trade when known => OnTrade(player!, ref r),
             MessageType.MakeCart when known && _options.AllowShortcuts => OnMakeCart(player!, ref r),
             MessageType.Drink when known => OnDrink(player!, ref r),
             MessageType.Eat when known => OnEat(player!, ref r),
@@ -442,6 +447,7 @@ public sealed partial class GameServer
             p.State.Set(MoveFlags.Exhausted, record.State.Has(MoveFlags.Exhausted));
         }
         LoadPack(p, record);
+        LoadJobs(p, record);
         if (p.State.Gliding)
         {
             p.State.Glider = GliderOf(p);
@@ -681,7 +687,7 @@ public sealed partial class GameServer
             return;
         float ground = p.State.Frame == 0 && _terrain != null
             ? _terrain.Map.StandingHeightAt(p.State.Position.X, p.State.Position.Z) : float.NaN;
-        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, p.State, ground, p.SavedPack, p.SavedKnown, p.Vitals, p.Sleep, p.BedReady, p.Powers, p.ClanReady));
+        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, p.State, ground, p.SavedPack, p.SavedKnown, p.Vitals, p.Sleep, p.BedReady, p.Powers, p.ClanReady, p.SavedJobs));
     }
 
     /// <summary>Changes the ground, lifting anyone standing on it so that they aren't buried.</summary>

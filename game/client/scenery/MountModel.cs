@@ -60,6 +60,17 @@ public partial class HorseModel : Node3D
         Part(_body, new BoxMesh { Size = new Vector3(0.36f, 0.2f, 0.07f) }, leather, new Vector3(0, 1.64f, 0.27f));
     }
 
+    /// <summary>Ties bags and a rolled blanket onto its back.</summary>
+    public void Load()
+    {
+        var cloth = Look.Material("cloth", ("color", new Color(0.62f, 0.52f, 0.36f)));
+        var blanket = Look.Material("cloth", ("color", new Color(0.3f, 0.42f, 0.5f)));
+        foreach (float side in new[] { -1f, 1f })
+            foreach (float at in new[] { -0.2f, 0.32f })
+                _body.AddChild(new MeshInstance3D { Mesh = new CapsuleMesh { Radius = 0.2f, Height = 0.62f }, MaterialOverride = cloth, Position = new Vector3(side * 0.5f, 1.2f, at) });
+        _body.AddChild(new MeshInstance3D { Mesh = new CapsuleMesh { Radius = 0.16f, Height = 1.1f }, MaterialOverride = blanket, Position = new Vector3(0, 1.72f, 0.1f), RotationDegrees = new Vector3(0, 0, 90) });
+    }
+
     /// <param name="graze">Whether it may put its head down while it stands.</param>
     public void Step(float delta, bool graze)
     {

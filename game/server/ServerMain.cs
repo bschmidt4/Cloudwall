@@ -160,6 +160,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         var server = new GameServer(_net!, _collision, new ServerOptions
         {
             Terrain = map,
+            Roads = Mainland.RoadsOf(map.Land),
             ObjectPhysics = _objects,
             Data = LoadData(),
             Store = _store,

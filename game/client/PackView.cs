@@ -11,7 +11,7 @@ namespace Cloudwall.Game.Client;
 /// The pack window. Drag to move, right-drag to move half, and drag outside to drop. It only ever shows
 /// what the server has confirmed.
 /// </summary>
-public partial class PackView(ClientSession session, QuickBar quickBar, CraftView craft, CookView cook, PeopleView people, ClanView clan) : CanvasLayer
+public partial class PackView(ClientSession session, QuickBar quickBar, CraftView craft, CookView cook, PeopleView people, ClanView clan, TradeView trade) : CanvasLayer
 {
     private const int Columns = Pack.HandSlots, SlotSize = 92, Gap = 6;
 
@@ -123,10 +123,12 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     /// <summary>Whether what is being dragged came from the chest.</summary>
     private bool _fromChest;
 
-    public PackView() : this(null!, null!, null!, null!, null!, null!) { }
+    public PackView() : this(null!, null!, null!, null!, null!, null!, null!) { }
 
     /// <summary>Whether it was opened to look into a chest.</summary>
     public bool ForChest { get; private set; }
+    /// <summary>Whether it was opened to deal with a trader.</summary>
+    public bool ForTrade { get; private set; }
 
     public override void _Ready()
     {
@@ -150,6 +152,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         both.AddChild(left);
         both.AddChild(craft);
         both.AddChild(cook);
+        both.AddChild(trade);
         craft.SwitchPressed += () => Show(cooking: true);
         cook.SwitchPressed += () => Show(cooking: false);
         var back = new StyleBoxFlat { BgColor = new Color(0.1f, 0.12f, 0.14f, 0.92f) };
@@ -191,6 +194,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         session.PackChanged += Refresh;
         session.PowersChanged += Refresh;
         session.ChestChanged += Refresh;
+        session.WaresChanged += Refresh;
         Refresh();
     }
 
@@ -199,6 +203,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         session.PackChanged -= Refresh;
         session.PowersChanged -= Refresh;
         session.ChestChanged -= Refresh;
+        session.WaresChanged -= Refresh;
     }
 
     /// <param name="cooking">Whether to show what can be cooked, rather than what can be made.</param>
@@ -207,6 +212,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         Visible = !Visible;
         _letThrough = false;
         ForChest = Visible && session.Chest != null;
+        ForTrade = Visible && session.Wares != null;
         _cooking = cooking;
         Release();
         Refresh();
@@ -222,8 +228,9 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     {
         // There is only room for one of them beside the pack.
         _chestWindow.Visible = session.Chest != null;
-        craft.Visible = session.Chest == null && !_cooking;
-        cook.Visible = session.Chest == null && _cooking;
+        trade.Visible = session.Chest == null && session.Wares != null;
+        craft.Visible = session.Chest == null && session.Wares == null && !_cooking;
+        cook.Visible = session.Chest == null && session.Wares == null && _cooking;
         if (!Visible)
             return;
         var pack = session.Pack;
@@ -305,7 +312,8 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         : _window.GetGlobalRect().HasPoint(at) ? -1 : quickBar.SlotAt(at);
 
     /// <summary>Parts of the window with buttons of their own.</summary>
-    private bool HasButtons(Vector2 at) => (cook.IsVisibleInTree() && cook.GetGlobalRect().HasPoint(at)) || (craft.IsVisibleInTree() && craft.GetGlobalRect().HasPoint(at)) || (people.IsVisibleInTree() && people.GetGlobalRect().HasPoint(at)) || (clan.IsVisibleInTree() && clan.GetGlobalRect().HasPoint(at));
+    private bool HasButtons(Vector2 at) => (cook.IsVisibleInTree() && cook.GetGlobalRect().HasPoint(at)) || (craft.IsVisibleInTree() && craft.GetGlobalRect().HasPoint(at)) || (people.IsVisibleInTree() && people.GetGlobalRect().HasPoint(at)) || (clan.IsVisibleInTree() && clan.GetGlobalRect().HasPoint(at))
+        || (trade.IsVisibleInTree() && trade.GetGlobalRect().HasPoint(at));
 
     /// <summary>Moves a whole stack across, onto the same kind if there is any, and otherwise to the first free place.</summary>
     private void MoveAcross(bool fromChest, int slot, in ItemStack stack)
@@ -332,7 +340,11 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             _held.Position = motion.Position + new Vector2(14, 10);
             var (chest, over) = SlotAt(motion.Position);
             _hint.Text = Help;
-            if (over >= 0 && (chest ? session.Chest : session.Pack) is { } shown && over < shown.All.Count && About(shown.All[over]) is { Length: > 0 } about)
+            if (session.Wares != null && !chest && over >= 0 && over < session.Pack.Slots.Count && session.Pack.Slots[over] is { Empty: false } goods)
+                _hint.Text = trade.Offer(goods, goods.Count) is { Count: > 0 } offer
+                    ? $"{session.Data.NameOf(goods)}: the trader gives {offer.Coins} for {(offer.Count == 1 ? "it" : offer.Count == goods.Count ? $"all {offer.Count}" : $"{offer.Count} of them")}. Shift-click to sell, shift-right-click for half."
+                    : $"{session.Data.NameOf(goods)}: the trader gives nothing for {(goods.Count == 1 ? "it" : "so few")}.";
+            else if (over >= 0 && (chest ? session.Chest : session.Pack) is { } shown && over < shown.All.Count && About(shown.All[over]) is { Length: > 0 } about)
                 _hint.Text = $"{session.Data.NameOf(shown.All[over])}: {about}." + (chest ? " Shift-click to take it." : over >= session.Pack.Slots.Count && session.Pack.Slots.All(s => !s.Empty) ? " " + NoRoom : Use(over, really: false) is { Length: > 0 } use ? $" Right-click to {use}." : "");
             return;
         }
@@ -359,6 +371,11 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             var (inChest, slot) = SlotAt(button.Position);
             if (_from >= 0 || slot < 0 || (inChest ? session.Chest : session.Pack)?.All[slot] is not { Empty: false } stack)
                 return;
+            if (button.ShiftPressed && session.Wares != null && !inChest)
+            {
+                trade.Sell(slot, button.ButtonIndex == MouseButton.Left ? stack.Count : (stack.Count + 1) / 2);
+                return;
+            }
             if (button.ShiftPressed)
             {
                 MoveAcross(inChest, slot, stack);

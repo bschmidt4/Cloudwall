@@ -38,10 +38,11 @@ namespace Cloudwall.Shared.Items;
 /// <param name="Metal">Draws lightning when worn or held.</param>
 /// <param name="Hides">By how much closer someone who wears it can come before animals notice, from 0 to 1.</param>
 /// <param name="Holds">How many drinks of water fit in. How many are missing is kept as its wear.</param>
+/// <param name="Value">What a trader asks for one, in coins. 0 if they don't deal in it.</param>
 public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, int Stack, int Uses, uint Color, ToolKind Tool, int Power, bool Large = false, ObjectKind? Stands = null,
     int Food = 0, int Water = 0, int BurnSeconds = 0, Effect Effect = Effect.None, bool Seasoning = false,
     WornOn Worn = WornOn.None, float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f, Power? Grants = null,
-    float Breaks = 0f, BlastKind? Blast = null, GunLoad? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false)
+    float Breaks = 0f, BlastKind? Blast = null, GunLoad? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false, float Value = 0f)
 {
     /// <summary>Whether it can be eaten as it is, or cooked.</summary>
     public bool Edible => Food > 0 || Water > 0;
@@ -178,6 +179,8 @@ public sealed partial class GameData
     public VoiceRules? Voice { get; }
     /// <summary>Null if nobody can break what others built.</summary>
     public RaidRules? Raiding { get; }
+    /// <summary>Null if no traders wander around.</summary>
+    public TradeRules? Trade { get; }
     /// <summary>Null if there are no cannons.</summary>
     public CannonRules? Cannon { get; }
     private readonly Dictionary<ushort, ItemKind> _emptied = [];
@@ -196,7 +199,17 @@ public sealed partial class GameData
         int Stack = 1, int Uses = 0, string Color = "ffffff", string Tool = "", int Power = 1, bool Large = false, string Stands = "",
         int Food = 0, int Water = 0, float BurnMinutes = 0f, string Effect = "", bool Seasoning = false,
         string Worn = "", float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f, string Grants = "",
-        float Breaks = 0f, BlastKind? Blast = null, GunLine? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false);
+        float Breaks = 0f, BlastKind? Blast = null, GunLine? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false, float Value = 0f);
+    private sealed record StockLineText([property: JsonRequired] string Item, int Least = 1, int Most = 1, float Chance = 1f);
+    private sealed record BringLine([property: JsonRequired] string Item, [property: JsonRequired] int Count, [property: JsonRequired] int Pay);
+    private sealed record HuntLine([property: JsonRequired] string Animal, [property: JsonRequired] int Count, [property: JsonRequired] int Pay);
+    private sealed record JobsLine([property: JsonRequired] int Offers, [property: JsonRequired] int AtOnce, [property: JsonRequired] BringLine[] Bring, [property: JsonRequired] HuntLine[] Hunt,
+        [property: JsonRequired] int ScoutPay, [property: JsonRequired] float ScoutPerKm, [property: JsonRequired] float ScoutFrom);
+    private sealed record TravellerLine([property: JsonRequired] int Health, [property: JsonRequired] float Walk, [property: JsonRequired] float Flee, FierceRules? Attack = null);
+    private sealed record TradeLine([property: JsonRequired] string Coin, [property: JsonRequired] int Parties, [property: JsonRequired] float ReturnMinutes, [property: JsonRequired] float HaltMinutes,
+        [property: JsonRequired] int Purse, [property: JsonRequired] float BuysFor, [property: JsonRequired] float WantedFor, [property: JsonRequired] float RelicFor, [property: JsonRequired] float GrudgeMinutes,
+        [property: JsonRequired] int Wants, [property: JsonRequired] StockLineText[] Stock, [property: JsonRequired] TravellerLine Trader, [property: JsonRequired] TravellerLine Guard, [property: JsonRequired] TravellerLine Mule,
+        [property: JsonRequired] JobsLine Jobs);
     private sealed record GunLine([property: JsonRequired] string Into, [property: JsonRequired] string Powder, [property: JsonRequired] string Ball, [property: JsonRequired] float Seconds);
     private sealed record CannonLine([property: JsonRequired] string Powder, [property: JsonRequired] int PowderEach, [property: JsonRequired] string Ball, [property: JsonRequired] float LoadSeconds,
         [property: JsonRequired] float Damage, [property: JsonRequired] float Speed, [property: JsonRequired] float Turn, [property: JsonRequired] float Lowest, [property: JsonRequired] float Highest);
@@ -230,7 +243,7 @@ public sealed partial class GameData
     private sealed record DishLine([property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] string[] Of, string Effect = "", string Color = "c98a4b");
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
         int LargeDropHours = 24, int LogDays = 14, int StandDays = 30, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null,
-        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null, IslandRules? Islands = null, TreasureLine? Treasure = null, TraitRules? Traits = null, PowerRules? Powers = null, VoiceRules? Voice = null, ClanRules? Clans = null, RaidRules? Raiding = null, MineralLine? Minerals = null, CannonLine? Cannon = null);
+        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null, IslandRules? Islands = null, TreasureLine? Treasure = null, TraitRules? Traits = null, PowerRules? Powers = null, VoiceRules? Voice = null, ClanRules? Clans = null, RaidRules? Raiding = null, MineralLine? Minerals = null, CannonLine? Cannon = null, TradeLine? Trade = null);
     private sealed record CaveLine([property: JsonRequired] string Item, [property: JsonRequired] float Chance);
     private sealed record BoulderLine([property: JsonRequired] string Item, [property: JsonRequired] int Least, [property: JsonRequired] int Most, float Chance = 1f);
     private sealed record MineralLine([property: JsonRequired] CaveLine Cave, [property: JsonRequired] Dictionary<string, CaveLine> Caves, [property: JsonRequired] Dictionary<string, BoulderLine[]> Boulders);
@@ -382,6 +395,7 @@ public sealed partial class GameData
             Check(line.Worn != "" || line is { Filters: false, Dry: false, Hides: 0f }, $"items.json: {line.Id} can only filter the air, keep someone dry or hide them if it is worn.");
             Check(line.Holds is >= 0 and <= 100, $"items.json: {line.Id} must hold 0 to 100 drinks.");
             Check(line.Holds == 0 || line is { Large: false, Stack: 1, Uses: 0, Food: 0, Water: 0, BurnMinutes: 0f }, $"items.json: {line.Id} holds water, so it can't be large, stack, wear out, be eaten or burn.");
+            Check(line.Value is >= 0f and <= 10_000f && (line.Value == 0f || !line.Large), $"items.json: the value of {line.Id} must be 0 to 10000, and nobody deals in large things.");
             Check(line.Stands == "" || line.Large, $"items.json: {line.Id} stands, so it must be large.");
             Check(line.Power is >= 1 and <= 100, $"items.json: the power of {line.Id} must be 1 to 100.");
             Check(uint.TryParse(line.Color, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint color) && line.Color.Length == 6,
@@ -391,7 +405,7 @@ public sealed partial class GameData
                 line.Stands switch { "" => null, "bench" => ObjectKind.Bench, "fire" => ObjectKind.Campfire, "cannon" => ObjectKind.Cannon, "boat" => ObjectKind.Boat, _ => ObjectKind.Cart },
                 line.Food, line.Water, (int)MathF.Round(line.BurnMinutes * 60f), EffectCalled(line.Effect, $"items.json: the effect of {line.Id}"), line.Seasoning,
                 line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, "arm" => WornOn.Arm, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds, line.Weapon, line.Armor, line.Bow, line.Arrow, line.Cures, line.Glide,
-                line.Grants == "" ? null : Enum.Parse<Power>(line.Grants, ignoreCase: true), line.Breaks, line.Blast, Spell: line.Spell, Filters: line.Filters, Dry: line.Dry, Hides: line.Hides, Metal: line.Metal);
+                line.Grants == "" ? null : Enum.Parse<Power>(line.Grants, ignoreCase: true), line.Breaks, line.Blast, Spell: line.Spell, Filters: line.Filters, Dry: line.Dry, Hides: line.Hides, Metal: line.Metal, Value: line.Value);
             Check(_byId.TryAdd(kind.Id, kind), $"items.json: {line.Id} is listed twice.");
             kinds.Add(kind);
         }
@@ -487,6 +501,7 @@ public sealed partial class GameData
             Check(fires.Reach is >= 1f and <= 30f, "rules.json: reach must be 1 to 30.");
         }
         Animals = file.Animals is { } animals ? ReadAnimals(animals) : null;
+        Trade = file.Trade is { } trade ? ReadTrade(trade) : null;
         Fishing = file.Fishing is { } fishing ? ReadFishing(fishing) : null;
         Farming = file.Farming is { } farming ? ReadFarming(farming) : null;
         Forest = file.Forest is { } forest ? ReadForest(forest) : null;
@@ -573,7 +588,7 @@ public sealed partial class GameData
         var kinds = new List<CreatureRules>();
         foreach (var (name, line) in a.Kinds)
         {
-            Check(Enum.TryParse<CreatureKind>(name, ignoreCase: true, out var kind) && Enum.IsDefined(kind) && char.IsAsciiLetter(name[0]), $"rules.json: there is no animal called \"{name}\".");
+            Check(Enum.TryParse<CreatureKind>(name, ignoreCase: true, out var kind) && kind < CreatureKind.Trader && char.IsAsciiLetter(name[0]), $"rules.json: there is no animal called \"{name}\".");
             bool fierce = kind is > CreatureKind.Fowl and not CreatureKind.Horse;
             Check(line?.Attack != null == fierce, $"rules.json: {name} {(fierce ? "needs an" : "can't have an")} attack.");
             Check(line!.Tame != null == (kind == CreatureKind.Horse), $"rules.json: {name} {(kind == CreatureKind.Horse ? "needs" : "can't have")} tame.");
@@ -601,6 +616,52 @@ public sealed partial class GameData
         Check(a.Danger is null or { From: >= 0f and <= 100_000f, More: >= 0f and <= 5f, Stronger: >= 0f and <= DangerRules.MostStronger } && !(a.Danger?.To <= a.Danger?.From),
             $"rules.json: danger needs from to be 0 to 100000, to to be more than that, more to be 0 to 5 and stronger 0 to {DangerRules.MostStronger}.");
         return new AnimalRules(a.ReturnMinutes, kinds, a.Danger);
+    }
+
+    private TradeRules ReadTrade(TradeLine t)
+    {
+        const string where = "rules.json: trade";
+        Check(t is { Coin: not null, Stock: not null, Trader: not null, Guard: not null, Mule: not null, Jobs: { Bring: not null, Hunt: not null } }, $"{where}: something is empty.");
+        Check(t.Parties is >= 0 and <= TradeRules.MostParties, $"{where}: parties must be 0 to {TradeRules.MostParties}.");
+        Check(t.ReturnMinutes is >= 0.01f and <= 100_000f && t.HaltMinutes is >= 0.01f and <= 1000f && t.GrudgeMinutes is >= 0f and <= 100_000f, $"{where}: returnMinutes must be 0.01 to 100000, haltMinutes 0.01 to 1000 and grudgeMinutes 0 to 100000.");
+        Check(t.Purse is >= 0 and <= 100_000, $"{where}: purse must be 0 to 100000.");
+        // Otherwise someone could buy from one and sell to the next for more, over and over.
+        Check(t.BuysFor is > 0f and <= 1f && t.WantedFor >= 1f && t.BuysFor * t.WantedFor <= 1f, $"{where}: buysFor must be more than 0, and times wantedFor at most 1.");
+        Check(t.RelicFor is >= 1f and <= 100f && t.Wants is >= 0 and <= 20, $"{where}: relicFor must be 1 to 100 and wants 0 to 20.");
+        var stock = new List<StockLine>();
+        foreach (var line in t.Stock)
+        {
+            Check(line?.Item != null && Find(line.Item) is { Large: false, Value: > 0f }, $"{where}: stock: \"{line?.Item}\" is not in items.json, or has no value.");
+            Check(line!.Least >= 1 && line.Most >= line.Least && line.Most <= MaxStack && line.Chance is > 0f and <= 1f, $"{where}: stock: least and most of {line.Item} must be 1 to {MaxStack}, and its chance more than 0 and at most 1.");
+            stock.Add(new StockLine(Find(line.Item)!, line.Least, line.Most, line.Chance));
+        }
+        CreatureRules Who(CreatureKind kind, TravellerLine line)
+        {
+            Check(line.Health is >= 1 and <= 1000 && line.Walk is >= 0.1f and <= 5f && line.Flee is >= 0.1f and <= 20f, $"{where}: {kind} needs a health of 1 to 1000, and must walk at 0.1 to 5 and flee at 0.1 to 20 meters a second.");
+            Check(line.Attack != null == (kind == CreatureKind.Guard), $"{where}: only the guard must have an attack.");
+            Check(line.Attack is null or { Damage: >= 1 and <= 1000, Reach: >= 0.5f and <= 5f, Ready: >= 0.2f and <= 5f, Rest: >= 0.1f and <= 10f, Chase: >= 5f and <= 150f, Poison: 0, PackMost: 1, InCaves: 0 }, $"{where}: something in the attack of the guard is out of range.");
+            return new CreatureRules(kind, line.Health, line.Walk, line.Flee, 0f, [], new Dictionary<Biome, float>(), line.Attack);
+        }
+        var j = t.Jobs;
+        Check(j.Offers is >= 0 and <= 10 && j.AtOnce is >= 1 and <= 20, $"{where}: jobs: offers must be 0 to 10 and atOnce 1 to 20.");
+        Check(j.ScoutPay is >= 1 and <= 10_000 && j.ScoutPerKm is >= 0f and <= 1000f && j.ScoutFrom is >= 100f and <= 100_000f, $"{where}: jobs: scoutPay must be 1 to 10000, scoutPerKm 0 to 1000 and scoutFrom 100 to 100000.");
+        var bring = new List<(ItemKind, int, int)>();
+        foreach (var line in j.Bring)
+        {
+            Check(line?.Item != null && Find(line.Item) is { Large: false, Uses: 0, Holds: 0 }, $"{where}: jobs: \"{line?.Item}\" is not in items.json, or is large or wears out.");
+            Check(line!.Count is >= 1 and <= MaxStack && line.Pay is >= 1 and <= 10_000, $"{where}: jobs: count of {line.Item} must be 1 to {MaxStack} and pay 1 to 10000.");
+            Check(!stock.Exists(s => s.Item.Id == line.Item), $"{where}: jobs: {line.Item} can't be asked for, because traders sell it.");
+            bring.Add((Find(line.Item)!, line.Count, line.Pay));
+        }
+        var hunt = new List<(CreatureKind, int, int)>();
+        foreach (var line in j.Hunt)
+        {
+            Check(line?.Animal != null && Enum.TryParse<CreatureKind>(line.Animal, ignoreCase: true, out var kind) && Animals?.Kinds.Any(k => k.Kind == kind) == true, $"{where}: jobs: there is no animal called \"{line?.Animal}\".");
+            Check(line!.Count is >= 1 and <= 1000 && line.Pay is >= 1 and <= 10_000, $"{where}: jobs: count of {line.Animal} must be 1 to 1000 and pay 1 to 10000.");
+            hunt.Add((Enum.Parse<CreatureKind>(line.Animal, ignoreCase: true), line.Count, line.Pay));
+        }
+        return new TradeRules(Named(t.Coin, where), t.Parties, t.ReturnMinutes, t.HaltMinutes, t.Purse, t.BuysFor, t.WantedFor, t.RelicFor, t.GrudgeMinutes, t.Wants, stock,
+            Who(CreatureKind.Trader, t.Trader), Who(CreatureKind.Guard, t.Guard), Who(CreatureKind.Mule, t.Mule), new JobRules(j.Offers, j.AtOnce, bring, hunt, j.ScoutPay, j.ScoutPerKm, j.ScoutFrom));
     }
 
     private FishRules ReadFishing(FishLine f)
