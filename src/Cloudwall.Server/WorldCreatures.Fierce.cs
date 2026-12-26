@@ -40,7 +40,7 @@ public sealed partial class WorldCreatures
         internal uint StrikeAt;
         /// <summary>Until when it rushes, or 0, and whether something is in its way at the end.</summary>
         internal uint RushesUntil;
-        internal bool RunsIntoSomething;
+        internal bool Thrusts, RunsIntoSomething;
         /// <summary>When it last got anywhere with its hunt, and how far away the other was then.</summary>
         internal uint Reached;
         internal float Nearest;
@@ -200,8 +200,8 @@ public sealed partial class WorldCreatures
             case CreatureKind.Boar:
                 if (level && distance is > 1f and < 13f && Clears(here, prey.Flat, distance, 1f, c.Cave))
                     Ready(c, tick, here, prey);
-                else if (distance <= 1f)
-                    // Too close to charge, so it turns its tusks on them.
+                else if (distance <= 1f || level && distance < attack.Reach + ThrustReach * 0.95f && !WallBetween(here, prey.Flat, c.Cave))
+                    // Too close to charge, or they stand where it can't, such as beside a tree or an edge. So it turns its tusks on them.
                     Ready(c, tick, here, prey);
                 else
                     // It needs room to charge, unless something is in the way that it has to walk around.
@@ -411,6 +411,9 @@ public sealed partial class WorldCreatures
     private static uint RestTicks(Creature c) => Math.Max(1, (uint)(c.Rules.Attack!.Rest * SimConfig.TickRate));
 
     /// <summary>In a straight line at where someone is now. Whoever steps aside in time is missed.</summary>
+    /// <summary>How much further a boar reaches with its tusks when it has no room to charge.</summary>
+    internal const float ThrustReach = 0.3f;
+
     private void Rush(Creature c, uint tick, Vector2 here, Person? prey)
     {
         bool boar = c.Rules.Kind == CreatureKind.Boar;
@@ -423,6 +426,7 @@ public sealed partial class WorldCreatures
         var leg = Leg.Between(tick, here, here + direction * clear, boar ? c.Rules.Flee : LungeSpeed, Stance.Strikes);
         // Only a boar is fast enough to hurt itself, and not on every little slope.
         c.RunsIntoSomething = boar && clear < length - 1f;
+        c.Thrusts = boar && clear < 0.3f;
         c.RushesUntil = tick + Math.Max(1, (uint)MathF.Ceiling(leg.Ticks));
         Go(c, clear > 0.05f ? leg : Leg.Standing(tick, here, Leg.FacingTo(here, here + direction), Stance.Strikes));
     }

@@ -19,10 +19,10 @@ public sealed class AboardTests : IDisposable
     private static GameData Real => LivingTests.Real;
     private static ushort Item(string id) => Real.Find(id)!.Index;
 
-    private static GatherTests.Session Start(IWorldStore? store = null, bool tame = true)
+    internal static GatherTests.Session Start(IWorldStore? store = null, bool tame = true, int? seed = null)
     {
         var land = GatherTests.Land.Starts[0];
-        return new GatherTests.Session(new Vector3(land.X, GatherTests.Land.HeightAt((int)land.X, (int)land.Z) + 0.1f, land.Z), store, Real, islands: true, tame: tame);
+        return new GatherTests.Session(new Vector3(land.X, GatherTests.Land.HeightAt((int)land.X, (int)land.Z) + 0.1f, land.Z), store, Real, islands: true, tame: tame, islandSeed: seed);
     }
 
     private static WorldIslands.Island First(GatherTests.Session s) => s.Server.Islands!.All.Values.MinBy(i => i.Id)!;
@@ -37,6 +37,32 @@ public sealed class AboardTests : IDisposable
                 return new Vector3(at.X, y + 0.05f, at.Y);
         }
         throw new InvalidOperationException("There is no room on this island.");
+    }
+
+    [Fact]
+    public void No_guard_stands_and_stares_at_someone_beside_it()
+    {
+        // Where people stand, there may be a tree, a wall or the edge right beside them, so that an animal can't get as close as it would like.
+        var stared = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.For(0, 80, seed =>
+        {
+            var s = Start(tame: false, seed: seed);
+            var ann = s.Join("Ann");
+            foreach (var (island, herd) in s.Server.Islands!.All.Values.Select(i => (i, s.Server.HerdOn(i.Id)!)).ToList())
+                if (herd.All.Values.FirstOrDefault(c => c.Rules.Attack is { PackMost: 1 }) is { } beast)
+                {
+                    int hurt = 0;
+                    ann.Died += (_, _) => hurt++;
+                    s.Server.PutAboard(ann.LocalId, island.Id, Beside(island.Shape, herd.PositionOf(beast, s.Server.CurrentTick), 2f));
+                    for (int i = 0; i < 60 && hurt == 0; i++)
+                        s.Run(30);
+                    if (hurt == 0)
+                        stared.Add($"seed {seed}: the {beast.Rules.Kind} on {island.Shape.Name} is {beast.Mood} at {herd.PositionOf(beast, s.Server.CurrentTick)}, and Ann stands at {s.Server.StateOf(ann.LocalId)!.Value.Position}");
+                    return;
+                }
+        });
+        // Now and then someone really is out of reach.
+        Assert.True(stared.Count <= 3, string.Join("\n", stared));
     }
 
     private static Vector3 Beside(IslandShape shape, Vector3 thing, float far = 1.5f)
@@ -110,7 +136,7 @@ public sealed class AboardTests : IDisposable
             Assert.InRange(Vector3.Distance(ben.Objects[bag.Id].Latest.Position, now), 0f, 0.2f);
             Assert.Equal(place, ben.Objects[bag.Id].Placed.Position);
             full = s.Objects.Ids.Count(id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Cache);
-            Assert.Equal(s.Server.Islands!.All.Values.Sum(i => i.Shape.Chests.Count), full);
+            Assert.Equal(s.Server.Islands!.All.Values.Sum(i => i.Shape.Chests.Count + 1), full);
             s.Server.SaveNow();
         }
         using var again = new SqliteWorldStore(path);
@@ -260,7 +286,7 @@ public sealed class AboardTests : IDisposable
         ann.Died += (cause, _) => causes.Add(cause);
         for (int i = 0; i < 60 && causes.Count == 0; i++)
             s.Run(30);
-        Assert.Contains(causes, c => c is DeathCause.Boar or DeathCause.Bear or DeathCause.Scorpion or DeathCause.Poison);
+        Assert.Contains(causes, c => c is DeathCause.Boar or DeathCause.Bear or DeathCause.Scorpion or DeathCause.Poison or DeathCause.Wolf);
         // Until someone kills it, and it leaves something behind right there.
         s.Server.VitalsOf(ann.LocalId, new Vitals());
         var last = herd.PositionOf(beast, s.Server.CurrentTick);

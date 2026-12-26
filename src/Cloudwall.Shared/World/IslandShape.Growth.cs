@@ -18,13 +18,15 @@ public sealed partial class IslandShape
     private const float Lush = 1.5f;
 
     private readonly Lazy<Prop[]> _rooted;
-    private readonly Lazy<(SolidBox[] Walls, ChestSpot[] Chests)> _ruins;
+    private readonly Lazy<(SolidBox[] Walls, ChestSpot[] Chests, float[] Yaws)> _ruins;
+    private readonly Lazy<SolidBox[]> _walls;
     private (WildRules? Rules, Prop[] Props)? _small;
 
     /// <summary>Every tree and boulder. They stand for as long as the island does.</summary>
     public IReadOnlyList<Prop> Rooted => _rooted.Value;
-    /// <summary>What is left of the ruins, and the chests in them. Solid, and nobody can see or strike through.</summary>
-    public IReadOnlyList<SolidBox> Walls => _ruins.Value.Walls;
+    /// <summary>What is left of the ruins, the vault, everything that belongs to its puzzle, and the chests. Not the door of the vault. Solid, and nobody can see or strike through.</summary>
+    public IReadOnlyList<SolidBox> Walls => _walls.Value;
+    /// <summary>One in each ruin. That in the vault is not among them.</summary>
     public IReadOnlyList<ChestSpot> Chests => _ruins.Value.Chests;
 
     /// <summary>Branches, stones and plants to pick, picked or not.</summary>
@@ -81,7 +83,7 @@ public sealed partial class IslandShape
             if (!(MathF.Abs(GroundAt(at.X + dx, at.Y + dz) - y) < slope))
                 return null;
         foreach (var site in Sites)
-            if (Vector2.Distance(at, Flat(site.At)) < site.Radius + clear)
+            if (Vector2.Distance(at, Flat(site.At)) < (site.Kind == SiteKind.Vault ? GridHalf * GridStep * 1.42f : site.Radius) + clear)
                 return null;
         return new Vector3(at.X, MathF.Round(y * 256f) / 256f, at.Y);
     }
@@ -146,10 +148,11 @@ public sealed partial class IslandShape
 
     // --- Ruins ----------------------------------------------------------------------------------
 
-    private (SolidBox[], ChestSpot[]) Build()
+    private (SolidBox[], ChestSpot[], float[]) Build()
     {
         var walls = new List<SolidBox>();
         var chests = new List<ChestSpot>();
+        var yaws = new List<float>();
         int number = 0;
         foreach (var site in Sites)
         {
@@ -157,6 +160,7 @@ public sealed partial class IslandShape
                 continue;
             var dice = DiceFor(4, number++);
             float yaw = dice.Between(0f, MathF.Tau);
+            yaws.Add(yaw);
             var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
             // Walls go a little way into the ground.
             const float deep = 0.6f;
@@ -215,6 +219,6 @@ public sealed partial class IslandShape
                 }
             }
         }
-        return ([.. walls], [.. chests]);
+        return ([.. walls], [.. chests], [.. yaws]);
     }
 }

@@ -164,6 +164,22 @@
         { "item": "fang_spear", "chance": 1 },
         { "item": "scale_vest", "chance": 0.5 }
       ]
+    },
+    // Behind the door in the middle of each island, which only opens once its puzzle is solved.
+    "vault": {
+      "picks": 5,
+      "of": [
+        { "item": "cloud_silk", "least": 5, "most": 9, "chance": 20 },
+        { "item": "silk_glider", "chance": 3 },
+        { "item": "scale_vest", "chance": 3 },
+        { "item": "scale_cap", "chance": 3 },
+        { "item": "bear_cloak", "chance": 3 },
+        { "item": "fang_spear", "chance": 3 },
+        { "item": "shell_shield", "chance": 3 },
+        { "item": "stone_sword", "chance": 2 },
+        { "item": "venom_arrow", "least": 15, "most": 30, "chance": 3 },
+        { "item": "stone_scale", "least": 8, "most": 15, "chance": 2 }
+      ]
     }
   },
   // Whoever leaves the game stays behind asleep, and can be hurt, killed and robbed, except close to where new players arrive.

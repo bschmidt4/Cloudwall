@@ -26,6 +26,9 @@ public sealed class WorldIslands
         public GoneProps Gone { get; set; }
         /// <summary>Whether its chests were filled.</summary>
         public bool Stocked { get; set; }
+        /// <summary>Whether something was put into its vault.</summary>
+        public bool Vaulted { get; set; }
+        public required IslandPuzzle Puzzle { get; init; }
     }
 
     private readonly LandMap _land;
@@ -65,9 +68,11 @@ public sealed class WorldIslands
         NextId = Math.Max((ushort)1, saved?.NextIsland ?? 1);
         foreach (var s in saved?.Islands ?? [])
         {
-            var frame = FrameOf(s.Id, s.Seed, s.At, s.Velocity, s.Radius, s.Wind, tick);
-            var island = _islands[s.Id] = Timed(frame, s.Secret, tick);
-            (island.Gone, island.Stocked) = (s.Gone, s.Stocked);
+            var frame = FrameOf(s.Id, s.Seed, s.At, s.Velocity, s.Radius, s.Wind, tick) with { Open = s.Open };
+            var island = _islands[s.Id] = Timed(frame, s.Secret, tick, s.Puzzle);
+            (island.Gone, island.Stocked, island.Vaulted) = (s.Gone, s.Stocked, s.Puzzle != null);
+            if (island.Puzzle.Solved && !s.Open)
+                Open(s.Id);
         }
         // The first time, some are already on their way.
         for (int i = _islands.Count; i < rules.Count; i++)
@@ -111,11 +116,20 @@ public sealed class WorldIslands
         return changed;
     }
 
+    /// <summary>Someone changed something on an island since the last save.</summary>
+    public bool Changed { get; set; }
+
     public void Collect(WorldChanges changes, uint tick)
     {
+        Changed = false;
         changes.NextIsland = NextId;
-        changes.Islands = [.. _islands.Values.Select(i => new SavedIsland(i.Id, i.Frame.ShapeSeed, i.Secret, i.Frame.PositionAt(tick), i.Frame.Velocity, i.Frame.Radius, i.Frame.Wind, i.Gone, i.Stocked))];
+        changes.Islands = [.. _islands.Values.Select(i => new SavedIsland(i.Id, i.Frame.ShapeSeed, i.Secret, i.Frame.PositionAt(tick), i.Frame.Velocity, i.Frame.Radius, i.Frame.Wind, i.Gone, i.Stocked, 
+            // A copy, because it is written on the side while people go on touching stones
+            i.Vaulted ? [.. i.Puzzle.State] : null, i.Frame.Open))];
     }
+
+    /// <summary>Someone solved the puzzle of an island.</summary>
+    public Island Open(ushort id) => _islands[id] = _islands[id] with { Frame = _islands[id].Frame with { Open = true } };
 
     /// <summary>How far the nearest cliff is from the edge of an island.</summary>
     public float GapAt(Vector2 at, float radius)
@@ -170,7 +184,8 @@ public sealed class WorldIslands
     }
 
     /// <summary>Works out when an island is out of reach, for good.</summary>
-    private Island Timed(MovingFrame frame, ulong secret, uint tick)
+    /// <param name="puzzle">How the stones of its puzzle stood, or null for a new one.</param>
+    private Island Timed(MovingFrame frame, ulong secret, uint tick, byte[]? puzzle = null)
     {
         uint leaves = tick, lost = tick, gone = tick;
         for (int s = 0; s < LongestTrip; s += LookAhead)
@@ -188,7 +203,7 @@ public sealed class WorldIslands
             else if (Vector2.Dot(new(at.X, at.Z), new(frame.Velocity.X, frame.Velocity.Z)) > 0f)
                 break;
         }
-        return new Island(frame with { LeavesAt = leaves }, secret, leaves, lost, gone);
+        return new Island(frame with { LeavesAt = leaves }, secret, leaves, lost, gone) { Puzzle = new IslandPuzzle(IslandShape.Of(frame.ShapeSeed, frame.Radius), secret, puzzle, frame.Open) };
     }
 
     /// <summary>Tries to add a new island. That often fails, because it would come too close to another one.</summary>
@@ -244,7 +259,9 @@ public sealed class WorldIslands
             return null;
         // Worked out here, on the side, rather than when someone first asks.
         _ = shape.Rooted.Count + shape.Walls.Count;
-        return Timed(frame, (ulong)_random.NextInt64(), tick);
+        // Not from the same numbers as its shape, which everyone knows.
+        ulong secret = _waits ? (ulong)_random.NextInt64() : BitConverter.ToUInt64(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8));
+        return Timed(frame, secret, tick);
     }
 
     /// <summary>The lowest and highest cliff within reach along the way.</summary>

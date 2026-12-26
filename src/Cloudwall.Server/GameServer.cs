@@ -34,6 +34,8 @@ public sealed class ServerOptions
     public bool Tame { get; init; }
     /// <summary>Whether cloud islands drift past.</summary>
     public bool Islands { get; init; } = true;
+    /// <summary>For checks that need the same islands every time.</summary>
+    public int? IslandSeed { get; init; }
     /// <summary>What time of day it is when the server starts, from 0 to 1. Null to follow the real clock.</summary>
     public float? TimeOfDay { get; init; }
     /// <summary>The weather everywhere, for good. Null to let it change.</summary>
@@ -170,6 +172,7 @@ public sealed partial class GameServer
         _net.Poll();
         KickSilentPeers();
         UpdateIslands();
+        UpdatePuzzles();
         _collision.PlaceFrames(Frames, CurrentTick);
         Objects?.Update(CurrentTick);
 
@@ -318,6 +321,7 @@ public sealed partial class GameServer
             MessageType.Allow when known => OnAllow(player!, ref r),
             MessageType.PlaceCellar when known && _options.AllowShortcuts => OnPlaceCellar(player!, ref r),
             MessageType.Rob when known => OnRob(player!, ref r),
+            MessageType.Touch when known => OnTouch(player!, ref r),
             MessageType.Greet when known => OnGreet(player!, ref r),
             MessageType.Teleport when known && _options.AllowShortcuts => OnTeleport(player!, ref r),
             MessageType.DropLog when known && _options.AllowShortcuts => OnDropLog(player!, ref r),
@@ -426,6 +430,7 @@ public sealed partial class GameServer
         WriteFrames();
         Send(peer, Delivery.Reliable);
         SendPicked(peer);
+        SendPuzzles(peer);
         if (_terrain != null)
         {
             UpdateGround(p);
@@ -607,7 +612,7 @@ public sealed partial class GameServer
         SaveCrops(changes);
         SaveForest(changes);
         // Islands move all the time, but in a world where nothing else happened nobody would miss a minute of that.
-        if (!changes.Empty)
+        if (!changes.Empty || Islands?.Changed == true)
             Islands?.Collect(changes, CurrentTick);
         if (!changes.Empty)
             _options.Store.Save(changes);

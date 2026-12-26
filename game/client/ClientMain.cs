@@ -109,6 +109,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         AddChild(_arrows = new ArrowField(_session));
         AddChild(_islands = new IslandField(_session));
         _islands.News += text => _hud.Say(text, 6f);
+        _session.TabletRead += island => _hud.Say(PuzzleView.Known(_session.CluesFor(island)!), 8f);
         AddChild(_pack = new PackView(_session, quickBar, _craft = new CraftView(_session), _cook = new CookView(_session, _collision), new PeopleView(_session)));
         _session.MakingChanged += problem =>
         {
@@ -242,6 +243,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "camper" or "neighbor" or "fireside" ? new FirePilot(_session, role)
                     : role == "looker" ? new LookPilot(args.Get("seconds", 20))
                     : role == "sailor" ? new GlidePilot(_session)
+                    : role is "solver" or "guesser" or "late" ? new PuzzlePilot(_session, role, () => _stone, id => _islands.Of(id)?.Puzzle)
                     : role is "settler" or "islander" or "castaway" ? new AboardPilot(_session, role)
                     : role == "rafter" ? new RaftPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
@@ -443,6 +445,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             else
                 _session.Gather(find.Id);
         }
+        else if (key == Key.E && _stone is { } stone)
+        {
+            _session.Touch(_session.Predicted.Frame, stone);
+        }
         else if (key == Key.E && _garden?.Target is { Ripe: true } grown)
         {
             var harvest = new ItemStack(grown.Crop.Kind.Item.Index, (ushort)grown.Crop.Kind.Gives);
@@ -510,7 +516,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         else if (_session.ShortcutsAllowed && _session.Terrain?.Land is { } land)
         {
             // Whoever comes to one that is leaving is lost with it.
-            if (key == Key.F12 && _session.Frames.All.Where(f => f.LeavesAt > _session.ServerTick(_clock)).OrderBy(f => f.Id).ToList() is { Count: > 0 } islands)
+            if (key == Key.F12 && _session.Frames.All.Where(f => f.LeavesAt > _session.ServerTick(_clock) && _islands.Risen(f.Id)).OrderBy(f => f.Id).ToList() is { Count: > 0 } islands)
             {
                 // The next one each time, beside its wind
                 var island = islands.FirstOrDefault(f => f.Id > _visited) ?? islands[0];
@@ -545,6 +551,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
     /// <summary>A chest or bag that the player tried to empty, and by when something should have happened. Whatever is left in it is a new object.</summary>
     private (uint Id, double Until) _tried;
+    /// <summary>The stone or tablet of a puzzle that E would touch.</summary>
+    private int? _stone;
+    private string StonePrompt => _stone is not { } stone || _islands.Of(_session.Predicted.Frame)?.Shape is not { } shape ? ""
+        : stone >= ClientSession.FirstTablet ? "E: read the tablet" : shape.Puzzle == PuzzleKind.Wind ? "E: turn the pillar" : $"E: touch the rune of the {shape.Stones[stone].Rune}";
     /// <summary>Whether the player looks at a chest with nothing in it.</summary>
     private bool _emptied;
 
@@ -554,7 +564,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>Finds whatever can be picked up closest to where the camera points, within reach.</summary>
     private void FindTarget(NVector3 feet)
     {
-        (_target, _find, _aim, _emptied) = (null, null, 0f, false);
+        (_target, _find, _stone, _aim, _emptied) = (null, null, null, 0f, false);
         NVector3 look = (-_camera.Basis.Z).ToShared(), eye = _camera.Position.ToShared(), chest = feet + new NVector3(0, 0.9f, 0);
         float bestDot = 0.8f;
         foreach (var item in _session.Objects.Values)
@@ -590,6 +600,17 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 if (NVector3.DistanceSquared(aboard + find.Position, chest) <= PickUpReach * PickUpReach && !gone.Has(find.Index) && _session.Data.YieldOf(find.Kind) != null
                     && NVector3.Dot(NVector3.Normalize(aboard + find.Position - eye), look) is var dot && dot > bestDot && InSight(aboard + find.Position))
                     (_target, _find, _aim, bestDot) = (null, (PropId.OnIsland(island, find.Index), find), dot, dot);
+            if (_islands.Of(island)?.Shape is { } shape && _session.Frames.Get(island)?.Open == false)
+                for (int i = 0; i < shape.Stones.Count + shape.Tablets.Count; i++)
+                {
+                    bool tablet = i >= shape.Stones.Count;
+                    var at = aboard + (tablet ? shape.Tablets[i - shape.Stones.Count] : shape.Stones[i]).At;
+                    // The top must be in sight, just as the server has it.
+                    float high = shape.HeightOf(tablet);
+                    if (NVector3.Distance(at + new NVector3(0f, high + 0.15f, 0f), chest) <= PickUpReach && InSight(at + new NVector3(0f, high - 0.15f, 0f))
+                        && NVector3.Dot(NVector3.Normalize(at + new NVector3(0f, high * 0.7f, 0f) - eye), look) is var dot && dot > bestDot)
+                        (_target, _find, _stone, _aim, bestDot) = (null, null, tablet ? i - shape.Stones.Count + ClientSession.FirstTablet : i, dot, dot);
+                }
             return;
         }
         if (_session.Terrain is not { } ground)
@@ -706,6 +727,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             return Lines(_build!.UsePrompt, _build.Prompt);
         if (_find is { } find)
             return Lines(_session.Data.YieldOf(find.Prop.Kind) is { } gives ? $"E: pick {(find.Prop.IsPlant ? "" : "up ")}{_session.Data.Items[gives.Item].Name.ToLowerInvariant()}{(gives.Count > 1 ? $" ({gives.Count})" : "")}" : "", BuildLine);
+        if (_stone != null)
+            return StonePrompt;
         if (_target == null && !_pack.Visible && _garden is { Target.Ripe: true } garden)
             return Lines(garden.Prompt, _build?.Prompt);
         if (_target == null)
@@ -959,7 +982,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _cameraTurn = Mathf.MoveToward(_cameraTurn, HasBow ? 0f : 1f, (float)delta * 4f);
         _camera.Rotation = new Vector3(_pitch, _yaw + _cameraTurn * Mathf.Atan2((head - middle).Dot(_camera.Basis.X), _cameraDistance + reach), 0);
         if (_pack.Visible)
-            (_target, _find) = (null, null);
+            (_target, _find, _stone) = (null, null, null);
         else
             FindTarget(_session.Here);
         _work?.Aim(state, _yaw);

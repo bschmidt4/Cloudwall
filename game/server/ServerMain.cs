@@ -79,6 +79,11 @@ public partial class ServerMain(LaunchArgs args) : Node3D
     {
         try
         {
+            if (args.Get("ground-test", 0) is > 0 and var islands)
+            {
+                GetTree().Quit(GroundTest.Run(_collision, islands, args.Get("each", 100)) ? 0 : 1);
+                return;
+            }
             _logTest?.Tick();
             _server!.Tick();
         }
@@ -161,6 +166,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             Tame = args.Has("tame"),
             Caves = !args.Has("no-caves"),
             Islands = !args.Has("no-islands"),
+            IslandSeed = args.Get("island-seed", -1) is >= 0 and var islands ? islands : null,
             BuildingsLoaded = builds => _buildings = new BuildingCollision(builds, GetWorld3D().Space),
             // Far below the clouds, so the fall lasts about 17 seconds.
             VoidHeight = -850f,

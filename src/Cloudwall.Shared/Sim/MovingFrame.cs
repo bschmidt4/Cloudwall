@@ -9,8 +9,9 @@ namespace Cloudwall.Shared.Sim;
 /// </summary>
 /// <param name="WindFrom">Where a column of rising wind starts.</param>
 /// <param name="Wind">How high it reaches above that, or 0 if there is none.</param>
+/// <param name="Open">Whether the vault on it is open.</param>
 /// <param name="LeavesAt">The tick from which on it is out of reach of the mainland, or 0 if it never is.</param>
-public sealed record MovingFrame(ushort Id, Vector3 Origin, Vector3 Velocity, uint StartTick, float Radius, float Below, float Above, uint ShapeSeed = 0, Vector3 WindFrom = default, float Wind = 0f, uint LeavesAt = 0)
+public sealed record MovingFrame(ushort Id, Vector3 Origin, Vector3 Velocity, uint StartTick, float Radius, float Below, float Above, uint ShapeSeed = 0, Vector3 WindFrom = default, float Wind = 0f, uint LeavesAt = 0, bool Open = false)
 {
     /// <summary>Extra distance before something already aboard counts as having left.</summary>
     private const float LeaveMargin = 6f;
@@ -39,10 +40,11 @@ public sealed record MovingFrame(ushort Id, Vector3 Origin, Vector3 Velocity, ui
         w.Vector3(WindFrom);
         w.Single(Wind);
         w.UInt32(LeavesAt);
+        w.Bool(Open);
     }
 
     public static MovingFrame Read(ref PacketReader r) =>
-        new(r.UInt16(), r.Vector3(), r.Vector3(), r.UInt32(), r.Single(), r.Single(), r.Single(), r.UInt32(), r.Vector3(), r.Single(), r.UInt32());
+        new(r.UInt16(), r.Vector3(), r.Vector3(), r.UInt32(), r.Single(), r.Single(), r.Single(), r.UInt32(), r.Vector3(), r.Single(), r.UInt32(), r.Bool());
 }
 
 /// <summary>All the moving frames in the world. Frame 0 is the mainland, which never moves.</summary>

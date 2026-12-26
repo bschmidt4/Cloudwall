@@ -81,6 +81,8 @@ public enum MessageType : byte
     Rob = 42,
     /// <summary>Puts an animal in front of the player. Refused unless the server allows test shortcuts.</summary>
     Summon = 43,
+    /// <summary>Touch a stone of an island's puzzle, or read a tablet.</summary>
+    Touch = 44,
 
     // Server to client
     Welcome = 64,
@@ -173,6 +175,10 @@ public enum MessageType : byte
     Slept = 114,
     /// <summary>What was picked on an island.</summary>
     IslandGone = 115,
+    /// <summary>How the stones of an island's puzzle stand.</summary>
+    IslandPuzzle = 116,
+    /// <summary>What the player read on a tablet.</summary>
+    Tablet = 117,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

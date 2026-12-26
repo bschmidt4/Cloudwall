@@ -25,4 +25,4 @@ public sealed record LootTable(int Picks, IReadOnlyList<Loot> Of)
 }
 
 /// <summary>What the chests on cloud islands hold.</summary>
-public sealed record TreasureRules(LootTable Ruins);
+public sealed record TreasureRules(LootTable Ruins, LootTable Vault);

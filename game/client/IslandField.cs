@@ -17,12 +17,16 @@ public partial class IslandField : Node3D
     private static readonly int[] Warnings = [180, 60];
     /// <summary>From how far beyond its edge someone hears and reads about an island.</summary>
     private const float Near = 150f;
+    /// <summary>How close to the vault someone reads what opens it.</summary>
+    private const float HintsWithin = 14f;
 
     private readonly ClientSession _session = null!;
     private readonly Dictionary<ushort, IslandView> _views = [];
     private readonly HashSet<(ushort Id, int Seconds)> _sounded = [];
     private readonly AudioStreamPlayer3D _horn = new() { Stream = Horn(), UnitSize = 120f, MaxDistance = 1200f, VolumeDb = 4f };
     private ushort _landedOn;
+    /// <summary>Islands whose vault was still closed when they were last drawn.</summary>
+    private readonly HashSet<ushort> _shut = [];
 
     public IslandField() { }
     public IslandField(ClientSession session) => _session = session;
@@ -42,6 +46,9 @@ public partial class IslandField : Node3D
 
     private void OnPicked(ushort island) => Of(island)?.Update(_session.PickedOn(island));
 
+    /// <summary>Whether an island has come up out of the clouds, so that its ground is where it seems to be.</summary>
+    public bool Risen(ushort id) => _views.TryGetValue(id, out var view) && _session.Frames.Get(id) is { } frame && SunkBy(frame.Origin with { X = view.Position.X, Z = view.Position.Z }, view.Shape!) <= 0f;
+
     public IslandView? Of(ushort id) => _views.GetValueOrDefault(id);
 
     /// <param name="tick">The server's tick right now.</param>
@@ -52,6 +59,7 @@ public partial class IslandField : Node3D
         {
             _views[left].QueueFree();
             _views.Remove(left);
+            _shut.Remove(left);
             _sounded.RemoveWhere(s => s.Id == left);
         }
         ushort aboard = _session.Predicted.Frame;
@@ -64,6 +72,11 @@ public partial class IslandField : Node3D
                 view.Update(_session.PickedOn(frame.Id));
             }
             var at = frame.PositionAt(tick);
+            if (frame.Open && _shut.Remove(frame.Id) && frame.Id == _session.Predicted.Frame)
+                News?.Invoke("The vault of this island is open!");
+            else if (!frame.Open)
+                _shut.Add(frame.Id);
+            view.Puzzle!.Show(_session.PuzzleOn(frame.Id), frame.Open, (float)GetProcessDeltaTime());
             view.Position = at.ToGodot() - new Vector3(0, SunkBy(at, view.Shape!), 0);
             float away = frame.Id == aboard ? 0f : MathF.Max(0f, ((view.Position - here) with { Y = 0f }).Length() - frame.Radius);
             if (frame.LeavesAt != 0 && away < Near && !(away >= nearest?.Away))
@@ -75,6 +88,9 @@ public partial class IslandField : Node3D
         string name = _views[island.Id].Shape!.Name;
         double left2 = (island.LeavesAt - tick) * SimConfig.TickDelta;
         Text = left2 > 0 ? $"{name}, leaves in {(int)left2 / 60}:{(int)left2 % 60:00}" : distance > 0f ? "" : $"{name} is out of reach of the land. Whoever stays is lost";
+        if (aboard == island.Id && _views[aboard].Shape! is var shape && _session.Predicted.Position is var me
+            && (me - shape.Site(SiteKind.Vault).At with { Y = me.Y }).Length() < HintsWithin)
+            Text += "\n" + PuzzleView.Hint(shape, _session.CluesFor(aboard), island.Open);
         if (aboard == island.Id && aboard != _landedOn && _session.Predicted.Grounded)
         {
             _landedOn = aboard;

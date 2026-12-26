@@ -59,6 +59,8 @@ public sealed partial class IslandShape
         _seed = seed;
         _rooted = new(GrowRooted);
         _ruins = new(Build);
+        _vault = new(PlanVault);
+        _walls = new(() => [.. _ruins.Value.Walls, .. _vault.Value.Walls]);
         Radius = radius;
         Depth = radius * 0.7f;
         _noise = new Noise(seed);
@@ -256,6 +258,10 @@ public sealed partial class IslandShape
 /// <summary>Random numbers from a seed that are the same on every computer.</summary>
 public struct Dice(uint seed)
 {
+    /// <summary>From something that nobody may be able to guess, not even by trying every seed until the first few numbers match.</summary>
+    /// <param name="what">A different number for each use.</param>
+    public static Dice Secret(ulong secret, uint what) => new(0) { _state = secret ^ what * 0xD6E8FEB86659FD93UL };
+
     private ulong _state = seed + 0x9E3779B97F4A7C15UL;
 
     public uint Roll()

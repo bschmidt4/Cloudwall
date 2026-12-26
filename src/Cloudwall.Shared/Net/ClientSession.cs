@@ -282,6 +282,26 @@ public sealed class ClientSession : IDisposable
     private readonly Dictionary<ushort, GoneProps> _picked = [];
     /// <summary>What was picked on an island.</summary>
     public GoneProps PickedOn(ushort island) => _picked.GetValueOrDefault(island);
+    /// <summary>Tablets have numbers from here on, and the stones of a puzzle those below.</summary>
+    public const int FirstTablet = 64;
+    /// <summary>How the stones of a puzzle stand: whether each glows, when it was touched (from 1), or which way it points.</summary>
+    /// <param name="Wrong">They were touched in the wrong order, and will soon go dark.</param>
+    public sealed record PuzzleState(byte[] Stones, bool Wrong);
+    private readonly Dictionary<ushort, PuzzleState> _puzzles = [];
+    private readonly Dictionary<ushort, Rune?[]> _clues = [];
+    public PuzzleState? PuzzleOn(ushort island) => _puzzles.GetValueOrDefault(island);
+    /// <summary>What the player knows about the order of the runes on an island, from tablets they read.</summary>
+    public IReadOnlyList<Rune?>? CluesFor(ushort island) => _clues.GetValueOrDefault(island);
+    public event Action<ushort>? PuzzleChanged, TabletRead;
+
+    /// <param name="index">A stone, or a tablet plus <see cref="FirstTablet"/>.</param>
+    public void Touch(ushort island, int index)
+    {
+        _writer.Begin(MessageType.Touch).UInt16(island);
+        _writer.Byte((byte)index);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     /// <summary>Something was picked on this island.</summary>
     public event Action<ushort>? IslandPicked;
 
@@ -785,7 +805,32 @@ public sealed class ClientSession : IDisposable
                     Frames.Replace(frames);
                     foreach (ushort left in _picked.Keys.Where(id => Frames.Get(id) == null).ToList())
                         _picked.Remove(left);
+                    foreach (ushort left in _puzzles.Keys.Where(id => Frames.Get(id) == null).ToList())
+                        _ = _puzzles.Remove(left) | _clues.Remove(left);
                 }
+                break;
+            }
+            case MessageType.IslandPuzzle:
+            {
+                var (on, wrong) = (r.UInt16(), r.Bool());
+                var stones = new byte[r.Byte()];
+                for (int i = 0; i < stones.Length; i++)
+                    stones[i] = r.Byte();
+                if (r.Failed)
+                    break;
+                _puzzles[on] = new PuzzleState(stones, wrong);
+                PuzzleChanged?.Invoke(on);
+                break;
+            }
+            case MessageType.Tablet:
+            {
+                ushort on = r.UInt16();
+                if (!_clues.TryGetValue(on, out var clues))
+                    _clues[on] = clues = new Rune?[IslandShape.OrderLength];
+                for (int n = r.Byte(); n > 0 && !r.Failed; n--)
+                    if ((r.Byte(), (Rune)r.Byte()) is var (place, rune) && !r.Failed && place < clues.Length && Enum.IsDefined(rune))
+                        clues[place] = rune;
+                TabletRead?.Invoke(on);
                 break;
             }
             case MessageType.IslandGone:

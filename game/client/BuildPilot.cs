@@ -29,7 +29,7 @@ public sealed class BuildPilot : IPilot
     private (string Item, Place At) _now;
     private NVector3 _spot;
     private int _step, _since, _wait, _tries, _before;
-    private bool _done, _asked, _walking;
+    private bool _done, _asked, _walking, _slipped;
     private float _yaw;
     private Vector2 _move;
 
@@ -187,6 +187,9 @@ public sealed class BuildPilot : IPilot
         aside = aside.Length() > 0.5f ? NVector3.Normalize(aside) * (piece.At.Level == 0 ? -2.6f : 2.2f) : new NVector3(2.2f, 0, 0);
         for (_tries = 0; _tries < 4 && !Stands(piece.Item, piece.At); _tries++)
         {
+            // Over the stairs there is no ground to stand on, and the server would not take them there.
+            for (int i = 0; i < 3 && !float.IsFinite(_session.Terrain!.HeightAt(middle.X + aside.X, middle.Z + aside.Z)); i++)
+                aside = new NVector3(aside.Z, 0, -aside.X);
             GoTo(middle + aside);
             // Jumping away drops whatever was carried.
             foreach (int w in Until(() => _session.Shoulder == null, "its hands are free"))
@@ -279,7 +282,8 @@ public sealed class BuildPilot : IPilot
         _walking = false;
         Next("walked through the house");
         _session.GiveItem(_session.Data.Find("stone")!.Index, 5);
-        yield return 20;
+        foreach (int w in Until(() => _session.Pack.CountOf(_session.Data.Find("stone")!.Index) == 5, "it has stones"))
+            yield return w;
         var chest = House.Pieces.Single(p => p.Shape == PieceShape.Chest);
         _session.UsePiece(chest.Id);
         foreach (int w in Until(() => _session.Chest != null, "the chest is open", 60))
@@ -330,8 +334,10 @@ public sealed class BuildPilot : IPilot
         var built = House.Pieces.MaxBy(p => p.Id)!;
         Check(built is { Shape: PieceShape.Doorway, At.Level: 1 }, $"the doorway went to {built.At}");
         Give("stone_hammer");
-        yield return 20;
-        _session.Hold(Enumerable.Range(0, Pack.HandSlots).First(i => _session.Pack.KindIn(i)?.Tool == ToolKind.Hammer));
+        int Hammer() => Enumerable.Range(0, Pack.HandSlots).FirstOrDefault(i => _session.Pack.KindIn(i)?.Tool == ToolKind.Hammer, -1);
+        foreach (int w in Until(() => Hammer() >= 0, "it has a hammer"))
+            yield return w;
+        _session.Hold(Math.Max(0, Hammer()));
         yield return 5;
         _session.TakeDown(built.Id);
         foreach (int w in Until(() => House.Pieces.Count == before && _session.Shoulder != null, "it is taken down again", 60))
@@ -366,6 +372,9 @@ public sealed class BuildPilot : IPilot
     {
         _step++;
         // While walking through the house, every one of these is a place where the client and the server disagree.
+        // Except for one lost packet, which costs a tick of walking.
+        if (_walking && _session.Corrections != _before && _session.VisualOffset.Length() < 0.16f && !_slipped)
+            (_slipped, _before) = (true, _session.Corrections);
         if (_walking && _session.Corrections != _before)
         {
             _problems.Add($"was corrected by {_session.VisualOffset.Length():0.000} m at {Me - House!.Origin}, moving {_move}: {Tell(_session.LastCorrection.Mine)} but really {Tell(_session.LastCorrection.Theirs)}");

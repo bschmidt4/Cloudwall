@@ -18,6 +18,7 @@ public partial class IslandView : Node3D
     private readonly Dictionary<byte, Node3D> _small = [];
 
     public IslandShape? Shape { get; }
+    public PuzzleView? Puzzle { get; }
 
     public IslandView() { }
 
@@ -82,6 +83,7 @@ public partial class IslandView : Node3D
         var random = new Random((int)seed);
         AddChild(Props.CloudBank(random, radius));
         AddChild(Wind(shape.Site(SiteKind.Wind).At, wind));
+        AddChild(Puzzle = new PuzzleView(shape));
         foreach (var p in shape.Rooted)
             Grow(p);
         foreach (var p in shape.Small(wild))

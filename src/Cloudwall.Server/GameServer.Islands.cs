@@ -14,9 +14,13 @@ public sealed partial class GameServer
     {
         if (!_options.Islands || _terrain == null || _options.Data.Islands is not { } rules)
             return;
-        Islands = new WorldIslands(_terrain.Map.Land, rules, saved, CurrentTick);
+        Islands = new WorldIslands(_terrain.Map.Land, rules, saved, CurrentTick, _options.IslandSeed is { } seed ? new Random(seed) : null);
         foreach (var island in Islands.All.Values)
             Frames.Set(island.Frame);
+        // Whoever left on an island before there were vaults may be behind the door of one now, or in a stone.
+        foreach (var (key, record) in _book.All.ToList())
+            if (record.State.Frame != 0 && Islands.All.GetValueOrDefault(record.State.Frame) is { } island && island.Shape.Blocked(record.State.Position, island.Frame.Open))
+                _book.Update(key, record with { State = record.State with { Position = island.Shape.Doorstep, Velocity = default }, Ground = float.NaN });
     }
 
     private void UpdateIslands()
@@ -35,6 +39,8 @@ public sealed partial class GameServer
         WriteFrames();
         foreach (int peer in _byPeer.Keys)
             Send(peer, Delivery.Reliable);
+        foreach (var island in Islands.All.Values.Where(i => !before.Contains(i.Id)))
+            TellPuzzle(island);
         Settle();
     }
 

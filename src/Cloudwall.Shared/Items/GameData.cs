@@ -191,7 +191,7 @@ public sealed partial class GameData
         FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null, IslandRules? Islands = null, TreasureLine? Treasure = null);
     private sealed record LootLine([property: JsonRequired] string Item, int Least = 1, int Most = 1, float Chance = 1f);
     private sealed record LootTableLine([property: JsonRequired] int Picks, [property: JsonRequired] LootLine[] Of);
-    private sealed record TreasureLine([property: JsonRequired] LootTableLine Ruins);
+    private sealed record TreasureLine([property: JsonRequired] LootTableLine Ruins, [property: JsonRequired] LootTableLine Vault);
     private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material);
 
     private static readonly JsonSerializerOptions Format = new()
@@ -358,7 +358,7 @@ public sealed partial class GameData
         }
         Islands = file.Islands;
         Check(Islands?.Problem == null, $"rules.json: islands: {Islands?.Problem}.");
-        Treasure = file.Treasure is { } treasure ? new TreasureRules(ReadLoot(treasure.Ruins, "ruins")) : null;
+        Treasure = file.Treasure is { } treasure ? new TreasureRules(ReadLoot(treasure.Ruins, "ruins"), ReadLoot(treasure.Vault, "vault")) : null;
         Sleep = file.Sleep;
         if (Sleep is { } sleep)
         {

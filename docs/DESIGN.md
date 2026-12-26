@@ -199,7 +199,13 @@ Chosen by Claude to keep going, and to be confirmed by playing. The numbers are 
 - **Ruins.** Two or three on each island: a hall, the stump of a tower, or pillars around an altar. Each has a chest that anyone can empty, once. It holds four things from `rules.json` under "treasure", among them cloud silk, which is found nowhere else and makes a better glider.
 - **Guards.** Four ruins in five are guarded by dangerous animals of that region. A few harmless ones live on each island too. Nothing new comes after they are killed, but a server restart brings them back. Animals ignore whoever glides.
 - **Camps.** Campfires, bags and sleepers stay where they are on an island and leave with it. Whatever falls beside it is lost. Large things such as logs, carts and workbenches can't be put down there. Bags and fires there aren't solid.
-- **Restarts.** Islands go on where they were, and don't move while the server is off.
+- **Vaults.** Each island has one stone house with a shut door and a puzzle in front of it. Whoever solves it opens the door for everyone, for good. Inside is one chest with five things, better than those in the ruins.
+- **Three kinds of puzzle.** All stones start in a way that can always be solved, in at least three touches.
+  - *Glowing runes:* touching a stone switches it and its neighbors. All must glow.
+  - *Runes in order:* tablets beside the ruins each tell part of the order. A wrong rune shows for two seconds, and it starts over.
+  - *Wind:* turning stones pass the wind on. It must reach the stone at the vault.
+- **Answers stay on the server.** A client only learns how the stones stand now, and what a tablet says once its player reads it.
+- **Restarts.** Islands go on where they were, with their puzzles as they stood, and don't move while the server is off.
 
 ## Voice chat (Milestone 4)
 

@@ -39,13 +39,23 @@ public sealed partial class GameServer
         foreach (var island in Islands.All.Values)
         {
             SettleHerd(island);
-            if (island.Stocked || Objects == null)
+            if (Objects == null)
                 continue;
-            island.Stocked = true;
-            var dice = new Dice((uint)(island.Secret ^ island.Secret >> 32));
-            foreach (var chest in island.Shape.Chests)
-                Objects.AddAboard(island.Id, new ObjectPose(chest.At, Quaternion.CreateFromAxisAngle(Vector3.UnitY, chest.Yaw)), ObjectForm.Cache,
-                    _options.Data.Treasure?.Ruins.Fill(ref dice) ?? []);
+            void Put(ChestSpot chest, ItemStack[] contents) =>
+                Objects.AddAboard(island.Id, new ObjectPose(chest.At, Quaternion.CreateFromAxisAngle(Vector3.UnitY, chest.Yaw)), ObjectForm.Cache, contents);
+            if (!island.Stocked)
+            {
+                island.Stocked = true;
+                var dice = Dice.Secret(island.Secret, 2);
+                foreach (var chest in island.Shape.Chests)
+                    Put(chest, _options.Data.Treasure?.Ruins.Fill(ref dice) ?? []);
+            }
+            if (!island.Vaulted)
+            {
+                island.Vaulted = true;
+                var dice = Dice.Secret(island.Secret, 3);
+                Put(island.Shape.VaultChest, _options.Data.Treasure?.Vault.Fill(ref dice) ?? []);
+            }
         }
     }
 
@@ -77,6 +87,7 @@ public sealed partial class GameServer
             return;
         p.Pack.Add(gives);
         island.Gone = island.Gone.With(id.Index);
+        Islands.Changed = p.LeftAMark = true;
         WritePicked(island);
         foreach (int peer in _byPeer.Keys)
             Send(peer, Delivery.Reliable);
