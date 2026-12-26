@@ -802,11 +802,18 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         uint? best = null;
         float bestDot = 0.97f;
         foreach (var (id, view) in _others)
-            if (_session.Entities.GetValueOrDefault(id)?.Slumber == Slumber.Awake
-                && (view.Position + new Vector3(0, 1f, 0) - _camera.Position).Normalized().Dot(-_camera.Basis.Z) is var dot && dot > bestDot)
+        {
+            Vector3 at = view.Position + new Vector3(0, 1.4f, 0), to = at - _camera.Position;
+            // Only someone the player sees or hears, or this would find people behind walls.
+            if (_session.Entities.GetValueOrDefault(id)?.Slumber == Slumber.Awake && to.Normalized().Dot(-_camera.Basis.Z) is var dot && dot > bestDot
+                && (_voice.HowLoud(id) != null || to.Length() < MuteWithin && !_collision.Ray(_camera.Position.ToShared(), at.ToShared(), out _)))
                 (best, bestDot) = (id, dot);
+        }
         return best;
     }
+
+    /// <summary>How far away someone silent can be told from others.</summary>
+    private const float MuteWithin = 60f;
 
     /// <summary>How far back the camera can sit without going into the ground or a wall.</summary>
     private float RoomBehind(Vector3 head, Vector3 back)

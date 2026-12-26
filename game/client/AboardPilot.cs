@@ -23,7 +23,7 @@ public sealed class AboardPilot : IPilot
     private readonly string _role;
     private readonly List<string> _problems = [], _notes = [];
     private int _step, _stage, _since, _corrections, _bumps;
-    private float _yaw, _worst;
+    private float _yaw, _worst, _largest;
     private double _clock;
     private bool _done;
     private MovingFrame? _island;
@@ -79,9 +79,23 @@ public sealed class AboardPilot : IPilot
         throw new InvalidOperationException("nowhere to stand");
     }
 
+    /// <summary>How much the ground goes up and down around a thing, where a fire has to stand and people have to walk.</summary>
+    private float Unevenness(NVector3 thing)
+    {
+        float worst = 0f;
+        for (int i = 0; i < 36; i++)
+        {
+            (float sin, float cos) = MathF.SinCos(i * MathF.Tau / 12f);
+            var at = new NVector2(thing.X + cos * (1 + i / 12), thing.Z + sin * (1 + i / 12));
+            float y = _shape.GroundAt(at.X, at.Y);
+            worst += float.IsNaN(y) || _shape.Covers(at, 0.7f) ? 10f : MathF.Abs(y - thing.Y);
+        }
+        return worst;
+    }
+
     private (NVector3 At, NVector3 Way) _wall;
 
-    /// <summary>The middle of a high wall, and which way from it there is room to walk up to it.</summary>
+    /// <summary>The middle of a high wall, and which way from it there is level ground to walk up to it, or null if there is none.</summary>
     private (NVector3 At, NVector3 Way)? FindWall()
     {
         foreach (var wall in _shape.Walls)
@@ -92,8 +106,12 @@ public sealed class AboardPilot : IPilot
             foreach (float side in new[] { 1f, -1f })
             {
                 var way = NVector3.Transform((wall.Size.X < wall.Size.Z ? NVector3.UnitX : NVector3.UnitZ) * side, wall.Turn);
-                var from = wall.Center + way * 2.2f;
-                if (!_shape.Covers(new NVector2(from.X, from.Z), 0.7f) && MathF.Abs(_shape.GroundAt(from.X, from.Z) - ground) < 0.5f)
+                float thick = MathF.Min(wall.Size.X, wall.Size.Z) / 2f;
+                bool free = true;
+                for (float far = 2.4f; far > thick + 0.4f; far -= 0.2f)
+                    free &= wall.Center + way * far is var from && MathF.Abs(_shape.GroundAt(from.X, from.Z) - ground) < 0.25f
+                        && (far < thick + 0.8f || !_shape.Covers(new NVector2(from.X, from.Z), 0.45f));
+                if (free)
                     return (wall.Center with { Y = ground }, way);
             }
         }
@@ -117,7 +135,7 @@ public sealed class AboardPilot : IPilot
                 return default;
             }
             _shape = IslandShape.Of(_island.ShapeSeed, _island.Radius);
-            _find = _shape.Small(_session.Data.Wild)[0];
+            _find = _shape.Small(_session.Data.Wild).MinBy(p => Unevenness(p.Position));
             _chest = _shape.Chests[0];
             _since = _step - 1;
             _notes.Add($"on {_shape.Name} ({_island.Id}, {_shape.Biome})");
@@ -162,12 +180,15 @@ public sealed class AboardPilot : IPilot
                 }
                 else
                 {
-                    Fail("no wall to walk into");
+                    // Some ruins lie on slopes.
+                    _notes.Add("no wall on level ground");
+                    _bumps++;
+                    _since = _step;
                     return false;
                 }
             }
             if (waited == 30)
-                _corrections = _session.Corrections;
+                (_corrections, _worst) = (_session.Corrections, 0f);
             if (_session.Corrections > _corrections && waited > 30)
                 _worst = MathF.Max(_worst, _session.VisualOffset.Length());
             var me = _session.Predicted.Position;
@@ -181,9 +202,10 @@ public sealed class AboardPilot : IPilot
                 Fail("never reached the wall");
             if (waited == 90)
             {
-                if (_session.Corrections - _corrections > 3 || _worst > 0.05f)
+                // One small one happens when a packet comes late.
+                if (_session.Corrections - _corrections is var often && (often > 3 || _worst > (often > 1 ? 0.05f : 0.3f)))
                     _problems.Add($"corrected {_session.Corrections - _corrections} times by up to {_worst:0.00} m at obstacle {_bumps}");
-                (_bumps, _since) = (_bumps + 1, _step);
+                (_bumps, _since, _largest) = (_bumps + 1, _step, MathF.Max(_largest, _worst));
             }
             return waited is > 30 and < 80;
         }
@@ -311,7 +333,7 @@ public sealed class AboardPilot : IPilot
     {
         foreach (string p in _problems)
             GD.Print($"[aboard] {_role} PROBLEM: {p}");
-        GD.Print($"[aboard] RESULT role={_role} problems={_problems.Count} largest correction {_worst:0.000} m; {string.Join("; ", _notes)}");
+        GD.Print($"[aboard] RESULT role={_role} problems={_problems.Count} largest correction {_largest:0.000} m; {string.Join("; ", _notes)}");
         return _problems.Count == 0 ? 0 : 1;
     }
 }

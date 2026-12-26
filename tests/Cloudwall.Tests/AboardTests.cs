@@ -223,12 +223,19 @@ public sealed class AboardTests : IDisposable
                 var gives = Real.YieldOf(find.Kind)!.Value;
                 Assert.Equal(gives.Count, ann.Pack.CountOf(gives.Item));
             }
+            // Ben only hears of it once near.
+            Assert.False(ben.PickedOn(home).Has(index));
+            s.Server.PutAboard(ben.LocalId, home, Beside(island.Shape, find.Position, 1.5f));
+            s.Run(10);
             Assert.True(ben.PickedOn(home).Has(index));
             s.Server.SaveNow();
         }
         using var again = new SqliteWorldStore(path);
         var t = Start(again);
-        Assert.True(t.Join("Cat").PickedOn(home).Has(index));
+        var cat = t.Join("Cat");
+        t.Server.PutAboard(cat.LocalId, home, Beside(First(t).Shape, First(t).Shape.Small(Real.Wild)[0].Position, 1f));
+        t.Run(10);
+        Assert.True(cat.PickedOn(home).Has(index));
         Assert.True(t.Server.Islands!.All[home].Gone.Has(index));
     }
 

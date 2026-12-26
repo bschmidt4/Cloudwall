@@ -81,6 +81,9 @@ public sealed partial class GameServer
             };
             body.Vitals = VitalsFor(body, record);
             LieDown(body, record);
+            // How well they glide isn't saved, as it depends on what they carry.
+            if (left is { } flying)
+                left = flying with { Glider = GliderOf(body), Slow = body.State.Slow };
             // The floor below them may be gone, or they were in the middle of a fall. A few at a time, as there may be many.
             if (_sleepers.ContainsKey(body.Id))
                 _unsettled[body.Id] = new Falling(CurrentTick + 1 + placed++ / 4, left, Unknown: true);
@@ -219,7 +222,7 @@ public sealed partial class GameServer
         bool glides = fellAsleep && state.Gliding;
         // Over the void a glider still takes them as far as it would have, if there is anything within reach.
         if (glides && !_collision.Sweep(body.World, new Vector3(0f, -DeepestFall, 0f), out _)
-            && Islands?.LandingFrom(body.World, state.Glider / 10f, state.Stamina, CurrentTick) is var (frame, place))
+            && Islands?.LandingFrom(body.World, state.Glider / 10f * state.GlidePace, state.Stamina, CurrentTick) is var (frame, place))
             (body.State.Frame, body.World) = (frame, place + new Vector3(0f, 0.5f, 0f));
         float speed = fellAsleep && !state.Grounded && !state.Climbing && !state.Swimming ? MathF.Max(0f, -state.Velocity.Y) : 0f;
         float ground = StandingAt(body), before = body.World.Y;
@@ -251,6 +254,8 @@ public sealed partial class GameServer
             return;
         }
         body.World = feet;
+        // They may have flown high above an island that they lie on now, or the other way round.
+        body.State.Frame = Frames.FrameFor(feet, body.State.Frame, CurrentTick);
         body.State.Position = feet - Frames.PositionAt(body.State.Frame, CurrentTick);
         body.Ground = StandingAt(body);
         _grid.Set(body.Id, body.World);

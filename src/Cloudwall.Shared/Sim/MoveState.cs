@@ -162,6 +162,9 @@ public struct MoveState()
 
     /// <summary>1 is full speed.</summary>
     public readonly float Pace => 1f - Slow / 100f;
+    /// <summary>What weight leaves of a glider's reach. It counts half as much as on foot, or the wind that carries the heaviest home would carry others too high to get down in time.</summary>
+    public readonly float GlidePace => GlidePaceAt(Slow);
+    public static float GlidePaceAt(int slow) => 1f - slow / 200f;
     public readonly bool Grounded => Has(MoveFlags.Grounded);
     public readonly bool Climbing => Has(MoveFlags.Climbing);
     public readonly bool Gliding => Has(MoveFlags.Gliding);

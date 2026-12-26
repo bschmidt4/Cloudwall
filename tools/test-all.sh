@@ -46,6 +46,7 @@ load() {
   sleep 1
   "${BOTS[@]}" --port $((P+31)) --count 200 --scenario $1 --seconds 36 > "$D/$1-bots.txt" 2>&1
   grep -E "RESULT|FIGHT|VOICES|ISLAND|PROBLEM" "$D/$1-bots.txt"
+  kill -0 $S 2>/dev/null || { echo "PROBLEM: the server stopped by itself"; echo PROBLEM >> "$D/$1-bots.txt"; }
   kill $S $Q; wait $S $Q 2>/dev/null
   # 99% of updates in time and nobody lost once all have joined, or 97% in the seconds when all 200 of them arrive together (90% if they all talk meanwhile). Under 32 KB/s for each player from ten seconds later:
   # until then they are still downloading the houses around them, which happens once. Voices may take 16 KB/s more, if everyone talks all the time.

@@ -14,7 +14,8 @@ public sealed partial class WorldCreatures
     /// <summary>Someone who could be attacked.</summary>
     /// <param name="Safe">Out of reach for every animal: swimming, or where new players arrive.</param>
     /// <param name="Cave">The cellar or cave they are in, or 0.</param>
-    public readonly record struct Person(uint Id, Vector3 At, bool Safe = false, uint Cave = 0)
+    /// <param name="Glides">No animal starts to care about someone who glides past. One that hunts them already goes on for as long as it can reach them.</param>
+    public readonly record struct Person(uint Id, Vector3 At, bool Safe = false, uint Cave = 0, bool Glides = false)
     {
         public Vector2 Flat => new(At.X, At.Z);
     }
@@ -251,7 +252,7 @@ public sealed partial class WorldCreatures
     {
         Person? best = null;
         foreach (var p in people)
-            if (!p.Safe && p.Cave == c.Cave && Vector2.Distance(p.Flat, here) is var distance && distance < within)
+            if (!p.Safe && !p.Glides && p.Cave == c.Cave && Vector2.Distance(p.Flat, here) is var distance && distance < within)
                 (best, within) = (p, distance);
         return best is { } near && !wall(OnGround(here, c.Cave) + new Vector3(0f, 0.8f, 0f), near.At + new Vector3(0f, 1f, 0f)) ? best : null;
     }

@@ -51,7 +51,7 @@ public sealed partial class VoiceChat(ClientSession session, GodotCollision coll
     private readonly List<float> _sound = [];
     private readonly float[] _piece = new float[VoiceCodec.Samples], _before = new float[VoiceCodec.Samples];
     private readonly Vector2[] _frames = new Vector2[VoiceCodec.Samples];
-    private double _now, _wantedSince = -1, _lastSound;
+    private double _now, _wantedSince = -1, _lastSound, _lastArrived;
     private int _tail;
     /// <summary>For how long there may be perfect silence before the player is told. While they hold the key, they surely say something.</summary>
     private double Patience => Held ? 3 : 45;
@@ -165,6 +165,7 @@ public sealed partial class VoiceChat(ClientSession session, GodotCollision coll
     private void Record(double delta)
     {
         bool wanted = Held || Open;
+        int waiting = _sound.Count;
         if (Instead is { } made)
         {
             _lastSound = _now;
@@ -175,6 +176,8 @@ public sealed partial class VoiceChat(ClientSession session, GodotCollision coll
         {
             _lastSound = _now;
         }
+        if (_sound.Count > waiting)
+            _lastArrived = _now;
         _wantedSince = !wanted ? -1 : _wantedSince < 0 ? _now : _wantedSince;
 
         // After a long frame there is no point in sending what is old by now.
@@ -200,7 +203,8 @@ public sealed partial class VoiceChat(ClientSession session, GodotCollision coll
             Talking = says;
             _piece.CopyTo(_before, 0);
         }
-        if (!wanted && Instead == null && _tail > 0 && _now - _lastSound > 0.5)
+        // The microphone was switched off or unplugged in the middle of a word.
+        if (Talking && _now - _lastArrived > 0.5)
             (_tail, Talking) = (0, false);
     }
 

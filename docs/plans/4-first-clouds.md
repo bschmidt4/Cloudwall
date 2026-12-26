@@ -1,6 +1,6 @@
 # Milestone 4: first clouds
 
-**Status:** steps 1 to 6 are built (2026-12-26). Everything under "Rules and starting numbers" was chosen by Claude to keep going,
+**Status:** done 2026-12-26, all checks passed. Still to be played by people. Everything under "Rules and starting numbers" was chosen by Claude to keep going,
 and is to be confirmed by playing. Anything there can still change.
 
 **Goal:** the first playable version of the whole idea. Survive on land, make a glider, cross to an island nobody has
@@ -26,7 +26,7 @@ behind this are in [DESIGN.md](../DESIGN.md).
 | Height | About 20 m below the lowest cliff it passes, so that gliding there from the edge always works |
 | Leaving | A horn sounds 3 minutes before it is out of reach, and again at 1 minute. Whoever stays aboard is lost with it, asleep or awake |
 | Glider | Made at a workbench from hides, branches and planks. Opens with jump in the air. Sinks 1 m for each 6 m forward and costs stamina: a full bar lasts 50 seconds |
-| Out of stamina | The glider folds. Over the void that is usually the end |
+| Out of stamina | The glider sinks three times as fast, and lands softly. Over the void that is usually the end |
 | Wind columns | Every island has one that lifts a glider 30 m above the highest cliff it passes, enough to reach the mainland. Riding it costs no stamina |
 | Building | None on islands, and no digging. Campfires are allowed, and leave with the island |
 | Dying there | Everything carried lies in a bag on the island, until it leaves |

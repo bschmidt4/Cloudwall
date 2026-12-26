@@ -85,6 +85,8 @@ internal static class LoadTest
         double rate = (bots.Sum(b => b.Session.SnapshotsReceived) - snapshotsFrom) / span / count;
         Console.WriteLine($"[bots] RESULT scenario={scenario} joined={joined}/{count} lost={lost} " +
                           $"down={kbps:0.0}KB/s/player snapshots={rate:0.0}/s visible={bots.Average(b => b.Session.Entities.Count):0} logs={bots.Average(b => b.Session.Objects.Count):0}");
+        if (joined < count || lost > 0)
+            Console.WriteLine("[bots] PROBLEM: not everyone is still connected");
         if (scenario == "battle")
             Console.WriteLine($"[bots] FIGHT wounds={bots.Sum(b => b.Wounds)} by animals={bots.Sum(b => b.Bites)} deaths={bots.Sum(b => b.Deaths)}");
         if (scenario == "island")

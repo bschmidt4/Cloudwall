@@ -13,6 +13,8 @@ public static partial class Locomotion
     private const float GlideBrake = 32f;
     /// <summary>Full stamina lasts 50 seconds.</summary>
     public const int GlideCost = 2;
+    /// <summary>How many times faster someone sinks who is out of breath. Still slow enough to land unharmed.</summary>
+    private const float GlideTired = 3f;
     /// <summary>Closer to the ground than this, a jump is meant for after landing.</summary>
     private const float LeastGlideHeight = 1.2f;
 
@@ -40,9 +42,9 @@ public static partial class Locomotion
     /// <summary>Opens a glider in the air, or folds it again.</summary>
     private static bool TurnGlider(ref MoveState s, Vector3 feet, bool jump, ICollisionWorld world)
     {
-        if (s.Gliding && (s.Glider == 0 || s.Has(MoveFlags.Exhausted) || s.Down > 0 || s.Burden != Burden.None))
+        if (s.Gliding && (s.Glider == 0 || s.Down > 0 || s.Burden != Burden.None))
             s.Set(MoveFlags.Gliding, false);
-        if (!jump || s.Glider == 0 || s.Down > 0 || s.Stagger > 0 || s.Has(MoveFlags.Exhausted) || s.AirTicks <= JumpGraceTicks)
+        if (!jump || s.Glider == 0 || s.Down > 0 || s.Stagger > 0 || !s.Gliding && s.Has(MoveFlags.Exhausted) || s.AirTicks <= JumpGraceTicks)
             return false;
         if (!s.Gliding && world.Sweep(feet, new Vector3(0f, -LeastGlideHeight, 0f), out _))
             return false;
@@ -54,25 +56,24 @@ public static partial class Locomotion
     private static (Vector3 Horizontal, float Vertical) Glide(ref MoveState s, Vector3 feet, float vertical, Vector2 move, Vector3 direction, float yaw, FrameTable frames, double tick)
     {
         const float dt = SimConfig.TickDelta;
-        float lift = WindAt(frames, tick, feet), sink;
+        float lift = WindAt(frames, tick, feet);
         Vector3 wish;
         if (lift > 0f)
         {
             // Carried by the wind, people drift wherever they lean, or stay where they are.
             wish = direction * WindDrift;
-            sink = -lift;
         }
         else
         {
             float speed = GlideSpeed + GlideLean * move.Y;
-            // Diving costs more height than it gains way, and flying slowly doesn't save any.
-            sink = GlideSpeed / (s.Glider / 10f) * (1f + 0.6f * MathF.Max(0f, move.Y)) / s.Pace;
             wish = Forward(yaw) * speed;
             s.Spend(GlideCost);
         }
         s.Facing = yaw;
         var horizontal = Approach(s.Velocity with { Y = 0f }, wish, GlideTurn * dt);
-        float down = -sink;
+        // Diving costs more height than it gains way, and flying slowly doesn't save any. It goes by how fast they really are, or leaning now and then would be free.
+        float dive = Math.Clamp((horizontal.Length() - GlideSpeed) / GlideLean, 0f, 1f);
+        float down = lift > 0f ? lift : -GlideSpeed / (s.Glider / 10f) * (1f + 0.6f * dive) / s.GlidePace * (s.Has(MoveFlags.Exhausted) ? GlideTired : 1f);
         vertical = vertical < down ? MathF.Min(down, vertical + GlideBrake * dt) : MathF.Max(down, vertical - Gravity * 0.5f * dt);
         return (horizontal, vertical);
     }

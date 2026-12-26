@@ -24,26 +24,17 @@ public sealed partial class GameServer
             }
     }
 
-    private void SendPuzzles(int peer)
-    {
-        foreach (var island in Islands?.All.Values ?? [])
-        {
-            WritePuzzle(island);
-            Send(peer, Delivery.Reliable);
-        }
-    }
-
     private void TellPuzzle(WorldIslands.Island island)
     {
         WritePuzzle(island);
-        foreach (int peer in _byPeer.Keys)
-            Send(peer, Delivery.Reliable);
+        SendNear(island.Id);
     }
 
     private void WritePuzzle(WorldIslands.Island island)
     {
         _writer.Begin(MessageType.IslandPuzzle).UInt16(island.Id);
         _writer.Bool(island.Puzzle.Wrong);
+        _writer.Bool(island.Frame.Open);
         _writer.Byte((byte)island.Puzzle.State.Length);
         foreach (byte s in island.Puzzle.State)
             _writer.Byte(s);
@@ -81,14 +72,10 @@ public sealed partial class GameServer
         if (!island.Puzzle.Touch(index, CurrentTick))
             return true;
         Islands.Changed = p.LeftAMark = true;
+        if (island.Puzzle.Solved)
+            Frames.Set((island = Islands.Open(on)).Frame);
+        // That also says whether the door is open, or people would still walk into it.
         TellPuzzle(island);
-        if (!island.Puzzle.Solved)
-            return true;
-        // Everyone needs to know, or they would still walk into the door.
-        Frames.Set(Islands.Open(on).Frame);
-        WriteFrames();
-        foreach (int peer in _byPeer.Keys)
-            Send(peer, Delivery.Reliable);
         return true;
     }
 }

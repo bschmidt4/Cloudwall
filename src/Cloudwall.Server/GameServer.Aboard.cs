@@ -59,16 +59,6 @@ public sealed partial class GameServer
         }
     }
 
-    private void SendPicked(int peer)
-    {
-        foreach (var island in Islands?.All.Values ?? [])
-            if (island.Gone != default)
-            {
-                WritePicked(island);
-                Send(peer, Delivery.Reliable);
-            }
-    }
-
     private void WritePicked(WorldIslands.Island island)
     {
         _writer.Begin(MessageType.IslandGone).UInt16(island.Id);
@@ -89,8 +79,7 @@ public sealed partial class GameServer
         island.Gone = island.Gone.With(id.Index);
         Islands.Changed = p.LeftAMark = true;
         WritePicked(island);
-        foreach (int peer in _byPeer.Keys)
-            Send(peer, Delivery.Reliable);
+        SendNear(island.Id);
         PackChanged(p);
     }
 

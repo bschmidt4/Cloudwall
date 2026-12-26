@@ -13,9 +13,6 @@ public sealed class WorldIslands
     /// <summary>For how many seconds one step of looking ahead counts.</summary>
     private const int LookAhead = 5;
     private const int LongestTrip = 6 * 3600;
-    /// <summary>How far someone gets for each meter down with a heavy pack, who doesn't fly quite straight.</summary>
-    private const float PoorestGlide = 5f;
-
     /// <param name="LeavesAt">The tick from which on nobody gets home any more.</param>
     /// <param name="LostAt">The tick from which on nobody aboard is still alive.</param>
     public sealed record Island(MovingFrame Frame, ulong Secret, uint LeavesAt, uint LostAt, uint GoneAt)
@@ -42,14 +39,16 @@ public sealed class WorldIslands
 
     private Task<Island?>? _planned;
     private readonly bool _waits;
+    private readonly float _poorestGlide;
 
     public ushort NextId { get; private set; } = 1;
     public IReadOnlyDictionary<ushort, Island> All => _islands;
 
+    /// <param name="poorestGlide">How far everyone gets for each meter down at the very least.</param>
     /// <param name="random">For tests, so that the same happens every time.</param>
-    public WorldIslands(LandMap land, IslandRules rules, WorldChanges? saved, uint tick, Random? random = null)
+    public WorldIslands(LandMap land, IslandRules rules, WorldChanges? saved, uint tick, float poorestGlide, Random? random = null)
     {
-        (_land, _rules, _random, _waits) = (land, rules, random ?? new Random(), random != null);
+        (_land, _rules, _random, _waits, _poorestGlide) = (land, rules, random ?? new Random(), random != null, poorestGlide);
         // About every 4 m
         int count = (int)(land.Radius * MathF.Tau / 4f);
         _rim = new Vector2[count];
@@ -253,7 +252,7 @@ public sealed class WorldIslands
         Vector2 start = outward * far + along * ((first - half + (last - first) * part) * step);
         // High enough to get home even at the last moment, from a column on the far side.
         var wind = shape.Site(SiteKind.Wind).At;
-        float above = MathF.Max(_rules.WindAbove, (_rules.Reach + radius + new Vector2(wind.X, wind.Z).Length()) / PoorestGlide + 3f);
+        float above = MathF.Max(_rules.WindAbove, (_rules.Reach + radius + new Vector2(wind.X, wind.Z).Length()) / _poorestGlide + 3f);
         var frame = FrameOf(id, seed, new Vector3(start.X, y, start.Y), new Vector3(along.X, 0f, along.Y) * _rules.Speed, radius, high + above - y - wind.Y, tick);
         if (!Clear(frame, others, tick))
             return null;

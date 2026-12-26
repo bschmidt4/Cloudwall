@@ -151,7 +151,8 @@ public sealed class PuzzleTests : IDisposable
         }
         ushort id = island.Id;
         var (ann, ben) = (s!.Join("Ann"), s.Join("Ben"));
-        Assert.Equal(island.Puzzle.State, ann.PuzzleOn(id)!.Stones);
+        At(s, ben, island, island.Shape.Stones[0]);
+        Assert.Equal(island.Puzzle.State, ben.PuzzleOn(id)!.Stones);
         // Nothing happens from afar.
         ann.Touch(id, 0);
         s.Run(8);
@@ -190,6 +191,8 @@ public sealed class PuzzleTests : IDisposable
         Assert.Equal(stood, again.Server.Islands!.All[id].Puzzle.State);
         island = again.Server.Islands!.All[id];
         ben = again.Join("Ben");
+        var dan = again.Join("Dan");
+        At(again, ben, island, shape.Stones[0]);
         Assert.Equal(stood, ben.PuzzleOn(id)!.Stones);
         Assert.False(ben.Frames.Get(id)!.Open);
         if (kind == PuzzleKind.Order)
@@ -208,6 +211,11 @@ public sealed class PuzzleTests : IDisposable
         int took = Solve(shape, () => [.. ben.PuzzleOn(id)!.Stones], Touch, () => ben.Frames.Get(id)!.Open, () => known!.Select((r, i) => ((byte)i, r!.Value)));
         Assert.True(took >= 0);
         Assert.True(ben.Frames.Get(id)!.Open);
+        // Nobody far away is told, or their game would give away where others are, until they come close.
+        Assert.False(dan.Frames.Get(id)!.Open);
+        Assert.Null(dan.PuzzleOn(id));
+        At(again, dan, island, shape.Stones[1]);
+        Assert.True(dan.Frames.Get(id)!.Open);
         // Over and done with
         byte[] end = ben.PuzzleOn(id)!.Stones;
         Touch(1);
@@ -216,7 +224,13 @@ public sealed class PuzzleTests : IDisposable
         Assert.Equal(LivingTests.Real.Treasure!.Vault.Picks + 1, again.Objects.ContentsOf(chest)!.Count);
         again.Server.SaveNow();
         var last = AboardTests.Start(store);
-        Assert.True(last.Join("Cat").Frames.Get(id)!.Open);
+        var cat = last.Join("Cat");
+        At(last, cat, last.Server.Islands!.All[id], shape.Stones[0]);
+        Assert.True(cat.Frames.Get(id)!.Open);
+        // Still, when the next island comes and everyone hears of all of them anew.
+        last.Server.SetFrame(last.Server.Frames.Get(id)!);
+        last.Run(5);
+        Assert.True(cat.Frames.Get(id)!.Open);
         Assert.True(last.Server.Islands!.All[id].Puzzle.Solved);
     }
 

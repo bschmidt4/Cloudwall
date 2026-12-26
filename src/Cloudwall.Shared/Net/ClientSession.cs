@@ -886,7 +886,8 @@ public sealed class ClientSession : IDisposable
                         frames.Add(frame);
                 if (!r.Failed)
                 {
-                    Frames.Replace(frames);
+                    // Whether a vault is open comes with its puzzle.
+                    Frames.Replace(frames.Select(f => Frames.Get(f.Id) is { Open: true } known && known.ShapeSeed == f.ShapeSeed ? f with { Open = true } : f).ToList());
                     foreach (ushort left in _picked.Keys.Where(id => Frames.Get(id) == null).ToList())
                         _picked.Remove(left);
                     foreach (ushort left in _puzzles.Keys.Where(id => Frames.Get(id) == null).ToList())
@@ -896,13 +897,15 @@ public sealed class ClientSession : IDisposable
             }
             case MessageType.IslandPuzzle:
             {
-                var (on, wrong) = (r.UInt16(), r.Bool());
+                var (on, wrong, unlocked) = (r.UInt16(), r.Bool(), r.Bool());
                 var stones = new byte[r.Byte()];
                 for (int i = 0; i < stones.Length; i++)
                     stones[i] = r.Byte();
                 if (r.Failed)
                     break;
                 _puzzles[on] = new PuzzleState(stones, wrong);
+                if (Frames.Get(on) is { } its && its.Open != unlocked)
+                    Frames.Set(its with { Open = unlocked });
                 PuzzleChanged?.Invoke(on);
                 break;
             }

@@ -105,6 +105,8 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public Loudness ListenersFor;
     /// <summary>Buildings this client knows about.</summary>
     public readonly HashSet<uint> Buildings = [];
+    /// <summary>Islands that are near enough for this client to know what happens there.</summary>
+    public readonly HashSet<ushort> Islands = [];
     /// <summary>Animals this client knows about.</summary>
     public readonly HashSet<uint> Creatures = [];
     /// <summary>The chest they have open, or 0.</summary>

@@ -1,8 +1,10 @@
 using System.Numerics;
+using Cloudwall.Server;
 using Cloudwall.Shared;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
+using Cloudwall.Storage;
 using Xunit;
 using static Cloudwall.Tests.GatherTests;
 
@@ -48,6 +50,21 @@ public sealed class GlideTests
     }
 
     [Fact]
+    public void Leaning_forward_now_and_then_costs_as_much_as_it_gains()
+    {
+        for (int every = 2; every <= 6; every++)
+        {
+            var s = Aloft(200f);
+            Fly(ref s, 60, press: true);
+            Vector3 from = s.Position;
+            for (int i = 0; i < 300; i++)
+                Fly(ref s, 1, y: i % every == 0 ? 0f : 1f);
+            Vector3 way = from - s.Position;
+            Assert.True(way.Z / way.Y < 6.05f, $"{way.Z / way.Y} with every {every}. tick");
+        }
+    }
+
+    [Fact]
     public void A_heavy_pack_makes_it_sink_faster_and_a_better_glider_slower()
     {
         float Sunk(byte glider, byte slow)
@@ -59,7 +76,7 @@ public sealed class GlideTests
             return from - s.Position.Y;
         }
         float usual = Sunk(60, 0);
-        Assert.Equal(usual * 2f, Sunk(60, 50), 0.1f);
+        Assert.Equal(usual * 4f / 3f, Sunk(60, 50), 0.1f);
         Assert.Equal(usual * 0.75f, Sunk(80, 0), 0.1f);
     }
 
@@ -85,15 +102,31 @@ public sealed class GlideTests
     }
 
     [Fact]
-    public void It_lasts_for_fifty_seconds_and_then_folds()
+    public void It_carries_for_fifty_seconds_and_then_sinks_fast_but_lands_softly()
     {
         var s = Aloft(500f);
         Fly(ref s, 1, press: true);
-        int ticks = Fly(ref s, 3000, until: m => !m.Gliding);
+        int ticks = Fly(ref s, 3000, until: m => m.Velocity.Y < -1.6f && m.Position.Y < 450f);
         Assert.InRange(ticks / 30f, 48f, 52f);
-        // Nor does it open again
-        Fly(ref s, 5, press: true);
-        Assert.False(s.Gliding);
+        Fly(ref s, 60);
+        Assert.Equal(-4.5f, s.Velocity.Y, 0.05f);
+        // Whoever folds it can't open it again.
+        var folded = s;
+        Fly(ref folded, 5, press: true);
+        Assert.False(folded.Gliding);
+        Fly(ref folded, 5, press: true);
+        Assert.False(folded.Gliding);
+        // Even with the heaviest pack that is no fall.
+        s.Slow = 50;
+        s.Position.Y = 30f;
+        float fastest = 0f;
+        Fly(ref s, 900, until: m =>
+        {
+            fastest = m.Grounded ? fastest : MathF.Min(fastest, m.Velocity.Y);
+            return m.Grounded;
+        });
+        Assert.True(s.Grounded);
+        Assert.Equal(0f, LivingTests.Real.Combat!.FallHarm(-fastest));
     }
 
     [Fact]
@@ -249,6 +282,112 @@ public sealed class GlideTests
         s.Run(20);
         Assert.Equal(100, ann.Vitals!.Value.Health);
         Assert.Equal(1, ann.Pack.CountOf(LivingTests.Real.Find("glider")!.Index));
+    }
+
+    [Fact]
+    public void Leaving_in_flight_wears_it_out_like_landing_even_on_its_last_flight()
+    {
+        var glider = LivingTests.Real.Find("glider")!;
+        foreach (int before in new[] { 0, glider.Uses - 1 })
+        {
+            var s = Meadow();
+            var ann = s.Join("Ann");
+            ann.GiveItem(glider.Index, 1);
+            s.Run(10);
+            for (int i = 0; i < before; i++)
+                s.Server.PackOf(ann.LocalId).Use(0);
+            s.Server.MoveTo(ann.LocalId, ann.Predicted.Position + new Vector3(0f, 40f, 0f));
+            s.Run(10);
+            int t = 0;
+            s.Control = _ => (0f, 0f, 0f, t++ < 2 ? Buttons.Jump : Buttons.None);
+            s.Run(12);
+            Assert.True(ann.Predicted.Gliding);
+            s.Clients.Remove(ann);
+            s.Net.ServerEnd.Disconnect(0, "");
+            s.Run(40);
+            ann = s.Join("Ann");
+            s.Run(20);
+            Assert.Equal(100, ann.Vitals!.Value.Health);
+            Assert.Equal(before == 0 ? 1 : 0, ann.Pack.CountOf(glider.Index));
+            if (before == 0)
+                Assert.Equal(1, ann.Pack.Slots[0].Wear);
+        }
+    }
+
+    /// <summary>Someone in flight above an island, this far beyond its edge and above its middle.</summary>
+    private static (Session S, ClientSession Ann, WorldIslands.Island Island) OverTheVoid(IWorldStore? store, float beyond, float above, int stones = 0)
+    {
+        var s = AboardTests.Start(store, seed: 5);
+        var island = s.Server.Islands!.All.Values.MinBy(i => i.Id)!;
+        var ann = s.Join("Ann");
+        ann.GiveItem(LivingTests.Real.Find("glider")!.Index, 1);
+        if (stones > 0)
+            ann.GiveItem(LivingTests.Real.Find("stone")!.Index, stones);
+        s.Run(5);
+        Vector3 middle = island.Frame.PositionAt(s.Server.CurrentTick), outward = Vector3.Normalize(middle with { Y = 0f });
+        // Or high above it
+        s.Server.MoveTo(ann.LocalId, middle + (beyond < 0f ? new Vector3(0f, island.Frame.Above + 40f, 0f) : outward * (island.Frame.Radius + beyond) + new Vector3(0f, above, 0f)));
+        s.Run(5);
+        int t = 0;
+        s.Control = c => (0f, 0f, 0f, c == ann && t++ < 2 ? Buttons.Jump : Buttons.None);
+        s.Run(20);
+        Assert.True(ann.Predicted.Gliding);
+        return (s, ann, island);
+    }
+
+    [Fact]
+    public void A_restart_does_not_kill_whoever_glides_over_the_void()
+    {
+        string folder = Directory.CreateTempSubdirectory("cloudwall-glide").FullName;
+        try
+        {
+            using var store = new SqliteWorldStore(Path.Combine(folder, "world.db"));
+            var (s, _, _) = OverTheVoid(store, 30f, 60f);
+            s.Run(300 - 45);
+            s.Server.SaveNow();
+            var again = AboardTests.Start(store, seed: 5);
+            again.Run(40);
+            Assert.Equal(100, again.Server.BodyOf("ann")!.Value.Health);
+            var ann = again.Join("Ann");
+            again.Run(20);
+            Assert.Equal(1, ann.Pack.CountOf(LivingTests.Real.Find("glider")!.Index));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public void Whoever_leaves_over_the_void_gets_no_further_than_their_pack_lets_them(int full, bool arrives)
+    {
+        // Far enough that only a light pack gets them there.
+        int stones = full * (int)(LivingTests.Real.Pack.MaxGrams / LivingTests.Real.Find("stone")!.Grams);
+        var (s, ann, _) = OverTheVoid(null, 90f, 20f, stones);
+        Assert.Equal(full == 0, s.Server.StateOf(ann.LocalId)!.Value.Slow == 0);
+        s.Clients.Remove(ann);
+        s.Net.ServerEnd.Disconnect(0, "");
+        s.Run(40);
+        Assert.Equal(arrives, s.Server.BodyOf("ann") != null);
+    }
+
+    [Fact]
+    public void Whoever_leaves_high_above_an_island_drifts_along_with_it()
+    {
+        var (s, ann, island) = OverTheVoid(null, -1f, 0f);
+        Assert.Equal(0, s.Server.StateOf(ann.LocalId)!.Value.Frame);
+        Vector3 Local() => s.Server.StateOf(ann.LocalId)!.Value is var m ? m.Position - (m.Frame == 0 ? island.Frame.PositionAt(s.Server.CurrentTick) : default) : default;
+        Vector3 left = Local();
+        s.Clients.Remove(ann);
+        s.Net.ServerEnd.Disconnect(0, "");
+        s.Run(300);
+        ann = s.Join("Ann");
+        Assert.Equal(island.Id, ann.Predicted.Frame);
+        // In these seconds the island moved by 7 m.
+        Assert.InRange(((Local() - left) with { Y = 0f }).Length(), 0f, 1.5f);
+        Assert.InRange(ann.Predicted.Position.Y - island.Shape.GroundAt(ann.Predicted.Position.X, ann.Predicted.Position.Z), -0.5f, 0.6f);
     }
 
     /// <summary>Somewhere flat, and away from where newcomers are safe.</summary>

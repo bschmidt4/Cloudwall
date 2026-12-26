@@ -74,7 +74,7 @@ public class IslandTests
 
     private static readonly IslandRules Rules = LivingTests.Real.Islands!;
 
-    private static WorldIslands Islands(int seed, WorldChanges? saved = null, uint tick = 1) => new(GatherTests.Land, Rules, saved, tick, new Random(seed));
+    private static WorldIslands Islands(int seed, WorldChanges? saved = null, uint tick = 1) => new(GatherTests.Land, Rules, saved, tick, LivingTests.Real.PoorestGlide, new Random(seed));
 
     [Fact]
     public void Islands_pass_every_part_of_the_cliffs_close_enough_to_glide_to()
@@ -110,10 +110,13 @@ public class IslandTests
                 float top = frame.Origin.Y + frame.WindFrom.Y + frame.Wind;
                 Assert.True(frame.Origin.Y + shape.Site(SiteKind.Vault).At.Y <= low - Rules.Below + 0.1f);
                 Assert.True(top >= high + Rules.WindAbove - 0.1f);
+                // Nor does it carry anyone much higher than they have breath for.
+                if (high >= low)
+                    Assert.InRange(top - high, 0f, 90f);
                 // From there someone gets home until the very end.
                 for (uint t = 1; t <= leaves; t += 300)
                     if (islands.GapAt(new(frame.PositionAt(t).X, frame.PositionAt(t).Z), frame.Radius) <= Rules.Reach)
-                        Assert.Equal((ushort)0, islands.LandingFrom(frame.PositionAt(t) + frame.WindFrom with { Y = frame.WindFrom.Y + frame.Wind - 1f }, 5.2f, Locomotion.MaxStamina, uint.MaxValue)?.Frame);
+                        Assert.Equal((ushort)0, islands.LandingFrom(frame.PositionAt(t) + frame.WindFrom with { Y = frame.WindFrom.Y + frame.Wind - 1f }, LivingTests.Real.PoorestGlide + 0.1f, Locomotion.MaxStamina, uint.MaxValue)?.Frame);
                 sides.Add((int)((MathF.Atan2(from.Z, from.X) + MathF.PI) / MathF.Tau * 7.99f));
             }
         }

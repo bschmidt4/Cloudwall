@@ -174,6 +174,9 @@ public sealed partial class GameServer
         KickSilentPeers();
         UpdateIslands();
         UpdatePuzzles();
+        foreach (var p in _players.Values)
+            if ((p.Id + CurrentTick) % ShowIslandsEvery == 0)
+                ShowIslands(p);
         _collision.PlaceFrames(Frames, CurrentTick);
         Objects?.Update(CurrentTick);
 
@@ -290,6 +293,12 @@ public sealed partial class GameServer
             return;
         Metrics.Disconnects++;
         LetGo(player);
+        // Leaving in the air is a flight like any other.
+        if (player.Flew && player.BestGlider >= 0)
+        {
+            player.Pack.Use(player.BestGlider);
+            PackChanged(player);
+        }
         Remember(player);
         _players.Remove(player.Id);
         _grid.Remove(player.Id);
@@ -434,8 +443,7 @@ public sealed partial class GameServer
         SendSlept(p, record?.Sleep ?? default);
         WriteFrames();
         Send(peer, Delivery.Reliable);
-        SendPicked(peer);
-        SendPuzzles(peer);
+        ShowIslands(p);
         if (_terrain != null)
         {
             UpdateGround(p);
@@ -819,7 +827,7 @@ public sealed partial class GameServer
     {
         p.State.Slow = (byte)Math.Min(90, p.Pack.Slow + CartSlow(p));
         Arm(p);
-        p.State.Glider = (byte)MathF.Min(byte.MaxValue, MathF.Round((p.Pack.KindIn(p.BestGlider)?.Glide ?? 0f) * (10f + Percent(p, Power.Gliding) / 10f)));
+        p.State.Glider = GliderOf(p);
         Strengthen(p, ref p.State);
         p.State.Set(MoveFlags.Tireless, p.Vitals.Effect == Effect.Tireless);
         p.GrantBudget();
@@ -861,6 +869,10 @@ public sealed partial class GameServer
         UpdateLine(p);
         _grid.Set(p.Id, p.World);
     }
+
+    /// <summary>How far the best glider someone carries takes them for each meter down, in tenths, or 0 without one.</summary>
+    private byte GliderOf(ServerPlayer p) =>
+        (byte)MathF.Min(byte.MaxValue, MathF.Round((p.Pack.KindIn(p.BestGlider)?.Glide ?? 0f) * (10f + Percent(p, Power.Gliding) / 10f)));
 
     private void StepPlayer(ServerPlayer p, in PlayerInput input)
     {

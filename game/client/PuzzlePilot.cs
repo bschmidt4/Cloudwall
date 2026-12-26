@@ -151,6 +151,13 @@ public sealed class PuzzlePilot : IPilot
                     Problem($"walked through the closed door, to {AlongDoor:0.0} m");
                 Picture = "vault-closed";
             }
+            else
+            {
+                foreach (int w in Visit(island))
+                    yield return w;
+            }
+            foreach (int w in Until(() => Stones.Length > 0, "the puzzle is known"))
+                yield return w;
             foreach (int w in _shape.Puzzle == PuzzleKind.Order ? InOrder() : ByTrying())
                 yield return w;
             foreach (int w in Until(() => Open, "the vault opens"))
@@ -273,15 +280,32 @@ public sealed class PuzzlePilot : IPilot
             Problem("touched a stone from afar");
         foreach (int w in Until(() => Open, "someone opens the vault", 30 * 100))
             yield return w;
-        // The rest are solved meanwhile.
-        foreach (int w in Until(() => islands.All(i => _session.Frames.Get(i.Id)?.Open != false), "all are open", 30 * 130))
-            yield return w;
+        // The rest are solved meanwhile. Nobody hears of that from afar.
+        if (islands.Skip(1).Any(i => _session.Frames.Get(i.Id)?.Open == true))
+            Problem("heard of a vault far away");
+        foreach (var island in islands.Skip(1))
+        {
+            foreach (int w in Visit(island))
+                yield return w;
+            foreach (int w in Until(() => Open, "it is open", 30 * 130))
+                yield return w;
+        }
         yield return 60;
         Compare();
     }
 
+    private IEnumerable<int> Visit(MovingFrame island)
+    {
+        Choose(island);
+        GoTo(_shape.Site(SiteKind.Vault).At + NVector3.Transform(new NVector3(2.5f, 0f, 10f), _shape.Door.Turn), _shape.VaultYaw);
+        yield return 30;
+    }
+
     private IEnumerable<int> Late()
     {
+        foreach (var island in _session.Frames.All.OrderBy(f => f.Id).ToList())
+            foreach (int w in Visit(island))
+                yield return w;
         Compare();
         foreach (var island in _session.Frames.All.Where(f => f.Open).OrderBy(f => f.Id).Take(1))
         {

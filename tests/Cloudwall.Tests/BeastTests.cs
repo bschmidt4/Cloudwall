@@ -19,6 +19,42 @@ public sealed class BeastTests
     private static Vector3 Field => CombatTests.Field;
     private static CreatureRules Rules(CreatureKind kind) => Data.Animals!.Kinds.Single(k => k.Kind == kind);
 
+    [Fact]
+    public void Opening_a_glider_for_a_moment_does_not_call_off_a_hunt()
+    {
+        var a = new Arena(CreatureKind.Wolf, 6f, 2);
+        a.Ann.GiveItem(Data.Find("glider")!.Index, 1);
+        a.Run(300, a.Stand, () => a.Beast.Mood == WorldCreatures.Mood.Hunting);
+        Assert.Equal(WorldCreatures.Mood.Hunting, a.Beast.Mood);
+        a.S.Server.MoveTo(a.Ann.LocalId, a.Ann.Predicted.Position + new Vector3(0f, 4f, 0f));
+        bool flew = false;
+        int t = 0;
+        a.Run(40, _ => (0f, 0f, 0f, t++ is 4 or 14 ? Buttons.Jump : Buttons.None), () =>
+        {
+            flew |= a.Ann.Predicted.Gliding;
+            Assert.NotEqual(WorldCreatures.Mood.Calm, a.Beast.Mood);
+            return false;
+        });
+        Assert.True(flew);
+    }
+
+    [Fact]
+    public void Animals_ignore_whoever_glides_past()
+    {
+        var a = new Arena(CreatureKind.Wolf, 40f);
+        a.Ann.GiveItem(Data.Find("glider")!.Index, 1);
+        a.S.Run(5);
+        var over = a.Beast.Trail.At(a.S.Server.CurrentTick);
+        a.S.Server.MoveTo(a.Ann.LocalId, new Vector3(over.X, a.Ann.Predicted.Position.Y + 14f, over.Y + 20f));
+        int t = 0;
+        a.Run(150, _ => (0f, 0f, 0f, t++ == 5 ? Buttons.Jump : Buttons.None), () =>
+        {
+            if (a.Ann.Predicted.Gliding)
+                Assert.Equal(WorldCreatures.Mood.Calm, a.Beast.Mood);
+            return false;
+        });
+    }
+
     private sealed class Arena
     {
         public readonly Session S;

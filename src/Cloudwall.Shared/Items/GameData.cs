@@ -104,6 +104,8 @@ public sealed partial class GameData
 
     public IReadOnlyList<ItemKind> Items { get; }
     public PackRules Pack { get; }
+    /// <summary>How far the worst glider takes someone with the heaviest pack for each meter down, if they don't fly quite straight.</summary>
+    public float PoorestGlide => Items.Where(i => i.Glide > 0f).Select(i => i.Glide).DefaultIfEmpty(6f).Min() * MoveState.GlidePaceAt(Pack.SlowestPercent) * 0.87f;
     public int DropMinutes { get; }
     /// <summary>Null if nothing can be gathered here.</summary>
     public GatherRules? Gathering { get; }

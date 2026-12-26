@@ -1,3 +1,4 @@
+using System.Numerics;
 using Cloudwall.Shared;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.World;
@@ -14,7 +15,7 @@ public sealed partial class GameServer
     {
         if (!_options.Islands || _terrain == null || _options.Data.Islands is not { } rules)
             return;
-        Islands = new WorldIslands(_terrain.Map.Land, rules, saved, CurrentTick, _options.IslandSeed is { } seed ? new Random(seed) : null);
+        Islands = new WorldIslands(_terrain.Map.Land, rules, saved, CurrentTick, _options.Data.PoorestGlide, _options.IslandSeed is { } seed ? new Random(seed) : null);
         foreach (var island in Islands.All.Values)
             Frames.Set(island.Frame);
         // Whoever left on an island before there were vaults may be behind the door of one now, or in a stone.
@@ -39,13 +40,48 @@ public sealed partial class GameServer
         WriteFrames();
         foreach (int peer in _byPeer.Keys)
             Send(peer, Delivery.Reliable);
-        foreach (var island in Islands.All.Values.Where(i => !before.Contains(i.Id)))
-            TellPuzzle(island);
         Settle();
     }
 
+    /// <summary>Someone this far from the edge of an island hears what was done there, and someone a little further still does.</summary>
+    private const float IslandNear = SimConfig.InterestLeave, IslandFar = IslandNear + 40f;
+    private const uint ShowIslandsEvery = 6;
+
+    /// <summary>
+    /// Tells someone how things stand on islands that they came close to. Those further away can't see it,
+    /// so their game must not know either, or it would give away where others are.
+    /// </summary>
+    private void ShowIslands(ServerPlayer p)
+    {
+        if (Islands == null)
+            return;
+        p.Islands.RemoveWhere(id => !Islands.All.ContainsKey(id));
+        foreach (var island in Islands.All.Values)
+        {
+            Vector3 to = p.World - island.Frame.PositionAt(CurrentTick);
+            float far = new Vector2(to.X, to.Z).Length() - island.Frame.Radius;
+            if (far > IslandFar)
+                p.Islands.Remove(island.Id);
+            else if (far <= IslandNear && p.Islands.Add(island.Id))
+            {
+                WritePicked(island);
+                Send(p.Peer, Delivery.Reliable);
+                WritePuzzle(island);
+                Send(p.Peer, Delivery.Reliable);
+            }
+        }
+    }
+
+    /// <summary>Sends what was just written to everyone near an island.</summary>
+    private void SendNear(ushort island)
+    {
+        foreach (var p in _players.Values)
+            if (p.Islands.Contains(island))
+                Send(p.Peer, Delivery.Reliable);
+    }
+
     /// <summary>For tests: puts a player on an island.</summary>
-    internal void PutAboard(uint id, ushort island, System.Numerics.Vector3 local)
+    internal void PutAboard(uint id, ushort island, Vector3 local)
     {
         var p = _players[id];
         p.State = p.State with { Frame = island, Position = local, Velocity = default };
