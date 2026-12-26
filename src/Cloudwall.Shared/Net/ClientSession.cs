@@ -60,6 +60,7 @@ public sealed class ClientSession : IDisposable
     private readonly LandMap? _land;
     private readonly PacketWriter _writer = new();
     private readonly Dictionary<uint, RemoteEntity> _entities = [];
+    private readonly Dictionary<uint, RemoteObject> _objects = [];
     private readonly List<(PlayerInput Input, MoveState After)> _history = [];
     private uint _sequence;
     private uint _latestSnapshot;
@@ -73,6 +74,7 @@ public sealed class ClientSession : IDisposable
     /// <summary>The ground, once joined. Null on worlds without any.</summary>
     public TerrainMap? Terrain { get; private set; }
     public IReadOnlyDictionary<uint, RemoteEntity> Entities => _entities;
+    public IReadOnlyDictionary<uint, RemoteObject> Objects => _objects;
 
     /// <summary>The local player right now, ahead of what the server has confirmed.</summary>
     public MoveState Predicted;
@@ -94,6 +96,9 @@ public sealed class ClientSession : IDisposable
     /// <summary>Someone's name was learned: their id and name.</summary>
     public event Action<uint, string>? Met;
     public event Action<DeathCause>? Died;
+    /// <summary>A loose object appeared, came to rest, or started moving.</summary>
+    public event Action<RemoteObject>? ObjectChanged;
+    public event Action<uint>? ObjectGone;
 
     /// <summary>The server lets players jump around for testing.</summary>
     public bool ShortcutsAllowed { get; private set; }
@@ -180,6 +185,13 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    /// <summary>For testing: drops a loose log at a place nearby.</summary>
+    public void DropLog(Vector3 at)
+    {
+        _writer.Begin(MessageType.DropLog).Vector3(at);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     private void SendHello()
     {
         _writer.Begin(MessageType.Hello).UInt16(SimConfig.ProtocolVersion);
@@ -263,6 +275,42 @@ public sealed class ClientSession : IDisposable
             case MessageType.Died:
                 Died?.Invoke((DeathCause)r.Byte());
                 break;
+            case MessageType.ObjectsEnter:
+            {
+                uint tick = r.UInt32();
+                for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+                {
+                    uint id = r.VarUInt();
+                    bool resting = r.Bool();
+                    var pose = ObjectPose.Read(ref r);
+                    if (r.Failed)
+                        break;
+                    var item = _objects[id] = new RemoteObject(id);
+                    item.Add(tick, pose, resting);
+                    ObjectChanged?.Invoke(item);
+                }
+                break;
+            }
+            case MessageType.ObjectsRest:
+            {
+                uint tick = r.UInt32();
+                for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+                {
+                    uint id = r.VarUInt();
+                    var pose = ObjectPose.Read(ref r);
+                    if (!r.Failed && _objects.TryGetValue(id, out var item) && item.Add(tick, pose, resting: true))
+                        ObjectChanged?.Invoke(item);
+                }
+                break;
+            }
+            case MessageType.ObjectsMove:
+                ReadMovers(ref r);
+                break;
+            case MessageType.ObjectsLeave:
+                for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+                    if (r.VarUInt() is var gone && _objects.Remove(gone))
+                        ObjectGone?.Invoke(gone);
+                break;
             case MessageType.Hit:
                 HitReceived?.Invoke(r.UInt32(), r.UInt32());
                 break;
@@ -292,6 +340,22 @@ public sealed class ClientSession : IDisposable
             entity.Add(tick, new EntityPose(r.UInt16(), r.Vector3(), r.Single(), 0));
             if (!r.Failed)
                 _entities[id] = entity;
+        }
+    }
+
+    private void ReadMovers(ref PacketReader r)
+    {
+        uint tick = r.UInt32();
+        Vector3 origin = r.Vector3();
+        for (int n = r.Byte(); n > 0 && !r.Failed; n--)
+        {
+            uint id = r.VarUInt();
+            var pose = new ObjectPose(origin + SnapshotCodec.ReadOffset(ref r), PackedRotation.Unpack(r.UInt32()));
+            if (r.Failed || !_objects.TryGetValue(id, out var item))
+                continue;
+            bool rested = item.Resting;
+            if (item.Add(tick, pose, resting: false) && rested)
+                ObjectChanged?.Invoke(item);
         }
     }
 

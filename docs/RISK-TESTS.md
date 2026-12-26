@@ -32,3 +32,31 @@ be corrected by up to about 3 m when the ground changes under them.
 ## Look: speed passes, style awaiting approval
 
 11-12 ms of graphics time per frame at 3277x1440 on an RX 6700 XT. 60 fps allows 16.7 ms.
+
+# Milestone 2 risk test: loose logs
+
+Run on 2026-12-25 on the development PC, sharing its processor with the bots. **Pass**, so logs stay
+physical and the fixed-animation fallback isn't needed.
+
+200 players crowded together with 100 ms lag and 2% loss, on the real land. Every player could see all
+the logs, and kept kicking them, so about 100 were rolling rather than the planned 30.
+
+| | No logs | 2,000 logs, about 100 rolling | 2,000 logs, about 215 rolling | Limit |
+|---|---|---|---|---|
+| Disconnects | 0 | 0 | 0 | 0 |
+| Updates within 33 ms | 100% | 100% | 100% | 99% |
+| Game update, 99% faster than | 9 ms | 16 ms | 19 ms | 33 ms |
+| Slowest step with physics | 13 ms | 20 ms | 26 ms | 33 ms |
+| Download per player | 14.2 KB/s | 22.4 KB/s | 23.0 KB/s | 32 KB/s |
+
+The middle column was measured on the final version, the others just before a small speed-up. Each run
+lasted about 35 seconds. Logs add about 5 ms per update; what takes that time hasn't been pinned down.
+
+Two players, one lagged, dropping, striking, climbing over and digging under 50 logs
+(`tools/test-logs.sh`): both end up with every log in exactly the same place.
+
+- Walking over logs at rest is usually predicted within 3 cm. Bigger slips happen now and then when
+  wedged between several logs at once: the largest was 8 cm since the last fix.
+- Being on a log when someone knocks it away corrects a lagged player by up to about 1.4 m.
+- Rolling logs pass through players, and logs in water sink.
+- Logs aren't saved yet, and only exist on the mainland, not on islands.

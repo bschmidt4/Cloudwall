@@ -1,6 +1,6 @@
 # Milestone 2, part 1: gathering and building
 
-**Status:** waiting for approval.
+**Status:** approved 2026-12-25.
 
 **Goal:** arrive with nothing, fell trees, haul logs, craft pieces, and build a house with friends that
 is still there after a restart. The decisions behind this are in [DESIGN.md](../DESIGN.md).

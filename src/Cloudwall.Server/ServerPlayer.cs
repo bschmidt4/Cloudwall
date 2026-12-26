@@ -43,6 +43,7 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
 
     /// <summary>Entities this client knows about, with how overdue each one's next update is.</summary>
     public readonly Dictionary<uint, float> Visible = [];
+    public readonly WorldObjects.Viewer Objects = new();
 
     private readonly (uint Tick, ushort Frame, Vector3 Position)[] _history = new (uint, ushort, Vector3)[HistoryLength];
 

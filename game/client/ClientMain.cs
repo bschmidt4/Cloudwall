@@ -28,6 +28,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private readonly CharacterView _self = new(new Color(0.25f, 0.55f, 0.9f), "") { Visible = false };
     private readonly Dictionary<uint, CharacterView> _others = [];
     private readonly Dictionary<ushort, IslandView> _islands = [];
+    private LogField? _logs;
     private readonly List<uint> _gone = [];
 
     private MoveState _previous;
@@ -81,7 +82,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             Engine.MaxFps = 120;
             _autopilot = args.Get("role", "") is { Length: > 0 } role
-                ? role is "roam" or "return" ? new WorldPilot(_session, role) : new DigPilot(_session, role)
+                ? role is "roam" or "return" ? new WorldPilot(_session, role)
+                    : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
                 : new Autopilot(_session, args.Get("seconds", 60));
         }
     }
@@ -143,6 +145,13 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _session.Greet(id);
             if (_session.Entities[id].Name == "" && (id != _greeter || _clock - _greetedAt > GreetSeconds))
                 _hud.Say("You offer to exchange names.");
+        }
+        else if (key == Key.L && _session.ShortcutsAllowed)
+        {
+            Vector3 at = _self.Position + new Vector3(0, 0.3f, -2f).Rotated(Vector3.Up, _yaw);
+            if (_session.Terrain?.HeightAt(at.X, at.Z) is { } ground && ground > at.Y)
+                at.Y = ground;
+            _session.DropLog(at.ToShared());
         }
         else if (_session.ShortcutsAllowed && _session.Terrain?.Land is { } land)
         {
@@ -217,6 +226,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _collision.Ground = new GroundCollision(_session.Terrain, GetWorld3D().Space);
             AddChild(new GroundView(_session.Terrain));
             AddChild(new LandScenery(_session.Terrain));
+            AddChild(_logs = new LogField(_session));
         }
         _previous = _session.Predicted;
         _previousOffset = _session.VisualOffset;
@@ -287,6 +297,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _self.Pose(state.Facing, state.Flags);
 
         double view = _session.ViewTick(renderClock);
+        _logs?.Draw(view);
         foreach (var (id, entity) in _session.Entities)
         {
             var pose = entity.Sample(view);
@@ -310,9 +321,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _camera.Position = head + _camera.Basis.Z * RoomBehind(head, _camera.Basis.Z);
         _hud.Show(state, _self.Position.Y, (float)delta);
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Count}\n" +
-                       $"corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
+                       $"logs nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
                        "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack, right click dig, F raise, C cellar, E exchange names, wheel zoom, Esc free mouse, twice to leave" +
-                       (_session.ShortcutsAllowed ? "\nTest shortcuts: 1-5 regions, 6 8 0 lakes, 7 9 - river mouths" : "");
+                       (_session.ShortcutsAllowed ? "\nTest shortcuts: 1-5 regions, 6 8 0 lakes, 7 9 - river mouths, L drop a log" : "");
 
         if (_autopilot?.Observe(now, local, state.Frame) == true)
         {

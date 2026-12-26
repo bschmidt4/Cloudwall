@@ -18,6 +18,8 @@ public sealed class ServerOptions
     public float VoidHeight { get; init; } = -150f;
     public TerrainMap? Terrain { get; init; }
     public IWorldStore? Store { get; init; }
+    /// <summary>Leave null for worlds without loose objects.</summary>
+    public IObjectPhysics? ObjectPhysics { get; init; }
     /// <summary>Lets players jump anywhere. For testing only.</summary>
     public bool AllowShortcuts { get; init; }
 }
@@ -26,6 +28,8 @@ public sealed class ServerOptions
 public sealed class GameServer
 {
     private const int InterestEveryTicks = 6;
+    /// <summary>There can be thousands of objects and few of them move, so look less often.</summary>
+    private const int ObjectInterestEveryTicks = 15;
     /// <summary>Missing ticks a player may owe before the server moves on without them.</summary>
     private const float MaxDebt = 10f;
     private const int IdleTimeoutTicks = 60 * SimConfig.TickRate;
@@ -42,6 +46,8 @@ public sealed class GameServer
     private const float StandingSlack = 0.25f;
     private const float GreetReach = 5f;
     private const uint GreetTicks = 20 * SimConfig.TickRate;
+    /// <summary>Only test shortcuts can add logs for now.</summary>
+    private const int MaxLooseObjects = 5000;
     private const float AttackReach = 2.2f;
     private const float AttackHalfAngleCos = 0.5f;
 
@@ -50,6 +56,8 @@ public sealed class GameServer
     private readonly ServerOptions _options;
     private readonly ServerTerrain? _terrain;
     private readonly PlayerBook _book;
+    private readonly Action<Delivery> _sendToViewer;
+    private int _viewerPeer;
 
     private readonly Dictionary<int, uint> _waiting = [];
     private readonly Dictionary<int, int> _strikes = [];
@@ -70,6 +78,7 @@ public sealed class GameServer
     public FrameTable Frames { get; } = new();
     public ServerMetrics Metrics { get; } = new();
     public int PlayerCount => _players.Count;
+    public WorldObjects? Objects { get; }
 
     /// <summary>Raised when an attack lands: attacker, target.</summary>
     public event Action<uint, uint>? HitLanded;
@@ -83,6 +92,9 @@ public sealed class GameServer
         _book = new PlayerBook(saved);
         if (options.Terrain != null)
             _terrain = new ServerTerrain(options.Terrain, saved);
+        if (options.ObjectPhysics != null)
+            Objects = new WorldObjects(options.ObjectPhysics, options.VoidHeight);
+        _sendToViewer = delivery => Send(_viewerPeer, delivery);
         net.PeerConnected += peer => _waiting[peer] = CurrentTick;
         net.PeerDisconnected += OnDisconnected;
         net.PacketReceived += OnPacket;
@@ -97,6 +109,7 @@ public sealed class GameServer
         _net.Poll();
         KickSilentPeers();
         _collision.PlaceFrames(Frames, CurrentTick);
+        Objects?.Update(CurrentTick);
 
         foreach (var p in _players.Values)
             Simulate(p);
@@ -105,6 +118,8 @@ public sealed class GameServer
 
         foreach (var p in _players.Values)
         {
+            _viewerPeer = p.Peer;
+            Objects?.SendChanges(p.Objects, _writer, _sendToViewer);
             // Spread this work out so it doesn't all land on the same tick.
             if ((CurrentTick + p.Id) % InterestEveryTicks == 0)
             {
@@ -112,9 +127,15 @@ public sealed class GameServer
                 if (_terrain != null)
                     UpdateGround(p);
             }
+            if ((CurrentTick + p.Id) % ObjectInterestEveryTicks == 0)
+                Objects?.UpdateInterest(p.Objects, p.World, _writer, _sendToViewer);
             if ((CurrentTick + p.Id) % SimConfig.SnapshotEveryTicks == 0)
+            {
                 SendSnapshot(p);
+                Objects?.SendMovers(p.Objects, p.World, _writer, _sendToViewer);
+            }
         }
+        Objects?.ChangesSent();
         if (CurrentTick % SaveEveryTicks == 0)
             Save();
         Metrics.AddTick(Stopwatch.GetElapsedTime(start).TotalMilliseconds, _players.Count, SimConfig.TickDelta);
@@ -181,6 +202,7 @@ public sealed class GameServer
             MessageType.PlaceCellar when known => OnPlaceCellar(player!, ref r),
             MessageType.Greet when known => OnGreet(player!, ref r),
             MessageType.Teleport when known && _options.AllowShortcuts => OnTeleport(player!, ref r),
+            MessageType.DropLog when known && _options.AllowShortcuts => OnDropLog(player!, ref r),
             // Inputs can overtake the greeting being processed. Harmless.
             MessageType.Input => true,
             _ => false,
@@ -291,6 +313,22 @@ public sealed class GameServer
         return true;
     }
 
+    private bool OnDropLog(ServerPlayer p, ref PacketReader r)
+    {
+        var at = r.Vector3();
+        if (!r.Complete)
+            return false;
+        if (Objects == null || Objects.Count >= MaxLooseObjects || Vector3.Distance(at, p.World) > 12f)
+            return true;
+        // Stood on end and tipped away from the player, like a trunk that was just cut.
+        Vector3 away = at - p.World;
+        away.Y = 0f;
+        away = away.LengthSquared() > 0.01f ? Vector3.Normalize(away) : Vector3.UnitX;
+        uint id = Objects.Add(new ObjectPose(at + new Vector3(0f, LogShape.Length / 2f + 0.1f, 0f), Quaternion.Identity), resting: false);
+        Objects.Push(id, away * 0.8f, Vector3.Cross(Vector3.UnitY, away) * 1.2f);
+        return true;
+    }
+
     /// <summary>Two players learn each other's names once both have offered.</summary>
     private bool OnGreet(ServerPlayer p, ref PacketReader r)
     {
@@ -378,6 +416,7 @@ public sealed class GameServer
             if (ground > p.State.Position.Y)
                 p.State.Position.Y = p.World.Y = ground;
         }
+        Objects?.WakeOn(rect);
         return rect;
     }
 
@@ -544,6 +583,8 @@ public sealed class GameServer
         (float sin, float cos) = MathF.SinCos(attacker.State.Facing);
         var forward = new Vector3(-sin, 0f, -cos);
 
+        if (attacker.State.Frame == 0)
+            Objects?.Strike(attacker.World, forward, AttackReach);
         foreach (uint id in attacker.Visible.Keys)
         {
             if (!_players.TryGetValue(id, out var target) || !target.TryRewind(view, out ushort frame, out var position))

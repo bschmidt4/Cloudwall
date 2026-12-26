@@ -56,9 +56,8 @@ public sealed class GroundCollision
     }
 
     /// <summary>Makes sure there is ground to stand on around a point.</summary>
-    public void Prepare(NVector3 at)
+    public void Prepare(NVector3 at, float reach = 3f)
     {
-        const float reach = 3f;
         var (x0, z0) = TerrainMap.TileOf((int)MathF.Floor(at.X - reach), (int)MathF.Floor(at.Z - reach));
         var (x1, z1) = TerrainMap.TileOf((int)MathF.Floor(at.X + reach), (int)MathF.Floor(at.Z + reach));
         for (int x = x0; x <= x1; x++)

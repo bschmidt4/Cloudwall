@@ -19,7 +19,7 @@ public sealed class GodotCollision : ICollisionWorld
     private readonly Rid _space;
     private readonly Rid _probe;
     private readonly CapsuleShape3D _shape = new() { Radius = Locomotion.CapsuleRadius, Height = Locomotion.CapsuleHeight };
-    private readonly PhysicsTestMotionParameters3D _parameters = new() { Margin = Margin, MaxCollisions = 1 };
+    private readonly PhysicsTestMotionParameters3D _parameters = new() { Margin = Margin, MaxCollisions = 6 };
     private readonly PhysicsTestMotionResult3D _result = new();
     private readonly Dictionary<ushort, (Rid Body, ConcavePolygonShape3D Shape)> _islands = [];
 
@@ -46,7 +46,14 @@ public sealed class GodotCollision : ICollisionWorld
         hit = default;
         if (!PhysicsServer3D.BodyTestMotion(_probe, _parameters, _result))
             return false;
-        hit = new SweepHit { Travel = _result.GetTravel().ToShared(), Normal = _result.GetCollisionNormal().ToShared() };
+        // Touching several things at once, the engine lists them in an order that differs between computers.
+        // Taking the one most in the way gives the client and server the same answer.
+        Vector3 normal = _result.GetCollisionNormal();
+        float against = normal.Dot(_parameters.Motion);
+        for (int i = 1; i < _result.GetCollisionCount(); i++)
+            if (_result.GetCollisionNormal(i) is var other && other.Dot(_parameters.Motion) is var dot && dot < against)
+                (normal, against) = (other, dot);
+        hit = new SweepHit { Travel = _result.GetTravel().ToShared(), Normal = normal.ToShared() };
         return true;
     }
 

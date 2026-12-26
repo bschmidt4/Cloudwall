@@ -18,6 +18,8 @@ internal static class LoadTest
         public float Yaw;
         public int NextTurn;
         public bool WasJoined, Lost;
+        /// <summary>A crowd stays around where it arrived.</summary>
+        public System.Numerics.Vector3 Home;
     }
 
     public static int Run(Options o)
@@ -69,7 +71,7 @@ internal static class LoadTest
         double kbps = (bots.Sum(b => b.Session.BytesReceived) - measuredFrom) / 1024.0 / span / count;
         double rate = (bots.Sum(b => b.Session.SnapshotsReceived) - snapshotsFrom) / span / count;
         Console.WriteLine($"[bots] RESULT scenario={scenario} joined={joined}/{count} lost={lost} " +
-                          $"down={kbps:0.0}KB/s/player snapshots={rate:0.0}/s visible={bots.Average(b => b.Session.Entities.Count):0}");
+                          $"down={kbps:0.0}KB/s/player snapshots={rate:0.0}/s visible={bots.Average(b => b.Session.Entities.Count):0} logs={bots.Average(b => b.Session.Objects.Count):0}");
         foreach (string? reason in bots.Select(b => b.Session.DisconnectReason).Where(r => r != null).Distinct())
             Console.WriteLine($"[bots] disconnect reason: {reason}");
         foreach (var bot in bots)
@@ -86,12 +88,14 @@ internal static class LoadTest
             bot.Lost |= bot.WasJoined;
             return;
         }
+        if (!bot.WasJoined && scenario == "crowd")
+            bot.Home = s.Confirmed.Position;
         bot.WasJoined = true;
         if (tick >= bot.NextTurn)
         {
             bot.NextTurn = tick + bot.Random.Next(30, 150);
             bot.Yaw = bot.Random.NextSingle() * MathF.Tau;
-            var p = s.Confirmed.Position;
+            var p = s.Confirmed.Position - bot.Home;
             float limit = scenario == "crowd" ? 15f : 900f;
             // Yaw 0 looks along -Z, so this turns back toward the middle.
             if (p.X * p.X + p.Z * p.Z > limit * limit)

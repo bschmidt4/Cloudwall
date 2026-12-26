@@ -21,6 +21,9 @@ public partial class ServerMain(LaunchArgs args) : Node3D
     private GameServer? _server;
     private GodotCollision _collision = null!;
     private SqliteWorldStore? _store;
+    private LogPhysics? _logs;
+    private LogTest? _logTest;
+    private double _slowestStep;
     private StreamWriter? _log;
     private int _ticks, _attacksLanded;
 
@@ -56,7 +59,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         if (args.Get("metrics", "") is { Length: > 0 } path)
         {
             _log = new StreamWriter(path) { AutoFlush = true };
-            _log.WriteLine("seconds,players,p50_ms,p99_ms,max_ms,within_budget_percent,down_kbps_per_player,disconnects");
+            _log.WriteLine("seconds,players,p50_ms,p99_ms,max_ms,within_budget_percent,down_kbps_per_player,disconnects,slowest_step_ms,logs,rolling");
         }
         GD.Print($"[server] map {map} on port {port}, " + (_store == null ? "not saved" : $"saved to {Path.GetFullPath(WorldPath)}"));
     }
@@ -74,6 +77,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
     {
         try
         {
+            _logTest?.Tick();
             _server!.Tick();
         }
         catch (Exception e)
@@ -81,13 +85,18 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             Stop("stopped", e);
             return;
         }
+        // How long everything took, physics included. The engine updates this once a second with the slowest step.
+        if (_ticks % SimConfig.TickRate == 0)
+            _slowestStep = Math.Max(_slowestStep, Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000);
         if (++_ticks % (ReportSeconds * SimConfig.TickRate) != 0)
             return;
         var m = _server.Metrics.Take(_server.PlayerCount, 1000.0 / SimConfig.TickRate);
         _log?.WriteLine(FormattableString.Invariant(
-            $"{_ticks / SimConfig.TickRate},{m.Players},{m.P50Ms:0.00},{m.P99Ms:0.00},{m.MaxMs:0.00},{m.WithinBudgetPercent:0.00},{m.DownKBpsPerPlayer:0.0},{m.Disconnects}"));
+            $"{_ticks / SimConfig.TickRate},{m.Players},{m.P50Ms:0.00},{m.P99Ms:0.00},{m.MaxMs:0.00},{m.WithinBudgetPercent:0.00},{m.DownKBpsPerPlayer:0.0},{m.Disconnects},{_slowestStep:0.00},{_server.Objects?.Count ?? 0},{_server.Objects?.MovingCount ?? 0}"));
         GD.Print($"[server] players={m.Players} tick p50={m.P50Ms:0.00}ms p99={m.P99Ms:0.00}ms max={m.MaxMs:0.00}ms " +
-                 $"on-time={m.WithinBudgetPercent:0.00}% down={m.DownKBpsPerPlayer:0.0}KB/s/player left={m.Disconnects} hits={_attacksLanded}");
+                 $"on-time={m.WithinBudgetPercent:0.00}% down={m.DownKBpsPerPlayer:0.0}KB/s/player left={m.Disconnects} hits={_attacksLanded}" +
+                 (_server.Objects is { Count: > 0 } o ? $" logs={o.Count} rolling={o.MovingCount}" : "") + $" slowest-step={_slowestStep:0.00}ms");
+        _slowestStep = 0;
     }
 
     public override void _ExitTree()
@@ -104,6 +113,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         {
             _store?.Dispose();
             _net?.Dispose();
+            _logs?.Free();
             _collision?.Free();
             _log?.Dispose();
         }
@@ -121,9 +131,11 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         _store = new SqliteWorldStore(path);
         _collision.Ground = new GroundCollision(map, GetWorld3D().Space);
         int only = args.Get("start", -1);
-        return new GameServer(_net!, _collision, new ServerOptions
+        _logs = new LogPhysics(GetWorld3D().Space, _collision.Ground);
+        var server = new GameServer(_net!, _collision, new ServerOptions
         {
             Terrain = map,
+            ObjectPhysics = _logs,
             Store = _store,
             AllowShortcuts = args.Has("shortcuts"),
             // Far below the clouds, so the fall lasts about 17 seconds.
@@ -136,6 +148,10 @@ public partial class ServerMain(LaunchArgs args) : Node3D
                 return new NVector3(x, map.StandingHeightAt(x, z) + 1f, z);
             },
         });
+        // Risk test: scatter logs around the first start point and keep some of them rolling.
+        if (args.Get("logs", 0) is > 0 and var logs)
+            _logTest = new LogTest(server.Objects!, map, logs, args.Get("rolling", 30), args.Get("log-radius", 90));
+        return server;
     }
 
     /// <summary>One large island drifting at 1 m/s over nothing at all.</summary>

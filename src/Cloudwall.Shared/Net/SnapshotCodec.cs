@@ -24,10 +24,7 @@ public static class SnapshotCodec
         w.Bool(sameFrame);
         if (!sameFrame)
             w.UInt16(pose.Frame);
-        Vector3 d = (pose.Position - origin) * Scale;
-        w.Int16(Quantize(d.X));
-        w.Int16(Quantize(d.Y));
-        w.Int16(Quantize(d.Z));
+        WriteOffset(w, pose.Position - origin);
         w.Byte((byte)(int)MathF.Round(pose.Facing / MathF.Tau * 256f));
         w.Byte(pose.Flags);
     }
@@ -36,9 +33,20 @@ public static class SnapshotCodec
     {
         uint id = r.VarUInt();
         ushort frame = r.Bool() ? viewerFrame : r.UInt16();
-        Vector3 offset = new(r.Int16() / Scale, r.Int16() / Scale, r.Int16() / Scale);
+        Vector3 offset = ReadOffset(ref r);
         return (id, frame, offset, r.Byte() / 256f * MathF.Tau, r.Byte());
     }
+
+    /// <summary>A position near the viewer, in 6 bytes.</summary>
+    public static void WriteOffset(PacketWriter w, Vector3 offset)
+    {
+        offset *= Scale;
+        w.Int16(Quantize(offset.X));
+        w.Int16(Quantize(offset.Y));
+        w.Int16(Quantize(offset.Z));
+    }
+
+    public static Vector3 ReadOffset(ref PacketReader r) => new(r.Int16() / Scale, r.Int16() / Scale, r.Int16() / Scale);
 
     private static short Quantize(float v) => (short)Math.Clamp(MathF.Round(v), short.MinValue, short.MaxValue);
 }
