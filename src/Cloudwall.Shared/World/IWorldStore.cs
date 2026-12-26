@@ -31,6 +31,8 @@ public sealed class WorldChanges
 {
     /// <summary>The map this world was built on. Saved ground only makes sense on the same one.</summary>
     public ulong LandId { get; set; }
+    /// <summary>Whether natural caves were given their places. That happens once in each world.</summary>
+    public bool CavesPlaced { get; set; }
     public List<(int X, int Z, byte[] Data)> Tiles { get; } = [];
     public List<Cellar> Cellars { get; } = [];
     /// <summary>The key of whoever dug a cellar. Empty if it is nobody's any more.</summary>
@@ -66,7 +68,7 @@ public sealed class WorldChanges
         && Objects.Count == 0 && GoneObjects.Count == 0 && GoneProps.Count == 0 && Plants.Count == 0
         && Buildings.Count == 0 && Pieces.Count == 0 && GoneBuildings.Count == 0 && GonePieces.Count == 0 && Allowances.Count == 0
         && Crops.Count == 0 && GoneCrops.Count == 0 && Trees.Count == 0
-        && CellarOwners.Count == 0 && IdleCellars.Count == 0 && Rock.Count == 0;
+        && CellarOwners.Count == 0 && IdleCellars.Count == 0 && Rock.Count == 0 && !CavesPlaced;
 }
 
 public interface IWorldStore : IDisposable

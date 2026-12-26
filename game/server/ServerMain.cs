@@ -158,6 +158,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             // Checks that choose the time also need the same weather each time.
             Sky = args.Get("weather", args.Has("time") ? "clear" : "") is { Length: > 0 } sky ? Enum.Parse<SkyKind>(sky, ignoreCase: true) : null,
             BuildAnywhere = args.Has("build-anywhere"),
+            Caves = !args.Has("no-caves"),
             BuildingsLoaded = builds => _buildings = new BuildingCollision(builds, GetWorld3D().Space),
             // Far below the clouds, so the fall lasts about 17 seconds.
             VoidHeight = -850f,
@@ -169,6 +170,8 @@ public partial class ServerMain(LaunchArgs args) : Node3D
                 return new NVector3(x, map.StandingHeightAt(x, z) + 1f, z);
             },
         });
+        foreach (var cave in map.Cellars.Where(c => c.Natural))
+            GD.Print($"[server] cave at {cave.X},{cave.Z}");
         if (server.FellOnLoad > 0)
             GD.Print($"[server] {server.FellOnLoad} built pieces fell, because the building rules are stricter now");
         if (args.Get("pieces", 0) is > 0 and var pieces)

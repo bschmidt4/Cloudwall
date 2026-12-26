@@ -83,6 +83,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         BuildProblem.BuiltAbove => "Something built above reaches down there. Take it down and build it again",
         BuildProblem.NotYours => "You can only dig tunnels where your own claim is above",
         BuildProblem.TunnelsFull => "This cellar already has as many tunnels as it can hold",
+        BuildProblem.NearCave => "Nobody can build, dig or plant this close to a cave",
         BuildProblem.PackFull => "Your pack is full",
         BuildProblem.Soil => "That does not grow in this region",
         BuildProblem.TreesTooClose => "Another tree is too close. Leave about 8 m between them",
@@ -191,7 +192,8 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     public static BuildProblem NearStart(ClientSession session, NVector3 at)
     {
         int clear = session.Data.Building.StartClear;
-        return session.Terrain!.Land.Starts.Any(s => new Vector2(s.X - at.X, s.Z - at.Z).LengthSquared() < clear * clear) ? BuildProblem.NearStart : BuildProblem.None;
+        return session.Terrain!.Land.Starts.Any(s => new Vector2(s.X - at.X, s.Z - at.Z).LengthSquared() < clear * clear) ? BuildProblem.NearStart
+            : session.Data.Tunnels is { } tunnels && session.Terrain.NearCave(at.X, at.Z, tunnels.CaveClear) ? BuildProblem.NearCave : BuildProblem.None;
     }
 
     private void Show(Mesh mesh, Transform3D at, string name, string turn)

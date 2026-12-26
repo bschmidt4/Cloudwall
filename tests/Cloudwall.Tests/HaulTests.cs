@@ -202,7 +202,7 @@ public sealed class HaulTests
     }
 
     /// <summary>Land whose height depends only on how far along Z one is.</summary>
-    private sealed class Hill(Func<float, float> height, Func<float, float>? water = null) : ICollisionWorld
+    private sealed class Hill(Func<float, float> height, Func<float, float>? water = null, bool cellar = false) : ICollisionWorld
     {
         public bool Sweep(Vector3 feet, Vector3 motion, out SweepHit hit)
         {
@@ -211,11 +211,12 @@ public sealed class HaulTests
             if (motion.Y >= 0f || !(feet.Y + motion.Y < ground))
                 return false;
             float slope = (height(feet.Z + 0.01f) - height(feet.Z - 0.01f)) / 0.02f;
-            hit = new SweepHit { Travel = new Vector3(0f, Math.Min(0f, ground - feet.Y), 0f), Normal = Vector3.Normalize(new Vector3(0f, 1f, -slope)) };
+            hit = new SweepHit { Travel = new Vector3(0f, cellar ? ground - feet.Y : Math.Min(0f, ground - feet.Y), 0f), Normal = Vector3.Normalize(new Vector3(0f, 1f, -slope)) };
             return true;
         }
 
-        public float GroundAt(Vector3 feet) => height(feet.Z);
+        public float GroundAt(Vector3 feet) => cellar ? float.NaN : height(feet.Z);
+        public float HeightAt(float z) => height(z);
         public float WaterAt(Vector3 feet, out Vector3 flow)
         {
             flow = default;
@@ -226,8 +227,8 @@ public sealed class HaulTests
     /// <summary>Pulls a cart toward -Z for some seconds and returns where it and its puller end up.</summary>
     private static MoveState Pull(Hill world, float seconds, float forward = 1f, float side = 0f)
     {
-        var s = new MoveState { Burden = Burden.Cart, Cart = 1, Position = new Vector3(0, world.GroundAt(default), 0) };
-        s.Axle = new Vector3(0, world.GroundAt(new Vector3(0, 0, CartShape.Longest)), CartShape.Longest);
+        var s = new MoveState { Burden = Burden.Cart, Cart = 1, Position = new Vector3(0, world.HeightAt(0f), 0) };
+        s.Axle = new Vector3(0, world.HeightAt(CartShape.Longest), CartShape.Longest);
         for (int i = 0; i < seconds * 30; i++)
             Locomotion.Step(ref s, PlayerInput.Create((uint)i, side, forward, 0, Buttons.None), world, new FrameTable(), i);
         return s;
@@ -246,6 +247,11 @@ public sealed class HaulTests
         Assert.Equal(Burden.Cart, steep.Burden);
         Assert.InRange(steep.Axle.Z, -11f, -9f);
         Assert.InRange(steep.Position.Z, -14f, -11f);
+
+        // Out of a cave they can, or they would be stuck there for good.
+        var cave = Pull(new Hill(z => Math.Clamp((-10f - z) * 0.7f, 0f, 3.5f), cellar: true), 8f);
+        Assert.Equal(Burden.Cart, cave.Burden);
+        Assert.InRange(cave.Axle.Z, -40f, -18f);
 
         var edge = Pull(new Hill(z => z < -10f ? -300f : 0f), 8f);
         Assert.InRange(edge.Axle.Z, -10.1f, 2.8f);

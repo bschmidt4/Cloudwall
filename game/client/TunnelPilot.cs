@@ -42,7 +42,7 @@ public sealed class TunnelPilot : IPilot
     public float? Pitch { get; private set; }
 
     private NVector3 Me => _session.Predicted.Position;
-    private Cellar Room => _session.Terrain!.Cellars.First();
+    private Cellar Room => _session.Terrain!.Cellars.Where(c => !c.Natural).First();
     private bool Dug(RockCell cell) => _session.Terrain!.RockAt(Room.Id, cell) is { Open: true };
 
     /// <summary>The nearest place where the vein is where it should be, and the ground allows the rest.</summary>
@@ -170,7 +170,7 @@ public sealed class TunnelPilot : IPilot
                 yield return w;
             _session.PlaceHatch(_spot);
         }
-        foreach (int w in Until(() => _session.Terrain!.Cellars.Count == 1, "there is a cellar", 20))
+        foreach (int w in Until(() => _session.Terrain!.Cellars.Count(c => !c.Natural) == 1, "there is a cellar", 20))
             yield return w;
         if (_problems.Count > 0)
             yield break;
@@ -243,7 +243,7 @@ public sealed class TunnelPilot : IPilot
     {
         _session.Teleport(_spot.X + 1f, _spot.Z - 3f);
         _session.GiveItem(_session.Data.Find("stone_pick")!.Index, 1);
-        foreach (int w in Until(() => _session.Terrain!.Cellars.Count == 1 && Dug(Theirs), "the tunnels are still there", 10))
+        foreach (int w in Until(() => _session.Terrain!.Cellars.Count(c => !c.Natural) == 1 && Dug(Theirs), "the tunnels are still there", 10))
             yield return w;
         if (_problems.Count > 0)
             yield break;

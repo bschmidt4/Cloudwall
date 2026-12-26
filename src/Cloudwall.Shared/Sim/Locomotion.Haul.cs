@@ -9,6 +9,8 @@ public static partial class Locomotion
 {
     /// <summary>The steepest rise a cart can be pulled up: about 24 degrees.</summary>
     private const float MaxCartRise = 0.45f;
+    /// <summary>The same on bare rock, for caves. A cart that rolled into one has to come out again.</summary>
+    private const float MaxRockRise = 0.95f;
     /// <summary>How deep the wheels can go into water.</summary>
     private const float MaxCartDepth = 0.8f;
     private const float WheelLift = 0.35f, WheelDrop = 0.6f;
@@ -73,7 +75,8 @@ public static partial class Locomotion
         float rise = -(down.Normal.X * motion.X + down.Normal.Z * motion.Z) / (down.Normal.Y * motion.Length());
         // One that is too deep already may still come out toward the shore.
         float depth = world.WaterAt(p, out _) - p.Y;
-        if (rise > MaxCartRise && p.Y > axle.Y || depth > MaxCartDepth && !(depth < world.WaterAt(axle, out _) - axle.Y))
+        // Below ground, where no height of it is known, there may be no other way out.
+        if (rise > (float.IsNaN(world.GroundAt(p)) ? MaxRockRise : MaxCartRise) && p.Y > axle.Y || depth > MaxCartDepth && !(depth < world.WaterAt(axle, out _) - axle.Y))
             return false;
         axle = p;
         return true;

@@ -44,28 +44,28 @@ public static class Tunnels
     private const float Cover = 0.6f;
 
     /// <summary>The corner of a block with the lowest X and Z, on the map.</summary>
-    public static Vector2 CornerOf(in Cellar c, RockCell cell) => new(c.X - 2f + cell.X * Size, c.Z + Cellar.OpeningLength + cell.Z * Size);
+    public static Vector2 CornerOf(in Cellar c, RockCell cell) => new(c.RoomX + cell.X * Size, c.Z + Cellar.OpeningLength + cell.Z * Size);
 
     public static Vector3 MiddleOf(in Cellar c, RockCell cell) =>
         new(CornerOf(c, cell).X + Size / 2f, c.Height - (FloorDepth + CeilingDepth) / 2f, CornerOf(c, cell).Y + Size / 2f);
 
     public static RockCell? CellAt(in Cellar c, float x, float z)
     {
-        float cx = MathF.Floor((x - c.X + 2f) / Size), cz = MathF.Floor((z - c.Z - Cellar.OpeningLength) / Size);
+        float cx = MathF.Floor((x - c.RoomX) / Size), cz = MathF.Floor((z - c.Z - Cellar.OpeningLength) / Size);
         return MathF.Abs(cx) <= RockCell.Range && MathF.Abs(cz) <= RockCell.Range ? new RockCell((sbyte)cx, (sbyte)cz) : null;
     }
 
     /// <summary>The ground above must stay at least this high.</summary>
-    public static float LeastGround(in Cellar c, RockCell cell) => cell.IsStairs ? c.Height - Cellar.CeilingDepth + Cover : c.Height - CeilingDepth + Wall + Cover;
+    public static float LeastGround(in Cellar c, RockCell cell) => cell.IsStairs ? c.Height - Cellar.CeilingDepth + Cover : c.Height - CeilingDepth + c.Rim + Cover;
 
     /// <summary>The top of the ceiling, which nothing built may reach below.</summary>
-    public static float RoofOf(in Cellar c, RockCell cell) => c.Height - (cell.IsStairs || cell.InRoom ? Cellar.CeilingDepth : CeilingDepth) + Wall;
+    public static float RoofOf(in Cellar c, RockCell cell) => c.Height - (cell.IsStairs || cell.InRoom ? Cellar.CeilingDepth : CeilingDepth) + c.Rim;
 
     /// <summary>All the space a block takes up once it is dug, walls included.</summary>
     public static (Vector3 Center, Vector3 Size) SpaceOf(in Cellar c, RockCell cell)
     {
-        float top = RoofOf(c, cell), bottom = c.Height - FloorDepth - Wall;
-        return (MiddleOf(c, cell) with { Y = (top + bottom) / 2f }, new Vector3(Size + 2f * Wall, top - bottom, Size + 2f * Wall));
+        float top = RoofOf(c, cell), bottom = c.Height - FloorDepth - c.Rim;
+        return (MiddleOf(c, cell) with { Y = (top + bottom) / 2f }, new Vector3(Size + 2f * c.Rim, top - bottom, Size + 2f * c.Rim));
     }
 
     /// <summary>Whether someone can walk from one block to the one beside it.</summary>

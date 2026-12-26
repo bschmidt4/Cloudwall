@@ -22,7 +22,7 @@ public sealed partial class GameServer
         if (_options.Data is not { Tunnels: { } rules, Gathering: { } gathering } || p.Pack.KindIn(p.Hand) is not { Tool: ToolKind.Pick } tool
             || _terrain!.Map.RockInFront(p.World, forward, AttackReach) is not var (cellar, cell, face, distance) || distance > nearer)
             return false;
-        if (rules.IsVein(cellar, cell))
+        if (cellar.Natural || rules.IsVein(cellar, cell))
             StrikeVein(p, cellar, cell, tool, rules, gathering);
         else
             StrikeBlock(p, cellar, cell, face, tool, rules, gathering);
@@ -84,7 +84,7 @@ public sealed partial class GameServer
             for (int side = 0; side < 4; side++)
                 if (cell.Next(side) is var next && next.InRange && _terrain.Map.RockAt(cellar.Id, next) == null && rules.IsVein(cellar, next))
                 {
-                    _terrain.SetVein(cellar.Id, next, rules.VeinStones, Clock(), rules);
+                    _terrain.SetVein(cellar.Id, next, rules.VeinStones, Clock(), rules.VeinsIn(cellar));
                     changed.Add(next);
                 }
         SendRock(cellar, changed);
@@ -95,15 +95,19 @@ public sealed partial class GameServer
 
     private void StrikeVein(ServerPlayer p, in Cellar cellar, RockCell cell, ItemKind tool, TunnelRules rules, GatherRules gathering)
     {
-        // In a base, what is in the ground belongs to its people.
-        if (MayChange(p, Tunnels.MiddleOf(cellar, cell) with { Y = cellar.Height }, out string? owner, ground: true) is not BuildProblem.None and var problem)
+        // In a base, what is in the ground belongs to its people. A natural cave is everyone's, whatever is built above.
+        if (!cellar.Natural)
         {
-            RefuseNowAndThen(p, problem);
-            return;
+            if (MayChange(p, Tunnels.MiddleOf(cellar, cell) with { Y = cellar.Height }, out string? owner, ground: true) is not BuildProblem.None and var problem)
+            {
+                RefuseNowAndThen(p, problem);
+                return;
+            }
+            if (_terrain!.OwnerOf(cellar.Id) == null)
+                _terrain.SetOwner(cellar.Id, owner ?? p.Key);
         }
-        if (_terrain!.OwnerOf(cellar.Id) == null)
-            _terrain.SetOwner(cellar.Id, owner ?? p.Key);
-        double left = _terrain.StonesIn(cellar.Id, cell, Clock(), rules);
+        var veins = rules.VeinsIn(cellar);
+        double left = _terrain!.StonesIn(cellar.Id, cell, Clock(), veins);
         if (left < 1.0)
             return;
         var stone = new ItemStack(gathering.Stone.Index, 1);
@@ -114,8 +118,8 @@ public sealed partial class GameServer
         }
         var work = Begin(_workedRock, (cellar.Id, cell), CurrentTick);
         work.Done += tool.Power;
-        int stones = Math.Min((int)(work.Done / rules.VeinHits), (int)left);
-        work.Done %= rules.VeinHits;
+        int stones = Math.Min((int)(work.Done / veins.Hits), (int)left);
+        work.Done %= veins.Hits;
         SendStruck(p, new StruckInfo(p.Id, null, 0, 0f, null, false, (cellar.Id, cell)));
         WearTool(p);
         if (stones < 1)
@@ -123,7 +127,7 @@ public sealed partial class GameServer
         p.LeftAMark = true;
         stones = p.Pack.Add(stone with { Count = (ushort)stones });
         PackChanged(p);
-        if (_terrain.SetVein(cellar.Id, cell, left - stones, Clock(), rules))
+        if (_terrain.SetVein(cellar.Id, cell, left - stones, Clock(), veins))
             SendRock(cellar, [cell]);
     }
 

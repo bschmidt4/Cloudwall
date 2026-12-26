@@ -20,6 +20,13 @@ internal sealed partial class ServerTerrain
     private uint _nextCellar = 1;
 
     public TerrainMap Map { get; }
+    /// <summary>The number that the next cellar gets.</summary>
+    public uint NextCellar => _nextCellar;
+    public bool CavesPlaced { get; private set; }
+    private bool _cavesToSave;
+
+    /// <summary>Remembers that the caves of this world have their places.</summary>
+    public void CavesArePlaced() => CavesPlaced = _cavesToSave = true;
 
     public ServerTerrain(TerrainMap map, WorldChanges? saved)
     {
@@ -43,6 +50,7 @@ internal sealed partial class ServerTerrain
             foreach (var (cellar, owner) in saved.CellarOwners)
                 _cellarOwners[cellar] = owner;
             LoadRock(saved);
+            CavesPlaced = saved.CavesPlaced;
             foreach (var (x, z, gone) in saved.GoneProps)
                 map.Flora.SetGone((x, z), gone);
             foreach (var (id, ready) in saved.Plants)
@@ -58,9 +66,9 @@ internal sealed partial class ServerTerrain
     /// <summary>The key of whoever dug a cellar, or null if it is nobody's.</summary>
     public string? OwnerOf(uint cellar) => _cellarOwners.GetValueOrDefault(cellar);
 
-    public bool TryPlaceCellar(Vector3 at, string? owner, out Cellar cellar, out GroundRect rect)
+    public bool TryPlaceCellar(Vector3 at, string? owner, out Cellar cellar, out GroundRect rect, uint cave = 0)
     {
-        if (!Map.TryPlaceCellar(_nextCellar, at, out cellar, out rect))
+        if (!Map.TryPlaceCellar(_nextCellar, at, out cellar, out rect, cave))
             return false;
         _nextCellar++;
         _newCellars.Add(cellar);
@@ -86,8 +94,8 @@ internal sealed partial class ServerTerrain
         _plantsToSave.Add(id);
     }
 
-    /// <summary>Picked plants and finds whose time has come. So has that of any that would take longer than usual, because the clock or the rules changed.</summary>
-    public List<PropId> Ripe(long now, Func<PropId, long> usual) => [.. _picked.Where(p => now >= p.Value || p.Value > now + usual(p.Key)).Select(p => p.Key)];
+    /// <summary>Picked plants and finds whose time has come. So has that of any that would take longer than usual, because the clock or the rules changed. A clock is often set back by a moment, which doesn't count.</summary>
+    public List<PropId> Ripe(long now, Func<PropId, long> usual) => [.. _picked.Where(p => now >= p.Value || p.Value > now + usual(p.Key) + 60).Select(p => p.Key)];
 
     /// <summary>Lets finds come back that were picked up before any did.</summary>
     public void FindsReturn(Func<PropId, long> ready)
@@ -111,6 +119,9 @@ internal sealed partial class ServerTerrain
     public void Collect(WorldChanges changes)
     {
         changes.LandId = Map.Land.Id;
+        // Only once, or there would always be something to save.
+        changes.CavesPlaced = _cavesToSave;
+        _cavesToSave = false;
         var w = new PacketWriter(8192);
         foreach (var (x, z) in _dirty)
         {

@@ -67,13 +67,13 @@ public sealed class GatherTests : IDisposable
         public Func<Vector3, Vector3, bool>? Wall { set => _ground.Wall = value; }
         private readonly Ground _ground;
 
-        public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null)
+        public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null, bool caves = false)
         {
             Net = new FakeNetwork(1);
             Server = new GameServer(Net.ServerEnd, _ground = new Ground(Map), new ServerOptions
             {
                 Terrain = Map, Store = store, Data = data ?? Data, ObjectPhysics = Physics, AllowShortcuts = true, VoidHeight = -850f,
-                SpawnPoint = (_, _) => spawn, Sky = SkyKind.Clear,
+                SpawnPoint = (_, _) => spawn, Sky = SkyKind.Clear, Caves = caves,
             });
         }
 

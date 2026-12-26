@@ -2,6 +2,7 @@
 # Builds everything, then runs the unit tests and every game check side by side. With "load", also runs the
 # 200-player load test with 20,000 pieces, 2,000 logs, 300 animals and 200 fires in the rain afterwards, on its own so that nothing disturbs the timing. Logs go to the folder it prints.
 cd "$(dirname "$0")/.." || exit 1
+. tools/ready.sh
 G="${GODOT:?Set GODOT to the Godot console executable}"
 P="${PORT:-8800}"
 D=$(mktemp -d); W=$(cygpath -m "$D" 2>/dev/null || echo "$D")
@@ -13,7 +14,7 @@ done
 BOTS=(dotnet tools/Cloudwall.Bots/bin/Release/net10.0/Cloudwall.Bots.dll)
 island() {
   "$G" --headless --path game -- --server --map island --port $1 > "$D/island-server.txt" 2>&1 & local s=$!
-  sleep 4
+  ready "$D/island-server.txt"
   "${BOTS[@]}" proxy --listen $(($1+1)) --port $1 --latency 100 --loss 2 > /dev/null 2>&1 & local q=$! w=()
   sleep 1
   for n in A B; do timeout 80 "$G" --headless --path game -- --autopilot --seconds 35 --name $n --port $(($1+1)) & w+=($!); done
@@ -33,7 +34,7 @@ wait $ISLAND
 [ "$(grep -c 'corrections=0 ' "$D/island.txt")" = 2 ] && echo "PASS island" || { echo "FAIL island"; BAD=1; grep RESULT "$D/island.txt"; }
 if [ "$1" = load ]; then
   "$G" --headless --path game -- --server --map land --start 0 --pieces 20000 --logs 2000 --rolling 30 --animals 300 --fires 200 --weather rain --metrics "$W/load.csv" --world "$W/load.db" --port $((P+30)) > "$D/load-server.txt" 2>&1 & S=$!
-  sleep 5
+  ready "$D/load-server.txt"
   "${BOTS[@]}" proxy --listen $((P+31)) --port $((P+30)) --latency 100 --loss 2 > /dev/null 2>&1 & Q=$!
   sleep 1
   "${BOTS[@]}" --port $((P+31)) --count 200 --scenario crowd --seconds 36 2>&1 | grep RESULT

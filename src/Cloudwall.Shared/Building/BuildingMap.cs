@@ -224,7 +224,7 @@ public sealed class BuildingMap(BuildRules rules)
     {
         const float half = PieceForm.Grid / 2f;
         foreach (var c in ground.Cellars)
-            if (MathF.Abs(c.X + 1f - aim.X) < 12f && MathF.Abs(c.Z + 6f - aim.Z) < 12f)
+            if (!c.Natural && MathF.Abs(c.X + 1f - aim.X) < 12f && MathF.Abs(c.Z + 6f - aim.Z) < 12f)
             {
                 // The stairs are 2 m by 5 m, so they take up the middle of two cells.
                 var corner = new Vector3(c.X - 0.5f, c.Height + FirstAbove, c.Z - 0.5f);

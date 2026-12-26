@@ -335,9 +335,15 @@ public sealed partial class GameServer
         var flora = _terrain!.Map.Flora;
         for (int x = x0; x <= x1; x++)
             for (int z = z0; z <= z1; z++)
+            {
+                // Branches and stones only where the ground is gone.
+                foreach (var find in flora.FindsIn((x, z)))
+                    if (find.Position is var at && at.X >= r.MinX && at.X <= r.MaxX && at.Z >= r.MinZ && at.Z <= r.MaxZ && flora.Stands((x, z), find) && float.IsNaN(_terrain.Map.HeightAt(at.X, at.Z)))
+                        PickPlant(new PropId((short)x, (short)z, find.Index));
                 foreach (var plant in flora.PlantsIn((x, z)))
                     if (plant.Position is var at && at.X >= r.MinX && at.X <= r.MaxX && at.Z >= r.MinZ && at.Z <= r.MaxZ && flora.Stands((x, z), plant) && Covered(plant))
                         PickPlant(new PropId((short)x, (short)z, plant.Index));
+            }
     }
 
     private void ClearPlantsAround(Vector3 piece) =>

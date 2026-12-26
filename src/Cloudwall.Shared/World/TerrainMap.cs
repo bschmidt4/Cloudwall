@@ -141,7 +141,7 @@ public sealed partial class TerrainMap(LandMap land)
     {
         foreach (var c in _cellars)
         {
-            float x = MathF.Max(MathF.Max(c.X - at.X, at.X - c.X - Cellar.OpeningWidth), 0f);
+            float x = MathF.Max(MathF.Max(c.X - at.X, at.X - c.X - c.Width), 0f);
             float z = MathF.Max(MathF.Max(c.Z - at.Z, at.Z - c.Z - Cellar.OpeningLength), 0f);
             if (x * x + z * z < distance * distance)
                 return true;
@@ -171,9 +171,10 @@ public sealed partial class TerrainMap(LandMap land)
         CellarAt((int)MathF.Round(x), (int)MathF.Round(z)) is { } c ? c.Height : HeightAt(x, z);
 
     /// <summary>Levels the ground and opens a hatch, if the spot allows it.</summary>
-    public bool TryPlaceCellar(uint id, Vector3 at, out Cellar cellar, out GroundRect rect)
+    /// <param name="cave">For a natural cave, the number of its shape.</param>
+    public bool TryPlaceCellar(uint id, Vector3 at, out Cellar cellar, out GroundRect rect, uint cave = 0)
     {
-        if (!Fits(id, at, out cellar, out rect))
+        if (!Fits(id, at, cave, out cellar, out rect))
             return false;
         for (int z = rect.MinZ; z <= rect.MaxZ; z++)
             for (int x = rect.MinX; x <= rect.MaxX; x++)
@@ -186,12 +187,15 @@ public sealed partial class TerrainMap(LandMap land)
     }
 
     /// <summary>Whether a cellar could go here, as far as the ground is concerned.</summary>
-    public bool CanPlaceCellar(Vector3 at) => Fits(0, at, out _, out _);
+    public bool CanPlaceCellar(Vector3 at) => Fits(0, at, 0, out _, out _);
 
-    private bool Fits(uint id, Vector3 at, out Cellar cellar, out GroundRect rect)
+    /// <summary>What a natural cave would be like here, if the ground allows one.</summary>
+    public Cellar? SketchCave(uint id, Vector3 at, uint cave) => Fits(id, at, cave, out var cellar, out _) ? cellar : null;
+
+    private bool Fits(uint id, Vector3 at, uint cave, out Cellar cellar, out GroundRect rect)
     {
         int x0 = (int)MathF.Round(at.X), z0 = (int)MathF.Round(at.Z);
-        cellar = new Cellar(id, x0, z0, 0f);
+        cellar = new Cellar(id, x0, z0, 0f, Cave: cave);
         rect = new GroundRect(cellar.MinX, cellar.MinZ, cellar.MaxX, cellar.MaxZ);
         float level = HeightAt(x0, z0);
         if (!float.IsFinite(level))

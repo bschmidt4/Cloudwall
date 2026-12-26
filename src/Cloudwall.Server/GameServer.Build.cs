@@ -196,6 +196,8 @@ public sealed partial class GameServer
         foreach (var start in _terrain.Map.Land.Starts)
             if (new Vector2(start.X - at.X, start.Z - at.Z).LengthSquared() < clear * clear)
                 return BuildProblem.NearStart;
+        if (_options.Data.Tunnels is { } tunnels && _terrain.Map.NearCave(at.X, at.Z, tunnels.CaveClear))
+            return BuildProblem.NearCave;
         return BuildProblem.None;
     }
 
@@ -421,7 +423,7 @@ public sealed partial class GameServer
         // Anyone may move a bench, unless it stands in someone's claim. Near the start points too, or it could be in the way for good.
         var problem = p.State.Burden != Burden.None ? BuildProblem.HandsFull : !HoldsHammer(p) ? BuildProblem.NeedsHammer
             : !BenchShape.InReach(pose, p.World, 0.5f) || !Sees(p, pose.Position + new Vector3(0f, 0.8f, 0f)) ? BuildProblem.TooFar : MayChange(p, pose.Position, out _);
-        if (problem is not BuildProblem.None and not BuildProblem.NearStart)
+        if (problem is not BuildProblem.None and not BuildProblem.NearStart and not BuildProblem.NearCave)
         {
             Refuse(p, problem == BuildProblem.Claimed ? BuildProblem.Private : problem);
             return true;
@@ -443,7 +445,7 @@ public sealed partial class GameServer
         var pose = Objects.PoseOf(id)!.Value;
         var problem = p.State.Burden != Burden.None ? BuildProblem.HandsFull : !HoldsHammer(p) ? BuildProblem.NeedsHammer
             : !FireShape.InReach(pose, p.World, 0.5f) || !Sees(p, pose.Position + FireShape.Seen) ? BuildProblem.TooFar : MayChange(p, pose.Position, out _);
-        if (problem is not BuildProblem.None and not BuildProblem.NearStart)
+        if (problem is not BuildProblem.None and not BuildProblem.NearStart and not BuildProblem.NearCave)
         {
             Refuse(p, problem == BuildProblem.Claimed ? BuildProblem.Private : problem);
             return;

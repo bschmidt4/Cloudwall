@@ -3,6 +3,7 @@
 # killed in between, and the other freezes on a mountain. Both must see the same time of day.
 # With PICTURES set, takes pictures of four places at seven times of the day instead.
 cd "$(dirname "$0")/.." || exit 1
+. tools/ready.sh
 G="${GODOT:?Set GODOT to the Godot console executable}"
 PORT="${1:-7961}"
 T=$(mktemp -d); W=$(cygpath -m "$T" 2>/dev/null || echo "$T")
@@ -13,7 +14,7 @@ if [ -z "$PICTURES" ]; then
     sed -i "s/\"${rule%:*}Minutes\": [0-9.]*/\"${rule%:*}Minutes\": ${rule#*:}/" "$T/data/rules.json"
   done
 fi
-serve() { "$G" --headless --path game -- --server --map land --start 1 --shortcuts --time 0.2 --data "$W/data" --world "$W/world.db" --port $PORT > "$T/server$1.log" 2>&1 & SERVER=$!; disown $SERVER; sleep 3; }
+serve() { "$G" --headless --path game -- --server --map land --start 1 --shortcuts --time 0.2 --data "$W/data" --world "$W/world.db" --port $PORT > "$T/server$1.log" 2>&1 & SERVER=$!; disown $SERVER; ready "$T/server$1.log"; }
 play() { timeout 70 "$G" $([ -n "$PICTURES" ] || echo --headless) --path game -- --autopilot --role "$1" --name "$1" --port "$2" $3 ${PICTURES:+--pictures "$PICTURES"} > "$T/$1$3.log" 2>&1; }
 serve 1
 if [ -n "$PICTURES" ]; then

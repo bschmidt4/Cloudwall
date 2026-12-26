@@ -72,7 +72,18 @@
     // How long an empty vein takes to fill up again, whether the server runs or not.
     "veinDays": 5,
     // A cellar is nobody's any more after none of its people came near it for this long while the server runs.
-    "idleDays": 30
+    "idleDays": 30,
+    // The same for veins in natural caves, where anyone may mine.
+    "richChance": 0.25,
+    "richStones": 300,
+    "richHits": 2,
+    "richDays": 3,
+    // How many natural caves a new world gets for each square kilometer, how far they are at least from where
+    // new players arrive and from each other, and how far from their mouths nobody may build or dig.
+    "cavesPerKm": 3,
+    "caveFromStart": 150,
+    "caveApart": 250,
+    "caveClear": 15
   },
   "living": {
     // Three quarters of a day are light.

@@ -15,7 +15,7 @@ public sealed class GroundCollision
     private readonly TerrainMap _map;
     private readonly Rid _space;
     private readonly Dictionary<(int X, int Z), (Rid Body, HeightMapShape3D Shape)> _tiles = [];
-    private readonly Dictionary<uint, (Rid Body, List<BoxShape3D> Shapes, int Dug)> _cellars = [];
+    private readonly Dictionary<uint, (Rid Body, List<Shape3D> Shapes, int Dug)> _cellars = [];
     private readonly HashSet<(int X, int Z)> _stale = [];
     private readonly HashSet<uint> _staleCellars = [];
     /// <summary>Trees and boulders, one body for each tile. Its shapes are in the same order as the list they were made from.</summary>
@@ -143,14 +143,22 @@ public sealed class GroundCollision
         Rid body = NewBody(Vector3.Zero);
         // Nobody can reach through rock either.
         PhysicsServer3D.BodySetCollisionLayer(body, GodotCollision.WorldLayer | GodotCollision.WallLayer);
-        var shapes = new List<BoxShape3D>();
+        var shapes = new List<Shape3D>();
         var dug = _map.DugFrom(cellar.Id);
-        foreach (var (center, size) in cellar.Boxes(dug).Concat(Tunnels.Boxes(cellar, dug)))
+        void Add(Shape3D shape, NVector3 at)
         {
-            var shape = new BoxShape3D { Size = size.ToGodot() };
             shapes.Add(shape);
-            PhysicsServer3D.BodyAddShape(body, shape.GetRid(), new Transform3D(Basis.Identity, center.ToGodot()));
+            PhysicsServer3D.BodyAddShape(body, shape.GetRid(), new Transform3D(Basis.Identity, at.ToGodot()));
         }
+        if (cellar.Natural)
+        {
+            Add(new ConcavePolygonShape3D { BackfaceCollision = true, Data = [.. new CaveShape(cellar, dug).Corners.Select(c => c.ToGodot())] }, default);
+            foreach (var (center, radius) in CaveShape.Boulders(cellar))
+                Add(new SphereShape3D { Radius = radius }, center);
+        }
+        else
+            foreach (var (center, size) in cellar.Boxes(dug).Concat(Tunnels.Boxes(cellar, dug)))
+                Add(new BoxShape3D { Size = size.ToGodot() }, center);
         _cellars[cellar.Id] = (body, shapes, dug.Count);
     }
 

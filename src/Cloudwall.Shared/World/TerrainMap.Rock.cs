@@ -62,12 +62,16 @@ public sealed partial class TerrainMap
 
     private List<Rock>? RockNear(float x, float z) => _rockByTile.GetValueOrDefault(TileOf((int)MathF.Floor(x), (int)MathF.Floor(z)));
 
-    /// <summary>Dug blocks at a point or up to some distance beside it, which must be less than a block.</summary>
+    /// <summary>How much further than its blocks a cellar may reach.</summary>
+    private static float Bulge(in Cellar c) => c.Natural ? CaveShape.Sideways : 0f;
+
+    /// <summary>Dug blocks at a point or up to some distance beside it, which must be less than two meters.</summary>
     private IEnumerable<(Cellar Cellar, RockCell Cell)> DugAt(float x, float z, float margin)
     {
         foreach (var rock in RockNear(x, z) ?? [])
         {
-            if (Tunnels.CellAt(rock.Cellar, x - margin, z - margin) is not { } from || Tunnels.CellAt(rock.Cellar, x + margin, z + margin) is not { } to)
+            float around = margin + Bulge(rock.Cellar);
+            if (Tunnels.CellAt(rock.Cellar, x - around, z - around) is not { } from || Tunnels.CellAt(rock.Cellar, x + around, z + around) is not { } to)
                 continue;
             for (int cx = from.X; cx <= to.X; cx++)
                 for (int cz = from.Z; cz <= to.Z; cz++)
@@ -89,7 +93,7 @@ public sealed partial class TerrainMap
     /// <summary>The top of the ceiling of any room or tunnel below a point, or minus infinity.</summary>
     public float RoofBelow(float x, float z)
     {
-        float roof = CellarAt((int)MathF.Round(x), (int)MathF.Round(z)) is { } c && c.RoomBelow(x, z) ? c.Height - Cellar.CeilingDepth + Tunnels.Wall : float.NegativeInfinity;
+        float roof = CellarAt((int)MathF.Round(x), (int)MathF.Round(z)) is { } c && c.RoomBelow(x, z) ? c.Height - Cellar.CeilingDepth + c.Rim : float.NegativeInfinity;
         foreach (var (cellar, cell) in DugAt(x, z, Tunnels.Wall))
             roof = MathF.Max(roof, Tunnels.RoofOf(cellar, cell));
         return roof;
@@ -106,6 +110,13 @@ public sealed partial class TerrainMap
         return false;
     }
 
+    private static RockCell? RoomAt(in Cellar c, Vector3 at)
+    {
+        float x0 = c.RoomX, z0 = c.Z + Cellar.OpeningLength, slack = Bulge(c), size = Cellar.RoomLength;
+        float x = Math.Clamp(at.X, x0, x0 + size - 0.01f), z = Math.Clamp(at.Z, z0, z0 + size - 0.01f);
+        return MathF.Abs(at.X - x) <= slack + 0.01f && MathF.Abs(at.Z - z) <= slack + 0.01f ? Tunnels.CellAt(c, x, z) : null;
+    }
+
     /// <summary>The room or tunnel that a point is in, if any.</summary>
     public (Cellar Cellar, RockCell Cell)? Inside(Vector3 at)
     {
@@ -114,7 +125,7 @@ public sealed partial class TerrainMap
             if (at.Y < Tunnels.RoofOf(cellar, cell) && at.Y > cellar.Height - Tunnels.FloorDepth - 1f)
                 return (cellar, cell);
         foreach (var c in CellarsIn(TileOf((int)MathF.Floor(at.X), (int)MathF.Floor(at.Z))))
-            if (Tunnels.CellAt(c, at.X, at.Z) is { InRoom: true } room && at.Y < Tunnels.RoofOf(c, room) && at.Y > c.Height - Cellar.FloorDepth - 1f)
+            if (RoomAt(c, at) is { } room && at.Y < Tunnels.RoofOf(c, room) && at.Y > c.Height - Cellar.FloorDepth - 1f)
                 return (c, room);
         return null;
     }
@@ -124,6 +135,8 @@ public sealed partial class TerrainMap
     {
         if (Inside(feet) is not var (cellar, cell))
             return null;
+        if (cellar.Natural)
+            return VeinInFront(cellar, feet, forward, reach);
         var dug = DugFrom(cellar.Id);
         bool Open(RockCell c) => c.InRoom || dug.Contains(c);
         const float step = 0.05f;
@@ -146,6 +159,39 @@ public sealed partial class TerrainMap
             }
         }
         return null;
+    }
+
+    /// <summary>In a natural cave, only veins can be worked on.</summary>
+    private (Cellar Cellar, RockCell Cell, Vector3 Face, float Distance)? VeinInFront(in Cellar cave, Vector3 feet, Vector3 forward, float reach)
+    {
+        const float step = 0.05f;
+        RockCell? open = null;
+        for (float d = 0f; d <= reach; d += step)
+        {
+            Vector3 at = feet + forward * d;
+            if (Tunnels.CellAt(cave, at.X, at.Z) is not { } there)
+                return null;
+            if (there.InRoom || RockAt(cave.Id, there) is { Open: true })
+                open = there;
+            // Not around a corner, nor from the stairs, where the wall hides it. Someone in a hollow of the wall may already be in its block.
+            else if (RockAt(cave.Id, there) != null)
+                return open is { IsStairs: true } || (open is { } o && Math.Abs(o.X - there.X) + Math.Abs(o.Z - there.Z) != 1) ? null : (cave, there, at with { Y = feet.Y + 1.1f }, d);
+            else if (open != null || d > CaveShape.Sideways + step)
+                return null;
+        }
+        return null;
+    }
+
+    /// <summary>Whether this ground belongs to the mouth of a natural cave.</summary>
+    public bool AtCave(int x, int z) => CellarAt(x, z) is { Natural: true };
+
+    /// <summary>Whether a spot is this close to the mouth of a natural cave, on the map.</summary>
+    public bool NearCave(float x, float z, float distance)
+    {
+        foreach (var c in _cellars)
+            if (c.Natural && c.DistanceTo(x, z) < distance)
+                return true;
+        return false;
     }
 
     /// <summary>Whether a block can be dug out, as far as the ground, other cellars and what is built above are concerned.</summary>

@@ -420,7 +420,7 @@ public sealed partial class GameServer
             var pose = kind == ObjectKind.Cart ? CartShape.Pose(at, p.World) : new ObjectPose(at, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
             float From(Vector3 point) => new ObjectForm(kind).DistanceOutside(pose, point);
             // Nobody may be shut in: not by standing where it goes, and not by a bench in the way into a cellar or across a tunnel.
-            if (kind == ObjectKind.Bench && _terrain?.Map.Inside(at + new Vector3(0f, 0.3f, 0f)) is { Cell.InRoom: false })
+            if (kind == ObjectKind.Bench && _terrain?.Map.Inside(at + new Vector3(0f, 0.3f, 0f)) is { } spot && (spot.Cellar.Natural || !spot.Cell.InRoom))
                 continue;
             if (_players.Values.Any(o => o != p && o.State.Frame == 0 && Vector3.DistanceSquared(o.World, at) < 25f && From(o.World + new Vector3(0f, 0.9f, 0f)) < 0.5f)
                 || (kind != ObjectKind.Cart && _terrain?.Map.NearCellarEntrance(at, new ObjectForm(kind).Length / 2f + 0.8f) == true)

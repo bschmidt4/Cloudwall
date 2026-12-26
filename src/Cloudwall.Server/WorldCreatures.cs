@@ -269,7 +269,7 @@ public sealed class WorldCreatures(TerrainMap map, AnimalRules rules, Func<Vecto
         height = map.StandingHeightAt(at.X, at.Y);
         int x = (int)MathF.Floor(at.X), z = (int)MathF.Floor(at.Y);
         return IsDry(at) && !(MathF.Abs(height - (before ?? height)) > Step * 1.1f) && !map.Land.IsBedrock(x, z)
-            && !map.Flora.Covers(x, z)
+            && !map.Flora.Covers(x, z) && !map.AtCave(x, z)
             // They may wander through an open door, but nobody finds one that began its life indoors.
             && (before != null || (map.BuiltAbove?.Invoke(x, z) != true && map.BuiltOver?.Invoke(x, z) != true));
     }

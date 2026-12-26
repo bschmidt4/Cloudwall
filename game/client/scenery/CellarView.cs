@@ -13,6 +13,7 @@ public partial class CellarView(TerrainMap map, Cellar cellar, Material rock) : 
     private static readonly SphereMesh Lump = new() { Radius = 0.5f, Height = 1f, RadialSegments = 7, Rings = 3, Material = Ore };
     private readonly MeshInstance3D _solid = new() { MaterialOverride = rock };
     private readonly MultiMeshInstance3D _veins = new() { Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = Lump } };
+    private CaveShape? _shape;
     private int _dug = -1;
 
     public CellarView() : this(null!, default, null!) { }
@@ -21,6 +22,12 @@ public partial class CellarView(TerrainMap map, Cellar cellar, Material rock) : 
     {
         AddChild(_solid);
         AddChild(_veins);
+        if (cellar.Natural)
+        {
+            var random = new System.Random((int)cellar.Cave);
+            foreach (var (center, radius) in CaveShape.Boulders(cellar))
+                AddChild(new MeshInstance3D { Mesh = Props.Boulder(random), Position = center.ToGodot(), Scale = Vector3.One * radius });
+        }
         map.RockChanged += OnRockChanged;
         Build();
     }
@@ -39,7 +46,8 @@ public partial class CellarView(TerrainMap map, Cellar cellar, Material rock) : 
         if (dug.Count != _dug)
         {
             _dug = dug.Count;
-            _solid.Mesh = MeshOf(cellar.Boxes(dug).Concat(Tunnels.Boxes(cellar, dug)).Select(b => (b.Center.ToGodot(), b.Size.ToGodot())));
+            _shape = cellar.Natural ? new CaveShape(cellar, dug) : null;
+            _solid.Mesh = _shape != null ? MeshOf(_shape) : MeshOf(cellar.Boxes(dug).Concat(Tunnels.Boxes(cellar, dug)).Select(b => (b.Center.ToGodot(), b.Size.ToGodot())));
         }
         var lumps = new List<Transform3D>();
         foreach (var (cell, state) in map.RockOf(cellar.Id))
@@ -63,9 +71,20 @@ public partial class CellarView(TerrainMap map, Cellar cellar, Material rock) : 
             var at = middle + outward * (Tunnels.Size / 2f) + along * random.RandfRange(-1.2f, 1.2f) + Vector3.Up * random.RandfRange(-1f, 0.9f);
             var turn = new Basis(new Vector3(random.RandfRange(-1f, 1f), 1f, random.RandfRange(-1f, 1f)).Normalized(), random.RandfRange(0f, Mathf.Tau));
             var size = new Vector3(random.RandfRange(0.2f, 0.45f), random.RandfRange(0.2f, 0.4f), random.RandfRange(0.2f, 0.45f));
+            if (_shape != null)
+                at = _shape.Shift(at.ToShared(), (at.Y - middle.Y) / (Tunnels.FloorDepth - Tunnels.CeilingDepth) + 0.5f).ToGodot();
             if (i < left * 2)
                 lumps.Add(new Transform3D(turn * Basis.FromScale(size), at));
         }
+    }
+
+    private static ArrayMesh MeshOf(CaveShape shape)
+    {
+        var corners = shape.Corners.Select(c => c.ToGodot()).ToArray();
+        var normals = new Vector3[corners.Length];
+        for (int i = 0; i < corners.Length; i += 3)
+            normals[i] = normals[i + 1] = normals[i + 2] = (corners[i + 2] - corners[i]).Cross(corners[i + 1] - corners[i]).Normalized();
+        return Look.Mesh(corners, normals, Enumerable.Range(0, corners.Length));
     }
 
     private static ArrayMesh MeshOf(IEnumerable<(Vector3 Center, Vector3 Size)> boxes)

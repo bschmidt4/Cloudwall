@@ -28,6 +28,8 @@ public sealed class ServerOptions
     public bool AllowShortcuts { get; init; }
     /// <summary>Lets players build and dig right at the start points. For testing only.</summary>
     public bool BuildAnywhere { get; init; }
+    /// <summary>Whether a new world gets natural caves.</summary>
+    public bool Caves { get; init; }
     /// <summary>What time of day it is when the server starts, from 0 to 1. Null to follow the real clock.</summary>
     public float? TimeOfDay { get; init; }
     /// <summary>The weather everywhere, for good. Null to let it change.</summary>
@@ -133,6 +135,7 @@ public sealed partial class GameServer
         StartCreatures();
         DropFallenOnLoad();
         ClearPlantsOnLoad();
+        PlaceCaves(saved);
         _sendToViewer = delivery => Send(_viewerPeer, delivery);
         net.PeerConnected += peer => _waiting[peer] = CurrentTick;
         net.PeerDisconnected += OnDisconnected;

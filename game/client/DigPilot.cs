@@ -75,10 +75,10 @@ public sealed class DigPilot(ClientSession session, string role) : IPilot
     {
         var terrain = session.Terrain!;
         float pit = terrain.Land.SurfaceAt(Pit.X, Pit.Z) - terrain.HeightAt((int)Pit.X, (int)Pit.Z);
-        GD.Print($"[dig] RESULT role={role} ground={terrain.Fingerprint():x16} cellars={terrain.Cellars.Count} pit={pit:0.00}m " +
+        GD.Print($"[dig] RESULT role={role} ground={terrain.Fingerprint():x16} cellars={terrain.Cellars.Count(c => !c.Natural)} pit={pit:0.00}m " +
                  $"deepest={_deepest:0.00}m after-climb={_afterClimb:0.00}m corrections={session.Corrections} largest={session.LargestCorrection:0.00}m");
         bool fell = session.LargestCorrection > 3f;
         bool walked = role != "builder" || (_deepest > 3.2f && MathF.Abs(_afterClimb) < 0.6f);
-        return walked && !fell && terrain.Cellars.Count == 1 && pit > 1f ? 0 : 1;
+        return walked && !fell && terrain.Cellars.Count(c => !c.Natural) == 1 && pit > 1f ? 0 : 1;
     }
 }

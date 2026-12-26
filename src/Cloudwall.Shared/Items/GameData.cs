@@ -264,6 +264,12 @@ public sealed partial class GameData
             Check(t.VeinChance is >= 0f and <= 0.5f, "rules.json: veinChance must be 0 to 0.5.");
             Check(t.VeinStones is >= 1 and <= 100_000, "rules.json: veinStones must be 1 to 100000.");
             Check(t.VeinDays is >= 0.0001f and <= 10_000f && t.IdleDays is >= 0.0001f and <= 10_000f, "rules.json: veinDays and idleDays must be 0.0001 to 10000.");
+            Check(t.RichChance is >= 0f and <= 1f, "rules.json: richChance must be 0 to 1.");
+            Check(t.RichStones is >= 1 and <= 100_000 && t.RichHits is >= 1 and <= 10_000, "rules.json: richStones must be 1 to 100000 and richHits 1 to 10000.");
+            Check(t.RichDays is >= 0.0001f and <= 10_000f, "rules.json: richDays must be 0.0001 to 10000.");
+            Check(t.CavesPerKm is >= 0f and <= 20f, "rules.json: cavesPerKm must be 0 to 20.");
+            Check(t.CaveFromStart is >= 0 and <= 10_000 && t.CaveApart is >= 150 and <= 10_000, "rules.json: caveFromStart must be 0 to 10000 and caveApart 150 to 10000.");
+            Check(t.CaveClear is >= 0 and <= 60, "rules.json: caveClear must be 0 to 60.");
         }
         Wild = file.Wild is { } wild ? ReadWild(wild) : null;
         Fires = file.Fires;

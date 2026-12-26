@@ -123,11 +123,11 @@ public sealed class BuildPilot : IPilot
                 yield return w;
             _session.PlaceHatch(_spot);
         }
-        foreach (int w in Until(() => _session.Terrain!.Cellars.Count == 1 && _session.Shoulder == null, "there is a cellar", 600))
+        foreach (int w in Until(() => _session.Terrain!.Cellars.Count(c => !c.Natural) == 1 && _session.Shoulder == null, "there is a cellar", 600))
             yield return w;
         Next("dug a cellar");
 
-        var cellar = _session.Terrain!.Cellars.First();
+        var cellar = _session.Terrain!.Cellars.Where(c => !c.Natural).First();
         var origin = new NVector3(cellar.X - 0.5f, 0, cellar.Z - 0.5f);
         var all = SampleHouse.Pieces().ToList();
         if (leads)
@@ -417,7 +417,7 @@ public sealed class BuildPilot : IPilot
         }
         foreach (string p in _problems)
             GD.Print($"[build] {_role} PROBLEM: {p}");
-        GD.Print($"[build] RESULT role={_role} problems={_problems.Count} world={print:x16} pieces={_session.Builds.Count} cellars={_session.Terrain!.Cellars.Count} " +
+        GD.Print($"[build] RESULT role={_role} problems={_problems.Count} world={print:x16} pieces={_session.Builds.Count} cellars={_session.Terrain!.Cellars.Count(c => !c.Natural)} " +
                  $"corrections={_session.Corrections} refused={_refused.Count} {string.Join("; ", _stages)}");
         return _problems.Count == 0 ? 0 : 1;
     }

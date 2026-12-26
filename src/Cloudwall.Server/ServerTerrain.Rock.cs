@@ -44,13 +44,13 @@ internal sealed partial class ServerTerrain
             _rockToSave.Add((cellar, cell));
     }
 
-    public double StonesIn(uint cellar, RockCell cell, long now, TunnelRules rules) => _veins.TryGetValue((cellar, cell), out var vein) ? Left(vein, now, rules) : rules.VeinStones;
+    public double StonesIn(uint cellar, RockCell cell, long now, VeinRules rules) => _veins.TryGetValue((cellar, cell), out var vein) ? Left(vein, now, rules) : rules.Stones;
 
-    private static double Left((double Stones, long At) vein, long now, TunnelRules rules) =>
-        Math.Min(rules.VeinStones, vein.Stones + Math.Max(0, now - vein.At) * (rules.VeinStones / (rules.VeinDays * 86400.0)));
+    private static double Left((double Stones, long At) vein, long now, VeinRules rules) =>
+        Math.Min(rules.Stones, vein.Stones + Math.Max(0, now - vein.At) * (rules.Stones / (rules.Days * 86400.0)));
 
     /// <summary>Changes how much stone a vein holds. Returns whether it looks different now.</summary>
-    public bool SetVein(uint cellar, RockCell cell, double stones, long now, TunnelRules rules)
+    public bool SetVein(uint cellar, RockCell cell, double stones, long now, VeinRules rules)
     {
         _veins[(cellar, cell)] = (stones, now);
         _rockToSave.Add((cellar, cell));
@@ -68,9 +68,12 @@ internal sealed partial class ServerTerrain
             _rockToSave.Add(key);
         }
         foreach (var cellar in Map.Cellars)
+        {
+            var veins = rules.VeinsIn(cellar);
             foreach (var (cell, state) in Map.RockOf(cellar.Id).ToList())
-                if (!state.Open && rules.Fullness(StonesIn(cellar.Id, cell, now, rules)) is var full && full != state.Left && Map.SetRock(cellar.Id, cell, new RockState(full)))
+                if (!state.Open && veins.Fullness(StonesIn(cellar.Id, cell, now, veins)) is var full && full != state.Left && Map.SetRock(cellar.Id, cell, new RockState(full)))
                     changed.Add((cellar, cell));
+        }
         return changed;
     }
 

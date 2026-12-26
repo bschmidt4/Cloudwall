@@ -3,6 +3,7 @@
 # mountain beside a fire, and freezes once it goes out. The other sees the plant grow back and warms up at that fire.
 # With PICTURES set to a folder, takes pictures of plants and fires instead.
 cd "$(dirname "$0")/.." || exit 1
+. tools/ready.sh
 G="${GODOT:?Set GODOT to the Godot console executable}"
 PORT="${1:-7971}"
 T=$(mktemp -d); W=$(cygpath -m "$T" 2>/dev/null || echo "$T")
@@ -16,7 +17,7 @@ if [ -z "$PICTURES" ]; then
   sed -i 's/"burnMinutes": 3/"burnMinutes": 0.1/' "$T/data/items.json"
 fi
 "$G" --headless --path game -- --server --map land --start 1 --shortcuts --time 0.65 --data "$W/data" --world "$W/world.db" --port $PORT > "$T/server.log" 2>&1 &
-sleep 3
+ready "$T/server.log"
 play() { timeout 100 "$G" $([ -n "$PICTURES" ] || echo --headless) --path game -- --autopilot --role "$1" --name "$1" --port "$2" ${PICTURES:+--pictures "$PICTURES"} > "$T/$1.log" 2>&1; }
 if [ -n "$PICTURES" ]; then
   play fireside $PORT; A=$?; grep -E 'RESULT|PROBLEM|ERROR' "$T/fireside.log" | head -20; exit $A

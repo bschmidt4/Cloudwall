@@ -173,6 +173,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "hunter" or "companion" or "wearer" ? new HuntPilot(_session, role)
                     : role is "mender" or "neglecter" or "returner" ? new WearPilot(_session, role)
                     : role is "miner" or "mate" or "heir" ? new TunnelPilot(_session, role)
+                    : role is "explorer" or "prospector" or "successor" ? new CavePilot(_session, role, args.Get("cave", "0,0"))
                     : role is "rained" or "sheltered" ? new WeatherPilot(_session, role)
                     : role is "planter" or "ranger" or "forester" ? new ForestPilot(_session, role)
                     : role is "gardener" or "friend" or "harvester" ? new GardenPilot(_session, role).Listening()
@@ -751,11 +752,18 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             view3D!.QueueFree();
         }
 
-        _pitch = (_autopilot as BuildPilot)?.Pitch ?? (_autopilot as GardenPilot)?.Pitch ?? (_autopilot as WearPilot)?.Pitch ?? (_autopilot as TunnelPilot)?.Pitch ?? _pitch;
+        _pitch = (_autopilot as BuildPilot)?.Pitch ?? (_autopilot as GardenPilot)?.Pitch ?? (_autopilot as WearPilot)?.Pitch ?? (_autopilot as TunnelPilot)?.Pitch ?? (_autopilot as CavePilot)?.Pitch ?? _pitch;
         _camera.Rotation = new Vector3(_pitch, _yaw, 0);
         // From higher up and further back while pulling a cart, or it would fill the view.
         _cameraLift = Mathf.MoveToward(_cameraLift, state.Burden == Burden.Cart ? 1.4f : 0f, (float)delta * 2.5f);
-        Vector3 head = _self.Position + new Vector3(0, 1.6f + _cameraLift, 0);
+        Vector3 head = _self.Position + new Vector3(0, 1.6f, 0);
+        if (_cameraLift > 0f)
+        {
+            // Not through a low ceiling
+            _cameraQuery.Transform = new Transform3D(Basis.Identity, head);
+            _cameraQuery.Motion = Vector3.Up * _cameraLift;
+            head += Vector3.Up * _cameraLift * GetWorld3D().DirectSpaceState.CastMotion(_cameraQuery)[0];
+        }
         _camera.Position = head + _camera.Basis.Z * RoomBehind(head, _camera.Basis.Z);
         if (_pack.Visible)
             (_target, _find) = (null, null);

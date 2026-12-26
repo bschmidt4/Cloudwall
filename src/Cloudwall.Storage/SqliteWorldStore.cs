@@ -13,7 +13,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 13;
+    private const int Version = 14;
 
     private readonly SqliteConnection _db;
     private readonly BlockingCollection<(WorldChanges? Changes, ManualResetEventSlim? Done)> _queue = [];
@@ -125,6 +125,8 @@ public sealed class SqliteWorldStore : IWorldStore
                 ALTER TABLE cellars ADD COLUMN idle INTEGER NOT NULL DEFAULT 0;
                 CREATE TABLE rock (cellar INTEGER, x INTEGER, z INTEGER, stones REAL, at INTEGER NOT NULL, PRIMARY KEY (cellar, x, z))
                 """);
+        if (version < 14)
+            Run("ALTER TABLE cellars ADD COLUMN cave INTEGER NOT NULL DEFAULT 0");
         if (version != Version)
             Run("INSERT OR REPLACE INTO facts VALUES ('version', $a)", ("$a", Version.ToString(CultureInfo.InvariantCulture)));
         transaction.Commit();
@@ -166,11 +168,11 @@ public sealed class SqliteWorldStore : IWorldStore
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Tiles.Add((r.GetInt32(0), r.GetInt32(1), r.GetFieldValue<byte[]>(2)));
-        command.CommandText = "SELECT id, x, z, height, margin, owner, idle FROM cellars";
+        command.CommandText = "SELECT id, x, z, height, margin, owner, idle, cave FROM cellars";
         using (var r = command.ExecuteReader())
             while (r.Read())
             {
-                world.Cellars.Add(new Cellar((uint)r.GetInt64(0), r.GetInt32(1), r.GetInt32(2), r.GetFloat(3), r.GetInt32(4)));
+                world.Cellars.Add(new Cellar((uint)r.GetInt64(0), r.GetInt32(1), r.GetInt32(2), r.GetFloat(3), r.GetInt32(4), (uint)r.GetInt64(7)));
                 if (r.GetString(5) is { Length: > 0 } owner)
                     world.CellarOwners.Add(((uint)r.GetInt64(0), owner));
                 if (r.GetInt64(6) is > 0 and var idle)
@@ -242,6 +244,8 @@ public sealed class SqliteWorldStore : IWorldStore
         command.CommandText = "SELECT value FROM facts WHERE name = 'land'";
         if (command.ExecuteScalar() is string land)
             world.LandId = ulong.Parse(land, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        command.CommandText = "SELECT value FROM facts WHERE name = 'caves'";
+        world.CavesPlaced = command.ExecuteScalar() != null;
         return world;
     }
 
@@ -307,7 +311,7 @@ public sealed class SqliteWorldStore : IWorldStore
         foreach (var (x, z, data) in changes.Tiles)
             Run("INSERT OR REPLACE INTO terrain_tiles VALUES ($a, $b, $c)", ("$a", x), ("$b", z), ("$c", data));
         foreach (var c in changes.Cellars)
-            Run("INSERT OR REPLACE INTO cellars VALUES ($a, $b, $c, $d, $e, '', 0)", ("$a", c.Id), ("$b", c.X), ("$c", c.Z), ("$d", c.Height), ("$e", c.Margin));
+            Run("INSERT OR REPLACE INTO cellars VALUES ($a, $b, $c, $d, $e, '', 0, $f)", ("$a", c.Id), ("$b", c.X), ("$c", c.Z), ("$d", c.Height), ("$e", c.Margin), ("$f", c.Cave));
         foreach (var (cellar, owner) in changes.CellarOwners)
             Run("UPDATE cellars SET owner = $b WHERE id = $a", ("$a", cellar), ("$b", owner));
         foreach (var (cellar, seconds) in changes.IdleCellars)
@@ -364,6 +368,8 @@ public sealed class SqliteWorldStore : IWorldStore
                 ("$open", p.Open), ("$shallow", p.Shallow), ("$owner", p.Owner), ("$placed", p.Placed), ("$chest", Write(p.Chest)), ("$worn", p.Worn));
         foreach (var (owner, friend, allowed) in changes.Allowances)
             Run(allowed ? "INSERT OR IGNORE INTO allowed VALUES ($a, $b)" : "DELETE FROM allowed WHERE owner = $a AND friend = $b", ("$a", owner), ("$b", friend));
+        if (changes.CavesPlaced)
+            Run("INSERT OR REPLACE INTO facts VALUES ('caves', 'placed')");
         if (changes.LandId != 0)
             Run("INSERT OR REPLACE INTO facts VALUES ('land', $a)", ("$a", changes.LandId.ToString("x16", CultureInfo.InvariantCulture)));
         transaction.Commit();
