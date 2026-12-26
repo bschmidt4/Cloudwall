@@ -22,7 +22,7 @@ public sealed class FirePilot : IPilot
     private readonly List<string> _problems = [], _notes = [];
     private bool _chosen;
     private int _step, _stage, _since, _fed;
-    private float _yaw, _coldest;
+    private float _yaw, _coldest, _healthy;
     private double _clock, _expected, _from;
     private DeathCause? _died;
     private bool _done;
@@ -141,16 +141,16 @@ public sealed class FirePilot : IPilot
                 Next($"fire at {Time:0.00} for {fire.SecondsLeft(Tick):0}s");
                 _coldest = 0f;
                 break;
-            // Making the fire took a while, so they start out cold.
+            // Making the fire took a while, so they start out cold, and perhaps a little hurt by it.
             case 8 when waited < 120:
-                _coldest = 0f;
+                (_coldest, _healthy) = (0f, Me.Health);
                 break;
             case 8:
                 // The night, plus a little
                 if (Time is > 0.03f and < 0.5f)
                 {
-                    if (Me.Health < 100f || _coldest < -60f || _fed < 3)
-                        _problems.Add($"the fire did not keep them warm: health {Me.Health} coldest {_coldest} fed {_fed} times");
+                    if (Me.Health < _healthy || _coldest < -60f || _fed < 3)
+                        _problems.Add($"the fire did not keep them warm: health {_healthy} to {Me.Health} coldest {_coldest} fed {_fed} times");
                     Next($"lived through the night, coldest {_coldest:0}, fed {_fed} times");
                 }
                 else if (Fire is not { } burning)

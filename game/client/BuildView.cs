@@ -66,13 +66,15 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         BuildProblem.Uneven => "The ground there is too high, too low or too wet. Dig or raise it with a shovel",
         BuildProblem.Blocked => "Something is in the way",
         BuildProblem.TooFar => "That is too far away",
-        BuildProblem.Claimed => "Someone else has built close by. Only people they allow can build or dig here",
-        BuildProblem.NearStart => "Nobody can build or dig this close to where new players arrive",
+        BuildProblem.Claimed => "Someone else has built close by. Only people they allow can build, dig or plant here",
+        BuildProblem.NearStart => "Nobody can build, dig or plant this close to where new players arrive",
         BuildProblem.Full => "There is no room for any more pieces",
         BuildProblem.Private => "Only the owner and people they allow can do that",
         BuildProblem.NotEmpty => "Empty the chest first",
         BuildProblem.NeedsHammer => "You need a hammer in hand to take things down",
         BuildProblem.HandsFull => "Your hands are full",
+        BuildProblem.Soil => "That does not grow in this region",
+        BuildProblem.TooManyCrops => "You already have as many plants in the ground as you can look after",
         _ => "",
     };
 
@@ -142,7 +144,9 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         Show(BuildingField.MeshOf(kind.Shape, kind.Material, false, shallow), pose, name, PieceForm.Turns(kind.Shape) || site is { Building: 0, AtCellar: false } ? "   R: turn it" : "");
     }
 
-    private BuildProblem NearStart(NVector3 at)
+    private BuildProblem NearStart(NVector3 at) => NearStart(session, at);
+
+    public static BuildProblem NearStart(ClientSession session, NVector3 at)
     {
         int clear = session.Data.Building.StartClear;
         return session.Terrain!.Land.Starts.Any(s => new Vector2(s.X - at.X, s.Z - at.Z).LengthSquared() < clear * clear) ? BuildProblem.NearStart : BuildProblem.None;

@@ -99,6 +99,34 @@
         "lives": { "meadow": 0.4, "forest": 0.6, "highlands": 0.2 } }
     }
   },
+  // How many seconds it takes until something bites, and how long there is to pull it out.
+  "fishing": {
+    "shortestWait": 8,
+    "longestWait": 25,
+    "biteSeconds": 1.5,
+    // "in" is river or lake, and "at" can be night. Left out, it bites everywhere and always.
+    // "chance" is compared with that of everything else that bites there and then.
+    "catches": [
+      { "item": "trout", "in": "river", "chance": 8 },
+      { "item": "carp", "in": "lake", "chance": 8 },
+      { "item": "moonfin", "at": "night", "chance": 6 },
+      { "item": "branch", "chance": 1 }
+    ]
+  },
+  // Planting one of these gives several, this long after, whether anyone is near or not.
+  "farming": {
+    "growMinutes": 120,
+    // How long a ripe one waits before it withers, and how many each person can have in the ground.
+    "keepHours": 72,
+    "mostEach": 200,
+    "crops": {
+      "grain": { "gives": 4, "soil": ["meadow", "highlands"] },
+      "root": { "gives": 3, "soil": ["meadow", "forest", "highlands"] },
+      "berries": { "gives": 8, "soil": ["meadow", "forest", "highlands"] },
+      "herb": { "gives": 4, "soil": ["meadow", "forest", "highlands"] },
+      "mushroom": { "gives": 4, "soil": ["forest"] }
+    }
+  },
   "fires": {
     // How long a new campfire burns, and how much wood fits on it. What burns how long is in items.json.
     "startMinutes": 12,

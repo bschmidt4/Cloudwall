@@ -63,6 +63,14 @@ public enum MessageType : byte
     AddFuel = 33,
     /// <summary>Cook something on a fire.</summary>
     Cook = 34,
+    /// <summary>Throw out a fishing line.</summary>
+    Cast = 35,
+    /// <summary>Pull the fishing line in.</summary>
+    Reel = 36,
+    /// <summary>Put something from the pack in the ground.</summary>
+    Plant = 37,
+    /// <summary>Harvest what someone planted, or pull it up early.</summary>
+    Harvest = 38,
 
     // Server to client
     Welcome = 64,
@@ -129,6 +137,14 @@ public enum MessageType : byte
     CreatureGo = 101,
     /// <summary>Someone hit an animal.</summary>
     CreatureHurt = 102,
+    /// <summary>What someone nearby, or the player, does with their fishing line.</summary>
+    Fishing = 103,
+    /// <summary>The player pulled something out of the water.</summary>
+    Caught = 104,
+    /// <summary>What grows in some places now, or that nothing does any more.</summary>
+    Crops = 105,
+    /// <summary>Tiles whose crops the player will hear nothing more about.</summary>
+    CropsLeave = 106,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

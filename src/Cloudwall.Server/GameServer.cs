@@ -123,6 +123,7 @@ public sealed partial class GameServer
             Objects = new WorldObjects(options.ObjectPhysics, options.VoidHeight, options.Data, saved, () => Clock());
         else if (saved is { Objects.Count: > 0 })
             throw new InvalidDataException("This saved world has things lying around, which this kind of map can't hold.");
+        LoadCrops(saved);
         StartCreatures();
         DropFallenOnLoad();
         ClearPlantsOnLoad();
@@ -184,7 +185,10 @@ public sealed partial class GameServer
         }
         Objects?.ChangesSent();
         if (CurrentTick % RegrowEveryTicks == 0)
+        {
             Regrow();
+            Wither();
+        }
         if (CurrentTick % SaveEveryTicks == 0)
             Save();
         if (CurrentTick % WorkedTicks == 0)
@@ -281,6 +285,10 @@ public sealed partial class GameServer
             MessageType.Eat when known => OnEat(player!, ref r),
             MessageType.Cook when known => OnCook(player!, ref r),
             MessageType.AddFuel when known => OnAddFuel(player!, ref r),
+            MessageType.Cast when known => OnCast(player!, ref r),
+            MessageType.Reel when known => OnReel(player!, ref r),
+            MessageType.Plant when known => OnPlant(player!, ref r),
+            MessageType.Harvest when known => OnHarvest(player!, ref r),
             MessageType.SkipTime when known && _options.AllowShortcuts => OnSkipTime(player!, ref r),
             // Inputs can overtake the greeting being processed. Harmless.
             MessageType.Input => true,
@@ -395,6 +403,7 @@ public sealed partial class GameServer
     private void Die(ServerPlayer p, DeathCause cause)
     {
         StopMaking(p);
+        EndLine(p);
         LetGo(p);
         LosePack(p, cause);
         Spawn(p);
@@ -498,6 +507,7 @@ public sealed partial class GameServer
         Objects?.Collect(changes);
         SaveShoulders(changes);
         SaveBuildings(changes);
+        SaveCrops(changes);
         if (!changes.Empty)
             _options.Store.Save(changes);
     }
@@ -637,11 +647,18 @@ public sealed partial class GameServer
     private void UpdateGround(ServerPlayer p)
     {
         var (cx, cz) = TerrainMap.TileOf((int)MathF.Floor(p.World.X), (int)MathF.Floor(p.World.Z));
-        p.KnownTiles.RemoveWhere(t => Math.Abs(t.X - cx) > GroundRange + 1 || Math.Abs(t.Z - cz) > GroundRange + 1);
+        if (p.KnownTiles.Where(t => Math.Abs(t.X - cx) > GroundRange + 1 || Math.Abs(t.Z - cz) > GroundRange + 1).ToList() is { Count: > 0 } far)
+        {
+            p.KnownTiles.ExceptWith(far);
+            ForgetCropsIn(p, far);
+        }
         for (int x = cx - GroundRange; x <= cx + GroundRange; x++)
             for (int z = cz - GroundRange; z <= cz + GroundRange; z++)
             {
-                if (!p.KnownTiles.Add((x, z)) || !_terrain!.Map.HasChanges((x, z)))
+                if (!p.KnownTiles.Add((x, z)))
+                    continue;
+                SendCropsIn(p, (x, z));
+                if (!_terrain!.Map.HasChanges((x, z)))
                     continue;
                 // Only cellars nearby. Telling everyone about all of them would give away every hidden room.
                 if (_terrain.Map.CellarsIn((x, z)) is { Count: > 0 } cellars)
@@ -712,6 +729,7 @@ public sealed partial class GameServer
         else
             Live(p);
         KeepMaking(p);
+        UpdateLine(p);
         _grid.Set(p.Id, p.World);
     }
 
@@ -724,6 +742,7 @@ public sealed partial class GameServer
     private void ResolveAttack(ServerPlayer attacker)
     {
         StopMaking(attacker);
+        EndLine(attacker);
         // Check against what the attacker was seeing, but never trust them further back than the limit.
         double view = Math.Clamp(attacker.ViewTick, CurrentTick - (SimConfig.MaxRewindTicks + SimConfig.InterpolationTicks), CurrentTick - 1);
         (float sin, float cos) = MathF.SinCos(attacker.State.Facing);
@@ -810,6 +829,12 @@ public sealed partial class GameServer
                 _writer.VarUInt(other.ShownHeld.Body);
             }
             Send(viewer.Peer, Delivery.Reliable);
+            foreach (var other in _entered)
+                if (other.Line.State != LineState.None)
+                {
+                    WriteLine(other);
+                    Send(viewer.Peer, Delivery.Reliable);
+                }
         }
     }
 

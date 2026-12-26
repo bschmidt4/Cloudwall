@@ -20,5 +20,11 @@
   { "id": "woodland_roast", "name": "Woodland roast", "of": ["raw_meat", "mushroom", "herb"], "effect": "tireless", "color": "7f5230" },
   { "id": "flatbread", "name": "Flatbread", "of": ["grain"], "color": "d8b070" },
   { "id": "porridge", "name": "Berry porridge", "of": ["grain", "berries"], "color": "c98f9a" },
-  { "id": "meat_pie", "name": "Meat pie", "of": ["grain", "raw_meat", "root"], "color": "c08a48" }
+  { "id": "meat_pie", "name": "Meat pie", "of": ["grain", "raw_meat", "root"], "color": "c08a48" },
+  { "id": "grilled_trout", "name": "Grilled trout", "of": ["trout"], "color": "9a8060" },
+  { "id": "herbed_trout", "name": "Herbed trout", "of": ["trout", "herb"], "effect": "cooling", "color": "7f9a72" },
+  { "id": "baked_carp", "name": "Baked carp", "of": ["carp"], "color": "a5793c" },
+  { "id": "carp_stew", "name": "Carp stew", "of": ["carp", "root"], "color": "b0703a" },
+  { "id": "fish_cakes", "name": "Fish cakes", "of": ["carp", "grain"], "color": "c79a55" },
+  { "id": "moonlit_broth", "name": "Moonlit broth", "of": ["moonfin", "herb", "mushroom"], "color": "6fb5cf" }
 ]

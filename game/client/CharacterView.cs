@@ -91,7 +91,7 @@ public partial class CharacterView : Node3D
             return;
         _held = item;
         _tool?.QueueFree();
-        _tool = null;
+        _tool = _tip = null;
         if (item is not { } index || index >= data.Items.Count)
             return;
         var kind = data.Items[index];
@@ -105,6 +105,14 @@ public partial class CharacterView : Node3D
             Part(new BoxMesh { Size = new Vector3(0.18f, 0.18f, 0.3f) }, color, new Vector3(0, -0.05f, -0.1f));
             return;
         }
+        if (kind.Tool == ToolKind.Rod)
+        {
+            // Points up and ahead, whatever the arm does with other tools.
+            Part(new CylinderMesh { TopRadius = 0.008f, BottomRadius = 0.022f, Height = 2.4f, RadialSegments = 6 }, color, new Vector3(0, 0.45f, -0.95f), new Vector3(-65, 0, 0));
+            _tip = new Node3D { Position = new Vector3(0, 0.96f, -2.03f) };
+            _tool.AddChild(_tip);
+            return;
+        }
         Part(new CylinderMesh { TopRadius = 0.022f, BottomRadius = 0.025f, Height = 0.8f, RadialSegments = 8 },
             Look.Material("cloth", ("color", new Color(0.42f, 0.29f, 0.19f))), new Vector3(0, 0, -0.25f), new Vector3(-90, 0, 0));
         var (size, at) = kind.Tool switch
@@ -116,6 +124,10 @@ public partial class CharacterView : Node3D
         };
         Part(new BoxMesh { Size = size }, color, at);
     }
+
+    private Node3D? _tip;
+    /// <summary>The end of the fishing rod in hand, or null.</summary>
+    public Vector3? RodTip => _tip?.GlobalPosition;
 
     private ushort? _carried;
     private Node3D? _load;

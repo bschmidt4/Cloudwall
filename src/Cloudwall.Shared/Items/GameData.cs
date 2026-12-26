@@ -35,7 +35,7 @@ public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, i
 /// <summary>Where something is worn. Each has a slot of its own.</summary>
 public enum WornOn : byte { None, Head, Body }
 
-public enum ToolKind : byte { None, Axe, Pick, Shovel, Hammer }
+public enum ToolKind : byte { None, Axe, Pick, Shovel, Hammer, Rod }
 
 /// <summary>How trees and boulders are taken apart. Pairs are for the smallest and the largest.</summary>
 public sealed record GatherRules(
@@ -98,6 +98,10 @@ public sealed partial class GameData
     public CookRules? Cooking { get; }
     /// <summary>Null if no animals live here.</summary>
     public AnimalRules? Animals { get; }
+    /// <summary>Null if there is nothing to catch here.</summary>
+    public FishRules? Fishing { get; }
+    /// <summary>Null if nothing can be planted here.</summary>
+    public FarmRules? Farming { get; }
     private readonly Dictionary<ItemKind, PieceKind> _pieceOf = [];
 
     private sealed record ItemLine(
@@ -122,10 +126,15 @@ public sealed partial class GameData
     private sealed record WildLine(float RegrowMinutes, Dictionary<string, PlantLine> Plants);
     private sealed record CreatureLine(int Health, float Walk, float Flee, float Alarm, Dictionary<string, int> Gives, Dictionary<string, float> Lives);
     private sealed record AnimalLine(float ReturnMinutes, Dictionary<string, CreatureLine> Kinds);
+    private sealed record CatchLine([property: JsonRequired] string Item, [property: JsonRequired] float Chance, string In = "", string At = "");
+    private sealed record FishLine(float ShortestWait, float LongestWait, float BiteSeconds, CatchLine[] Catches);
+    private sealed record CropLine(int Gives, string[] Soil);
+    private sealed record FarmLine(float GrowMinutes, float KeepHours, int MostEach, Dictionary<string, CropLine> Crops);
     private sealed record CookLine(string Makes, int Most, float Seconds, float Better, float NamedBetter, int MinutesEach, int MostMinutes, float Warms, float Cools);
     private sealed record DishLine([property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] string[] Of, string Effect = "", string Color = "c98a4b");
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
-        int LargeDropHours = 24, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null);
+        int LargeDropHours = 24, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null,
+        FishLine? Fishing = null, FarmLine? Farming = null);
     private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material);
 
     private static readonly JsonSerializerOptions Format = new()
@@ -183,7 +192,7 @@ public sealed partial class GameData
             Check(line.Stack is >= 1 and <= MaxStack, $"items.json: the stack of {line.Id} must be 1 to {MaxStack}.");
             Check(line.Uses is >= 0 and <= ushort.MaxValue, $"items.json: the uses of {line.Id} must be 0 to {ushort.MaxValue}.");
             Check(line.Uses == 0 || line.Stack == 1, $"items.json: {line.Id} wears out, so its stack must be 1.");
-            Check(line.Tool is "" or "axe" or "pick" or "shovel" or "hammer", $"items.json: the tool of {line.Id} must be axe, pick, shovel or hammer.");
+            Check(line.Tool is "" or "axe" or "pick" or "shovel" or "hammer" or "rod", $"items.json: the tool of {line.Id} must be axe, pick, shovel, hammer or rod.");
             Check(!line.Large || line is { Stack: 1, Uses: 0, Tool: "" }, $"items.json: {line.Id} is large, so it can't stack, wear out or be a tool.");
             Check(line.Stands is "" or "bench" or "cart" or "fire", $"items.json: {line.Id} can only stand as a bench, cart or fire.");
             Check(line.Stands != "fire" || file.Fires != null, $"items.json: {line.Id} is a fire, so rules.json needs fires.");
@@ -242,6 +251,8 @@ public sealed partial class GameData
             Check(fires.Reach is >= 1f and <= 30f, "rules.json: reach must be 1 to 30.");
         }
         Animals = file.Animals is { } animals ? ReadAnimals(animals) : null;
+        Fishing = file.Fishing is { } fishing ? ReadFishing(fishing) : null;
+        Farming = file.Farming is { } farming ? ReadFarming(farming) : null;
         Cooking = file.Cooking is { } cooking ? ReadCooking(cooking, dishes) : null;
         Check(Cooking != null || JsonSerializer.Deserialize<DishLine[]>(dishes, Format) is { Length: 0 }, "dishes.json: rules.json needs cooking before there can be dishes.");
     }
@@ -337,6 +348,46 @@ public sealed partial class GameData
             kinds.Add(new CreatureRules(Enum.Parse<CreatureKind>(name, ignoreCase: true), line.Health, line.Walk, line.Flee, line.Alarm, gives, PerRegion(line.Lives, $"{name} must live", 20f)));
         }
         return new AnimalRules(a.ReturnMinutes, kinds);
+    }
+
+    private FishRules ReadFishing(FishLine f)
+    {
+        Check(f.ShortestWait is >= 0.1f and <= 3600f && f.LongestWait >= f.ShortestWait && f.LongestWait <= 3600f, "rules.json: shortestWait must be 0.1 to 3600, and longestWait no less than that.");
+        Check(f.BiteSeconds is >= 0.2f and <= 60f, "rules.json: biteSeconds must be 0.2 to 60.");
+        Check(f.Catches != null, "rules.json: catches is empty.");
+        var all = new List<Catch>();
+        foreach (var line in f.Catches)
+        {
+            Check(line is { Item: not null, In: not null, At: not null }, "rules.json: something in catches is empty.");
+            var item = Find(line.Item);
+            Check(item is { Large: false }, $"rules.json: there is no item called \"{line.Item}\" that could be caught.");
+            Check(line.In is "" or "river" or "lake", $"rules.json: {line.Item} can be caught in a river or lake, but not in \"{line.In}\".");
+            Check(line.At is "" or "night", $"rules.json: {line.Item} can be caught at night or, if left out, always, but not at \"{line.At}\".");
+            Check(line.Chance is > 0f and <= 1000f, $"rules.json: the chance of {line.Item} must be more than 0, up to 1000.");
+            all.Add(new Catch(item, line.In switch { "river" => Waters.River, "lake" => Waters.Lake, _ => Waters.Any }, line.At != "", line.Chance));
+        }
+        var rules = new FishRules(f.ShortestWait, f.LongestWait, f.BiteSeconds, all);
+        Check(rules.Pick(river: true, night: false, 0f) != null && rules.Pick(river: false, night: false, 0f) != null, "rules.json: something must bite by day, in rivers and in lakes.");
+        return rules;
+    }
+
+    private FarmRules ReadFarming(FarmLine f)
+    {
+        Check(f.GrowMinutes is >= 0.05f and <= 100_000f, "rules.json: growMinutes must be 0.05 to 100000.");
+        Check(f.KeepHours is >= 0.001f and <= 10_000f, "rules.json: keepHours must be 0.001 to 10000.");
+        Check(f.MostEach is >= 1 and <= 10_000, "rules.json: mostEach must be 1 to 10000.");
+        Check(f.Crops != null, "rules.json: crops is empty.");
+        var all = new List<CropRules>();
+        foreach (var (id, line) in f.Crops)
+        {
+            Check(line is { Soil: not null }, $"rules.json: something of {id} is empty.");
+            var item = Find(id);
+            Check(item != null && Wild?.Plants.Any(p => p.Item == item) == true, $"rules.json: \"{id}\" can't be planted, because no wild plant gives it.");
+            Check(line.Gives >= 1 && line.Gives <= item.Stack, $"rules.json: {id} must give 1 to {item.Stack}.");
+            all.Add(new CropRules(item, Wild.Plants.First(p => p.Item == item).Kind, line.Gives,
+                PerRegion(line.Soil.Distinct().ToDictionary(region => region ?? "", _ => 1f), "", 1f).Keys.ToHashSet()));
+        }
+        return new FarmRules(f.GrowMinutes, f.KeepHours, f.MostEach, all);
     }
 
     private WildRules ReadWild(WildLine w)

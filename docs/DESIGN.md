@@ -117,6 +117,11 @@ Chosen by Claude to keep going, and to be confirmed by playing, except where the
 - A **fur cloak** from 4 hides takes away most of the cold of a mountain day, but not of its night, nor of being wet. A **straw hat** from 6 wild grain takes away about half of the canyon heat. Neither ever makes the weather worse.
 - A **water flask** from 2 hides holds 4 drinks. E beside water fills it, also when you are not thirsty.
 - **Wild grain** grows in the meadow and highlands.
+- **Fishing:** a rod from 3 branches and 2 wild grain lasts 40 catches. Click to cast up to 12 m into a river or lake at least 40 cm deep. Something bites after 8 to 25 seconds, and then there are 1.5 seconds to click again. One that gets away is followed by another. Nobody's game is told about a bite before it happens.
+- Trout live in rivers, carp in lakes, and the moonfin only bites at night. A moonfin cooked with a herb makes tireless. Moving, attacking or changing hands ends the line.
+- **Farming:** there are no separate seeds. Right-click with grain, a root, berries, a herb or a mushroom in hand to plant one. Two hours later, logged in or not, E harvests 3 to 8 of them. X pulls up an unripe one and gives it back.
+- Grain grows in the meadow and highlands, mushrooms in the forest, the rest in all three. Crops need fairly even, dry, open ground, one square meter each, and follow the same claims as digging: near a base only its people can plant or harvest, in the open anyone can.
+- Twelve roots planted every two hours, cooked, feed one person. A ripe crop withers after 3 days. Each person can have 200 in the ground. Building over crops destroys them.
 - Dying of any of these leaves a bag, and you start again with everything full. Meters stand still while logged out.
 - Clouds have no weather of their own until Milestone 4.
 

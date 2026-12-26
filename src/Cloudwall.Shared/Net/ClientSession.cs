@@ -20,6 +20,8 @@ public sealed class RemoteEntity(uint id, string name)
     /// <summary>What they wear, or null for nothing.</summary>
     public ushort? Head { get; internal set; }
     public ushort? Body { get; internal set; }
+    /// <summary>Their fishing line.</summary>
+    public FishingLine Line { get; internal set; }
 
     internal void Add(uint tick, in EntityPose pose)
     {
@@ -97,6 +99,13 @@ public sealed class ClientSession : IDisposable
     /// <summary>An animal is out of sight, or was killed if true.</summary>
     public event Action<uint, bool>? CreatureGone;
     public event Action<uint>? CreatureHurt;
+
+    /// <summary>What people have planted nearby. Null on worlds without ground.</summary>
+    public CropMap? Crops { get; private set; }
+    /// <summary>The local player's own fishing line.</summary>
+    public FishingLine Line { get; private set; }
+    /// <summary>The local player pulled something out of the water.</summary>
+    public event Action<ItemKind>? Caught;
 
     /// <summary>The local player right now, ahead of what the server has confirmed.</summary>
     public MoveState Predicted;
@@ -427,6 +436,40 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    /// <summary>Throws out the fishing line. Does nothing without a rod in hand or enough water there.</summary>
+    public void Cast(float x, float z)
+    {
+        _writer.Begin(MessageType.Cast).Single(x);
+        _writer.Single(z);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>Pulls the line in, with whatever bites at that moment.</summary>
+    public void Reel()
+    {
+        _writer.Begin(MessageType.Reel);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>Plants one of what is in a slot of the pack.</summary>
+    public void Plant(int slot, int x, int z)
+    {
+        _writer.Begin(MessageType.Plant).Byte((byte)slot);
+        _writer.UInt16(Pack.Slots[slot].Item);
+        _writer.Int16((short)x);
+        _writer.Int16((short)z);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <param name="early">Whether to pull it up if it isn't ripe, which only gives back what was planted.</param>
+    public void Harvest(int x, int z, bool early = false)
+    {
+        _writer.Begin(MessageType.Harvest).Int16((short)x);
+        _writer.Int16((short)z);
+        _writer.Bool(early);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     public void Drink()
     {
         _writer.Begin(MessageType.Drink);
@@ -541,6 +584,7 @@ public sealed class ClientSession : IDisposable
                     Terrain.Flora.Wild = Data.Wild;
                     var builds = Builds = new BuildingMap(Data.Building);
                     builds.Protect(Terrain);
+                    Crops = new CropMap();
                 }
                 Joined = !r.Failed;
                 break;
@@ -779,6 +823,41 @@ public sealed class ClientSession : IDisposable
                 for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
                     if (r.VarUInt() is var lost && _creatures.Remove(lost))
                         CreatureGone?.Invoke(lost, killed);
+                break;
+            case MessageType.Fishing:
+            {
+                uint fisher = r.VarUInt();
+                var state = (LineState)r.Byte();
+                var line = state == LineState.None ? default : new FishingLine(state, r.Vector3());
+                if (r.Failed || !Enum.IsDefined(state))
+                    break;
+                if (fisher == LocalId)
+                    Line = line;
+                else if (_entities.TryGetValue(fisher, out var angler))
+                    angler.Line = line;
+                break;
+            }
+            case MessageType.Caught:
+                if (r.UInt16() is var fish && !r.Failed && fish < Data.Items.Count)
+                    Caught?.Invoke(Data.Items[fish]);
+                break;
+            case MessageType.Crops:
+                for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+                {
+                    (int, int) at = (r.Int16(), r.Int16());
+                    uint planted = r.VarUInt(), ago = planted == 0 ? 0 : r.VarUInt();
+                    if (r.Failed)
+                        break;
+                    if (planted == 0)
+                        Crops?.Remove(at);
+                    else if (planted <= Data.Items.Count && Data.Farming?.Of(Data.Items[(int)planted - 1]) is { } kind)
+                        Crops?.Set(at, new Crop(kind, _now - ago));
+                }
+                break;
+            case MessageType.CropsLeave:
+                for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+                    if (((int)r.Int16(), (int)r.Int16()) is var far && !r.Failed)
+                        Crops?.Clear(far);
                 break;
             case MessageType.CreatureHurt:
                 CreatureHurt?.Invoke(r.VarUInt());

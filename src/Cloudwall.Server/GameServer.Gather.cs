@@ -315,6 +315,7 @@ public sealed partial class GameServer
     /// <summary>Clears away plants under something that was just built or dug, or they would stick out of the floor or float over the stairs.</summary>
     private void ClearPlants(in GroundRect r)
     {
+        ClearCrops(r);
         var (x0, z0) = TerrainMap.TileOf(r.MinX, r.MinZ);
         var (x1, z1) = TerrainMap.TileOf(r.MaxX, r.MaxZ);
         var flora = _terrain!.Map.Flora;

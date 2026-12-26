@@ -36,6 +36,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private WorkView? _work;
     private HaulView _haul = null!;
     private FireView _fire = null!;
+    private FishView _fish = null!;
+    private GardenView? _garden;
     private BuildingCollision? _buildings;
     private BuildView? _build;
     private PackView _pack = null!;
@@ -87,6 +89,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _session = new ClientSession(net, playerName, _collision, Mainland.Map);
         _haul = new HaulView(_session);
         _fire = new FireView(_session, _collision);
+        AddChild(_fish = new FishView(_session, _collision));
+        _session.Caught += kind => _hud.Say($"You pulled out a {kind.Name.ToLowerInvariant()}!", 3f);
         var quickBar = new QuickBar(_session);
         _hud.AddChild(quickBar);
         AddChild(_pack = new PackView(_session, quickBar, _craft = new CraftView(_session), _cook = new CookView(_session, _collision), new PeopleView(_session)));
@@ -162,6 +166,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "hauler" or "onlooker" or "later" ? new HaulPilot(_session, role)
                     : role is "drinker" or "climber" or "stargazer" ? new LivingPilot(_session, role, args.Has("again"))
                     : role is "hunter" or "companion" or "wearer" ? new HuntPilot(_session, role)
+                    : role is "gardener" or "friend" or "harvester" ? new GardenPilot(_session, role).Listening()
                     : role is "cook" or "diner" ? new CookPilot(_session, role)
                     : role is "camper" or "neighbor" or "fireside" ? new FirePilot(_session, role)
                     : role == "looker" ? new LookPilot(args.Get("seconds", 20))
@@ -217,6 +222,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && _build?.Build() == true)
         {
             // Whatever is in hand afterwards must not be swung at once.
+            _ignoreClick = true;
+        }
+        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && _fish.Click())
+        {
             _ignoreClick = true;
         }
         else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && FoodInHand is { } food)
@@ -300,6 +309,15 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         else if (key == Key.X)
         {
             // Only ever one of them, and the prompt shows which.
+            if (_garden is { Target: { Ripe: false } young, PullsUp: true })
+            {
+                var seed = young.Crop.Kind.Item;
+                if (_session.Pack.RoomFor(new ItemStack(seed.Index, 1)) < 1)
+                    SayNoRoom(seed);
+                else
+                    _session.Harvest(young.At.X, young.At.Z, early: true);
+                return;
+            }
             if (_build?.TakeDown() == true)
                 return;
             if (_craft.Bench is { } bench && AtBench)
@@ -320,6 +338,14 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 SayNoRoom(_session.Data.Items[gives.Item], gives.Count);
             else
                 _session.Gather(find.Id);
+        }
+        else if (key == Key.E && _garden?.Target is { Ripe: true } grown)
+        {
+            var harvest = new ItemStack(grown.Crop.Kind.Item.Index, (ushort)grown.Crop.Kind.Gives);
+            if (_session.Pack.RoomFor(harvest) < harvest.Count)
+                SayNoRoom(grown.Crop.Kind.Item, harvest.Count);
+            else
+                _session.Harvest(grown.At.X, grown.At.Z);
         }
         else if (key == Key.E && _haul.Act())
         {
@@ -456,17 +482,22 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             return "E: exchange names";
         if (_session.Predicted.Burden != Burden.None && !_pack.Visible)
             return Lines(_build?.Prompt, UsesPiece ? _build!.UsePrompt : _haul.Prompt, _craft.Bench != null ? "Tab: use the workbench" : "", _craft.Doing(_clock));
+        // There is little time to answer a bite.
+        if (_session.Line.State != LineState.None && !_pack.Visible)
+            return _fish.Prompt;
         if (UsesPiece && !_pack.Visible)
             return Lines(_build!.UsePrompt, _build.Prompt);
         if (_find is { } find)
             return _session.Data.YieldOf(find.Prop.Kind) is { } gives ? $"E: pick {(find.Prop.IsPlant ? "" : "up ")}{_session.Data.Items[gives.Item].Name.ToLowerInvariant()}{(gives.Count > 1 ? $" ({gives.Count})" : "")}" : "";
+        if (_target == null && !_pack.Visible && _garden is { Target.Ripe: true } garden)
+            return garden.Prompt;
         if (_target == null)
             return _pack.Visible ? ""
-                : Lines(_haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : !_haul.CanAct && AtFire ? _fire.Prompt : "",
+                : Lines(_garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : !_haul.CanAct && AtFire ? _fire.Prompt : "",
                     !_haul.CanAct && !AtBench && _canDrink && !(AtFire && _fire.CanAct) ? _session.Vitals is not { Water: < Vitals.Enough } ? "E: fill your flask" : _session.Pack.Thirsty ? "E: drink and fill your flask" : "E: drink" : "",
                     AtFire && !AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the fire apart" : "",
                     FoodInHand is { } food && _session.Vitals!.Value.Wants(food) ? $"Click: {(_session.InHand!.Holds > 0 ? "drink from" : "eat")} {_session.Data.NameOf(_session.Pack.Slots[_session.Hand]).ToLowerInvariant()} ({CookView.Describe(food)})" : "", _build?.Prompt,
-                    AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the workbench with you" : "", FoodInHand == null ? _work?.Prompt : "", _craft.Doing(_clock));
+                    AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the workbench with you" : "", FoodInHand == null && _fish.Prompt == "" ? _work?.Prompt : "", _craft.Doing(_clock));
         var items = _target.Items;
         return items.Empty ? "E: take what is in the bag" : $"E: pick up {(items.Count > 1 ? items.Count + " " : "")}{_session.Data.NameOf(items)}";
     }
@@ -536,6 +567,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             AddChild(_objects = new ObjectField(_session));
             AddChild(_creatures = new CreatureField(_session));
             AddChild(_work = new WorkView(_session));
+            AddChild(_garden = new GardenView(_session, _collision));
             _buildings = new BuildingCollision(_session.Builds!, GetWorld3D().Space);
             AddChild(new BuildingField(_session.Builds!));
             AddChild(_build = new BuildView(_session, _buildings));
@@ -559,6 +591,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     if (_clock > _shovelHint)
                         _hud.Say("Your hands are full.", 2f);
                     _shovelHint = _clock + 3;
+                }
+                else if (_garden?.Holding == true && !Input.IsPhysicalKeyPressed(Key.F))
+                {
+                    // Held down while walking, this plants a row.
+                    if (_digWait-- <= 0 && _garden.Plant(_clock))
+                        _digWait = 7;
                 }
                 else if (_session.Data.HasShovels && _session.InHand?.Tool != ToolKind.Shovel)
                 {
@@ -663,7 +701,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             view3D!.QueueFree();
         }
 
-        _pitch = (_autopilot as BuildPilot)?.Pitch ?? _pitch;
+        _pitch = (_autopilot as BuildPilot)?.Pitch ?? (_autopilot as GardenPilot)?.Pitch ?? _pitch;
         _camera.Rotation = new Vector3(_pitch, _yaw, 0);
         // From higher up and further back while pulling a cart, or it would fill the view.
         _cameraLift = Mathf.MoveToward(_cameraLift, state.Burden == Burden.Cart ? 1.4f : 0f, (float)delta * 2.5f);
@@ -676,6 +714,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _work?.Aim(state, _yaw);
         _haul.Aim(state, _yaw);
         _fire.Aim(state, _yaw, now);
+        _garden?.Aim(_pack.Visible ? null : AimPoint(), _clock);
+        _garden?.Draw(_clock);
+        if (_autopilot is GardenPilot gardener)
+            gardener.Drawn = _garden?.Drawn ?? 0;
+        _fish.Aim(_camera, _cameraDistance);
+        _fish.Draw(view, id => (id == _session.LocalId ? _self : _others.GetValueOrDefault(id))?.RodTip);
         _craft.Update(_clock, delta);
         _cook.Update(_clock, delta, now);
         _craft.AtFire = _cook.Fire != null;
@@ -688,7 +732,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.Show(state, _self.Position.Y, (float)delta);
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Count}\n" +
                        $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
-                       "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack, use tool, eat or drink, 1-8 choose what to hold, right click dig, F raise, R turn a piece, X take down with a hammer, E pick up, feed a fire, drink or exchange names, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
+                       "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack, use tool, eat, drink or fish, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, X take down with a hammer or pull up a plant, E pick up, harvest, feed a fire, drink or exchange names, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
                        (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, L drop a log, K make a cart, C dig a cellar, G get items, N skip an eighth of the day" : "");
 
         if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album)

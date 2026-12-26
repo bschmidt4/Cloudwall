@@ -13,7 +13,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 9;
+    private const int Version = 10;
 
     private readonly SqliteConnection _db;
     private readonly BlockingCollection<(WorldChanges? Changes, ManualResetEventSlim? Done)> _queue = [];
@@ -111,6 +111,8 @@ public sealed class SqliteWorldStore : IWorldStore
         if (version < 8)
             Run("ALTER TABLE players ADD COLUMN effect INTEGER NOT NULL DEFAULT 0; ALTER TABLE players ADD COLUMN effect_for REAL NOT NULL DEFAULT 0");
         // Version 9 changed no tables, but older ones would take what is worn for things in a pack of 200 slots.
+        if (version < 10)
+            Run("CREATE TABLE crops (x INTEGER, z INTEGER, item TEXT NOT NULL, planted INTEGER NOT NULL, owner TEXT NOT NULL, PRIMARY KEY (x, z))");
         if (version != Version)
             Run("INSERT OR REPLACE INTO facts VALUES ('version', $a)", ("$a", Version.ToString(CultureInfo.InvariantCulture)));
         transaction.Commit();
@@ -189,6 +191,10 @@ public sealed class SqliteWorldStore : IWorldStore
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Plants.Add((new PropId(r.GetInt16(0), r.GetInt16(1), r.GetByte(2)), r.GetInt64(3)));
+        command.CommandText = "SELECT x, z, item, planted, owner FROM crops";
+        using (var r = command.ExecuteReader())
+            while (r.Read())
+                world.Crops.Add(new SavedCrop(r.GetInt32(0), r.GetInt32(1), r.GetString(2), r.GetInt64(3), r.GetString(4)));
         command.CommandText = "SELECT a, b FROM meetings";
         using (var r = command.ExecuteReader())
             while (r.Read())
@@ -304,6 +310,10 @@ public sealed class SqliteWorldStore : IWorldStore
                 Run("DELETE FROM plants WHERE x = $a AND z = $b AND spot = $c", ("$a", id.TileX), ("$b", id.TileZ), ("$c", id.Index));
             else
                 Run("INSERT OR REPLACE INTO plants VALUES ($a, $b, $c, $d)", ("$a", id.TileX), ("$b", id.TileZ), ("$c", id.Index), ("$d", ready));
+        foreach (var (x, z) in changes.GoneCrops)
+            Run("DELETE FROM crops WHERE x = $a AND z = $b", ("$a", x), ("$b", z));
+        foreach (var c in changes.Crops)
+            Run("INSERT OR REPLACE INTO crops VALUES ($a, $b, $c, $d, $e)", ("$a", c.X), ("$b", c.Z), ("$c", c.Item), ("$d", c.Planted), ("$e", c.Owner));
         foreach (var (a, b) in changes.Meetings)
             Run("INSERT OR IGNORE INTO meetings VALUES ($a, $b)", ("$a", a), ("$b", b));
         foreach (uint id in changes.GonePieces)

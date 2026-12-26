@@ -34,8 +34,8 @@ All of these live in `game/data/`.
 | Cooking | 1 to 5 ingredients, 5 seconds. Cooked food fills half as much again as raw, and mixes add effects | Default |
 | Effects | Warming, cooling, or tireless (stamina returns faster). One at a time, for 3 to 15 minutes. The newest replaces the last | Default |
 | Animals | Rabbits and fowl flee at 8 m and die in one or two hits. New ones wander in where nobody is looking | Default |
-| Fishing | Cast with a rod, wait 5-20 seconds, click within a second of the bite | Default |
-| Crops | Seeds need open meadow or forest soil inside or outside a claim, and take 2 hours, logged in or not. Only the claim's people can harvest inside it | Default |
+| Fishing | Cast with a rod, wait 8-25 seconds, click within a second and a half of the bite | Default |
+| Crops | Plant one of what you picked in open meadow, forest or highland soil. It takes 2 hours, logged in or not. Only a claim's people can harvest inside it | Default |
 | Clothing | One thing on the head, one on the body. It doesn't wear out yet | Default |
 
 ## Build order

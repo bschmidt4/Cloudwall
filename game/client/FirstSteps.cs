@@ -33,7 +33,7 @@ public static class FirstSteps
                 : "You are thirsty. Press E beside a river or lake to drink";
         if (me.Food < 25f)
             return session.Pack.Slots.Any(s => !s.Empty && session.Data.FoodOf(s).Food > 0) ? "You are hungry. Take food in hand and click, or right-click it in your pack"
-                : "You are hungry. Look for berries, mushrooms and roots";
+                : "You are hungry. Look for berries, mushrooms and roots, hunt, or fish";
         return "";
     }
 

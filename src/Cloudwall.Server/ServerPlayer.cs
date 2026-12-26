@@ -63,6 +63,10 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>What the player was last told about them.</summary>
     public (byte Health, byte Food, byte Water, sbyte Exposure, sbyte Feels, bool Wet, Effect Effect, byte Tens)? ShownVitals;
     public uint NextDrinkTick, NextEatTick;
+    /// <summary>Their fishing line, where they stood when they cast it, and when something bites or gets away.</summary>
+    public FishingLine Line;
+    public Vector3 CastFrom;
+    public uint LineUntil, NextCastTick, NextPlantTick;
     /// <summary>Buildings this client knows about.</summary>
     public readonly HashSet<uint> Buildings = [];
     /// <summary>Animals this client knows about.</summary>

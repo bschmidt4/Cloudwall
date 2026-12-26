@@ -7,6 +7,7 @@
   { "makes": "stone_pick", "needs": { "branch": 2, "stone": 3 }, "seconds": 4, "at": "hand" },
   { "makes": "stone_shovel", "needs": { "branch": 3, "stone": 1 }, "seconds": 4, "at": "hand" },
   { "makes": "stone_hammer", "needs": { "branch": 1, "stone": 2 }, "seconds": 4, "at": "hand" },
+  { "makes": "fishing_rod", "needs": { "branch": 3, "grain": 2 }, "seconds": 4, "at": "hand" },
   { "makes": "campfire", "needs": { "stone": 5, "branch": 4 }, "seconds": 5, "at": "hand" },
   { "makes": "water_flask", "needs": { "hide": 2 }, "seconds": 5, "at": "hand" },
   { "makes": "fur_cloak", "needs": { "hide": 4 }, "seconds": 8, "at": "hand" },
