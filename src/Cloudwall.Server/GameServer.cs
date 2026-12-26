@@ -95,7 +95,7 @@ public sealed partial class GameServer
     private readonly List<(float Priority, uint Id)> _order = [];
     private uint _nextId = 1;
 
-    public uint CurrentTick { get; private set; } = 1;
+    public uint CurrentTick { get; internal set; } = 1;
     public FrameTable Frames { get; } = new();
     public ServerMetrics Metrics { get; } = new();
     public int PlayerCount => _players.Count;
@@ -777,7 +777,7 @@ public sealed partial class GameServer
             inputs[i] = PlayerInput.Read(ref r, newest - (uint)(count - 1 - i));
         if (!r.Complete || viewAge is < 0f or >= 1f)
             return false;
-        (p.ViewTick, p.ViewSequence) = (viewTick + viewAge, newest);
+        (p.ViewTick, p.ViewSequence) = (viewTick + (double)viewAge, newest);
         foreach (var input in inputs)
             p.Enqueue(input);
         return true;
@@ -836,6 +836,10 @@ public sealed partial class GameServer
         bool attacks = Locomotion.Step(ref p.State, input, _collision, Frames, CurrentTick);
         if (Landed(p, before))
             return;
+        if (before.Dodge == 0 && p.State.Dodge > 0)
+            p.DodgeTick = CurrentTick;
+        if (before.Guarded == 0 && p.State.Guarded > 0)
+            p.GuardTick = CurrentTick;
         p.Tired = before.Has(MoveFlags.Exhausted);
         if (!attacks)
             return;
@@ -862,6 +866,9 @@ public sealed partial class GameServer
         foreach (uint id in attacker.Visible.Keys)
         {
             if (!TryPerson(id, out var target) || !target.TryRewind(view, out ushort frame, out var position))
+                continue;
+            // They died there, and are somewhere else by now.
+            if (Vector3.DistanceSquared(Frames.PositionAt(frame, view) + position, target.World) > ElsewhereDistance * ElsewhereDistance)
                 continue;
             // Within one frame, compare local positions: the island's own motion then can't affect the result.
             Vector3 to = frame == attacker.State.Frame

@@ -166,6 +166,7 @@ Chosen by Claude to keep going, and still to be confirmed by playing. The number
 - Each choice loses to another: a guard stops quick strikes, a heavy strike breaks a guard, a quick strike spoils a heavy one that is still being raised, and a parry or dodge beats either if timed right.
 - Blocking costs stamina, and none comes back meanwhile. A weapon lets 30% of a blow through and a shield nothing, but only from in front. A guard raised in the last quarter of a second parries: it costs nothing and the attacker stumbles for a second. Raising it over and over doesn't work.
 - Whether a guard or dodge was in time goes by when the server heard of it. That way lag never lets a blow through that was already stopped.
+- A blow with fists or a tool costs breath too, once it lands on someone. Felling and mining cost none.
 - Someone out of breath strikes half as hard, and can't strike heavily, guard or dodge.
 - A bow (24, plus 8 from the arrow) is drawn by holding the button, for a second to do all it can, and slows whoever draws it. Letting go early does less and shoots less far. Holding it drawn costs breath, right-click lowers it, and any blow makes the archer lose the draw. Five arrows take a branch, a stone and two feathers, and three out of four can be picked up again.
 - Arrows start beside the head and fly along the middle of the screen, falling on the way, so archers aim higher for far targets and ahead of runners. Only a shield or a dodge stops them. They fly past the peace around the starts without harm.

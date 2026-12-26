@@ -145,7 +145,16 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (struck.By != _session.LocalId)
                 _others.GetValueOrDefault(struck.By)?.Swing();
         };
-        _session.Died += (cause, by) => _hud.ShowDeath(cause, by, _session.Woke);
+        _session.Died += (cause, by) =>
+        {
+            // Or it would hide what happened.
+            if (_pack.Visible && _autopilot == null)
+            {
+                TogglePack();
+                _session.CloseChest();
+            }
+            _hud.ShowDeath(cause, by, _session.Woke);
+        };
         _session.Slept += sleep => _hud.ShowSleep(sleep, _session.Woke);
         _session.BedChanged += () =>
         {
@@ -173,7 +182,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             string says = (result, target == _session.LocalId) switch
             {
                 (BlowResult.Blocked, false) => "Blocked", (BlowResult.Parried, true) => "Parried! Strike back", (BlowResult.Parried, false) => "They turned your blow aside",
-                (BlowResult.Broken, true) => "Your guard broke", (BlowResult.Broken, false) => "You broke their guard", (BlowResult.Dodged, false) => "They dodged", _ => "",
+                (BlowResult.Broken, true) => "Your guard broke", (BlowResult.Broken, false) => "You broke their guard", (BlowResult.Dodged, false) => "They dodged",
+                (BlowResult.Peaceful, false) => "Nobody can be hurt this close to where new players arrive", _ => "",
             };
             if (says != "" && !killed)
                 _hud.ShowBlow(says);
@@ -613,14 +623,17 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private float _bodyAim;
     /// <summary>What the test shortcut called last.</summary>
     private CreatureKind _summons = CreatureKind.Fowl;
-    private bool CanRob => _body is { } id && _session.Entities.TryGetValue(id, out var entity) && entity.Slumber == Slumber.Asleep;
+    private bool CanRob => _body is { } id && _session.Entities.TryGetValue(id, out var entity) && entity.Slumber == Slumber.Asleep && !AtPeace;
+    /// <summary>Whether they stand where new players arrive and nobody can hurt anyone.</summary>
+    private bool AtPeace => _session.Data.Combat is { } rules && _session.Terrain is { } ground && _session.Predicted is { Frame: 0, Position: var me }
+        && ground.Land.Starts.Any(s => new NVector3(s.X - me.X, 0f, s.Z - me.Z).Length() < rules.Peace);
     /// <summary>Whether the player means the sleeper and not something else. Someone lying on a bed comes before the bed.</summary>
     private bool BodyBefore(Vector3 other) => _bodyAim > (other - _camera.Position).Normalized().Dot(-_camera.Basis.Z) - 0.01f;
     /// <summary>Whether E would rob the sleeper.</summary>
     private bool Robs => CanRob && !(_haul.Item is { } large && !BodyBefore(large.Latest.Position.ToGodot())) && !(AtBench && !BodyBefore(_craft.Bench!.Latest.Position.ToGodot()))
         && !(AtFire && !BodyBefore(_fire.Fire!.Latest.Position.ToGodot())) && !(Facing() is { } awake && _others[awake].Position is var there && !BodyBefore(there + new Vector3(0, 1.2f, 0)));
     private string BodyPrompt => _body is not { } id || !_session.Entities.TryGetValue(id, out var entity) ? ""
-        : (entity.Name == "" ? "Someone" : entity.Name) + " is asleep here. " + (entity.Slumber == Slumber.Asleep ? "E: take what they carry" : "There is nothing to take");
+        : (entity.Name == "" ? "Someone" : entity.Name) + " is asleep here. " + (entity.Slumber == Slumber.Asleep ? AtPeace ? "Nobody can rob from here, so close to where new players arrive" : "E: take what they carry" : "There is nothing to take");
     /// <summary>How directly the player looks at what they could pick up: 1 at most.</summary>
     private float _aim;
 

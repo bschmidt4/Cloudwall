@@ -49,8 +49,8 @@ public sealed partial class GameServer
         return Vector3.Dot(to, new Vector3(-sin, 0f, -cos)) >= CombatRules.GuardCos * to.Length();
     }
 
-    /// <summary>Whether nothing hits them. Their time goes on while nothing arrives from them, or holding it back would stretch this.</summary>
-    private static bool DodgesNow(ServerPlayer p) => p.State.Has(MoveFlags.Dodging) && p.State.Dodge - p.TicksWithoutInput > CombatRules.DodgeEndTicks;
+    /// <summary>Whether nothing hits them. Their time goes on however few inputs arrive from them, or holding some back would stretch this.</summary>
+    private bool DodgesNow(ServerPlayer p) => p.State.Has(MoveFlags.Dodging) && CurrentTick - p.DodgeTick < CombatRules.DodgeTicks - CombatRules.DodgeEndTicks;
 
     /// <summary>
     /// Works out what the other can do against a blow. That goes by what they do now and not by what the attacker saw, or lag
@@ -70,7 +70,7 @@ public sealed partial class GameServer
         }
         if (state.Guarded == 0 || !Faces(target, from))
             return BlowResult.Hit;
-        if (state.Guarded + target.TicksWithoutInput <= CombatRules.ParryTicks)
+        if (state.Guarded <= CombatRules.ParryTicks && CurrentTick - target.GuardTick < CombatRules.ParryTicks)
         {
             damage = 0f;
             return BlowResult.Parried;
@@ -101,7 +101,7 @@ public sealed partial class GameServer
     private void Strike(ServerPlayer attacker, ServerPlayer target)
     {
         bool killed = false;
-        var result = BlowResult.Hit;
+        var result = _options.Data.Combat == null ? BlowResult.Hit : BlowResult.Peaceful;
         // Neither may stand in peace, or one could strike from there without ever being struck.
         if (_options.Data.Combat is { } rules && !InPeace(target, rules) && !InPeace(attacker, rules))
         {
@@ -118,6 +118,7 @@ public sealed partial class GameServer
                     target.State.Daze(CombatRules.HeavyHitTicks);
             }
             WearTool(attacker);
+            Tire(attacker);
         }
         _writer.Begin(MessageType.Hit).UInt32(attacker.Id);
         _writer.UInt32(target.Id);
@@ -125,6 +126,13 @@ public sealed partial class GameServer
         _writer.Byte((byte)result);
         Send(attacker.Peer, Delivery.Reliable);
         Send(target.Peer, Delivery.Reliable);
+    }
+
+    /// <summary>A blow with fists or a tool costs breath once it lands on someone. Weapons cost it with every strike.</summary>
+    private static void Tire(ServerPlayer attacker)
+    {
+        if (WeaponOf(attacker) == null)
+            attacker.State.Spend(CombatRules.LightCost);
     }
 
     /// <summary>Takes away health, and tells the player. Returns whether that killed them.</summary>
@@ -194,7 +202,7 @@ public sealed partial class GameServer
             _inTheWay.Clear();
             _grid.Query(pose.Position, form.Reach + 2f, _inTheWay);
             foreach (uint id in _inTheWay)
-                if (TryPerson(id, out var p) && p.State.Frame == 0 && CurrentTick >= p.NextCrushTick && !InPeace(p, rules)
+                if (TryPerson(id, out var p) && p.State.Frame == 0 && CurrentTick >= p.NextCrushTick && !DodgesNow(p) && !InPeace(p, rules)
                     && Blow(form, pose, velocity, turning, p.World) is var blow && rules.LogHarm(blow.Length()) is > 0f and var harm)
                 {
                     p.NextCrushTick = CurrentTick + CrushEveryTicks;

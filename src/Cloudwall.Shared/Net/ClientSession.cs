@@ -332,7 +332,10 @@ public sealed class ClientSession : IDisposable
         foreach (var other in _entities.Values)
         {
             Vector3 Feet(double tick) => other.Sample(tick) is var pose ? Frames.PositionAt(pose.Frame, tick) + pose.Position : default;
-            if (ArrowFlight.Meets(from - Feet(before), to - Feet(after), Locomotion.CapsuleRadius, Locomotion.CapsuleHeight) is { } where && !(where >= met))
+            // Arrows fly over whoever lies on the ground.
+            bool lies = other.Slumber != Slumber.Awake || (MoveState.FromSeen(other.Sample(after).Flags) & MoveFlags.Down) != 0;
+            var (radius, height) = ArrowFlight.SizeOf(new MoveState { Down = lies ? (byte)1 : (byte)0 });
+            if (ArrowFlight.Meets(from - Feet(before), to - Feet(after), radius, height) is { } where && !(where >= met))
                 met = where;
         }
         if (met is { } part)

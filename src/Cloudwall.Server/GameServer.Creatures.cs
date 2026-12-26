@@ -112,8 +112,8 @@ public sealed partial class GameServer
             _writer.Byte((byte)result);
             Send(p.Peer, Delivery.Reliable);
             // What a guard lets through is a scratch, and no sting.
-            if (damage > 0f && attack.Poison > 0 && result is BlowResult.Hit or BlowResult.Broken)
-                p.Vitals.Poison = MathF.Max(p.Vitals.Poison, attack.Poison);
+            if (damage > 0f && attack.Poison > p.Vitals.Poison && result is BlowResult.Hit or BlowResult.Broken)
+                (p.Vitals.Poison, p.PoisonedBy) = (attack.Poison, null);
             if (Hurt(p, damage, CauseOf(c.Rules.Kind), at) || result != BlowResult.Hit)
                 continue;
             p.State.Flinch();
@@ -224,6 +224,7 @@ public sealed partial class GameServer
     {
         if (WeaponOf(p) != null)
             WearTool(p);
+        Tire(p);
         Wound(p, target, DamageOf(p, _options.Data.Combat ?? Harmless), WeaponOf(p) != null && p.State.Has(MoveFlags.Heavy));
     }
 

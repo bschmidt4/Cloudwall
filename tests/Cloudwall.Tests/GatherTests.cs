@@ -87,19 +87,24 @@ public sealed class GatherTests : IDisposable
         public Func<ClientSession, (float X, float Y, float Yaw, Buttons Buttons)>? Control;
         public Func<ClientSession, float>? Pitch;
 
-        public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null, bool caves = false, int delay = 1, Func<long>? clock = null, bool tame = true)
+        public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null, bool caves = false, int delay = 1, Func<long>? clock = null, bool tame = true, uint tick = 1)
         {
             Net = new FakeNetwork(delay);
             Server = new GameServer(Net.ServerEnd, _ground = new Ground(Map), new ServerOptions
             {
                 Terrain = Map, Store = store, Data = data ?? Data, ObjectPhysics = Physics, AllowShortcuts = true, VoidHeight = -850f,
                 SpawnPoint = (_, _) => spawn, Sky = SkyKind.Clear, Caves = caves, Clock = clock, Tame = tame,
-            });
+                // Or it would depend on when the tests run, and animals are bolder at night.
+                TimeOfDay = 0.5f,
+            }) { CurrentTick = tick };
         }
+
+        /// <summary>Whether whoever joins works out where they are, like the game does. Otherwise they wait for the server.</summary>
+        public bool Predicts;
 
         public ClientSession Join(string name, params string[] tools)
         {
-            var c = new ClientSession(Net.AddClient(), name, null, Land);
+            var c = new ClientSession(Net.AddClient(), name, Predicts ? new Ground(Map) : null, Land);
             Clients.Add(c);
             Run(10);
             foreach (string tool in tools)

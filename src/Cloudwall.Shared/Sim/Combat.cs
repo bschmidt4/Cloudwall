@@ -11,6 +11,8 @@ public enum BlowResult : byte
     /// <summary>A heavy blow went through a guard, or the guard gave way.</summary>
     Broken,
     Dodged,
+    /// <summary>One of them stood where new players arrive, so nothing happened.</summary>
+    Peaceful,
 }
 
 /// <summary>What hurts people, and how much. Health goes from 0 to 100.</summary>

@@ -141,6 +141,27 @@ public sealed class SleepTests : IDisposable
     }
 
     [Fact]
+    public void Nobody_robs_from_where_nobody_can_be_hurt()
+    {
+        var s = World();
+        var start = GatherTests.Land.Starts[0];
+        ClientSession ann = Enter(s, "Ann", ("stone", 5)), ben = Enter(s, "Ben");
+        float edge = start.X + Data.Combat!.Peace;
+        ann.Teleport(edge + 1f, start.Z);
+        ben.Teleport(edge - 1f, start.Z);
+        s.Run(30);
+        Leave(s, ann);
+        ben.Rob(Body(ben).Id);
+        s.Run(10);
+        Assert.Equal((Slumber.Asleep, 0), (Body(ben).Slumber, Lying(s, "stone")));
+        ben.Teleport(edge + 2f, start.Z);
+        s.Run(30);
+        ben.Rob(Body(ben).Id);
+        s.Run(10);
+        Assert.Equal(5, Lying(s, "stone"));
+    }
+
+    [Fact]
     public void Wounds_stay_until_they_wake_up()
     {
         var s = World();

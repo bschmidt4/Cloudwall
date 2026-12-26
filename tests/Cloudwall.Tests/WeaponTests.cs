@@ -64,6 +64,12 @@ public class WeaponTests
             S.Run(10);
         }
 
+        public void Step()
+        {
+            S.Run(1);
+            _t++;
+        }
+
         public Duel Run(int ticks)
         {
             _began = _t;
@@ -244,6 +250,39 @@ public class WeaponTests
         d.Run(140);
         Assert.InRange(d.Blows.Count, 3, 5);
         Assert.DoesNotContain(d.Blows, b => b.Result == BlowResult.Parried);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Sending_half_of_the_inputs_stretches_nothing(bool dodges)
+    {
+        // How long before the blow lands they begin, for which it still helps.
+        int Longest(bool slowly)
+        {
+            int longest = 0;
+            for (int before = 1; before < 24; before++)
+            {
+                var d = new Duel("stone_sword", dodges ? "" : "stone_sword") { AnnDoes = t => t == 25 ? Buttons.Attack : Buttons.None };
+                var plain = d.S.Control!;
+                int start = 28 - before;
+                d.BenDoes = t => dodges ? t == start || t == start + 1 ? Buttons.Dodge : Buttons.None : t >= start ? Buttons.Guard : Buttons.None;
+                d.Run(0);
+                var blows = new List<BlowResult>();
+                d.Ann.HitReceived += (_, _, _, result) => blows.Add(result);
+                for (int i = 0; i < 45; i++)
+                {
+                    d.S.Silent = slowly && d.T > start && (d.T - start) % 2 == 1 ? d.Ben : null;
+                    d.Step();
+                }
+                if (blows.Contains(dodges ? BlowResult.Dodged : BlowResult.Parried))
+                    longest = before;
+            }
+            return longest;
+        }
+        int honest = Longest(false);
+        Assert.InRange(honest, 5, 16);
+        Assert.InRange(Longest(true), 0, honest + 1);
     }
 
     [Fact]

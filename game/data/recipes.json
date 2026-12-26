@@ -19,7 +19,7 @@
   { "makes": "boar_vest", "needs": { "thick_hide": 3, "hide": 2 }, "seconds": 10, "at": "hand" },
   { "makes": "scale_cap", "needs": { "stone_scale": 4, "hide": 1 }, "seconds": 8, "at": "bench" },
   { "makes": "scale_vest", "needs": { "stone_scale": 10, "thick_hide": 1 }, "seconds": 12, "at": "bench" },
-  { "makes": "bear_cloak", "needs": { "bear_fur": 1, "hide": 2 }, "seconds": 8, "at": "hand" },
+  { "makes": "bear_cloak", "needs": { "bear_fur": 3, "hide": 2 }, "seconds": 8, "at": "hand" },
   { "makes": "wooden_shield", "needs": { "plank": 4, "hide": 1 }, "seconds": 8, "at": "bench" },
   { "makes": "hide_cap", "needs": { "hide": 3 }, "seconds": 6, "at": "hand" },
   { "makes": "hide_vest", "needs": { "hide": 6 }, "seconds": 10, "at": "hand" },

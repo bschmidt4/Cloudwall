@@ -108,7 +108,11 @@ public sealed class CombatTests
     {
         var (s, ann, ben) = Two(Start, "stone_axe");
         int hits = 0;
-        ann.HitReceived += (_, _, _, _) => hits++;
+        ann.HitReceived += (_, _, _, result) =>
+        {
+            hits++;
+            Assert.Equal(BlowResult.Peaceful, result);
+        };
         s.Run(100, ann, ben.Predicted.Position);
         Assert.True(hits > 3);
         Assert.Equal(100f, Health(ben));
@@ -362,6 +366,48 @@ public sealed class CombatTests
         Roll(14f);
         s.Run(5);
         Assert.Equal(2, wounds.Count);
+    }
+
+    [Fact]
+    public void A_dodge_in_time_gets_past_a_log()
+    {
+        var s = new Session(Field, data: Data);
+        var ann = s.Join("Ann");
+        s.Run(20);
+        int wounds = 0;
+        ann.Hurt += (_, _, _) => wounds++;
+        s.Physics.Grip = 1f;
+        uint log = s.Objects.Add(new ObjectPose(Field + new Vector3(0f, LogShape.Radius, -2.5f), Lying), resting: false);
+        s.Objects.Push(log, new Vector3(0f, 0f, 9f), default);
+        // Over it, once it is close
+        int t = 0;
+        s.Control = _ => (0f, 1f, 0f, ++t is 3 or 4 ? Buttons.Dodge : Buttons.None);
+        s.Run(14);
+        Assert.Equal((0, 0), (wounds, (int)ann.Predicted.Down));
+    }
+
+    [Fact]
+    public void Blows_with_a_tool_cost_breath_once_they_land()
+    {
+        var (s, ann, ben) = Two(Field, "stone_axe");
+        s.Run(40, ann, ann.Predicted.Position + new Vector3(0f, 0f, 5f));
+        Assert.Equal(Locomotion.MaxStamina, ann.Predicted.Stamina);
+        int hits = 0;
+        ann.HitReceived += (_, _, _, _) => hits++;
+        s.Until(() => hits >= 2, ann, ben.Predicted.Position);
+        Assert.True(ann.Predicted.Stamina < Locomotion.MaxStamina, $"{ann.Predicted.Stamina}");
+    }
+
+    [Fact]
+    public void Whoever_just_died_is_not_struck_again_where_they_wake_up()
+    {
+        var (s, ann, ben) = Two(Field, "stone_axe");
+        int hurt = 0;
+        ben.Hurt += (_, _, _) => hurt++;
+        s.Server.MoveTo(ben.LocalId, ben.Predicted.Position + new Vector3(0f, 0f, 30f));
+        // In the very next ticks, as she still sees him in front of her
+        s.Run(3, ann, Field + new Vector3(1f, 0f, 0f));
+        Assert.Equal(0, hurt);
     }
 
     [Fact]

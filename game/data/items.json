@@ -25,7 +25,7 @@
   // From animals that defend themselves. See "animals" in rules.json.
   { "id": "thick_hide", "name": "Thick hide", "kg": 1, "stack": 20, "color": "5f4430" },
   { "id": "fang", "name": "Fang", "kg": 0.1, "stack": 50, "color": "ece3cc" },
-  { "id": "bear_fur", "name": "Bear fur", "kg": 3, "stack": 5, "color": "4a3526" },
+  { "id": "bear_fur", "name": "Bear fur", "kg": 1, "stack": 15, "color": "4a3526" },
   { "id": "shell", "name": "Scorpion shell", "kg": 0.8, "stack": 20, "color": "a4482f" },
   { "id": "venom", "name": "Venom", "kg": 0.1, "stack": 20, "color": "8fd14f" },
   { "id": "stone_scale", "name": "Stone scale", "kg": 1, "stack": 20, "color": "6f7a86" },

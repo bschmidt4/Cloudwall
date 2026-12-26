@@ -167,7 +167,7 @@ public partial class Hud : CanvasLayer
             (SleepFate.Killed, DeathCause.Void) => "You fell into the void while you were asleep.",
             (SleepFate.Killed, DeathCause.Fell) => "You fell to your death while you were asleep.",
             (SleepFate.Killed, DeathCause.Crushed) => "You were crushed by a log while you were asleep.",
-            (SleepFate.Killed, DeathCause.Poison) => "You left while poisoned, and died of it.",
+            (SleepFate.Killed, DeathCause.Poison) => "You left while poisoned, and died of it." + (string.IsNullOrEmpty(sleep.By) ? "" : $" It was {sleep.By}."),
             (SleepFate.Killed, _) => "You died while you were asleep.",
             _ => "",
         };
@@ -196,7 +196,7 @@ public partial class Hud : CanvasLayer
             DeathCause.Slain => by == "" ? "Someone killed you." : $"{by} killed you.",
             DeathCause.Fell => "You fell to your death.",
             DeathCause.Crushed => "You were crushed by a log.",
-            DeathCause.Poison => "You died of poison.",
+            DeathCause.Poison => by == "" ? "You died of poison." : $"{by} killed you with poison.",
             DeathCause.Boar => "A boar killed you.",
             DeathCause.Wolf => "Wolves killed you.",
             DeathCause.Bear => "A bear killed you.",

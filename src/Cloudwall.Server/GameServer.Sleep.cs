@@ -104,8 +104,8 @@ public sealed partial class GameServer
             // Leaving is no way out of being poisoned either.
             float poison = body.Vitals.Poison;
             body.Vitals.Poison = 0f;
-            if (_sleepers.ContainsKey(body.Id))
-                Hurt(body, poison, DeathCause.Poison);
+            if (_sleepers.ContainsKey(body.Id) && Hurt(body, poison, DeathCause.Poison, by: p.PoisonedBy))
+                TellOfPoison(body, p.PoisonedBy);
         }
         else
             Remember(body);
@@ -307,7 +307,7 @@ public sealed partial class GameServer
         // Someone else may have been quicker, or they woke up.
         if (!_sleepers.TryGetValue(id, out var body) || SlumberOf(body) != Slumber.Asleep || body.State.Frame != 0 || p.State.Frame != 0 || !MayHaul(p) || Objects == null
             || Vector3.Distance(body.World, p.World) > SleepRules.RobReach + 0.5f || !Sees(p, body.World + new Vector3(0f, 0.4f, 0f))
-            || _options.Data.Combat is not { } rules || InPeace(body, rules))
+            || _options.Data.Combat is not { } rules || InPeace(body, rules) || InPeace(p, rules))
             return true;
         LosePack(body, DeathCause.Slain);
         body.Sleep = body.Sleep with { Fate = SleepFate.Robbed, By = p.Key };

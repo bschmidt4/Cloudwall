@@ -96,6 +96,10 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public bool ChestToSend, PeopleToSend = true;
     /// <summary>The slot of the pack that is in hand.</summary>
     public int Hand;
+    /// <summary>When their present dodge and guard began. Goes by the server's time, whatever the client does with its own.</summary>
+    public uint DodgeTick, GuardTick;
+    /// <summary>Whose arrow poisoned them, or null.</summary>
+    public ServerPlayer? PoisonedBy;
     /// <summary>Whether they were out of breath when they struck, and not only because of it.</summary>
     public bool Tired;
     /// <summary>What others have been told is in hand, on the shoulder and worn: one more than the item, or 0 for nothing.</summary>

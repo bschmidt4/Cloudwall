@@ -58,9 +58,25 @@ public sealed partial class GameServer
         bool poisoned = p.Vitals.Poison > 0f;
         p.Vitals.Pass(1f, FeelsTo(p, rules), rules, _options.Data.Cooking?.Hastens(p.Vitals.Effect) ?? 1f);
         if (p.Vitals.Dead)
-            Die(p, poisoned ? DeathCause.Poison : CauseOf(p.Vitals));
+        {
+            if (poisoned)
+                TellOfPoison(p, p.PoisonedBy);
+            Die(p, poisoned ? DeathCause.Poison : CauseOf(p.Vitals), poisoned ? p.PoisonedBy : null);
+        }
         else
             SendVitals(p);
+    }
+
+    /// <summary>Tells whoever shot the arrow that its poison killed someone.</summary>
+    private void TellOfPoison(ServerPlayer dead, ServerPlayer? by)
+    {
+        if (by == null || !_players.ContainsKey(by.Id))
+            return;
+        _writer.Begin(MessageType.Hit).UInt32(by.Id);
+        _writer.UInt32(dead.Id);
+        _writer.Bool(true);
+        _writer.Byte((byte)BlowResult.Hit);
+        Send(by.Peer, Delivery.Reliable);
     }
 
     /// <summary>For tests: puts a player somewhere, which may be underground.</summary>

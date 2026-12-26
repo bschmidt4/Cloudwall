@@ -132,7 +132,7 @@ public sealed class BeastTests
             var a = new Arena(CreatureKind.Bear, 7f);
             a.Run(300, _ => a.Beast.Mood == WorldCreatures.Mood.Calm ? default : leaves ? (0f, -1f, a.Facing(Buttons.None).Item3, Buttons.None) : a.Facing(Buttons.None),
                 () => a.Beast.Mood == WorldCreatures.Mood.Hunting);
-            Assert.Equal(leaves ? WorldCreatures.Mood.Calm : WorldCreatures.Mood.Hunting, a.Beast.Mood);
+            Assert.True(a.Beast.Mood == (leaves ? WorldCreatures.Mood.Calm : WorldCreatures.Mood.Hunting), $"{leaves} {a.Beast.Mood} {a.Distance} {a.Ann.Predicted.Position - Field} {a.Beast.Trail.Latest}");
             Assert.Equal(100f, a.Least);
         }
     }

@@ -65,7 +65,7 @@ public readonly record struct Leg(uint Start, Vector2 From, Vector2 To, float Sp
 
     /// <summary>How many ticks it takes.</summary>
     public float Ticks => Speed > 0f ? Vector2.Distance(From, To) / Speed * SimConfig.TickRate : 0f;
-    public bool Over(double tick) => tick >= Start + Ticks;
+    public bool Over(double tick) => tick >= Start + (double)Ticks;
 
     public Vector2 At(double tick) => Ticks is > 0f and var ticks ? Vector2.Lerp(From, To, (float)Math.Clamp((tick - Start) / ticks, 0, 1)) : To;
 

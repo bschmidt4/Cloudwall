@@ -49,15 +49,15 @@ public class BowTests
         public int T;
         private readonly Queue<(double, Vector3)> _seen = [];
 
-        public Range(float away = Away, int arrows = 10, int delay = 1, string benHas = "", Vector3? at = null, params string[] benWears)
+        public Range(float away = Away, int arrows = 10, int delay = 1, string benHas = "", Vector3? at = null, uint tick = 1, string arrow = "arrow", bool predicts = false, params string[] benWears)
         {
             var field = at ?? Field;
-            S = new Session(field, data: Data, delay: delay);
+            S = new Session(field, data: Data, delay: delay, tick: tick) { Predicts = predicts };
             (Ann, Ben) = (S.Join("Ann"), S.Join("Ben"));
             S.Run(20);
             Ann.GiveItem(Data.Find("bow")!.Index, 1);
             if (arrows > 0)
-                Ann.GiveItem(Data.Find("arrow")!.Index, arrows);
+                Ann.GiveItem(Data.Find(arrow)!.Index, arrows);
             foreach (string item in benWears.Append(benHas).Where(i => i != ""))
                 Ben.GiveItem(Data.Find(item)!.Index, 1);
             Ben.Teleport(field.X, field.Z - away);
@@ -112,6 +112,85 @@ public class BowTests
             seconds = far / (Bow.Speed * MathF.Cos(pitch));
         }
         return (yaw, pitch);
+    }
+
+    [Theory]
+    [InlineData(1u)]
+    [InlineData(70_000_001u)]
+    public void A_server_that_ran_for_weeks_still_knows_what_the_archer_saw(uint tick)
+    {
+        for (int more = 0; more < 3; more++)
+        {
+            var r = new Range(tick: tick);
+            var saw = new List<double>();
+            r.AnnDoes = t =>
+            {
+                saw.Add(r.Ann.ViewTick(r.S.Now));
+                return Draw(40 + more)(t);
+            };
+            double born = 0;
+            for (int i = 0; i < 60; i++)
+            {
+                r.T = i;
+                r.S.Run(1);
+                if (r.Ben.Arrows.FirstOrDefault() is { } arrow)
+                    born = arrow.Flight.Birth;
+            }
+            Assert.InRange(saw.Min(s => Math.Abs(s - born)), 0.0, 0.01);
+            Assert.InRange(born - saw[42 + more], -1.01, 1.01);
+        }
+    }
+
+    [Fact]
+    public void Poison_that_kills_later_is_still_the_archers_doing()
+    {
+        var r = new Range(arrow: "venom_arrow") { AnnDoes = Fully };
+        Vector3 far = r.Ben.Predicted.Position;
+        r.Ben.Teleport(Field.X, Field.Z - 2f);
+        r.S.Run(20);
+        r.Ann.Greet(r.Ben.LocalId);
+        r.S.Run(20);
+        r.Ben.Greet(r.Ann.LocalId);
+        r.Ben.Teleport(far.X, far.Z);
+        r.S.Run(30);
+        r.S.Server.VitalsOf(r.Ben.LocalId, new Vitals { Health = 40f });
+        (DeathCause, string)? died = null;
+        bool told = false;
+        r.Ben.Died += (cause, by) => died = (cause, by);
+        r.Ann.HitReceived += (by, whom, killed, _) => told |= killed && by == r.Ann.LocalId && whom == r.Ben.LocalId;
+        r.Run(100);
+        Assert.Equal((null, false), (died, told));
+        r.AnnDoes = _ => Buttons.None;
+        r.Run(200);
+        Assert.Equal(((DeathCause.Poison, "Ann"), true), (died!.Value, told));
+    }
+
+    [Fact]
+    public void Arrows_are_seen_to_fly_over_whoever_lies_in_the_way()
+    {
+        // Far enough from the server that she sees it end before she is told
+        var r = new Range(away: 10f, delay: 6, predicts: true);
+        var cid = r.S.Join("Cid");
+        // Whoever never did anything leaves no body behind.
+        cid.GiveItem(Data.Find("stone")!.Index, 1);
+        // A sleeper just in front of him, where the arrow is low enough to hit someone who stands
+        cid.Teleport(r.Ben.Predicted.Position.X, r.Ben.Predicted.Position.Z + 3f);
+        r.S.Run(30);
+        r.S.Clients.Remove(cid);
+        r.S.Net.ServerEnd.Disconnect(2, "");
+        r.S.Run(30);
+        Assert.Contains(r.Ann.Entities.Values, e => e.Slumber == Slumber.Asleep);
+        r.AnnDoes = Fully;
+        var touched = new List<double>();
+        for (r.T = 0; r.T < 110; r.T++)
+        {
+            r.S.Run(1);
+            touched.AddRange(r.Ann.Arrows.Where(a => a.EndsAt == null && !a.FliesAt(r.Ann.ViewTick(r.S.Now)) && r.Ann.ViewTick(r.S.Now) > a.Flight.Birth)
+                .Select(a => (double)Vector3.Distance(a.Flight.At(r.Ann.ViewTick(r.S.Now)), r.Ann.Predicted.Position)));
+        }
+        Assert.Equal(BlowResult.Hit, Assert.Single(r.Blows));
+        Assert.NotEmpty(touched);
+        Assert.All(touched, t => Assert.True(t > 8f, $"seen to end after {t} m"));
     }
 
     /// <summary>Draws for some ticks and lets go.</summary>

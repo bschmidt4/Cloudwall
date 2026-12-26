@@ -182,15 +182,15 @@ public sealed partial class GameServer
     private bool Pierce(Arrow arrow, ServerPlayer target, Vector3 flying)
     {
         bool killed = false;
-        var result = BlowResult.Hit;
+        var result = _options.Data.Combat == null ? BlowResult.Hit : BlowResult.Peaceful;
         if (!arrow.Peaceful && _options.Data.Combat is { } rules && !InPeace(target, rules))
         {
             float damage = arrow.Damage;
             Vector3 source = target.World - flying;
             result = DefendShot(target, source, ref damage);
             Absorb(target, ref damage);
-            if (damage > 0f && !target.Asleep)
-                target.Vitals.Poison = MathF.Max(target.Vitals.Poison, arrow.Kind.Arrow!.Poison);
+            if (damage > 0f && !target.Asleep && arrow.Kind.Arrow!.Poison > target.Vitals.Poison)
+                (target.Vitals.Poison, target.PoisonedBy) = (arrow.Kind.Arrow.Poison, arrow.By);
             HitLanded?.Invoke(arrow.By.Id, target.Id);
             killed = Hurt(target, damage, DeathCause.Slain, source, arrow.By);
             if (result == BlowResult.Hit && !killed)
