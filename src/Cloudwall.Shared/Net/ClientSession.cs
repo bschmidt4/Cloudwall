@@ -58,10 +58,19 @@ public sealed class RemoteEntity(uint id, string name)
 }
 
 /// <summary>An animal nearby.</summary>
-public sealed class RemoteCreature(uint id, CreatureKind kind, Leg leg)
+public sealed class RemoteCreature(uint id, CreatureKind kind, uint cave, Leg leg)
 {
     public uint Id { get; } = id;
     public CreatureKind Kind { get; } = kind;
+    /// <summary>The cave it lives in, or 0.</summary>
+    public uint Cave { get; } = cave;
+
+    public Vector3 PositionAt(double tick, TerrainMap map)
+    {
+        var leg = Trail.LegAt(tick);
+        var at = leg.At(tick);
+        return new Vector3(at.X, (Cave != 0 ? map.FloorOf(Cave) : map.StandingHeightAt(at.X, at.Y)) + leg.LiftAt(tick), at.Y);
+    }
     public Trail Trail { get; } = new(leg);
 }
 
@@ -101,7 +110,8 @@ public sealed class ClientSession : IDisposable
     public IReadOnlyDictionary<uint, RemoteCreature> Creatures => _creatures;
     /// <summary>An animal is out of sight, or was killed if true.</summary>
     public event Action<uint, bool>? CreatureGone;
-    public event Action<uint>? CreatureHurt;
+    /// <summary>An animal was hit, and whether its claws stopped most of that.</summary>
+    public event Action<uint, bool>? CreatureHurt;
     private readonly List<RemoteArrow> _arrows = [];
     /// <summary>Arrows in the air, the player's own from the moment they let go.</summary>
     public IReadOnlyList<RemoteArrow> Arrows => _arrows;
@@ -630,6 +640,13 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    /// <summary>For testing: puts an animal in front of the player.</summary>
+    public void Summon(CreatureKind kind)
+    {
+        _writer.Begin(MessageType.Summon).Byte((byte)kind);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     /// <summary>For testing: creates a cart in front of the player.</summary>
     public void MakeCart()
     {
@@ -723,6 +740,7 @@ public sealed class ClientSession : IDisposable
                 var vitals = new Vitals { Health = r.Byte(), Food = r.Byte(), Water = r.Byte(), Exposure = r.SByte() };
                 var weather = (r.SByte() / 50f, r.Bool());
                 (vitals.Effect, vitals.EffectFor) = ((Effect)r.Byte(), r.Byte() * 10f);
+                vitals.Poison = r.Byte();
                 if (!r.Failed)
                     (Vitals, Weather) = (vitals, weather);
                 break;
@@ -957,8 +975,8 @@ public sealed class ClientSession : IDisposable
                 break;
             case MessageType.CreaturesEnter:
                 for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
-                    if ((r.VarUInt(), (CreatureKind)r.Byte(), Leg.Read(ref r)) is var (creature, kind, leg) && !r.Failed && Enum.IsDefined(kind))
-                        _creatures[creature] = new RemoteCreature(creature, kind, leg);
+                    if ((r.VarUInt(), (CreatureKind)r.Byte(), r.VarUInt(), Leg.Read(ref r)) is var (creature, kind, cave, leg) && !r.Failed && Enum.IsDefined(kind))
+                        _creatures[creature] = new RemoteCreature(creature, kind, cave, leg);
                 break;
             case MessageType.CreatureGo:
                 if ((r.VarUInt(), Leg.Read(ref r)) is var (goes, next) && !r.Failed)
@@ -1006,7 +1024,7 @@ public sealed class ClientSession : IDisposable
                         Crops?.Clear(far);
                 break;
             case MessageType.CreatureHurt:
-                CreatureHurt?.Invoke(r.VarUInt());
+                CreatureHurt?.Invoke(r.VarUInt(), r.Bool());
                 break;
             case MessageType.ArrowFlies:
             {

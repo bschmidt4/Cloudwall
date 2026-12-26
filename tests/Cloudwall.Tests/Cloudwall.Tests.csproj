@@ -10,6 +10,7 @@
     <ProjectReference Include="../../src/Cloudwall.Server/Cloudwall.Server.csproj" />
     <ProjectReference Include="../../src/Cloudwall.Storage/Cloudwall.Storage.csproj" />
     <ProjectReference Include="../../tools/Cloudwall.WorldGen/Cloudwall.WorldGen.csproj" />
+    <Compile Include="../../game/client/BeastFighter.cs" Link="BeastFighter.cs" />
     <None Include="../../game/world/mainland.cwmap" Link="mainland.cwmap" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../game/data/*.json" Link="data/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

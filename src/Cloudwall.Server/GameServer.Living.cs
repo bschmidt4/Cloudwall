@@ -55,12 +55,16 @@ public sealed partial class GameServer
         p.Vitals.Ticks = 0;
         if (p.State.Frame == 0 && (p.State.Swimming || _collision.WaterAt(p.State.Position, out _) - p.State.Position.Y > WadeDepth) || RainedOn(p))
             p.Vitals.WetFor = Math.Max(1, rules.WetSeconds);
+        bool poisoned = p.Vitals.Poison > 0f;
         p.Vitals.Pass(1f, FeelsTo(p, rules), rules);
         if (p.Vitals.Dead)
-            Die(p, CauseOf(p.Vitals));
+            Die(p, poisoned ? DeathCause.Poison : CauseOf(p.Vitals));
         else
             SendVitals(p);
     }
+
+    /// <summary>For tests: puts a player somewhere, which may be underground.</summary>
+    internal void MoveTo(uint id, System.Numerics.Vector3 at) => _players[id].State.Position = _players[id].World = at;
 
     /// <summary>For tests: puts a player in some state.</summary>
     internal void VitalsOf(uint id, Vitals vitals) => _players[id].Vitals = vitals;
@@ -114,7 +118,7 @@ public sealed partial class GameServer
         var show = (Whole(p.Vitals.Health), Whole(p.Vitals.Food), Whole(p.Vitals.Water), (sbyte)p.Vitals.Exposure,
             (sbyte)Math.Clamp(FeelsTo(p, rules) * 50f, -127f, 127f), p.Vitals.Wet,
             // In steps of ten seconds, because nobody needs to hear about each one.
-            p.Vitals.Effect, (byte)Math.Clamp(MathF.Ceiling(p.Vitals.EffectFor / 10f), 0f, 255f));
+            p.Vitals.Effect, (byte)Math.Clamp(MathF.Ceiling(p.Vitals.EffectFor / 10f), 0f, 255f), Whole(p.Vitals.Poison));
         if (p.ShownVitals == show)
             return;
         p.ShownVitals = show;
@@ -126,6 +130,7 @@ public sealed partial class GameServer
         _writer.Bool(show.Item6);
         _writer.Byte((byte)show.Item7);
         _writer.Byte(show.Item8);
+        _writer.Byte(show.Item9);
         Send(p.Peer, Delivery.Reliable);
     }
 
@@ -151,10 +156,12 @@ public sealed partial class GameServer
         ushort item = r.UInt16();
         if (!r.Complete)
             return false;
-        if (_options.Data.Living == null || CurrentTick < p.NextEatTick || !Holds(p, slot, item) || !p.Vitals.Wants(_options.Data.FoodOf(p.Pack.All[slot])))
+        if (_options.Data.Living == null || CurrentTick < p.NextEatTick || !Holds(p, slot, item) || !p.Vitals.Wants(_options.Data.FoodOf(p.Pack.All[slot]), _options.Data.Items[item].Cures))
             return true;
         p.NextEatTick = CurrentTick + Vitals.EatTicks;
         p.Vitals.Eat(_options.Data.FoodOf(p.Pack.All[slot]));
+        if (_options.Data.Items[item].Cures)
+            p.Vitals.Poison = 0f;
         if (_options.Data.Items[item].Holds > 0)
             p.Pack.Sip(slot);
         else

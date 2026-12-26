@@ -111,9 +111,9 @@ Chosen by Claude to keep going, and to be confirmed by playing, except where the
 - **Effects:** berries can be cooling, mushrooms tireless and roots warming, but only with a herb, and only if they don't work against each other. Some dishes have an effect of their own. Each ingredient that adds to it gives 3 minutes, up to 15. There is one effect at a time, and the newest replaces the last.
 - Warming and cooling take away about as much as half of a mountain day or a canyon noon. Tireless brings stamina back twice as fast.
 - Meals stack only with exactly the same ones. A full person can still eat one whose effect helps.
-- **Animals:** rabbits and fowl live around players, about one to each 64 m square of meadow or forest, and first appear at least 45 m away. They run once someone is within 8 m, almost as fast as a sprint, and are out of breath after 4 seconds. They die of two blows, or one with any tool. 20 minutes later another comes to live there. They are not saved.
+- **Animals:** rabbits and fowl live around players, about one to each 64 m square of meadow or forest, and first appear at least 45 m away. They run once someone is within 8 m, almost as fast as a sprint, and are out of breath after 4 seconds. They have 10 health, so two punches or one blow with any tool. 20 minutes later another comes to live there. They are not saved.
 - A rabbit leaves meat and a hide, a fowl meat and two feathers. Raw meat fills more than any plant, and more again when cooked. Feathers are for arrows, in Milestone 3.
-- **Clothes** have a slot each for head and body. Right-click puts them on or takes them off. What you wear can be seen, has weight, falls with you when you die, and does not wear out yet.
+- **Clothes** have a slot each for head and body. Right-click puts them on or takes them off. What you wear can be seen, has weight, falls with you when you die, and wears out from blows.
 - A **fur cloak** from 4 hides takes away most of the cold of a mountain day, but not of its night, nor of being wet. A **straw hat** from 6 wild grain takes away about half of the canyon heat. Neither ever makes the weather worse.
 - A **water flask** from 2 hides holds 4 drinks. E beside water fills it, also when you are not thirsty.
 - **Wild grain** grows in the meadow and highlands.
@@ -179,6 +179,13 @@ Chosen by Claude to keep going, and still to be confirmed by playing. The number
 - Bodies within 60 m of where new players arrive are not in the world, since nobody could be hurt there anyway. After 30 days away a body is no longer in the world either, and safe.
 - A bed stands on a floor and works for one person, who chooses it by pressing E. Building the first one chooses it at once. Each person has one bed. Friends who are allowed at a base can have theirs there, until they are no longer allowed.
 - The dead wake up beside their bed. For 5 minutes after that it doesn't work, and they wake up at their start point instead. The same happens if there is no room to stand near the bed.
+- **Wild animals** attack, but never without a sign. Each warns whoever comes too close and leaves them alone if they go away. Every blow can be seen coming, can be dodged, blocked or parried, and leaves the animal open for a moment. All numbers are under `animals` in `rules.json`.
+- A **boar** (meadow, forest) rushes in a straight line and knocks people down. If it runs into a tree or wall, it is dazed for 3 seconds. **Wolves** (forest, highlands, mostly at night) come in twos and threes, circle and dart in one at a time. The last one of a pack runs away. A **bear** (forest, mountains) is rare, has 240 health and breaks guards. A **scorpion** (canyon) stops nearly every blow from in front while its claws are up, so strike right after its sting. **Crawlers** (natural caves, up to 4 in each) hang on the ceiling and drop onto whoever passes below.
+- Wolves and bears don't come within 7 m of a burning fire. All of them give up if they can't reach someone for 8 seconds, are led too far from their place, or if the person swims. One shot from where it can't get at the archer runs away, so nobody can kill it safely from a wall.
+- None live within 180 m of where new players arrive, and nobody is attacked within the 60 m of peace there. Sleeping bodies are left alone. Animals don't go through walls or closed doors.
+- One careful player with a stone spear beats each kind. An automatic player who goes only by what can be seen does so in at least 4 of 5 fights, also with lag.
+- **Poison** takes 2 health a second until it has done its harm (24 for a sting), and nothing heals meanwhile. A raw herb ends it. Leaving the game doesn't: what is left of it is taken at once.
+- **Gear from animals:** a fang spear (21), venom arrows (14 poison), a shell shield, a boarhide vest (32%), a stone scale cap (18%) and vest (40%, heavy), and a bear cloak, which keeps out nearly all cold and a little of each blow.
 
 ## Voice chat (Milestone 4)
 

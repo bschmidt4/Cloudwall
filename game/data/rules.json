@@ -172,14 +172,35 @@
   "animals": {
     // How long after one is killed another comes to live there.
     "returnMinutes": 20,
-    // "health" is how many hits it takes. One with a tool counts twice. "walk" and "flee" are meters a second, where a player
+    // "health" is on the same scale as that of people, who have 100. "walk" and "flee" are meters a second, where a player
     // walks at 4.5 and sprints at 7.5. They run from anyone closer than "alarm" meters, and are out of breath after 4 seconds.
     // "lives" is how many there are on average in each 64 m square of a region.
+    // Those with an "attack" warn whoever comes closer than "alarm", and go for them at the speed of "flee" if they stay.
+    // Close to where new players arrive there are none. In "attack", "damage" is out of 100 and "reach" in meters. A blow can be
+    // seen coming for "ready" seconds, and then the animal can do nothing for "rest" seconds. "chase" is how far from its
+    // place it follows people. "atNight" is how much further away it notices them at night. "poison" takes 2 health a second,
+    // until it has taken this much. "breaks" goes through a guard. "packLeast" to "packMost" live together, "lives" counts
+    // packs then, and one that is alone is afraid. "onlyAtNight" is which part of them hides by day, and "inCaves" how many
+    // there are in each natural cave.
     "kinds": {
-      "rabbit": { "health": 2, "walk": 1.2, "flee": 7, "alarm": 8, "gives": { "raw_meat": 1, "hide": 1 },
+      "rabbit": { "health": 10, "walk": 1.2, "flee": 7, "alarm": 8, "gives": { "raw_meat": 1, "hide": 1 },
         "lives": { "meadow": 0.8, "forest": 0.5, "highlands": 0.6, "mountains": 0.2, "canyon": 0.2 } },
-      "fowl": { "health": 2, "walk": 0.8, "flee": 6, "alarm": 8, "gives": { "raw_meat": 1, "feather": 2 },
-        "lives": { "meadow": 0.4, "forest": 0.6, "highlands": 0.2 } }
+      "fowl": { "health": 10, "walk": 0.8, "flee": 6, "alarm": 8, "gives": { "raw_meat": 1, "feather": 2 },
+        "lives": { "meadow": 0.4, "forest": 0.6, "highlands": 0.2 } },
+      "boar": { "health": 90, "walk": 1, "flee": 10, "alarm": 7, "gives": { "raw_meat": 4, "thick_hide": 1, "hide": 1 },
+        "lives": { "meadow": 0.05, "forest": 0.1 },
+        "attack": { "damage": 30, "reach": 1.2, "ready": 0.8, "rest": 1.8, "chase": 40 } },
+      "wolf": { "health": 45, "walk": 1.5, "flee": 7, "alarm": 9, "gives": { "raw_meat": 1, "hide": 1, "fang": 2 },
+        "lives": { "forest": 0.05, "highlands": 0.06 },
+        "attack": { "damage": 14, "reach": 1.3, "ready": 0.5, "rest": 0.7, "chase": 60, "atNight": 2.2, "fearsFire": true, "packLeast": 2, "packMost": 3, "onlyAtNight": 0.6 } },
+      "bear": { "health": 240, "walk": 1.2, "flee": 6.5, "alarm": 9, "gives": { "raw_meat": 6, "bear_fur": 1 },
+        "lives": { "forest": 0.015, "mountains": 0.05 },
+        "attack": { "damage": 45, "reach": 2.2, "ready": 0.9, "rest": 1.5, "chase": 70, "breaks": true, "fearsFire": true } },
+      "scorpion": { "health": 80, "walk": 0.8, "flee": 3.4, "alarm": 6, "gives": { "shell": 2, "venom": 1 },
+        "lives": { "canyon": 0.12 },
+        "attack": { "damage": 12, "reach": 2.3, "ready": 0.7, "rest": 1.5, "chase": 25, "poison": 24 } },
+      "crawler": { "health": 65, "walk": 1, "flee": 4.8, "alarm": 3, "gives": { "stone_scale": 3 }, "lives": {},
+        "attack": { "damage": 22, "reach": 1.6, "ready": 0.55, "rest": 1.1, "chase": 30, "inCaves": 4 } }
     }
   },
   // How many seconds it takes until something bites, and how long there is to pull it out.

@@ -97,6 +97,10 @@ public readonly record struct ArrowFlight(double Birth, Vector3 From, Vector3 Ve
     }
 
     public static (float Radius, float Height) SizeOf(in MoveState s) => (Locomotion.CapsuleRadius, s.Down > 0 ? 0.7f : Locomotion.CapsuleHeight);
-    /// <summary>A little more than what can be seen of them, because they are so small.</summary>
-    public static (float Radius, float Height) SizeOf(CreatureKind kind) => kind == CreatureKind.Rabbit ? (0.3f, 0.6f) : (0.32f, 0.65f);
+    /// <summary>For small ones a little more than what can be seen of them.</summary>
+    public static (float Radius, float Height) SizeOf(CreatureKind kind) => kind switch
+    {
+        CreatureKind.Rabbit => (0.3f, 0.6f), CreatureKind.Fowl => (0.32f, 0.65f), CreatureKind.Boar => (0.55f, 1f), CreatureKind.Wolf => (0.45f, 1f),
+        CreatureKind.Bear => (0.8f, 1.6f), CreatureKind.Scorpion => (0.7f, 0.9f), _ => (0.6f, 0.7f),
+    };
 }

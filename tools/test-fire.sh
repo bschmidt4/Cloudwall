@@ -16,7 +16,7 @@ if [ -z "$PICTURES" ]; then
   done
   sed -i 's/"burnMinutes": 3/"burnMinutes": 0.1/' "$T/data/items.json"
 fi
-"$G" --headless --path game -- --server --map land --start 1 --shortcuts --time 0.65 --data "$W/data" --world "$W/world.db" --port $PORT > "$T/server.log" 2>&1 &
+"$G" --headless --path game -- --server --map land --tame --start 1 --shortcuts --time 0.65 --data "$W/data" --world "$W/world.db" --port $PORT > "$T/server.log" 2>&1 &
 ready "$T/server.log"
 play() { timeout 100 "$G" $([ -n "$PICTURES" ] || echo --headless) --path game -- --autopilot --role "$1" --name "$1" --port "$2" ${PICTURES:+--pictures "$PICTURES"} > "$T/$1.log" 2>&1; }
 if [ -n "$PICTURES" ]; then

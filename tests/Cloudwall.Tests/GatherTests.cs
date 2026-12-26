@@ -87,13 +87,13 @@ public sealed class GatherTests : IDisposable
         public Func<ClientSession, (float X, float Y, float Yaw, Buttons Buttons)>? Control;
         public Func<ClientSession, float>? Pitch;
 
-        public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null, bool caves = false, int delay = 1, Func<long>? clock = null)
+        public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null, bool caves = false, int delay = 1, Func<long>? clock = null, bool tame = true)
         {
             Net = new FakeNetwork(delay);
             Server = new GameServer(Net.ServerEnd, _ground = new Ground(Map), new ServerOptions
             {
                 Terrain = Map, Store = store, Data = data ?? Data, ObjectPhysics = Physics, AllowShortcuts = true, VoidHeight = -850f,
-                SpawnPoint = (_, _) => spawn, Sky = SkyKind.Clear, Caves = caves, Clock = clock,
+                SpawnPoint = (_, _) => spawn, Sky = SkyKind.Clear, Caves = caves, Clock = clock, Tame = tame,
             });
         }
 

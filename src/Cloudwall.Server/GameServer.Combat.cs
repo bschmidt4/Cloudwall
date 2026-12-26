@@ -56,8 +56,11 @@ public sealed partial class GameServer
     /// Works out what the other can do against a blow. That goes by what they do now and not by what the attacker saw, or lag
     /// would let blows through that were stopped in time.
     /// </summary>
+    /// <param name="from">Where it comes from.</param>
+    /// <param name="heavy">Whether it goes through a guard.</param>
+    /// <param name="crush">How much more stamina than usual it costs to stop.</param>
     /// <param name="damage">What is left of it afterwards.</param>
-    private BlowResult Defend(ServerPlayer attacker, ServerPlayer target, ref float damage)
+    private BlowResult Defend(Vector3 from, bool heavy, float crush, ServerPlayer target, ref float damage)
     {
         ref var state = ref target.State;
         if (DodgesNow(target))
@@ -65,17 +68,16 @@ public sealed partial class GameServer
             damage = 0f;
             return BlowResult.Dodged;
         }
-        if (state.Guarded == 0 || !Faces(target, attacker.World))
+        if (state.Guarded == 0 || !Faces(target, from))
             return BlowResult.Hit;
         if (state.Guarded + target.TicksWithoutInput <= CombatRules.ParryTicks)
         {
             damage = 0f;
-            attacker.State.Daze(CombatRules.ParriedTicks);
             return BlowResult.Parried;
         }
-        bool shield = state.Guard == Guard.Shield, heavy = WeaponOf(attacker) != null && attacker.State.Has(MoveFlags.Heavy);
+        bool shield = state.Guard == Guard.Shield;
         WearOut(target, shield ? target.Pack.SlotFor(WornOn.Arm) : target.Hand);
-        state.Spend((int)((shield ? CombatRules.ShieldGuardCost : CombatRules.WeaponGuardCost) * (WeaponOf(attacker)?.Crush ?? 1f)));
+        state.Spend((int)((shield ? CombatRules.ShieldGuardCost : CombatRules.WeaponGuardCost) * crush));
         damage *= heavy ? 0.5f : shield ? 0f : CombatRules.WeaponGuardLeak;
         if (!heavy && !state.Has(MoveFlags.Exhausted))
             return BlowResult.Blocked;
@@ -104,7 +106,9 @@ public sealed partial class GameServer
         if (_options.Data.Combat is { } rules && !InPeace(target, rules) && !InPeace(attacker, rules))
         {
             float damage = DamageOf(attacker, rules);
-            result = Defend(attacker, target, ref damage);
+            result = Defend(attacker.World, WeaponOf(attacker) != null && attacker.State.Has(MoveFlags.Heavy), WeaponOf(attacker)?.Crush ?? 1f, target, ref damage);
+            if (result == BlowResult.Parried)
+                attacker.State.Daze(CombatRules.ParriedTicks);
             Absorb(target, ref damage);
             killed = Hurt(target, damage, DeathCause.Slain, attacker.World, attacker);
             if (result == BlowResult.Hit && !killed)

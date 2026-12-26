@@ -7,11 +7,12 @@
   { "id": "stone", "name": "Stone", "kg": 1.5, "stack": 20, "color": "8d9196" },
   { "id": "plank", "name": "Plank", "kg": 2, "stack": 10, "color": "c79a62", "burnMinutes": 6 },
   // "food" and "water" are how much of a full 100 eating one gives.
+  // One that "cures" ends poisoning when eaten raw.
   // "effect" is warming, cooling or tireless. It only comes out when cooked together with a "seasoning".
   { "id": "berries", "name": "Berries", "kg": 0.1, "stack": 20, "color": "b03a5b", "food": 4, "water": 3, "effect": "cooling" },
   { "id": "mushroom", "name": "Mushroom", "kg": 0.1, "stack": 20, "color": "b5835a", "food": 7, "effect": "tireless" },
   { "id": "root", "name": "Root", "kg": 0.3, "stack": 20, "color": "d98b45", "food": 10, "effect": "warming" },
-  { "id": "herb", "name": "Herb", "kg": 0.05, "stack": 20, "color": "6fae6a", "food": 1, "seasoning": true },
+  { "id": "herb", "name": "Herb", "kg": 0.05, "stack": 20, "color": "6fae6a", "food": 1, "seasoning": true, "cures": true },
   { "id": "grain", "name": "Wild grain", "kg": 0.1, "stack": 20, "color": "d9b95c", "food": 4 },
   { "id": "acorn", "name": "Acorn", "kg": 0.05, "stack": 20, "color": "a9793c" },
   { "id": "pine_cone", "name": "Pine cone", "kg": 0.05, "stack": 20, "color": "7a5638" },
@@ -21,11 +22,19 @@
   // Only bites at night.
   { "id": "moonfin", "name": "Moonfin", "kg": 0.4, "stack": 20, "color": "7fd0e6", "food": 12, "effect": "tireless" },
   { "id": "hide", "name": "Hide", "kg": 0.4, "stack": 20, "color": "9a7352" },
+  // From animals that defend themselves. See "animals" in rules.json.
+  { "id": "thick_hide", "name": "Thick hide", "kg": 1, "stack": 20, "color": "5f4430" },
+  { "id": "fang", "name": "Fang", "kg": 0.1, "stack": 50, "color": "ece3cc" },
+  { "id": "bear_fur", "name": "Bear fur", "kg": 3, "stack": 5, "color": "4a3526" },
+  { "id": "shell", "name": "Scorpion shell", "kg": 0.8, "stack": 20, "color": "a4482f" },
+  { "id": "venom", "name": "Venom", "kg": 0.1, "stack": 20, "color": "8fd14f" },
+  { "id": "stone_scale", "name": "Stone scale", "kg": 1, "stack": 20, "color": "6f7a86" },
   { "id": "feather", "name": "Feather", "kg": 0.01, "stack": 50, "color": "c9553a" },
   // "worn" is head or body. "warmth" and "shade" are how much of the cold and heat it takes away, compared with "climate"
   // in rules.json.
   { "id": "fur_cloak", "name": "Fur cloak", "kg": 2, "stack": 1, "color": "7d5a3c", "worn": "body", "warmth": 0.7 },
   { "id": "straw_hat", "name": "Straw hat", "kg": 0.3, "stack": 1, "color": "e0c068", "worn": "head", "shade": 0.4 },
+  { "id": "bear_cloak", "name": "Bear cloak", "kg": 5, "stack": 1, "uses": 150, "color": "4a3526", "worn": "body", "warmth": 1.1, "armor": 0.15 },
   // "holds" is how many drinks of water fit in.
   { "id": "water_flask", "name": "Water flask", "kg": 0.5, "stack": 1, "color": "6f8f9a", "holds": 4 },
   // Whatever is cooked becomes one of these. What it gives depends on what went in. See "cooking" in rules.json.
@@ -39,15 +48,22 @@
   // stamina than usual it costs to stop. Holding the button strikes twice as hard. "twoHanded" leaves no hand for a shield.
   { "id": "club", "name": "Club", "kg": 2, "stack": 1, "uses": 150, "color": "7a5535", "weapon": { "damage": 18, "reach": 2.2, "seconds": 0.7, "crush": 1.8 } },
   { "id": "stone_spear", "name": "Stone spear", "kg": 1.8, "stack": 1, "uses": 120, "color": "8d9196", "weapon": { "damage": 16, "reach": 3.2, "seconds": 0.65, "twoHanded": true } },
+  { "id": "fang_spear", "name": "Fang spear", "kg": 1.8, "stack": 1, "uses": 200, "color": "ece3cc", "weapon": { "damage": 21, "reach": 3.2, "seconds": 0.65, "twoHanded": true } },
   { "id": "stone_sword", "name": "Stone sword", "kg": 2, "stack": 1, "uses": 150, "color": "9fa9b8", "weapon": { "damage": 24, "reach": 2.3, "seconds": 0.75 } },
   // A "bow" adds its damage to that of the arrow. Drawn for less than "seconds", it does less and shoots less far. "speed" is in
   // meters a second. "keeps" is how often an arrow is still good after it hit something.
   { "id": "bow", "name": "Bow", "kg": 1, "stack": 1, "uses": 120, "color": "8f5f35", "bow": { "damage": 24, "speed": 55, "seconds": 1 } },
   { "id": "arrow", "name": "Arrow", "kg": 0.05, "stack": 30, "color": "d8c9a0", "arrow": { "damage": 8, "keeps": 0.75 } },
+  // "poison" is how much health it takes in the seconds after a hit, unless a shield or dodge stops the arrow.
+  { "id": "venom_arrow", "name": "Venom arrow", "kg": 0.05, "stack": 30, "color": "8fd14f", "arrow": { "damage": 8, "keeps": 0.25, "poison": 14 } },
   // "armor" is which part of every blow it takes away. A shield on the arm stops blows from in front while guarding.
   { "id": "wooden_shield", "name": "Wooden shield", "kg": 3, "stack": 1, "uses": 80, "color": "a5713d", "worn": "arm" },
+  { "id": "shell_shield", "name": "Shell shield", "kg": 3, "stack": 1, "uses": 250, "color": "a4482f", "worn": "arm" },
   { "id": "hide_cap", "name": "Hide cap", "kg": 0.6, "stack": 1, "uses": 80, "color": "86613f", "worn": "head", "armor": 0.1 },
   { "id": "hide_vest", "name": "Hide vest", "kg": 2.5, "stack": 1, "uses": 80, "color": "74512f", "worn": "body", "warmth": 0.2, "armor": 0.25 },
+  { "id": "boar_vest", "name": "Boarhide vest", "kg": 5, "stack": 1, "uses": 160, "color": "5f4430", "worn": "body", "warmth": 0.25, "armor": 0.32 },
+  { "id": "scale_cap", "name": "Stone scale cap", "kg": 2.5, "stack": 1, "uses": 200, "color": "6f7a86", "worn": "head", "armor": 0.18 },
+  { "id": "scale_vest", "name": "Stone scale vest", "kg": 9, "stack": 1, "uses": 250, "color": "6f7a86", "worn": "body", "armor": 0.4 },
   // "large" things can't go in a pack. They are carried on the shoulder, one at a time, or in a cart.
   { "id": "log", "name": "Log", "kg": 120, "color": "6b4a30", "large": true },
   // "stands" is for large things that are ready for use where they were made: bench, cart or fire.

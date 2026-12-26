@@ -120,6 +120,9 @@ public sealed class GardenPilot(ClientSession session, string role) : IPilot
                 Pitch = -0.7f;
                 if (waited % 10 == 5 && waited / 10 < Plants)
                     session.Plant(Slot("root"), Cell(waited / 10).X, Cell(waited / 10).Z);
+                // Two that arrive at once count as one. Anyone would try again wherever nothing came up.
+                else if (waited > 10 * Plants && waited % 30 == 5 && Enumerable.Range(0, Plants).Select(Cell).Where(c => !session.Crops!.All.ContainsKey(c)).ToList() is [var left, ..])
+                    session.Plant(Slot("root"), left.X, left.Z);
                 if (waited > 10 * Plants && session.Crops!.All.Count == Plants)
                 {
                     Expect(Count("root") == 2, $"has {Count("root")} roots left instead of 2");

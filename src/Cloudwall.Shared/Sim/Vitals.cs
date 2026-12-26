@@ -44,6 +44,9 @@ public record struct Vitals()
     public float EffectFor;
     /// <summary>For how many more seconds nothing heals.</summary>
     public float HurtFor;
+    /// <summary>How much health the poison in them will still take.</summary>
+    public float Poison;
+    public const float PoisonPerSecond = 2f;
     /// <summary>Ticks lived since the last whole second. Kept across logins, or joining again and again would stop time.</summary>
     public int Ticks;
 
@@ -74,7 +77,8 @@ public record struct Vitals()
     }
 
     /// <summary>Whether something to eat would do them any good.</summary>
-    public readonly bool Wants(in Meal food) => (food.Food > 0 && Food < Enough) || (food.Water > 0 && Water < Enough) || (food.Edible && Helps(food));
+    /// <param name="cures">Whether it cures poison.</param>
+    public readonly bool Wants(in Meal food, bool cures = false) => (cures && Poison > 0f) || (food.Food > 0 && Food < Enough) || (food.Water > 0 && Water < Enough) || (food.Edible && Helps(food));
 
     /// <summary>Whether its effect is another one than they have, or lasts at least a minute longer.</summary>
     private readonly bool Helps(in Meal food) => food.Effect != Effect.None && (food.Effect != Effect || EffectFor < (food.Minutes - 1) * 60f);
@@ -109,9 +113,15 @@ public record struct Vitals()
         if (Food <= 0f) harm += 1f / rules.StarveMinutes;
         if (Water <= 0f) harm += 1f / rules.StarveMinutes;
         if (MathF.Abs(Exposure) >= Full) harm += 1f / rules.ExposedMinutes;
+        float poison = MathF.Min(Poison, PoisonPerSecond * seconds);
+        if (poison > 0f)
+        {
+            Poison -= poison;
+            Health = MathF.Max(0f, Health - poison);
+        }
         if (harm > 0f)
             Health = MathF.Max(0f, Health - Full * harm * minutes);
-        else if (HurtFor <= 0f)
+        else if (HurtFor <= 0f && poison <= 0f)
             Health = MathF.Min(Full, Health + Full * minutes / rules.HealMinutes);
         HurtFor = MathF.Max(0f, HurtFor - seconds);
     }

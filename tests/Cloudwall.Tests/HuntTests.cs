@@ -211,11 +211,11 @@ public sealed class HuntTests : IDisposable
         var (w, ann, rabbit) = Meet(Tame());
         int hurt = 0;
         var gone = new List<bool>();
-        ann.CreatureHurt += _ => hurt++;
+        ann.CreatureHurt += (_, _) => hurt++;
         ann.CreatureGone += (_, killed) => gone.Add(killed);
         w.Play = _ => (0, 0, 0, Buttons.Attack);
         w.Run(12);
-        Assert.Equal((1, 1), (hurt, rabbit.Health));
+        Assert.Equal((1, rabbit.Rules.Health / 2), (hurt, rabbit.Health));
         w.Run(30);
         w.Play = null;
         w.Run(30);
@@ -245,7 +245,7 @@ public sealed class HuntTests : IDisposable
             w.Ground.Wall = (_, _) => true;
         w.Play = _ => (0, 0, yaw, Buttons.Attack);
         w.Run(90);
-        Assert.Equal(2, rabbit.Health);
+        Assert.Equal(rabbit.Rules.Health, rabbit.Health);
     }
 
     [Fact]

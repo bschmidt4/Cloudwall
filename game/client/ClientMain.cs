@@ -180,6 +180,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (killed && attacker == _session.LocalId)
                 _hud.Say($"You killed {(_session.Entities.GetValueOrDefault(target)?.Name is { Length: > 0 } name ? name : "someone")}.");
         };
+        _session.CreatureHurt += (id, guarded) =>
+        {
+            // Only their own blows matter to them.
+            if (guarded && _session.Creatures.GetValueOrDefault(id) is { } claws && NVector3.Distance(claws.PositionAt(_session.ViewTick(_clock), _session.Terrain!), _session.Predicted.Position) < 6f)
+                _hud.ShowBlow("Its claws stop nearly everything");
+        };
         _session.Hurt += (cause, amount, from) =>
         {
             _self.Flash();
@@ -209,6 +215,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "hauler" or "onlooker" or "later" ? new HaulPilot(_session, role)
                     : role is "drinker" or "climber" or "stargazer" ? new LivingPilot(_session, role, args.Has("again"))
                     : role is "fighter" or "rival" ? new FightPilot(_session, role)
+                    : role is "slayer" or "bystander" ? new BeastPilot(_session, role)
                     : role is "duelist" or "defender" ? new DuelPilot(_session, role)
                     : role is "archer" or "runner" ? new BowPilot(_session, role)
                     : role is "dreamer" or "thief" or "waker" ? new SleepPilot(_session, role)
@@ -296,7 +303,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && FoodInHand is { } food)
         {
             _ignoreClick = true;
-            if (_session.Vitals is { } me && !me.Wants(food))
+            if (_session.Vitals is { } me && !me.Wants(food, _session.InHand!.Cures))
                 _hud.Say(_session.InHand is { Holds: > 0 } ? "You are not thirsty." : "You are full.", 2f);
             else
                 _session.Eat(_session.Hand);
@@ -469,6 +476,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             foreach (var item in _session.Data.Items)
                 _session.GiveItem(item.Index, (item.Stack + 1) / 2);
         }
+        else if (key == Key.J && _session.ShortcutsAllowed)
+        {
+            // One kind after another
+            _session.Summon(_summons = _summons >= CreatureKind.Crawler ? CreatureKind.Boar : _summons + 1);
+            _hud.Say($"{_summons}", 2f);
+        }
         else if (key == Key.K && _session.ShortcutsAllowed)
         {
             _session.MakeCart();
@@ -598,6 +611,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private uint? _body;
     /// <summary>How directly the player looks at them: 1 at most.</summary>
     private float _bodyAim;
+    /// <summary>What the test shortcut called last.</summary>
+    private CreatureKind _summons = CreatureKind.Fowl;
     private bool CanRob => _body is { } id && _session.Entities.TryGetValue(id, out var entity) && entity.Slumber == Slumber.Asleep;
     /// <summary>Whether the player means the sleeper and not something else. Someone lying on a bed comes before the bed.</summary>
     private bool BodyBefore(Vector3 other) => _bodyAim > (other - _camera.Position).Normalized().Dot(-_camera.Basis.Z) - 0.01f;
@@ -631,7 +646,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 : Robs ? Lines(BodyPrompt, _build?.Prompt) : Lines(CanRob ? "" : BodyPrompt, _garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : !_haul.CanAct && AtFire ? _fire.Prompt : "",
                     !_haul.CanAct && !AtBench && _canDrink && !(AtFire && _fire.CanAct) ? _session.Vitals is not { Water: < Vitals.Enough } ? "E: fill your flask" : _session.Pack.Thirsty ? "E: drink and fill your flask" : "E: drink" : "",
                     AtFire && !AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the fire apart" : "",
-                    FoodInHand is { } food && _session.Vitals!.Value.Wants(food) ? $"Click: {(_session.InHand!.Holds > 0 ? "drink from" : "eat")} {_session.Data.NameOf(_session.Pack.Slots[_session.Hand]).ToLowerInvariant()} ({CookView.Describe(food)})" : "", _build?.Prompt,
+                    FoodInHand is { } food && _session.Vitals!.Value.Wants(food, _session.InHand!.Cures) ? $"Click: {(_session.InHand!.Holds > 0 ? "drink from" : "eat")} {_session.Data.NameOf(_session.Pack.Slots[_session.Hand]).ToLowerInvariant()} ({CookView.Describe(food)})" : "", _build?.Prompt,
                     AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the workbench with you" : "", FoodInHand == null && _fish.Prompt == "" ? _work?.Prompt : "", _craft.Doing(_clock));
         var items = _target.Items;
         return Lines(items.Empty ? "E: take what is in the bag" : $"E: pick up {(items.Count > 1 ? items.Count + " " : "")}{_session.Data.NameOf(items)}", BuildLine);
@@ -902,7 +917,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Values.Count(e => e.Slumber == Slumber.Awake)}\n" +
                        $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
                        "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack, use tool, eat, drink or fish, hold it with a weapon to strike harder or with a bow to draw it, right click lowers a bow, right click with a weapon or shield to guard, Q dodge, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, X take down with a hammer or pull up a plant, E pick up, harvest, feed a fire, drink or exchange names, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
-                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, L drop a log, K make a cart, C dig a cellar, G get items, N skip an eighth of the day, V change the weather" : "");
+                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, L drop a log, K make a cart, C dig a cellar, G get items, N skip an eighth of the day, V change the weather, J call the next kind of wild animal" : "");
 
         if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album && DisplayServer.GetName() != "headless")
             GetViewport().GetTexture().GetImage().SavePng($"{album}/{photo}.png");

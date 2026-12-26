@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cloudwall.Game.Client.Scenery;
+using Cloudwall.Game.World;
+using Cloudwall.Shared;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Godot;
@@ -14,6 +16,9 @@ public partial class CreatureField(ClientSession session) : Node3D
     private sealed class View
     {
         public required Node3D Node, Body;
+        public Node3D? Front;
+        /// <summary>How far each part has turned, and how much it is upside down.</summary>
+        public float Pitch, Nod, Over;
         public required CreatureKind Kind;
         public float Walked, Flash, Turn;
         public Vector3 Last;
@@ -36,9 +41,10 @@ public partial class CreatureField(ClientSession session) : Node3D
         session.CreatureHurt -= OnHurt;
     }
 
-    private void OnHurt(uint id)
+    private void OnHurt(uint id, bool guarded)
     {
-        if (_views.TryGetValue(id, out var view))
+        // Whatever its claws stop doesn't make it flinch.
+        if (!guarded && _views.TryGetValue(id, out var view))
             view.Flash = 1f;
     }
 
@@ -52,6 +58,62 @@ public partial class CreatureField(ClientSession session) : Node3D
             view.Node.QueueFree();
     }
 
+    /// <summary>What it is about to do has to be clear at a glance, since that is all a player has to go by.</summary>
+    private static void Pose(View view, in Leg leg, double tick, bool moving, bool runs, float delta)
+    {
+        float since = Mathf.Max(0f, (float)(tick - leg.Start) * SimConfig.TickDelta), shake = 0f, roll = 0f, back = 0f;
+        // The body leans back and the head goes up with positive numbers.
+        var (pitch, nod) = (view.Kind, leg.Stance) switch
+        {
+            (CreatureKind.Bear, Stance.Warns) => (0.5f, 0.3f),
+            (CreatureKind.Bear, Stance.Readies) => (0.95f, 0.1f),
+            (CreatureKind.Bear, Stance.Strikes) => (-0.15f, -0.5f),
+            (CreatureKind.Boar, Stance.Readies) => (-0.12f, -0.7f),
+            (CreatureKind.Boar, Stance.Strikes) => (-0.05f, moving ? -0.6f : 0.5f),
+            (CreatureKind.Wolf, Stance.Warns) => (-0.05f, -0.35f),
+            (CreatureKind.Wolf, Stance.Readies) => (0.22f, -0.35f),
+            (CreatureKind.Wolf, Stance.Strikes) => (moving ? 0.15f : -0.1f, 0.4f),
+            (CreatureKind.Scorpion, Stance.Guards) => (0f, 0.75f),
+            (CreatureKind.Scorpion, Stance.Warns) => (0.1f, 0.95f),
+            // The tail comes over its head.
+            (CreatureKind.Scorpion, Stance.Readies) => (0.35f, 0.3f),
+            (CreatureKind.Scorpion, Stance.Strikes) => (-0.6f, -0.2f),
+            (CreatureKind.Crawler, Stance.Readies) => (0.7f, 0.3f),
+            (CreatureKind.Crawler, Stance.Strikes) => (-0.15f, -0.4f),
+            (_, Stance.Warns) => (0f, 0.3f),
+            (_, Stance.Stunned) => (0f, -0.8f),
+            (_, Stance.Rests) => (0f, -0.4f),
+            _ => (0f, 0f),
+        };
+        // After a moment nothing is left of a blow but being tired from it.
+        if (leg is { Stance: Stance.Strikes, Speed: 0f } && since > 0.35f)
+            (pitch, nod) = (0f, -0.4f);
+        if (leg.Stance == Stance.Warns)
+            shake = Mathf.Sin(since * 40f) * 0.03f;
+        if (leg.Stance == Stance.Readies)
+        {
+            shake = Mathf.Sin(since * 55f) * 0.02f;
+            back = Mathf.Min(0.25f, since * 0.6f);
+        }
+        if (leg.Stance == Stance.Stunned)
+            roll = Mathf.Sin(since * 9f) * 0.16f;
+        if (leg.Stance is Stance.Rests or Stance.Stunned || leg is { Stance: Stance.Strikes, Speed: 0f })
+            pitch += Mathf.Sin(since * 7f) * 0.03f;
+        float quick = Mathf.Min(1f, delta * (leg.Stance == Stance.Strikes ? 25f : 10f));
+        view.Pitch = Mathf.Lerp(view.Pitch, pitch, quick);
+        view.Nod = Mathf.Lerp(view.Nod, nod, quick);
+        view.Over = Mathf.MoveToward(view.Over, leg.Stance == Stance.Hangs ? 1f : 0f, delta * 3f);
+        float step = moving ? Mathf.Sin(view.Walked / (view.Kind == CreatureKind.Bear ? 1.3f : 0.8f) * Mathf.Pi) : 0f;
+        bool gallops = runs && view.Kind is CreatureKind.Boar or CreatureKind.Wolf or CreatureKind.Bear;
+        view.Flash = Mathf.MoveToward(view.Flash, 0f, delta * 4f);
+        // One that leans back stands on its hind legs, so the turning point is behind the middle.
+        float hind = view.Pitch > 0f ? 0.5f : 0f;
+        view.Body.Rotation = new Vector3(view.Pitch + (gallops ? step * 0.12f : 0f), 0, roll + (gallops ? 0f : step * 0.05f) + view.Over * Mathf.Pi);
+        view.Body.Position = new Vector3(shake, (gallops ? Mathf.Abs(step) * 0.12f : 0f) + hind * Mathf.Sin(Mathf.Max(0f, view.Pitch)) + view.Over * 0.45f, back);
+        view.Body.Scale = Vector3.One * (1f - 0.18f * view.Flash);
+        view.Front!.Rotation = new Vector3(view.Nod, 0, 0);
+    }
+
     /// <param name="tick">The moment to show, a little in the past.</param>
     public void Draw(double tick, float delta)
     {
@@ -61,21 +123,25 @@ public partial class CreatureField(ClientSession session) : Node3D
         {
             if (!_views.TryGetValue(c.Id, out var view))
             {
-                var body = CreatureModel.Create(c.Kind);
+                var (body, front) = CreatureModel.Create(c.Kind);
                 var node = new Node3D();
                 node.AddChild(body);
                 AddChild(node);
-                _views[c.Id] = view = new View { Node = node, Body = body, Kind = c.Kind, Turn = c.Trail.LegAt(tick).Facing };
+                _views[c.Id] = view = new View { Node = node, Body = body, Front = front, Over = c.Trail.LegAt(tick).Stance == Stance.Hangs ? 1f : 0f, Kind = c.Kind, Turn = c.Trail.LegAt(tick).Facing };
             }
             var leg = c.Trail.LegAt(tick);
-            var at = leg.At(tick);
-            var place = new Vector3(at.X, ground.StandingHeightAt(at.X, at.Y), at.Y);
+            var place = c.PositionAt(tick, ground).ToGodot();
             bool moving = leg.Speed > 0f && !leg.Over(tick) && tick >= leg.Start, runs = leg.Speed > 3f;
             view.Walked = moving ? view.Walked + view.Last.DistanceTo(place) : 0f;
             view.Last = place;
             view.Turn = Mathf.LerpAngle(view.Turn, leg.Facing, Mathf.Min(1f, delta * 12f));
             view.Node.Position = place;
             view.Node.Rotation = new Vector3(0, view.Turn, 0);
+            if (view.Front != null)
+            {
+                Pose(view, leg, tick, moving, runs, delta);
+                continue;
+            }
             float stride = c.Kind == CreatureKind.Rabbit ? runs ? 1.6f : 0.7f : 0.5f;
             float hop = moving ? Mathf.Abs(Mathf.Sin(view.Walked / stride * Mathf.Pi)) : 0f;
             float high = c.Kind == CreatureKind.Rabbit ? runs ? 0.32f : 0.14f : runs ? 0.12f : 0.03f;

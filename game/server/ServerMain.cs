@@ -158,6 +158,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             // Checks that choose the time also need the same weather each time.
             Sky = args.Get("weather", args.Has("time") ? "clear" : "") is { Length: > 0 } sky ? Enum.Parse<SkyKind>(sky, ignoreCase: true) : null,
             BuildAnywhere = args.Has("build-anywhere"),
+            Tame = args.Has("tame"),
             Caves = !args.Has("no-caves"),
             BuildingsLoaded = builds => _buildings = new BuildingCollision(builds, GetWorld3D().Space),
             // Far below the clouds, so the fall lasts about 17 seconds.

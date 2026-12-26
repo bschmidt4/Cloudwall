@@ -130,6 +130,20 @@ public sealed partial class TerrainMap
         return null;
     }
 
+    /// <summary>The floor of the tunnels that lead away from a cellar or cave, or NaN if there is none of that id.</summary>
+    public float FloorOf(uint cellar) => _cellars.Find(c => c.Id == cellar) is { Id: not 0 } found ? found.Height - Tunnels.FloorDepth : float.NaN;
+
+    /// <summary>Whether a place on the map is above one of those tunnels, some way from its walls. The stairs and the room don't count.</summary>
+    public bool InTunnel(uint cellar, Vector2 at, float margin)
+    {
+        if (!_rock.TryGetValue(cellar, out var rock))
+            return false;
+        foreach (var (x, z) in (ReadOnlySpan<(float, float)>)[(-margin, -margin), (margin, -margin), (-margin, margin), (margin, margin)])
+            if (Tunnels.CellAt(rock.Cellar, at.X + x, at.Y + z) is not { IsStairs: false, InRoom: false } cell || !rock.Dug.Contains(cell))
+                return false;
+        return true;
+    }
+
     /// <summary>The first block of rock in the way of someone underground, if it could be dug out or holds stone.</summary>
     public (Cellar Cellar, RockCell Cell, Vector3 Face, float Distance)? RockInFront(Vector3 feet, Vector3 forward, float reach)
     {

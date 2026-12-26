@@ -30,7 +30,7 @@ namespace Cloudwall.Shared.Items;
 /// <param name="Holds">How many drinks of water fit in. How many are missing is kept as its wear.</param>
 public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, int Stack, int Uses, uint Color, ToolKind Tool, int Power, bool Large = false, ObjectKind? Stands = null,
     int Food = 0, int Water = 0, int BurnSeconds = 0, Effect Effect = Effect.None, bool Seasoning = false,
-    WornOn Worn = WornOn.None, float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null)
+    WornOn Worn = WornOn.None, float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false)
 {
     /// <summary>Whether it can be eaten as it is, or cooked.</summary>
     public bool Edible => Food > 0 || Water > 0;
@@ -63,7 +63,7 @@ public sealed record BowKind([property: JsonRequired] int Damage, [property: Jso
 }
 
 /// <param name="Keeps">How often it is still good after it hit something, from 0 to 1.</param>
-public sealed record ArrowKind([property: JsonRequired] int Damage, [property: JsonRequired] float Keeps);
+public sealed record ArrowKind([property: JsonRequired] int Damage, [property: JsonRequired] float Keeps, int Poison = 0);
 
 public enum ToolKind : byte { None, Axe, Pick, Shovel, Hammer, Rod }
 
@@ -153,7 +153,7 @@ public sealed partial class GameData
         [property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] decimal Kg,
         int Stack = 1, int Uses = 0, string Color = "ffffff", string Tool = "", int Power = 1, bool Large = false, string Stands = "",
         int Food = 0, int Water = 0, float BurnMinutes = 0f, string Effect = "", bool Seasoning = false,
-        string Worn = "", float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null);
+        string Worn = "", float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false);
     private sealed record RecipeLine(
         [property: JsonRequired] string Makes, [property: JsonRequired] Dictionary<string, int> Needs, [property: JsonRequired] decimal Seconds,
         [property: JsonRequired] string At, int Count = 1);
@@ -171,7 +171,7 @@ public sealed partial class GameData
     private sealed record WearLine(float WoodDays, float StoneDays, float Roofed, float BareDays, float MendShare, int SmallBase, Dictionary<string, float> Harsh);
     private sealed record PlantLine(string Item, int Count, Dictionary<string, float> Grows);
     private sealed record WildLine(float RegrowMinutes, Dictionary<string, PlantLine> Plants);
-    private sealed record CreatureLine(int Health, float Walk, float Flee, float Alarm, Dictionary<string, int> Gives, Dictionary<string, float> Lives);
+    private sealed record CreatureLine(int Health, float Walk, float Flee, float Alarm, Dictionary<string, int> Gives, Dictionary<string, float> Lives, FierceRules? Attack = null);
     private sealed record AnimalLine(float ReturnMinutes, Dictionary<string, CreatureLine> Kinds);
     private sealed record CatchLine([property: JsonRequired] string Item, [property: JsonRequired] float Chance, string In = "", string At = "");
     private sealed record FishLine(float ShortestWait, float LongestWait, float BiteSeconds, CatchLine[] Catches);
@@ -260,7 +260,8 @@ public sealed partial class GameData
             Check(line.Bow is null || line.Stack == 1, $"items.json: the bow {line.Id} can't stack.");
             Check(line.Arrow is null || line.Uses == 0, $"items.json: the arrow {line.Id} can't wear out.");
             Check(line.Bow is null or { Damage: >= 0 and <= 100, Speed: >= 10f and <= 100f, Seconds: >= 0.3f and <= 5f }, $"items.json: the bow {line.Id} needs a damage of 0 to 100, a speed of 10 to 100 and 0.3 to 5 seconds.");
-            Check(line.Arrow is null or { Damage: >= 1 and <= 100, Keeps: >= 0f and <= 1f }, $"items.json: the arrow {line.Id} needs a damage of 1 to 100 and must keep 0 to 1.");
+            Check(line.Arrow is null or { Damage: >= 1 and <= 100, Keeps: >= 0f and <= 1f, Poison: >= 0 and <= 100 }, $"items.json: the arrow {line.Id} needs a damage of 1 to 100, a poison of 0 to 100 and must keep 0 to 1.");
+            Check(!line.Cures || line.Food > 0 || line.Water > 0, $"items.json: {line.Id} can only cure if it can be eaten.");
             Check(line.Warmth is >= 0f and <= 3f && line.Shade is >= 0f and <= 3f, $"items.json: the warmth and shade of {line.Id} must be 0 to 3.");
             Check(line.Worn != "" || line is { Warmth: 0f, Shade: 0f }, $"items.json: {line.Id} can only have warmth or shade if it is worn.");
             Check(line.Holds is >= 0 and <= 100, $"items.json: {line.Id} must hold 0 to 100 drinks.");
@@ -273,7 +274,7 @@ public sealed partial class GameData
                 line.Tool == "" ? ToolKind.None : Enum.Parse<ToolKind>(line.Tool, ignoreCase: true), line.Power, line.Large,
                 line.Stands switch { "" => null, "bench" => ObjectKind.Bench, "fire" => ObjectKind.Campfire, _ => ObjectKind.Cart },
                 line.Food, line.Water, (int)MathF.Round(line.BurnMinutes * 60f), EffectCalled(line.Effect, $"items.json: the effect of {line.Id}"), line.Seasoning,
-                line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, "arm" => WornOn.Arm, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds, line.Weapon, line.Armor, line.Bow, line.Arrow);
+                line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, "arm" => WornOn.Arm, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds, line.Weapon, line.Armor, line.Bow, line.Arrow, line.Cures);
             Check(_byId.TryAdd(kind.Id, kind), $"items.json: {line.Id} is listed twice.");
             kinds.Add(kind);
         }
@@ -429,7 +430,12 @@ public sealed partial class GameData
         var kinds = new List<CreatureRules>();
         foreach (var (name, line) in a.Kinds)
         {
-            Check(name is "rabbit" or "fowl", $"rules.json: animals can be rabbit or fowl, but not \"{name}\".");
+            Check(Enum.TryParse<CreatureKind>(name, ignoreCase: true, out var kind) && Enum.IsDefined(kind) && char.IsAsciiLetter(name[0]), $"rules.json: there is no animal called \"{name}\".");
+            Check(line?.Attack != null == kind > CreatureKind.Fowl, $"rules.json: {name} {(kind > CreatureKind.Fowl ? "needs an" : "can't have an")} attack.");
+            Check(line!.Attack is null or { Damage: >= 1 and <= 1000, Reach: >= 0.5f and <= 5f, Ready: >= 0.2f and <= 5f, Rest: >= 0.1f and <= 10f, Chase: >= 5f and <= 150f, AtNight: >= 0.1f and <= 5f,
+                Poison: >= 0 and <= 1000, PackLeast: >= 1, PackMost: >= 1 and <= 8, OnlyAtNight: >= 0f and <= 1f, InCaves: >= 0 and <= 20 } && !(line.Attack?.PackLeast > line.Attack?.PackMost),
+                $"rules.json: something in the attack of {name} is out of range.");
+            Check(line.Attack is not { InCaves: > 0 } || kind == CreatureKind.Crawler, $"rules.json: {name} can't live in caves.");
             Check(line is { Gives: not null, Lives: not null }, $"rules.json: something of {name} is empty.");
             Check(line.Health is >= 1 and <= 1000, $"rules.json: the health of {name} must be 1 to 1000.");
             Check(line.Walk is >= 0.1f and <= 20f && line.Flee is >= 0.1f and <= 20f, $"rules.json: {name} must walk and flee at 0.1 to 20 meters a second.");
@@ -442,7 +448,7 @@ public sealed partial class GameData
                 Check(count >= 1 && count <= item.Stack, $"rules.json: {name} must give 1 to {item.Stack} of {id}.");
                 gives.Add((item, count));
             }
-            kinds.Add(new CreatureRules(Enum.Parse<CreatureKind>(name, ignoreCase: true), line.Health, line.Walk, line.Flee, line.Alarm, gives, PerRegion(line.Lives, $"{name} must live", 20f)));
+            kinds.Add(new CreatureRules(kind, line.Health, line.Walk, line.Flee, line.Alarm, gives, PerRegion(line.Lives, $"{name} must live", 20f), line.Attack));
         }
         return new AnimalRules(a.ReturnMinutes, kinds);
     }

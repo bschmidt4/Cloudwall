@@ -161,7 +161,7 @@ public sealed partial class GameServer
         }
         End(arrow, when, end.Value);
         if (animal != null)
-            Wound(arrow.By, animal, arrow.Damage);
+            Wound(arrow.By, animal, arrow.Damage + arrow.Kind.Arrow!.Poison);
         if (end != ArrowEnd.Lost && Random.Shared.NextSingle() < arrow.Kind.Arrow!.Keeps && RoomFor(1) && Frames.FrameFor(place, 0, CurrentTick) == 0)
             // Back out of whatever it hit, or it would fall inside a wall.
             Objects!.Drop(place - Vector3.Normalize(flying) * 0.3f, [new ItemStack(arrow.Kind.Index, 1)], default);
@@ -189,6 +189,8 @@ public sealed partial class GameServer
             Vector3 source = target.World - flying;
             result = DefendShot(target, source, ref damage);
             Absorb(target, ref damage);
+            if (damage > 0f && !target.Asleep)
+                target.Vitals.Poison = MathF.Max(target.Vitals.Poison, arrow.Kind.Arrow!.Poison);
             HitLanded?.Invoke(arrow.By.Id, target.Id);
             killed = Hurt(target, damage, DeathCause.Slain, source, arrow.By);
             if (result == BlowResult.Hit && !killed)

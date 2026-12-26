@@ -79,6 +79,8 @@ public enum MessageType : byte
     Inspect = 41,
     /// <summary>Go through the pockets of someone who is asleep.</summary>
     Rob = 42,
+    /// <summary>Puts an animal in front of the player. Refused unless the server allows test shortcuts.</summary>
+    Summon = 43,
 
     // Server to client
     Welcome = 64,
@@ -208,4 +210,4 @@ public readonly record struct StruckInfo(uint By, PropId? Prop, uint Object, flo
     }
 }
 
-public enum DeathCause : byte { Void, Drowned, Starved, Thirst, Cold, Heat, Slain, Fell, Crushed }
+public enum DeathCause : byte { Void, Drowned, Starved, Thirst, Cold, Heat, Slain, Fell, Crushed, Poison, Boar, Wolf, Bear, Scorpion, Crawler }

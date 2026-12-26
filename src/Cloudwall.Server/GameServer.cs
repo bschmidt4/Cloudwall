@@ -30,6 +30,8 @@ public sealed class ServerOptions
     public bool BuildAnywhere { get; init; }
     /// <summary>Whether a new world gets natural caves.</summary>
     public bool Caves { get; init; }
+    /// <summary>Leaves out all animals that attack people. For testing only.</summary>
+    public bool Tame { get; init; }
     /// <summary>What time of day it is when the server starts, from 0 to 1. Null to follow the real clock.</summary>
     public float? TimeOfDay { get; init; }
     /// <summary>The weather everywhere, for good. Null to let it change.</summary>
@@ -328,6 +330,7 @@ public sealed partial class GameServer
             MessageType.Craft when known => OnCraft(player!, ref r),
             MessageType.Repair when known => OnRepair(player!, ref r),
             MessageType.StopMaking when known => OnStopMaking(player!, ref r),
+            MessageType.Summon when known && _options.AllowShortcuts => OnSummon(player!, ref r),
             MessageType.MakeCart when known && _options.AllowShortcuts => OnMakeCart(player!, ref r),
             MessageType.Drink when known => OnDrink(player!, ref r),
             MessageType.Eat when known => OnEat(player!, ref r),
@@ -851,8 +854,7 @@ public sealed partial class GameServer
         var forward = new Vector3(-sin, 0f, -cos);
 
         float reach = WeaponOf(attacker)?.Reach ?? AttackReach;
-        if (attacker.State.Frame == 0 && HitCreature(attacker, view, forward, reach))
-            return;
+        var animal = CreatureInFront(attacker, view, forward, reach);
         ServerPlayer? victim = null;
         float nearest = reach;
         bool straight = false;
@@ -875,6 +877,12 @@ public sealed partial class GameServer
                 || (attacker.State.Frame == 0 && !Sees(attacker, target.World + new Vector3(0f, 1f, 0f))))
                 continue;
             (victim, nearest, straight, line) = (target, distance, aimed, to);
+        }
+        // Whichever they aim at, or else whichever is nearer.
+        if (animal is var (creature, away, meant) && (victim == null || (meant != straight ? meant : away <= nearest)))
+        {
+            HitCreature(attacker, creature);
+            return;
         }
         // Whoever fells a tree must not hit the friend who stands beside or behind it, unless they aim at them.
         if (attacker.State.Frame == 0 && Swing(attacker, forward, straight ? line : null) || victim == null)

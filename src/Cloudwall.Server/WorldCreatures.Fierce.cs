@@ -1,0 +1,493 @@
+using System.Numerics;
+using Cloudwall.Shared;
+using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
+
+namespace Cloudwall.Server;
+
+/// <summary>
+/// Animals that attack people. Each warns whoever comes too close, and leaves them alone if they go away. Every blow can be
+/// seen coming, and leaves the animal open for a moment afterwards.
+/// </summary>
+public sealed partial class WorldCreatures
+{
+    /// <summary>Someone who could be attacked.</summary>
+    /// <param name="Safe">Out of reach for every animal: swimming, or where new players arrive.</param>
+    /// <param name="Cave">The cellar or cave they are in, or 0.</param>
+    public readonly record struct Person(uint Id, Vector3 At, bool Safe = false, uint Cave = 0)
+    {
+        public Vector2 Flat => new(At.X, At.Z);
+    }
+
+    public enum Mood : byte { Calm, Warning, Hunting, Fleeing }
+
+    public sealed partial class Creature
+    {
+        public Mood Mood { get; internal set; }
+        /// <summary>The cave it lives in, or 0.</summary>
+        public uint Cave { get; internal init; }
+        /// <summary>Whom it hunts.</summary>
+        public uint Prey { get; internal set; }
+        /// <summary>Everyone its present blow has reached already.</summary>
+        public readonly HashSet<uint> Struck = [];
+        /// <summary>Whether its present blow comes from above, so that it hits on all sides.</summary>
+        public bool Lands { get; internal set; }
+        /// <summary>Whether it only comes out at night.</summary>
+        internal bool AtNight;
+        /// <summary>It does nothing else until then.</summary>
+        internal uint Busy;
+        /// <summary>When its blow comes, or 0.</summary>
+        internal uint StrikeAt;
+        /// <summary>Until when it rushes, or 0, and whether something is in its way at the end.</summary>
+        internal uint RushesUntil;
+        internal bool RunsIntoSomething;
+        /// <summary>When it last got anywhere with its hunt, and how far away the other was then.</summary>
+        internal uint Reached;
+        internal float Nearest;
+        internal uint NextStrike, NextStun, CalmSince;
+        internal Vector2 Threat;
+        /// <summary>When no fire last kept it from someone.</summary>
+        internal uint FirePatience;
+    }
+
+    /// <summary>This close to where new players arrive, none of them live.</summary>
+    private const float FromStart = 180f;
+    private const float FireReach = 7f;
+    /// <summary>For how long it tries to reach someone, runs from someone it can't reach, and leaves everyone alone after that.</summary>
+    private const uint PatienceTicks = 8 * SimConfig.TickRate, FleeTicks = 5 * SimConfig.TickRate, ShunTicks = 8 * SimConfig.TickRate;
+    private const uint WarnTicks = 45, WarnTicksAtNight = 20, HealTicks = 20 * SimConfig.TickRate;
+    /// <summary>How far mates hear each other.</summary>
+    private const float PackReach = 60f;
+    /// <summary>How far away wolves run around someone, and how close someone must pass below a crawler.</summary>
+    private const float Ring = 4.5f, Below = 2.2f;
+    private const float LungeSpeed = 11f;
+    /// <summary>How much higher or lower people can still be reached.</summary>
+    public const float Tall = 1.6f;
+
+    private readonly HashSet<Creature> _fighting = [];
+    private readonly Dictionary<uint, List<(CreatureRules Kind, uint From)>> _missingInCaves = [];
+    private IReadOnlyList<CreatureRules>? _kinds;
+
+    private IReadOnlyList<CreatureRules> Kinds => _kinds ??= tame ? [.. rules.Kinds.Where(k => k.Attack == null)] : rules.Kinds;
+
+    /// <summary>One strikes. Called in every tick of a rush.</summary>
+    public event Action<Creature>? Strikes;
+
+    private bool NearStart((int X, int Z) tile) => map.Land.Starts.Any(s =>
+        Vector2.Distance(new Vector2(s.X, s.Z), (new Vector2(tile.X, tile.Z) + Half) * TerrainMap.TileSize) < FromStart);
+
+    private void FillCaves(uint tick, IReadOnlyList<Vector3> people)
+    {
+        foreach (var kind in Kinds)
+        {
+            if (kind.Attack is not { InCaves: > 0 and var most })
+                continue;
+            foreach (var cave in map.Cellars)
+            {
+                if (!cave.Natural || !people.Any(p => cave.DistanceTo(p.X, p.Z) < 100f))
+                    continue;
+                if (!_missingInCaves.TryGetValue(cave.Id, out var missing))
+                    _missingInCaves[cave.Id] = missing = [.. Enumerable.Repeat((kind, 0u), most)];
+                var cells = map.DugFrom(cave.Id).Where(c => !c.IsStairs).ToList();
+                for (int i = missing.Count - 1; i >= 0 && cells.Count > 0; i--)
+                {
+                    if (missing[i].From > tick)
+                        continue;
+                    var middle = Tunnels.MiddleOf(cave, cells[_random.Next(cells.Count)]);
+                    var at = new Vector2(middle.X, middle.Z);
+                    // Neither beside another nor where someone could see it appear.
+                    if (people.Any(p => p.Y < cave.Height - 1f && Vector2.Distance(new Vector2(p.X, p.Z), at) < 20f)
+                        || _all.Values.Any(c => c.Cave == cave.Id && Vector2.Distance(c.Trail.At(tick), at) < 5f))
+                        continue;
+                    Add(kind, at, tick, cave: cave.Id);
+                    missing.RemoveAt(i);
+                }
+            }
+        }
+    }
+
+    // --- What it does ---------------------------------------------------------------------------
+
+    private int Mates(Creature c)
+    {
+        int mates = 0;
+        foreach (var other in _all.Values)
+            if (IsMate(c, other))
+                mates++;
+        return mates;
+    }
+
+    private static bool IsMate(Creature c, Creature other) => other != c && other.Rules == c.Rules && other.Tile == c.Tile
+        && Vector2.DistanceSquared(c.Trail.Latest.To, other.Trail.Latest.To) < PackReach * PackReach;
+
+    /// <summary>A wolf that lost its pack runs from people like any other animal.</summary>
+    private bool IsShy(Creature c) => c.Rules.Attack is { PackLeast: > 1 } && c is { Mood: Mood.Calm, StrikeAt: 0, RushesUntil: 0 } && Mates(c) == 0;
+
+    private void ThinkFierce(Creature c, uint tick, IReadOnlyList<Person> people, bool night)
+    {
+        if (c.StrikeAt != 0 || c.RushesUntil != 0 || tick < c.Busy)
+            return;
+        var here = c.Trail.At(tick);
+        var attack = c.Rules.Attack!;
+        if (c.Mood != Mood.Calm && ShutOut(c, tick, here, ThinkEvery + 1))
+            Go(c, Leg.Standing(tick, here, c.Trail.Latest.Facing));
+        if (c.Mood == Mood.Fleeing)
+        {
+            if (tick >= c.Until)
+                CalmDown(c, tick, here);
+            else if (tick - c.Trail.Latest.Start >= SimConfig.TickRate / 2 || c.Trail.Latest.Over(tick))
+                Flee(c, tick, here, here == c.Threat ? Vector2.UnitX : Vector2.Normalize(here - c.Threat));
+            return;
+        }
+        if (c.Mood == Mood.Calm)
+        {
+            if (tick - c.CalmSince > HealTicks)
+                c.Health = c.Rules.Health;
+            float notice = c.Cave != 0 ? Below : c.Rules.Alarm * (night ? attack.AtNight : 1f);
+            if (tick >= c.NextStrike && Notices(c, here, people, notice) is { } near)
+            {
+                c.Prey = near.Id;
+                if (c.Cave != 0)
+                    Drop(c, tick, here, near);
+                else
+                {
+                    (c.Mood, c.Busy) = (Mood.Warning, tick + (night ? WarnTicksAtNight : WarnTicks));
+                    Go(c, Leg.Standing(tick, here, Leg.FacingTo(here, near.Flat), Stance.Warns));
+                }
+            }
+            else if (c.Cave == 0)
+                Wander(c, tick, here);
+            return;
+        }
+        if (Find(people, c.Prey) is not { Safe: false } prey || prey.Cave != c.Cave || Vector2.Distance(prey.Flat, c.Home) > attack.Chase)
+        {
+            CalmDown(c, tick, here);
+            return;
+        }
+        float distance = Vector2.Distance(here, prey.Flat);
+        if (c.Mood == Mood.Warning)
+        {
+            if (distance > c.Rules.Alarm * (night ? attack.AtNight : 1f) * 1.1f)
+                CalmDown(c, tick, here);
+            else
+                Rouse(c, prey.Id, tick, here);
+            return;
+        }
+        bool level = IsLevel(c, here, prey);
+        if (CanGetAt(c, here, prey) || distance < c.Nearest - 0.5f && Attainable(c, prey))
+            (c.Reached, c.Nearest) = (tick, distance);
+        if (tick - c.Reached > PatienceTicks)
+        {
+            CalmDown(c, tick, here);
+            return;
+        }
+        if (attack.FearsFire && fire?.Invoke(prey.At, FireReach) == true)
+        {
+            // It waits for a while at the edge of the light.
+            c.Reached = Math.Min(c.Reached, tick - 1);
+            c.Nearest = 0f;
+            if (distance < FireReach + 1f)
+                Head(c, tick, here, MathF.Atan2(here.Y - prey.At.Z, here.X - prey.At.X), c.Rules.Flee, 3f);
+            else if (c.Trail.Latest.Over(tick) && c.Trail.Latest.Stance != Stance.Warns)
+                Go(c, Leg.Standing(tick, here, Leg.FacingTo(here, prey.Flat), Stance.Warns));
+            if (tick - c.FirePatience > PatienceTicks)
+                CalmDown(c, tick, here);
+            return;
+        }
+        c.FirePatience = tick;
+        switch (c.Rules.Kind)
+        {
+            case CreatureKind.Boar:
+                if (level && distance is > 1f and < 13f && Clears(here, prey.Flat, distance, 1f, c.Cave))
+                    Ready(c, tick, here, prey);
+                else if (distance <= 1f)
+                    // Too close to charge, so it turns its tusks on them.
+                    Ready(c, tick, here, prey);
+                else
+                    // It needs room to charge, unless something is in the way that it has to walk around.
+                    Follow(c, tick, here, prey.Flat, distance > 13f ? 9f : 0.9f, c.Rules.Flee * 0.6f, Stance.Free);
+                break;
+            case CreatureKind.Wolf:
+                Circle(c, tick, here, prey, distance, level);
+                break;
+            default:
+                if (level && distance < attack.Reach * 0.85f && !WallBetween(here, prey.Flat, c.Cave))
+                    Ready(c, tick, here, prey);
+                else
+                    Follow(c, tick, here, prey.Flat, attack.Reach * 0.6f, c.Rules.Flee, c.Rules.Kind == CreatureKind.Scorpion ? Stance.Guards : Stance.Free);
+                break;
+        }
+    }
+
+    private bool IsLevel(Creature c, Vector2 here, in Person p) => MathF.Abs(p.At.Y - OnGround(here, c.Cave).Y) < Tall;
+
+    /// <summary>Whether someone is where it could stand as well, and not on a roof or on the stairs of a cave.</summary>
+    private bool Attainable(Creature c, in Person p) => p.Cave == c.Cave && MathF.Abs(p.At.Y - OnGround(p.Flat, c.Cave).Y) < Tall && (c.Cave == 0 || map.InTunnel(c.Cave, p.Flat, 0.1f));
+
+    /// <summary>Whether nothing keeps it from someone, as far as it can see: no wall, water, tree or height.</summary>
+    private bool CanGetAt(Creature c, Vector2 here, in Person p)
+    {
+        if (!Attainable(c, p))
+            return false;
+        float distance = Vector2.Distance(p.Flat, here), but = c.Rules.Kind is CreatureKind.Boar or CreatureKind.Wolf ? 1f : c.Rules.Attack!.Reach * 0.85f;
+        if (distance <= but)
+            return IsLevel(c, here, p) && !WallBetween(here, p.Flat, c.Cave);
+        float length = MathF.Min(distance - but, 8f);
+        return Clear(here, (p.Flat - here) / distance, length, c.Cave) >= length - 0.05f && (distance > but + 1f || IsLevel(c, here, p) && !WallBetween(here, p.Flat, c.Cave));
+    }
+
+    /// <summary>Whether something was put in its way since it set off, such as a door that was closed.</summary>
+    private bool ShutOut(Creature c, uint tick, Vector2 here, int ahead) => c.Trail.Latest is { Speed: > 0f } leg && !leg.Over(tick) && WallBetween(here, leg.At(tick + ahead), c.Cave);
+
+    private static Person? Find(IReadOnlyList<Person> people, uint id)
+    {
+        foreach (var p in people)
+            if (p.Id == id)
+                return p;
+        return null;
+    }
+
+    private Person? Notices(Creature c, Vector2 here, IReadOnlyList<Person> people, float within)
+    {
+        Person? best = null;
+        foreach (var p in people)
+            if (!p.Safe && p.Cave == c.Cave && Vector2.Distance(p.Flat, here) is var distance && distance < within)
+                (best, within) = (p, distance);
+        return best is { } near && !wall(OnGround(here, c.Cave) + new Vector3(0f, 0.8f, 0f), near.At + new Vector3(0f, 1f, 0f)) ? best : null;
+    }
+
+    /// <summary>Whether the way to someone is free, except for the last bit.</summary>
+    private bool Clears(Vector2 here, Vector2 there, float distance, float but, uint cave) =>
+        distance <= but || Clear(here, (there - here) / distance, distance - but, cave) >= distance - but - 0.05f;
+
+    private void CalmDown(Creature c, uint tick, Vector2 here)
+    {
+        (c.Mood, c.Prey, c.CalmSince, c.NextStrike, c.RunsSince) = (Mood.Calm, 0, tick, tick + ShunTicks, 0);
+        c.Until = tick + (uint)_random.Next(10, 40);
+        // A crawler climbs up again wherever it is.
+        Go(c, Leg.Standing(tick, here, c.Trail.Latest.Facing, c.Cave != 0 ? Stance.Hangs : Stance.Free));
+        if (c.Cave != 0)
+            c.Home = here;
+    }
+
+    /// <summary>It goes after someone, and so do its mates.</summary>
+    private void Rouse(Creature c, uint prey, uint tick, Vector2 here)
+    {
+        foreach (var other in _all.Values)
+            if (other == c || other.Mood is Mood.Calm or Mood.Warning && c.Rules.Attack!.PackMost > 1 && IsMate(c, other))
+            {
+                (other.Mood, other.Prey, other.Reached, other.Nearest, other.FirePatience) = (Mood.Hunting, prey, tick, float.MaxValue, tick);
+                other.Home = other.Trail.At(tick);
+                other.Busy = other == c ? 0 : tick + (uint)_random.Next(20);
+                other.NextStrike = tick + (uint)_random.Next(20, 60);
+            }
+    }
+
+    private void Follow(Creature c, uint tick, Vector2 here, Vector2 prey, float stop, float speed, Stance stance)
+    {
+        float distance = Vector2.Distance(here, prey), length = MathF.Min(distance - stop, 8f);
+        var latest = c.Trail.Latest;
+        if (length < 0.4f)
+        {
+            // Close enough. It only turns.
+            if (!latest.Over(tick) || latest.Stance != stance || MathF.Abs(MathF.IEEERemainder(Leg.FacingTo(here, prey) - latest.Facing, MathF.Tau)) > 0.5f)
+                Go(c, Leg.Standing(tick, here, Leg.FacingTo(here, prey), stance));
+            return;
+        }
+        // Every change of mind has to be told to everyone near, so a way that is nearly right will do.
+        if (!latest.Over(tick) && latest.Stance == stance && (tick - latest.Start < 10 || Vector2.Distance(latest.To, prey) < stop + 1f && tick - latest.Start < 30))
+            return;
+        Head(c, tick, here, MathF.Atan2(prey.Y - here.Y, prey.X - here.X), speed, length, stance);
+    }
+
+    /// <summary>Wolves run around someone, and one after another darts in.</summary>
+    private void Circle(Creature c, uint tick, Vector2 here, in Person prey, float distance, bool level)
+    {
+        if (Mates(c) == 0)
+        {
+            RunFrom(c, tick, prey.Flat);
+            return;
+        }
+        if (distance > Ring + 2.5f)
+        {
+            Follow(c, tick, here, prey.Flat, Ring, c.Rules.Flee, Stance.Free);
+            return;
+        }
+        bool turn = tick >= c.NextStrike;
+        if (turn)
+            foreach (var other in _all.Values)
+                turn &= !IsMate(c, other) || other is { StrikeAt: 0, RushesUntil: 0 };
+        if (turn && level && Clears(here, prey.Flat, distance, 1f, c.Cave))
+        {
+            Ready(c, tick, here, prey);
+            return;
+        }
+        if (!c.Trail.Latest.Over(tick))
+            return;
+        float around = MathF.Atan2(here.Y - prey.At.Z, here.X - prey.At.X) + ((c.Id & 1) == 0 ? 0.7f : -0.7f);
+        Vector2 to = prey.Flat + new Vector2(MathF.Cos(around), MathF.Sin(around)) * Ring - here;
+        Head(c, tick, here, MathF.Atan2(to.Y, to.X), c.Rules.Walk * 2.5f, MathF.Max(1f, to.Length()));
+    }
+
+    private void RunFrom(Creature c, uint tick, Vector2 threat)
+    {
+        // One that is dazed stays so, and runs afterwards.
+        bool dazed = c.Trail.Latest.Stance == Stance.Stunned && tick < c.Busy;
+        (c.Mood, c.Threat, c.Until, c.StrikeAt, c.RushesUntil) = (Mood.Fleeing, threat, (dazed ? c.Busy : tick) + FleeTicks, 0, 0);
+        _fighting.Remove(c);
+        if (dazed)
+            return;
+        c.Busy = 0;
+        var here = c.Trail.At(tick);
+        Flee(c, tick, here, here == threat ? Vector2.UnitX : Vector2.Normalize(here - threat));
+    }
+
+    private void Ready(Creature c, uint tick, Vector2 here, in Person prey)
+    {
+        (c.Lands, c.Reached) = (false, tick);
+        c.StrikeAt = tick + Math.Max(1, (uint)(c.Rules.Attack!.Ready * SimConfig.TickRate));
+        c.Struck.Clear();
+        _fighting.Add(c);
+        Go(c, Leg.Standing(tick, here, Leg.FacingTo(here, prey.Flat), Stance.Readies));
+    }
+
+    private void Drop(Creature c, uint tick, Vector2 here, in Person? onto)
+    {
+        (c.Mood, c.Reached, c.Nearest, c.StrikeAt) = (Mood.Hunting, tick, float.MaxValue, tick + Leg.DropTicks);
+        c.Lands = true;
+        c.Struck.Clear();
+        _fighting.Add(c);
+        Vector2 to = onto?.Flat - here ?? default;
+        float length = to.Length() is > 0.1f and var far ? Clear(here, to / far, MathF.Min(far, Below), c.Cave) : 0f;
+        Go(c, length > 0.1f ? Leg.Between(tick, here, here + to / to.Length() * length, length * SimConfig.TickRate / Leg.DropTicks + 0.05f, Stance.Drops)
+            : Leg.Standing(tick, here, c.Trail.Latest.Facing, Stance.Drops));
+    }
+
+    // --- Blows ----------------------------------------------------------------------------------
+
+    /// <summary>Carries out the blows that are due in this very tick.</summary>
+    private void Fight(uint tick, IReadOnlyList<Person> people)
+    {
+        if (_fighting.Count == 0)
+            return;
+        foreach (var c in _fighting.ToList())
+        {
+            var here = c.Trail.At(tick);
+            if (c.StrikeAt != 0 && tick >= c.StrikeAt)
+            {
+                c.StrikeAt = 0;
+                if (c.Rules.Kind is CreatureKind.Boar or CreatureKind.Wolf)
+                    Rush(c, tick, here, Find(people, c.Prey));
+                else
+                {
+                    Go(c, Leg.Standing(tick, here, c.Trail.Latest.Facing, Stance.Strikes));
+                    Strikes?.Invoke(c);
+                    // Unless that blow was turned back on it.
+                    if (c.Trail.Latest.Stance == Stance.Strikes)
+                        c.Busy = tick + RestTicks(c);
+                    _fighting.Remove(c);
+                }
+            }
+            if (c.RushesUntil == 0)
+                continue;
+            if (tick < c.RushesUntil && ShutOut(c, tick, here, 3))
+                (c.RushesUntil, c.RunsIntoSomething) = (tick, c.Rules.Kind == CreatureKind.Boar);
+            Strikes?.Invoke(c);
+            if (c.RushesUntil == 0 || tick < c.RushesUntil)
+                continue;
+            (c.RushesUntil, c.Reached) = (0, tick);
+            _fighting.Remove(c);
+            if (c.RunsIntoSomething)
+                Stun(c, tick, 90);
+            else
+            {
+                c.Busy = tick + RestTicks(c);
+                Go(c, Leg.Standing(tick, here, c.Trail.Latest.Facing, Stance.Rests));
+            }
+            c.NextStrike = c.Busy + (uint)_random.Next(40, 100);
+        }
+    }
+
+    private static uint RestTicks(Creature c) => Math.Max(1, (uint)(c.Rules.Attack!.Rest * SimConfig.TickRate));
+
+    /// <summary>In a straight line at where someone is now. Whoever steps aside in time is missed.</summary>
+    private void Rush(Creature c, uint tick, Vector2 here, Person? prey)
+    {
+        bool boar = c.Rules.Kind == CreatureKind.Boar;
+        (float sin, float cos) = MathF.SinCos(c.Trail.Latest.Facing);
+        Vector2 direction = new(-sin, -cos);
+        float length = 4f;
+        if (prey?.Flat - here is { } to && to.Length() is > 0.1f and var distance)
+            (direction, length) = (to / distance, boar ? distance + 5f : Math.Clamp(distance - 0.6f, 0.5f, 5f));
+        float clear = Clear(here, direction, length, c.Cave);
+        var leg = Leg.Between(tick, here, here + direction * clear, boar ? c.Rules.Flee : LungeSpeed, Stance.Strikes);
+        // Only a boar is fast enough to hurt itself, and not on every little slope.
+        c.RunsIntoSomething = boar && clear < length - 1f;
+        c.RushesUntil = tick + Math.Max(1, (uint)MathF.Ceiling(leg.Ticks));
+        Go(c, clear > 0.05f ? leg : Leg.Standing(tick, here, Leg.FacingTo(here, here + direction), Stance.Strikes));
+    }
+
+    /// <summary>It can't do anything for a while.</summary>
+    public void Stun(Creature c, uint tick, uint ticks)
+    {
+        if (!_all.ContainsKey(c.Id))
+            return;
+        (c.StrikeAt, c.RushesUntil, c.Busy) = (0, 0, tick + ticks);
+        _fighting.Remove(c);
+        Go(c, Leg.Standing(tick, c.Trail.At(tick), c.Trail.Latest.Facing, Stance.Stunned));
+    }
+
+    /// <summary>Whether its claws are between it and someone.</summary>
+    public static bool Guards(Creature c, Vector2 from, double tick)
+    {
+        if (c.Rules.Kind != CreatureKind.Scorpion || c.Trail.LegAt(tick) is not { Stance: Stance.Guards or Stance.Warns or Stance.Readies } leg)
+            return false;
+        Vector2 to = from - leg.At(tick);
+        (float sin, float cos) = MathF.SinCos(leg.Facing);
+        return Vector2.Dot(to, new Vector2(-sin, -cos)) >= CombatRules.GuardCos * to.Length();
+    }
+
+    /// <summary>Someone hurt it. It goes after them, or runs if it can't get at them.</summary>
+    /// <param name="heavy">Whether the blow was hard enough to spoil what it was about to do.</param>
+    public void Provoke(Creature c, in Person by, bool heavy, uint tick)
+    {
+        if (c.Rules.Attack is not { } attack || !_all.ContainsKey(c.Id))
+            return;
+        var here = c.Trail.At(tick);
+        if (attack.PackLeast > 1 && Mates(c) == 0)
+        {
+            RunFrom(c, tick, by.Flat);
+            return;
+        }
+        if (heavy && c.StrikeAt != 0 && c.Trail.Latest.Stance == Stance.Readies && !attack.Breaks && tick >= c.NextStun)
+        {
+            // Not over and over, or it would never get to do anything.
+            c.NextStun = tick + 5 * SimConfig.TickRate;
+            Stun(c, tick, 30);
+        }
+        bool reachable = !by.Safe && Attainable(c, by) && Vector2.Distance(by.Flat, here) < attack.Chase;
+        // It had no time to look while it was striking.
+        if (reachable && CanGetAt(c, here, by))
+            c.Reached = tick;
+        if (c.Mood == Mood.Hunting && c.Prey == by.Id && tick - c.Reached > 2 * SimConfig.TickRate)
+            reachable = false;
+        if (!reachable)
+        {
+            // One on the ceiling has to come down first.
+            if (c.Cave != 0 && c.Mood == Mood.Calm)
+                Drop(c, tick, here, null);
+            else if (c.Trail.Latest.Stance != Stance.Drops)
+                RunFrom(c, tick, by.Flat);
+            return;
+        }
+        if (c.Mood is Mood.Hunting or Mood.Fleeing)
+            return;
+        if (c.Cave != 0)
+        {
+            c.Prey = by.Id;
+            Drop(c, tick, here, by);
+        }
+        else
+            Rouse(c, by.Id, tick, here);
+    }
+}

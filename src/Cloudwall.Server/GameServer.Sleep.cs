@@ -37,6 +37,9 @@ public sealed partial class GameServer
 
     internal int SleeperCount => _sleepers.Count;
 
+    /// <summary>For tests: how a sleeper is doing.</summary>
+    internal Vitals? BodyOf(string key) => SleeperOf(key)?.Vitals;
+
     /// <summary>Puts a body higher up, as if it had come to rest on something. For tests, where nothing but the ground is solid.</summary>
     internal void LiftSleeper(uint id, float by)
     {
@@ -96,7 +99,14 @@ public sealed partial class GameServer
         };
         LieDown(body, record);
         if (_sleepers.ContainsKey(body.Id))
+        {
             Settle(body, record.State);
+            // Leaving is no way out of being poisoned either.
+            float poison = body.Vitals.Poison;
+            body.Vitals.Poison = 0f;
+            if (_sleepers.ContainsKey(body.Id))
+                Hurt(body, poison, DeathCause.Poison);
+        }
         else
             Remember(body);
     }

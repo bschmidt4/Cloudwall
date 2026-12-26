@@ -57,6 +57,7 @@ public partial class Hud : CanvasLayer
     private readonly Label _weather = new();
     /// <summary>What the last good meal does.</summary>
     private readonly Label _meal = new();
+    private readonly Label _poison = new();
 
     /// <param name="vitals">Null on worlds without needs.</param>
     public void ShowVitals(Vitals? vitals, (float Feels, bool Wet) weather, float clock)
@@ -65,7 +66,7 @@ public partial class Hud : CanvasLayer
         if (vitals is not { } v)
             return;
         bool exposed = Mathf.Abs(v.Exposure) >= Vitals.Full - 1f;
-        _health.Show(v.Health, new Color(0.85f, 0.28f, 0.25f), v.Food == 0f || v.Water == 0f || exposed, clock);
+        _health.Show(v.Health, new Color(0.85f, 0.28f, 0.25f), v.Food == 0f || v.Water == 0f || exposed || v.Poison > 0f, clock);
         _food.Show(v.Food, new Color(0.86f, 0.62f, 0.25f), v.Food < Low, clock);
         _water.Show(v.Water, new Color(0.3f, 0.6f, 0.9f), v.Water < Low, clock);
         _exposure.Visible = v.Exposure != 0f;
@@ -76,6 +77,8 @@ public partial class Hud : CanvasLayer
             < -0.7f => "Freezing", < -Vitals.Pleasant => "Cold", > 0.7f => "Scorching", > Vitals.Pleasant => "Hot", _ => "",
         };
         _meal.Text = v.Effect == Effect.None ? "" : $"{v.Effect}, {(v.EffectFor > 90f ? $"{v.EffectFor / 60f:0} min" : $"{v.EffectFor:0} s")}";
+        _poison.Text = "Poisoned. A raw herb helps";
+        _poison.Visible = v.Poison > 0f;
         _meal.Visible = _meal.Text != "";
         _weather.Text = weather.Wet ? feels == "" ? "Wet" : feels + ", wet" : feels;
     }
@@ -91,8 +94,9 @@ public partial class Hud : CanvasLayer
         Status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         (Status.AnchorRight, Status.OffsetRight) = (1f, -16f);
         AddChild(Status);
-        foreach (var part in new Control[] { _meal, _weather, _exposure, _health, _food, _water })
+        foreach (var part in new Control[] { _poison, _meal, _weather, _exposure, _health, _food, _water })
             _meters.AddChild(part);
+        _poison.AddThemeColorOverride("font_color", new Color(0.6f, 0.9f, 0.35f));
         _meal.AddThemeColorOverride("font_color", new Color(1f, 0.85f, 0.5f));
         _meters.GrowVertical = Control.GrowDirection.Begin;
         _meters.Alignment = BoxContainer.AlignmentMode.End;
@@ -163,6 +167,7 @@ public partial class Hud : CanvasLayer
             (SleepFate.Killed, DeathCause.Void) => "You fell into the void while you were asleep.",
             (SleepFate.Killed, DeathCause.Fell) => "You fell to your death while you were asleep.",
             (SleepFate.Killed, DeathCause.Crushed) => "You were crushed by a log while you were asleep.",
+            (SleepFate.Killed, DeathCause.Poison) => "You left while poisoned, and died of it.",
             (SleepFate.Killed, _) => "You died while you were asleep.",
             _ => "",
         };
@@ -171,7 +176,6 @@ public partial class Hud : CanvasLayer
     }
 
     public void ShowDeath(DeathCause cause, string by, Waking woke)
-
     {
         _flash = 1f;
         _flashColor = cause switch
@@ -192,6 +196,12 @@ public partial class Hud : CanvasLayer
             DeathCause.Slain => by == "" ? "Someone killed you." : $"{by} killed you.",
             DeathCause.Fell => "You fell to your death.",
             DeathCause.Crushed => "You were crushed by a log.",
+            DeathCause.Poison => "You died of poison.",
+            DeathCause.Boar => "A boar killed you.",
+            DeathCause.Wolf => "Wolves killed you.",
+            DeathCause.Bear => "A bear killed you.",
+            DeathCause.Scorpion => "A scorpion killed you.",
+            DeathCause.Crawler => "Something in the dark killed you.",
             _ => "You died.",
         } + HowTheyWoke(woke), woke == Waking.Start ? 5f : 8f);
     }

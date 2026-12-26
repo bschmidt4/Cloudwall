@@ -9,7 +9,7 @@ PORT="${1:-7871}"; ROUNDS="${2:-6}"
 T=$(mktemp -d); W=$(cygpath -m "$T" 2>/dev/null || echo "$T")
 B="dotnet tools/Cloudwall.Bots/bin/Release/net10.0/Cloudwall.Bots.dll"
 trap 'kill $(jobs -p) 2>/dev/null; wait 2>/dev/null; rm -rf "$T"' EXIT
-serve() { "$G" --headless --path game -- --server --map land --weather clear --start 0 --shortcuts --world "$W/$1.db" --port $2 >> "$T/$1.log" 2>&1 & }
+serve() { "$G" --headless --path game -- --server --map land --tame --weather clear --start 0 --shortcuts --world "$W/$1.db" --port $2 >> "$T/$1.log" 2>&1 & }
 
 serve porter $((PORT+1))
 $B proxy --listen $((PORT+2)) --port $((PORT+1)) --latency 100 --loss 2 > /dev/null 2>&1 &

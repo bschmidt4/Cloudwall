@@ -10,7 +10,9 @@ namespace Cloudwall.Server;
 /// Each decides now and then where to go next, so between those moments it costs nothing.
 /// </summary>
 /// <param name="wall">Whether something built is between two points.</param>
-public sealed class WorldCreatures(TerrainMap map, AnimalRules rules, Func<Vector3, Vector3, bool> wall)
+/// <param name="fire">Whether a fire burns this close to a place. Leave out where there are none.</param>
+/// <param name="tame">Leaves out everything that attacks people.</param>
+public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Func<Vector3, Vector3, bool> wall, Func<Vector3, float, bool>? fire = null, bool tame = false)
 {
     /// <summary>They appear in tiles this many away from a player's own, but never closer than anyone could notice.</summary>
     private const int TileRange = 2;
@@ -27,7 +29,7 @@ public sealed class WorldCreatures(TerrainMap map, AnimalRules rules, Func<Vecto
     /// <summary>How far they stay from water and the edge. More than half a fine step, so no corner is cut unnoticed.</summary>
     private const float Shy = 0.15f;
 
-    public sealed class Creature(uint id, CreatureRules rules, (int, int) tile, Leg leg)
+    public sealed partial class Creature(uint id, CreatureRules rules, (int, int) tile, Leg leg)
     {
         public readonly uint Id = id;
         public readonly CreatureRules Rules = rules;
@@ -43,7 +45,7 @@ public sealed class WorldCreatures(TerrainMap map, AnimalRules rules, Func<Vecto
 
     private readonly Dictionary<uint, Creature> _all = [];
     /// <summary>Who could live in each tile where a player has been, and from when.</summary>
-    private readonly Dictionary<(int X, int Z), List<(CreatureRules Kind, uint From)>> _missing = [];
+    private readonly Dictionary<(int X, int Z), List<(CreatureRules Kind, uint From, bool AtNight)>> _missing = [];
     private readonly List<uint> _forgotten = [];
     private readonly Random _random = new();
     private uint _nextId = 1;
@@ -54,27 +56,38 @@ public sealed class WorldCreatures(TerrainMap map, AnimalRules rules, Func<Vecto
     /// <summary>One is gone, and whether it was killed.</summary>
     public event Action<Creature, bool>? Left;
 
-    public Vector3 PositionOf(Creature c, double tick) => OnGround(c.Trail.At(tick));
-    private Vector3 OnGround(Vector2 at) => new(at.X, map.StandingHeightAt(at.X, at.Y), at.Y);
+    public Vector3 PositionOf(Creature c, double tick)
+    {
+        var leg = c.Trail.LegAt(tick);
+        return OnGround(leg.At(tick), c.Cave) + new Vector3(0f, leg.LiftAt(tick), 0f);
+    }
+
+    private Vector3 OnGround(Vector2 at, uint cave = 0) => new(at.X, cave != 0 ? map.FloorOf(cave) : map.StandingHeightAt(at.X, at.Y), at.Y);
 
     /// <param name="people">Where everyone on the land is, in cellars too.</param>
     /// <param name="scary">Which of those an animal would run from. Everyone if left out.</param>
-    public void Update(uint tick, IReadOnlyList<Vector3> people, IReadOnlyList<Vector3>? scary = null)
+    /// <param name="prey">Everyone that could be attacked.</param>
+    public void Update(uint tick, IReadOnlyList<Vector3> people, IReadOnlyList<Vector3>? scary = null, IReadOnlyList<Person>? prey = null, bool night = false)
     {
         if (tick % SimConfig.TickRate == 0)
-            Populate(tick, people);
+            Populate(tick, people, night);
         foreach (var c in _all.Values)
-            if ((c.Id + tick) % ThinkEvery == 0)
+            if ((c.Id + tick) % ThinkEvery != 0)
+                continue;
+            else if (c.Rules.Attack != null && !IsShy(c))
+                ThinkFierce(c, tick, prey ?? [], night);
+            else
                 Think(c, tick, scary ?? people);
+        Fight(tick, prey ?? []);
     }
 
     // --- Coming and going -----------------------------------------------------------------------
 
-    private void Populate(uint tick, IReadOnlyList<Vector3> people)
+    private void Populate(uint tick, IReadOnlyList<Vector3> people, bool night)
     {
         _forgotten.Clear();
         foreach (var c in _all.Values)
-            if (people.Count > 0 && NearestTo(c.Trail.At(tick), people).Distance > Forget)
+            if (people.Count > 0 && NearestTo(c.Trail.At(tick), people).Distance is var distance && (distance > Forget || c.AtNight && !night && c.Mood == Mood.Calm && distance > Unseen))
                 _forgotten.Add(c.Id);
         foreach (uint id in _forgotten)
             Remove(_all[id], killed: false, tick);
@@ -86,40 +99,49 @@ public sealed class WorldCreatures(TerrainMap map, AnimalRules rules, Func<Vecto
                 for (int z = tz - TileRange; z <= tz + TileRange; z++)
                     // Any that lived further away would be forgotten again.
                     if (Vector2.Distance((new Vector2(x, z) + Half) * TerrainMap.TileSize, new Vector2(who.X, who.Z)) < Forget - Roam - TerrainMap.TileSize * Half.Length() && tiles.Add((x, z)))
-                        Fill((x, z), tick, people);
+                        Fill((x, z), tick, people, night);
         }
+        FillCaves(tick, people);
     }
 
-    private void Fill((int X, int Z) tile, uint tick, IReadOnlyList<Vector3> people)
+    private void Fill((int X, int Z) tile, uint tick, IReadOnlyList<Vector3> people, bool night)
     {
         if (!_missing.TryGetValue(tile, out var missing))
         {
             _missing[tile] = missing = [];
             var biome = map.Land.BiomeAt(tile.X * TerrainMap.TileSize + TerrainMap.TileSize / 2, tile.Z * TerrainMap.TileSize + TerrainMap.TileSize / 2);
-            foreach (var kind in rules.Kinds)
-                for (float left = kind.Lives.GetValueOrDefault(biome); left > 0f; left--)
+            foreach (var kind in Kinds)
+                for (float left = kind.Attack != null && NearStart(tile) ? 0f : kind.Lives.GetValueOrDefault(biome); left > 0f; left--)
                     if (_random.NextSingle() < left)
-                        missing.Add((kind, 0));
+                    {
+                        bool atNight = _random.NextSingle() < kind.Attack?.OnlyAtNight;
+                        for (int n = kind.Attack is { } attack ? _random.Next(attack.PackLeast, attack.PackMost + 1) : 1; n > 0; n--)
+                            missing.Add((kind, 0, atNight));
+                    }
         }
         for (int i = missing.Count - 1; i >= 0; i--)
         {
-            if (missing[i].From > tick)
+            if (missing[i].From > tick || missing[i].AtNight && !night)
                 continue;
+            var mate = missing[i].Kind.Attack is { PackMost: > 1 } ? _all.Values.FirstOrDefault(c => c.Tile == tile && c.Rules == missing[i].Kind) : null;
             for (int tries = 0; tries < 4; tries++)
             {
                 var at = new Vector2(tile.X + _random.NextSingle(), tile.Z + _random.NextSingle()) * TerrainMap.TileSize;
+                if (mate != null)
+                    at = mate.Trail.At(tick) + new Vector2(_random.NextSingle() - 0.5f, _random.NextSingle() - 0.5f) * 8f;
                 if (!CanStand(at, null, out _) || NearestTo(at, people).Distance < Unseen)
                     continue;
-                Add(missing[i].Kind, at, tick, tile);
+                Add(missing[i].Kind, at, tick, tile).AtNight = missing[i].AtNight;
                 missing.RemoveAt(i);
                 break;
             }
         }
     }
 
-    public Creature Add(CreatureRules kind, Vector2 at, uint tick, (int, int)? tile = null)
+    /// <param name="cave">The cave it hangs in, or 0 if it lives above ground.</param>
+    public Creature Add(CreatureRules kind, Vector2 at, uint tick, (int, int)? tile = null, uint cave = 0)
     {
-        var c = new Creature(_nextId++, kind, tile ?? TerrainMap.TileOf((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y)), Leg.Standing(tick, at, _random.NextSingle() * MathF.Tau));
+        var c = new Creature(_nextId++, kind, tile ?? TerrainMap.TileOf((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y)), Leg.Standing(tick, at, _random.NextSingle() * MathF.Tau, cave != 0 ? Stance.Hangs : Stance.Free)) { Cave = cave };
         c.Until = tick + (uint)_random.Next(30, 200);
         return _all[c.Id] = c;
     }
@@ -133,7 +155,8 @@ public sealed class WorldCreatures(TerrainMap map, AnimalRules rules, Func<Vecto
             var at = around + new Vector2(cos, sin) * within * MathF.Sqrt(_random.NextSingle());
             if (!CanStand(at, null, out _))
                 continue;
-            Add(rules.Kinds[_random.Next(rules.Kinds.Count)], at, tick);
+            var above = Kinds.Where(k => k.Attack is not { InCaves: > 0 }).ToList();
+            Add(above[_random.Next(above.Count)], at, tick);
             count--;
         }
     }
@@ -141,16 +164,22 @@ public sealed class WorldCreatures(TerrainMap map, AnimalRules rules, Func<Vecto
     private void Remove(Creature c, bool killed, uint tick)
     {
         _all.Remove(c.Id);
-        if (!_missing.TryGetValue(c.Tile, out var missing))
-            _missing[c.Tile] = missing = [];
-        missing.Add((c.Rules, killed ? tick + rules.ReturnTicks : 0));
+        _fighting.Remove(c);
+        if (c.Cave != 0)
+            _missingInCaves.GetValueOrDefault(c.Cave)?.Add((c.Rules, killed ? tick + rules.ReturnTicks : 0));
+        else
+        {
+            if (!_missing.TryGetValue(c.Tile, out var missing))
+                _missing[c.Tile] = missing = [];
+            missing.Add((c.Rules, killed ? tick + rules.ReturnTicks : 0, c.AtNight));
+        }
         Left?.Invoke(c, killed);
     }
 
     /// <summary>Returns whether that killed it.</summary>
-    public bool Hurt(Creature c, int hits, uint tick)
+    public bool Hurt(Creature c, int damage, uint tick)
     {
-        c.Health -= hits;
+        c.Health -= damage;
         if (c.Health > 0)
             return false;
         Remove(c, killed: true, tick);
@@ -187,7 +216,7 @@ public sealed class WorldCreatures(TerrainMap map, AnimalRules rules, Func<Vecto
                 return;
             }
             Vector2 away = distance > 0.01f ? (here - threat) / distance : Vector2.UnitX;
-            Head(c, tick, here, MathF.Atan2(away.Y, away.X) + (_random.NextSingle() - 0.5f), c.Rules.Flee, c.Rules.Flee);
+            Flee(c, tick, here, away);
             c.Until = tick + SimConfig.TickRate / 2;
             return;
         }
@@ -199,6 +228,14 @@ public sealed class WorldCreatures(TerrainMap map, AnimalRules rules, Func<Vecto
             if (Vector2.Distance(c.Home, here) > Roam)
                 c.Home = here;
         }
+        Wander(c, tick, here);
+    }
+
+    private void Flee(Creature c, uint tick, Vector2 here, Vector2 away) =>
+        Head(c, tick, here, MathF.Atan2(away.Y, away.X) + (_random.NextSingle() - 0.5f), c.Rules.Flee, c.Rules.Flee);
+
+    private void Wander(Creature c, uint tick, Vector2 here)
+    {
         if (tick < c.Until || !c.Trail.Latest.Over(tick))
             return;
         var home = c.Home - here;
@@ -208,25 +245,25 @@ public sealed class WorldCreatures(TerrainMap map, AnimalRules rules, Func<Vecto
     }
 
     /// <summary>Sets off in a direction, or as close to it as there is a way.</summary>
-    private void Head(Creature c, uint tick, Vector2 from, float angle, float speed, float length)
+    private void Head(Creature c, uint tick, Vector2 from, float angle, float speed, float length, Stance stance = Stance.Free)
     {
         (Vector2 To, float Length) best = (from, 0f);
         foreach (float aside in (ReadOnlySpan<float>)[0f, 0.6f, -0.6f, 1.2f, -1.2f, 1.9f, -1.9f])
         {
             (float sin, float cos) = MathF.SinCos(angle + aside);
             var direction = new Vector2(cos, sin);
-            float clear = Clear(from, direction, length);
+            float clear = Clear(from, direction, length, c.Cave);
             if (clear > best.Length + 0.1f)
                 best = (from + direction * clear, clear);
             if (clear > length * 0.8f)
                 break;
         }
-        var leg = Leg.Between(tick, from, best.To, speed);
+        var leg = Leg.Between(tick, from, best.To, speed, stance);
         // Rounding may have moved the end just past a wall.
-        if (best.Length > 0.3f && !WallBetween(from, leg.To))
+        if (best.Length > 0.3f && !WallBetween(from, leg.To, c.Cave))
             Go(c, leg);
         else if (!c.Trail.Latest.Over(tick))
-            Go(c, Leg.Standing(tick, from, c.Trail.Latest.Facing));
+            Go(c, Leg.Standing(tick, from, c.Trail.Latest.Facing, stance));
     }
 
     private void Go(Creature c, in Leg leg)
@@ -236,16 +273,16 @@ public sealed class WorldCreatures(TerrainMap map, AnimalRules rules, Func<Vecto
     }
 
     /// <summary>How far the way is free, up to a length.</summary>
-    private float Clear(Vector2 from, Vector2 direction, float length)
+    private float Clear(Vector2 from, Vector2 direction, float length, uint cave = 0)
     {
-        float height = map.StandingHeightAt(from.X, from.Y);
+        float height = OnGround(from, cave).Y;
         for (float done = 0f; done < length; done += Step)
         {
             float next = MathF.Min(length, done + Step);
             var (a, b) = (from + direction * done, from + direction * next);
-            if (!CanStand(b, height, out float there) || WallBetween(a, b))
+            if (!CanStand(b, height, out float there, cave) || WallBetween(a, b, cave))
                 return done;
-            for (float between = done + FineStep; between < next; between += FineStep)
+            for (float between = done + FineStep; cave == 0 && between < next; between += FineStep)
                 if (!IsDry(from + direction * between))
                     return done;
             height = there;
@@ -253,7 +290,7 @@ public sealed class WorldCreatures(TerrainMap map, AnimalRules rules, Func<Vecto
         return length;
     }
 
-    private bool WallBetween(Vector2 a, Vector2 b) => wall(OnGround(a) + new Vector3(0f, 0.3f, 0f), OnGround(b) + new Vector3(0f, 0.3f, 0f));
+    private bool WallBetween(Vector2 a, Vector2 b, uint cave = 0) => wall(OnGround(a, cave) + new Vector3(0f, 0.3f, 0f), OnGround(b, cave) + new Vector3(0f, 0.3f, 0f));
 
     private bool IsDry(Vector2 at)
     {
@@ -264,8 +301,13 @@ public sealed class WorldCreatures(TerrainMap map, AnimalRules rules, Func<Vecto
     }
 
     /// <param name="before">The height a step away, or null to only look at the place itself.</param>
-    private bool CanStand(Vector2 at, float? before, out float height)
+    private bool CanStand(Vector2 at, float? before, out float height, uint cave = 0)
     {
+        if (cave != 0)
+        {
+            height = map.FloorOf(cave);
+            return map.InTunnel(cave, at, 0.6f);
+        }
         height = map.StandingHeightAt(at.X, at.Y);
         int x = (int)MathF.Floor(at.X), z = (int)MathF.Floor(at.Y);
         return IsDry(at) && !(MathF.Abs(height - (before ?? height)) > Step * 1.1f) && !map.Land.IsBedrock(x, z)

@@ -46,7 +46,7 @@ public sealed class LivingTests : IDisposable
             Server = new GameServer(Net.ServerEnd, Ground, new ServerOptions
             {
                 Terrain = Map, Store = store, Data = data, ObjectPhysics = new FakeObjectPhysics(), AllowShortcuts = shortcuts,
-                VoidHeight = -850f, SpawnPoint = (_, _) => spawn, TimeOfDay = time, Sky = sky,
+                VoidHeight = -850f, SpawnPoint = (_, _) => spawn, TimeOfDay = time, Sky = sky, Tame = true,
             });
         }
 
