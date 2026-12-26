@@ -31,7 +31,13 @@ island $((P+10)) > "$D/island.txt" 2>&1 & ISLAND=$!
 BAD=0
 for t in "${!JOBS[@]}"; do wait ${JOBS[$t]} && echo "PASS $t" || { echo "FAIL $t"; BAD=1; grep -E 'PROBLEM|FAIL|failed ' "$D/$t.txt" | head -5; }; done
 wait $ISLAND
-[ "$(grep -c 'corrections=0 ' "$D/island.txt")" = 2 ] && echo "PASS island" || { echo "FAIL island"; BAD=1; grep RESULT "$D/island.txt"; }
+smooth() { [ "$(grep -c 'corrections=0 ' "$D/island.txt")" = 2 ]; }
+if ! smooth; then
+  # It measures timing, and with everything else running the game can fall behind. On its own there is no excuse.
+  echo "island was not smooth beside the other checks, so once more on its own:"; grep RESULT "$D/island.txt"
+  island $((P+20)) > "$D/island.txt" 2>&1
+fi
+smooth && echo "PASS island" || { echo "FAIL island"; BAD=1; grep RESULT "$D/island.txt"; }
 if [ "$1" = load ]; then
   "$G" --headless --path game -- --server --map land --start 0 --pieces 20000 --logs 2000 --rolling 30 --animals 300 --fires 200 --weather rain --metrics "$W/load.csv" --world "$W/load.db" --port $((P+30)) > "$D/load-server.txt" 2>&1 & S=$!
   ready "$D/load-server.txt"

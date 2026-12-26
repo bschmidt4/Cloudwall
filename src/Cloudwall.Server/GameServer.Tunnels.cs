@@ -45,18 +45,47 @@ public sealed partial class GameServer
         // Where nobody else has a claim either, or tunnels could go on for ever.
         if (owner == null && (_terrain!.OwnerOf(cellar.Id) != null || cellar.DistanceTo(above.X, above.Z) > _options.Data.Building.ClaimReach))
             return BuildProblem.NotYours;
-        // Whoever works in a cellar that is nobody's makes it theirs, or that of whoever has a house there.
-        if (_terrain!.OwnerOf(cellar.Id) == null)
-            _terrain.SetOwner(cellar.Id, owner ?? p.Key);
-        if (_terrain.Map.DugFrom(cellar.Id).Count >= rules.MostBlocks)
+        if (_terrain!.Map.DugFrom(cellar.Id).Count >= rules.MostBlocks)
             return BuildProblem.TunnelsFull;
         return _terrain.Map.CanDig(cellar, cell) switch
         {
             RockProblem.TooThin => BuildProblem.TooThin,
             RockProblem.Blocked => BuildProblem.Blocked,
             RockProblem.BuiltAbove => BuildProblem.BuiltAbove,
-            _ => BuildProblem.None,
+            _ => TakeOver(p, cellar),
         };
+    }
+
+    /// <summary>
+    /// Whoever works in a cellar that is nobody's makes it theirs. But if there is a house around it, it becomes part of that, or a
+    /// stranger could claim the land below someone's feet. Call this last, because it changes something.
+    /// </summary>
+    private BuildProblem TakeOver(ServerPlayer p, in Cellar cellar)
+    {
+        if (_terrain!.OwnerOf(cellar.Id) != null)
+            return BuildProblem.None;
+        string heir = HouseAround(cellar) ?? p.Key;
+        if (!Allowed(p, heir))
+            return BuildProblem.Claimed;
+        _terrain.SetOwner(cellar.Id, heir);
+        return BuildProblem.None;
+    }
+
+    /// <summary>Who owns the built piece nearest to a cellar, if any is so close that the cellar's claim would reach it.</summary>
+    private string? HouseAround(in Cellar cellar)
+    {
+        int reach = _options.Data.Building.ClaimReach;
+        var middle = new Vector3((cellar.MinX + cellar.MaxX) / 2f, cellar.Height, (cellar.MinZ + cellar.MaxZ) / 2f);
+        float half = new Vector2(cellar.MaxX - cellar.MinX, cellar.MaxZ - cellar.MinZ).Length() / 2f, nearest = reach;
+        string? owner = null;
+        foreach (var (building, piece, _) in Builds?.PiecesNear(middle, reach + half, flat: true) ?? [])
+            foreach (var box in building.BoxesOf(piece))
+            {
+                var edge = new Vector3(Math.Clamp(box.Center.X, cellar.MinX, cellar.MaxX), box.Center.Y, Math.Clamp(box.Center.Z, cellar.MinZ, cellar.MaxZ));
+                if (box.DistanceTo(edge) is var distance && (distance < nearest || (owner == null && distance <= nearest)))
+                    (owner, nearest) = (_pieceInfo[piece.Id].Owner, distance);
+            }
+        return owner;
     }
 
     private void StrikeBlock(ServerPlayer p, in Cellar cellar, RockCell cell, Vector3 face, ItemKind tool, TunnelRules rules, GatherRules gathering)
@@ -67,7 +96,10 @@ public sealed partial class GameServer
             return;
         }
         if (!RoomFor(1))
+        {
+            RefuseNowAndThen(p, BuildProblem.Littered);
             return;
+        }
         var work = Begin(_workedRock, (cellar.Id, cell), CurrentTick);
         work.Done += tool.Power;
         float progress = work.Done / rules.BlockHits;
@@ -98,13 +130,14 @@ public sealed partial class GameServer
         // In a base, what is in the ground belongs to its people. A natural cave is everyone's, whatever is built above.
         if (!cellar.Natural)
         {
-            if (MayChange(p, Tunnels.MiddleOf(cellar, cell) with { Y = cellar.Height }, out string? owner, ground: true) is not BuildProblem.None and var problem)
+            var problem = MayChange(p, Tunnels.MiddleOf(cellar, cell) with { Y = cellar.Height }, out _, ground: true);
+            if (problem == BuildProblem.None)
+                problem = TakeOver(p, cellar);
+            if (problem != BuildProblem.None)
             {
                 RefuseNowAndThen(p, problem);
                 return;
             }
-            if (_terrain!.OwnerOf(cellar.Id) == null)
-                _terrain.SetOwner(cellar.Id, owner ?? p.Key);
         }
         var veins = rules.VeinsIn(cellar);
         double left = _terrain!.StonesIn(cellar.Id, cell, Clock(), veins);

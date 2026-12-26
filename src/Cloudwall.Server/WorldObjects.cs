@@ -68,6 +68,8 @@ public sealed class WorldObjects
         public ObjectPose Pose = pose;
         /// <summary>Until when a fire has wood, in seconds since 1970.</summary>
         public long Burns;
+        /// <summary>For how many seconds nobody has touched it while the server was running. Not for fires and dropped things.</summary>
+        public int Idle;
         public bool Moving;
         /// <summary>A cart that someone is pulling. It goes where they do, and the physics leaves it alone.</summary>
         public bool Pulled;
@@ -124,7 +126,10 @@ public sealed class WorldObjects
         {
             _nextId = o.Id;
             uint id = Add(o.Pose, o.Resting, o.Form, [.. o.Contents.Select(s => s.ToStack(data))]);
-            _items[id].Burns = o.Burns;
+            if (o.Form.Kind == ObjectKind.Campfire)
+                _items[id].Burns = o.Burns;
+            else
+                _items[id].Idle = (int)o.Burns;
         }
         _unsaved.Clear();
         _added.Clear();
@@ -230,7 +235,7 @@ public sealed class WorldObjects
         foreach (uint id in _unsaved)
         {
             var item = _items[id];
-            changes.Objects.Add(new SavedObject(id, item.Form, item.Pose, !item.Moving, SavedStack.From(item.Contents, _data), item.Burns));
+            changes.Objects.Add(new SavedObject(id, item.Form, item.Pose, !item.Moving, SavedStack.From(item.Contents, _data), item.Kind == ObjectKind.Campfire ? item.Burns : item.Idle));
         }
         changes.GoneObjects.AddRange(_unsavedGone);
         _unsaved.Clear();
@@ -272,6 +277,7 @@ public sealed class WorldObjects
 
     internal void SetCargo(uint id, ItemStack[] cargo)
     {
+        _items[id].Idle = 0;
         _items[id].Contents = cargo;
         _unsaved.Add(id);
         _loaded.Add(id);
@@ -322,16 +328,17 @@ public sealed class WorldObjects
         WakeAround(middle, new Vector2(r.MaxX - r.MinX, r.MaxZ - r.MinZ).Length() / 2f + LogShape.Length / 2f, flat: true);
     }
 
-    /// <summary>Lets objects settle again after something that may have held them up is gone.</summary>
-    /// <summary>Whether nothing lies or stands this close to a point.</summary>
-    internal bool IsClear(Vector3 at, float reach)
+    /// <summary>Whether nothing lies or stands this close to a point, on the map.</summary>
+    /// <param name="above">Whatever is lower than this doesn't count.</param>
+    internal bool IsClear(Vector3 at, float reach, float above = float.MinValue)
     {
         foreach (var item in Near(at, reach + ObjectForm.LongestReach, flat: true))
-            if (new Vector2(item.Form.Nearest(item.Pose, at).X - at.X, item.Form.Nearest(item.Pose, at).Z - at.Z).Length() < reach + item.Form.Radius)
+            if (item.Form.Nearest(item.Pose, at).Y > above && new Vector2(item.Form.Nearest(item.Pose, at).X - at.X, item.Form.Nearest(item.Pose, at).Z - at.Z).Length() < reach + item.Form.Radius)
                 return false;
         return true;
     }
 
+    /// <summary>Lets objects settle again after something that may have held them up is gone.</summary>
     internal void WakeNear(Vector3 at, float radius) => WakeAround(at, radius);
 
     /// <summary>Wakes everything of which any part could be this close.</summary>
@@ -470,6 +477,7 @@ public sealed class WorldObjects
         if (item.Moving)
         {
             item.Moving = false;
+            item.Idle = 0;
             item.Round();
             _moving.Remove(item.Id);
             _rested.Add(item.Id);
@@ -550,6 +558,39 @@ public sealed class WorldObjects
                 _ended.Add(item.Id);
         foreach (uint id in _ended)
             Remove(id);
+        Rot();
+    }
+
+    private const int RotSeconds = 10, SaveIdleEvery = 60;
+    private readonly List<Item> _rotten = [];
+
+    /// <summary>Someone used it, so it stays.</summary>
+    internal void Touch(uint id)
+    {
+        if (_items.TryGetValue(id, out var item))
+            item.Idle = 0;
+    }
+
+    /// <summary>
+    /// What nobody touches for many days falls apart, or the world would fill up with forgotten logs and carts. Goes by how
+    /// long the server runs, like the wear of buildings. A cart takes its load with it. Call every <see cref="RotSeconds"/>.
+    /// </summary>
+    private void Rot()
+    {
+        foreach (var item in _items.Values)
+        {
+            if (item.Moving || item.Kind is ObjectKind.Drop or ObjectKind.Campfire)
+                continue;
+            item.Idle += RotSeconds;
+            if (item.Idle >= (item.Form.IsWood ? _data.LogDays : _data.StandDays) * 86400L)
+                _rotten.Add(item);
+            // Now and then is enough, and not for all of them at once.
+            else if ((item.Idle / RotSeconds + item.Id) % SaveIdleEvery == 0)
+                _unsaved.Add(item.Id);
+        }
+        foreach (var item in _rotten)
+            Remove(item.Id);
+        _rotten.Clear();
     }
 
     // --- Telling clients ------------------------------------------------------------------------

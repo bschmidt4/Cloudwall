@@ -1,6 +1,6 @@
 # Milestone 2, part 3: a world that lasts
 
-**Status:** started 2026-12-26. The numbers were chosen by Claude to keep going and are to be confirmed by playing.
+**Status:** finished 2026-12-26, except for playing it yourself. The numbers were chosen by Claude to keep going and are to be confirmed by playing.
 
 **Goal:** the world can be lived in for months without a reset. Forests grow back, unattended buildings
 crumble, and stone comes from underground once the boulders are gone. The decisions behind this are in
@@ -27,7 +27,8 @@ crumble, and stone comes from underground once the boulders are gone. The decisi
 | Weather | Changes by region every 10 to 40 minutes, the same for everyone. Being out in rain makes you wet |
 | Wear | Outside, wood lasts about 1 week and stone 3. Under a roof 4 times as long, underground without end. Mountains and canyon wear faster |
 | Repairs | A hammer blow mends a piece for some of what it is made of. Large bases pay more for each piece |
-| Loose foundations | One with nothing built on it lasts a day |
+| Loose foundations | Ones with nothing built on them or beside them last a day |
+| Forgotten things | Logs rot after 14 days, carts and benches after 30 |
 | Tunnels | Dug with a pick from a cellar, one 3 m block at a time, only under your own claim |
 | Underground stone | Found in the walls of tunnels and caves. Lasts long, and refills slowly |
 

@@ -124,6 +124,20 @@ public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rule
         }
     }
 
+    /// <summary>Foundations that hold up nothing, and nor does any that is joined to them edge to edge.</summary>
+    public HashSet<Piece> BareFoundations()
+    {
+        var bare = _slots.Values.Where(p => p.Shape == PieceShape.Foundation).ToHashSet();
+        var queue = new Queue<Piece>(bare.Where(f => Beside(f).Any(p => p.Shape != PieceShape.Foundation)));
+        foreach (var used in queue)
+            bare.Remove(used);
+        while (queue.TryDequeue(out var next))
+            foreach (var (x, z) in ((int, int)[])[(1, 0), (-1, 0), (0, 1), (0, -1)])
+                if (At(new Slot(SlotKind.Cell, next.At.X + x, 0, next.At.Z + z)) is { Shape: PieceShape.Foundation } beside && bare.Remove(beside))
+                    queue.Enqueue(beside);
+        return bare;
+    }
+
     // --- What fits ------------------------------------------------------------------------------
 
     /// <summary>Whether the grid has room for a piece and something to hold it up. Says nothing about the world around it.</summary>

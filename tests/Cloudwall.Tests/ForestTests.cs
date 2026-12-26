@@ -169,6 +169,53 @@ public sealed class ForestTests : IDisposable
         Assert.NotNull(w.Map.Flora.Find(Oak.Id));
     }
 
+    [Fact]
+    public void What_is_in_a_tunnel_below_a_tree_is_not_in_its_way()
+    {
+        var w = Open(out var pass);
+        Clear(w, Oak.Id);
+        w.Map.Flora.SetNew(Oak.Id.Tile, Oak.Id.Index, null);
+        var ann = w.Join("Ann");
+        Give(w, ann, "acorn");
+        ann.Plant(Slot(ann, "acorn"), Spot.X, Spot.Z);
+        w.Run(5);
+        var below = Oak.Prop.Position - new Vector3(0f, 6f, 0f);
+        w.Server.Objects!.Add(new ObjectPose(below, Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 2f)), resting: true);
+        Assert.False(w.Server.Objects.IsClear(Oak.Prop.Position, 1.5f));
+        pass(9 * 3600);
+        w.Run(320);
+        Assert.NotNull(w.Map.Flora.Find(Oak.Id));
+    }
+
+    [Fact]
+    public void A_seedling_from_a_clock_that_was_ahead_still_grows()
+    {
+        var w = Open(out var pass);
+        var ann = w.Join("Ann");
+        Clear(w, Oak.Id);
+        Give(w, ann, "acorn");
+        ann.Plant(Slot(ann, "acorn"), Spot.X, Spot.Z);
+        w.Run(5);
+        pass(-100 * 86400);
+        w.Run(320);
+        Assert.NotNull(w.Map.Flora.NewAt(Oak.Id));
+        pass(8 * 3600 + 10);
+        w.Run(320);
+        Assert.NotNull(w.Map.Flora.Find(Oak.Id));
+    }
+
+    [Fact]
+    public void Dead_trees_come_back_even_if_none_is_left()
+    {
+        var w = Open(out _, data: Eager);
+        var all = (from x in Enumerable.Range(-20, 40) from z in Enumerable.Range(-20, 40) from p in w.Map.Flora.InTile((x, z)) where p.Kind == PropKind.DeadTree
+            select new PropId((short)x, (short)z, p.Index)).ToList();
+        Assert.NotEmpty(all);
+        Clear(w, [.. all]);
+        w.Run(1850);
+        Assert.True(all.Count(id => w.Map.Flora.NewAt(id) != null) > all.Count * 0.8, $"{all.Count(id => w.Map.Flora.NewAt(id) != null)} of {all.Count}");
+    }
+
     // --- Planting -------------------------------------------------------------------------------
 
     [Fact]

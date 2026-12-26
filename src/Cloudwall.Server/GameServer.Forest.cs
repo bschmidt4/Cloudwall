@@ -72,13 +72,21 @@ public sealed partial class GameServer
         long now = Clock();
         foreach (var (id, planted) in _planted.ToList())
         {
+            // The clock was wrong when it came up. It must not wait until then.
+            if (planted > now + 60)
+            {
+                _planted[id] = now;
+                _unsavedTrees.Add(id);
+                continue;
+            }
             if (now - planted < rules.GrowSeconds || _terrain.Map.Flora.NewAt(id) is not { Grown: false } seedling)
                 continue;
             var (x, z) = seedling.At(id.Tile);
             var at = new Vector3(x, _terrain.Map.HeightAt(x, z), z);
-            // Whoever or whatever is in the way only delays it.
-            if (ForestRules.Check(_terrain.Map, Builds, Crops, x, z, id) == BuildProblem.None && Objects?.IsClear(at, GrowRoom) != false
-                && !_players.Values.Any(p => new Vector2(p.World.X - x, p.World.Z - z).LengthSquared() < GrowRoom * GrowRoom))
+            // Whoever or whatever is in the way only delays it, unless it is in a cellar or tunnel below.
+            float above = at.Y - GrowRoom;
+            if (ForestRules.Check(_terrain.Map, Builds, Crops, x, z, id) == BuildProblem.None && Objects?.IsClear(at, GrowRoom, above) != false
+                && !_players.Values.Any(p => p.World.Y > above && new Vector2(p.World.X - x, p.World.Z - z).LengthSquared() < GrowRoom * GrowRoom))
                 SetTree(id, seedling with { Grown = true, Y = at.Y });
         }
     }
@@ -107,7 +115,9 @@ public sealed partial class GameServer
     {
         int x = (int)tree.Position.X, z = (int)tree.Position.Z;
         var at = new Vector3(x, _terrain!.Map.StandingHeightAt(x, z), z);
-        return ForestRules.Check(_terrain.Map, Builds, Crops, x, z) == BuildProblem.None && !Claimed(at) && GrownNear(at, tree.Kind, rules.SpreadMeters);
+        return ForestRules.Check(_terrain.Map, Builds, Crops, x, z) == BuildProblem.None && !Claimed(at)
+            // Kinds without seeds come back by themselves, because nobody could plant them. In the canyon they stand too far apart to spread.
+            && (rules.Of(tree.Kind) == null || GrownNear(at, tree.Kind, rules.SpreadMeters));
     }
 
     private bool Claimed(Vector3 at) => Builds?.PiecesNear(at, _options.Data.Building.ClaimReach, flat: true).Any() == true

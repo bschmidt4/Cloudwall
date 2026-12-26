@@ -306,6 +306,7 @@ public sealed partial class GameServer
             p.Pack.Mend(m.Slot);
         else
             Hand(p, recipe, spot, m.Bench);
+        Objects?.Touch(m.Bench);
         PackChanged(p);
     }
 

@@ -247,6 +247,22 @@ public sealed class GatherTests : IDisposable
     }
 
     [Fact]
+    public void A_world_that_is_too_full_says_so()
+    {
+        var (id, tree) = Tree;
+        var s = new Session(Beside(tree));
+        var ann = s.Join("Ann", "axe");
+        for (int i = 0; i < 4995; i++)
+            s.Objects.Add(new ObjectPose(new Vector3(i % 70 * 10f, 900f, i / 70 * 10f), Quaternion.Identity), resting: true);
+        var refused = new List<Cloudwall.Shared.Building.BuildProblem>();
+        ann.BuildRefused += refused.Add;
+        s.Run(200, ann, tree.Position);
+        Assert.NotNull(s.Map.Flora.Find(id));
+        Assert.InRange(refused.Count, 1, 4);
+        Assert.All(refused, r => Assert.Equal(Cloudwall.Shared.Building.BuildProblem.Littered, r));
+    }
+
+    [Fact]
     public void Boulders_break_into_all_their_stones()
     {
         var (id, boulder) = Boulder;

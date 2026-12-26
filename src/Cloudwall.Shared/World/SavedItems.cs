@@ -58,5 +58,5 @@ public sealed record SavedBuilding(uint Id, Vector3 Origin, float Yaw);
 public sealed record SavedPiece(uint Id, uint Building, string Item, Place At, bool Open, bool Shallow, string Owner, long Placed, SavedStack[] Chest, double Worn = 0.0);
 
 /// <summary>A log, a felled tree, or things lying on the ground.</summary>
-/// <param name="Burns">Until when a fire has wood, in seconds since 1970.</param>
+/// <param name="Burns">Until when a fire has wood, in seconds since 1970. For logs, carts and benches, for how many seconds nobody touched them.</param>
 public sealed record SavedObject(uint Id, ObjectForm Form, ObjectPose Pose, bool Resting, SavedStack[] Contents, long Burns = 0);

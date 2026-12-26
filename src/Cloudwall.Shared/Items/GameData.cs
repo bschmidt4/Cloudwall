@@ -86,6 +86,9 @@ public sealed partial class GameData
     public string DishesText { get; }
     /// <summary>How long large things, other than logs, stay on the ground.</summary>
     public int LargeDropHours { get; }
+    /// <summary>How long logs and trunks lie that nobody touches, and how long carts and benches stand, while the server runs.</summary>
+    public int LogDays { get; }
+    public int StandDays { get; }
     public BuildRules Building { get; }
     public IReadOnlyList<PieceKind> Pieces { get; }
     /// <summary>Null if there are no days or needs here.</summary>
@@ -145,7 +148,7 @@ public sealed partial class GameData
     private sealed record CookLine(string Makes, int Most, float Seconds, float Better, float NamedBetter, int MinutesEach, int MostMinutes, float Warms, float Cools);
     private sealed record DishLine([property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] string[] Of, string Effect = "", string Color = "c98a4b");
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
-        int LargeDropHours = 24, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null,
+        int LargeDropHours = 24, int LogDays = 14, int StandDays = 30, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null,
         FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null);
     private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material);
 
@@ -242,6 +245,8 @@ public sealed partial class GameData
         Check(Hauling.SlowPercentEach is >= 0 and <= 50, "rules.json: slowPercentEach must be 0 to 50.");
         Recipes = ReadRecipes(recipes);
         LargeDropHours = file.LargeDropHours;
+        (LogDays, StandDays) = (file.LogDays, file.StandDays);
+        Check(LogDays is >= 1 and <= 10_000 && StandDays is >= 1 and <= 10_000, "rules.json: logDays and standDays must be 1 to 10000.");
         Check(LargeDropHours is >= 1 and <= 1000, "rules.json: largeDropHours must be 1 to 1000.");
         Building = file.Building ?? new BuildRules(10, 0, 10, 16, new MaterialRules(10, 25, 40), new MaterialRules(7, 45, 60));
         Check(Building is { Wood: not null, Stone: not null }, "rules.json: building needs wood and stone.");

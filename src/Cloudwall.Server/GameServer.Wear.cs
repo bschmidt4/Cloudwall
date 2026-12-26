@@ -81,7 +81,7 @@ public sealed partial class GameServer
             return;
         bool save = _wearTime - saved >= SaveWearAfter;
         _wornUntil[building.Id] = (_wearTime, save ? _wearTime : saved);
-        bool bare = building.Pieces.All(p => p.Shape == PieceShape.Foundation);
+        var bare = building.BareFoundations();
         var region = _terrain!.Map.Land.BiomeAt((int)MathF.Floor(building.Middle.X), (int)MathF.Floor(building.Middle.Z));
         List<uint>? crumbled = null;
         foreach (var piece in building.Pieces)
@@ -91,7 +91,7 @@ public sealed partial class GameServer
             long seconds = _wearTime - Math.Max(since, info.Since);
             if (seconds <= 0 || Underground(building.MiddleOf(piece.Shape, piece.At)))
                 continue;
-            info.Worn += seconds / rules.Seconds(piece.Kind.Material, building.Roofed(piece), bare, region);
+            info.Worn += seconds / rules.Seconds(piece.Kind.Material, building.Roofed(piece), bare.Contains(piece), region);
             if (info.Worn >= 1.0)
                 (crumbled ??= []).Add(piece.Id);
             else if (info.Worn - info.SavedWorn >= WearStep)

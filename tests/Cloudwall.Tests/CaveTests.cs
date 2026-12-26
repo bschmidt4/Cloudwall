@@ -221,7 +221,7 @@ public sealed class CaveTests : IDisposable
         ann.PlaceHatch(ann.Predicted.Position + new Vector3(-3f, 0f, 0f));
         s.Run(10);
         Assert.Equal([BuildProblem.NearCave], refused);
-        var spot = new Vector3(cave.X - 9f, 0f, cave.Z);
+        var spot = new Vector3(cave.X - 7f, 0f, cave.Z);
         float before = s.Map.HeightAt(spot.X, spot.Z);
         ann.GiveItem(Data.Find("stone_shovel")!.Index, 1);
         ann.Dig(spot, raise: false);

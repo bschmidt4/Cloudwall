@@ -131,9 +131,9 @@ Chosen by Claude to keep going, and to be confirmed by playing.
 
 - **Seedlings:** a cleared spot with a grown tree of the same kind within 20 m gets a seedling after about a day, and only while the server runs. It is a full tree 8 hours later by the real clock. Until then nobody bumps into it.
 - An area without any tree left stays bare until someone plants there. Boulders never come back.
-- **Seeds:** cutting up a trunk gives 2 acorns or pine cones. Right-click plants one where nothing else grows within 3.5 m, at most one tree in each 8 m square. Dead trees in the canyon spread but have no seeds.
+- **Seeds:** cutting up a trunk gives 2 acorns or pine cones. Right-click plants one where nothing else grows within 3.5 m, at most one tree in each 8 m square. Dead trees have no seeds, so they come back by themselves, however far apart they stand.
 - X pulls up a seedling and gives the seed back, under the same claims as crops. Building over one destroys it. Seedlings never spread within 10 m of anything built.
-- A tree that is due to grow up waits while someone, something loose, a crop or a building is in the way.
+- A tree that is due to grow up waits while someone, something loose, a crop or a building is in the way. What is in a cellar or tunnel below doesn't count.
 - **Branches and stones** picked up from the ground are back after 6 hours, or 1 hour within 60 m of where new players arrive, so that newcomers always find enough for a first tool.
 
 - **Weather:** each region has its own, the same for everyone there: clear, cloudy, rain or storm, changing every 10 to 40 minutes over 20 seconds. The server chooses it, and a restart brings new weather. In the mountains it snows instead, and in the canyon it seldom rains.
@@ -141,13 +141,13 @@ Chosen by Claude to keep going, and to be confirmed by playing.
 - Snow wets nobody, but wind makes it colder: a storm by 0.4 on the scale of the climate, rain by about a third of that, clouds alone not at all. A roof or tree keeps off the wind of ordinary rain. Against a storm it takes walls.
 
 - **Wear:** out in the open, a wooden piece lasts a week and a stone one 3 weeks, going by how long the server runs, not by the clock. Under a floor or roof they last 4 times as long, and underground they never wear. In the mountains and the canyon everything wears half as fast again. So the roof keeps the rest of a house, and is what needs looking after.
-- A foundation with nothing built on it or beside it lasts a day, so that nobody claims land with bare slabs.
+- Foundations that touch each other edge to edge last a day if nothing stands on any of them, so that nobody claims land with bare slabs.
 - A piece that wears out is gone. What it held up falls, with half of its materials, and what was in a chest lies on the ground for anyone.
 - **Repairs:** a blow with a hammer makes a piece like new, for up to half of its materials depending on how worn it is. Whoever owns more than 100 pieces pays more for each, twice as much for 400, but never more than taking it down and making it again would. The same people may repair as may build. Everyone can see how worn something is.
 - **Tunnels** start in the room of a cellar. With a pick, anyone who may build there digs out blocks of 3 m. The first one is a stairway down, because tunnels lie 5.6 m deep, where no foundation reaches. They only go where the digger's own claim is above, up to 100 blocks for each cellar, and never close to a cliff or where the ground above is too low. Each block gives 6 stones. Tunnels never wear and can't be filled in again. The ground above can't be dug down to their ceiling.
 - **Veins:** about one in eight blocks can't be dug out, but holds 100 stones, one for every two swings. An empty vein fills up again over 5 days. All the veins of a base give more than its repairs take, so nobody has to go far for stone, but large building projects do.
-- **Abandoned cellars:** a cellar that none of its people came near for 30 days, while the server ran, is nobody's any more. Whoever digs there next takes it over.
-- **Natural caves** are there from the beginning, about 3 for each square kilometer, at least 150 m from where new players arrive and 250 m from each other. A ring of boulders marks the way in. An older world gets them when it is next opened, away from everything people built. They have passages and halls of 30 to 60 blocks, which nobody can own or change, and nobody can build or dig within 15 m of the mouth.
+- **Abandoned cellars:** a cellar that none of its people came near for 30 days, while the server ran, is nobody's any more. Whoever digs there next takes it over. If something is built within 10 m, it goes to the owner of the nearest piece instead, and strangers can't dig there.
+- **Natural caves** are there from the beginning, about 3 for each square kilometer, at least 150 m from where new players arrive and 250 m from each other. A ring of boulders marks the way in. An older world gets them when it is next opened, away from everything people built. They have passages and halls of 30 to 60 blocks, which nobody can own or change, and nobody can build or dig within 40 m of the mouth, so that a cave can't easily be walled in.
 - About one in four blocks of their walls is a vein of 300 stones that fills up again over 3 days, and anyone may mine it. So they are worth a trip and worth fighting over, while a tunnel at home gives less stone in safety.
 - Carts can be pulled into caves and out again, because wheels hold better on rock. On open ground they still can't climb slopes steeper than about 24 degrees.
 - Taking down something worn gives back less, or it would be a cheap way to repair it.
@@ -162,7 +162,8 @@ Chosen by Claude to keep going, and to be confirmed by playing.
 ## Working defaults (not yet confirmed by playtests)
 
 - Falling into the void destroys what you carry. Drowning leaves it behind in a bag that floats.
-- Dropped things disappear after 60 minutes. Loose logs stay. A server restart starts the hour again.
+- Dropped things disappear after 60 minutes. A server restart starts the hour again.
+- Logs and trunks that nobody touches for 14 days while the server runs rot away, and so do carts and benches that nobody uses for 30, with whatever is in the cart. Otherwise a world that never resets would fill up with them. If there are too many all the same, felling and tunnelling stop until some are used up, and the game says so.
 - Permanent powers top out at about +30% per stat.
 - The safe area only protects newcomers. Anyone carrying cloud loot can be attacked there.
 - Being asleep on an island when it leaves means being lost with it.

@@ -11,8 +11,11 @@
   },
   // How long dropped things stay on the ground.
   "dropMinutes": 60,
-  // Large things, such as walls waiting to be built, stay longer. Logs stay for good.
+  // Large things, such as walls waiting to be built, stay longer.
   "largeDropHours": 24,
+  // After how many days while the server runs logs and trunks rot that nobody touched, and carts and benches that nobody used.
+  "logDays": 14,
+  "standDays": 30,
   // Two numbers are for the smallest and the largest. Someone swings about twice a second.
   "gathering": {
     "treeHits": [6, 10],
@@ -83,7 +86,7 @@
     "cavesPerKm": 3,
     "caveFromStart": 150,
     "caveApart": 250,
-    "caveClear": 15
+    "caveClear": 40
   },
   "living": {
     // Three quarters of a day are light.

@@ -84,6 +84,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         BuildProblem.NotYours => "You can only dig tunnels where your own claim is above",
         BuildProblem.TunnelsFull => "This cellar already has as many tunnels as it can hold",
         BuildProblem.NearCave => "Nobody can build, dig or plant this close to a cave",
+        BuildProblem.Littered => "Too much is lying around in the world. Use up some logs first, or cut them into planks",
         BuildProblem.PackFull => "Your pack is full",
         BuildProblem.Soil => "That does not grow in this region",
         BuildProblem.TreesTooClose => "Another tree is too close. Leave about 8 m between them",

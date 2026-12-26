@@ -320,6 +320,32 @@ public sealed class TunnelTests : IDisposable
     }
 
     [Fact]
+    public void A_stranger_cant_take_over_an_abandoned_cellar_beside_a_house()
+    {
+        // The vein is far from the house, but the cellar is not.
+        var vein = new RockCell(-5, 0);
+        var dug = new[] { Stairs, First, new RockCell(-3, 0), new RockCell(-4, 0) };
+        var (map, c) = Place(vein);
+        var s = Below(map, c, null, dug[^1], out var store, dug);
+        using var _ = store;
+        s.Server.AddBuilding(new Vector3(c.MaxX + 2f, c.Height + 0.1f, c.Z), 0f, [(Data.PieceOf(Data.Find("stone_foundation"))!, default)], "ann");
+        var above = Tunnels.MiddleOf(c, vein) with { Y = c.Height };
+        Assert.Empty(s.Server.Builds!.PiecesNear(above, Data.Building.ClaimReach, flat: true));
+        ClientSession ben = Join(s, "Ben", "stone_pick"), ann = Join(s, "Ann", "stone_pick");
+        var refused = new List<BuildProblem>();
+        ben.BuildRefused += refused.Add;
+        s.Run(120, ben, Tunnels.MiddleOf(c, vein));
+        s.Run(120, ben, Tunnels.MiddleOf(c, new RockCell(-4, 1)));
+        Assert.Equal(BuildProblem.Claimed, Assert.Single(refused.Distinct()));
+        Assert.Equal(0, ben.Pack.CountOf(Stone));
+        s.Server.SaveNow();
+        Assert.Empty(store.Load().CellarOwners);
+        s.Until(() => ann.Pack.CountOf(Stone) > 0, ann, Tunnels.MiddleOf(c, vein));
+        s.Server.SaveNow();
+        Assert.Equal((c.Id, "ann"), Assert.Single(store.Load().CellarOwners));
+    }
+
+    [Fact]
     public void No_boulder_hangs_into_a_tunnel()
     {
         int found = 0;

@@ -5,6 +5,7 @@ using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
+using Cloudwall.Storage;
 using Xunit;
 using Session = Cloudwall.Tests.GatherTests.Session;
 
@@ -121,6 +122,61 @@ public sealed class HaulTests
         var cid = s.Join("Cid");
         s.Run(20);
         Assert.Equal(new ItemStack(Log, 7), Assert.Single(cid.Objects[cart].Cargo));
+    }
+
+    [Fact]
+    public void Forgotten_logs_and_carts_rot_but_not_those_in_use()
+    {
+        string folder = Directory.CreateTempSubdirectory("cloudwall-rot").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "rot.db");
+            uint log, moved, cart, used, kept;
+            using (var store = new SqliteWorldStore(path))
+            {
+                var s = new Session(Start(), store);
+                log = AddLog(s, Start() + new Vector3(0, 0, 2f));
+                moved = AddLog(s, Start() + new Vector3(0, 0, 1f));
+                kept = AddLog(s, Start() + new Vector3(0, 0, 9f));
+                cart = AddCart(s, Start() + new Vector3(6f, 0, 2.5f), Start() + new Vector3(6f, 0, 8f));
+                used = AddCart(s, Start() + new Vector3(0, 0, 2.5f), Start() + new Vector3(0, 0, 8f));
+                s.Run(30);
+                s.Server.SaveNow();
+                // As if the server had been running for that long
+                var world = store.Load();
+                var late = new WorldChanges { LandId = world.LandId };
+                foreach (var o in world.Objects)
+                    late.Objects.Add(o with { Burns = o.Id == kept ? 60 : (o.Form.Kind == ObjectKind.Cart ? Data.StandDays : Data.LogDays) * 86400L - 25 });
+                store.Save(late);
+                store.Flush();
+            }
+            using (var store = new SqliteWorldStore(path))
+            {
+                var s = new Session(Start(), store);
+                var ann = s.Join("Ann");
+                uint spare = AddLog(s, Start() + new Vector3(0, 0, -1f));
+                s.Run(20);
+                ann.Lift(spare);
+                s.Run(5);
+                ann.LoadCart(used);
+                s.Objects.Push(moved, new Vector3(2f, 0f, 0f), default);
+                s.Run(100);
+                Assert.NotNull(s.Objects.FormOf(log));
+                s.Run(900);
+                Assert.Null(s.Objects.FormOf(log));
+                Assert.Null(s.Objects.FormOf(cart));
+                Assert.All([moved, used, kept], id => Assert.NotNull(s.Objects.FormOf(id)));
+                Assert.Equal(1, s.Objects.CargoOf(used)!.Sum(c => c.Count));
+                // How long it has lain there is saved now and then.
+                s.Run(10 * 60 * 30);
+                s.Server.SaveNow();
+                Assert.InRange(store.Load().Objects.Single(o => o.Id == kept).Burns, 90, 900);
+            }
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
     }
 
     [Fact]

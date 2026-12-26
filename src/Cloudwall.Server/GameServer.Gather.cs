@@ -1,5 +1,6 @@
 using System.Numerics;
 using Cloudwall.Shared;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
@@ -146,7 +147,10 @@ public sealed partial class GameServer
     private void StrikeProp(ServerPlayer p, PropId id, in Prop target, Vector3 forward, ItemKind tool, GatherRules rules)
     {
         if (!RoomFor(MostPieces))
+        {
+            RefuseNowAndThen(p, BuildProblem.Littered);
             return;
+        }
         var work = Begin(_workedProps, id, CurrentTick);
         float side = MathF.Atan2(p.World.X - target.Position.X, p.World.Z - target.Position.Z);
         bool onNotch = work.Notch is { } notch && MathF.Abs(MathF.IEEERemainder(side - notch, MathF.Tau)) < NotchWidth;
@@ -199,7 +203,11 @@ public sealed partial class GameServer
         var form = Objects!.FormOf(id)!.Value;
         // A log makes way for its planks, so even a full world can be cleared.
         if (form.Kind != ObjectKind.Log && !RoomFor(form.Logs + 2))
+        {
+            RefuseNowAndThen(p, BuildProblem.Littered);
             return;
+        }
+        Objects.Touch(id);
         var work = Begin(_workedObjects, id, CurrentTick);
         work.Done += tool.Power;
         float progress = work.Done / rules.HitsFor(form);

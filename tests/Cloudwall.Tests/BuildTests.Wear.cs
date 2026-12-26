@@ -105,6 +105,20 @@ public sealed partial class BuildTests
     }
 
     [Fact]
+    public void Each_group_of_foundations_needs_something_on_it_to_last()
+    {
+        var (s, pass) = Timed(World());
+        var slab = Kind("stone_foundation");
+        // One pillar on the first three. The others only share its grid, one of them corner to corner.
+        s.Server.AddBuilding(Ahead with { Y = Ahead.Y + 0.1f }, 0f, [(slab, new Place(0, 0, 0)), (slab, new Place(1, 0, 0)), (slab, new Place(2, 0, 0)), (Kind("stone_pillar"), new Place(0, 0, 0)),
+            (slab, new Place(3, 0, 1)), (slab, new Place(6, 0, 0)), (slab, new Place(7, 0, 0))], "nobody");
+        var house = Assert.Single(s.Server.Builds!.Buildings.Values);
+        Assert.Equal([3, 6, 7], house.BareFoundations().Select(p => p.At.X).Order());
+        pass(Wear.BareDays + 0.2);
+        Assert.Equal([0, 0, 1, 2], house.Pieces.Select(p => p.At.X).Order());
+    }
+
+    [Fact]
     public void Only_its_people_can_repair_a_house_with_a_hammer_and_materials()
     {
         var (s, pass) = Timed(World());
