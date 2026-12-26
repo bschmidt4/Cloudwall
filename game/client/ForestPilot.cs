@@ -22,7 +22,6 @@ public sealed class ForestPilot(ClientSession session, string role) : IPilot
     private (int X, int Z) _spot;
     private PropId _id;
     private bool _done;
-    private float _yaw;
 
     public string? Picture { get; private set; }
 
@@ -142,7 +141,7 @@ public sealed class ForestPilot(ClientSession session, string role) : IPilot
                 _done = true;
                 break;
         }
-        return (Vector2.Zero, _yaw, Buttons.None);
+        return (Vector2.Zero, 0f, Buttons.None);
     }
 
     private (Vector2, float, Buttons) Watch(int waited)

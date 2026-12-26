@@ -11,8 +11,8 @@ public sealed partial class GameServer
 {
     /// <summary>How deep someone must stand in water to get wet.</summary>
     private const float WadeDepth = 0.5f;
-    /// <summary>A roof higher than this gives no shelter, nor do walls further away.</summary>
-    private const float RoofReach = 15f, WallReach = 8f;
+    /// <summary>Walls further away give no shelter.</summary>
+    private const float WallReach = 8f;
 
     /// <summary>Added to the seconds since the start to know the time.</summary>
     private double _dayStart;
@@ -53,7 +53,7 @@ public sealed partial class GameServer
         if (_options.Data.Living is not { } rules || ++p.Vitals.Ticks < SimConfig.TickRate)
             return;
         p.Vitals.Ticks = 0;
-        if (p.State.Frame == 0 && (p.State.Swimming || _collision.WaterAt(p.State.Position, out _) - p.State.Position.Y > WadeDepth))
+        if (p.State.Frame == 0 && (p.State.Swimming || _collision.WaterAt(p.State.Position, out _) - p.State.Position.Y > WadeDepth) || RainedOn(p))
             p.Vitals.WetFor = Math.Max(1, rules.WetSeconds);
         p.Vitals.Pass(1f, FeelsTo(p, rules), rules);
         if (p.Vitals.Dead)
@@ -76,11 +76,15 @@ public sealed partial class GameServer
             return 0f;
         var biome = _terrain.Map.Land.BiomeAt((int)MathF.Floor(at.X), (int)MathF.Floor(at.Z));
         bool below = Underground(at);
-        bool roof = below || _collision.WallBetween(Eyes(p), Eyes(p) + new Vector3(0f, RoofReach, 0f));
+        bool roof = below || Roofed(p), indoors = below || roof && Walled(p);
+        var sky = SkyOver(biome);
+        // Whoever has found shelter from the rain must not freeze in the wind instead, except in a storm.
+        bool calm = indoors || sky.Falling <= SkyState.Heavy && (roof || _terrain.Map.Flora.CrownOver(at) != null);
+        float wind = calm || _options.Data.Weather is not { } weather ? 0f : sky.Wind * weather.WindChill;
         float eases = _options.Data.Cooking?.Eases(p.Vitals.Effect) ?? 0f;
         var clothes = p.Pack.Worn.Where(s => !s.Empty).Select(s => _options.Data.Items[s.Item]);
-        return Vitals.Feels(new Surroundings(biome, DayTime.Daylight(DayTime.At(DaySeconds, rules.DayMinutes)), p.Vitals.Wet, roof, below || roof && Walled(p), FireFor(p),
-            Warmer: MathF.Max(0f, eases) + clothes.Sum(k => k.Warmth), Cooler: MathF.Max(0f, -eases) + clothes.Sum(k => k.Shade)), rules);
+        return Vitals.Feels(new Surroundings(biome, DayTime.Daylight(DayTime.At(DaySeconds, rules.DayMinutes)), p.Vitals.Wet, roof, indoors, FireFor(p),
+            Warmer: MathF.Max(0f, eases) + clothes.Sum(k => k.Warmth), Cooler: MathF.Max(0f, -eases) + clothes.Sum(k => k.Shade), Wind: wind), rules);
     }
 
     /// <summary>

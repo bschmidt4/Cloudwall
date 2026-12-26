@@ -155,6 +155,8 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             Store = _store,
             AllowShortcuts = args.Has("shortcuts"),
             TimeOfDay = args.Get("time", -1f) is >= 0f and <= 1f and var time ? time : null,
+            // Checks that choose the time also need the same weather each time.
+            Sky = args.Get("weather", args.Has("time") ? "clear" : "") is { Length: > 0 } sky ? Enum.Parse<SkyKind>(sky, ignoreCase: true) : null,
             BuildAnywhere = args.Has("build-anywhere"),
             BuildingsLoaded = builds => _buildings = new BuildingCollision(builds, GetWorld3D().Space),
             // Far below the clouds, so the fall lasts about 17 seconds.
@@ -170,7 +172,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         if (server.FellOnLoad > 0)
             GD.Print($"[server] {server.FellOnLoad} built pieces fell, because the building rules are stricter now");
         if (args.Get("pieces", 0) is > 0 and var pieces)
-            HouseTest.Build(server, map, LoadData(), pieces, args.Get("apart", 22));
+            HouseTest.Build(server, map, LoadData(), pieces, args.Get("apart", 22), doors: !args.Has("no-doors"));
         // Risk test: scatter logs around the first start point and keep some of them rolling.
         if (args.Get("logs", 0) is > 0 and var logs)
             _logTest = new LogTest(server.Objects!, map, logs, args.Get("rolling", 30), args.Get("log-radius", 90));

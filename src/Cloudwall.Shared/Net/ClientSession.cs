@@ -190,6 +190,13 @@ public sealed class ClientSession : IDisposable
     public Vitals? Vitals { get; private set; }
     /// <summary>What the weather feels like to them, and whether they are wet.</summary>
     public (float Feels, bool Wet) Weather { get; private set; }
+    private readonly Dictionary<Biome, RegionSky> _skies = [];
+    /// <summary>What the sky over some region is like. Always clear over the void.</summary>
+    /// <param name="tick">Such as from <see cref="ServerTick"/>.</param>
+    public SkyState SkyOver(Biome biome, double tick) => _skies.TryGetValue(biome, out var sky) ? sky.At(tick) : default;
+    /// <summary>What it is becoming, if it isn't already.</summary>
+    public RegionSky? SkyTurning(Biome biome) => _skies.TryGetValue(biome, out var sky) ? sky : null;
+
     /// <summary>Seconds into the day at some tick.</summary>
     private (uint Tick, float Seconds)? _day;
     /// <summary>What time of day it is, or null on worlds without days. See <see cref="DayTime"/>.</summary>
@@ -530,6 +537,13 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    /// <summary>For testing: changes the weather over this region for everyone.</summary>
+    public void ChangeSky(SkyKind sky)
+    {
+        _writer.Begin(MessageType.ChangeSky).Byte((byte)sky);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     /// <summary>For testing: moves the time of day on for everyone.</summary>
     /// <param name="part">Up to 1, for a whole day.</param>
     public void SkipTime(float part)
@@ -617,6 +631,14 @@ public sealed class ClientSession : IDisposable
             case MessageType.DayTime:
                 if ((r.UInt32(), r.Single()) is var day && !r.Failed)
                     _day = day;
+                break;
+            case MessageType.Skies:
+                for (int i = r.Byte(); i > 0 && !r.Failed; i--)
+                {
+                    var (biome, from, to, since) = ((Biome)r.Byte(), (SkyKind)r.Byte(), (SkyKind)r.Byte(), r.UInt32());
+                    if (!r.Failed && Enum.IsDefined(from) && Enum.IsDefined(to))
+                        _skies[biome] = new RegionSky(from, to, since);
+                }
                 break;
             case MessageType.Vitals:
             {

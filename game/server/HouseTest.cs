@@ -13,9 +13,9 @@ namespace Cloudwall.Game.Server;
 /// <summary>For load tests: covers the area around the first start point with houses, so many meters apart.</summary>
 public static class HouseTest
 {
-    public static void Build(GameServer server, TerrainMap map, GameData data, int pieces, float apart)
+    public static void Build(GameServer server, TerrainMap map, GameData data, int pieces, float apart, bool doors = true)
     {
-        var plan = SampleHouse.Pieces().Select(p => (data.PieceOf(data.Find(p.Item))!, p.At)).ToList();
+        var plan = SampleHouse.Pieces().Where(p => doors || p.Item != "wood_door").Select(p => (data.PieceOf(data.Find(p.Item))!, p.At)).ToList();
         var middle = map.Land.Starts[0];
         const float grid = PieceForm.Grid;
         int side = (int)MathF.Ceiling(MathF.Sqrt((float)pieces / plan.Count)), houses = 0;

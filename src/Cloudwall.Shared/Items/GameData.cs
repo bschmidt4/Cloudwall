@@ -90,6 +90,8 @@ public sealed partial class GameData
     public IReadOnlyList<PieceKind> Pieces { get; }
     /// <summary>Null if there are no days or needs here.</summary>
     public LivingRules? Living { get; }
+    /// <summary>Null on worlds where the sky is always clear.</summary>
+    public WeatherRules? Weather { get; }
     /// <summary>Null if nothing can be picked here.</summary>
     public WildRules? Wild { get; }
     /// <summary>Null if there are no campfires here.</summary>
@@ -124,6 +126,7 @@ public sealed partial class GameData
     private sealed record LivingLine(
         int DayMinutes, float FoodMinutes, float WaterMinutes, float StarveMinutes, float HealMinutes, float ExposeMinutes, float RecoverMinutes,
         float ExposedMinutes, int DrinkGives, Dictionary<string, RegionClimate> Climate, float WetChill, int WetSeconds, float Shelter);
+    private sealed record WeatherLine(float ShortestMinutes, float LongestMinutes, float WindChill, Dictionary<string, RegionWeather> Regions);
     private sealed record PlantLine(string Item, int Count, Dictionary<string, float> Grows);
     private sealed record WildLine(float RegrowMinutes, Dictionary<string, PlantLine> Plants);
     private sealed record CreatureLine(int Health, float Walk, float Flee, float Alarm, Dictionary<string, int> Gives, Dictionary<string, float> Lives);
@@ -138,7 +141,7 @@ public sealed partial class GameData
     private sealed record DishLine([property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] string[] Of, string Effect = "", string Color = "c98a4b");
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
         int LargeDropHours = 24, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null,
-        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null);
+        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null);
     private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material);
 
     private static readonly JsonSerializerOptions Format = new()
@@ -245,6 +248,7 @@ public sealed partial class GameData
             Check(m is { Up: >= 1 and <= 100, Side: >= 1 and <= 100, Hang: >= 1 and <= 100 }, "rules.json: up, side and hang must be 1 to 100.");
         Pieces = ReadPieces(pieces);
         Living = file.Living is { } living ? ReadLiving(living) : null;
+        Weather = file.Weather is { } weather ? ReadWeather(weather) : null;
         Wild = file.Wild is { } wild ? ReadWild(wild) : null;
         Fires = file.Fires;
         if (Fires is { } fires)
@@ -468,6 +472,26 @@ public sealed partial class GameData
         Check(l.Climate.Count == 0, $"rules.json: there is no region called \"{l.Climate.Keys.FirstOrDefault()}\".");
         return new LivingRules(l.DayMinutes, l.FoodMinutes, l.WaterMinutes, l.StarveMinutes, l.HealMinutes, l.ExposeMinutes, l.RecoverMinutes,
             l.ExposedMinutes, l.DrinkGives, climate, l.WetChill, l.WetSeconds, l.Shelter);
+    }
+
+    private static WeatherRules ReadWeather(WeatherLine w)
+    {
+        Check(w.ShortestMinutes is >= 0.05f and <= 10_000f, "rules.json: shortestMinutes must be 0.05 to 10000.");
+        Check(w.LongestMinutes >= w.ShortestMinutes && w.LongestMinutes <= 10_000f, "rules.json: longestMinutes must be shortestMinutes to 10000.");
+        Check(w.WindChill is >= 0f and <= 3f, "rules.json: windChill must be 0 to 3.");
+        Check(w.Regions != null, "rules.json: regions is empty.");
+        var regions = new Dictionary<Biome, RegionWeather>();
+        foreach (var biome in Enum.GetValues<Biome>())
+        {
+            if (biome == Biome.Void)
+                continue;
+            string name = biome.ToString().ToLowerInvariant();
+            Check(w.Regions.Remove(name, out var r) && r is { Clear: >= 0f and <= 1000f, Cloudy: >= 0f and <= 1000f, Rain: >= 0f and <= 1000f, Storm: >= 0f and <= 1000f }
+                && r.Clear + r.Cloudy + r.Rain + r.Storm > 0f, $"rules.json: the weather needs {name}, with chances from 0 to 1000 that aren't all 0.");
+            regions[biome] = r;
+        }
+        Check(w.Regions.Count == 0, $"rules.json: there is no region called \"{w.Regions.Keys.FirstOrDefault()}\".");
+        return new WeatherRules(w.ShortestMinutes, w.LongestMinutes, w.WindChill, regions);
     }
 
     private List<Recipe> ReadRecipes(string text)

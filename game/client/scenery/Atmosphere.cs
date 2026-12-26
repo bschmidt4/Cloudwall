@@ -42,9 +42,18 @@ public partial class Atmosphere : Node3D
         return new Vector3(cos, sin * Mathf.Cos(Lean), -sin * Mathf.Sin(Lean));
     }
 
+    private const float ClearHaze = 0.00055f;
+
+    /// <summary>How much light there is out in the open, for things that glow by themselves.</summary>
+    public Vector3 Brightness { get; private set; } = Vector3.One;
+
+    /// <summary>The same color without most of its color, and darker.</summary>
+    private static Color Dull(Color c, float how) => c.Lerp(new Color(c.Luminance * 0.96f, c.Luminance, c.Luminance * 1.05f) * 0.78f, how);
+
     /// <param name="time">See <see cref="DayTime"/>.</param>
-    public void SetTime(float time)
+    public void SetTime(float time, SkyState weather = default)
     {
+        float gray = weather.Clouds;
         float daylight = DayTime.Daylight(time);
         bool night = time >= DayTime.Sunset;
         // At night the sun goes on below the ground, so that it comes up where it should.
@@ -58,23 +67,26 @@ public partial class Atmosphere : Node3D
         _light.LookAtFromPosition(Vector3.Zero, night ? -moon : -sun);
         _light.LightColor = night ? MoonLight : DayLight.Lerp(LowLight, low);
         _light.LightEnergy = night ? 0.42f * moonUp : 1.7f * daylight;
+        _light.LightEnergy *= 1f - 0.72f * gray;
         _light.Visible = _light.LightEnergy > 0.001f;
 
-        _sky.SetShaderParameter("zenith", Zenith.At(daylight, low));
-        _sky.SetShaderParameter("middle", Middle.At(daylight, low));
-        _sky.SetShaderParameter("horizon", Horizon.At(daylight, low));
+        _sky.SetShaderParameter("zenith", Dull(Zenith.At(daylight, low).Lerp(Horizon.At(daylight, low), 0.45f * gray), gray));
+        _sky.SetShaderParameter("middle", Dull(Middle.At(daylight, low), gray));
+        _sky.SetShaderParameter("horizon", Dull(Horizon.At(daylight, low), gray));
         _sky.SetShaderParameter("to_sun", sun);
         _sky.SetShaderParameter("to_moon", moon);
         _sky.SetShaderParameter("night", night ? moonUp : 0f);
-        Color clouds = OnClouds.At(daylight, low);
-        var onClouds = new Vector3(clouds.R, clouds.G, clouds.B);
+        _sky.SetShaderParameter("overcast", gray);
+        Color clouds = Dull(OnClouds.At(daylight, low), gray * (0.5f + 0.5f * weather.Falling));
+        var onClouds = Brightness = new Vector3(clouds.R, clouds.G, clouds.B);
         _sky.SetShaderParameter("light", onClouds);
         foreach (var layer in _clouds)
             layer.SetShaderParameter("light", onClouds);
         // Between day and night, when neither the sun nor the moon shines, the sky must not leave it darker than at midnight.
         _air.AmbientLightEnergy = 0.75f + 0.9f * (1f - (night ? moonUp : daylight));
-        _air.AmbientLightColor = Ambient.At(daylight, low);
-        _air.FogLightColor = Fog.At(daylight, low);
+        _air.AmbientLightColor = Dull(Ambient.At(daylight, low), gray * 0.6f);
+        _air.FogLightColor = Dull(Fog.At(daylight, low), gray);
+        _air.FogDensity = ClearHaze + 0.004f * weather.Falling;
     }
 
     public override void _Ready()
@@ -90,13 +102,13 @@ public partial class Atmosphere : Node3D
             Environment = _air = new Environment
             {
                 BackgroundMode = Environment.BGMode.Sky,
-                Sky = new Sky { SkyMaterial = _sky = Look.Material("sky"), RadianceSize = Sky.RadianceSizeEnum.Size128 },
+                Sky = new Godot.Sky { SkyMaterial = _sky = Look.Material("sky"), RadianceSize = Godot.Sky.RadianceSizeEnum.Size128 },
                 AmbientLightSource = Environment.AmbientSource.Color,
                 TonemapMode = Environment.ToneMapper.Aces,
                 TonemapExposure = 1.05f,
                 TonemapWhite = 4f,
                 FogEnabled = true,
-                FogDensity = 0.00055f,
+                FogDensity = ClearHaze,
                 FogAerialPerspective = 0.35f,
                 FogSkyAffect = 0f,
                 FogSunScatter = 0.12f,

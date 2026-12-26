@@ -1,0 +1,100 @@
+using System.Numerics;
+using Cloudwall.Shared;
+using Cloudwall.Shared.Net;
+using Cloudwall.Shared.World;
+
+namespace Cloudwall.Server;
+
+/// <summary>The weather over each region. Only the server chooses it. It isn't saved: a restart brings new weather.</summary>
+public sealed partial class GameServer
+{
+    /// <summary>The sky over each region, and the tick at which the next one begins.</summary>
+    private readonly SortedDictionary<Biome, (RegionSky Sky, uint Until)> _skies = [];
+
+    private void StartWeather()
+    {
+        if (_options.Data.Weather is not { } rules)
+            return;
+        foreach (var (biome, region) in rules.Regions)
+        {
+            var sky = _options.Sky ?? region.Pick(Random.Shared.NextSingle());
+            // As if it had begun some time ago, or all regions would change at about the same time.
+            _skies[biome] = (new RegionSky(sky, sky, 0), _options.Sky != null ? uint.MaxValue : CurrentTick + (uint)(SkyTicks(rules) * Random.Shared.NextSingle()));
+        }
+    }
+
+    private static uint SkyTicks(WeatherRules rules) =>
+        Math.Max(1, (uint)((rules.ShortestMinutes + Random.Shared.NextSingle() * (rules.LongestMinutes - rules.ShortestMinutes)) * 60f * SimConfig.TickRate));
+
+    /// <summary>Once a second.</summary>
+    private void ChangeWeather()
+    {
+        if (_options.Data.Weather is not { } rules)
+            return;
+        bool changed = false;
+        foreach (var (biome, region) in rules.Regions)
+            if (CurrentTick >= _skies[biome].Until)
+            {
+                changed |= Turn(biome, region.Pick(Random.Shared.NextSingle()));
+                _skies[biome] = (_skies[biome].Sky, CurrentTick + SkyTicks(rules));
+            }
+        if (changed)
+            TellSkies();
+    }
+
+    /// <summary>Begins to change the sky over a region. False if it is like that already.</summary>
+    private bool Turn(Biome biome, SkyKind to)
+    {
+        var (sky, until) = _skies[biome];
+        if (sky.To == to)
+            return false;
+        _skies[biome] = (new RegionSky(sky.To, to, CurrentTick), until);
+        return true;
+    }
+
+    private void TellSkies()
+    {
+        if (!WriteSkies())
+            return;
+        foreach (int peer in _byPeer.Keys)
+            Send(peer, Delivery.Reliable);
+    }
+
+    private bool WriteSkies()
+    {
+        if (_skies.Count == 0)
+            return false;
+        _writer.Begin(MessageType.Skies).Byte((byte)_skies.Count);
+        foreach (var (biome, (sky, _)) in _skies)
+        {
+            _writer.Byte((byte)biome);
+            _writer.Byte((byte)sky.From);
+            _writer.Byte((byte)sky.To);
+            _writer.UInt32(sky.Since);
+        }
+        return true;
+    }
+
+    /// <summary>For testing: changes the sky over the region where the player is.</summary>
+    private bool OnChangeSky(ServerPlayer p, ref PacketReader r)
+    {
+        var sky = (SkyKind)r.Byte();
+        if (!r.Complete || !Enum.IsDefined(sky))
+            return false;
+        if (RegionOf(p) is { } biome && _skies.ContainsKey(biome) && Turn(biome, sky))
+            TellSkies();
+        return true;
+    }
+
+    private Biome? RegionOf(ServerPlayer p) =>
+        _terrain == null || p.State.Frame != 0 ? null : _terrain.Map.Land.BiomeAt((int)MathF.Floor(p.World.X), (int)MathF.Floor(p.World.Z));
+
+    private SkyState SkyOver(Biome biome) => _skies.TryGetValue(biome, out var sky) ? sky.Sky.At(CurrentTick) : default;
+
+    /// <summary>Whether rain falls on someone. A roof or being underground keeps it off, and so does a tree, but not in a storm.</summary>
+    private bool RainedOn(ServerPlayer p) =>
+        RegionOf(p) is { } biome && SkyOver(biome) is { Falling: >= SkyState.Wets } sky && !_options.Data.Weather!.Regions[biome].Snow
+        && !(sky.Falling <= SkyState.Heavy && _terrain!.Map.Flora.CrownOver(p.World) != null) && !Underground(p.World) && !Roofed(p);
+
+    private bool Roofed(ServerPlayer p) => _collision.WallBetween(Eyes(p), Eyes(p) + new Vector3(0f, SkyState.RoofReach, 0f));
+}

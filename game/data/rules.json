@@ -74,6 +74,21 @@
     // How much of the cold a house takes away, and how much of the heat a roof.
     "shelter": 0.5
   },
+  // Each region has its own weather, the same for everyone there. Rain wets whoever has no roof or tree above them.
+  "weather": {
+    "shortestMinutes": 10,
+    "longestMinutes": 40,
+    // How much colder the wind of a storm makes it, compared with "climate" above. Rain brings about a third of that.
+    "windChill": 0.4,
+    // How often each happens, compared with the others. Snow wets nobody.
+    "regions": {
+      "meadow": { "clear": 6, "cloudy": 3, "rain": 1.5, "storm": 0.5 },
+      "forest": { "clear": 4, "cloudy": 3, "rain": 3, "storm": 0.5 },
+      "highlands": { "clear": 4, "cloudy": 3, "rain": 2, "storm": 1.5 },
+      "mountains": { "clear": 4, "cloudy": 3, "rain": 2, "storm": 1.5, "snow": true },
+      "canyon": { "clear": 10, "cloudy": 2, "rain": 0.4, "storm": 0.4 }
+    }
+  },
   // Plants to pick. They come back this long after, whether anyone is near or not.
   "wild": {
     "regrowMinutes": 60,

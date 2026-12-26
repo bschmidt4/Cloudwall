@@ -71,6 +71,8 @@ public enum MessageType : byte
     Plant = 37,
     /// <summary>Harvest what someone planted, or pull it up early.</summary>
     Harvest = 38,
+    /// <summary>Change the weather around the player. Refused unless the server allows test shortcuts.</summary>
+    ChangeSky = 39,
 
     // Server to client
     Welcome = 64,
@@ -145,6 +147,8 @@ public enum MessageType : byte
     Crops = 105,
     /// <summary>Tiles whose crops the player will hear nothing more about.</summary>
     CropsLeave = 106,
+    /// <summary>What the sky over each region is changing from and to, and since when.</summary>
+    Skies = 107,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

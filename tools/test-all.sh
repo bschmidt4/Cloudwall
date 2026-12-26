@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds everything, then runs the unit tests and every game check side by side. With "load", also runs the
-# 200-player load test with 20,000 pieces, 2,000 logs, 300 animals and 200 fires afterwards, on its own so that nothing disturbs the timing. Logs go to the folder it prints.
+# 200-player load test with 20,000 pieces, 2,000 logs, 300 animals and 200 fires in the rain afterwards, on its own so that nothing disturbs the timing. Logs go to the folder it prints.
 cd "$(dirname "$0")/.." || exit 1
 G="${GODOT:?Set GODOT to the Godot console executable}"
 P="${PORT:-8800}"
@@ -32,7 +32,7 @@ for t in "${!JOBS[@]}"; do wait ${JOBS[$t]} && echo "PASS $t" || { echo "FAIL $t
 wait $ISLAND
 [ "$(grep -c 'corrections=0 ' "$D/island.txt")" = 2 ] && echo "PASS island" || { echo "FAIL island"; BAD=1; grep RESULT "$D/island.txt"; }
 if [ "$1" = load ]; then
-  "$G" --headless --path game -- --server --map land --start 0 --pieces 20000 --logs 2000 --rolling 30 --animals 300 --fires 200 --metrics "$W/load.csv" --world "$W/load.db" --port $((P+30)) > "$D/load-server.txt" 2>&1 & S=$!
+  "$G" --headless --path game -- --server --map land --start 0 --pieces 20000 --logs 2000 --rolling 30 --animals 300 --fires 200 --weather rain --metrics "$W/load.csv" --world "$W/load.db" --port $((P+30)) > "$D/load-server.txt" 2>&1 & S=$!
   sleep 5
   "${BOTS[@]}" proxy --listen $((P+31)) --port $((P+30)) --latency 100 --loss 2 > /dev/null 2>&1 & Q=$!
   sleep 1

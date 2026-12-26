@@ -3,6 +3,7 @@ using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
 
 namespace Cloudwall.Game.Client;
 
@@ -10,7 +11,7 @@ namespace Cloudwall.Game.Client;
 public static class FirstSteps
 {
     /// <summary>What someone needs before anything else.</summary>
-    private static string Urgent(ClientSession session)
+    private static string Urgent(ClientSession session, double tick, ICollisionWorld? walls)
     {
         if (session.Vitals is not { } me)
             return "";
@@ -22,6 +23,8 @@ public static class FirstSteps
             return cloak;
         if (feels > Vitals.Pleasant && Unworn(k => k.Shade > 0f) is { Length: > 0 } hat)
             return hat;
+        if (me.Exposure is < -20f and > -50f && feels < -Vitals.Pleasant && Rained(session, tick, walls) is { Length: > 0 } cover)
+            return cover;
         if (me.Exposure < -35f && feels < -Vitals.Pleasant)
             return session.Data.Items.FirstOrDefault(i => i.Stands == ObjectKind.Campfire) is { } fire && session.Data.RecipeFor(fire) is { } recipe
                 ? $"You are freezing. Go somewhere warmer, or make a campfire from {string.Join(" and ", recipe.Needs.Select(n => $"{n.Count} {n.Kind.Name.ToLowerInvariant()}{(n.Kind.Name.EndsWith("ch") ? "es" : "s")}"))}"
@@ -37,10 +40,29 @@ public static class FirstSteps
         return "";
     }
 
-    public static string Next(ClientSession session)
+    /// <summary>What to do about the rain, for someone it falls on.</summary>
+    private static string Rained(ClientSession session, double tick, ICollisionWorld? walls)
+    {
+        var at = session.Predicted.Position;
+        if (!session.Weather.Wet || session.Terrain is not { } map || session.Predicted.Frame != 0)
+            return "";
+        // They stay wet for a while after finding shelter.
+        var eyes = at + new System.Numerics.Vector3(0f, Drinking.EyeHeight, 0f);
+        if (at.Y < map.StandingHeightAt(at.X, at.Z) - 1f || walls?.WallBetween(eyes, eyes + new System.Numerics.Vector3(0f, SkyState.RoofReach, 0f)) == true)
+            return "";
+        var region = map.Land.BiomeAt((int)System.MathF.Floor(at.X), (int)System.MathF.Floor(at.Z));
+        var sky = session.SkyOver(region, tick);
+        if (sky.Falling < SkyState.Wets || session.Data.Weather?.Regions[region].Snow == true)
+            return "";
+        return sky.Falling > SkyState.Heavy ? "The storm makes you wet and cold. Find a roof or a cave, or sit beside a fire"
+            : map.Flora.CrownOver(at) == null ? "The rain makes you wet and cold. Stand under a tree with leaves, or a roof" : "";
+    }
+
+    /// <param name="tick">Now. See <see cref="ClientSession.ServerTick"/>.</param>
+    public static string Next(ClientSession session, double tick = 0, ICollisionWorld? walls = null)
     {
         var data = session.Data;
-        if (Urgent(session) is { Length: > 0 } urgent)
+        if (Urgent(session, tick, walls) is { Length: > 0 } urgent)
             return urgent;
         if (data.Gathering is not { } rules || data.Items.FirstOrDefault(i => i.Stands == ObjectKind.Bench) is not { } bench
             || data.RecipeFor(bench) is not { } recipe)

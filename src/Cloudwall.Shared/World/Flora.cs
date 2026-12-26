@@ -275,6 +275,26 @@ public sealed class Flora(LandMap land)
         return false;
     }
 
+    /// <summary>The top of the leafy tree above someone, or null. Dead trees keep nothing off.</summary>
+    public float? CrownOver(Vector3 feet)
+    {
+        const float around = CrownRadius * Prop.LargestTree;
+        var (x0, z0) = TerrainMap.TileOf((int)MathF.Floor(feet.X - around), (int)MathF.Floor(feet.Z - around));
+        var (x1, z1) = TerrainMap.TileOf((int)MathF.Floor(feet.X + around), (int)MathF.Floor(feet.Z + around));
+        for (int z = z0; z <= z1; z++)
+            for (int x = x0; x <= x1; x++)
+                foreach (var p in InTile((x, z)))
+                {
+                    float ox = p.Position.X - feet.X, oz = p.Position.Z - feet.Z, reach = CrownRadius * p.Scale, top = p.Position.Y + Prop.TrunkHeight * p.Scale;
+                    if (p.Kind is PropKind.Broadleaf or PropKind.Pine && ox * ox + oz * oz < reach * reach && feet.Y < top && Stands((x, z), p))
+                        return top;
+                }
+        return null;
+    }
+
+    /// <summary>How far the leaves of a tree of ordinary size reach.</summary>
+    public const float CrownRadius = 2.2f;
+
     /// <summary>The nearest tree or boulder in front of someone, with how far it is. Client and server use the same answer.</summary>
     public (PropId Id, Prop Prop, float Distance)? InFront(Vector3 feet, Vector3 forward, float reach)
     {

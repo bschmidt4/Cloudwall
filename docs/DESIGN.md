@@ -136,6 +136,10 @@ Chosen by Claude to keep going, and to be confirmed by playing.
 - A tree that is due to grow up waits while someone, something loose, a crop or a building is in the way.
 - **Branches and stones** picked up from the ground are back after 6 hours, or 1 hour within 60 m of where new players arrive, so that newcomers always find enough for a first tool.
 
+- **Weather:** each region has its own, the same for everyone there: clear, cloudy, rain or storm, changing every 10 to 40 minutes over 20 seconds. The server chooses it, and a restart brings new weather. In the mountains it snows instead, and in the canyon it seldom rains.
+- Rain makes whoever stands in it wet, and being wet is cold. A roof or being underground keeps it off. So does a tree with leaves, though not in a storm, so that newcomers without a house have somewhere to go.
+- Snow wets nobody, but wind makes it colder: a storm by 0.4 on the scale of the climate, rain by about a third of that, clouds alone not at all. A roof or tree keeps off the wind of ordinary rain. Against a storm it takes walls.
+
 ## Voice chat (Milestone 4)
 
 - Push-to-talk by default, with an open microphone as a setting.

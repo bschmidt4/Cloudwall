@@ -40,13 +40,13 @@ public sealed class LivingTests : IDisposable
         public Func<ClientSession, (float X, float Y, float Yaw, Buttons Buttons)>? Play;
         public double Now => _tick * (double)SimConfig.TickDelta;
 
-        public World(Vector3 spawn, GameData data, IWorldStore? store = null, float? time = 0.3f, bool shortcuts = true)
+        public World(Vector3 spawn, GameData data, IWorldStore? store = null, float? time = 0.3f, bool shortcuts = true, SkyKind? sky = SkyKind.Clear)
         {
             Ground = new GatherTests.Ground(Map);
             Server = new GameServer(Net.ServerEnd, Ground, new ServerOptions
             {
                 Terrain = Map, Store = store, Data = data, ObjectPhysics = new FakeObjectPhysics(), AllowShortcuts = shortcuts,
-                VoidHeight = -850f, SpawnPoint = (_, _) => spawn, TimeOfDay = time,
+                VoidHeight = -850f, SpawnPoint = (_, _) => spawn, TimeOfDay = time, Sky = sky,
             });
         }
 

@@ -45,6 +45,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private CookView _cook = null!;
     private Recipe? _clicked;
     private readonly Atmosphere _atmosphere = new();
+    private readonly Downfall _downfall = new();
+    /// <summary>The weather as it is drawn. Someone who walks into another region sees it change little by little.</summary>
+    private SkyState _weather;
+    private bool _snows;
     /// <summary>Whether there is water to drink within reach, and room for it.</summary>
     private bool _canDrink;
     /// <summary>The dropped thing, or the branch or stone lying around, that E would pick up. Never both.</summary>
@@ -83,6 +87,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         AddChild(_self);
         AddChild(_hud);
         AddChild(_atmosphere);
+        AddChild(_downfall);
 
         _collision = new GodotCollision(GetWorld3D().Space);
         var net = LiteNetTransport.Connect(host, args.Get("port", SimConfig.DefaultPort));
@@ -166,6 +171,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "hauler" or "onlooker" or "later" ? new HaulPilot(_session, role)
                     : role is "drinker" or "climber" or "stargazer" ? new LivingPilot(_session, role, args.Has("again"))
                     : role is "hunter" or "companion" or "wearer" ? new HuntPilot(_session, role)
+                    : role is "rained" or "sheltered" ? new WeatherPilot(_session, role)
                     : role is "planter" or "ranger" or "forester" ? new ForestPilot(_session, role)
                     : role is "gardener" or "friend" or "harvester" ? new GardenPilot(_session, role).Listening()
                     : role is "cook" or "diner" ? new CookPilot(_session, role)
@@ -374,6 +380,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             _session.SkipTime(1 / 8f);
         }
+        else if (key == Key.V && _session.ShortcutsAllowed)
+        {
+            _session.ChangeSky((SkyKind)(((int)(_session.SkyTurning(Region)?.To ?? SkyKind.Clear) + 1) % 4));
+        }
         else if (key == Key.C && _session.ShortcutsAllowed && AimPoint() is { } aim)
             _session.PlaceCellar(aim);
         else if (key == Key.E && Facing() is { } id)
@@ -458,6 +468,25 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private bool Answering => _greeter != 0 && _clock - _greetedAt < GreetSeconds && Facing() == _greeter;
 
     /// <summary>Whether E would open the workbench: it is in reach, and the player looks at it more than at anyone they could greet.</summary>
+    /// <summary>The region the player is in. The void when on an island or past the edge.</summary>
+    private Biome Region => _session.Terrain == null || _session.Predicted.Frame != 0 ? Biome.Void
+        : _session.Terrain.Land.BiomeAt((int)MathF.Floor(_session.Predicted.Position.X), (int)MathF.Floor(_session.Predicted.Position.Z));
+
+    private void ShowWeather(double tick, float delta)
+    {
+        var region = Region;
+        var there = _session.SkyOver(region, tick);
+        // One must stop before the other begins, or rain would turn into snow in the air. There is neither over the void.
+        bool snows = _session.Data.Weather?.Regions.GetValueOrDefault(region)?.Snow ?? _snows;
+        if (snows != _snows && _weather.Falling > 0.02f)
+            there = there with { Falling = 0f };
+        else
+            _snows = snows;
+        _weather = SkyState.Lerp(_weather, there, 1f - MathF.Exp(-delta * 0.7f));
+        _atmosphere.SetTime(_session.DayTimeAt(tick) ?? DayTime.Always, _weather);
+        _downfall.Show(_camera, _weather, _snows, _session.Terrain?.Flora, _atmosphere.Brightness, delta);
+    }
+
     private bool AtBench
     {
         get
@@ -734,15 +763,15 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _craft.AtFire = _cook.Fire != null;
         _build?.Aim(_camera, _cameraDistance, state, _yaw);
         _canDrink = _session.Vitals is { } needs && (needs.Water < Vitals.Enough || _session.Pack.Thirsty) && _session.Terrain != null && Drinking.WaterNear(_session.Terrain, state, _collision) != null;
-        _atmosphere.SetTime(_session.DayTimeAt(now) ?? DayTime.Always);
+        ShowWeather(now, (float)delta);
         _hud.ShowVitals(_session.Vitals, _session.Weather, (float)_clock);
         _hud.Prompt.Text = Prompt();
-        _hud.Advice.Text = _autopilot is null or CraftPilot ? FirstSteps.Next(_session) : "";
+        _hud.Advice.Text = _autopilot is null or CraftPilot ? FirstSteps.Next(_session, now, _collision) : "";
         _hud.Show(state, _self.Position.Y, (float)delta);
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Count}\n" +
                        $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
                        "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack, use tool, eat, drink or fish, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, X take down with a hammer or pull up a plant, E pick up, harvest, feed a fire, drink or exchange names, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
-                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, L drop a log, K make a cart, C dig a cellar, G get items, N skip an eighth of the day" : "");
+                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, L drop a log, K make a cart, C dig a cellar, G get items, N skip an eighth of the day, V change the weather" : "");
 
         if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album)
             GetViewport().GetTexture().GetImage().SavePng($"{album}/{photo}.png");

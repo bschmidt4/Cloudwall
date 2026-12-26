@@ -22,7 +22,8 @@ public sealed record LivingRules(
 /// <param name="Fire">How much of the cold a fire takes away here.</param>
 /// <param name="Warmer">The same for clothes and food.</param>
 /// <param name="Cooler">How much of the heat they take away.</param>
-public readonly record struct Surroundings(Biome Biome, float Daylight, bool Wet = false, bool Shade = false, bool Indoors = false, float Fire = 0f, float Warmer = 0f, float Cooler = 0f);
+/// <param name="Wind">How much colder the wind makes it. Nothing indoors.</param>
+public readonly record struct Surroundings(Biome Biome, float Daylight, bool Wet = false, bool Shade = false, bool Indoors = false, float Fire = 0f, float Warmer = 0f, float Cooler = 0f, float Wind = 0f);
 
 /// <summary>Health and needs. Each goes from 0 to 100, except exposure, which goes from -100 (freezing) to 100 (overheated).</summary>
 public record struct Vitals()
@@ -57,6 +58,7 @@ public record struct Vitals()
         // Water helps in the heat and is dangerous in the cold.
         if (at.Wet)
             feels -= rules.WetChill;
+        feels -= at.Wind;
         // A fire helps against the cold, but nobody has to fear sitting beside it.
         // Nor do food and clothes ever make the weather unpleasant.
         return feels < 0f ? MathF.Min(0f, feels + at.Fire + at.Warmer) : MathF.Max(0f, feels - at.Cooler);

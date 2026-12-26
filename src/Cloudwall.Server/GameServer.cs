@@ -30,6 +30,8 @@ public sealed class ServerOptions
     public bool BuildAnywhere { get; init; }
     /// <summary>What time of day it is when the server starts, from 0 to 1. Null to follow the real clock.</summary>
     public float? TimeOfDay { get; init; }
+    /// <summary>The weather everywhere, for good. Null to let it change.</summary>
+    public SkyKind? Sky { get; init; }
     /// <summary>Called before anything is put into the world, because it may stand on a floor.</summary>
     public Action<BuildingMap>? BuildingsLoaded { get; init; }
 }
@@ -99,6 +101,7 @@ public sealed partial class GameServer
         _collision = collision;
         _options = options;
         StartDay();
+        StartWeather();
         var saved = options.Store?.Load();
         // Better to refuse to open the world than to stop when that player joins.
         foreach (var player in saved?.Players ?? [])
@@ -191,6 +194,8 @@ public sealed partial class GameServer
             Wither();
             GrowTrees();
         }
+        if (CurrentTick % SimConfig.TickRate == 0)
+            ChangeWeather();
         if (CurrentTick % SpreadEveryTicks == 0)
             SpreadTrees();
         if (CurrentTick % SaveEveryTicks == 0)
@@ -293,6 +298,7 @@ public sealed partial class GameServer
             MessageType.Reel when known => OnReel(player!, ref r),
             MessageType.Plant when known => OnPlant(player!, ref r),
             MessageType.Harvest when known => OnHarvest(player!, ref r),
+            MessageType.ChangeSky when known && _options.AllowShortcuts => OnChangeSky(player!, ref r),
             MessageType.SkipTime when known && _options.AllowShortcuts => OnSkipTime(player!, ref r),
             // Inputs can overtake the greeting being processed. Harmless.
             MessageType.Input => true,
@@ -360,6 +366,8 @@ public sealed partial class GameServer
         Send(peer, Delivery.Reliable);
         SendPack(p);
         if (WriteDayTime())
+            Send(peer, Delivery.Reliable);
+        if (WriteSkies())
             Send(peer, Delivery.Reliable);
         SendVitals(p);
         WriteFrames();
