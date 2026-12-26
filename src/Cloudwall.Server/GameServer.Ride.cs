@@ -15,6 +15,29 @@ public sealed partial class GameServer
 {
     /// <summary>How far they get off to the side.</summary>
     private const float StepOff = 1.2f;
+    /// <summary>From how far away they can get on. Closer than most things can be picked up, because it moves them there.</summary>
+    private const float GetOnReach = 2.5f;
+
+    /// <summary>Whether someone fits through all the way to a place close by. Looking through a window is not enough.</summary>
+    private bool CanGetTo(ServerPlayer p, Vector3 to)
+    {
+        foreach (float lift in (ReadOnlySpan<float>)[0.5f, 1.1f])
+        {
+            Vector3 up = new(0f, lift, 0f);
+            if (!_collision.Sweep(p.World, up, out _) && !_collision.Sweep(p.World + up, to - p.World, out _))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Where whoever sits behind a rower is: a little closer if something solid is in the way, or they would end up on its other side.</summary>
+    private Vector3 SeatBehind(ServerPlayer driver)
+    {
+        Vector3 up = new(0f, 0.4f, 0f), seat = MountShape.SeatOf(driver.State.Facing);
+        if (_collision.Sweep(driver.World, up, out _))
+            return driver.World;
+        return driver.World + (_collision.Sweep(driver.World + up, seat, out var hit) ? hit.Travel : seat);
+    }
 
     /// <summary>What everyone can see someone ride.</summary>
     private static Ridden? RiddenBy(ServerPlayer p) =>
@@ -30,7 +53,7 @@ public sealed partial class GameServer
             return false;
         // Someone else may have been quicker. Anyone can take one that they can get to.
         if (p.State is not { Frame: 0, Burden: Burden.None, Climbing: false } || Objects?.FormOf(id) is not { Rideable: true } form || Objects.IsMoving(id)
-            || Objects.PoseOf(id) is not { } pose || form.DistanceOutside(pose, p.World + new Vector3(0f, 0.9f, 0f)) > PickUpReach || !SeesPart(p, id) || !MayHaul(p))
+            || Objects.PoseOf(id) is not { } pose || form.DistanceOutside(pose, p.World + new Vector3(0f, 0.9f, 0f)) > GetOnReach || !SeesPart(p, id) || !StandsFirm(p) || !MayHaul(p) || !CanGetTo(p, pose.Position))
             return true;
         StopMaking(p);
         EndLine(p);
@@ -48,15 +71,18 @@ public sealed partial class GameServer
         if (!r.Complete)
             return false;
         if (p.State is not { Frame: 0, Burden: Burden.None, Climbing: false } || !_players.TryGetValue(id, out var driver) || driver.State.Burden != Burden.Boat || PassengerOf(driver) != null
-            || ObjectForm.Boat.DistanceOutside(MountShape.Pose(driver.World, driver.State.Facing), p.World + new Vector3(0f, 0.9f, 0f)) > PickUpReach
-            || !Sees(p, driver.World + new Vector3(0f, 1f, 0f)) || !MayHaul(p))
+            || ObjectForm.Boat.DistanceOutside(MountShape.Pose(driver.World, driver.State.Facing), p.World + new Vector3(0f, 0.9f, 0f)) > GetOnReach
+            || !Sees(p, driver.World + new Vector3(0f, 1f, 0f)) || !StandsFirm(p) || !MayHaul(p) || !CanGetTo(p, driver.World))
             return true;
         StopMaking(p);
         EndLine(p);
         p.Driver = id;
-        SitDown(p, Burden.Seat, driver.World + MountShape.SeatOf(driver.State.Facing), driver.State.Facing);
+        SitDown(p, Burden.Seat, SeatBehind(driver), driver.State.Facing);
         return true;
     }
+
+    /// <summary>Nobody can save themselves from a fall by getting onto something on the way down.</summary>
+    private static bool StandsFirm(ServerPlayer p) => p.State.Grounded || p.State.Swimming;
 
     private void SitDown(ServerPlayer p, Burden on, Vector3 at, float facing)
     {
@@ -67,6 +93,12 @@ public sealed partial class GameServer
         p.State.Set(MoveFlags.Swimming, false);
         p.State.Set(MoveFlags.Grounded, true);
         p.World = at;
+        if (p.Chest != 0)
+        {
+            p.Chest = 0;
+            _writer.Begin(MessageType.Chest).VarUInt(0);
+            Send(p.Peer, Delivery.Reliable);
+        }
         _grid.Set(p.Id, at);
         ShowHeld(p);
     }
@@ -91,7 +123,7 @@ public sealed partial class GameServer
                 LetGo(p);
                 continue;
             }
-            (p.State.Position, p.State.Facing) = (driver.State.Position + MountShape.SeatOf(driver.State.Facing), driver.State.Facing);
+            (p.State.Position, p.State.Facing) = (SeatBehind(driver), driver.State.Facing);
             p.World = p.State.Position;
             _grid.Set(p.Id, p.World);
         }
@@ -131,7 +163,9 @@ public sealed partial class GameServer
         LetGo(p);
         (float sin, float cos) = MathF.SinCos(facing);
         Vector3 left = new(-cos, 0f, sin), behind = new(sin, 0f, cos), up = new(0f, 0.3f, 0f);
-        p.State.Velocity = Vector3.Zero;
+        // In the middle of a fall they go on falling.
+        if (p.State.Grounded)
+            p.State.Velocity = Vector3.Zero;
         foreach (var way in (ReadOnlySpan<Vector3>)[left, -left, behind, -behind])
         {
             Vector3 aside = p.World + up + way * StepOff;
@@ -186,6 +220,9 @@ public sealed partial class GameServer
         if (p.State is not { Frame: 0, Burden: Burden.None, Swimming: false, Climbing: false } || !p.Creatures.Contains(id) || Creatures?.All.GetValueOrDefault(id) is not { Rules.Tame: { } tame } c
             || OfferedBy(p) is not { } food || !tame.Eats.Contains(food) || !MayHaul(p))
             return true;
+        // Once it is tame it counts among the things of the world, and there is a limit to those.
+        if (c.Meals + 1 >= tame.Meals && !RoomFor(1))
+            return true;
         Vector3 at = Creatures.PositionOf(c, CurrentTick);
         if (Vector3.Distance(at, p.World) > TameRules.Reach || !Sees(p, at + new Vector3(0f, 1f, 0f)) || !Creatures.Feed(c, CurrentTick))
             return true;
@@ -193,11 +230,9 @@ public sealed partial class GameServer
         PackChanged(p);
         p.LeftAMark = true;
         bool tamed = c.Meals >= tame.Meals;
-        if (tamed && !RoomFor(1))
-            tamed = false;
         _writer.Begin(MessageType.Fed).VarUInt(id);
         _writer.Byte((byte)c.Meals);
-        _writer.Byte((byte)(tamed ? c.Meals : tame.Meals));
+        _writer.Byte((byte)tame.Meals);
         Send(p.Peer, Delivery.Reliable);
         if (!tamed)
             return true;

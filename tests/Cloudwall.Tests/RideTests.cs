@@ -390,6 +390,106 @@ public sealed class RideTests
         Assert.InRange(most, 0.4f, 0.5f);
     }
 
+    /// <summary>A wall along x = at, with an opening one can look through.</summary>
+    private static Func<Vector3, Vector3, bool> WallAt(float x, bool window) => (a, b) => (a.X < x) != (b.X < x) && !(window && a.Y != b.Y);
+
+    [Fact]
+    public void Nobody_gets_through_a_wall_by_getting_onto_something_behind_it()
+    {
+        var s = new Session(Start(), data: Data) { SolidWalls = true };
+        ClientSession ann = s.Join("Ann"), ben = s.Join("Ben");
+        uint horse = Put(s, ObjectForm.HorseOf(0), Start() + new Vector3(1.5f, 0f, 0f));
+        s.Run(20);
+        // They can see it through a window, but that is all.
+        s.Wall = WallAt(Start().X + 0.8f, window: true);
+        ann.Mount(horse);
+        s.Run(6);
+        Assert.Equal(Burden.None, ann.Predicted.Burden);
+        s.Wall = null;
+        ann.Mount(horse);
+        s.Run(6);
+        Assert.Equal(Burden.Horse, ann.Predicted.Burden);
+        ann.PutDown();
+        s.Run(6);
+
+        // A boat with its back to a wall has its second seat on this side of it.
+        s.Server.MoveTo(ann.LocalId, Start());
+        s.Server.MoveTo(ben.LocalId, Start() + new Vector3(-0.8f, 0f, 0f));
+        uint boat = s.Objects.Add(MountShape.Pose(Start(), MathF.PI / 2f), resting: true, ObjectForm.Boat);
+        s.Run(20);
+        ann.Mount(boat);
+        s.Run(6);
+        Assert.Equal(Burden.Boat, ann.Predicted.Burden);
+        s.Wall = WallAt(Start().X + 0.6f, window: false);
+        ben.Board(ann.LocalId);
+        s.Run(20);
+        Assert.Equal(Burden.Seat, ben.Predicted.Burden);
+        Assert.InRange(ben.Predicted.Position.X - Start().X, 0.2f, 0.6f);
+        ben.PutDown();
+        s.Run(20);
+        Assert.Equal(Burden.None, ben.Predicted.Burden);
+        Assert.True(ben.Predicted.Position.X < Start().X + 0.6f);
+    }
+
+    [Theory]
+    [InlineData(ObjectKind.Horse)]
+    [InlineData(ObjectKind.Boat)]
+    public void Getting_off_or_on_in_the_air_saves_nobody_from_a_fall(ObjectKind kind)
+    {
+        var s = new Session(Start(), data: Data);
+        ClientSession ann = s.Join("Ann"), ben = s.Join("Ben"), cid = s.Join("Cid");
+        uint mount = Put(s, kind == ObjectKind.Boat ? ObjectForm.Boat : ObjectForm.HorseOf(0), Start() + new Vector3(0.8f, 0f, 0f));
+        s.Run(20);
+        ann.Mount(mount);
+        s.Run(6);
+        ben.Board(ann.LocalId);
+        s.Run(6);
+        Assert.Equal(kind == ObjectKind.Boat ? Burden.Seat : Burden.None, ben.Predicted.Burden);
+        // Away from where new players arrive, and high up.
+        Vector3 high = BeastTests.Field + new Vector3(0f, 40f, 0f);
+        uint waiting = Put(s, ObjectForm.HorseOf(1), BeastTests.Field + new Vector3(1f, 0f, 0f));
+        var fell = new HashSet<ClientSession>();
+        foreach (var c in s.Clients)
+        {
+            c.Died += (cause, _) => { if (cause == DeathCause.Fell) fell.Add(c); };
+            c.Hurt += (cause, _, _) => { if (cause == DeathCause.Fell) fell.Add(c); };
+        }
+        s.Server.MoveTo(ann.LocalId, high);
+        s.Server.MoveTo(cid.LocalId, high);
+        for (int i = 0; i < 150; i++)
+        {
+            if (kind == ObjectKind.Horse)
+                ann.PutDown();
+            cid.Mount(waiting);
+            s.Run(1);
+        }
+        Assert.Equal(kind == ObjectKind.Boat ? 3 : 2, fell.Count);
+    }
+
+    [Fact]
+    public void Riders_have_no_hand_free_for_what_lies_on_the_ground()
+    {
+        var s = new Session(Start(), data: Data);
+        var ann = s.Join("Ann");
+        uint horse = Put(s, ObjectForm.HorseOf(0), Start() + new Vector3(0.8f, 0f, 0f));
+        s.Run(20);
+        ann.Mount(horse);
+        s.Run(6);
+        ann.GiveItem(Data.Find("stone")!.Index, 3);
+        s.Run(6);
+        ann.DropItem(0, 3);
+        s.Run(60);
+        uint bag = Only(s, ObjectKind.Drop);
+        ann.PickUp(bag);
+        s.Run(6);
+        Only(s, ObjectKind.Drop);
+        ann.PutDown();
+        s.Run(20);
+        ann.PickUp(bag);
+        s.Run(6);
+        Assert.DoesNotContain(s.Objects.Ids, id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Drop);
+    }
+
     // --- Taming ---------------------------------------------------------------------------------
 
     private static readonly CreatureRules Horse = Data.Animals!.Kinds.Single(k => k.Kind == CreatureKind.Horse);

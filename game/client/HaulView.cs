@@ -61,6 +61,13 @@ public sealed class HaulView(ClientSession session)
 
         if (Mounts(me, chest, forward, tick) || Animals(me, forward, tick) || me.Swimming)
             return;
+        Carts(me, chest, feet, forward);
+        if (Prompt == "")
+            Prompt = _hint;
+    }
+
+    private void Carts(in MoveState me, NVector3 chest, NVector3 feet, NVector3 forward)
+    {
 
         RemoteObject? cart = null;
         float nearest = CartReach;
@@ -128,7 +135,7 @@ public sealed class HaulView(ClientSession session)
             foreach (var o in session.Objects.Values)
                 if (o.Form.Wheeled && o.Resting && NVector3.DistanceSquared(o.Latest.Position, me.Position) < 40f && CartShape.AtShafts(o.Latest, me.Position, CartShape.HitchSlack))
                 {
-                    (Prompt, _act, Item) = ($"E: hitch your horse to the {(o.Kind == ObjectKind.Cannon ? "cannon" : "cart")}", () => session.Pull(o.Id), o);
+                    (Prompt, _act, _other, Item) = ($"E: hitch your horse to the {(o.Kind == ObjectKind.Cannon ? "cannon" : "cart")}\nX: get off the horse", () => session.Pull(o.Id), session.PutDown, o);
                     return;
                 }
         (Prompt, _act) = (me.Burden == Burden.Horse ? "E: get off the horse" : "E: get out of the boat", session.PutDown);
@@ -182,27 +189,34 @@ public sealed class HaulView(ClientSession session)
         return true;
     }
 
-    /// <summary>Wild animals that can get used to people.</summary>
+    /// <summary>What to say about a wild horse further away, if there is nothing else to do here.</summary>
+    private string _hint = "";
+
+    /// <summary>Wild animals that can get used to people. Returns whether one can be fed right now.</summary>
     private bool Animals(in MoveState me, NVector3 forward, double tick)
     {
+        _hint = "";
         if (me.Burden != Burden.None || me.Swimming || session.Terrain is not { } ground || session.Data.Animals is not { } animals)
             return false;
+        float nearest = TameRules.Sees;
         foreach (var c in session.Creatures.Values)
         {
             if (c.Frame != 0 || animals.Kinds.FirstOrDefault(k => k.Kind == c.Kind)?.Tame is not { } tame)
                 continue;
             NVector3 to = c.PositionAt(tick, ground) - me.Position;
             float distance = to.Length();
-            if (distance > TameRules.Sees || NVector3.Dot(to, forward) < 0.7f * distance)
+            if (distance > nearest || NVector3.Dot(to, forward) < 0.7f * distance)
                 continue;
+            nearest = distance;
             bool offers = session.InHand is { } food && tame.Eats.Contains(food);
             if (offers && distance < TameRules.Reach - 0.3f)
-                (Prompt, _act) = ($"E: feed {NameOf(session.InHand!.Index)} to the horse", () => session.Feed(c.Id));
+                (_hint, _act) = ($"E: feed {NameOf(session.InHand!.Index)} to the horse", () => session.Feed(c.Id));
             else
-                Prompt = offers ? "Walk up to the horse, but don't run" : $"A wild horse. It would eat {string.Join(" or ", tame.Eats.Select(i => i.Name.ToLowerInvariant()))} out of your hand";
-            return true;
+                (_act, _hint) = (null, offers ? "Walk up to the horse, but don't run" : $"A wild horse. It would eat {string.Join(" or ", tame.Eats.Select(i => i.Name.ToLowerInvariant()))} out of your hand");
         }
-        return false;
+        if (_act != null)
+            Prompt = _hint;
+        return _act != null;
     }
 
     private bool IsLarge(RemoteObject o) => o.Kind == ObjectKind.Log ? session.Data.Gathering != null

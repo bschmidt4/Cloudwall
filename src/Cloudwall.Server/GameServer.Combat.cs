@@ -177,6 +177,9 @@ public sealed partial class GameServer
         // Someone fast can reach the bottom of a river within one step, before they count as swimming.
         if (_collision.WaterAt(p.World, out _) - p.World.Y is > 0f and var depth)
             harm *= MathF.Max(0f, 1f - depth / CombatRules.SoftWater);
+        // Whoever sits in the same boat falls just as far.
+        if (p.State.Burden == Burden.Boat && PassengerOf(p) is { } passenger && !Hurt(passenger, passenger.Vitals.Share(harm), DeathCause.Fell) && harm >= CombatRules.Heavy)
+            KnockDown(passenger, default);
         if (Hurt(p, p.Vitals.Share(harm), DeathCause.Fell))
             return true;
         // However much health they have, the same falls throw everyone down.

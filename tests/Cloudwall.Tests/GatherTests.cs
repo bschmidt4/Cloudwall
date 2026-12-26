@@ -37,6 +37,7 @@ public sealed class GatherTests : IDisposable
     internal sealed class Ground(TerrainMap map) : ICollisionWorld
     {
         public Func<Vector3, Vector3, bool>? Wall;
+        public bool Solid;
         public bool WallBetween(Vector3 from, Vector3 to) => Wall?.Invoke(from, to) == true;
 
         public bool Ray(Vector3 from, Vector3 to, out Vector3 at)
@@ -83,6 +84,13 @@ public sealed class GatherTests : IDisposable
         public bool Sweep(Vector3 feet, Vector3 motion, out SweepHit hit)
         {
             hit = default;
+            // Walls only stop what goes sideways. Only those tests know of them that care how someone gets past.
+            for (float t = 0.05f; Solid && motion.Y == 0f && t <= 1f; t += 0.05f)
+                if (Wall?.Invoke(feet + Vector3.UnitY, feet + Vector3.UnitY + motion * t) == true)
+                {
+                    hit = new SweepHit { Travel = motion * (t - 0.05f), Normal = -Vector3.Normalize(motion) };
+                    return true;
+                }
             float ground = map.HeightAt(feet.X, feet.Z);
             // Underground there are only floors. Stairs are as low as where they lead.
             if (map.Inside(feet) is var (cellar, cell))
@@ -109,6 +117,7 @@ public sealed class GatherTests : IDisposable
         public WorldObjects Objects => Server.Objects!;
         /// <summary>Says whether a wall is between two points.</summary>
         public Func<Vector3, Vector3, bool>? Wall { set => _ground.Wall = value; }
+        public bool SolidWalls { set => _ground.Solid = value; }
         private readonly Ground _ground;
         /// <summary>Someone whose connection hangs, so that nothing arrives from them.</summary>
         public ClientSession? Silent;

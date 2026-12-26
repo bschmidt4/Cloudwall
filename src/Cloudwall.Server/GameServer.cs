@@ -324,6 +324,10 @@ public sealed partial class GameServer
             or MessageType.Voice or MessageType.Mute or MessageType.StopMaking or MessageType.CloseChest or MessageType.Inspect or MessageType.Teleport or MessageType.DropLog or MessageType.GiveItem
             or MessageType.ChangeSky or MessageType.SkipTime))
             return;
+        // Whoever rides has no hand free for anything on the ground.
+        if (known && player!.State.Burden.Rides() && type is MessageType.Gather or MessageType.PickUp or MessageType.Rob or MessageType.MoveInChest or MessageType.Touch or MessageType.Harvest
+            or MessageType.Plant or MessageType.LoadCart or MessageType.UnloadCart or MessageType.Lift or MessageType.UseCannon or MessageType.TakeBench)
+            return;
         bool ok = type switch
         {
             MessageType.Hello when !known => OnHello(peer, ref r),

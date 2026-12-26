@@ -498,7 +498,7 @@ public sealed partial class GameServer
             return false;
         if (Builds?.Find(id) is not var (building, piece) || p.State.Frame != 0 || piece.Shape is not (PieceShape.Door or PieceShape.Chest or PieceShape.Bed) || !MayHaul(p))
             return true;
-        if (building.BoxesOf(piece).Min(b => b.DistanceTo(Eyes(p))) > UseReach)
+        if (building.BoxesOf(piece).Min(b => b.DistanceTo(Eyes(p))) > UseReach || p.State.Burden.Rides() && piece.Shape != PieceShape.Door)
             return true;
         if (!Allowed(p, _pieceInfo[id].Owner))
         {
