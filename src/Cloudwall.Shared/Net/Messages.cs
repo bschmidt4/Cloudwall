@@ -83,6 +83,8 @@ public enum MessageType : byte
     Summon = 43,
     /// <summary>Touch a stone of an island's puzzle, or read a tablet.</summary>
     Touch = 44,
+    /// <summary>Take in an essence from a slot of the pack.</summary>
+    Absorb = 45,
 
     // Server to client
     Welcome = 64,
@@ -179,6 +181,8 @@ public enum MessageType : byte
     IslandPuzzle = 116,
     /// <summary>What the player read on a tablet.</summary>
     Tablet = 117,
+    /// <summary>How many essences of each kind the player has taken in.</summary>
+    Powers = 118,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

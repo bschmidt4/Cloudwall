@@ -23,6 +23,7 @@ public sealed partial class GameServer
     {
         var saved = record?.Pack ?? [];
         p.Pack = SavedStack.ToPack(saved, _options.Data);
+        p.Pack.Strength = Percent(p, Power.Carrying);
         p.SavedPack = saved;
         p.State.Slow = p.Pack.Slow;
         p.BestGlider = BestGlider(p);
@@ -136,6 +137,7 @@ public sealed partial class GameServer
     private bool OnGiveItem(ServerPlayer p, ref PacketReader r)
     {
         ushort item = r.UInt16(), count = r.UInt16();
+        var traits = (Trait)r.Byte();
         if (!r.Complete)
             return false;
         if (item < _options.Data.Items.Count && _options.Data.Items[item] is { Large: true, Stands: null })
@@ -143,7 +145,7 @@ public sealed partial class GameServer
             if (Objects != null && CanLift(p))
                 Shoulder(p, new ItemStack(item, 1), Objects.NewId());
         }
-        else if (item < _options.Data.Items.Count && p.Pack.Add(Sample(item) with { Count = count }) > 0)
+        else if (item < _options.Data.Items.Count && p.Pack.Add(Sample(item) with { Count = count, Traits = traits }) > 0)
             PackChanged(p);
         return true;
     }

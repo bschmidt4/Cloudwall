@@ -43,8 +43,11 @@ public partial class Hud : CanvasLayer
             AddChild(_bar);
         }
 
-        public void Show(float value, Color color, bool warn, float clock)
+        /// <param name="most">More than usual makes the bar longer.</param>
+        public void Show(float value, Color color, bool warn, float clock, float most = Vitals.Full)
         {
+            _bar.MaxValue = most;
+            _bar.CustomMinimumSize = new Vector2(180f * most / Vitals.Full, 12);
             _bar.Value = value;
             _fill.BgColor = color;
             // Pulses while something needs attention.
@@ -69,7 +72,7 @@ public partial class Hud : CanvasLayer
         if (vitals is not { } v)
             return;
         bool exposed = Mathf.Abs(v.Exposure) >= Vitals.Full - 1f;
-        _health.Show(v.Health, new Color(0.85f, 0.28f, 0.25f), v.Food == 0f || v.Water == 0f || exposed || v.Poison > 0f, clock);
+        _health.Show(v.Health, new Color(0.85f, 0.28f, 0.25f), v.Food == 0f || v.Water == 0f || exposed || v.Poison > 0f, clock, v.Most);
         _food.Show(v.Food, new Color(0.86f, 0.62f, 0.25f), v.Food < Low, clock);
         _water.Show(v.Water, new Color(0.3f, 0.6f, 0.9f), v.Water < Low, clock);
         _exposure.Visible = v.Exposure != 0f;
@@ -216,8 +219,9 @@ public partial class Hud : CanvasLayer
     /// <param name="height">The character's height in the world. Far below the clouds, all light fades.</param>
     public void Show(in MoveState state, float height, float delta, float yaw)
     {
+        _stamina.MaxValue = state.MostStamina;
         _stamina.Value = state.Stamina;
-        _stamina.Visible = state.Stamina < Locomotion.MaxStamina;
+        _stamina.Visible = state.Stamina < state.MostStamina;
         _fill.BgColor = state.Has(MoveFlags.Exhausted) ? new Color(0.85f, 0.25f, 0.2f) : new Color(0.45f, 0.8f, 0.3f);
 
         _messageTime -= delta;

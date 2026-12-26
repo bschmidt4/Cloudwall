@@ -21,7 +21,8 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     private readonly GridContainer _grid = new() { Columns = Columns };
     private readonly ProgressBar _weight = new() { ShowPercentage = false, CustomMinimumSize = new Vector2(0, 10) };
     private readonly StyleBoxFlat _weightFill = new() { BgColor = new Color(0.45f, 0.8f, 0.3f) };
-    private readonly Label _weightText = new(), _hint = new();
+    private readonly Label _weightText = new(), _powers = new(), _hint = new();
+    public static readonly Color RelicColor = new(1f, 0.85f, 0.4f);
     private readonly Label _held = new() { Visible = false };
     private readonly List<Slot> _slots = [];
     private readonly GridContainer _wornGrid = new() { Columns = Pack.WornSlots };
@@ -30,7 +31,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     private bool _letThrough;
     private ItemStack _dragged;
 
-    private const string Help = "Drag to move, right-drag for half, right-click to eat, drink or wear something, shift-click to move to or from a chest, drag outside to drop. Keys 1 to 8 hold what is in the top row.";
+    private const string Help = "Drag to move, right-drag for half, right-click to eat, drink, wear or take in something, shift-click to move to or from a chest, drag outside to drop. Keys 1 to 8 hold what is in the top row.";
     private const string NoRoom = "There is no room in your pack to take it off.";
     private bool _cooking;
 
@@ -39,12 +40,12 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         : kind.Holds > 0 ? $"{kind.Holds - stack.Wear}/{kind.Holds}" : stack.Count > 1 ? $"{stack.Count}" : "";
 
     /// <summary>What a right-click on something in the pack does, or "" for nothing.</summary>
-    private string Use(int slot, bool really)
+    public string Use(int slot, bool really)
     {
         var pack = session.Pack;
         if (slot < 0 || slot >= pack.All.Count || pack.All[slot] is not { Empty: false } stack)
             return "";
-        var kind = session.Data.Items[stack.Item];
+        var kind = session.Data.KindOf(stack);
         if (slot >= pack.Slots.Count)
         {
             if (really && !session.TakeOff(kind.Worn))
@@ -56,6 +57,14 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             if (really)
                 session.Wear(slot);
             return "wear it";
+        }
+        if (kind.Grants is { } power)
+        {
+            if (!session.Gains(power))
+                return "";
+            if (really)
+                session.Absorb(slot);
+            return "take it in";
         }
         if (!session.Data.FoodOf(stack).Edible)
             return "";
@@ -69,15 +78,26 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     {
         if (stack.Empty)
             return "";
-        var kind = session.Data.Items[stack.Item];
-        return kind.Holds > 0 ? stack.Wear >= kind.Holds ? "empty. Press E beside water to fill it" : $"water for {kind.Holds - stack.Wear} {(kind.Holds - stack.Wear == 1 ? "drink" : "drinks")}"
+        var kind = session.Data.KindOf(stack);
+        return kind.Grants is { } power ? session.Gains(power) ? $"{Doing(power)} {Gain(session.Powers[power] + 1) - Gain(session.Powers[power]):0.#}% more, for good" : "you have taken in all that can help you"
+            : kind.Holds > 0 ? stack.Wear >= kind.Holds ? "empty. Press E beside water to fill it" : $"water for {kind.Holds - stack.Wear} {(kind.Holds - stack.Wear == 1 ? "drink" : "drinks")}"
             : kind.Weapon is { } w ? $"does {w.Damage}, reaches {w.Reach:0.#} m{(w.TwoHanded ? ", takes both hands" : "")}. Click to strike, hold for a heavy one, right-click to guard"
             : kind.Bow is { } b ? $"does {b.Damage} and what the arrow does. Hold to draw it, let go to shoot, right-click to lower it"
             : kind.Arrow is { } arrow ? $"does {arrow.Damage} more than the bow alone{(arrow.Poison > 0 ? $", and {arrow.Poison} by poison" : "")}"
-            : kind.Worn == WornOn.Arm ? "right-click to guard behind it" : kind.Armor > 0f ? $"takes away {kind.Armor * 100f:0}% of every blow{(kind.Warmth > 0.5f ? " and keeps the cold away" : kind.Warmth > 0f ? " and a little of the cold" : "")}"
+            : kind.Worn == WornOn.Arm ? "right-click to guard behind it" + (stack.Traits != Trait.None ? $". Lasts {kind.Uses} blows and weighs {kind.Grams / 1000f:0.#} kg" : "") : kind.Armor > 0f ? $"takes away {kind.Armor * 100f:0}% of every blow{(kind.Warmth > 0.5f ? " and keeps the cold away" : kind.Warmth > 0f ? " and a little of the cold" : "")}"
+            : kind.Glide > 0f ? $"glides {kind.Glide:0.#} m for each one it sinks, and lasts {kind.Uses} flights"
             : kind.Warmth > 0f ? "keeps the cold away" : kind.Shade > 0f ? "keeps the heat away"
             : session.Data.FoodOf(stack) is { Edible: true } food ? CookView.Describe(food) : "";
     }
+
+    /// <summary>How many percent better someone is with this many essences.</summary>
+    public float Gain(int count) => 100f * (session.Data.Powers?.After(count) ?? 0f);
+
+    private static string Doing(Power power) => power switch
+    {
+        Power.Health => "gives you health,", Power.Stamina => "gives you stamina,", Power.Running => "lets you run faster,",
+        Power.Gliding => "lets you glide further,", _ => "lets you carry more,",
+    };
 
     private void Show(bool cooking)
     {
@@ -147,10 +167,12 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         worn.AddThemeConstantOverride("separation", 14);
         worn.AddChild(_wornGrid);
         worn.AddChild(new Label { Text = "What you wear", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter });
-        foreach (var child in new Control[] { _grid, worn, _weight, _weightText, _hint })
+        _powers.AddThemeColorOverride("font_color", RelicColor);
+        foreach (var child in new Control[] { _grid, worn, _weight, _weightText, _powers, _hint })
             box.AddChild(child);
         AddChild(_held);
         session.PackChanged += Refresh;
+        session.PowersChanged += Refresh;
         session.ChestChanged += Refresh;
         Refresh();
     }
@@ -158,6 +180,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     public override void _ExitTree()
     {
         session.PackChanged -= Refresh;
+        session.PowersChanged -= Refresh;
         session.ChestChanged -= Refresh;
     }
 
@@ -194,12 +217,14 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
                 _worn[i].Name.Text = $"{(WornOn)(i + 1)}";
         if (session.Chest is { } chest)
             Fill(_chestSlots, _chestGrid, chest.Slots);
-        var rules = session.Data.Pack;
-        _weight.MaxValue = rules.MaxGrams;
+        _weight.MaxValue = pack.MaxGrams;
         _weight.Value = pack.Grams;
-        _weightFill.BgColor = pack.Grams > rules.ComfortGrams ? new Color(0.9f, 0.55f, 0.2f) : new Color(0.45f, 0.8f, 0.3f);
-        _weightText.Text = $"{pack.Grams / 1000f:0.0} of {rules.MaxGrams / 1000f:0} kg" +
-            (pack.Slow > 0 ? $", {pack.Slow}% slower" : $", slows you above {rules.ComfortGrams / 1000f:0} kg");
+        _weightFill.BgColor = pack.Grams > pack.ComfortGrams ? new Color(0.9f, 0.55f, 0.2f) : new Color(0.45f, 0.8f, 0.3f);
+        _weightText.Text = $"{pack.Grams / 1000f:0.0} of {pack.MaxGrams / 1000f:0} kg" +
+            (pack.Slow > 0 ? $", {pack.Slow}% slower" : $", slows you above {pack.ComfortGrams / 1000f:0} kg");
+        var powers = Enum.GetValues<Power>().Where(p => session.Powers[p] > 0).Select(p => $"{p.ToString().ToLowerInvariant()} +{Gain(session.Powers[p]):0.#}%").ToList();
+        _powers.Visible = powers.Count > 0;
+        _powers.Text = $"From essences: {string.Join(", ", powers)}";
         // What was being dragged may be gone, or something else may have taken its place.
         var source = _fromChest ? session.Chest : pack;
         if (_from >= 0 && (source == null || _from >= source.All.Count || source.All[_from] is var now && (now.Empty || !now.Same(_dragged))))
@@ -219,10 +244,15 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             if (stack.Empty)
             {
                 slot.Name.Text = slot.Count.Text = "";
+                slot.Name.Modulate = Colors.White;
                 continue;
             }
-            var kind = session.Data.Items[stack.Item];
+            var kind = session.Data.KindOf(stack);
+            slot.Name.Modulate = stack.Traits == Trait.None ? Colors.White : RelicColor;
             slot.Color.Color = new Color(session.Data.ColorOf(stack) << 8 | 0xFF);
+            // The names of relics are longer.
+            slot.Name.AddThemeFontSizeOverride("font_size", stack.Traits == Trait.None ? 13 : 11);
+            slot.Name.AddThemeConstantOverride("line_spacing", stack.Traits == Trait.None ? 3 : -2);
             slot.Name.Text = session.Data.NameOf(stack);
             slot.Count.Text = Amount(kind, stack);
         }

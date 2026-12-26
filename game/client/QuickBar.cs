@@ -74,7 +74,9 @@ public partial class QuickBar(ClientSession session) : HBoxContainer
             }
             var stack = session.Pack.Slots[i];
             color.Color = new Color(session.Data.ColorOf(stack) << 8 | 0xFF);
-            name.Text = session.Data.NameOf(stack);
+            // Too little room for what is better about a relic. The pack tells.
+            name.Text = stack.Traits == Trait.None ? session.Data.NameOf(stack) : session.Data.Items[stack.Item].Name;
+            name.Modulate = stack.Traits == Trait.None ? Colors.White : PackView.RelicColor;
             count.Text = PackView.Amount(kind, stack);
         }
     }

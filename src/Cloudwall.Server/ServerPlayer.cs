@@ -78,8 +78,10 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public bool KnownToSend;
     public GameServer.Making? Making;
     public Vitals Vitals = new();
+    /// <summary>The essences they took in.</summary>
+    public Powers Powers;
     /// <summary>What the player was last told about them.</summary>
-    public (byte Health, byte Food, byte Water, sbyte Exposure, sbyte Feels, bool Wet, Effect Effect, byte Tens, byte Poison)? ShownVitals;
+    public (byte Most, byte Health, byte Food, byte Water, sbyte Exposure, sbyte Feels, bool Wet, Effect Effect, byte Tens, byte Poison)? ShownVitals;
     public uint NextDrinkTick, NextEatTick, NextMendTick, NextInspectTick;
     /// <summary>Their fishing line, where they stood when they cast it, and when something bites or gets away.</summary>
     public FishingLine Line;

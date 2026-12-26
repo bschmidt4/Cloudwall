@@ -179,6 +179,12 @@ public sealed class ClientSession : IDisposable
     /// <summary>What the local player carries, as last confirmed by the server.</summary>
     public Pack Pack { get; private set; } = new(GameData.Empty);
     public event Action? PackChanged;
+    /// <summary>The essences the player has taken in.</summary>
+    public Powers Powers { get; private set; }
+    private bool _powersKnown;
+    public event Action? PowersChanged;
+    /// <summary>The player just became better at something for good.</summary>
+    public event Action<Power>? Strengthened;
     /// <summary>The slot of the pack that is in hand.</summary>
     public int Hand { get; private set; }
     public ItemKind? InHand => Pack.KindIn(Hand);
@@ -647,6 +653,17 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    /// <summary>Takes in an essence from a slot of the pack, for good.</summary>
+    public void Absorb(int slot)
+    {
+        _writer.Begin(MessageType.Absorb).Byte((byte)slot);
+        _writer.UInt16(Pack.Slots[slot].Item);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>Whether taking in one of these would still do anything.</summary>
+    public bool Gains(Power power) => Data.Powers?.Helps(Powers[power]) == true;
+
     /// <summary>Cooks a meal of these on a fire. The ingredients come from the pack once it is done.</summary>
     public void Cook(uint fire, IReadOnlyList<ItemKind> pot, int times = 1)
     {
@@ -697,10 +714,11 @@ public sealed class ClientSession : IDisposable
     }
 
     /// <summary>For testing: creates items.</summary>
-    public void GiveItem(ushort item, int count)
+    public void GiveItem(ushort item, int count, Trait traits = Trait.None)
     {
         _writer.Begin(MessageType.GiveItem).UInt16(item);
         _writer.UInt16((ushort)count);
+        _writer.Byte((byte)traits);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
@@ -779,7 +797,7 @@ public sealed class ClientSession : IDisposable
                 break;
             case MessageType.Vitals:
             {
-                var vitals = new Vitals { Health = r.Byte(), Food = r.Byte(), Water = r.Byte(), Exposure = r.SByte() };
+                var vitals = new Vitals { Most = r.Byte(), Health = r.Byte(), Food = r.Byte(), Water = r.Byte(), Exposure = r.SByte() };
                 var weather = (r.SByte() / 50f, r.Bool());
                 (vitals.Effect, vitals.EffectFor) = ((Effect)r.Byte(), r.Byte() * 10f);
                 vitals.Poison = r.Byte();
@@ -787,6 +805,16 @@ public sealed class ClientSession : IDisposable
                     (Vitals, Weather) = (vitals, weather);
                 break;
             }
+            case MessageType.Powers:
+                if (Powers.Read(ref r) is var powers && !r.Failed)
+                {
+                    // The first one only tells what was so before.
+                    var gained = _powersKnown ? Enum.GetValues<Power>().Where(p => powers[p] > Powers[p]).ToList() : [];
+                    (Powers, _powersKnown) = (powers, true);
+                    PowersChanged?.Invoke();
+                    gained.ForEach(p => Strengthened?.Invoke(p));
+                }
+                break;
             case MessageType.Pack:
                 if (Pack.Read(ref r, Data) is { } pack)
                 {
@@ -1260,8 +1288,8 @@ public sealed class ClientSession : IDisposable
             && predictedThen.Stamina == self.Stamina && predictedThen.Flags == self.Flags && predictedThen.Slow == self.Slow
             && predictedThen.Burden == self.Burden && predictedThen.Cart == self.Cart && Vector3.Distance(predictedThen.Axle, self.Axle) <= CorrectionThreshold
             && predictedThen.AirTicks == self.AirTicks && predictedThen.JumpWait == self.JumpWait && predictedThen.Down == self.Down
-            && (predictedThen.SwingTicks, predictedThen.DrawTicks, predictedThen.Guard, predictedThen.Windup, predictedThen.Guarded, predictedThen.GuardRest, predictedThen.Dodge, predictedThen.Stagger, predictedThen.Glider)
-                == (self.SwingTicks, self.DrawTicks, self.Guard, self.Windup, self.Guarded, self.GuardRest, self.Dodge, self.Stagger, self.Glider))
+            && (predictedThen.SwingTicks, predictedThen.DrawTicks, predictedThen.Guard, predictedThen.Windup, predictedThen.Guarded, predictedThen.GuardRest, predictedThen.Dodge, predictedThen.Stagger, predictedThen.Glider, predictedThen.Breath, predictedThen.Fleet)
+                == (self.SwingTicks, self.DrawTicks, self.Guard, self.Windup, self.Guarded, self.GuardRest, self.Dodge, self.Stagger, self.Glider, self.Breath, self.Fleet))
             return;
 
         LastCorrection = (predictedThen, self);

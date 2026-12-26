@@ -18,8 +18,8 @@ public static class FirstSteps
         float feels = session.Weather.Feels;
         // Something that helps may already be in the pack.
         // The best of them, if it is better than what is worn there already.
-        string Unworn(System.Func<ItemKind, float> helps) => session.Pack.Slots.Where(s => !s.Empty).Select(s => session.Data.Items[s.Item])
-            .Where(k => k.Worn != WornOn.None && helps(k) > (session.Pack.Worn[(int)k.Worn - 1] is { Empty: false } worn ? helps(session.Data.Items[worn.Item]) : 0f))
+        string Unworn(System.Func<ItemKind, float> helps) => session.Pack.Slots.Where(s => !s.Empty).Select(s => session.Data.KindOf(s))
+            .Where(k => k.Worn != WornOn.None && helps(k) > (session.Pack.Worn[(int)k.Worn - 1] is { Empty: false } worn ? helps(session.Data.KindOf(worn)) : 0f))
             .MaxBy(helps) is { } clothes ? $"Press Tab and right-click your {clothes.Name.ToLowerInvariant()} to put it on" : "";
         if (feels < -Vitals.Pleasant && Unworn(k => k.Warmth) is { Length: > 0 } cloak)
             return cloak;

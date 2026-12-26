@@ -90,7 +90,7 @@ public sealed partial class GameServer
     {
         float armor = 0f;
         for (int i = 0; i < Pack.WornSlots && damage > 0f; i++)
-            if (p.Pack.Worn[i] is { Empty: false } worn && _options.Data.Items[worn.Item].Armor is > 0f and var some)
+            if (p.Pack.Worn[i] is { Empty: false } worn && _options.Data.KindOf(worn).Armor is > 0f and var some)
             {
                 armor += some;
                 WearOut(p, p.Pack.SlotFor((WornOn)(i + 1)));
@@ -146,7 +146,7 @@ public sealed partial class GameServer
         StopMaking(p);
         EndLine(p);
         _writer.Begin(MessageType.Hurt).Byte((byte)cause);
-        _writer.Byte((byte)Math.Clamp(MathF.Ceiling(amount), 1f, 100f));
+        _writer.Byte((byte)Math.Clamp(MathF.Ceiling(amount), 1f, 255f));
         _writer.Bool(from != null);
         if (from is { } source)
             _writer.Single(MathF.Atan2(p.World.X - source.X, p.World.Z - source.Z));
@@ -173,8 +173,9 @@ public sealed partial class GameServer
         // Someone fast can reach the bottom of a river within one step, before they count as swimming.
         if (_collision.WaterAt(p.World, out _) - p.World.Y is > 0f and var depth)
             harm *= MathF.Max(0f, 1f - depth / CombatRules.SoftWater);
-        if (Hurt(p, harm, DeathCause.Fell))
+        if (Hurt(p, p.Vitals.Share(harm), DeathCause.Fell))
             return true;
+        // However much health they have, the same falls throw everyone down.
         if (harm >= CombatRules.Heavy)
             KnockDown(p, default);
         return false;
@@ -206,7 +207,7 @@ public sealed partial class GameServer
                     && Blow(form, pose, velocity, turning, p.World) is var blow && rules.LogHarm(blow.Length()) is > 0f and var harm)
                 {
                     p.NextCrushTick = CurrentTick + CrushEveryTicks;
-                    if (Hurt(p, harm, DeathCause.Crushed, pose.Position) || harm < CombatRules.Heavy)
+                    if (Hurt(p, p.Vitals.Share(harm), DeathCause.Crushed, pose.Position) || harm < CombatRules.Heavy)
                         continue;
                     float speed = blow.Length();
                     KnockDown(p, (blow with { Y = 0f }) * 0.6f + new Vector3(0f, MathF.Min(4f, speed * 0.4f), 0f));

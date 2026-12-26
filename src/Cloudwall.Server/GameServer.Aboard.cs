@@ -54,7 +54,7 @@ public sealed partial class GameServer
             {
                 island.Vaulted = true;
                 var dice = Dice.Secret(island.Secret, 3);
-                Put(island.Shape.VaultChest, _options.Data.Treasure?.Vault.Fill(ref dice) ?? []);
+                Put(island.Shape.VaultChest, _options.Data.Treasure is { } treasure ? [.. treasure.Vault.Fill(ref dice), .. treasure.Essences.Fill(ref dice)] : []);
             }
         }
     }

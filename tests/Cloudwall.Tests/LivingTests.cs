@@ -12,7 +12,7 @@ namespace Cloudwall.Tests;
 
 public sealed class LivingTests : IDisposable
 {
-    private static string At(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "data", name));
+    internal static string At(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "data", name));
     internal static readonly GameData Real = GameData.Parse(At("items.json"), At("rules.json"), At("recipes.json"), At("pieces.json"), At("dishes.json"));
     private static readonly LivingRules Rules = Real.Living!;
     private static readonly LandMap Land = GatherTests.Land;

@@ -142,6 +142,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (_clock - _joinedAt > 2)
                 _hud.Say($"You found out how to cook {dish.Name.ToLowerInvariant()}!");
         };
+        _session.Strengthened += power => _hud.Say($"Your {power.ToString().ToLowerInvariant()} is now {_pack.Gain(_session.Powers[power]):0.#}% better, for good.", 5f);
         _session.ToolBroke += tool => _hud.Say($"Your {tool.Name.ToLowerInvariant()} broke.");
         _session.Struck += struck =>
         {
@@ -244,6 +245,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role == "looker" ? new LookPilot(args.Get("seconds", 20))
                     : role == "sailor" ? new GlidePilot(_session)
                     : role is "solver" or "guesser" or "late" ? new PuzzlePilot(_session, role, () => _stone, id => _islands.Of(id)?.Puzzle)
+                    : role is "blessed" or "reborn" ? new RelicPilot(_session, role)
                     : role is "settler" or "islander" or "castaway" ? new AboardPilot(_session, role)
                     : role == "rafter" ? new RaftPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
@@ -324,12 +326,23 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             else
                 _session.Eat(_session.Hand);
         }
+        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && EssenceInHand is { } power)
+        {
+            _ignoreClick = true;
+            if (_session.Gains(power))
+                _session.Absorb(_session.Hand);
+            else
+                _hud.Say("You have taken in all that can help you.", 2f);
+        }
         else if (e is InputEventMouseButton { Pressed: true } && _autopilot == null && !Controlling && _session.Joined)
         {
             _ignoreClick = true;
             Input.MouseMode = Input.MouseModeEnum.Captured;
         }
     }
+
+    /// <summary>What a click would make them better at for good, or null.</summary>
+    private Power? EssenceInHand => _session.Predicted.Burden == Burden.None ? _session.InHand?.Grants : null;
 
     /// <summary>What a click would eat, or null.</summary>
     private Meal? FoodInHand => _session.Vitals != null && _session.Predicted.Burden == Burden.None && _session.InHand != null && _session.Data.FoodOf(_session.Pack.Slots[_session.Hand]) is { Edible: true } food ? food : null;
@@ -541,7 +554,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     {
         // A bag's contents aren't known, so just try.
         if (!item.Items.Empty && _session.Pack.RoomFor(item.Items) == 0)
-            SayNoRoom(_session.Data.Items[item.Items.Item]);
+            SayNoRoom(_session.Data.KindOf(item.Items));
         else
         {
             _session.PickUp(item.Id);
@@ -558,7 +571,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>Whether the player looks at a chest with nothing in it.</summary>
     private bool _emptied;
 
-    private void SayNoRoom(ItemKind kind, int count = 1) => _hud.Say(_session.Pack.Grams + kind.Grams * count > _session.Data.Pack.MaxGrams
+    private void SayNoRoom(ItemKind kind, int count = 1) => _hud.Say(_session.Pack.Grams + kind.Grams * count > _session.Pack.MaxGrams
         ? "That is too heavy to carry as well." : "Your pack is full.", 2f);
 
     /// <summary>Finds whatever can be picked up closest to where the camera points, within reach.</summary>
@@ -736,8 +749,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 : Robs ? Lines(BodyPrompt, _build?.Prompt) : Lines(CanRob ? "" : BodyPrompt, _garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : !_haul.CanAct && AtFire ? _fire.Prompt : "",
                     !_haul.CanAct && !AtBench && _canDrink && !(AtFire && _fire.CanAct) ? _session.Vitals is not { Water: < Vitals.Enough } ? "E: fill your flask" : _session.Pack.Thirsty ? "E: drink and fill your flask" : "E: drink" : "",
                     AtFire && !AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the fire apart" : "",
-                    FoodInHand is { } food && _session.Vitals!.Value.Wants(food, _session.InHand!.Cures) ? $"Click: {(_session.InHand!.Holds > 0 ? "drink from" : "eat")} {_session.Data.NameOf(_session.Pack.Slots[_session.Hand]).ToLowerInvariant()} ({CookView.Describe(food)})" : "", _build?.Prompt,
-                    AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the workbench with you" : "", FoodInHand == null && _fish.Prompt == "" ? _work?.Prompt : "", _craft.Doing(_clock));
+                    FoodInHand is { } food && _session.Vitals!.Value.Wants(food, _session.InHand!.Cures) ? $"Click: {(_session.InHand!.Holds > 0 ? "drink from" : "eat")} {_session.Data.NameOf(_session.Pack.Slots[_session.Hand]).ToLowerInvariant()} ({CookView.Describe(food)})" : "", EssenceInHand is { } power && _session.Gains(power) ? $"Click: take in the {_session.InHand!.Name.ToLowerInvariant()}" : "", _build?.Prompt,
+                    AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the workbench with you" : "", FoodInHand == null && EssenceInHand == null && _fish.Prompt == "" ? _work?.Prompt : "", _craft.Doing(_clock));
         if (_target.Kind == ObjectKind.Cache)
             return Lines("E: open the chest", BuildLine);
         var items = _target.Items;
@@ -1035,10 +1048,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             else
                 Press(button.GetGlobalRect().GetCenter());
         }
-        if (_autopilot is HuntPilot { RightClick: { } thing })
+        if (_autopilot is HuntPilot { RightClick: { } } or RelicPilot { RightClick: { } })
         {
+            int thing = (_autopilot as HuntPilot)?.RightClick ?? ((RelicPilot)_autopilot).RightClick!.Value;
             if (DisplayServer.GetName() == "headless")
-                _session.Wear(thing);
+                _pack.Use(thing, really: true);
             else
                 foreach (bool down in new[] { true, false })
                     GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = down, Position = _pack.CenterOf(thing), GlobalPosition = _pack.CenterOf(thing) });

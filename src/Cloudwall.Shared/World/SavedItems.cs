@@ -9,11 +9,11 @@ namespace Cloudwall.Shared.World;
 public sealed record SavedMeal(string Dish, int Food, int Water, Effect Effect, int Minutes);
 
 /// <summary>Items as saved: by id, because their order in the list can change.</summary>
-public readonly record struct SavedStack(int Slot, string Item, int Count, int Wear, SavedMeal? Meal = null)
+public readonly record struct SavedStack(int Slot, string Item, int Count, int Wear, SavedMeal? Meal = null, Trait Traits = Trait.None)
 {
     public static SavedStack[] From(IReadOnlyList<ItemStack> slots, GameData data) =>
         [.. slots.Select((s, i) => (s, i)).Where(p => !p.s.Empty).Select(p => new SavedStack(p.i, data.Items[p.s.Item].Id, p.s.Count, p.s.Wear,
-            p.s.Meal is var m && m == default ? null : new SavedMeal(data.DishOf(p.s)?.Id ?? "", m.Food, m.Water, m.Effect, m.Minutes)))];
+            p.s.Meal is var m && m == default ? null : new SavedMeal(data.DishOf(p.s)?.Id ?? "", m.Food, m.Water, m.Effect, m.Minutes), p.s.Traits))];
 
     /// <summary>What someone wears is saved as if in slots from here on, whatever the size of their pack.</summary>
     public const int FirstWorn = 200;
@@ -37,7 +37,7 @@ public readonly record struct SavedStack(int Slot, string Item, int Count, int W
             $"This world contains \"{Item}\", which is not in items.json. Put it back to open this world.");
         if (Count is < 1 or > ushort.MaxValue || Wear is < 0 or > ushort.MaxValue || Slot is < 0 or >= FirstWorn + Pack.WornSlots)
             throw new InvalidDataException($"A saved stack of {Item} is damaged.");
-        var stack = new ItemStack(kind.Index, (ushort)Count, (ushort)Wear);
+        var stack = new ItemStack(kind.Index, (ushort)Count, (ushort)Wear, Traits: Traits);
         if (Meal is not { } meal)
             return stack;
         if (meal.Food is < 0 or > 100 || meal.Water is < 0 or > 100 || meal.Minutes is < 0 or > byte.MaxValue || !Enum.IsDefined(meal.Effect))

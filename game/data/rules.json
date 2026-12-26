@@ -170,17 +170,50 @@
       "picks": 5,
       "of": [
         { "item": "cloud_silk", "least": 5, "most": 9, "chance": 20 },
-        { "item": "silk_glider", "chance": 3 },
-        { "item": "scale_vest", "chance": 3 },
-        { "item": "scale_cap", "chance": 3 },
-        { "item": "bear_cloak", "chance": 3 },
-        { "item": "fang_spear", "chance": 3 },
-        { "item": "shell_shield", "chance": 3 },
-        { "item": "stone_sword", "chance": 2 },
+        // A "relic" is better than what can be made. See "traits".
+        { "item": "silk_glider", "chance": 3, "relic": true },
+        { "item": "scale_vest", "chance": 3, "relic": true },
+        { "item": "scale_cap", "chance": 3, "relic": true },
+        { "item": "bear_cloak", "chance": 3, "relic": true },
+        { "item": "fang_spear", "chance": 3, "relic": true },
+        { "item": "shell_shield", "chance": 3, "relic": true },
+        { "item": "stone_sword", "chance": 3, "relic": true },
+        { "item": "bow", "chance": 3, "relic": true },
         { "item": "venom_arrow", "least": 15, "most": 30, "chance": 3 },
         { "item": "stone_scale", "least": 8, "most": 15, "chance": 2 }
       ]
+    },
+    // Each vault holds one of these as well.
+    "essences": {
+      "picks": 1,
+      "of": [
+        { "item": "essence_health" },
+        { "item": "essence_stamina" },
+        { "item": "essence_running" },
+        { "item": "essence_gliding" },
+        { "item": "essence_carrying" }
+      ]
     }
+  },
+  // What is better about relics, as a part of what the thing is like without. 0.25 is a quarter more damage, armor or distance,
+  // and for "quick" and "light" that much less time or weight. "warm" is added to "warmth" in items.json. "second" is how often a
+  // relic has two of these.
+  "traits": {
+    "sharp": 0.25,
+    "taut": 0.25,
+    "tough": 0.15,
+    "soaring": 0.25,
+    "quick": 0.2,
+    "warm": 0.4,
+    "light": 0.5,
+    "lasting": 1,
+    "second": 0.35
+  },
+  // What essences do for good. Nobody ever gets more than the "ceiling" beyond what everyone has. Each essence "closes" this part of
+  // what is missing to that, so the first of each kind adds 5% and later ones less and less.
+  "powers": {
+    "ceiling": 0.3,
+    "closes": 0.1667
   },
   // Whoever leaves the game stays behind asleep, and can be hurt, killed and robbed, except close to where new players arrive.
   "sleep": {

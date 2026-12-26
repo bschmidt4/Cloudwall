@@ -343,6 +343,7 @@ public sealed partial class GameServer
             MessageType.MakeCart when known && _options.AllowShortcuts => OnMakeCart(player!, ref r),
             MessageType.Drink when known => OnDrink(player!, ref r),
             MessageType.Eat when known => OnEat(player!, ref r),
+            MessageType.Absorb when known => OnAbsorb(player!, ref r),
             MessageType.Cook when known => OnCook(player!, ref r),
             MessageType.AddFuel when known => OnAddFuel(player!, ref r),
             MessageType.Cast when known => OnCast(player!, ref r),
@@ -394,14 +395,14 @@ public sealed partial class GameServer
         var p = new ServerPlayer(peer, _nextId++, record?.Name ?? name, key)
         {
             Start = record != null && record.Start < _options.StartPoints ? record.Start : Random.Shared.Next(_options.StartPoints),
-            BedReady = record?.BedReady ?? 0,
+            BedReady = record?.BedReady ?? 0, Powers = record?.Powers ?? default,
         };
         if (record == null || record.Sleep.Fate == SleepFate.Killed || !TryReturn(p, record.State, record.Ground))
             Spawn(p);
         LoadPack(p, record);
-        p.Vitals = record?.Vitals ?? new Vitals();
+        p.Vitals = VitalsFor(p, record);
         // Leaving for a moment must not be a way to heal in the middle of a fight.
-        p.Vitals.HurtFor = p.Vitals.Health < Vitals.Full ? _options.Data.Combat?.HealDelay ?? 0f : 0f;
+        p.Vitals.HurtFor = p.Vitals.Health < p.Vitals.Most ? _options.Data.Combat?.HealDelay ?? 0f : 0f;
         _byPeer[peer] = p;
         _players[p.Id] = p;
         _grid.Set(p.Id, p.World);
@@ -420,6 +421,7 @@ public sealed partial class GameServer
         _writer.UInt32((uint)(land >> 32));
         _writer.Bool(_options.AllowShortcuts);
         Send(peer, Delivery.Reliable);
+        SendPowers(p);
         SendPack(p);
         if (WriteDayTime())
             Send(peer, Delivery.Reliable);
@@ -447,11 +449,13 @@ public sealed partial class GameServer
         if (BesideBed(p) is { } bed)
         {
             p.State = new MoveState { Position = p.World = bed };
+            Rest(p);
             return;
         }
         p.State = new MoveState { Frame = _options.SpawnFrame };
         p.World = _options.SpawnPoint(p.Id, p.Start);
         p.State.Position = p.World - Frames.PositionAt(p.State.Frame, CurrentTick);
+        Rest(p);
     }
 
     /// <summary>Puts a player back where they logged out, if that place still exists.</summary>
@@ -472,6 +476,7 @@ public sealed partial class GameServer
             for (int i = 0; i < 20 && Builds.PiecesNear(state.Position, 3f).Any(n => BuildingMap.Touches(n.Building.BoxesOf(n.Piece), state.Position)); i++)
                 state.Position.Y += 0.25f;
         state.LetGo();
+        Strengthen(p, ref state);
         state.Calm();
         p.State = state;
         p.World = Frames.PositionAt(state.Frame, CurrentTick) + state.Position;
@@ -498,7 +503,7 @@ public sealed partial class GameServer
             UpdateProps(p);
             UpdateBuildings(p);
         }
-        p.Vitals = new Vitals();
+        p.Vitals = Vitals.Fresh(MostHealth(p));
         SendVitals(p);
         _writer.Begin(MessageType.Died).Byte((byte)cause);
         _writer.String(NameFor(p, by?.Key));
@@ -527,6 +532,7 @@ public sealed partial class GameServer
         if (Builds?.PiecesNear(p.World, 40f).Any() == true && _collision.Sweep(p.World + new Vector3(0f, 60f, 0f), new Vector3(0f, -60f, 0f), out var top))
             p.World.Y += 60f + top.Travel.Y;
         p.State = new MoveState { Position = p.World, Facing = p.State.Facing };
+        Rest(p);
         return true;
     }
 
@@ -624,7 +630,7 @@ public sealed partial class GameServer
             return;
         float ground = p.State.Frame == 0 && _terrain != null
             ? _terrain.Map.StandingHeightAt(p.State.Position.X, p.State.Position.Z) : float.NaN;
-        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, p.State, ground, p.SavedPack, p.SavedKnown, p.Vitals, p.Sleep, p.BedReady));
+        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, p.State, ground, p.SavedPack, p.SavedKnown, p.Vitals, p.Sleep, p.BedReady, p.Powers));
     }
 
     /// <summary>Changes the ground, lifting anyone standing on it so that they aren't buried.</summary>
@@ -810,7 +816,8 @@ public sealed partial class GameServer
     {
         p.State.Slow = (byte)Math.Min(90, p.Pack.Slow + CartSlow(p));
         Arm(p);
-        p.State.Glider = (byte)MathF.Round((p.Pack.KindIn(p.BestGlider)?.Glide ?? 0f) * 10f);
+        p.State.Glider = (byte)MathF.Min(byte.MaxValue, MathF.Round((p.Pack.KindIn(p.BestGlider)?.Glide ?? 0f) * (10f + Percent(p, Power.Gliding) / 10f)));
+        Strengthen(p, ref p.State);
         p.State.Set(MoveFlags.Tireless, p.Vitals.Effect == Effect.Tireless);
         p.GrantBudget();
         // Normally exactly one input is waiting. After a hiccup several arrive together, so catch up quickly.

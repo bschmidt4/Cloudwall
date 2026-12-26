@@ -77,8 +77,9 @@ public sealed partial class GameServer
                 continue;
             var body = new ServerPlayer(NoPeer, _nextId++, record.Name, key)
             {
-                Start = record.Start, State = record.State, Vitals = record.Vitals ?? new Vitals(), BedReady = record.BedReady, Sleep = record.Sleep,
+                Start = record.Start, State = record.State, BedReady = record.BedReady, Sleep = record.Sleep, Powers = record.Powers,
             };
+            body.Vitals = VitalsFor(body, record);
             LieDown(body, record);
             // The floor below them may be gone, or they were in the middle of a fall. A few at a time, as there may be many.
             if (_sleepers.ContainsKey(body.Id))
@@ -93,7 +94,7 @@ public sealed partial class GameServer
             return;
         var body = new ServerPlayer(NoPeer, _nextId++, p.Name, p.Key)
         {
-            Start = p.Start, State = p.State, Vitals = p.Vitals, BedReady = p.BedReady, Sleep = new Sleep(Clock()),
+            Start = p.Start, State = p.State, Vitals = p.Vitals, Powers = p.Powers, BedReady = p.BedReady, Sleep = new Sleep(Clock()),
             // The log that just slid off their shoulder does them no harm.
             NextCrushTick = p.NextCrushTick,
         };
@@ -262,7 +263,7 @@ public sealed partial class GameServer
         // Someone who holds on to a wall slides down it, and a glider sets them down gently. Leaving must not be a way out of a fall, though.
         if (!(fellAsleep && (state.Climbing || glides)) && (fell > 0f || speed > 0f) && _options.Data.Combat is { } rules)
         {
-            float harm = rules.FallHarm(MathF.Min(Locomotion.MaxFallSpeed, MathF.Sqrt(speed * speed + 2f * Locomotion.Gravity * MathF.Max(0f, fell))));
+            float harm = body.Vitals.Share(rules.FallHarm(MathF.Min(Locomotion.MaxFallSpeed, MathF.Sqrt(speed * speed + 2f * Locomotion.Gravity * MathF.Max(0f, fell)))));
             if (depth > 0f)
                 harm *= MathF.Max(0f, 1f - depth / CombatRules.SoftWater);
             if (Hurt(body, harm, DeathCause.Fell))
@@ -293,7 +294,7 @@ public sealed partial class GameServer
     private void DieAsleep(ServerPlayer body, DeathCause cause, ServerPlayer? by)
     {
         LosePack(body, cause);
-        body.Vitals = new Vitals();
+        body.Vitals = Vitals.Fresh(MostHealth(body));
         body.Sleep = body.Sleep with { Fate = SleepFate.Killed, Cause = cause, By = by?.Key };
         ForgetSleeper(body);
         Remember(body);

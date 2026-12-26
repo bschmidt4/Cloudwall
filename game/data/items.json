@@ -31,6 +31,13 @@
   { "id": "stone_scale", "name": "Stone scale", "kg": 1, "stack": 20, "color": "6f7a86" },
   // Only from the ruins on cloud islands.
   { "id": "cloud_silk", "name": "Cloud silk", "kg": 0.1, "stack": 20, "color": "dff2fa" },
+  // Only from vaults. One that "grants" health, stamina, running, gliding or carrying makes whoever takes it in a little better at that,
+  // for good. See "powers" in rules.json.
+  { "id": "essence_health", "name": "Essence of health", "kg": 0.1, "stack": 10, "color": "ff6b6b", "grants": "health" },
+  { "id": "essence_stamina", "name": "Essence of stamina", "kg": 0.1, "stack": 10, "color": "7be36b", "grants": "stamina" },
+  { "id": "essence_running", "name": "Essence of running", "kg": 0.1, "stack": 10, "color": "ffd45e", "grants": "running" },
+  { "id": "essence_gliding", "name": "Essence of gliding", "kg": 0.1, "stack": 10, "color": "8fd8ff", "grants": "gliding" },
+  { "id": "essence_carrying", "name": "Essence of carrying", "kg": 0.1, "stack": 10, "color": "c79bff", "grants": "carrying" },
   { "id": "feather", "name": "Feather", "kg": 0.01, "stack": 50, "color": "c9553a" },
   // "worn" is head or body. "warmth" and "shade" are how much of the cold and heat it takes away, compared with "climate"
   // in rules.json.

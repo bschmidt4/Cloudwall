@@ -36,6 +36,8 @@ public record struct Vitals()
     /// <summary>How long a bite takes.</summary>
     public const uint EatTicks = SimConfig.TickRate / 2;
 
+    /// <summary>How much health they can have. More than others for whoever took in essences. Not saved, but worked out from those.</summary>
+    public float Most = Full;
     public float Health = Full, Food = Full, Water = Full, Exposure;
     /// <summary>How long they stay wet, in seconds.</summary>
     public float WetFor;
@@ -52,6 +54,19 @@ public record struct Vitals()
 
     public readonly bool Dead => Health <= 0f;
     public readonly bool Wet => WetFor > 0f;
+
+    /// <summary>As good as new.</summary>
+    public static Vitals Fresh(float most) => new() { Most = most, Health = most };
+
+    /// <summary>For harm that goes by what kills, such as a deep fall, which must do so however much health someone has.</summary>
+    public readonly float Share(float harm) => harm * Most / Full;
+
+    /// <summary>Changes how much health they can have. What is gained is there at once.</summary>
+    public void Grow(float most)
+    {
+        Health = Math.Clamp(Health + MathF.Max(0f, most - Most), 0f, most);
+        Most = most;
+    }
 
     /// <summary>What it feels like, on the scale of <see cref="RegionClimate"/>.</summary>
     public static float Feels(in Surroundings at, LivingRules rules)
@@ -123,7 +138,7 @@ public record struct Vitals()
         if (harm > 0f)
             Health = MathF.Max(0f, Health - Full * harm * minutes);
         else if (HurtFor <= 0f && poison <= 0f)
-            Health = MathF.Min(Full, Health + Full * healing * minutes / rules.HealMinutes);
+            Health = MathF.Min(Most, Health + Most * healing * minutes / rules.HealMinutes);
         HurtFor = MathF.Max(0f, HurtFor - seconds);
     }
 }

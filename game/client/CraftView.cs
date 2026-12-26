@@ -147,7 +147,7 @@ public partial class CraftView(ClientSession session) : PanelContainer
             if (cost.Count == 0)
                 continue;
             var tool = session.Pack.Slots[i];
-            var kind = session.Data.Items[tool.Item];
+            var kind = session.Data.KindOf(tool);
             row.Color.Color = new Color(kind.Color << 8 | 0xFF);
             row.Name.Text = $"{kind.Name}, {100 - 100 * tool.Wear / kind.Uses}% left";
             row.One.Disabled = !Fill(row.Needs, cost, Bench == null ? "At a workbench:   " : "") || Bench == null || making != null;

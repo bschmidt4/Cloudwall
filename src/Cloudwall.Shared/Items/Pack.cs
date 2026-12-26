@@ -4,22 +4,25 @@ namespace Cloudwall.Shared.Items;
 
 /// <param name="Wear">How many uses are gone, for things that wear out.</param>
 /// <param name="Meal">What each of them gives, for cooked meals.</param>
-public readonly record struct ItemStack(ushort Item, ushort Count, ushort Wear = 0, Meal Meal = default)
+/// <param name="Traits">What is better about it than about others, for relics.</param>
+public readonly record struct ItemStack(ushort Item, ushort Count, ushort Wear = 0, Meal Meal = default, Trait Traits = Trait.None)
 {
     public bool Empty => Count == 0;
 
     /// <summary>Whether these can be told apart from others in no way but their number.</summary>
-    public bool Same(in ItemStack other) => Item == other.Item && Wear == other.Wear && Meal == other.Meal;
+    public bool Same(in ItemStack other) => Item == other.Item && Wear == other.Wear && Meal == other.Meal && Traits == other.Traits;
 
     public void Write(PacketWriter w)
     {
-        // Nearly nothing is a meal, so that costs no more than one bit.
-        bool meal = !Empty && Meal != default;
-        w.VarUInt(Count * 2u + (meal ? 1u : 0u));
+        // Nearly nothing is a meal or a relic, so that costs no more than a bit each.
+        bool meal = !Empty && Meal != default, relic = !Empty && Traits != Trait.None;
+        w.VarUInt(Count * 4u + (meal ? 1u : 0u) + (relic ? 2u : 0u));
         if (Empty)
             return;
         w.VarUInt(Item);
         w.VarUInt(Wear);
+        if (relic)
+            w.Byte((byte)Traits);
         if (!meal)
             return;
         w.Byte(Meal.Dish);
@@ -32,9 +35,11 @@ public readonly record struct ItemStack(ushort Item, ushort Count, ushort Wear =
     public static ItemStack Read(ref PacketReader r)
     {
         uint code = r.VarUInt();
-        if ((ushort)(code / 2) is not (> 0 and var count))
+        if ((ushort)(code / 4) is not (> 0 and var count))
             return default;
         var stack = new ItemStack((ushort)r.VarUInt(), count, (ushort)r.VarUInt());
+        if ((code & 2) != 0)
+            stack = stack with { Traits = (Trait)r.Byte() };
         return code % 2 == 0 ? stack : stack with { Meal = new Meal(r.Byte(), r.Byte(), r.Byte(), (Effect)r.Byte(), r.Byte()) };
     }
 }
@@ -67,7 +72,13 @@ public sealed class Pack
         Worn = new ArraySegment<ItemStack>(_slots, ordinary, _slots.Length - ordinary);
     }
 
-    private int MaxGrams => _chest ? int.MaxValue : _data.Pack.MaxGrams;
+    /// <summary>How many percent more than others whoever carries this can carry.</summary>
+    public byte Strength { get; set; }
+
+    private int With(int grams) => (int)(grams * (100L + Strength) / 100);
+    /// <summary>The most that fits in, and how much of that slows nobody.</summary>
+    public int MaxGrams => _chest ? int.MaxValue : With(_data.Pack.MaxGrams);
+    public int ComfortGrams => With(_data.Pack.ComfortGrams);
 
     /// <summary>The ordinary slots, where anything can go.</summary>
     public IReadOnlyList<ItemStack> Slots { get; }
@@ -85,16 +96,15 @@ public sealed class Pack
     {
         get
         {
-            var rules = _data.Pack;
-            long over = Math.Clamp(Grams - rules.ComfortGrams, 0, rules.MaxGrams - rules.ComfortGrams);
-            return (byte)(over * rules.SlowestPercent / (rules.MaxGrams - rules.ComfortGrams));
+            int most = With(_data.Pack.MaxGrams) - ComfortGrams;
+            return (byte)((long)Math.Clamp(Grams - ComfortGrams, 0, most) * _data.Pack.SlowestPercent / most);
         }
     }
 
     /// <summary>The item in a slot, or null if it is empty.</summary>
     public ItemKind? KindIn(int slot) => slot >= 0 && slot < Slots.Count && !_slots[slot].Empty ? Kind(_slots[slot]) : null;
 
-    private ItemKind Kind(in ItemStack stack) => _data.Items[stack.Item];
+    private ItemKind Kind(in ItemStack stack) => _data.KindOf(stack);
 
     /// <summary>Whether something may go into a slot at all.</summary>
     private bool Suits(int slot, in ItemStack stack) => slot < Slots.Count || stack.Empty || (Kind(stack).Worn is not WornOn.None and var place && SlotFor(place) == slot);
@@ -160,11 +170,12 @@ public sealed class Pack
         return there with { Count = (ushort)count };
     }
 
+    /// <summary>How many there are to make something of. Relics don't count, or they could be used up by mistake.</summary>
     public int CountOf(ushort item)
     {
         int count = 0;
         foreach (var s in Slots)
-            count += !s.Empty && s.Item == item ? s.Count : 0;
+            count += !s.Empty && s.Item == item && s.Traits == Trait.None ? s.Count : 0;
         return count;
     }
 
@@ -172,7 +183,7 @@ public sealed class Pack
     public void Spend(ushort item, int count)
     {
         for (int i = Slots.Count - 1; i >= 0 && count > 0; i--)
-            if (!_slots[i].Empty && _slots[i].Item == item)
+            if (!_slots[i].Empty && _slots[i].Item == item && _slots[i].Traits == Trait.None)
                 count -= Take(i, count).Count;
     }
 
@@ -281,6 +292,7 @@ public sealed class Pack
     public void Write(PacketWriter w)
     {
         w.Byte((byte)Slots.Count);
+        w.Byte(Strength);
         foreach (var s in _slots)
             s.Write(w);
     }
@@ -288,7 +300,7 @@ public sealed class Pack
     /// <summary>Returns null if the message is damaged.</summary>
     public static Pack? Read(ref PacketReader r, GameData data, bool chest = false)
     {
-        var pack = new Pack(data, r.Byte(), chest);
+        var pack = new Pack(data, r.Byte(), chest) { Strength = r.Byte() };
         for (int i = 0; i < pack._slots.Length && !r.Failed; i++)
         {
             var stack = ItemStack.Read(ref r);

@@ -164,7 +164,7 @@ public static partial class Locomotion
         if (dodgeHeld && !s.Has(MoveFlags.DodgeHeld | MoveFlags.Exhausted) && s.Stamina > CombatRules.DodgeCost && s.Grounded && !loaded && s.Dodge == 0 && !jump && s.JumpWait == 0)
             StartDodge(ref s, move != Vector2.Zero ? Vector3.Normalize(direction) : new Vector3(sin, 0f, cos));
         s.Set(MoveFlags.DodgeHeld, dodgeHeld);
-        float speed = sprinting ? SprintSpeed : dazed ? WalkSpeed * 0.3f : s.Guarded > 0 ? WalkSpeed * 0.55f : s.Windup > 0 ? WalkSpeed * (s.DrawTicks > 0 ? 0.5f : 0.75f) : WalkSpeed;
+        float speed = sprinting ? SprintSpeed * (1f + s.Fleet / 100f) : dazed ? WalkSpeed * 0.3f : s.Guarded > 0 ? WalkSpeed * 0.55f : s.Windup > 0 ? WalkSpeed * (s.DrawTicks > 0 ? 0.5f : 0.75f) : WalkSpeed;
         Vector3 wish = direction * (speed * WadeFactor(depth) * s.Pace);
         bool fast = s.Dodge > CombatRules.DodgeEndTicks;
         if (fast)

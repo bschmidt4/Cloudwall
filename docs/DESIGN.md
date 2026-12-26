@@ -205,6 +205,8 @@ Chosen by Claude to keep going, and to be confirmed by playing. The numbers are 
   - *Runes in order:* tablets beside the ruins each tell part of the order. A wrong rune shows for two seconds, and it starts over.
   - *Wind:* turning stones pass the wind on. It must reach the stone at the vault.
 - **Answers stay on the server.** A client only learns how the stones stand now, and what a tablet says once its player reads it.
+- **Relics.** Weapons, armor, shields, bows and gliders from vaults are better than any that can be made. Each has one trait, and one in three has two: sharp, taut, tough, soaring, quick, warm, light or lasting. They are repaired like others and never used up as material. The numbers are under "traits" in `rules.json`.
+- **Essences.** Each vault also holds one essence of health, stamina, running, gliding or carrying. Whoever takes it in, with a click or a right-click in the pack, is a little better at that for good, whatever happens to them. The first of a kind adds 5%, and each one after that less. Nobody gets beyond 30%, and one that would do next to nothing any more can't be taken in. Deep falls are deadly all the same.
 - **Restarts.** Islands go on where they were, with their puzzles as they stood, and don't move while the server is off.
 
 ## Voice chat (Milestone 4)

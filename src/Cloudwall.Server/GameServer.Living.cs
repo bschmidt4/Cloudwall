@@ -86,7 +86,7 @@ public sealed partial class GameServer
     internal Cloudwall.Shared.Items.Pack PackOf(uint id) => _players[id].Pack;
 
     /// <summary>For tests: puts a player in some state.</summary>
-    internal void VitalsOf(uint id, Vitals vitals) => _players[id].Vitals = vitals;
+    internal void VitalsOf(uint id, Vitals vitals) => _players[id].Vitals = vitals with { Most = MostHealth(_players[id]) };
 
     private static DeathCause CauseOf(in Vitals v) =>
         v.Exposure <= -Vitals.Full ? DeathCause.Cold : v.Exposure >= Vitals.Full ? DeathCause.Heat : v.Water <= 0f ? DeathCause.Thirst : DeathCause.Starved;
@@ -105,7 +105,7 @@ public sealed partial class GameServer
         bool calm = indoors || sky.Falling <= SkyState.Heavy && (roof || CrownOver(p) != null);
         float wind = calm || _options.Data.Weather is not { } weather ? 0f : sky.Wind * weather.WindChill;
         float eases = _options.Data.Cooking?.Eases(p.Vitals.Effect) ?? 0f;
-        var clothes = p.Pack.Worn.Where(s => !s.Empty).Select(s => _options.Data.Items[s.Item]);
+        var clothes = p.Pack.Worn.Where(s => !s.Empty).Select(s => _options.Data.KindOf(s));
         return Vitals.Feels(new Surroundings(biome, DayTime.Daylight(DayTime.At(DaySeconds, rules.DayMinutes)), p.Vitals.Wet, roof, indoors, FireFor(p),
             Warmer: MathF.Max(0f, eases) + clothes.Sum(k => k.Warmth), Cooler: MathF.Max(0f, -eases) + clothes.Sum(k => k.Shade), Wind: wind), rules);
     }
@@ -133,8 +133,8 @@ public sealed partial class GameServer
         if (_options.Data.Living is not { } rules)
             return;
         // Rounded up, so that nobody walks around with 0 health.
-        static byte Whole(float value) => (byte)Math.Clamp(MathF.Ceiling(value), 0f, 100f);
-        var show = (Whole(p.Vitals.Health), Whole(p.Vitals.Food), Whole(p.Vitals.Water), (sbyte)p.Vitals.Exposure,
+        static byte Whole(float value) => (byte)Math.Clamp(MathF.Ceiling(value), 0f, 255f);
+        var show = (Whole(p.Vitals.Most), Whole(p.Vitals.Health), Whole(p.Vitals.Food), Whole(p.Vitals.Water), (sbyte)p.Vitals.Exposure,
             (sbyte)Math.Clamp(FeelsTo(p, rules) * 50f, -127f, 127f), p.Vitals.Wet,
             // In steps of ten seconds, because nobody needs to hear about each one.
             p.Vitals.Effect, (byte)Math.Clamp(MathF.Ceiling(p.Vitals.EffectFor / 10f), 0f, 255f), Whole(p.Vitals.Poison));
@@ -144,12 +144,13 @@ public sealed partial class GameServer
         _writer.Begin(MessageType.Vitals).Byte(show.Item1);
         _writer.Byte(show.Item2);
         _writer.Byte(show.Item3);
-        _writer.SByte(show.Item4);
+        _writer.Byte(show.Item4);
         _writer.SByte(show.Item5);
-        _writer.Bool(show.Item6);
-        _writer.Byte((byte)show.Item7);
-        _writer.Byte(show.Item8);
+        _writer.SByte(show.Item6);
+        _writer.Bool(show.Item7);
+        _writer.Byte((byte)show.Item8);
         _writer.Byte(show.Item9);
+        _writer.Byte(show.Item10);
         Send(p.Peer, Delivery.Reliable);
     }
 

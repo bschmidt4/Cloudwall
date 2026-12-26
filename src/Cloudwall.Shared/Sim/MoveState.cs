@@ -85,6 +85,10 @@ public struct MoveState()
     public byte Stagger;
     /// <summary>How many tenths of a meter the glider they carry flies for each one it sinks, or 0 without one. Set by the server.</summary>
     public byte Glider;
+    /// <summary>How many percent more stamina they have than others, and how much faster they run. Set by the server.</summary>
+    public byte Breath, Fleet;
+    /// <summary>A full bar.</summary>
+    public readonly ushort MostStamina => (ushort)(Locomotion.MaxStamina * (100 + Breath) / 100);
 
     /// <summary>What others see. Three things that need no bit of their own are pairs that never happen otherwise.</summary>
     public readonly byte Seen => (byte)((byte)Flags | (byte)(Has(MoveFlags.Staggered) ? MoveFlags.Guarding | MoveFlags.Winding : 0)
@@ -150,7 +154,7 @@ public struct MoveState()
     public void Calm()
     {
         Flags &= MoveFlags.Grounded | MoveFlags.Climbing | MoveFlags.Swimming;
-        Set(MoveFlags.Exhausted, Stamina < Locomotion.MaxStamina / 3);
+        Set(MoveFlags.Exhausted, Stamina < MostStamina / 3);
         (Down, Stagger, Windup, Guarded, GuardRest, Dodge) = (0, 0, 0, 0, 0, 0);
     }
 
@@ -176,8 +180,8 @@ public struct MoveState()
 
     internal void Recover(int amount)
     {
-        Stamina = (ushort)Math.Min(Locomotion.MaxStamina, Stamina + (Has(MoveFlags.Tireless) ? 2 * amount : amount));
-        if (Stamina >= Locomotion.MaxStamina / 3)
+        Stamina = (ushort)Math.Min(MostStamina, Stamina + (Has(MoveFlags.Tireless) ? 2 * amount : amount));
+        if (Stamina >= MostStamina / 3)
             Set(MoveFlags.Exhausted, false);
     }
 
@@ -203,6 +207,8 @@ public struct MoveState()
         w.Byte(Dodge);
         w.Byte(Stagger);
         w.Byte(Glider);
+        w.Byte(Breath);
+        w.Byte(Fleet);
         w.Byte((byte)Burden);
         if (Burden != Burden.Cart)
             return;
@@ -241,5 +247,7 @@ public struct MoveState()
         Dodge = r.Byte(),
         Stagger = r.Byte(),
         Glider = r.Byte(),
+        Breath = r.Byte(),
+        Fleet = r.Byte(),
     };
 }

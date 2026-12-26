@@ -22,8 +22,10 @@ public static class Crafting
     /// <summary>Half of what making it takes, by how worn it is. Empty if it can't be repaired.</summary>
     public static IReadOnlyList<(ItemKind Kind, int Count)> RepairCost(GameData data, in ItemStack tool)
     {
-        var kind = data.Items[tool.Item];
-        if (tool.Empty || tool.Wear == 0 || kind.Uses == 0 || data.RecipeFor(kind) is not { } recipe)
+        if (tool.Empty)
+            return [];
+        var kind = data.KindOf(tool);
+        if (tool.Wear == 0 || kind.Uses == 0 || data.RecipeFor(kind) is not { } recipe)
             return [];
         int wear = tool.Wear, whole = 2 * kind.Uses;
         return [.. recipe.Needs.Where(n => !n.Kind.Large).Select(n => (n.Kind, (n.Count * wear + whole - 1) / whole))];

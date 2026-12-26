@@ -1,3 +1,4 @@
+using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Sim;
 
 namespace Cloudwall.Shared.World;
@@ -10,8 +11,9 @@ namespace Cloudwall.Shared.World;
 /// <param name="Vitals">Their health and needs, or null if they are as good as new.</param>
 /// <param name="Sleep">Since when they have been away, and what became of them.</param>
 /// <param name="BedReady">From when on they can wake up in their bed again, in seconds since 1970.</param>
+/// <param name="Powers">The essences they took in. Here together with the pack, so that none is ever both in there and used.</param>
 public sealed record PlayerRecord(string Name, int Start, MoveState State, float Ground, SavedStack[] Pack, string[]? Known = null, Vitals? Vitals = null,
-    Sleep Sleep = default, long BedReady = 0)
+    Sleep Sleep = default, long BedReady = 0, Powers Powers = default)
 {
     /// <summary>Names that differ only in capital letters are the same player.</summary>
     public static string KeyOf(string name) => name.ToLowerInvariant();

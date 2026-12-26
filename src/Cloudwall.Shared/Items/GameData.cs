@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
@@ -31,7 +32,7 @@ namespace Cloudwall.Shared.Items;
 /// <param name="Holds">How many drinks of water fit in. How many are missing is kept as its wear.</param>
 public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, int Stack, int Uses, uint Color, ToolKind Tool, int Power, bool Large = false, ObjectKind? Stands = null,
     int Food = 0, int Water = 0, int BurnSeconds = 0, Effect Effect = Effect.None, bool Seasoning = false,
-    WornOn Worn = WornOn.None, float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f)
+    WornOn Worn = WornOn.None, float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f, Power? Grants = null)
 {
     /// <summary>Whether it can be eaten as it is, or cooked.</summary>
     public bool Edible => Food > 0 || Water > 0;
@@ -94,6 +95,7 @@ public sealed record PackRules(int Slots, int ComfortGrams, int MaxGrams, int Sl
 /// <summary>Items and rules from the files in game/data. The server reads them and sends them to everyone who joins.</summary>
 public sealed partial class GameData
 {
+    private readonly ConcurrentDictionary<(ushort Item, Trait Traits), ItemKind> _relics = [];
     public const int MaxStack = 999, MaxSlots = 64, MaxItems = 4096;
     /// <summary>Limit for each file, so a hostile server can't send something enormous.</summary>
     public const int MaxText = 256 * 1024;
@@ -152,13 +154,17 @@ public sealed partial class GameData
     public IslandRules? Islands { get; }
     /// <summary>Null if chests on islands are empty.</summary>
     public TreasureRules? Treasure { get; }
+    /// <summary>Null if relics are no better than other things.</summary>
+    public TraitRules? Traits { get; }
+    /// <summary>Null if essences do nothing.</summary>
+    public PowerRules? Powers { get; }
     private readonly Dictionary<ItemKind, PieceKind> _pieceOf = [];
 
     private sealed record ItemLine(
         [property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] decimal Kg,
         int Stack = 1, int Uses = 0, string Color = "ffffff", string Tool = "", int Power = 1, bool Large = false, string Stands = "",
         int Food = 0, int Water = 0, float BurnMinutes = 0f, string Effect = "", bool Seasoning = false,
-        string Worn = "", float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f);
+        string Worn = "", float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f, string Grants = "");
     private sealed record RecipeLine(
         [property: JsonRequired] string Makes, [property: JsonRequired] Dictionary<string, int> Needs, [property: JsonRequired] decimal Seconds,
         [property: JsonRequired] string At, int Count = 1);
@@ -188,10 +194,10 @@ public sealed partial class GameData
     private sealed record DishLine([property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] string[] Of, string Effect = "", string Color = "c98a4b");
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
         int LargeDropHours = 24, int LogDays = 14, int StandDays = 30, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null,
-        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null, IslandRules? Islands = null, TreasureLine? Treasure = null);
-    private sealed record LootLine([property: JsonRequired] string Item, int Least = 1, int Most = 1, float Chance = 1f);
+        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null, IslandRules? Islands = null, TreasureLine? Treasure = null, TraitRules? Traits = null, PowerRules? Powers = null);
+    private sealed record LootLine([property: JsonRequired] string Item, int Least = 1, int Most = 1, float Chance = 1f, bool Relic = false);
     private sealed record LootTableLine([property: JsonRequired] int Picks, [property: JsonRequired] LootLine[] Of);
-    private sealed record TreasureLine([property: JsonRequired] LootTableLine Ruins, [property: JsonRequired] LootTableLine Vault);
+    private sealed record TreasureLine([property: JsonRequired] LootTableLine Ruins, [property: JsonRequired] LootTableLine Vault, [property: JsonRequired] LootTableLine Essences);
     private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material);
 
     private static readonly JsonSerializerOptions Format = new()
@@ -237,9 +243,10 @@ public sealed partial class GameData
             Check(!item.Large, $"{where}: {item.Id} is large, so it doesn't fit in a chest.");
             Check(line.Least >= 1 && line.Most >= line.Least && line.Most <= item.Stack, $"{where}: least and most of {item.Id} must be 1 to {item.Stack}.");
             Check(line.Chance is > 0f and <= 1000f, $"{where}: the chance of {item.Id} must be more than 0 and at most 1000.");
-            all.Add(new Loot(item, line.Least, line.Most, line.Chance));
+            Check(!line.Relic || Traits != null && TraitRules.For(item).Count > 0, $"{where}: {item.Id} can't be a relic. That needs traits, and something they could make better.");
+            all.Add(new Loot(item, line.Least, line.Most, line.Chance, line.Relic ? TraitRules.For(item) : []));
         }
-        return new LootTable(table.Picks, all);
+        return new LootTable(table.Picks, all, Traits?.Second ?? 0f);
     }
 
     private GameData(string items, string rules, string recipes, string pieces, string dishes)
@@ -288,6 +295,8 @@ public sealed partial class GameData
             Check(line.Arrow is null or { Damage: >= 1 and <= 100, Keeps: >= 0f and <= 1f, Poison: >= 0 and <= 100 }, $"items.json: the arrow {line.Id} needs a damage of 1 to 100, a poison of 0 to 100 and must keep 0 to 1.");
             Check(!line.Cures || line.Food > 0 || line.Water > 0, $"items.json: {line.Id} can only cure if it can be eaten.");
             Check(line.Glide is 0f or >= 1f and <= 20f && (line.Glide == 0f || line is { Large: false, Stack: 1, Tool: "", Weapon: null, Holds: 0, Worn: "" }), $"items.json: the glide of {line.Id} must be 1 to 20, and it can't be large, stack, be worn, hold water or be a tool or weapon.");
+            Check(line.Grants is "" or "health" or "stamina" or "running" or "gliding" or "carrying", $"items.json: {line.Id} can only grant health, stamina, running, gliding or carrying.");
+            Check(line.Grants == "" || line is { Large: false, Uses: 0, Holds: 0, Worn: "", Tool: "", Food: 0, Water: 0, Weapon: null, Bow: null, Arrow: null, Glide: 0f }, $"items.json: {line.Id} grants a power, so it can't be good for anything else.");
             Check(line.Warmth is >= 0f and <= 3f && line.Shade is >= 0f and <= 3f, $"items.json: the warmth and shade of {line.Id} must be 0 to 3.");
             Check(line.Worn != "" || line is { Warmth: 0f, Shade: 0f }, $"items.json: {line.Id} can only have warmth or shade if it is worn.");
             Check(line.Holds is >= 0 and <= 100, $"items.json: {line.Id} must hold 0 to 100 drinks.");
@@ -300,7 +309,8 @@ public sealed partial class GameData
                 line.Tool == "" ? ToolKind.None : Enum.Parse<ToolKind>(line.Tool, ignoreCase: true), line.Power, line.Large,
                 line.Stands switch { "" => null, "bench" => ObjectKind.Bench, "fire" => ObjectKind.Campfire, _ => ObjectKind.Cart },
                 line.Food, line.Water, (int)MathF.Round(line.BurnMinutes * 60f), EffectCalled(line.Effect, $"items.json: the effect of {line.Id}"), line.Seasoning,
-                line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, "arm" => WornOn.Arm, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds, line.Weapon, line.Armor, line.Bow, line.Arrow, line.Cures, line.Glide);
+                line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, "arm" => WornOn.Arm, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds, line.Weapon, line.Armor, line.Bow, line.Arrow, line.Cures, line.Glide,
+                line.Grants == "" ? null : Enum.Parse<Power>(line.Grants, ignoreCase: true));
             Check(_byId.TryAdd(kind.Id, kind), $"items.json: {line.Id} is listed twice.");
             kinds.Add(kind);
         }
@@ -358,7 +368,11 @@ public sealed partial class GameData
         }
         Islands = file.Islands;
         Check(Islands?.Problem == null, $"rules.json: islands: {Islands?.Problem}.");
-        Treasure = file.Treasure is { } treasure ? new TreasureRules(ReadLoot(treasure.Ruins, "ruins"), ReadLoot(treasure.Vault, "vault")) : null;
+        Traits = file.Traits;
+        Check(Traits?.Problem == null, $"rules.json: traits: {Traits?.Problem}.");
+        Powers = file.Powers;
+        Check(Powers?.Problem == null, $"rules.json: powers: {Powers?.Problem}.");
+        Treasure = file.Treasure is { } treasure ? new TreasureRules(ReadLoot(treasure.Ruins, "ruins"), ReadLoot(treasure.Vault, "vault"), ReadLoot(treasure.Essences, "essences")) : null;
         Sleep = file.Sleep;
         if (Sleep is { } sleep)
         {
@@ -426,7 +440,10 @@ public sealed partial class GameData
 
     /// <summary>The dish that a cooked meal is, or null.</summary>
     public Dish? DishOf(in ItemStack stack) => stack.Meal.Dish is > 0 and var dish && dish <= Cooking?.Dishes.Count ? Cooking.Dishes[dish - 1] : null;
-    public string NameOf(in ItemStack stack) => DishOf(stack)?.Name ?? Items[stack.Item].Name;
+    public string NameOf(in ItemStack stack) => DishOf(stack)?.Name ?? KindOf(stack).Name;
+    /// <summary>What something is like, with whatever is better about it if it is a relic. Compare kinds by their index, as relics differ from the rest of their kind.</summary>
+    public ItemKind KindOf(in ItemStack stack) => stack.Traits == Trait.None || Traits is not { } rules ? Items[stack.Item]
+        : _relics.GetOrAdd((stack.Item, stack.Traits), key => rules.Improve(Items[key.Item], key.Traits));
     public uint ColorOf(in ItemStack stack) => DishOf(stack)?.Color ?? Items[stack.Item].Color;
     /// <summary>What eating one gives, raw or cooked.</summary>
     public Meal FoodOf(in ItemStack stack)
@@ -682,7 +699,7 @@ public sealed partial class GameData
     public PieceKind? PieceOf(ItemKind? item) => item == null ? null : _pieceOf.GetValueOrDefault(item);
 
     /// <summary>The first way to make something, or null.</summary>
-    public Recipe? RecipeFor(ItemKind kind) => Recipes.FirstOrDefault(r => r.Makes == kind);
+    public Recipe? RecipeFor(ItemKind kind) => Recipes.FirstOrDefault(r => r.Makes.Index == kind.Index);
 
     private static int Amount(int value, string name)
     {
