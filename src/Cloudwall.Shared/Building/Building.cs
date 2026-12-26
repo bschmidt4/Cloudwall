@@ -108,6 +108,22 @@ public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rule
                         yield return piece;
     }
 
+    /// <summary>Whether there is a floor or roof somewhere above a piece. For one on an edge or corner, over any side of it is enough.</summary>
+    public bool Roofed(Piece piece)
+    {
+        var p = piece.At;
+        bool edge = PieceForm.OnEdge(piece.Shape), corner = piece.Shape == PieceShape.Pillar;
+        return Over(p.X, p.Z) || (corner || edge && (p.Turn & 1) == 1) && Over(p.X - 1, p.Z) || (corner || edge && (p.Turn & 1) == 0) && Over(p.X, p.Z - 1) || corner && Over(p.X - 1, p.Z - 1);
+
+        bool Over(int x, int z)
+        {
+            foreach (var other in _columns.GetValueOrDefault((x, z)) ?? [])
+                if (other != piece && (other.Shape == PieceShape.Floor && other.At.Level > p.Level || other.Shape == PieceShape.Roof && other.At.Level >= p.Level))
+                    return true;
+            return false;
+        }
+    }
+
     // --- What fits ------------------------------------------------------------------------------
 
     /// <summary>Whether the grid has room for a piece and something to hold it up. Says nothing about the world around it.</summary>

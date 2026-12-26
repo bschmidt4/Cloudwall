@@ -186,6 +186,9 @@ public sealed class ClientSession : IDisposable
     /// <summary>Something could not be built, taken down or used.</summary>
     public event Action<BuildProblem>? BuildRefused;
 
+    /// <summary>The last piece the player asked about: how worn it is, from 0 to 1, and what it takes to repair it. Nothing if it isn't worth it, or not theirs.</summary>
+    public (uint Piece, float Worn, IReadOnlyList<(ItemKind Kind, int Count)> Cost)? Condition { get; private set; }
+
     /// <summary>The local player's health and needs, in whole numbers, or null on worlds without them.</summary>
     public Vitals? Vitals { get; private set; }
     /// <summary>What the weather feels like to them, and whether they are wet.</summary>
@@ -405,6 +408,10 @@ public sealed class ClientSession : IDisposable
     }
 
     public void TakeDown(uint piece) => AskPiece(MessageType.TakeDown, piece);
+    /// <summary>Repairs a piece with the hammer in hand.</summary>
+    public void Mend(uint piece) => AskPiece(MessageType.Mend, piece);
+    /// <summary>Asks how worn a piece is. See <see cref="Condition"/>.</summary>
+    public void Inspect(uint piece) => AskPiece(MessageType.Inspect, piece);
     /// <summary>Opens or closes a door, or opens a chest.</summary>
     public void UsePiece(uint piece) => AskPiece(MessageType.UsePiece, piece);
     /// <summary>Takes a workbench onto the shoulder, or a campfire apart.</summary>
@@ -754,6 +761,16 @@ public sealed class ClientSession : IDisposable
                 if (r.VarUInt() is var door && r.Bool() is var open && !r.Failed)
                     Builds?.SetOpen(door, open);
                 break;
+            case MessageType.Condition:
+            {
+                var (piece, worn, cost) = (r.VarUInt(), r.Byte() / 100f, new List<(ItemKind, int)>());
+                for (int i = r.Byte(); i > 0 && !r.Failed; i--)
+                    if ((r.UInt16(), r.UInt16()) is var (item, count) && item < Data.Items.Count)
+                        cost.Add((Data.Items[item], count));
+                if (!r.Failed)
+                    Condition = (piece, worn, cost);
+                break;
+            }
             case MessageType.Refused:
                 BuildRefused?.Invoke((BuildProblem)r.Byte());
                 break;

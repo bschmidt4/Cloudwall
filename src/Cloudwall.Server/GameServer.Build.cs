@@ -25,6 +25,10 @@ public sealed partial class GameServer
         /// <summary>When it was built, in seconds since 1970.</summary>
         public readonly long Placed = placed;
         public Pack? Chest;
+        /// <summary>From when on it wears, in seconds that this server has been running.</summary>
+        public long Since;
+        /// <summary>From 0 when new to 1 when it crumbles, and the same as it was last saved.</summary>
+        public double Worn, SavedWorn;
     }
 
     private readonly Dictionary<uint, PieceInfo> _pieceInfo = [];
@@ -59,7 +63,8 @@ public sealed partial class GameServer
             if (!map.Buildings.TryGetValue(s.Building, out var building) || !s.At.InRange
                 || !map.Add(building, new Piece(s.Id, kind, s.At) { Open = s.Open, Shallow = s.Shallow }))
                 throw new InvalidDataException($"Saved piece {s.Id} is damaged.");
-            var info = _pieceInfo[s.Id] = new PieceInfo(s.Owner, s.Placed);
+            var info = new PieceInfo(s.Owner, s.Placed) { Worn = s.Worn, SavedWorn = s.Worn };
+            AddInfo(s.Id, info);
             if (kind.Shape == PieceShape.Chest)
             {
                 info.Chest = NewChest(s.Chest.Select(c => c.Slot + 1).DefaultIfEmpty().Max());
@@ -87,7 +92,8 @@ public sealed partial class GameServer
 
     private void ForgetPiece(uint id)
     {
-        _pieceInfo.Remove(id);
+        if (_pieceInfo.Remove(id, out var info) && --_owned[info.Owner] == 0)
+            _owned.Remove(info.Owner);
         _unsavedPieces.Remove(id);
         _gonePieces.Add(id);
     }
@@ -114,7 +120,7 @@ public sealed partial class GameServer
             if (IsFresh(info) && RoomFor(small.Count + 8))
                 Objects!.Drop(at, [new ItemStack(kind.Item.Index, 1)], default);
             else
-                AddHalf(small, kind);
+                AddHalf(small, kind, info);
         }
     }
 
@@ -136,8 +142,11 @@ public sealed partial class GameServer
                 changes.Buildings.Add(new SavedBuilding(id, b.Origin, b.Yaw));
         foreach (uint id in _unsavedPieces)
             if (Builds.Find(id) is var (building, piece) && _pieceInfo[id] is var info)
+            {
+                info.SavedWorn = info.Worn;
                 changes.Pieces.Add(new SavedPiece(id, building.Id, piece.Kind.Item.Id, piece.At, piece.Open, piece.Shallow, info.Owner, info.Placed,
-                    info.Chest == null ? [] : SavedStack.From(info.Chest.Slots, _options.Data)));
+                    info.Chest == null ? [] : SavedStack.From(info.Chest.Slots, _options.Data), info.Worn));
+            }
         changes.GonePieces.AddRange(_gonePieces);
         changes.GoneBuildings.AddRange(_goneBuildings);
         _unsavedBuildings.Clear();
@@ -236,7 +245,7 @@ public sealed partial class GameServer
             if (building.Fits(kind, at) != BuildProblem.None)
                 continue;
             var piece = new Piece(_nextPiece++, kind, at);
-            _pieceInfo[piece.Id] = new PieceInfo(owner, Clock()) { Chest = kind.Shape == PieceShape.Chest ? NewChest() : null };
+            AddInfo(piece.Id, new PieceInfo(owner, Clock()) { Chest = kind.Shape == PieceShape.Chest ? NewChest() : null });
             Builds.Add(building, piece);
             _unsavedPieces.Add(piece.Id);
             ClearPlantsAround(building.MiddleOf(kind.Shape, at));
@@ -285,7 +294,7 @@ public sealed partial class GameServer
             _unsavedBuildings.Add(building.Id);
         }
         var piece = new Piece(_nextPiece++, kind, place) { Shallow = shallow };
-        _pieceInfo[piece.Id] = new PieceInfo(owner ?? p.Key, Clock()) { Chest = kind.Shape == PieceShape.Chest ? NewChest() : null };
+        AddInfo(piece.Id, new PieceInfo(owner ?? p.Key, Clock()) { Chest = kind.Shape == PieceShape.Chest ? NewChest() : null });
         Builds.Add(building, piece);
         _unsavedPieces.Add(piece.Id);
         foreach (var other in lifted)
@@ -356,35 +365,42 @@ public sealed partial class GameServer
         if (IsFresh(_pieceInfo[piece.Id]))
             Shoulder(p, new ItemStack(piece.Kind.Item.Index, 1), Objects!.NewId());
         else
-            AddHalf(small, piece.Kind);
+            AddHalf(small, piece.Kind, _pieceInfo[piece.Id]);
         Drop(fallen.Select(f => new Fallen(building.MiddleOf(f.Shape, f.At), f.Kind, _pieceInfo[f.Id])), small);
         DropMaterials(small, p.World + new Vector3(0f, 1f, 0f));
-        _writer.Begin(MessageType.PiecesGone).VarUInt((uint)fallen.Count + 1);
-        foreach (var gone in fallen.Prepend(piece))
+        PiecesAreGone(building, [piece, .. fallen]);
+        return BuildProblem.None;
+    }
+
+    /// <summary>Forgets pieces that no longer stand, and tells everyone who saw them.</summary>
+    private void PiecesAreGone(Building building, List<Piece> all)
+    {
+        _writer.Begin(MessageType.PiecesGone).VarUInt((uint)all.Count);
+        foreach (var gone in all)
         {
             _writer.VarUInt(gone.Id);
             ForgetPiece(gone.Id);
         }
         SendToViewers(building);
-        foreach (var gone in fallen.Prepend(piece))
+        foreach (var gone in all)
             Objects?.WakeNear(building.MiddleOf(gone.Shape, gone.At), 3f);
         if (building.Pieces.Count == 0)
         {
             _goneBuildings.Add(building.Id);
+            _wornUntil.Remove(building.Id);
             foreach (var other in _players.Values)
                 other.Buildings.Remove(building.Id);
         }
-        return BuildProblem.None;
     }
 
     private bool IsFresh(PieceInfo piece) => Clock() - piece.Placed < _options.Data.Building.FullRefundMinutes * 60L;
 
-    /// <summary>Half of the materials of a piece, but never whole logs.</summary>
-    private void AddHalf(Dictionary<ItemKind, int> to, PieceKind piece)
+    /// <summary>Half of the materials of a piece, but never whole logs. Less if it is worn, or taking it down would be a cheap way to repair it.</summary>
+    private void AddHalf(Dictionary<ItemKind, int> to, PieceKind piece, PieceInfo info)
     {
         foreach (var (kind, count) in _options.Data.RecipeFor(piece.Item)?.Needs ?? [])
-            if (count / 2 > 0 && !kind.Large)
-                to[kind] = to.GetValueOrDefault(kind) + count / 2;
+            if (WearRules.Back(count, info.Worn) is > 0 and var back && !kind.Large)
+                to[kind] = to.GetValueOrDefault(kind) + back;
     }
 
     /// <summary>Takes down a workbench, which then can be carried somewhere else.</summary>

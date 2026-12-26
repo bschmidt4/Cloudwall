@@ -62,7 +62,7 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public Vitals Vitals = new();
     /// <summary>What the player was last told about them.</summary>
     public (byte Health, byte Food, byte Water, sbyte Exposure, sbyte Feels, bool Wet, Effect Effect, byte Tens)? ShownVitals;
-    public uint NextDrinkTick, NextEatTick;
+    public uint NextDrinkTick, NextEatTick, NextMendTick, NextInspectTick;
     /// <summary>Their fishing line, where they stood when they cast it, and when something bites or gets away.</summary>
     public FishingLine Line;
     public Vector3 CastFrom;

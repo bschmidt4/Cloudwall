@@ -29,6 +29,11 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
 
     public BuildView() : this(null!, null!) { }
 
+    /// <summary>What the player last asked about, and when.</summary>
+    private uint _asked;
+    private ulong _askedAt;
+    private bool _mends;
+
     /// <summary>What the keys would do right now.</summary>
     public string Prompt { get; private set; } = "";
     /// <summary>Whether E would open a door or chest.</summary>
@@ -71,8 +76,9 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         BuildProblem.Full => "There is no room for any more pieces",
         BuildProblem.Private => "Only the owner and people they allow can do that",
         BuildProblem.NotEmpty => "Empty the chest first",
-        BuildProblem.NeedsHammer => "You need a hammer in hand to take things down",
+        BuildProblem.NeedsHammer => "You need a hammer in hand for that",
         BuildProblem.HandsFull => "Your hands are full",
+        BuildProblem.Materials => "You don't have enough materials to repair it",
         BuildProblem.Soil => "That does not grow in this region",
         BuildProblem.TreesTooClose => "Another tree is too close. Leave about 8 m between them",
         BuildProblem.TooManyCrops => "You already have as many plants in the ground as you can look after",
@@ -83,7 +89,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     /// <param name="skip">How far from the camera to begin, which is where the player's head is.</param>
     public void Aim(Camera3D camera, float skip, in MoveState me, float yaw)
     {
-        (Prompt, Placing, Problem, _site, _hatch, _piece) = ("", false, BuildProblem.None, null, null, 0);
+        (Prompt, Placing, Problem, _site, _hatch, _piece, _mends) = ("", false, BuildProblem.None, null, null, 0, false);
         _ghost.Visible = false;
         if (session.Builds is not { } builds || session.Terrain is not { } ground || me.Frame != 0 || me.Swimming || me.Climbing)
             return;
@@ -103,8 +109,38 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
             (_carried, _turns) = (carried, 0);
         if (carried is { } item && session.Data.PieceOf(session.Data.Items[item]) is { } kind)
             Preview(kind, hit.Count > 0 ? hit["position"].AsVector3() - look * 0.3f : from + look * 4.5f, hit.Count > 0, yaw, eyes, builds, ground);
-        else if (_piece != 0 && session.InHand?.Tool == ToolKind.Hammer && me.Burden == Burden.None)
-            Prompt = $"X: take down the {builds.Find(_piece)!.Value.Piece.Kind.Item.Name.ToLowerInvariant()}";
+        else if (_piece != 0 && me.Burden == Burden.None)
+            Prompt = Condition(builds.Find(_piece)!.Value.Piece.Kind.Item.Name.ToLowerInvariant(), session.InHand?.Tool == ToolKind.Hammer);
+    }
+
+    /// <summary>How worn the piece is that the player looks at, and what they can do about it.</summary>
+    private string Condition(string name, bool hammer)
+    {
+        // The server ignores anyone who asks more often than ten times a second.
+        if (session.Data.Wear != null && Time.GetTicksMsec() - _askedAt is var ago && ago > (_asked != _piece ? 150u : 1000u))
+        {
+            session.Inspect(_piece);
+            (_asked, _askedAt) = (_piece, Time.GetTicksMsec());
+        }
+        var known = session.Condition is { } c && c.Piece == _piece ? c : default;
+        string worn = $"{known.Worn * 100f:0}% worn", down = $"X: take down the {name}";
+        if (!hammer)
+            return known.Worn > 0.5f && _near ? $"The {name} is {worn}. It can be repaired with a hammer" : "";
+        if (known.Cost is not { Count: > 0 } cost)
+            return known.Worn >= WearRules.Least ? $"{down} ({worn})" : down;
+        string takes = string.Join(" and ", cost.Select(n => $"{n.Count} {n.Kind.Name.ToLowerInvariant()}{(n.Count > 1 ? n.Kind.Name.EndsWith("ch") ? "es" : "s" : "")}"));
+        _mends = cost.All(n => session.Pack.CountOf(n.Kind.Index) >= n.Count);
+        return $"{(_mends ? $"Click: repair it with {takes}" : $"Repairing it takes {takes}")} ({worn})   {down}";
+    }
+
+    /// <summary>Repairs the piece the player looks at, if it needs that and they can.</summary>
+    public void Mend()
+    {
+        if (!_mends)
+            return;
+        session.Mend(_piece);
+        // The answer says what it is like afterwards.
+        _askedAt = Time.GetTicksMsec();
     }
 
     private void Preview(PieceKind kind, Vector3 at, bool hit, float yaw, NVector3 eyes, BuildingMap builds, TerrainMap ground)

@@ -195,7 +195,10 @@ public sealed partial class GameServer
             GrowTrees();
         }
         if (CurrentTick % SimConfig.TickRate == 0)
+        {
             ChangeWeather();
+            WearDown();
+        }
         if (CurrentTick % SpreadEveryTicks == 0)
             SpreadTrees();
         if (CurrentTick % SaveEveryTicks == 0)
@@ -266,6 +269,8 @@ public sealed partial class GameServer
             MessageType.Dig when known => OnDig(player!, ref r),
             MessageType.Place when known => OnPlace(player!, ref r),
             MessageType.TakeDown when known => OnTakeDown(player!, ref r),
+            MessageType.Mend when known => OnMend(player!, ref r),
+            MessageType.Inspect when known => OnInspect(player!, ref r),
             MessageType.TakeBench when known => OnTakeBench(player!, ref r),
             MessageType.UsePiece when known => OnUsePiece(player!, ref r),
             MessageType.MoveInChest when known => OnMoveInChest(player!, ref r),
@@ -503,6 +508,7 @@ public sealed partial class GameServer
     /// <summary>Saves anything outstanding and waits for it to reach the disk.</summary>
     public void SaveNow()
     {
+        FinishWear();
         Save();
         _options.Store?.Flush();
     }

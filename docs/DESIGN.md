@@ -140,6 +140,12 @@ Chosen by Claude to keep going, and to be confirmed by playing.
 - Rain makes whoever stands in it wet, and being wet is cold. A roof or being underground keeps it off. So does a tree with leaves, though not in a storm, so that newcomers without a house have somewhere to go.
 - Snow wets nobody, but wind makes it colder: a storm by 0.4 on the scale of the climate, rain by about a third of that, clouds alone not at all. A roof or tree keeps off the wind of ordinary rain. Against a storm it takes walls.
 
+- **Wear:** out in the open, a wooden piece lasts a week and a stone one 3 weeks, going by how long the server runs, not by the clock. Under a floor or roof they last 4 times as long, and underground they never wear. In the mountains and the canyon everything wears half as fast again. So the roof keeps the rest of a house, and is what needs looking after.
+- A foundation with nothing built on it or beside it lasts a day, so that nobody claims land with bare slabs.
+- A piece that wears out is gone. What it held up falls, with half of its materials, and what was in a chest lies on the ground for anyone.
+- **Repairs:** a blow with a hammer makes a piece like new, for up to half of its materials depending on how worn it is. Whoever owns more than 100 pieces pays more for each, twice as much for 400, but never more than taking it down and making it again would. The same people may repair as may build. Everyone can see how worn something is.
+- Taking down something worn gives back less, or it would be a cheap way to repair it.
+
 ## Voice chat (Milestone 4)
 
 - Push-to-talk by default, with an open microphone as a setting.

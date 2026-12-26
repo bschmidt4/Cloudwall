@@ -115,7 +115,7 @@ public sealed partial class BuildTests
             db.Open();
             using var command = db.CreateCommand();
             command.CommandText = "ALTER TABLE cellars DROP COLUMN margin; ALTER TABLE cellars DROP COLUMN owner; ALTER TABLE players DROP COLUMN health; ALTER TABLE players DROP COLUMN food; "
-                + "ALTER TABLE players DROP COLUMN water; ALTER TABLE players DROP COLUMN exposure; ALTER TABLE players DROP COLUMN wet; ALTER TABLE objects DROP COLUMN burns; ALTER TABLE players DROP COLUMN effect; ALTER TABLE players DROP COLUMN effect_for; DROP TABLE plants; DROP TABLE crops; DROP TABLE trees; UPDATE facts SET value = '4' WHERE name = 'version'";
+                + "ALTER TABLE players DROP COLUMN water; ALTER TABLE players DROP COLUMN exposure; ALTER TABLE players DROP COLUMN wet; ALTER TABLE objects DROP COLUMN burns; ALTER TABLE players DROP COLUMN effect; ALTER TABLE players DROP COLUMN effect_for; DROP TABLE plants; DROP TABLE crops; DROP TABLE trees; ALTER TABLE pieces DROP COLUMN worn; UPDATE facts SET value = '4' WHERE name = 'version'";
             command.ExecuteNonQuery();
         }
         using var again = new SqliteWorldStore(path);

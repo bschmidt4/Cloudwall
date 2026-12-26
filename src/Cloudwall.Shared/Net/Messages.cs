@@ -73,6 +73,10 @@ public enum MessageType : byte
     Harvest = 38,
     /// <summary>Change the weather around the player. Refused unless the server allows test shortcuts.</summary>
     ChangeSky = 39,
+    /// <summary>Repair a built piece with the hammer in hand.</summary>
+    Mend = 40,
+    /// <summary>Ask how worn a built piece is.</summary>
+    Inspect = 41,
 
     // Server to client
     Welcome = 64,
@@ -149,6 +153,8 @@ public enum MessageType : byte
     CropsLeave = 106,
     /// <summary>What the sky over each region is changing from and to, and since when.</summary>
     Skies = 107,
+    /// <summary>How worn a built piece is, and what it takes to repair it.</summary>
+    Condition = 108,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

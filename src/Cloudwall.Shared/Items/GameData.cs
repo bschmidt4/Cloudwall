@@ -92,6 +92,8 @@ public sealed partial class GameData
     public LivingRules? Living { get; }
     /// <summary>Null on worlds where the sky is always clear.</summary>
     public WeatherRules? Weather { get; }
+    /// <summary>Null on worlds where buildings last for ever.</summary>
+    public WearRules? Wear { get; }
     /// <summary>Null if nothing can be picked here.</summary>
     public WildRules? Wild { get; }
     /// <summary>Null if there are no campfires here.</summary>
@@ -127,6 +129,7 @@ public sealed partial class GameData
         int DayMinutes, float FoodMinutes, float WaterMinutes, float StarveMinutes, float HealMinutes, float ExposeMinutes, float RecoverMinutes,
         float ExposedMinutes, int DrinkGives, Dictionary<string, RegionClimate> Climate, float WetChill, int WetSeconds, float Shelter);
     private sealed record WeatherLine(float ShortestMinutes, float LongestMinutes, float WindChill, Dictionary<string, RegionWeather> Regions);
+    private sealed record WearLine(float WoodDays, float StoneDays, float Roofed, float BareDays, float MendShare, int SmallBase, Dictionary<string, float> Harsh);
     private sealed record PlantLine(string Item, int Count, Dictionary<string, float> Grows);
     private sealed record WildLine(float RegrowMinutes, Dictionary<string, PlantLine> Plants);
     private sealed record CreatureLine(int Health, float Walk, float Flee, float Alarm, Dictionary<string, int> Gives, Dictionary<string, float> Lives);
@@ -141,7 +144,7 @@ public sealed partial class GameData
     private sealed record DishLine([property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] string[] Of, string Effect = "", string Color = "c98a4b");
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
         int LargeDropHours = 24, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null,
-        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null);
+        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null);
     private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material);
 
     private static readonly JsonSerializerOptions Format = new()
@@ -249,6 +252,7 @@ public sealed partial class GameData
         Pieces = ReadPieces(pieces);
         Living = file.Living is { } living ? ReadLiving(living) : null;
         Weather = file.Weather is { } weather ? ReadWeather(weather) : null;
+        Wear = file.Wear is { } wear ? ReadWear(wear) : null;
         Wild = file.Wild is { } wild ? ReadWild(wild) : null;
         Fires = file.Fires;
         if (Fires is { } fires)
@@ -472,6 +476,19 @@ public sealed partial class GameData
         Check(l.Climate.Count == 0, $"rules.json: there is no region called \"{l.Climate.Keys.FirstOrDefault()}\".");
         return new LivingRules(l.DayMinutes, l.FoodMinutes, l.WaterMinutes, l.StarveMinutes, l.HealMinutes, l.ExposeMinutes, l.RecoverMinutes,
             l.ExposedMinutes, l.DrinkGives, climate, l.WetChill, l.WetSeconds, l.Shelter);
+    }
+
+    private static WearRules ReadWear(WearLine w)
+    {
+        foreach (var (name, days) in new[] { ("woodDays", w.WoodDays), ("stoneDays", w.StoneDays), ("bareDays", w.BareDays) })
+            Check(days is >= 0.0001f and <= 100_000f, $"rules.json: {name} must be 0.0001 to 100000.");
+        Check(w.Roofed is >= 1f and <= 1000f, "rules.json: roofed must be 1 to 1000.");
+        Check(w.MendShare is >= 0.01f and <= 1f, "rules.json: mendShare must be 0.01 to 1.");
+        Check(w.SmallBase is >= 1 and <= 100_000, "rules.json: smallBase must be 1 to 100000.");
+        Check(w.Harsh != null, "rules.json: harsh is empty.");
+        var harsh = PerRegion(w.Harsh, "harsh takes numbers", 100f);
+        Check(harsh.Values.All(times => times >= 0.01f), "rules.json: harsh takes numbers from 0.01.");
+        return new WearRules(w.WoodDays, w.StoneDays, w.Roofed, w.BareDays, w.MendShare, w.SmallBase, harsh);
     }
 
     private static WeatherRules ReadWeather(WeatherLine w)

@@ -171,6 +171,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "hauler" or "onlooker" or "later" ? new HaulPilot(_session, role)
                     : role is "drinker" or "climber" or "stargazer" ? new LivingPilot(_session, role, args.Has("again"))
                     : role is "hunter" or "companion" or "wearer" ? new HuntPilot(_session, role)
+                    : role is "mender" or "neglecter" or "returner" ? new WearPilot(_session, role)
                     : role is "rained" or "sheltered" ? new WeatherPilot(_session, role)
                     : role is "planter" or "ranger" or "forester" ? new ForestPilot(_session, role)
                     : role is "gardener" or "friend" or "harvester" ? new GardenPilot(_session, role).Listening()
@@ -230,6 +231,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             // Whatever is in hand afterwards must not be swung at once.
             _ignoreClick = true;
+        }
+        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && _session.InHand?.Tool == ToolKind.Hammer)
+        {
+            // The hammer is swung as well.
+            _build?.Mend();
         }
         else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && _fish.Click())
         {
@@ -526,9 +532,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (UsesPiece && !_pack.Visible)
             return Lines(_build!.UsePrompt, _build.Prompt);
         if (_find is { } find)
-            return _session.Data.YieldOf(find.Prop.Kind) is { } gives ? $"E: pick {(find.Prop.IsPlant ? "" : "up ")}{_session.Data.Items[gives.Item].Name.ToLowerInvariant()}{(gives.Count > 1 ? $" ({gives.Count})" : "")}" : "";
+            return Lines(_session.Data.YieldOf(find.Prop.Kind) is { } gives ? $"E: pick {(find.Prop.IsPlant ? "" : "up ")}{_session.Data.Items[gives.Item].Name.ToLowerInvariant()}{(gives.Count > 1 ? $" ({gives.Count})" : "")}" : "", BuildLine);
         if (_target == null && !_pack.Visible && _garden is { Target.Ripe: true } garden)
-            return garden.Prompt;
+            return Lines(garden.Prompt, _build?.Prompt);
         if (_target == null)
             return _pack.Visible ? ""
                 : Lines(_garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : !_haul.CanAct && AtFire ? _fire.Prompt : "",
@@ -537,8 +543,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     FoodInHand is { } food && _session.Vitals!.Value.Wants(food) ? $"Click: {(_session.InHand!.Holds > 0 ? "drink from" : "eat")} {_session.Data.NameOf(_session.Pack.Slots[_session.Hand]).ToLowerInvariant()} ({CookView.Describe(food)})" : "", _build?.Prompt,
                     AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the workbench with you" : "", FoodInHand == null && _fish.Prompt == "" ? _work?.Prompt : "", _craft.Doing(_clock));
         var items = _target.Items;
-        return items.Empty ? "E: take what is in the bag" : $"E: pick up {(items.Count > 1 ? items.Count + " " : "")}{_session.Data.NameOf(items)}";
+        return Lines(items.Empty ? "E: take what is in the bag" : $"E: pick up {(items.Count > 1 ? items.Count + " " : "")}{_session.Data.NameOf(items)}", BuildLine);
     }
+
+    /// <summary>What a click or X would do to a building, which matters even with something to pick up in front of it.</summary>
+    private string? BuildLine => _pack.Visible ? "" : _build?.Prompt;
 
     /// <summary>The person closest to where the camera points, within talking distance.</summary>
     private uint? Facing()
@@ -739,7 +748,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             view3D!.QueueFree();
         }
 
-        _pitch = (_autopilot as BuildPilot)?.Pitch ?? (_autopilot as GardenPilot)?.Pitch ?? _pitch;
+        _pitch = (_autopilot as BuildPilot)?.Pitch ?? (_autopilot as GardenPilot)?.Pitch ?? (_autopilot as WearPilot)?.Pitch ?? _pitch;
         _camera.Rotation = new Vector3(_pitch, _yaw, 0);
         // From higher up and further back while pulling a cart, or it would fill the view.
         _cameraLift = Mathf.MoveToward(_cameraLift, state.Burden == Burden.Cart ? 1.4f : 0f, (float)delta * 2.5f);
@@ -773,7 +782,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                        "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack, use tool, eat, drink or fish, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, X take down with a hammer or pull up a plant, E pick up, harvest, feed a fire, drink or exchange names, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
                        (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, L drop a log, K make a cart, C dig a cellar, G get items, N skip an eighth of the day, V change the weather" : "");
 
-        if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album)
+        if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album && DisplayServer.GetName() != "headless")
             GetViewport().GetTexture().GetImage().SavePng($"{album}/{photo}.png");
         if (_autopilot?.WantsPack is { } open && open != _pack.Visible)
             _pack.Toggle(cooking: _cook.Fire != null);

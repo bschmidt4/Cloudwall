@@ -13,7 +13,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 11;
+    private const int Version = 12;
 
     private readonly SqliteConnection _db;
     private readonly BlockingCollection<(WorldChanges? Changes, ManualResetEventSlim? Done)> _queue = [];
@@ -118,6 +118,8 @@ public sealed class SqliteWorldStore : IWorldStore
                 CREATE TABLE trees (x INTEGER, z INTEGER, spot INTEGER, kind INTEGER NOT NULL, dx INTEGER NOT NULL, dz INTEGER NOT NULL,
                     grown INTEGER NOT NULL, y REAL NOT NULL, planted INTEGER NOT NULL, PRIMARY KEY (x, z, spot))
                 """);
+        if (version < 12)
+            Run("ALTER TABLE pieces ADD COLUMN worn REAL NOT NULL DEFAULT 0");
         if (version != Version)
             Run("INSERT OR REPLACE INTO facts VALUES ('version', $a)", ("$a", Version.ToString(CultureInfo.InvariantCulture)));
         transaction.Commit();
@@ -216,12 +218,12 @@ public sealed class SqliteWorldStore : IWorldStore
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Buildings.Add(new SavedBuilding((uint)r.GetInt64(0), new Vector3(r.GetFloat(1), r.GetFloat(2), r.GetFloat(3)), r.GetFloat(4)));
-        command.CommandText = "SELECT id, building, item, x, level, z, turn, open, shallow, owner, placed, chest FROM pieces ORDER BY id";
+        command.CommandText = "SELECT id, building, item, x, level, z, turn, open, shallow, owner, placed, chest, worn FROM pieces ORDER BY id";
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Pieces.Add(new SavedPiece((uint)r.GetInt64(0), (uint)r.GetInt64(1), r.GetString(2),
                     new Place(r.GetInt32(3), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6)), r.GetBoolean(7), r.GetBoolean(8),
-                    r.GetString(9), r.GetInt64(10), ReadStacks(r.GetString(11))));
+                    r.GetString(9), r.GetInt64(10), ReadStacks(r.GetString(11)), r.GetDouble(12)));
         command.CommandText = "SELECT owner, friend FROM allowed";
         using (var r = command.ExecuteReader())
             while (r.Read())
@@ -342,9 +344,9 @@ public sealed class SqliteWorldStore : IWorldStore
         foreach (var b in changes.Buildings)
             Run("INSERT OR REPLACE INTO buildings VALUES ($a, $x, $y, $z, $yaw)", ("$a", b.Id), ("$x", b.Origin.X), ("$y", b.Origin.Y), ("$z", b.Origin.Z), ("$yaw", b.Yaw));
         foreach (var p in changes.Pieces)
-            Run("INSERT OR REPLACE INTO pieces VALUES ($a, $b, $item, $x, $level, $z, $turn, $open, $shallow, $owner, $placed, $chest)",
+            Run("INSERT OR REPLACE INTO pieces VALUES ($a, $b, $item, $x, $level, $z, $turn, $open, $shallow, $owner, $placed, $chest, $worn)",
                 ("$a", p.Id), ("$b", p.Building), ("$item", p.Item), ("$x", p.At.X), ("$level", p.At.Level), ("$z", p.At.Z), ("$turn", p.At.Turn),
-                ("$open", p.Open), ("$shallow", p.Shallow), ("$owner", p.Owner), ("$placed", p.Placed), ("$chest", Write(p.Chest)));
+                ("$open", p.Open), ("$shallow", p.Shallow), ("$owner", p.Owner), ("$placed", p.Placed), ("$chest", Write(p.Chest)), ("$worn", p.Worn));
         foreach (var (owner, friend, allowed) in changes.Allowances)
             Run(allowed ? "INSERT OR IGNORE INTO allowed VALUES ($a, $b)" : "DELETE FROM allowed WHERE owner = $a AND friend = $b", ("$a", owner), ("$b", friend));
         if (changes.LandId != 0)

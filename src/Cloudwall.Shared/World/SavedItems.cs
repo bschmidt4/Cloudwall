@@ -54,7 +54,8 @@ public sealed record SavedBuilding(uint Id, Vector3 Origin, float Yaw);
 /// <param name="Item">The id of the item it is made from.</param>
 /// <param name="Owner">The key of the player it belongs to.</param>
 /// <param name="Placed">In seconds since 1970.</param>
-public sealed record SavedPiece(uint Id, uint Building, string Item, Place At, bool Open, bool Shallow, string Owner, long Placed, SavedStack[] Chest);
+/// <param name="Worn">From 0 when new to 1 when it crumbles.</param>
+public sealed record SavedPiece(uint Id, uint Building, string Item, Place At, bool Open, bool Shallow, string Owner, long Placed, SavedStack[] Chest, double Worn = 0.0);
 
 /// <summary>A log, a felled tree, or things lying on the ground.</summary>
 /// <param name="Burns">Until when a fire has wood, in seconds since 1970.</param>

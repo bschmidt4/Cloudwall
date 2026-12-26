@@ -70,7 +70,7 @@ public sealed class GatherTests : IDisposable
             Server = new GameServer(Net.ServerEnd, _ground = new Ground(Map), new ServerOptions
             {
                 Terrain = Map, Store = store, Data = data ?? Data, ObjectPhysics = Physics, AllowShortcuts = true, VoidHeight = -850f,
-                SpawnPoint = (_, _) => spawn,
+                SpawnPoint = (_, _) => spawn, Sky = SkyKind.Clear,
             });
         }
 

@@ -44,6 +44,21 @@
     "wood": { "up": 10, "side": 25, "hang": 40 },
     "stone": { "up": 7, "side": 45, "hang": 60 }
   },
+  // Buildings wear while the server runs, and crumble in the end. A blow with a hammer repairs a piece.
+  "wear": {
+    // How long a piece out in the open lasts, and how many times as long under a roof. Underground nothing wears.
+    "woodDays": 7,
+    "stoneDays": 21,
+    "roofed": 4,
+    // How long a foundation lasts that nothing was built on.
+    "bareDays": 1,
+    // Which part of its materials it takes to repair a piece just before it crumbles.
+    "mendShare": 0.5,
+    // Whoever has more pieces than this pays more for each: twice as much for four times as many.
+    "smallBase": 100,
+    // Where everything wears faster, and how many times.
+    "harsh": { "mountains": 1.5, "canyon": 1.5 }
+  },
   "living": {
     // Three quarters of a day are light.
     "dayMinutes": 60,
