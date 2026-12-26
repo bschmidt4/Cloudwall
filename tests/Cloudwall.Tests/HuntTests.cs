@@ -479,8 +479,8 @@ public sealed class HuntTests : IDisposable
         Give(w, ann, "fur_cloak");
         ann.Wear(0);
         var died = new List<string>();
-        ann.Died += _ => died.Add("Ann");
-        bob.Died += _ => died.Add("Bob");
+        ann.Died += (_, _) => died.Add("Ann");
+        bob.Died += (_, _) => died.Add("Bob");
         w.Run(30 * 60);
         Assert.Contains("Bob", died);
         Assert.DoesNotContain("Ann", died);

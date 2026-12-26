@@ -42,6 +42,8 @@ public record struct Vitals()
     /// <summary>What the last good meal does, and for how many more seconds.</summary>
     public Effect Effect;
     public float EffectFor;
+    /// <summary>For how many more seconds nothing heals.</summary>
+    public float HurtFor;
     /// <summary>Ticks lived since the last whole second. Kept across logins, or joining again and again would stop time.</summary>
     public int Ticks;
 
@@ -62,6 +64,13 @@ public record struct Vitals()
         // A fire helps against the cold, but nobody has to fear sitting beside it.
         // Nor do food and clothes ever make the weather unpleasant.
         return feels < 0f ? MathF.Min(0f, feels + at.Fire + at.Warmer) : MathF.Max(0f, feels - at.Cooler);
+    }
+
+    /// <summary>Takes away health. It doesn't come back for a while.</summary>
+    public void Hurt(float amount, float healDelay)
+    {
+        Health = MathF.Max(0f, Health - amount);
+        HurtFor = MathF.Max(HurtFor, healDelay);
     }
 
     /// <summary>Whether something to eat would do them any good.</summary>
@@ -100,7 +109,11 @@ public record struct Vitals()
         if (Food <= 0f) harm += 1f / rules.StarveMinutes;
         if (Water <= 0f) harm += 1f / rules.StarveMinutes;
         if (MathF.Abs(Exposure) >= Full) harm += 1f / rules.ExposedMinutes;
-        Health = harm > 0f ? MathF.Max(0f, Health - Full * harm * minutes) : MathF.Min(Full, Health + Full * minutes / rules.HealMinutes);
+        if (harm > 0f)
+            Health = MathF.Max(0f, Health - Full * harm * minutes);
+        else if (HurtFor <= 0f)
+            Health = MathF.Min(Full, Health + Full * minutes / rules.HealMinutes);
+        HurtFor = MathF.Max(0f, HurtFor - seconds);
     }
 }
 

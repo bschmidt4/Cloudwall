@@ -84,6 +84,9 @@ public partial class Hud : CanvasLayer
     {
         _fade.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         AddChild(_fade);
+        _from.AddThemeFontSizeOverride("font_size", 44);
+        _from.AddThemeColorOverride("font_color", new Color(1f, 0.25f, 0.2f));
+        AddChild(_from);
         // Long lines wrap instead of running off the screen.
         Status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         (Status.AnchorRight, Status.OffsetRight) = (1f, -16f);
@@ -119,7 +122,21 @@ public partial class Hud : CanvasLayer
         _messageTime = seconds;
     }
 
-    public void ShowDeath(DeathCause cause)
+    /// <summary>Points at whatever just hurt the player.</summary>
+    private readonly Label _from = new() { Text = "▲", HorizontalAlignment = HorizontalAlignment.Center, Visible = false };
+    private float _hurtTime, _hurtAlpha;
+    private float? _hurtFrom;
+
+    /// <summary>The screen turns red for a moment, more so for a heavy blow.</summary>
+    /// <param name="from">The direction it came from, as a yaw.</param>
+    public void ShowHurt(int amount, float? from)
+    {
+        (_hurtTime, _hurtFrom) = (1f, from);
+        _hurtAlpha = Mathf.Clamp(0.15f + amount / 100f, 0.15f, 0.6f);
+    }
+
+    public void ShowDeath(DeathCause cause, string by)
+
     {
         _flash = 1f;
         _flashColor = cause switch
@@ -137,12 +154,15 @@ public partial class Hud : CanvasLayer
             DeathCause.Thirst => "You died of thirst.",
             DeathCause.Cold => "You froze to death.",
             DeathCause.Heat => "You died of the heat.",
+            DeathCause.Slain => by == "" ? "Someone killed you." : $"{by} killed you.",
+            DeathCause.Fell => "You fell to your death.",
+            DeathCause.Crushed => "You were crushed by a log.",
             _ => "You died.",
         });
     }
 
     /// <param name="height">The character's height in the world. Far below the clouds, all light fades.</param>
-    public void Show(in MoveState state, float height, float delta)
+    public void Show(in MoveState state, float height, float delta, float yaw)
     {
         _stamina.Value = state.Stamina;
         _stamina.Visible = state.Stamina < Locomotion.MaxStamina;
@@ -152,6 +172,15 @@ public partial class Hud : CanvasLayer
         _message.Visible = _messageTime > 0f;
         _flash = Mathf.MoveToward(_flash, 0f, delta * 0.5f);
         float dark = Mathf.SmoothStep(-250f, -800f, height);
-        _fade.Color = _flash > 0f ? _flashColor with { A = _flash } : Colors.Black with { A = dark };
+        _hurtTime = Mathf.MoveToward(_hurtTime, 0f, delta * 1.5f);
+        _fade.Color = _flash > 0f ? _flashColor with { A = _flash } : _hurtTime > 0f ? new Color(0.6f, 0.02f, 0.02f, _hurtAlpha * _hurtTime) : Colors.Black with { A = dark };
+        _from.Visible = _hurtTime > 0f && _hurtFrom != null;
+        if (_hurtFrom is not { } from)
+            return;
+        // Yaw grows to the left, turns on the screen to the right.
+        _from.PivotOffset = _from.Size / 2f;
+        _from.Rotation = yaw - from;
+        _from.Position = GetViewport().GetVisibleRect().Size / 2f - _from.Size / 2f + Vector2.Up.Rotated(_from.Rotation) * 150f;
+        _from.Modulate = Colors.White with { A = Mathf.Min(1f, _hurtTime * 1.5f) };
     }
 }

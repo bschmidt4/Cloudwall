@@ -136,6 +136,8 @@ public sealed partial class GameServer
             Objects!.Forget(p.ShoulderId);
             Objects.Add(OnShoulder(p, 0.8f), resting: false, form, contents);
             p.Shoulder = default;
+            // Beside a wall it slides down along them, which is nothing to be knocked over by.
+            p.NextCrushTick = Math.Max(p.NextCrushTick, CurrentTick + CrushEveryTicks);
         }
         if (p.Cart != 0)
         {

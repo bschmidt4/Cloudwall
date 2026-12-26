@@ -17,7 +17,7 @@ public partial class CharacterView : Node3D
     };
     /// <summary>Everything but the name, so the body can lean without moving it.</summary>
     private readonly Node3D _body = new();
-    private float _flash, _lean;
+    private float _flash, _lean, _drop;
     /// <summary>The right arm turns around this shoulder, and whatever is in hand turns with it.</summary>
     private readonly Node3D _shoulder = new() { Position = new Vector3(0.26f, 1.36f, 0) };
     private Node3D? _tool;
@@ -68,11 +68,13 @@ public partial class CharacterView : Node3D
     public void Pose(float facing, MoveFlags flags, bool swings)
     {
         Rotation = new Vector3(0, facing, 0);
-        float target = (flags & MoveFlags.Swimming) != 0 ? -1.1f : (flags & MoveFlags.Climbing) != 0 ? -0.12f
+        bool down = (flags & MoveFlags.Down) != 0;
+        float target = down ? -1.5f : (flags & MoveFlags.Swimming) != 0 ? -1.1f : (flags & MoveFlags.Climbing) != 0 ? -0.12f
             : (flags & MoveFlags.Sprinting) != 0 ? -0.22f : 0f;
         _lean = Mathf.Lerp(_lean, target, 0.15f);
         _body.Rotation = new Vector3(_lean, 0, 0);
-        _body.Position = new Vector3(0, -_lean * 0.75f, 0);
+        _drop = Mathf.Lerp(_drop, down ? 0.85f : 0f, 0.15f);
+        _body.Position = new Vector3(0, -_lean * 0.75f - _drop, 0);
         if (swings && _untilNext <= 0f && (flags & (MoveFlags.AttackHeld | MoveFlags.Swimming | MoveFlags.Climbing)) == MoveFlags.AttackHeld)
             Swing();
     }

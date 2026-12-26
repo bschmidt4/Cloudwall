@@ -157,6 +157,8 @@ public enum MessageType : byte
     Condition = 108,
     /// <summary>What was dug around a cellar, and how much stone is left in the walls there.</summary>
     Rock = 109,
+    /// <summary>The player was hurt: by what, how much, and from which direction.</summary>
+    Hurt = 110,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>
@@ -196,4 +198,4 @@ public readonly record struct StruckInfo(uint By, PropId? Prop, uint Object, flo
     }
 }
 
-public enum DeathCause : byte { Void, Drowned, Starved, Thirst, Cold, Heat }
+public enum DeathCause : byte { Void, Drowned, Starved, Thirst, Cold, Heat, Slain, Fell, Crushed }

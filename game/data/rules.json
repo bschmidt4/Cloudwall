@@ -118,6 +118,21 @@
     // How much of the cold a house takes away, and how much of the heat a roof.
     "shelter": 0.5
   },
+  // Health goes from 0 to 100. Everything here takes from it.
+  "combat": {
+    "fistDamage": 5,
+    "toolDamage": 10,
+    // For how many seconds nothing heals after being hurt.
+    "healDelay": 10,
+    // How many meters someone can fall without harm, and from where a fall kills. A meter of water breaks any fall.
+    "safeFall": 4,
+    "deadlyFall": 16,
+    // The same for how fast a log or falling tree comes at someone, in meters a second.
+    "safeLog": 4,
+    "deadlyLog": 14,
+    // This close to where new players arrive, people and logs hurt nobody.
+    "peace": 60
+  },
   // Each region has its own weather, the same for everyone there. Rain wets whoever has no roof or tree above them.
   "weather": {
     "shortestMinutes": 10,

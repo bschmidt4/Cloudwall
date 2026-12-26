@@ -21,7 +21,12 @@ FAILED=0
 for ((i = 1; i <= ROUNDS; i++)); do
   serve trade $PORT; S=$!; disown $S
   ready "$T/trade.log" $i
-  $B trade --port $PORT --give $((i == 1)) --seed $i --seconds 30 & T1=$!
+  $B trade --port $PORT --give $((i == 1)) --seed $i --seconds 40 > "$T/bots$i.txt" 2>&1 & T1=$!
+  # Killed before anyone has anything, the first round would leave nothing to count in all the others.
+  if [ $i = 1 ]; then
+    for ((n = 0; n < 150; n++)); do grep -q "everyone has" "$T/bots1.txt" && break; kill -0 $T1 2>/dev/null || break; sleep 0.2; done
+    grep -q "everyone has" "$T/bots1.txt" || { echo "PROBLEM: the traders never got their goods, so nothing was tested:"; cat "$T/bots1.txt"; FAILED=1; }
+  fi
   # Long enough for the first save, then any moment at all.
   sleep $((4 + RANDOM % 4)).$((RANDOM % 1000))
   kill -9 $S; kill $T1 2>/dev/null; wait $T1 2>/dev/null

@@ -357,7 +357,7 @@ public sealed class ItemServerTests : IDisposable
         var ann = s.Join("Ann");
         ann.GiveItem(Stone, 5);
         bool died = false;
-        ann.Died += _ => died = true;
+        ann.Died += (_, _) => died = true;
         s.Run(20);
         Assert.Equal(5, Carried(ann, Stone));
         for (int i = 0; i < 300 && !died; i++) s.Run(1);
@@ -375,7 +375,7 @@ public sealed class ItemServerTests : IDisposable
         ann.GiveItem(Stone, 3);
         ann.GiveItem(Axe, 1);
         bool died = false;
-        ann.Died += _ => died = true;
+        ann.Died += (_, _) => died = true;
         for (int i = 0; i < 1200 && !died; i++) s.Run(1, () => ann.Tick(0, 0.01f, 0, Buttons.Sprint, s.Now));
         s.Run(40);
         Assert.True(died && ann.Pack.Empty);

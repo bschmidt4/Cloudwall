@@ -51,7 +51,8 @@ public sealed partial class GameServer
     private const int RememberAfterTicks = 10 * SimConfig.TickRate;
     /// <summary>Until cellars cost something to build.</summary>
     private const uint CellarCooldownTicks = 10 * SimConfig.TickRate;
-    private const int HelloTimeoutTicks = 5 * SimConfig.TickRate;
+    /// <summary>A slow computer connects first and only then loads the world, so be patient.</summary>
+    private const int HelloTimeoutTicks = 15 * SimConfig.TickRate;
     private const int MaxStrikes = 10;
     private const int SaveEveryTicks = 2 * SimConfig.TickRate;
     /// <summary>Changed ground is sent this many tiles out from the player.</summary>
@@ -64,6 +65,8 @@ public sealed partial class GameServer
     private const int MaxLooseObjects = 5000;
     private const float AttackReach = 2.2f;
     private const float AttackHalfAngleCos = 0.5f;
+    /// <summary>Within about 20 degrees, a blow is meant for someone and not for the tree beside them.</summary>
+    private const float AimedCos = 0.94f;
 
     private readonly ITransport _net;
     private readonly ICollisionWorld _collision;
@@ -155,6 +158,7 @@ public sealed partial class GameServer
 
         foreach (var p in _players.Values)
             Simulate(p);
+        CrushPeople();
         foreach (var p in _players.Values)
             p.Record(CurrentTick);
         UpdateCreatures();
@@ -269,6 +273,11 @@ public sealed partial class GameServer
         var r = new PacketReader(data);
         var type = (MessageType)r.Byte();
         bool known = _byPeer.TryGetValue(peer, out var player);
+        // Whoever lies on the ground can only watch and tidy up.
+        if (known && player!.State.Down > 0 && type is not (MessageType.Input or MessageType.Hold or MessageType.MoveItem or MessageType.Greet or MessageType.Allow
+            or MessageType.StopMaking or MessageType.CloseChest or MessageType.Inspect or MessageType.Teleport or MessageType.DropLog or MessageType.GiveItem
+            or MessageType.ChangeSky or MessageType.SkipTime))
+            return;
         bool ok = type switch
         {
             MessageType.Hello when !known => OnHello(peer, ref r),
@@ -358,6 +367,8 @@ public sealed partial class GameServer
             Spawn(p);
         LoadPack(p, record);
         p.Vitals = record?.Vitals ?? new Vitals();
+        // Leaving for a moment must not be a way to heal in the middle of a fight.
+        p.Vitals.HurtFor = p.Vitals.Health < Vitals.Full ? _options.Data.Combat?.HealDelay ?? 0f : 0f;
         _byPeer[peer] = p;
         _players[p.Id] = p;
         _grid.Set(p.Id, p.World);
@@ -419,12 +430,14 @@ public sealed partial class GameServer
             for (int i = 0; i < 20 && Builds.PiecesNear(state.Position, 3f).Any(n => BuildingMap.Touches(n.Building.BoxesOf(n.Piece), state.Position)); i++)
                 state.Position.Y += 0.25f;
         state.LetGo();
+        state.Calm();
         p.State = state;
         p.World = Frames.PositionAt(state.Frame, CurrentTick) + state.Position;
         return true;
     }
 
-    private void Die(ServerPlayer p, DeathCause cause)
+    /// <param name="by">Who killed them, if anyone did.</param>
+    private void Die(ServerPlayer p, DeathCause cause, ServerPlayer? by = null)
     {
         StopMaking(p);
         EndLine(p);
@@ -434,6 +447,7 @@ public sealed partial class GameServer
         p.Vitals = new Vitals();
         SendVitals(p);
         _writer.Begin(MessageType.Died).Byte((byte)cause);
+        _writer.String(by != null && _book.HaveMet(p.Key, by.Key) ? by.Name : "");
         Send(p.Peer, Delivery.Reliable);
     }
 
@@ -768,7 +782,11 @@ public sealed partial class GameServer
 
     private void StepPlayer(ServerPlayer p, in PlayerInput input)
     {
-        if (Locomotion.Step(ref p.State, input, _collision, Frames, CurrentTick))
+        var before = p.State;
+        bool attacks = Locomotion.Step(ref p.State, input, _collision, Frames, CurrentTick);
+        if (Landed(p, before))
+            return;
+        if (attacks)
             ResolveAttack(p);
     }
 
@@ -781,8 +799,12 @@ public sealed partial class GameServer
         (float sin, float cos) = MathF.SinCos(attacker.State.Facing);
         var forward = new Vector3(-sin, 0f, -cos);
 
-        if (attacker.State.Frame == 0 && !HitCreature(attacker, view, forward))
-            Swing(attacker, forward);
+        if (attacker.State.Frame == 0 && HitCreature(attacker, view, forward))
+            return;
+        ServerPlayer? victim = null;
+        float nearest = AttackReach;
+        bool straight = false;
+        Vector3 line = default;
         foreach (uint id in attacker.Visible.Keys)
         {
             if (!_players.TryGetValue(id, out var target) || !target.TryRewind(view, out ushort frame, out var position))
@@ -794,17 +816,19 @@ public sealed partial class GameServer
             if (MathF.Abs(to.Y) > Locomotion.CapsuleHeight)
                 continue;
             to.Y = 0f;
-            float distance = to.Length();
-            if (distance > AttackReach || (distance > 0.3f && Vector3.Dot(to / distance, forward) < AttackHalfAngleCos)
+            float distance = to.Length(), ahead = distance > 0.3f ? Vector3.Dot(to / distance, forward) : AttackHalfAngleCos;
+            // Whoever they aim at comes first, and then whoever is nearest.
+            bool aimed = ahead >= AimedCos, better = victim == null || (aimed == straight ? distance < nearest : aimed);
+            if (distance > AttackReach || !better || ahead < AttackHalfAngleCos
                 || (attacker.State.Frame == 0 && !Sees(attacker, target.World + new Vector3(0f, 1f, 0f))))
                 continue;
-
-            _writer.Begin(MessageType.Hit).UInt32(attacker.Id);
-            _writer.UInt32(id);
-            Send(attacker.Peer, Delivery.Reliable);
-            Send(target.Peer, Delivery.Reliable);
-            HitLanded?.Invoke(attacker.Id, id);
+            (victim, nearest, straight, line) = (target, distance, aimed, to);
         }
+        // Whoever fells a tree must not hit the friend who stands beside or behind it, unless they aim at them.
+        if (attacker.State.Frame == 0 && Swing(attacker, forward, straight ? line : null) || victim == null)
+            return;
+        HitLanded?.Invoke(attacker.Id, victim.Id);
+        Strike(attacker, victim);
     }
 
     // --- Telling clients about the world -------------------------------------------------------

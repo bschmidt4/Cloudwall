@@ -26,6 +26,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private ClientSession _session = null!;
     private GodotCollision _collision = null!;
     private IPilot? _autopilot;
+    private bool _fell;
     private readonly Camera3D _camera = new() { Fov = 65, Far = 4000 };
     private readonly Hud _hud = new();
     private readonly CharacterView _self = new(new Color(0.25f, 0.55f, 0.9f), "") { Visible = false };
@@ -149,8 +150,21 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _others.GetValueOrDefault(id)?.ShowAs(name);
             _hud.Say($"You have met {name}.");
         };
-        _session.HitReceived += (_, target) =>
+        _session.HitReceived += (attacker, target, killed) =>
+        {
             (target == _session.LocalId ? _self : _others.GetValueOrDefault(target))?.Flash();
+            if (killed && attacker == _session.LocalId)
+                _hud.Say($"You killed {(_session.Entities.GetValueOrDefault(target)?.Name is { Length: > 0 } name ? name : "someone")}.");
+        };
+        _session.Hurt += (cause, amount, from) =>
+        {
+            _self.Flash();
+            _hud.ShowHurt(amount, from);
+            if (_autopilot != null)
+                GD.Print($"[hurt] {cause} {amount} at {_session.Predicted.Position}");
+            // None of the others ever jump off anything, so it would be the ground, stairs or a cave that count as a fall.
+            _fell |= cause == DeathCause.Fell && _autopilot is not (null or FightPilot);
+        };
         if (args.Has("autopilot"))
         {
             Engine.MaxFps = 120;
@@ -170,6 +184,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "maker" or "visitor" ? new CraftPilot(_session, role)
                     : role is "hauler" or "onlooker" or "later" ? new HaulPilot(_session, role)
                     : role is "drinker" or "climber" or "stargazer" ? new LivingPilot(_session, role, args.Has("again"))
+                    : role is "fighter" or "rival" ? new FightPilot(_session, role)
                     : role is "hunter" or "companion" or "wearer" ? new HuntPilot(_session, role)
                     : role is "mender" or "neglecter" or "returner" ? new WearPilot(_session, role)
                     : role is "miner" or "mate" or "heir" ? new TunnelPilot(_session, role)
@@ -229,6 +244,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             OnKey(key.PhysicalKeycode);
         }
+        else if (e is InputEventMouseButton && Controlling && Lying)
+        {
+            // Nothing can be done until they get up.
+        }
         else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && _build?.Build() == true)
         {
             // Whatever is in hand afterwards must not be swung at once.
@@ -280,6 +299,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             Input.MouseMode = _pack.Visible ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
     }
 
+    /// <summary>Whether the player was knocked down and can do nothing.</summary>
+    private bool Lying => _session.Predicted.Down > 0;
+
     private void OnKey(Key key)
     {
         if (_pack.Visible && (key is Key.Escape or Key.Tab or Key.E))
@@ -299,7 +321,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             _session.Hold((int)(key - Key.Key1));
         }
-        else if (!_session.Joined || !Controlling)
+        else if (!_session.Joined || !Controlling || Lying)
         {
             return;
         }
@@ -526,6 +548,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
     private string Prompt()
     {
+        if (Lying)
+            return "";
         if (Answering && !_pack.Visible)
             return "E: exchange names";
         if (_session.Predicted.Burden != Burden.None && !_pack.Visible)
@@ -633,7 +657,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _welcomed = true;
         if (_session.Tick(move.X, move.Y, yaw, buttons, _clock))
             _self.Swing();
-        if (_autopilot == null && Controlling && !_ignoreClick && AimPoint() is { } aim)
+        if (_autopilot == null && Controlling && !Lying && !_ignoreClick && AimPoint() is { } aim)
         {
             if (Input.IsMouseButtonPressed(MouseButton.Right) || Input.IsPhysicalKeyPressed(Key.F))
             {
@@ -787,7 +811,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.ShowVitals(_session.Vitals, _session.Weather, (float)_clock);
         _hud.Prompt.Text = Prompt();
         _hud.Advice.Text = _autopilot is null or CraftPilot ? FirstSteps.Next(_session, now, _collision) : "";
-        _hud.Show(state, _self.Position.Y, (float)delta);
+        _hud.Show(state, _self.Position.Y, (float)delta, _yaw);
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Count}\n" +
                        $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
                        "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack, use tool, eat, drink or fish, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, X take down with a hammer or pull up a plant, E pick up, harvest, feed a fire, drink or exchange names, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
@@ -829,7 +853,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (args.Get("snapshot", "") is { Length: > 0 } picture)
                 GetViewport().GetTexture().GetImage().SavePng(picture);
             ReportFrameTimes();
-            GetTree().Quit(_autopilot.Report());
+            int result = _autopilot.Report();
+            if (_fell)
+                GD.Print("PROBLEM: was hurt by a fall without falling");
+            GetTree().Quit(_fell ? 1 : result);
         }
     }
 }

@@ -198,7 +198,7 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
                 PhysicsServer3D.BodySetState(body, PhysicsServer3D.BodyState.LinearVelocity, seen.Velocity with { Y = Mathf.Max(0f, seen.Velocity.Y) });
             }
             bool carried = Float(body, form, seen with { Pose = pose });
-            reports.Add(new ObjectReport(id, pose, seen.Velocity.Length(), seen.Spin.Length(), carried));
+            reports.Add(new ObjectReport(id, pose, seen.Velocity.Length(), seen.Spin.Length(), carried, seen.Velocity.ToShared(), seen.Spin.ToShared()));
         }
         _moved.Clear();
     }

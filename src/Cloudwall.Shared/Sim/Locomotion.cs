@@ -47,6 +47,8 @@ public static partial class Locomotion
     public const float SprintSpeed = 7.5f;
     public const float GroundAcceleration = 45f;
     public const float AirAcceleration = 12f;
+    /// <summary>How fast someone who was knocked down comes to a stop.</summary>
+    private const float SlideAcceleration = 9f;
     public const float JumpSpeed = 8f;
     /// <summary>
     /// A jump still works this long after losing one's footing, and when pressed this long before landing. On uneven
@@ -72,9 +74,16 @@ public static partial class Locomotion
     private const int MaxSlides = 4;
 
     /// <summary>Advances one tick. Returns true if an attack started.</summary>
-    public static bool Step(ref MoveState s, in PlayerInput input, ICollisionWorld world, FrameTable frames, double tick)
+    public static bool Step(ref MoveState s, in PlayerInput given, ICollisionWorld world, FrameTable frames, double tick)
     {
         const float dt = SimConfig.TickDelta;
+
+        // Whoever lies on the ground can't do anything, but still falls and slides.
+        bool down = s.Down > 0;
+        var input = down ? given with { MoveX = 0, MoveY = 0, Buttons = Buttons.None } : given;
+        if (down)
+            s.Down--;
+        s.Set(MoveFlags.Down, down);
 
         // Everything below happens relative to the frame, which stands still for the length of a step.
         // That's why walking on a moving island needs no special handling.
@@ -139,7 +148,7 @@ public static partial class Locomotion
 
         bool grounded = s.Grounded;
         Vector3 horizontal = Approach(new Vector3(s.Velocity.X, 0f, s.Velocity.Z), wish,
-            (grounded ? GroundAcceleration : AirAcceleration) * dt);
+            (down ? SlideAcceleration : grounded ? GroundAcceleration : AirAcceleration) * dt);
         float vertical = s.Velocity.Y;
 
         if (jump)

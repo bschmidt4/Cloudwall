@@ -30,7 +30,7 @@ public sealed class FirePilot : IPilot
     public FirePilot(ClientSession session, string role)
     {
         (_session, _role) = (session, role);
-        session.Died += cause => _died = cause;
+        session.Died += (cause, _) => _died = cause;
     }
 
     public string? Picture { get; private set; }

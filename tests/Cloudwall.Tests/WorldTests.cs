@@ -213,7 +213,7 @@ public sealed class PlayerTests : IDisposable
         var s = new Session(new ServerOptions { SpawnPoint = (_, _) => new Vector3(0, 3.6f, 0) }, water);
         var ann = s.Join("Ann");
         DeathCause? cause = null;
-        ann.Died += c => cause = c;
+        ann.Died += (c, _) => cause = c;
         s.Run(700, () =>
         {
             if (cause == null) ann.Tick(0, 1, 0, Buttons.None, s.Now);

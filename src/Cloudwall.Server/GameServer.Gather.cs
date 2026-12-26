@@ -87,15 +87,28 @@ public sealed partial class GameServer
     /// Works on whatever is nearest in front, if the tool in hand suits it. An axe cuts logs once they lie still, and anything
     /// else pushes them. An axe never does, or holding the button would knock away the logs it just cut.
     /// </summary>
-    private void Swing(ServerPlayer p, Vector3 forward)
+    /// <param name="aim">From them to the person they aim at, if any. Then only what stands or lies between the two counts.</param>
+    /// <returns>Whether there was any such thing.</returns>
+    private bool Swing(ServerPlayer p, Vector3 forward, Vector3? aim)
     {
-        var item = Objects?.InFront(p.World, forward, AttackReach, at => Sees(p, at));
-        var prop = _terrain?.Map.Flora.InFront(p.World, forward, AttackReach);
+        float reach = aim?.Length() ?? AttackReach;
+        var item = Objects?.InFront(p.World, forward, reach, at => Sees(p, at));
+        var prop = _terrain?.Map.Flora.InFront(p.World, forward, reach);
         if (prop is { } hidden && !Sees(p, NearSide(hidden.Prop, p.World)))
             prop = null;
+        if (aim is { } line)
+        {
+            if (prop is { } aside && Gap(line, p.World, at => aside.Prop.Position) > aside.Prop.Radius)
+                prop = null;
+            if (item is { } beside && Objects!.PoseOf(beside.Id) is { } pose && Objects.FormOf(beside.Id) is { } form
+                && Gap(line, p.World, at => form.Nearest(pose, at)) > form.Radius)
+                item = null;
+        }
         // Rock is behind anything that lies in front of it.
-        if (SwingAtRock(p, forward, item?.Distance ?? AttackReach) || (item == null && prop == null))
-            return;
+        if (SwingAtRock(p, forward, item?.Distance ?? reach))
+            return true;
+        if (item == null && prop == null)
+            return false;
         var tool = p.Pack.KindIn(p.Hand);
         if (item is { } o && !(prop?.Distance < o.Distance))
         {
@@ -103,14 +116,33 @@ public sealed partial class GameServer
             {
                 if (!Objects!.IsMoving(o.Id))
                     Cut(p, o.Id, tool, rules);
+                return true;
             }
-            else if (Objects!.FormOf(o.Id)?.Kind == ObjectKind.Log)
-                Objects.Roll(o.Id, forward);
+            if (Objects!.FormOf(o.Id)?.Kind != ObjectKind.Log)
+                return false;
+            Objects.Roll(o.Id, forward);
+            return true;
         }
-        else if (prop is var (id, target, _) && tool?.Tool == (target.IsTree ? ToolKind.Axe : ToolKind.Pick) && _options.Data.Gathering is { } gathering)
+        if (prop is var (id, target, _) && tool?.Tool == (target.IsTree ? ToolKind.Axe : ToolKind.Pick) && _options.Data.Gathering is { } gathering)
         {
             StrikeProp(p, id, target, forward, tool, gathering);
+            return true;
         }
+        return false;
+    }
+
+    /// <summary>How close a line over the ground comes to something, seen from above.</summary>
+    /// <param name="nearest">The point of it that is closest to another.</param>
+    private static float Gap(Vector3 line, Vector3 from, Func<Vector3, Vector3> nearest)
+    {
+        const int steps = 8;
+        float least = float.MaxValue;
+        for (int i = 0; i <= steps; i++)
+        {
+            Vector3 at = from + line * i / steps;
+            least = MathF.Min(least, ((nearest(at) - at) with { Y = 0f }).Length());
+        }
+        return least;
     }
 
     /// <summary>Where a swing meets a tree or boulder.</summary>

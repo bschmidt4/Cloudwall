@@ -113,6 +113,8 @@ public sealed partial class GameData
     public FarmRules? Farming { get; }
     /// <summary>Null if nothing cut down or picked up from the ground ever comes back.</summary>
     public ForestRules? Forest { get; }
+    /// <summary>Null on worlds where nobody can be hurt.</summary>
+    public CombatRules? Combat { get; }
     private readonly Dictionary<ItemKind, PieceKind> _pieceOf = [];
 
     private sealed record ItemLine(
@@ -149,7 +151,7 @@ public sealed partial class GameData
     private sealed record DishLine([property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] string[] Of, string Effect = "", string Color = "c98a4b");
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
         int LargeDropHours = 24, int LogDays = 14, int StandDays = 30, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null,
-        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null);
+        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null);
     private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material);
 
     private static readonly JsonSerializerOptions Format = new()
@@ -275,6 +277,15 @@ public sealed partial class GameData
             Check(t.CavesPerKm is >= 0f and <= 20f, "rules.json: cavesPerKm must be 0 to 20.");
             Check(t.CaveFromStart is >= 0 and <= 10_000 && t.CaveApart is >= 150 and <= 10_000, "rules.json: caveFromStart must be 0 to 10000 and caveApart 150 to 10000.");
             Check(t.CaveClear is >= 0 and <= 60, "rules.json: caveClear must be 0 to 60.");
+        }
+        Combat = file.Combat;
+        if (Combat is { } combat)
+        {
+            Check(combat.FistDamage is >= 0 and <= 1000 && combat.ToolDamage is >= 0 and <= 1000, "rules.json: fistDamage and toolDamage must be 0 to 1000.");
+            Check(combat.HealDelay is >= 0f and <= 3600f, "rules.json: healDelay must be 0 to 3600.");
+            Check(combat.SafeFall >= 1.5f && combat.DeadlyFall > combat.SafeFall && combat.DeadlyFall <= CombatRules.HighestFall, $"rules.json: safeFall must be at least 1.5, and deadlyFall more than that and at most {(int)CombatRules.HighestFall}.");
+            Check(combat.SafeLog is >= 0f and <= 1000f && combat.DeadlyLog > combat.SafeLog, "rules.json: safeLog must be 0 to 1000, and deadlyLog more than that.");
+            Check(combat.Peace is >= 0 and <= 10_000, "rules.json: peace must be 0 to 10000.");
         }
         Wild = file.Wild is { } wild ? ReadWild(wild) : null;
         Fires = file.Fires;

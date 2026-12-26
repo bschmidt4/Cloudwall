@@ -30,7 +30,7 @@ public sealed class WorldPilot : IPilot
     {
         _session = session;
         _role = role;
-        session.Died += cause =>
+        session.Died += (cause, _) =>
         {
             _died = cause;
             _quiet = SimConfig.TickRate;

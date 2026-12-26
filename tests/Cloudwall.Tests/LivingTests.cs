@@ -222,7 +222,7 @@ public sealed class LivingTests : IDisposable
         var ann = w.Join("Ann");
         ann.GiveItem(data.Find("stone")!.Index, 3);
         DeathCause? cause = null;
-        ann.Died += c => cause = c;
+        ann.Died += (c, _) => cause = c;
         w.Run(30 * 10);
         Assert.True(ann.Vitals is { Water: 0f, Health: > 0f and < 100f });
         Assert.Null(cause);
@@ -242,7 +242,7 @@ public sealed class LivingTests : IDisposable
         var w = new World(In(region), With(("exposeMinutes", "0.1"), ("exposedMinutes", "0.1")));
         var ann = w.Join("Ann");
         DeathCause? cause = null;
-        ann.Died += c => cause ??= c;
+        ann.Died += (c, _) => cause ??= c;
         w.Run(30 * 16);
         Assert.Equal(expected, cause);
     }

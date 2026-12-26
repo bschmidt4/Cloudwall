@@ -11,7 +11,9 @@ namespace Cloudwall.Server;
 
 /// <summary>What the physics did to one object in the last step.</summary>
 /// <param name="Carried">Whether it floats in a current.</param>
-public readonly record struct ObjectReport(uint Id, ObjectPose Pose, float Speed, float Spin, bool Carried = false);
+/// <param name="Velocity">How it really moves. The pose can also change because it was lifted out of raised ground.</param>
+/// <param name="Turning">The axis it turns around, as long as how fast, in radians a second.</param>
+public readonly record struct ObjectReport(uint Id, ObjectPose Pose, float Speed, float Spin, bool Carried = false, Vector3 Velocity = default, Vector3 Turning = default);
 
 /// <summary>Moves loose objects around. The engine provides the real one, tests a simple one.</summary>
 public interface IObjectPhysics
@@ -66,6 +68,8 @@ public sealed class WorldObjects
         /// <summary>When it disappears, or 0 for never.</summary>
         public uint EndTick;
         public ObjectPose Pose = pose;
+        /// <summary>How it moved at the <see cref="LastReport"/>.</summary>
+        public Vector3 Velocity, Turning;
         /// <summary>Until when a fire has wood, in seconds since 1970.</summary>
         public long Burns;
         /// <summary>For how many seconds nobody has touched it while the server was running. Not for fires and dropped things.</summary>
@@ -524,6 +528,7 @@ public sealed class WorldObjects
                 (item.Anchor, item.StillTicks) = (report.Pose, 0);
             if (item.Moving)
             {
+                (item.Velocity, item.Turning) = (report.Velocity, report.Turning);
                 item.Pose = report.Pose;
                 _grid.Set(item.Id, item.Pose.Position);
                 if (item.Pose.Position.Y < _voidHeight)
@@ -591,6 +596,14 @@ public sealed class WorldObjects
         foreach (var item in _rotten)
             Remove(item.Id);
         _rotten.Clear();
+    }
+
+    /// <summary>Logs and trunks that moved in this tick, and how.</summary>
+    internal IEnumerable<(ObjectForm Form, ObjectPose Pose, Vector3 Velocity, Vector3 Turning)> RollingWood()
+    {
+        foreach (uint id in _moving)
+            if (_items[id] is { Form.IsWood: true } item && item.LastReport == _tick)
+                yield return (item.Form, item.Pose, item.Velocity, item.Turning);
     }
 
     // --- Telling clients ------------------------------------------------------------------------

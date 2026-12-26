@@ -21,9 +21,10 @@ internal static class TradeTest
         bool give = o.Get("give", 0) == 1;
         var random = new Random(o.Get("seed", 1));
         var clock = Stopwatch.StartNew();
-        var bots = Enumerable.Range(1, count).Select(i => new ClientSession(LiteNetTransport.Connect("127.0.0.1", port), $"Trader{i}", null)).ToList();
+        var bots = new List<ClientSession>();
         var given = new HashSet<ClientSession>();
         int drops = 0, picks = 0, moves = 0;
+        bool ready = false;
         double next = 0;
         while (clock.Elapsed.TotalSeconds < seconds && bots.All(b => b.DisconnectReason == null))
         {
@@ -34,6 +35,15 @@ internal static class TradeTest
                 continue;
             }
             next += SimConfig.TickDelta;
+            // One at a time. On a busy computer, connecting all of them first takes longer than a server waits for a greeting.
+            if (bots.Count < count)
+                bots.Add(new ClientSession(LiteNetTransport.Connect("127.0.0.1", port), $"Trader{bots.Count + 1}", null));
+            // Counting only means something once everyone has what they were given.
+            if (give && !ready && bots.Count == count && bots.All(b => b.Joined && Goods.All(g => b.Pack.CountOf(b.Data.Find(g.Item)!.Index) == g.Count)))
+            {
+                ready = true;
+                Console.WriteLine($"[trade] everyone has their goods after {now:0.0} s");
+            }
             foreach (var bot in bots)
             {
                 bot.Poll(now);
@@ -43,7 +53,7 @@ internal static class TradeTest
                 if (give && given.Add(bot))
                     foreach (var (item, n) in Goods)
                         bot.GiveItem(bot.Data.Find(item)!.Index, n);
-                if (random.Next(3) != 0)
+                if ((give && !ready) || random.Next(3) != 0)
                     continue;
                 var full = Enumerable.Range(0, bot.Pack.Slots.Count).Where(i => !bot.Pack.Slots[i].Empty).ToList();
                 var near = bot.Objects.Values.Where(x => x.Kind == ObjectKind.Drop).ToList();
@@ -64,7 +74,7 @@ internal static class TradeTest
                 }
             }
         }
-        Console.WriteLine($"[trade] {count} players: {drops} drops, {picks} pick-ups, {moves} moves, on the ground at the end: {bots.Max(b => b.Objects.Count)}");
+        Console.WriteLine($"[trade] {count} players: {drops} drops, {picks} pick-ups, {moves} moves, on the ground at the end: {bots.Max(b => b.Objects.Count)}, {bots.Count(b => b.Joined)} still connected, ended by: {bots.Select(b => b.DisconnectReason).FirstOrDefault(r => r != null) ?? "time"}");
         foreach (var bot in bots)
             bot.Dispose();
         return 0;

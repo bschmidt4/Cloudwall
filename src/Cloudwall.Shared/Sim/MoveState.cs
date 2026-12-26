@@ -3,21 +3,24 @@ using Cloudwall.Shared.Net;
 
 namespace Cloudwall.Shared.Sim;
 
+/// <summary>The first eight are also sent to everyone who can see the character.</summary>
 [Flags]
-public enum MoveFlags : byte
+public enum MoveFlags : ushort
 {
     None = 0,
     Grounded = 1,
     Sprinting = 2,
-    JumpHeld = 4,
+    /// <summary>Lies on the ground after a heavy blow, and can do nothing until <see cref="MoveState.Down"/> is over.</summary>
+    Down = 4,
     AttackHeld = 8,
     /// <summary>Holding on to a wall. Facing points into it.</summary>
     Climbing = 16,
     Swimming = 32,
+    JumpHeld = 256,
     /// <summary>Ran out of stamina: no sprinting or climbing until some of it is back.</summary>
-    Exhausted = 64,
+    Exhausted = 512,
     /// <summary>Ate something that brings stamina back faster. Set by the server.</summary>
-    Tireless = 128,
+    Tireless = 1024,
 }
 
 /// <summary>
@@ -45,6 +48,31 @@ public struct MoveState()
     /// <summary>The cart they pull, and where its wheels are. Meaningless otherwise.</summary>
     public uint Cart;
     public Vector3 Axle;
+
+    /// <summary>For this many more ticks they lie on the ground.</summary>
+    public byte Down;
+
+    /// <summary>Throws someone off their feet.</summary>
+    public void Knock(Vector3 velocity, byte ticks)
+    {
+        Velocity += velocity;
+        Down = Math.Max(Down, ticks);
+        Set(MoveFlags.Down, true);
+        Set(MoveFlags.Climbing | MoveFlags.Sprinting, false);
+        if (velocity.Y > 0f)
+        {
+            Set(MoveFlags.Grounded, false);
+            AirTicks = byte.MaxValue;
+        }
+    }
+
+    /// <summary>Forgets what someone was doing, such as when they log in again.</summary>
+    public void Calm()
+    {
+        Flags &= MoveFlags.Grounded | MoveFlags.Climbing | MoveFlags.Swimming;
+        Set(MoveFlags.Exhausted, Stamina < Locomotion.MaxStamina / 3);
+        Down = 0;
+    }
 
     public void LetGo() => (Burden, Cart, Axle) = (Burden.None, 0, default);
 
@@ -78,12 +106,13 @@ public struct MoveState()
         w.Vector3(Position);
         w.Vector3(Velocity);
         w.Single(Facing);
-        w.Byte((byte)Flags);
+        w.UInt16((ushort)Flags);
         w.Byte(AttackCooldown);
         w.UInt16(Stamina);
         w.Byte(Slow);
         w.Byte(AirTicks);
         w.Byte(JumpWait);
+        w.Byte(Down);
         w.Byte((byte)Burden);
         if (Burden != Burden.Cart)
             return;
@@ -106,11 +135,12 @@ public struct MoveState()
         Position = r.Vector3(),
         Velocity = r.Vector3(),
         Facing = r.Single(),
-        Flags = (MoveFlags)r.Byte(),
+        Flags = (MoveFlags)r.UInt16(),
         AttackCooldown = r.Byte(),
         Stamina = r.UInt16(),
         Slow = r.Byte(),
         AirTicks = r.Byte(),
         JumpWait = r.Byte(),
+        Down = r.Byte(),
     };
 }

@@ -20,6 +20,8 @@ internal sealed class FakeObjectPhysics : IObjectPhysics
 
     public void Add(uint id, ObjectForm form, in ObjectPose pose, bool resting) => _bodies[id] = new Body { Pose = pose, Awake = !resting };
     public void Remove(uint id) => _bodies.Remove(id);
+    /// <summary>Puts one higher up without any speed.</summary>
+    public void Lift(uint id, float height) => (_bodies[id].Pose, _bodies[id].Awake) = (_bodies[id].Pose with { Position = _bodies[id].Pose.Position + new Vector3(0f, height, 0f) }, true);
     public readonly HashSet<uint> Woken = [];
     public void Wake(uint id) { _bodies[id].Awake = true; Woken.Add(id); }
     public void Push(uint id, Vector3 velocity, Vector3 spin) { _bodies[id].Awake = true; _bodies[id].Velocity += velocity; }
@@ -37,7 +39,7 @@ internal sealed class FakeObjectPhysics : IObjectPhysics
             if (!b.Awake) continue;
             b.Pose = b.Pose with { Position = b.Pose.Position + b.Velocity * SimConfig.TickDelta };
             b.Velocity *= Grip;
-            reports.Add(new ObjectReport(id, b.Pose, MathF.Max(Shake, b.Velocity.Length()), 0f, River));
+            reports.Add(new ObjectReport(id, b.Pose, MathF.Max(Shake, b.Velocity.Length()), 0f, River, b.Velocity));
         }
     }
 }

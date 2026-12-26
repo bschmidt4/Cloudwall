@@ -34,7 +34,7 @@ public sealed class LivingPilot : IPilot
     public LivingPilot(ClientSession session, string role, bool again)
     {
         (_session, _role, _again) = (session, role, again);
-        session.Died += cause => _died = cause;
+        session.Died += (cause, _) => _died = cause;
     }
 
     public string? Picture { get; private set; }

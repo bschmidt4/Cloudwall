@@ -67,6 +67,8 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public FishingLine Line;
     public Vector3 CastFrom;
     public uint LineUntil, NextCastTick, NextPlantTick;
+    /// <summary>When a log can hurt them again. Otherwise one that rolls over them would do so in every tick.</summary>
+    public uint NextCrushTick;
     /// <summary>Buildings this client knows about.</summary>
     public readonly HashSet<uint> Buildings = [];
     /// <summary>Animals this client knows about.</summary>

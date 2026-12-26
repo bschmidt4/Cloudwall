@@ -122,13 +122,17 @@ public sealed class ClientSession : IDisposable
     public (MoveState Mine, MoveState Theirs) LastCorrection { get; private set; }
     public int RoundTripMs => _net.RoundTripMs(0);
 
-    public event Action<uint, uint>? HitReceived;
+    /// <summary>Someone hit someone, one of them being this player: who, whom, and whether it killed them.</summary>
+    public event Action<uint, uint, bool>? HitReceived;
+    /// <summary>What hurt this player, how much, and where it came from, or null if it came from nowhere.</summary>
+    public event Action<DeathCause, int, float?>? Hurt;
     public event Action<Cellar>? CellarAdded;
     /// <summary>Someone nearby offers to exchange names.</summary>
     public event Action<uint>? Greeted;
     /// <summary>Someone's name was learned: their id and name.</summary>
     public event Action<uint, string>? Met;
-    public event Action<DeathCause>? Died;
+    /// <summary>What killed this player, and who, if it was someone they know.</summary>
+    public event Action<DeathCause, string>? Died;
     /// <summary>A loose object appeared, came to rest, or started moving.</summary>
     public event Action<RemoteObject>? ObjectChanged;
     public event Action<uint>? ObjectGone;
@@ -825,7 +829,7 @@ public sealed class ClientSession : IDisposable
                 Met?.Invoke(met, name);
                 break;
             case MessageType.Died:
-                Died?.Invoke((DeathCause)r.Byte());
+                Died?.Invoke((DeathCause)r.Byte(), r.String(SimConfig.MaxNameLength * 4));
                 break;
             case MessageType.ObjectsEnter:
             {
@@ -922,7 +926,10 @@ public sealed class ClientSession : IDisposable
                 CreatureHurt?.Invoke(r.VarUInt());
                 break;
             case MessageType.Hit:
-                HitReceived?.Invoke(r.UInt32(), r.UInt32());
+                HitReceived?.Invoke(r.UInt32(), r.UInt32(), r.Bool());
+                break;
+            case MessageType.Hurt:
+                Hurt?.Invoke((DeathCause)r.Byte(), r.Byte(), r.Bool() ? r.Single() : null);
                 break;
         }
     }
@@ -1043,7 +1050,7 @@ public sealed class ClientSession : IDisposable
         if (error <= CorrectionThreshold && Vector3.Distance(predictedThen.Velocity, self.Velocity) < 0.1f
             && predictedThen.Stamina == self.Stamina && predictedThen.Flags == self.Flags && predictedThen.Slow == self.Slow
             && predictedThen.Burden == self.Burden && predictedThen.Cart == self.Cart && Vector3.Distance(predictedThen.Axle, self.Axle) <= CorrectionThreshold
-            && predictedThen.AirTicks == self.AirTicks && predictedThen.JumpWait == self.JumpWait)
+            && predictedThen.AirTicks == self.AirTicks && predictedThen.JumpWait == self.JumpWait && predictedThen.Down == self.Down)
             return;
 
         LastCorrection = (predictedThen, self);

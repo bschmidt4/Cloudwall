@@ -39,6 +39,12 @@ public sealed class GatherTests : IDisposable
         public Func<Vector3, Vector3, bool>? Wall;
         public bool WallBetween(Vector3 from, Vector3 to) => Wall?.Invoke(from, to) == true;
 
+        public float WaterAt(Vector3 feet, out Vector3 flow)
+        {
+            flow = default;
+            return map.Inside(feet) == null ? Land.WaterAt(feet.X, feet.Z, out _) : float.NaN;
+        }
+
         public bool Sweep(Vector3 feet, Vector3 motion, out SweepHit hit)
         {
             hit = default;

@@ -1,0 +1,133 @@
+using System.Numerics;
+using Cloudwall.Shared;
+using Cloudwall.Shared.Items;
+using Cloudwall.Shared.Net;
+using Cloudwall.Shared.Sim;
+
+namespace Cloudwall.Server;
+
+/// <summary>Everything that hurts people: blows, falls and rolling logs.</summary>
+public sealed partial class GameServer
+{
+    private const uint CrushEveryTicks = SimConfig.TickRate;
+    private readonly List<uint> _inTheWay = [];
+
+    /// <summary>Whether someone is where newcomers arrive, and nobody can hurt them.</summary>
+    private bool InPeace(ServerPlayer p, CombatRules rules) => _terrain != null && p.State.Frame == 0
+        && _terrain.Map.Land.Starts.Any(s => new Vector2(s.X - p.World.X, s.Z - p.World.Z).LengthSquared() < rules.Peace * rules.Peace);
+
+    private void Strike(ServerPlayer attacker, ServerPlayer target)
+    {
+        bool killed = false;
+        // Neither may stand in peace, or one could strike from there without ever being struck.
+        if (_options.Data.Combat is { } rules && !InPeace(target, rules) && !InPeace(attacker, rules))
+        {
+            int damage = attacker.Pack.KindIn(attacker.Hand) is { Tool: not ToolKind.None } ? rules.ToolDamage : rules.FistDamage;
+            killed = Hurt(target, damage, DeathCause.Slain, attacker.World, attacker);
+            WearTool(attacker);
+        }
+        _writer.Begin(MessageType.Hit).UInt32(attacker.Id);
+        _writer.UInt32(target.Id);
+        _writer.Bool(killed);
+        Send(attacker.Peer, Delivery.Reliable);
+        Send(target.Peer, Delivery.Reliable);
+    }
+
+    /// <summary>Takes away health, and tells the player. Returns whether that killed them.</summary>
+    /// <param name="from">Where it came from, if it did come from somewhere.</param>
+    private bool Hurt(ServerPlayer p, float amount, DeathCause cause, Vector3? from = null, ServerPlayer? by = null)
+    {
+        if (amount <= 0f || _options.Data.Combat is not { } rules)
+            return false;
+        p.Vitals.Hurt(amount, rules.HealDelay);
+        // Both take calm.
+        StopMaking(p);
+        EndLine(p);
+        _writer.Begin(MessageType.Hurt).Byte((byte)cause);
+        _writer.Byte((byte)Math.Clamp(MathF.Ceiling(amount), 1f, 100f));
+        _writer.Bool(from != null);
+        if (from is { } source)
+            _writer.Single(MathF.Atan2(p.World.X - source.X, p.World.Z - source.Z));
+        Send(p.Peer, Delivery.Reliable);
+        if (p.Vitals.Dead)
+        {
+            Die(p, cause, by);
+            return true;
+        }
+        SendVitals(p);
+        return false;
+    }
+
+    /// <summary>Hurts whoever just fell too far. Call after every step. Returns whether that killed them.</summary>
+    /// <param name="before">How they were before the step.</param>
+    private bool Landed(ServerPlayer p, in MoveState before)
+    {
+        if (_options.Data.Combat is not { } rules || before.Grounded || before.Climbing || before.Swimming || !p.State.Grounded || !(before.Velocity.Y < 0f))
+            return false;
+        p.World = Frames.PositionAt(p.State.Frame, CurrentTick) + p.State.Position;
+        float harm = rules.FallHarm(MathF.Min(Locomotion.MaxFallSpeed, Locomotion.Gravity * SimConfig.TickDelta - before.Velocity.Y));
+        // Someone fast can reach the bottom of a river within one step, before they count as swimming.
+        if (_collision.WaterAt(p.World, out _) - p.World.Y is > 0f and var depth)
+            harm *= MathF.Max(0f, 1f - depth / CombatRules.SoftWater);
+        if (Hurt(p, harm, DeathCause.Fell))
+            return true;
+        if (harm >= CombatRules.Heavy)
+            KnockDown(p, default);
+        return false;
+    }
+
+    private void KnockDown(ServerPlayer p, Vector3 velocity)
+    {
+        LetGo(p);
+        p.State.Knock(velocity, CombatRules.DownTicks);
+    }
+
+    /// <summary>Logs that roll and trees that fall hurt whoever they hit, by how fast they come at them. Call once per tick.</summary>
+    private void CrushPeople()
+    {
+        if (_options.Data.Combat is not { } rules || Objects == null)
+            return;
+        // A list, because someone who is hit drops what they carry, which adds to what moves.
+        foreach (var (form, pose, velocity, turning) in Objects.RollingWood().ToList())
+        {
+            // No part of it can be faster than this.
+            if (velocity.Length() + turning.Length() * form.HalfAxis <= rules.SafeLog)
+                continue;
+            _inTheWay.Clear();
+            _grid.Query(pose.Position, form.Reach + 2f, _inTheWay);
+            foreach (uint id in _inTheWay)
+                if (_players.TryGetValue(id, out var p) && p.State.Frame == 0 && CurrentTick >= p.NextCrushTick && !InPeace(p, rules)
+                    && Blow(form, pose, velocity, turning, p.World) is var blow && rules.LogHarm(blow.Length()) is > 0f and var harm)
+                {
+                    p.NextCrushTick = CurrentTick + CrushEveryTicks;
+                    if (Hurt(p, harm, DeathCause.Crushed, pose.Position) || harm < CombatRules.Heavy)
+                        continue;
+                    float speed = blow.Length();
+                    KnockDown(p, (blow with { Y = 0f }) * 0.6f + new Vector3(0f, MathF.Min(4f, speed * 0.4f), 0f));
+                }
+        }
+    }
+
+    /// <summary>How a log hits someone: the part of its movement that goes straight at them, or zero if it doesn't touch them.</summary>
+    internal static Vector3 Blow(ObjectForm form, in ObjectPose now, Vector3 velocity, Vector3 turning, Vector3 feet)
+    {
+        const float slack = 0.15f;
+        Vector3 axis = Vector3.Transform(Vector3.UnitY, now.Rotation), low = feet + new Vector3(0f, Locomotion.CapsuleRadius, 0f);
+        float high = Locomotion.CapsuleHeight - 2f * Locomotion.CapsuleRadius;
+        // The nearest points of two lines: that through the log, and that up through the person.
+        Vector3 apart = low - now.Position;
+        float slope = axis.Y, along = Vector3.Dot(apart, axis), t = 1f - slope * slope is > 1e-4f and var flat ? (along - apart.Y * slope) / flat : along;
+        t = Math.Clamp(t, -form.HalfAxis, form.HalfAxis);
+        float up = Math.Clamp((now.Position + axis * t - low).Y, 0f, high);
+        t = Math.Clamp(Vector3.Dot(low + new Vector3(0f, up, 0f) - now.Position, axis), -form.HalfAxis, form.HalfAxis);
+        Vector3 there = now.Position + axis * t, to = low + new Vector3(0f, up, 0f) - there;
+        float distance = to.Length();
+        if (distance > form.Radius + Locomotion.CapsuleRadius + slack)
+            return default;
+        // Without how it spins around itself, which only rubs.
+        velocity += Vector3.Cross(turning, axis * t);
+        // Someone right inside it is hit whichever way it goes.
+        Vector3 toward = distance > 0.05f ? to / distance : Vector3.Normalize(velocity + new Vector3(0f, 1e-3f, 0f));
+        return toward * MathF.Max(0f, Vector3.Dot(velocity, toward));
+    }
+}

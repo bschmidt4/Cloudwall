@@ -152,6 +152,17 @@ Chosen by Claude to keep going, and to be confirmed by playing.
 - Carts can be pulled into caves and out again, because wheels hold better on rock. On open ground they still can't climb slopes steeper than about 24 degrees.
 - Taking down something worn gives back less, or it would be a cheap way to repair it.
 
+## Combat and death (Milestone 3)
+
+Chosen by Claude to keep going, and still to be confirmed by playing. The numbers are in `game/data/rules.json`.
+
+- Wounds, hunger, cold and falls all take from the same 100 health. It comes back slowly, but not in the first 10 seconds after being hurt.
+- Players can't hurt each other within 60 m of where new players arrive.
+- A blow lands on whoever is aimed at, and otherwise on whoever is nearest in front. Someone working on a tree or log hits a friend only when aiming at them with nothing in between.
+- Falls are harmless up to 4 m and deadly from 16 m. A meter of water breaks any fall, and half a meter takes away half the harm.
+- Rolling logs hurt by how fast they really move, also whoever set them off. A hard hit or a hard fall knocks someone down for a second, in which they can do nothing.
+- Whoever dies is told what killed them, and by whom if the two have exchanged names.
+
 ## Voice chat (Milestone 4)
 
 - Push-to-talk by default, with an open microphone as a setting.

@@ -277,7 +277,7 @@ public sealed class WildTests : IDisposable
             var w = Open(LivingTests.In("Mountains"), data: data, time: 0.76f);
             var ann = w.Join("Ann");
             DeathCause? died = null;
-            ann.Died += cause => died = cause;
+            ann.Died += (cause, _) => died = cause;
             if (lit)
                 MakeFire(w, ann);
             w.Run(30 * 85);
