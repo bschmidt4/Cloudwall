@@ -1,0 +1,112 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Cloudwall.Game.World;
+using Cloudwall.Shared;
+using Cloudwall.Shared.Net;
+using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
+using Godot;
+
+namespace Cloudwall.Game.Client;
+
+/// <summary>All the islands in sight, and the horn that sounds before one leaves.</summary>
+public partial class IslandField : Node3D
+{
+    /// <summary>How long before an island leaves its horn sounds, in seconds.</summary>
+    private static readonly int[] Warnings = [180, 60];
+    /// <summary>From how far beyond its edge someone hears and reads about an island.</summary>
+    private const float Near = 150f;
+
+    private readonly ClientSession _session = null!;
+    private readonly Dictionary<ushort, IslandView> _views = [];
+    private readonly HashSet<(ushort Id, int Seconds)> _sounded = [];
+    private readonly AudioStreamPlayer3D _horn = new() { Stream = Horn(), UnitSize = 120f, MaxDistance = 1200f, VolumeDb = 4f };
+    private ushort _landedOn;
+
+    public IslandField() { }
+    public IslandField(ClientSession session) => _session = session;
+
+    /// <summary>Which island the player is on or near, and how long it stays, or nothing.</summary>
+    public string Text { get; private set; } = "";
+    /// <summary>Raised with something the player should hear about right away.</summary>
+    public event Action<string>? News;
+
+    public override void _Ready() => AddChild(_horn);
+
+    public IslandView? Of(ushort id) => _views.GetValueOrDefault(id);
+
+    /// <param name="tick">The server's tick right now.</param>
+    /// <param name="here">Where the player is.</param>
+    public void Draw(double tick, Vector3 here)
+    {
+        foreach (ushort left in _views.Keys.Where(id => _session.Frames.Get(id) == null).ToList())
+        {
+            _views[left].QueueFree();
+            _views.Remove(left);
+            _sounded.RemoveWhere(s => s.Id == left);
+        }
+        ushort aboard = _session.Predicted.Frame;
+        (MovingFrame Frame, float Away)? nearest = null;
+        foreach (var frame in _session.Frames.All)
+        {
+            if (!_views.TryGetValue(frame.Id, out var view))
+                AddChild(_views[frame.Id] = view = new IslandView(frame.ShapeSeed, frame.Radius, frame.Wind));
+            var at = frame.PositionAt(tick);
+            view.Position = at.ToGodot() - new Vector3(0, SunkBy(at, view.Shape!), 0);
+            float away = frame.Id == aboard ? 0f : MathF.Max(0f, ((view.Position - here) with { Y = 0f }).Length() - frame.Radius);
+            if (frame.LeavesAt != 0 && away < Near && !(away >= nearest?.Away))
+                nearest = (frame, away);
+        }
+        Text = "";
+        if (nearest is not var (island, distance))
+            return;
+        string name = _views[island.Id].Shape!.Name;
+        double left2 = (island.LeavesAt - tick) * SimConfig.TickDelta;
+        Text = left2 > 0 ? $"{name}, leaves in {(int)left2 / 60}:{(int)left2 % 60:00}" : distance > 0f ? "" : $"{name} is out of reach of the land. Whoever stays is lost";
+        if (aboard == island.Id && aboard != _landedOn && _session.Predicted.Grounded)
+        {
+            _landedOn = aboard;
+            News?.Invoke(name);
+        }
+        else if (aboard == 0 && _session.Predicted.Grounded)
+            _landedOn = 0;
+        foreach (int seconds in Warnings)
+            // Not for someone who only comes near long after.
+            if (left2 <= seconds && left2 > seconds - 20 && _sounded.Add((island.Id, seconds)))
+            {
+                _horn.Position = _views[island.Id].Position;
+                _horn.Play();
+                if (distance == 0f)
+                    News?.Invoke(seconds == 60 ? "The horn sounds again. One minute left to get off this island!" : "A horn sounds. This island leaves in 3 minutes.");
+            }
+    }
+
+    /// <summary>Below the upper clouds that fill the void, so that nobody sees one come or go.</summary>
+    private const float Hidden = -130f;
+
+    /// <summary>How far an island has sunk into the clouds. They rise out of them far from the land, and sink again long after everyone aboard was lost.</summary>
+    private float SunkBy(System.Numerics.Vector3 at, IslandShape shape)
+    {
+        if (_session.Terrain is not { } land || _session.Data.Islands is not { } rules)
+            return 0f;
+        float far = MathF.Sqrt(at.X * at.X + at.Z * at.Z), gap = far - land.Land.EdgeRadius(at.X / far, at.Z / far) - shape.Radius;
+        return Mathf.SmoothStep(rules.LostAt + 20f, rules.GoneAt - 10f, gap) * (at.Y + shape.Highest + 10f - Hidden);
+    }
+
+    /// <summary>A deep horn, made of a few tones, until there are real sounds.</summary>
+    private static AudioStreamWav Horn()
+    {
+        const int rate = 22050, length = rate * 4;
+        var data = new byte[length * 2];
+        for (int i = 0; i < length; i++)
+        {
+            float t = i / (float)rate, loud = MathF.Min(1f, t * 3f) * MathF.Min(1f, (4f - t) * 0.8f), tone = 0f;
+            for (int k = 1; k <= 6; k++)
+                tone += MathF.Sin(MathF.Tau * 87f * k * t + 0.15f * MathF.Sin(MathF.Tau * 4f * t)) / (k * 1.2f);
+            short s = (short)(Math.Clamp(tone * loud * 0.4f, -1f, 1f) * 32000f);
+            (data[i * 2], data[i * 2 + 1]) = ((byte)s, (byte)(s >> 8));
+        }
+        return new AudioStreamWav { Data = data, Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = rate };
+    }
+}

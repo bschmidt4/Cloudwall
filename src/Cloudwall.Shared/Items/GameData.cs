@@ -27,10 +27,11 @@ namespace Cloudwall.Shared.Items;
 /// <param name="Armor">Which part of every blow it takes away when worn.</param>
 /// <param name="Bow">How it shoots, if it is a bow.</param>
 /// <param name="Arrow">What it does when shot from one.</param>
+/// <param name="Glide">How many meters it glides for each one it sinks, if it is a glider.</param>
 /// <param name="Holds">How many drinks of water fit in. How many are missing is kept as its wear.</param>
 public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, int Stack, int Uses, uint Color, ToolKind Tool, int Power, bool Large = false, ObjectKind? Stands = null,
     int Food = 0, int Water = 0, int BurnSeconds = 0, Effect Effect = Effect.None, bool Seasoning = false,
-    WornOn Worn = WornOn.None, float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false)
+    WornOn Worn = WornOn.None, float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f)
 {
     /// <summary>Whether it can be eaten as it is, or cooked.</summary>
     public bool Edible => Food > 0 || Water > 0;
@@ -147,13 +148,15 @@ public sealed partial class GameData
     public CombatRules? Combat { get; }
     /// <summary>What happens to people who are away, or null if they simply vanish.</summary>
     public SleepRules? Sleep { get; }
+    /// <summary>Null where no cloud islands come.</summary>
+    public IslandRules? Islands { get; }
     private readonly Dictionary<ItemKind, PieceKind> _pieceOf = [];
 
     private sealed record ItemLine(
         [property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] decimal Kg,
         int Stack = 1, int Uses = 0, string Color = "ffffff", string Tool = "", int Power = 1, bool Large = false, string Stands = "",
         int Food = 0, int Water = 0, float BurnMinutes = 0f, string Effect = "", bool Seasoning = false,
-        string Worn = "", float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false);
+        string Worn = "", float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f);
     private sealed record RecipeLine(
         [property: JsonRequired] string Makes, [property: JsonRequired] Dictionary<string, int> Needs, [property: JsonRequired] decimal Seconds,
         [property: JsonRequired] string At, int Count = 1);
@@ -183,7 +186,7 @@ public sealed partial class GameData
     private sealed record DishLine([property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] string[] Of, string Effect = "", string Color = "c98a4b");
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
         int LargeDropHours = 24, int LogDays = 14, int StandDays = 30, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null,
-        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null);
+        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null, IslandRules? Islands = null);
     private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material);
 
     private static readonly JsonSerializerOptions Format = new()
@@ -262,6 +265,7 @@ public sealed partial class GameData
             Check(line.Bow is null or { Damage: >= 0 and <= 100, Speed: >= 10f and <= 100f, Seconds: >= 0.3f and <= 5f }, $"items.json: the bow {line.Id} needs a damage of 0 to 100, a speed of 10 to 100 and 0.3 to 5 seconds.");
             Check(line.Arrow is null or { Damage: >= 1 and <= 100, Keeps: >= 0f and <= 1f, Poison: >= 0 and <= 100 }, $"items.json: the arrow {line.Id} needs a damage of 1 to 100, a poison of 0 to 100 and must keep 0 to 1.");
             Check(!line.Cures || line.Food > 0 || line.Water > 0, $"items.json: {line.Id} can only cure if it can be eaten.");
+            Check(line.Glide is 0f or >= 1f and <= 20f && (line.Glide == 0f || line is { Large: false, Stack: 1, Tool: "", Weapon: null, Holds: 0, Worn: "" }), $"items.json: the glide of {line.Id} must be 1 to 20, and it can't be large, stack, be worn, hold water or be a tool or weapon.");
             Check(line.Warmth is >= 0f and <= 3f && line.Shade is >= 0f and <= 3f, $"items.json: the warmth and shade of {line.Id} must be 0 to 3.");
             Check(line.Worn != "" || line is { Warmth: 0f, Shade: 0f }, $"items.json: {line.Id} can only have warmth or shade if it is worn.");
             Check(line.Holds is >= 0 and <= 100, $"items.json: {line.Id} must hold 0 to 100 drinks.");
@@ -274,7 +278,7 @@ public sealed partial class GameData
                 line.Tool == "" ? ToolKind.None : Enum.Parse<ToolKind>(line.Tool, ignoreCase: true), line.Power, line.Large,
                 line.Stands switch { "" => null, "bench" => ObjectKind.Bench, "fire" => ObjectKind.Campfire, _ => ObjectKind.Cart },
                 line.Food, line.Water, (int)MathF.Round(line.BurnMinutes * 60f), EffectCalled(line.Effect, $"items.json: the effect of {line.Id}"), line.Seasoning,
-                line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, "arm" => WornOn.Arm, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds, line.Weapon, line.Armor, line.Bow, line.Arrow, line.Cures);
+                line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, "arm" => WornOn.Arm, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds, line.Weapon, line.Armor, line.Bow, line.Arrow, line.Cures, line.Glide);
             Check(_byId.TryAdd(kind.Id, kind), $"items.json: {line.Id} is listed twice.");
             kinds.Add(kind);
         }
@@ -330,6 +334,8 @@ public sealed partial class GameData
             Check(combat.SafeLog is >= 0f and <= 1000f && combat.DeadlyLog > combat.SafeLog, "rules.json: safeLog must be 0 to 1000, and deadlyLog more than that.");
             Check(combat.Peace is >= 0 and <= 10_000, "rules.json: peace must be 0 to 10000.");
         }
+        Islands = file.Islands;
+        Check(Islands?.Problem == null, $"rules.json: islands: {Islands?.Problem}.");
         Sleep = file.Sleep;
         if (Sleep is { } sleep)
         {

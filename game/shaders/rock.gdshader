@@ -2,11 +2,13 @@ shader_type spatial;
 // Cliffs, boulders and island undersides, with a mossy top.
 #include "common.gdshaderinc"
 uniform float moss = 1.0;
+// For islands, so that the pattern moves along with them.
+uniform bool rides = false;
 varying vec3 world;
 varying vec3 up;
 
 void vertex() {
-	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world = rides ? VERTEX : (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	up = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 

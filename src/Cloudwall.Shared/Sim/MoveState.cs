@@ -31,6 +31,8 @@ public enum MoveFlags : ushort
     Dodging = 8192,
     /// <summary>The last strike was a heavy one.</summary>
     Heavy = 16384,
+    /// <summary>Hangs from an open glider.</summary>
+    Gliding = 32768,
 }
 
 /// <summary>What someone can stop blows with. Set by the server, from what they hold and wear.</summary>
@@ -81,19 +83,24 @@ public struct MoveState()
     public byte Dodge;
     /// <summary>For this many more ticks they stumble.</summary>
     public byte Stagger;
+    /// <summary>How many tenths of a meter the glider they carry flies for each one it sinks, or 0 without one. Set by the server.</summary>
+    public byte Glider;
 
-    /// <summary>What others see. Two things that need no bit of their own are pairs that never happen otherwise.</summary>
+    /// <summary>What others see. Three things that need no bit of their own are pairs that never happen otherwise.</summary>
     public readonly byte Seen => (byte)((byte)Flags | (byte)(Has(MoveFlags.Staggered) ? MoveFlags.Guarding | MoveFlags.Winding : 0)
-        | (byte)(Has(MoveFlags.Dodging) ? MoveFlags.Down | MoveFlags.Sprinting : 0));
+        | (byte)(Has(MoveFlags.Dodging) ? MoveFlags.Down | MoveFlags.Sprinting : 0)
+        | (byte)(Has(MoveFlags.Gliding) ? MoveFlags.Climbing | MoveFlags.Swimming : 0));
 
     public static MoveFlags FromSeen(byte seen)
     {
-        const MoveFlags dazed = MoveFlags.Guarding | MoveFlags.Winding, dodging = MoveFlags.Down | MoveFlags.Sprinting;
+        const MoveFlags dazed = MoveFlags.Guarding | MoveFlags.Winding, dodging = MoveFlags.Down | MoveFlags.Sprinting, gliding = MoveFlags.Climbing | MoveFlags.Swimming;
         var flags = (MoveFlags)seen;
         if ((flags & dazed) == dazed)
             flags = flags & ~dazed | MoveFlags.Staggered;
         if ((flags & dodging) == dodging)
             flags = flags & ~dodging | MoveFlags.Dodging;
+        if ((flags & gliding) == gliding)
+            flags = flags & ~gliding | MoveFlags.Gliding;
         return flags;
     }
 
@@ -130,7 +137,7 @@ public struct MoveState()
         Velocity += velocity;
         Down = Math.Max(Down, ticks);
         Set(MoveFlags.Down, true);
-        Set(MoveFlags.Climbing | MoveFlags.Sprinting, false);
+        Set(MoveFlags.Climbing | MoveFlags.Sprinting | MoveFlags.Gliding, false);
         Disarm();
         if (velocity.Y > 0f)
         {
@@ -153,6 +160,7 @@ public struct MoveState()
     public readonly float Pace => 1f - Slow / 100f;
     public readonly bool Grounded => Has(MoveFlags.Grounded);
     public readonly bool Climbing => Has(MoveFlags.Climbing);
+    public readonly bool Gliding => Has(MoveFlags.Gliding);
     public readonly bool Swimming => Has(MoveFlags.Swimming);
 
     public readonly bool Has(MoveFlags flag) => (Flags & flag) != 0;
@@ -194,6 +202,7 @@ public struct MoveState()
         w.Byte(GuardRest);
         w.Byte(Dodge);
         w.Byte(Stagger);
+        w.Byte(Glider);
         w.Byte((byte)Burden);
         if (Burden != Burden.Cart)
             return;
@@ -231,5 +240,6 @@ public struct MoveState()
         GuardRest = r.Byte(),
         Dodge = r.Byte(),
         Stagger = r.Byte(),
+        Glider = r.Byte(),
     };
 }

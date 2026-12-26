@@ -116,17 +116,19 @@ public partial class GroundView : Node3D
     /// <summary>Placeholder ground colors. Alpha is how much of the meadow's painted green to use.</summary>
     private Color ColorAt(int x, int z, float height)
     {
-        Color At(int px, int pz) => _map.Land.BiomeAt(px, pz) switch
-        {
-            Biome.Forest => new Color(0.045f, 0.075f, 0.022f, 0.35f),
-            Biome.Highlands => new Color(0.17f, 0.15f, 0.06f, 0.5f),
-            Biome.Mountains => new Color(0.16f, 0.17f, 0.16f, 0.15f).Lerp(new Color(0.72f, 0.77f, 0.84f, 0f), Mathf.SmoothStep(70f, 90f, height)),
-            Biome.Canyon => new Color(0.38f, 0.18f, 0.085f, 0f),
-            _ => new Color(0.1f, 0.16f, 0.03f, 1f),
-        };
+        Color At(int px, int pz) => ColorOf(_map.Land.BiomeAt(px, pz), height);
         const int blur = 5;
         return (At(x - blur, z) + At(x + blur, z) + At(x, z - blur) + At(x, z + blur)) * 0.25f;
     }
+
+    public static Color ColorOf(Biome biome, float height) => biome switch
+    {
+        Biome.Forest => new Color(0.045f, 0.075f, 0.022f, 0.35f),
+        Biome.Highlands => new Color(0.17f, 0.15f, 0.06f, 0.5f),
+        Biome.Mountains => new Color(0.16f, 0.17f, 0.16f, 0.15f).Lerp(new Color(0.72f, 0.77f, 0.84f, 0f), Mathf.SmoothStep(70f, 90f, height)),
+        Biome.Canyon => new Color(0.38f, 0.18f, 0.085f, 0f),
+        _ => new Color(0.1f, 0.16f, 0.03f, 1f),
+    };
 
     private void Build(Tile tile, int step)
     {

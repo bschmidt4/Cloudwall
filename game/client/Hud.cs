@@ -22,6 +22,9 @@ public partial class Hud : CanvasLayer
     /// <summary>What a new player could do next.</summary>
     public Label Advice { get; } = new() { HorizontalAlignment = HorizontalAlignment.Center };
 
+    /// <summary>The island someone is on or near.</summary>
+    public Label Island { get; } = new() { HorizontalAlignment = HorizontalAlignment.Center };
+
     /// <summary>Someone's health and needs, from full to empty.</summary>
     private sealed partial class Meter : HBoxContainer
     {
@@ -112,6 +115,8 @@ public partial class Hud : CanvasLayer
         Advice.AddThemeFontSizeOverride("font_size", 18);
         Advice.AddThemeColorOverride("font_color", new Color(1f, 0.92f, 0.65f));
         Place(Advice, 0.5f, 0f, new Rect2(-700, 140, 1400, 30));
+        Island.AddThemeFontSizeOverride("font_size", 20);
+        Place(Island, 0.5f, 0f, new Rect2(-500, 176, 1000, 30));
         Prompt.AddThemeFontSizeOverride("font_size", 20);
         Place(Prompt, 0.5f, 0.6f, new Rect2(-400, 0, 800, 30));
     }
@@ -164,6 +169,7 @@ public partial class Hud : CanvasLayer
         {
             (SleepFate.Robbed, _) => $"{who} robbed you while you were asleep.",
             (SleepFate.Killed, DeathCause.Slain) => $"{who} killed you while you were asleep.",
+            (SleepFate.Killed, DeathCause.Lost) => "The island you slept on drifted away, and you were lost with it.",
             (SleepFate.Killed, DeathCause.Void) => "You fell into the void while you were asleep.",
             (SleepFate.Killed, DeathCause.Fell) => "You fell to your death while you were asleep.",
             (SleepFate.Killed, DeathCause.Crushed) => "You were crushed by a log while you were asleep.",
@@ -202,6 +208,7 @@ public partial class Hud : CanvasLayer
             DeathCause.Bear => "A bear killed you.",
             DeathCause.Scorpion => "A scorpion killed you.",
             DeathCause.Crawler => "Something in the dark killed you.",
+            DeathCause.Lost => "You were lost with the island.",
             _ => "You died.",
         } + HowTheyWoke(woke), woke == Waking.Start ? 5f : 8f);
     }

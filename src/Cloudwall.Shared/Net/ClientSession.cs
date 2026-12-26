@@ -6,7 +6,7 @@ using Cloudwall.Shared.World;
 
 namespace Cloudwall.Shared.Net;
 
-public sealed class RemoteEntity(uint id, string name)
+public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null)
 {
     private readonly List<(uint Tick, EntityPose Pose)> _samples = [];
 
@@ -46,8 +46,11 @@ public sealed class RemoteEntity(uint id, string name)
             if (i == _samples.Count - 1)
                 return a;
             var (t1, b) = _samples[i + 1];
+            // Someone who glides to an island is measured from there halfway through.
+            if (a.Frame != b.Frame)
+                b = b with { Position = b.Position + (frames?.PositionAt(b.Frame, t1) ?? default) - (frames?.PositionAt(a.Frame, t1) ?? default) };
             // Don't draw someone streaking across the world when they jump somewhere else.
-            if (a.Frame != b.Frame || Vector3.DistanceSquared(a.Position, b.Position) > 20f * 20f)
+            if (Vector3.DistanceSquared(a.Position, b.Position) > 20f * 20f)
                 return a;
             float k = (float)((tick - t0) / (t1 - t0));
             float turn = MathF.IEEERemainder(b.Facing - a.Facing, MathF.Tau);
@@ -756,10 +759,15 @@ public sealed class ClientSession : IDisposable
                 }
                 break;
             case MessageType.Frames:
+            {
+                var frames = new List<MovingFrame>();
                 for (int n = r.UInt16(); n > 0 && !r.Failed; n--)
                     if (MovingFrame.Read(ref r) is var frame && !r.Failed)
-                        Frames.Set(frame);
+                        frames.Add(frame);
+                if (!r.Failed)
+                    Frames.Replace(frames);
                 break;
+            }
             case MessageType.EntitiesEnter:
                 ReadEnter(ref r);
                 break;
@@ -1079,7 +1087,7 @@ public sealed class ClientSession : IDisposable
         for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
         {
             uint id = r.VarUInt();
-            var entity = new RemoteEntity(id, r.String(SimConfig.MaxNameLength * 4));
+            var entity = new RemoteEntity(id, r.String(SimConfig.MaxNameLength * 4), Frames);
             entity.Add(tick, new EntityPose(r.UInt16(), r.Vector3(), r.Single(), r.Byte()));
             entity.Slumber = (Slumber)r.Byte();
             (entity.Held, entity.Shoulder, entity.Head, entity.Body, entity.Arm) = (ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r));
@@ -1178,8 +1186,8 @@ public sealed class ClientSession : IDisposable
             && predictedThen.Stamina == self.Stamina && predictedThen.Flags == self.Flags && predictedThen.Slow == self.Slow
             && predictedThen.Burden == self.Burden && predictedThen.Cart == self.Cart && Vector3.Distance(predictedThen.Axle, self.Axle) <= CorrectionThreshold
             && predictedThen.AirTicks == self.AirTicks && predictedThen.JumpWait == self.JumpWait && predictedThen.Down == self.Down
-            && (predictedThen.SwingTicks, predictedThen.DrawTicks, predictedThen.Guard, predictedThen.Windup, predictedThen.Guarded, predictedThen.GuardRest, predictedThen.Dodge, predictedThen.Stagger)
-                == (self.SwingTicks, self.DrawTicks, self.Guard, self.Windup, self.Guarded, self.GuardRest, self.Dodge, self.Stagger))
+            && (predictedThen.SwingTicks, predictedThen.DrawTicks, predictedThen.Guard, predictedThen.Windup, predictedThen.Guarded, predictedThen.GuardRest, predictedThen.Dodge, predictedThen.Stagger, predictedThen.Glider)
+                == (self.SwingTicks, self.DrawTicks, self.Guard, self.Windup, self.Guarded, self.GuardRest, self.Dodge, self.Stagger, self.Glider))
             return;
 
         LastCorrection = (predictedThen, self);

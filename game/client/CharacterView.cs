@@ -70,6 +70,24 @@ public partial class CharacterView : Node3D
     }
 
     private bool _posed;
+    private Node3D? _glider;
+
+    /// <summary>Two sloping wings of hide on a frame of branches.</summary>
+    private static Node3D GliderModel()
+    {
+        var glider = new Node3D { Position = new Vector3(0, 2.35f, 0) };
+        var sail = Look.Material("cloth", ("color", new Color(0.8f, 0.66f, 0.38f)));
+        var wood = Look.Material("cloth", ("color", new Color(0.42f, 0.29f, 0.19f)));
+        void Part(Mesh mesh, Material material, Vector3 at, Vector3 degrees) =>
+            glider.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = material, Position = at, RotationDegrees = degrees });
+        foreach (float side in new[] { -1f, 1f })
+        {
+            Part(new BoxMesh { Size = new Vector3(1.7f, 0.03f, 1.1f) }, sail, new Vector3(side * 0.8f, 0.12f, 0.1f), new Vector3(-4, side * -14, side * -14));
+            Part(new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.02f, Height = 0.95f, RadialSegments = 5 }, wood, new Vector3(side * 0.3f, -0.15f, 0), new Vector3(0, 0, side * -25));
+        }
+        Part(new CylinderMesh { TopRadius = 0.025f, BottomRadius = 0.025f, Height = 1.5f, RadialSegments = 5 }, wood, new Vector3(0, 0.3f, 0.05f), new Vector3(90, 0, 0));
+        return glider;
+    }
 
     public void ShowAs(string name) => _name.Text = name;
 
@@ -79,10 +97,17 @@ public partial class CharacterView : Node3D
     /// <param name="swings">Whether to swing for as long as the attack button is down. Otherwise call <see cref="Swing"/> for each attack.</param>
     public void Pose(float facing, MoveFlags flags, bool swings)
     {
+        bool glides = (flags & MoveFlags.Gliding) != 0;
+        if (glides && _glider == null)
+            AddChild(_glider = GliderModel());
+        else if (!glides && _glider != null)
+        {
+            _glider.QueueFree();
+            _glider = null;
+        }
         Rotation = new Vector3(0, facing, 0);
         bool down = (flags & MoveFlags.Down) != 0;
-        float target = down ? -1.5f : (flags & MoveFlags.Swimming) != 0 ? -1.1f : (flags & MoveFlags.Climbing) != 0 ? -0.12f
-            
+        float target = down ? -1.5f : (flags & MoveFlags.Swimming) != 0 ? -1.1f : (flags & MoveFlags.Climbing) != 0 ? -0.12f : glides ? -0.5f
             : (flags & MoveFlags.Staggered) != 0 ? 0.35f : (flags & MoveFlags.Dodging) != 0 ? -0.45f : (flags & MoveFlags.Sprinting) != 0 ? -0.22f : 0f;
         // Whoever comes into view asleep was lying there already.
         float blend = _posed ? 0.15f : 1f;
@@ -258,6 +283,9 @@ public partial class CharacterView : Node3D
         _left.Rotation = new Vector3(_bow ? _raised * 1.35f : _shield != null ? _guard * 1.35f : _guard * 0.9f, _bow ? -_raised * 0.6f : _shield != null ? -_guard * 1.1f : 0f, 0);
         float across = _shield == null ? _guard : 0f;
         _shoulder.Rotation = new Vector3(_swing <= 0f ? Mathf.Lerp(Mathf.Lerp(rest, high, _raised), 1.1f, across) : done < 0.4f ? Mathf.Lerp(rest, 2.5f, done / 0.4f) : Mathf.Lerp(2.5f, 0.5f, Mathf.Min(1f, (done - 0.4f) / 0.3f)), across * 1.1f, 0);
+        // Both hands on the bar
+        if (_glider != null)
+            _left.Rotation = _shoulder.Rotation = new Vector3(2.7f, 0, 0);
         _swing = Mathf.MoveToward(_swing, 0f, (float)delta / SwingSeconds);
         _untilNext -= (float)delta;
         if (_flash <= 0f)

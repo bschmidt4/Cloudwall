@@ -100,6 +100,10 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public uint DodgeTick, GuardTick;
     /// <summary>Whose arrow poisoned them, or null.</summary>
     public ServerPlayer? PoisonedBy;
+    /// <summary>The slot of the glider they would use, or -1.</summary>
+    public int BestGlider = -1;
+    /// <summary>Whether they used it since they last stood somewhere.</summary>
+    public bool Flew;
     /// <summary>Whether they were out of breath when they struck, and not only because of it.</summary>
     public bool Tired;
     /// <summary>What others have been told is in hand, on the shoulder and worn: one more than the item, or 0 for nothing.</summary>

@@ -188,6 +188,16 @@ Chosen by Claude to keep going, and still to be confirmed by playing. The number
 - **Poison** takes 2 health a second until it has done its harm (24 for a sting), and nothing heals meanwhile. A raw herb ends it. Leaving the game doesn't: what is left of it is taken at once.
 - **Gear from animals:** a fang spear (21), venom arrows (14 poison), a shell shield, a boarhide vest (32%), a stone scale cap (18%) and vest (40%, heavy), and a bear cloak, which keeps out nearly all cold and a little of each blow.
 
+## First clouds (Milestone 4)
+
+Chosen by Claude to keep going, and to be confirmed by playing. The numbers are in `game/data/rules.json` under "islands".
+
+- **Six islands at once.** Each passes the cliffs in a straight line at 0.7 m/s, 40 to 60 m away at the closest, and is within reach for about 8 to 20 minutes. When one is gone, another comes somewhere else, with its own shape, ground and name.
+- **Leaving.** A horn sounds 3 minutes and 1 minute before it is out of reach. Whoever stays aboard is lost with everything they carry, asleep or awake.
+- **Glider.** Made at a workbench, and lasts 40 flights. Jump in the air opens or folds it. It flies at 9 m/s, 6 m forward for each meter down. Leaning forward or back changes the speed. A full bar of stamina lasts 50 seconds, and without any it folds. Whoever loses their connection in flight lands where the glider would have taken them, if there is anything within reach.
+- **Wind.** Every island has a column of rising wind, marked by a ring of stones, that carries gliders at least 30 m above the highest cliff on its way, and always high enough to get home until the countdown ends. That costs no stamina.
+- **Restarts.** Islands go on where they were, and don't move while the server is off.
+
 ## Voice chat (Milestone 4)
 
 - Push-to-talk by default, with an open microphone as a setting.

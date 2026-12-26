@@ -160,6 +160,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             BuildAnywhere = args.Has("build-anywhere"),
             Tame = args.Has("tame"),
             Caves = !args.Has("no-caves"),
+            Islands = !args.Has("no-islands"),
             BuildingsLoaded = builds => _buildings = new BuildingCollision(builds, GetWorld3D().Space),
             // Far below the clouds, so the fall lasts about 17 seconds.
             VoidHeight = -850f,
@@ -209,7 +210,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
     {
         const float radius = 60f;
         uint seed = (uint)args.Get("seed", 1);
-        var shape = new IslandShape(seed, radius);
+        var shape = IslandShape.Of(seed, radius);
         var start = new NVector3(0, 100, 0);
         GameServer server = null!;
         server = new GameServer(_net!, _collision, new ServerOptions
@@ -218,7 +219,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             SpawnPoint = (id, _) =>
             {
                 float x = MathF.Cos(id * 2.4f) * 6f, z = MathF.Sin(id * 2.4f) * 6f;
-                return server.Frames.PositionAt(1, server.CurrentTick) + new NVector3(x, shape.TopAt(x, z) + 1f, z);
+                return server.Frames.PositionAt(1, server.CurrentTick) + new NVector3(x, shape.GroundAt(x, z) + 1f, z);
             },
             VoidHeight = 0f,
         });

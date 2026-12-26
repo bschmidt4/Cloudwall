@@ -113,6 +113,12 @@ public sealed class GodotCollision : ICollisionWorld
 
     public void PlaceFrames(FrameTable frames, double tick)
     {
+        if (_islands.Count > frames.All.Count || _islands.Keys.Any(id => frames.Get(id) == null))
+            foreach (ushort gone in _islands.Keys.Where(id => frames.Get(id) == null).ToList())
+            {
+                PhysicsServer3D.FreeRid(_islands[gone].Body);
+                _islands.Remove(gone);
+            }
         foreach (var frame in frames.All)
         {
             if (!_islands.TryGetValue(frame.Id, out var island))
@@ -125,7 +131,7 @@ public sealed class GodotCollision : ICollisionWorld
 
     private (Rid, ConcavePolygonShape3D) BuildIsland(MovingFrame frame)
     {
-        var solid = new IslandShape(frame.ShapeSeed, frame.Radius);
+        var solid = IslandShape.Of(frame.ShapeSeed, frame.Radius);
         var shape = new ConcavePolygonShape3D { Data = [.. solid.Indices.Select(i => solid.Vertices[i].ToGodot())] };
         Rid body = PhysicsServer3D.BodyCreate();
         PhysicsServer3D.BodySetMode(body, PhysicsServer3D.BodyMode.Static);

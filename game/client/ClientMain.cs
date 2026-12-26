@@ -31,7 +31,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private readonly Hud _hud = new();
     private readonly CharacterView _self = new(new Color(0.25f, 0.55f, 0.9f), "") { Visible = false };
     private readonly Dictionary<uint, CharacterView> _others = [];
-    private readonly Dictionary<ushort, IslandView> _islands = [];
+    private IslandField _islands = null!;
     private ObjectField? _objects;
     private CreatureField? _creatures;
     private ArrowField _arrows = null!;
@@ -107,6 +107,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.AddChild(quickBar);
         _hud.AddChild(_crosshair);
         AddChild(_arrows = new ArrowField(_session));
+        AddChild(_islands = new IslandField(_session));
+        _islands.News += text => _hud.Say(text, 6f);
         AddChild(_pack = new PackView(_session, quickBar, _craft = new CraftView(_session), _cook = new CookView(_session, _collision), new PeopleView(_session)));
         _session.MakingChanged += problem =>
         {
@@ -203,7 +205,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (_autopilot != null)
                 GD.Print($"[hurt] {cause} {amount} at {_session.Predicted.Position}");
             // None of the others ever jump off anything, so it would be the ground, stairs or a cave that count as a fall.
-            _fell |= cause == DeathCause.Fell && _autopilot is not (null or FightPilot);
+            _fell |= cause == DeathCause.Fell && _autopilot is not (null or FightPilot or GlidePilot);
         };
         if (args.Has("autopilot"))
         {
@@ -239,6 +241,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "cook" or "diner" ? new CookPilot(_session, role)
                     : role is "camper" or "neighbor" or "fireside" ? new FirePilot(_session, role)
                     : role == "looker" ? new LookPilot(args.Get("seconds", 20))
+                    : role == "sailor" ? new GlidePilot(_session)
                     : role == "rafter" ? new RaftPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
                 : new Autopilot(_session, args.Get("seconds", 60));
@@ -825,19 +828,17 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         double renderClock = _clock + (blend - 1.0) * SimConfig.TickDelta;
         double now = _session.ServerTick(renderClock);
 
-        foreach (var frame in _session.Frames.All)
-        {
-            if (!_islands.TryGetValue(frame.Id, out var island))
-                AddChild(_islands[frame.Id] = island = new IslandView(frame.ShapeSeed, frame.Radius));
-            island.Position = frame.PositionAt(now).ToGodot();
-        }
-
         var state = _session.Predicted;
-        NVector3 local = _previous.Frame == state.Frame && NVector3.DistanceSquared(_previous.Position, state.Position) < 25f
-            ? NVector3.Lerp(_previous.Position + _previousOffset, state.Position + _session.VisualOffset, blend)
+        // Whoever crosses to an island is measured from there from now on.
+        double then = now - blend;
+        NVector3 before = _previous.Position + _session.Frames.PositionAt(_previous.Frame, then) - _session.Frames.PositionAt(state.Frame, then);
+        NVector3 local = NVector3.DistanceSquared(before, state.Position) < 25f
+            ? NVector3.Lerp(before + _previousOffset, state.Position + _session.VisualOffset, blend)
             : state.Position;
         _self.Visible = true;
         _self.Position = (_session.Frames.PositionAt(state.Frame, now) + local).ToGodot();
+        _islands.Draw(now, _self.Position);
+        _hud.Island.Text = _islands.Text;
         _self.Hold(state.Burden == Burden.None ? _session.InHand?.Index : null, _session.Data);
         _self.Carry(state.Burden == Burden.Shoulder ? _session.Shoulder : null, _session.Data);
         _self.Wear(Worn(WornOn.Head), Worn(WornOn.Body), Worn(WornOn.Arm), _session.Data);
@@ -929,7 +930,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.Show(state, _self.Position.Y, (float)delta, _yaw);
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Values.Count(e => e.Slumber == Slumber.Awake)}\n" +
                        $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
-                       "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack, use tool, eat, drink or fish, hold it with a weapon to strike harder or with a bow to draw it, right click lowers a bow, right click with a weapon or shield to guard, Q dodge, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, X take down with a hammer or pull up a plant, E pick up, harvest, feed a fire, drink or exchange names, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
+                       "WASD move, Shift sprint, Space jump, or open and fold a glider in the air, Ctrl let go, left click attack, use tool, eat, drink or fish, hold it with a weapon to strike harder or with a bow to draw it, right click lowers a bow, right click with a weapon or shield to guard, Q dodge, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, X take down with a hammer or pull up a plant, E pick up, harvest, feed a fire, drink or exchange names, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
                        (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, L drop a log, K make a cart, C dig a cellar, G get items, N skip an eighth of the day, V change the weather, J call the next kind of wild animal" : "");
 
         if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album && DisplayServer.GetName() != "headless")

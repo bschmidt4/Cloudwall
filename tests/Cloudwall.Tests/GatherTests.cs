@@ -54,6 +54,20 @@ public sealed class GatherTests : IDisposable
             return map.Inside(feet) == null ? Land.WaterAt(feet.X, feet.Z, out _) : float.NaN;
         }
 
+        private readonly Dictionary<ushort, IslandShape> _shapes = [];
+        private readonly List<(IslandShape Shape, Vector3 At)> _islands = [];
+
+        public void PlaceFrames(FrameTable frames, double tick)
+        {
+            _islands.Clear();
+            foreach (var frame in frames.All)
+            {
+                if (!_shapes.TryGetValue(frame.Id, out var shape))
+                    _shapes[frame.Id] = shape = new IslandShape(frame.ShapeSeed, frame.Radius);
+                _islands.Add((shape, frame.PositionAt(tick)));
+            }
+        }
+
         public bool Sweep(Vector3 feet, Vector3 motion, out SweepHit hit)
         {
             hit = default;
@@ -61,6 +75,9 @@ public sealed class GatherTests : IDisposable
             // Underground there are only floors. Stairs are as low as where they lead.
             if (map.Inside(feet) is var (cellar, cell))
                 ground = cellar.Height - (cell.InRoom ? Cellar.FloorDepth : Tunnels.FloorDepth);
+            foreach (var (shape, at) in _islands)
+                if (shape.GroundAt(feet.X - at.X, feet.Z - at.Z) + at.Y is var top && feet.Y > top - 1.5f)
+                    ground = top;
             if (motion.Y >= 0f || !(feet.Y + motion.Y < ground))
                 return false;
             hit = new SweepHit { Travel = new Vector3(0f, MathF.Min(0f, ground - feet.Y), 0f), Normal = Vector3.UnitY };
@@ -87,13 +104,13 @@ public sealed class GatherTests : IDisposable
         public Func<ClientSession, (float X, float Y, float Yaw, Buttons Buttons)>? Control;
         public Func<ClientSession, float>? Pitch;
 
-        public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null, bool caves = false, int delay = 1, Func<long>? clock = null, bool tame = true, uint tick = 1)
+        public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null, bool caves = false, int delay = 1, Func<long>? clock = null, bool tame = true, uint tick = 1, bool islands = false)
         {
             Net = new FakeNetwork(delay);
             Server = new GameServer(Net.ServerEnd, _ground = new Ground(Map), new ServerOptions
             {
                 Terrain = Map, Store = store, Data = data ?? Data, ObjectPhysics = Physics, AllowShortcuts = true, VoidHeight = -850f,
-                SpawnPoint = (_, _) => spawn, Sky = SkyKind.Clear, Caves = caves, Clock = clock, Tame = tame,
+                SpawnPoint = (_, _) => spawn, Sky = SkyKind.Clear, Caves = caves, Clock = clock, Tame = tame, Islands = islands,
                 // Or it would depend on when the tests run, and animals are bolder at night.
                 TimeOfDay = 0.5f,
             }) { CurrentTick = tick };

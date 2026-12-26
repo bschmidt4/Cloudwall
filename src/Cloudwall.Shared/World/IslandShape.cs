@@ -1,30 +1,75 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 
 namespace Cloudwall.Shared.World;
 
+/// <summary>What the top of an island looks like.</summary>
+public enum IslandStyle : byte { Rolling, Bowl, Terraces, Ridge, Spires }
+
+public enum SiteKind : byte { Wind, Vault, Ruin }
+
+/// <summary>A level place on an island where something stands.</summary>
+public readonly record struct IslandSite(SiteKind Kind, Vector3 At, float Radius);
+
 /// <summary>
-/// A cloud island's solid shape, built entirely from its seed: rolling ground on top, tapering rock
+/// A cloud island's solid shape, built entirely from its seed: ground on top, tapering rock
 /// below. Server and client each build it and must get the same result.
 /// </summary>
 public sealed class IslandShape
 {
-    private const int Segments = 72;
-    private const int Rings = 20;
+    private const int Segments = 96;
+    private const int Rings = 28;
+    /// <summary>How far around a site the ground is level too, and over how many meters it then goes back to normal.</summary>
+    private const float SiteRoom = 5f, SiteBlend = 8f;
 
     public float Radius { get; }
     public float Depth { get; }
+    public IslandStyle Style { get; }
+    /// <summary>What grows there.</summary>
+    public Biome Biome { get; }
+    public string Name { get; }
+    public IReadOnlyList<IslandSite> Sites { get; }
     public Vector3[] Vertices { get; }
     /// <summary>Triangles, clockwise from outside. The first <see cref="TopIndexCount"/> indices are the walkable top.</summary>
     public int[] Indices { get; }
     public int TopIndexCount { get; }
 
     private readonly Noise _noise;
+    private readonly float _ridge;
+    private readonly (Vector2 At, float Height, float Width)[] _spires = [];
+
+    private static readonly ConcurrentDictionary<(uint, float), WeakReference<IslandShape>> Known = new();
+
+    /// <summary>The shape of an island. Working one out takes several milliseconds, so whoever needs the same one shares it.</summary>
+    public static IslandShape Of(uint seed, float radius)
+    {
+        if (Known.TryGetValue((seed, radius), out var known) && known.TryGetTarget(out var shape))
+            return shape;
+        foreach (var (key, old) in Known)
+            if (!old.TryGetTarget(out _))
+                Known.TryRemove(key, out _);
+        shape = new IslandShape(seed, radius);
+        Known[(seed, radius)] = new(shape);
+        return shape;
+    }
 
     public IslandShape(uint seed, float radius)
     {
         Radius = radius;
         Depth = radius * 0.7f;
         _noise = new Noise(seed);
+        var dice = new Dice(seed);
+        Style = (IslandStyle)dice.Next(5);
+        Biome = (Biome)(1 + dice.Next(5));
+        Name = NameFrom(ref dice, Style);
+        _ridge = dice.Between(0f, MathF.PI);
+        if (Style == IslandStyle.Spires)
+        {
+            _spires = new (Vector2, float, float)[4 + dice.Next(4)];
+            for (int i = 0; i < _spires.Length; i++)
+                _spires[i] = (dice.InDisc(radius * 0.7f), dice.Between(9f, 18f), dice.Between(9f, 13f));
+        }
+        Sites = PlaceSites(ref dice);
 
         var vertices = new List<Vector3>();
         for (int side = 0; side < 2; side++)
@@ -34,8 +79,8 @@ public sealed class IslandShape
                 for (int s = 0; s < Segments; s++)
                 {
                     float angle = MathF.Tau * s / Segments, t = ring / (float)Rings;
-                    float x = MathF.Cos(angle), z = MathF.Sin(angle), r = EdgeAt(x, z) * t;
-                    float rim = TopAt(x * EdgeAt(x, z), z * EdgeAt(x, z));
+                    float x = MathF.Cos(angle), z = MathF.Sin(angle), edge = EdgeAt(x, z), r = edge * t;
+                    float rim = TopAt(x * edge, z * edge);
                     float y = side == 0
                         ? TopAt(x * r, z * r)
                         : rim - (Depth + rim) * MathF.Sqrt(1f - t * t) * (1f + 0.25f * _noise.At(x * r * 0.12f + 50f, z * r * 0.12f));
@@ -49,10 +94,121 @@ public sealed class IslandShape
         TopIndexCount = indices.Count;
         AddSide(indices, vertices.Count / 2, flip: true);
         Indices = [.. indices];
+        Highest = Vertices.Max(v => v.Y);
     }
 
-    /// <summary>Ground height above the island's origin.</summary>
-    public float TopAt(float x, float z) => _noise.Fractal(x * 0.03f, z * 0.03f, 3) * Radius * 0.12f;
+    /// <summary>The highest point above the island's origin.</summary>
+    public float Highest { get; }
+
+    public IslandSite Site(SiteKind kind) => Sites.First(s => s.Kind == kind);
+
+    /// <summary>About how high the ground is above the island's origin. The solid ground is made of triangles between such points,
+    /// so ask <see cref="GroundAt"/> for where something stands.</summary>
+    public float TopAt(float x, float z)
+    {
+        float height = Wild(x, z);
+        foreach (var site in Sites ?? [])
+        {
+            float away = Vector2.Distance(new(x, z), new(site.At.X, site.At.Z)) - site.Radius - SiteRoom;
+            if (away <= 0f)
+                return site.At.Y;
+            if (away < SiteBlend)
+                height += (site.At.Y - height) * (1f - Smooth(away / SiteBlend));
+        }
+        return height;
+    }
+
+    /// <summary>The ground without any sites.</summary>
+    private float Wild(float x, float z)
+    {
+        float hills = _noise.Fractal(x * 0.03f, z * 0.03f, 3), out2 = (x * x + z * z) / (Radius * Radius);
+        switch (Style)
+        {
+            case IslandStyle.Bowl:
+                return Radius * (0.15f * (out2 - 0.4f) + 0.05f * hills);
+            case IslandStyle.Terraces:
+            {
+                const float step = 3.5f;
+                float level = hills * Radius * 0.28f / step, whole = MathF.Floor(level);
+                return (whole + Smooth((level - whole - 0.7f) / 0.3f)) * step;
+            }
+            case IslandStyle.Ridge:
+            {
+                float across = MathF.Abs(x * MathF.Cos(_ridge) + z * MathF.Sin(_ridge)) / Radius;
+                return Radius * (0.3f * Smooth(1f - across * 1.8f) - 0.08f + 0.07f * hills);
+            }
+            case IslandStyle.Spires:
+            {
+                float height = hills * Radius * 0.08f;
+                foreach (var (at, tall, width) in _spires)
+                    height += tall * Smooth(1f - Vector2.Distance(at, new(x, z)) / width);
+                return height;
+            }
+            default:
+                return hills * Radius * 0.13f;
+        }
+    }
+
+    private IslandSite[] PlaceSites(ref Dice dice)
+    {
+        var sites = new List<IslandSite>();
+        void Place(ref Dice dice, SiteKind kind, float radius, float least, float most)
+        {
+            for (int i = 0; i < 400; i++)
+            {
+                float angle = dice.Between(0f, MathF.Tau), far = Radius * dice.Between(least, most);
+                far = MathF.Min(far, EdgeAt(MathF.Cos(angle), MathF.Sin(angle)) - radius - 3f);
+                Vector2 at = new(MathF.Round(MathF.Cos(angle) * far * 4f) / 4f, MathF.Round(MathF.Sin(angle) * far * 4f) / 4f);
+                // The more often that fails, the closer together they may be.
+                float apart = 2f * SiteRoom + SiteBlend * (1f - i / 400f);
+                if (sites.All(s => Vector2.Distance(at, new(s.At.X, s.At.Z)) > s.Radius + radius + apart))
+                {
+                    sites.Add(new IslandSite(kind, new Vector3(at.X, MathF.Round(Wild(at.X, at.Y) * 256f) / 256f, at.Y), radius));
+                    return;
+                }
+            }
+        }
+        Place(ref dice, SiteKind.Vault, 8f, 0f, 0.2f);
+        Place(ref dice, SiteKind.Wind, 4f, 0.45f, 0.7f);
+        for (int i = 0; i < 3; i++)
+            Place(ref dice, SiteKind.Ruin, 5f, 0.3f, 0.7f);
+        return [.. sites];
+    }
+
+    /// <summary>Height of the solid ground above the island's origin, or NaN past its edge.</summary>
+    public float GroundAt(float x, float z)
+    {
+        float far = MathF.Sqrt(x * x + z * z), turn = MathF.Atan2(z, x) / MathF.Tau * Segments;
+        int s = (int)MathF.Floor(turn);
+        float edge = far < 1e-4f ? Radius : EdgeAt(x / far, z / far);
+        int near = Math.Clamp((int)(far / edge * Rings), 0, Rings - 1);
+        for (int d = 0; d < 9; d++)
+        {
+            // The cell it should be in first, and then its neighbors, as the edges between cells aren't quite straight.
+            int ring = near + (d / 3) switch { 0 => 0, 1 => -1, _ => 1 }, at = s + (d % 3) switch { 0 => 0, 1 => -1, _ => 1 };
+            if (ring is < 0 or >= Rings)
+                continue;
+            if (ring == 0 ? Over(x, z, 0, At(1, at), At(1, at + 1), out float y)
+                : Over(x, z, At(ring, at), At(ring + 1, at), At(ring + 1, at + 1), out y) || Over(x, z, At(ring, at), At(ring + 1, at + 1), At(ring, at + 1), out y))
+                return y;
+        }
+        return float.NaN;
+    }
+
+    private bool Over(float x, float z, int a, int b, int c, out float y)
+    {
+        Vector3 p = Vertices[a], u = Vertices[b] - p, v = Vertices[c] - p;
+        float area = u.X * v.Z - u.Z * v.X, dx = x - p.X, dz = z - p.Z;
+        float i = (dx * v.Z - dz * v.X) / area, j = (u.X * dz - u.Z * dx) / area;
+        y = p.Y + u.Y * i + v.Y * j;
+        return i >= -1e-3f && j >= -1e-3f && i + j <= 1.001f;
+    }
+
+    private static float Smooth(float t)
+    {
+        t = Math.Clamp(t, 0f, 1f);
+        return t * t * (3f - 2f * t);
+    }
 
     private float EdgeAt(float dirX, float dirZ) => Radius * (0.86f + 0.14f * _noise.Fractal(dirX * 1.7f + 31f, dirZ * 1.7f, 2));
 
@@ -60,23 +216,59 @@ public sealed class IslandShape
     private static Vector3 Snap(Vector3 v) =>
         new(MathF.Round(v.X * 256f) / 256f, MathF.Round(v.Y * 256f) / 256f, MathF.Round(v.Z * 256f) / 256f);
 
+    /// <summary>The vertex of the top at a ring from 1 and a segment.</summary>
+    private static int At(int ring, int s) => 1 + (ring - 1) * Segments + (s % Segments + Segments) % Segments;
+
     private static void AddSide(List<int> indices, int start, bool flip)
     {
         void Triangle(int a, int b, int c)
         {
-            indices.Add(a);
-            indices.Add(flip ? c : b);
-            indices.Add(flip ? b : c);
+            indices.Add(start + a);
+            indices.Add(start + (flip ? c : b));
+            indices.Add(start + (flip ? b : c));
         }
-        int At(int ring, int s) => start + 1 + (ring - 1) * Segments + s % Segments;
         for (int s = 0; s < Segments; s++)
         {
-            Triangle(start, At(1, s), At(1, s + 1));
+            Triangle(0, At(1, s), At(1, s + 1));
             for (int ring = 1; ring < Rings; ring++)
             {
                 Triangle(At(ring, s), At(ring + 1, s), At(ring + 1, s + 1));
                 Triangle(At(ring, s), At(ring + 1, s + 1), At(ring, s + 1));
             }
         }
+    }
+
+    private static readonly string[] First = ["Ae", "Bel", "Cor", "Dae", "El", "Fen", "Gal", "Hae", "Il", "Ka", "Lor", "Mae", "Nim", "Or", "Pel", "Ru", "Sol", "Tha", "Ul", "Ve", "Wyn", "Ys", "Zeph"],
+        Middle = ["", "", "la", "ri", "no", "sha", "ve", "mi", "dra", "lo"], Last = ["dor", "lin", "mar", "neth", "ra", "rion", "sil", "thas", "vane", "wen", "lune", "mere"];
+    private static readonly string[][] Kinds = [["Fields", "Meads", "Hills"], ["Hollow", "Cradle", "Basin"], ["Steps", "Stair", "Shelves"], ["Spine", "Crest", "Ridge"], ["Teeth", "Needles", "Spires"]];
+
+    private static string NameFrom(ref Dice dice, IslandStyle style)
+    {
+        string name = First[dice.Next(First.Length)] + Middle[dice.Next(Middle.Length)] + Last[dice.Next(Last.Length)], kind = Kinds[(int)style][dice.Next(3)];
+        return dice.Next(2) == 0 ? $"The {kind} of {name}" : $"{name} {kind}";
+    }
+}
+
+/// <summary>Random numbers from a seed that are the same on every computer.</summary>
+public struct Dice(uint seed)
+{
+    private ulong _state = seed + 0x9E3779B97F4A7C15UL;
+
+    public uint Roll()
+    {
+        ulong z = _state += 0x9E3779B97F4A7C15UL;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+        return (uint)((z ^ (z >> 31)) >> 32);
+    }
+
+    /// <summary>From 0 up to but without the limit.</summary>
+    public int Next(int limit) => (int)((ulong)Roll() * (uint)limit >> 32);
+    public float Between(float least, float most) => least + (most - least) * (Roll() >> 8) / 16777216f;
+
+    public Vector2 InDisc(float radius)
+    {
+        float angle = Between(0f, MathF.Tau), far = radius * MathF.Sqrt(Between(0f, 1f));
+        return new Vector2(MathF.Cos(angle) * far, MathF.Sin(angle) * far);
     }
 }

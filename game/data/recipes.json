@@ -40,6 +40,7 @@
   { "makes": "wood_roof", "needs": { "plank": 4 }, "seconds": 3, "at": "bench" },
   { "makes": "wood_gable", "needs": { "plank": 2 }, "seconds": 2, "at": "bench" },
   { "makes": "wood_pillar", "needs": { "plank": 2 }, "seconds": 2, "at": "bench" },
+  { "makes": "glider", "needs": { "hide": 4, "branch": 6, "plank": 2 }, "seconds": 10, "at": "bench" },
   { "makes": "chest", "needs": { "plank": 6, "branch": 2 }, "seconds": 4, "at": "bench" },
   { "makes": "bed", "needs": { "plank": 5, "hide": 2 }, "seconds": 5, "at": "bench" },
   { "makes": "stone_foundation", "needs": { "stone": 14 }, "seconds": 6, "at": "bench" },

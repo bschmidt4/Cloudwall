@@ -122,7 +122,7 @@ public static partial class Locomotion
         if (move.LengthSquared() > 1f)
             move = Vector2.Normalize(move);
         bool sprinting = (input.Buttons & Buttons.Sprint) != 0 && move != Vector2.Zero && !s.Has(MoveFlags.Exhausted) && !s.Climbing && !loaded
-            && s.Windup == 0 && s.Guarded == 0 && s.Dodge == 0;
+            && s.Windup == 0 && s.Guarded == 0 && s.Dodge == 0 && !s.Gliding;
         s.Set(MoveFlags.Sprinting, sprinting);
 
         (float sin, float cos) = MathF.SinCos(input.YawRadians);
@@ -130,7 +130,8 @@ public static partial class Locomotion
         var direction = new Vector3(move.X * cos - move.Y * sin, 0f, -move.X * sin - move.Y * cos);
         bool jumpHeld = (input.Buttons & Buttons.Jump) != 0;
         bool jump = jumpHeld && !s.Has(MoveFlags.JumpHeld) && !loaded && s.Dodge == 0;
-        s.Set(MoveFlags.JumpHeld, jumpHeld);
+        // Even while they can't do anything, or a button that is still held would count as a new press afterwards.
+        s.Set(MoveFlags.JumpHeld, (given.Buttons & Buttons.Jump) != 0);
 
         if (s.Climbing && depth > SwimDepth && move.Y < 0f)
             s.Set(MoveFlags.Climbing, false);
@@ -145,6 +146,7 @@ public static partial class Locomotion
         }
         if (s.Climbing || s.Swimming)
         {
+            s.Set(MoveFlags.Gliding, false);
             if (s.Climbing)
                 Climb(ref s, ref feet, move, jump, (input.Buttons & Buttons.Drop) != 0, world);
             else
@@ -183,7 +185,9 @@ public static partial class Locomotion
             (down ? SlideAcceleration : grounded ? GroundAcceleration : AirAcceleration) * dt);
         float vertical = s.Velocity.Y;
 
-        if (jump)
+        if (!grounded && TurnGlider(ref s, feet, jump, world))
+            s.JumpWait = 0;
+        else if (jump)
             s.JumpWait = JumpGraceTicks + 1;
         bool jumped = s.JumpWait > 0 && (grounded || s.AirTicks <= JumpGraceTicks);
         if (s.JumpWait > 0)
@@ -217,7 +221,10 @@ public static partial class Locomotion
         }
         else
         {
-            vertical = MathF.Max(vertical - Gravity * dt, -MaxFallSpeed);
+            if (s.Gliding)
+                (horizontal, vertical) = Glide(ref s, feet, vertical, move, direction, input.YawRadians, frames, tick);
+            else
+                vertical = MathF.Max(vertical - Gravity * dt, -MaxFallSpeed);
             grounded = SlideThroughAir(ref feet, ref horizontal, ref vertical, world, out Vector3 wall);
             if (!grounded && vertical is < 1f and > -MaxGrabSpeed && (input.Buttons & Buttons.Drop) == 0 && !loaded && TryGrab(ref s, feet, wall, direction, world))
                 horizontal = new Vector3(vertical = 0f);
@@ -228,13 +235,15 @@ public static partial class Locomotion
 
         s.AirTicks = grounded ? (byte)0 : jumped || s.AirTicks == byte.MaxValue || s.Climbing ? byte.MaxValue : (byte)(s.AirTicks + 1);
         s.Set(MoveFlags.Grounded, grounded);
+        if (grounded || s.Climbing)
+            s.Set(MoveFlags.Gliding, false);
         s.Velocity = horizontal with { Y = vertical };
         s.Position = feet - frameOrigin;
         frames.Reframe(ref s, tick);
 
         if (s.Frame != 0)
             s.LetGo();
-        if (s.Climbing || loaded)
+        if (s.Climbing || loaded || s.Gliding)
         {
             CoolDown(ref s, input);
             s.Disarm();

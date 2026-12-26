@@ -7,7 +7,10 @@ namespace Cloudwall.Shared.Sim;
 /// Something large that drifts through the world and carries whatever is on it. Its path is a formula,
 /// so clients work out its position themselves instead of being sent updates.
 /// </summary>
-public sealed record MovingFrame(ushort Id, Vector3 Origin, Vector3 Velocity, uint StartTick, float Radius, float Below, float Above, uint ShapeSeed = 0)
+/// <param name="WindFrom">Where a column of rising wind starts.</param>
+/// <param name="Wind">How high it reaches above that, or 0 if there is none.</param>
+/// <param name="LeavesAt">The tick from which on it is out of reach of the mainland, or 0 if it never is.</param>
+public sealed record MovingFrame(ushort Id, Vector3 Origin, Vector3 Velocity, uint StartTick, float Radius, float Below, float Above, uint ShapeSeed = 0, Vector3 WindFrom = default, float Wind = 0f, uint LeavesAt = 0)
 {
     /// <summary>Extra distance before something already aboard counts as having left.</summary>
     private const float LeaveMargin = 6f;
@@ -33,10 +36,13 @@ public sealed record MovingFrame(ushort Id, Vector3 Origin, Vector3 Velocity, ui
         w.Single(Below);
         w.Single(Above);
         w.UInt32(ShapeSeed);
+        w.Vector3(WindFrom);
+        w.Single(Wind);
+        w.UInt32(LeavesAt);
     }
 
     public static MovingFrame Read(ref PacketReader r) =>
-        new(r.UInt16(), r.Vector3(), r.Vector3(), r.UInt32(), r.Single(), r.Single(), r.Single(), r.UInt32());
+        new(r.UInt16(), r.Vector3(), r.Vector3(), r.UInt32(), r.Single(), r.Single(), r.Single(), r.UInt32(), r.Vector3(), r.Single(), r.UInt32());
 }
 
 /// <summary>All the moving frames in the world. Frame 0 is the mainland, which never moves.</summary>
@@ -47,6 +53,15 @@ public sealed class FrameTable
     public IReadOnlyCollection<MovingFrame> All => _frames.Values;
 
     public void Set(MovingFrame frame) => _frames[frame.Id] = frame;
+    /// <summary>These are now all there are.</summary>
+    public void Replace(IEnumerable<MovingFrame> frames)
+    {
+        var next = frames.ToList();
+        _frames.Clear();
+        foreach (var frame in next)
+            _frames[frame.Id] = frame;
+    }
+
     public bool Remove(ushort id) => _frames.Remove(id);
     public MovingFrame? Get(ushort id) => _frames.GetValueOrDefault(id);
 

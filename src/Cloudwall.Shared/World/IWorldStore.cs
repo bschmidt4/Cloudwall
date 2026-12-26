@@ -67,6 +67,10 @@ public sealed class WorldChanges
     public List<uint> GonePieces { get; } = [];
     /// <summary>Who may build at whose place, by key, or no longer may.</summary>
     public List<(string Owner, string Friend, bool Allowed)> Allowances { get; } = [];
+    /// <summary>All islands there are, or null if that was not saved this time.</summary>
+    public List<SavedIsland>? Islands { get; set; }
+    public ushort NextIsland { get; set; } = 1;
+    /// <summary>Whether nothing but the way of the islands changed.</summary>
     public bool Empty => Tiles.Count == 0 && Cellars.Count == 0 && Players.Count == 0 && Meetings.Count == 0
         && Objects.Count == 0 && GoneObjects.Count == 0 && GoneProps.Count == 0 && Plants.Count == 0
         && Buildings.Count == 0 && Pieces.Count == 0 && GoneBuildings.Count == 0 && GonePieces.Count == 0 && Allowances.Count == 0

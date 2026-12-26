@@ -215,6 +215,11 @@ public sealed partial class GameServer
     {
         bool fellAsleep = left != null;
         var state = left ?? body.State;
+        bool glides = fellAsleep && state.Gliding;
+        // Over the void a glider still takes them as far as it would have, if there is anything within reach.
+        if (glides && !_collision.Sweep(body.World, new Vector3(0f, -DeepestFall, 0f), out _)
+            && Islands?.LandingFrom(body.World, state.Glider / 10f, state.Stamina, CurrentTick) is var (frame, place))
+            (body.State.Frame, body.World) = (frame, place + new Vector3(0f, 0.5f, 0f));
         float speed = fellAsleep && !state.Grounded && !state.Climbing && !state.Swimming ? MathF.Max(0f, -state.Velocity.Y) : 0f;
         float ground = StandingAt(body), before = body.World.Y;
         Vector3 feet = body.World;
@@ -254,8 +259,8 @@ public sealed partial class GameServer
             body.State.Set(MoveFlags.Swimming, depth >= Locomotion.FloatDepth - 0.05f);
             body.State.Set(MoveFlags.Grounded, !body.State.Swimming);
         }
-        // Someone who holds on to a wall slides down it. Leaving must not be a way out of a fall, though.
-        if (!(fellAsleep && state.Climbing) && (fell > 0f || speed > 0f) && _options.Data.Combat is { } rules)
+        // Someone who holds on to a wall slides down it, and a glider sets them down gently. Leaving must not be a way out of a fall, though.
+        if (!(fellAsleep && (state.Climbing || glides)) && (fell > 0f || speed > 0f) && _options.Data.Combat is { } rules)
         {
             float harm = rules.FallHarm(MathF.Min(Locomotion.MaxFallSpeed, MathF.Sqrt(speed * speed + 2f * Locomotion.Gravity * MathF.Max(0f, fell))));
             if (depth > 0f)

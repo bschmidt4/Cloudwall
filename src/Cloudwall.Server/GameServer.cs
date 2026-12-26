@@ -32,6 +32,8 @@ public sealed class ServerOptions
     public bool Caves { get; init; }
     /// <summary>Leaves out all animals that attack people. For testing only.</summary>
     public bool Tame { get; init; }
+    /// <summary>Whether cloud islands drift past.</summary>
+    public bool Islands { get; init; } = true;
     /// <summary>What time of day it is when the server starts, from 0 to 1. Null to follow the real clock.</summary>
     public float? TimeOfDay { get; init; }
     /// <summary>The weather everywhere, for good. Null to let it change.</summary>
@@ -147,6 +149,7 @@ public sealed partial class GameServer
         DropFallenOnLoad();
         ClearPlantsOnLoad();
         PlaceCaves(saved);
+        StartIslands(saved);
         LoadSleepers();
         _sendToViewer = delivery => Send(_viewerPeer, delivery);
         net.PeerConnected += peer => _waiting[peer] = CurrentTick;
@@ -165,6 +168,7 @@ public sealed partial class GameServer
         CurrentTick++;
         _net.Poll();
         KickSilentPeers();
+        UpdateIslands();
         _collision.PlaceFrames(Frames, CurrentTick);
         Objects?.Update(CurrentTick);
 
@@ -593,6 +597,9 @@ public sealed partial class GameServer
         SaveBuildings(changes);
         SaveCrops(changes);
         SaveForest(changes);
+        // Islands move all the time, but in a world where nothing else happened nobody would miss a minute of that.
+        if (!changes.Empty)
+            Islands?.Collect(changes, CurrentTick);
         if (!changes.Empty)
             _options.Store.Save(changes);
     }
@@ -789,6 +796,7 @@ public sealed partial class GameServer
     {
         p.State.Slow = (byte)Math.Min(90, p.Pack.Slow + CartSlow(p));
         Arm(p);
+        p.State.Glider = (byte)MathF.Round((p.Pack.KindIn(p.BestGlider)?.Glide ?? 0f) * 10f);
         p.State.Set(MoveFlags.Tireless, p.Vitals.Effect == Effect.Tireless);
         p.GrantBudget();
         // Normally exactly one input is waiting. After a hiccup several arrive together, so catch up quickly.
@@ -813,9 +821,9 @@ public sealed partial class GameServer
             p.Debt -= 1f;
             // This tick is used up, so late inputs can't run on top of it.
             p.InputBudget = MathF.Max(0f, p.InputBudget - 1f);
-            // Nobody let go of the button, so nothing may strike, and they keep looking where they looked.
+            // Nobody let go of any button, so nothing may strike, no glider folds, and they keep looking where they looked.
             p.State.Windup = 0;
-            StepPlayer(p, new PlayerInput(p.LastSequence, 0, 0, (ushort)(int)MathF.Round(p.State.Facing / PlayerInput.YawToRadians), Buttons.None));
+            StepPlayer(p, new PlayerInput(p.LastSequence, 0, 0, (ushort)(int)MathF.Round(p.State.Facing / PlayerInput.YawToRadians), p.LastButtons & Buttons.Jump));
         }
         p.World = Frames.PositionAt(p.State.Frame, CurrentTick) + p.State.Position;
         EndBurden(p);
@@ -834,6 +842,15 @@ public sealed partial class GameServer
     {
         var before = p.State;
         bool attacks = Locomotion.Step(ref p.State, input, _collision, Frames, CurrentTick);
+        // Each flight wears it out a little, however often it was folded on the way. It never breaks in the air.
+        if (p.State.Gliding)
+            p.Flew = true;
+        else if (p.Flew && (p.State.Grounded || p.State.Climbing || p.State.Swimming))
+        {
+            p.Flew = false;
+            if (p.BestGlider >= 0)
+                WearOut(p, p.BestGlider);
+        }
         if (Landed(p, before))
             return;
         if (before.Dodge == 0 && p.State.Dodge > 0)

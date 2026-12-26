@@ -134,6 +134,17 @@
     "peace": 60
   },
   // Whoever leaves the game stays behind asleep, and can be hurt, killed and robbed, except close to where new players arrive.
+  // Cloud islands drift past the cliffs on straight lines. Lengths are in meters.
+  "islands": {
+    "count": 6, "speed": 0.7,
+    "leastRadius": 55, "mostRadius": 85,
+    // How close to the cliffs they come at the closest.
+    "leastGap": 40, "mostGap": 60,
+    // How far away someone can still get home from, where everyone aboard is lost, and where the island is gone.
+    "reach": 110, "lostAt": 200, "goneAt": 350,
+    // How far below the lowest cliff on its way an island is, and how far above the highest its wind carries people at least.
+    "below": 22, "windAbove": 30
+  },
   "sleep": {
     // After this many days a body is no longer in the world, and safe.
     "sleepDays": 30,

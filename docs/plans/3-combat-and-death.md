@@ -1,6 +1,6 @@
 # Milestone 3: combat and death
 
-**Status:** started 2026-12-26. Everything under "Rules and starting numbers" was chosen by Claude to keep going,
+**Status:** done 2026-12-26, all checks passed. Still to be played by people. Everything under "Rules and starting numbers" was chosen by Claude to keep going,
 and is to be confirmed by playing. Anything there can still change.
 
 **Goal:** the world is dangerous. People fight each other and wild creatures with weapons they made, lose what

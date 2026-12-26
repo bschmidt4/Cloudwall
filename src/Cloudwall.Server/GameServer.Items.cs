@@ -25,6 +25,7 @@ public sealed partial class GameServer
         p.Pack = SavedStack.ToPack(saved, _options.Data);
         p.SavedPack = saved;
         p.State.Slow = p.Pack.Slow;
+        p.BestGlider = BestGlider(p);
         p.ShownHeld = HeldCode(p);
         LoadKnown(p, record);
     }
@@ -35,9 +36,20 @@ public sealed partial class GameServer
         p.LeftAMark = true;
         p.PackToSend = true;
         p.SavedPack = SavedStack.From(p.Pack, _options.Data);
+        p.BestGlider = BestGlider(p);
         foreach (var stack in p.Pack.Slots)
             if (!stack.Empty)
                 Learn(p, stack.Item);
+    }
+
+    /// <summary>The slot with the glider someone would use, or -1 without one.</summary>
+    private static int BestGlider(ServerPlayer p)
+    {
+        int best = -1;
+        for (int i = 0; i < p.Pack.Slots.Count; i++)
+            if (p.Pack.KindIn(i) is { Glide: > 0f } kind && !(best >= 0 && p.Pack.KindIn(best)!.Glide >= kind.Glide))
+                best = i;
+        return best;
     }
 
     private void SendPack(ServerPlayer p)
@@ -77,7 +89,8 @@ public sealed partial class GameServer
             return false;
         if (count == 0 || !Holds(p, slot, item))
             return true;
-        if (Objects == null || p.State.Frame != 0 || Objects.Count >= MaxLooseObjects || p.NextDropTick > CurrentTick + DropBurstTicks)
+        // Nobody lets go of what they hang from, or it would never wear out.
+        if (Objects == null || p.State.Frame != 0 || Objects.Count >= MaxLooseObjects || p.NextDropTick > CurrentTick + DropBurstTicks || p.Flew && slot == p.BestGlider)
         {
             p.PackToSend = true;
             return true;
@@ -139,13 +152,15 @@ public sealed partial class GameServer
     private ItemStack Sample(ushort item) => _options.Data.Cooking is { } rules && item == rules.Makes.Index && rules.Dishes.FirstOrDefault(d => d.Of.Count > 1) is { } dish
         ? Cooked([.. dish.Of]) : new ItemStack(item, 1);
 
+    private static bool IsLost(DeathCause cause) => cause is DeathCause.Void or DeathCause.Lost;
+
     /// <summary>The void destroys everything a player carried. Anywhere else it is left behind for whoever comes.</summary>
     private void LosePack(ServerPlayer p, DeathCause cause)
     {
-        if (p.Pack.Empty || (cause != DeathCause.Void && (Objects == null || p.State.Frame != 0)))
+        if (p.Pack.Empty || (!IsLost(cause) && (Objects == null || p.State.Frame != 0)))
             return;
-        var everything = p.Asleep && cause != DeathCause.Void ? TakeFrom(p) : p.Pack.Clear();
-        if (cause != DeathCause.Void && everything.Length > 0)
+        var everything = p.Asleep && !IsLost(cause) ? TakeFrom(p) : p.Pack.Clear();
+        if (!IsLost(cause) && everything.Length > 0)
             Objects!.Drop(p.World + new Vector3(0f, 0.9f, 0f), everything, default);
         PackChanged(p);
     }

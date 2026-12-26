@@ -14,7 +14,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 15;
+    private const int Version = 16;
 
     private readonly SqliteConnection _db;
     private readonly BlockingCollection<(WorldChanges? Changes, ManualResetEventSlim? Done)> _queue = [];
@@ -137,6 +137,11 @@ public sealed class SqliteWorldStore : IWorldStore
                 ALTER TABLE players ADD COLUMN bed_ready INTEGER NOT NULL DEFAULT 0;
                 ALTER TABLE pieces ADD COLUMN sleeper TEXT NOT NULL DEFAULT '';
                 """);
+        if (version < 16)
+            Run("""
+                CREATE TABLE islands (id INTEGER PRIMARY KEY, seed INTEGER NOT NULL, secret INTEGER NOT NULL, x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL,
+                    vx REAL NOT NULL, vy REAL NOT NULL, vz REAL NOT NULL, radius REAL NOT NULL, wind REAL NOT NULL)
+                """);
         if (version != Version)
             Run("INSERT OR REPLACE INTO facts VALUES ('version', $a)", ("$a", Version.ToString(CultureInfo.InvariantCulture)));
         transaction.Commit();
@@ -257,6 +262,14 @@ public sealed class SqliteWorldStore : IWorldStore
             world.LandId = ulong.Parse(land, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
         command.CommandText = "SELECT value FROM facts WHERE name = 'caves'";
         world.CavesPlaced = command.ExecuteScalar() != null;
+        command.CommandText = "SELECT value FROM facts WHERE name = 'next_island'";
+        if (command.ExecuteScalar() is string next)
+            world.NextIsland = ushort.Parse(next, CultureInfo.InvariantCulture);
+        command.CommandText = "SELECT id, seed, secret, x, y, z, vx, vy, vz, radius, wind FROM islands ORDER BY id";
+        using (var r = command.ExecuteReader())
+            while (r.Read())
+                (world.Islands ??= []).Add(new SavedIsland((ushort)r.GetInt32(0), (uint)r.GetInt64(1), (ulong)r.GetInt64(2), new Vector3(r.GetFloat(3), r.GetFloat(4), r.GetFloat(5)),
+                    new Vector3(r.GetFloat(6), r.GetFloat(7), r.GetFloat(8)), r.GetFloat(9), r.GetFloat(10)));
         return world;
     }
 
@@ -380,6 +393,14 @@ public sealed class SqliteWorldStore : IWorldStore
                 ("$open", p.Open), ("$shallow", p.Shallow), ("$owner", p.Owner), ("$placed", p.Placed), ("$chest", Write(p.Chest)), ("$worn", p.Worn), ("$sleeper", p.Sleeper));
         foreach (var (owner, friend, allowed) in changes.Allowances)
             Run(allowed ? "INSERT OR IGNORE INTO allowed VALUES ($a, $b)" : "DELETE FROM allowed WHERE owner = $a AND friend = $b", ("$a", owner), ("$b", friend));
+        if (changes.Islands is { } islands)
+        {
+            Run("DELETE FROM islands");
+            foreach (var i in islands)
+                Run("INSERT INTO islands VALUES ($a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $k)", ("$a", i.Id), ("$b", i.Seed), ("$c", (long)i.Secret), ("$d", i.At.X), ("$e", i.At.Y), ("$f", i.At.Z),
+                    ("$g", i.Velocity.X), ("$h", i.Velocity.Y), ("$i", i.Velocity.Z), ("$j", i.Radius), ("$k", i.Wind));
+            Run("INSERT OR REPLACE INTO facts VALUES ('next_island', $a)", ("$a", changes.NextIsland.ToString(CultureInfo.InvariantCulture)));
+        }
         if (changes.CavesPlaced)
             Run("INSERT OR REPLACE INTO facts VALUES ('caves', 'placed')");
         if (changes.LandId != 0)

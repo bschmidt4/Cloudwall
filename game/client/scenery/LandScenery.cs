@@ -6,7 +6,7 @@ namespace Cloudwall.Game.Client.Scenery;
 
 /// <summary>
 /// Everything around the ground itself: cliffs, water, grass, trees, and islands drifting in the distance.
-/// The far islands are only for show until Milestone 4 makes them real.
+/// The far islands are only for show, well beyond where real ones come and go.
 /// </summary>
 public partial class LandScenery : Node3D
 {
@@ -35,8 +35,8 @@ public partial class LandScenery : Node3D
         _far = new (IslandView, float)[11];
         for (int i = 0; i < _far.Length; i++)
         {
-            float a = i * 2.39996f + 0.35f, distance = land.Radius + 190f + i * 85f;
-            var island = new IslandView((uint)(i + 20), 38f + random.NextSingle() * 60f)
+            float a = i * 2.39996f + 0.35f, distance = land.Radius + 560f + i * 85f;
+            var island = new IslandView((uint)(i + 20), 55f + random.NextSingle() * 80f, 0f)
             {
                 Position = new Vector3(MathF.Cos(a) * distance, -8f + random.NextSingle() * 95f, MathF.Sin(a) * distance),
             };
