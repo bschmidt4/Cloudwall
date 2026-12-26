@@ -60,7 +60,7 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public Vitals Vitals = new();
     /// <summary>What the player was last told about them.</summary>
     public (byte Health, byte Food, byte Water, sbyte Exposure, sbyte Feels, bool Wet)? ShownVitals;
-    public uint NextDrinkTick;
+    public uint NextDrinkTick, NextEatTick;
     /// <summary>Buildings this client knows about.</summary>
     public readonly HashSet<uint> Buildings = [];
     /// <summary>The chest they have open, or 0.</summary>

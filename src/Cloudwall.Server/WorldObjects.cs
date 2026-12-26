@@ -66,6 +66,8 @@ public sealed class WorldObjects
         /// <summary>When it disappears, or 0 for never.</summary>
         public uint EndTick;
         public ObjectPose Pose = pose;
+        /// <summary>Until when a fire has wood, in seconds since 1970.</summary>
+        public long Burns;
         public bool Moving;
         /// <summary>A cart that someone is pulling. It goes where they do, and the physics leaves it alone.</summary>
         public bool Pulled;
@@ -107,19 +109,22 @@ public sealed class WorldObjects
     private readonly List<uint> _found = [], _ended = [];
     private readonly List<(float Order, Item Item)> _sorted = [];
     private readonly List<uint> _rested = [], _removed = [], _added = [];
-    /// <summary>Carts whose load changed. Each is news only once per tick.</summary>
+    private readonly Func<long> _clock;
+    /// <summary>Carts whose load changed, and fires that were given wood. Each is news only once per tick.</summary>
     private readonly HashSet<uint> _loaded = [];
     private uint _nextId = 1, _tick;
 
-    public WorldObjects(IObjectPhysics physics, float voidHeight, GameData data, WorldChanges? saved)
+    public WorldObjects(IObjectPhysics physics, float voidHeight, GameData data, WorldChanges? saved, Func<long>? clock = null)
     {
+        _clock = clock ?? (static () => DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         _physics = physics;
         _voidHeight = voidHeight;
         _data = data;
         foreach (var o in saved?.Objects ?? [])
         {
             _nextId = o.Id;
-            Add(o.Pose, o.Resting, o.Form, [.. o.Contents.Select(s => s.ToStack(data))]);
+            uint id = Add(o.Pose, o.Resting, o.Form, [.. o.Contents.Select(s => s.ToStack(data))]);
+            _items[id].Burns = o.Burns;
         }
         _unsaved.Clear();
         _added.Clear();
@@ -225,11 +230,38 @@ public sealed class WorldObjects
         foreach (uint id in _unsaved)
         {
             var item = _items[id];
-            changes.Objects.Add(new SavedObject(id, item.Form, item.Pose, !item.Moving, SavedStack.From(item.Contents, _data)));
+            changes.Objects.Add(new SavedObject(id, item.Form, item.Pose, !item.Moving, SavedStack.From(item.Contents, _data), item.Burns));
         }
         changes.GoneObjects.AddRange(_unsavedGone);
         _unsaved.Clear();
         _unsavedGone.Clear();
+    }
+
+    // --- Fires ----------------------------------------------------------------------------------
+
+    /// <summary>How long a fire still has wood, or null if there is no such fire.</summary>
+    public int? BurnsFor(uint id) => _items.TryGetValue(id, out var item) && item.Kind == ObjectKind.Campfire ? SecondsLeft(item) : null;
+
+    // Never more than one can hold, in case the clock was set back.
+    private int SecondsLeft(Item fire) => (int)Math.Clamp(fire.Burns - _clock(), 0, _data.Fires?.MostSeconds ?? 0);
+
+    internal void SetBurning(uint id, int seconds)
+    {
+        _items[id].Burns = _clock() + seconds;
+        _unsaved.Add(id);
+        _loaded.Add(id);
+    }
+
+    /// <summary>How far away the nearest burning fire is, or null if there is none.</summary>
+    /// <param name="open">Whether nothing is between them and a fire at some place.</param>
+    internal float? NearestFire(Vector3 at, float reach, Func<Vector3, bool> open)
+    {
+        float? nearest = null;
+        foreach (var item in Near(at, reach))
+            if (item.Kind == ObjectKind.Campfire && SecondsLeft(item) > 0 && Vector3.Distance(item.Pose.Position, at) is var distance && !(distance >= nearest)
+                && open(item.Pose.Position))
+                nearest = distance;
+        return nearest;
     }
 
     // --- Carts and shoulders --------------------------------------------------------------------
@@ -349,7 +381,7 @@ public sealed class WorldObjects
         return false;
     }
 
-    /// <summary>Whether a cart or bench stands on some ground.</summary>
+    /// <summary>Whether a cart, bench or fire stands on some ground.</summary>
     internal bool StandsOn(in GroundRect r)
     {
         var middle = new Vector3((r.MinX + r.MaxX) / 2f, 0f, (r.MinZ + r.MaxZ) / 2f);
@@ -359,7 +391,7 @@ public sealed class WorldObjects
         return false;
     }
 
-    /// <summary>Whether a cart or bench stands where something is to be built.</summary>
+    /// <summary>Whether a cart, bench or fire stands where something is to be built.</summary>
     internal bool StandsIn(IReadOnlyList<SolidBox> boxes)
     {
         const float step = 0.3f;
@@ -377,7 +409,7 @@ public sealed class WorldObjects
                         {
                             var part = new Vector3(nx == 0 ? 0.5f : (float)x / nx, ny == 0 ? 0.5f : (float)y / ny, nz == 0 ? 0.5f : (float)z / nz);
                             Vector3 point = box.Center + Vector3.Transform((part * 2f - Vector3.One) * half, box.Turn);
-                            if ((item.Kind == ObjectKind.Cart ? CartShape.DistanceTo(item.Pose, point) : BenchShape.DistanceTo(item.Pose, point)) < 0.02f)
+                            if (item.Form.DistanceOutside(item.Pose, point) < 0.02f)
                                 return true;
                         }
             }
@@ -504,7 +536,8 @@ public sealed class WorldObjects
             return;
         _ended.Clear();
         foreach (var item in _items.Values)
-            if (item.EndTick != 0 && tick >= item.EndTick)
+            // What is left of a fire disappears as long after it went out as dropped things do.
+            if ((item.EndTick != 0 && tick >= item.EndTick) || (item.Kind == ObjectKind.Campfire && _clock() - item.Burns >= _data.DropMinutes * 60L))
                 _ended.Add(item.Id);
         foreach (uint id in _ended)
             Remove(id);
@@ -541,6 +574,14 @@ public sealed class WorldObjects
         {
             if (!viewer.Known.ContainsKey(id) || !_items.TryGetValue(id, out var cart))
                 continue;
+            if (cart.Kind == ObjectKind.Campfire)
+            {
+                w.Begin(MessageType.Fire).UInt32(_tick);
+                w.VarUInt(id);
+                w.VarUInt((uint)SecondsLeft(cart));
+                send(Delivery.Reliable);
+                continue;
+            }
             w.Begin(MessageType.Cargo).VarUInt(id);
             WriteCargo(w, cart.Contents);
             send(Delivery.Reliable);
@@ -625,6 +666,8 @@ public sealed class WorldObjects
                 (item.Contents is [var only] ? only : default).Write(w);
             else if (item.Kind == ObjectKind.Cart)
                 WriteCargo(w, item.Contents);
+            else if (item.Kind == ObjectKind.Campfire)
+                w.VarUInt((uint)SecondsLeft(item));
         }
         send(Delivery.Reliable);
     }

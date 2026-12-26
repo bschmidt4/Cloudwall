@@ -75,9 +75,9 @@ public sealed partial class GameServer
         if (_terrain == null || p.State.Frame != 0)
             return 0f;
         var biome = _terrain.Map.Land.BiomeAt((int)MathF.Floor(at.X), (int)MathF.Floor(at.Z));
-        bool below = at.Y < _terrain.Map.StandingHeightAt(at.X, at.Z) - 1f;
+        bool below = Underground(at);
         bool roof = below || _collision.WallBetween(Eyes(p), Eyes(p) + new Vector3(0f, RoofReach, 0f));
-        return Vitals.Feels(new Surroundings(biome, DayTime.Daylight(DayTime.At(DaySeconds, rules.DayMinutes)), p.Vitals.Wet, roof, below || roof && Walled(p)), rules);
+        return Vitals.Feels(new Surroundings(biome, DayTime.Daylight(DayTime.At(DaySeconds, rules.DayMinutes)), p.Vitals.Wet, roof, below || roof && Walled(p), FireFor(p)), rules);
     }
 
     /// <summary>
@@ -118,11 +118,57 @@ public sealed partial class GameServer
         Send(p.Peer, Delivery.Reliable);
     }
 
+    private bool Underground(Vector3 at) => _terrain != null && at.Y < _terrain.Map.StandingHeightAt(at.X, at.Z) - 1f;
+
+    /// <summary>How much of the cold the nearest fire takes away. Fires don't add up, and walls and the ground are in the way.</summary>
+    private float FireFor(ServerPlayer p)
+    {
+        if (_options.Data.Fires is not { } rules || Objects == null)
+            return 0f;
+        Vector3 chest = p.World + new Vector3(0f, 0.9f, 0f);
+        bool below = Underground(p.World);
+        return Objects.NearestFire(p.World, rules.Reach, fire => Underground(fire) == below && !_collision.WallBetween(chest, fire + FireShape.Seen)) is { } distance ? rules.WarmthAt(distance) : 0f;
+    }
+
+    private bool OnEat(ServerPlayer p, ref PacketReader r)
+    {
+        int slot = r.Byte();
+        ushort item = r.UInt16();
+        if (!r.Complete)
+            return false;
+        if (_options.Data.Living == null || CurrentTick < p.NextEatTick || !Holds(p, slot, item) || !p.Vitals.Wants(_options.Data.Items[item]))
+            return true;
+        p.NextEatTick = CurrentTick + Vitals.EatTicks;
+        p.Pack.Take(slot, 1);
+        p.Vitals.Eat(_options.Data.Items[item]);
+        PackChanged(p);
+        SendVitals(p);
+        return true;
+    }
+
+    /// <summary>Anyone may feed any fire. One that went out burns again.</summary>
+    private bool OnAddFuel(ServerPlayer p, ref PacketReader r)
+    {
+        uint id = r.UInt32();
+        int slot = r.Byte();
+        ushort item = r.UInt16();
+        if (!r.Complete)
+            return false;
+        if (_options.Data.Fires is not { } rules || Objects?.BurnsFor(id) is not { } left || p.State.Frame != 0 || p.State.Burden != Burden.None || p.State.Swimming || p.State.Climbing
+            || !MayHaul(p) || !Holds(p, slot, item) || Objects.PoseOf(id) is not { } pose || !FireShape.InReach(pose, p.World, 0.5f)
+            || !Sees(p, pose.Position + FireShape.Seen) || !rules.Takes(left, _options.Data.Items[item].BurnSeconds))
+            return true;
+        p.Pack.Take(slot, 1);
+        Objects.SetBurning(id, left + _options.Data.Items[item].BurnSeconds);
+        PackChanged(p);
+        return true;
+    }
+
     private bool OnDrink(ServerPlayer p, ref PacketReader r)
     {
         if (!r.Complete)
             return false;
-        if (_options.Data.Living is not { } rules || _terrain == null || CurrentTick < p.NextDrinkTick || p.Vitals.Water >= Drinking.Enough
+        if (_options.Data.Living is not { } rules || _terrain == null || CurrentTick < p.NextDrinkTick || p.Vitals.Water >= Vitals.Enough
             || Drinking.WaterNear(_terrain.Map, p.State, _collision) == null)
             return true;
         p.NextDrinkTick = CurrentTick + Drinking.EveryTicks;

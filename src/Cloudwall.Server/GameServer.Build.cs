@@ -239,6 +239,7 @@ public sealed partial class GameServer
             _pieceInfo[piece.Id] = new PieceInfo(owner, Clock()) { Chest = kind.Shape == PieceShape.Chest ? NewChest() : null };
             Builds.Add(building, piece);
             _unsavedPieces.Add(piece.Id);
+            ClearPlantsAround(building.MiddleOf(kind.Shape, at));
         }
     }
 
@@ -297,6 +298,7 @@ public sealed partial class GameServer
         SendToViewers(building);
         // Whatever lies there has to get out of the way.
         Objects?.WakeNear(middle, 3f);
+        ClearPlantsAround(middle);
         return BuildProblem.None;
     }
 
@@ -391,6 +393,11 @@ public sealed partial class GameServer
         uint id = r.UInt32();
         if (!r.Complete)
             return false;
+        if (Objects?.BurnsFor(id) != null)
+        {
+            TakeFireApart(p, id);
+            return true;
+        }
         if (Objects?.FormOf(id)?.Kind != ObjectKind.Bench || Objects.IsMoving(id) || p.State.Frame != 0 || p.State.Swimming || p.State.Climbing
             || _options.Data.Items.FirstOrDefault(i => i.Stands == ObjectKind.Bench) is not { } bench || !MayHaul(p))
             return true;
@@ -407,6 +414,26 @@ public sealed partial class GameServer
         WearTool(p);
         Shoulder(p, new ItemStack(bench.Index, 1), id);
         return true;
+    }
+
+    /// <summary>
+    /// Takes a campfire apart, under the same rules as moving a bench. Nothing of it is left. Without this, a stranger could
+    /// keep a fire going where someone wants to build.
+    /// </summary>
+    private void TakeFireApart(ServerPlayer p, uint id)
+    {
+        if (Objects!.IsMoving(id) || p.State.Frame != 0 || p.State.Swimming || p.State.Climbing || !MayHaul(p))
+            return;
+        var pose = Objects.PoseOf(id)!.Value;
+        var problem = p.State.Burden != Burden.None ? BuildProblem.HandsFull : !HoldsHammer(p) ? BuildProblem.NeedsHammer
+            : !FireShape.InReach(pose, p.World, 0.5f) || !Sees(p, pose.Position + FireShape.Seen) ? BuildProblem.TooFar : MayChange(p, pose.Position, out _);
+        if (problem is not BuildProblem.None and not BuildProblem.NearStart)
+        {
+            Refuse(p, problem == BuildProblem.Claimed ? BuildProblem.Private : problem);
+            return;
+        }
+        Objects.Remove(id);
+        WearTool(p);
     }
 
     // --- Doors and chests -----------------------------------------------------------------------

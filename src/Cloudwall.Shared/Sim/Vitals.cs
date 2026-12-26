@@ -1,4 +1,5 @@
 using System.Numerics;
+using Cloudwall.Shared.Items;
 using Cloudwall.Shared.World;
 
 namespace Cloudwall.Shared.Sim;
@@ -18,7 +19,8 @@ public sealed record LivingRules(
 /// <summary>What surrounds someone, as far as keeping warm or cool goes.</summary>
 /// <param name="Shade">There is a roof above them.</param>
 /// <param name="Indoors">There are walls around them as well.</param>
-public readonly record struct Surroundings(Biome Biome, float Daylight, bool Wet = false, bool Shade = false, bool Indoors = false);
+/// <param name="Fire">How much of the cold a fire takes away here.</param>
+public readonly record struct Surroundings(Biome Biome, float Daylight, bool Wet = false, bool Shade = false, bool Indoors = false, float Fire = 0f);
 
 /// <summary>Health and needs. Each goes from 0 to 100, except exposure, which goes from -100 (freezing) to 100 (overheated).</summary>
 public record struct Vitals()
@@ -26,6 +28,10 @@ public record struct Vitals()
     public const float Full = 100f;
     /// <summary>Weather this mild does nothing.</summary>
     public const float Pleasant = 0.15f;
+    /// <summary>There is no room for more food or water above this.</summary>
+    public const float Enough = 99f;
+    /// <summary>How long a bite takes.</summary>
+    public const uint EatTicks = SimConfig.TickRate / 2;
 
     public float Health = Full, Food = Full, Water = Full, Exposure;
     /// <summary>How long they stay wet, in seconds.</summary>
@@ -44,7 +50,19 @@ public record struct Vitals()
         if (feels < 0f ? at.Indoors : at.Shade)
             feels *= 1f - rules.Shelter;
         // Water helps in the heat and is dangerous in the cold.
-        return at.Wet ? feels - rules.WetChill : feels;
+        if (at.Wet)
+            feels -= rules.WetChill;
+        // A fire helps against the cold, but nobody has to fear sitting beside it.
+        return feels < 0f ? MathF.Min(0f, feels + at.Fire) : feels;
+    }
+
+    /// <summary>Whether something to eat would do them any good.</summary>
+    public readonly bool Wants(ItemKind food) => (food.Food > 0 && Food < Enough) || (food.Water > 0 && Water < Enough);
+
+    public void Eat(ItemKind food)
+    {
+        Food = MathF.Min(Full, Food + food.Food);
+        Water = MathF.Min(Full, Water + food.Water);
     }
 
     /// <summary>What a stretch of time does to someone.</summary>
@@ -72,8 +90,6 @@ public record struct Vitals()
 public static class Drinking
 {
     public const float Reach = 2f;
-    /// <summary>There is no room for more above this.</summary>
-    public const float Enough = 99f;
     /// <summary>Above the feet. What can be reached is seen from here.</summary>
     public const float EyeHeight = 1.5f;
     public const uint EveryTicks = SimConfig.TickRate / 2;

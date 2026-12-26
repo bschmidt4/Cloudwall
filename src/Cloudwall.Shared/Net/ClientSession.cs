@@ -370,7 +370,7 @@ public sealed class ClientSession : IDisposable
     public void TakeDown(uint piece) => AskPiece(MessageType.TakeDown, piece);
     /// <summary>Opens or closes a door, or opens a chest.</summary>
     public void UsePiece(uint piece) => AskPiece(MessageType.UsePiece, piece);
-    /// <summary>Takes a workbench onto the shoulder.</summary>
+    /// <summary>Takes a workbench onto the shoulder, or a campfire apart.</summary>
     public void TakeBench(uint id) => Ask(MessageType.TakeBench, id);
 
     /// <summary>Moves things between the pack and the open chest, or within the chest.</summary>
@@ -409,6 +409,23 @@ public sealed class ClientSession : IDisposable
     public void Drink()
     {
         _writer.Begin(MessageType.Drink);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>Eats one of what is in a slot of the pack.</summary>
+    public void Eat(int slot)
+    {
+        _writer.Begin(MessageType.Eat).Byte((byte)slot);
+        _writer.UInt16(Pack.Slots[slot].Item);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>Puts one of what is in a slot of the pack on a fire.</summary>
+    public void AddFuel(uint fire, int slot)
+    {
+        _writer.Begin(MessageType.AddFuel).UInt32(fire);
+        _writer.Byte((byte)slot);
+        _writer.UInt16(Pack.Slots[slot].Item);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
@@ -477,6 +494,7 @@ public sealed class ClientSession : IDisposable
                         break;
                     }
                     Terrain = new TerrainMap(_land);
+                    Terrain.Flora.Wild = Data.Wild;
                     var builds = Builds = new BuildingMap(Data.Building);
                     builds.Protect(Terrain);
                 }
@@ -538,7 +556,7 @@ public sealed class ClientSession : IDisposable
                 break;
             case MessageType.PropsGone:
                 for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
-                    if (((int)r.Int16(), (int)r.Int16()) is var tile && new GoneProps(r.UInt64(), r.UInt64()) is var goneProps && !r.Failed)
+                    if (((int)r.Int16(), (int)r.Int16()) is var tile && new GoneProps(r.UInt64(), r.UInt64(), r.UInt64()) is var goneProps && !r.Failed)
                         Terrain?.Flora.SetGone(tile, goneProps);
                 break;
             case MessageType.Struck:
@@ -562,6 +580,13 @@ public sealed class ClientSession : IDisposable
                     ObjectChanged?.Invoke(cart);
                 }
                 break;
+            case MessageType.Fire:
+            {
+                uint since = r.UInt32();
+                if (_objects.GetValueOrDefault(r.VarUInt()) is { } fire && r.VarUInt() is var seconds && !r.Failed)
+                    fire.BurnsUntil = since + seconds * (double)SimConfig.TickRate;
+                break;
+            }
             case MessageType.Making:
                 ReadMaking(ref r);
                 break;
@@ -663,9 +688,10 @@ public sealed class ClientSession : IDisposable
                     var pose = ObjectPose.Read(ref r);
                     var items = form.Kind == ObjectKind.Drop ? ItemStack.Read(ref r) : default;
                     var load = form.Kind == ObjectKind.Cart ? ReadCargo(ref r) : [];
+                    uint burns = form.Kind == ObjectKind.Campfire ? r.VarUInt() : 0;
                     if (r.Failed || load == null)
                         break;
-                    var item = _objects[id] = new RemoteObject(id, form, items) { Cargo = load };
+                    var item = _objects[id] = new RemoteObject(id, form, items) { Cargo = load, BurnsUntil = tick + burns * (double)SimConfig.TickRate };
                     item.Add(tick, pose, resting);
                     ObjectChanged?.Invoke(item);
                 }

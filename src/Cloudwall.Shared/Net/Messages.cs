@@ -51,12 +51,16 @@ public enum MessageType : byte
     CloseChest = 27,
     /// <summary>Choose whether someone may build here and open doors.</summary>
     Allow = 28,
-    /// <summary>Take a workbench onto the shoulder.</summary>
+    /// <summary>Take a workbench onto the shoulder, or a campfire apart.</summary>
     TakeBench = 29,
     /// <summary>Drink from water nearby.</summary>
     Drink = 30,
     /// <summary>Move the time of day on. Refused unless the server allows test shortcuts.</summary>
     SkipTime = 31,
+    /// <summary>Eat something from the pack.</summary>
+    Eat = 32,
+    /// <summary>Put wood from the pack on a fire.</summary>
+    AddFuel = 33,
 
     // Server to client
     Welcome = 64,
@@ -82,7 +86,7 @@ public enum MessageType : byte
     GameData = 79,
     /// <summary>Everything in the player's own pack.</summary>
     Pack = 80,
-    /// <summary>Which trees, boulders and finds are gone from some tiles.</summary>
+    /// <summary>Which trees, boulders, finds and plants are gone from some tiles.</summary>
     PropsGone = 81,
     /// <summary>Someone hit a tree, boulder, trunk or log with the right tool.</summary>
     Struck = 82,
@@ -113,6 +117,8 @@ public enum MessageType : byte
     DayTime = 96,
     /// <summary>The player's own health and needs.</summary>
     Vitals = 97,
+    /// <summary>How long a fire will burn now.</summary>
+    Fire = 98,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

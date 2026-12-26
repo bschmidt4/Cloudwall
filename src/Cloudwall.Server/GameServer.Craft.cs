@@ -13,7 +13,7 @@ namespace Cloudwall.Server;
 /// </summary>
 public sealed partial class GameServer
 {
-    /// <summary>How far in front of its maker a bench or cart appears.</summary>
+    /// <summary>How far in front of its maker a bench or fire appears.</summary>
     private const float BenchAhead = 1.5f;
 
     internal sealed class Making
@@ -264,7 +264,9 @@ public sealed partial class GameServer
         Learn(p, made.Item);
         if (recipe.Makes.Stands is { } stands)
         {
-            Objects!.Add(spot!.Value, resting: false, new ObjectForm(stands));
+            uint id = Objects!.Add(spot!.Value, resting: false, new ObjectForm(stands));
+            if (stands == ObjectKind.Campfire)
+                Objects.SetBurning(id, _options.Data.Fires!.StartSeconds);
             return;
         }
         if (recipe.Makes.Large)
@@ -341,15 +343,15 @@ public sealed partial class GameServer
             Vector3 forward = new(-sin, 0f, -cos), side = new(cos, 0f, -sin);
             var (ahead, clear, half) = kind == ObjectKind.Cart
                 ? (CartShape.Longest, CartShape.Longest + CartShape.Length / 2f - Locomotion.CapsuleRadius, CartShape.Width / 2f - Locomotion.CapsuleRadius)
-                : (BenchAhead, BenchAhead, BenchShape.Width / 2f - Locomotion.CapsuleRadius);
+                : (BenchAhead, BenchAhead, new ObjectForm(kind).Length / 2f - Locomotion.CapsuleRadius);
             if (LevelGround(p.World, forward, side, ahead, clear, half) is not { } ground)
                 continue;
             var at = (p.World + forward * ahead) with { Y = ground };
             var pose = kind == ObjectKind.Cart ? CartShape.Pose(at, p.World) : new ObjectPose(at, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
-            float From(Vector3 point) => kind == ObjectKind.Cart ? CartShape.DistanceTo(pose, point) : BenchShape.DistanceTo(pose, point);
+            float From(Vector3 point) => new ObjectForm(kind).DistanceOutside(pose, point);
             // Nobody may be shut in: not by standing where it goes, and not by a bench in the way into a cellar.
             if (_players.Values.Any(o => o != p && o.State.Frame == 0 && Vector3.DistanceSquared(o.World, at) < 25f && From(o.World + new Vector3(0f, 0.9f, 0f)) < 0.5f)
-                || (kind == ObjectKind.Bench && _terrain?.Map.NearCellarEntrance(at, BenchShape.Width / 2f + 0.8f) == true)
+                || (kind != ObjectKind.Cart && _terrain?.Map.NearCellarEntrance(at, new ObjectForm(kind).Length / 2f + 0.8f) == true)
                 || Objects!.WoodNear(at, 3f, (point, radius) => From(point) < radius))
                 continue;
             return pose;

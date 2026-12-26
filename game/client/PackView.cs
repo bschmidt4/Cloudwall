@@ -77,7 +77,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         _grid.AddThemeConstantOverride("h_separation", Gap);
         _grid.AddThemeConstantOverride("v_separation", Gap);
         _weight.AddThemeStyleboxOverride("fill", _weightFill);
-        _hint.Text = "Drag to move, right-drag for half, shift-click to move to or from a chest, drag outside to drop. Keys 1 to 8 hold what is in the top row.";
+        _hint.Text = "Drag to move, right-drag for half, right-click food to eat it, shift-click to move to or from a chest, drag outside to drop. Keys 1 to 8 hold what is in the top row.";
         _hint.AddThemeColorOverride("font_color", new Color(1, 1, 1, 0.6f));
         foreach (var child in new Control[] { _grid, _weight, _weightText, _hint })
             box.AddChild(child);
@@ -239,7 +239,9 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         {
             var (toChest, to) = SlotAt(button.Position);
             int count = Math.Min(_count, (_fromChest ? session.Chest! : session.Pack).Slots[_from].Count);
-            if (to >= 0 && (_fromChest || toChest))
+            if (to == _from && !_fromChest && !toChest && button.ButtonIndex == MouseButton.Right && session.Pack.KindIn(to) is { Edible: true })
+                session.Eat(to);
+            else if (to >= 0 && (_fromChest || toChest))
                 session.MoveInChest(_fromChest, _from, toChest, to, count);
             else if (to >= 0)
                 session.MoveItem(_from, to, count);

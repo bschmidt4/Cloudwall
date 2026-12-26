@@ -15,6 +15,10 @@ public sealed class RemoteObject(uint id, ObjectForm form, ItemStack items = def
     public ItemStack Items { get; } = items;
     /// <summary>What is in it, if this is a cart.</summary>
     public ItemStack[] Cargo { get; internal set; } = [];
+    /// <summary>The tick at which it runs out of wood, if this is a fire.</summary>
+    public double BurnsUntil { get; internal set; }
+    /// <param name="tick">Such as from <see cref="ClientSession.ServerTick"/>.</param>
+    public float SecondsLeft(double tick) => (float)Math.Max(0, (BurnsUntil - tick) * SimConfig.TickDelta);
     /// <summary>At rest, so solid and exactly where the server has it.</summary>
     public bool Resting { get; private set; }
     public ObjectPose Latest => _samples[^1].Pose;

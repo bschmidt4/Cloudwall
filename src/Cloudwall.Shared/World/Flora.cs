@@ -1,10 +1,14 @@
 using System.Numerics;
+using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 
 namespace Cloudwall.Shared.World;
 
-/// <summary>Branch and Stone are small things lying around that can be picked up. The rest is rooted and solid.</summary>
-public enum PropKind : byte { Broadleaf, Pine, DeadTree, Rock, Branch, Stone }
+/// <summary>
+/// Branch and Stone are small things lying around that can be picked up. Those after them are plants that can be picked too,
+/// but grow back. The rest is rooted and solid.
+/// </summary>
+public enum PropKind : byte { Broadleaf, Pine, DeadTree, Rock, Branch, Stone, Berries, Mushroom, Root, Herb }
 
 /// <summary>Names one tree, boulder or find for ever. Each has a spot of its own in its tile.</summary>
 public readonly record struct PropId(short TileX, short TileZ, byte Index)
@@ -22,12 +26,15 @@ public readonly record struct PropId(short TileX, short TileZ, byte Index)
 }
 
 /// <summary>A tree, boulder or find. Trees are solid up to their crown, boulders are round, finds aren't solid.</summary>
-/// <param name="Index">Its spot in the tile: 0-63 for rooted things, 64-127 for finds.</param>
+/// <param name="Index">Its spot in the tile: 0-63 for rooted things, 64-127 for finds, 128-191 for plants.</param>
 public readonly record struct Prop(PropKind Kind, Vector3 Position, float Scale, float Yaw, byte Index)
 {
     public const float TrunkRadius = 0.32f, TrunkHeight = 4.2f;
+    /// <summary>Where the spots of finds and plants begin, and where they end.</summary>
+    public const int FirstFind = 64, FirstPlant = 128, Spots = 192;
     public const float SmallestTree = 0.85f, LargestTree = 1.45f, SmallestRock = 0.5f, LargestRock = 2.9f;
 
+    public bool IsPlant => Kind >= PropKind.Berries;
     public bool IsTree => Kind is PropKind.Broadleaf or PropKind.Pine or PropKind.DeadTree;
     public float Radius => Kind == PropKind.Rock ? Scale : TrunkRadius * Scale;
     /// <summary>How far from its center the ground can't be dug.</summary>
@@ -40,14 +47,32 @@ public readonly record struct Prop(PropKind Kind, Vector3 Position, float Scale,
 }
 
 /// <summary>What is gone from a tile: one bit for each spot.</summary>
-public readonly record struct GoneProps(ulong Rooted, ulong Finds)
+public readonly record struct GoneProps(ulong Rooted, ulong Finds, ulong Plants = 0)
 {
-    public bool Has(int index) => ((index < 64 ? Rooted : Finds) >> (index & 63) & 1) != 0;
-    public GoneProps With(int index) => index < 64 ? this with { Rooted = Rooted | 1ul << index } : this with { Finds = Finds | 1ul << (index & 63) };
+    public bool Has(int index) => ((index < Prop.FirstFind ? Rooted : index < Prop.FirstPlant ? Finds : Plants) >> (index & 63) & 1) != 0;
+
+    public GoneProps With(int index)
+    {
+        ulong bit = 1ul << (index & 63);
+        return index < Prop.FirstFind ? this with { Rooted = Rooted | bit } : index < Prop.FirstPlant ? this with { Finds = Finds | bit } : this with { Plants = Plants | bit };
+    }
+
+    /// <summary>Only plants ever come back.</summary>
+    public GoneProps WithPlant(int index) => this with { Plants = Plants & ~(1ul << (index & 63)) };
+}
+
+/// <summary>One kind of plant to pick.</summary>
+/// <param name="Grows">The chance of one in each 8 m square of a region.</param>
+public sealed record WildPlant(PropKind Kind, ItemKind Item, int Count, IReadOnlyDictionary<Biome, float> Grows);
+
+/// <param name="RegrowMinutes">How long after picking a plant is back.</param>
+public sealed record WildRules(float RegrowMinutes, IReadOnlyList<WildPlant> Plants)
+{
+    public int RegrowSeconds => Math.Max(1, (int)MathF.Round(RegrowMinutes * 60f));
 }
 
 /// <summary>
-/// Works out where trees, boulders and finds are, the same way on every computer, without storing them. Only what
+/// Works out where trees, boulders, finds and plants are, the same way on every computer, without storing them. Only what
 /// has been taken away is remembered.
 /// </summary>
 public sealed class Flora(LandMap land)
@@ -59,19 +84,34 @@ public sealed class Flora(LandMap land)
     private const float Beginnings = 60f;
 
     private readonly Noise _groves = new(9001u);
-    private readonly Dictionary<(int, int), Prop[]> _tiles = [], _finds = [];
+    private readonly Dictionary<(int, int), Prop[]> _tiles = [], _finds = [], _plants = [];
+    private WildRules? _wild;
     private readonly Dictionary<(int X, int Z), GoneProps> _gone = [];
 
     /// <summary>Raised after something in a tile was taken away or came back.</summary>
     public event Action<(int X, int Z)>? Changed;
 
+    /// <summary>What plants there are, or null for none. The same on the server and every client.</summary>
+    public WildRules? Wild
+    {
+        get => _wild;
+        set
+        {
+            _wild = value;
+            _plants.Clear();
+        }
+    }
+
     /// <summary>Every tree and boulder that was ever rooted in one 64 m tile, gone or not.</summary>
-    public IReadOnlyList<Prop> InTile((int X, int Z) tile) => List(_tiles, tile, finds: false);
+    public IReadOnlyList<Prop> InTile((int X, int Z) tile) => List(_tiles, tile, 0);
 
     /// <summary>Every branch and stone that ever lay in a tile, gone or not.</summary>
-    public IReadOnlyList<Prop> FindsIn((int X, int Z) tile) => List(_finds, tile, finds: true);
+    public IReadOnlyList<Prop> FindsIn((int X, int Z) tile) => List(_finds, tile, Prop.FirstFind);
 
-    private Prop[] List(Dictionary<(int, int), Prop[]> known, (int X, int Z) tile, bool finds)
+    /// <summary>Every plant that can grow in a tile, picked or not.</summary>
+    public IReadOnlyList<Prop> PlantsIn((int X, int Z) tile) => List(_plants, tile, Prop.FirstPlant);
+
+    private Prop[] List(Dictionary<(int, int), Prop[]> known, (int X, int Z) tile, int first)
     {
         if (known.TryGetValue(tile, out var props))
             return props;
@@ -79,8 +119,8 @@ public sealed class Flora(LandMap land)
         for (int i = 0; i < CellsPerTile * CellsPerTile; i++)
         {
             int x = tile.X * TerrainMap.TileSize + i % CellsPerTile * Cell, z = tile.Z * TerrainMap.TileSize + i / CellsPerTile * Cell;
-            if ((finds ? FindInCell(x, z) : InCell(x, z)) is { } prop)
-                list.Add(prop with { Index = (byte)(finds ? i + 64 : i) });
+            if ((first == 0 ? InCell(x, z) : first == Prop.FirstFind ? FindInCell(x, z) : PlantInCell(x, z)) is { } prop)
+                list.Add(prop with { Index = (byte)(first + i) });
         }
         return known[tile] = [.. list];
     }
@@ -99,12 +139,15 @@ public sealed class Flora(LandMap land)
 
     public void Remove(PropId id) => SetGone(id.Tile, GoneIn(id.Tile).With(id.Index));
 
-    /// <summary>The tree, boulder or find with this name, unless it is gone or never was.</summary>
-    public Prop? Find(PropId id)
+    /// <summary>The tree, boulder, find or plant with this name, unless it is gone or never was.</summary>
+    public Prop? Find(PropId id) => At(id) is { } p && Stands(id.Tile, p) ? p : null;
+
+    /// <summary>The same, but whether it is gone or not.</summary>
+    public Prop? At(PropId id)
     {
-        foreach (var p in id.Index < 64 ? InTile(id.Tile) : FindsIn(id.Tile))
+        foreach (var p in id.Index < Prop.FirstFind ? InTile(id.Tile) : id.Index < Prop.FirstPlant ? FindsIn(id.Tile) : PlantsIn(id.Tile))
             if (p.Index == id.Index)
-                return Stands(id.Tile, p) ? p : null;
+                return p;
         return null;
     }
 
@@ -191,15 +234,42 @@ public sealed class Flora(LandMap land)
             Biome.Canyon => (0.07f, 0.1f),
             _ => default,
         };
-        if (roll >= branches + stones || !Fits(ix, iz, 1, 1f))
+        if (roll >= branches + stones || !Fits(ix, iz, 1, 1f) || InsideRooted(x0, z0, x, z))
             return null;
-        // Not inside a tree or boulder. Their chance of being there is low, so this is rarely worked out.
+        return new Prop(roll < branches ? PropKind.Branch : PropKind.Stone, new Vector3(x, land.SurfaceAt(x, z), z),
+            0.8f + Roll(x0, z0, 6u) * 0.4f, (h >> 8 & 0xFF) / 256f * MathF.Tau, 0);
+    }
+
+    private Prop? PlantInCell(int x0, int z0)
+    {
+        if (_wild == null)
+            return null;
+        uint h = Hash(x0, z0, 7u);
+        float x = x0 + 0.5f + h % 8, z = z0 + 0.5f + h / 8 % 8, roll = Roll(x0, z0, 8u);
+        int ix = (int)MathF.Floor(x), iz = (int)MathF.Floor(z);
+        var biome = land.BiomeAt(ix, iz);
+        foreach (var plant in _wild.Plants)
+        {
+            roll -= plant.Grows.GetValueOrDefault(biome);
+            if (roll >= 0f)
+                continue;
+            // Nor on top of a branch or stone, or only one of them could be aimed at.
+            if (!Fits(ix, iz, 1, 1f) || InsideRooted(x0, z0, x, z)
+                || (FindInCell(x0, z0) is { } find && Vector2.Distance(new(find.Position.X, find.Position.Z), new(x, z)) < 0.9f))
+                return null;
+            return new Prop(plant.Kind, new Vector3(x, land.SurfaceAt(x, z), z), 0.85f + Roll(x0, z0, 9u) * 0.35f, (h >> 8 & 0xFF) / 256f * MathF.Tau, 0);
+        }
+        return null;
+    }
+
+    /// <summary>Whether a spot is inside a tree or boulder of its own cell or one beside it.</summary>
+    private bool InsideRooted(int x0, int z0, float x, float z)
+    {
         for (int dz = -Cell; dz <= Cell; dz += Cell)
             for (int dx = -Cell; dx <= Cell; dx += Cell)
                 if (InCell(x0 + dx, z0 + dz) is { } p && Vector2.Distance(new(p.Position.X, p.Position.Z), new(x, z)) < p.Radius + 0.4f)
-                    return null;
-        return new Prop(roll < branches ? PropKind.Branch : PropKind.Stone, new Vector3(x, land.SurfaceAt(x, z), z),
-            0.8f + Roll(x0, z0, 6u) * 0.4f, (h >> 8 & 0xFF) / 256f * MathF.Tau, 0);
+                    return true;
+        return false;
     }
 
     /// <summary>Dry, fairly level ground away from the cliff edge.</summary>

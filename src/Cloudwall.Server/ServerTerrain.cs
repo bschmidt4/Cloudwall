@@ -14,6 +14,9 @@ internal sealed class ServerTerrain
     private readonly List<Cellar> _newCellars = [];
     private readonly Dictionary<uint, string> _cellarOwners = [];
     private readonly List<(uint, string)> _newOwners = [];
+    /// <summary>When each picked plant is back, in seconds since 1970.</summary>
+    private readonly Dictionary<PropId, long> _picked = [];
+    private readonly HashSet<PropId> _plantsToSave = [];
     private uint _nextCellar = 1;
 
     public TerrainMap Map { get; }
@@ -41,6 +44,11 @@ internal sealed class ServerTerrain
                 _cellarOwners[cellar] = owner;
             foreach (var (x, z, gone) in saved.GoneProps)
                 map.Flora.SetGone((x, z), gone);
+            foreach (var (id, ready) in saved.Plants)
+            {
+                map.Flora.Remove(id);
+                _picked[id] = ready;
+            }
         }
         map.Changed += MarkDirty;
         map.Flora.Changed += tile => _taken.Add(tile);
@@ -62,6 +70,24 @@ internal sealed class ServerTerrain
         }
         return true;
     }
+
+    /// <summary>Takes away a plant, or puts off its return.</summary>
+    public void Pick(PropId id, long ready)
+    {
+        Map.Flora.Remove(id);
+        _picked[id] = ready;
+        _plantsToSave.Add(id);
+    }
+
+    public void Regrow(PropId id)
+    {
+        Map.Flora.SetGone(id.Tile, Map.Flora.GoneIn(id.Tile).WithPlant(id.Index));
+        _picked.Remove(id);
+        _plantsToSave.Add(id);
+    }
+
+    /// <summary>Picked plants whose time has come. So has that of any that would take longer than usual, because the clock or the rules changed.</summary>
+    public List<PropId> Ripe(long now, long usual) => [.. _picked.Where(p => now >= p.Value || p.Value > now + usual).Select(p => p.Key)];
 
     private void MarkDirty(GroundRect r)
     {
@@ -89,6 +115,9 @@ internal sealed class ServerTerrain
         foreach (var (x, z) in _taken)
             changes.GoneProps.Add((x, z, Map.Flora.GoneIn((x, z))));
         _taken.Clear();
+        foreach (var id in _plantsToSave)
+            changes.Plants.Add((id, _picked.GetValueOrDefault(id)));
+        _plantsToSave.Clear();
         _dirty.Clear();
         _newCellars.Clear();
     }

@@ -12,7 +12,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 6;
+    private const int Version = 7;
 
     private readonly SqliteConnection _db;
     private readonly BlockingCollection<(WorldChanges? Changes, ManualResetEventSlim? Done)> _queue = [];
@@ -102,6 +102,11 @@ public sealed class SqliteWorldStore : IWorldStore
                 ALTER TABLE players ADD COLUMN exposure REAL NOT NULL DEFAULT 0;
                 ALTER TABLE players ADD COLUMN wet REAL NOT NULL DEFAULT 0;
                 """);
+        if (version < 7)
+            Run("""
+                ALTER TABLE objects ADD COLUMN burns INTEGER NOT NULL DEFAULT 0;
+                CREATE TABLE plants (x INTEGER, z INTEGER, spot INTEGER, ready INTEGER NOT NULL, PRIMARY KEY (x, z, spot));
+                """);
         if (version != Version)
             Run("INSERT OR REPLACE INTO facts VALUES ('version', $a)", ("$a", Version.ToString(CultureInfo.InvariantCulture)));
         transaction.Commit();
@@ -155,17 +160,21 @@ public sealed class SqliteWorldStore : IWorldStore
                 }, r.IsDBNull(12) ? float.NaN : r.GetFloat(12), ReadStacks(r.GetString(13)),
                     r.GetString(14).Split(' ', StringSplitOptions.RemoveEmptyEntries),
                     new Vitals { Health = r.GetFloat(15), Food = r.GetFloat(16), Water = r.GetFloat(17), Exposure = r.GetFloat(18), WetFor = r.GetFloat(19) }));
-        command.CommandText = "SELECT id, kind, x, y, z, turn, resting, contents, details FROM objects ORDER BY id";
+        command.CommandText = "SELECT id, kind, x, y, z, turn, resting, contents, details, burns FROM objects ORDER BY id";
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Objects.Add(new SavedObject((uint)r.GetInt64(0),
                     ObjectForm.From((byte)r.GetInt32(1), (uint)r.GetInt64(8)) ?? throw new InvalidDataException($"Saved object {r.GetInt64(0)} is damaged."),
                     new ObjectPose(new Vector3(r.GetFloat(2), r.GetFloat(3), r.GetFloat(4)), PackedRotation.Unpack((uint)r.GetInt64(5))),
-                    r.GetBoolean(6), ReadStacks(r.GetString(7))));
+                    r.GetBoolean(6), ReadStacks(r.GetString(7)), r.GetInt64(9)));
         command.CommandText = "SELECT x, z, rooted, finds FROM gone_props";
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.GoneProps.Add((r.GetInt32(0), r.GetInt32(1), new GoneProps((ulong)r.GetInt64(2), (ulong)r.GetInt64(3))));
+        command.CommandText = "SELECT x, z, spot, ready FROM plants";
+        using (var r = command.ExecuteReader())
+            while (r.Read())
+                world.Plants.Add((new PropId(r.GetInt16(0), r.GetInt16(1), r.GetByte(2)), r.GetInt64(3)));
         command.CommandText = "SELECT a, b FROM meetings";
         using (var r = command.ExecuteReader())
             while (r.Read())
@@ -270,11 +279,16 @@ public sealed class SqliteWorldStore : IWorldStore
         foreach (uint id in changes.GoneObjects)
             Run("DELETE FROM objects WHERE id = $a", ("$a", id));
         foreach (var o in changes.Objects)
-            Run("INSERT OR REPLACE INTO objects VALUES ($a, $b, $x, $y, $z, $turn, $resting, $contents, $details)",
-                ("$details", o.Form.Details), ("$a", o.Id), ("$b", (int)o.Form.Kind), ("$x", o.Pose.Position.X), ("$y", o.Pose.Position.Y), ("$z", o.Pose.Position.Z),
+            Run("INSERT OR REPLACE INTO objects VALUES ($a, $b, $x, $y, $z, $turn, $resting, $contents, $details, $burns)",
+                ("$burns", o.Burns), ("$details", o.Form.Details), ("$a", o.Id), ("$b", (int)o.Form.Kind), ("$x", o.Pose.Position.X), ("$y", o.Pose.Position.Y), ("$z", o.Pose.Position.Z),
                 ("$turn", PackedRotation.Pack(o.Pose.Rotation)), ("$resting", o.Resting), ("$contents", Write(o.Contents)));
         foreach (var (x, z, gone) in changes.GoneProps)
             Run("INSERT OR REPLACE INTO gone_props VALUES ($a, $b, $c, $d)", ("$a", x), ("$b", z), ("$c", (long)gone.Rooted), ("$d", (long)gone.Finds));
+        foreach (var (id, ready) in changes.Plants)
+            if (ready == 0)
+                Run("DELETE FROM plants WHERE x = $a AND z = $b AND spot = $c", ("$a", id.TileX), ("$b", id.TileZ), ("$c", id.Index));
+            else
+                Run("INSERT OR REPLACE INTO plants VALUES ($a, $b, $c, $d)", ("$a", id.TileX), ("$b", id.TileZ), ("$c", id.Index), ("$d", ready));
         foreach (var (a, b) in changes.Meetings)
             Run("INSERT OR IGNORE INTO meetings VALUES ($a, $b)", ("$a", a), ("$b", b));
         foreach (uint id in changes.GonePieces)

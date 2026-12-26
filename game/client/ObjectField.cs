@@ -18,6 +18,7 @@ public partial class ObjectField(ClientSession session) : Node3D
     };
 
     private readonly Dictionary<uint, Mesh> _drops = [];
+    private readonly Dictionary<uint, FireModel> _fires = [];
     private readonly Dictionary<(float Radius, float Length), CapsuleShape3D> _capsules = [];
     private readonly Dictionary<uint, (Node3D View, Rid Body)> _logs = [];
     /// <summary>Logs that still need redrawing. Ones that have settled on screen drop out.</summary>
@@ -25,6 +26,7 @@ public partial class ObjectField(ClientSession session) : Node3D
     private readonly List<uint> _settled = [];
     private readonly BoxShape3D _bench = new() { Size = new Vector3(BenchShape.Width, BenchShape.Height, BenchShape.Depth) };
     private readonly BoxShape3D _cart = new() { Size = new Vector3(CartShape.Width, CartShape.Height, CartShape.Length) };
+    private readonly BoxShape3D _fire = new() { Size = new Vector3(FireShape.Width, FireShape.Height, FireShape.Width) };
     private Rid _space;
     /// <summary>The cart the local player pulls. Never solid to them, and drawn where they are predicted to have it.</summary>
     private uint _pulled;
@@ -52,8 +54,11 @@ public partial class ObjectField(ClientSession session) : Node3D
             if (item.Kind != ObjectKind.Drop)
                 body = NewBody(item.Form);
             _logs[item.Id] = log = (item.Kind == ObjectKind.Trunk ? Trunk(item.Form) : item.Kind == ObjectKind.Cart ? new CartModel() : item.Kind == ObjectKind.Bench ? new BenchModel()
+                : item.Kind == ObjectKind.Campfire ? new FireModel()
                 : new MeshInstance3D { Mesh = item.Kind == ObjectKind.Log ? Log : DropMesh(item.Items) }, body);
             AddChild(log.View);
+            if (log.View is FireModel fire)
+                _fires[item.Id] = fire;
         }
         (log.View as CartModel)?.Show(item.Cargo, session.Data);
         if (log.Body.IsValid)
@@ -93,6 +98,8 @@ public partial class ObjectField(ClientSession session) : Node3D
             return NewBody(_cart, new Transform3D(Basis.Identity, new Vector3(0, CartShape.Bottom + CartShape.Height / 2f, 0)));
         if (form.Kind == ObjectKind.Bench)
             return NewBody(_bench, new Transform3D(Basis.Identity, new Vector3(0, BenchShape.Height / 2f, 0)));
+        if (form.Kind == ObjectKind.Campfire)
+            return NewBody(_fire, new Transform3D(Basis.Identity, new Vector3(0, FireShape.Height / 2f, 0)));
         var size = (form.Radius, form.Length);
         if (!_capsules.TryGetValue(size, out var shape))
             _capsules[size] = shape = new CapsuleShape3D { Radius = form.Radius, Height = form.Length };
@@ -128,6 +135,7 @@ public partial class ObjectField(ClientSession session) : Node3D
         if (!_logs.Remove(id, out var log))
             return;
         _lively.Remove(id);
+        _fires.Remove(id);
         log.View.QueueFree();
         if (log.Body.IsValid)
             PhysicsServer3D.FreeRid(log.Body);
@@ -137,6 +145,8 @@ public partial class ObjectField(ClientSession session) : Node3D
     /// <param name="pulled">Where the local player has their cart.</param>
     public void Draw(double view, in ObjectPose? pulled)
     {
+        foreach (var (id, fire) in _fires)
+            fire.Burn(session.Objects[id].SecondsLeft(view));
         _settled.Clear();
         foreach (uint id in _lively)
         {

@@ -17,7 +17,9 @@ public sealed class ItemPilot(ClientSession session) : IPilot
     /// <summary>Places on the map: the first is a lake, the second where a river leaves the land.</summary>
     private const int Lake = 0, River = 1;
 
-    private int _step;
+    private int _step, _turn;
+    /// <summary>How many more chances it takes to drop or pick up everything, however many kinds of item there are.</summary>
+    private int _dropsLeft = 40, _pickupsLeft = 40;
     private readonly List<string> _problems = [];
     private string _before = "";
     private int _askedAgain;
@@ -40,10 +42,11 @@ public sealed class ItemPilot(ClientSession session) : IPilot
     public (Vector2 Move, float Yaw, Buttons Buttons) Decide(double clock)
     {
         _step++;
+        _turn++;
         var me = session.Predicted;
         var things = session.Objects.Values.ToList();
         // Look a new way for each drop, so that they land apart.
-        float yaw = _step / 8 * 0.9f;
+        float yaw = _turn / 8 * 0.9f;
         switch (_step)
         {
             case 30:
@@ -58,6 +61,9 @@ public sealed class ItemPilot(ClientSession session) : IPilot
             case > 60 and < 290 when _step % 8 == 7 && Array.FindIndex([.. session.Pack.Slots], s => !s.Empty) is >= 0 and var slot:
                 session.DropItem(slot, session.Pack.Slots[slot].Count);
                 break;
+            case 290 when !session.Pack.Empty && _dropsLeft-- > 0:
+                _step -= 8;
+                break;
             case 330:
                 Expect(session.Pack.Empty, $"still carries {Carried()}");
                 Expect(things.Count > 3 && things.TrueForAll(o => o.Resting), $"{things.Count(o => !o.Resting)} of {things.Count} things never settled");
@@ -70,6 +76,9 @@ public sealed class ItemPilot(ClientSession session) : IPilot
                 if (!_asked.Add(next.Id))
                     _askedAgain++;
                 session.PickUp(next.Id);
+                break;
+            case 445 when things.Count > 0 && _pickupsLeft-- > 0:
+                _step -= 8;
                 break;
             case 460:
                 Expect(things.Count == 0, $"{things.Count} things can't be picked up");

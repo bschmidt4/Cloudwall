@@ -31,6 +31,8 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
     private static readonly Transform3D CartMiddle = new(Basis.Identity, new Vector3(0, CartShape.Bottom + CartShape.Height / 2f, 0));
     private readonly BoxShape3D _bench = new() { Size = new Vector3(BenchShape.Width, BenchShape.Height, BenchShape.Depth) };
     private static readonly Transform3D BenchMiddle = new(Basis.Identity, new Vector3(0, BenchShape.Height / 2f, 0));
+    private readonly BoxShape3D _fire = new() { Size = new Vector3(FireShape.Width, FireShape.Height, FireShape.Width) };
+    private static readonly Transform3D FireMiddle = new(Basis.Identity, new Vector3(0, FireShape.Height / 2f, 0));
     private readonly Dictionary<uint, (Rid Body, ObjectForm Form)> _bodies = [];
     private readonly Dictionary<uint, Motion> _moved = [];
 
@@ -52,8 +54,8 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
         {
             // Never simulated. It only moves when someone pulls it, or when the ground below it changes.
             PhysicsServer3D.BodySetMode(body, PhysicsServer3D.BodyMode.Static);
-            bool cart = form.Kind == ObjectKind.Cart;
-            PhysicsServer3D.BodyAddShape(body, (cart ? _cart : _bench).GetRid(), cart ? CartMiddle : BenchMiddle);
+            var (shape, middle) = form.Kind switch { ObjectKind.Cart => (_cart, CartMiddle), ObjectKind.Campfire => (_fire, FireMiddle), _ => (_bench, BenchMiddle) };
+            PhysicsServer3D.BodyAddShape(body, shape.GetRid(), middle);
             PhysicsServer3D.BodySetSpace(body, space);
             if (resting)
                 SetResting(id, pose);
@@ -107,10 +109,10 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
     {
         var (body, form) = _bodies[id];
         ground.Prepare(pose.Position, CartShape.Longest + 1.5f);
-        if (form.Kind == ObjectKind.Bench)
+        if (form.Kind != ObjectKind.Cart)
         {
             // Level, on the highest ground below it
-            NVector3 side = NVector3.Transform(NVector3.UnitX, pose.Rotation) * (BenchShape.Width * 0.4f);
+            NVector3 side = NVector3.Transform(NVector3.UnitX, pose.Rotation) * (form.Length * 0.4f);
             float? highest = null;
             for (int i = -1; i <= 1; i++)
                 if (Below(pose.Position + side * i, body) is { } height && !(height < highest))

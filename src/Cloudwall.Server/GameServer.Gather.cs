@@ -230,21 +230,25 @@ public sealed partial class GameServer
     private bool OnGather(ServerPlayer p, ref PacketReader r)
     {
         var id = PropId.Read(ref r);
-        if (!r.Complete || id.Index is < 64 or > 127)
+        if (!r.Complete || id.Index is < Prop.FirstFind or >= Prop.Spots)
             return false;
         var (x, z) = TerrainMap.TileOf((int)MathF.Floor(p.World.X), (int)MathF.Floor(p.World.Z));
         // Checked first, so that nobody can make the server work out distant tiles. Someone else may have been quicker.
-        if (_terrain == null || _options.Data.Gathering is not { } rules || p.State.Frame != 0
+        if (_terrain == null || p.State.Frame != 0
             || Math.Abs(id.TileX - x) > 1 || Math.Abs(id.TileZ - z) > 1 || _terrain.Map.Flora.Find(id) is not { } find)
             return true;
         // It lies on the ground as it is now, which may have been dug.
         Vector3 at = find.Position with { Y = _terrain.Map.StandingHeightAt(find.Position.X, find.Position.Z) };
         if (!(Vector3.Distance(at, p.World + new Vector3(0f, 0.9f, 0f)) <= PickUpReach) || !Sees(p, at + new Vector3(0f, 0.3f, 0f)))
             return true;
-        var kind = find.Kind == PropKind.Branch ? rules.Branch : rules.Stone;
-        if (p.Pack.Add(new ItemStack(kind.Index, 1)) == 0)
+        // All or nothing, or what doesn't fit would be lost.
+        if (_options.Data.YieldOf(find.Kind) is not { } gives || p.Pack.RoomFor(gives) < gives.Count)
             return true;
-        RemoveProp(id);
+        p.Pack.Add(gives);
+        if (find.IsPlant)
+            PickPlant(id);
+        else
+            RemoveProp(id);
         PackChanged(p);
         return true;
     }
@@ -253,13 +257,82 @@ public sealed partial class GameServer
 
     private void RemoveProp(PropId id)
     {
-        var flora = _terrain!.Map.Flora;
-        flora.Remove(id);
+        _terrain!.Map.Flora.Remove(id);
+        SendGone(id.Tile);
+    }
+
+    private void SendGone((int X, int Z) tile)
+    {
         _writer.Begin(MessageType.PropsGone).VarUInt(1);
-        WriteGone(id.Tile, flora.GoneIn(id.Tile));
+        WriteGone(tile, _terrain!.Map.Flora.GoneIn(tile));
         foreach (var p in _players.Values)
-            if (p.PropsFrom is { } from && InPropRange(from, id.Tile))
+            if (p.PropsFrom is { } from && InPropRange(from, tile))
                 Send(p.Peer, Delivery.Reliable);
+    }
+
+    // --- Plants ---------------------------------------------------------------------------------
+
+    private const int RegrowEveryTicks = 10 * SimConfig.TickRate;
+
+    private void PickPlant(PropId id)
+    {
+        _terrain!.Pick(id, Clock() + (_options.Data.Wild?.RegrowSeconds ?? 0));
+        SendGone(id.Tile);
+    }
+
+    /// <summary>Lets picked plants come back, except where someone has built since. Those try again later.</summary>
+    private void Regrow()
+    {
+        if (_terrain == null || _options.Data.Wild is not { } rules)
+            return;
+        long now = Clock();
+        var changed = new HashSet<(int, int)>();
+        foreach (var id in _terrain.Ripe(now, rules.RegrowSeconds))
+            if (_terrain.Map.Flora.At(id) is { } plant && Covered(plant))
+                _terrain.Pick(id, now + rules.RegrowSeconds);
+            else
+            {
+                _terrain.Regrow(id);
+                changed.Add(id.Tile);
+            }
+        foreach (var tile in changed)
+            SendGone(tile);
+    }
+
+    /// <summary>Whether there is a floor or stairs where a plant grows, or no ground any more.</summary>
+    private bool Covered(in Prop plant)
+    {
+        var map = _terrain!.Map;
+        int x = (int)MathF.Round(plant.Position.X), z = (int)MathF.Round(plant.Position.Z);
+        return map.BuiltAbove?.Invoke(x, z) == true || map.BuiltOver?.Invoke(x, z) == true || float.IsNaN(map.HeightAt(plant.Position.X, plant.Position.Z));
+    }
+
+    /// <summary>Clears away plants under something that was just built or dug, or they would stick out of the floor or float over the stairs.</summary>
+    private void ClearPlants(in GroundRect r)
+    {
+        var (x0, z0) = TerrainMap.TileOf(r.MinX, r.MinZ);
+        var (x1, z1) = TerrainMap.TileOf(r.MaxX, r.MaxZ);
+        var flora = _terrain!.Map.Flora;
+        for (int x = x0; x <= x1; x++)
+            for (int z = z0; z <= z1; z++)
+                foreach (var plant in flora.PlantsIn((x, z)))
+                    if (plant.Position is var at && at.X >= r.MinX && at.X <= r.MaxX && at.Z >= r.MinZ && at.Z <= r.MaxZ && flora.Stands((x, z), plant) && Covered(plant))
+                        PickPlant(new PropId((short)x, (short)z, plant.Index));
+    }
+
+    private void ClearPlantsAround(Vector3 piece) =>
+        ClearPlants(new GroundRect((int)MathF.Floor(piece.X) - 4, (int)MathF.Floor(piece.Z) - 4, (int)MathF.Ceiling(piece.X) + 4, (int)MathF.Ceiling(piece.Z) + 4));
+
+    /// <summary>Clears plants under everything that a saved world already had, because the rules may let more grow than before.</summary>
+    private void ClearPlantsOnLoad()
+    {
+        if (_terrain == null || Builds == null || _options.Data.Wild == null)
+            return;
+        foreach (var building in Builds.Buildings.Values)
+            foreach (var piece in building.Pieces)
+                ClearPlantsAround(building.MiddleOf(piece.Shape, piece.At));
+        foreach (var c in _terrain.Map.Cellars)
+            ClearPlants(new GroundRect(c.MinX, c.MinZ, c.MaxX, c.MaxZ));
     }
 
     private void WriteGone((int X, int Z) tile, GoneProps gone)
@@ -268,6 +341,7 @@ public sealed partial class GameServer
         _writer.Int16((short)tile.Z);
         _writer.UInt64(gone.Rooted);
         _writer.UInt64(gone.Finds);
+        _writer.UInt64(gone.Plants);
     }
 
     /// <summary>Tells a player what is missing from tiles that just came into range.</summary>

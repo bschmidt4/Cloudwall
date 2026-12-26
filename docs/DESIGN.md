@@ -102,6 +102,10 @@ Chosen by Claude to keep going, and to be confirmed by playing, except where the
 - Being wet makes everything colder for as long as you stand in water deeper than half a meter, and for a minute after. Logging out does not dry you.
 - A house takes away half of the cold. It needs a roof and walls on three sides. A roof alone takes away half of the heat. Cellars count as houses.
 - **Drinking:** E beside any river or lake, with free hands. Four drinks fill you up.
+- **Wild food:** berries, mushrooms, roots and herbs grow in different regions. Each is back 60 minutes after it was picked, also while the server is off, and never through a floor. How many grow is a number in `rules.json`.
+- **Eating:** click with food in hand, or right-click it in the pack. Raw food gives little, about 6 plants an hour are enough. Nothing can be eaten on a full stomach.
+- **Campfires** are made by hand from 5 stones and 4 branches, and burn 12 minutes. A branch adds 3 minutes and a plank 6, up to 60. Anyone can feed any fire, and one that went out burns again with new wood. An hour after going out it disappears. A hammer (X) takes one apart at once, unless it stands in someone else's claim, and nothing of it is left. Fires go on burning while the server is off.
+- A fire takes away all cold within 3 m, less up to 6 m, and nothing through walls or the ground. It never makes anyone hot. Several fires don't add up.
 - Dying of any of these leaves a bag, and you start again with everything full. Meters stand still while logged out.
 - Clouds have no weather of their own until Milestone 4.
 

@@ -25,6 +25,13 @@ public static class Props
     private static readonly Material Needles = Look.Material("cloth", ("color", new Color(0.13f, 0.30f, 0.17f)));
     private static readonly Material Crown = Look.Material("cloth", ("color", new Color(0.30f, 0.50f, 0.17f)));
 
+    private static readonly Material Berry = Look.Material("cloth", ("color", new Color(0.75f, 0.12f, 0.28f)));
+    private static readonly Material Pale = Look.Material("cloth", ("color", new Color(0.88f, 0.83f, 0.72f)));
+    private static readonly Material Cap = Look.Material("cloth", ("color", new Color(0.72f, 0.36f, 0.2f)));
+    private static readonly Material Carrot = Look.Material("cloth", ("color", new Color(0.88f, 0.5f, 0.2f)));
+    private static readonly Material Leaf = Look.Material("cloth", ("color", new Color(0.36f, 0.6f, 0.4f)));
+    private static readonly Material Blossom = Look.Material("cloth", ("color", new Color(0.62f, 0.45f, 0.82f)));
+
     private static readonly System.Collections.Generic.Dictionary<PropKind, Mesh[]> Looks = [];
 
     /// <summary>One of a few looks of a kind, for up close.</summary>
@@ -78,6 +85,39 @@ public static class Props
         if (kind == PropKind.Stone)
         {
             Add(mesh, Pebble, (new SphereMesh { Radius = 0.16f, Height = 0.22f, RadialSegments = 7, Rings = 4 }, new Vector3(0, 0.07f, 0), Basis.Identity));
+            return mesh;
+        }
+        if (kind == PropKind.Berries)
+        {
+            Add(mesh, Crown, [.. Enumerable.Range(0, 4).Select(i => ((Mesh)new SphereMesh { Radius = 0.36f, Height = 0.6f, RadialSegments = 8, Rings = 5 },
+                new Vector3(Mathf.Cos(i * 1.6f) * 0.24f, 0.3f + i % 2 * 0.14f, Mathf.Sin(i * 1.6f) * 0.24f), Basis.Identity))]);
+            Add(mesh, Berry, [.. Enumerable.Range(0, 18).Select(i => ((Mesh)new SphereMesh { Radius = 0.055f, Height = 0.11f, RadialSegments = 6, Rings = 3 },
+                new Vector3(Mathf.Cos(i * 2.4f) * (0.56f - i * 0.018f), 0.2f + i * 0.03f, Mathf.Sin(i * 2.4f) * (0.56f - i * 0.018f)), Basis.Identity))]);
+            return mesh;
+        }
+        if (kind == PropKind.Mushroom)
+        {
+            var spots = new[] { (new Vector3(0, 0, 0), 1.7f), (new Vector3(0.32f, 0, 0.14f), 1.2f), (new Vector3(-0.16f, 0, 0.3f), 0.9f) };
+            Add(mesh, Pale, [.. spots.Select(s => ((Mesh)new CylinderMesh { TopRadius = 0.05f * s.Item2, BottomRadius = 0.07f * s.Item2, Height = 0.3f * s.Item2, RadialSegments = 7, Rings = 1 },
+                s.Item1 + new Vector3(0, 0.15f * s.Item2, 0), Basis.Identity))]);
+            Add(mesh, Cap, [.. spots.Select(s => ((Mesh)new SphereMesh { Radius = 0.18f * s.Item2, Height = 0.18f * s.Item2, IsHemisphere = true, RadialSegments = 10, Rings = 4 },
+                s.Item1 + new Vector3(0, 0.27f * s.Item2, 0), Basis.Identity))]);
+            return mesh;
+        }
+        if (kind is PropKind.Root or PropKind.Herb)
+        {
+            bool root = kind == PropKind.Root;
+            Add(mesh, root ? Crown : Leaf, [.. Enumerable.Range(0, root ? 7 : 9).Select(i =>
+            {
+                var turn = new Basis(Vector3.Up, i * 2.4f) * new Basis(Vector3.Right, root ? 0.5f : 0.2f + i % 3 * 0.1f);
+                float tall = root ? 0.75f : 0.6f;
+                return ((Mesh)new CylinderMesh { TopRadius = 0f, BottomRadius = root ? 0.07f : 0.025f, Height = tall, RadialSegments = 4, Rings = 1 }, turn * new Vector3(0, tall / 2f, 0), turn);
+            })]);
+            if (root)
+                Add(mesh, Carrot, (new CylinderMesh { TopRadius = 0.15f, BottomRadius = 0.1f, Height = 0.24f, RadialSegments = 8, Rings = 1 }, new Vector3(0, 0.08f, 0), Basis.Identity));
+            else
+                Add(mesh, Blossom, [.. Enumerable.Range(0, 9).Select(i => ((Mesh)new SphereMesh { Radius = 0.05f, Height = 0.14f, RadialSegments = 6, Rings = 3 },
+                    new Basis(Vector3.Up, i * 2.4f) * new Basis(Vector3.Right, 0.2f + i % 3 * 0.1f) * new Vector3(0, 0.6f, 0), Basis.Identity))]);
             return mesh;
         }
         Add(mesh, kind == PropKind.Rock ? Rock : Bark, kind == PropKind.Rock

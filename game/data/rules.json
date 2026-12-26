@@ -73,5 +73,25 @@
     "wetSeconds": 60,
     // How much of the cold a house takes away, and how much of the heat a roof.
     "shelter": 0.5
+  },
+  // Plants to pick. They come back this long after, whether anyone is near or not.
+  "wild": {
+    "regrowMinutes": 60,
+    // "count" is how many items one gives. "grows" is the chance of one in each 8 m square of a region.
+    "plants": {
+      "berries": { "item": "berries", "count": 4, "grows": { "meadow": 0.03, "forest": 0.03, "highlands": 0.02 } },
+      "mushroom": { "item": "mushroom", "count": 2, "grows": { "meadow": 0.01, "forest": 0.06 } },
+      "root": { "item": "root", "count": 2, "grows": { "meadow": 0.015, "highlands": 0.04, "canyon": 0.04 } },
+      "herb": { "item": "herb", "count": 2, "grows": { "meadow": 0.03, "highlands": 0.02, "mountains": 0.03, "canyon": 0.01 } }
+    }
+  },
+  "fires": {
+    // How long a new campfire burns, and how much wood fits on it. What burns how long is in items.json.
+    "startMinutes": 12,
+    "mostMinutes": 60,
+    // How much of the cold it takes away, compared with "climate" above, and how many meters away it is still felt.
+    // Up to half as far it gives all of its warmth.
+    "warmth": 1.8,
+    "reach": 6
   }
 }

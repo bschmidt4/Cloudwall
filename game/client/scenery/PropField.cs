@@ -7,7 +7,7 @@ using Godot;
 
 namespace Cloudwall.Game.Client.Scenery;
 
-/// <summary>Draws trees and boulders around the viewer: detailed ones nearby, simple ones further off. Finds only show nearby.</summary>
+/// <summary>Draws trees and boulders around the viewer: detailed ones nearby, simple ones further off. Finds and plants only show nearby.</summary>
 public partial class PropField : Node3D
 {
     private const float DetailRange = 110f, Range = 750f;
@@ -44,7 +44,7 @@ public partial class PropField : Node3D
         var (x1, z1) = TerrainMap.TileOf(r.MaxX, r.MaxZ);
         for (int x = x0; x <= x1; x++)
             for (int z = z0; z <= z1; z++)
-                if (_map.Flora.FindsIn((x, z)).Count > 0)
+                if (_map.Flora.FindsIn((x, z)).Count > 0 || _map.Flora.PlantsIn((x, z)).Count > 0)
                     _stale.Add((x, z));
     }
 
@@ -87,7 +87,7 @@ public partial class PropField : Node3D
         var node = new Node3D();
         var here = _map.Flora.InTile(key).AsEnumerable();
         if (detailed)
-            here = here.Concat(_map.Flora.FindsIn(key).Select(p => p with { Position = p.Position with { Y = _map.StandingHeightAt(p.Position.X, p.Position.Z) } }));
+            here = here.Concat(_map.Flora.FindsIn(key).Concat(_map.Flora.PlantsIn(key)).Select(p => p with { Position = p.Position with { Y = _map.StandingHeightAt(p.Position.X, p.Position.Z) } }));
         foreach (var group in here.Where(p => _map.Flora.Stands(key, p)).GroupBy(p => (p.Kind, Variant: detailed ? p.Variant : 0)))
         {
             var props = group.ToList();

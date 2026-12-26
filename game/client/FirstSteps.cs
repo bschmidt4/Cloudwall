@@ -2,16 +2,39 @@ using System.Linq;
 using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
+using Cloudwall.Shared.Sim;
 
 namespace Cloudwall.Game.Client;
 
 /// <summary>Tells a new player what to do next, up to the first piece of their house.</summary>
 public static class FirstSteps
 {
+    /// <summary>What someone needs before anything else.</summary>
+    private static string Urgent(ClientSession session)
+    {
+        if (session.Vitals is not { } me)
+            return "";
+        float feels = session.Weather.Feels;
+        if (me.Exposure < -35f && feels < -Vitals.Pleasant)
+            return session.Data.Items.FirstOrDefault(i => i.Stands == ObjectKind.Campfire) is { } fire && session.Data.RecipeFor(fire) is { } recipe
+                ? $"You are freezing. Go somewhere warmer, or make a campfire from {string.Join(" and ", recipe.Needs.Select(n => $"{n.Count} {n.Kind.Name.ToLowerInvariant()}{(n.Kind.Name.EndsWith("ch") ? "es" : "s")}"))}"
+                : "You are freezing. Go somewhere warmer";
+        if (me.Exposure > 35f && feels > Vitals.Pleasant)
+            return "It is too hot here. Look for shade or water, or go somewhere cooler";
+        if (me.Water < 25f)
+            return "You are thirsty. Press E beside a river or lake to drink";
+        if (me.Food < 25f)
+            return session.Pack.Slots.Any(s => !s.Empty && session.Data.Items[s.Item].Food > 0) ? "You are hungry. Take food in hand and click, or right-click it in your pack"
+                : "You are hungry. Look for berries, mushrooms and roots";
+        return "";
+    }
+
     public static string Next(ClientSession session)
     {
         var data = session.Data;
-        if (data.Gathering is not { } rules || data.Items.FirstOrDefault(i => i.Stands == Shared.Sim.ObjectKind.Bench) is not { } bench
+        if (Urgent(session) is { Length: > 0 } urgent)
+            return urgent;
+        if (data.Gathering is not { } rules || data.Items.FirstOrDefault(i => i.Stands == ObjectKind.Bench) is not { } bench
             || data.RecipeFor(bench) is not { } recipe)
             return "";
         bool Knows(ItemKind kind) => session.Known.Contains(kind.Index);

@@ -13,14 +13,14 @@ namespace Cloudwall.Tests;
 public sealed class LivingTests : IDisposable
 {
     private static string At(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "data", name));
-    private static readonly GameData Real = GameData.Parse(At("items.json"), At("rules.json"), At("recipes.json"), At("pieces.json"));
+    internal static readonly GameData Real = GameData.Parse(At("items.json"), At("rules.json"), At("recipes.json"), At("pieces.json"));
     private static readonly LivingRules Rules = Real.Living!;
     private static readonly LandMap Land = GatherTests.Land;
     private readonly string _folder = Directory.CreateTempSubdirectory("cloudwall-living").FullName;
     public void Dispose() => Directory.Delete(_folder, true);
 
     /// <summary>The real rules, with some numbers changed.</summary>
-    private static GameData With(params (string Name, string Value)[] changes)
+    internal static GameData With(params (string Name, string Value)[] changes)
     {
         string rules = At("rules.json");
         foreach (var (name, value) in changes)
@@ -28,7 +28,7 @@ public sealed class LivingTests : IDisposable
         return GameData.Parse(At("items.json"), rules, At("recipes.json"), At("pieces.json"));
     }
 
-    private sealed class World
+    internal sealed class World
     {
         public readonly FakeNetwork Net = new(1);
         public readonly GameServer Server;
@@ -74,7 +74,7 @@ public sealed class LivingTests : IDisposable
         public float TimeFor(ClientSession c) => c.DayTimeAt(c.ServerTick(Now))!.Value;
     }
 
-    private static Vector3 In(string region) => Land.Starts.Concat(Land.Places).First(p => p.Name == region) is var p ? new Vector3(p.X, Land.SurfaceAt(p.X, p.Z), p.Z) : default;
+    internal static Vector3 In(string region) => Land.Starts.Concat(Land.Places).First(p => p.Name == region) is var p ? new Vector3(p.X, Land.SurfaceAt(p.X, p.Z), p.Z) : default;
     private static readonly Vector3 Meadow = new(Land.Starts[0].X, Land.SurfaceAt(Land.Starts[0].X, Land.Starts[0].Z), Land.Starts[0].Z);
 
     /// <summary>Dry ground right beside a lake.</summary>

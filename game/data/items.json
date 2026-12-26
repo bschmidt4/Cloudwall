@@ -1,19 +1,26 @@
 [
   // "id" is what saved worlds use. Never rename one or remove it while a world still has some.
   // "stack" is how many fit in one slot. "uses" is for things that wear out.
+  // "burnMinutes" is how much longer a fire burns with one.
   // "tool" is axe, pick, shovel or hammer. "power" is how many hits each hit counts for, 1 if left out.
-  { "id": "branch", "name": "Branch", "kg": 0.5, "stack": 20, "color": "8a6240" },
+  { "id": "branch", "name": "Branch", "kg": 0.5, "stack": 20, "color": "8a6240", "burnMinutes": 3 },
   { "id": "stone", "name": "Stone", "kg": 1.5, "stack": 20, "color": "8d9196" },
-  { "id": "plank", "name": "Plank", "kg": 2, "stack": 10, "color": "c79a62" },
+  { "id": "plank", "name": "Plank", "kg": 2, "stack": 10, "color": "c79a62", "burnMinutes": 6 },
+  // "food" and "water" are how much of a full 100 eating one gives.
+  { "id": "berries", "name": "Berries", "kg": 0.1, "stack": 20, "color": "b03a5b", "food": 4, "water": 3 },
+  { "id": "mushroom", "name": "Mushroom", "kg": 0.1, "stack": 20, "color": "b5835a", "food": 7 },
+  { "id": "root", "name": "Root", "kg": 0.3, "stack": 20, "color": "d98b45", "food": 10 },
+  { "id": "herb", "name": "Herb", "kg": 0.05, "stack": 20, "color": "6fae6a", "food": 1 },
   { "id": "stone_axe", "name": "Stone axe", "kg": 2, "stack": 1, "uses": 120, "color": "b0573f", "tool": "axe" },
   { "id": "stone_pick", "name": "Stone pick", "kg": 2.5, "stack": 1, "uses": 120, "color": "4f7fa8", "tool": "pick" },
   { "id": "stone_shovel", "name": "Stone shovel", "kg": 2, "stack": 1, "uses": 600, "color": "6f9a4e", "tool": "shovel" },
   { "id": "stone_hammer", "name": "Stone hammer", "kg": 1.5, "stack": 1, "uses": 200, "color": "9a70b0", "tool": "hammer" },
   // "large" things can't go in a pack. They are carried on the shoulder, one at a time, or in a cart.
   { "id": "log", "name": "Log", "kg": 120, "color": "6b4a30", "large": true },
-  // "stands" is for large things that are ready for use where they were made: bench or cart.
+  // "stands" is for large things that are ready for use where they were made: bench, cart or fire.
   { "id": "workbench", "name": "Workbench", "kg": 40, "color": "9b7446", "large": true, "stands": "bench" },
   { "id": "cart", "name": "Cart", "kg": 60, "color": "805a38", "large": true, "stands": "cart" },
+  { "id": "campfire", "name": "Campfire", "kg": 10, "color": "d8742c", "large": true, "stands": "fire" },
   // What houses are made of. See pieces.json.
   { "id": "wood_foundation", "name": "Wooden foundation", "kg": 60, "color": "b98a55", "large": true },
   { "id": "wood_floor", "name": "Wooden floor", "kg": 40, "color": "b98a55", "large": true },

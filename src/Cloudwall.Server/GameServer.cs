@@ -106,7 +106,10 @@ public sealed partial class GameServer
                 stack.ToStack(options.Data);
         _book = new PlayerBook(saved);
         if (options.Terrain != null)
+        {
+            options.Terrain.Flora.Wild = options.Data.Wild;
             _terrain = new ServerTerrain(options.Terrain, saved);
+        }
         if (_terrain != null)
         {
             Builds = LoadBuildings(saved);
@@ -117,10 +120,11 @@ public sealed partial class GameServer
         else if (saved is { Pieces.Count: > 0 })
             throw new InvalidDataException("This saved world has buildings, which this kind of map can't hold.");
         if (options.ObjectPhysics != null)
-            Objects = new WorldObjects(options.ObjectPhysics, options.VoidHeight, options.Data, saved);
+            Objects = new WorldObjects(options.ObjectPhysics, options.VoidHeight, options.Data, saved, () => Clock());
         else if (saved is { Objects.Count: > 0 })
             throw new InvalidDataException("This saved world has things lying around, which this kind of map can't hold.");
         DropFallenOnLoad();
+        ClearPlantsOnLoad();
         _sendToViewer = delivery => Send(_viewerPeer, delivery);
         net.PeerConnected += peer => _waiting[peer] = CurrentTick;
         net.PeerDisconnected += OnDisconnected;
@@ -177,6 +181,8 @@ public sealed partial class GameServer
             }
         }
         Objects?.ChangesSent();
+        if (CurrentTick % RegrowEveryTicks == 0)
+            Regrow();
         if (CurrentTick % SaveEveryTicks == 0)
             Save();
         if (CurrentTick % WorkedTicks == 0)
@@ -270,6 +276,8 @@ public sealed partial class GameServer
             MessageType.StopMaking when known => OnStopMaking(player!, ref r),
             MessageType.MakeCart when known && _options.AllowShortcuts => OnMakeCart(player!, ref r),
             MessageType.Drink when known => OnDrink(player!, ref r),
+            MessageType.Eat when known => OnEat(player!, ref r),
+            MessageType.AddFuel when known => OnAddFuel(player!, ref r),
             MessageType.SkipTime when known && _options.AllowShortcuts => OnSkipTime(player!, ref r),
             // Inputs can overtake the greeting being processed. Harmless.
             MessageType.Input => true,
@@ -586,6 +594,7 @@ public sealed partial class GameServer
         SendGround(rect);
         WriteCellars([cellar]);
         SendToNear(rect);
+        ClearPlants(rect);
         return true;
     }
 
