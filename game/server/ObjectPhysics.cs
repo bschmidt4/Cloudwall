@@ -27,6 +27,8 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
     /// <summary>One shape for every form in use, kept so the engine doesn't free them.</summary>
     private readonly Dictionary<(float Radius, float Length), CapsuleShape3D> _capsules = [];
     private readonly BoxShape3D _drop = new() { Size = new Vector3(DropShape.Width, DropShape.Height, DropShape.Width) };
+    private readonly BoxShape3D _cart = new() { Size = new Vector3(CartShape.Width, CartShape.Height, CartShape.Length) };
+    private static readonly Transform3D CartMiddle = new(Basis.Identity, new Vector3(0, CartShape.Bottom + CartShape.Height / 2f, 0));
     private readonly Dictionary<uint, (Rid Body, ObjectForm Form)> _bodies = [];
     private readonly Dictionary<uint, Motion> _moved = [];
 
@@ -44,6 +46,18 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
     {
         Rid body = PhysicsServer3D.BodyCreate();
         _bodies[id] = (body, form);
+        if (form.Kind == ObjectKind.Cart)
+        {
+            // Never simulated. It only moves when someone pulls it, or when the ground below it changes.
+            PhysicsServer3D.BodySetMode(body, PhysicsServer3D.BodyMode.Static);
+            PhysicsServer3D.BodyAddShape(body, _cart.GetRid(), CartMiddle);
+            PhysicsServer3D.BodySetSpace(body, space);
+            if (resting)
+                SetResting(id, pose);
+            else
+                Park(id, pose);
+            return;
+        }
         PhysicsServer3D.BodySetMode(body, PhysicsServer3D.BodyMode.Rigid);
         PhysicsServer3D.BodyAddShape(body, ShapeOf(form).GetRid());
         PhysicsServer3D.BodySetCollisionMask(body, GodotCollision.WorldLayer | LooseLayer);
@@ -77,9 +91,41 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
     public void Wake(uint id)
     {
         var (body, form) = _bodies[id];
+        if (form.Kind == ObjectKind.Cart)
+        {
+            Park(id, PoseOf(body));
+            return;
+        }
         ground.Prepare(PoseOf(body).Position, form.Reach + 1.5f);
         PhysicsServer3D.BodySetState(body, PhysicsServer3D.BodyState.Sleeping, false);
     }
+
+    public void Park(uint id, in ObjectPose pose)
+    {
+        Rid body = _bodies[id].Body;
+        ground.Prepare(pose.Position, CartShape.Longest + 1.5f);
+        NVector3 end = CartShape.ShaftsEnd(pose), axle = pose.Position;
+        axle.Y = Below(axle, body) ?? axle.Y;
+        // The shafts rest on the ground, so the end is lower than in someone's hands.
+        // They don't follow a sheer drop down, or nobody could reach them.
+        end.Y = Mathf.Max((Below(end, body) ?? axle.Y) - 0.7f, axle.Y - 2f);
+        var parked = CartShape.Pose(axle, end);
+        _moved[id] = new Motion(parked, Vector3.Zero, Vector3.Zero);
+        Place(body, parked);
+    }
+
+    /// <summary>The height of whatever is solid below a point, or above it if ground was raised over it.</summary>
+    private float? Below(NVector3 at, Rid self)
+    {
+        float top = Mathf.Max(at.Y, ground.HeightAt(at) is var h && h - at.Y is > 0f and < 4f ? h : at.Y) + 0.6f;
+        _down.From = new Vector3(at.X, top, at.Z);
+        _down.To = new Vector3(at.X, top - 12f, at.Z);
+        _down.Exclude = [self];
+        var hit = PhysicsServer3D.SpaceGetDirectState(space).IntersectRay(_down);
+        return hit.Count > 0 ? hit["position"].AsVector3().Y : null;
+    }
+
+    private readonly PhysicsRayQueryParameters3D _down = new() { CollisionMask = GodotCollision.WorldLayer };
 
     public void Push(uint id, NVector3 velocity, NVector3 spin)
     {
@@ -91,11 +137,18 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
         PhysicsServer3D.BodySetState(body, PhysicsServer3D.BodyState.AngularVelocity, w + spin.ToGodot());
     }
 
-    public void SetMoving(uint id) => PhysicsServer3D.BodySetCollisionLayer(_bodies[id].Body, LooseLayer);
+    public void SetMoving(uint id) =>
+        PhysicsServer3D.BodySetCollisionLayer(_bodies[id].Body, _bodies[id].Form.Kind == ObjectKind.Cart ? 0 : LooseLayer);
 
     public void SetResting(uint id, in ObjectPose pose)
     {
         Rid body = _bodies[id].Body;
+        if (_bodies[id].Form.Kind == ObjectKind.Cart)
+        {
+            Place(body, pose);
+            PhysicsServer3D.BodySetCollisionLayer(body, GodotCollision.CartLayer | LooseLayer);
+            return;
+        }
         PhysicsServer3D.BodySetState(body, PhysicsServer3D.BodyState.LinearVelocity, Vector3.Zero);
         PhysicsServer3D.BodySetState(body, PhysicsServer3D.BodyState.AngularVelocity, Vector3.Zero);
         Place(body, pose);
@@ -109,6 +162,11 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
         {
             var (body, form) = _bodies[id];
             var pose = seen.Pose;
+            if (form.Kind == ObjectKind.Cart)
+            {
+                reports.Add(new ObjectReport(id, pose, 0f, 0f));
+                continue;
+            }
             NVector3 at = pose.Position;
             ground.Prepare(at, form.Reach + 1.5f);
             // Logs can get stuck partly in the ground, or raised ground can swallow them. Lift them out, unless

@@ -13,6 +13,8 @@ public sealed class RemoteObject(uint id, ObjectForm form, ItemStack items = def
     public ObjectKind Kind => Form.Kind;
     /// <summary>What was dropped, or empty for a bag of several things.</summary>
     public ItemStack Items { get; } = items;
+    /// <summary>What is in it, if this is a cart.</summary>
+    public ItemStack[] Cargo { get; internal set; } = [];
     /// <summary>At rest, so solid and exactly where the server has it.</summary>
     public bool Resting { get; private set; }
     public ObjectPose Latest => _samples[^1].Pose;

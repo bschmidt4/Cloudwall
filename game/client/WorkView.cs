@@ -100,14 +100,14 @@ public partial class WorkView(ClientSession session) : Node3D
     {
         Prompt = "";
         _notch.Visible = false;
-        if (session.Terrain is not { } ground || session.Data.Gathering == null || me.Frame != 0 || me.Swimming || me.Climbing)
+        if (session.Terrain is not { } ground || session.Data.Gathering == null || me.Frame != 0 || me.Swimming || me.Climbing || me.Burden != Burden.None)
             return;
         var forward = new NVector3(-MathF.Sin(yaw), 0, -MathF.Cos(yaw));
         var prop = ground.Flora.InFront(me.Position, forward, Reach);
         RemoteObject? item = null;
         float nearest = Reach;
         foreach (var o in session.Objects.Values)
-            if (o.Kind != ObjectKind.Drop && NVector3.DistanceSquared(o.Latest.Position, me.Position) < 100f
+            if (o.Form.IsWood && NVector3.DistanceSquared(o.Latest.Position, me.Position) < 100f
                 && o.Form.InFront(o.Latest, me.Position, forward) is { } distance && distance < nearest)
                 (item, nearest) = (o, distance);
 

@@ -25,6 +25,18 @@ public enum MessageType : byte
     Hold = 12,
     /// <summary>Pick up a branch or stone that has always lain there.</summary>
     Gather = 13,
+    /// <summary>Take a log or something else large onto the shoulder.</summary>
+    Lift = 14,
+    /// <summary>Let go of whatever is on the shoulder, or of the cart.</summary>
+    PutDown = 15,
+    /// <summary>Take hold of a cart's shafts.</summary>
+    Pull = 16,
+    /// <summary>Put what is on the shoulder into a cart.</summary>
+    LoadCart = 17,
+    /// <summary>Take something out of a cart onto the shoulder.</summary>
+    UnloadCart = 18,
+    /// <summary>Create a cart. Refused unless the server allows test shortcuts.</summary>
+    MakeCart = 19,
 
     // Server to client
     Welcome = 64,
@@ -54,10 +66,12 @@ public enum MessageType : byte
     PropsGone = 81,
     /// <summary>Someone hit a tree, boulder, trunk or log with the right tool.</summary>
     Struck = 82,
-    /// <summary>What someone nearby has in their hand.</summary>
+    /// <summary>What someone nearby, or the player, has in their hand and on their shoulder.</summary>
     Held = 83,
     /// <summary>The player's own tool wore out.</summary>
     ToolBroke = 84,
+    /// <summary>What is in a cart now.</summary>
+    Cargo = 85,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

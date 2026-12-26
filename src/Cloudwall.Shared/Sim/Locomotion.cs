@@ -15,6 +15,9 @@ public interface ICollisionWorld
     /// <summary>Sweeps a character standing at <paramref name="feet"/> (world space). True if it hit something.</summary>
     bool Sweep(Vector3 feet, Vector3 motion, out SweepHit hit);
 
+    /// <summary>The same for the wheels of a cart, which other carts don't stop, or two left in one place would be stuck for good.</summary>
+    bool SweepWheels(Vector3 axle, Vector3 motion, out SweepHit hit) => Sweep(axle, motion, out hit);
+
     /// <summary>Puts moving islands where they are at this tick. Called before any sweeps for that tick.</summary>
     void PlaceFrames(FrameTable frames, double tick) { }
 
@@ -79,20 +82,23 @@ public static partial class Locomotion
         if (buried is > 0.2f and < MaxBuried)
             feet.Y += buried;
 
+        Vector3 start = feet;
+        bool loaded = s.Burden != Burden.None;
+
         float surface = world.WaterAt(feet, out Vector3 flow);
         float depth = float.IsNaN(surface) ? 0f : surface - feet.Y;
 
         Vector2 move = new(input.MoveX / 127f, input.MoveY / 127f);
         if (move.LengthSquared() > 1f)
             move = Vector2.Normalize(move);
-        bool sprinting = (input.Buttons & Buttons.Sprint) != 0 && move != Vector2.Zero && !s.Has(MoveFlags.Exhausted) && !s.Climbing;
+        bool sprinting = (input.Buttons & Buttons.Sprint) != 0 && move != Vector2.Zero && !s.Has(MoveFlags.Exhausted) && !s.Climbing && !loaded;
         s.Set(MoveFlags.Sprinting, sprinting);
 
         (float sin, float cos) = MathF.SinCos(input.YawRadians);
         // Yaw 0 looks along -Z, matching Godot.
         var direction = new Vector3(move.X * cos - move.Y * sin, 0f, -move.X * sin - move.Y * cos);
         bool jumpHeld = (input.Buttons & Buttons.Jump) != 0;
-        bool jump = jumpHeld && !s.Has(MoveFlags.JumpHeld);
+        bool jump = jumpHeld && !s.Has(MoveFlags.JumpHeld) && !loaded;
         s.Set(MoveFlags.JumpHeld, jumpHeld);
 
         if (s.Climbing && depth > SwimDepth && move.Y < 0f)
@@ -101,6 +107,8 @@ public static partial class Locomotion
         {
             s.Set(MoveFlags.Swimming, true);
             s.Set(MoveFlags.Grounded, false);
+            // Nobody can swim with a log on their shoulder.
+            s.LetGo();
         }
         if (s.Climbing || s.Swimming)
         {
@@ -159,9 +167,12 @@ public static partial class Locomotion
         {
             vertical = MathF.Max(vertical - Gravity * dt, -MaxFallSpeed);
             grounded = SlideThroughAir(ref feet, ref horizontal, ref vertical, world, out Vector3 wall);
-            if (!grounded && vertical is < 1f and > -MaxGrabSpeed && (input.Buttons & Buttons.Drop) == 0 && TryGrab(ref s, feet, wall, direction, world))
+            if (!grounded && vertical is < 1f and > -MaxGrabSpeed && (input.Buttons & Buttons.Drop) == 0 && !loaded && TryGrab(ref s, feet, wall, direction, world))
                 horizontal = new Vector3(vertical = 0f);
         }
+
+        if (s.Burden == Burden.Cart)
+            Haul(ref s, start, ref feet, ref horizontal, grounded, world);
 
         s.AirTicks = grounded ? (byte)0 : jumped || s.AirTicks == byte.MaxValue || s.Climbing ? byte.MaxValue : (byte)(s.AirTicks + 1);
         s.Set(MoveFlags.Grounded, grounded);
@@ -169,9 +180,13 @@ public static partial class Locomotion
         s.Position = feet - frameOrigin;
         frames.Reframe(ref s, tick);
 
-        if (s.Climbing)
+        if (s.Frame != 0)
+            s.LetGo();
+        if (s.Climbing || loaded)
         {
             CoolDown(ref s, input);
+            if (loaded)
+                s.Set(MoveFlags.AttackHeld, false);
             return false;
         }
         return UpdateAttack(ref s, input);

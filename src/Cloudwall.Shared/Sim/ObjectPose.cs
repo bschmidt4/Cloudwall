@@ -27,6 +27,8 @@ public enum ObjectKind : byte
     Drop,
     /// <summary>A felled tree, to be cut into logs.</summary>
     Trunk,
+    /// <summary>Never rolls by itself. See <see cref="CartShape"/>.</summary>
+    Cart,
 }
 
 /// <summary>What a loose object looks like and how large it is. Trunks remember which tree they were.</summary>
@@ -38,25 +40,35 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
 
     public static ObjectForm Log => new(ObjectKind.Log);
     public static ObjectForm Drop => new(ObjectKind.Drop);
+    public static ObjectForm Cart => new(ObjectKind.Cart);
     public static ObjectForm TrunkOf(in Prop tree) => new(ObjectKind.Trunk, tree.Kind, tree.Variant, (byte)MathF.Round(tree.Scale * 100f));
 
     public float Scale => Size / 100f;
+    /// <summary>Whether an axe can cut it.</summary>
+    public bool IsWood => Kind is ObjectKind.Log or ObjectKind.Trunk;
     /// <summary>How many logs a trunk is cut into.</summary>
     public int Logs => Scale < 1.05f ? 2 : Scale < 1.25f ? 3 : 4;
-    public float Length => Kind switch { ObjectKind.Drop => DropShape.Height, ObjectKind.Log => LogShape.Length, _ => Logs * LogShape.Length };
-    public float Radius => Kind switch { ObjectKind.Drop => DropShape.Height / 2f, ObjectKind.Log => LogShape.Radius, _ => Prop.TrunkRadius * Scale };
+    public float Length => Kind switch { ObjectKind.Drop => DropShape.Height, ObjectKind.Log => LogShape.Length, ObjectKind.Cart => CartShape.Length, _ => Logs * LogShape.Length };
+    public float Radius => Kind switch { ObjectKind.Drop => DropShape.Height / 2f, ObjectKind.Log => LogShape.Radius, ObjectKind.Cart => CartShape.Width / 2f, _ => Prop.TrunkRadius * Scale };
     /// <summary>Furthest it reaches from its middle.</summary>
     public float Reach => Length / 2f;
     /// <summary>From the middle to the center of the rounded end. Zero for drops, which are treated as a ball.</summary>
     public float HalfAxis => MathF.Max(0f, Length / 2f - Radius);
 
+    /// <summary>How far a point is from the line through the middle of this.</summary>
+    public float DistanceTo(in ObjectPose pose, Vector3 point) => (Nearest(pose, point) - point).Length();
+
+    private Vector3 Nearest(in ObjectPose pose, Vector3 point)
+    {
+        Vector3 axis = Vector3.Transform(Vector3.UnitY, pose.Rotation) * HalfAxis, a = pose.Position - axis;
+        float length = 2f * axis.LengthSquared();
+        return a + axis * 2f * (length > 0f ? Math.Clamp(Vector3.Dot(point - a, axis) / length, 0f, 1f) : 0f);
+    }
+
     /// <summary>How far this is from someone's chest, or null if it isn't in front of them.</summary>
     public float? InFront(in ObjectPose pose, Vector3 feet, Vector3 forward)
     {
-        Vector3 axis = Vector3.Transform(Vector3.UnitY, pose.Rotation) * HalfAxis;
-        Vector3 chest = feet + new Vector3(0f, 0.8f, 0f), a = pose.Position - axis;
-        float length = 2f * axis.LengthSquared(), k = length > 0f ? Math.Clamp(Vector3.Dot(chest - a, axis) / length, 0f, 1f) : 0f;
-        Vector3 to = a + axis * 2f * k - chest;
+        Vector3 chest = feet + new Vector3(0f, 0.8f, 0f), to = Nearest(pose, chest) - chest;
         float distance = to.Length();
         to.Y = 0f;
         return Vector3.Dot(to, forward) >= to.Length() * 0.5f ? distance : null;
@@ -71,7 +83,7 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
         var form = new ObjectForm((ObjectKind)kind, (PropKind)(byte)details, (byte)(details >> 8), (byte)(details >> 16));
         bool ok = form.Kind switch
         {
-            ObjectKind.Log or ObjectKind.Drop => details == 0,
+            ObjectKind.Log or ObjectKind.Drop or ObjectKind.Cart => details == 0,
             ObjectKind.Trunk => form.Tree <= PropKind.DeadTree && form.Variant < 3 && form.Size is >= 50 and <= 200 && details >> 24 == 0,
             _ => false,
         };

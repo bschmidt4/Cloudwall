@@ -23,7 +23,13 @@ public partial class ObjectField(ClientSession session) : Node3D
     /// <summary>Logs that still need redrawing. Ones that have settled on screen drop out.</summary>
     private readonly HashSet<uint> _lively = [];
     private readonly List<uint> _settled = [];
+    private readonly BoxShape3D _cart = new() { Size = new Vector3(CartShape.Width, CartShape.Height, CartShape.Length) };
     private Rid _space;
+    /// <summary>The cart the local player pulls. Never solid to them, and drawn where they are predicted to have it.</summary>
+    private uint _pulled;
+    /// <summary>One just let go. It glides from where it was drawn to where the server has it, which is a moment behind.</summary>
+    private (uint Id, ObjectPose From, ulong Since) _letGo;
+    private const float GlideMilliseconds = 400f;
 
     public ObjectField() : this(null!) { }
 
@@ -32,6 +38,7 @@ public partial class ObjectField(ClientSession session) : Node3D
         _space = GetWorld3D().Space;
         session.ObjectChanged += OnChanged;
         session.ObjectGone += OnGone;
+        session.PullChanged += OnPull;
         foreach (var item in session.Objects.Values)
             OnChanged(item);
     }
@@ -43,17 +50,29 @@ public partial class ObjectField(ClientSession session) : Node3D
             Rid body = default;
             if (item.Kind != ObjectKind.Drop)
                 body = NewBody(item.Form);
-            _logs[item.Id] = log = (item.Kind == ObjectKind.Trunk ? Trunk(item.Form)
+            _logs[item.Id] = log = (item.Kind == ObjectKind.Trunk ? Trunk(item.Form) : item.Kind == ObjectKind.Cart ? new CartModel()
                 : new MeshInstance3D { Mesh = item.Kind == ObjectKind.Log ? Log : DropMesh(item.Items) }, body);
             AddChild(log.View);
         }
+        (log.View as CartModel)?.Show(item.Cargo, session.Data);
         if (log.Body.IsValid)
         {
             if (item.Resting)
                 PhysicsServer3D.BodySetState(log.Body, PhysicsServer3D.BodyState.Transform, item.Latest.ToGodot());
-            PhysicsServer3D.BodySetCollisionLayer(log.Body, item.Resting ? GodotCollision.WorldLayer : 0);
+            PhysicsServer3D.BodySetCollisionLayer(log.Body, !item.Resting || item.Id == _pulled ? 0 : item.Kind == ObjectKind.Cart ? GodotCollision.CartLayer : GodotCollision.WorldLayer);
         }
         _lively.Add(item.Id);
+    }
+
+    private void OnPull(uint cart)
+    {
+        uint before = _pulled;
+        _pulled = cart;
+        if (before != 0 && _logs.TryGetValue(before, out var last))
+            _letGo = (before, last.View.Transform.ToPose(), Time.GetTicksMsec());
+        foreach (uint id in new[] { before, cart })
+            if (id != 0 && session.Objects.TryGetValue(id, out var item))
+                OnChanged(item);
     }
 
     /// <summary>The same tree as before it fell, hung from the middle of its trunk.</summary>
@@ -69,12 +88,19 @@ public partial class ObjectField(ClientSession session) : Node3D
 
     private Rid NewBody(in ObjectForm form)
     {
+        if (form.Kind == ObjectKind.Cart)
+            return NewBody(_cart, new Transform3D(Basis.Identity, new Vector3(0, CartShape.Bottom + CartShape.Height / 2f, 0)));
         var size = (form.Radius, form.Length);
         if (!_capsules.TryGetValue(size, out var shape))
             _capsules[size] = shape = new CapsuleShape3D { Radius = form.Radius, Height = form.Length };
+        return NewBody(shape, Transform3D.Identity);
+    }
+
+    private Rid NewBody(Shape3D shape, Transform3D at)
+    {
         Rid body = PhysicsServer3D.BodyCreate();
         PhysicsServer3D.BodySetMode(body, PhysicsServer3D.BodyMode.Static);
-        PhysicsServer3D.BodyAddShape(body, shape.GetRid());
+        PhysicsServer3D.BodyAddShape(body, shape.GetRid(), at);
         PhysicsServer3D.BodySetCollisionLayer(body, 0);
         PhysicsServer3D.BodySetSpace(body, _space);
         return body;
@@ -87,7 +113,8 @@ public partial class ObjectField(ClientSession session) : Node3D
         if (!_drops.TryGetValue(color, out var mesh))
             _drops[color] = mesh = new BoxMesh
             {
-                Size = new Vector3(DropShape.Width, DropShape.Height, DropShape.Width),
+                Size = !items.Empty && session.Data.Items[items.Item].Large ? new Vector3(1.8f, DropShape.Height, 0.5f)
+                    : new Vector3(DropShape.Width, DropShape.Height, DropShape.Width),
                 Material = Look.Material("cloth", ("color", new Color(color << 8 | 0xFF))),
             };
         return mesh;
@@ -104,7 +131,8 @@ public partial class ObjectField(ClientSession session) : Node3D
     }
 
     /// <param name="view">The moment being drawn, slightly in the past.</param>
-    public void Draw(double view)
+    /// <param name="pulled">Where the local player has their cart.</param>
+    public void Draw(double view, in ObjectPose? pulled)
     {
         _settled.Clear();
         foreach (uint id in _lively)
@@ -115,12 +143,31 @@ public partial class ObjectField(ClientSession session) : Node3D
                 _settled.Add(id);
         }
         _lively.ExceptWith(_settled);
+        if (_letGo.Id != 0)
+        {
+            float k = (Time.GetTicksMsec() - _letGo.Since) / GlideMilliseconds;
+            if (k < 1f && _letGo.Id != _pulled && session.Objects.TryGetValue(_letGo.Id, out var left))
+                _logs[_letGo.Id].View.Transform = ObjectPose.Blend(_letGo.From, left.Sample(view), Mathf.SmoothStep(0f, 1f, k)).ToGodot();
+            else
+            {
+                // One last time where it belongs
+                if (_logs.ContainsKey(_letGo.Id))
+                    _lively.Add(_letGo.Id);
+                _letGo = default;
+            }
+        }
+        if (_pulled == 0 || !_logs.TryGetValue(_pulled, out var cart))
+            return;
+        if (pulled is { } pose)
+            cart.View.Transform = pose.ToGodot();
+        _lively.Add(_pulled);
     }
 
     public override void _ExitTree()
     {
         session.ObjectChanged -= OnChanged;
         session.ObjectGone -= OnGone;
+        session.PullChanged -= OnPull;
         foreach (var (_, body) in _logs.Values)
             if (body.IsValid)
                 PhysicsServer3D.FreeRid(body);

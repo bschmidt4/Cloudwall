@@ -42,7 +42,7 @@ This file records what has been decided. Change it when a decision changes.
 - **Falls on land:** hurt, and kill from high enough. This arrives with health in Milestone 3.
 - **Names:** strangers' names are never shown, and the server never sends them. Both people must agree to exchange names. Clan members always know each other.
 - **Camera:** third person with adjustable distance, over the shoulder when aiming.
-- **Test shortcuts:** only on servers started with `--shortcuts`. F1-F11 jump to places, L drops a log and G gives half a stack of everything.
+- **Test shortcuts:** only on servers started with `--shortcuts`. F1-F11 jump to places, L drops a log, K makes a cart, and G gives half a stack of everything.
 
 ## Survival and building (decided for Milestone 2)
 
@@ -56,6 +56,8 @@ This file records what has been decided. Change it when a decision changes.
 - **Boulders** take 4-16 pick hits and give 3-24 stones, both by size.
 - **Branches and stones** lying around are picked up by hand. Nothing gathered comes back until regrowth is built (Milestone 2, part 3).
 - **Tools wear out:** a stone axe or pick lasts 120 hits and a stone shovel 600 uses. A hit that does no work costs nothing.
+- **Large things**, such as logs, never go in a pack. **E** lifts one onto the shoulder, or into and out of a cart. Whoever carries one can only walk: no running, jumping, climbing, fighting or digging. Stepping into deep water drops it.
+- **Carts** hold 8 large things, and each slows the puller by 5%. They are pulled by the end of the shafts, and can't go up slopes steeper than about 24 degrees, off drops, or into water deeper than 0.8 m. Anyone can take or empty any cart, but only one person can pull it.
 - **Half-done work** is forgotten after 10 minutes without a hit, or when the server restarts.
 - **Logs and dropped things float**, and rivers carry them along, over the edge if nobody catches them.
 - **Dropped things join a pile** of the same kind within 1.5 m once they land. The pile stays where it lies.

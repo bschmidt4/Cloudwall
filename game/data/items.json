@@ -8,5 +8,7 @@
   { "id": "stone_axe", "name": "Stone axe", "kg": 2, "stack": 1, "uses": 120, "color": "b0573f", "tool": "axe" },
   { "id": "stone_pick", "name": "Stone pick", "kg": 2.5, "stack": 1, "uses": 120, "color": "4f7fa8", "tool": "pick" },
   { "id": "stone_shovel", "name": "Stone shovel", "kg": 2, "stack": 1, "uses": 600, "color": "6f9a4e", "tool": "shovel" },
-  { "id": "stone_hammer", "name": "Stone hammer", "kg": 1.5, "stack": 1, "uses": 200, "color": "9a70b0", "tool": "hammer" }
+  { "id": "stone_hammer", "name": "Stone hammer", "kg": 1.5, "stack": 1, "uses": 200, "color": "9a70b0", "tool": "hammer" },
+  // "large" things can't go in a pack. They are carried on the shoulder, one at a time, or in a cart.
+  { "id": "log", "name": "Log", "kg": 120, "color": "6b4a30", "large": true }
 ]

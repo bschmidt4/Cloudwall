@@ -32,7 +32,8 @@ public sealed partial class GameServer
 
     // --- In hand --------------------------------------------------------------------------------
 
-    private static uint HeldCode(ServerPlayer p) => p.Pack.KindIn(p.Hand) is { } held ? held.Index + 1u : 0u;
+    private static (uint Hand, uint Shoulder) HeldCode(ServerPlayer p) =>
+        (p.Pack.KindIn(p.Hand) is { } held ? held.Index + 1u : 0u, p.Shoulder.Empty ? 0u : p.Shoulder.Item + 1u);
 
     private bool OnHold(ServerPlayer p, ref PacketReader r)
     {
@@ -49,12 +50,14 @@ public sealed partial class GameServer
     /// </summary>
     private void ShowHeld(ServerPlayer p)
     {
-        uint held = HeldCode(p);
+        var held = HeldCode(p);
         if (held == p.ShownHeld)
             return;
         p.ShownHeld = held;
         _writer.Begin(MessageType.Held).VarUInt(p.Id);
-        _writer.VarUInt(held);
+        _writer.VarUInt(held.Hand);
+        _writer.VarUInt(held.Shoulder);
+        Send(p.Peer, Delivery.Reliable);
         foreach (var other in _players.Values)
             if (other.Visible.ContainsKey(p.Id))
                 Send(other.Peer, Delivery.Reliable);

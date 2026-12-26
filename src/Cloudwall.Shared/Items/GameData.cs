@@ -13,14 +13,15 @@ namespace Cloudwall.Shared.Items;
 /// <param name="Uses">How often it can be used before it breaks. 0 if it doesn't wear out.</param>
 /// <param name="Color">0xRRGGBB, until there are real pictures.</param>
 /// <param name="Power">How much a tool does with each hit. Stone tools have 1.</param>
-public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, int Stack, int Uses, uint Color, ToolKind Tool, int Power);
+/// <param name="Large">Too large for a pack. Carried one at a time on the shoulder, or in a cart.</param>
+public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, int Stack, int Uses, uint Color, ToolKind Tool, int Power, bool Large = false);
 
 public enum ToolKind : byte { None, Axe, Pick, Shovel, Hammer }
 
 /// <summary>How trees and boulders are taken apart. Pairs are for the smallest and the largest.</summary>
 public sealed record GatherRules(
     (int Small, int Large) TreeHits, (int Small, int Large) BoulderHits, (int Small, int Large) BoulderStones,
-    int TrunkHitsPerLog, int LogHits, int PlanksPerLog, int BranchesPerTree, int NotchCounts, ItemKind Branch, ItemKind Stone, ItemKind Plank)
+    int TrunkHitsPerLog, int LogHits, int PlanksPerLog, int BranchesPerTree, int NotchCounts, ItemKind Branch, ItemKind Stone, ItemKind Plank, ItemKind Log)
 {
     /// <summary>A half-felled tree or half-cut log is whole again if nobody touches it for this long.</summary>
     public const int ForgetMinutes = 10;
@@ -32,6 +33,10 @@ public sealed record GatherRules(
     public int StonesFrom(in Prop boulder) => Between(BoulderStones, boulder.Size * boulder.Size);
     public int HitsFor(in ObjectForm form) => form.Kind == ObjectKind.Trunk ? form.Logs * TrunkHitsPerLog : LogHits;
 }
+
+/// <param name="CartHolds">How many large things fit in a cart.</param>
+/// <param name="SlowPercentEach">How much slower each of them makes whoever pulls it.</param>
+public sealed record HaulRules(int CartHolds, int SlowPercentEach);
 
 /// <param name="SlowestPercent">How much slower a player is when carrying the most they can.</param>
 public sealed record PackRules(int Slots, int ComfortGrams, int MaxGrams, int SlowestPercent);
@@ -50,6 +55,7 @@ public sealed partial class GameData
     public int DropMinutes { get; }
     /// <summary>Null if nothing can be gathered here.</summary>
     public GatherRules? Gathering { get; }
+    public HaulRules Hauling { get; }
     /// <summary>Digging needs a shovel, unless this world has none.</summary>
     public bool HasShovels { get; }
     /// <summary>The files as written, for sending on.</summary>
@@ -58,7 +64,7 @@ public sealed partial class GameData
 
     private sealed record ItemLine(
         [property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] decimal Kg,
-        int Stack = 1, int Uses = 0, string Color = "ffffff", string Tool = "", int Power = 1);
+        int Stack = 1, int Uses = 0, string Color = "ffffff", string Tool = "", int Power = 1, bool Large = false);
     private sealed record PackLine(
         [property: JsonRequired] int Slots, [property: JsonRequired] decimal ComfortKg,
         [property: JsonRequired] decimal MaxKg, [property: JsonRequired] int SlowestPercent);
@@ -66,7 +72,7 @@ public sealed partial class GameData
         [property: JsonRequired] int[] TreeHits, [property: JsonRequired] int[] BoulderHits, [property: JsonRequired] int[] BoulderStones,
         [property: JsonRequired] int TrunkHitsPerLog, [property: JsonRequired] int LogHits, [property: JsonRequired] int PlanksPerLog,
         [property: JsonRequired] int BranchesPerTree, [property: JsonRequired] int NotchCounts);
-    private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null);
+    private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null);
 
     private static readonly JsonSerializerOptions Format = new()
     {
@@ -122,11 +128,12 @@ public sealed partial class GameData
             Check(line.Uses is >= 0 and <= ushort.MaxValue, $"items.json: the uses of {line.Id} must be 0 to {ushort.MaxValue}.");
             Check(line.Uses == 0 || line.Stack == 1, $"items.json: {line.Id} wears out, so its stack must be 1.");
             Check(line.Tool is "" or "axe" or "pick" or "shovel" or "hammer", $"items.json: the tool of {line.Id} must be axe, pick, shovel or hammer.");
+            Check(!line.Large || line is { Stack: 1, Uses: 0, Tool: "" }, $"items.json: {line.Id} is large, so it can't stack, wear out or be a tool.");
             Check(line.Power is >= 1 and <= 100, $"items.json: the power of {line.Id} must be 1 to 100.");
             Check(uint.TryParse(line.Color, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint color) && line.Color.Length == 6,
                 $"items.json: the color of {line.Id} must look like 8a6240.");
             var kind = new ItemKind((ushort)kinds.Count, line.Id, line.Name, Grams(line.Kg), line.Stack, line.Uses, color,
-                line.Tool == "" ? ToolKind.None : Enum.Parse<ToolKind>(line.Tool, ignoreCase: true), line.Power);
+                line.Tool == "" ? ToolKind.None : Enum.Parse<ToolKind>(line.Tool, ignoreCase: true), line.Power, line.Large);
             Check(_byId.TryAdd(kind.Id, kind), $"items.json: {line.Id} is listed twice.");
             kinds.Add(kind);
         }
@@ -135,7 +142,11 @@ public sealed partial class GameData
         if (file.Gathering is { } g)
             Gathering = new GatherRules(Pair(g.TreeHits, "treeHits"), Pair(g.BoulderHits, "boulderHits"), Pair(g.BoulderStones, "boulderStones"),
                 Amount(g.TrunkHitsPerLog, "trunkHitsPerLog"), Amount(g.LogHits, "logHits"), Amount(g.PlanksPerLog, "planksPerLog"),
-                Amount(g.BranchesPerTree, "branchesPerTree"), Amount(g.NotchCounts, "notchCounts"), Needed("branch"), Needed("stone"), Needed("plank"));
+                Amount(g.BranchesPerTree, "branchesPerTree"), Amount(g.NotchCounts, "notchCounts"), Needed("branch"), Needed("stone"), Needed("plank"), Needed("log"));
+        Check(Gathering is not { Log.Large: false }, "items.json: log must be large.");
+        Hauling = file.Hauling ?? new HaulRules(8, 5);
+        Check(Hauling.CartHolds is >= 1 and <= 50, "rules.json: cartHolds must be 1 to 50.");
+        Check(Hauling.SlowPercentEach is >= 0 and <= 50, "rules.json: slowPercentEach must be 0 to 50.");
     }
 
     private static int Amount(int value, string name)

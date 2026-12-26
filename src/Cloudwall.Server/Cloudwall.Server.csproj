@@ -3,4 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="../Cloudwall.Shared/Cloudwall.Shared.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cloudwall.Tests" />
+  </ItemGroup>
 </Project>

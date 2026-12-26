@@ -201,6 +201,7 @@ public sealed partial class GameServer
         if (!_byPeer.Remove(peer, out var player))
             return;
         Metrics.Disconnects++;
+        LetGo(player);
         Remember(player);
         _players.Remove(player.Id);
         _grid.Remove(player.Id);
@@ -226,6 +227,12 @@ public sealed partial class GameServer
             MessageType.GiveItem when known && _options.AllowShortcuts => OnGiveItem(player!, ref r),
             MessageType.Hold when known => OnHold(player!, ref r),
             MessageType.Gather when known => OnGather(player!, ref r),
+            MessageType.Lift when known => OnLift(player!, ref r),
+            MessageType.PutDown when known => OnPutDown(player!, ref r),
+            MessageType.Pull when known => OnPull(player!, ref r),
+            MessageType.LoadCart when known => OnLoadCart(player!, ref r),
+            MessageType.UnloadCart when known => OnUnloadCart(player!, ref r),
+            MessageType.MakeCart when known && _options.AllowShortcuts => OnMakeCart(player!, ref r),
             // Inputs can overtake the greeting being processed. Harmless.
             MessageType.Input => true,
             _ => false,
@@ -317,6 +324,7 @@ public sealed partial class GameServer
             if (state.Position.Y > groundThen - StandingSlack && ground > state.Position.Y)
                 state.Position.Y = ground;
         }
+        state.LetGo();
         p.State = state;
         p.World = Frames.PositionAt(state.Frame, CurrentTick) + state.Position;
         return true;
@@ -324,6 +332,7 @@ public sealed partial class GameServer
 
     private void Die(ServerPlayer p, DeathCause cause)
     {
+        LetGo(p);
         LosePack(p, cause);
         Spawn(p);
         _writer.Begin(MessageType.Died).Byte((byte)cause);
@@ -337,6 +346,7 @@ public sealed partial class GameServer
             return false;
         if (_terrain?.Map.HeightAt(x, z) is not { } ground || float.IsNaN(ground))
             return true;
+        LetGo(p);
         float water = _terrain.Map.Land.WaterAt(x, z, out _);
         p.World = new Vector3(x, (water > ground ? water : ground) + 0.5f, z);
         p.State = new MoveState { Position = p.World, Facing = p.State.Facing };
@@ -418,6 +428,7 @@ public sealed partial class GameServer
         _book.Collect(changes);
         _terrain?.Collect(changes);
         Objects?.Collect(changes);
+        SaveShoulders(changes);
         if (!changes.Empty)
             _options.Store.Save(changes);
     }
@@ -454,7 +465,7 @@ public sealed partial class GameServer
     private bool MayDig(ServerPlayer p, Vector3 at)
     {
         // Being out of reach or too quick is usually lag, so ignore it quietly instead of punishing it.
-        if (_terrain == null || p.State.Frame != 0 || CurrentTick < p.NextDigTick || Vector3.Distance(at, p.World) > ServerTerrain.Reach)
+        if (_terrain == null || p.State.Frame != 0 || p.State.Burden != Burden.None || CurrentTick < p.NextDigTick || Vector3.Distance(at, p.World) > ServerTerrain.Reach)
             return false;
         p.NextDigTick = CurrentTick + ServerTerrain.DigCooldownTicks;
         return true;
@@ -574,7 +585,7 @@ public sealed partial class GameServer
 
     private void Simulate(ServerPlayer p)
     {
-        p.State.Slow = p.Pack.Slow;
+        p.State.Slow = (byte)Math.Min(90, p.Pack.Slow + CartSlow(p));
         p.GrantBudget();
         // Normally exactly one input is waiting. After a hiccup several arrive together, so catch up quickly.
         int steps = p.Inputs.Count > 3 ? 2 : 1;
@@ -599,6 +610,7 @@ public sealed partial class GameServer
             StepPlayer(p, new PlayerInput(p.LastSequence, 0, 0, 0, Buttons.None));
         }
         p.World = Frames.PositionAt(p.State.Frame, CurrentTick) + p.State.Position;
+        EndBurden(p);
         if (p.World.Y < _options.VoidHeight)
             Die(p, DeathCause.Void);
         else if (p.State.Swimming && p.State.Stamina == 0)
@@ -693,7 +705,8 @@ public sealed partial class GameServer
                 _writer.UInt16(other.State.Frame);
                 _writer.Vector3(other.State.Position);
                 _writer.Single(other.State.Facing);
-                _writer.VarUInt(other.ShownHeld);
+                _writer.VarUInt(other.ShownHeld.Hand);
+                _writer.VarUInt(other.ShownHeld.Shoulder);
             }
             Send(viewer.Peer, Delivery.Reliable);
         }

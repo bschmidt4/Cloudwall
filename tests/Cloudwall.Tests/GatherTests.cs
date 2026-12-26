@@ -12,8 +12,8 @@ namespace Cloudwall.Tests;
 
 public sealed class GatherTests : IDisposable
 {
-    private static readonly LandMap Land = LandMap.Load(Path.Combine(AppContext.BaseDirectory, "mainland.cwmap"));
-    private static readonly GameData Data = GameData.Parse("""
+    internal static readonly LandMap Land = LandMap.Load(Path.Combine(AppContext.BaseDirectory, "mainland.cwmap"));
+    internal static readonly GameData Data = GameData.Parse("""
         [
           { "id": "branch", "name": "Branch", "kg": 0.5, "stack": 20 },
           { "id": "stone", "name": "Stone", "kg": 1.5, "stack": 20 },
@@ -22,7 +22,8 @@ public sealed class GatherTests : IDisposable
           { "id": "pick", "name": "Pick", "kg": 2, "uses": 100, "tool": "pick" },
           { "id": "shovel", "name": "Shovel", "kg": 2, "uses": 3, "tool": "shovel" },
           { "id": "brittle", "name": "Brittle axe", "kg": 2, "uses": 2, "tool": "axe" },
-          { "id": "great", "name": "Great axe", "kg": 2, "tool": "axe", "power": 100 }
+          { "id": "great", "name": "Great axe", "kg": 2, "tool": "axe", "power": 100 },
+          { "id": "log", "name": "Log", "kg": 120, "large": true }
         ]
         """, """
         { "pack": { "slots": 24, "comfortKg": 40, "maxKg": 60, "slowestPercent": 50 }, "dropMinutes": 60,
@@ -33,7 +34,7 @@ public sealed class GatherTests : IDisposable
     public void Dispose() => Directory.Delete(_folder, true);
 
     /// <summary>Everyone stands on the ground wherever they are.</summary>
-    private sealed class Ground(TerrainMap map) : ICollisionWorld
+    internal sealed class Ground(TerrainMap map) : ICollisionWorld
     {
         public bool Sweep(Vector3 feet, Vector3 motion, out SweepHit hit)
         {
@@ -46,7 +47,7 @@ public sealed class GatherTests : IDisposable
         }
     }
 
-    private sealed class Session
+    internal sealed class Session
     {
         public readonly FakeNetwork Net;
         public readonly GameServer Server;
@@ -459,7 +460,7 @@ public sealed class GatherTests : IDisposable
         }
     }
 
-    private sealed class Recorder : IWorldStore
+    internal sealed class Recorder : IWorldStore
     {
         public Action<WorldChanges>? Saved;
         public WorldChanges Load() => new();

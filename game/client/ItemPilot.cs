@@ -52,7 +52,7 @@ public sealed class ItemPilot(ClientSession session) : IPilot
                 break;
             case 60:
                 _before = Carried();
-                Expect(session.Pack.Slots.Count(s => !s.Empty) >= session.Data.Items.Count, $"was only given {_before}");
+                Expect(session.Pack.Slots.Count(s => !s.Empty) >= session.Data.Items.Count(i => !i.Large), $"was only given {_before}");
                 break;
             // With chances to spare: until a late answer arrives, it keeps trying to drop the same thing.
             case > 60 and < 290 when _step % 8 == 7 && Array.FindIndex([.. session.Pack.Slots], s => !s.Empty) is >= 0 and var slot:

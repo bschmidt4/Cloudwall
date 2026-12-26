@@ -24,6 +24,7 @@ internal sealed class FakeObjectPhysics : IObjectPhysics
     public void Wake(uint id) { _bodies[id].Awake = true; Woken.Add(id); }
     public void Push(uint id, Vector3 velocity, Vector3 spin) { _bodies[id].Awake = true; _bodies[id].Velocity += velocity; }
     public void SetMoving(uint id) { }
+    public void Park(uint id, in ObjectPose pose) => _bodies[id] = new Body { Pose = pose, Awake = true };
     public void SetResting(uint id, in ObjectPose pose)
     {
         var b = _bodies[id];

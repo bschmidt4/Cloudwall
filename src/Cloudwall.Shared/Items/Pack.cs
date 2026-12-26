@@ -85,7 +85,7 @@ public sealed class Pack
     /// <summary>How many of these could be picked up, going by both space and weight.</summary>
     public int RoomFor(in ItemStack stack)
     {
-        if (stack.Empty)
+        if (stack.Empty || Kind(stack).Large)
             return 0;
         int grams = Kind(stack).Grams, space = 0;
         for (int i = 0; i < _slots.Length && space < stack.Count; i++)

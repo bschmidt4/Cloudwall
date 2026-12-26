@@ -1,0 +1,213 @@
+using System.Numerics;
+using Cloudwall.Shared;
+using Cloudwall.Shared.Items;
+using Cloudwall.Shared.Net;
+using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
+
+namespace Cloudwall.Server;
+
+/// <summary>
+/// Large things on shoulders and in carts. While something is on a shoulder it isn't in the world, but every save still
+/// puts it down beside whoever carries it, so that a crash can't lose or copy it.
+/// </summary>
+public sealed partial class GameServer
+{
+    private const float ShoulderHeight = 1.35f;
+
+    /// <summary>Whether someone has both feet on the land and both hands free.</summary>
+    private static bool CanLift(ServerPlayer p) => p.State is { Frame: 0, Burden: Burden.None, Swimming: false, Climbing: false };
+
+    /// <summary>Allows one of these requests every few ticks, because each is news for everyone nearby.</summary>
+    private bool MayHaul(ServerPlayer p)
+    {
+        if (CurrentTick < p.NextHaulTick)
+            return false;
+        p.NextHaulTick = CurrentTick + 3;
+        return true;
+    }
+
+    /// <summary>What a loose object is when someone lifts it, or empty if nobody can.</summary>
+    private ItemStack Liftable(uint id)
+    {
+        if (Objects?.FormOf(id) is not { } form || Objects.IsMoving(id))
+            return default;
+        if (form.Kind == ObjectKind.Log)
+            return _options.Data.Gathering is { } rules ? new ItemStack(rules.Log.Index, 1) : default;
+        return Objects.ContentsOf(id) is [var only] && _options.Data.Items[only.Item].Large && only.Count == 1 ? only : default;
+    }
+
+    private bool OnLift(ServerPlayer p, ref PacketReader r)
+    {
+        uint id = r.UInt32();
+        if (!r.Complete)
+            return false;
+        // Someone else may have been quicker, or it rolled away.
+        if (!CanLift(p) || Liftable(id) is not { Empty: false } item
+            || Objects!.FormOf(id)!.Value.DistanceTo(Objects.PoseOf(id)!.Value, p.World + new Vector3(0f, 0.9f, 0f)) > PickUpReach || !MayHaul(p))
+            return true;
+        Objects.Remove(id);
+        Shoulder(p, item, id);
+        return true;
+    }
+
+    private static void Shoulder(ServerPlayer p, in ItemStack item, uint id)
+    {
+        (p.Shoulder, p.ShoulderId) = (item, id);
+        p.State.Burden = Burden.Shoulder;
+        p.LeftAMark = true;
+    }
+
+    /// <summary>What something large is while it lies in the world.</summary>
+    private (ObjectForm Form, ItemStack[] Contents) Lying(in ItemStack item) =>
+        item.Item == _options.Data.Gathering?.Log.Index ? (ObjectForm.Log, []) : (ObjectForm.Drop, [item]);
+
+    /// <summary>Beside the carrier's head, along the way they face. Never inside something solid if there is room.</summary>
+    private ObjectPose OnShoulder(ServerPlayer p, float aside)
+    {
+        (float sin, float cos) = MathF.SinCos(p.State.Facing);
+        Vector3 forward = new(-sin, 0f, -cos), right = new(cos, 0f, -sin), at = p.World;
+        if (aside > 0f)
+        {
+            at += _collision.Sweep(at, right * aside, out var wall) ? wall.Travel : right * aside;
+            const float half = LogShape.Length / 2f - Locomotion.CapsuleRadius;
+            float ahead = _collision.Sweep(at, forward * half, out var front) ? front.Travel.Length() : half;
+            float behind = _collision.Sweep(at, -forward * half, out var back) ? back.Travel.Length() : half;
+            at += forward * ((ahead - behind) / 2f);
+        }
+        return new ObjectPose(at + new Vector3(0f, ShoulderHeight, 0f), Quaternion.CreateFromYawPitchRoll(p.State.Facing, MathF.PI / 2f, 0f));
+    }
+
+    private bool OnPutDown(ServerPlayer p, ref PacketReader r)
+    {
+        if (!r.Complete)
+            return false;
+        LetGo(p);
+        return true;
+    }
+
+    /// <summary>Puts down whatever a player has hold of, where they are now.</summary>
+    private void LetGo(ServerPlayer p)
+    {
+        p.State.LetGo();
+        EndBurden(p);
+    }
+
+    /// <summary>Follows up on what a player's own movement did to their burden. Call after every step.</summary>
+    private void EndBurden(ServerPlayer p)
+    {
+        if (!p.Shoulder.Empty && p.State.Burden != Burden.Shoulder)
+        {
+            // Below this it is lost to the void in any case. What was thrown off must never be lost to a full world.
+            var (form, contents) = Lying(p.Shoulder);
+            Objects!.Forget(p.ShoulderId);
+            Objects.Add(OnShoulder(p, 0.8f), resting: false, form, contents);
+            p.Shoulder = default;
+        }
+        if (p.Cart != 0)
+        {
+            if (p.State.Burden == Burden.Cart)
+            {
+                Objects!.MovePulled(p.Cart, CartShape.Pose(p.State.Axle, p.World));
+                return;
+            }
+            Objects!.StopPull(p.Cart);
+            p.Cart = 0;
+        }
+    }
+
+    /// <summary>How much slower a cart's load makes whoever pulls it.</summary>
+    private int CartSlow(ServerPlayer p) => p.Cart == 0 ? 0 : Objects!.CargoOf(p.Cart)!.Sum(c => c.Count) * _options.Data.Hauling.SlowPercentEach;
+
+    private bool OnPull(ServerPlayer p, ref PacketReader r)
+    {
+        uint id = r.UInt32();
+        if (!r.Complete)
+            return false;
+        if (!CanLift(p) || !p.State.Grounded || Objects?.CargoOf(id) == null || Objects.IsMoving(id))
+            return true;
+        var pose = Objects.PoseOf(id)!.Value;
+        // A little more than the client allows, because the player may have moved since.
+        if (!CartShape.AtShafts(pose, p.World, 0.4f))
+            return true;
+        if (!MayHaul(p))
+            return true;
+        p.Cart = p.State.Cart = id;
+        (p.State.Burden, p.State.Axle) = (Burden.Cart, pose.Position);
+        p.LeftAMark = true;
+        Objects.StartPull(id);
+        return true;
+    }
+
+    private bool NearCart(ServerPlayer p, uint id) => p.State.Frame == 0 && Objects?.CargoOf(id) != null
+        && CartShape.DistanceTo(Objects.PoseOf(id)!.Value, p.World + new Vector3(0f, 0.9f, 0f)) <= PickUpReach;
+
+    private bool OnLoadCart(ServerPlayer p, ref PacketReader r)
+    {
+        uint id = r.UInt32();
+        if (!r.Complete)
+            return false;
+        if (p.Shoulder.Empty || !NearCart(p, id))
+            return true;
+        var cargo = Objects!.CargoOf(id)!.ToList();
+        if (cargo.Sum(c => c.Count) >= _options.Data.Hauling.CartHolds || !MayHaul(p))
+            return true;
+        var item = p.Shoulder;
+        int same = cargo.FindIndex(c => c.Item == item.Item && c.Wear == item.Wear);
+        if (same < 0)
+            cargo.Add(item);
+        else
+            cargo[same] = item with { Count = (ushort)(cargo[same].Count + item.Count) };
+        Objects.SetCargo(id, [.. cargo]);
+        Objects.Forget(p.ShoulderId);
+        p.Shoulder = default;
+        p.State.LetGo();
+        return true;
+    }
+
+    private bool OnUnloadCart(ServerPlayer p, ref PacketReader r)
+    {
+        uint id = r.UInt32();
+        ushort item = r.UInt16();
+        if (!r.Complete)
+            return false;
+        if (!CanLift(p) || !NearCart(p, id))
+            return true;
+        var cargo = Objects!.CargoOf(id)!.ToList();
+        int i = cargo.FindIndex(c => c.Item == item);
+        if (i < 0 || !MayHaul(p))
+            return true;
+        var one = cargo[i] with { Count = 1 };
+        if (cargo[i].Count > 1)
+            cargo[i] = one with { Count = (ushort)(cargo[i].Count - 1) };
+        else
+            cargo.RemoveAt(i);
+        Objects.SetCargo(id, [.. cargo]);
+        Shoulder(p, one, Objects.NewId());
+        return true;
+    }
+
+    /// <summary>For testing.</summary>
+    private bool OnMakeCart(ServerPlayer p, ref PacketReader r)
+    {
+        if (!r.Complete)
+            return false;
+        if (Objects == null || p.State.Frame != 0 || Objects.Count >= MaxLooseObjects)
+            return true;
+        (float sin, float cos) = MathF.SinCos(p.State.Facing);
+        Objects.Add(CartShape.Pose(p.World + new Vector3(-sin, 0f, -cos) * CartShape.Longest, p.World), resting: false, ObjectForm.Cart);
+        return true;
+    }
+
+    /// <summary>Adds what is on shoulders to a save, lying where its carrier stands.</summary>
+    private void SaveShoulders(WorldChanges changes)
+    {
+        foreach (var p in _players.Values)
+        {
+            if (p.Shoulder.Empty)
+                continue;
+            var (form, contents) = Lying(p.Shoulder);
+            changes.Objects.Add(new SavedObject(p.ShoulderId, form, OnShoulder(p, 0f), false, SavedStack.From(contents, _options.Data)));
+        }
+    }
+}

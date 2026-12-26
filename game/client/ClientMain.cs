@@ -33,6 +33,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private readonly Dictionary<ushort, IslandView> _islands = [];
     private ObjectField? _objects;
     private WorkView? _work;
+    private HaulView _haul = null!;
     private PackView _pack = null!;
     /// <summary>The dropped thing, or the branch or stone lying around, that E would pick up. Never both.</summary>
     private RemoteObject? _target;
@@ -53,6 +54,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private double _greetedAt;
     /// <summary>How far behind the head the camera really is, after walls push it in.</summary>
     private float _cameraDistance;
+    private float _cameraLift;
     /// <summary>The click that takes hold of the mouse shouldn't also attack or dig.</summary>
     private bool _ignoreClick;
     /// <summary>The server forgets an offer after 20 seconds.</summary>
@@ -72,6 +74,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _collision = new GodotCollision(GetWorld3D().Space);
         var net = LiteNetTransport.Connect(host, args.Get("port", SimConfig.DefaultPort));
         _session = new ClientSession(net, playerName, _collision, Mainland.Map);
+        _haul = new HaulView(_session);
         var quickBar = new QuickBar(_session);
         _hud.AddChild(quickBar);
         AddChild(_pack = new PackView(_session, quickBar));
@@ -103,11 +106,15 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 ? role is "roam" or "return" ? new WorldPilot(_session, role)
                     : role == "porter" ? new ItemPilot(_session)
                     : role is "cutter" or "witness" or "after" ? new GatherPilot(_session, role)
+                    : role is "hauler" or "onlooker" or "later" ? new HaulPilot(_session, role)
                     : role == "rafter" ? new RaftPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
                 : new Autopilot(_session, args.Get("seconds", 60));
         }
     }
+
+    /// <summary>Where the local player's cart is drawn, if they pull one.</summary>
+    public ObjectPose? Cart { get; private set; }
 
     private bool Controlling => Input.MouseMode == Input.MouseModeEnum.Captured;
 
@@ -175,6 +182,14 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _pack.Toggle();
             Input.MouseMode = Input.MouseModeEnum.Visible;
         }
+        else if (key == Key.E && Answering)
+        {
+            // Someone waiting for an answer comes before everything else.
+            _session.Greet(_greeter);
+        }
+        else if (key == Key.E && _session.Predicted.Burden != Burden.None && _haul.Act())
+        {
+        }
         else if (key == Key.E && _target != null)
         {
             PickUp(_target);
@@ -186,6 +201,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 SayNoRoom(kind);
             else
                 _session.Gather(find.Id);
+        }
+        else if (key == Key.E && _haul.Act())
+        {
         }
         else if (key == Key.C && AimPoint() is { } aim)
             _session.PlaceCellar(aim);
@@ -199,6 +217,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             foreach (var item in _session.Data.Items)
                 _session.GiveItem(item.Index, (item.Stack + 1) / 2);
+        }
+        else if (key == Key.K && _session.ShortcutsAllowed)
+        {
+            _session.MakeCart();
         }
         else if (key == Key.L && _session.ShortcutsAllowed)
         {
@@ -239,7 +261,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         float bestDot = 0.8f;
         foreach (var item in _session.Objects.Values)
         {
-            if (item.Kind != ObjectKind.Drop || NVector3.DistanceSquared(item.Latest.Position, chest) > PickUpReach * PickUpReach)
+            if (item.Kind != ObjectKind.Drop || (!item.Items.Empty && _session.Data.Items[item.Items.Item].Large) || NVector3.DistanceSquared(item.Latest.Position, chest) > PickUpReach * PickUpReach)
                 continue;
             float dot = NVector3.Dot(NVector3.Normalize(item.Latest.Position - eye), look);
             if (dot > bestDot)
@@ -262,12 +284,19 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 }
     }
 
+    /// <summary>Whether the player faces someone who offered to exchange names.</summary>
+    private bool Answering => _greeter != 0 && _clock - _greetedAt < GreetSeconds && Facing() == _greeter;
+
     private string Prompt()
     {
+        if (Answering && !_pack.Visible)
+            return "E: exchange names";
+        if (_session.Predicted.Burden != Burden.None && !_pack.Visible)
+            return _haul.Prompt;
         if (_find is { } find)
             return find.Prop.Kind == PropKind.Branch ? "E: pick up branch" : "E: pick up stone";
         if (_target == null)
-            return _pack.Visible ? "" : _work?.Prompt ?? "";
+            return _pack.Visible ? "" : _haul.Prompt + (_haul.Prompt != "" ? "\n" : "") + _work?.Prompt;
         var items = _target.Items;
         return items.Empty ? "E: take what is in the bag" : $"E: pick up {(items.Count > 1 ? items.Count + " " : "")}{_session.Data.Items[items.Item].Name}";
     }
@@ -290,11 +319,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>How far back the camera can sit without going into the ground or a wall.</summary>
     private float RoomBehind(Vector3 head, Vector3 back)
     {
-        _collision.Ground?.Prepare((head + back * _zoom).ToShared());
+        float zoom = Mathf.Max(_zoom, _cameraLift * 6f);
+        _collision.Ground?.Prepare((head + back * zoom).ToShared());
         _cameraQuery.Transform = new Transform3D(Basis.Identity, head);
-        _cameraQuery.Motion = back * _zoom;
+        _cameraQuery.Motion = back * zoom;
         float[] clear = GetWorld3D().DirectSpaceState.CastMotion(_cameraQuery);
-        return _cameraDistance = _zoom * clear[0];
+        return _cameraDistance = zoom * clear[0];
     }
 
     private NVector3? AimPoint()
@@ -349,7 +379,13 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             if (Input.IsMouseButtonPressed(MouseButton.Right) || Input.IsPhysicalKeyPressed(Key.F))
             {
-                if (_session.Data.HasShovels && _session.InHand?.Tool != ToolKind.Shovel)
+                if (_session.Predicted.Burden != Burden.None)
+                {
+                    if (_clock > _shovelHint)
+                        _hud.Say("Your hands are full.", 2f);
+                    _shovelHint = _clock + 3;
+                }
+                else if (_session.Data.HasShovels && _session.InHand?.Tool != ToolKind.Shovel)
                 {
                     if (_clock > _shovelHint)
                         _hud.Say("You need a shovel in hand to dig.", 2f);
@@ -409,11 +445,19 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             : state.Position;
         _self.Visible = true;
         _self.Position = (_session.Frames.PositionAt(state.Frame, now) + local).ToGodot();
-        _self.Hold(_session.InHand?.Index, _session.Data);
+        _self.Hold(state.Burden == Burden.None ? _session.InHand?.Index : null, _session.Data);
+        _self.Carry(state.Burden == Burden.Shoulder ? _session.Shoulder : null, _session.Data);
         _self.Pose(state.Facing, state.Flags, swings: false);
 
         double view = _session.ViewTick(renderClock);
-        _objects?.Draw(view);
+        ObjectPose? cart = null;
+        if (state.Burden == Burden.Cart)
+        {
+            NVector3 axle = _previous.Cart == state.Cart ? NVector3.Lerp(_previous.Axle + _previousOffset, state.Axle + _session.VisualOffset, blend) : state.Axle;
+            cart = CartShape.Pose(axle, local);
+        }
+        Cart = cart;
+        _objects?.Draw(view, cart);
         foreach (var (id, entity) in _session.Entities)
         {
             var pose = entity.Sample(view);
@@ -421,7 +465,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 AddChild(_others[id] = other = new CharacterView(new Color(0.9f, 0.6f, 0.3f), entity.Name));
             // Drawn where they stood on the island then, but on the island where it is now.
             other.Position = (_session.Frames.PositionAt(pose.Frame, now) + pose.Position).ToGodot();
-            other.Hold(entity.Held, _session.Data);
+            other.Hold(entity.Shoulder == null ? entity.Held : null, _session.Data);
+            other.Carry(entity.Shoulder, _session.Data);
             other.Pose(pose.Facing, (MoveFlags)pose.Flags, swings: true);
             other.ShowName(other.Position.DistanceSquaredTo(_camera.Position) < NameRange * NameRange);
         }
@@ -434,22 +479,25 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
 
         _camera.Rotation = new Vector3(_pitch, _yaw, 0);
-        Vector3 head = _self.Position + new Vector3(0, 1.6f, 0);
+        // From higher up and further back while pulling a cart, or it would fill the view.
+        _cameraLift = Mathf.MoveToward(_cameraLift, state.Burden == Burden.Cart ? 1.4f : 0f, (float)delta * 2.5f);
+        Vector3 head = _self.Position + new Vector3(0, 1.6f + _cameraLift, 0);
         _camera.Position = head + _camera.Basis.Z * RoomBehind(head, _camera.Basis.Z);
         if (_pack.Visible)
             (_target, _find) = (null, null);
         else
             FindTarget(state.Position);
         _work?.Aim(state, _yaw);
+        _haul.Aim(state, _yaw);
         _hud.Prompt.Text = Prompt();
         _hud.Show(state, _self.Position.Y, (float)delta);
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Count}\n" +
                        $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
                        "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack or use tool, 1-8 choose what to hold, right click dig, F raise, C cellar, E pick up or exchange names, Tab pack, wheel zoom, Esc free mouse, twice to leave" +
-                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, L drop a log, G get items" : "");
+                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, L drop a log, K make a cart, G get items" : "");
 
-        if (_autopilot is GatherPilot { Picture: { } name } && args.Get("pictures", "") is { Length: > 0 } album)
-            GetViewport().GetTexture().GetImage().SavePng($"{album}/{name}.png");
+        if ((_autopilot as GatherPilot)?.Picture is var name && (name ?? (_autopilot as HaulPilot)?.Picture) is { } photo && args.Get("pictures", "") is { Length: > 0 } album)
+            GetViewport().GetTexture().GetImage().SavePng($"{album}/{photo}.png");
         if (_autopilot?.Observe(now, local, state.Frame) == true)
         {
             if (args.Get("snapshot", "") is { Length: > 0 } picture)

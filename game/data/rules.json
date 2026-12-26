@@ -23,5 +23,10 @@
     "branchesPerTree": 3,
     // How many hits one on the marked notch counts for.
     "notchCounts": 2
+  },
+  "hauling": {
+    "cartHolds": 8,
+    // How much slower each thing in a cart makes whoever pulls it.
+    "slowPercentEach": 5
   }
 }

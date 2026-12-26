@@ -51,11 +51,16 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>The pack as it goes into the next save.</summary>
     public SavedStack[] SavedPack = [];
     public bool PackToSend;
-    public uint NextDropTick;
+    public uint NextDropTick, NextHaulTick;
     /// <summary>The slot of the pack that is in hand.</summary>
     public int Hand;
-    /// <summary>What others have been told is in hand: one more than the item, or 0 for nothing.</summary>
-    public uint ShownHeld;
+    /// <summary>What others have been told is in hand and on the shoulder: one more than the item, or 0 for nothing.</summary>
+    public (uint Hand, uint Shoulder) ShownHeld;
+    /// <summary>What is on the shoulder, and the id it has in saves.</summary>
+    public ItemStack Shoulder;
+    public uint ShoulderId;
+    /// <summary>The cart they pull, or 0.</summary>
+    public uint Cart;
     /// <summary>The tile this client was last told about missing trees from.</summary>
     public (int X, int Z)? PropsFrom;
 

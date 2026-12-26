@@ -116,6 +116,24 @@ public partial class CharacterView : Node3D
         Part(new BoxMesh { Size = size }, color, at);
     }
 
+    private ushort? _carried;
+    private Node3D? _load;
+
+    /// <summary>Puts something large on the right shoulder.</summary>
+    public void Carry(ushort? item, GameData data)
+    {
+        if (item == _carried)
+            return;
+        _carried = item;
+        _load?.QueueFree();
+        _load = null;
+        if (item is not { } index || index >= data.Items.Count)
+            return;
+        _load = CartModel.Large(data.Items[index], data);
+        _load.Position = new Vector3(0.38f, 1.62f, 0);
+        _body.AddChild(_load);
+    }
+
     public void Flash() => _flash = 1f;
 
     public override void _Process(double delta)

@@ -14,6 +14,8 @@ public sealed class RemoteEntity(uint id, string name)
     public string Name { get; internal set; } = name;
     /// <summary>What they have in their hand, or null for nothing.</summary>
     public ushort? Held { get; internal set; }
+    /// <summary>What they carry on their shoulder, or null for nothing.</summary>
+    public ushort? Shoulder { get; internal set; }
 
     internal void Add(uint tick, in EntityPose pose)
     {
@@ -114,6 +116,10 @@ public sealed class ClientSession : IDisposable
     /// <summary>The slot of the pack that is in hand.</summary>
     public int Hand { get; private set; }
     public ItemKind? InHand => Pack.KindIn(Hand);
+    /// <summary>What the local player carries on their shoulder, or null for nothing.</summary>
+    public ushort? Shoulder { get; private set; }
+    /// <summary>The local player took hold of a cart, or let go of one: its id, or 0.</summary>
+    public event Action<uint>? PullChanged;
     /// <summary>Someone nearby, or the local player, hit something with the right tool.</summary>
     public event Action<StruckInfo>? Struck;
     /// <summary>The local player's tool wore out.</summary>
@@ -248,6 +254,41 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    private void Ask(MessageType type, uint id)
+    {
+        _writer.Begin(type).UInt32(id);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>Takes a log or something else large onto the shoulder.</summary>
+    public void Lift(uint id) => Ask(MessageType.Lift, id);
+    /// <summary>Takes hold of a cart by its shafts.</summary>
+    public void Pull(uint cart) => Ask(MessageType.Pull, cart);
+    /// <summary>Puts what is on the shoulder into a cart.</summary>
+    public void LoadCart(uint cart) => Ask(MessageType.LoadCart, cart);
+
+    /// <summary>Takes something out of a cart onto the shoulder.</summary>
+    public void UnloadCart(uint cart, ushort item)
+    {
+        _writer.Begin(MessageType.UnloadCart).UInt32(cart);
+        _writer.UInt16(item);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>Lets go of whatever is on the shoulder, or of the cart.</summary>
+    public void PutDown()
+    {
+        _writer.Begin(MessageType.PutDown);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>For testing: creates a cart in front of the player.</summary>
+    public void MakeCart()
+    {
+        _writer.Begin(MessageType.MakeCart);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     /// <summary>For testing: creates items.</summary>
     public void GiveItem(ushort item, int count)
     {
@@ -353,8 +394,21 @@ public sealed class ClientSession : IDisposable
                     Struck?.Invoke(struck);
                 break;
             case MessageType.Held:
-                if (_entities.GetValueOrDefault(r.VarUInt()) is { } holder)
-                    holder.Held = ReadHeld(ref r);
+            {
+                uint holder = r.VarUInt();
+                var (hand, shoulder) = (ReadHeld(ref r), ReadHeld(ref r));
+                if (holder == LocalId)
+                    Shoulder = shoulder;
+                else if (_entities.TryGetValue(holder, out var other))
+                    (other.Held, other.Shoulder) = (hand, shoulder);
+                break;
+            }
+            case MessageType.Cargo:
+                if (_objects.GetValueOrDefault(r.VarUInt()) is { } cart && ReadCargo(ref r) is { } cargo)
+                {
+                    cart.Cargo = cargo;
+                    ObjectChanged?.Invoke(cart);
+                }
                 break;
             case MessageType.ToolBroke:
                 if (r.UInt16() is var broken && !r.Failed && broken < Data.Items.Count)
@@ -386,9 +440,10 @@ public sealed class ClientSession : IDisposable
                     bool resting = r.Bool();
                     var pose = ObjectPose.Read(ref r);
                     var items = form.Kind == ObjectKind.Drop ? ItemStack.Read(ref r) : default;
-                    if (r.Failed)
+                    var load = form.Kind == ObjectKind.Cart ? ReadCargo(ref r) : [];
+                    if (r.Failed || load == null)
                         break;
-                    var item = _objects[id] = new RemoteObject(id, form, items);
+                    var item = _objects[id] = new RemoteObject(id, form, items) { Cargo = load };
                     item.Add(tick, pose, resting);
                     ObjectChanged?.Invoke(item);
                 }
@@ -441,7 +496,7 @@ public sealed class ClientSession : IDisposable
             uint id = r.VarUInt();
             var entity = new RemoteEntity(id, r.String(SimConfig.MaxNameLength * 4));
             entity.Add(tick, new EntityPose(r.UInt16(), r.Vector3(), r.Single(), 0));
-            entity.Held = ReadHeld(ref r);
+            (entity.Held, entity.Shoulder) = (ReadHeld(ref r), ReadHeld(ref r));
             if (!r.Failed)
                 _entities[id] = entity;
         }
@@ -449,6 +504,16 @@ public sealed class ClientSession : IDisposable
 
     /// <summary>One more than the item, so that 0 can mean an empty hand.</summary>
     private ushort? ReadHeld(ref PacketReader r) => r.VarUInt() is > 0 and var item && item <= Data.Items.Count ? (ushort)(item - 1) : null;
+
+    /// <summary>Returns null if the message is damaged.</summary>
+    private ItemStack[]? ReadCargo(ref PacketReader r)
+    {
+        var cargo = new ItemStack[r.Byte()];
+        for (int i = 0; i < cargo.Length && !r.Failed; i++)
+            if ((cargo[i] = ItemStack.Read(ref r)) is { Empty: false } stack && stack.Item >= Data.Items.Count)
+                return null;
+        return r.Failed ? null : cargo;
+    }
 
     private void ReadMovers(ref PacketReader r)
     {
@@ -488,7 +553,11 @@ public sealed class ClientSession : IDisposable
             entity.Add(tick, new EntityPose(frame, origin + offset, facing, flags));
         }
 
+        // Before predicting again, because the cart in someone's hands is not solid to them.
+        bool pull = self.Cart != Confirmed.Cart;
         Confirmed = self;
+        if (pull)
+            PullChanged?.Invoke(self.Cart);
         if (_collision != null)
             Reconcile(self, acknowledged, tick);
         else
@@ -508,6 +577,7 @@ public sealed class ClientSession : IDisposable
             : float.MaxValue;
         if (error <= CorrectionThreshold && Vector3.Distance(predictedThen.Velocity, self.Velocity) < 0.1f
             && predictedThen.Stamina == self.Stamina && predictedThen.Flags == self.Flags && predictedThen.Slow == self.Slow
+            && predictedThen.Burden == self.Burden && predictedThen.Cart == self.Cart && Vector3.Distance(predictedThen.Axle, self.Axle) <= CorrectionThreshold
             && predictedThen.AirTicks == self.AirTicks && predictedThen.JumpWait == self.JumpWait)
             return;
 

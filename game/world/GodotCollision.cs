@@ -14,6 +14,8 @@ namespace Cloudwall.Game.World;
 public sealed class GodotCollision : ICollisionWorld
 {
     public const uint WorldLayer = 1;
+    /// <summary>Parked carts. Solid to people, but not to other carts.</summary>
+    public const uint CartLayer = 4;
     private const float Margin = 0.01f;
 
     private readonly Rid _space;
@@ -30,12 +32,20 @@ public sealed class GodotCollision : ICollisionWorld
         PhysicsServer3D.BodySetMode(_probe, PhysicsServer3D.BodyMode.Kinematic);
         PhysicsServer3D.BodyAddShape(_probe, _shape.GetRid());
         PhysicsServer3D.BodySetCollisionLayer(_probe, 0);
-        PhysicsServer3D.BodySetCollisionMask(_probe, WorldLayer);
+        PhysicsServer3D.BodySetCollisionMask(_probe, WorldLayer | CartLayer);
         PhysicsServer3D.BodySetSpace(_probe, space);
     }
 
     /// <summary>Set once the land is known. Worlds of only islands have none.</summary>
     public GroundCollision? Ground { get; set; }
+
+    public bool SweepWheels(NVector3 axle, NVector3 motion, out SweepHit hit)
+    {
+        PhysicsServer3D.BodySetCollisionMask(_probe, WorldLayer);
+        bool any = Sweep(axle, motion, out hit);
+        PhysicsServer3D.BodySetCollisionMask(_probe, WorldLayer | CartLayer);
+        return any;
+    }
 
     public bool Sweep(NVector3 feet, NVector3 motion, out SweepHit hit)
     {

@@ -1,0 +1,81 @@
+using System.Numerics;
+
+namespace Cloudwall.Shared.Sim;
+
+/// <summary>Something large that a character has hold of. They can only walk until they let go.</summary>
+public enum Burden : byte { None, Shoulder, Cart }
+
+public static partial class Locomotion
+{
+    /// <summary>The steepest rise a cart can be pulled up: about 24 degrees.</summary>
+    private const float MaxCartRise = 0.45f;
+    /// <summary>How deep the wheels can go into water.</summary>
+    private const float MaxCartDepth = 0.8f;
+    private const float WheelLift = 0.35f, WheelDrop = 0.6f;
+    private const float MaxCartStep = 0.25f;
+    /// <summary>Someone who gets this far from the end of the shafts, or this far above or below the wheels, has lost hold.</summary>
+    private const float CartSlip = 1.6f, MaxCartTilt = 2.2f;
+
+    /// <summary>
+    /// Pulls the cart along behind a character, or pushes it back when they walk into it. If the wheels can't follow, the
+    /// character stays where they were.
+    /// </summary>
+    /// <param name="before">Where they stood before this step.</param>
+    private static void Haul(ref MoveState s, Vector3 before, ref Vector3 feet, ref Vector3 velocity, bool grounded, ICollisionWorld world)
+    {
+        static Vector3 Flat(Vector3 v) => v with { Y = 0f };
+        // Someone may have raised or dug away the ground below the wheels.
+        float buried = world.GroundAt(s.Axle) - s.Axle.Y;
+        if (buried is > 0.05f and < MaxBuried)
+            s.Axle.Y += buried;
+        else if (world.SweepWheels(s.Axle, new Vector3(0f, -MaxCartTilt, 0f), out var below))
+            s.Axle += below.Travel;
+        Vector3 to = Flat(feet - s.Axle);
+        float distance = to.Length();
+        if (distance > CartShape.Longest + CartSlip || distance < 0.2f || MathF.Abs(feet.Y - s.Axle.Y) > MaxCartTilt)
+        {
+            s.LetGo();
+            return;
+        }
+        // More than the longest pulls it along, less than the shortest pushes it back.
+        float gap = distance - Math.Clamp(distance, CartShape.Shortest, CartShape.Longest);
+        if (gap == 0f)
+            return;
+        Vector3 motion = to / distance * Math.Clamp(gap, -MaxCartStep, MaxCartStep);
+        if (Roll(ref s.Axle, motion, world))
+            return;
+        // It is stuck, so only let them move in a way that slackens the shafts.
+        float gapBefore = Flat(before - s.Axle).Length();
+        gapBefore -= Math.Clamp(gapBefore, CartShape.Shortest, CartShape.Longest);
+        if (MathF.Abs(gap) <= MathF.Abs(gapBefore))
+            return;
+        if (!grounded)
+        {
+            s.LetGo();
+            return;
+        }
+        feet = before;
+        velocity = Vector3.Zero;
+    }
+
+    /// <summary>Rolls the wheels over the ground. Returns false, and leaves them alone, if something is in the way.</summary>
+    private static bool Roll(ref Vector3 axle, Vector3 motion, ICollisionWorld world)
+    {
+        Vector3 p = axle, lift = new(0f, WheelLift, 0f);
+        p += world.SweepWheels(p, lift, out var up) ? up.Travel : lift;
+        if (world.SweepWheels(p, motion, out _))
+            return false;
+        p += motion;
+        // No floor means a drop too high for the wheels, such as the edge of the world.
+        if (!world.SweepWheels(p, new Vector3(0f, -(p.Y - axle.Y) - WheelDrop, 0f), out var down) || down.Normal.Y < MinFloorY)
+            return false;
+        p += down.Travel;
+        float rise = -(down.Normal.X * motion.X + down.Normal.Z * motion.Z) / (down.Normal.Y * motion.Length());
+        // One that is too deep already may still come out toward the shore.
+        float depth = world.WaterAt(p, out _) - p.Y;
+        if (rise > MaxCartRise && p.Y > axle.Y || depth > MaxCartDepth && !(depth < world.WaterAt(axle, out _) - axle.Y))
+            return false;
+        axle = p;
+        return true;
+    }
+}

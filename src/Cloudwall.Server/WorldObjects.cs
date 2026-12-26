@@ -25,6 +25,8 @@ public interface IObjectPhysics
     /// <summary>Players pass through moving objects, because each computer sees those at a slightly different moment.</summary>
     void SetMoving(uint id);
     void SetResting(uint id, in ObjectPose pose);
+    /// <summary>Sets a cart down on whatever is below it, and reports where that is.</summary>
+    void Park(uint id, in ObjectPose pose);
     /// <summary>Lists every object that isn't asleep.</summary>
     void Collect(List<ObjectReport> reports);
 }
@@ -64,6 +66,8 @@ public sealed class WorldObjects
         public uint EndTick;
         public ObjectPose Pose = pose;
         public bool Moving;
+        /// <summary>A cart that someone is pulling. It goes where they do, and the physics leaves it alone.</summary>
+        public bool Pulled;
         public uint LastReport;
         /// <summary>Where it was when it last got anywhere, and when that was.</summary>
         public Vector3 Reached = pose.Position;
@@ -102,6 +106,8 @@ public sealed class WorldObjects
     private readonly List<uint> _found = [], _ended = [];
     private readonly List<(float Order, Item Item)> _sorted = [];
     private readonly List<uint> _rested = [], _removed = [], _added = [];
+    /// <summary>Carts whose load changed. Each is news only once per tick.</summary>
+    private readonly HashSet<uint> _loaded = [];
     private uint _nextId = 1, _tick;
 
     public WorldObjects(IObjectPhysics physics, float voidHeight, GameData data, WorldChanges? saved)
@@ -175,7 +181,7 @@ public sealed class WorldObjects
     /// </summary>
     private void JoinPile(uint id)
     {
-        if (!_items.TryGetValue(id, out var landed) || landed.Contents is not [{ Wear: 0 } stack] || _data.Items[stack.Item].Uses != 0)
+        if (!_items.TryGetValue(id, out var landed) || landed.Contents is not [{ Wear: 0 } stack] || _data.Items[stack.Item] is not { Uses: 0, Large: false })
             return;
         Item? pile = null;
         foreach (var other in Near(landed.Pose.Position, PileDistance))
@@ -225,6 +231,49 @@ public sealed class WorldObjects
         _unsavedGone.Clear();
     }
 
+    // --- Carts and shoulders --------------------------------------------------------------------
+
+    /// <summary>What is in a cart, or null if there is no such cart.</summary>
+    public IReadOnlyList<ItemStack>? CargoOf(uint id) =>
+        _items.TryGetValue(id, out var item) && item.Kind == ObjectKind.Cart ? item.Contents : null;
+
+    internal void SetCargo(uint id, ItemStack[] cargo)
+    {
+        _items[id].Contents = cargo;
+        _unsaved.Add(id);
+        _loaded.Add(id);
+    }
+
+    /// <summary>An id for something that only saves know about.</summary>
+    internal uint NewId() => _nextId++;
+
+    /// <summary>Removes something from saves that isn't in the world.</summary>
+    internal void Forget(uint id) => _unsavedGone.Add(id);
+
+    internal void StartPull(uint id)
+    {
+        var cart = _items[id];
+        cart.Pulled = true;
+        StartMoving(cart);
+        // Anything lying on it should fall.
+        WakeAround(cart.Pose.Position, CartShape.Length);
+    }
+
+    internal void MovePulled(uint id, in ObjectPose pose)
+    {
+        _items[id].Pose = pose;
+        _grid.Set(id, pose.Position);
+    }
+
+    /// <summary>Leaves a cart where it is. The physics lowers its shafts to the ground, and then it rests.</summary>
+    internal void StopPull(uint id)
+    {
+        var cart = _items[id];
+        cart.Pulled = false;
+        cart.LastReport = _tick;
+        _physics.Park(id, cart.Pose);
+    }
+
     public void Push(uint id, Vector3 velocity, Vector3 spin)
     {
         if (!_items.TryGetValue(id, out var item))
@@ -251,7 +300,8 @@ public sealed class WorldObjects
             Vector3 to = item.Pose.Position - at;
             if (flat)
                 to.Y = 0f;
-            if (item.Moving || to.Length() > radius + item.Form.Reach)
+            // Logs that move are simulated anyway. A cart that was just let go is only set down once, so it must hear of this.
+            if ((item.Moving && (item.Kind != ObjectKind.Cart || item.Pulled)) || to.Length() > radius + item.Form.Reach)
                 continue;
             item.SlowTicks = item.StillTicks = 0;
             _physics.Wake(item.Id);
@@ -279,7 +329,7 @@ public sealed class WorldObjects
         float nearest = reach;
         foreach (var item in Near(feet, reach + ObjectForm.LongestReach + 1f))
         {
-            if (item.Kind == ObjectKind.Drop)
+            if (!item.Form.IsWood)
                 continue;
             if (item.Form.InFront(item.Pose, feet, forward) is { } distance && distance < nearest)
                 (best, nearest) = (item, distance);
@@ -331,9 +381,15 @@ public sealed class WorldObjects
         _physics.Collect(_reports);
         foreach (var report in _reports)
         {
-            if (!_items.TryGetValue(report.Id, out var item))
+            if (!_items.TryGetValue(report.Id, out var item) || item.Pulled)
                 continue;
             item.LastReport = tick;
+            if (item.Kind == ObjectKind.Cart && !item.Moving && SamePlace(report.Pose, item.Pose, NudgeDistance, NudgeTurn))
+            {
+                // Too small a change to tell anyone, so it must be exactly where they think it is.
+                _physics.SetResting(item.Id, item.Pose);
+                continue;
+            }
             if (!item.Moving && !SamePlace(report.Pose, item.Pose, NudgeDistance, NudgeTurn))
             {
                 StartMoving(item);
@@ -365,7 +421,7 @@ public sealed class WorldObjects
             Remove(id);
         _ended.Clear();
         foreach (uint id in _moving)
-            if (tick - _items[id].LastReport > SilentTicks)
+            if (!_items[id].Pulled && tick - _items[id].LastReport > SilentTicks)
                 _ended.Add(id);
         foreach (uint id in _ended)
             Rest(_items[id]);
@@ -412,6 +468,14 @@ public sealed class WorldObjects
             if (viewer.Known.Remove(id))
                 _ended.Add(id);
         SendLeave(w, send);
+        foreach (uint id in _loaded)
+        {
+            if (!viewer.Known.ContainsKey(id) || !_items.TryGetValue(id, out var cart))
+                continue;
+            w.Begin(MessageType.Cargo).VarUInt(id);
+            WriteCargo(w, cart.Contents);
+            send(Delivery.Reliable);
+        }
         // At once, so that there is no gap between a tree disappearing and its trunk falling.
         _sorted.Clear();
         foreach (uint id in _added)
@@ -426,6 +490,14 @@ public sealed class WorldObjects
     {
         _removed.Clear();
         _added.Clear();
+        _loaded.Clear();
+    }
+
+    private static void WriteCargo(PacketWriter w, ItemStack[] cargo)
+    {
+        w.Byte((byte)cargo.Length);
+        foreach (var stack in cargo)
+            stack.Write(w);
     }
 
     private void SendLeave(PacketWriter w, Action<Delivery> send)
@@ -482,6 +554,8 @@ public sealed class WorldObjects
             item.Write(w);
             if (item.Kind == ObjectKind.Drop)
                 (item.Contents is [var only] ? only : default).Write(w);
+            else if (item.Kind == ObjectKind.Cart)
+                WriteCargo(w, item.Contents);
         }
         send(Delivery.Reliable);
     }

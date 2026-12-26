@@ -38,6 +38,13 @@ public struct MoveState()
     public byte AirTicks;
     /// <summary>For this many more ticks, the character still jumps as soon as it can.</summary>
     public byte JumpWait;
+    /// <summary>What they have hold of. The server decides when that starts. It can end by itself, such as in deep water.</summary>
+    public Burden Burden;
+    /// <summary>The cart they pull, and where its wheels are. Meaningless otherwise.</summary>
+    public uint Cart;
+    public Vector3 Axle;
+
+    public void LetGo() => (Burden, Cart, Axle) = (Burden.None, 0, default);
 
     /// <summary>1 is full speed.</summary>
     public readonly float Pace => 1f - Slow / 100f;
@@ -75,9 +82,23 @@ public struct MoveState()
         w.Byte(Slow);
         w.Byte(AirTicks);
         w.Byte(JumpWait);
+        w.Byte((byte)Burden);
+        if (Burden != Burden.Cart)
+            return;
+        w.VarUInt(Cart);
+        w.Vector3(Axle);
     }
 
-    public static MoveState Read(ref PacketReader r) => new()
+    public static MoveState Read(ref PacketReader r)
+    {
+        var s = ReadBasics(ref r);
+        s.Burden = (Burden)r.Byte();
+        if (s.Burden == Burden.Cart)
+            (s.Cart, s.Axle) = (r.VarUInt(), r.Vector3());
+        return s;
+    }
+
+    private static MoveState ReadBasics(ref PacketReader r) => new()
     {
         Frame = r.UInt16(),
         Position = r.Vector3(),
