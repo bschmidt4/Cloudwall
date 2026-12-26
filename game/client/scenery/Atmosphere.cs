@@ -1,39 +1,101 @@
+using System.Collections.Generic;
+using Cloudwall.Shared.World;
 using Godot;
 using Environment = Godot.Environment;
 
 namespace Cloudwall.Game.Client.Scenery;
 
-/// <summary>Sun, sky, haze and the layers of cloud filling the void.</summary>
+/// <summary>Sun, moon, sky, haze and the layers of cloud filling the void.</summary>
 public partial class Atmosphere : Node3D
 {
     private readonly Node3D _sea = new();
+    private readonly List<ShaderMaterial> _clouds = [];
+    private ShaderMaterial _sky = null!;
+    private DirectionalLight3D _light = null!;
+    private Environment _air = null!;
+
+    /// <summary>How far the paths of the sun and moon lean away from straight overhead.</summary>
+    private static readonly float Lean = Mathf.DegToRad(40f);
+    private static readonly Color DayLight = new(1f, 0.94f, 0.82f), LowLight = new(1f, 0.62f, 0.36f), MoonLight = new(0.62f, 0.75f, 1f);
+
+    /// <summary>A color by day, at sunrise and sunset, and by night.</summary>
+    private readonly record struct Shades(Color Day, Color Low, Color Night)
+    {
+        /// <param name="daylight">See <see cref="DayTime.Daylight"/>.</param>
+        /// <param name="low">How close the sun is to the horizon, from 0 to 1.</param>
+        public Color At(float daylight, float low) => Night.Lerp(Day, daylight).Lerp(Low, low);
+    }
+
+    private static readonly Shades
+        Zenith = new(new(0.20f, 0.43f, 0.76f), new(0.24f, 0.32f, 0.55f), new(0.035f, 0.06f, 0.15f)),
+        Middle = new(new(0.47f, 0.70f, 0.90f), new(0.72f, 0.58f, 0.62f), new(0.07f, 0.12f, 0.25f)),
+        Horizon = new(new(0.86f, 0.90f, 0.90f), new(0.98f, 0.68f, 0.46f), new(0.15f, 0.22f, 0.36f)),
+        Fog = new(new(0.74f, 0.84f, 0.92f), new(0.86f, 0.66f, 0.58f), new(0.12f, 0.18f, 0.30f)),
+        // Cool shadows against warm light carry most of the painted look.
+        Ambient = new(new(0.52f, 0.63f, 0.82f), new(0.55f, 0.53f, 0.66f), new(0.26f, 0.36f, 0.62f)),
+        OnClouds = new(Colors.White, new(0.98f, 0.74f, 0.62f), new(0.13f, 0.18f, 0.30f));
+
+    /// <summary>The direction to something that rises at 0 and sets at 1.</summary>
+    private static Vector3 Path(float part)
+    {
+        (float sin, float cos) = Mathf.SinCos(part * Mathf.Pi);
+        return new Vector3(cos, sin * Mathf.Cos(Lean), -sin * Mathf.Sin(Lean));
+    }
+
+    /// <param name="time">See <see cref="DayTime"/>.</param>
+    public void SetTime(float time)
+    {
+        float daylight = DayTime.Daylight(time);
+        bool night = time >= DayTime.Sunset;
+        // At night the sun goes on below the ground, so that it comes up where it should.
+        Vector3 sun = Path(night ? 1f + (time - DayTime.Sunset) / (1f - DayTime.Sunset) : time / DayTime.Sunset), moon = Path((time - DayTime.Sunset) / (1f - DayTime.Sunset));
+        // The sun has set once it reaches the horizon, but the sky glows for a little while before and after.
+        float fromHorizon = Mathf.Min(Mathf.Min(time, 1f - time), Mathf.Abs(time - DayTime.Sunset));
+        float low = 1f - Mathf.SmoothStep(0f, DayTime.Twilight * 1.6f, fromHorizon);
+        low *= night ? 0.45f : 0.45f + 0.4f * Mathf.SmoothStep(0f, 0.01f, fromHorizon);
+        // One light is both, because each one costs as much as drawing all shadows again. Both are out when they change places.
+        float moonUp = night ? Mathf.SmoothStep(0f, 0.03f, Mathf.Min(time - DayTime.Sunset, 1f - time)) : 0f;
+        _light.LookAtFromPosition(Vector3.Zero, night ? -moon : -sun);
+        _light.LightColor = night ? MoonLight : DayLight.Lerp(LowLight, low);
+        _light.LightEnergy = night ? 0.42f * moonUp : 1.7f * daylight;
+        _light.Visible = _light.LightEnergy > 0.001f;
+
+        _sky.SetShaderParameter("zenith", Zenith.At(daylight, low));
+        _sky.SetShaderParameter("middle", Middle.At(daylight, low));
+        _sky.SetShaderParameter("horizon", Horizon.At(daylight, low));
+        _sky.SetShaderParameter("to_sun", sun);
+        _sky.SetShaderParameter("to_moon", moon);
+        _sky.SetShaderParameter("night", night ? moonUp : 0f);
+        Color clouds = OnClouds.At(daylight, low);
+        var onClouds = new Vector3(clouds.R, clouds.G, clouds.B);
+        _sky.SetShaderParameter("light", onClouds);
+        foreach (var layer in _clouds)
+            layer.SetShaderParameter("light", onClouds);
+        // Between day and night, when neither the sun nor the moon shines, the sky must not leave it darker than at midnight.
+        _air.AmbientLightEnergy = 0.75f + 0.9f * (1f - (night ? moonUp : daylight));
+        _air.AmbientLightColor = Ambient.At(daylight, low);
+        _air.FogLightColor = Fog.At(daylight, low);
+    }
 
     public override void _Ready()
     {
-        AddChild(new DirectionalLight3D
+        AddChild(_light = new DirectionalLight3D
         {
-            RotationDegrees = new Vector3(-38, 142, 0),
-            LightColor = new Color(1f, 0.94f, 0.82f),
-            LightEnergy = 1.7f,
             ShadowEnabled = true,
             ShadowBlur = 1.4f,
             DirectionalShadowMaxDistance = 180f,
         });
         AddChild(new WorldEnvironment
         {
-            Environment = new Environment
+            Environment = _air = new Environment
             {
                 BackgroundMode = Environment.BGMode.Sky,
-                Sky = new Sky { SkyMaterial = Look.Material("sky"), RadianceSize = Sky.RadianceSizeEnum.Size128 },
+                Sky = new Sky { SkyMaterial = _sky = Look.Material("sky"), RadianceSize = Sky.RadianceSizeEnum.Size128 },
                 AmbientLightSource = Environment.AmbientSource.Color,
-                // Cool shadows against warm light carry most of the painted look.
-                AmbientLightColor = new Color(0.52f, 0.63f, 0.82f),
-                AmbientLightEnergy = 0.75f,
                 TonemapMode = Environment.ToneMapper.Aces,
                 TonemapExposure = 1.05f,
                 TonemapWhite = 4f,
                 FogEnabled = true,
-                FogLightColor = new Color(0.74f, 0.84f, 0.92f),
                 FogDensity = 0.00055f,
                 FogAerialPerspective = 0.35f,
                 FogSkyAffect = 0f,
@@ -54,18 +116,21 @@ public partial class Atmosphere : Node3D
         for (int i = 0; i < layers.Length; i++)
         {
             float deep = i / 3f;
+            var material = Look.Material("cloud_sea",
+                ("cover", layers[i].Cover), ("drift", layers[i].Drift),
+                ("crest", new Color(0.98f, 0.96f, 0.93f).Lerp(new Color(0.70f, 0.80f, 0.90f), deep)),
+                ("trough", new Color(0.68f, 0.78f, 0.89f).Lerp(new Color(0.50f, 0.64f, 0.80f), deep)));
+            _clouds.Add(material);
             _sea.AddChild(new MeshInstance3D
             {
                 Mesh = new PlaneMesh { Size = new Vector2(9000, 9000), SubdivideWidth = 160, SubdivideDepth = 160 },
                 Position = new Vector3(0, layers[i].Y, 0),
-                MaterialOverride = Look.Material("cloud_sea",
-                    ("cover", layers[i].Cover), ("drift", layers[i].Drift),
-                    ("crest", new Color(0.98f, 0.96f, 0.93f).Lerp(new Color(0.70f, 0.80f, 0.90f), deep)),
-                    ("trough", new Color(0.68f, 0.78f, 0.89f).Lerp(new Color(0.50f, 0.64f, 0.80f), deep))),
+                MaterialOverride = material,
                 SortingOffset = layers[i].Y * 10f,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             });
         }
+        SetTime(DayTime.Always);
     }
 
     public override void _Process(double delta)

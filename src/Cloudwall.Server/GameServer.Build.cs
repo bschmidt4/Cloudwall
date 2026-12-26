@@ -148,7 +148,7 @@ public sealed partial class GameServer
 
     // --- Who may do what ------------------------------------------------------------------------
 
-    private static Vector3 Eyes(ServerPlayer p) => p.World + new Vector3(0f, 1.5f, 0f);
+    private static Vector3 Eyes(ServerPlayer p) => p.World + new Vector3(0f, Drinking.EyeHeight, 0f);
 
     /// <summary>Whether no built wall is between someone and a point.</summary>
     private bool Sees(ServerPlayer p, Vector3 at) => !_collision.WallBetween(Eyes(p), at);

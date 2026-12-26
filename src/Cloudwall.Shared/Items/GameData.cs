@@ -70,6 +70,8 @@ public sealed partial class GameData
     public int LargeDropHours { get; }
     public BuildRules Building { get; }
     public IReadOnlyList<PieceKind> Pieces { get; }
+    /// <summary>Null if there are no days or needs here.</summary>
+    public LivingRules? Living { get; }
     private readonly Dictionary<ItemKind, PieceKind> _pieceOf = [];
 
     private sealed record ItemLine(
@@ -85,8 +87,11 @@ public sealed partial class GameData
         [property: JsonRequired] int[] TreeHits, [property: JsonRequired] int[] BoulderHits, [property: JsonRequired] int[] BoulderStones,
         [property: JsonRequired] int TrunkHitsPerLog, [property: JsonRequired] int LogHits, [property: JsonRequired] int PlanksPerLog,
         [property: JsonRequired] int BranchesPerTree, [property: JsonRequired] int NotchCounts);
+    private sealed record LivingLine(
+        int DayMinutes, float FoodMinutes, float WaterMinutes, float StarveMinutes, float HealMinutes, float ExposeMinutes, float RecoverMinutes,
+        float ExposedMinutes, int DrinkGives, Dictionary<string, RegionClimate> Climate, float WetChill, int WetSeconds, float Shelter);
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
-        int LargeDropHours = 24, BuildRules? Building = null);
+        int LargeDropHours = 24, BuildRules? Building = null, LivingLine? Living = null);
     private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material);
 
     private static readonly JsonSerializerOptions Format = new()
@@ -179,6 +184,36 @@ public sealed partial class GameData
         foreach (var m in new[] { Building.Wood, Building.Stone })
             Check(m is { Up: >= 1 and <= 100, Side: >= 1 and <= 100, Hang: >= 1 and <= 100 }, "rules.json: up, side and hang must be 1 to 100.");
         Pieces = ReadPieces(pieces);
+        Living = file.Living is { } living ? ReadLiving(living) : null;
+    }
+
+    private static LivingRules ReadLiving(LivingLine l)
+    {
+        Check(l.DayMinutes is >= 1 and <= 1440, "rules.json: dayMinutes must be 1 to 1440.");
+        foreach (var (name, minutes) in new[]
+        {
+            ("foodMinutes", l.FoodMinutes), ("waterMinutes", l.WaterMinutes), ("starveMinutes", l.StarveMinutes), ("healMinutes", l.HealMinutes),
+            ("exposeMinutes", l.ExposeMinutes), ("recoverMinutes", l.RecoverMinutes), ("exposedMinutes", l.ExposedMinutes),
+        })
+            Check(minutes is >= 0.05f and <= 100_000f, $"rules.json: {name} must be 0.05 to 100000.");
+        Check(l.DrinkGives is >= 1 and <= 100, "rules.json: drinkGives must be 1 to 100.");
+        Check(l.WetChill is >= 0f and <= 3f, "rules.json: wetChill must be 0 to 3.");
+        Check(l.WetSeconds is >= 0 and <= 3600, "rules.json: wetSeconds must be 0 to 3600.");
+        Check(l.Shelter is >= 0f and <= 1f, "rules.json: shelter must be 0 to 1.");
+        Check(l.Climate != null, "rules.json: climate is empty.");
+        var climate = new Dictionary<Biome, RegionClimate>();
+        foreach (var biome in Enum.GetValues<Biome>())
+        {
+            if (biome == Biome.Void)
+                continue;
+            string name = biome.ToString().ToLowerInvariant();
+            Check(l.Climate.Remove(name, out var region) && region is { Day: >= -3f and <= 3f, Night: >= -3f and <= 3f },
+                $"rules.json: climate needs {name}, with day and night from -3 to 3.");
+            climate[biome] = region;
+        }
+        Check(l.Climate.Count == 0, $"rules.json: there is no region called \"{l.Climate.Keys.FirstOrDefault()}\".");
+        return new LivingRules(l.DayMinutes, l.FoodMinutes, l.WaterMinutes, l.StarveMinutes, l.HealMinutes, l.ExposeMinutes, l.RecoverMinutes,
+            l.ExposedMinutes, l.DrinkGives, climate, l.WetChill, l.WetSeconds, l.Shelter);
     }
 
     private List<Recipe> ReadRecipes(string text)

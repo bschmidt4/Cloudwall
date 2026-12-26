@@ -21,6 +21,60 @@ public partial class Hud : CanvasLayer
     /// <summary>What a new player could do next.</summary>
     public Label Advice { get; } = new() { HorizontalAlignment = HorizontalAlignment.Center };
 
+    /// <summary>Someone's health and needs, from full to empty.</summary>
+    private sealed partial class Meter : HBoxContainer
+    {
+        private readonly ProgressBar _bar = new() { MaxValue = Vitals.Full, ShowPercentage = false, CustomMinimumSize = new Vector2(180, 12), SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        private readonly StyleBoxFlat _fill = new();
+        private readonly Label _label = new() { CustomMinimumSize = new Vector2(76, 0) };
+
+        public Meter() : this("") { }
+
+        public Meter(string name)
+        {
+            _fill.SetCornerRadiusAll(4);
+            _bar.AddThemeStyleboxOverride("fill", _fill);
+            _label.Text = name;
+            AddChild(_label);
+            AddChild(_bar);
+        }
+
+        public void Show(float value, Color color, bool warn, float clock)
+        {
+            _bar.Value = value;
+            _fill.BgColor = color;
+            // Pulses while something needs attention.
+            Modulate = warn ? new Color(1f, 1f, 1f, 0.65f + 0.35f * Mathf.Sin(clock * 5f)) : Colors.White;
+        }
+
+        public string Title { set => _label.Text = value; }
+    }
+
+    private const float Low = 20f;
+    private readonly VBoxContainer _meters = new() { Visible = false };
+    private readonly Meter _health = new("Health"), _food = new("Food"), _water = new("Water"), _exposure = new();
+    private readonly Label _weather = new();
+
+    /// <param name="vitals">Null on worlds without needs.</param>
+    public void ShowVitals(Vitals? vitals, (float Feels, bool Wet) weather, float clock)
+    {
+        _meters.Visible = vitals != null;
+        if (vitals is not { } v)
+            return;
+        bool exposed = Mathf.Abs(v.Exposure) >= Vitals.Full - 1f;
+        _health.Show(v.Health, new Color(0.85f, 0.28f, 0.25f), v.Food == 0f || v.Water == 0f || exposed, clock);
+        _food.Show(v.Food, new Color(0.86f, 0.62f, 0.25f), v.Food < Low, clock);
+        _water.Show(v.Water, new Color(0.3f, 0.6f, 0.9f), v.Water < Low, clock);
+        _exposure.Visible = v.Exposure != 0f;
+        _exposure.Title = v.Exposure < 0f ? "Cold" : "Heat";
+        _exposure.Show(Mathf.Abs(v.Exposure), v.Exposure < 0f ? new Color(0.62f, 0.85f, 1f) : new Color(1f, 0.5f, 0.15f), Mathf.Abs(v.Exposure) > 60f, clock);
+        string feels = weather.Feels switch
+        {
+            < -0.7f => "Freezing", < -Vitals.Pleasant => "Cold", > 0.7f => "Scorching", > Vitals.Pleasant => "Hot", _ => "",
+        };
+        _weather.Text = weather.Wet ? feels == "" ? "Wet" : feels + ", wet" : feels;
+    }
+
     public override void _Ready()
     {
         _fade.SetAnchorsPreset(Control.LayoutPreset.FullRect);
@@ -29,6 +83,11 @@ public partial class Hud : CanvasLayer
         Status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         (Status.AnchorRight, Status.OffsetRight) = (1f, -16f);
         AddChild(Status);
+        foreach (var part in new Control[] { _weather, _exposure, _health, _food, _water })
+            _meters.AddChild(part);
+        _meters.GrowVertical = Control.GrowDirection.Begin;
+        _meters.Alignment = BoxContainer.AlignmentMode.End;
+        Place(_meters, 0f, 1f, new Rect2(20, -160, 270, 140));
         _fill.SetCornerRadiusAll(4);
         _stamina.AddThemeStyleboxOverride("fill", _fill);
         Place(_stamina, 0.5f, 1f, new Rect2(-140, -112, 280, 12));
@@ -57,8 +116,23 @@ public partial class Hud : CanvasLayer
     public void ShowDeath(DeathCause cause)
     {
         _flash = 1f;
-        _flashColor = cause == DeathCause.Void ? Colors.Black : new Color(0.02f, 0.1f, 0.18f);
-        Say(cause == DeathCause.Void ? "You were lost to the void." : "You drowned.");
+        _flashColor = cause switch
+        {
+            DeathCause.Drowned => new Color(0.02f, 0.1f, 0.18f),
+            DeathCause.Cold => new Color(0.75f, 0.85f, 0.95f),
+            DeathCause.Heat => new Color(0.5f, 0.18f, 0.05f),
+            _ => Colors.Black,
+        };
+        Say(cause switch
+        {
+            DeathCause.Void => "You were lost to the void.",
+            DeathCause.Drowned => "You drowned.",
+            DeathCause.Starved => "You starved.",
+            DeathCause.Thirst => "You died of thirst.",
+            DeathCause.Cold => "You froze to death.",
+            DeathCause.Heat => "You died of the heat.",
+            _ => "You died.",
+        });
     }
 
     /// <param name="height">The character's height in the world. Far below the clouds, all light fades.</param>

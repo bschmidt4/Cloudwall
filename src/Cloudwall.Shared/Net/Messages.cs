@@ -53,6 +53,10 @@ public enum MessageType : byte
     Allow = 28,
     /// <summary>Take a workbench onto the shoulder.</summary>
     TakeBench = 29,
+    /// <summary>Drink from water nearby.</summary>
+    Drink = 30,
+    /// <summary>Move the time of day on. Refused unless the server allows test shortcuts.</summary>
+    SkipTime = 31,
 
     // Server to client
     Welcome = 64,
@@ -105,6 +109,10 @@ public enum MessageType : byte
     Chest = 94,
     /// <summary>Everyone the player has met, and who of them may build.</summary>
     People = 95,
+    /// <summary>What time of day it was at some tick.</summary>
+    DayTime = 96,
+    /// <summary>The player's own health and needs.</summary>
+    Vitals = 97,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>
@@ -136,4 +144,4 @@ public readonly record struct StruckInfo(uint By, PropId? Prop, uint Object, flo
     }
 }
 
-public enum DeathCause : byte { Void, Drowned }
+public enum DeathCause : byte { Void, Drowned, Starved, Thirst, Cold, Heat }

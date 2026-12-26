@@ -28,6 +28,8 @@ public sealed class ServerOptions
     public bool AllowShortcuts { get; init; }
     /// <summary>Lets players build and dig right at the start points. For testing only.</summary>
     public bool BuildAnywhere { get; init; }
+    /// <summary>What time of day it is when the server starts, from 0 to 1. Null to follow the real clock.</summary>
+    public float? TimeOfDay { get; init; }
     /// <summary>Called before anything is put into the world, because it may stand on a floor.</summary>
     public Action<BuildingMap>? BuildingsLoaded { get; init; }
 }
@@ -96,6 +98,7 @@ public sealed partial class GameServer
         _net = net;
         _collision = collision;
         _options = options;
+        StartDay();
         var saved = options.Store?.Load();
         // Better to refuse to open the world than to stop when that player joins.
         foreach (var player in saved?.Players ?? [])
@@ -266,6 +269,8 @@ public sealed partial class GameServer
             MessageType.Repair when known => OnRepair(player!, ref r),
             MessageType.StopMaking when known => OnStopMaking(player!, ref r),
             MessageType.MakeCart when known && _options.AllowShortcuts => OnMakeCart(player!, ref r),
+            MessageType.Drink when known => OnDrink(player!, ref r),
+            MessageType.SkipTime when known && _options.AllowShortcuts => OnSkipTime(player!, ref r),
             // Inputs can overtake the greeting being processed. Harmless.
             MessageType.Input => true,
             _ => false,
@@ -311,6 +316,7 @@ public sealed partial class GameServer
         if (record == null || !TryReturn(p, record.State, record.Ground))
             Spawn(p);
         LoadPack(p, record);
+        p.Vitals = record?.Vitals ?? new Vitals();
         _byPeer[peer] = p;
         _players[p.Id] = p;
         _grid.Set(p.Id, p.World);
@@ -329,6 +335,9 @@ public sealed partial class GameServer
         _writer.Bool(_options.AllowShortcuts);
         Send(peer, Delivery.Reliable);
         SendPack(p);
+        if (WriteDayTime())
+            Send(peer, Delivery.Reliable);
+        SendVitals(p);
         WriteFrames();
         Send(peer, Delivery.Reliable);
         if (_terrain != null)
@@ -377,6 +386,8 @@ public sealed partial class GameServer
         LetGo(p);
         LosePack(p, cause);
         Spawn(p);
+        p.Vitals = new Vitals();
+        SendVitals(p);
         _writer.Begin(MessageType.Died).Byte((byte)cause);
         Send(p.Peer, Delivery.Reliable);
     }
@@ -485,7 +496,7 @@ public sealed partial class GameServer
             return;
         float ground = p.State.Frame == 0 && _terrain != null
             ? _terrain.Map.StandingHeightAt(p.State.Position.X, p.State.Position.Z) : float.NaN;
-        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, p.State, ground, p.SavedPack, p.SavedKnown));
+        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, p.State, ground, p.SavedPack, p.SavedKnown, p.Vitals));
     }
 
     /// <summary>Changes the ground, lifting anyone standing on it so that they aren't buried.</summary>
@@ -684,6 +695,8 @@ public sealed partial class GameServer
             Die(p, DeathCause.Void);
         else if (p.State.Swimming && p.State.Stamina == 0)
             Die(p, DeathCause.Drowned);
+        else
+            Live(p);
         KeepMaking(p);
         _grid.Set(p.Id, p.World);
     }

@@ -99,7 +99,7 @@ public sealed partial class BuildTests
     }
 
     [Fact]
-    public void Cellars_from_older_saves_keep_the_ground_they_had()
+    public void Cellars_and_players_from_older_saves_are_as_they_were()
     {
         string path = Path.Combine(_folder, "old-cellar.db");
         using (var store = new SqliteWorldStore(path))
@@ -107,13 +107,15 @@ public sealed partial class BuildTests
             var changes = new WorldChanges { LandId = GatherTests.Land.Id };
             changes.Cellars.Add(new Cellar(3, 10, 20, 5f));
             changes.CellarOwners.Add((3, "ann"));
+            changes.Players.Add(new PlayerRecord("Ann", 0, new MoveState(), float.NaN, []));
             store.Save(changes);
         }
         using (var db = new SqliteConnection($"Data Source={path};Pooling=False"))
         {
             db.Open();
             using var command = db.CreateCommand();
-            command.CommandText = "ALTER TABLE cellars DROP COLUMN margin; ALTER TABLE cellars DROP COLUMN owner; UPDATE facts SET value = '4' WHERE name = 'version'";
+            command.CommandText = "ALTER TABLE cellars DROP COLUMN margin; ALTER TABLE cellars DROP COLUMN owner; ALTER TABLE players DROP COLUMN health; ALTER TABLE players DROP COLUMN food; "
+                + "ALTER TABLE players DROP COLUMN water; ALTER TABLE players DROP COLUMN exposure; ALTER TABLE players DROP COLUMN wet; UPDATE facts SET value = '4' WHERE name = 'version'";
             command.ExecuteNonQuery();
         }
         using var again = new SqliteWorldStore(path);
@@ -121,6 +123,7 @@ public sealed partial class BuildTests
         var cellar = Assert.Single(world.Cellars);
         Assert.Equal((7, 15), (cellar.MinX, cellar.MaxX));
         Assert.Empty(world.CellarOwners);
+        Assert.Equal(new Vitals(), Assert.Single(world.Players).Vitals);
 
         var w = new PacketWriter();
         cellar.Write(w);

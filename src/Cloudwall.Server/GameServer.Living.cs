@@ -1,0 +1,133 @@
+using System.Numerics;
+using Cloudwall.Shared;
+using Cloudwall.Shared.Net;
+using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
+
+namespace Cloudwall.Server;
+
+/// <summary>The time of day, and everyone's health and needs. Only the server keeps them. Players are told their own.</summary>
+public sealed partial class GameServer
+{
+    /// <summary>How deep someone must stand in water to get wet.</summary>
+    private const float WadeDepth = 0.5f;
+    /// <summary>A roof higher than this gives no shelter, nor do walls further away.</summary>
+    private const float RoofReach = 15f, WallReach = 8f;
+
+    /// <summary>Added to the seconds since the start to know the time.</summary>
+    private double _dayStart;
+
+    private double DaySeconds => _dayStart + CurrentTick * (double)SimConfig.TickDelta;
+
+    private void StartDay()
+    {
+        double length = (_options.Data.Living?.DayMinutes ?? 1) * 60.0;
+        // The remainder keeps the number small enough to stay exact.
+        _dayStart = (_options.TimeOfDay * length ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0) % length;
+    }
+
+    private bool WriteDayTime()
+    {
+        if (_options.Data.Living is not { } rules)
+            return false;
+        _writer.Begin(MessageType.DayTime).UInt32(CurrentTick);
+        _writer.Single((float)(DaySeconds % (rules.DayMinutes * 60.0)));
+        return true;
+    }
+
+    private bool OnSkipTime(ServerPlayer p, ref PacketReader r)
+    {
+        float part = r.Single();
+        if (!r.Complete || part is not (>= 0f and <= 1f))
+            return false;
+        _dayStart += part * (_options.Data.Living?.DayMinutes ?? 0) * 60.0;
+        if (WriteDayTime())
+            foreach (int peer in _byPeer.Keys)
+                Send(peer, Delivery.Reliable);
+        return true;
+    }
+
+    /// <summary>Once a second for each player.</summary>
+    private void Live(ServerPlayer p)
+    {
+        if (_options.Data.Living is not { } rules || ++p.Vitals.Ticks < SimConfig.TickRate)
+            return;
+        p.Vitals.Ticks = 0;
+        if (p.State.Frame == 0 && (p.State.Swimming || _collision.WaterAt(p.State.Position, out _) - p.State.Position.Y > WadeDepth))
+            p.Vitals.WetFor = Math.Max(1, rules.WetSeconds);
+        p.Vitals.Pass(1f, FeelsTo(p, rules), rules);
+        if (p.Vitals.Dead)
+            Die(p, CauseOf(p.Vitals));
+        else
+            SendVitals(p);
+    }
+
+    /// <summary>For tests: puts a player in some state.</summary>
+    internal void VitalsOf(uint id, Vitals vitals) => _players[id].Vitals = vitals;
+
+    private static DeathCause CauseOf(in Vitals v) =>
+        v.Exposure <= -Vitals.Full ? DeathCause.Cold : v.Exposure >= Vitals.Full ? DeathCause.Heat : v.Water <= 0f ? DeathCause.Thirst : DeathCause.Starved;
+
+    private float FeelsTo(ServerPlayer p, LivingRules rules)
+    {
+        var at = p.State.Position;
+        // Nothing is known about the weather up in the clouds yet.
+        if (_terrain == null || p.State.Frame != 0)
+            return 0f;
+        var biome = _terrain.Map.Land.BiomeAt((int)MathF.Floor(at.X), (int)MathF.Floor(at.Z));
+        bool below = at.Y < _terrain.Map.StandingHeightAt(at.X, at.Z) - 1f;
+        bool roof = below || _collision.WallBetween(Eyes(p), Eyes(p) + new Vector3(0f, RoofReach, 0f));
+        return Vitals.Feels(new Surroundings(biome, DayTime.Daylight(DayTime.At(DaySeconds, rules.DayMinutes)), p.Vitals.Wet, roof, below || roof && Walled(p)), rules);
+    }
+
+    /// <summary>
+    /// Whether there are walls on at least three sides, so that a door or a missing wall doesn't matter. Looks below, through
+    /// and above where windows and doorways are open, or a house would lose its walls to anyone standing in line with them.
+    /// </summary>
+    private bool Walled(ServerPlayer p)
+    {
+        int walls = 0;
+        foreach (var side in (ReadOnlySpan<Vector3>)[Vector3.UnitX, -Vector3.UnitX, Vector3.UnitZ, -Vector3.UnitZ])
+            foreach (float height in (ReadOnlySpan<float>)[1.5f, 0.5f, 2.6f])
+                if (new Vector3(0f, height, 0f) + p.World is var from && _collision.WallBetween(from, from + side * WallReach))
+                {
+                    walls++;
+                    break;
+                }
+        return walls >= 3;
+    }
+
+    /// <summary>Tells a player about their health and needs, unless they already know.</summary>
+    private void SendVitals(ServerPlayer p)
+    {
+        if (_options.Data.Living is not { } rules)
+            return;
+        // Rounded up, so that nobody walks around with 0 health.
+        static byte Whole(float value) => (byte)Math.Clamp(MathF.Ceiling(value), 0f, 100f);
+        var show = (Whole(p.Vitals.Health), Whole(p.Vitals.Food), Whole(p.Vitals.Water), (sbyte)p.Vitals.Exposure,
+            (sbyte)Math.Clamp(FeelsTo(p, rules) * 50f, -127f, 127f), p.Vitals.Wet);
+        if (p.ShownVitals == show)
+            return;
+        p.ShownVitals = show;
+        _writer.Begin(MessageType.Vitals).Byte(show.Item1);
+        _writer.Byte(show.Item2);
+        _writer.Byte(show.Item3);
+        _writer.SByte(show.Item4);
+        _writer.SByte(show.Item5);
+        _writer.Bool(show.Item6);
+        Send(p.Peer, Delivery.Reliable);
+    }
+
+    private bool OnDrink(ServerPlayer p, ref PacketReader r)
+    {
+        if (!r.Complete)
+            return false;
+        if (_options.Data.Living is not { } rules || _terrain == null || CurrentTick < p.NextDrinkTick || p.Vitals.Water >= Drinking.Enough
+            || Drinking.WaterNear(_terrain.Map, p.State, _collision) == null)
+            return true;
+        p.NextDrinkTick = CurrentTick + Drinking.EveryTicks;
+        p.Vitals.Water = MathF.Min(Vitals.Full, p.Vitals.Water + rules.DrinkGives);
+        SendVitals(p);
+        return true;
+    }
+}

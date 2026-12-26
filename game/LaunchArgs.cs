@@ -15,4 +15,5 @@ public sealed class LaunchArgs(string[] args)
     }
 
     public int Get(string name, int fallback) => int.Parse(Get(name, fallback.ToString()), CultureInfo.InvariantCulture);
+    public float Get(string name, float fallback) => float.Parse(Get(name, fallback.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
 }

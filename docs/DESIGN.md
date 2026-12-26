@@ -91,6 +91,20 @@ This file records what has been decided. Change it when a decision changes.
 - **Upkeep:** exposed pieces are worn by weather, faster in harsh regions, and must be repaired by hand. Roofed and underground parts last much longer. Wood lasts about 1 week and stone about 3.
 - Repair costs rise steeply with the size of the base, and loose foundations decay within a day.
 
+## Staying alive (Milestone 2, part 2)
+
+Chosen by Claude to keep going, and to be confirmed by playing, except where the section above already says so.
+
+- **Day:** 60 minutes, of which 45 are light. It follows the real clock, so it goes on while the server is off and everyone sees the same time. The moon keeps nights readable.
+- **Health** is 100. An empty stomach or no water takes all of it in 10 minutes, both at once in 5. It comes back in 5 minutes while nothing harms you.
+- **Cold and heat** fill a meter in about 3 minutes where they are strong. Once it is full, health goes in 4. Pleasant weather empties it in 1.
+- Mountains are always cold. Highlands and forests are cold at night, and so is the canyon, which is hot by day. The meadow is always safe while dry.
+- Being wet makes everything colder for as long as you stand in water deeper than half a meter, and for a minute after. Logging out does not dry you.
+- A house takes away half of the cold. It needs a roof and walls on three sides. A roof alone takes away half of the heat. Cellars count as houses.
+- **Drinking:** E beside any river or lake, with free hands. Four drinks fill you up.
+- Dying of any of these leaves a bag, and you start again with everything full. Meters stand still while logged out.
+- Clouds have no weather of their own until Milestone 4.
+
 ## Voice chat (Milestone 4)
 
 - Push-to-talk by default, with an open microphone as a setting.

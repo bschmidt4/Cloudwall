@@ -39,6 +39,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private PackView _pack = null!;
     private CraftView _craft = null!;
     private Recipe? _clicked;
+    private readonly Atmosphere _atmosphere = new();
+    /// <summary>Whether there is water to drink within reach, and room for it.</summary>
+    private bool _canDrink;
     /// <summary>The dropped thing, or the branch or stone lying around, that E would pick up. Never both.</summary>
     private RemoteObject? _target;
     private (PropId Id, Prop Prop)? _find;
@@ -74,7 +77,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         AddChild(_camera);
         AddChild(_self);
         AddChild(_hud);
-        AddChild(new Atmosphere());
+        AddChild(_atmosphere);
 
         _collision = new GodotCollision(GetWorld3D().Space);
         var net = LiteNetTransport.Connect(host, args.Get("port", SimConfig.DefaultPort));
@@ -147,6 +150,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "builder" or "helper" or "guest" ? new BuildPilot(_session, role)
                     : role is "maker" or "visitor" ? new CraftPilot(_session, role)
                     : role is "hauler" or "onlooker" or "later" ? new HaulPilot(_session, role)
+                    : role is "drinker" or "climber" or "stargazer" ? new LivingPilot(_session, role, args.Has("again"))
                     : role == "looker" ? new LookPilot(args.Get("seconds", 20))
                     : role == "rafter" ? new RaftPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
@@ -292,6 +296,14 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             TogglePack();
         }
+        else if (key == Key.E && _canDrink)
+        {
+            _session.Drink();
+        }
+        else if (key == Key.N && _session.ShortcutsAllowed)
+        {
+            _session.SkipTime(1 / 8f);
+        }
         else if (key == Key.C && _session.ShortcutsAllowed && AimPoint() is { } aim)
             _session.PlaceCellar(aim);
         else if (key == Key.E && Facing() is { } id)
@@ -412,7 +424,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             return find.Prop.Kind == PropKind.Branch ? "E: pick up branch" : "E: pick up stone";
         if (_target == null)
             return _pack.Visible ? ""
-                : Lines(_haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : "", _build?.Prompt,
+                : Lines(_haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : !_haul.CanAct && _canDrink ? "E: drink" : "", _build?.Prompt,
                     AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the workbench with you" : "", _work?.Prompt, _craft.Doing(_clock));
         var items = _target.Items;
         return items.Empty ? "E: take what is in the bag" : $"E: pick up {(items.Count > 1 ? items.Count + " " : "")}{_session.Data.Items[items.Item].Name}";
@@ -620,15 +632,18 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _haul.Aim(state, _yaw);
         _craft.Update(_clock, delta);
         _build?.Aim(_camera, _cameraDistance, state, _yaw);
+        _canDrink = _session.Vitals is { Water: < Drinking.Enough } && _session.Terrain != null && Drinking.WaterNear(_session.Terrain, state, _collision) != null;
+        _atmosphere.SetTime(_session.DayTimeAt(now) ?? DayTime.Always);
+        _hud.ShowVitals(_session.Vitals, _session.Weather, (float)_clock);
         _hud.Prompt.Text = Prompt();
         _hud.Advice.Text = _autopilot is null or CraftPilot ? FirstSteps.Next(_session) : "";
         _hud.Show(state, _self.Position.Y, (float)delta);
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Count}\n" +
                        $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
-                       "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack or use tool, 1-8 choose what to hold, right click dig, F raise, R turn a piece, X take down with a hammer, E pick up or exchange names, Tab pack, wheel zoom, Esc free mouse, twice to leave" +
-                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, L drop a log, K make a cart, C dig a cellar, G get items" : "");
+                       "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack or use tool, 1-8 choose what to hold, right click dig, F raise, R turn a piece, X take down with a hammer, E pick up, drink or exchange names, Tab pack, wheel zoom, Esc free mouse, twice to leave" +
+                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, L drop a log, K make a cart, C dig a cellar, G get items, N skip an eighth of the day" : "");
 
-        if (((_autopilot as GatherPilot)?.Picture ?? (_autopilot as HaulPilot)?.Picture ?? (_autopilot as CraftPilot)?.Picture ?? (_autopilot as BuildPilot)?.Picture) is { } photo && args.Get("pictures", "") is { Length: > 0 } album)
+        if (((_autopilot as GatherPilot)?.Picture ?? (_autopilot as HaulPilot)?.Picture ?? (_autopilot as CraftPilot)?.Picture ?? (_autopilot as BuildPilot)?.Picture ?? (_autopilot as LivingPilot)?.Picture) is { } photo && args.Get("pictures", "") is { Length: > 0 } album)
             GetViewport().GetTexture().GetImage().SavePng($"{album}/{photo}.png");
         if ((_autopilot as CraftPilot)?.WantsPack is { } open && open != _pack.Visible)
             _pack.Toggle();

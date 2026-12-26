@@ -43,5 +43,35 @@
     // "up" when standing on top of it, "side" when reaching out beside it, and "hang" when hanging below it.
     "wood": { "up": 10, "side": 25, "hang": 40 },
     "stone": { "up": 7, "side": 45, "hang": 60 }
+  },
+  "living": {
+    // Three quarters of a day are light.
+    "dayMinutes": 60,
+    // How long a full stomach lasts, and how long someone who drank their fill can go without water.
+    "foodMinutes": 60,
+    "waterMinutes": 40,
+    // How long it takes to die once either is empty. Twice as fast when both are.
+    "starveMinutes": 10,
+    // How long it takes to get all health back.
+    "healMinutes": 5,
+    // How long it takes to get dangerously cold or hot where the number below is -1 or 1, to recover, and to die of it.
+    "exposeMinutes": 3,
+    "recoverMinutes": 1,
+    "exposedMinutes": 4,
+    // How much of a full 100 each drink from a river or lake gives.
+    "drinkGives": 25,
+    // 0 is pleasant, 1 is dangerously hot and -1 dangerously cold. Anything between -0.15 and 0.15 does nothing.
+    "climate": {
+      "meadow": { "day": 0, "night": -0.1 },
+      "forest": { "day": 0, "night": -0.35 },
+      "highlands": { "day": -0.1, "night": -0.6 },
+      "mountains": { "day": -0.8, "night": -1.3 },
+      "canyon": { "day": 0.9, "night": -0.3 }
+    },
+    // How much colder it feels to be wet, and for how long after leaving the water.
+    "wetChill": 0.5,
+    "wetSeconds": 60,
+    // How much of the cold a house takes away, and how much of the heat a roof.
+    "shelter": 0.5
   }
 }

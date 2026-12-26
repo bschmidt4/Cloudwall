@@ -168,8 +168,9 @@ public static partial class Locomotion
             else if (feet.Y > before.Y + StepHeight)
                 feet.Y = before.Y + StepHeight;
             // Someone pushing against a wall on a slope would otherwise creep down and hop back up without end, and never
-            // at the same moment on both sides of the connection.
-            if (blocked && grounded && Vector3.DistanceSquared(feet, before) < StuckDistance * StuckDistance)
+            // at the same moment on both sides of the connection. Someone standing still on a slope would slowly slide down,
+            // because the physics pushes them out of the ground a little in every step, and not straight up.
+            if ((blocked || horizontal == Vector3.Zero) && grounded && Vector3.DistanceSquared(feet, before) < StuckDistance * StuckDistance)
                 // The speed along the wall stays, so that pushing at a slight angle still builds up to sliding past it.
                 feet = before;
         }

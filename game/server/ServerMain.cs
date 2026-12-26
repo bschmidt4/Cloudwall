@@ -154,6 +154,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             Data = LoadData(),
             Store = _store,
             AllowShortcuts = args.Has("shortcuts"),
+            TimeOfDay = args.Get("time", -1f) is >= 0f and <= 1f and var time ? time : null,
             BuildAnywhere = args.Has("build-anywhere"),
             BuildingsLoaded = builds => _buildings = new BuildingCollision(builds, GetWorld3D().Space),
             // Far below the clouds, so the fall lasts about 17 seconds.

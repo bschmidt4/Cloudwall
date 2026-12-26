@@ -12,7 +12,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 5;
+    private const int Version = 6;
 
     private readonly SqliteConnection _db;
     private readonly BlockingCollection<(WorldChanges? Changes, ManualResetEventSlim? Done)> _queue = [];
@@ -94,6 +94,14 @@ public sealed class SqliteWorldStore : IWorldStore
                 """);
         if (version < 5)
             Run("ALTER TABLE cellars ADD COLUMN margin INTEGER NOT NULL DEFAULT 0; ALTER TABLE cellars ADD COLUMN owner TEXT NOT NULL DEFAULT ''");
+        if (version < 6)
+            Run("""
+                ALTER TABLE players ADD COLUMN health REAL NOT NULL DEFAULT 100;
+                ALTER TABLE players ADD COLUMN food REAL NOT NULL DEFAULT 100;
+                ALTER TABLE players ADD COLUMN water REAL NOT NULL DEFAULT 100;
+                ALTER TABLE players ADD COLUMN exposure REAL NOT NULL DEFAULT 0;
+                ALTER TABLE players ADD COLUMN wet REAL NOT NULL DEFAULT 0;
+                """);
         if (version != Version)
             Run("INSERT OR REPLACE INTO facts VALUES ('version', $a)", ("$a", Version.ToString(CultureInfo.InvariantCulture)));
         transaction.Commit();
@@ -133,7 +141,7 @@ public sealed class SqliteWorldStore : IWorldStore
                 if (r.GetString(5) is { Length: > 0 } owner)
                     world.CellarOwners.Add(((uint)r.GetInt64(0), owner));
             }
-        command.CommandText = "SELECT name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known FROM players";
+        command.CommandText = "SELECT name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known, health, food, water, exposure, wet FROM players";
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Players.Add(new PlayerRecord(r.GetString(0), r.GetInt32(1), new MoveState
@@ -145,7 +153,8 @@ public sealed class SqliteWorldStore : IWorldStore
                     Flags = (MoveFlags)r.GetInt32(10),
                     Stamina = (ushort)r.GetInt32(11),
                 }, r.IsDBNull(12) ? float.NaN : r.GetFloat(12), ReadStacks(r.GetString(13)),
-                    r.GetString(14).Split(' ', StringSplitOptions.RemoveEmptyEntries)));
+                    r.GetString(14).Split(' ', StringSplitOptions.RemoveEmptyEntries),
+                    new Vitals { Health = r.GetFloat(15), Food = r.GetFloat(16), Water = r.GetFloat(17), Exposure = r.GetFloat(18), WetFor = r.GetFloat(19) }));
         command.CommandText = "SELECT id, kind, x, y, z, turn, resting, contents, details FROM objects ORDER BY id";
         using (var r = command.ExecuteReader())
             while (r.Read())
@@ -249,13 +258,14 @@ public sealed class SqliteWorldStore : IWorldStore
         foreach (var p in changes.Players)
         {
             var s = p.State;
-            Run("INSERT OR REPLACE INTO players VALUES ($key, $name, $start, $frame, $x, $y, $z, $vx, $vy, $vz, $facing, $flags, $stamina, $ground, $pack, $known)",
+            var v = p.Vitals ?? new Vitals();
+            Run("INSERT OR REPLACE INTO players VALUES ($key, $name, $start, $frame, $x, $y, $z, $vx, $vy, $vz, $facing, $flags, $stamina, $ground, $pack, $known, $health, $food, $water, $exposure, $wet)",
                 ("$key", PlayerRecord.KeyOf(p.Name)), ("$name", p.Name), ("$start", p.Start), ("$frame", s.Frame),
                 ("$x", s.Position.X), ("$y", s.Position.Y), ("$z", s.Position.Z),
                 ("$vx", s.Velocity.X), ("$vy", s.Velocity.Y), ("$vz", s.Velocity.Z),
                 ("$facing", s.Facing), ("$flags", (int)s.Flags), ("$stamina", s.Stamina),
                 ("$ground", float.IsNaN(p.Ground) ? DBNull.Value : p.Ground), ("$pack", Write(p.Pack)),
-                ("$known", string.Join(' ', p.Known ?? [])));
+                ("$known", string.Join(' ', p.Known ?? [])), ("$health", v.Health), ("$food", v.Food), ("$water", v.Water), ("$exposure", v.Exposure), ("$wet", v.WetFor));
         }
         foreach (uint id in changes.GoneObjects)
             Run("DELETE FROM objects WHERE id = $a", ("$a", id));

@@ -156,6 +156,17 @@ public sealed class ClientSession : IDisposable
     /// <summary>Something could not be built, taken down or used.</summary>
     public event Action<BuildProblem>? BuildRefused;
 
+    /// <summary>The local player's health and needs, in whole numbers, or null on worlds without them.</summary>
+    public Vitals? Vitals { get; private set; }
+    /// <summary>What the weather feels like to them, and whether they are wet.</summary>
+    public (float Feels, bool Wet) Weather { get; private set; }
+    /// <summary>Seconds into the day at some tick.</summary>
+    private (uint Tick, float Seconds)? _day;
+    /// <summary>What time of day it is, or null on worlds without days. See <see cref="DayTime"/>.</summary>
+    /// <param name="tick">Such as from <see cref="ServerTick"/>.</param>
+    public float? DayTimeAt(double tick) => _day is { } d && Data.Living is { } rules
+        ? DayTime.At(Math.Max(0, d.Seconds + (tick - d.Tick) * SimConfig.TickDelta), rules.DayMinutes) : null;
+
     /// <param name="collision">Leave null to skip prediction, as most bots do.</param>
     /// <param name="land">Leave null to ignore the ground, as bots do.</param>
     public ClientSession(ITransport net, string name, ICollisionWorld? collision, LandMap? land = null)
@@ -395,6 +406,20 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    public void Drink()
+    {
+        _writer.Begin(MessageType.Drink);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>For testing: moves the time of day on for everyone.</summary>
+    /// <param name="part">Up to 1, for a whole day.</param>
+    public void SkipTime(float part)
+    {
+        _writer.Begin(MessageType.SkipTime).Single(part);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     /// <summary>For testing: creates a cart in front of the player.</summary>
     public void MakeCart()
     {
@@ -469,6 +494,18 @@ public sealed class ClientSession : IDisposable
                     _net.Disconnect(0, DisconnectReason);
                 }
                 break;
+            case MessageType.DayTime:
+                if ((r.UInt32(), r.Single()) is var day && !r.Failed)
+                    _day = day;
+                break;
+            case MessageType.Vitals:
+            {
+                var vitals = new Vitals { Health = r.Byte(), Food = r.Byte(), Water = r.Byte(), Exposure = r.SByte() };
+                var weather = (r.SByte() / 50f, r.Bool());
+                if (!r.Failed)
+                    (Vitals, Weather) = (vitals, weather);
+                break;
+            }
             case MessageType.Pack:
                 if (Pack.Read(ref r, Data) is { } pack)
                 {
