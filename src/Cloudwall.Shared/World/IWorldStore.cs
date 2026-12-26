@@ -18,6 +18,10 @@ public sealed record PlayerRecord(string Name, int Start, MoveState State, float
 /// <param name="Owner">The key of whoever planted it.</param>
 public sealed record SavedCrop(int X, int Z, string Item, long Planted, string Owner);
 
+/// <param name="Tree">Null if nothing new grows there any more.</param>
+/// <param name="Planted">When, in seconds since 1970.</param>
+public sealed record SavedTree(PropId Id, NewTree? Tree, long Planted);
+
 /// <summary>Everything that changed since the last save. Written all together or not at all.</summary>
 public sealed class WorldChanges
 {
@@ -36,8 +40,10 @@ public sealed class WorldChanges
     public List<uint> GoneObjects { get; } = [];
     /// <summary>What has been taken from each changed tile.</summary>
     public List<(int X, int Z, GoneProps Gone)> GoneProps { get; } = [];
-    /// <summary>Plants that were picked and when each is back, in seconds since 1970, or 0 for ones that are back.</summary>
+    /// <summary>Plants and finds that were picked and when each is back, in seconds since 1970, or 0 for ones that are back.</summary>
     public List<(PropId Id, long Ready)> Plants { get; } = [];
+    /// <summary>Trees and seedlings that grew since the world was made, where that changed.</summary>
+    public List<SavedTree> Trees { get; } = [];
     /// <summary>Crops that are new, and places where nothing is planted any more.</summary>
     public List<SavedCrop> Crops { get; } = [];
     public List<(int X, int Z)> GoneCrops { get; } = [];
@@ -51,7 +57,7 @@ public sealed class WorldChanges
     public bool Empty => Tiles.Count == 0 && Cellars.Count == 0 && Players.Count == 0 && Meetings.Count == 0
         && Objects.Count == 0 && GoneObjects.Count == 0 && GoneProps.Count == 0 && Plants.Count == 0
         && Buildings.Count == 0 && Pieces.Count == 0 && GoneBuildings.Count == 0 && GonePieces.Count == 0 && Allowances.Count == 0
-        && Crops.Count == 0 && GoneCrops.Count == 0;
+        && Crops.Count == 0 && GoneCrops.Count == 0 && Trees.Count == 0;
 }
 
 public interface IWorldStore : IDisposable

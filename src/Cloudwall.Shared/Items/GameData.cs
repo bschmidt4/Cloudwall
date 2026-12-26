@@ -102,6 +102,8 @@ public sealed partial class GameData
     public FishRules? Fishing { get; }
     /// <summary>Null if nothing can be planted here.</summary>
     public FarmRules? Farming { get; }
+    /// <summary>Null if nothing cut down or picked up from the ground ever comes back.</summary>
+    public ForestRules? Forest { get; }
     private readonly Dictionary<ItemKind, PieceKind> _pieceOf = [];
 
     private sealed record ItemLine(
@@ -130,11 +132,13 @@ public sealed partial class GameData
     private sealed record FishLine(float ShortestWait, float LongestWait, float BiteSeconds, CatchLine[] Catches);
     private sealed record CropLine(int Gives, string[] Soil);
     private sealed record FarmLine(float GrowMinutes, float KeepHours, int MostEach, Dictionary<string, CropLine> Crops);
+    private sealed record SeedLine(string Tree, string[] Soil);
+    private sealed record ForestLine(float GrowHours, float SpreadHours, float SpreadMeters, int SeedsPerTree, float FindsHours, float StartFindsHours, Dictionary<string, SeedLine> Seeds);
     private sealed record CookLine(string Makes, int Most, float Seconds, float Better, float NamedBetter, int MinutesEach, int MostMinutes, float Warms, float Cools);
     private sealed record DishLine([property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] string[] Of, string Effect = "", string Color = "c98a4b");
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
         int LargeDropHours = 24, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null,
-        FishLine? Fishing = null, FarmLine? Farming = null);
+        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null);
     private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material);
 
     private static readonly JsonSerializerOptions Format = new()
@@ -253,6 +257,7 @@ public sealed partial class GameData
         Animals = file.Animals is { } animals ? ReadAnimals(animals) : null;
         Fishing = file.Fishing is { } fishing ? ReadFishing(fishing) : null;
         Farming = file.Farming is { } farming ? ReadFarming(farming) : null;
+        Forest = file.Forest is { } forest ? ReadForest(forest) : null;
         Cooking = file.Cooking is { } cooking ? ReadCooking(cooking, dishes) : null;
         Check(Cooking != null || JsonSerializer.Deserialize<DishLine[]>(dishes, Format) is { Length: 0 }, "dishes.json: rules.json needs cooking before there can be dishes.");
     }
@@ -388,6 +393,27 @@ public sealed partial class GameData
                 PerRegion(line.Soil.Distinct().ToDictionary(region => region ?? "", _ => 1f), "", 1f).Keys.ToHashSet()));
         }
         return new FarmRules(f.GrowMinutes, f.KeepHours, f.MostEach, all);
+    }
+
+    private ForestRules ReadForest(ForestLine f)
+    {
+        foreach (var (name, hours) in new[] { ("growHours", f.GrowHours), ("spreadHours", f.SpreadHours), ("findsHours", f.FindsHours), ("startFindsHours", f.StartFindsHours) })
+            Check(hours is >= 0.001f and <= 100_000f, $"rules.json: {name} must be 0.001 to 100000.");
+        Check(f.SpreadMeters is >= 1f and <= 60f, "rules.json: spreadMeters must be 1 to 60.");
+        Check(f.SeedsPerTree is >= 0 and <= 20, "rules.json: seedsPerTree must be 0 to 20.");
+        Check(f.Seeds != null, "rules.json: seeds is empty.");
+        var all = new List<SeedRules>();
+        foreach (var (id, line) in f.Seeds)
+        {
+            Check(line is { Soil: not null }, $"rules.json: something of {id} is empty.");
+            var item = Find(id);
+            Check(item is { Large: false } && f.SeedsPerTree <= item.Stack && Farming?.Of(item) == null, $"rules.json: \"{id}\" can't be a seed. It needs an item that is not large, is not a crop, and stacks.");
+            Check(line.Tree is "broadleaf" or "pine", $"rules.json: {id} must grow into a broadleaf or a pine.");
+            var tree = Enum.Parse<PropKind>(line.Tree, ignoreCase: true);
+            Check(all.TrueForAll(s => s.Tree != tree), $"rules.json: two seeds grow into a {line.Tree}.");
+            all.Add(new SeedRules(item, tree, PerRegion(line.Soil.Distinct().ToDictionary(region => region ?? "", _ => 1f), "", 1f).Keys.ToHashSet()));
+        }
+        return new ForestRules(f.GrowHours, f.SpreadHours, f.SpreadMeters, f.SeedsPerTree, f.FindsHours, f.StartFindsHours, all);
     }
 
     private WildRules ReadWild(WildLine w)

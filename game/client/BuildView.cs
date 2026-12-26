@@ -74,6 +74,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         BuildProblem.NeedsHammer => "You need a hammer in hand to take things down",
         BuildProblem.HandsFull => "Your hands are full",
         BuildProblem.Soil => "That does not grow in this region",
+        BuildProblem.TreesTooClose => "Another tree is too close. Leave about 8 m between them",
         BuildProblem.TooManyCrops => "You already have as many plants in the ground as you can look after",
         _ => "",
     };

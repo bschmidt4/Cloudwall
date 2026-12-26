@@ -57,8 +57,12 @@ public readonly record struct GoneProps(ulong Rooted, ulong Finds, ulong Plants 
         return index < Prop.FirstFind ? this with { Rooted = Rooted | bit } : index < Prop.FirstPlant ? this with { Finds = Finds | bit } : this with { Plants = Plants | bit };
     }
 
-    /// <summary>Only plants ever come back.</summary>
-    public GoneProps WithPlant(int index) => this with { Plants = Plants & ~(1ul << (index & 63)) };
+    /// <summary>With a find or plant that has come back. New trees are kept apart from this, see <see cref="NewTree"/>.</summary>
+    public GoneProps Without(int index)
+    {
+        ulong bit = 1ul << (index & 63);
+        return index < Prop.FirstPlant ? this with { Finds = Finds & ~bit } : this with { Plants = Plants & ~bit };
+    }
 }
 
 /// <summary>One kind of plant to pick.</summary>
@@ -87,6 +91,9 @@ public sealed class Flora(LandMap land)
     private readonly Dictionary<(int, int), Prop[]> _tiles = [], _finds = [], _plants = [];
     private WildRules? _wild;
     private readonly Dictionary<(int X, int Z), GoneProps> _gone = [];
+    /// <summary>Trees that grew since the world was made, and what is rooted in those tiles in all.</summary>
+    private readonly Dictionary<(int X, int Z), NewTree[]> _new = [];
+    private readonly Dictionary<(int X, int Z), Prop[]> _rooted = [];
 
     /// <summary>Raised after something in a tile was taken away or came back.</summary>
     public event Action<(int X, int Z)>? Changed;
@@ -102,8 +109,21 @@ public sealed class Flora(LandMap land)
         }
     }
 
-    /// <summary>Every tree and boulder that was ever rooted in one 64 m tile, gone or not.</summary>
-    public IReadOnlyList<Prop> InTile((int X, int Z) tile) => List(_tiles, tile, 0);
+    /// <summary>
+    /// Every tree and boulder in one 64 m tile, gone or not. A new tree replaces what was in its spot before. The same list until that changes.
+    /// </summary>
+    public IReadOnlyList<Prop> InTile((int X, int Z) tile) => _rooted.TryGetValue(tile, out var all) ? all : Natural(tile);
+
+    private Prop[] Natural((int X, int Z) tile) => List(_tiles, tile, 0);
+
+    /// <summary>The tree or boulder that this spot had when the world was made.</summary>
+    public Prop? NaturalAt(PropId id)
+    {
+        foreach (var p in Natural(id.Tile))
+            if (p.Index == id.Index)
+                return p;
+        return null;
+    }
 
     /// <summary>Every branch and stone that ever lay in a tile, gone or not.</summary>
     public IReadOnlyList<Prop> FindsIn((int X, int Z) tile) => List(_finds, tile, Prop.FirstFind);
@@ -127,7 +147,91 @@ public sealed class Flora(LandMap land)
 
     public GoneProps GoneIn((int X, int Z) tile) => _gone.GetValueOrDefault(tile);
     public IEnumerable<KeyValuePair<(int X, int Z), GoneProps>> Gone => _gone;
-    public bool Stands((int X, int Z) tile, in Prop prop) => !GoneIn(tile).Has(prop.Index);
+    /// <summary>Every tile that is no longer as it was when the world was made.</summary>
+    public IEnumerable<(int X, int Z)> ChangedTiles => _gone.Keys.Concat(_new.Keys.Where(t => !_gone.ContainsKey(t)));
+    public IReadOnlyList<NewTree> NewIn((int X, int Z) tile) => _new.GetValueOrDefault(tile) ?? [];
+
+    public bool Stands((int X, int Z) tile, in Prop prop)
+    {
+        if (!GoneIn(tile).Has(prop.Index))
+            return true;
+        if (prop.Index < Prop.FirstFind && _new.TryGetValue(tile, out var trees))
+            foreach (var t in trees)
+                if (t.Index == prop.Index && t.Grown)
+                    return true;
+        return false;
+    }
+
+    /// <summary>Whatever is growing in a spot, or null.</summary>
+    public NewTree? NewAt(PropId id)
+    {
+        foreach (var t in NewIn(id.Tile))
+            if (t.Index == id.Index)
+                return t;
+        return null;
+    }
+
+    /// <summary>Seedlings in a tile, as small as they look. Their height is that of the untouched ground.</summary>
+    public IEnumerable<Prop> SeedlingsIn((int X, int Z) tile)
+    {
+        foreach (var t in NewIn(tile))
+            if (!t.Grown)
+                yield return PropOf(tile, t) with { Scale = SeedlingScale };
+    }
+
+    public const float SeedlingScale = 0.16f;
+
+    public bool SeedlingNear(float x, float z, float reach)
+    {
+        var (x0, z0) = TerrainMap.TileOf((int)MathF.Floor(x - reach), (int)MathF.Floor(z - reach));
+        var (x1, z1) = TerrainMap.TileOf((int)MathF.Floor(x + reach), (int)MathF.Floor(z + reach));
+        for (int tx = x0; tx <= x1; tx++)
+            for (int tz = z0; tz <= z1; tz++)
+                foreach (var t in NewIn((tx, tz)))
+                    if (!t.Grown && t.At((tx, tz)) is var at && Vector2.Distance(new(at.X, at.Z), new(x, z)) < reach)
+                        return true;
+        return false;
+    }
+
+    private Prop PropOf((int X, int Z) tile, in NewTree t)
+    {
+        var (x, z) = t.At(tile);
+        uint h = Hash(x, z, 10u);
+        return new Prop(t.Kind, new Vector3(x, t.Grown ? t.Y : land.HeightAt(x, z), z), Prop.SmallestTree + (h & 0xFF) / 255f * 0.6f, (h >> 8 & 0xFF) / 256f * MathF.Tau, t.Index);
+    }
+
+    /// <summary>Changes everything about a tile at once.</summary>
+    public void Set((int X, int Z) tile, GoneProps gone, NewTree[] trees)
+    {
+        bool same = NewIn(tile).SequenceEqual(trees);
+        if (same && GoneIn(tile) == gone)
+            return;
+        if (gone != GoneIn(tile))
+            _gone[tile] = gone;
+        if (!same)
+        {
+            if (trees.Length > 0)
+                _new[tile] = trees;
+            else
+            {
+                _new.Remove(tile);
+                // Still a changed tile, or someone who was away would go on seeing the tree.
+                _gone.TryAdd(tile, gone);
+            }
+            var grown = trees.Where(t => t.Grown).ToList();
+            // The list may only be replaced if what stands is different, because collision is built from it.
+            if (grown.Count == 0)
+                _rooted.Remove(tile);
+            else if (Natural(tile).Where(p => grown.TrueForAll(t => t.Index != p.Index)).Concat(grown.Select(t => PropOf(tile, t))).OrderBy(p => p.Index).ToArray() is var all
+                && !all.SequenceEqual(InTile(tile)))
+                _rooted[tile] = all;
+        }
+        Changed?.Invoke(tile);
+    }
+
+    /// <summary>Puts a new tree or seedling in its spot, or takes away the one that is there.</summary>
+    public void SetNew((int X, int Z) tile, byte index, NewTree? tree) =>
+        Set(tile, GoneIn(tile), [.. NewIn(tile).Where(t => t.Index != index), .. tree is { } t ? new[] { t } : []]);
 
     public void SetGone((int X, int Z) tile, GoneProps gone)
     {
@@ -137,7 +241,9 @@ public sealed class Flora(LandMap land)
         Changed?.Invoke(tile);
     }
 
-    public void Remove(PropId id) => SetGone(id.Tile, GoneIn(id.Tile).With(id.Index));
+    /// <summary>Takes away what stands, lies or grows in a spot. A seedling goes too.</summary>
+    public void Remove(PropId id) => Set(id.Tile, id.Index >= Prop.FirstFind || NaturalAt(id) != null ? GoneIn(id.Tile).With(id.Index) : GoneIn(id.Tile),
+        [.. NewIn(id.Tile).Where(t => t.Index != id.Index)]);
 
     /// <summary>The tree, boulder, find or plant with this name, unless it is gone or never was.</summary>
     public Prop? Find(PropId id) => At(id) is { } p && Stands(id.Tile, p) ? p : null;
@@ -282,6 +388,9 @@ public sealed class Flora(LandMap land)
                     return false;
         return true;
     }
+
+    /// <summary>Whether more branches and stones lie here, for new players.</summary>
+    public bool IsBeginning(float x, float z) => NearStart(x, z, Beginnings);
 
     private bool NearStart(float x, float z, float distance)
     {

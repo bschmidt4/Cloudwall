@@ -79,6 +79,24 @@ public sealed class CropMap
             return BuildProblem.Soil;
         if (_all.ContainsKey((x, z)))
             return BuildProblem.Taken;
+        if (map.Flora.SeedlingNear(x + 0.5f, z + 0.5f, 2f))
+            return BuildProblem.Blocked;
+        return GroundProblem(map, x, z);
+    }
+
+    /// <summary>Whether something is planted this close, in whole squares.</summary>
+    public bool Near(int x, int z, int reach)
+    {
+        for (int dz = -reach; dz <= reach; dz++)
+            for (int dx = -reach; dx <= reach; dx++)
+                if (_all.ContainsKey((x + dx, z + dz)))
+                    return true;
+        return false;
+    }
+
+    /// <summary>Whether a square meter is open, dry, even and without a tree or boulder.</summary>
+    public static BuildProblem GroundProblem(TerrainMap map, int x, int z)
+    {
         if (Covered(map, x, z))
             return BuildProblem.Blocked;
         float low = float.MaxValue, high = float.MinValue;

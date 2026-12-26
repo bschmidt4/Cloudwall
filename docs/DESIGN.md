@@ -54,7 +54,7 @@ This file records what has been decided. Change it when a decision changes.
 - **A felled tree topples away from whoever felled it**, as one physical trunk. Three more hits per log cut it into 2-4 logs and some branches, and 16 hits turn a log into 4 planks where it lies.
 - **An axe cuts a log. Anything else, or bare hands, rolls it.**
 - **Boulders** take 4-16 pick hits and give 3-24 stones, both by size.
-- **Branches and stones** lying around are picked up by hand. Nothing gathered comes back until regrowth is built (Milestone 2, part 3).
+- **Branches and stones** lying around are picked up by hand. They come back after some hours.
 - **Tools wear out:** a stone axe or pick lasts 120 hits and a stone shovel 600 uses. A hit that does no work costs nothing.
 - **Large things**, such as logs, never go in a pack. **E** lifts one onto the shoulder, or into and out of a cart. Whoever carries one can only walk: no running, jumping, climbing, fighting or digging. Stepping into deep water drops it.
 - **Carts** hold 8 large things, and each slows the puller by 5%. They are pulled by the end of the shafts, and can't go up slopes steeper than about 24 degrees, off drops, or into water deeper than 0.8 m. Anyone can take or empty any cart, but only one person can pull it.
@@ -124,6 +124,17 @@ Chosen by Claude to keep going, and to be confirmed by playing, except where the
 - Twelve roots planted every two hours, cooked, feed one person. A ripe crop withers after 3 days. Each person can have 200 in the ground. Building over crops destroys them.
 - Dying of any of these leaves a bag, and you start again with everything full. Meters stand still while logged out.
 - Clouds have no weather of their own until Milestone 4.
+
+## A lasting world (Milestone 2, part 3)
+
+Chosen by Claude to keep going, and to be confirmed by playing.
+
+- **Seedlings:** a cleared spot with a grown tree of the same kind within 20 m gets a seedling after about a day, and only while the server runs. It is a full tree 8 hours later by the real clock. Until then nobody bumps into it.
+- An area without any tree left stays bare until someone plants there. Boulders never come back.
+- **Seeds:** cutting up a trunk gives 2 acorns or pine cones. Right-click plants one where nothing else grows within 3.5 m, at most one tree in each 8 m square. Dead trees in the canyon spread but have no seeds.
+- X pulls up a seedling and gives the seed back, under the same claims as crops. Building over one destroys it. Seedlings never spread within 10 m of anything built.
+- A tree that is due to grow up waits while someone, something loose, a crop or a building is in the way.
+- **Branches and stones** picked up from the ground are back after 6 hours, or 1 hour within 60 m of where new players arrive, so that newcomers always find enough for a first tool.
 
 ## Voice chat (Milestone 4)
 

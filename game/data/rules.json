@@ -127,6 +127,20 @@
       "mushroom": { "gives": 4, "soil": ["forest"] }
     }
   },
+  // Cleared spots near grown trees get seedlings again, after "spreadHours" on average. Boulders never come back.
+  "forest": {
+    "growHours": 8,
+    "spreadHours": 24,
+    "spreadMeters": 20,
+    "seedsPerTree": 2,
+    // When branches and stones from the ground are back, and the same near where new players arrive.
+    "findsHours": 6,
+    "startFindsHours": 1,
+    "seeds": {
+      "acorn": { "tree": "broadleaf", "soil": ["meadow", "forest", "highlands"] },
+      "pine_cone": { "tree": "pine", "soil": ["forest", "highlands", "mountains"] }
+    }
+  },
   "fires": {
     // How long a new campfire burns, and how much wood fits on it. What burns how long is in items.json.
     "startMinutes": 12,

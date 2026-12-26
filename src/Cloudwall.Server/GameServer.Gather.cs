@@ -194,7 +194,7 @@ public sealed partial class GameServer
     {
         var form = Objects!.FormOf(id)!.Value;
         // A log makes way for its planks, so even a full world can be cleared.
-        if (form.Kind != ObjectKind.Log && !RoomFor(form.Logs))
+        if (form.Kind != ObjectKind.Log && !RoomFor(form.Logs + 2))
             return;
         var work = Begin(_workedObjects, id, CurrentTick);
         work.Done += tool.Power;
@@ -219,6 +219,8 @@ public sealed partial class GameServer
         // The branches come from the crown.
         Objects.Drop(pose.Position + along * (form.Reach - 1f) + new Vector3(0f, 0.7f, 0f),
             [new ItemStack(rules.Branch.Index, (ushort)rules.BranchesPerTree)], default);
+        if (_options.Data.Forest is { SeedsPerTree: > 0 } forest && forest.Of(form.Tree) is { } seed)
+            Objects.Drop(pose.Position + along * (form.Reach - 2.6f) + new Vector3(0f, 0.7f, 0f), [new ItemStack(seed.Item.Index, (ushort)forest.SeedsPerTree)], default);
     }
 
     private void SendStruck(ServerPlayer by, in StruckInfo struck)
@@ -252,6 +254,8 @@ public sealed partial class GameServer
         p.Pack.Add(gives);
         if (find.IsPlant)
             PickPlant(id);
+        else if (_options.Data.Forest != null)
+            PickUntil(id, Clock() + BackAfter(id));
         else
             RemoveProp(id);
         PackChanged(p);
@@ -262,14 +266,17 @@ public sealed partial class GameServer
 
     private void RemoveProp(PropId id)
     {
-        _terrain!.Map.Flora.Remove(id);
+        bool grewLater = _terrain!.Map.Flora.NewAt(id) != null;
+        _terrain.Map.Flora.Remove(id);
+        if (grewLater)
+            TreeChanged(id);
         SendGone(id.Tile);
     }
 
     private void SendGone((int X, int Z) tile)
     {
         _writer.Begin(MessageType.PropsGone).VarUInt(1);
-        WriteGone(tile, _terrain!.Map.Flora.GoneIn(tile));
+        WriteGone(tile);
         foreach (var p in _players.Values)
             if (p.PropsFrom is { } from && InPropRange(from, tile))
                 Send(p.Peer, Delivery.Reliable);
@@ -279,22 +286,24 @@ public sealed partial class GameServer
 
     private const int RegrowEveryTicks = 10 * SimConfig.TickRate;
 
-    private void PickPlant(PropId id)
+    private void PickPlant(PropId id) => PickUntil(id, Clock() + BackAfter(id));
+
+    private void PickUntil(PropId id, long ready)
     {
-        _terrain!.Pick(id, Clock() + (_options.Data.Wild?.RegrowSeconds ?? 0));
+        _terrain!.Pick(id, ready);
         SendGone(id.Tile);
     }
 
-    /// <summary>Lets picked plants come back, except where someone has built since. Those try again later.</summary>
+    /// <summary>Lets picked plants, branches and stones come back, except where someone has built since. Those try again later.</summary>
     private void Regrow()
     {
-        if (_terrain == null || _options.Data.Wild is not { } rules)
+        if (_terrain == null || (_options.Data.Wild == null && _options.Data.Forest == null))
             return;
         long now = Clock();
         var changed = new HashSet<(int, int)>();
-        foreach (var id in _terrain.Ripe(now, rules.RegrowSeconds))
+        foreach (var id in _terrain.Ripe(now, BackAfter))
             if (_terrain.Map.Flora.At(id) is { } plant && Covered(plant))
-                _terrain.Pick(id, now + rules.RegrowSeconds);
+                _terrain.Pick(id, now + BackAfter(id));
             else
             {
                 _terrain.Regrow(id);
@@ -316,6 +325,7 @@ public sealed partial class GameServer
     private void ClearPlants(in GroundRect r)
     {
         ClearCrops(r);
+        ClearSeedlings(r);
         var (x0, z0) = TerrainMap.TileOf(r.MinX, r.MinZ);
         var (x1, z1) = TerrainMap.TileOf(r.MaxX, r.MaxZ);
         var flora = _terrain!.Map.Flora;
@@ -341,13 +351,25 @@ public sealed partial class GameServer
             ClearPlants(new GroundRect(c.MinX, c.MinZ, c.MaxX, c.MaxZ));
     }
 
-    private void WriteGone((int X, int Z) tile, GoneProps gone)
+    /// <summary>Everything about a tile that is no longer as it was when the world was made.</summary>
+    private void WriteGone((int X, int Z) tile)
     {
+        var gone = _terrain!.Map.Flora.GoneIn(tile);
         _writer.Int16((short)tile.X);
         _writer.Int16((short)tile.Z);
         _writer.UInt64(gone.Rooted);
         _writer.UInt64(gone.Finds);
         _writer.UInt64(gone.Plants);
+        var trees = _terrain.Map.Flora.NewIn(tile);
+        _writer.VarUInt((uint)trees.Count);
+        foreach (var t in trees)
+        {
+            _writer.Byte(t.Index);
+            _writer.Byte((byte)((int)t.Kind | (t.Grown ? 0x80 : 0)));
+            _writer.Byte((byte)(t.Dx | t.Dz << 4));
+            if (t.Grown)
+                _writer.Single(t.Y);
+        }
     }
 
     /// <summary>Tells a player what is missing from tiles that just came into range.</summary>
@@ -358,12 +380,12 @@ public sealed partial class GameServer
             return;
         var before = p.PropsFrom;
         p.PropsFrom = now;
-        var fresh = _terrain!.Map.Flora.Gone.Where(g => InPropRange(now, g.Key) && !(before is { } old && InPropRange(old, g.Key))).ToList();
+        var fresh = _terrain!.Map.Flora.ChangedTiles.Where(t => InPropRange(now, t) && !(before is { } old && InPropRange(old, t))).ToList();
         if (fresh.Count == 0)
             return;
         _writer.Begin(MessageType.PropsGone).VarUInt((uint)fresh.Count);
-        foreach (var (tile, gone) in fresh)
-            WriteGone(tile, gone);
+        foreach (var tile in fresh)
+            WriteGone(tile);
         Send(p.Peer, Delivery.Reliable);
     }
 }

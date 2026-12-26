@@ -14,7 +14,7 @@ internal sealed class ServerTerrain
     private readonly List<Cellar> _newCellars = [];
     private readonly Dictionary<uint, string> _cellarOwners = [];
     private readonly List<(uint, string)> _newOwners = [];
-    /// <summary>When each picked plant is back, in seconds since 1970.</summary>
+    /// <summary>When each picked plant and find is back, in seconds since 1970.</summary>
     private readonly Dictionary<PropId, long> _picked = [];
     private readonly HashSet<PropId> _plantsToSave = [];
     private uint _nextCellar = 1;
@@ -81,13 +81,22 @@ internal sealed class ServerTerrain
 
     public void Regrow(PropId id)
     {
-        Map.Flora.SetGone(id.Tile, Map.Flora.GoneIn(id.Tile).WithPlant(id.Index));
+        Map.Flora.SetGone(id.Tile, Map.Flora.GoneIn(id.Tile).Without(id.Index));
         _picked.Remove(id);
         _plantsToSave.Add(id);
     }
 
-    /// <summary>Picked plants whose time has come. So has that of any that would take longer than usual, because the clock or the rules changed.</summary>
-    public List<PropId> Ripe(long now, long usual) => [.. _picked.Where(p => now >= p.Value || p.Value > now + usual).Select(p => p.Key)];
+    /// <summary>Picked plants and finds whose time has come. So has that of any that would take longer than usual, because the clock or the rules changed.</summary>
+    public List<PropId> Ripe(long now, Func<PropId, long> usual) => [.. _picked.Where(p => now >= p.Value || p.Value > now + usual(p.Key)).Select(p => p.Key)];
+
+    /// <summary>Lets finds come back that were picked up before any did.</summary>
+    public void FindsReturn(Func<PropId, long> ready)
+    {
+        foreach (var (tile, gone) in Map.Flora.Gone.ToList())
+            foreach (var find in Map.Flora.FindsIn(tile))
+                if (gone.Has(find.Index) && new PropId((short)tile.X, (short)tile.Z, find.Index) is var id && _picked.TryAdd(id, ready(id)))
+                    _plantsToSave.Add(id);
+    }
 
     private void MarkDirty(GroundRect r)
     {

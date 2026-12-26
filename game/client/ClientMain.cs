@@ -166,6 +166,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "hauler" or "onlooker" or "later" ? new HaulPilot(_session, role)
                     : role is "drinker" or "climber" or "stargazer" ? new LivingPilot(_session, role, args.Has("again"))
                     : role is "hunter" or "companion" or "wearer" ? new HuntPilot(_session, role)
+                    : role is "planter" or "ranger" or "forester" ? new ForestPilot(_session, role)
                     : role is "gardener" or "friend" or "harvester" ? new GardenPilot(_session, role).Listening()
                     : role is "cook" or "diner" ? new CookPilot(_session, role)
                     : role is "camper" or "neighbor" or "fireside" ? new FirePilot(_session, role)
@@ -316,6 +317,14 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     SayNoRoom(seed);
                 else
                     _session.Harvest(young.At.X, young.At.Z, early: true);
+                return;
+            }
+            if (_garden is { Seedling: { } sprout, PullsUp: true })
+            {
+                if (_session.Data.Forest?.Of(sprout.Tree.Kind)?.Item is { } gets && _session.Pack.RoomFor(new ItemStack(gets.Index, 1)) < 1)
+                    SayNoRoom(gets);
+                else
+                    _session.Harvest(sprout.At.X, sprout.At.Z, early: true);
                 return;
             }
             if (_build?.TakeDown() == true)

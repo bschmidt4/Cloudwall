@@ -286,6 +286,9 @@ public sealed class GatherPilot : IPilot
         foreach (var (tile, gone) in Flora.Gone.OrderBy(g => g.Key))
             foreach (ulong v in (ulong[])[(ulong)tile.X, (ulong)tile.Z, gone.Rooted, gone.Finds])
                 Mix(v);
+        foreach (var tile in Flora.ChangedTiles.OrderBy(t => t))
+            foreach (var t in Flora.NewIn(tile).OrderBy(t => t.Index))
+                Mix((ulong)t.Index << 16 | (ulong)t.Kind << 8 | (t.Grown ? 1ul : 0ul));
         int bits = Flora.Gone.Sum(g => System.Numerics.BitOperations.PopCount(g.Value.Rooted) + System.Numerics.BitOperations.PopCount(g.Value.Finds));
         // Ids are given out again after a restart, but the order stays the same.
         foreach (var o in _session.Objects.Values.OrderBy(o => o.Id))

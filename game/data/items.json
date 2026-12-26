@@ -13,6 +13,8 @@
   { "id": "root", "name": "Root", "kg": 0.3, "stack": 20, "color": "d98b45", "food": 10, "effect": "warming" },
   { "id": "herb", "name": "Herb", "kg": 0.05, "stack": 20, "color": "6fae6a", "food": 1, "seasoning": true },
   { "id": "grain", "name": "Wild grain", "kg": 0.1, "stack": 20, "color": "d9b95c", "food": 4 },
+  { "id": "acorn", "name": "Acorn", "kg": 0.05, "stack": 20, "color": "a9793c" },
+  { "id": "pine_cone", "name": "Pine cone", "kg": 0.05, "stack": 20, "color": "7a5638" },
   { "id": "raw_meat", "name": "Raw meat", "kg": 0.4, "stack": 20, "color": "b5474a", "food": 12 },
   { "id": "trout", "name": "Trout", "kg": 0.5, "stack": 20, "color": "8fa3b5", "food": 14 },
   { "id": "carp", "name": "Carp", "kg": 0.8, "stack": 20, "color": "a08a4a", "food": 16 },

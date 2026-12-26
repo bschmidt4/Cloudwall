@@ -13,7 +13,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 10;
+    private const int Version = 11;
 
     private readonly SqliteConnection _db;
     private readonly BlockingCollection<(WorldChanges? Changes, ManualResetEventSlim? Done)> _queue = [];
@@ -113,6 +113,11 @@ public sealed class SqliteWorldStore : IWorldStore
         // Version 9 changed no tables, but older ones would take what is worn for things in a pack of 200 slots.
         if (version < 10)
             Run("CREATE TABLE crops (x INTEGER, z INTEGER, item TEXT NOT NULL, planted INTEGER NOT NULL, owner TEXT NOT NULL, PRIMARY KEY (x, z))");
+        if (version < 11)
+            Run("""
+                CREATE TABLE trees (x INTEGER, z INTEGER, spot INTEGER, kind INTEGER NOT NULL, dx INTEGER NOT NULL, dz INTEGER NOT NULL,
+                    grown INTEGER NOT NULL, y REAL NOT NULL, planted INTEGER NOT NULL, PRIMARY KEY (x, z, spot))
+                """);
         if (version != Version)
             Run("INSERT OR REPLACE INTO facts VALUES ('version', $a)", ("$a", Version.ToString(CultureInfo.InvariantCulture)));
         transaction.Commit();
@@ -195,6 +200,14 @@ public sealed class SqliteWorldStore : IWorldStore
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Crops.Add(new SavedCrop(r.GetInt32(0), r.GetInt32(1), r.GetString(2), r.GetInt64(3), r.GetString(4)));
+        command.CommandText = "SELECT x, z, spot, kind, dx, dz, grown, y, planted FROM trees";
+        using (var r = command.ExecuteReader())
+            while (r.Read())
+            {
+                var id = new PropId(r.GetInt16(0), r.GetInt16(1), r.GetByte(2));
+                var tree = new NewTree(id.Index, (PropKind)r.GetByte(3), r.GetByte(4), r.GetByte(5), r.GetBoolean(6), r.GetFloat(7));
+                world.Trees.Add(new SavedTree(id, tree.Valid ? tree : throw new InvalidDataException($"The saved tree {id} is damaged."), r.GetInt64(8)));
+            }
         command.CommandText = "SELECT a, b FROM meetings";
         using (var r = command.ExecuteReader())
             while (r.Read())
@@ -314,6 +327,12 @@ public sealed class SqliteWorldStore : IWorldStore
             Run("DELETE FROM crops WHERE x = $a AND z = $b", ("$a", x), ("$b", z));
         foreach (var c in changes.Crops)
             Run("INSERT OR REPLACE INTO crops VALUES ($a, $b, $c, $d, $e)", ("$a", c.X), ("$b", c.Z), ("$c", c.Item), ("$d", c.Planted), ("$e", c.Owner));
+        foreach (var (id, tree, planted) in changes.Trees)
+            if (tree is { } t)
+                Run("INSERT OR REPLACE INTO trees VALUES ($a, $b, $c, $kind, $dx, $dz, $grown, $y, $planted)", ("$a", id.TileX), ("$b", id.TileZ), ("$c", id.Index),
+                    ("$kind", (int)t.Kind), ("$dx", t.Dx), ("$dz", t.Dz), ("$grown", t.Grown), ("$y", t.Y), ("$planted", planted));
+            else
+                Run("DELETE FROM trees WHERE x = $a AND z = $b AND spot = $c", ("$a", id.TileX), ("$b", id.TileZ), ("$c", id.Index));
         foreach (var (a, b) in changes.Meetings)
             Run("INSERT OR IGNORE INTO meetings VALUES ($a, $b)", ("$a", a), ("$b", b));
         foreach (uint id in changes.GonePieces)

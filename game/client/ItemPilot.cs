@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Godot;
@@ -20,8 +21,8 @@ public sealed class ItemPilot(ClientSession session) : IPilot
     private int _step, _turn;
     /// <summary>How many more chances it takes to drop or pick up everything, however many kinds of item there are.</summary>
     private int _dropsLeft = 40, _pickupsLeft = 40;
-    /// <summary>How many more ticks things may take to come to rest, and how many they took.</summary>
-    private int _settleLeft = 300, _settling;
+    /// <summary>How many more ticks things may take to come to rest, how many they took, and how many more it may take to be given everything.</summary>
+    private int _settleLeft = 300, _settling, _givenLeft = 300;
     private readonly List<string> _problems = [];
     private string _before = "";
     private int _askedAgain;
@@ -29,6 +30,9 @@ public sealed class ItemPilot(ClientSession session) : IPilot
     private float _highest = float.NegativeInfinity, _lowest = float.PositiveInfinity, _drift;
     private NVector3? _afloat;
     private bool _wentOver;
+
+    /// <summary>One slot for each. The last ones are left out if there are more kinds than slots.</summary>
+    private IEnumerable<ItemKind> Kinds => session.Data.Items.Where(i => !i.Large).Take(session.Pack.Slots.Count);
 
     private string Carried() => string.Join(", ", session.Pack.Slots.Where(s => !s.Empty).GroupBy(s => s.Item)
         .OrderBy(g => g.Key).Select(g => $"{g.Sum(s => s.Count)} {session.Data.Items[g.Key].Id}"));
@@ -52,12 +56,16 @@ public sealed class ItemPilot(ClientSession session) : IPilot
         switch (_step)
         {
             case 30:
-                foreach (var item in session.Data.Items)
-                    session.GiveItem(item.Index, 2);
+                foreach (var item in Kinds)
+                    session.GiveItem(item.Index, item.Stack > 1 ? 2 : 1);
+                break;
+            // The answers may be late. What never arrives still fails.
+            case 60 when session.Pack.Slots.Count(s => !s.Empty) < Kinds.Count() && _givenLeft-- > 0:
+                _step--;
                 break;
             case 60:
                 _before = Carried();
-                Expect(session.Pack.Slots.Count(s => !s.Empty) >= session.Data.Items.Count(i => !i.Large), $"was only given {_before}");
+                Expect(session.Pack.Slots.Count(s => !s.Empty) == Kinds.Count(), $"was only given {_before}");
                 break;
             // With chances to spare: until a late answer arrives, it keeps trying to drop the same thing.
             case > 60 and < 290 when _step % 8 == 7 && Array.FindIndex([.. session.Pack.Slots], s => !s.Empty) is >= 0 and var slot:

@@ -124,6 +124,7 @@ public sealed partial class GameServer
         else if (saved is { Objects.Count: > 0 })
             throw new InvalidDataException("This saved world has things lying around, which this kind of map can't hold.");
         LoadCrops(saved);
+        LoadForest(saved);
         StartCreatures();
         DropFallenOnLoad();
         ClearPlantsOnLoad();
@@ -188,7 +189,10 @@ public sealed partial class GameServer
         {
             Regrow();
             Wither();
+            GrowTrees();
         }
+        if (CurrentTick % SpreadEveryTicks == 0)
+            SpreadTrees();
         if (CurrentTick % SaveEveryTicks == 0)
             Save();
         if (CurrentTick % WorkedTicks == 0)
@@ -508,6 +512,7 @@ public sealed partial class GameServer
         SaveShoulders(changes);
         SaveBuildings(changes);
         SaveCrops(changes);
+        SaveForest(changes);
         if (!changes.Empty)
             _options.Store.Save(changes);
     }

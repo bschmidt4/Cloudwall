@@ -323,6 +323,15 @@ public sealed class WorldObjects
     }
 
     /// <summary>Lets objects settle again after something that may have held them up is gone.</summary>
+    /// <summary>Whether nothing lies or stands this close to a point.</summary>
+    internal bool IsClear(Vector3 at, float reach)
+    {
+        foreach (var item in Near(at, reach + ObjectForm.LongestReach, flat: true))
+            if (new Vector2(item.Form.Nearest(item.Pose, at).X - at.X, item.Form.Nearest(item.Pose, at).Z - at.Z).Length() < reach + item.Form.Radius)
+                return false;
+        return true;
+    }
+
     internal void WakeNear(Vector3 at, float radius) => WakeAround(at, radius);
 
     /// <summary>Wakes everything of which any part could be this close.</summary>

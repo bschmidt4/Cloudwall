@@ -41,15 +41,19 @@ public partial class GardenView(ClientSession session, ICollisionWorld solid) : 
     public string Prompt { get; private set; } = "";
     /// <summary>The crop that E or X would take out of the ground, and whether it is ripe.</summary>
     public ((int X, int Z) At, Crop Crop, bool Ripe)? Target { get; private set; }
+    /// <summary>The seedling that X would pull up.</summary>
+    public ((int X, int Z) At, NewTree Tree)? Seedling { get; private set; }
     /// <summary>For testing: how many crops are drawn.</summary>
     public int Drawn => _tiles.Values.Sum(tile => ((MultiMeshInstance3D)tile.GetChild(0)).Multimesh.InstanceCount);
     /// <summary>Whether what is in hand can be planted at all.</summary>
-    public bool Holding => Seed != null;
+    public bool Holding => Seed != null || TreeSeed != null;
 
     /// <summary>With a hammer in hand, X is for taking down what was built.</summary>
     public bool PullsUp => session.InHand?.Tool != ToolKind.Hammer;
 
     private CropRules? Seed => session.Predicted.Burden == Burden.None ? session.Data.Farming?.Of(session.InHand) : null;
+
+    private SeedRules? TreeSeed => session.Predicted.Burden == Burden.None ? session.Data.Forest?.Of(session.InHand) : null;
 
     public override void _Ready()
     {
@@ -93,13 +97,12 @@ public partial class GardenView(ClientSession session, ICollisionWorld solid) : 
     /// <param name="now">On the clock of the session.</param>
     public void Aim(NVector3? ground, double now)
     {
-        (Prompt, Target, _aim, _fits, _mark.Visible) = ("", null, null, false, false);
+        (Prompt, Target, Seedling, _aim, _fits, _mark.Visible) = ("", null, null, null, false, false);
         if (session.Data.Farming is not { } rules || session.Terrain is not { } land || !Fishing.CanFish(session.Predicted) || ground is not { } spot)
             return;
         (int X, int Z) at = ((int)MathF.Floor(spot.X), (int)MathF.Floor(spot.Z));
         var middle = new NVector3(at.X + 0.5f, land.StandingHeightAt(at.X + 0.5f, at.Z + 0.5f), at.Z + 0.5f);
-        if (!(NVector3.Distance(middle, session.Predicted.Position) <= TerrainMap.DigReach)
-            || solid.WallBetween(session.Predicted.Position + new NVector3(0, Drinking.EyeHeight, 0), middle + new NVector3(0, 0.3f, 0)))
+        if (!Reaches(middle))
             return;
         if (session.Crops!.At(at.X, at.Z) is { } crop)
         {
@@ -110,14 +113,36 @@ public partial class GardenView(ClientSession session, ICollisionWorld solid) : 
             Mark(middle, ripe ? new Color(1f, 0.85f, 0.35f, 0.8f) : new Color(1f, 1f, 1f, 0.35f));
             return;
         }
-        if (Seed is not { } seed)
+        if (SeedlingAround(land, at) is var (stem, seedling))
+        {
+            Seedling = (stem, seedling);
+            Prompt = $"{(seedling.Kind == PropKind.Pine ? "A young pine" : "A young tree")}{(PullsUp ? ". X: pull it up" : "")}";
+            Mark(new NVector3(stem.X, land.StandingHeightAt(stem.X, stem.Z), stem.Z), new Color(1f, 1f, 1f, 0.35f));
             return;
-        var problem = session.Crops.Check(land, seed, at.X, at.Z);
+        }
+        if ((Seed?.Item ?? TreeSeed?.Item) is not { } item)
+            return;
+        var problem = Seed is { } seed ? session.Crops.Check(land, seed, at.X, at.Z)
+            : TreeSeed!.Soil.Contains(land.Land.BiomeAt(at.X, at.Z)) ? ForestRules.Check(land, session.Builds, session.Crops, at.X, at.Z) : BuildProblem.Soil;
         if (problem == BuildProblem.None)
             problem = BuildView.NearStart(session, middle);
         (_aim, _fits) = (at, problem == BuildProblem.None);
-        Prompt = _fits ? $"Right click: plant {seed.Item.Name.ToLowerInvariant()}" : BuildView.Why(problem);
+        Prompt = _fits ? $"Right click: plant {item.Name.ToLowerInvariant()}" : BuildView.Why(problem);
         Mark(middle, _fits ? new Color(0.5f, 1f, 0.45f, 0.8f) : new Color(1f, 0.35f, 0.3f, 0.8f));
+    }
+
+    private bool Reaches(NVector3 middle) => NVector3.Distance(middle, session.Predicted.Position) <= TerrainMap.DigReach
+        && !solid.WallBetween(session.Predicted.Position + new NVector3(0, Drinking.EyeHeight, 0), middle + new NVector3(0, 0.3f, 0));
+
+    /// <summary>The seedling in a square meter or right beside it, if the player can reach it.</summary>
+    private ((int X, int Z) At, NewTree Tree)? SeedlingAround(TerrainMap land, (int X, int Z) at)
+    {
+        for (int x = at.X - 1; x <= at.X + 1; x++)
+            for (int z = at.Z - 1; z <= at.Z + 1; z++)
+                if (NewTree.SpotOf(x, z).Id is var id && land.Flora.NewAt(id) is { Grown: false } tree && tree.At(id.Tile) == (x, z)
+                    && Reaches(new NVector3(x + 0.5f, land.StandingHeightAt(x + 0.5f, z + 0.5f), z + 0.5f)))
+                    return ((x, z), tree);
+        return null;
     }
 
     private void Mark(NVector3 at, Color color)

@@ -60,8 +60,18 @@ public sealed partial class GameServer
         if (!r.Complete)
             return false;
         if (_options.Data.Farming is not { } rules || Crops == null || CurrentTick < p.NextPlantTick || !Holds(p, slot, item)
-            || rules.Of(_options.Data.Items[item]) is not { } kind || MiddleOf(at) is var middle && !MayGarden(p, middle))
+            || MiddleOf(at) is var middle && !MayGarden(p, middle))
             return true;
+        var seed = _options.Data.Forest?.Of(_options.Data.Items[item]);
+        if (rules.Of(_options.Data.Items[item]) is not { } kind)
+        {
+            if (seed != null)
+            {
+                p.NextPlantTick = CurrentTick + PlantEveryTicks;
+                PlantTree(p, slot, seed, at, middle);
+            }
+            return true;
+        }
         p.NextPlantTick = CurrentTick + PlantEveryTicks;
         var problem = MayChange(p, middle, out _, ground: true);
         if (problem == BuildProblem.None)
@@ -70,10 +80,7 @@ public sealed partial class GameServer
             problem = BuildProblem.TooManyCrops;
         if (problem != BuildProblem.None)
         {
-            if (CurrentTick >= p.NextRefusal)
-                Refuse(p, problem);
-            // Holding the button must not repeat this many times a second.
-            p.NextRefusal = CurrentTick + 2 * SimConfig.TickRate;
+            RefuseToPlant(p, problem);
             return true;
         }
         p.Pack.Take(slot, 1);
@@ -83,12 +90,27 @@ public sealed partial class GameServer
         return true;
     }
 
+    private void RefuseToPlant(ServerPlayer p, BuildProblem problem)
+    {
+        if (CurrentTick >= p.NextRefusal)
+            Refuse(p, problem);
+        // Holding the button must not repeat this many times a second.
+        p.NextRefusal = CurrentTick + 2 * SimConfig.TickRate;
+    }
+
     private bool OnHarvest(ServerPlayer p, ref PacketReader r)
     {
         (int X, int Z) at = (r.Int16(), r.Int16());
         bool early = r.Bool();
         if (!r.Complete)
             return false;
+        var spot = NewTree.SpotOf(at.X, at.Z);
+        if (early && _terrain?.Map.Flora.NewAt(spot.Id) is { Grown: false } seedling && seedling.At(spot.Id.Tile) == at)
+        {
+            if (MiddleOf(at) is var stem && MayGarden(p, stem))
+                PullUp(p, spot.Id, seedling.Kind, stem);
+            return true;
+        }
         // Someone else may have been quicker.
         if (_options.Data.Farming is not { } rules || Crops?.At(at.X, at.Z) is not { } crop || MiddleOf(at) is var middle && !MayGarden(p, middle))
             return true;

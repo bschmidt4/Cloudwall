@@ -44,7 +44,7 @@ public partial class PropField : Node3D
         var (x1, z1) = TerrainMap.TileOf(r.MaxX, r.MaxZ);
         for (int x = x0; x <= x1; x++)
             for (int z = z0; z <= z1; z++)
-                if (_map.Flora.FindsIn((x, z)).Count > 0 || _map.Flora.PlantsIn((x, z)).Count > 0)
+                if (_map.Flora.FindsIn((x, z)).Count > 0 || _map.Flora.NewIn((x, z)).Count > 0 || _map.Flora.PlantsIn((x, z)).Count > 0)
                     _stale.Add((x, z));
     }
 
@@ -85,10 +85,10 @@ public partial class PropField : Node3D
     private Node3D Build((int X, int Z) key, bool detailed)
     {
         var node = new Node3D();
-        var here = _map.Flora.InTile(key).AsEnumerable();
+        var here = _map.Flora.InTile(key).Where(p => _map.Flora.Stands(key, p));
         if (detailed)
-            here = here.Concat(_map.Flora.FindsIn(key).Concat(_map.Flora.PlantsIn(key)).Select(p => p with { Position = p.Position with { Y = _map.StandingHeightAt(p.Position.X, p.Position.Z) } }));
-        foreach (var group in here.Where(p => _map.Flora.Stands(key, p)).GroupBy(p => (p.Kind, Variant: detailed ? p.Variant : 0)))
+            here = here.Concat(_map.Flora.FindsIn(key).Concat(_map.Flora.PlantsIn(key)).Where(p => _map.Flora.Stands(key, p)).Concat(_map.Flora.SeedlingsIn(key)).Select(p => p with { Position = p.Position with { Y = _map.StandingHeightAt(p.Position.X, p.Position.Z) } }));
+        foreach (var group in here.GroupBy(p => (p.Kind, Variant: detailed ? p.Variant : 0)))
         {
             var props = group.ToList();
             var many = new MultiMesh

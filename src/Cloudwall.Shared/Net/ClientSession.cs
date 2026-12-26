@@ -452,6 +452,20 @@ public sealed class ClientSession : IDisposable
     }
 
     /// <summary>Plants one of what is in a slot of the pack.</summary>
+    private static NewTree[] ReadTrees(ref PacketReader r)
+    {
+        var trees = new List<NewTree>();
+        for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+        {
+            byte index = r.Byte(), kind = r.Byte(), at = r.Byte();
+            bool grown = (kind & 0x80) != 0;
+            var tree = new NewTree(index, (PropKind)(kind & 0x7F), (byte)(at & 15), (byte)(at >> 4), grown, grown ? r.Single() : 0f);
+            if (tree.Valid && !r.Failed && trees.TrueForAll(t => t.Index != index))
+                trees.Add(tree);
+        }
+        return [.. trees];
+    }
+
     public void Plant(int slot, int x, int z)
     {
         _writer.Begin(MessageType.Plant).Byte((byte)slot);
@@ -645,8 +659,9 @@ public sealed class ClientSession : IDisposable
                 break;
             case MessageType.PropsGone:
                 for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
-                    if (((int)r.Int16(), (int)r.Int16()) is var tile && new GoneProps(r.UInt64(), r.UInt64(), r.UInt64()) is var goneProps && !r.Failed)
-                        Terrain?.Flora.SetGone(tile, goneProps);
+                    if (((int)r.Int16(), (int)r.Int16()) is var tile && new GoneProps(r.UInt64(), r.UInt64(), r.UInt64()) is var goneProps
+                        && ReadTrees(ref r) is var newTrees && !r.Failed)
+                        Terrain?.Flora.Set(tile, goneProps, newTrees);
                 break;
             case MessageType.Struck:
                 if (StruckInfo.Read(ref r) is var struck && !r.Failed)

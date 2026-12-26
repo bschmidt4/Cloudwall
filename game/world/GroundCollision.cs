@@ -17,8 +17,8 @@ public sealed class GroundCollision
     private readonly Dictionary<(int X, int Z), (Rid Body, HeightMapShape3D Shape)> _tiles = [];
     private readonly Dictionary<uint, (Rid Body, List<BoxShape3D> Shapes)> _cellars = [];
     private readonly HashSet<(int X, int Z)> _stale = [];
-    /// <summary>Trees and boulders, one body for each tile. Its shapes are in the same order as the tile's list.</summary>
-    private readonly Dictionary<(int X, int Z), (Rid Body, Shape3D[] Shapes)> _props = [];
+    /// <summary>Trees and boulders, one body for each tile. Its shapes are in the same order as the list they were made from.</summary>
+    private readonly Dictionary<(int X, int Z), (Rid Body, Shape3D[] Shapes, IReadOnlyList<Prop> From)> _props = [];
     /// <summary>Bodies that never change. The shapes are kept so the engine doesn't free them.</summary>
     private readonly List<(Rid Body, Shape3D[] Shapes)> _fixed = [];
 
@@ -109,16 +109,24 @@ public sealed class GroundCollision
             PhysicsServer3D.BodyAddShape(body, shapes[i].GetRid(),
                 new Transform3D(Basis.Identity, p.Position.ToGodot() + new Vector3(0, rock ? 0 : tall / 2f - 0.3f, 0)));
         }
-        _props[key] = (body, shapes);
+        _props[key] = (body, shapes, props);
         OnPropsChanged(key);
     }
 
-    /// <summary>What is gone stops being solid at once.</summary>
+    /// <summary>What is gone stops being solid at once, and what grew becomes so.</summary>
     private void OnPropsChanged((int X, int Z) tile)
     {
-        if (!_props.TryGetValue(tile, out var it))
-            return;
         var props = _map.Flora.InTile(tile);
+        if (!_props.TryGetValue(tile, out var it) || !ReferenceEquals(it.From, props))
+        {
+            if (!_tiles.ContainsKey(tile))
+                return;
+            if (_props.Remove(tile))
+                PhysicsServer3D.FreeRid(it.Body);
+            // Comes back here, unless there is nothing left.
+            AddProps(tile);
+            return;
+        }
         for (int i = 0; i < props.Count; i++)
             PhysicsServer3D.BodySetShapeDisabled(it.Body, i, !_map.Flora.Stands(tile, props[i]));
     }
@@ -150,7 +158,7 @@ public sealed class GroundCollision
     {
         _map.Changed -= OnChanged;
         _map.Flora.Changed -= OnPropsChanged;
-        foreach (var (body, _) in _props.Values)
+        foreach (var (body, _, _) in _props.Values)
             PhysicsServer3D.FreeRid(body);
         foreach (var (body, _) in _tiles.Values)
             PhysicsServer3D.FreeRid(body);
