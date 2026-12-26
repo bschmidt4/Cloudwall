@@ -11,7 +11,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 2;
+    private const int Version = 3;
 
     private readonly SqliteConnection _db;
     private readonly BlockingCollection<(WorldChanges? Changes, ManualResetEventSlim? Done)> _queue = [];
@@ -81,6 +81,8 @@ public sealed class SqliteWorldStore : IWorldStore
                 ALTER TABLE objects ADD COLUMN details INTEGER NOT NULL DEFAULT 0;
                 CREATE TABLE gone_props (x INTEGER, z INTEGER, rooted INTEGER NOT NULL, finds INTEGER NOT NULL, PRIMARY KEY (x, z));
                 """);
+        if (version < 3)
+            Run("ALTER TABLE players ADD COLUMN known TEXT NOT NULL DEFAULT ''");
         if (version != Version)
             Run("INSERT OR REPLACE INTO facts VALUES ('version', $a)", ("$a", Version.ToString(CultureInfo.InvariantCulture)));
         transaction.Commit();
@@ -116,7 +118,7 @@ public sealed class SqliteWorldStore : IWorldStore
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Cellars.Add(new Cellar((uint)r.GetInt64(0), r.GetInt32(1), r.GetInt32(2), r.GetFloat(3)));
-        command.CommandText = "SELECT name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack FROM players";
+        command.CommandText = "SELECT name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known FROM players";
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Players.Add(new PlayerRecord(r.GetString(0), r.GetInt32(1), new MoveState
@@ -127,7 +129,8 @@ public sealed class SqliteWorldStore : IWorldStore
                     Facing = r.GetFloat(9),
                     Flags = (MoveFlags)r.GetInt32(10),
                     Stamina = (ushort)r.GetInt32(11),
-                }, r.IsDBNull(12) ? float.NaN : r.GetFloat(12), ReadStacks(r.GetString(13))));
+                }, r.IsDBNull(12) ? float.NaN : r.GetFloat(12), ReadStacks(r.GetString(13)),
+                    r.GetString(14).Split(' ', StringSplitOptions.RemoveEmptyEntries)));
         command.CommandText = "SELECT id, kind, x, y, z, turn, resting, contents, details FROM objects ORDER BY id";
         using (var r = command.ExecuteReader())
             while (r.Read())
@@ -215,12 +218,13 @@ public sealed class SqliteWorldStore : IWorldStore
         foreach (var p in changes.Players)
         {
             var s = p.State;
-            Run("INSERT OR REPLACE INTO players VALUES ($key, $name, $start, $frame, $x, $y, $z, $vx, $vy, $vz, $facing, $flags, $stamina, $ground, $pack)",
+            Run("INSERT OR REPLACE INTO players VALUES ($key, $name, $start, $frame, $x, $y, $z, $vx, $vy, $vz, $facing, $flags, $stamina, $ground, $pack, $known)",
                 ("$key", PlayerRecord.KeyOf(p.Name)), ("$name", p.Name), ("$start", p.Start), ("$frame", s.Frame),
                 ("$x", s.Position.X), ("$y", s.Position.Y), ("$z", s.Position.Z),
                 ("$vx", s.Velocity.X), ("$vy", s.Velocity.Y), ("$vz", s.Velocity.Z),
                 ("$facing", s.Facing), ("$flags", (int)s.Flags), ("$stamina", s.Stamina),
-                ("$ground", float.IsNaN(p.Ground) ? DBNull.Value : p.Ground), ("$pack", Write(p.Pack)));
+                ("$ground", float.IsNaN(p.Ground) ? DBNull.Value : p.Ground), ("$pack", Write(p.Pack)),
+                ("$known", string.Join(' ', p.Known ?? [])));
         }
         foreach (uint id in changes.GoneObjects)
             Run("DELETE FROM objects WHERE id = $a", ("$a", id));

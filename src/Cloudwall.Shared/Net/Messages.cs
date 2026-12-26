@@ -37,6 +37,11 @@ public enum MessageType : byte
     UnloadCart = 18,
     /// <summary>Create a cart. Refused unless the server allows test shortcuts.</summary>
     MakeCart = 19,
+    /// <summary>Start making something.</summary>
+    Craft = 20,
+    /// <summary>Start repairing something in the pack.</summary>
+    Repair = 21,
+    StopMaking = 22,
 
     // Server to client
     Welcome = 64,
@@ -72,6 +77,10 @@ public enum MessageType : byte
     ToolBroke = 84,
     /// <summary>What is in a cart now.</summary>
     Cargo = 85,
+    /// <summary>What the player is making now, or why that stopped.</summary>
+    Making = 86,
+    /// <summary>Every kind of item the player has ever held.</summary>
+    Known = 87,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

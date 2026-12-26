@@ -14,7 +14,8 @@ namespace Cloudwall.Shared.Items;
 /// <param name="Color">0xRRGGBB, until there are real pictures.</param>
 /// <param name="Power">How much a tool does with each hit. Stone tools have 1.</param>
 /// <param name="Large">Too large for a pack. Carried one at a time on the shoulder, or in a cart.</param>
-public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, int Stack, int Uses, uint Color, ToolKind Tool, int Power, bool Large = false);
+/// <param name="Stands">What it becomes when it is made, for things that are used where they stand.</param>
+public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, int Stack, int Uses, uint Color, ToolKind Tool, int Power, bool Large = false, ObjectKind? Stands = null);
 
 public enum ToolKind : byte { None, Axe, Pick, Shovel, Hammer }
 
@@ -56,15 +57,20 @@ public sealed partial class GameData
     /// <summary>Null if nothing can be gathered here.</summary>
     public GatherRules? Gathering { get; }
     public HaulRules Hauling { get; }
+    public IReadOnlyList<Recipe> Recipes { get; }
     /// <summary>Digging needs a shovel, unless this world has none.</summary>
     public bool HasShovels { get; }
     /// <summary>The files as written, for sending on.</summary>
     public string ItemsText { get; }
     public string RulesText { get; }
+    public string RecipesText { get; }
 
     private sealed record ItemLine(
         [property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] decimal Kg,
-        int Stack = 1, int Uses = 0, string Color = "ffffff", string Tool = "", int Power = 1, bool Large = false);
+        int Stack = 1, int Uses = 0, string Color = "ffffff", string Tool = "", int Power = 1, bool Large = false, string Stands = "");
+    private sealed record RecipeLine(
+        [property: JsonRequired] string Makes, [property: JsonRequired] Dictionary<string, int> Needs, [property: JsonRequired] decimal Seconds,
+        [property: JsonRequired] string At, int Count = 1);
     private sealed record PackLine(
         [property: JsonRequired] int Slots, [property: JsonRequired] decimal ComfortKg,
         [property: JsonRequired] decimal MaxKg, [property: JsonRequired] int SlowestPercent);
@@ -91,11 +97,11 @@ public sealed partial class GameData
     private static partial Regex IdPattern();
 
     /// <summary>Throws <see cref="InvalidDataException"/> with a readable reason if anything is wrong.</summary>
-    public static GameData Parse(string items, string rules)
+    public static GameData Parse(string items, string rules, string recipes = "[]")
     {
         try
         {
-            return new GameData(items, rules);
+            return new GameData(items, rules, recipes);
         }
         catch (JsonException e)
         {
@@ -103,9 +109,9 @@ public sealed partial class GameData
         }
     }
 
-    private GameData(string items, string rules)
+    private GameData(string items, string rules, string recipes)
     {
-        (ItemsText, RulesText) = (items, rules);
+        (ItemsText, RulesText, RecipesText) = (items, rules, recipes);
         var file = JsonSerializer.Deserialize<RulesFile>(rules, Format) ?? throw new InvalidDataException("The rules are empty.");
         if (file.Pack == null)
             throw new InvalidDataException("rules.json: pack is empty.");
@@ -129,11 +135,14 @@ public sealed partial class GameData
             Check(line.Uses == 0 || line.Stack == 1, $"items.json: {line.Id} wears out, so its stack must be 1.");
             Check(line.Tool is "" or "axe" or "pick" or "shovel" or "hammer", $"items.json: the tool of {line.Id} must be axe, pick, shovel or hammer.");
             Check(!line.Large || line is { Stack: 1, Uses: 0, Tool: "" }, $"items.json: {line.Id} is large, so it can't stack, wear out or be a tool.");
+            Check(line.Stands is "" or "bench" or "cart", $"items.json: {line.Id} can only stand as a bench or cart.");
+            Check(line.Stands == "" || line.Large, $"items.json: {line.Id} stands, so it must be large.");
             Check(line.Power is >= 1 and <= 100, $"items.json: the power of {line.Id} must be 1 to 100.");
             Check(uint.TryParse(line.Color, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint color) && line.Color.Length == 6,
                 $"items.json: the color of {line.Id} must look like 8a6240.");
             var kind = new ItemKind((ushort)kinds.Count, line.Id, line.Name, Grams(line.Kg), line.Stack, line.Uses, color,
-                line.Tool == "" ? ToolKind.None : Enum.Parse<ToolKind>(line.Tool, ignoreCase: true), line.Power, line.Large);
+                line.Tool == "" ? ToolKind.None : Enum.Parse<ToolKind>(line.Tool, ignoreCase: true), line.Power, line.Large,
+                line.Stands == "" ? null : line.Stands == "bench" ? ObjectKind.Bench : ObjectKind.Cart);
             Check(_byId.TryAdd(kind.Id, kind), $"items.json: {line.Id} is listed twice.");
             kinds.Add(kind);
         }
@@ -147,7 +156,38 @@ public sealed partial class GameData
         Hauling = file.Hauling ?? new HaulRules(8, 5);
         Check(Hauling.CartHolds is >= 1 and <= 50, "rules.json: cartHolds must be 1 to 50.");
         Check(Hauling.SlowPercentEach is >= 0 and <= 50, "rules.json: slowPercentEach must be 0 to 50.");
+        Recipes = ReadRecipes(recipes);
     }
+
+    private List<Recipe> ReadRecipes(string text)
+    {
+        var all = new List<Recipe>();
+        foreach (var line in JsonSerializer.Deserialize<RecipeLine[]>(text, Format) ?? throw new InvalidDataException("The recipe list is empty."))
+        {
+            Check(line is { Makes: not null, Needs: not null, At: not null }, "recipes.json: something is empty.");
+            var makes = Find(line.Makes);
+            Check(makes != null, $"recipes.json: there is no item called \"{line.Makes}\".");
+            Check(line.At is "hand" or "bench", $"recipes.json: {line.Makes} must be made at hand or bench.");
+            Check(line.Count is >= 1 and <= MaxStack && (!makes.Large || line.Count == 1), $"recipes.json: the count of {line.Makes} must be 1 to {MaxStack}, and 1 if it is large.");
+            Check(line.Seconds is > 0 and <= 600, $"recipes.json: {line.Makes} must take up to 600 seconds.");
+            Check(line.Needs.Count is >= 1 and <= 8, $"recipes.json: {line.Makes} needs 1 to 8 materials.");
+            var needs = new List<(ItemKind, int)>();
+            foreach (var (id, count) in line.Needs)
+            {
+                var need = Find(id);
+                Check(need != null, $"recipes.json: there is no item called \"{id}\".");
+                Check(need.Uses == 0 && need.Stands == null, $"recipes.json: {id} can't be used up to make something.");
+                Check(!need.Large || line.At == "bench", $"recipes.json: {id} is large, so {line.Makes} must be made at a bench.");
+                Check(count is >= 1 and <= MaxStack, $"recipes.json: {line.Makes} must need 1 to {MaxStack} of {id}.");
+                needs.Add((need, count));
+            }
+            all.Add(new Recipe((ushort)all.Count, makes, line.Count, needs, Math.Max(1, (int)(line.Seconds * SimConfig.TickRate)), line.At == "bench"));
+        }
+        return all;
+    }
+
+    /// <summary>The first way to make something, or null.</summary>
+    public Recipe? RecipeFor(ItemKind kind) => Recipes.FirstOrDefault(r => r.Makes == kind);
 
     private static int Amount(int value, string name)
     {

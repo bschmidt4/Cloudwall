@@ -261,7 +261,7 @@ public sealed class GatherPilot : IPilot
         return (Vector2.Zero, _yaw, Buttons.None);
     }
 
-    private static NVector3 Beside(RemoteObject item)
+    internal static NVector3 Beside(RemoteObject item)
     {
         var along = NVector3.Transform(NVector3.UnitY, item.Latest.Rotation);
         var side = NVector3.Normalize(new NVector3(-along.Z, 0.0001f, along.X));

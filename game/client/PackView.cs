@@ -10,7 +10,7 @@ namespace Cloudwall.Game.Client;
 /// The pack window. Drag to move, right-drag to move half, and drag outside to drop. It only ever shows
 /// what the server has confirmed.
 /// </summary>
-public partial class PackView(ClientSession session, QuickBar quickBar) : CanvasLayer
+public partial class PackView(ClientSession session, QuickBar quickBar, CraftView craft) : CanvasLayer
 {
     private const int Columns = Pack.HandSlots, SlotSize = 92, Gap = 6;
 
@@ -24,9 +24,10 @@ public partial class PackView(ClientSession session, QuickBar quickBar) : Canvas
     private readonly Label _held = new() { Visible = false };
     private readonly List<Slot> _slots = [];
     private int _from = -1, _count;
+    private bool _letThrough;
     private ItemStack _dragged;
 
-    public PackView() : this(null!, null!) { }
+    public PackView() : this(null!, null!, null!) { }
 
     public override void _Ready()
     {
@@ -34,7 +35,11 @@ public partial class PackView(ClientSession session, QuickBar quickBar) : Canvas
         var center = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         AddChild(center);
-        center.AddChild(_window);
+        var both = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        both.AddThemeConstantOverride("separation", 14);
+        center.AddChild(both);
+        both.AddChild(_window);
+        both.AddChild(craft);
         var back = new StyleBoxFlat { BgColor = new Color(0.1f, 0.12f, 0.14f, 0.92f) };
         back.SetCornerRadiusAll(8);
         _window.AddThemeStyleboxOverride("panel", back);
@@ -62,6 +67,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar) : Canvas
     public void Toggle()
     {
         Visible = !Visible;
+        _letThrough = false;
         Release();
         Refresh();
     }
@@ -138,6 +144,13 @@ public partial class PackView(ClientSession session, QuickBar quickBar) : Canvas
         }
         if (e is not InputEventMouseButton button)
             return;
+        // What can be made has buttons of its own.
+        // A button must also hear of the release, wherever that happens.
+        if (button.Pressed ? _from < 0 && craft.GetGlobalRect().HasPoint(button.Position) : _letThrough)
+        {
+            _letThrough = button.Pressed;
+            return;
+        }
         // Clicks here must not also attack, dig or take hold of the mouse.
         GetViewport().SetInputAsHandled();
         if (button.ButtonIndex is not (MouseButton.Left or MouseButton.Right))
@@ -159,7 +172,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar) : Canvas
             int to = SlotAt(button.Position), count = Math.Min(_count, session.Pack.Slots[_from].Count);
             if (to >= 0)
                 session.MoveItem(_from, to, count);
-            else if (!_window.GetGlobalRect().HasPoint(button.Position) && !quickBar.GetGlobalRect().HasPoint(button.Position))
+            else if (!_window.GetGlobalRect().HasPoint(button.Position) && !craft.GetGlobalRect().HasPoint(button.Position) && !quickBar.GetGlobalRect().HasPoint(button.Position))
                 session.DropItem(_from, count);
             Release();
         }

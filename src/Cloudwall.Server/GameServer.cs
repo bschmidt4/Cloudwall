@@ -130,6 +130,8 @@ public sealed partial class GameServer
             _viewerPeer = p.Peer;
             if (p.PackToSend)
                 SendPack(p);
+            if (p.KnownToSend)
+                SendKnown(p);
             Objects?.SendChanges(p.Objects, p.World, _writer, _sendToViewer);
             // Spread this work out so it doesn't all land on the same tick.
             if ((CurrentTick + p.Id) % InterestEveryTicks == 0)
@@ -232,6 +234,9 @@ public sealed partial class GameServer
             MessageType.Pull when known => OnPull(player!, ref r),
             MessageType.LoadCart when known => OnLoadCart(player!, ref r),
             MessageType.UnloadCart when known => OnUnloadCart(player!, ref r),
+            MessageType.Craft when known => OnCraft(player!, ref r),
+            MessageType.Repair when known => OnRepair(player!, ref r),
+            MessageType.StopMaking when known => OnStopMaking(player!, ref r),
             MessageType.MakeCart when known && _options.AllowShortcuts => OnMakeCart(player!, ref r),
             // Inputs can overtake the greeting being processed. Harmless.
             MessageType.Input => true,
@@ -284,6 +289,7 @@ public sealed partial class GameServer
 
         _writer.Begin(MessageType.GameData).String(_options.Data.ItemsText);
         _writer.String(_options.Data.RulesText);
+        _writer.String(_options.Data.RecipesText);
         Send(peer, Delivery.Reliable);
         _writer.Begin(MessageType.Welcome).UInt32(p.Id);
         _writer.UInt32(CurrentTick);
@@ -332,6 +338,7 @@ public sealed partial class GameServer
 
     private void Die(ServerPlayer p, DeathCause cause)
     {
+        StopMaking(p);
         LetGo(p);
         LosePack(p, cause);
         Spawn(p);
@@ -439,7 +446,7 @@ public sealed partial class GameServer
             return;
         float ground = p.State.Frame == 0 && _terrain != null
             ? _terrain.Map.StandingHeightAt(p.State.Position.X, p.State.Position.Z) : float.NaN;
-        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, p.State, ground, p.SavedPack));
+        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, p.State, ground, p.SavedPack, p.SavedKnown));
     }
 
     /// <summary>Changes the ground, lifting anyone standing on it so that they aren't buried.</summary>
@@ -494,7 +501,10 @@ public sealed partial class GameServer
         var at = r.Vector3();
         if (!r.Complete)
             return false;
-        if (CurrentTick < p.NextCellarTick || !MayDig(p, at))
+        var area = new Cellar(0, (int)MathF.Round(at.X), (int)MathF.Round(at.Z), 0f);
+        // Whatever stands there would drop into the stairs.
+        if (CurrentTick < p.NextCellarTick || !(MathF.Abs(at.X) + MathF.Abs(at.Z) < 1e6f)
+            || Objects?.StandsOn(new GroundRect(area.MinX, area.MinZ, area.MaxX, area.MaxZ)) == true || !MayDig(p, at))
             return true;
         Cellar cellar = default;
         var nothing = new GroundRect(0, 0, -1, -1);
@@ -615,6 +625,7 @@ public sealed partial class GameServer
             Die(p, DeathCause.Void);
         else if (p.State.Swimming && p.State.Stamina == 0)
             Die(p, DeathCause.Drowned);
+        KeepMaking(p);
         _grid.Set(p.Id, p.World);
     }
 
@@ -626,6 +637,7 @@ public sealed partial class GameServer
 
     private void ResolveAttack(ServerPlayer attacker)
     {
+        StopMaking(attacker);
         // Check against what the attacker was seeing, but never trust them further back than the limit.
         double view = Math.Clamp(attacker.ViewTick, CurrentTick - (SimConfig.MaxRewindTicks + SimConfig.InterpolationTicks), CurrentTick - 1);
         (float sin, float cos) = MathF.SinCos(attacker.State.Facing);

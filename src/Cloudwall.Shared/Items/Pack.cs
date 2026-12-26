@@ -123,6 +123,25 @@ public sealed class Pack
         return there with { Count = (ushort)count };
     }
 
+    public int CountOf(ushort item)
+    {
+        int count = 0;
+        foreach (var s in _slots)
+            count += !s.Empty && s.Item == item ? s.Count : 0;
+        return count;
+    }
+
+    /// <summary>Uses up this many of something, from the last slots first. Only call when there are enough.</summary>
+    public void Spend(ushort item, int count)
+    {
+        for (int i = _slots.Length - 1; i >= 0 && count > 0; i--)
+            if (!_slots[i].Empty && _slots[i].Item == item)
+                count -= Take(i, count).Count;
+    }
+
+    /// <summary>Makes a tool like new.</summary>
+    public void Mend(int slot) => Set(slot, _slots[slot] with { Wear = 0 });
+
     /// <summary>Uses a tool once. Returns true if that broke it.</summary>
     public bool Use(int slot)
     {

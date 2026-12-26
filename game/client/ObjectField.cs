@@ -23,6 +23,7 @@ public partial class ObjectField(ClientSession session) : Node3D
     /// <summary>Logs that still need redrawing. Ones that have settled on screen drop out.</summary>
     private readonly HashSet<uint> _lively = [];
     private readonly List<uint> _settled = [];
+    private readonly BoxShape3D _bench = new() { Size = new Vector3(BenchShape.Width, BenchShape.Height, BenchShape.Depth) };
     private readonly BoxShape3D _cart = new() { Size = new Vector3(CartShape.Width, CartShape.Height, CartShape.Length) };
     private Rid _space;
     /// <summary>The cart the local player pulls. Never solid to them, and drawn where they are predicted to have it.</summary>
@@ -50,7 +51,7 @@ public partial class ObjectField(ClientSession session) : Node3D
             Rid body = default;
             if (item.Kind != ObjectKind.Drop)
                 body = NewBody(item.Form);
-            _logs[item.Id] = log = (item.Kind == ObjectKind.Trunk ? Trunk(item.Form) : item.Kind == ObjectKind.Cart ? new CartModel()
+            _logs[item.Id] = log = (item.Kind == ObjectKind.Trunk ? Trunk(item.Form) : item.Kind == ObjectKind.Cart ? new CartModel() : item.Kind == ObjectKind.Bench ? new BenchModel()
                 : new MeshInstance3D { Mesh = item.Kind == ObjectKind.Log ? Log : DropMesh(item.Items) }, body);
             AddChild(log.View);
         }
@@ -90,6 +91,8 @@ public partial class ObjectField(ClientSession session) : Node3D
     {
         if (form.Kind == ObjectKind.Cart)
             return NewBody(_cart, new Transform3D(Basis.Identity, new Vector3(0, CartShape.Bottom + CartShape.Height / 2f, 0)));
+        if (form.Kind == ObjectKind.Bench)
+            return NewBody(_bench, new Transform3D(Basis.Identity, new Vector3(0, BenchShape.Height / 2f, 0)));
         var size = (form.Radius, form.Length);
         if (!_capsules.TryGetValue(size, out var shape))
             _capsules[size] = shape = new CapsuleShape3D { Radius = form.Radius, Height = form.Length };

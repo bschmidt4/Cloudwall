@@ -29,7 +29,7 @@ public class PackTests
     public void The_real_files_are_valid()
     {
         string At(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "data", name));
-        var data = GameData.Parse(At("items.json"), At("rules.json"));
+        var data = GameData.Parse(At("items.json"), At("rules.json"), At("recipes.json"));
         Assert.NotNull(data.Find("stone"));
         Assert.NotNull(data.Gathering);
         Assert.True(data.HasShovels);
@@ -516,7 +516,7 @@ public sealed class ItemServerTests : IDisposable
         Sql("UPDATE facts SET value = '999' WHERE name = 'version'");
         Assert.Contains("newer", Assert.Throws<InvalidDataException>(() => new SqliteWorldStore(path)).Message);
         // The refusal must not leave the file locked.
-        Sql("UPDATE facts SET value = '2' WHERE name = 'version'");
+        Sql("UPDATE facts SET value = '3' WHERE name = 'version'");
         new SqliteWorldStore(path).Dispose();
     }
 

@@ -51,11 +51,12 @@ public sealed partial class GameServer
         return true;
     }
 
-    private static void Shoulder(ServerPlayer p, in ItemStack item, uint id)
+    private void Shoulder(ServerPlayer p, in ItemStack item, uint id)
     {
         (p.Shoulder, p.ShoulderId) = (item, id);
         p.State.Burden = Burden.Shoulder;
         p.LeftAMark = true;
+        Learn(p, item.Item);
     }
 
     /// <summary>What something large is while it lies in the world.</summary>

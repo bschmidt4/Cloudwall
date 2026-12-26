@@ -35,6 +35,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private WorkView? _work;
     private HaulView _haul = null!;
     private PackView _pack = null!;
+    private CraftView _craft = null!;
+    private Recipe? _clicked;
     /// <summary>The dropped thing, or the branch or stone lying around, that E would pick up. Never both.</summary>
     private RemoteObject? _target;
     private (PropId Id, Prop Prop)? _find;
@@ -59,6 +61,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private bool _ignoreClick;
     /// <summary>The server forgets an offer after 20 seconds.</summary>
     private const double GreetSeconds = 19;
+    private double _joinedAt = double.MaxValue;
     private bool _over, _welcomed;
     private float _yaw, _pitch = -0.25f;
 
@@ -77,7 +80,24 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _haul = new HaulView(_session);
         var quickBar = new QuickBar(_session);
         _hud.AddChild(quickBar);
-        AddChild(_pack = new PackView(_session, quickBar));
+        AddChild(_pack = new PackView(_session, quickBar, _craft = new CraftView(_session)));
+        _session.MakingChanged += problem =>
+        {
+            if (problem != CraftProblem.None)
+                _hud.Say(problem switch
+                {
+                    CraftProblem.NoBench => "You are too far from a workbench.",
+                    CraftProblem.HandsFull => "You need both hands free to make something.",
+                    CraftProblem.Materials => "You have run out of materials.",
+                    _ => "There is no room for it here.",
+                }, 3f);
+        };
+        _session.Revealed += recipes =>
+        {
+            // The first message after joining lists everything known from before.
+            if (_clock - _joinedAt > 2)
+                _hud.Say($"You could make: {string.Join(", ", recipes.Select(r => r.Makes.Name.ToLowerInvariant()))}. Press Tab");
+        };
         _session.ToolBroke += tool => _hud.Say($"Your {tool.Name.ToLowerInvariant()} broke.");
         _session.Struck += struck =>
         {
@@ -106,6 +126,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 ? role is "roam" or "return" ? new WorldPilot(_session, role)
                     : role == "porter" ? new ItemPilot(_session)
                     : role is "cutter" or "witness" or "after" ? new GatherPilot(_session, role)
+                    : role is "maker" or "visitor" ? new CraftPilot(_session, role)
                     : role is "hauler" or "onlooker" or "later" ? new HaulPilot(_session, role)
                     : role == "rafter" ? new RaftPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
@@ -131,7 +152,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _yaw -= motion.Relative.X * MouseSensitivity;
             _pitch = Mathf.Clamp(_pitch - motion.Relative.Y * MouseSensitivity, -1.3f, 1.0f);
         }
-        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel)
+        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel && !_pack.Visible)
         {
             _zoom = Mathf.Clamp(_zoom + (wheel.ButtonIndex == MouseButton.WheelUp ? -0.5f : 0.5f), NearestCamera, FurthestCamera);
         }
@@ -154,7 +175,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
     private void OnKey(Key key)
     {
-        if (_pack.Visible && (key is Key.Escape or Key.Tab))
+        if (_pack.Visible && (key is Key.Escape or Key.Tab or Key.E))
         {
             _pack.Toggle();
             // A button still held from dragging must not attack or dig.
@@ -204,6 +225,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
         else if (key == Key.E && _haul.Act())
         {
+        }
+        else if (key == Key.E && AtBench)
+        {
+            _pack.Toggle();
+            Input.MouseMode = Input.MouseModeEnum.Visible;
         }
         else if (key == Key.C && AimPoint() is { } aim)
             _session.PlaceCellar(aim);
@@ -287,16 +313,33 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>Whether the player faces someone who offered to exchange names.</summary>
     private bool Answering => _greeter != 0 && _clock - _greetedAt < GreetSeconds && Facing() == _greeter;
 
+    /// <summary>Whether E would open the workbench: it is in reach, and the player looks at it more than at anyone they could greet.</summary>
+    private bool AtBench
+    {
+        get
+        {
+            if (_craft.Bench is not { } bench)
+                return false;
+            float toBench = Towards(bench.Latest.Position.ToGodot());
+            return toBench > 0.3f && (Facing() is not { } id || _session.Entities.GetValueOrDefault(id)?.Name != "" || toBench > Towards(_others[id].Position));
+        }
+    }
+
+    /// <summary>How directly the camera points at something, whatever its height: 1 at most.</summary>
+    private float Towards(Vector3 at) => ((at - _self.Position) with { Y = 0 }).Normalized().Dot((-_camera.Basis.Z with { Y = 0 }).Normalized());
+
+    private static string Lines(params string?[] lines) => string.Join("\n", lines.Where(line => !string.IsNullOrEmpty(line)));
+
     private string Prompt()
     {
         if (Answering && !_pack.Visible)
             return "E: exchange names";
         if (_session.Predicted.Burden != Burden.None && !_pack.Visible)
-            return _haul.Prompt;
+            return Lines(_haul.Prompt, _craft.Bench != null ? "Tab: use the workbench" : "", _craft.Doing(_clock));
         if (_find is { } find)
             return find.Prop.Kind == PropKind.Branch ? "E: pick up branch" : "E: pick up stone";
         if (_target == null)
-            return _pack.Visible ? "" : _haul.Prompt + (_haul.Prompt != "" ? "\n" : "") + _work?.Prompt;
+            return _pack.Visible ? "" : Lines(_haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : "", _work?.Prompt, _craft.Doing(_clock));
         var items = _target.Items;
         return items.Empty ? "E: take what is in the bag" : $"E: pick up {(items.Count > 1 ? items.Count + " " : "")}{_session.Data.Items[items.Item].Name}";
     }
@@ -366,6 +409,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             AddChild(_objects = new ObjectField(_session));
             AddChild(_work = new WorkView(_session));
         }
+        _joinedAt = Math.Min(_joinedAt, _clock);
         _previous = _session.Predicted;
         _previousOffset = _session.VisualOffset;
         var (move, yaw, buttons) = _autopilot?.Decide(_clock) ?? ReadControls();
@@ -489,15 +533,24 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             FindTarget(state.Position);
         _work?.Aim(state, _yaw);
         _haul.Aim(state, _yaw);
+        _craft.Update(_clock, delta);
         _hud.Prompt.Text = Prompt();
+        _hud.Advice.Text = _autopilot is null or CraftPilot ? FirstSteps.Next(_session) : "";
         _hud.Show(state, _self.Position.Y, (float)delta);
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Count}\n" +
                        $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
                        "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack or use tool, 1-8 choose what to hold, right click dig, F raise, C cellar, E pick up or exchange names, Tab pack, wheel zoom, Esc free mouse, twice to leave" +
                        (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, L drop a log, K make a cart, G get items" : "");
 
-        if ((_autopilot as GatherPilot)?.Picture is var name && (name ?? (_autopilot as HaulPilot)?.Picture) is { } photo && args.Get("pictures", "") is { Length: > 0 } album)
+        if (((_autopilot as GatherPilot)?.Picture ?? (_autopilot as HaulPilot)?.Picture ?? (_autopilot as CraftPilot)?.Picture) is { } photo && args.Get("pictures", "") is { Length: > 0 } album)
             GetViewport().GetTexture().GetImage().SavePng($"{album}/{photo}.png");
+        if ((_autopilot as CraftPilot)?.WantsPack is { } open && open != _pack.Visible)
+            _pack.Toggle();
+        // Through the whole window, just as a player would.
+        if (_autopilot is CraftPilot { Click: { } wanted } && wanted != _clicked)
+            foreach (bool down in new[] { true, false })
+                GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = _craft.ButtonFor(wanted), GlobalPosition = _craft.ButtonFor(wanted) });
+        _clicked = (_autopilot as CraftPilot)?.Click;
         if (_autopilot?.Observe(now, local, state.Frame) == true)
         {
             if (args.Get("snapshot", "") is { Length: > 0 } picture)

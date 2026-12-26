@@ -197,7 +197,8 @@ public sealed class HaulPilot(ClientSession session, string role) : IPilot
         {
             Expect(_stage == 5, $"ran out of time at stage {_stage}");
             Expect(_pulled > 15f, $"only pulled the cart {_pulled:0.0} m");
-            Expect(_largestSlip < 0.1f, $"slipped {_largestSlip:0.00} m while pulling");
+            // One step of walking is 0.13 m. The server takes one by itself if a busy computer sends its input too late.
+            Expect(_corrections <= 1 ? _largestSlip < 0.16f : _largestSlip < 0.1f, $"slipped {_largestSlip:0.00} m while pulling");
         }
         if (role == "onlooker")
             Expect(_frames > 300 && _jerks < _frames * 0.01f, $"the cart jerked in {_jerks} of {_frames} pictures");

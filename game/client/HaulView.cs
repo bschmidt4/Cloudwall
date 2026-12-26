@@ -16,6 +16,8 @@ public sealed class HaulView(ClientSession session)
     /// <summary>What E would do right now, or nothing.</summary>
     public string Prompt { get; private set; } = "";
 
+    public bool CanAct => _act != null;
+
     /// <summary>Returns whether there was anything to do.</summary>
     public bool Act()
     {

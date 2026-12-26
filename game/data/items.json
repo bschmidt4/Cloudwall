@@ -10,5 +10,8 @@
   { "id": "stone_shovel", "name": "Stone shovel", "kg": 2, "stack": 1, "uses": 600, "color": "6f9a4e", "tool": "shovel" },
   { "id": "stone_hammer", "name": "Stone hammer", "kg": 1.5, "stack": 1, "uses": 200, "color": "9a70b0", "tool": "hammer" },
   // "large" things can't go in a pack. They are carried on the shoulder, one at a time, or in a cart.
-  { "id": "log", "name": "Log", "kg": 120, "color": "6b4a30", "large": true }
+  { "id": "log", "name": "Log", "kg": 120, "color": "6b4a30", "large": true },
+  // "stands" is for large things that are ready for use where they were made: bench or cart.
+  { "id": "workbench", "name": "Workbench", "kg": 40, "color": "9b7446", "large": true, "stands": "bench" },
+  { "id": "cart", "name": "Cart", "kg": 60, "color": "805a38", "large": true, "stands": "cart" }
 ]

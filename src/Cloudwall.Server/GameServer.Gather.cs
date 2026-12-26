@@ -196,6 +196,8 @@ public sealed partial class GameServer
             Objects.Drop(pose.Position + new Vector3(0f, 0.2f, 0f), [new ItemStack(rules.Plank.Index, (ushort)rules.PlanksPerLog)], default);
             return;
         }
+        // Logs can't go in a pack, so making some counts as having held one.
+        Learn(p, rules.Log.Index);
         Vector3 along = Vector3.Transform(Vector3.UnitY, pose.Rotation);
         for (int i = 0; i < form.Logs; i++)
             Objects.Add(pose with { Position = pose.Position + along * ((i - (form.Logs - 1) / 2f) * LogShape.Length) }, resting: false);

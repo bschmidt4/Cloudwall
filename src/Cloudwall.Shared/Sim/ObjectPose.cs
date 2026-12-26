@@ -29,6 +29,8 @@ public enum ObjectKind : byte
     Trunk,
     /// <summary>Never rolls by itself. See <see cref="CartShape"/>.</summary>
     Cart,
+    /// <summary>A workbench. See <see cref="BenchShape"/>.</summary>
+    Bench,
 }
 
 /// <summary>What a loose object looks like and how large it is. Trunks remember which tree they were.</summary>
@@ -41,15 +43,18 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
     public static ObjectForm Log => new(ObjectKind.Log);
     public static ObjectForm Drop => new(ObjectKind.Drop);
     public static ObjectForm Cart => new(ObjectKind.Cart);
+    public static ObjectForm Bench => new(ObjectKind.Bench);
     public static ObjectForm TrunkOf(in Prop tree) => new(ObjectKind.Trunk, tree.Kind, tree.Variant, (byte)MathF.Round(tree.Scale * 100f));
 
     public float Scale => Size / 100f;
+    /// <summary>Stays where it is put, unless the ground below it changes.</summary>
+    public bool Stands => Kind is ObjectKind.Cart or ObjectKind.Bench;
     /// <summary>Whether an axe can cut it.</summary>
     public bool IsWood => Kind is ObjectKind.Log or ObjectKind.Trunk;
     /// <summary>How many logs a trunk is cut into.</summary>
     public int Logs => Scale < 1.05f ? 2 : Scale < 1.25f ? 3 : 4;
-    public float Length => Kind switch { ObjectKind.Drop => DropShape.Height, ObjectKind.Log => LogShape.Length, ObjectKind.Cart => CartShape.Length, _ => Logs * LogShape.Length };
-    public float Radius => Kind switch { ObjectKind.Drop => DropShape.Height / 2f, ObjectKind.Log => LogShape.Radius, ObjectKind.Cart => CartShape.Width / 2f, _ => Prop.TrunkRadius * Scale };
+    public float Length => Kind switch { ObjectKind.Drop => DropShape.Height, ObjectKind.Log => LogShape.Length, ObjectKind.Cart => CartShape.Length, ObjectKind.Bench => BenchShape.Width, _ => Logs * LogShape.Length };
+    public float Radius => Kind switch { ObjectKind.Drop => DropShape.Height / 2f, ObjectKind.Log => LogShape.Radius, ObjectKind.Cart => CartShape.Width / 2f, ObjectKind.Bench => BenchShape.Depth / 2f, _ => Prop.TrunkRadius * Scale };
     /// <summary>Furthest it reaches from its middle.</summary>
     public float Reach => Length / 2f;
     /// <summary>From the middle to the center of the rounded end. Zero for drops, which are treated as a ball.</summary>
@@ -83,7 +88,7 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
         var form = new ObjectForm((ObjectKind)kind, (PropKind)(byte)details, (byte)(details >> 8), (byte)(details >> 16));
         bool ok = form.Kind switch
         {
-            ObjectKind.Log or ObjectKind.Drop or ObjectKind.Cart => details == 0,
+            ObjectKind.Log or ObjectKind.Drop or ObjectKind.Cart or ObjectKind.Bench => details == 0,
             ObjectKind.Trunk => form.Tree <= PropKind.DeadTree && form.Variant < 3 && form.Size is >= 50 and <= 200 && details >> 24 == 0,
             _ => false,
         };

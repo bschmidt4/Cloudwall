@@ -1,0 +1,13 @@
+[
+  // "makes" and "needs" use ids from items.json. "count" is how many come out, 1 if left out.
+  // "at" is hand (anywhere) or bench (beside a workbench). Large things, such as logs, can only be used at a bench:
+  // from the shoulder, or from the ground and carts nearby.
+  // A recipe is revealed once a player has held everything it needs.
+  { "makes": "stone_axe", "needs": { "branch": 2, "stone": 2 }, "seconds": 4, "at": "hand" },
+  { "makes": "stone_pick", "needs": { "branch": 2, "stone": 3 }, "seconds": 4, "at": "hand" },
+  { "makes": "stone_shovel", "needs": { "branch": 3, "stone": 1 }, "seconds": 4, "at": "hand" },
+  { "makes": "stone_hammer", "needs": { "branch": 1, "stone": 2 }, "seconds": 4, "at": "hand" },
+  { "makes": "workbench", "needs": { "plank": 8, "branch": 4 }, "seconds": 8, "at": "hand" },
+  { "makes": "plank", "count": 4, "needs": { "log": 1 }, "seconds": 3, "at": "bench" },
+  { "makes": "cart", "needs": { "plank": 12, "branch": 6 }, "seconds": 12, "at": "bench" }
+]

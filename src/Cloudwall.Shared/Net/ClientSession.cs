@@ -125,6 +125,20 @@ public sealed class ClientSession : IDisposable
     /// <summary>The local player's tool wore out.</summary>
     public event Action<ItemKind>? ToolBroke;
 
+    /// <summary>What the local player is making, or null.</summary>
+    public MakingInfo? Making { get; private set; }
+    /// <summary>When the one in progress began, on the clock given to <see cref="Poll"/>.</summary>
+    private double _makingSince;
+    /// <summary>How far along it is, from 0 to 1.</summary>
+    public float MakingProgress(double now) => Making is { } m ? (float)Math.Clamp((now - _makingSince) * SimConfig.TickRate / m.Ticks, 0, 1) : 0f;
+    /// <summary>Making something began, went on or ended. Says why if it could not go on.</summary>
+    public event Action<CraftProblem>? MakingChanged;
+    private readonly HashSet<ushort> _known = [];
+    /// <summary>Every kind of item the local player has ever held.</summary>
+    public IReadOnlySet<ushort> Known => _known;
+    /// <summary>Some recipes were revealed. The first time after joining, these are all of them.</summary>
+    public event Action<IReadOnlyList<Recipe>>? Revealed;
+
     /// <param name="collision">Leave null to skip prediction, as most bots do.</param>
     /// <param name="land">Leave null to ignore the ground, as bots do.</param>
     public ClientSession(ITransport net, string name, ICollisionWorld? collision, LandMap? land = null)
@@ -282,6 +296,26 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    public void Craft(Recipe recipe, int count)
+    {
+        _writer.Begin(MessageType.Craft).UInt16(recipe.Index);
+        _writer.Byte((byte)Math.Clamp(count, 1, Crafting.MostAtOnce));
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    public void Repair(int slot)
+    {
+        _writer.Begin(MessageType.Repair).Byte((byte)slot);
+        _writer.UInt16(Pack.Slots[slot].Item);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    public void StopMaking()
+    {
+        _writer.Begin(MessageType.StopMaking);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     /// <summary>For testing: creates a cart in front of the player.</summary>
     public void MakeCart()
     {
@@ -345,7 +379,7 @@ public sealed class ClientSession : IDisposable
             case MessageType.GameData:
                 try
                 {
-                    Data = GameData.Parse(r.String(GameData.MaxText), r.String(GameData.MaxText));
+                    Data = GameData.Parse(r.String(GameData.MaxText), r.String(GameData.MaxText), r.String(GameData.MaxText));
                     Pack = new Pack(Data);
                 }
                 catch (InvalidDataException)
@@ -410,6 +444,19 @@ public sealed class ClientSession : IDisposable
                     ObjectChanged?.Invoke(cart);
                 }
                 break;
+            case MessageType.Making:
+                ReadMaking(ref r);
+                break;
+            case MessageType.Known:
+            {
+                var before = _known.ToHashSet();
+                for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+                    if (r.VarUInt() is var item && !r.Failed && item < Data.Items.Count)
+                        _known.Add((ushort)item);
+                if (Data.Recipes.Where(recipe => recipe.KnownTo(_known) && !recipe.KnownTo(before)).ToList() is { Count: > 0 } revealed)
+                    Revealed?.Invoke(revealed);
+                break;
+            }
             case MessageType.ToolBroke:
                 if (r.UInt16() is var broken && !r.Failed && broken < Data.Items.Count)
                     ToolBroke?.Invoke(Data.Items[broken]);
@@ -500,6 +547,19 @@ public sealed class ClientSession : IDisposable
             if (!r.Failed)
                 _entities[id] = entity;
         }
+    }
+
+    private void ReadMaking(ref PacketReader r)
+    {
+        uint recipe = r.VarUInt();
+        ushort item = (ushort)r.VarUInt();
+        int left = (int)r.VarUInt(), ticks = (int)r.VarUInt(), passed = (int)r.VarUInt();
+        var problem = (CraftProblem)r.Byte();
+        if (r.Failed || recipe > Data.Recipes.Count || item >= Math.Max(1, Data.Items.Count))
+            return;
+        Making = left == 0 ? null : new MakingInfo(recipe == 0 ? null : Data.Recipes[(int)recipe - 1], item, left, Math.Max(1, ticks));
+        _makingSince = _now - passed * (double)SimConfig.TickDelta;
+        MakingChanged?.Invoke(problem);
     }
 
     /// <summary>One more than the item, so that 0 can mean an empty hand.</summary>

@@ -28,6 +28,7 @@ public sealed partial class GameServer
         p.SavedPack = saved;
         p.State.Slow = p.Pack.Slow;
         p.ShownHeld = HeldCode(p);
+        LoadKnown(p, record);
     }
 
     /// <summary>Must be called after every change to a pack, in the same tick.</summary>
@@ -36,6 +37,9 @@ public sealed partial class GameServer
         p.LeftAMark = true;
         p.PackToSend = true;
         p.SavedPack = SavedStack.From(p.Pack.Slots, _options.Data);
+        foreach (var stack in p.Pack.Slots)
+            if (!stack.Empty)
+                Learn(p, stack.Item);
     }
 
     private void SendPack(ServerPlayer p)

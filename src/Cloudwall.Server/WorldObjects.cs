@@ -301,7 +301,7 @@ public sealed class WorldObjects
             if (flat)
                 to.Y = 0f;
             // Logs that move are simulated anyway. A cart that was just let go is only set down once, so it must hear of this.
-            if ((item.Moving && (item.Kind != ObjectKind.Cart || item.Pulled)) || to.Length() > radius + item.Form.Reach)
+            if ((item.Moving && (!item.Form.Stands || item.Pulled)) || to.Length() > radius + item.Form.Reach)
                 continue;
             item.SlowTicks = item.StillTicks = 0;
             _physics.Wake(item.Id);
@@ -321,6 +321,46 @@ public sealed class WorldObjects
                 yield return _items[id];
         }
     }
+
+    /// <summary>The nearest thing of a kind that lies still and suits, or 0.</summary>
+    internal uint Closest(ObjectKind kind, Vector3 at, float radius, Func<ObjectPose, bool> suits)
+    {
+        uint best = 0;
+        float nearest = float.MaxValue;
+        foreach (var item in Near(at, radius))
+            if (item.Kind == kind && !item.Moving && Vector3.DistanceSquared(item.Pose.Position, at) is var distance && distance < nearest && suits(item.Pose))
+                (best, nearest) = (item.Id, distance);
+        return best;
+    }
+
+    /// <summary>Whether any point along a log or trunk is somewhere, given each point and how thick the wood is there.</summary>
+    internal bool WoodNear(Vector3 at, float radius, Func<Vector3, float, bool> touches)
+    {
+        foreach (var item in Near(at, radius + ObjectForm.LongestReach))
+        {
+            if (!item.Form.IsWood)
+                continue;
+            Vector3 along = Vector3.Transform(Vector3.UnitY, item.Pose.Rotation) * item.Form.HalfAxis;
+            for (int i = -8; i <= 8; i++)
+                if (touches(item.Pose.Position + along * (i / 8f), item.Form.Radius))
+                    return true;
+        }
+        return false;
+    }
+
+    /// <summary>Whether a cart or bench stands on some ground.</summary>
+    internal bool StandsOn(in GroundRect r)
+    {
+        var middle = new Vector3((r.MinX + r.MaxX) / 2f, 0f, (r.MinZ + r.MaxZ) / 2f);
+        foreach (var item in Near(middle, new Vector2(r.MaxX - r.MinX, r.MaxZ - r.MinZ).Length() / 2f + 1f, flat: true))
+            if (item.Form.Stands && item.Pose.Position is var p && p.X > r.MinX - 1f && p.X < r.MaxX + 1f && p.Z > r.MinZ - 1f && p.Z < r.MaxZ + 1f)
+                return true;
+        return false;
+    }
+
+    /// <summary>Everything that lies still with its middle this close, nearest first.</summary>
+    internal List<uint> LyingNear(Vector3 at, float radius) =>
+        [.. Near(at, radius).Where(i => !i.Moving).OrderBy(i => Vector3.DistanceSquared(i.Pose.Position, at)).ThenBy(i => i.Id).Select(i => i.Id)];
 
     /// <summary>The nearest log or trunk in front of someone, with how far it is.</summary>
     internal (uint Id, float Distance)? InFront(Vector3 feet, Vector3 forward, float reach)
@@ -384,7 +424,7 @@ public sealed class WorldObjects
             if (!_items.TryGetValue(report.Id, out var item) || item.Pulled)
                 continue;
             item.LastReport = tick;
-            if (item.Kind == ObjectKind.Cart && !item.Moving && SamePlace(report.Pose, item.Pose, NudgeDistance, NudgeTurn))
+            if (item.Form.Stands && !item.Moving && SamePlace(report.Pose, item.Pose, NudgeDistance, NudgeTurn))
             {
                 // Too small a change to tell anyone, so it must be exactly where they think it is.
                 _physics.SetResting(item.Id, item.Pose);

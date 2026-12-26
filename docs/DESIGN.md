@@ -64,6 +64,12 @@ This file records what has been decided. Change it when a decision changes.
 - **Rolling logs** pass through players for now. In Milestone 3, with health, they knock people back and hurt them.
 - **Trees** spread seedlings nearby until an area is full. A fully cleared area stays bare unless seeds spread in or someone plants there. They never grow inside bases.
 - **Surface stone** runs out for good. **Underground nodes** last a long time and slowly refill. They are reached through private shafts dug from hatches, or through natural caves with richer nodes that everyone fights over.
+- **Making things:** with Tab, by hand anywhere or at a workbench within 2.5 m. It takes a few seconds, during which one can walk but not fight, swim or haul. Materials are only used up at the end, so stopping costs nothing.
+- **A recipe is revealed** once a player has held everything it needs, and is never forgotten. Cutting a trunk counts as holding a log.
+- **Workbenches** are made by hand from 8 planks and 4 branches, and stand where they were made. Anyone can use any bench. Sawing a log there takes 3 seconds, and logs come from the shoulder, or from the ground and carts within 5 m.
+- **Carts** are made at a workbench from 12 planks and 6 branches.
+- **Repairs** need a workbench and cost up to half of what the tool took to make, by how worn it is.
+- **Advice** at the top of the screen leads new players as far as their first workbench.
 - Finding a new material reveals what it can make. Special recipes come from cloud islands and traders.
 
 **Staying alive**

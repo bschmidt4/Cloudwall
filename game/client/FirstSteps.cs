@@ -1,0 +1,33 @@
+using System.Linq;
+using Cloudwall.Shared.Items;
+using Cloudwall.Shared.Net;
+
+namespace Cloudwall.Game.Client;
+
+/// <summary>Tells a new player what to do next, up to their first workbench.</summary>
+public static class FirstSteps
+{
+    public static string Next(ClientSession session)
+    {
+        var data = session.Data;
+        if (data.Gathering is not { } rules || data.Items.FirstOrDefault(i => i.Stands == Shared.Sim.ObjectKind.Bench) is not { } bench
+            || data.RecipeFor(bench) is not { } recipe || session.Known.Contains(bench.Index))
+            return "";
+        bool Knows(ItemKind kind) => session.Known.Contains(kind.Index);
+        string Missing(Recipe r) => string.Join(" and ", r.Needs.Select(n => (n.Kind, Left: n.Count - session.Pack.CountOf(n.Kind.Index))).Where(n => n.Left > 0)
+            .Select(n => $"{n.Left} more {n.Kind.Name.ToLowerInvariant()}{(n.Left > 1 ? n.Kind.Name.EndsWith("ch") ? "es" : "s" : "")}"));
+        bool hasAxe = session.Pack.Slots.Any(s => !s.Empty && data.Items[s.Item].Tool == ToolKind.Axe);
+        if (!hasAxe && data.Recipes.FirstOrDefault(r => r.Makes.Tool == ToolKind.Axe) is { } axe)
+            return Missing(axe) is { Length: > 0 } wanted ? $"Look for branches and stones on the ground, and press E to pick them up. For an axe you need {wanted}"
+                : "Press Tab and make a stone axe";
+        if (Knows(rules.Plank))
+        {
+            if (Missing(recipe) is not { Length: > 0 } left)
+                return "Press Tab and make a workbench";
+            bool planks = recipe.Needs.Any(n => n.Kind == rules.Plank && session.Pack.CountOf(n.Kind.Index) < n.Count);
+            return $"For a workbench you need {left}. " + (planks ? "Cut logs into planks with your axe" : "Felled trees leave branches, and more lie on the ground");
+        }
+        return session.InHand?.Tool != ToolKind.Axe ? "Take the axe in hand with the keys 1 to 8"
+            : "Hold the left button to chop down a tree. Cut the trunk into logs, then keep chopping a log to get planks";
+    }
+}

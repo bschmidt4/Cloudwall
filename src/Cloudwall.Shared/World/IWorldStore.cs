@@ -6,7 +6,8 @@ namespace Cloudwall.Shared.World;
 /// <param name="Start">Which start point they were given.</param>
 /// <param name="Ground">Height of the ground where they stood, or NaN if they were not above any.</param>
 /// <param name="Pack">Everything they carry. Counts as unchanged only while it is the same array.</param>
-public sealed record PlayerRecord(string Name, int Start, MoveState State, float Ground, SavedStack[] Pack)
+/// <param name="Known">Every kind of item they have ever held. Counts as unchanged only while it is the same array.</param>
+public sealed record PlayerRecord(string Name, int Start, MoveState State, float Ground, SavedStack[] Pack, string[]? Known = null)
 {
     /// <summary>Names that differ only in capital letters are the same player.</summary>
     public static string KeyOf(string name) => name.ToLowerInvariant();

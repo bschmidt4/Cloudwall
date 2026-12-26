@@ -123,6 +123,19 @@ public sealed class TerrainMap(LandMap land)
         return null;
     }
 
+    /// <summary>Whether a spot, inside or above, is this close to the stairs of a cellar or the way from them into its room.</summary>
+    public bool NearCellarEntrance(Vector3 at, float distance)
+    {
+        foreach (var c in _cellars)
+        {
+            float x = MathF.Max(MathF.Max(c.X - at.X, at.X - c.X - Cellar.OpeningWidth), 0f);
+            float z = MathF.Max(MathF.Max(c.Z - at.Z, at.Z - c.Z - Cellar.OpeningLength), 0f);
+            if (x * x + z * z < distance * distance)
+                return true;
+        }
+        return false;
+    }
+
     /// <summary>Cellars that reach into a tile.</summary>
     public IReadOnlyList<Cellar> CellarsIn((int X, int Z) tile) => _cellarsByTile.TryGetValue(tile, out var list) ? list : [];
 

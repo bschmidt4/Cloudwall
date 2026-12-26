@@ -29,6 +29,8 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
     private readonly BoxShape3D _drop = new() { Size = new Vector3(DropShape.Width, DropShape.Height, DropShape.Width) };
     private readonly BoxShape3D _cart = new() { Size = new Vector3(CartShape.Width, CartShape.Height, CartShape.Length) };
     private static readonly Transform3D CartMiddle = new(Basis.Identity, new Vector3(0, CartShape.Bottom + CartShape.Height / 2f, 0));
+    private readonly BoxShape3D _bench = new() { Size = new Vector3(BenchShape.Width, BenchShape.Height, BenchShape.Depth) };
+    private static readonly Transform3D BenchMiddle = new(Basis.Identity, new Vector3(0, BenchShape.Height / 2f, 0));
     private readonly Dictionary<uint, (Rid Body, ObjectForm Form)> _bodies = [];
     private readonly Dictionary<uint, Motion> _moved = [];
 
@@ -46,11 +48,12 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
     {
         Rid body = PhysicsServer3D.BodyCreate();
         _bodies[id] = (body, form);
-        if (form.Kind == ObjectKind.Cart)
+        if (form.Stands)
         {
             // Never simulated. It only moves when someone pulls it, or when the ground below it changes.
             PhysicsServer3D.BodySetMode(body, PhysicsServer3D.BodyMode.Static);
-            PhysicsServer3D.BodyAddShape(body, _cart.GetRid(), CartMiddle);
+            bool cart = form.Kind == ObjectKind.Cart;
+            PhysicsServer3D.BodyAddShape(body, (cart ? _cart : _bench).GetRid(), cart ? CartMiddle : BenchMiddle);
             PhysicsServer3D.BodySetSpace(body, space);
             if (resting)
                 SetResting(id, pose);
@@ -91,7 +94,7 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
     public void Wake(uint id)
     {
         var (body, form) = _bodies[id];
-        if (form.Kind == ObjectKind.Cart)
+        if (form.Stands)
         {
             Park(id, PoseOf(body));
             return;
@@ -102,8 +105,21 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
 
     public void Park(uint id, in ObjectPose pose)
     {
-        Rid body = _bodies[id].Body;
+        var (body, form) = _bodies[id];
         ground.Prepare(pose.Position, CartShape.Longest + 1.5f);
+        if (form.Kind == ObjectKind.Bench)
+        {
+            // Level, on the highest ground below it
+            NVector3 side = NVector3.Transform(NVector3.UnitX, pose.Rotation) * (BenchShape.Width * 0.4f);
+            float? highest = null;
+            for (int i = -1; i <= 1; i++)
+                if (Below(pose.Position + side * i, body) is { } height && !(height < highest))
+                    highest = height;
+            var stood = pose with { Position = pose.Position with { Y = highest ?? pose.Position.Y } };
+            _moved[id] = new Motion(stood, Vector3.Zero, Vector3.Zero);
+            Place(body, stood);
+            return;
+        }
         NVector3 end = CartShape.ShaftsEnd(pose), axle = pose.Position;
         axle.Y = Below(axle, body) ?? axle.Y;
         // The shafts rest on the ground, so the end is lower than in someone's hands.
@@ -138,15 +154,15 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
     }
 
     public void SetMoving(uint id) =>
-        PhysicsServer3D.BodySetCollisionLayer(_bodies[id].Body, _bodies[id].Form.Kind == ObjectKind.Cart ? 0 : LooseLayer);
+        PhysicsServer3D.BodySetCollisionLayer(_bodies[id].Body, _bodies[id].Form.Stands ? 0 : LooseLayer);
 
     public void SetResting(uint id, in ObjectPose pose)
     {
         Rid body = _bodies[id].Body;
-        if (_bodies[id].Form.Kind == ObjectKind.Cart)
+        if (_bodies[id].Form is { Stands: true, Kind: var kind })
         {
             Place(body, pose);
-            PhysicsServer3D.BodySetCollisionLayer(body, GodotCollision.CartLayer | LooseLayer);
+            PhysicsServer3D.BodySetCollisionLayer(body, (kind == ObjectKind.Cart ? GodotCollision.CartLayer : GodotCollision.WorldLayer) | LooseLayer);
             return;
         }
         PhysicsServer3D.BodySetState(body, PhysicsServer3D.BodyState.LinearVelocity, Vector3.Zero);
@@ -162,7 +178,7 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
         {
             var (body, form) = _bodies[id];
             var pose = seen.Pose;
-            if (form.Kind == ObjectKind.Cart)
+            if (form.Stands)
             {
                 reports.Add(new ObjectReport(id, pose, 0f, 0f));
                 continue;

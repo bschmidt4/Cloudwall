@@ -131,7 +131,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             string text = Godot.FileAccess.GetFileAsString($"{folder}/{name}");
             return text != "" ? text : throw new InvalidDataException($"{folder}/{name} is missing or empty.");
         }
-        return GameData.Parse(Read("items.json"), Read("rules.json"));
+        return GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"));
     }
 
     /// <summary>The mainland. Changes are saved to --world. "--start N" puts everyone at one start point.</summary>

@@ -18,6 +18,9 @@ public partial class Hud : CanvasLayer
     /// <summary>What a key would do right now.</summary>
     public Label Prompt { get; } = new() { HorizontalAlignment = HorizontalAlignment.Center };
 
+    /// <summary>What a new player could do next.</summary>
+    public Label Advice { get; } = new() { HorizontalAlignment = HorizontalAlignment.Center };
+
     public override void _Ready()
     {
         _fade.SetAnchorsPreset(Control.LayoutPreset.FullRect);
@@ -31,6 +34,9 @@ public partial class Hud : CanvasLayer
         Place(_stamina, 0.5f, 1f, new Rect2(-140, -112, 280, 12));
         _message.AddThemeFontSizeOverride("font_size", 26);
         Place(_message, 0.5f, 0.72f, new Rect2(-500, 0, 1000, 40));
+        Advice.AddThemeFontSizeOverride("font_size", 18);
+        Advice.AddThemeColorOverride("font_color", new Color(1f, 0.92f, 0.65f));
+        Place(Advice, 0.5f, 0f, new Rect2(-700, 140, 1400, 30));
         Prompt.AddThemeFontSizeOverride("font_size", 20);
         Place(Prompt, 0.5f, 0.6f, new Rect2(-400, 0, 800, 30));
     }
