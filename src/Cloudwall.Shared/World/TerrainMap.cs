@@ -14,12 +14,14 @@ public readonly record struct GroundRect(int MinX, int MinZ, int MaxX, int MaxZ)
 /// The land plus every change made to it. Each 64 m tile keeps one grid of changes, so digging the
 /// same spot a thousand times takes no more space than digging it once.
 /// </summary>
-public sealed class TerrainMap(LandShape land)
+public sealed class TerrainMap(LandMap land)
 {
     public const int TileSize = 64;
     /// <summary>Heights change in steps of 1/64 m.</summary>
     private const float Step = 1f / 64f;
     private const short MaxChange = 8 * 64;
+    /// <summary>The most a spot can rise between being dug to the bottom and piled to the top.</summary>
+    public const float MaxRise = 2 * MaxChange * Step + 0.5f;
     public const float BrushRadius = 2.2f;
     private const float BrushDepth = 0.5f;
 
@@ -32,7 +34,8 @@ public sealed class TerrainMap(LandShape land)
     private readonly Dictionary<(int X, int Z), Tile> _tiles = [];
     private readonly List<Cellar> _cellars = [];
 
-    public LandShape Land { get; } = land;
+    public LandMap Land { get; } = land;
+    public Flora Flora { get; } = new(land);
     public IReadOnlyList<Cellar> Cellars => _cellars;
     public IEnumerable<(int X, int Z)> ChangedTiles => _tiles.Keys;
 
@@ -87,7 +90,7 @@ public sealed class TerrainMap(LandShape land)
             {
                 float dx = x - center.X, dz = z - center.Z;
                 float falloff = 1f - (dx * dx + dz * dz) / (BrushRadius * BrushRadius);
-                if (falloff <= 0f || !Land.IsLand(x, z) || IsProtected(x, z))
+                if (falloff <= 0f || IsProtected(x, z))
                     continue;
                 int amount = (int)MathF.Round(BrushDepth * falloff / Step) * (raise ? 1 : -1);
                 ref short change = ref Edit(x, z).Change[IndexOf(x, z)];
@@ -106,9 +109,12 @@ public sealed class TerrainMap(LandShape land)
 
     /// <summary>Ground height for keeping characters above it. NaN over cellars, where being below is normal.</summary>
     public float DiggableHeightAt(float x, float z) =>
-        IsProtected((int)MathF.Round(x), (int)MathF.Round(z)) ? float.NaN : HeightAt(x, z);
+        InCellar((int)MathF.Round(x), (int)MathF.Round(z)) ? float.NaN : HeightAt(x, z);
 
-    private bool IsProtected(int x, int z)
+    /// <summary>Ground nobody may change: cellars, the cliff edge, and around trees and boulders.</summary>
+    private bool IsProtected(int x, int z) => Land.IsBedrock(x, z) || !Land.IsLand(x, z) || InCellar(x, z) || Flora.Covers(x, z);
+
+    private bool InCellar(int x, int z)
     {
         foreach (var c in _cellars)
             if (c.Covers(x, z))
@@ -133,7 +139,8 @@ public sealed class TerrainMap(LandShape land)
         for (int z = rect.MinZ; z <= rect.MaxZ; z++)
             for (int x = rect.MinX; x <= rect.MaxX; x++)
                 // Written this way round so that NaN (no ground) also counts as too steep.
-                if (!(MathF.Abs(HeightAt(x, z) - level) <= maxSlope) || MathF.Abs(level - Land.HeightAt(x, z)) > MaxChange * Step)
+                if (!(MathF.Abs(HeightAt(x, z) - level) <= maxSlope) || MathF.Abs(level - Land.HeightAt(x, z)) > MaxChange * Step
+                    || IsProtected(x, z) || Land.HasWater(x, z))
                     return false;
 
         cellar = cellar with { Height = level };

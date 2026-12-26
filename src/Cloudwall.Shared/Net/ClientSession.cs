@@ -9,7 +9,8 @@ public sealed class RemoteEntity(uint id, string name)
     private readonly List<(uint Tick, EntityPose Pose)> _samples = [];
 
     public uint Id { get; } = id;
-    public string Name { get; } = name;
+    /// <summary>Empty for strangers. The server doesn't tell us who they are.</summary>
+    public string Name { get; internal set; } = name;
 
     internal void Add(uint tick, in EntityPose pose)
     {
@@ -31,7 +32,8 @@ public sealed class RemoteEntity(uint id, string name)
             if (i == _samples.Count - 1)
                 return a;
             var (t1, b) = _samples[i + 1];
-            if (a.Frame != b.Frame)
+            // Don't draw someone streaking across the world when they jump somewhere else.
+            if (a.Frame != b.Frame || Vector3.DistanceSquared(a.Position, b.Position) > 20f * 20f)
                 return a;
             float k = (float)((tick - t0) / (t1 - t0));
             float turn = MathF.IEEERemainder(b.Facing - a.Facing, MathF.Tau);
@@ -55,6 +57,7 @@ public sealed class ClientSession : IDisposable
     private readonly ITransport _net;
     private readonly string _name;
     private readonly ICollisionWorld? _collision;
+    private readonly LandMap? _land;
     private readonly PacketWriter _writer = new();
     private readonly Dictionary<uint, RemoteEntity> _entities = [];
     private readonly List<(PlayerInput Input, MoveState After)> _history = [];
@@ -86,10 +89,20 @@ public sealed class ClientSession : IDisposable
 
     public event Action<uint, uint>? HitReceived;
     public event Action<Cellar>? CellarAdded;
+    /// <summary>Someone nearby offers to exchange names.</summary>
+    public event Action<uint>? Greeted;
+    /// <summary>Someone's name was learned: their id and name.</summary>
+    public event Action<uint, string>? Met;
+    public event Action<DeathCause>? Died;
+
+    /// <summary>The server lets players jump around for testing.</summary>
+    public bool ShortcutsAllowed { get; private set; }
 
     /// <param name="collision">Leave null to skip prediction, as most bots do.</param>
-    public ClientSession(ITransport net, string name, ICollisionWorld? collision)
+    /// <param name="land">Leave null to ignore the ground, as bots do.</param>
+    public ClientSession(ITransport net, string name, ICollisionWorld? collision, LandMap? land = null)
     {
+        _land = land;
         _net = net;
         _name = name;
         _collision = collision;
@@ -97,7 +110,7 @@ public sealed class ClientSession : IDisposable
         net.PeerDisconnected += (_, reason) =>
         {
             Joined = false;
-            DisconnectReason = reason;
+            DisconnectReason ??= reason;
         };
         net.PacketReceived += OnPacket;
     }
@@ -153,6 +166,20 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    /// <summary>Offers to exchange names with someone nearby, or accepts their offer.</summary>
+    public void Greet(uint id)
+    {
+        _writer.Begin(MessageType.Greet).UInt32(id);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    public void Teleport(float x, float z)
+    {
+        _writer.Begin(MessageType.Teleport).Single(x);
+        _writer.Single(z);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     private void SendHello()
     {
         _writer.Begin(MessageType.Hello).UInt16(SimConfig.ProtocolVersion);
@@ -184,9 +211,18 @@ public sealed class ClientSession : IDisposable
                 LocalId = r.UInt32();
                 SetClock(r.UInt32());
                 Confirmed = Predicted = MoveState.Read(ref r);
-                uint landSeed = r.UInt32();
-                if (r.Single() is > 0f and var landRadius)
-                    Terrain = new TerrainMap(new LandShape(landSeed, landRadius));
+                ulong landId = r.UInt32() | (ulong)r.UInt32() << 32;
+                ShortcutsAllowed = r.Bool();
+                if (landId != 0 && _land != null)
+                {
+                    if (landId != _land.Id)
+                    {
+                        DisconnectReason = "Your map is different from the server's. Please update your game.";
+                        _net.Disconnect(0, DisconnectReason);
+                        break;
+                    }
+                    Terrain = new TerrainMap(_land);
+                }
                 Joined = !r.Failed;
                 break;
             case MessageType.Frames:
@@ -211,6 +247,21 @@ public sealed class ClientSession : IDisposable
                 for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
                     if (Cellar.Read(ref r) is var cellar && !r.Failed && Terrain?.AddCellar(cellar) == true)
                         CellarAdded?.Invoke(cellar);
+                break;
+            case MessageType.Greeting:
+                Greeted?.Invoke(r.UInt32());
+                break;
+            case MessageType.Met:
+                uint met = r.UInt32();
+                string name = r.String(SimConfig.MaxNameLength * 4);
+                if (r.Failed)
+                    break;
+                if (_entities.TryGetValue(met, out var friend))
+                    friend.Name = name;
+                Met?.Invoke(met, name);
+                break;
+            case MessageType.Died:
+                Died?.Invoke((DeathCause)r.Byte());
                 break;
             case MessageType.Hit:
                 HitReceived?.Invoke(r.UInt32(), r.UInt32());
@@ -284,7 +335,8 @@ public sealed class ClientSession : IDisposable
         float error = predictedThen.Frame == self.Frame
             ? Vector3.Distance(predictedThen.Position, self.Position)
             : float.MaxValue;
-        if (error <= CorrectionThreshold && Vector3.Distance(predictedThen.Velocity, self.Velocity) < 0.1f)
+        if (error <= CorrectionThreshold && Vector3.Distance(predictedThen.Velocity, self.Velocity) < 0.1f
+            && predictedThen.Stamina == self.Stamina && predictedThen.Flags == self.Flags)
             return;
 
         // The server disagreed. Start again from its answer and replay everything it hasn't seen yet.

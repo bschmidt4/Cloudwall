@@ -9,13 +9,17 @@ namespace Cloudwall.Server;
 
 public sealed class ServerOptions
 {
-    /// <summary>Where a new player appears, in world space.</summary>
-    public Func<uint, Vector3> SpawnPoint { get; init; } = _ => Vector3.Zero;
+    /// <summary>How many start points there are. New players are given one at random and keep it.</summary>
+    public int StartPoints { get; init; } = 1;
+    /// <summary>Where a player appears, in world space, given their id and start point.</summary>
+    public Func<uint, int, Vector3> SpawnPoint { get; init; } = (_, _) => Vector3.Zero;
     public ushort SpawnFrame { get; init; }
     /// <summary>Anyone who falls below this height is lost to the void and respawns.</summary>
     public float VoidHeight { get; init; } = -150f;
     public TerrainMap? Terrain { get; init; }
     public IWorldStore? Store { get; init; }
+    /// <summary>Lets players jump anywhere. For testing only.</summary>
+    public bool AllowShortcuts { get; init; }
 }
 
 /// <summary>The authoritative world. Call <see cref="Tick"/> 30 times per second.</summary>
@@ -27,6 +31,8 @@ public sealed class GameServer
     private const int SaveEveryTicks = 2 * SimConfig.TickRate;
     /// <summary>Changed ground is sent this many tiles out from the player.</summary>
     private const int GroundRange = 3;
+    private const float GreetReach = 5f;
+    private const uint GreetTicks = 20 * SimConfig.TickRate;
     private const float AttackReach = 2.2f;
     private const float AttackHalfAngleCos = 0.5f;
 
@@ -34,6 +40,7 @@ public sealed class GameServer
     private readonly ICollisionWorld _collision;
     private readonly ServerOptions _options;
     private readonly ServerTerrain? _terrain;
+    private readonly PlayerBook _book;
 
     private readonly Dictionary<int, uint> _waiting = [];
     private readonly Dictionary<int, int> _strikes = [];
@@ -62,8 +69,10 @@ public sealed class GameServer
         _net = net;
         _collision = collision;
         _options = options;
+        var saved = options.Store?.Load();
+        _book = new PlayerBook(saved);
         if (options.Terrain != null)
-            _terrain = new ServerTerrain(options.Terrain, options.Store);
+            _terrain = new ServerTerrain(options.Terrain, saved);
         net.PeerConnected += peer => _waiting[peer] = CurrentTick;
         net.PeerDisconnected += OnDisconnected;
         net.PacketReceived += OnPacket;
@@ -97,7 +106,7 @@ public sealed class GameServer
                 SendSnapshot(p);
         }
         if (CurrentTick % SaveEveryTicks == 0)
-            _terrain?.Save();
+            Save();
         Metrics.AddTick(Stopwatch.GetElapsedTime(start).TotalMilliseconds, _players.Count, SimConfig.TickDelta);
     }
 
@@ -141,6 +150,7 @@ public sealed class GameServer
         if (!_byPeer.Remove(peer, out var player))
             return;
         Metrics.Disconnects++;
+        Remember(player);
         _players.Remove(player.Id);
         _grid.Remove(player.Id);
     }
@@ -156,6 +166,8 @@ public sealed class GameServer
             MessageType.Input when known => OnInput(player!, ref r),
             MessageType.Dig when known => OnDig(player!, ref r),
             MessageType.PlaceCellar when known => OnPlaceCellar(player!, ref r),
+            MessageType.Greet when known => OnGreet(player!, ref r),
+            MessageType.Teleport when known && _options.AllowShortcuts => OnTeleport(player!, ref r),
             // Inputs can overtake the greeting being processed. Harmless.
             MessageType.Input => true,
             _ => false,
@@ -184,8 +196,22 @@ public sealed class GameServer
             return true;
         }
 
-        var p = new ServerPlayer(peer, _nextId++, name);
-        Spawn(p);
+        // Until there are real accounts, a name is all it takes. Joining again replaces the old connection.
+        string key = PlayerRecord.KeyOf(name);
+        if (_players.Values.FirstOrDefault(other => other.Key == key) is { } old)
+        {
+            int oldPeer = old.Peer;
+            OnDisconnected(oldPeer, "");
+            _net.Disconnect(oldPeer, "You joined from somewhere else.");
+        }
+
+        var record = _book.Find(key);
+        var p = new ServerPlayer(peer, _nextId++, record?.Name ?? name, key)
+        {
+            Start = record != null && record.Start < _options.StartPoints ? record.Start : Random.Shared.Next(_options.StartPoints),
+        };
+        if (record == null || !TryReturn(p, record.State))
+            Spawn(p);
         _byPeer[peer] = p;
         _players[p.Id] = p;
         _grid.Set(p.Id, p.World);
@@ -193,8 +219,10 @@ public sealed class GameServer
         _writer.Begin(MessageType.Welcome).UInt32(p.Id);
         _writer.UInt32(CurrentTick);
         p.State.Write(_writer);
-        _writer.UInt32(_terrain?.Map.Land.Seed ?? 0);
-        _writer.Single(_terrain?.Map.Land.Radius ?? 0f);
+        ulong land = _terrain?.Map.Land.Id ?? 0;
+        _writer.UInt32((uint)land);
+        _writer.UInt32((uint)(land >> 32));
+        _writer.Bool(_options.AllowShortcuts);
         Send(peer, Delivery.Reliable);
         WriteFrames();
         Send(peer, Delivery.Reliable);
@@ -210,8 +238,77 @@ public sealed class GameServer
     private void Spawn(ServerPlayer p)
     {
         p.State = new MoveState { Frame = _options.SpawnFrame };
-        p.World = _options.SpawnPoint(p.Id);
+        p.World = _options.SpawnPoint(p.Id, p.Start);
         p.State.Position = p.World - Frames.PositionAt(p.State.Frame, CurrentTick);
+    }
+
+    /// <summary>Puts a player back where they logged out, if that place still exists.</summary>
+    private bool TryReturn(ServerPlayer p, MoveState state)
+    {
+        if (state.Frame != 0 && Frames.Get(state.Frame) == null)
+            return false;
+        if (state.Frame == 0 && _terrain != null)
+        {
+            // Someone may have raised the ground there. Digging can never move it further than this.
+            float ground = _terrain.Map.DiggableHeightAt(state.Position.X, state.Position.Z);
+            if (ground > state.Position.Y && ground - state.Position.Y < TerrainMap.MaxRise)
+                state.Position.Y = ground;
+        }
+        p.State = state;
+        p.World = Frames.PositionAt(state.Frame, CurrentTick) + state.Position;
+        return true;
+    }
+
+    private void Die(ServerPlayer p, DeathCause cause)
+    {
+        Spawn(p);
+        _writer.Begin(MessageType.Died).Byte((byte)cause);
+        Send(p.Peer, Delivery.Reliable);
+    }
+
+    private bool OnTeleport(ServerPlayer p, ref PacketReader r)
+    {
+        float x = r.Single(), z = r.Single();
+        if (!r.Complete)
+            return false;
+        if (_terrain?.Map.HeightAt(x, z) is not { } ground || float.IsNaN(ground))
+            return true;
+        float water = _terrain.Map.Land.WaterAt(x, z, out _);
+        p.World = new Vector3(x, (water > ground ? water : ground) + 0.5f, z);
+        p.State = new MoveState { Position = p.World, Facing = p.State.Facing };
+        return true;
+    }
+
+    /// <summary>Two players learn each other's names once both have offered.</summary>
+    private bool OnGreet(ServerPlayer p, ref PacketReader r)
+    {
+        uint id = r.UInt32();
+        if (!r.Complete)
+            return false;
+        if (CurrentTick < p.NextGreetTick || id == p.Id || !_players.TryGetValue(id, out var other)
+            || Vector3.Distance(p.World, other.World) > GreetReach || _book.HaveMet(p.Key, other.Key))
+            return true;
+        p.NextGreetTick = CurrentTick + SimConfig.TickRate / 2;
+        if (other.GreetedId == p.Id && CurrentTick - other.GreetedTick < GreetTicks)
+        {
+            _book.Meet(p.Key, other.Key);
+            other.GreetedId = 0;
+            SendName(p, other);
+            SendName(other, p);
+            return true;
+        }
+        p.GreetedId = id;
+        p.GreetedTick = CurrentTick;
+        _writer.Begin(MessageType.Greeting).UInt32(p.Id);
+        Send(other.Peer, Delivery.Reliable);
+        return true;
+    }
+
+    private void SendName(ServerPlayer to, ServerPlayer about)
+    {
+        _writer.Begin(MessageType.Met).UInt32(about.Id);
+        _writer.String(about.Name);
+        Send(to.Peer, Delivery.Reliable);
     }
 
     // --- Ground ---------------------------------------------------------------------------------
@@ -219,9 +316,24 @@ public sealed class GameServer
     /// <summary>Saves anything outstanding and waits for it to reach the disk.</summary>
     public void SaveNow()
     {
-        _terrain?.Save();
+        Save();
         _options.Store?.Flush();
     }
+
+    private void Save()
+    {
+        if (_options.Store == null)
+            return;
+        var changes = new WorldChanges();
+        foreach (var p in _players.Values)
+            Remember(p);
+        _book.Collect(changes);
+        _terrain?.Collect(changes);
+        if (!changes.Empty)
+            _options.Store.Save(changes);
+    }
+
+    private void Remember(ServerPlayer p) => _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, p.State));
 
     private bool MayDig(ServerPlayer p, Vector3 at)
     {
@@ -343,7 +455,9 @@ public sealed class GameServer
         }
         p.World = Frames.PositionAt(p.State.Frame, CurrentTick) + p.State.Position;
         if (p.World.Y < _options.VoidHeight)
-            Spawn(p);
+            Die(p, DeathCause.Void);
+        else if (p.State.Swimming && p.State.Stamina == 0)
+            Die(p, DeathCause.Drowned);
         _grid.Set(p.Id, p.World);
     }
 
@@ -428,7 +542,7 @@ public sealed class GameServer
                 // New arrivals start overdue, so their first position goes out quickly.
                 viewer.Visible[other.Id] = 100f;
                 _writer.VarUInt(other.Id);
-                _writer.String(other.Name);
+                _writer.String(_book.HaveMet(viewer.Key, other.Key) ? other.Name : "");
                 _writer.UInt16(other.State.Frame);
                 _writer.Vector3(other.State.Position);
                 _writer.Single(other.State.Facing);

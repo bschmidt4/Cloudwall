@@ -8,14 +8,29 @@ namespace Cloudwall.Game;
 /// <summary>Starts as a server (--server or a dedicated server build) or as a client.</summary>
 public partial class Main : Node
 {
+    private LaunchArgs _args = null!;
+    private Node? _current;
+
     public override void _Ready()
     {
-        var args = new LaunchArgs(OS.GetCmdlineUserArgs());
-        if (args.Get("photos", "") is { Length: > 0 } folder)
+        _args = new LaunchArgs(OS.GetCmdlineUserArgs());
+        if (_args.Get("photos", "") is { Length: > 0 } folder)
             AddChild(new PhotoTour(folder));
-        else if (args.Has("server") || OS.HasFeature("dedicated_server"))
-            AddChild(new ServerMain(args) { Name = "Server" });
+        else if (_args.Has("server") || OS.HasFeature("dedicated_server"))
+            AddChild(new ServerMain(_args) { Name = "Server" });
+        else if (_args.Get("name", "") is { Length: > 0 } name)
+            Join(name, _args.Get("host", "127.0.0.1"));
         else
-            AddChild(new ClientMain(args) { Name = "Client" });
+            ShowMenu("");
     }
+
+    private void Show(Node next)
+    {
+        _current?.QueueFree();
+        AddChild(_current = next);
+    }
+
+    private void ShowMenu(string message) => Show(new JoinMenu(message, Join));
+
+    private void Join(string name, string host) => Show(new ClientMain(_args, name, host, ShowMenu));
 }

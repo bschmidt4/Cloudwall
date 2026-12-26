@@ -4,25 +4,26 @@ using Cloudwall.Shared.World;
 
 namespace Cloudwall.Server;
 
-/// <summary>Owns the ground: loads it, checks what players may change, and saves what they did.</summary>
+/// <summary>Owns the ground: loads it, checks what players may change, and remembers what needs saving.</summary>
 internal sealed class ServerTerrain
 {
     public const float Reach = 6f;
     public const uint DigCooldownTicks = 6;
 
-    private readonly IWorldStore? _store;
     private readonly HashSet<(int, int)> _dirty = [];
     private readonly List<Cellar> _newCellars = [];
     private uint _nextCellar = 1;
 
     public TerrainMap Map { get; }
 
-    public ServerTerrain(TerrainMap map, IWorldStore? store)
+    public ServerTerrain(TerrainMap map, WorldChanges? saved)
     {
         Map = map;
-        _store = store;
-        if (store?.Load() is { } saved)
+        if (saved != null)
         {
+            bool sameLand = saved.LandId == map.Land.Id || (saved.LandId == 0 && saved.Empty);
+            if (!sameLand)
+                throw new InvalidDataException("This saved world was built on a different map. Use a new save file, or the map it was made with.");
             foreach (var (x, z, data) in saved.Tiles)
             {
                 var r = new PacketReader(data);
@@ -56,11 +57,10 @@ internal sealed class ServerTerrain
                 _dirty.Add((x, z));
     }
 
-    public void Save()
+    /// <summary>Adds everything unsaved to the next save.</summary>
+    public void Collect(WorldChanges changes)
     {
-        if (_store == null || (_dirty.Count == 0 && _newCellars.Count == 0))
-            return;
-        var changes = new WorldChanges();
+        changes.LandId = Map.Land.Id;
         var w = new PacketWriter(8192);
         foreach (var (x, z) in _dirty)
         {
@@ -71,6 +71,5 @@ internal sealed class ServerTerrain
         changes.Cellars.AddRange(_newCellars);
         _dirty.Clear();
         _newCellars.Clear();
-        _store.Save(changes);
     }
 }

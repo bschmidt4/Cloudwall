@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cloudwall.Game.Client.Scenery;
@@ -11,16 +12,19 @@ using NVector3 = System.Numerics.Vector3;
 namespace Cloudwall.Game.Client;
 
 /// <summary>The playable client: sends input, predicts, and draws the world.</summary>
-public partial class ClientMain(LaunchArgs args) : Node3D
+/// <param name="left">Called with a reason when the connection ends.</param>
+public partial class ClientMain(LaunchArgs args, string playerName, string host, Action<string> left) : Node3D
 {
     private const float MouseSensitivity = 0.0025f;
-    private const float CameraDistance = 5f;
+    private const float NearestCamera = 2f, FurthestCamera = 9f;
+    /// <summary>Names of people we have met show up to this far away, but never through walls.</summary>
+    private const float NameRange = 40f;
 
     private ClientSession _session = null!;
     private GodotCollision _collision = null!;
     private IPilot? _autopilot;
     private readonly Camera3D _camera = new() { Fov = 65, Far = 4000 };
-    private readonly Label _status = new() { Position = new Vector2(16, 12) };
+    private readonly Hud _hud = new();
     private readonly CharacterView _self = new(new Color(0.25f, 0.55f, 0.9f), "") { Visible = false };
     private readonly Dictionary<uint, CharacterView> _others = [];
     private readonly Dictionary<ushort, IslandView> _islands = [];
@@ -34,30 +38,41 @@ public partial class ClientMain(LaunchArgs args) : Node3D
         Shape = new SphereShape3D { Radius = 0.2f }, CollisionMask = GodotCollision.WorldLayer,
     };
     private int _digWait;
-    private bool _cellarHeld;
+    private float _zoom = 5f;
+    private uint _greeter;
+    private bool _over;
     private float _yaw, _pitch = -0.25f;
 
-    public ClientMain() : this(new LaunchArgs([])) { }
+    public ClientMain() : this(new LaunchArgs([]), "", "", _ => { }) { }
 
     public override void _Ready()
     {
         AddChild(_camera);
         AddChild(_self);
-        var layer = new CanvasLayer();
-        layer.AddChild(_status);
-        AddChild(layer);
+        AddChild(_hud);
         AddChild(new Atmosphere());
 
         _collision = new GodotCollision(GetWorld3D().Space);
-        var net = LiteNetTransport.Connect(args.Get("host", "127.0.0.1"), args.Get("port", SimConfig.DefaultPort));
-        _session = new ClientSession(net, args.Get("name", "Wanderer"), _collision);
+        var net = LiteNetTransport.Connect(host, args.Get("port", SimConfig.DefaultPort));
+        _session = new ClientSession(net, playerName, _collision, Mainland.Map);
+        _session.Died += _hud.ShowDeath;
+        _session.Greeted += id =>
+        {
+            _greeter = id;
+            _hud.Say("Someone nearby offers to exchange names. Press E facing them to accept.", 10f);
+        };
+        _session.Met += (id, name) =>
+        {
+            _others.GetValueOrDefault(id)?.ShowAs(name);
+            _hud.Say($"You have met {name}.");
+        };
         _session.HitReceived += (_, target) =>
             (target == _session.LocalId ? _self : _others.GetValueOrDefault(target))?.Flash();
         if (args.Has("autopilot"))
         {
             Engine.MaxFps = 120;
             _autopilot = args.Get("role", "") is { Length: > 0 } role
-                ? new DigPilot(_session, role)
+                ? role is "roam" or "return" ? new WorldPilot(_session, role) : new DigPilot(_session, role)
                 : new Autopilot(_session, args.Get("seconds", 60));
         }
         else
@@ -79,9 +94,13 @@ public partial class ClientMain(LaunchArgs args) : Node3D
             _yaw -= motion.Relative.X * MouseSensitivity;
             _pitch = Mathf.Clamp(_pitch - motion.Relative.Y * MouseSensitivity, -1.3f, 1.0f);
         }
-        else if (e.IsActionPressed("ui_cancel"))
+        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel)
         {
-            Input.MouseMode = Input.MouseModeEnum.Visible;
+            _zoom = Mathf.Clamp(_zoom + (wheel.ButtonIndex == MouseButton.WheelUp ? -0.5f : 0.5f), NearestCamera, FurthestCamera);
+        }
+        else if (e is InputEventKey { Pressed: true, Echo: false } key && _session.Joined && _autopilot == null)
+        {
+            OnKey(key.PhysicalKeycode);
         }
         else if (e is InputEventMouseButton { Pressed: true } && _autopilot == null)
         {
@@ -89,14 +108,53 @@ public partial class ClientMain(LaunchArgs args) : Node3D
         }
     }
 
+    private void OnKey(Key key)
+    {
+        if (key == Key.Escape)
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        else if (key == Key.C && AimPoint() is { } aim)
+            _session.PlaceCellar(aim);
+        else if (key == Key.E && Facing() is { } id)
+        {
+            _session.Greet(id);
+            if (_session.Entities[id].Name == "" && id != _greeter)
+                _hud.Say("You offer to exchange names.");
+        }
+        else if (_session.ShortcutsAllowed && _session.Terrain?.Land is { } land)
+        {
+            var places = land.Starts.Concat(land.Places).ToList();
+            int n = key is >= Key.Key1 and <= Key.Key9 ? (int)(key - Key.Key1) : key == Key.Key0 ? 9 : key == Key.Minus ? 10 : -1;
+            if (n >= 0 && n < places.Count)
+            {
+                _session.Teleport(places[n].X, places[n].Z);
+                _hud.Say(places[n].Name);
+            }
+        }
+    }
+
+    /// <summary>The person closest to where the camera points, within talking distance.</summary>
+    private uint? Facing()
+    {
+        Vector3 look = -_camera.Basis.Z with { Y = 0 };
+        uint? best = null;
+        float bestDot = 0.5f;
+        foreach (var (id, view) in _others)
+        {
+            Vector3 to = (view.Position - _self.Position) with { Y = 0 };
+            if (to.Length() < 5f && to.Normalized().Dot(look.Normalized()) is var dot && dot > bestDot)
+                (best, bestDot) = (id, dot);
+        }
+        return best;
+    }
+
     /// <summary>How far back the camera can sit without going into the ground or a wall.</summary>
     private float RoomBehind(Vector3 head, Vector3 back)
     {
-        _collision.Ground?.Prepare((head + back * CameraDistance).ToShared());
+        _collision.Ground?.Prepare((head + back * _zoom).ToShared());
         _cameraQuery.Transform = new Transform3D(Basis.Identity, head);
-        _cameraQuery.Motion = back * CameraDistance;
+        _cameraQuery.Motion = back * _zoom;
         float[] clear = GetWorld3D().DirectSpaceState.CastMotion(_cameraQuery);
-        return CameraDistance * clear[0];
+        return _zoom * clear[0];
     }
 
     private NVector3? AimPoint()
@@ -105,7 +163,7 @@ public partial class ClientMain(LaunchArgs args) : Node3D
         if (_session.Terrain is not { } ground)
             return null;
         NVector3 from = _camera.Position.ToShared(), dir = (-_camera.Basis.Z).ToShared();
-        for (float d = CameraDistance; d < 14f; d += 0.1f)
+        for (float d = _zoom; d < _zoom + 9f; d += 0.1f)
             if (from + dir * d is var p && ground.HeightAt(p.X, p.Z) is var h && p.Y <= h)
                 return p with { Y = h };
         return null;
@@ -115,7 +173,20 @@ public partial class ClientMain(LaunchArgs args) : Node3D
     {
         _clock += delta;
         _session.Poll(_clock);
-        if (!_session.Joined)
+        if (_session.DisconnectReason is { } reason && !_over)
+        {
+            _over = true;
+            if (_autopilot != null)
+            {
+                GD.Print($"[client] disconnected: {reason}");
+                GetTree().Quit(2);
+            }
+            else
+            {
+                left(reason);
+            }
+        }
+        if (!_session.Joined || _over)
             return;
         if (_session.Terrain != null && _collision.Ground == null)
         {
@@ -138,11 +209,10 @@ public partial class ClientMain(LaunchArgs args) : Node3D
                     _digWait = 6;
                 }
             }
-            else if (Input.IsPhysicalKeyPressed(Key.C) && !_cellarHeld)
+            else
             {
-                _session.PlaceCellar(aim);
+                _digWait = 0;
             }
-            _cellarHeld = Input.IsPhysicalKeyPressed(Key.C);
         }
     }
 
@@ -152,6 +222,7 @@ public partial class ClientMain(LaunchArgs args) : Node3D
             (Input.IsPhysicalKeyPressed(plus) ? 1f : 0f) - (Input.IsPhysicalKeyPressed(minus) ? 1f : 0f);
         var buttons = Buttons.None;
         if (Input.IsPhysicalKeyPressed(Key.Space)) buttons |= Buttons.Jump;
+        if (Input.IsPhysicalKeyPressed(Key.Ctrl)) buttons |= Buttons.Drop;
         if (Input.IsPhysicalKeyPressed(Key.Shift)) buttons |= Buttons.Sprint;
         if (Input.IsMouseButtonPressed(MouseButton.Left)) buttons |= Buttons.Attack;
         return (new Vector2(Axis(Key.D, Key.A), Axis(Key.W, Key.S)), _yaw, buttons);
@@ -161,7 +232,7 @@ public partial class ClientMain(LaunchArgs args) : Node3D
     {
         if (!_session.Joined)
         {
-            _status.Text = _session.DisconnectReason is { } reason ? $"Disconnected: {reason}" : "Connecting...";
+            _hud.Status.Text = "Connecting...";
             return;
         }
         // The simulation runs at 30 steps per second. Drawing blends between the last two steps.
@@ -177,12 +248,12 @@ public partial class ClientMain(LaunchArgs args) : Node3D
         }
 
         var state = _session.Predicted;
-        NVector3 local = _previous.Frame == state.Frame
+        NVector3 local = _previous.Frame == state.Frame && NVector3.DistanceSquared(_previous.Position, state.Position) < 25f
             ? NVector3.Lerp(_previous.Position + _previousOffset, state.Position + _session.VisualOffset, blend)
             : state.Position;
         _self.Visible = true;
         _self.Position = (_session.Frames.PositionAt(state.Frame, now) + local).ToGodot();
-        _self.Rotation = new Vector3(0, state.Facing, 0);
+        _self.Pose(state.Facing, state.Flags);
 
         double view = _session.ViewTick(renderClock);
         foreach (var (id, entity) in _session.Entities)
@@ -192,7 +263,8 @@ public partial class ClientMain(LaunchArgs args) : Node3D
                 AddChild(_others[id] = other = new CharacterView(new Color(0.9f, 0.6f, 0.3f), entity.Name));
             // Drawn where they stood on the island then, but on the island where it is now.
             other.Position = (_session.Frames.PositionAt(pose.Frame, now) + pose.Position).ToGodot();
-            other.Rotation = new Vector3(0, pose.Facing, 0);
+            other.Pose(pose.Facing, (MoveFlags)pose.Flags);
+            other.ShowName(other.Position.DistanceSquaredTo(_camera.Position) < NameRange * NameRange);
         }
         _gone.Clear();
         _gone.AddRange(_others.Keys.Where(id => !_session.Entities.ContainsKey(id)));
@@ -205,9 +277,11 @@ public partial class ClientMain(LaunchArgs args) : Node3D
         _camera.Rotation = new Vector3(_pitch, _yaw, 0);
         Vector3 head = _self.Position + new Vector3(0, 1.6f, 0);
         _camera.Position = head + _camera.Basis.Z * RoomBehind(head, _camera.Basis.Z);
-        _status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Count}\n" +
+        _hud.Show(state, _self.Position.Y, (float)delta);
+        _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Count}\n" +
                        $"corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
-                       "WASD move, Shift sprint, Space jump, left click attack, right click dig, F raise, C cellar, Esc free mouse";
+                       "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack, right click dig, F raise, C cellar, E exchange names, wheel zoom, Esc free mouse" +
+                       (_session.ShortcutsAllowed ? "\nTest shortcuts: 1-5 regions, 6 8 0 lakes, 7 9 - river mouths" : "");
 
         if (_autopilot?.Observe(now, local, state.Frame) == true)
         {

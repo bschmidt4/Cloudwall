@@ -28,7 +28,28 @@ This file records what has been decided. Change it when a decision changes.
 | NPCs | Traders, quest givers, hostile factions, recruitable helpers |
 | Puzzles | Physics, elements and wind, runes and logic, group puzzles |
 | Look | Cel-shaded and painterly, using only original or licensed assets |
+| Voice | Proximity voice chat: whisper, talk and shout ranges (about 5, 25 and 60 m) |
 | Business | Buy once, Early Access on Steam |
+
+## Moving and meeting (decided for Milestone 1)
+
+- **Climbing:** any natural rock, cliff or trunk, limited only by stamina. How built walls resist climbing is decided in Milestone 2.
+- **Stamina:** about 10 seconds of sprinting or 25 m of climbing, refilling in about 4 seconds.
+- **Water:** running out of stamina while swimming means drowning. Currents are gentle everywhere, right up to the edge.
+- **Regions:** five side by side, like slices: meadow, forest, snowy mountains, rocky highlands and dry canyon.
+- **Starting:** one start point per region. A new player gets one at random and respawns there until they own a bed.
+- **The void:** a long fall of 15 seconds or more into the dark, leaving time for a rescue later on.
+- **Falls on land:** hurt, and kill from high enough. This arrives with health in Milestone 3.
+- **Names:** strangers' names are never shown, and the server never sends them. Both people must agree to exchange names. Clan members always know each other.
+- **Camera:** third person with adjustable distance, over the shoulder when aiming.
+- **Test shortcuts:** only on servers started with `--shortcuts`.
+
+## Voice chat (Milestone 4)
+
+- Push-to-talk by default, with an open microphone as a setting.
+- Whisper, talk and shout, switched with a key. Louder voices carry further, so more people can find you.
+- Voices have direction and fade with distance, are muffled by walls and ground, and echo in enclosed spaces.
+- Clan radio is a later, craftable item that works at any distance.
 
 ## Working defaults (not yet confirmed by playtests)
 
@@ -56,4 +77,4 @@ This file records what has been decided. Change it when a decision changes.
 |---|---|
 | Godot (.NET) | 4.8 stable |
 | .NET SDK | 10.0 (LTS) |
-| Terrain3D | 1.1.0, not added yet: decide when the land grows to 2 km |
+| Terrain3D | Not used. Our own ground, drawn coarser with distance, handles digging and the 2 km land |

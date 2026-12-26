@@ -1,14 +1,12 @@
 using System;
-using Cloudwall.Game.World;
 using Cloudwall.Shared.World;
 using Godot;
-using Noise = Cloudwall.Shared.World.Noise;
 
 namespace Cloudwall.Game.Client.Scenery;
 
 /// <summary>
-/// Everything around the ground itself: cliffs, grass, trees, and islands drifting in the distance.
-/// The trees, boulders and far islands are only for show until later milestones make them real.
+/// Everything around the ground itself: cliffs, water, grass, trees, and islands drifting in the distance.
+/// The far islands are only for show until Milestone 4 makes them real.
 /// </summary>
 public partial class LandScenery : Node3D
 {
@@ -20,30 +18,15 @@ public partial class LandScenery : Node3D
     {
         var land = map.Land;
         AddChild(new Cliffs(land));
+        AddChild(new Water(land));
         AddChild(new GrassField(map));
+        AddChild(new PropField(map));
 
-        var random = new Random((int)land.Seed);
-        var groves = new Noise(land.Seed + 9);
-        for (int i = 0; i < 900; i++)
-        {
-            float a = random.NextSingle() * MathF.Tau, r = MathF.Sqrt(random.NextSingle()) * land.Radius;
-            float x = MathF.Cos(a) * r, z = MathF.Sin(a) * r;
-            // Keep clear of the spawn area and the very edge
-            if (r < 26f || !land.IsLand(x * 1.03f, z * 1.03f))
-                continue;
-            float grove = groves.Fractal(x * 0.014f, z * 0.014f, 2);
-            Node3D? prop = grove > 0.16f && random.Next(3) == 0 ? Props.Tree(random)
-                : random.Next(14) == 0 ? Props.Boulder(random, 0.5f + random.NextSingle() * random.NextSingle() * 2.6f) : null;
-            if (prop == null)
-                continue;
-            prop.Position = new Vector3(x, land.SurfaceAt(x, z), z);
-            AddChild(prop);
-        }
-
+        var random = new Random(4);
         // Banks of cloud standing up out of the sea give it depth.
-        for (int i = 0; i < 46; i++)
+        for (int i = 0; i < 90; i++)
         {
-            float a = i * 2.39996f, distance = land.Radius * 1.15f + 40f + i * i * 0.75f;
+            float a = i * 2.39996f, distance = land.Radius * 1.05f + 60f + i * i * 0.2f;
             var bank = Props.CloudBank(random, 45f + random.NextSingle() * 55f + i);
             bank.Position = new Vector3(MathF.Cos(a) * distance, -62f - random.NextSingle() * 22f, MathF.Sin(a) * distance);
             AddChild(bank);

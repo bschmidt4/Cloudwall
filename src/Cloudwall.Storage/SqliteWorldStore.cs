@@ -1,4 +1,7 @@
 using System.Collections.Concurrent;
+using System.Globalization;
+using System.Numerics;
+using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
 using Microsoft.Data.Sqlite;
 
@@ -21,6 +24,12 @@ public sealed class SqliteWorldStore : IWorldStore
             PRAGMA synchronous = FULL;
             CREATE TABLE IF NOT EXISTS terrain_tiles (x INTEGER, z INTEGER, data BLOB NOT NULL, PRIMARY KEY (x, z));
             CREATE TABLE IF NOT EXISTS cellars (id INTEGER PRIMARY KEY, x INTEGER, z INTEGER, height REAL);
+            CREATE TABLE IF NOT EXISTS facts (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS players (key TEXT PRIMARY KEY, name TEXT NOT NULL, start INTEGER NOT NULL,
+                frame INTEGER NOT NULL, x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL,
+                vx REAL NOT NULL, vy REAL NOT NULL, vz REAL NOT NULL,
+                facing REAL NOT NULL, flags INTEGER NOT NULL, stamina INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS meetings (a TEXT, b TEXT, PRIMARY KEY (a, b));
             """);
         _writer = new Thread(WriteLoop) { Name = "World saver", IsBackground = true };
         _writer.Start();
@@ -39,6 +48,25 @@ public sealed class SqliteWorldStore : IWorldStore
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Cellars.Add(new Cellar((uint)r.GetInt64(0), r.GetInt32(1), r.GetInt32(2), r.GetFloat(3)));
+        command.CommandText = "SELECT name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina FROM players";
+        using (var r = command.ExecuteReader())
+            while (r.Read())
+                world.Players.Add(new PlayerRecord(r.GetString(0), r.GetInt32(1), new MoveState
+                {
+                    Frame = (ushort)r.GetInt32(2),
+                    Position = new Vector3(r.GetFloat(3), r.GetFloat(4), r.GetFloat(5)),
+                    Velocity = new Vector3(r.GetFloat(6), r.GetFloat(7), r.GetFloat(8)),
+                    Facing = r.GetFloat(9),
+                    Flags = (MoveFlags)r.GetInt32(10),
+                    Stamina = (ushort)r.GetInt32(11),
+                }));
+        command.CommandText = "SELECT a, b FROM meetings";
+        using (var r = command.ExecuteReader())
+            while (r.Read())
+                world.Meetings.Add((r.GetString(0), r.GetString(1)));
+        command.CommandText = "SELECT value FROM facts WHERE name = 'land'";
+        if (command.ExecuteScalar() is string land)
+            world.LandId = ulong.Parse(land, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
         return world;
     }
 
@@ -87,6 +115,19 @@ public sealed class SqliteWorldStore : IWorldStore
             Run("INSERT OR REPLACE INTO terrain_tiles VALUES ($a, $b, $c)", ("$a", x), ("$b", z), ("$c", data));
         foreach (var c in changes.Cellars)
             Run("INSERT OR REPLACE INTO cellars VALUES ($a, $b, $c, $d)", ("$a", c.Id), ("$b", c.X), ("$c", c.Z), ("$d", c.Height));
+        foreach (var p in changes.Players)
+        {
+            var s = p.State;
+            Run("INSERT OR REPLACE INTO players VALUES ($key, $name, $start, $frame, $x, $y, $z, $vx, $vy, $vz, $facing, $flags, $stamina)",
+                ("$key", PlayerRecord.KeyOf(p.Name)), ("$name", p.Name), ("$start", p.Start), ("$frame", s.Frame),
+                ("$x", s.Position.X), ("$y", s.Position.Y), ("$z", s.Position.Z),
+                ("$vx", s.Velocity.X), ("$vy", s.Velocity.Y), ("$vz", s.Velocity.Z),
+                ("$facing", s.Facing), ("$flags", (int)s.Flags), ("$stamina", s.Stamina));
+        }
+        foreach (var (a, b) in changes.Meetings)
+            Run("INSERT OR IGNORE INTO meetings VALUES ($a, $b)", ("$a", a), ("$b", b));
+        if (changes.LandId != 0)
+            Run("INSERT OR REPLACE INTO facts VALUES ('land', $a)", ("$a", changes.LandId.ToString("x16", CultureInfo.InvariantCulture)));
         transaction.Commit();
     }
 

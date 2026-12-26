@@ -11,13 +11,18 @@ public enum MoveFlags : byte
     Sprinting = 2,
     JumpHeld = 4,
     AttackHeld = 8,
+    /// <summary>Holding on to a wall. Facing points into it.</summary>
+    Climbing = 16,
+    Swimming = 32,
+    /// <summary>Ran out of stamina: no sprinting or climbing until some of it is back.</summary>
+    Exhausted = 64,
 }
 
 /// <summary>
 /// Everything needed to simulate one character's next tick. Position and velocity are relative to
 /// <see cref="Frame"/>: 0 is the mainland, anything else is a moving island or ship.
 /// </summary>
-public struct MoveState
+public struct MoveState()
 {
     public ushort Frame;
     public Vector3 Position;
@@ -26,10 +31,29 @@ public struct MoveState
     public MoveFlags Flags;
     /// <summary>Ticks until the character may attack again.</summary>
     public byte AttackCooldown;
+    public ushort Stamina = Locomotion.MaxStamina;
 
-    public readonly bool Grounded => (Flags & MoveFlags.Grounded) != 0;
+    public readonly bool Grounded => Has(MoveFlags.Grounded);
+    public readonly bool Climbing => Has(MoveFlags.Climbing);
+    public readonly bool Swimming => Has(MoveFlags.Swimming);
 
+    public readonly bool Has(MoveFlags flag) => (Flags & flag) != 0;
     public void Set(MoveFlags flag, bool on) => Flags = on ? Flags | flag : Flags & ~flag;
+
+    /// <summary>Uses stamina. At zero the character is exhausted.</summary>
+    internal void Spend(int amount)
+    {
+        Stamina = (ushort)Math.Max(0, Stamina - amount);
+        if (Stamina == 0)
+            Set(MoveFlags.Exhausted, true);
+    }
+
+    internal void Recover(int amount)
+    {
+        Stamina = (ushort)Math.Min(Locomotion.MaxStamina, Stamina + amount);
+        if (Stamina >= Locomotion.MaxStamina / 3)
+            Set(MoveFlags.Exhausted, false);
+    }
 
     public readonly void Write(PacketWriter w)
     {
@@ -39,6 +63,7 @@ public struct MoveState
         w.Single(Facing);
         w.Byte((byte)Flags);
         w.Byte(AttackCooldown);
+        w.UInt16(Stamina);
     }
 
     public static MoveState Read(ref PacketReader r) => new()
@@ -49,5 +74,6 @@ public struct MoveState
         Facing = r.Single(),
         Flags = (MoveFlags)r.Byte(),
         AttackCooldown = r.Byte(),
+        Stamina = r.UInt16(),
     };
 }

@@ -7,7 +7,9 @@ if not defined GODOT for /r "%LOCALAPPDATA%\Microsoft\WinGet\Packages" %%G in (G
 if not defined GODOT (echo Godot 4.8 .NET was not found. Set GODOT to its full path. & pause & exit /b 1)
 dotnet build game -v q -nologo || (pause & exit /b 1)
 if not exist game\.godot\imported "%GODOT%" --headless --path game --import
-start "Cloudwall server - close this window to stop" /min "%GODOT:win64.exe=win64_console.exe%" --headless --path game -- --server --map land
+start "Cloudwall server - close this window to stop" /min "%GODOT:win64.exe=win64_console.exe%" --headless --path game -- --server --map land --shortcuts
 ping -n 4 127.0.0.1 >nul
-start "" "%GODOT%" --path game -- --name Player1
+set "ONE="
+if "%~1"=="2" set "ONE= -- --name Player1"
+start "" "%GODOT%" --path game%ONE%
 if "%~1"=="2" start "" "%GODOT%" --path game -- --name Player2

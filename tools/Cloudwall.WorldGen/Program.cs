@@ -1,0 +1,23 @@
+using System.Diagnostics;
+using System.Globalization;
+using Cloudwall.Shared.World;
+using Cloudwall.WorldGen;
+
+// Makes the mainland and saves it. The result is committed, so this only runs when the land should change.
+// Usage: dotnet run -c Release --project tools/Cloudwall.WorldGen -- <output file> [seed] [radius] [preview.bmp]
+if (args.Length == 0)
+{
+    Console.WriteLine("Usage: <output file> [seed] [radius] [preview.bmp]");
+    return 1;
+}
+var clock = Stopwatch.StartNew();
+uint seed = args.Length > 1 ? uint.Parse(args[1], CultureInfo.InvariantCulture) : 4;
+float radius = args.Length > 2 ? float.Parse(args[2], CultureInfo.InvariantCulture) : 1000f;
+var map = new LandMap(LandGenerator.Create(seed, radius));
+map.Save(args[0]);
+if (args.Length > 3)
+    Preview.Save(map, args[3]);
+Console.WriteLine($"[worldgen] seed={seed} id={map.Id:x16} size={new FileInfo(args[0]).Length / 1e6:0.0} MB in {clock.Elapsed.TotalSeconds:0.0} s");
+foreach (var p in map.Starts.Concat(map.Places))
+    Console.WriteLine($"[worldgen] {p.Name}: {p.X:0}, {p.Z:0} at {map.SurfaceAt(p.X, p.Z):0} m, {map.BiomeAt((int)p.X, (int)p.Z)}");
+return 0;

@@ -125,9 +125,12 @@ public partial class GrassField : Node3D
             // Thin out on slopes and over the stones of a cellar entrance.
             if (normal.Y < 0.86f + vary * 0.05f || _map.Cellars.Any(cellar => cellar.Covers((int)wx, (int)wz) && wx > cellar.X - 1 && wx < cellar.X + 3 && wz < cellar.Z + 6))
                 continue;
+            float grows = _map.Land.BiomeAt((int)wx, (int)wz) switch { Biome.Meadow => 1f, Biome.Highlands => 0.45f, Biome.Forest => 0.3f, _ => 0f };
+            if (random.NextSingle() >= grows || _map.Land.WaterAt((int)wx, (int)wz) > y)
+                continue;
             float tall = 0.55f + vary * 0.65f;
             (float sin, float cos) = MathF.SinCos(turn);
-            buffer.AddRange([cos, 0, sin, wx, 0, tall, 0, y - 0.03f, -sin, 0, cos, wz, normal.X, normal.Y, normal.Z, random.NextSingle()]);
+            buffer.AddRange([cos, 0, sin, wx, 0, tall, 0, y - 0.03f, -sin, 0, cos, wz, normal.X, normal.Y, normal.Z, vary]);
         }
         int count = buffer.Count / 16;
         if (count == 0)

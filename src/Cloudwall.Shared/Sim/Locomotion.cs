@@ -20,13 +20,20 @@ public interface ICollisionWorld
 
     /// <summary>Height of diggable ground at this spot. NaN if there is none, or if a cellar is below it.</summary>
     float GroundAt(Vector3 feet) => float.NaN;
+
+    /// <summary>Height of the water surface over this spot and its current. NaN if there is no water.</summary>
+    float WaterAt(Vector3 feet, out Vector3 flow)
+    {
+        flow = default;
+        return float.NaN;
+    }
 }
 
 /// <summary>
 /// Character movement. The server and the predicting client run this same code, so given the same
 /// inputs they reach the same place.
 /// </summary>
-public static class Locomotion
+public static partial class Locomotion
 {
     public const float WalkSpeed = 4.5f;
     public const float SprintSpeed = 7.5f;
@@ -41,6 +48,12 @@ public static class Locomotion
     /// <summary>Several people can raise the same spot at once, so allow for a few digs together.</summary>
     private const float MaxBuried = 2.5f;
     public const byte AttackTicks = 15;
+
+    public const ushort MaxStamina = 3000;
+    /// <summary>Ten seconds from full to empty.</summary>
+    private const int SprintCost = 10;
+    /// <summary>Four seconds from empty to full.</summary>
+    private const int StaminaRecovery = 25;
 
     private static readonly float MinFloorY = MathF.Cos(48f * MathF.PI / 180f);
     private const int MaxSlides = 4;
@@ -61,16 +74,42 @@ public static class Locomotion
         if (buried is > 0.2f and < MaxBuried)
             feet.Y += buried;
 
+        float surface = world.WaterAt(feet, out Vector3 flow);
+        float depth = float.IsNaN(surface) ? 0f : surface - feet.Y;
+
         Vector2 move = new(input.MoveX / 127f, input.MoveY / 127f);
         if (move.LengthSquared() > 1f)
             move = Vector2.Normalize(move);
-        bool sprinting = (input.Buttons & Buttons.Sprint) != 0 && move != Vector2.Zero;
+        bool sprinting = (input.Buttons & Buttons.Sprint) != 0 && move != Vector2.Zero && !s.Has(MoveFlags.Exhausted) && !s.Climbing;
         s.Set(MoveFlags.Sprinting, sprinting);
 
         (float sin, float cos) = MathF.SinCos(input.YawRadians);
         // Yaw 0 looks along -Z, matching Godot.
-        Vector3 wish = new Vector3(move.X * cos - move.Y * sin, 0f, -move.X * sin - move.Y * cos)
-                       * (sprinting ? SprintSpeed : WalkSpeed);
+        var direction = new Vector3(move.X * cos - move.Y * sin, 0f, -move.X * sin - move.Y * cos);
+        bool jumpHeld = (input.Buttons & Buttons.Jump) != 0;
+        bool jump = jumpHeld && !s.Has(MoveFlags.JumpHeld);
+        s.Set(MoveFlags.JumpHeld, jumpHeld);
+
+        if (s.Climbing && depth > SwimDepth && move.Y < 0f)
+            s.Set(MoveFlags.Climbing, false);
+        if (!s.Climbing && !s.Swimming && depth > SwimDepth)
+        {
+            s.Set(MoveFlags.Swimming, true);
+            s.Set(MoveFlags.Grounded, false);
+        }
+        if (s.Climbing || s.Swimming)
+        {
+            if (s.Climbing)
+                Climb(ref s, ref feet, move, jump, (input.Buttons & Buttons.Drop) != 0, world);
+            else
+                Swim(ref s, ref feet, direction, sprinting, (input.Buttons & Buttons.Drop) != 0, surface, flow, world);
+            s.Position = feet - frameOrigin;
+            frames.Reframe(ref s, tick);
+            CoolDown(ref s, input);
+            return false;
+        }
+
+        Vector3 wish = direction * (sprinting ? SprintSpeed : WalkSpeed) * WadeFactor(depth);
         if (move != Vector2.Zero)
             s.Facing = MathF.Atan2(-wish.X, -wish.Z);
 
@@ -79,16 +118,18 @@ public static class Locomotion
             (grounded ? GroundAcceleration : AirAcceleration) * dt);
         float vertical = s.Velocity.Y;
 
-        bool jump = (input.Buttons & Buttons.Jump) != 0;
-        if (jump && grounded && (s.Flags & MoveFlags.JumpHeld) == 0)
+        if (jump && grounded)
         {
             vertical = JumpSpeed;
             grounded = false;
         }
-        s.Set(MoveFlags.JumpHeld, jump);
 
         if (grounded)
         {
+            if (sprinting)
+                s.Spend(SprintCost);
+            else
+                s.Recover(StaminaRecovery);
             vertical = 0f;
             Vector3 before = feet;
             SlideAlongGround(ref feet, ref horizontal, world);
@@ -102,7 +143,9 @@ public static class Locomotion
         else
         {
             vertical = MathF.Max(vertical - Gravity * dt, -MaxFallSpeed);
-            grounded = SlideThroughAir(ref feet, ref horizontal, ref vertical, world);
+            grounded = SlideThroughAir(ref feet, ref horizontal, ref vertical, world, out Vector3 wall);
+            if (!grounded && vertical is < 1f and > -MaxGrabSpeed && (input.Buttons & Buttons.Drop) == 0 && TryGrab(ref s, feet, wall, direction, world))
+                horizontal = new Vector3(vertical = 0f);
         }
 
         s.Set(MoveFlags.Grounded, grounded);
@@ -110,21 +153,33 @@ public static class Locomotion
         s.Position = feet - frameOrigin;
         frames.Reframe(ref s, tick);
 
+        if (s.Climbing)
+        {
+            CoolDown(ref s, input);
+            return false;
+        }
         return UpdateAttack(ref s, input);
     }
 
     private static bool UpdateAttack(ref MoveState s, in PlayerInput input)
     {
-        if (s.AttackCooldown > 0)
-            s.AttackCooldown--;
-        bool held = (input.Buttons & Buttons.Attack) != 0;
-        bool pressed = held && (s.Flags & MoveFlags.AttackHeld) == 0;
-        s.Set(MoveFlags.AttackHeld, held);
+        bool pressed = CoolDown(ref s, input);
         if (!pressed || s.AttackCooldown > 0)
             return false;
         s.AttackCooldown = AttackTicks;
         s.Facing = input.YawRadians;
         return true;
+    }
+
+    /// <summary>Returns true if the attack button was just pressed.</summary>
+    private static bool CoolDown(ref MoveState s, in PlayerInput input)
+    {
+        if (s.AttackCooldown > 0)
+            s.AttackCooldown--;
+        bool held = (input.Buttons & Buttons.Attack) != 0;
+        bool pressed = held && !s.Has(MoveFlags.AttackHeld);
+        s.Set(MoveFlags.AttackHeld, held);
+        return pressed;
     }
 
     private static void SlideAlongGround(ref Vector3 feet, ref Vector3 velocity, ICollisionWorld world)
@@ -184,8 +239,10 @@ public static class Locomotion
         return true;
     }
 
-    private static bool SlideThroughAir(ref Vector3 feet, ref Vector3 horizontal, ref float vertical, ICollisionWorld world)
+    /// <param name="wall">Direction out of the last steep surface touched, or zero.</param>
+    private static bool SlideThroughAir(ref Vector3 feet, ref Vector3 horizontal, ref float vertical, ICollisionWorld world, out Vector3 wall)
     {
+        wall = default;
         Vector3 velocity = horizontal with { Y = vertical };
         Vector3 motion = velocity * SimConfig.TickDelta;
         bool landed = false;
@@ -203,6 +260,7 @@ public static class Locomotion
                 velocity.Y = 0f;
                 break;
             }
+            wall = hit.Normal;
             Vector3 left = motion - hit.Travel;
             motion = left - hit.Normal * MathF.Min(0f, Vector3.Dot(left, hit.Normal));
             velocity -= hit.Normal * MathF.Min(0f, Vector3.Dot(velocity, hit.Normal));

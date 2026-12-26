@@ -4,6 +4,7 @@ using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
 using Cloudwall.Storage;
+using Cloudwall.WorldGen;
 using Xunit;
 
 namespace Cloudwall.Tests;
@@ -13,7 +14,10 @@ public sealed class TerrainTests : IDisposable
     private readonly string _folder = Directory.CreateTempSubdirectory("cloudwall-test").FullName;
     public void Dispose() => Directory.Delete(_folder, true);
 
-    private static TerrainMap NewMap() => new(new LandShape(4, 220));
+    private static readonly LandMap Land = new(LandGenerator.Create(4, 220));
+    /// <summary>The middle of a level, open spot.</summary>
+    private static readonly Vector3 Open = new(Land.Starts[0].X, 0, Land.Starts[0].Z);
+    private static TerrainMap NewMap() => new(Land);
 
     [Fact]
     public void Digging_stops_at_the_limit_and_adds_no_data()
@@ -29,13 +33,14 @@ public sealed class TerrainTests : IDisposable
     public void Cellars_open_the_ground_and_cannot_be_dug_into()
     {
         var map = NewMap();
-        Assert.True(map.TryPlaceCellar(1, new Vector3(10, 0, 10), out var c, out _));
-        Assert.True(float.IsNaN(map.HeightAt(11, 12)));
-        float roof = map.HeightAt(11, 18);
-        for (int i = 0; i < 50; i++) map.Dig(new Vector3(11, 0, 18), raise: false);
-        Assert.Equal(roof, map.HeightAt(11, 18));
+        int X = (int)Open.X - 1, Z = (int)Open.Z - 6;
+        Assert.True(map.TryPlaceCellar(1, new Vector3(X, 0, Z), out var c, out _));
+        Assert.True(float.IsNaN(map.HeightAt(X + 1, Z + 2)));
+        float roof = map.HeightAt(X + 1, Z + 8);
+        for (int i = 0; i < 50; i++) map.Dig(new Vector3(X + 1, 0, Z + 8), raise: false);
+        Assert.Equal(roof, map.HeightAt(X + 1, Z + 8));
         Assert.Equal(c.Height, roof, 0.02f);
-        Assert.False(map.TryPlaceCellar(2, new Vector3(12, 0, 14), out _, out _));
+        Assert.False(map.TryPlaceCellar(2, new Vector3(X + 2, 0, Z + 4), out _, out _));
     }
 
     [Fact]
@@ -55,9 +60,9 @@ public sealed class TerrainTests : IDisposable
         {
             var net = new FakeNetwork(delay: 4, lossPercent: 5);
             var map = NewMap();
-            var server = new GameServer(net.ServerEnd, new FlatCollision(), new ServerOptions { Terrain = map, Store = store });
-            var a = new ClientSession(net.AddClient(), "Ann", null);
-            var b = new ClientSession(net.AddClient(), "Ben", null);
+            var server = new GameServer(net.ServerEnd, new FlatCollision(), new ServerOptions { Terrain = map, Store = store, SpawnPoint = (_, _) => Open });
+            var a = new ClientSession(net.AddClient(), "Ann", null, Land);
+            var b = new ClientSession(net.AddClient(), "Ben", null, Land);
             ClientSession? late = null;
             var random = new Random(2);
             double now = 0;
@@ -67,10 +72,10 @@ public sealed class TerrainTests : IDisposable
                 net.Advance();
                 server.Tick();
                 a.Poll(now); b.Poll(now); late?.Poll(now);
-                if (i == 300) late = new ClientSession(net.AddClient(), "Late", null);
+                if (i == 300) late = new ClientSession(net.AddClient(), "Late", null, Land);
                 if (i is < 40 or > 600) continue;
-                if (i == 100) a.PlaceCellar(new Vector3(1, 0, 1));
-                Vector3 Near() => new(random.NextSingle() * 6 - 3, 0, random.NextSingle() * 6 - 5);
+                if (i == 100) a.PlaceCellar(Open + new Vector3(1, 0, 1));
+                Vector3 Near() => Open + new Vector3(random.NextSingle() * 6 - 3, 0, random.NextSingle() * 6 - 5);
                 a.Dig(Near(), random.Next(3) == 0);
                 b.Dig(Near(), random.Next(3) == 0);
             }

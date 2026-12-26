@@ -9,6 +9,8 @@ public enum Buttons : ushort
     Jump = 1,
     Sprint = 2,
     Attack = 4,
+    /// <summary>Let go of a wall.</summary>
+    Drop = 8,
 }
 
 /// <summary>One tick of what a player is pressing. This is the only way a client can influence movement.</summary>

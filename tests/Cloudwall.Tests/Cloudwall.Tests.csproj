@@ -9,5 +9,7 @@
     <ProjectReference Include="../../src/Cloudwall.Shared/Cloudwall.Shared.csproj" />
     <ProjectReference Include="../../src/Cloudwall.Server/Cloudwall.Server.csproj" />
     <ProjectReference Include="../../src/Cloudwall.Storage/Cloudwall.Storage.csproj" />
+    <ProjectReference Include="../../tools/Cloudwall.WorldGen/Cloudwall.WorldGen.csproj" />
+    <None Include="../../game/world/mainland.cwmap" Link="mainland.cwmap" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -52,6 +52,12 @@ public sealed class GodotCollision : ICollisionWorld
 
     public float GroundAt(NVector3 feet) => Ground?.HeightAt(feet) ?? float.NaN;
 
+    public float WaterAt(NVector3 feet, out NVector3 flow)
+    {
+        flow = default;
+        return Ground?.WaterAt(feet, out flow) ?? float.NaN;
+    }
+
     public void PlaceFrames(FrameTable frames, double tick)
     {
         foreach (var frame in frames.All)

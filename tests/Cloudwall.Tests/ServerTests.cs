@@ -117,8 +117,8 @@ public class ServerTests
         var b = w.Join("Ben");
         w.Run(30);
         Assert.True(a.Joined && b.Joined);
-        Assert.Equal("Ben", Assert.Single(a.Entities).Value.Name);
-        Assert.Equal("Ann", Assert.Single(b.Entities).Value.Name);
+        Assert.Equal(b.LocalId, Assert.Single(a.Entities).Key);
+        Assert.Equal(a.LocalId, Assert.Single(b.Entities).Key);
     }
 
     [Fact]
@@ -159,7 +159,7 @@ public class ServerTests
     [Fact]
     public void Far_away_players_are_not_sent()
     {
-        var w = new World(options: new ServerOptions { SpawnPoint = id => new Vector3(id * 400f, 0, 0) });
+        var w = new World(options: new ServerOptions { SpawnPoint = (id, _) => new Vector3(id * 400f, 0, 0) });
         var a = w.Join("Ann");
         w.Join("Ben");
         w.Run(30);
@@ -185,7 +185,7 @@ public class ServerTests
     public void Walking_on_a_drifting_island_needs_no_corrections()
     {
         var w = new World(delay: 3, loss: 2, collision: new FlatCollision(50f),
-            options: new ServerOptions { SpawnFrame = 1, SpawnPoint = id => new Vector3(id, 50f, 0) });
+            options: new ServerOptions { SpawnFrame = 1, SpawnPoint = (id, _) => new Vector3(id, 50f, 0) });
         w.Server.SetFrame(new MovingFrame(1, new Vector3(0, 50, 0), new Vector3(1, 0, 0), 0, 200, 20, 40));
         var a = w.Join("Ann");
         w.Run(20, _ => a.Tick(0, 0, 0, Buttons.None, w.Now));
@@ -198,7 +198,7 @@ public class ServerTests
     public void Attacks_hit_what_the_attacker_saw_on_a_moving_island()
     {
         var w = new World(delay: 3, collision: new FlatCollision(50f),
-            options: new ServerOptions { SpawnFrame = 1, SpawnPoint = id => new Vector3(0, 50f, id * -1.5f) });
+            options: new ServerOptions { SpawnFrame = 1, SpawnPoint = (id, _) => new Vector3(0, 50f, id * -1.5f) });
         w.Server.SetFrame(new MovingFrame(1, new Vector3(0, 50, 0), new Vector3(1, 0, 0), 0, 200, 20, 40));
         var a = w.Join("Ann");
         w.Join("Ben");

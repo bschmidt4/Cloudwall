@@ -1,5 +1,6 @@
 using System.IO;
 using System.Linq;
+using Cloudwall.Game.World;
 using Cloudwall.Shared.World;
 using Godot;
 
@@ -11,7 +12,7 @@ namespace Cloudwall.Game.Client.Scenery;
 /// </summary>
 public partial class PhotoTour(string folder) : Node3D
 {
-    private const int SettleFrames = 150, MeasureFrames = 240;
+    private const int SettleFrames = 240, MeasureFrames = 120;
 
     private readonly Camera3D _camera = new() { Fov = 65, Far = 5000 };
     private (string Name, Vector3 At, Vector3 Toward)[] _stops = [];
@@ -26,7 +27,7 @@ public partial class PhotoTour(string folder) : Node3D
         // The window can be shorter than asked for, so render at 1440 lines whatever its size.
         GetViewport().Scaling3DScale = Mathf.Max(1f, 1440f / GetViewport().GetVisibleRect().Size.Y);
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
-        var map = new TerrainMap(new LandShape(4, 220));
+        var map = new TerrainMap(Mainland.Map);
         var land = map.Land;
         AddChild(new Atmosphere());
         AddChild(new GroundView(map));
@@ -41,12 +42,21 @@ public partial class PhotoTour(string folder) : Node3D
         var stand = Ground(20, 9);
         var hero = new CharacterView(new Color(0.16f, 0.42f, 0.66f), "") { Position = stand, RotationDegrees = new Vector3(0, -110, 0) };
         AddChild(hero);
+        Vector3 Place(string name, float x, float y, float z)
+        {
+            var p = land.Starts.Concat(land.Places).First(m => m.Name == name);
+            return new Vector3(p.X + x, land.SurfaceAt(p.X + x, p.Z + z) + y, p.Z + z);
+        }
         _stops =
         [
-            ("1-cliff-edge", Ground(20, 14.5f) + new Vector3(0, 2.4f, 0), Ground(20, -60) + new Vector3(0, 4, 0)),
-            ("2-meadow", Ground(200, 60) + new Vector3(0, 1.8f, 0), Ground(20, 60) + new Vector3(0, 6, 0)),
-            ("3-over-the-edge", Ground(62, -16) + new Vector3(0, 9, 0), Ground(105, -6) + new Vector3(0, -42, 0)),
-            ("4-from-the-sky", Ground(20, -190) + new Vector3(0, 35, 0), new Vector3(0, -12, 0)),
+            ("1-meadow-edge", Ground(20, 14.5f) + new Vector3(0, 2.4f, 0), Ground(20, -60) + new Vector3(0, 4, 0)),
+            ("2-forest", Place("Forest", 40, 2, 0), Place("Forest", 0, 2, 0)),
+            ("3-highlands", Place("Highlands", 0, 25, 60), Place("Highlands", 60, 0, -60)),
+            ("4-mountains", Place("Mountains", 60, 30, 60), Place("Mountains", -60, 30, -60)),
+            ("5-canyon", Place("Canyon", 0, 35, 80), Place("Canyon", 60, -10, -60)),
+            ("6-river-mouth", Ground(33.2f, -90) + new Vector3(0, 20, 0), Ground(33.2f, 0) + new Vector3(0, -20, 0)),
+            ("7-lake", Place("Lake 1", 60, 12, 30), Place("Lake 1", 0, 0, 0)),
+            ("8-from-above", new Vector3(700, 600, 1300), new Vector3(0, 0, 0)),
         ];
         Directory.CreateDirectory(folder);
     }

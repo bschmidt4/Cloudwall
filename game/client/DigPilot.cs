@@ -13,8 +13,10 @@ namespace Cloudwall.Game.Client;
 /// </summary>
 public sealed class DigPilot(ClientSession session, string role) : IPilot
 {
-    private const int CellarX = 4, CellarZ = -8;
-    private static readonly NVector3 Pit = new(-3, 0, -12);
+    /// <summary>The server must be started with "--start 0", so both players begin here.</summary>
+    private int CellarX => (int)session.Terrain!.Land.Starts[0].X + 4;
+    private int CellarZ => (int)session.Terrain!.Land.Starts[0].Z + 4;
+    private NVector3 Pit => new(CellarX - 7, 0, CellarZ - 4);
 
     private int _step;
     private float _deepest, _surface, _afterClimb;
@@ -39,7 +41,7 @@ public sealed class DigPilot(ClientSession session, string role) : IPilot
         }
         if (role == "builder")
         {
-            const float mid = CellarX + 1f;
+            float mid = CellarX + 1f;
             if (_step == 90)
                 session.PlaceCellar(Ground(CellarX, CellarZ));
             if (_step < 90) return GoTo(CellarX - 1.5f, CellarZ - 1.5f);

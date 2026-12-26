@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Cloudwall.Shared.World;
 using Godot;
 using NVector3 = System.Numerics.Vector3;
 
 namespace Cloudwall.Game.World;
 
-/// <summary>Solid ground and cellars, built one tile at a time around whoever is moving.</summary>
+/// <summary>Solid ground, trees, boulders, cellars and cliffs. Ground is built one tile at a time around whoever is moving.</summary>
 public sealed class GroundCollision
 {
     private const int Points = TerrainMap.TileSize + 1;
@@ -16,12 +17,23 @@ public sealed class GroundCollision
     private readonly Dictionary<(int X, int Z), (Rid Body, HeightMapShape3D Shape)> _tiles = [];
     private readonly Dictionary<uint, (Rid Body, List<BoxShape3D> Shapes)> _cellars = [];
     private readonly HashSet<(int X, int Z)> _stale = [];
+    /// <summary>Bodies that never change. The shapes are kept so the engine doesn't free them.</summary>
+    private readonly List<(Rid Body, Shape3D[] Shapes)> _fixed = [];
 
     public GroundCollision(TerrainMap map, Rid space)
     {
         _map = map;
         _space = space;
         map.Changed += OnChanged;
+        var cliffs = new CliffShape(map.Land);
+        for (int i = 0; i < cliffs.Sectors; i++)
+        {
+            var (vertices, _, indices) = cliffs.Sector(i);
+            var shape = new ConcavePolygonShape3D { Data = [.. indices.Select(k => vertices[k].ToGodot())] };
+            Rid body = NewBody(Vector3.Zero);
+            PhysicsServer3D.BodyAddShape(body, shape.GetRid());
+            _fixed.Add((body, [shape]));
+        }
     }
 
     private void OnChanged(GroundRect r)
@@ -35,6 +47,13 @@ public sealed class GroundCollision
     }
 
     public float HeightAt(NVector3 at) => _map.DiggableHeightAt(at.X, at.Z);
+
+    public float WaterAt(NVector3 at, out NVector3 flow)
+    {
+        float surface = _map.Land.WaterAt(at.X, at.Z, out flow);
+        // Someone falling past the cliffs can be under a river without being in it.
+        return _map.HeightAt(at.X, at.Z) - at.Y > 1.5f ? float.NaN : surface;
+    }
 
     /// <summary>Makes sure there is ground to stand on around a point.</summary>
     public void Prepare(NVector3 at)
@@ -63,12 +82,32 @@ public sealed class GroundCollision
             Rid body = NewBody(new Vector3(key.X * TerrainMap.TileSize + half, 0, key.Z * TerrainMap.TileSize + half));
             PhysicsServer3D.BodyAddShape(body, shape.GetRid());
             _tiles[key] = tile = (body, shape);
+            AddProps(key);
         }
         var heights = new float[Points * Points];
         for (int z = 0; z < Points; z++)
             for (int x = 0; x < Points; x++)
                 heights[z * Points + x] = _map.HeightAt(key.X * TerrainMap.TileSize + x, key.Z * TerrainMap.TileSize + z);
         tile.Shape.MapData = heights;
+    }
+
+    private void AddProps((int X, int Z) key)
+    {
+        var props = _map.Flora.InTile(key);
+        if (props.Count == 0)
+            return;
+        Rid body = NewBody(Vector3.Zero);
+        var shapes = new Shape3D[props.Count];
+        for (int i = 0; i < shapes.Length; i++)
+        {
+            var p = props[i];
+            bool rock = p.Kind == PropKind.Rock;
+            float tall = Prop.TrunkHeight * p.Scale;
+            shapes[i] = rock ? new SphereShape3D { Radius = p.Scale } : new CylinderShape3D { Radius = Prop.TrunkRadius * p.Scale, Height = tall };
+            PhysicsServer3D.BodyAddShape(body, shapes[i].GetRid(),
+                new Transform3D(Basis.Identity, p.Position.ToGodot() + new Vector3(0, rock ? 0 : tall / 2f - 0.3f, 0)));
+        }
+        _fixed.Add((body, shapes));
     }
 
     private void Build(in Cellar cellar)
@@ -100,6 +139,8 @@ public sealed class GroundCollision
         foreach (var (body, _) in _tiles.Values)
             PhysicsServer3D.FreeRid(body);
         foreach (var (body, _) in _cellars.Values)
+            PhysicsServer3D.FreeRid(body);
+        foreach (var (body, _) in _fixed)
             PhysicsServer3D.FreeRid(body);
     }
 }

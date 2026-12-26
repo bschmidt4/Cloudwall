@@ -17,8 +17,5 @@ TestResults/
 *.db-shm
 *.db-wal
 
-# Baked worlds are regenerated from a seed by tools/Cloudwall.WorldGen
-/game/world/baked/
-
 # Local settings
 .claude/settings.local.json

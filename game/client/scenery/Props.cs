@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Cloudwall.Shared.World;
 using Godot;
 using Noise = Cloudwall.Shared.World.Noise;
@@ -20,15 +21,54 @@ public static class Props
     private static readonly Material Puff = Look.Material("cloud_puff");
     private static readonly Mesh PuffMesh = new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 40, Rings = 20 };
 
-    public static Node3D Tree(Random random)
+    private static readonly Material Needles = Look.Material("cloth", ("color", new Color(0.13f, 0.30f, 0.17f)));
+    private static readonly Material Crown = Look.Material("cloth", ("color", new Color(0.30f, 0.50f, 0.17f)));
+
+    /// <summary>A tree as a node of its own, at a random size.</summary>
+    public static Node3D Tree(Random random) => new MeshInstance3D
     {
-        var tree = new Node3D { RotationDegrees = new Vector3(0, random.Next(360), 0), Scale = Vector3.One * (0.85f + random.NextSingle() * 0.6f) };
-        float height = 3.6f + random.NextSingle() * 1.6f;
-        tree.AddChild(new MeshInstance3D
-        {
-            Mesh = new CylinderMesh { TopRadius = 0.13f, BottomRadius = 0.34f, Height = height, RadialSegments = 9 },
-            Position = new Vector3(0, height / 2f - 0.2f, 0), MaterialOverride = Bark,
-        });
+        Mesh = Broadleaf(random), RotationDegrees = new Vector3(0, random.Next(360), 0), Scale = Vector3.One * (0.85f + random.NextSingle() * 0.6f),
+    };
+
+    private static void Add(ArrayMesh mesh, Material material, params (Mesh Part, Vector3 At, Basis Turn)[] parts)
+    {
+        var tool = new SurfaceTool();
+        tool.Begin(Mesh.PrimitiveType.Triangles);
+        foreach (var (part, at, turn) in parts)
+            tool.AppendFrom(part, 0, new Transform3D(turn, at));
+        tool.Commit(mesh);
+        mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, material);
+    }
+
+    private static CylinderMesh Trunk(float height, float top = 0.13f) =>
+        new() { TopRadius = top, BottomRadius = Prop.TrunkRadius, Height = height, RadialSegments = 8, Rings = 1 };
+
+    /// <summary>A cheap version for the distance, or for kinds that are simple anyway.</summary>
+    public static ArrayMesh Simple(PropKind kind)
+    {
+        var mesh = new ArrayMesh();
+        float h = Prop.TrunkHeight;
+        Add(mesh, kind == PropKind.Rock ? Rock : Bark, kind == PropKind.Rock
+            ? (new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 9, Rings = 5 }, Vector3.Zero, Basis.Identity)
+            : (Trunk(h), new Vector3(0, h / 2f - 0.3f, 0), Basis.Identity));
+        if (kind == PropKind.Pine)
+            Add(mesh, Needles, [.. new[] { 0, 1, 2, 3 }.Select(i =>
+                ((Mesh)new CylinderMesh { TopRadius = 0.05f, BottomRadius = 2.0f - i * 0.42f, Height = 2.6f, RadialSegments = 9, Rings = 1, CapBottom = true },
+                    new Vector3(0, 2.6f + i * 1.35f, 0), Basis.Identity))]);
+        else if (kind == PropKind.Broadleaf)
+            Add(mesh, Crown, (new SphereMesh { Radius = 2.1f, Height = 3.6f, RadialSegments = 9, Rings = 5 }, new Vector3(0, h + 1f, 0), Basis.Identity));
+        else if (kind == PropKind.DeadTree)
+            Add(mesh, Bark, [.. new[] { 0, 1, 2 }.Select(i => ((Mesh)new CylinderMesh { TopRadius = 0.03f, BottomRadius = 0.1f, Height = 1.7f, RadialSegments = 6, Rings = 1 },
+                new Vector3(Mathf.Cos(i * 2.1f) * 0.55f, 2.3f + i * 0.55f, -Mathf.Sin(i * 2.1f) * 0.55f),
+                new Basis(Vector3.Up, i * 2.1f) * new Basis(Vector3.Back, -0.85f)))]);
+        return mesh;
+    }
+
+    public static ArrayMesh Broadleaf(Random random)
+    {
+        const float height = Prop.TrunkHeight;
+        var mesh = new ArrayMesh();
+        Add(mesh, Bark, (Trunk(height), new Vector3(0, height / 2f - 0.3f, 0), Basis.Identity));
         var tool = new SurfaceTool();
         tool.Begin(Mesh.PrimitiveType.Triangles);
         int lobes = 5 + random.Next(3);
@@ -58,11 +98,13 @@ public static class Props
                 }
             }
         }
-        tree.AddChild(new MeshInstance3D { Mesh = tool.Commit(), MaterialOverride = Leaves[random.Next(Leaves.Length)] });
-        return tree;
+        tool.Commit(mesh);
+        mesh.SurfaceSetMaterial(1, Leaves[random.Next(Leaves.Length)]);
+        return mesh;
     }
 
-    public static Node3D Boulder(Random random, float size)
+    /// <summary>A boulder one meter in radius.</summary>
+    public static ArrayMesh Boulder(Random random)
     {
         var noise = new Noise((uint)random.Next());
         var sphere = new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 26, Rings = 14 };
@@ -73,15 +115,12 @@ public static class Props
         foreach (int i in arrays[(int)Mesh.ArrayType.Index].AsInt32Array())
         {
             var v = vertices[i];
-            tool.AddVertex(v * (0.85f + 0.4f * noise.At(v.X * 1.5f + v.Y, v.Z * 1.5f - v.Y)));
+            tool.AddVertex(v * (0.95f + 0.25f * noise.At(v.X * 1.5f + v.Y, v.Z * 1.5f - v.Y)));
         }
         tool.GenerateNormals();
-        return new MeshInstance3D
-        {
-            Mesh = tool.Commit(), MaterialOverride = Rock,
-            Scale = new Vector3(size * (0.8f + random.NextSingle() * 0.5f), size * (0.6f + random.NextSingle() * 0.4f), size),
-            RotationDegrees = new Vector3(random.Next(-12, 12), random.Next(360), random.Next(-12, 12)),
-        };
+        var mesh = tool.Commit();
+        mesh.SurfaceSetMaterial(0, Rock);
+        return mesh;
     }
 
     /// <summary>Puffs of cloud around the waist of an island, so it looks like it rests on them.</summary>

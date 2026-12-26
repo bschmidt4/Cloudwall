@@ -71,23 +71,31 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         _log?.Dispose();
     }
 
-    /// <summary>A small piece of mainland with cliffs all around. Changes are saved to --world.</summary>
+    /// <summary>The mainland. Changes are saved to --world. "--start N" puts everyone at one start point.</summary>
     private GameServer LandMap()
     {
-        var map = new TerrainMap(new LandShape((uint)args.Get("seed", 4), args.Get("radius", 220)));
-        string path = args.Get("world", "../saves/dev.db");
+        var map = new TerrainMap(Mainland.Map);
+        string path = args.Get("world", "../saves/world.db");
         if (Path.GetDirectoryName(Path.GetFullPath(path)) is { } folder)
             Directory.CreateDirectory(folder);
         _store = new SqliteWorldStore(path);
         _collision.Ground = new GroundCollision(map, GetWorld3D().Space);
+        int only = args.Get("start", -1);
         return new GameServer(_net, _collision, new ServerOptions
         {
             Terrain = map,
             Store = _store,
-            SpawnPoint = id =>
+            AllowShortcuts = args.Has("shortcuts"),
+            // Far below the clouds, so the fall lasts about 17 seconds.
+            VoidHeight = -850f,
+            StartPoints = map.Land.Starts.Count,
+            SpawnPoint = (id, start) =>
             {
-                float x = MathF.Cos(id * 2.4f) * 5f, z = MathF.Sin(id * 2.4f) * 5f - 12f;
-                return new NVector3(x, map.Land.SurfaceAt(x, z) + 9f, z);
+                var place = map.Land.Starts[only >= 0 ? only : start];
+                float x = place.X + MathF.Cos(id * 2.4f) * 5f, z = place.Z + MathF.Sin(id * 2.4f) * 5f;
+                float ground = map.HeightAt(x, z);
+                // Someone may have dug or built a hatch here, so drop in from just above.
+                return new NVector3(x, (float.IsNaN(ground) ? map.Land.SurfaceAt(x, z) : ground) + 1f, z);
             },
         });
     }
@@ -103,7 +111,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         server = new GameServer(_net, _collision, new ServerOptions
         {
             SpawnFrame = 1,
-            SpawnPoint = id =>
+            SpawnPoint = (id, _) =>
             {
                 float x = MathF.Cos(id * 2.4f) * 6f, z = MathF.Sin(id * 2.4f) * 6f;
                 return server.Frames.PositionAt(1, server.CurrentTick) + new NVector3(x, shape.TopAt(x, z) + 1f, z);
@@ -129,7 +137,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         float scatter = args.Get("scatter", 1);
         return new GameServer(_net, _collision, new ServerOptions
         {
-            SpawnPoint = id => new(MathF.Cos(id * 2.4f) * MathF.Sqrt(id) * scatter, 0.05f, MathF.Sin(id * 2.4f) * MathF.Sqrt(id) * scatter),
+            SpawnPoint = (id, _) => new(MathF.Cos(id * 2.4f) * MathF.Sqrt(id) * scatter, 0.05f, MathF.Sin(id * 2.4f) * MathF.Sqrt(id) * scatter),
         });
     }
 

@@ -4,7 +4,7 @@ using Cloudwall.Shared.Sim;
 
 namespace Cloudwall.Server;
 
-internal sealed class ServerPlayer(int peer, uint id, string name)
+internal sealed class ServerPlayer(int peer, uint id, string name, string key)
 {
     private const int HistoryLength = 32;
     private const int MaxQueued = 12;
@@ -14,6 +14,13 @@ internal sealed class ServerPlayer(int peer, uint id, string name)
     public readonly int Peer = peer;
     public readonly uint Id = id;
     public readonly string Name = name;
+    /// <summary>Identifies the player in saves, whatever capitals they typed.</summary>
+    public readonly string Key = key;
+    /// <summary>Which start point they return to after dying.</summary>
+    public int Start;
+
+    /// <summary>Who they last offered to exchange names with.</summary>
+    public uint GreetedId, GreetedTick, NextGreetTick;
 
     public MoveState State;
     public Vector3 World;
