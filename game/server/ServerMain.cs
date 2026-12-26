@@ -177,7 +177,25 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         // Load test: animals around the first start point.
         if (args.Get("animals", 0) is > 0 and var animals)
             server.Creatures?.Scatter(new(map.Land.Starts[0].X, map.Land.Starts[0].Z), args.Get("log-radius", 90), animals, server.CurrentTick);
+        if (args.Get("fires", 0) is > 0 and var fires)
+            ScatterFires(server, map, fires, args.Get("fire-radius", 90));
         return server;
+    }
+
+    /// <summary>For load tests: burning fires spread evenly around the first start point.</summary>
+    private static void ScatterFires(GameServer server, TerrainMap map, int count, float radius)
+    {
+        var middle = map.Land.Starts[0];
+        int placed = 0;
+        for (int i = 0; placed < count && i < count * 4; i++)
+        {
+            float a = i * 2.4f, r = MathF.Sqrt((i + 0.5f) / count) * radius, x = middle.X + MathF.Cos(a) * r, z = middle.Z + MathF.Sin(a) * r;
+            if (!float.IsFinite(map.HeightAt(x, z)) || map.Land.HasWater((int)x, (int)z))
+                continue;
+            server.AddFire(new NVector3(x, map.HeightAt(x, z), z));
+            placed++;
+        }
+        GD.Print($"[server] lit {placed} fires");
     }
 
     /// <summary>One large island drifting at 1 m/s over nothing at all.</summary>

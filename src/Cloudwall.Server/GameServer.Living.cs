@@ -125,6 +125,10 @@ public sealed partial class GameServer
         Send(p.Peer, Delivery.Reliable);
     }
 
+    /// <summary>For load tests: a fire with as much wood as it can hold.</summary>
+    public void AddFire(Vector3 at) =>
+        Objects!.SetBurning(Objects.Add(new ObjectPose(at, Quaternion.Identity), resting: true, ObjectForm.Campfire), _options.Data.Fires!.MostSeconds);
+
     private bool Underground(Vector3 at) => _terrain != null && at.Y < _terrain.Map.StandingHeightAt(at.X, at.Z) - 1f;
 
     /// <summary>How much of the cold the nearest fire takes away. Fires don't add up, and walls and the ground are in the way.</summary>

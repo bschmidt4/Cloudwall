@@ -59,6 +59,16 @@ Each step ends with something you can try, passing tests, and a commit.
 - **Cheating:** the server alone keeps every meter, and checks reach, fuel, ingredients and bites.
 - **Saving:** meters, effects, clothing, fires and crops survive a killed server.
 
+## Results, December 26, 2026
+
+- **Server:** 200 players in one crowd among 20,000 pieces, 2,000 logs, 300 animals and 200 fires. 100% of
+  updates in time (99% within 25 ms), 24 KB/s per player, nobody lost.
+- **Game:** a steady 60 fps at 1440p on an RX 6700 XT at night beside 10 fires and 2,000 pieces, and still
+  60 fps at 2160p.
+- **Exported builds:** the Windows game runs as client and as server. The Linux server was built but not run.
+- **Not tried by hand:** right-click planting and click casting. The automatic players use the same requests,
+  but not the mouse.
+
 ## Not in this part
 
 - Rain, snow and wind: with weather wear in part 3.
