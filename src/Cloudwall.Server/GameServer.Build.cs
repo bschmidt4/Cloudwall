@@ -305,8 +305,12 @@ public sealed partial class GameServer
             building = Builds.Open(_nextBuilding++, building.Origin, building.Yaw);
             _unsavedBuildings.Add(building.Id);
         }
+        string whose = OwnerOf(owner, p);
+        // A bed goes with the floor, or whoever was sent away would still wake up in the middle of the house.
+        if (kind.Shape == PieceShape.Bed && building.StrengthFor(kind, place).Support is { } floor)
+            whose = _pieceInfo[floor.Id].Owner;
         var piece = new Piece(_nextPiece++, kind, place) { Shallow = shallow };
-        AddInfo(piece.Id, new PieceInfo(owner ?? p.Key, Clock()) { Chest = kind.Shape == PieceShape.Chest ? NewChest() : null });
+        AddInfo(piece.Id, new PieceInfo(whose, Clock()) { Chest = kind.Shape == PieceShape.Chest ? NewChest() : null });
         Builds.Add(building, piece);
         _unsavedPieces.Add(piece.Id);
         if (kind.Shape == PieceShape.Bed && !_beds.ContainsKey(p.Key))
@@ -329,6 +333,13 @@ public sealed partial class GameServer
         return BuildProblem.None;
     }
 
+    /// <summary>
+    /// Whose something new is. A friend who was allowed to help builds for whoever owns the place, but in a clan everyone keeps what they built, or
+    /// being sent away would take a house from whoever built it beside the leader's.
+    /// </summary>
+    /// <param name="near">Who owns what is nearest to it, if anyone.</param>
+    private string OwnerOf(string? near, ServerPlayer builder) => near == null || _book.SameClan(near, builder.Key) ? builder.Key : near;
+
     /// <summary>Digs a cellar with its stairs starting at a spot.</summary>
     private BuildProblem TryCellar(ServerPlayer p, Vector3 at)
     {
@@ -345,6 +356,7 @@ public sealed partial class GameServer
                 return problem;
             owner ??= whose;
         }
+        // It goes with the house, even among members. Nobody can break or fill one, so another's could keep the owner from building there for good.
         return PlaceCellar(p, at, owner ?? p.Key) ? BuildProblem.None : BuildProblem.Uneven;
     }
 
@@ -376,8 +388,8 @@ public sealed partial class GameServer
             return BuildProblem.Private;
         if (_pieceInfo[piece.Id].Chest is { Empty: false })
             return BuildProblem.NotEmpty;
-        // Or a new one could take its place in the middle of a raid.
-        if (JustHit(_pieceInfo[piece.Id]))
+        // Or a new one could take its place in the middle of a raid. The same goes for whatever would fall with it, such as a door with its doorway.
+        if (JustHit(_pieceInfo[piece.Id]) || building.HeldUpBy(piece).Any(other => JustHit(_pieceInfo[other.Id])))
             return BuildProblem.JustHit;
         Vector3 middle = building.MiddleOf(piece.Shape, piece.At);
         var fallen = Builds!.Remove(piece.Id);

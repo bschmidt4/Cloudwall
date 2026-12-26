@@ -11,7 +11,7 @@ public sealed record ClanRules(int Most, float RejoinMinutes)
         : null;
 }
 
-/// <summary>Why something about a clan didn't work.</summary>
+/// <summary>Why something about a clan didn't work, or that it did.</summary>
 public enum ClanProblem : byte
 {
     BadName, NameTaken,
@@ -24,6 +24,8 @@ public enum ClanProblem : byte
     HasClan,
     /// <summary>The invitation doesn't hold any more.</summary>
     TooLate,
+    /// <summary>Nothing is wrong: the invitation reached them.</summary>
+    None,
 }
 
 /// <summary>What someone wants with a clan.</summary>

@@ -319,6 +319,11 @@ public sealed class ClientSession : IDisposable
     /// <summary>The moment other players are drawn at.</summary>
     public double ViewTick(double now) => Math.Max(0, ServerTick(now) - SimConfig.InterpolationTicks);
 
+    /// <summary>The item that was in hand when the attack button went down, or -1 for none, for as long as it stays down.</summary>
+    private int? _pressedFor;
+    /// <summary>Whether something else was in hand since then.</summary>
+    private bool _stale;
+
     /// <summary>Whether they just took a staff in hand or put it away, and the server's answer is still on its way.</summary>
     public bool Settling => (InHand?.Spell?.Does ?? Spell.None) != Predicted.Spell;
 
@@ -328,7 +333,13 @@ public sealed class ClientSession : IDisposable
         if (!Joined)
             return false;
         // Until the server has seen what is in hand now, a click would do what the last thing did, such as jumping far ahead.
-        if (_collision != null && Settling)
+        // A button that was already down before they took a staff in hand is no click for it either, however long it stays down.
+        bool settling = _collision != null && Settling, held = (buttons & Buttons.Attack) != 0;
+        if (!held)
+            (_pressedFor, _stale) = (null, false);
+        else
+            _stale |= InHand?.Index != (_pressedFor ??= InHand?.Index ?? -1) && !(InHand == null && _pressedFor == -1);
+        if (settling || _stale && InHand?.Spell != null)
             buttons &= ~Buttons.Attack;
         var input = PlayerInput.Create(++_sequence, moveX, moveY, yaw, buttons, pitch);
         bool attacked = false;

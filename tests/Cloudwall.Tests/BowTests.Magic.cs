@@ -251,6 +251,41 @@ public sealed partial class BowTests
     }
 
     [Fact]
+    public void Holding_the_button_while_taking_a_staff_in_hand_does_not_use_it()
+    {
+        var r = Staff("staff_leap", delay: 4, predicts: true);
+        r.Ann.GiveItem(Item("stone_axe").Index, 1);
+        r.S.Run(20);
+        r.Ann.Hold(2);
+        r.S.Run(20);
+        int casts = 0;
+        r.Ann.SpellCast += (_, _, _, _, _) => casts++;
+        r.AnnDoes = _ => Buttons.Attack;
+        r.Run(50);
+        r.Ann.Hold(1);
+        r.Run(90);
+        Assert.Equal(0, casts);
+        Assert.Equal(0, r.Ann.Pack.Slots[1].Wear);
+        // Nor does passing it by on the way to something else and back, faster than the server can answer
+        r.Ann.Hold(2);
+        r.Run(2);
+        r.Ann.Hold(1);
+        r.Run(60);
+        Assert.Equal(0, casts);
+        r.AnnDoes = t => t < 3 ? Buttons.None : Buttons.Attack;
+        r.Run(60);
+        Assert.Equal(1, casts);
+        // Still down from that use
+        r.AnnDoes = _ => Buttons.Attack;
+        r.Ann.Hold(2);
+        r.Run(2);
+        r.Ann.Hold(1);
+        r.Run(60);
+        Assert.Equal(1, casts);
+        Assert.Equal(1, r.Ann.Pack.Slots[1].Wear);
+    }
+
+    [Fact]
     public void Whoever_comes_near_a_ward_sees_it()
     {
         var r = Staff("staff_ward", away: 14f);

@@ -25,7 +25,7 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public int Start;
 
     /// <summary>Who they last offered to exchange names with.</summary>
-    public uint GreetedId, GreetedTick, NextGreetTick;
+    public uint GreetedId, GreetedTick, NextGreetTick, NextClanTick;
 
     /// <summary>Whether this is only the body of someone who left.</summary>
     public bool Asleep => Peer < 0;

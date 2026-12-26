@@ -280,14 +280,9 @@ public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rule
     /// <summary>Removes a piece, and everything that nothing holds up any more. Returns those others.</summary>
     public List<Piece> Remove(Piece piece)
     {
+        // All of that has to look for something else to stand on.
+        var loose = HeldUpBy(piece);
         Detach(piece);
-        // Everything that was held up by it, directly or not, has to look for something else.
-        var loose = new HashSet<Piece>();
-        var queue = new Queue<Piece>([piece]);
-        while (queue.TryDequeue(out var gone))
-            foreach (var other in Beside(gone))
-                if (other.Support == gone && loose.Add(other))
-                    queue.Enqueue(other);
         foreach (var other in loose)
             (other.Strength, other.Support) = (0, null);
         var held = new List<Piece>();
@@ -302,6 +297,18 @@ public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rule
         foreach (var other in fallen)
             Detach(other);
         return fallen;
+    }
+
+    /// <summary>Everything that a piece holds up, directly or not. Some of it may find other support without it.</summary>
+    public HashSet<Piece> HeldUpBy(Piece piece)
+    {
+        var all = new HashSet<Piece>();
+        var queue = new Queue<Piece>([piece]);
+        while (queue.TryDequeue(out var below))
+            foreach (var other in Beside(below))
+                if (other.Support == below && all.Add(other))
+                    queue.Enqueue(other);
+        return all;
     }
 
     private void Detach(Piece piece)

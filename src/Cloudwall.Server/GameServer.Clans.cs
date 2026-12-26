@@ -24,6 +24,13 @@ public sealed partial class GameServer
             return false;
         if (_options.Data.Clans is not { } rules)
             return true;
+        // These are answered every time, so nobody may ask without end.
+        if (wish is ClanWish.Found or ClanWish.Accept)
+        {
+            if (CurrentTick < p.NextClanTick)
+                return true;
+            p.NextClanTick = CurrentTick + SimConfig.TickRate / 4;
+        }
         var clan = _book.ClanOf(p.Key);
         switch (wish)
         {
@@ -78,6 +85,7 @@ public sealed partial class GameServer
             _writer.Begin(MessageType.Invited).String(clan.Name);
             _writer.String(p.Name);
             Send(other.Peer, Delivery.Reliable);
+            Refuse(p, ClanProblem.None);
         }
     }
 

@@ -257,7 +257,7 @@ public sealed partial class BowTests : IDisposable
         ann.BuildRefused += refused.Add;
         ann.UseCannon(id, fires: true, 0f, 0f);
         s.Run(10);
-        Assert.Equal([BuildProblem.NotHere], refused);
+        Assert.Equal([BuildProblem.NearArrivals], refused);
         Assert.Single(ann.Objects[id].Cargo);
     }
 

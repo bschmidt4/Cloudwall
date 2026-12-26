@@ -137,6 +137,65 @@ public sealed partial class BuildTests
         Assert.Null(ann.Shoulder);
     }
 
+    [Fact]
+    public void Nothing_that_was_just_hit_can_be_replaced_by_taking_down_what_holds_it_up()
+    {
+        var s = new Session(Field, data: Soft);
+        ClientSession ann = Raider(s, "Ann", "stone_hammer"), ben = Raider(s, "Ben", "stone_axe");
+        PieceKind Of(string item) => Soft.PieceOf(Soft.Find(item))!;
+        s.Server.AddBuilding(Field + new Vector3(-1.5f, 0.2f, -5f), 0f,
+            [(Of("wood_foundation"), new Place(0, 0, 0)), (Of("wood_doorway"), new Place(0, 0, 1)), (Of("wood_door"), new Place(0, 0, 1))], "ann");
+        s.Run(40);
+        uint door = The(ben, PieceShape.Door)!.Id, doorway = The(ben, PieceShape.Doorway)!.Id;
+        s.Run(SimConfig.TickRate, ben, AtWall);
+        Assert.True(s.Server.WornOf(door) > 0);
+        Assert.Equal(0, s.Server.WornOf(doorway), 0.0001);
+        var refused = new List<BuildProblem>();
+        ann.BuildRefused += refused.Add;
+        ann.TakeDown(doorway);
+        s.Run(10);
+        Assert.Equal([BuildProblem.JustHit], refused);
+        Assert.NotNull(The(ann, PieceShape.Door));
+        s.Run(60 * SimConfig.TickRate);
+        ann.TakeDown(doorway);
+        s.Run(10);
+        Assert.Null(The(ann, PieceShape.Door));
+    }
+
+    [Fact]
+    public void Nobody_breaks_into_anything_from_where_they_cannot_be_hurt()
+    {
+        var place = Start with { Y = Start.Y + 0.1f };
+        var s = new Session(place, data: Soft);
+        var ben = Raider(s, "Ben", "stone_axe");
+        s.Server.AddBuilding(place + new Vector3(-1.5f, 0.2f, -5f), 0f, [(Soft.PieceOf(Soft.Find("wood_foundation"))!, new Place(0, 0, 0)), (Soft.PieceOf(Soft.Find("wood_wall"))!, new Place(0, 0, 1))], "ann");
+        s.Run(40);
+        var refused = new List<BuildProblem>();
+        ben.BuildRefused += refused.Add;
+        s.Run(3 * SimConfig.TickRate, ben, place + new Vector3(0f, 0f, -2f));
+        Assert.Equal(0, s.Server.WornOf(The(ben, PieceShape.Wall)!.Id), 0.0001);
+        Assert.Equal([BuildProblem.NearArrivals], refused);
+        Assert.Equal(0, ben.Pack.Slots[0].Wear);
+    }
+
+    [Fact]
+    public void Whoever_comes_near_sees_a_charge_that_already_burns()
+    {
+        var s = new Session(Field, data: LivingTests.Real);
+        var ben = Raider(s, "Ben", "powder_charge");
+        var ann = s.Join("Ann");
+        s.Server.MoveTo(ann.LocalId, Field + new Vector3(0f, 0f, -230f));
+        s.Run(10);
+        var seen = new List<float>();
+        ann.ChargeSet += (_, _, seconds) => seen.Add(seconds);
+        ben.SetCharge(0, Field + new Vector3(0f, 0.8f, -1f));
+        s.Run(90);
+        Assert.Empty(seen);
+        s.Server.MoveTo(ann.LocalId, Field + new Vector3(5f, 0f, 0f));
+        s.Run(20);
+        Assert.InRange(Assert.Single(seen), 4f, 5.1f);
+    }
+
     private static void Leave(Session s, ClientSession c, int peer)
     {
         s.Clients.Remove(c);

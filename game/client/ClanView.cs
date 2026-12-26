@@ -17,7 +17,10 @@ public partial class ClanView(ClientSession session) : PanelContainer
     private readonly GridContainer _members = new() { Columns = 3 };
     private readonly ScrollContainer _list = new() { CustomMinimumSize = new Vector2(0, 74), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
     private readonly HBoxContainer _asked = new(), _founding = new(), _inviting = new();
+    private readonly Label _hint = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0), Modulate = new Color(1, 1, 1, 0.75f) };
     private Button _leave = null!;
+    /// <summary>Whom they asked last.</summary>
+    private string _guest = "";
     private (string Clan, string By)? _invitation;
     /// <summary>The clan whose invitation was last accepted.</summary>
     private string _joining = "";
@@ -64,9 +67,10 @@ public partial class ClanView(ClientSession session) : PanelContainer
         _inviting.AddChild(Button("Invite", () =>
         {
             if (_whom.Selected >= 0)
-                session.AskClan(ClanWish.Invite, _whom.GetItemText(_whom.Selected));
+                session.AskClan(ClanWish.Invite, _guest = _whom.GetItemText(_whom.Selected));
         }));
         box.AddChild(_inviting);
+        box.AddChild(_hint);
         box.AddChild(_leave = Button("", () =>
         {
             if (_sure)
@@ -195,6 +199,7 @@ public partial class ClanView(ClientSession session) : PanelContainer
         ClanProblem.TooSoon => $"You left a clan a short while ago. Wait {Math.Max(1, (session.ClanWait + 59) / 60)} minutes until you can be in another.",
         ClanProblem.Full => $"A clan can have {session.Data.Clans?.Most ?? 0} members at most.",
         ClanProblem.TooFar => "They have to stand beside you.",
+        ClanProblem.None => $"You asked {_guest} to join. They have a minute to answer.",
         ClanProblem.HasClan => "They are in a clan already.",
         _ => "That invitation doesn't hold any more.",
     };
@@ -227,7 +232,10 @@ public partial class ClanView(ClientSession session) : PanelContainer
             if (name == chosen)
                 _whom.Select(_whom.ItemCount - 1);
         }
-        _inviting.Visible = Leads && _whom.ItemCount > 0 && clan!.Members.Count < session.Data.Clans?.Most;
+        bool room = Leads && clan!.Members.Count < session.Data.Clans?.Most;
+        _inviting.Visible = room && _whom.ItemCount > 0;
+        _hint.Visible = room;
+        _hint.Text = _whom.ItemCount > 0 ? "They have to stand beside you." : "To invite someone, stand beside them, close the pack and press E to exchange names.";
         _list.Visible = _leave.Visible = clan != null;
         _leave.Text = _sure ? "Really leave? What the others built will be closed to you" : "Leave the clan";
     }

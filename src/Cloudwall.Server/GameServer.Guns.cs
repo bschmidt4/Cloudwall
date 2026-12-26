@@ -33,7 +33,7 @@ public sealed partial class GameServer
         float yaw = r.Single(), pitch = r.Single();
         if (!r.Complete || !float.IsFinite(yaw) || !(MathF.Abs(pitch) < 2f) || !(MathF.Abs(yaw) < 100f))
             return false;
-        if (_options.Data.Cannon is not { } rules || !CanLift(p) || !NearCannon(p, id) || Objects!.IsMoving(id))
+        if (_options.Data.Cannon is not { } rules || !CanLift(p) || !MayHaul(p) || !NearCannon(p, id) || Objects!.IsMoving(id))
             return true;
         bool loaded = Objects.CannonLoad(id) is { Count: > 0 };
         if (!fires && !loaded && p.Making == null && MayCraft(p))
@@ -41,8 +41,8 @@ public sealed partial class GameServer
         else if (fires && loaded && _options.Data.Combat is { } combat
             // Nobody can be hurt there, so nobody could stop them either.
             && (InPeace(p, combat) || Objects.PoseOf(id) is { } pose && _terrain?.Map.Land.Starts.Any(s => new Vector2(s.X - pose.Position.X, s.Z - pose.Position.Z).Length() < combat.Peace) == true))
-            Refuse(p, BuildProblem.NotHere);
-        else if (fires && loaded && MayHaul(p))
+            RefuseNowAndThen(p, BuildProblem.NearArrivals);
+        else if (fires && loaded)
             FireCannon(p, id, rules, yaw, pitch);
         return true;
     }

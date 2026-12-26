@@ -25,6 +25,8 @@ internal sealed class PlayerBook
 
     private readonly Dictionary<uint, Clan> _clans = [];
     private readonly Dictionary<string, Clan> _clanOf = [];
+    /// <summary>As keys, so that names which only differ in capital letters count as the same.</summary>
+    private readonly HashSet<string> _clanNames = [];
     private readonly HashSet<uint> _changedClans = [];
     private uint _nextClan = 1;
 
@@ -42,6 +44,7 @@ internal sealed class PlayerBook
         foreach (var c in saved.Clans)
         {
             var clan = _clans[c.Id] = new Clan(c.Id, c.Name, c.Members);
+            _clanNames.Add(PlayerRecord.KeyOf(c.Name));
             _nextClan = Math.Max(_nextClan, c.Id + 1);
             foreach (string key in c.Members)
                 _clanOf[key] = clan;
@@ -57,7 +60,7 @@ internal sealed class PlayerBook
     /// <summary>Makes a new clan, or returns null if another one has that name.</summary>
     public Clan? Found(string name, string leader)
     {
-        if (_clans.Values.Any(c => PlayerRecord.KeyOf(c.Name) == PlayerRecord.KeyOf(name)))
+        if (!_clanNames.Add(PlayerRecord.KeyOf(name)))
             return null;
         var clan = _clans[_nextClan] = new Clan(_nextClan, name, []);
         _nextClan++;
@@ -78,8 +81,10 @@ internal sealed class PlayerBook
         clan.Members.Remove(key);
         _clanOf.Remove(key);
         _changedClans.Add(clan.Id);
-        if (clan.Members.Count == 0)
-            _clans.Remove(clan.Id);
+        if (clan.Members.Count > 0)
+            return;
+        _clans.Remove(clan.Id);
+        _clanNames.Remove(PlayerRecord.KeyOf(clan.Name));
     }
 
     // --- Meeting --------------------------------------------------------------------------------

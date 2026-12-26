@@ -28,6 +28,8 @@ public sealed partial class GameServer
         public uint Ends = ends;
         public readonly BlastKind Kind = kind;
         public readonly ServerPlayer By = by;
+        /// <summary>Everyone who was told about it.</summary>
+        public readonly HashSet<uint> Told = [];
     }
 
     private readonly List<Charge> _charges = [];
@@ -84,7 +86,8 @@ public sealed partial class GameServer
     private void WatchAgain(Dictionary<string, long>? saved)
     {
         foreach (var (key, at) in saved ?? [])
-            if (Clock() - at is >= 0 and < 1_000_000 and var ago)
+            // Never dropped if the clock was set back, or a base would be tougher at once in the middle of a raid.
+            if (Math.Max(0, Clock() - at) is < 1_000_000 and var ago)
                 // Before the first tick, which is fine as only differences count.
                 _leftAt[key] = CurrentTick - (uint)ago * SimConfig.TickRate;
     }
@@ -130,6 +133,12 @@ public sealed partial class GameServer
             || Builds.InFront(Eyes(p), p.State.Facing, p.Pitch) is not var (building, piece, distance) || distance > nearer
             || Allowed(p, _pieceInfo[piece.Id].Owner))
             return false;
+        // Nobody can be hurt there, so nobody could stop them either.
+        if (_options.Data.Combat is { } combat && InPeace(p, combat))
+        {
+            RefuseNowAndThen(p, BuildProblem.NearArrivals);
+            return true;
+        }
         float harm = RaidRules.Harm(tool, piece.Kind);
         if (harm > 0f)
         {
@@ -178,11 +187,22 @@ public sealed partial class GameServer
         PackChanged(p);
         var charge = new Charge(_nextCharge++, ground, CurrentTick + kind.Ticks, kind, p);
         _charges.Add(charge);
-        _writer.Begin(MessageType.ChargeSet).VarUInt(charge.Id);
-        _writer.Vector3(ground);
-        _writer.VarUInt(kind.Ticks);
-        SendAround(ground, ChargeRange);
+        ShowCharge(charge);
         return true;
+    }
+
+    /// <summary>Tells everyone near a burning charge who doesn't know of it yet.</summary>
+    private void ShowCharge(Charge charge)
+    {
+        foreach (var p in _players.Values)
+        {
+            if (Vector3.DistanceSquared(p.World, charge.At) > ChargeRange * ChargeRange || !charge.Told.Add(p.Id))
+                continue;
+            _writer.Begin(MessageType.ChargeSet).VarUInt(charge.Id);
+            _writer.Vector3(charge.At);
+            _writer.VarUInt(charge.Ends > CurrentTick ? charge.Ends - CurrentTick : 0);
+            Send(p.Peer, Delivery.Reliable);
+        }
     }
 
     private void SendAround(Vector3 at, float range)
@@ -195,6 +215,10 @@ public sealed partial class GameServer
     /// <summary>Call once per tick. A heap of charges goes off one by one, because each has a lot to tell everyone around.</summary>
     private void BurnCharges()
     {
+        // Whoever comes closer or logs in has to see those that already burn.
+        if (CurrentTick % 10 == 0)
+            foreach (var burning in _charges)
+                ShowCharge(burning);
         int next = _charges.FindIndex(c => CurrentTick >= c.Ends);
         if (next < 0)
             return;

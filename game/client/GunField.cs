@@ -43,8 +43,8 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
             return;
         if (session.InHand is { Loads: { } load } && session.Making == null)
             Prompt = Missing(load.Needs) is { Length: > 0 } missing ? $"To load this you need {missing}" : $"Click: load it ({List(load.Needs)})";
-        else if (session.InHand is { Bow.Gun: true })
-            Prompt = "Hold the left button to aim, let go to fire";
+        else if (session.InHand is { Bow.Gun: true } && !me.Gliding)
+            Prompt = me.Has(MoveFlags.Exhausted) ? "You are too short of breath to aim" : "Hold the left button to aim, let go to fire";
         if (me.Frame != 0 || session.Data.Cannon is not { } rules)
             return;
         var forward = new NVector3(-MathF.Sin(yaw), 0f, -MathF.Cos(yaw));
@@ -66,6 +66,14 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
         _look = rules.Towards(cannon.Latest, LookedAt(from, look, middle));
         (float turned, float raised) = rules.Aim(cannon.Latest, _look.Yaw, _look.Pitch);
         _loaded = cannon.Cargo.Length > 0;
+        bool safe = session.Data.Combat is { } combat && session.Terrain?.Land.Starts.Any(s => new Vector2(s.X - feet.X, s.Z - feet.Z).Length() < combat.Peace
+            || new Vector2(s.X - cannon.Latest.Position.X, s.Z - cannon.Latest.Position.Z).Length() < combat.Peace) == true;
+        if (safe)
+        {
+            // It could still be loaded, but that would only be a waste of time for whoever doesn't know.
+            Prompt = "Cannons can't be fired this close to where new players arrive. Pull it further away";
+            return;
+        }
         Aimed = (cannon.Id, CannonRules.Way(turned, raised));
         if (_loaded)
             Prompt = "R: fire the cannon" + (MathF.Abs(MathF.IEEERemainder(turned - _look.Yaw, MathF.Tau)) > 0.01f ? ". It can't turn that far, so pull it around first"

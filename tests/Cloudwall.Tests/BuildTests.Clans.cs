@@ -103,6 +103,33 @@ public sealed partial class BuildTests
     }
 
     [Fact]
+    public void Whoever_is_sent_away_keeps_what_they_built_beside_the_leaders_house()
+    {
+        var s = Clans();
+        ClientSession ann = Join(s, "Ann"), ben = Join(s, "Ben", "stone_hammer");
+        Build(s, ann, "wood_foundation", Foundation(Ahead));
+        uint house = Assert.Single(ann.Builds!.Buildings.Keys);
+        Unite(s, ann, ben);
+        Assert.Equal(BuildProblem.None, Build(s, ben, "wood_doorway", new Site(house, new Place(0, 0, 1))));
+        Assert.Equal(BuildProblem.None, Build(s, ben, "wood_door", new Site(house, new Place(0, 0, 1))));
+        uint door = ann.Builds.Buildings[house].Pieces.Single(p => p.Shape == PieceShape.Door).Id;
+        // But not a bed on somebody else's floor, or they would wake up in there.
+        Assert.Equal(BuildProblem.None, Build(s, ben, "bed", new Site(house, new Place(0, 0, 0))));
+        Assert.NotEqual(0u, ben.Bed.Piece);
+        Ask(s, ann, ClanWish.Expel, "Ben");
+        Assert.Null(ben.Clan);
+        Assert.Equal(0u, ben.Bed.Piece);
+        ben.UsePiece(door);
+        s.Run(10);
+        Assert.True(ann.Builds.Find(door)!.Value.Piece.Open);
+        var refused = new List<BuildProblem>();
+        ann.BuildRefused += refused.Add;
+        ann.UsePiece(door);
+        s.Run(10);
+        Assert.Equal([BuildProblem.Private], refused);
+    }
+
+    [Fact]
     public void Only_the_leader_asks_people_who_stand_close_by_and_know_them()
     {
         var s = Clans();

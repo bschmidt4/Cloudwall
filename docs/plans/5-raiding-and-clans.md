@@ -1,6 +1,6 @@
 # Milestone 5: raiding and clans
 
-**Status:** planned 2026-12-26. The user decided how hard raids are, what a clan shares, the safe area, the guns, the magic
+**Status:** built 2026-12-26, and still to be played by the user. The user decided how hard raids are, what a clan shares, the safe area, the guns, the magic
 and that there is no alarm. The other numbers were chosen by Claude, and are to be confirmed by playing.
 
 **Goal:** what people build and bring home from the clouds is worth fighting over. Groups live and raid together,
@@ -21,7 +21,7 @@ behind this are in [DESIGN.md](../DESIGN.md).
 |---|---|
 | Clans | Up to 8 members, with a name of its own. The cap is a number in the data files, so that an event can raise it |
 | Joining | Whoever leads invites someone they have met, and that person accepts. Everyone can leave at any time, and the leader can send people away. If the leader leaves, whoever has been there longest leads |
-| Sharing | What one member built, all may use, change and mend. Members always know each other's names |
+| Sharing | What one member built, all may use, change and mend. It belongs to whoever built it, also beside someone else's house. Only beds go with the floor they stand on, and cellars with the house above. Members always know each other's names |
 | Among members | Blows and arrows hurt members like anyone else, so accidents and betrayal can happen at any time |
 | Leaving | Whoever left a clan can't join another for one hour. What they built stays theirs, and the others lose it |
 | Damage to pieces | The same number as wear, from new to broken, so a neglected base is easier to break. A broken piece falls, with everything that relied on it |
@@ -30,7 +30,7 @@ behind this are in [DESIGN.md](../DESIGN.md).
 | Mending | Not within 60 seconds after a piece was last damaged |
 | Asleep | 15 minutes after the last of an owner's clan went offline, their pieces take a fifth of the damage. Coming back ends that at once. Damage within the last 15 minutes puts it off, but does not end it once it has begun, so that logging out is no way out of a raid |
 | Alarm | None. Only people near enough to see or hear an attack know of it |
-| Safe area | 60 m around each start, as now. Nobody can be hurt or robbed there, whatever they carry, and nobody can build there |
+| Safe area | 60 m around each start, as now. Nobody can be hurt or robbed there, whatever they carry, and nobody can build there. Nobody can break into anything from inside it either |
 | Matchlock | 60 damage up to 60 m, and less beyond, down to a quarter from 120 m. 6 seconds to load with one powder and one stone shot, and it stays loaded until it is fired. Heard from 200 m. A shield lets half of a ball's damage through |
 | Cannon | A large thing on wheels that is pulled like a cart, as heavy as one with 8 logs. 12 seconds to load with 4 powder and a stone ball, which stays in it. 400 to whatever or whoever it hits, so a stone wall takes 5 shots, or 25 while its owners are away. It turns 15 degrees to each side by itself, and has to be pulled around for more. Heard from 400 m. Nobody owns one, so whoever finds it can use it or take it away |
 | What guns cost | Scales of stone beasts, planks and hide or fangs, at a workbench: 6 scales for a matchlock and 20 for a cannon |
@@ -51,7 +51,7 @@ Each step ends with something you can try, passing tests, a review and a commit.
 | 2 (done) | **Breaking in.** Damage to pieces, fire powder, mending, toughness while away | A raid takes about as long as planned, awake and asleep, and nobody gets around the rules by logging out |
 | 3 (done) | **Guns and cannons** | Shots land for a shooter with 100 ms of lag, and a cannon opens a stone wall |
 | 4 (done) | **First magic** | Each staff is worth carrying, and none replaces a weapon |
-| 5 | **Review and full checks**, and new builds | Everything below passes |
+| 5 (done) | **Review and full checks**, and new builds | Everything below passes |
 
 ## Checks
 
@@ -70,6 +70,8 @@ Each step ends with something you can try, passing tests, a review and a commit.
 
 - Friends who are allowed to build at a base, but are not in its clan, do not count as its owners. So a base that belongs to someone who never
   comes back stays five times tougher, even while such friends live in it. Should they count?
+
+- In the same way, a friend whom one member allowed can't open doors that other members built. Should one member's word count for the whole clan?
 
 ## Main risks
 
