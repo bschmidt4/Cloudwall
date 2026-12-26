@@ -23,7 +23,7 @@ public partial class CharacterView : Node3D
     /// <summary>The left arm, with a shield on it.</summary>
     private readonly Node3D _left = new() { Position = new Vector3(-0.26f, 1.36f, 0) };
     private MeshInstance3D? _shield;
-    private bool _weapon, _winding, _guarding;
+    private bool _weapon, _bow, _winding, _guarding;
     /// <summary>1 while a weapon is held up to strike, and while guarding.</summary>
     private float _raised, _guard;
     private Node3D? _tool;
@@ -110,7 +110,7 @@ public partial class CharacterView : Node3D
         if (item == _held)
             return;
         _held = item;
-        _weapon = false;
+        _weapon = _bow = false;
         _tool?.QueueFree();
         _tool = _tip = null;
         if (item is not { } index || index >= data.Items.Count)
@@ -121,6 +121,15 @@ public partial class CharacterView : Node3D
         var color = Look.Material("cloth", ("color", new Color(kind.Color << 8 | 0xFF)));
         void Part(Mesh mesh, Material material, Vector3 at, Vector3 degrees = default) =>
             _tool.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = material, Position = at, RotationDegrees = degrees });
+        if (kind.Bow != null)
+        {
+            _bow = true;
+            // Two limbs that bend back towards the archer, and a string between their ends. Upright once the arm points ahead.
+            foreach (float side in new[] { -1f, 1f })
+                Part(new CylinderMesh { TopRadius = 0.012f, BottomRadius = 0.025f, Height = 0.75f, RadialSegments = 6 }, color, new Vector3(0, -0.1f, side * 0.35f), new Vector3(side * 75f, 0, 0));
+            Part(new CylinderMesh { TopRadius = 0.005f, BottomRadius = 0.005f, Height = 1.42f, RadialSegments = 4 }, Look.Material("cloth", ("color", new Color(0.9f, 0.88f, 0.8f))), new Vector3(0, 0.02f, 0), new Vector3(90, 0, 0));
+            return;
+        }
         if (kind.Weapon is { } weapon)
         {
             _weapon = true;
@@ -236,13 +245,14 @@ public partial class CharacterView : Node3D
     public override void _Process(double delta)
     {
         // Up over the shoulder, then down hard.
-        float rest = _held == null ? 0f : 0.45f, done = 1f - _swing;
+        // A bow is held out in front instead.
+        float rest = _held == null || _bow ? 0f : 0.45f, high = _bow ? 1.55f : 2.5f, done = 1f - _swing;
         _raised = Mathf.MoveToward(_raised, _winding ? 1f : 0f, (float)delta * 8f);
         _guard = Mathf.MoveToward(_guard, _guarding ? 1f : 0f, (float)delta * 10f);
         // Behind the shield if there is one, or else with the weapon across the chest.
-        _left.Rotation = new Vector3(_shield != null ? _guard * 1.35f : _guard * 0.9f, _shield != null ? -_guard * 1.1f : 0f, 0);
+        _left.Rotation = new Vector3(_bow ? _raised * 1.35f : _shield != null ? _guard * 1.35f : _guard * 0.9f, _bow ? -_raised * 0.6f : _shield != null ? -_guard * 1.1f : 0f, 0);
         float across = _shield == null ? _guard : 0f;
-        _shoulder.Rotation = new Vector3(_swing <= 0f ? Mathf.Lerp(Mathf.Lerp(rest, 2.5f, _raised), 1.1f, across) : done < 0.4f ? Mathf.Lerp(rest, 2.5f, done / 0.4f) : Mathf.Lerp(2.5f, 0.5f, Mathf.Min(1f, (done - 0.4f) / 0.3f)), across * 1.1f, 0);
+        _shoulder.Rotation = new Vector3(_swing <= 0f ? Mathf.Lerp(Mathf.Lerp(rest, high, _raised), 1.1f, across) : done < 0.4f ? Mathf.Lerp(rest, 2.5f, done / 0.4f) : Mathf.Lerp(2.5f, 0.5f, Mathf.Min(1f, (done - 0.4f) / 0.3f)), across * 1.1f, 0);
         _swing = Mathf.MoveToward(_swing, 0f, (float)delta / SwingSeconds);
         _untilNext -= (float)delta;
         if (_flash <= 0f)

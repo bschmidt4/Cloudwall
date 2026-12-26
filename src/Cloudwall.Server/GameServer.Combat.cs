@@ -30,11 +30,15 @@ public sealed partial class GameServer
     }
 
     /// <summary>Tells the movement code what someone can strike and guard with. A shield needs a hand that isn't busy.</summary>
-    private static void Arm(ServerPlayer p)
+    private void Arm(ServerPlayer p)
     {
         var held = p.Pack.KindIn(p.Hand);
-        p.State.SwingTicks = held?.Weapon?.Ticks ?? 0;
-        bool shield = !p.Pack.Worn[(int)WornOn.Arm - 1].Empty && held is not ({ Weapon.TwoHanded: true } or { Tool: ToolKind.Shovel or ToolKind.Rod });
+        byte swing = held?.Weapon?.Ticks ?? 0, draw = held?.Bow is not { } bow ? (byte)0 : ArrowSlot(p, _options.Data.Items) >= 0 ? bow.Ticks : MoveState.NoArrow;
+        // Or whoever drew a bow and took a sword instead would strike heavily at once.
+        if ((swing, draw) != (p.State.SwingTicks, p.State.DrawTicks))
+            p.State.Windup = 0;
+        (p.State.SwingTicks, p.State.DrawTicks) = (swing, draw);
+        bool shield = !p.Pack.Worn[(int)WornOn.Arm - 1].Empty && held is not ({ Weapon.TwoHanded: true } or { Bow: not null } or { Tool: ToolKind.Shovel or ToolKind.Rod });
         p.State.Guard = shield ? Guard.Shield : held?.Weapon != null ? Guard.Weapon : Guard.None;
     }
 
@@ -45,6 +49,9 @@ public sealed partial class GameServer
         return Vector3.Dot(to, new Vector3(-sin, 0f, -cos)) >= CombatRules.GuardCos * to.Length();
     }
 
+    /// <summary>Whether nothing hits them. Their time goes on while nothing arrives from them, or holding it back would stretch this.</summary>
+    private static bool DodgesNow(ServerPlayer p) => p.State.Has(MoveFlags.Dodging) && p.State.Dodge - p.TicksWithoutInput > CombatRules.DodgeEndTicks;
+
     /// <summary>
     /// Works out what the other can do against a blow. That goes by what they do now and not by what the attacker saw, or lag
     /// would let blows through that were stopped in time.
@@ -53,16 +60,14 @@ public sealed partial class GameServer
     private BlowResult Defend(ServerPlayer attacker, ServerPlayer target, ref float damage)
     {
         ref var state = ref target.State;
-        // Their time goes on while nothing arrives from them, or holding it back would stretch the best moments.
-        int late = target.TicksWithoutInput;
-        if (state.Has(MoveFlags.Dodging) && state.Dodge - late > CombatRules.DodgeEndTicks)
+        if (DodgesNow(target))
         {
             damage = 0f;
             return BlowResult.Dodged;
         }
         if (state.Guarded == 0 || !Faces(target, attacker.World))
             return BlowResult.Hit;
-        if (state.Guarded + late <= CombatRules.ParryTicks)
+        if (state.Guarded + target.TicksWithoutInput <= CombatRules.ParryTicks)
         {
             damage = 0f;
             attacker.State.Daze(CombatRules.ParriedTicks);

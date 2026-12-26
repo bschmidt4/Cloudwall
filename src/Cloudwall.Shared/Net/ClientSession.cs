@@ -100,6 +100,11 @@ public sealed class ClientSession : IDisposable
     /// <summary>An animal is out of sight, or was killed if true.</summary>
     public event Action<uint, bool>? CreatureGone;
     public event Action<uint>? CreatureHurt;
+    private readonly List<RemoteArrow> _arrows = [];
+    /// <summary>Arrows in the air, the player's own from the moment they let go.</summary>
+    public IReadOnlyList<RemoteArrow> Arrows => _arrows;
+    /// <summary>An arrow of anyone ended.</summary>
+    public event Action<RemoteArrow>? ArrowEnded;
 
     /// <summary>What people have planted nearby. Null on worlds without ground.</summary>
     public CropMap? Crops { get; private set; }
@@ -247,23 +252,70 @@ public sealed class ClientSession : IDisposable
     public double ViewTick(double now) => Math.Max(0, ServerTick(now) - SimConfig.InterpolationTicks);
 
     /// <summary>Sends this tick's input and, if predicting, applies it immediately. Returns true if an attack started.</summary>
-    public bool Tick(float moveX, float moveY, float yaw, Buttons buttons, double now)
+    public bool Tick(float moveX, float moveY, float yaw, Buttons buttons, double now, float pitch = 0f)
     {
         if (!Joined)
             return false;
-        var input = PlayerInput.Create(++_sequence, moveX, moveY, yaw, buttons);
+        var input = PlayerInput.Create(++_sequence, moveX, moveY, yaw, buttons, pitch);
         bool attacked = false;
         if (_collision != null)
         {
             _collision.PlaceFrames(Frames, ServerTick(now));
+            int drawn = Predicted.Windup;
             attacked = Locomotion.Step(ref Predicted, input, _collision, Frames, ServerTick(now));
+            if (attacked && Predicted.DrawTicks > 0 && InHand?.Bow is { } bow)
+                Loose(input, bow, drawn, ViewTick(now));
             VisualOffset *= 0.8f;
         }
         _history.Add((input, Predicted));
         if (_history.Count > HistoryLimit)
             _history.RemoveAt(0);
         SendInputs(now);
+        FlyArrows(ViewTick(now));
         return attacked;
+    }
+
+    /// <summary>Shows the player's own arrow at once. The server does exactly the same when it hears of it.</summary>
+    private void Loose(in PlayerInput input, BowKind bow, int drawn, double view)
+    {
+        Vector3 feet = Frames.PositionAt(Predicted.Frame, view) + Predicted.Position, from = ArrowFlight.Shoulder(feet, input.YawRadians);
+        if (_collision!.Ray(ArrowFlight.Head(feet), from, out _))
+            from = ArrowFlight.Head(feet);
+        _arrows.Add(new RemoteArrow(LocalId, input.Sequence, ArrowFlight.Loose(view, from, input.YawRadians, input.PitchRadians, bow,
+            ArrowFlight.Strength(drawn, bow.Ticks), Frames.VelocityOf(Predicted.Frame))));
+    }
+
+    private void FlyArrows(double view)
+    {
+        const double unanswered = 1.5 * SimConfig.TickRate;
+        for (int i = _arrows.Count - 1; i >= 0; i--)
+        {
+            var arrow = _arrows[i];
+            double age = view - arrow.Flight.Birth;
+            if (view >= arrow.EndsAt || age > ArrowFlight.MostTicks + unanswered || (arrow.Id == 0 && age > unanswered))
+                _arrows.RemoveAt(i);
+            else if (arrow.Owner == LocalId && _collision != null && arrow is { EndsAt: null, Touches: null })
+                Feel(arrow, view);
+        }
+    }
+
+    /// <summary>Guesses what one of the player's own arrows hits, so that it doesn't fly on through it until the server answers.</summary>
+    private void Feel(RemoteArrow arrow, double view)
+    {
+        double before = arrow.Checked, after = Math.Min(view, before + 3);
+        if (after <= before)
+            return;
+        arrow.Checked = after;
+        Vector3 from = arrow.Flight.At(before), to = arrow.Flight.At(after);
+        float? met = _collision!.Ray(from, to, out var at) ? Vector3.Distance(from, at) / MathF.Max(Vector3.Distance(from, to), 1e-3f) : null;
+        foreach (var other in _entities.Values)
+        {
+            Vector3 Feet(double tick) => other.Sample(tick) is var pose ? Frames.PositionAt(pose.Frame, tick) + pose.Position : default;
+            if (ArrowFlight.Meets(from - Feet(before), to - Feet(after), Locomotion.CapsuleRadius, Locomotion.CapsuleHeight) is { } where && !(where >= met))
+                met = where;
+        }
+        if (met is { } part)
+            arrow.Touches = before + (after - before) * part;
     }
 
     /// <summary>Asks to dig or raise the ground. Nothing changes until the server agrees.</summary>
@@ -926,6 +978,28 @@ public sealed class ClientSession : IDisposable
             case MessageType.CreatureHurt:
                 CreatureHurt?.Invoke(r.VarUInt());
                 break;
+            case MessageType.ArrowFlies:
+            {
+                uint id = r.VarUInt(), owner = r.VarUInt(), sequence = r.VarUInt();
+                var flight = ArrowFlight.Read(ref r);
+                if (r.Failed)
+                    break;
+                var arrow = owner == LocalId ? _arrows.Find(a => a.Id == 0 && a.Sequence == sequence) : null;
+                if (arrow == null)
+                    _arrows.Add(arrow = new RemoteArrow(owner, sequence, flight));
+                (arrow.Id, arrow.Flight) = (id, flight);
+                break;
+            }
+            case MessageType.ArrowEnds:
+            {
+                uint id = r.VarUInt(), after = r.VarUInt();
+                var how = (ArrowEnd)r.Byte();
+                if (r.Failed || _arrows.Find(a => a.Id == id) is not { } arrow)
+                    break;
+                (arrow.EndsAt, arrow.End) = (arrow.Flight.Birth + after / (double)RemoteArrow.EndSteps, how);
+                ArrowEnded?.Invoke(arrow);
+                break;
+            }
             case MessageType.Hit:
                 HitReceived?.Invoke(r.UInt32(), r.UInt32(), r.Bool(), (BlowResult)r.Byte());
                 break;
@@ -1052,8 +1126,8 @@ public sealed class ClientSession : IDisposable
             && predictedThen.Stamina == self.Stamina && predictedThen.Flags == self.Flags && predictedThen.Slow == self.Slow
             && predictedThen.Burden == self.Burden && predictedThen.Cart == self.Cart && Vector3.Distance(predictedThen.Axle, self.Axle) <= CorrectionThreshold
             && predictedThen.AirTicks == self.AirTicks && predictedThen.JumpWait == self.JumpWait && predictedThen.Down == self.Down
-            && (predictedThen.SwingTicks, predictedThen.Guard, predictedThen.Windup, predictedThen.Guarded, predictedThen.GuardRest, predictedThen.Dodge, predictedThen.Stagger)
-                == (self.SwingTicks, self.Guard, self.Windup, self.Guarded, self.GuardRest, self.Dodge, self.Stagger))
+            && (predictedThen.SwingTicks, predictedThen.DrawTicks, predictedThen.Guard, predictedThen.Windup, predictedThen.Guarded, predictedThen.GuardRest, predictedThen.Dodge, predictedThen.Stagger)
+                == (self.SwingTicks, self.DrawTicks, self.Guard, self.Windup, self.Guarded, self.GuardRest, self.Dodge, self.Stagger))
             return;
 
         LastCorrection = (predictedThen, self);

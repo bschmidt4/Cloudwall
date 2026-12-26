@@ -20,6 +20,13 @@ public interface ICollisionWorld
     /// <summary>The same for the wheels of a cart, which other carts don't stop, or two left in one place would be stuck for good.</summary>
     bool SweepWheels(Vector3 axle, Vector3 motion, out SweepHit hit) => Sweep(axle, motion, out hit);
 
+    /// <summary>The first solid thing on a straight line: ground, trees, logs or anything built.</summary>
+    bool Ray(Vector3 from, Vector3 to, out Vector3 at)
+    {
+        at = to;
+        return false;
+    }
+
     /// <summary>Whether a built wall is between two points.</summary>
     bool WallBetween(Vector3 from, Vector3 to) => false;
 
@@ -155,7 +162,7 @@ public static partial class Locomotion
         if (dodgeHeld && !s.Has(MoveFlags.DodgeHeld | MoveFlags.Exhausted) && s.Stamina > CombatRules.DodgeCost && s.Grounded && !loaded && s.Dodge == 0 && !jump && s.JumpWait == 0)
             StartDodge(ref s, move != Vector2.Zero ? Vector3.Normalize(direction) : new Vector3(sin, 0f, cos));
         s.Set(MoveFlags.DodgeHeld, dodgeHeld);
-        float speed = sprinting ? SprintSpeed : dazed ? WalkSpeed * 0.3f : s.Guarded > 0 ? WalkSpeed * 0.55f : s.Windup > 0 ? WalkSpeed * 0.75f : WalkSpeed;
+        float speed = sprinting ? SprintSpeed : dazed ? WalkSpeed * 0.3f : s.Guarded > 0 ? WalkSpeed * 0.55f : s.Windup > 0 ? WalkSpeed * (s.DrawTicks > 0 ? 0.5f : 0.75f) : WalkSpeed;
         Vector3 wish = direction * (speed * WadeFactor(depth) * s.Pace);
         bool fast = s.Dodge > CombatRules.DodgeEndTicks;
         if (fast)
@@ -255,6 +262,8 @@ public static partial class Locomotion
         s.Set(MoveFlags.Dodging, s.Dodge > CombatRules.DodgeEndTicks);
         bool free = s.Dodge == 0 && s.Down == 0 && s.Stagger == 0;
         UpdateGuard(ref s, free && (input.Buttons & Buttons.Guard) != 0, input.YawRadians);
+        if (s.DrawTicks > 0)
+            return UpdateBow(ref s, input, free);
         if (s.SwingTicks > 0)
             return UpdateWeapon(ref s, input, free);
         // Whoever switched to a tool has nothing raised any more.
@@ -314,6 +323,37 @@ public static partial class Locomotion
         }
         s.Set(MoveFlags.Winding, s.Windup > 0);
         return strikes;
+    }
+
+    /// <summary>Holding the button draws a bow, and letting go shoots. The guard button lowers it without a shot.</summary>
+    private static bool UpdateBow(ref MoveState s, in PlayerInput input, bool free)
+    {
+        bool held = CoolDown(ref s, input), shoots = false;
+        s.Set(MoveFlags.AttackHeld, false);
+        if (!free || s.DrawTicks == MoveState.NoArrow || (input.Buttons & Buttons.Guard) != 0 || s.Has(MoveFlags.Exhausted))
+        {
+            if (s.Windup > 0)
+                s.AttackCooldown = Math.Max(s.AttackCooldown, CombatRules.FlinchTicks);
+            s.Windup = 0;
+        }
+        else if (s.Windup == 0)
+            s.Windup = held && s.AttackCooldown == 0 ? (byte)1 : (byte)0;
+        else if (held && s.Windup < s.DrawTicks)
+            s.Windup++;
+        else if (held)
+            s.Spend(CombatRules.HoldCost);
+        else
+        {
+            shoots = s.Windup >= CombatRules.ShortestDraw;
+            s.Windup = 0;
+            if (shoots)
+            {
+                s.AttackCooldown = CombatRules.BowRestTicks;
+                s.Spend(CombatRules.ShotCost);
+            }
+        }
+        s.Set(MoveFlags.Winding, s.Windup > 0);
+        return shoots;
     }
 
     /// <summary>Returns true if the attack button is down.</summary>

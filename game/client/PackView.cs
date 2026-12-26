@@ -72,6 +72,8 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         var kind = session.Data.Items[stack.Item];
         return kind.Holds > 0 ? stack.Wear >= kind.Holds ? "empty. Press E beside water to fill it" : $"water for {kind.Holds - stack.Wear} {(kind.Holds - stack.Wear == 1 ? "drink" : "drinks")}"
             : kind.Weapon is { } w ? $"does {w.Damage}, reaches {w.Reach:0.#} m{(w.TwoHanded ? ", takes both hands" : "")}. Click to strike, hold for a heavy one, right-click to guard"
+            : kind.Bow is { } b ? $"does {b.Damage} and what the arrow does. Hold to draw it, let go to shoot, right-click to lower it"
+            : kind.Arrow is { } arrow ? $"does {arrow.Damage} more than the bow alone"
             : kind.Worn == WornOn.Arm ? "right-click to guard behind it" : kind.Armor > 0f ? $"takes away {kind.Armor * 100f:0}% of every blow"
             : kind.Warmth > 0f ? "keeps the cold away" : kind.Shade > 0f ? "keeps the heat away"
             : session.Data.FoodOf(stack) is { Edible: true } food ? CookView.Describe(food) : "";

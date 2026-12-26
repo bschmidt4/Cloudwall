@@ -59,6 +59,11 @@ public sealed record CombatRules(int FistDamage, int ToolDamage, float HealDelay
     /// <summary>A whole dodge, and its last part, in which blows hit again.</summary>
     public const byte DodgeTicks = 13, DodgeEndTicks = 5;
 
+    /// <summary>A bow drawn for less than this is only lowered again. After a shot it takes a moment to reach for the next arrow.</summary>
+    public const byte ShortestDraw = 8, BowRestTicks = 12;
+    /// <summary>Stamina for a shot, and for every tick of holding a bow fully drawn.</summary>
+    public const int ShotCost = 150, HoldCost = 10;
+
     /// <param name="speed">How fast someone was falling when they hit the ground.</param>
     public float FallHarm(float speed) => Harm(speed * speed / (2f * Locomotion.Gravity), SafeFall, DeadlyFall);
     public float LogHarm(float speed) => Harm(speed, SafeLog, DeadlyLog);

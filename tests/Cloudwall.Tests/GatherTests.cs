@@ -39,6 +39,15 @@ public sealed class GatherTests : IDisposable
         public Func<Vector3, Vector3, bool>? Wall;
         public bool WallBetween(Vector3 from, Vector3 to) => Wall?.Invoke(from, to) == true;
 
+        public bool Ray(Vector3 from, Vector3 to, out Vector3 at)
+        {
+            for (float t = 0f; t <= 1f; t += 0.05f)
+                if ((at = Vector3.Lerp(from, to, t)).Y < map.HeightAt(at.X, at.Z) || Wall?.Invoke(from, at) == true)
+                    return true;
+            at = to;
+            return false;
+        }
+
         public float WaterAt(Vector3 feet, out Vector3 flow)
         {
             flow = default;
@@ -76,10 +85,11 @@ public sealed class GatherTests : IDisposable
         public ClientSession? Silent;
         /// <summary>What everyone does, if they should do more than stand and swing.</summary>
         public Func<ClientSession, (float X, float Y, float Yaw, Buttons Buttons)>? Control;
+        public Func<ClientSession, float>? Pitch;
 
-        public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null, bool caves = false)
+        public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null, bool caves = false, int delay = 1)
         {
-            Net = new FakeNetwork(1);
+            Net = new FakeNetwork(delay);
             Server = new GameServer(Net.ServerEnd, _ground = new Ground(Map), new ServerOptions
             {
                 Terrain = Map, Store = store, Data = data ?? Data, ObjectPhysics = Physics, AllowShortcuts = true, VoidHeight = -850f,
@@ -113,7 +123,7 @@ public sealed class GatherTests : IDisposable
                     if (Control != null)
                     {
                         var (x, y, yaw, buttons) = Control(c);
-                        c.Tick(x, y, yaw, buttons, Now);
+                        c.Tick(x, y, yaw, buttons, Now, Pitch?.Invoke(c) ?? 0f);
                         continue;
                     }
                     Vector3 from = c.Predicted.Position - at;

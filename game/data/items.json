@@ -40,6 +40,10 @@
   { "id": "club", "name": "Club", "kg": 2, "stack": 1, "uses": 150, "color": "7a5535", "weapon": { "damage": 18, "reach": 2.2, "seconds": 0.7, "crush": 1.8 } },
   { "id": "stone_spear", "name": "Stone spear", "kg": 1.8, "stack": 1, "uses": 120, "color": "8d9196", "weapon": { "damage": 16, "reach": 3.2, "seconds": 0.65, "twoHanded": true } },
   { "id": "stone_sword", "name": "Stone sword", "kg": 2, "stack": 1, "uses": 150, "color": "9fa9b8", "weapon": { "damage": 24, "reach": 2.3, "seconds": 0.75 } },
+  // A "bow" adds its damage to that of the arrow. Drawn for less than "seconds", it does less and shoots less far. "speed" is in
+  // meters a second. "keeps" is how often an arrow is still good after it hit something.
+  { "id": "bow", "name": "Bow", "kg": 1, "stack": 1, "uses": 120, "color": "8f5f35", "bow": { "damage": 24, "speed": 55, "seconds": 1 } },
+  { "id": "arrow", "name": "Arrow", "kg": 0.05, "stack": 30, "color": "d8c9a0", "arrow": { "damage": 8, "keeps": 0.75 } },
   // "armor" is which part of every blow it takes away. A shield on the arm stops blows from in front while guarding.
   { "id": "wooden_shield", "name": "Wooden shield", "kg": 3, "stack": 1, "uses": 80, "color": "a5713d", "worn": "arm" },
   { "id": "hide_cap", "name": "Hide cap", "kg": 0.6, "stack": 1, "uses": 80, "color": "86613f", "worn": "head", "armor": 0.1 },

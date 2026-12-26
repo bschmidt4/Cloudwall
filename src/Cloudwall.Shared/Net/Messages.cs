@@ -159,6 +159,10 @@ public enum MessageType : byte
     Rock = 109,
     /// <summary>The player was hurt: by what, how much, and from which direction.</summary>
     Hurt = 110,
+    /// <summary>Someone shot an arrow: its id, who did it and with which of their inputs, and its flight.</summary>
+    ArrowFlies = 111,
+    /// <summary>When an arrow in the air ended, and how.</summary>
+    ArrowEnds = 112,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

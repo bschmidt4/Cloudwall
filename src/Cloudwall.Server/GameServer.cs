@@ -145,6 +145,9 @@ public sealed partial class GameServer
         net.PacketReceived += OnPacket;
     }
 
+    /// <summary>How many of their inputs wait to be played. Each delays all they do by a tick.</summary>
+    internal int WaitingOf(uint id) => _players.TryGetValue(id, out var p) ? p.Inputs.Count : 0;
+
     public MoveState? StateOf(uint id) => _players.TryGetValue(id, out var p) ? p.State : null;
 
     public void Tick()
@@ -161,6 +164,7 @@ public sealed partial class GameServer
         CrushPeople();
         foreach (var p in _players.Values)
             p.Record(CurrentTick);
+        FlyArrows();
         UpdateCreatures();
 
         foreach (var p in _players.Values)
@@ -732,7 +736,7 @@ public sealed partial class GameServer
             inputs[i] = PlayerInput.Read(ref r, newest - (uint)(count - 1 - i));
         if (!r.Complete || viewAge is < 0f or >= 1f)
             return false;
-        p.ViewTick = viewTick + viewAge;
+        (p.ViewTick, p.ViewSequence) = (viewTick + viewAge, newest);
         foreach (var input in inputs)
             p.Enqueue(input);
         return true;
@@ -747,15 +751,17 @@ public sealed partial class GameServer
         p.State.Set(MoveFlags.Tireless, p.Vitals.Effect == Effect.Tireless);
         p.GrantBudget();
         // Normally exactly one input is waiting. After a hiccup several arrive together, so catch up quickly.
-        int steps = p.Inputs.Count > 3 ? 2 : 1;
+        int steps = p.Inputs.Count > 3 || p.Overdue > 0 ? 2 : 1;
         float ran = 0f;
         while (steps-- > 0 && p.InputBudget >= 1f && p.Inputs.TryDequeue(out var input))
         {
             p.InputBudget -= 1f;
+            p.Acting = input.Sequence;
             StepPlayer(p, input);
-            p.LastSequence = input.Sequence;
+            (p.LastSequence, p.LastButtons) = (input.Sequence, input.Buttons);
             ran++;
         }
+        p.Shorten(ran > 1f);
         p.StepsPlayed += (int)ran;
         p.TicksWithoutInput = ran > 0f ? 0 : p.TicksWithoutInput + 1;
         // Every player's time must pass at the same rate, or holding back inputs would let someone hang in
@@ -790,16 +796,19 @@ public sealed partial class GameServer
         if (Landed(p, before))
             return;
         p.Tired = before.Has(MoveFlags.Exhausted);
-        if (attacks)
+        if (!attacks)
+            return;
+        StopMaking(p);
+        EndLine(p);
+        if (p.State.DrawTicks > 0)
+            Shoot(p, input, before.Windup);
+        else
             ResolveAttack(p);
     }
 
     private void ResolveAttack(ServerPlayer attacker)
     {
-        StopMaking(attacker);
-        EndLine(attacker);
-        // Check against what the attacker was seeing, but never trust them further back than the limit.
-        double view = Math.Clamp(attacker.ViewTick, CurrentTick - (SimConfig.MaxRewindTicks + SimConfig.InterpolationTicks), CurrentTick - 1);
+        double view = SeenBy(attacker);
         (float sin, float cos) = MathF.SinCos(attacker.State.Facing);
         var forward = new Vector3(-sin, 0f, -cos);
 

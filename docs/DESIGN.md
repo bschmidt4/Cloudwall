@@ -167,6 +167,9 @@ Chosen by Claude to keep going, and still to be confirmed by playing. The number
 - Blocking costs stamina, and none comes back meanwhile. A weapon lets 30% of a blow through and a shield nothing, but only from in front. A guard raised in the last quarter of a second parries: it costs nothing and the attacker stumbles for a second. Raising it over and over doesn't work.
 - Whether a guard or dodge was in time goes by when the server heard of it. That way lag never lets a blow through that was already stopped.
 - Someone out of breath strikes half as hard, and can't strike heavily, guard or dodge.
+- A bow (24, plus 8 from the arrow) is drawn by holding the button, for a second to do all it can, and slows whoever draws it. Letting go early does less and shoots less far. Holding it drawn costs breath, right-click lowers it, and any blow makes the archer lose the draw. Five arrows take a branch, a stone and two feathers, and three out of four can be picked up again.
+- Arrows start beside the head and fly along the middle of the screen, falling on the way, so archers aim higher for far targets and ahead of runners. Only a shield or a dodge stops them. They fly past the peace around the starts without harm.
+- The server flies every arrow. It begins at the moment the archer saw when letting go, up to a third of a second ago, and catches up on the way. So close targets are hit where the archer saw them, and far ones where they really are.
 - Hide armor takes away 10% (cap) and 25% (vest) of each blow, and wears out. It takes the place of the straw hat or fur cloak, so it is a choice between safety and weather.
 - With something to fight with in hand, the camera looks over the shoulder.
 - Whoever dies is told what killed them, and by whom if the two have exchanged names.

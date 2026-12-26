@@ -12,6 +12,8 @@ public interface IPilot
     bool Observe(double tick, NVector3 local, ushort frame);
     /// <summary>The name of a picture to take of this frame, or null.</summary>
     string? Picture => null;
+    /// <summary>How far up or down it looks, or null if it doesn't matter.</summary>
+    float? Pitch => null;
     /// <summary>Whether the pack should be open, or null if it doesn't matter.</summary>
     bool? WantsPack => null;
     /// <summary>Prints the result and returns the exit code.</summary>

@@ -27,7 +27,7 @@ public sealed class GardenPilot(ClientSession session, string role) : IPilot
 
     public string? Picture { get; private set; }
     /// <summary>How far to look up or down.</summary>
-    public float Pitch { get; private set; } = -0.25f;
+    public float? Pitch { get; private set; } = -0.25f;
 
     /// <summary>How many crops can be seen.</summary>
     public int Drawn { private get; set; }

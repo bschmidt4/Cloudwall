@@ -141,7 +141,7 @@ public partial class WorkView(ClientSession session) : Node3D
                 return;
             bool trunk = item.Kind == ObjectKind.Trunk;
             Prompt = tool == ToolKind.Axe ? $"Left click: cut into {(trunk ? "logs" : "planks")}{Percent((null, item.Id, null))}"
-                : trunk ? "You need an axe in hand to cut this trunk" : "Left click: roll the log. An axe cuts it into planks";
+                : trunk ? "You need an axe in hand to cut this trunk" : session.InHand?.Bow != null ? "You need an axe in hand to cut this log" : "Left click: roll the log. An axe cuts it into planks";
         }
         else if (prop is var (id, target, _))
         {

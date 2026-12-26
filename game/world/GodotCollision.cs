@@ -89,6 +89,20 @@ public sealed class GodotCollision : ICollisionWorld
         return PhysicsServer3D.SpaceGetDirectState(_space).IntersectRay(_sight).Count > 0;
     }
 
+    private readonly PhysicsRayQueryParameters3D _flight = new() { CollisionMask = WorldLayer | CartLayer | WallLayer };
+
+    public bool Ray(NVector3 from, NVector3 to, out NVector3 at)
+    {
+        at = to;
+        Ground?.Prepare(to);
+        (_flight.From, _flight.To) = (from.ToGodot(), to.ToGodot());
+        var hit = PhysicsServer3D.SpaceGetDirectState(_space).IntersectRay(_flight);
+        if (hit.Count == 0)
+            return false;
+        at = hit["position"].AsVector3().ToShared();
+        return true;
+    }
+
     public float GroundAt(NVector3 feet) => Ground?.HeightAt(feet) ?? float.NaN;
 
     public float WaterAt(NVector3 feet, out NVector3 flow)

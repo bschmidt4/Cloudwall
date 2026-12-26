@@ -25,10 +25,12 @@ namespace Cloudwall.Shared.Items;
 /// <param name="Shade">How much of the heat.</param>
 /// <param name="Weapon">How it strikes, if it was made for that.</param>
 /// <param name="Armor">Which part of every blow it takes away when worn.</param>
+/// <param name="Bow">How it shoots, if it is a bow.</param>
+/// <param name="Arrow">What it does when shot from one.</param>
 /// <param name="Holds">How many drinks of water fit in. How many are missing is kept as its wear.</param>
 public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, int Stack, int Uses, uint Color, ToolKind Tool, int Power, bool Large = false, ObjectKind? Stands = null,
     int Food = 0, int Water = 0, int BurnSeconds = 0, Effect Effect = Effect.None, bool Seasoning = false,
-    WornOn Worn = WornOn.None, float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f)
+    WornOn Worn = WornOn.None, float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null)
 {
     /// <summary>Whether it can be eaten as it is, or cooked.</summary>
     public bool Edible => Food > 0 || Water > 0;
@@ -50,6 +52,18 @@ public sealed record WeaponKind(
     [JsonIgnore]
     public byte Ticks => (byte)MathF.Round(Seconds * SimConfig.TickRate);
 }
+
+/// <param name="Damage">What it adds to that of the arrow when fully drawn.</param>
+/// <param name="Speed">How fast an arrow flies then, in meters a second.</param>
+/// <param name="Seconds">Until it is fully drawn.</param>
+public sealed record BowKind([property: JsonRequired] int Damage, [property: JsonRequired] float Speed, [property: JsonRequired] float Seconds)
+{
+    [JsonIgnore]
+    public byte Ticks => (byte)MathF.Round(Seconds * SimConfig.TickRate);
+}
+
+/// <param name="Keeps">How often it is still good after it hit something, from 0 to 1.</param>
+public sealed record ArrowKind([property: JsonRequired] int Damage, [property: JsonRequired] float Keeps);
 
 public enum ToolKind : byte { None, Axe, Pick, Shovel, Hammer, Rod }
 
@@ -137,7 +151,7 @@ public sealed partial class GameData
         [property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] decimal Kg,
         int Stack = 1, int Uses = 0, string Color = "ffffff", string Tool = "", int Power = 1, bool Large = false, string Stands = "",
         int Food = 0, int Water = 0, float BurnMinutes = 0f, string Effect = "", bool Seasoning = false,
-        string Worn = "", float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f);
+        string Worn = "", float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null);
     private sealed record RecipeLine(
         [property: JsonRequired] string Makes, [property: JsonRequired] Dictionary<string, int> Needs, [property: JsonRequired] decimal Seconds,
         [property: JsonRequired] string At, int Count = 1);
@@ -239,6 +253,12 @@ public sealed partial class GameData
             Check(line.Weapon is null || line is { Large: false, Stack: 1, Tool: "", Holds: 0 }, $"items.json: {line.Id} is a weapon, so it can't be large, stack, hold water or be a tool.");
             Check(line.Weapon is null or { Damage: >= 1 and <= 100, Reach: >= 1f and <= WeaponKind.LongestReach, Seconds: >= 0.2f and <= 3f, Crush: >= 0.1f and <= 10f },
                 $"items.json: the weapon {line.Id} needs a damage of 1 to 100, a reach of 1 to {WeaponKind.LongestReach}, 0.2 to 3 seconds and a crush of 0.1 to 10.");
+            Check((line.Bow == null && line.Arrow == null) || line is { Large: false, Tool: "", Holds: 0, Worn: "", Weapon: null, Food: 0, Water: 0 } && (line.Bow == null || line.Arrow == null),
+                $"items.json: {line.Id} is a bow or an arrow, so it can't be both, large, worn, eaten, hold water or be a tool or weapon.");
+            Check(line.Bow is null || line.Stack == 1, $"items.json: the bow {line.Id} can't stack.");
+            Check(line.Arrow is null || line.Uses == 0, $"items.json: the arrow {line.Id} can't wear out.");
+            Check(line.Bow is null or { Damage: >= 0 and <= 100, Speed: >= 10f and <= 100f, Seconds: >= 0.3f and <= 5f }, $"items.json: the bow {line.Id} needs a damage of 0 to 100, a speed of 10 to 100 and 0.3 to 5 seconds.");
+            Check(line.Arrow is null or { Damage: >= 1 and <= 100, Keeps: >= 0f and <= 1f }, $"items.json: the arrow {line.Id} needs a damage of 1 to 100 and must keep 0 to 1.");
             Check(line.Warmth is >= 0f and <= 3f && line.Shade is >= 0f and <= 3f, $"items.json: the warmth and shade of {line.Id} must be 0 to 3.");
             Check(line.Worn != "" || line is { Warmth: 0f, Shade: 0f }, $"items.json: {line.Id} can only have warmth or shade if it is worn.");
             Check(line.Holds is >= 0 and <= 100, $"items.json: {line.Id} must hold 0 to 100 drinks.");
@@ -251,7 +271,7 @@ public sealed partial class GameData
                 line.Tool == "" ? ToolKind.None : Enum.Parse<ToolKind>(line.Tool, ignoreCase: true), line.Power, line.Large,
                 line.Stands switch { "" => null, "bench" => ObjectKind.Bench, "fire" => ObjectKind.Campfire, _ => ObjectKind.Cart },
                 line.Food, line.Water, (int)MathF.Round(line.BurnMinutes * 60f), EffectCalled(line.Effect, $"items.json: the effect of {line.Id}"), line.Seasoning,
-                line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, "arm" => WornOn.Arm, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds, line.Weapon, line.Armor);
+                line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, "arm" => WornOn.Arm, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds, line.Weapon, line.Armor, line.Bow, line.Arrow);
             Check(_byId.TryAdd(kind.Id, kind), $"items.json: {line.Id} is listed twice.");
             kinds.Add(kind);
         }

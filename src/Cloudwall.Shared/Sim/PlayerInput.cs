@@ -18,19 +18,22 @@ public enum Buttons : ushort
 }
 
 /// <summary>One tick of what a player is pressing. This is the only way a client can influence movement.</summary>
-public readonly record struct PlayerInput(uint Sequence, sbyte MoveX, sbyte MoveY, ushort Yaw, Buttons Buttons)
+public readonly record struct PlayerInput(uint Sequence, sbyte MoveX, sbyte MoveY, ushort Yaw, Buttons Buttons, short Pitch = 0)
 {
     public const float YawToRadians = MathF.Tau / 65536f;
 
     public float YawRadians => Yaw * YawToRadians;
+    /// <summary>How far up they look. Only matters to arrows.</summary>
+    public float PitchRadians => Pitch * YawToRadians;
 
     /// <summary>Rounds analog input exactly as it travels over the network, so prediction and server agree.</summary>
-    public static PlayerInput Create(uint sequence, float moveX, float moveY, float yawRadians, Buttons buttons) => new(
+    public static PlayerInput Create(uint sequence, float moveX, float moveY, float yawRadians, Buttons buttons, float pitchRadians = 0f) => new(
         sequence,
         (sbyte)MathF.Round(Math.Clamp(moveX, -1f, 1f) * 127f),
         (sbyte)MathF.Round(Math.Clamp(moveY, -1f, 1f) * 127f),
         (ushort)(int)MathF.Round(yawRadians / YawToRadians),
-        buttons);
+        buttons,
+        (short)MathF.Round(Math.Clamp(pitchRadians, -MathF.PI / 2f, MathF.PI / 2f) / YawToRadians));
 
     public void Write(PacketWriter w)
     {
@@ -38,8 +41,9 @@ public readonly record struct PlayerInput(uint Sequence, sbyte MoveX, sbyte Move
         w.SByte(MoveY);
         w.UInt16(Yaw);
         w.UInt16((ushort)Buttons);
+        w.Int16(Pitch);
     }
 
     public static PlayerInput Read(ref PacketReader r, uint sequence) =>
-        new(sequence, r.SByte(), r.SByte(), r.UInt16(), (Buttons)r.UInt16());
+        new(sequence, r.SByte(), r.SByte(), r.UInt16(), (Buttons)r.UInt16(), r.Int16());
 }

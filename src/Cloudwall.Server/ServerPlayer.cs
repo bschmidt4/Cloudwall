@@ -10,6 +10,8 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
 {
     private const int HistoryLength = 32;
     private const int MaxQueued = 12;
+    /// <summary>For how long to watch the queue before saying that it is too long.</summary>
+    private const int WatchTicks = SimConfig.TickRate;
     /// <summary>Moves a player may catch up on after a network hiccup. Caps what a speed hack can gain.</summary>
     private const float MaxBudget = 6f;
 
@@ -27,7 +29,9 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public MoveState State;
     public Vector3 World;
     public uint LastSequence;
+    /// <summary>What they saw when they sent an input, and which one that was. Then which one is being played now.</summary>
     public double ViewTick;
+    public uint ViewSequence, Acting;
     public int TicksWithoutInput;
     public float InputBudget;
     /// <summary>Ticks this player is behind the world because their inputs did not arrive.</summary>
@@ -42,6 +46,10 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
 
     public readonly Queue<PlayerInput> Inputs = new();
     private uint _newestQueued;
+    public Buttons LastButtons;
+    /// <summary>How many of the waiting inputs are too many, because that many have been waiting all along.</summary>
+    public int Overdue { get; private set; }
+    private int _fewest = int.MaxValue, _watched;
 
     /// <summary>Entities this client knows about, with how overdue each one's next update is.</summary>
     public readonly Dictionary<uint, float> Visible = [];
@@ -78,9 +86,9 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public bool ChestToSend, PeopleToSend = true;
     /// <summary>The slot of the pack that is in hand.</summary>
     public int Hand;
-    /// <summary>What others have been told is in hand, on the shoulder and worn: one more than the item, or 0 for nothing.</summary>
     /// <summary>Whether they were out of breath when they struck, and not only because of it.</summary>
     public bool Tired;
+    /// <summary>What others have been told is in hand, on the shoulder and worn: one more than the item, or 0 for nothing.</summary>
     public (uint Hand, uint Shoulder, uint Head, uint Body, uint Arm) ShownHeld;
     /// <summary>What is on the shoulder, and the id it has in saves.</summary>
     public ItemStack Shoulder;
@@ -99,6 +107,29 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
             return;
         _newestQueued = input.Sequence;
         Inputs.Enqueue(input);
+    }
+
+    /// <summary>
+    /// Keeps the queue short. Inputs that pile up in a hiccup would otherwise wait there for good, and delay all this player does
+    /// from then on. Call once per tick.
+    /// </summary>
+    /// <param name="caughtUp">Whether one more than usual was played in this tick.</param>
+    public void Shorten(bool caughtUp)
+    {
+        if (caughtUp)
+            Overdue = Math.Max(0, Overdue - 1);
+        // Nothing is left to play it with, as that time has already passed without them. Leaving out a press or a release would be noticed.
+        else if (Overdue > 0 && Inputs.TryPeek(out var next) && next.Buttons == LastButtons)
+        {
+            LastSequence = Inputs.Dequeue().Sequence;
+            Overdue--;
+        }
+        _fewest = Math.Min(_fewest, Inputs.Count);
+        if (++_watched < WatchTicks)
+            return;
+        // One may wait, so that an input that comes a little late is not missed.
+        Overdue = Math.Max(0, _fewest - 1);
+        (_fewest, _watched) = (int.MaxValue, 0);
     }
 
     public void GrantBudget() => InputBudget = MathF.Min(InputBudget + 1f, MaxBudget);

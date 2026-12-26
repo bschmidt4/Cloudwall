@@ -34,6 +34,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private readonly Dictionary<ushort, IslandView> _islands = [];
     private ObjectField? _objects;
     private CreatureField? _creatures;
+    private ArrowField _arrows = null!;
+    private readonly Crosshair _crosshair = new();
     private WorkView? _work;
     private HaulView _haul = null!;
     private FireView _fire = null!;
@@ -74,6 +76,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private float _cameraLift;
     /// <summary>To the right while someone can fight, or their own back would hide whoever stands in front of them.</summary>
     private float _cameraSide;
+    /// <summary>1 when it is turned in to where a blow goes, and 0 with a bow.</summary>
+    private float _cameraTurn = 1f;
     /// <summary>The click that takes hold of the mouse shouldn't also attack or dig.</summary>
     private bool _ignoreClick;
     /// <summary>The server forgets an offer after 20 seconds.</summary>
@@ -101,6 +105,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _session.Caught += kind => _hud.Say($"You pulled out a {kind.Name.ToLowerInvariant()}!", 3f);
         var quickBar = new QuickBar(_session);
         _hud.AddChild(quickBar);
+        _hud.AddChild(_crosshair);
+        AddChild(_arrows = new ArrowField(_session));
         AddChild(_pack = new PackView(_session, quickBar, _craft = new CraftView(_session), _cook = new CookView(_session, _collision), new PeopleView(_session)));
         _session.MakingChanged += problem =>
         {
@@ -196,6 +202,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "drinker" or "climber" or "stargazer" ? new LivingPilot(_session, role, args.Has("again"))
                     : role is "fighter" or "rival" ? new FightPilot(_session, role)
                     : role is "duelist" or "defender" ? new DuelPilot(_session, role)
+                    : role is "archer" or "runner" ? new BowPilot(_session, role)
                     : role is "hunter" or "companion" or "wearer" ? new HuntPilot(_session, role)
                     : role is "mender" or "neglecter" or "returner" ? new WearPilot(_session, role)
                     : role is "miner" or "mate" or "heir" ? new TunnelPilot(_session, role)
@@ -269,6 +276,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             // The hammer is swung as well.
             _build?.Mend();
         }
+        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && HasBow && _session.Predicted.DrawTicks == MoveState.NoArrow)
+        {
+            _hud.Say("You have no arrows.", 2f);
+        }
         else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && _fish.Click())
         {
             _ignoreClick = true;
@@ -291,12 +302,13 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>What a click would eat, or null.</summary>
     private Meal? FoodInHand => _session.Vitals != null && _session.Predicted.Burden == Burden.None && _session.InHand != null && _session.Data.FoodOf(_session.Pack.Slots[_session.Hand]) is { Edible: true } food ? food : null;
 
-    /// <summary>What the player wears there, or null.</summary>
     /// <summary>Whether the right button guards rather than digs or plants.</summary>
     private bool Guards => _guarding || Guardable;
     /// <summary>The right button was pressed to guard, and does nothing else until it is let go, whatever breaks or happens to them.</summary>
     private bool _guarding;
-    private bool Guardable => _session.Predicted.Guard != Guard.None && _garden?.Holding != true;
+    /// <summary>With a bow it lowers that again without a shot.</summary>
+    private bool HasBow => _session.InHand?.Bow != null;
+    private bool Guardable => (_session.Predicted.Guard != Guard.None || HasBow) && _garden?.Holding != true;
 
     private ushort? Worn(WornOn place) => _session.Pack.Worn[(int)place - 1] is { Empty: false } stack ? stack.Item : null;
 
@@ -672,7 +684,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (_autopilot == null && Input.MouseMode == Input.MouseModeEnum.Visible && !_welcomed)
             Input.MouseMode = Input.MouseModeEnum.Captured;
         _welcomed = true;
-        if (_session.Tick(move.X, move.Y, yaw, buttons, _clock))
+        if (_session.Tick(move.X, move.Y, yaw, buttons, _clock, _autopilot?.Pitch ?? _pitch) && !HasBow)
             _self.Swing();
         if (_autopilot == null && Controlling && !Lying && !_ignoreClick && AimPoint() is { } aim)
         {
@@ -713,8 +725,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     {
         if (!Input.IsMouseButtonPressed(MouseButton.Left) && !Input.IsMouseButtonPressed(MouseButton.Right))
             _ignoreClick = false;
+        // Letting go shoots. Whoever opens the pack or leaves the window with a bow drawn only lowers it.
+        bool lowers = HasBow && _session.Predicted.Windup > 0 && (!Controlling || _ignoreClick || !GetWindow().HasFocus());
         if (!Controlling && !_pack.Visible)
-            return (Vector2.Zero, _yaw, Buttons.None);
+            return (Vector2.Zero, _yaw, lowers ? Buttons.Guard : Buttons.None);
         static float Axis(Key plus, Key minus) =>
             (Input.IsPhysicalKeyPressed(plus) ? 1f : 0f) - (Input.IsPhysicalKeyPressed(minus) ? 1f : 0f);
         var buttons = Buttons.None;
@@ -723,7 +737,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (Input.IsPhysicalKeyPressed(Key.Shift)) buttons |= Buttons.Sprint;
         if (Input.IsPhysicalKeyPressed(Key.Q)) buttons |= Buttons.Dodge;
         _guarding = Input.IsMouseButtonPressed(MouseButton.Right) && (_guarding || !_ignoreClick && Controlling && Guardable);
-        if (_guarding && Controlling) buttons |= Buttons.Guard;
+        if (lowers || _guarding && Controlling) buttons |= Buttons.Guard;
         if (Input.IsMouseButtonPressed(MouseButton.Left) && !_ignoreClick && Controlling) buttons |= Buttons.Attack;
         return (new Vector2(Axis(Key.D, Key.A), Axis(Key.W, Key.S)), _yaw, buttons);
     }
@@ -775,6 +789,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         Cart = cart;
         _objects?.Draw(view, cart);
         _creatures?.Draw(view, (float)delta);
+        _arrows.Draw(view);
         foreach (var (id, entity) in _session.Entities)
         {
             var pose = entity.Sample(view);
@@ -796,7 +811,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             view3D!.QueueFree();
         }
 
-        _pitch = (_autopilot as BuildPilot)?.Pitch ?? (_autopilot as GardenPilot)?.Pitch ?? (_autopilot as WearPilot)?.Pitch ?? (_autopilot as TunnelPilot)?.Pitch ?? (_autopilot as CavePilot)?.Pitch ?? _pitch;
+        _pitch = _autopilot?.Pitch ?? _pitch;
         _camera.Rotation = new Vector3(_pitch, _yaw, 0);
         // From higher up and further back while pulling a cart, or it would fill the view.
         _cameraLift = Mathf.MoveToward(_cameraLift, state.Burden == Burden.Cart ? 1.4f : 0f, (float)delta * 2.5f);
@@ -809,7 +824,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             head += Vector3.Up * _cameraLift * GetWorld3D().DirectSpaceState.CastMotion(_cameraQuery)[0];
         }
         Vector3 middle = head;
-        _cameraSide = Mathf.MoveToward(_cameraSide, state.SwingTicks > 0 || state.Guard != Guard.None ? 0.8f : 0f, (float)delta * 2.5f);
+        // With a bow it looks along the way of the arrow.
+        _cameraSide = Mathf.MoveToward(_cameraSide, HasBow ? ArrowFlight.Side : state.SwingTicks > 0 || state.Guard != Guard.None ? 0.8f : 0f, (float)delta * 2.5f);
+        float drawn = ArrowFlight.Strength(state.Windup, state.DrawTicks);
+        _crosshair.Show(HasBow && state.Burden == Burden.None && !_pack.Visible ? drawn : null);
+        _camera.Fov = Mathf.MoveToward(_camera.Fov, drawn > 0f ? 50f : 65f, (float)delta * 45f);
         if (_cameraSide > 0f)
         {
             _cameraQuery.Transform = new Transform3D(Basis.Identity, head);
@@ -819,7 +838,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _camera.Position = head + _camera.Basis.Z * RoomBehind(head, _camera.Basis.Z);
         // Turned in a little, so that the middle of the screen is where a blow goes at the usual distance.
         const float reach = 2f;
-        _camera.Rotation = new Vector3(_pitch, _yaw + Mathf.Atan2((head - middle).Dot(_camera.Basis.X), _cameraDistance + reach), 0);
+        _cameraTurn = Mathf.MoveToward(_cameraTurn, HasBow ? 0f : 1f, (float)delta * 4f);
+        _camera.Rotation = new Vector3(_pitch, _yaw + _cameraTurn * Mathf.Atan2((head - middle).Dot(_camera.Basis.X), _cameraDistance + reach), 0);
         if (_pack.Visible)
             (_target, _find) = (null, null);
         else
@@ -845,7 +865,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.Show(state, _self.Position.Y, (float)delta, _yaw);
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Count}\n" +
                        $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
-                       "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack, use tool, eat, drink or fish, hold it with a weapon to strike harder, right click with a weapon or shield to guard, Q dodge, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, X take down with a hammer or pull up a plant, E pick up, harvest, feed a fire, drink or exchange names, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
+                       "WASD move, Shift sprint, Space jump, Ctrl let go, left click attack, use tool, eat, drink or fish, hold it with a weapon to strike harder or with a bow to draw it, right click lowers a bow, right click with a weapon or shield to guard, Q dodge, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, X take down with a hammer or pull up a plant, E pick up, harvest, feed a fire, drink or exchange names, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
                        (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 regions, F6 F8 F10 lakes, F7 F9 F11 river mouths, L drop a log, K make a cart, C dig a cellar, G get items, N skip an eighth of the day, V change the weather" : "");
 
         if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album && DisplayServer.GetName() != "headless")

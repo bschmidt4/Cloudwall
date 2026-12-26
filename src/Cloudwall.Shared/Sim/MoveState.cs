@@ -68,7 +68,10 @@ public struct MoveState()
     /// <summary>Ticks between strikes with the weapon in hand, or 0 if it is none. Set by the server.</summary>
     public byte SwingTicks;
     public Guard Guard;
-    /// <summary>For how many ticks they have been raising a weapon, or 0.</summary>
+    /// <summary>Ticks until the bow in hand is fully drawn, <see cref="NoArrow"/> without arrows, or 0 without a bow. Set by the server.</summary>
+    public byte DrawTicks;
+    public const byte NoArrow = byte.MaxValue;
+    /// <summary>For how many ticks they have been raising a weapon or drawing a bow, or 0.</summary>
     public byte Windup;
     /// <summary>For how many ticks they have been guarding, or 0.</summary>
     public byte Guarded;
@@ -185,6 +188,7 @@ public struct MoveState()
         w.Byte(Down);
         w.Byte(SwingTicks);
         w.Byte((byte)Guard);
+        w.Byte(DrawTicks);
         w.Byte(Windup);
         w.Byte(Guarded);
         w.Byte(GuardRest);
@@ -221,6 +225,7 @@ public struct MoveState()
         Down = r.Byte(),
         SwingTicks = r.Byte(),
         Guard = (Guard)r.Byte(),
+        DrawTicks = r.Byte(),
         Windup = r.Byte(),
         Guarded = r.Byte(),
         GuardRest = r.Byte(),

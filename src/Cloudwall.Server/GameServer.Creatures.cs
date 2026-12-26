@@ -134,14 +134,21 @@ public sealed partial class GameServer
         }
         if (target == null)
             return false;
-        var where = Creatures.PositionOf(target, CurrentTick);
-        _writer.Begin(MessageType.CreatureHurt).VarUInt(target.Id);
-        SendToWatchers(target.Id);
-        int hits = Math.Max(1, (int)MathF.Round(DamageOf(p, _options.Data.Combat ?? Harmless) / DamagePerHit));
         if (WeaponOf(p) != null)
             WearTool(p);
+        Wound(p, target, DamageOf(p, _options.Data.Combat ?? Harmless));
+        return true;
+    }
+
+    /// <summary>Hurts an animal, and leaves behind what it gives if that kills it.</summary>
+    private void Wound(ServerPlayer p, WorldCreatures.Creature target, float damage)
+    {
+        var where = Creatures!.PositionOf(target, CurrentTick);
+        _writer.Begin(MessageType.CreatureHurt).VarUInt(target.Id);
+        SendToWatchers(target.Id);
+        int hits = Math.Max(1, (int)MathF.Round(damage / DamagePerHit));
         if (!Creatures.Hurt(target, hits, CurrentTick))
-            return true;
+            return;
         p.LeftAMark = true;
         int i = 0;
         foreach (var (item, count) in target.Rules.Gives)
@@ -150,6 +157,5 @@ public sealed partial class GameServer
                 (float sin, float cos) = MathF.SinCos(i++ * 2.4f);
                 Objects!.Drop(where + new Vector3(0f, 0.3f, 0f), [new ItemStack(item.Index, (ushort)count)], new Vector3(sin * 1.2f, 2f, cos * 1.2f));
             }
-        return true;
     }
 }
