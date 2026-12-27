@@ -31,7 +31,8 @@ public static class HullColumns
             var cell = (piece.At.X, piece.At.Z);
             var middle = hull.MiddleOf(PieceShape.Floor, piece.At with { Level = 0 });
             columns.TryAdd(cell, (middle, float.MaxValue, float.MinValue));
-            Reach(cell, piece, piece.Shape is PieceShape.Floor or PieceShape.Keel ? Headroom : 0f);
+            // People climb onto roofs and balloons as well.
+            Reach(cell, piece, piece.Shape is PieceShape.Floor or PieceShape.Keel or PieceShape.Stairs or PieceShape.Roof or PieceShape.Balloon ? Headroom : 0f);
         }
         if (columns.Count == 0)
             return [];

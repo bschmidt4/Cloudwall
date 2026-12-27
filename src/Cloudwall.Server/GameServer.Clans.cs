@@ -169,6 +169,13 @@ public sealed partial class GameServer
             _writer.Bool(here != null);
         }
         Send(p.Peer, Delivery.Reliable);
+        foreach (ushort id in p.Ships)
+            if (_ships.TryGetValue(id, out var ship))
+            {
+                _writer.Begin(MessageType.ShipIsMine).UInt16(id);
+                _writer.Bool(Allowed(p, ship.Owner));
+                Send(p.Peer, Delivery.Reliable);
+            }
     }
 
     /// <summary>Also tells them how long they still have to wait.</summary>

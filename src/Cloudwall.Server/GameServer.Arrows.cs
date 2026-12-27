@@ -210,6 +210,8 @@ public sealed partial class GameServer
             return Fly(arrow);
         }
         End(arrow, when, end.Value);
+        // Before the animal is hurt, which may be gone then
+        ushort? stood = person?.State.Frame ?? (waiting != 0 ? Objects?.FrameOf(waiting) : null);
         if (arrow.Shot.Look == ShotLook.Fire && end != ArrowEnd.Lost)
             Kindle(place, when + arrow.Lead);
         if (waiting != 0 && !arrow.Peaceful)
@@ -223,7 +225,7 @@ public sealed partial class GameServer
         if (end != ArrowEnd.Lost && arrow.By != null && Random.Shared.NextSingle() < arrow.Shot.Kind.Arrow?.Keeps && RoomFor(1))
             // Back out of whatever it hit, or it would fall inside a wall.
         {
-            ushort on = end == ArrowEnd.Stuck ? Frames.FrameOf(place, struck, 0, when + arrow.Lead) : person?.State.Frame ?? Frames.IslandFor(place, 0, when + arrow.Lead);
+            ushort on = end == ArrowEnd.Stuck ? Frames.FrameOf(place, struck, 0, when + arrow.Lead) : stood ?? Frames.IslandFor(place, 0, when + arrow.Lead);
             Leave(on, Frames.Carry(on, place - Vector3.Normalize(flying) * 0.3f, when + arrow.Lead, CurrentTick), [new ItemStack(arrow.Shot.Kind.Index, 1)], default);
         }
         return false;

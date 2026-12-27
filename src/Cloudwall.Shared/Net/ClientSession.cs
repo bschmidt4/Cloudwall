@@ -1162,6 +1162,10 @@ public sealed class ClientSession : IDisposable
                 if ((r.UInt16(), ShipState.Read(ref r)) is var (told, doing) && !r.Failed && Frames.Ship(told) != null)
                     _shipStates[told] = doing;
                 break;
+            case MessageType.ShipIsMine:
+                if ((r.UInt16(), r.Bool()) is var (whose, may) && !r.Failed && Frames.Ship(whose) is { } sails)
+                    sails.Mine = may;
+                break;
             case MessageType.ShipLegs:
                 while (r.Remaining > 0)
                     if ((r.UInt16(), ShipLeg.Read(ref r)) is var (which, leg) && !r.Failed && leg.Sound && Frames.Ship(which) is { } ship)

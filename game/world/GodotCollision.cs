@@ -153,7 +153,8 @@ public sealed class GodotCollision : ICollisionWorld
     public bool Blocks(in SolidBox box, out ushort island)
     {
         island = 0;
-        Ground?.Prepare(box.Center - new NVector3(0f, box.Size.Y / 2f, 0f));
+        // All of it: trees only become solid once someone asked for the ground they stand on.
+        Ground?.Prepare(box.Center - new NVector3(0f, box.Size.Y / 2f, 0f), MathF.Max(3f, new System.Numerics.Vector2(box.Size.X, box.Size.Z).Length() / 2f));
         // Not the wall layer, which the walls of ships are in as well: a ship would always be in its own way.
         _hull ??= new PhysicsShapeQueryParameters3D { Shape = _hullBox, CollisionMask = WorldLayer };
         _hullBox.Size = box.Size.ToGodot();

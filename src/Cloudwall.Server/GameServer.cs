@@ -139,6 +139,7 @@ public sealed partial class GameServer
             Builds = LoadBuildings(saved);
             var builds = Builds;
             builds.Protect(_terrain.Map);
+            ProtectShips(_terrain.Map);
             options.BuildingsLoaded?.Invoke(builds);
         }
         else if (saved != null && PiecesOfShips(saved) is var ofShips && saved.Pieces.Exists(p => !ofShips.Contains(p.Building)))

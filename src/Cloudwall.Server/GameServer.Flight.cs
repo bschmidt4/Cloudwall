@@ -88,14 +88,15 @@ public sealed partial class GameServer
             ship.Cargo = CargoOf(ship);
         var shape = ship.Shape;
         float rise = rules.Rise(shape, ship.Cargo);
-        if (ship.Tied >= 0 && rise > 0f && CurrentTick + ShipHelm.Lead >= ship.StopsAt && (ship.Throttle != 0f || steers.Rudder != 0 || steers.Height > 0))
+        // Only someone at the helm can untie it, not a throttle that was left on.
+        if (ship.Tied >= 0 && rise > 0f && CurrentTick + ShipHelm.Lead >= ship.StopsAt && (steers.Faster != 0 && !ship.Notched || steers.Rudder != 0 || steers.Height > 0))
             Untie(ship, CurrentTick + ShipHelm.Lead);
         ship.Sinks = rise < 0f;
         if ((CurrentTick + ship.Id) % WeighEvery == 1)
             ship.Shore = ship.Manned && ship.Tied < 0 && Shore(ship, CurrentTick + ShipHelm.Lead) != null;
         if (ship.Tied >= 0)
         {
-            ship.Burning = 0;
+            (ship.Burning, ship.Throttle) = (0, 0f);
             // One with others built on the ground never moved, and has nothing to come to rest from.
             return ship.Frame.Last is { Lasts: 0, Speed: { X: 0f, Y: 0f, Z: 0f } } ? null : new ShipWish();
         }
@@ -158,16 +159,16 @@ public sealed partial class GameServer
         return null;
     }
 
-    /// <summary>For how many minutes all engines of a ship have fuel, at least.</summary>
+    /// <summary>For how many minutes at least one engine of a ship has fuel.</summary>
     private ushort FuelOf(Ship ship, ShipRules rules)
     {
-        double least = double.MaxValue;
+        double most = 0.0;
         foreach (var engine in ship.Engines)
         {
             var info = _pieceInfo[engine.Id];
-            least = Math.Min(least, info.Burns + info.Chest!.Slots.Sum(s => s.Empty ? 0.0 : (double)_options.Data.Items[s.Item].BurnSeconds * s.Count));
+            most = Math.Max(most, info.Burns + info.Chest!.Slots.Sum(s => s.Empty ? 0.0 : (double)_options.Data.Items[s.Item].BurnSeconds * s.Count));
         }
-        return ship.Engines.Count == 0 ? (ushort)0 : (ushort)Math.Min(ushort.MaxValue, Math.Ceiling(least / rules.Burns / 60.0));
+        return (ushort)Math.Min(ushort.MaxValue, Math.Ceiling(most / rules.Burns / 60.0));
     }
 
     /// <summary>What everything aboard weighs that is not a part of the ship, in grams. People don't count.</summary>

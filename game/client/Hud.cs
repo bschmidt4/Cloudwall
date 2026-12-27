@@ -149,6 +149,8 @@ public partial class Hud : CanvasLayer
         string engines = s.Engines == 0 ? "" : s.Minutes == 0 ? "The engines have no fuel. " : $"Fuel for {s.Minutes} min. ";
         if (s.Engines == 1)
             engines = engines.Replace("engines have", "engine has");
+        else if (s.Burning > 0 && s.Burning < s.Engines)
+            engines = $"Only {s.Burning} of {s.Engines} engines {(s.Burning == 1 ? "has" : "have")} fuel, for {s.Minutes} min. ";
         _shipDrive.Text = $"{s.Weight} of {s.Lift} kg. {engines}{(s.Throttle > 0 && s.Wind > 0 ? $"The sails catch {s.Wind}% of the wind" : "")}";
         _shipKeys.Text = "W and S: throttle, A and D: turn, Space and Ctrl: up and down";
     }

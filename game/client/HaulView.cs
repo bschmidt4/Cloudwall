@@ -47,11 +47,10 @@ public sealed class HaulView(ClientSession session, FlyerField? flyers = null)
         if (me.Burden == Burden.Helm)
         {
             var ship = session.StateOf(me.Frame);
-            (Prompt, _act) = ("E: let go of the helm", session.PutDown);
-            if (ship.Tied)
-                (Prompt, _other) = (Prompt + "\nX: untie the ship", session.TieShip);
-            else if (ship.Shore)
-                (Prompt, _other) = (Prompt + "\nX: tie up the ship here", session.TieShip);
+            // Where there is nothing to tie it to, the server says so.
+            (Prompt, _act, _other) = ("E: let go of the helm", session.PutDown, session.TieShip);
+            if (ship.Tied || ship.Shore)
+                Prompt += ship.Tied ? "\nX: untie the ship" : "\nX: tie up the ship here";
             return;
         }
         if (me.Burden == Burden.Flyer)

@@ -61,7 +61,7 @@ public partial class ShipField(ClientSession session) : Node3D
             {
                 var at = BuildingCollision.PoseOf(building, piece);
                 if (piece.Shape == PieceShape.Helm)
-                    its.Moving.AddChild(its.Wheel = new MeshInstance3D { Mesh = BuildingField.Wheel, Transform = at.TranslatedLocal(BuildingField.Hub) });
+                    its.Moving.AddChild(its.Wheel = new MeshInstance3D { Mesh = BuildingField.Wheel, Transform = at.TranslatedLocal(BuildingField.Hub).RotatedLocal(Vector3.Back, -its.Turned) });
                 else if (piece.Shape == PieceShape.Engine)
                 {
                     var smoke = new CpuParticles3D

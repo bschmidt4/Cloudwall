@@ -147,7 +147,7 @@ public sealed class FrameTable
         if (s.Swimming || s.Burden.Rides() || s.Burden.Pulls())
             return IslandFor(world, s.Frame, tick);
         if (!s.Grounded && !s.Climbing)
-            return FrameFor(world, s.Frame, tick);
+            return InAir(s, world, tick, collision);
         const float lift = 0.05f, slack = 0.03f;
         (float sin, float cos) = MathF.SinCos(s.Facing);
         Vector3 from = s.Climbing ? world : world + new Vector3(0f, lift, 0f);
@@ -171,7 +171,20 @@ public sealed class FrameTable
         if (found != 0)
             return found;
         // Whoever pulls themselves up over an edge touches nothing for a moment, and is as good as in the air above it.
-        return collision.Sweep(from, way, out _) ? IslandFor(world, s.Frame, tick) : FrameFor(world, s.Frame, tick);
+        return collision.Sweep(from, way, out _) ? IslandFor(world, s.Frame, tick) : InAir(s, world, tick, collision);
+    }
+
+    /// <summary>
+    /// Whoever only jumps up beside a ship that passes must not be dragged along by it. They get onto it if they are over its deck, or go about as fast.
+    /// </summary>
+    private ushort InAir(in MoveState s, Vector3 world, double tick, ICollisionWorld collision)
+    {
+        const float alike = 2f, over = 6f;
+        ushort next = FrameFor(world, s.Frame, tick);
+        if (next == s.Frame || !IsShip(next))
+            return next;
+        Vector3 slips = s.Velocity + At(s.Frame, tick).VelocityAt(world) - At(next, tick).VelocityAt(world);
+        return new Vector2(slips.X, slips.Z).Length() < alike || collision.Reaches(next, world + new Vector3(0f, 0.05f, 0f), new Vector3(0f, -over, 0f)) != null ? next : IslandFor(world, s.Frame, tick);
     }
 
     /// <summary>What someone who lies or stands here belongs to.</summary>

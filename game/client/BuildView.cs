@@ -95,7 +95,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         BuildProblem.NearStart => "Nobody can build, dig or plant this close to where new players arrive",
         BuildProblem.Full => "There is no room for any more pieces",
         BuildProblem.Private => "Only the owner and people they allow can do that",
-        BuildProblem.NotEmpty => "Empty the chest first",
+        BuildProblem.NotEmpty => "Empty it first",
         BuildProblem.NeedsHammer => "You need a hammer in hand for that",
         BuildProblem.HandsFull => "Your hands are full",
         BuildProblem.Materials => "You don't have enough materials to repair it",
@@ -180,24 +180,37 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     /// <summary>The place someone means for a piece, what it would be a part of, and why it can't go there.</summary>
     private (Site Site, Building Building, ShipFrame? Ship, Placed On, BuildProblem Problem)? Find(PieceKind kind, NVector3 aim, float yaw, BuildingMap builds, TerrainMap ground)
     {
-        (Site Site, BuildingMap Map, ShipFrame? Ship, BuildProblem Problem)? best = null, second = null;
+        (Site Site, BuildingMap Map, ShipFrame? Ship, BuildProblem Problem)? best = null, second = null, theirs = null;
         float nearest = float.MaxValue;
+        var uneven = BuildProblem.None;
         foreach (var (map, ship) in session.Built)
         {
             var on = Under(ship);
-            if (map.Nearest(kind, on.ToLocal(aim), on.FacingIn(yaw), _turns, out var refused) is var (site, distance) && distance < nearest)
-                (best, nearest) = ((site, map, ship, BuildProblem.None), distance);
-            if (refused is var (wrong, why))
+            if (map.Nearest(kind, on.ToLocal(aim), on.FacingIn(yaw), _turns, out var refused) is var (site, distance))
+            {
+                if (ship is { Mine: false })
+                    theirs ??= (site, map, ship, BuildProblem.Private);
+                else if (distance < nearest)
+                    (best, nearest) = ((site, map, ship, BuildProblem.None), distance);
+            }
+            // Houses refuse every keel, but one beside a house begins a ship.
+            if (refused is var (wrong, why) && (ship != null || kind.Shape != PieceShape.Keel))
                 second ??= (wrong, map, ship, why);
+        }
+        second = theirs ?? second;
+        // A keel that belongs to nothing begins a ship.
+        Placed? laid = best == null && kind.Shape == PieceShape.Keel ? Shipyard.Lay(ground, aim, yaw + _turns * (MathF.PI / 12f), out uneven) : null;
+        if (laid is { } free)
+        {
+            var hull = Shipyard.Empty(session.Data.Hulls);
+            if (second == null || uneven == BuildProblem.None && !Shipyard.Meets(kind.Shape, Shipyard.BoxesOf(hull, free, kind.Shape, default), session.Built.Select(b => (b.Map, Under(b.Ship)))))
+                return (new Site(0, default, free.Middle, free.Yaw), hull, null, free, uneven);
         }
         if (best == null && kind.Shape == PieceShape.Foundation && builds.Snap(kind, aim, yaw, _turns, ground) is { } first)
             best = (first, builds, null, BuildProblem.None);
         if ((best ?? second) is var (where, of, its, problem))
             return of.TryOpen(where, out var building) ? (where, building, its, Under(its), problem) : null;
-        // A keel that belongs to nothing begins a ship.
-        if (kind.Shape != PieceShape.Keel || Shipyard.Lay(ground, aim, yaw + _turns * (MathF.PI / 12f), out var uneven) is not { } lies)
-            return null;
-        return (new Site(0, default, lies.Middle, lies.Yaw), Shipyard.Empty(session.Data.Hulls), null, lies, uneven);
+        return null;
     }
 
     /// <summary>How worn the piece is that the player looks at, and what they can do about it.</summary>
@@ -268,7 +281,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         if (Problem == BuildProblem.None && Shipyard.Meets(kind.Shape, boxes, session.Built.Where(b => b.Ship != ship || afloat && ship == null).Select(b => (b.Map, Under(b.Ship)))))
             Problem = BuildProblem.Taken;
         if (Problem == BuildProblem.None)
-            Problem = NVector3.Distance(middle, eyes) > BuildingMap.Reach ? BuildProblem.TooFar : ship != null ? BuildProblem.None : NearStart(middle);
+            Problem = NVector3.Distance(middle, eyes) > BuildingMap.Reach ? BuildProblem.TooFar : NearStart(middle) is var not && ship != null && not != BuildProblem.NearStart ? BuildProblem.None : not;
         var (place, turn) = building.PoseOf(kind.Shape, site.At);
         // Slightly larger, so that it isn't lost inside whatever it touches.
         var pose = new Transform3D(new Basis(Vector3.Up, on.Yaw) * new Basis(new Quaternion(turn.X, turn.Y, turn.Z, turn.W)).Scaled(Vector3.One * 1.01f), on.ToWorld(place).ToGodot());

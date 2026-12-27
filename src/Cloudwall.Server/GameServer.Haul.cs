@@ -137,8 +137,10 @@ public sealed partial class GameServer
     private void SetDown(ServerPlayer p, in ItemStack large)
     {
         var (form, contents) = Lying(large);
-        if (_ships.ContainsKey(p.State.Frame))
-            SetDownAboard(p, form, contents);
+        // Nothing large can lie on an island, which would drift away from under it. It stays on the ship that they just stepped off.
+        var ship = _ships.GetValueOrDefault(p.State.Frame) ?? (p.State.Frame == 0 ? null : _ships.Values.FirstOrDefault(s => s.Frame.Contains(Under(s).ToLocal(p.World), alreadyAboard: true)));
+        if (ship != null)
+            SetDownAboard(p, ship, form, contents);
         else
             Objects!.Add(OnShoulder(p, 0.8f), resting: false, form, contents);
     }

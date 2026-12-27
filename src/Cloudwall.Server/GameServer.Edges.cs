@@ -48,16 +48,19 @@ public sealed partial class GameServer
 
     // --- Running into things --------------------------------------------------------------------
 
-    /// <summary>In how many places a ship would touch something if it were there. More of them are worse, so that one that already does can get away.</summary>
-    /// <param name="island">An island that it touches, or 0.</param>
-    private int Touches(Ship ship, in Placed at, uint head, out ushort island)
+    /// <summary>
+    /// In how many places a ship would touch something if it were there, and how far it would be inside of where no ship may be. More of either is
+    /// worse, so that one that already does can get away.
+    /// </summary>
+    /// <param name="island">An island that it touches, or something that is tied to one, or 0.</param>
+    private (int Hits, int Closed) Touches(Ship ship, in Placed at, uint head, out ushort island)
     {
         island = 0;
         var on = at;
         var (least, most) = ship.Frame.Box;
         var around = on.ToWorld(new SolidBox((least + most) / 2f, most - least + new Vector3(0f, 4f, 0f), Quaternion.Identity));
         float size = (most - least).Length() / 2f + 2f;
-        int touches = 0;
+        int touches = 0, closed = 0;
 
         var beside = IslandBeside(around.Center, size, head);
         // Solid things are where they are now, but this is about where they will be by then.
@@ -91,17 +94,21 @@ public sealed partial class GameServer
             if (Vector3.Distance(there.Middle, on.Middle) > size * 2f + (otherMost - otherLeast).Length() + 6f)
                 continue;
             var theirs = other.Columns.Select(c => there.ToWorld(c)).ToList();
-            touches += ship.Columns.Select(c => on.ToWorld(c)).Count(c => theirs.Exists(t => t.Overlaps(c, 0.02f)));
+            int met = ship.Columns.Select(c => on.ToWorld(c)).Count(c => theirs.Exists(t => t.Overlaps(c, 0.02f)));
+            touches += met;
+            // An island doesn't stop for whoever is in the way of a ship that is tied to it.
+            if (met > 0 && other.Tied > 0 && island == 0)
+                island = (ushort)other.Tied;
         }
         // Nobody can threaten new players from above. Further in counts for more, so there is always a way out.
         if (_options.Data.Combat is { } rules)
             foreach (var start in _terrain!.Map.Land.Starts)
                 if (rules.Peace + size - new Vector2(start.X - around.Center.X, start.Z - around.Center.Z).Length() is > 0f and var inside)
-                    touches += 100 + (int)(inside * 10f);
+                    closed += 1 + (int)(inside * 10f);
         float far = new Vector2(around.Center.X, around.Center.Z).Length();
         if (far > _terrain!.Map.Land.Radius && far - _terrain.Map.Land.EdgeRadius(around.Center.X / far, around.Center.Z / far) - Furthest is > 0f and var outside)
-            touches += 100 + (int)(outside * 10f);
-        return touches;
+            closed += 1 + (int)(outside * 10f);
+        return (touches, closed);
     }
 
     private WorldIslands.Island? IslandBeside(Vector3 at, float size, uint tick) =>
@@ -117,9 +124,9 @@ public sealed partial class GameServer
         Vector3 Ahead(Vector3 speed, Vector3 wish) => speed * reacts + (wish.Length() > 0.01f ? Vector3.Normalize(wish) * near : default);
         Vector3 level = Ahead(at.Speed with { Y = 0f }, want with { Y = 0f }), upright = Ahead(new(0f, at.Speed.Y, 0f), new(0f, want.Y, 0f));
         float turned = at.Spin * reacts + MathF.Sign(turn) * 0.02f;
-        int here = Touches(ship, at, head, out island);
+        var here = Touches(ship, at, head, out island);
         var place = at;
-        bool Any(Vector3 by, float yaw) => Touches(ship, new Placed(place.Middle + by, place.Yaw + yaw, place.Speed, place.Spin), head, out _) > here;
+        bool Any(Vector3 by, float yaw) => Touches(ship, new Placed(place.Middle + by, place.Yaw + yaw, place.Speed, place.Spin), head, out _) is var there && (there.Hits > here.Hits || there.Closed > here.Closed);
         if (level == default && upright == default && turned == 0f || !Any(level + upright, turned))
             return Ways.None;
         var blocked = Ways.None;
@@ -152,11 +159,9 @@ public sealed partial class GameServer
         var blocked = BlockedWays(ship, at, want, wish.Spin, head, out ushort island);
         if (island != 0 && ship.Tied < 0 && Islands?.All.GetValueOrDefault(island) is { } comes)
         {
-            var there = comes.Frame.PositionAt(head);
-            var away = (at.Middle - there) with { Y = 0f };
-            wish = new ShipWish(at.In(comes.Frame.VelocityAt(head) with { Y = 0f } + (away.Length() > 0.1f ? Vector3.Normalize(away) : Vector3.UnitX) * Shoves), 0f);
-            news |= ship.Blocked != Ways.Level;
-            ship.Blocked = Ways.Level;
+            var on = new ShipWish(at.In(comes.Frame.VelocityAt(head) with { Y = 0f } + WayOut(ship, at, want, head, comes)), 0f);
+            news |= ship.Blocked != Ways.Level || Vector3.Distance(on.Speed, ship.Wish.Speed) > 0.5f;
+            (wish, ship.Blocked) = (on, Ways.Level);
             return null;
         }
         news |= blocked != ship.Blocked;
@@ -177,6 +182,19 @@ public sealed partial class GameServer
             return null;
         ship.StopsAt = head + StopsIn;
         return Change(ship, at, head, ship.Frame.Last.Parent, keeps, spins, StopsIn);
+    }
+
+    /// <summary>How a ship gets away from an island that it touches: the way it is steered, or else out to the side, or else up, whichever helps.</summary>
+    private Vector3 WayOut(Ship ship, Placed at, Vector3 want, uint head, WorldIslands.Island from)
+    {
+        var away = (at.Middle - from.Frame.PositionAt(head)) with { Y = 0f };
+        Vector3 aside = (away.Length() > 0.1f ? Vector3.Normalize(away) : Vector3.UnitX) * Shoves, up = Vector3.UnitY * Shoves;
+        int here = Touches(ship, at, head, out _).Hits;
+        int After(Vector3 way) => Touches(ship, new Placed(at.Middle + Vector3.Normalize(way) * MathF.Max(1f, way.Length() * 0.2f), at.Yaw, at.Speed, at.Spin), head, out _).Hits;
+        if (want.Length() > 0.1f && After(want) < here)
+            return want;
+        int beside = After(aside);
+        return beside < here || beside == here && After(up) >= here ? aside : up;
     }
 
     /// <summary>A stretch at whose end a ship is this fast in the world, whatever it can do otherwise.</summary>
@@ -249,8 +267,10 @@ public sealed partial class GameServer
         if (head <= ship.Frame.Last.Start)
             head = ship.Frame.Last.Start + 1;
         var at = ship.Frame.Last.PlacedAt(head, Frames);
-        (ship.Tied, ship.Throttle) = (to, 0f);
-        Decide(ship, Change(ship, at, head, (ushort)to, Frames.At((ushort)to, head).Speed, 0f, SimConfig.TickRate), CurrentTick);
+        // Whoever still holds the throttle has to let go of it first, or it would fly off again at once.
+        (ship.Tied, ship.Throttle, ship.Notched) = (to, 0f, true);
+        // As short as before anything that is in the way, because nothing looks out for that from here on.
+        Decide(ship, Change(ship, at, head, (ushort)to, Frames.At((ushort)to, head).Speed, 0f, StopsIn), CurrentTick);
         ship.StopsAt = head + SimConfig.TickRate;
         return true;
     }

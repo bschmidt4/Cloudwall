@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Godot;
@@ -119,6 +120,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     }
 
     private readonly PanelContainer _chestWindow = new() { Visible = false };
+    private readonly Label _chestTitle = new();
     private readonly GridContainer _chestGrid = new() { Columns = 4 };
     private readonly List<Slot> _chestSlots = [];
     /// <summary>Whether what is being dragged came from the chest.</summary>
@@ -164,7 +166,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         _chestWindow.AddThemeStyleboxOverride("panel", chestBack);
         var chestBox = new VBoxContainer();
         chestBox.AddThemeConstantOverride("separation", 10);
-        chestBox.AddChild(new Label { Text = "In the chest" });
+        chestBox.AddChild(_chestTitle);
         _chestGrid.AddThemeConstantOverride("h_separation", Gap);
         _chestGrid.AddThemeConstantOverride("v_separation", Gap);
         chestBox.AddChild(_chestGrid);
@@ -229,6 +231,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     {
         // There is only room for one of them beside the pack.
         _chestWindow.Visible = session.Chest != null;
+        _chestTitle.Text = session.FindPiece(session.ChestId)?.Piece.Shape == PieceShape.Engine ? "In the engine" : "In the chest";
         trade.Visible = session.Chest == null && session.Wares != null;
         craft.Visible = session.Chest == null && session.Wares == null && !_cooking;
         cook.Visible = session.Chest == null && session.Wares == null && _cooking;

@@ -266,6 +266,8 @@ public enum MessageType : byte
     ShipLegs = 145,
     /// <summary>How a ship is doing: its number, and a <see cref="Sim.ShipState"/>.</summary>
     ShipState = 146,
+    /// <summary>Who may build on a ship has changed: its number, and whether the player may.</summary>
+    ShipIsMine = 147,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

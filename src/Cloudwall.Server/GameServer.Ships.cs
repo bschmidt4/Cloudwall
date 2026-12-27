@@ -172,6 +172,10 @@ public sealed partial class GameServer
             return BuildProblem.TooFar;
         if (!Allowed(p, ship.Owner))
             return BuildProblem.Private;
+        // Nobody can grow a ship into the base of someone else, or into the place where people arrive. High up it is in nobody's way.
+        var may = _terrain!.Map.HeightAt(middle.X, middle.Z) < middle.Y - HighestRoof ? BuildProblem.None : MayChange(p, middle, out _);
+        if (may is BuildProblem.Claimed or BuildProblem.NearStart)
+            return may;
         if (Shipyard.Check(ship.Home, on, kind, place, _terrain!.Map) is not BuildProblem.None and var wrong)
             return wrong;
         var boxes = Shipyard.BoxesOf(ship.Home, on, kind.Shape, place);
@@ -187,6 +191,32 @@ public sealed partial class GameServer
         return BuildProblem.None;
     }
 
+    /// <summary>Makes the ground treat ships that lie on it like houses: nothing grows into them, and nobody can bury them.</summary>
+    private void ProtectShips(TerrainMap ground)
+    {
+        const float around = 1f, above = 3.5f;
+        var built = ground.BuiltAbove;
+        ground.BuiltAbove = (x, z) => built?.Invoke(x, z) == true || ShipAbove(x, z);
+
+        bool ShipAbove(int x, int z)
+        {
+            foreach (var ship in _ships.Values)
+            {
+                var on = Under(ship);
+                var (least, most) = ship.Frame.Box;
+                Vector3 at = on.ToLocal(new Vector3(x, on.Middle.Y, z));
+                if (at.X < least.X - around || at.X > most.X + around || at.Z < least.Z - around || at.Z > most.Z + around)
+                    continue;
+                float height = ground.HeightAt(x, z) - on.Middle.Y;
+                foreach (var column in ship.Columns)
+                    if (MathF.Abs(at.X - column.Center.X) < column.Size.X / 2f + around && MathF.Abs(at.Z - column.Center.Z) < column.Size.Z / 2f + around
+                        && column.Center.Y - column.Size.Y / 2f - height < above && column.Center.Y + column.Size.Y / 2f > height)
+                        return true;
+            }
+            return false;
+        }
+    }
+
     private void Finished(ServerPlayer p, Vector3 middle, List<ServerPlayer> lifted)
     {
         _collision.PlaceFrames(Frames, CurrentTick);
@@ -198,9 +228,8 @@ public sealed partial class GameServer
     }
 
     /// <summary>Puts something large down on the deck, where someone lets go of it.</summary>
-    private void SetDownAboard(ServerPlayer p, ObjectForm form, ItemStack[] contents)
+    private void SetDownAboard(ServerPlayer p, Ship ship, ObjectForm form, ItemStack[] contents)
     {
-        var ship = _ships[p.State.Frame];
         if (form.Kind == ObjectKind.Drop || DeckUnder(ship, p.World) is not { } deck)
         {
             LetFall(ship.Id, p.World, contents);
