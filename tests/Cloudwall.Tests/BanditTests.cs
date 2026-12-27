@@ -2,6 +2,7 @@ using System.Numerics;
 using Cloudwall.Game.Client;
 using Cloudwall.Server;
 using Cloudwall.Shared;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
@@ -485,6 +486,52 @@ public sealed class BanditTests
         Assert.True(asked > 0);
         // It gives up for a while, although it still hears someone there.
         Assert.True(calm > 5 * SimConfig.TickRate, $"calm for {calm} ticks");
+    }
+
+    [Fact]
+    public void Archers_shoot_over_the_stakes_around_their_camp_but_not_through_a_high_wall()
+    {
+        foreach (float high in new[] { 1.5f, 6f })
+        {
+            var (s, _, _) = Fight(new Crew(1), 60f);
+            float across = Field.Z + 6f;
+            s.SolidWalls = true;
+            s.Wall = (a, b) => a.Z < across != b.Z < across && Vector3.Lerp(a, b, (across - a.Z) / (b.Z - a.Z)).Y - Field.Y < high;
+            Vector3 from = Field + new Vector3(0f, 1.6f, 0f), to = Field + new Vector3(0f, 1.6f, 24f);
+            Assert.Equal(high > 2f, s.Server.Creatures!.Shields!(from, to));
+        }
+    }
+
+    [Fact]
+    public void They_do_not_stay_angry_about_a_shot_from_where_they_cannot_get()
+    {
+        var w = new Wild(OnlyCamps, [new CampSite(Middle, 0f, 1)]);
+        var camp = Assert.Single(w.Creatures.Bands);
+        Vector3 At(float away) => new(Field.X, GatherTests.Land.SurfaceAt(Field.X, Field.Z + away), Field.Z + away);
+        w.Run(60, At(78f));
+        w.Creatures.Provoke(camp.Members[0], new WorldCreatures.Person(7, At(78f) + new Vector3(0f, 9f, 0f)), false, w.Tick);
+        Assert.All(camp.Members, c => Assert.False(c.Enraged));
+    }
+
+    [Fact]
+    public void Whoever_wakes_up_where_something_stands_now_stays_in_the_same_house()
+    {
+        var s = new Session(Field + new Vector3(0f, 0.6f, 0f), data: Data);
+        var wood = Data.PieceOf(Item("wood_foundation"))!;
+        s.Server.AddBuilding(Field + new Vector3(0f, 0.4f, 0f), 0f, [(wood, default), (wood, new Place(1, 0, 0))], "ann");
+        var ann = s.Join("Ann");
+        s.Run(320);
+        var slept = s.Server.StateOf(ann.LocalId)!.Value.Position;
+        s.Clients.Remove(ann);
+        s.Net.ServerEnd.Disconnect(0, "");
+        s.Run(5);
+        s.Objects.AddProp(new ObjectPose(slept, Quaternion.Identity), new ObjectForm(ObjectKind.Bench));
+        Assert.True(s.Objects.Blocks(slept));
+        ann = s.Join("Ann");
+        var woke = s.Server.StateOf(ann.LocalId)!.Value.Position;
+        Assert.False(s.Objects.Blocks(woke));
+        Assert.InRange(Vector3.Distance(woke, slept), 0.4f, 3f);
+        Assert.True(woke.Y > slept.Y - 0.6f, $"from {slept} to {woke}");
     }
 
     [Fact]

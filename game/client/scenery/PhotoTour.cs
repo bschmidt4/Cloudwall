@@ -71,6 +71,8 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
                 ("7a-forest", Place("Forest", 40, 3, 0), Place("Forest", 0, 3, 10)),
                 ("7b-highlands", Place("Highlands", 0, 8, 40), Place("Highlands", 60, 0, -60)),
                 ("7c-gorge", Place("Canyon 1", 300, 40, 200), Place("Canyon 1", 180, -20, 60)),
+                // Close to the ground and far from the middle, where numbers are less exact
+                ("7d-far-out", Ground(95, 160) + new Vector3(0, 2, 0), Ground(97, 130)),
                 ("8-from-above", new Vector3(0, 700, 1500), new Vector3(0, 0, 0)),
                 ("9-over-the-edge", Ground(20, 300) + new Vector3(0, 90, 0), Ground(35, 0)),
             ];

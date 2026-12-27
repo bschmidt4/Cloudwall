@@ -539,18 +539,21 @@ public sealed partial class GameServer
         return true;
     }
 
-    /// <summary>The nearest free place on the ground beside a tent or something else that was put where someone was.</summary>
+    /// <summary>The nearest free place on the same floor or on the ground, beside a tent or something else that was put where someone was.</summary>
     private Vector3 Aside(Vector3 from)
     {
         if (_terrain == null)
             return from;
+        bool InPiece(Vector3 at) => Builds?.PiecesNear(at, 3f).Any(n => BuildingMap.Touches(n.Building.BoxesOf(n.Piece), at)) == true;
+        Vector3 chest = new(0f, 1f, 0f);
         for (float far = 0.75f; far < 7f; far += 0.75f)
             for (int i = 0; i < 12; i++)
             {
                 (float sin, float cos) = MathF.SinCos(i * MathF.Tau / 12f);
-                var at = new Vector3(from.X + sin * far, 0f, from.Z + cos * far);
-                at.Y = _terrain.Map.StandingHeightAt(at.X, at.Z);
-                if (MathF.Abs(at.Y - from.Y) < 2.5f && !Objects!.Blocks(at) && Builds?.PiecesNear(at, 3f).Any(n => BuildingMap.Touches(n.Building.BoxesOf(n.Piece), at)) != true)
+                var at = new Vector3(from.X + sin * far, from.Y, from.Z + cos * far);
+                if (!InPiece(at - new Vector3(0f, 0.3f, 0f)))
+                    at.Y = _terrain.Map.StandingHeightAt(at.X, at.Z);
+                if (MathF.Abs(at.Y - from.Y) < 2.5f && !Objects!.Blocks(at) && !InPiece(at) && !_collision.WallBetween(from + chest, at + chest))
                     return at;
             }
         return from;

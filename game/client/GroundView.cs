@@ -52,7 +52,7 @@ public partial class GroundView : Node3D
     private readonly HashSet<uint> _cellars = [];
     private readonly List<(float Order, Tile Tile, int Step)> _due = [];
     private readonly Material _ground = Look.Material("ground");
-    private readonly Material _stone = Look.Material("rock", ("moss", 0f));
+    private readonly Material _stone = Look.Material("rock", ("moss", 0f), ("open", 0f));
 
     public GroundView() { }
 

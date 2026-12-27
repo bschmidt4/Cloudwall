@@ -4,6 +4,8 @@ render_mode cull_disabled;
 #include "land.gdshaderinc"
 uniform vec3 dark : source_color = vec3(0.16, 0.36, 0.14);
 uniform vec3 bright : source_color = vec3(0.50, 0.66, 0.22);
+// On islands everything is as in the meadow, whatever land they drift past.
+instance uniform bool rides = false;
 varying vec3 round_normal;
 varying float height;
 varying flat vec3 region;
@@ -15,11 +17,8 @@ void vertex() {
 	VERTEX.x += sway + sin(TIME * 4.0 + VERTEX.z * 3.0 + VERTEX.y * 2.0) * 0.02;
 	round_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	height = COLOR.r;
-	// Beyond the land, on islands, everything is as in the meadow.
-	vec2 uv = land_uv(root.xz);
-	bool ashore = land_span > 0.0 && all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)));
-	region = ashore ? mix(vec3(1.0), land_at(uv, GRASS).rgb / vec3(0.085, 0.165, 0.029), 0.55) : vec3(1.0);
-	sunlit = under_clouds(root.xz, TIME);
+	region = rides ? vec3(1.0) : mix(vec3(1.0), land_at(land_uv(root.xz), GRASS).rgb / vec3(0.085, 0.165, 0.029), 0.55);
+	sunlit = rides ? 1.0 : under_clouds(root.xz, TIME);
 }
 
 void fragment() {

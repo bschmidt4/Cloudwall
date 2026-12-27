@@ -2,6 +2,8 @@ shader_type spatial;
 // Cliffs, boulders and island undersides, with a mossy top where things grow, and snow high up.
 #include "land.gdshaderinc"
 uniform float moss = 1.0;
+// 0 where no snow can get in, such as in caves.
+uniform float open = 1.0;
 // For islands, so that the pattern moves along with them.
 uniform bool rides = false;
 varying vec3 world;
@@ -38,7 +40,7 @@ void fragment() {
 	c = mix(c, stone * 1.75, smoothstep(0.62, 0.7, brush) * 0.5);
 	float top = smoothstep(0.55, 0.78, up.y + (brush - 0.5) * 0.4);
 	c = mix(c, rides ? meadow(world.xz) : green, top * moss * kind.x);
-	ALBEDO = mix(c, vec3(0.74, 0.80, 0.88), top * snow_at(world.y, brush, kind.y));
+	ALBEDO = mix(c, vec3(0.74, 0.80, 0.88), top * open * snow_at(world.y, brush, kind.y));
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }

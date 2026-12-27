@@ -1,9 +1,10 @@
 // Shared look: soft two-tone light, and colors that ground and grass agree on.
 
 float hash21(vec2 p) {
-	p = fract(p * vec2(123.34, 456.21));
-	p += dot(p, p + 45.32);
-	return fract(p.x * p.y);
+	// The factors are small, so that kilometers away from the middle there are still digits left behind the point.
+	vec3 q = fract(vec3(p.xyx) * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
 }
 
 float vnoise(vec2 p) {

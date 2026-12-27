@@ -41,7 +41,7 @@ internal static class LoadTest
         string host = o.Get("host", "127.0.0.1"), scenario = o.Get("scenario", "crowd");
         var bots = new List<Bot>();
         // Only whoever has the map hears of what is built on it. The rest is fine without.
-        var land = scenario == "raid" ? LandMap.Load("game/world/testland.cwmap") : null;
+        var land = scenario == "raid" ? LandMap.Load($"game/world/{o.Get("map", "mainland")}.cwmap") : null;
         var clock = Stopwatch.StartNew();
         double next = 0, end = double.MaxValue, nextReport = 10;
         long measuredFrom = 0, snapshotsFrom = 0, heardFrom = 0;
@@ -145,7 +145,7 @@ internal static class LoadTest
             return;
         }
         if (!bot.WasJoined)
-            (bot.Home, bot.Since) = (scenario is "crowd" or "voices" or "island" ? s.Confirmed.Position : default, tick);
+            (bot.Home, bot.Since) = (scenario is "crowd" or "voices" or "island" or "spread" ? s.Confirmed.Position : default, tick);
         bot.WasJoined = true;
         if (scenario == "battle")
         {

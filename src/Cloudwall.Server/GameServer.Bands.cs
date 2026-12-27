@@ -49,12 +49,21 @@ public sealed partial class GameServer
         Creatures.SettleBands(roads, bandits);
     }
 
-    /// <summary>Whether something solid is between two places, for whoever wants to shoot. In short steps, as the ground is only there where someone asks for it.</summary>
+    /// <summary>How fast an arrow has to leave to fall onto something, and after how many seconds it does.</summary>
+    private static (Vector3 Speed, float Seconds) Lob(Vector3 from, Vector3 to)
+    {
+        float seconds = MathF.Max(0.02f, Vector3.Distance(from, to) / BanditArrow);
+        return ((to - from) / seconds + new Vector3(0f, ArrowFlight.Gravity / 2f * seconds, 0f), seconds);
+    }
+
+    /// <summary>Whether an arrow of theirs would hit something solid on its way. It flies in an arc, so it gets over the stakes around their camp.</summary>
     private bool InTheWay(Vector3 from, Vector3 to)
     {
-        int steps = Math.Max(1, (int)MathF.Ceiling(Vector3.Distance(from, to) / 12f));
+        var (speed, seconds) = Lob(from, to);
+        int steps = Math.Max(1, (int)MathF.Ceiling(Vector3.Distance(from, to) / 8f));
+        Vector3 At(int i) => i * seconds / steps is var t ? from + speed * t - new Vector3(0f, ArrowFlight.Gravity / 2f * t * t, 0f) : from;
         for (int i = 0; i < steps; i++)
-            if (_collision.Ray(Vector3.Lerp(from, to, i / (float)steps), Vector3.Lerp(from, to, (i + 1f) / steps), out _))
+            if (_collision.Ray(At(i), At(i + 1), out _))
                 return true;
         return false;
     }
@@ -141,10 +150,7 @@ public sealed partial class GameServer
         if (!_players.TryGetValue(c.Prey, out var target) || _options.Data.Items.FirstOrDefault(i => i.Arrow != null) is not { } arrow)
             return;
         Vector3 at = PlaceOf(c, CurrentTick, CurrentTick), chest = target.World + new Vector3(0f, ArrowFlight.SizeOf(target.State).Height * 0.6f, 0f), from = at + new Vector3(0f, 1.4f, 0f);
-        Vector3 way = chest - from;
-        float seconds = MathF.Max(0.02f, way.Length() / BanditArrow);
-        // High enough that it falls onto them.
-        Vector3 speed = way / seconds + new Vector3(0f, ArrowFlight.Gravity / 2f * seconds, 0f);
+        var (speed, _) = Lob(from, chest);
         float miss = (Random.Shared.NextSingle() * 2f - 1f) * BanditMiss, high = (Random.Shared.NextSingle() * 2f - 1f) * BanditMiss / 2f;
         speed = Vector3.Transform(speed, Quaternion.CreateFromAxisAngle(Vector3.UnitY, miss)) + new Vector3(0f, high * BanditArrow, 0f);
         Launch(null, 0, ArrowFlight.Launch(CurrentTick - 1, from, speed), new Shot(arrow, attack.Damage * c.Strength, ShotLook.Arrow));

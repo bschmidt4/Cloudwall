@@ -442,7 +442,7 @@ public sealed partial class GameServer
             // Nobody may be shut in: not by standing where it goes, and not by a bench in the way into a cellar or across a tunnel.
             if (kind == ObjectKind.Bench && _terrain?.Map.Inside(at + new Vector3(0f, 0.3f, 0f)) is { } spot && (spot.Cellar.Natural || !spot.Cell.InRoom))
                 continue;
-            if (_players.Values.Any(o => o != p && Vector3.DistanceSquared(o.World, at) < 25f && From(o.World + new Vector3(0f, 0.9f, 0f)) < 0.5f)
+            if (People.Any(o => o != p && Vector3.DistanceSquared(o.World, at) < 25f && MathF.Min(From(o.World + new Vector3(0f, 0.9f, 0f)), From(o.World + new Vector3(0f, 0.3f, 0f))) < 0.5f)
                 || (!new ObjectForm(kind).Wheeled && _terrain?.Map.NearCellarEntrance(at, new ObjectForm(kind).Length / 2f + 0.8f) == true)
                 || Objects!.WoodNear(at, 3f, (point, radius) => From(point) < radius))
                 continue;

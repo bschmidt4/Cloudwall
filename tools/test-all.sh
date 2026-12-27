@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds everything, then runs the unit tests and every game check side by side. With "load", also runs the
 # 200-player load tests with 20,000 pieces, 2,000 logs, 300 animals and 200 fires in the rain afterwards, on their own so that nothing
-# disturbs the timing: first a peaceful crowd, then a battle in which everyone is armed, then a raid with cannons, powder and staffs, then a crowd in which everyone talks, then 60 of them on one cloud island. Logs go to the folder it prints.
+# disturbs the timing: first a peaceful crowd, then a battle in which everyone is armed, then a raid with cannons, powder and staffs, then a crowd in which everyone talks, then 60 of them on one cloud island, then everyone on their own way across the land. MAP=testland does it on the small land. Logs go to the folder it prints.
 cd "$(dirname "$0")/.." || exit 1
 . tools/ready.sh
 G="${GODOT:?Set GODOT to the Godot console executable}"
@@ -31,6 +31,7 @@ for script in tools/test-*.sh; do
   P=$((P+10)); bash "$script" $P > "$D/$t.txt" 2>&1 & JOBS[$t]=$!
 done
 BAD=0
+LAND="${MAP:-mainland}"
 for t in "${!JOBS[@]}"; do wait ${JOBS[$t]} && echo "PASS $t" || { echo "FAIL $t"; BAD=1; grep -E -A6 'PROBLEM|FAIL|^failed ' "$D/$t.txt" | head -20; }; done
 # It measures timing, so it runs alone.
 island $((P+10)) > "$D/island.txt" 2>&1
@@ -38,13 +39,13 @@ island $((P+10)) > "$D/island.txt" 2>&1
 # and there may be only a few.
 smooth() { [ "$(grep -cE 'corrections=(0 |[1-3] largest=0\.0[0-4][0-9]m)' "$D/island.txt")" = 2 ]; }
 smooth && echo "PASS island" || { echo "FAIL island"; BAD=1; grep RESULT "$D/island.txt"; }
-# The name of a scenario, and any other flags for its server
+# The name of a scenario, and any other flags for its server, and where they start
 load() {
-  "$G" --headless --path game -- --server --map testland --start 0 --pieces 20000 --logs 2000 --rolling 30 ${2:-} --animals 300 --fires 200 --weather rain --metrics "$W/$1.csv" --world "$W/$1.db" --port $((P+30)) > "$D/$1-server.txt" 2>&1 & S=$!
+  "$G" --headless --path game -- --server --map "$LAND" ${3---start 0} --pieces 20000 --logs 2000 --rolling 30 ${2:-} --animals 300 --fires 200 --weather rain --metrics "$W/$1.csv" --world "$W/$1.db" --port $((P+30)) > "$D/$1-server.txt" 2>&1 & S=$!
   ready "$D/$1-server.txt"
   "${BOTS[@]}" proxy --listen $((P+31)) --port $((P+30)) --latency 100 --loss 2 > /dev/null 2>&1 & Q=$!
   sleep 1
-  "${BOTS[@]}" --port $((P+31)) --count 200 --scenario $1 --seconds 36 > "$D/$1-bots.txt" 2>&1
+  "${BOTS[@]}" --port $((P+31)) --count 200 --map "$LAND" --scenario $1 --seconds 36 > "$D/$1-bots.txt" 2>&1
   grep -E "RESULT|FIGHT|RAID|VOICES|ISLAND|PROBLEM" "$D/$1-bots.txt"
   kill -0 $S 2>/dev/null || { echo "PROBLEM: the server stopped by itself"; echo PROBLEM >> "$D/$1-bots.txt"; }
   kill $S $Q; wait $S $Q 2>/dev/null
@@ -58,5 +59,7 @@ if [ "$1" = load ]; then
   load raid "--shortcuts --house-owner bot1"
   load voices
   load island "--shortcuts --island-seed 3"
+  # From all starts, each on their own way
+  load spread "" ""
 fi
 exit $BAD

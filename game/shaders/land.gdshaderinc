@@ -15,7 +15,7 @@ vec2 land_uv(vec2 xz) {
 }
 
 vec4 land_at(vec2 uv, float what) {
-	return textureLod(land_look, vec3(uv, what), 0.0);
+	return textureLod(land_look, vec3(clamp(uv, 0.001, 0.999), what), 0.0);
 }
 
 vec3 grass_at(vec2 xz, vec2 uv) {

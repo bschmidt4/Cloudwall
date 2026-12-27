@@ -70,6 +70,8 @@ public partial class IslandView : Node3D
         var view = new MeshInstance3D { Mesh = Props.Detailed(p.Kind, p.Variant), Position = p.Position.ToGodot(), Rotation = new Vector3(0, p.Yaw, 0), Scale = Vector3.One * p.Scale };
         if (p.Kind == PropKind.Rock)
             view.MaterialOverride = Stone;
+        else
+            view.SetInstanceShaderParameter("rides", true);
         AddChild(view);
         return view;
     }

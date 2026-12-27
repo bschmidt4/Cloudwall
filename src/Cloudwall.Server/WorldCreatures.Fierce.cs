@@ -570,8 +570,7 @@ public sealed partial class WorldCreatures
             c.NextStun = tick + 5 * SimConfig.TickRate;
             Stun(c, tick, 30);
         }
-        Enrage(c, by);
-        bool reachable = !by.Safe && Attainable(c, by) && Vector2.Distance(by.Flat, here) < ChaseOf(c);
+        bool reachable = !by.Safe && Attainable(c, by) && Vector2.Distance(by.Flat, here) < (IsPerson(c) ? RageChase : attack.Chase);
         // It had no time to look while it was striking.
         if (reachable && CanGetAt(c, here, by))
             c.Reached = tick;
@@ -587,13 +586,19 @@ public sealed partial class WorldCreatures
             return;
         }
         if (c.Mood is Mood.Hunting or Mood.Fleeing)
+        {
+            Enrage(c, by);
             return;
+        }
         if (c.Cave != 0)
         {
             c.Prey = by.Id;
             Drop(c, tick, here, by);
         }
         else
+        {
             Rouse(c, by.Id, tick, here);
+            Enrage(c, by);
+        }
     }
 }

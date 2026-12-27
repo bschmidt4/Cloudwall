@@ -88,7 +88,7 @@ public sealed partial class WorldCreatures
     public event Action<Band>? Beaten;
     /// <summary>Whether people have built this close to a place.</summary>
     public Func<Vector2, float, bool>? Settled { get; set; }
-    /// <summary>Whether an arrow would hit something on its way, such as a hill, a tree or a tent. Without it only walls count.</summary>
+    /// <summary>Whether an arrow that is shot from one place at another would hit something on its way, such as a hill, a tree or a tent. Without it only walls count.</summary>
     public Func<Vector3, Vector3, bool>? Shields { get; set; }
     /// <summary>Players who build this close to a camp or ambush keep others from coming there.</summary>
     private const float Homestead = 40f;
@@ -387,11 +387,11 @@ public sealed partial class WorldCreatures
 
     private static float ChaseOf(Creature c) => c.Enraged ? RageChase : c.Rules.Attack!.Chase;
 
-    /// <summary>Nobody just stands there while someone out of their usual reach shoots them one by one.</summary>
+    /// <summary>Nobody just stands there while someone out of their usual reach shoots them one by one. Call once they are after someone, as they forget it when they give up.</summary>
     private void Enrage(Creature c, in Person by)
     {
         if (IsPerson(c) && Vector2.Distance(by.Flat, c.Home) > c.Rules.Attack!.Chase * 0.8f)
             foreach (var other in c.Band!.Members)
-                other.Enraged = true;
+                other.Enraged |= other.Mood == Mood.Hunting;
     }
 }
