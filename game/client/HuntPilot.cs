@@ -69,7 +69,8 @@ public sealed class HuntPilot : IPilot
         if (_step < 45 || _done)
             return default;
         int waited = _step - _since;
-        if (waited > 30 * (_stage == 1 && _role != "wearer" ? 55 : 20))
+        // Catching something takes a while, and whoever watches has to wait for it.
+        if (waited > 30 * (_role == "companion" ? 75 : _stage == 1 && _role != "wearer" ? 55 : 20))
         {
             _problems.Add($"stuck at stage {_stage}, with {_session.Creatures.Count} animals near");
             _done = true;
