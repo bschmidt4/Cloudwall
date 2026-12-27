@@ -235,7 +235,7 @@ public partial class BuildView
         _missing.Clear();
         foreach (var (kind, at) in design.Missing(home))
         {
-            var (place, turn) = home.PoseOf(kind.Shape, at);
+            var (place, turn) = home.PoseOfNew(kind.Shape, at);
             var ghost = new MeshInstance3D
             {
                 Mesh = BuildingField.MeshOf(kind.Shape, kind.Material, false, false), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = before.GetValueOrDefault(PieceForm.SlotOf(kind.Shape, at)) ?? _later,

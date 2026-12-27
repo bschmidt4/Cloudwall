@@ -122,7 +122,7 @@ public sealed partial class GameServer
         ship?.HitTick = CurrentTick;
         // A hair less than all of it would look and feel like nothing is left.
         bool broken = info.Worn >= 0.9999;
-        Vector3 middle = Under(ship).ToWorld(building.MiddleOf(piece.Shape, piece.At));
+        Vector3 middle = Under(ship).ToWorld(building.MiddleOf(piece));
         _writer.Begin(MessageType.PieceStruck).VarUInt(by);
         _writer.VarUInt(piece.Id);
         _writer.Byte((byte)(broken ? 100.0 : Math.Clamp(info.Worn * 100.0, 0.0, 99.0)));

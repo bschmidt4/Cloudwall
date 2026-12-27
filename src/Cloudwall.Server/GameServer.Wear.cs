@@ -91,7 +91,7 @@ public sealed partial class GameServer
             var info = _pieceInfo[piece.Id];
             // Some are younger than the last look at the building.
             long seconds = _wearTime - Math.Max(since, info.Since);
-            if (seconds <= 0 || Underground(building.MiddleOf(piece.Shape, piece.At)))
+            if (seconds <= 0 || Underground(building.MiddleOf(piece)))
                 continue;
             info.Worn += seconds / rules.Seconds(piece.Kind.Material, building.Roofed(piece), bare.Contains(piece), region);
             if (info.Worn >= 1.0)
@@ -111,7 +111,7 @@ public sealed partial class GameServer
     private void Crumble(Building building, Piece piece)
     {
         var ship = ShipOf(building);
-        Vector3 middle = Under(ship).ToWorld(building.MiddleOf(piece.Shape, piece.At));
+        Vector3 middle = Under(ship).ToWorld(building.MiddleOf(piece));
         var fallen = (ship?.Hull ?? Builds!).Remove(piece.Id);
         if (ship != null)
             _collision.PlaceFrames(Frames, CurrentTick);

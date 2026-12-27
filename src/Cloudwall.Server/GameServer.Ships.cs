@@ -318,7 +318,7 @@ public sealed partial class GameServer
             return ground;
         var on = Under(ship);
         Vector3 local = on.ToLocal(at);
-        return ship.Home.Pieces.Where(p => p.Shape is PieceShape.Keel or PieceShape.Floor).Select(p => ship.Home.MiddleOf(p.Shape, p.At)).OrderBy(m => Vector3.DistanceSquared(m, local))
+        return ship.Home.Pieces.Where(p => p.Shape is PieceShape.Keel or PieceShape.Floor).Select(p => ship.Home.MiddleOf(p)).OrderBy(m => Vector3.DistanceSquared(m, local))
             .Select(m => (Vector3?)on.ToWorld(m)).FirstOrDefault();
     }
 
@@ -333,7 +333,7 @@ public sealed partial class GameServer
         if (_herds.TryGetValue(ship.Id, out var crew))
             crew.DropOff(CurrentTick);
         var on = Under(ship);
-        var middles = all.Select(p => on.ToWorld(ship.Home.MiddleOf(p.Shape, p.At))).ToList();
+        var middles = all.Select(p => on.ToWorld(ship.Home.MiddleOf(p))).ToList();
         foreach (var middle in middles)
             Unsettle(middle, 3f);
         foreach (uint id in Objects?.Aboard(ship.Id) ?? [])

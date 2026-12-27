@@ -131,8 +131,7 @@ public static class PieceForm
     public static readonly Vector3 ChestSize = new(1.2f, 0.8f, 0.6f), BedSize = new(2f, 0.5f, 0.9f), HelmSize = new(0.8f, 1.1f, 0.4f), EngineSize = new(1.4f, 1.2f, 1.4f), PostSize = new(0.45f, 1.5f, 0.45f), CannonSize = new(1f, 1.2f, 1.2f);
     /// <summary>How thick a keel is, and how far the beam below it reaches down.</summary>
     public const float KeelThick = 0.4f, KeelDepth = 0.9f;
-    /// <summary>How high above the floor a balloon begins, and how wide it is.</summary>
-    public const float BalloonFrom = 0.6f, BalloonWidth = 2.5f;
+    public const float BalloonWidth = 2.5f;
     private const float Half = Grid / 2f;
 
     public static bool OnEdge(PieceShape shape) => shape is PieceShape.Wall or PieceShape.Window or PieceShape.Doorway or PieceShape.Gable or PieceShape.Door;
@@ -231,8 +230,9 @@ public static class PieceForm
             case PieceShape.Keel:
                 return [Box(-Half, Half, -KeelThick, 0f, 0f, Grid), Box(-0.3f, 0.3f, -KeelDepth, -KeelThick, 0f, Grid)];
             case PieceShape.Balloon:
-                const float wide = BalloonWidth / 2f, slim = wide * 0.7f;
-                return [Box(-wide, wide, BalloonFrom + 0.4f, Grid - 0.4f, 0f, BalloonWidth), Box(-slim, slim, BalloonFrom, Grid - 0.05f, 0f, 2f * slim)];
+                // Above where its rope is tied
+                const float wide = BalloonWidth / 2f, slim = wide * 0.7f, middle = Balloons.Reach;
+                return [Box(-wide, wide, middle - 0.8f, middle + 0.8f, 0f, BalloonWidth), Box(-slim, slim, middle - Balloons.Below, middle + Balloons.Below, 0f, 2f * slim)];
             case PieceShape.Sail:
                 // Nobody is stopped by the cloth.
                 return [Box(-0.12f, 0.12f, 0f, Grid, 0f, 0.24f)];

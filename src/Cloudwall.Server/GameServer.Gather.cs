@@ -543,7 +543,7 @@ public sealed partial class GameServer
             return;
         foreach (var building in Builds.Buildings.Values)
             foreach (var piece in building.Pieces)
-                ClearPlantsAround(building.MiddleOf(piece.Shape, piece.At));
+                ClearPlantsAround(building.MiddleOf(piece));
         foreach (var c in _terrain.Map.Cellars)
             ClearPlants(new GroundRect(c.MinX, c.MinZ, c.MaxX, c.MaxZ));
     }

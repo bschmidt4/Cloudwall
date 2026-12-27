@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Cloudwall.Game.World;
 using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
@@ -123,10 +124,11 @@ public sealed class BroadsidePilot : IPilot
             foreach (int w in Until(() => _guns.Fires, "it is loaded"))
                 yield return w;
             int side = i;
-            NVector3 Target() => Placed(other).ToWorld(new NVector3(-3f, 4.8f, side * 3f));
+            NVector3 Target() => Placed(other).ToWorld(Balloon(other, side));
             for (int k = 0; k < 30; k++)
             {
-                var to = Target() - _session.Here - new NVector3(0f, 1.6f, 0f);
+                // From the camera, which is behind them and to one side
+                var to = Target() - _guns.GetViewport().GetCamera3D().GlobalPosition.ToShared();
                 (_yaw, Pitch) = (MathF.Atan2(-to.X, -to.Z), MathF.Atan2(to.Y, new Vector2(to.X, to.Z).Length()));
                 yield return 1;
             }
@@ -161,6 +163,13 @@ public sealed class BroadsidePilot : IPilot
         yield return 5;
     }
 
+    /// <summary>The middle of one of the balloons on the left.</summary>
+    private static NVector3 Balloon(ShipFrame ship, int z)
+    {
+        var home = ship.Hull!.Buildings.Values.First();
+        return home.MiddleOf(home.Pieces.First(p => p.Shape == PieceShape.Balloon && p.At.X == -1 && p.At.Z == z));
+    }
+
     private IEnumerable<int> Save()
     {
         foreach (int w in Board(armed: false))
@@ -175,8 +184,8 @@ public sealed class BroadsidePilot : IPilot
         }
         ushort aboard = _session.Predicted.Frame;
         ShipFrame ship = _session.Frames.Ship(aboard)!;
-        _goal = new NVector3(-2.3f, 0f, 1.6f);
-        foreach (int w in Until(() => At(_goal.Value), "it stands below the balloons"))
+        _goal = new NVector3(0.6f, 0f, 1.6f);
+        foreach (int w in Until(() => At(_goal.Value), "it stands beside the balloons"))
             yield return w;
         for (int i = 0; i < 8; i++)
             if (_session.Pack.KindIn(i)?.Tool == ToolKind.Hammer)
@@ -189,8 +198,13 @@ public sealed class BroadsidePilot : IPilot
         // Looks at each of the two, and clicks.
         foreach (float z in new[] { 0f, 3f })
         {
-            var to = new NVector3(-3f, 4f, z) - _session.Predicted.Position - new NVector3(0f, 1.6f, 0f);
-            (_yaw, Pitch) = (MathF.Atan2(-to.X, -to.Z), MathF.Atan2(to.Y, new Vector2(to.X, to.Z).Length()));
+            // The camera moves along whenever they turn.
+            for (int k = 0; k < 15; k++)
+            {
+                var to = Balloon(ship, (int)(z / 3f)) - Placed(ship).ToLocal(_guns.GetViewport().GetCamera3D().GlobalPosition.ToShared());
+                (_yaw, Pitch) = (MathF.Atan2(-to.X, -to.Z), MathF.Atan2(to.Y, new Vector2(to.X, to.Z).Length()));
+                yield return 1;
+            }
             foreach (int w in Until(() => _prompt().Contains("Click: repair it"), "the balloon can be repaired"))
                 yield return w;
             // The server lets a blow or so pass between two repairs.

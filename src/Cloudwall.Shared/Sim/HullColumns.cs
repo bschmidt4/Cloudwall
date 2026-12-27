@@ -25,21 +25,21 @@ public static class HullColumns
             }
             columns[cell] = it;
         }
-        bool Fills(Piece p) => PieceForm.SlotOf(p.Shape, p.At).Kind is SlotKind.Cell or SlotKind.Volume;
+        bool Fills(Piece p) => p.Shape != PieceShape.Balloon && PieceForm.SlotOf(p.Shape, p.At).Kind is SlotKind.Cell or SlotKind.Volume;
         foreach (var piece in hull.Pieces.Where(Fills))
         {
             var cell = (piece.At.X, piece.At.Z);
             var middle = hull.MiddleOf(PieceShape.Floor, piece.At with { Level = 0 });
             columns.TryAdd(cell, (middle, float.MaxValue, float.MinValue));
-            // People climb onto roofs and balloons as well.
-            Reach(cell, piece, piece.Shape is PieceShape.Floor or PieceShape.Keel or PieceShape.Stairs or PieceShape.Roof or PieceShape.Balloon ? Headroom : 0f);
+            // People climb onto roofs as well.
+            Reach(cell, piece, piece.Shape is PieceShape.Floor or PieceShape.Keel or PieceShape.Stairs or PieceShape.Roof ? Headroom : 0f);
         }
         if (columns.Count == 0)
             return [];
-        // Walls and pillars stand between cells.
+        // Walls and pillars stand between cells, and balloons float anywhere.
         foreach (var piece in hull.Pieces.Where(p => !Fills(p)))
         {
-            var at = hull.MiddleOf(piece.Shape, piece.At);
+            var at = hull.MiddleOf(piece);
             Reach(columns.MinBy(c => new Vector2(c.Value.Middle.X - at.X, c.Value.Middle.Z - at.Z).LengthSquared()).Key, piece, 0f);
         }
         return [.. columns.Values.Select(c => new SolidBox(new Vector3(c.Middle.X, (c.Low + c.High) / 2f, c.Middle.Z), new Vector3(PieceForm.Grid - Slack, c.High - c.Low - Slack, PieceForm.Grid - Slack), Quaternion.Identity))];

@@ -65,7 +65,7 @@ public sealed class BuildingCollision
 
     public static Transform3D PoseOf(Building building, Piece piece)
     {
-        var (at, turn) = building.PoseOf(piece.Shape, piece.At);
+        var (at, turn) = building.PoseOf(piece);
         return new Transform3D(new Basis(new Quaternion(turn.X, turn.Y, turn.Z, turn.W)), at.ToGodot());
     }
 

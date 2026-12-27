@@ -86,7 +86,8 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
             drawn.Root.Position = building.Origin.ToGodot();
             AddChild(drawn.Root);
         }
-        var groups = building.Pieces.GroupBy(p => new Form(p.Shape, p.Kind.Material, LooksOpen(p), p.Shallow, pirates && p.Shape is (PieceShape.Balloon or PieceShape.Sail))).ToDictionary(g => g.Key, g => g.ToList());
+        // The balloons of ships move by themselves.
+        var groups = building.Pieces.Where(p => !ship || p.Shape != PieceShape.Balloon).GroupBy(p => new Form(p.Shape, p.Kind.Material, LooksOpen(p), p.Shallow, pirates && p.Shape is (PieceShape.Balloon or PieceShape.Sail))).ToDictionary(g => g.Key, g => g.ToList());
         foreach (var form in drawn.Parts.Keys.Where(f => !groups.ContainsKey(f)).ToList())
         {
             drawn.Parts.Remove(form, out var part);
@@ -149,6 +150,9 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
     /// <summary>Only the barrel of a cannon, around what it turns on.</summary>
     public static Mesh Barrel => MeshOf(PieceShape.Cannon, PieceMaterial.Wood, shallow: true);
 
+    /// <summary>Only the balloon, around its own middle.</summary>
+    public static Mesh Ball(bool pirates) => MeshOf(PieceShape.Balloon, PieceMaterial.Wood, shallow: true, pirates: pirates);
+
     /// <param name="open">Doors stand open, sails are furled, helms have no wheel, and cannons no barrel.</param>
     public static Mesh MeshOf(PieceShape shape, PieceMaterial material, bool open = false, bool shallow = false, bool pirates = false)
     {
@@ -193,14 +197,12 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
         }
         else if (shape == PieceShape.Balloon)
         {
-            const float from = PieceForm.BalloonFrom, tall = (PieceForm.Grid - from) / 2f;
-            AddBall(tones[Cloth], tones[Seam], new Vector3(0, from + tall, 0), new Vector3(1.42f, tall, 1.42f));
-            foreach (float x in new[] { -1f, 1f })
-                foreach (float z in new[] { -1f, 1f })
-                {
-                    Vector3 foot = new(x * half * 0.97f, 0, z * half * 0.97f), top = new(x * 0.95f, from + tall * 0.95f, z * 0.95f), along = top - foot;
-                    Box(2, (foot + top) / 2f, new Vector3(0.05f, along.Length(), 0.05f), new Basis(new Quaternion(Vector3.Up, along.Normalized())));
-                }
+            Vector3 middle = new(0, shallow ? 0f : Balloons.Reach, 0);
+            AddBall(tones[Cloth], tones[Seam], middle, new Vector3(1.32f, 1.25f, 1.32f));
+            // The knot that the rope is tied to
+            Box(2, middle + new Vector3(0, -Balloons.Below - 0.02f, 0), new Vector3(0.3f, 0.16f, 0.3f));
+            if (!shallow)
+                Box(2, new Vector3(0, Balloons.Rope / 2f, 0), new Vector3(0.07f, Balloons.Rope, 0.07f));
         }
         else if (shape == PieceShape.Sail)
         {

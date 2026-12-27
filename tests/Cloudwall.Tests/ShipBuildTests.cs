@@ -120,14 +120,14 @@ public sealed class ShipBuildTests
         Put("helm", 0, 0, 0);
         Put("keel", 0, 0, 1);
         Assert.Equal(BuildProblem.OneHelm, Try("helm", 0, 0, 1));
-        // A mast fits between a helm and a chest, but a balloon would sit on them.
-        Assert.Equal(BuildProblem.Taken, Try("balloon", 0, 0, 0));
+        // A mast fits between a helm and a chest, and so does the rope of a balloon.
+        Assert.Equal(BuildProblem.None, Try("balloon", 0, 0, 0));
         Assert.Equal(BuildProblem.NeedsFloor, Try("sail", 1, 0, 0));
         Put("sail", 0, 0, 0);
         Assert.Equal(BuildProblem.Taken, Try("engine", 0, 0, 0));
         Put("chest", 0, 0, 0, 2);
         Put("balloon", 0, 0, 1);
-        Assert.Equal(BuildProblem.Taken, Try("chest", 0, 0, 1, 1));
+        Assert.Equal(BuildProblem.None, Try("chest", 0, 0, 1, 1));
         // Nobody could get up these stairs any more.
         Put("keel", 0, 0, 2);
         Put("wood_stairs", 0, 0, 2);

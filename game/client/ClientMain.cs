@@ -199,8 +199,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (struck.By != _session.LocalId)
                 _others.GetValueOrDefault(struck.By)?.Swing();
         };
-        _session.PieceStruck += (by, _, _, _) =>
+        _session.PieceStruck += (by, piece, _, _) =>
         {
+            _ships.Hit(piece, by == _session.LocalId ? _self.Position : _others.GetValueOrDefault(by)?.Position);
             if (by != 0 && by != _session.LocalId)
                 _others.GetValueOrDefault(by)?.Swing();
         };
@@ -1412,7 +1413,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _deck = (state.Frame, deck.Yaw);
         _self.Ride(state.Burden == Burden.Flyer ? new Ridden(new FlyerKind(state.Flyer).Form) : state.Burden.Rides() ? _session.Rides : null);
         _self.Bucks = state.Buck > 0;
-        _ships.Draw(now, renderClock);
+        _ships.Draw(now, renderClock, [.. _others.Values.Append(_self).Where(o => o.Visible).Select(o => o.Position.ToShared())]);
         _islands.Draw(now, _self.Position);
         _hud.Island.Text = _islands.Text;
         _self.Hold(state.Burden is Burden.None or Burden.Flyer && state.Buck == 0 ? _session.InHand?.Index : null, _session.Data);

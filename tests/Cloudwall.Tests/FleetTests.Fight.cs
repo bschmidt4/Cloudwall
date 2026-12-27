@@ -110,7 +110,7 @@ public sealed partial class FleetTests
         Assert.True(cannon.Open && ann.FindPiece(cannon.Id)!.Value.Piece.Open);
         Assert.Equal(2, ann.Pack.CountOf(Item("cannonball")));
         uint target = other.Home.Pieces.First(p => p.Shape == PieceShape.Balloon && p.At is { X: -1, Z: 1 }).Id;
-        var (yaw, pitch) = Towards(s, ship, cannon, Now(s, other).ToWorld(other.Home.MiddleOf(PieceShape.Balloon, other.Home.Pieces.Single(p => p.Id == target).At)));
+        var (yaw, pitch) = Towards(s, ship, cannon, Now(s, other).ToWorld(other.Home.MiddleOf(other.Home.Pieces.Single(p => p.Id == target))));
         ann.UseShipCannon(cannon.Id, fires: true, yaw, pitch);
         s.Run(45);
         Assert.Single(shots);

@@ -31,7 +31,7 @@ public sealed partial class GameServer
     }
 
     private static bool AtHelm(ServerPlayer p, Ship ship, Piece helm, float slack) => p.State.Frame == ship.Id && p.State is { Down: 0, Climbing: false, Swimming: false }
-        && ShipRules.AtHelm(ship.Home.MiddleOf(helm.Shape, helm.At), p.State.Position, slack);
+        && ShipRules.AtHelm(ship.Home.MiddleOf(helm), p.State.Position, slack);
 
     /// <summary>Anyone aboard may steer, or nobody could ever take a ship.</summary>
     private BuildProblem TakeHelm(ServerPlayer p, Ship ship, Piece helm)

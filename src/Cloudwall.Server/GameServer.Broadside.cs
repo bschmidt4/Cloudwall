@@ -17,7 +17,7 @@ public sealed partial class GameServer
     private (Ship Ship, Piece Cannon)? CannonBeside(ServerPlayer p, uint id) => _options.Data.ShipCannon != null && CanLift(p) && p.State.Down == 0
         && FindPiece(id) is var (_, building, piece, ship) && ship != null && piece.Shape == PieceShape.Cannon && p.State.Frame == ship.Id
         && building.BoxesOf(piece).Min(b => b.DistanceTo(p.State.Position + new Vector3(0f, 0.9f, 0f))) <= ShipCannon.Reach + CannonSlack
-        && Sees(p, Under(ship).ToWorld(building.MiddleOf(piece.Shape, piece.At))) ? (ship, piece) : null;
+        && Sees(p, Under(ship).ToWorld(building.MiddleOf(piece))) ? (ship, piece) : null;
 
     /// <summary>Loads a cannon on a ship, or fires it to where they look, as seen from its deck.</summary>
     private bool OnUseShipCannon(ServerPlayer p, ref PacketReader r)

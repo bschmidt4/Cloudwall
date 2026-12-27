@@ -106,7 +106,7 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
         float nearest = ShipCannon.Reach;
         foreach (var piece in hull.Pieces)
             if (piece.Shape == PieceShape.Cannon && hull.BoxesOf(piece).Min(b => b.DistanceTo(chest)) is var away && away < nearest
-                && (hull.MiddleOf(piece.Shape, piece.At) - me.Position) with { Y = 0f } is var to && NVector3.Dot(to, ahead) > 0.3f * to.Length())
+                && (hull.MiddleOf(piece) - me.Position) with { Y = 0f } is var to && NVector3.Dot(to, ahead) > 0.3f * to.Length())
                 (cannon, nearest) = (piece, away);
         if (cannon == null)
             return;

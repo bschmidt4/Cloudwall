@@ -64,7 +64,7 @@ public partial class WorkView(ClientSession session, Cuts? cuts = null, Func<uin
         var on = ship?.PlacedAt(session.FrameNow, session.Frames) ?? default;
         var color = piece.Kind.Material == PieceMaterial.Stone ? Stone : Wood;
         if (by == 0)
-            Chips(on.ToWorld(building.MiddleOf(piece.Shape, piece.At)).ToGodot(), color, 24);
+            Chips(on.ToWorld(building.MiddleOf(piece)).ToGodot(), color, 24);
         else if (WhereIs(by) is { } feet && feet + new NVector3(0f, Drinking.EyeHeight - 0.2f, 0f) is var eyes)
             Chips(building.BoxesOf(piece).Select(b => on.ToWorld(b).Nearest(eyes)).MinBy(p => NVector3.DistanceSquared(p, eyes)).ToGodot(), color, 14);
     }

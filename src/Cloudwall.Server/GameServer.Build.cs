@@ -69,7 +69,7 @@ public sealed partial class GameServer
     {
         var ship = ShipOf(building);
         var on = Under(ship);
-        return pieces.Select(f => new Fallen(on.ToWorld(building.MiddleOf(f.Shape, f.At)), f.Kind, _pieceInfo[f.Id], ship?.Id ?? 0));
+        return pieces.Select(f => new Fallen(on.ToWorld(building.MiddleOf(f)), f.Kind, _pieceInfo[f.Id], ship?.Id ?? 0));
     }
 
     /// <summary>How many pieces fell when this world was opened, because the rules are stricter than when they were built.</summary>
@@ -131,7 +131,7 @@ public sealed partial class GameServer
                 continue;
             foreach (var gone in map.Remove(weak.Id).Prepend(weak))
             {
-                _fallenOnLoad.Add(new Fallen(on.ToWorld(building.MiddleOf(gone.Shape, gone.At)), gone.Kind, _pieceInfo[gone.Id], ship?.Id ?? 0));
+                _fallenOnLoad.Add(new Fallen(on.ToWorld(building.MiddleOf(gone)), gone.Kind, _pieceInfo[gone.Id], ship?.Id ?? 0));
                 ForgetPiece(gone.Id);
             }
             if (building.Pieces.Count == 0 && ship == null)
@@ -584,8 +584,8 @@ public sealed partial class GameServer
         }
         foreach (var gone in all)
         {
-            Objects?.WakeNear(building.MiddleOf(gone.Shape, gone.At), 3f);
-            Unsettle(building.MiddleOf(gone.Shape, gone.At), 3f);
+            Objects?.WakeNear(building.MiddleOf(gone), 3f);
+            Unsettle(building.MiddleOf(gone), 3f);
         }
         if (building.Pieces.Count == 0)
         {
@@ -694,13 +694,13 @@ public sealed partial class GameServer
                 Refuse(p, BuildProblem.Crewed);
                 return true;
             }
-            if (Sees(p, on.ToWorld(building.MiddleOf(piece.Shape, piece.At))))
+            if (Sees(p, on.ToWorld(building.MiddleOf(piece))))
                 (p.Chest, p.ChestToSend) = (id, true);
             return true;
         }
         if (piece.Shape == PieceShape.Bed)
         {
-            if (Sees(p, building.MiddleOf(piece.Shape, piece.At)))
+            if (Sees(p, building.MiddleOf(piece)))
                 UseBed(p, id);
             return true;
         }

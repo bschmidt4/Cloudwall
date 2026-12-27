@@ -23,7 +23,7 @@ public sealed partial class GameServer
         var (least, most) = ship.Frame.Box;
         var hull = new SolidBox((least + most) / 2f, most - least, Quaternion.Identity);
         foreach (var (building, piece, _) in Builds.PiecesNear(on.ToWorld(hull.Center), hull.Size.Length() / 2f + MoorReach))
-            if (piece.Shape == PieceShape.Post && Allowed(ship.Owner, _pieceInfo[piece.Id].Owner) && hull.DistanceTo(on.ToLocal(building.MiddleOf(piece.Shape, piece.At))) <= MoorReach)
+            if (piece.Shape == PieceShape.Post && Allowed(ship.Owner, _pieceInfo[piece.Id].Owner) && hull.DistanceTo(on.ToLocal(building.MiddleOf(piece))) <= MoorReach)
                 return true;
         return false;
     }

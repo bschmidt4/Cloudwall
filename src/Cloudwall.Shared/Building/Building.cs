@@ -42,7 +42,7 @@ public sealed class Piece(uint id, PieceKind kind, Place at)
 /// Pieces on one grid, which can lie at any angle in the world. Knows what holds what up: strength comes from the ground
 /// and gets less with every piece on the way.
 /// </summary>
-public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rules)
+public sealed partial class Building(uint id, Vector3 origin, float yaw, BuildRules rules)
 {
     public const int MaxPieces = 4000;
     private const int Ground = 100;
@@ -93,10 +93,27 @@ public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rule
         return [.. PieceForm.Boxes(shape, open, shallow).Select(b => b.Within(at, turn))];
     }
 
-    public SolidBox[] BoxesOf(Piece p) => BoxesOf(p.Shape, p.At, p.Open, p.Shallow);
+    public SolidBox[] BoxesOf(Piece p)
+    {
+        var (at, turn) = PoseOf(p);
+        return [.. PieceForm.Boxes(p.Shape, p.Open, p.Shallow).Select(b => b.Within(at, turn))];
+    }
 
     /// <summary>Pieces in the columns of cells around a point, somewhat more than asked for.</summary>
     public IEnumerable<Piece> Around(Vector3 world, float radius)
+    {
+        foreach (var piece in Standing(world, radius))
+            if (piece.Shape != PieceShape.Balloon)
+                yield return piece;
+        // They may float over other cells than their own.
+        if (_balloonsHere > 0)
+            foreach (var (id, (_, middle)) in Floating)
+                if (Vector3.Distance(middle, world) < radius + PieceForm.Grid)
+                    yield return _afloat[id];
+    }
+
+    /// <summary>The same by the cells that pieces were built in.</summary>
+    private IEnumerable<Piece> Standing(Vector3 world, float radius)
     {
         Vector3 local = ToLocal(world);
         int x0 = Math.Max(_minX, CellOf(local.X - radius) - 1), x1 = Math.Min(_maxX, CellOf(local.X + radius) + 1);
@@ -194,7 +211,7 @@ public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rule
             || kind.Shape == PieceShape.Stairs && At(slot with { Level = p.Level + 1 })?.Shape == PieceShape.Balloon;
         if (_slots.ContainsKey(slot) || stairsBelow || floorAbove || balloonInTheWay)
             return BuildProblem.Taken;
-        if (kind.Shape == PieceShape.Balloon || PieceForm.MidFloor(kind.Shape))
+        if (PieceForm.MidFloor(kind.Shape))
             for (int side = 0; side < 4; side++)
                 if (At(new Slot(SlotKind.Against, p.X, p.Level, p.Z, side)) is { } beside && Meets(kind.Shape, p, beside))
                     return BuildProblem.Taken;
@@ -206,7 +223,7 @@ public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rule
                     return BuildProblem.Taken;
         if (PieceForm.OnFloor(kind.Shape))
         {
-            if (At(new Slot(SlotKind.Volume, p.X, p.Level, p.Z)) is { } inside && (inside.Shape == PieceShape.Stairs || (!inside.Kind.OnLand || inside.Shape == PieceShape.Post) && Meets(kind.Shape, p, inside)))
+            if (At(new Slot(SlotKind.Volume, p.X, p.Level, p.Z)) is { } inside && (inside.Shape == PieceShape.Stairs || inside.Shape != PieceShape.Balloon && (!inside.Kind.OnLand || inside.Shape == PieceShape.Post) && Meets(kind.Shape, p, inside)))
                 return BuildProblem.Taken;
             // A bed reaches into the corners, where it could meet what stands against the next side.
             var box = BoxesOf(kind.Shape, p, open: false, shallow: false)[0];
@@ -323,6 +340,7 @@ public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rule
     {
         if (!_slots.TryAdd(PieceForm.SlotOf(piece.Shape, piece.At), piece))
             return false;
+        _balloons = null;
         var cell = (piece.At.X, piece.At.Z);
         if (!_columns.TryGetValue(cell, out var column))
             _columns[cell] = column = [];
@@ -336,7 +354,8 @@ public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rule
         (_minX, _maxX) = (Math.Min(_minX, piece.At.X), Math.Max(_maxX, piece.At.X));
         (_minZ, _maxZ) = (Math.Min(_minZ, piece.At.Z), Math.Max(_maxZ, piece.At.Z));
         Middle = ToWorld(new Vector3((_minX + _maxX + 1) / 2f, 0f, (_minZ + _maxZ + 1) / 2f) * PieceForm.Grid);
-        Reach = new Vector2(_maxX - _minX + 1, _maxZ - _minZ + 1).Length() / 2f * PieceForm.Grid;
+        _balloonsHere += piece.Shape == PieceShape.Balloon ? 1 : 0;
+        Reach = new Vector2(_maxX - _minX + 1, _maxZ - _minZ + 1).Length() / 2f * PieceForm.Grid + (_balloonsHere > 0 ? PieceForm.Grid : 0f);
         (piece.Strength, piece.Support) = StrengthFor(piece.Kind, piece.At);
         if (piece.Strength > 0)
             Spread([piece]);
@@ -379,6 +398,8 @@ public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rule
 
     private void Detach(Piece piece)
     {
+        _balloons = null;
+        _balloonsHere -= piece.Shape == PieceShape.Balloon ? 1 : 0;
         _slots.Remove(PieceForm.SlotOf(piece.Shape, piece.At));
         _columns[(piece.At.X, piece.At.Z)].Remove(piece);
         foreach (var (joint, _) in JointsOf(piece.Shape, piece.At))

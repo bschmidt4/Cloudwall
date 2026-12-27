@@ -400,7 +400,7 @@ public sealed partial class GameServer
             piece = parts.Count > 0 ? parts[Random.Shared.Next(parts.Count)] : ship.Home.Pieces.First();
             raider.AimsAt = piece.Id;
         }
-        return Under(ship).ToWorld(ship.Home.MiddleOf(piece.Shape, piece.At));
+        return Under(ship).ToWorld(ship.Home.MiddleOf(piece));
     }
 
     /// <summary>Tells everyone who is hunted, and doesn't know it yet.</summary>
@@ -474,7 +474,7 @@ public sealed partial class GameServer
         var cannon = _options.Data.ShipCannon!;
         foreach (var gun in ship.Home.Pieces.Where(p => p.Shape == PieceShape.Cannon).ToList())
         {
-            var post = ship.Home.MiddleOf(gun.Shape, gun.At).X > 0f ? PirateShip.RightGun : PirateShip.LeftGun;
+            var post = ship.Home.MiddleOf(gun).X > 0f ? PirateShip.RightGun : PirateShip.LeftGun;
             if (!raider.Crew.Members.Any(c => c.Home == post.At && c.AtPost(CurrentTick)))
                 continue;
             if (!raider.Loaded.TryGetValue(gun.Id, out uint ready))

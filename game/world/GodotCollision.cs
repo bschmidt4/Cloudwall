@@ -26,6 +26,8 @@ public sealed class GodotCollision : ICollisionWorld
     public const uint SmoothLayer = 32;
     /// <summary>The hulls of ships and what stands on them. Loose things pass through, because these jump instead of moving.</summary>
     public const uint ShipLayer = 128;
+    /// <summary>Balloons, which people push aside and see past. Only shots and grapples meet them.</summary>
+    public const uint AiryLayer = 256;
     /// <summary>Everything that people can stand on or bump into, and what wheels can.</summary>
     private const uint ForPeople = WorldLayer | CartLayer | ShipLayer, ForWheels = WorldLayer | ShipLayer;
     private const float Margin = 0.01f;
@@ -177,7 +179,7 @@ public sealed class GodotCollision : ICollisionWorld
         return PhysicsServer3D.SpaceGetDirectState(_space).IntersectRay(_sight).Count > 0;
     }
 
-    private readonly PhysicsRayQueryParameters3D _flight = new() { CollisionMask = WorldLayer | CartLayer | WallLayer | ShipLayer };
+    private readonly PhysicsRayQueryParameters3D _flight = new() { CollisionMask = WorldLayer | CartLayer | WallLayer | ShipLayer | AiryLayer };
 
     public bool Ray(NVector3 from, NVector3 to, out NVector3 at) => Ray(from, to, out at, out _);
 
@@ -242,7 +244,7 @@ public sealed class GodotCollision : ICollisionWorld
                 continue;
             NVector3 first = now.ToWorld(local), last = now.ToWorld(frame.PlacedAt(after, frames).ToLocal(to));
             if (NVector3.Distance(first, from) >= still || NVector3.Distance(last, to) >= still)
-                Alone(id, first, last, ShipLayer, [.. bodies.All], ref ship);
+                Alone(id, first, last, ShipLayer | AiryLayer, [.. bodies.All], ref ship);
         }
         _flight.Exclude = seen;
         bool any = Ray(from, to, out var at, out ushort other);
@@ -254,7 +256,7 @@ public sealed class GodotCollision : ICollisionWorld
 
     private readonly PhysicsRayQueryParameters3D _only = new() { CollisionMask = WorldLayer | WallLayer };
 
-    private readonly PhysicsRayQueryParameters3D _hook = new() { CollisionMask = WorldLayer | WallLayer | ShipLayer | CartLayer };
+    private readonly PhysicsRayQueryParameters3D _hook = new() { CollisionMask = WorldLayer | WallLayer | ShipLayer | CartLayer | AiryLayer };
 
     public bool Hook(NVector3 from, NVector3 to, out NVector3 at, out ushort frame)
     {

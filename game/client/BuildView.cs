@@ -41,7 +41,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     public bool CanUse => !IsMyBed && _piece != 0 && _near && session.Predicted.Burden != Burden.Helm && session.FindPiece(_piece)?.Piece.Shape is { } shape
         && (shape == PieceShape.Door || shape is PieceShape.Chest or PieceShape.Bed or PieceShape.Engine or PieceShape.Post && !session.Predicted.Burden.Mounted() || shape == PieceShape.Helm && AtHelm);
     private bool AtHelm => session.Predicted is { Burden: Burden.None, Grounded: true } me && session.FindPiece(_piece) is var (_, building, piece, ship) && ship?.Id == me.Frame
-        && ShipRules.AtHelm(building.MiddleOf(piece.Shape, piece.At), me.Position);
+        && ShipRules.AtHelm(building.MiddleOf(piece), me.Position);
     public string UsePrompt => session.FindPiece(_piece)?.Piece is not { } p ? "" : p.Shape switch
     {
         PieceShape.Chest => "E: open the chest",
@@ -55,7 +55,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     private string MyBed => !IsMyBed || !_near ? "" : session.Bed.In is > 0 and var wait
         ? $"Your bed. You can wake up here again in {(wait > 90 ? $"{Math.Ceiling(wait / 60)} minutes" : $"{Math.Ceiling(wait)} seconds")}\n" : "Your bed. You wake up here if you die\n";
     /// <summary>The middle of the piece the player looks at, if there is one.</summary>
-    public Vector3? LooksAt => session.FindPiece(_piece) is var (_, building, piece, ship) ? Under(ship).ToWorld(building.MiddleOf(piece.Shape, piece.At)).ToGodot() : null;
+    public Vector3? LooksAt => session.FindPiece(_piece) is var (_, building, piece, ship) ? Under(ship).ToWorld(building.MiddleOf(piece)).ToGodot() : null;
     private bool _near;
     /// <summary>The moment that ships are drawn at, which is not where they are solid.</summary>
     private double _tick;
@@ -297,7 +297,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         bool stoodOn = Problem == BuildProblem.None && StandsIn(kind.Shape, boxes, middle);
         if (stoodOn)
             Problem = BuildProblem.Blocked;
-        var (place, turn) = building.PoseOf(kind.Shape, site.At);
+        var (place, turn) = building.PoseOfNew(kind.Shape, site.At);
         // Slightly larger, so that it isn't lost inside whatever it touches.
         var pose = new Transform3D(new Basis(Vector3.Up, on.Yaw) * new Basis(new Quaternion(turn.X, turn.Y, turn.Z, turn.W)).Scaled(Vector3.One * 1.01f), on.ToWorld(place).ToGodot());
         Show(BuildingField.MeshOf(kind.Shape, kind.Material, false, shallow), pose, name, PieceForm.Turns(kind.Shape) || site is { Building: 0, AtCellar: false } ? "   R: turn it" : "");

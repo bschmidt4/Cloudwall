@@ -17,6 +17,7 @@ public partial class ShipField(ClientSession session) : Node3D
         public readonly ShipFrame Frame = frame;
         public readonly Node3D Root = new();
         public BuildingField? Hull;
+        public BalloonField? Balloons;
         /// <summary>What moves on it, for as long as this many pieces are there.</summary>
         public readonly Node3D Moving = new();
         public int Pieces = -1;
@@ -99,9 +100,23 @@ public partial class ShipField(ClientSession session) : Node3D
                 barrel.Basis = aimed is var (which, way) && which == id ? Basis.LookingAt(way.ToGodot(), Vector3.Up) : straight;
     }
 
+    /// <summary>Lets a balloon swing that was hit.</summary>
+    /// <param name="from">Where whoever hit it is.</param>
+    public void Hit(uint piece, Vector3? from)
+    {
+        if (session.FindPiece(piece) is not { Piece.Shape: PieceShape.Balloon, Ship: { } ship } it || _drawn.GetValueOrDefault(ship.Id)?.Balloons is not { } balloons)
+            return;
+        var away = ship.PlacedAt(session.FrameNow, session.Frames).ToWorld(it.Building.MiddleOf(it.Piece)).ToGodot() - (from ?? Vector3.Zero);
+        balloons.Hit(piece, away.Normalized() * 6f);
+    }
+
+    /// <summary>For checks: how far any balloon swings now.</summary>
+    public float Sways => _drawn.Values.Max(d => d.Balloons?.Farthest) ?? 0f;
+
     /// <param name="tick">The moment that islands and ships are shown at.</param>
     /// <param name="clock">The time that really passes, in seconds.</param>
-    public void Draw(double tick, double clock)
+    /// <param name="people">Where they stand who may push balloons aside.</param>
+    public void Draw(double tick, double clock, IReadOnlyList<System.Numerics.Vector3> people)
     {
         foreach (var ship in session.Frames.Ships)
         {
@@ -128,6 +143,7 @@ public partial class ShipField(ClientSession session) : Node3D
                 {
                     its.Root.AddChild(its.Hull = new BuildingField(ship.Hull, ship: true, pirates: ship.Pirates));
                     its.Root.AddChild(its.Moving);
+                    its.Root.AddChild(its.Balloons = new BalloonField(ship.Hull, ship.Pirates));
                 }
             }
             var at = ship.PlacedAt(tick, session.Frames);
@@ -135,6 +151,7 @@ public partial class ShipField(ClientSession session) : Node3D
             if (ship.Hull == null)
                 continue;
             Rig(its, ship.Hull);
+            its.Balloons!.Draw(at, passed, people, clock);
             var state = session.StateOf(ship.Id);
             its.Hull!.Furled = state.Throttle <= 0;
             for (int i = 0; i < its.Smoke.Count; i++)
