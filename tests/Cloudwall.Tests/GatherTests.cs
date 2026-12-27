@@ -42,8 +42,8 @@ public sealed class GatherTests : IDisposable
 
         public bool Ray(Vector3 from, Vector3 to, out Vector3 at)
         {
-            for (float t = 0f; t <= 1f; t += 0.05f)
-                if ((at = Vector3.Lerp(from, to, t)).Y < map.HeightAt(at.X, at.Z) || Wall?.Invoke(from, at) == true)
+            for (int i = 0; i <= 20; i++)
+                if ((at = Vector3.Lerp(from, to, i / 20f)).Y < map.HeightAt(at.X, at.Z) || Wall?.Invoke(from, at) == true)
                     return true;
             foreach (var (shape, place) in _islands)
             {

@@ -529,12 +529,31 @@ public sealed partial class GameServer
         if (state.Frame == 0 && Builds != null)
             for (int i = 0; i < 20 && Builds.PiecesNear(state.Position, 3f).Any(n => BuildingMap.Touches(n.Building.BoxesOf(n.Piece), state.Position)); i++)
                 state.Position.Y += 0.25f;
+        if (state.Frame == 0 && Objects?.Blocks(state.Position) == true)
+            state.Position = Aside(state.Position);
         state.LetGo();
         Strengthen(p, ref state);
         state.Calm();
         p.State = state;
         p.World = Frames.PositionAt(state.Frame, CurrentTick) + state.Position;
         return true;
+    }
+
+    /// <summary>The nearest free place on the ground beside a tent or something else that was put where someone was.</summary>
+    private Vector3 Aside(Vector3 from)
+    {
+        if (_terrain == null)
+            return from;
+        for (float far = 0.75f; far < 7f; far += 0.75f)
+            for (int i = 0; i < 12; i++)
+            {
+                (float sin, float cos) = MathF.SinCos(i * MathF.Tau / 12f);
+                var at = new Vector3(from.X + sin * far, 0f, from.Z + cos * far);
+                at.Y = _terrain.Map.StandingHeightAt(at.X, at.Z);
+                if (MathF.Abs(at.Y - from.Y) < 2.5f && !Objects!.Blocks(at) && Builds?.PiecesNear(at, 3f).Any(n => BuildingMap.Touches(n.Building.BoxesOf(n.Piece), at)) != true)
+                    return at;
+            }
+        return from;
     }
 
     /// <param name="by">Who killed them, if anyone did.</param>

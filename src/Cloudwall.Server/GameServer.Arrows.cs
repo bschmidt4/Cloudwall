@@ -199,7 +199,8 @@ public sealed partial class GameServer
         // Nobody can be hurt where a peaceful one came from, so nobody could stop whoever burns a house down from there.
         if (end == ArrowEnd.Stuck && arrow.Shot.Breaks > 0f && !(arrow.Peaceful && _options.Data.Combat != null))
             Smash(place, arrow.Shot.Breaks, onlyWood: arrow.Shot.Look == ShotLook.Fire);
-        if (end != ArrowEnd.Lost && Random.Shared.NextSingle() < arrow.Shot.Kind.Arrow?.Keeps && RoomFor(1))
+        // Those of bandits break, or hiding from an archer would be a way to get as many as one wants.
+        if (end != ArrowEnd.Lost && arrow.By != null && Random.Shared.NextSingle() < arrow.Shot.Kind.Arrow?.Keeps && RoomFor(1))
             // Back out of whatever it hit, or it would fall inside a wall.
             Leave(Frames.FrameFor(place, 0, CurrentTick), place - Vector3.Normalize(flying) * 0.3f, [new ItemStack(arrow.Shot.Kind.Index, 1)], default);
         return false;

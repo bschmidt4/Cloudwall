@@ -35,6 +35,7 @@ public sealed partial class GameServer
         if (Creatures == null || Bandits is not { } bandits)
             return;
         Creatures.Settled = (at, reach) => Builds?.PiecesNear(new Vector3(at.X, 0f, at.Y), reach, flat: true).Any() == true;
+        Creatures.Shields = InTheWay;
         Creatures.Came += SetUp;
         Creatures.Went += TakeDown;
         Creatures.Beaten += band =>
@@ -46,6 +47,16 @@ public sealed partial class GameServer
             return;
         _lively = true;
         Creatures.SettleBands(roads, bandits);
+    }
+
+    /// <summary>Whether something solid is between two places, for whoever wants to shoot. In short steps, as the ground is only there where someone asks for it.</summary>
+    private bool InTheWay(Vector3 from, Vector3 to)
+    {
+        int steps = Math.Max(1, (int)MathF.Ceiling(Vector3.Distance(from, to) / 12f));
+        for (int i = 0; i < steps; i++)
+            if (_collision.Ray(Vector3.Lerp(from, to, i / (float)steps), Vector3.Lerp(from, to, (i + 1f) / steps), out _))
+                return true;
+        return false;
     }
 
     private static void Rename(Camping camping, uint old, uint id)
@@ -68,8 +79,8 @@ public sealed partial class GameServer
         {
             var at = band.At + off;
             var place = new Vector3(at.X, _terrain!.Map.StandingHeightAt(at.X, at.Y), at.Y);
-            // Nobody who left the game in the middle of it wakes up inside a tent.
-            if (!float.IsFinite(place.Y) || form.Kind != ObjectKind.Cache && _players.Values.Any(p => Vector3.Distance(p.World, place) < form.Reach + 0.8f))
+            // Nobody who left the game in the middle of it wakes up inside a tent, and nobody who sleeps there is buried under one.
+            if (!float.IsFinite(place.Y) || form.Kind != ObjectKind.Cache && People.Any(p => Vector3.Distance(p.World, place) < form.Reach + 0.8f))
                 continue;
             uint id = Objects.AddProp(new ObjectPose(place, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw)), form, form.Kind == ObjectKind.Cache ? camping.Loot : null, guarded: form.Kind == ObjectKind.Cache && !band.Beaten);
             camping.Things.Add(id);

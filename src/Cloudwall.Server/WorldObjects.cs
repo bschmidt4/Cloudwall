@@ -876,7 +876,7 @@ public sealed class WorldObjects
             else if (item.Form.HasCargo)
                 WriteCargo(w, item.Contents);
             else if (item.Kind == ObjectKind.Campfire)
-                w.VarUInt((uint)SecondsLeft(item));
+                w.VarUInt((uint)SecondsLeft(item) << 1 | (item.Prop ? 1u : 0u));
             // What is in it is a surprise.
             else if (item.Kind == ObjectKind.Cache)
                 w.Byte((byte)(item.Contents.Length == 0 ? CacheState.Empty : item.Guarded ? CacheState.Guarded : CacheState.Full));

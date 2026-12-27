@@ -18,6 +18,8 @@ public sealed partial class WorldCreatures
         public Band? Band { get; internal init; }
         /// <summary>When it began to go in for a blow, or 0 while it leaves that to others.</summary>
         internal uint ClosesSince;
+        /// <summary>Someone hurt one of them from afar, so they come after whoever it was much further than usual.</summary>
+        internal bool Enraged;
     }
 
     public enum BandKind : byte
@@ -55,7 +57,8 @@ public sealed partial class WorldCreatures
         internal bool Lost;
         public bool IsLost => Lost;
         internal uint MovesAt;
-        internal uint LeftAt;
+        /// <summary>When others take the place of the dead, while some are still alive.</summary>
+        internal uint FullAt;
         /// <summary>What stands there, where everything is at a height of 0.</summary>
         internal IReadOnlyList<(ObjectForm Form, ObjectPose Pose)> Solid = [];
 
@@ -64,8 +67,8 @@ public sealed partial class WorldCreatures
         internal float Radius => Kind switch { BandKind.Camp => CampPlan.RadiusOf(Size), BandKind.Robbers => 5f, _ => 0f };
     }
 
-    /// <summary>How long a band that was left half beaten needs until it is complete again.</summary>
-    private const uint RecoverTicks = 10 * 60 * SimConfig.TickRate;
+    /// <summary>How far from their camp they go after whoever shot at them from out of reach. People have to stay near enough that nobody vanishes meanwhile.</summary>
+    private const float RageChase = 160f;
     /// <summary>Ambushes stay this far from camps, and from each other.</summary>
     private const float FromCamps = 90f, FromAmbushes = 250f;
     /// <summary>With more of them than this, two attack someone at the same time instead of one.</summary>
@@ -83,6 +86,8 @@ public sealed partial class WorldCreatures
     public event Action<Band>? Beaten;
     /// <summary>Whether people have built this close to a place.</summary>
     public Func<Vector2, float, bool>? Settled { get; set; }
+    /// <summary>Whether an arrow would hit something on its way, such as a hill, a tree or a tent. Without it only walls count.</summary>
+    public Func<Vector3, Vector3, bool>? Shields { get; set; }
     /// <summary>Players who build this close to a camp or ambush keep others from coming there.</summary>
     private const float Homestead = 40f;
 
@@ -129,7 +134,7 @@ public sealed partial class WorldCreatures
             Remove(c, killed: false, tick);
         if (!band.Appeared)
             return;
-        (band.Appeared, band.LeftAt) = (false, tick);
+        band.Appeared = false;
         Went?.Invoke(band);
     }
 
@@ -151,14 +156,14 @@ public sealed partial class WorldCreatures
             float nearest = band.Lost ? float.MaxValue : NearestTo(band.At, people).Distance;
             if (nearest < Appears)
             {
-                // Who is beaten is, but what stood there is still there.
-                if (!IsSettled(band))
+                // Who is beaten is, but what stood there is still there, whatever has been built beside it. Only others don't come.
+                if (band.Once || band.Beaten && tick < band.BackAt || !IsSettled(band))
                     Appear(band, tick);
                 continue;
             }
             if (band.Once)
                 continue;
-            bool renews = band.Beaten ? tick >= band.BackAt : band.Waiting.Count < band.Crew.Count && tick - band.LeftAt > RecoverTicks;
+            bool renews = band.Beaten ? tick >= band.BackAt : band.Waiting.Count < band.Crew.Count && tick >= band.FullAt;
             if (band.Kind == BandKind.Ambush && (renews || band.Lost || tick >= band.MovesAt))
                 LieInWait(band, tick, people);
             else if (renews)
@@ -217,6 +222,10 @@ public sealed partial class WorldCreatures
     private void Appear(Band band, uint tick)
     {
         band.Appeared = true;
+        // An animal may have strayed here since.
+        if (band.Radius > 0f)
+            foreach (var c in _all.Values.Where(c => c is { Band: null, Party: null, Cave: 0 } && Vector2.Distance(c.Trail.At(tick), band.At) < band.Radius + 2f).ToList())
+                Remove(c, killed: false, tick);
         // First, so that nobody ends up inside a tent.
         foreach (var kind in band.Waiting.ToList())
         {
@@ -250,10 +259,12 @@ public sealed partial class WorldCreatures
             band.Waiting.Add(c.Rules);
             return;
         }
+        float minutes = band.Kind == BandKind.Camp ? _bandits?.Camps.ReturnMinutes ?? 1f : _bandits?.Ambushes.ReturnMinutes ?? 1f;
+        // Leaving one alive must not be a way to have the others back sooner.
+        band.FullAt = tick + Math.Max(1, (uint)(minutes * 60f * SimConfig.TickRate));
         if (band.Members.Count + band.Waiting.Count > 0)
             return;
-        float minutes = band.Kind == BandKind.Camp ? _bandits?.Camps.ReturnMinutes ?? 1f : _bandits?.Ambushes.ReturnMinutes ?? 1f;
-        band.BackAt = tick + Math.Max(1, (uint)(minutes * 60f * SimConfig.TickRate));
+        band.BackAt = band.FullAt;
         Beaten?.Invoke(band);
     }
 
@@ -268,8 +279,8 @@ public sealed partial class WorldCreatures
         return false;
     }
 
-    /// <summary>Animals don't live where people have their camp.</summary>
-    private bool NearCamp(Vector2 at) => _bands.Any(b => b.Kind is BandKind.Camp or BandKind.Robbers && b.Appeared && Vector2.Distance(b.At, at) < b.Radius + 15f);
+    /// <summary>Animals don't live where people have their camp, even while nobody is near enough to see it.</summary>
+    private bool NearCamp(Vector2 at) => _bands.Any(b => b.Kind is BandKind.Camp or BandKind.Robbers && Vector2.Distance(b.At, at) < b.Radius + 15f);
 
     // --- What they do ---------------------------------------------------------------------------
 
@@ -307,7 +318,7 @@ public sealed partial class WorldCreatures
     /// <summary>Whom one of a band goes for: still the same, unless they are gone or someone else is much closer.</summary>
     private void Choose(Creature c, Vector2 here, IReadOnlyList<Person> people, uint tick)
     {
-        float chase = c.Rules.Attack!.Chase;
+        float chase = ChaseOf(c);
         bool Fits(in Person p) => !p.Safe && p.Cave == c.Cave && Vector2.Distance(p.Flat, c.Home) <= chase;
         float limit = Find(people, c.Prey) is { } prey && Fits(prey) ? Vector2.Distance(prey.Flat, here) * 0.5f : c.Rules.Alarm * 1.5f;
         foreach (var p in people)
@@ -366,5 +377,16 @@ public sealed partial class WorldCreatures
             Go(c, Leg.Standing(tick, here, Leg.FacingTo(here, prey.Flat)));
     }
 
-    private bool SeesPerson(Creature c, Vector2 here, in Person p) => !wall(OnGround(here, c.Cave) + new Vector3(0f, 1.4f, 0f), p.At + new Vector3(0f, 1.1f, 0f));
+    /// <summary>Whether an arrow would get to someone.</summary>
+    private bool SeesPerson(Creature c, Vector2 here, in Person p) => !(Shields ?? wall)(OnGround(here, c.Cave) + new Vector3(0f, 1.4f, 0f), p.At + new Vector3(0f, 1.1f, 0f));
+
+    private static float ChaseOf(Creature c) => c.Enraged ? RageChase : c.Rules.Attack!.Chase;
+
+    /// <summary>Nobody just stands there while someone out of their usual reach shoots them one by one.</summary>
+    private void Enrage(Creature c, in Person by)
+    {
+        if (IsPerson(c) && Vector2.Distance(by.Flat, c.Home) > c.Rules.Attack!.Chase * 0.8f)
+            foreach (var other in c.Band!.Members)
+                other.Enraged = true;
+    }
 }

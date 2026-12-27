@@ -161,6 +161,95 @@ public sealed class BanditTests
     }
 
     [Fact]
+    public void What_stood_in_a_beaten_camp_is_still_there_after_someone_builds_beside_it()
+    {
+        var w = new Wild(OnlyCamps, [new CampSite(Middle, 0f, 0)]);
+        var camp = Assert.Single(w.Creatures.Bands);
+        w.Run(60, Near);
+        foreach (var c in camp.Members.ToList())
+            w.Creatures.Hurt(c, 5000, w.Tick);
+        w.Creatures.Settled = (at, reach) => Vector2.Distance(at, Middle + new Vector2(30f, 0f)) < reach;
+        w.Run(60, Far);
+        Assert.False(camp.Appeared);
+        w.Run(60, Near);
+        Assert.True(camp.Appeared);
+        Assert.Empty(camp.Members);
+        // But others don't settle there again.
+        w.Run(70 * SimConfig.TickRate, Far);
+        w.Run(60, Near);
+        Assert.False(camp.Appeared);
+        // Those who come only once don't care.
+        var robbers = w.Creatures.Gather(WorldCreatures.BandKind.Robbers, Middle, 0f, Rules.Of(new Crew(1)), w.Tick);
+        w.Run(60, Near);
+        Assert.Single(robbers.Members);
+    }
+
+    [Fact]
+    public void Leaving_one_alive_does_not_bring_the_others_back_sooner()
+    {
+        var w = new Wild(OnlyCamps with { Camps = OnlyCamps.Camps with { ReturnMinutes = 20f } }, [new CampSite(Middle, 0f, 1)]);
+        var camp = Assert.Single(w.Creatures.Bands);
+        w.Run(60, Near);
+        foreach (var c in camp.Members.Skip(1).ToList())
+            w.Creatures.Hurt(c, 5000, w.Tick);
+        // The clock may jump, as nothing happens meanwhile.
+        w.Run(60, Far);
+        w.Tick += 18 * 60 * SimConfig.TickRate;
+        w.Run(60, Far);
+        w.Run(60, Near);
+        Assert.Single(camp.Members);
+        w.Run(60, Far);
+        w.Tick += 3 * 60 * SimConfig.TickRate;
+        w.Run(60, Far);
+        w.Run(60, Near);
+        Assert.Equal(6, camp.Members.Count);
+    }
+
+    [Fact]
+    public void Animals_neither_come_to_a_camp_nor_stay_when_it_appears()
+    {
+        var w = new Wild(OnlyCamps, [new CampSite(Middle, 0f, 2)]);
+        var hare = Data.Animals!.Kinds.First(k => k.Attack == null);
+        var inside = w.Creatures.Add(hare, Middle + new Vector2(3f, 0f), w.Tick);
+        var beside = w.Creatures.Add(hare, Middle + new Vector2(CampPlan.RadiusOf(2) + 30f, 0f), w.Tick);
+        w.Run(30, Near);
+        Assert.True(w.Creatures.Bands[0].Appeared);
+        Assert.DoesNotContain(inside.Id, w.Creatures.All.Keys);
+        Assert.Contains(beside.Id, w.Creatures.All.Keys);
+
+        // Before anyone is near enough to see the camp itself.
+        var rules = Data.Animals! with { Kinds = [.. Data.Animals.Kinds.Select(k => k.Attack == null ? k with { Lives = k.Lives.ToDictionary(l => l.Key, _ => 8f) } : k)] };
+        var creatures = new WorldCreatures(w.Map, rules, (_, _) => false);
+        creatures.SettleBands(RoadMap.Create(GatherTests.Land.Id, [new("A", Middle.X, Middle.Y), new("B", Middle.X + 9f, Middle.Y)], 0, [new RoadWay(0, 1, [Middle, Middle + new Vector2(9f, 0f)])], [new CampSite(Middle, 0f, 2)]), OnlyCamps);
+        for (uint tick = 1; tick < 40; tick++)
+            creatures.Update(tick, [Field + new Vector3(0f, 0f, 155f)], [], []);
+        Assert.False(creatures.Bands[0].Appeared);
+        Assert.NotEmpty(creatures.All);
+        Assert.All(creatures.All.Values, c => Assert.True(Vector2.Distance(c.Home, Middle) > CampPlan.RadiusOf(2) + 10f, $"a {c.Rules.Kind} lives {Vector2.Distance(c.Home, Middle)} m from the middle"));
+    }
+
+    [Fact]
+    public void Nobody_shoots_a_camp_dead_from_out_of_reach_while_the_others_watch()
+    {
+        var w = new Wild(OnlyCamps, [new CampSite(Middle, 0f, 1)]);
+        var camp = Assert.Single(w.Creatures.Bands);
+        Vector3 At(float away) => new(Field.X, GatherTests.Land.SurfaceAt(Field.X, Field.Z + away), Field.Z + away);
+        var from = At(78f);
+        w.Run(60, from, prey: true);
+        Assert.All(camp.Members, c => Assert.Equal(WorldCreatures.Mood.Calm, c.Mood));
+        var hit = camp.Members[0];
+        Assert.True(Vector2.Distance(hit.Home, new(from.X, from.Z)) > hit.Rules.Attack!.Chase);
+        w.Creatures.Provoke(hit, new WorldCreatures.Person(7, from), false, w.Tick);
+        Assert.All(camp.Members, c => Assert.Equal(WorldCreatures.Mood.Hunting, c.Mood));
+        w.Run(18 * SimConfig.TickRate, from, prey: true);
+        Assert.True(camp.Members.Min(c => Vector2.Distance(c.Trail.At(w.Tick), new(from.X, from.Z))) < 12f);
+        // Much too far away for them, so they give up and are as before.
+        w.Run(60 * SimConfig.TickRate, At(190f), prey: true);
+        Assert.All(camp.Members, c => Assert.Equal(WorldCreatures.Mood.Calm, c.Mood));
+        Assert.All(camp.Members, c => Assert.InRange(Vector2.Distance(c.Trail.At(w.Tick), c.Home), 0f, 12f));
+    }
+
+    [Fact]
     public void They_stay_in_their_camp_and_come_back_to_it()
     {
         var w = new Wild(OnlyCamps, [new CampSite(Middle, 0f, 2)]);
@@ -378,6 +467,73 @@ public sealed class BanditTests
         Assert.False(archer.Trail.Latest.Stance == Stance.Readies && MathF.Abs(archer.Trail.Latest.From.X - Field.X) < 4f, "it shoots at a wall");
     }
 
+    [Fact]
+    public void An_archer_does_not_shoot_at_a_hill_or_a_tree()
+    {
+        var (s, _, band) = Fight(new Crew(0, 1), 22f);
+        int asked = 0, calm = 0;
+        // Everything but walls, which it would see anyway.
+        s.Server.Creatures!.Shields = (_, _) => ++asked > 0;
+        s.Run(60);
+        for (int i = 0; i < 30 * 30; i++)
+        {
+            s.Run(1);
+            Assert.Equal(0, s.Server.ArrowsInTheAir);
+            calm += band.Members[0].Mood == WorldCreatures.Mood.Calm ? 1 : 0;
+        }
+        Assert.True(asked > 0);
+        // It gives up for a while, although it still hears someone there.
+        Assert.True(calm > 5 * SimConfig.TickRate, $"calm for {calm} ticks");
+    }
+
+    [Fact]
+    public void Their_arrows_break()
+    {
+        var (s, ann, _) = Fight(new Crew(0, 1), 17f);
+        int t = 0, arrows = 0;
+        s.Control = _ => (t++ / 60 % 2 == 0 ? -1f : 1f, 0f, 0f, Buttons.None);
+        for (int i = 0; i < 40 * 30; i++)
+        {
+            s.Run(1);
+            s.Server.Refresh(ann.LocalId);
+            arrows = Math.Max(arrows, ann.Arrows.Count == 0 ? 0 : (int)ann.Arrows.Max(a => a.Id));
+        }
+        Assert.True(arrows > 6);
+        Assert.DoesNotContain(s.Objects.Ids, id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Drop);
+    }
+
+    [Fact]
+    public void No_tent_is_put_on_someone_who_sleeps_there_and_nobody_wakes_up_in_one()
+    {
+        var s = new Session(Field + new Vector3(0f, 0.05f, 400f), data: Data);
+        var ann = s.Join("Ann");
+        // The one furthest from the safe area, where nobody's body stays behind.
+        var tent = CampPlan.Of(1, 0f).Where(t => t.Form is { Kind: ObjectKind.Camp } f && f.Variant != (byte)CampThing.Stakes).MinBy(t => t.At.X);
+        var there = Middle + tent.At;
+        var place = new Vector3(there.X, GatherTests.Land.SurfaceAt(there.X, there.Y) + 0.02f, there.Y);
+        bool TentThere() => s.Objects.Ids.Any(id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Camp && Vector3.Distance(s.Objects.PoseOf(id)!.Value.Position, place) < 0.5f);
+        s.Server.MoveTo(ann.LocalId, place);
+        // Nobody remembers people who were here only for a moment.
+        s.Run(320);
+        s.Clients.Remove(ann);
+        s.Net.ServerEnd.Disconnect(0, "");
+        s.Run(5);
+        var band = s.Server.Creatures!.Gather(WorldCreatures.BandKind.Camp, Middle, 0f, Rules.Of(new Crew(1)), s.Server.CurrentTick, size: 1, now: true);
+        Assert.NotEmpty(s.Objects.Ids);
+        Assert.False(TentThere());
+        foreach (var c in band.Members.ToList())
+            s.Server.Creatures.Hurt(c, 5000, s.Server.CurrentTick);
+        s.Server.Creatures.Dismiss(band, s.Server.CurrentTick);
+
+        // Even if something was put there after all.
+        uint put = s.Objects.AddProp(new ObjectPose(place, Quaternion.Identity), tent.Form);
+        Assert.True(s.Objects.Blocks(place));
+        ann = s.Join("Ann");
+        s.Run(10);
+        Assert.False(s.Objects.Blocks(ann.Predicted.Position));
+        Assert.InRange(Vector3.Distance(ann.Predicted.Position, place), 0.5f, 7f);
+    }
+
     // --- The chest ------------------------------------------------------------------------------
 
     private static uint Chest(Session s) => s.Objects.Ids.Single(id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Cache);
@@ -429,6 +585,8 @@ public sealed class BanditTests
                 Assert.True(s.Objects.Count > 10);
                 uint fire = s.Objects.Ids.Single(id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Campfire);
                 Assert.True(s.Objects.BurnsFor(fire) > 60);
+                Assert.True(ann.Objects[fire].Belongs);
+                Assert.InRange(ann.Objects[fire].SecondsLeft(s.Server.CurrentTick), 60f, 100000f);
                 s.Server.Creatures.Hurt(band.Members[0], 5000, s.Server.CurrentTick);
                 s.Server.MoveTo(ann.LocalId, s.Objects.PoseOf(fire)!.Value.Position + new Vector3(0f, 0.05f, 1.2f));
                 s.Run(5);

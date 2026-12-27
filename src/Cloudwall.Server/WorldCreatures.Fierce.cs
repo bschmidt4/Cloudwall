@@ -201,7 +201,7 @@ public sealed partial class WorldCreatures
         }
         if (c.Mood == Mood.Hunting && IsPerson(c))
             Choose(c, here, people, tick);
-        if (Find(people, c.Prey) is not { Safe: false } prey || prey.Cave != c.Cave || Vector2.Distance(prey.Flat, c.Home) > attack.Chase)
+        if (Find(people, c.Prey) is not { Safe: false } prey || prey.Cave != c.Cave || Vector2.Distance(prey.Flat, c.Home) > ChaseOf(c))
         {
             CalmDown(c, tick, here);
             return;
@@ -342,7 +342,7 @@ public sealed partial class WorldCreatures
     private void CalmDown(Creature c, uint tick, Vector2 here)
     {
         (c.Mood, c.Prey, c.CalmSince, c.NextStrike, c.RunsSince, c.ClosesSince) = (Mood.Calm, 0, tick, tick + ShunTicks, 0, 0);
-        c.Leaves = c.Angry = false;
+        c.Leaves = c.Angry = c.Enraged = false;
         c.Until = tick + (uint)_random.Next(10, 40);
         // A crawler climbs up again wherever it is.
         Go(c, Leg.Standing(tick, here, c.Trail.Latest.Facing, c.Cave != 0 ? Stance.Hangs : Stance.Free));
@@ -570,7 +570,8 @@ public sealed partial class WorldCreatures
             c.NextStun = tick + 5 * SimConfig.TickRate;
             Stun(c, tick, 30);
         }
-        bool reachable = !by.Safe && Attainable(c, by) && Vector2.Distance(by.Flat, here) < attack.Chase;
+        Enrage(c, by);
+        bool reachable = !by.Safe && Attainable(c, by) && Vector2.Distance(by.Flat, here) < ChaseOf(c);
         // It had no time to look while it was striking.
         if (reachable && CanGetAt(c, here, by))
             c.Reached = tick;

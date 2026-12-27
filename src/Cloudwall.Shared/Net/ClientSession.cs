@@ -1379,11 +1379,11 @@ public sealed class ClientSession : IDisposable
                     var pose = ObjectPose.Read(ref r);
                     var items = form.Kind == ObjectKind.Drop ? ItemStack.Read(ref r) : default;
                     var load = form.HasCargo ? ReadCargo(ref r) : [];
-                    uint burns = form.Kind == ObjectKind.Campfire ? r.VarUInt() : 0;
+                    uint fire = form.Kind == ObjectKind.Campfire ? r.VarUInt() : 0, burns = fire >> 1;
                     var state = form.Kind == ObjectKind.Cache ? (CacheState)r.Byte() : CacheState.Empty;
                     if (r.Failed || load == null)
                         break;
-                    var item = _objects[id] = new RemoteObject(id, form, items, on, on == 0 ? null : () => Frames.PositionAt(on, ServerTick(_now))) { State = state, Cargo = load, BurnsUntil = tick + burns * (double)SimConfig.TickRate };
+                    var item = _objects[id] = new RemoteObject(id, form, items, on, on == 0 ? null : () => Frames.PositionAt(on, ServerTick(_now))) { State = state, Belongs = (fire & 1) != 0, Cargo = load, BurnsUntil = tick + burns * (double)SimConfig.TickRate };
                     item.Add(tick, pose, resting);
                     ObjectChanged?.Invoke(item);
                 }
