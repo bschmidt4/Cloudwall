@@ -12,6 +12,9 @@ varying vec3 world;
 varying vec3 up;
 varying float sunlit;
 
+// How much of the sun rays reach from here
+varying float seen;
+
 void vertex() {
 	world = rides ? VERTEX : (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	up = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -19,6 +22,8 @@ void vertex() {
 }
 
 void fragment() {
+	vec2 rays = rays_at(SCREEN_UV);
+	seen = rays.x;
 	vec3 dx = dFdx(world), dy = dFdy(world);
 	float far = far_off(length(VERTEX));
 	vec4 some = vec4(0.0), more = vec4(0.0);
@@ -54,8 +59,10 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
+	AO = open_to(rays);
+	EMISSION += ALBEDO * back_from(SCREEN_UV);
 }
 
 void light() {
-	DIFFUSE_LIGHT += soft(dot(NORMAL, LIGHT)) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit : 1.0) * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += soft(dot(NORMAL, LIGHT)) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit * seen : 1.0) * LIGHT_COLOR / PI;
 }

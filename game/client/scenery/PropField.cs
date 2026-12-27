@@ -101,6 +101,8 @@ public partial class PropField : Node3D
                 Multimesh = many,
                 CastShadow = detailed ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
             };
+            if (!detailed)
+                drawn.AddToGroup(RayScene.Distant);
             node.AddChild(drawn);
             if (group.Key.Kind != PropKind.Lotus)
                 continue;

@@ -14,6 +14,9 @@ varying float sunlit;
 // How much this passes for a field of grass seen from far away
 varying float meadow;
 
+// How much of the sun rays reach from here
+varying float seen;
+
 void vertex() {
 	world = rides ? VERTEX : (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	up = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -21,6 +24,8 @@ void vertex() {
 }
 
 void fragment() {
+	vec2 rays = rays_at(SCREEN_UV);
+	seen = rays.x;
 	vec3 dx = dFdx(world), dy = dFdy(world);
 	float n = vnoise(world.xz * 0.35), broad = vnoise(world.xz * 0.018);
 	float steep = 1.0 - up.y + (n - 0.5) * 0.09;
@@ -96,10 +101,12 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
+	AO = open_to(rays);
+	EMISSION += ALBEDO * back_from(SCREEN_UV);
 }
 
 void light() {
 	// Light comes through the blades toward whoever faces the sun.
 	float through = pow(clamp(dot(-LIGHT, VIEW), 0.0, 1.0), 3.0) * clamp(meadow, 0.0, 1.0) * 0.25;
-	DIFFUSE_LIGHT += (max(dot(NORMAL, LIGHT), 0.0) + through) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit : 1.0) * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += (max(dot(NORMAL, LIGHT), 0.0) + through) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit * seen : 1.0) * LIGHT_COLOR / PI;
 }

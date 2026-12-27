@@ -57,6 +57,22 @@ wake={
 "type": "sampler2D",
 "value": ""
 }
+ray_sun={
+"type": "sampler2D",
+"value": ""
+}
+ray_light={
+"type": "sampler2D",
+"value": ""
+}
+ray_mirror={
+"type": "sampler2D",
+"value": ""
+}
+rays_on={
+"type": "float",
+"value": 0.0
+}
 blades_reach={
 "type": "float",
 "value": 0.0

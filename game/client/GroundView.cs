@@ -162,6 +162,7 @@ public partial class GroundView : Node3D
             MaterialOverride = _ground, Mesh = BuildFar(wanted.Key), Visible = !wanted.Ready && !wanted.OneByOne,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
+        wanted.Far.AddToGroup(RayScene.Distant);
         return nearest < 1e5f;
     }
 

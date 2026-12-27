@@ -11,6 +11,9 @@ varying flat float snowy;
 varying vec3 up;
 varying float sunlit;
 
+// How much of the sun rays reach from here
+varying float seen;
+
 void vertex() {
 	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	stone = tint;
@@ -25,12 +28,16 @@ void vertex() {
 }
 
 void fragment() {
+	vec2 rays = rays_at(SCREEN_UV);
+	seen = rays.x;
 	vec3 c = texture(picture, UV).rgb;
 	ALBEDO = mix(c * stone, vec3(0.74, 0.80, 0.88) * (0.8 + c * 0.6), smoothstep(0.35, 0.7, up.y) * snowy);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
+	AO = open_to(rays);
+	EMISSION += ALBEDO * back_from(SCREEN_UV);
 }
 
 void light() {
-	DIFFUSE_LIGHT += soft(dot(NORMAL, LIGHT)) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit : 1.0) * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += soft(dot(NORMAL, LIGHT)) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit * seen : 1.0) * LIGHT_COLOR / PI;
 }

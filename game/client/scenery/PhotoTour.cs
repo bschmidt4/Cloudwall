@@ -85,6 +85,8 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             [
                 ("1-start", Place("Meadow", 6, 3, 6), Place("Meadow", -60, 4, -50)),
                 ("1a-runner", _around + new Vector3(0, 3.4f, 5.6f), _around + new Vector3(0, 0f, 1.5f)),
+                ("1b-lake", Place("Lake 1", 40, 5, 25), Place("Lake 1", 0, -3, 0)),
+                ("1c-under-trees", Place("Forest", 20, 1.7f, 30), Place("Forest", 60, 2f, 60)),
                 ("2-mountains", Place("Mountains 1", -500, 60, -300), Place("Mountains 1", 0, 0, 0)),
                 ("3-canyon", Place("Canyon 1", 0, 30, 80), Place("Canyon 1", 60, -10, -60)),
                 ("4-swamp", Place("Swamp 1", 0, 6, 0), Place("Swamp 1", 60, 0, 40)),
@@ -163,6 +165,8 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         float scale = GetViewport().Scaling3DScale;
         if (Sward.On)
             GD.Print("[photos] tufts: " + string.Join("; ", GetTree().Root.FindChildren("*", "", true, false).OfType<Sward>().Select(s => string.Join(" ", s.Tally()))));
+        if (Rays.On)
+            GD.Print($"[photos] rays: {_atmosphere.RayThings} things");
         GD.Print($"[photos] {name}: gpu {_gpuMs / MeasureFrames:0.0} ms, cpu {_cpuMs / MeasureFrames:0.0} ms per frame at {image.GetWidth() * scale:0}x{image.GetHeight() * scale:0}, " +
                  $"{Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame) / 1e6:0.0}M triangles, " +
                  $"{System.Environment.WorkingSet / 1e6:0} MB, slowest frame {_slowest * 1000:0} ms");

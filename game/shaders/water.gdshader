@@ -37,6 +37,13 @@ void fragment() {
 		c = mix(vec3(0.20, 0.50, 0.66), vec3(0.95, 0.99, 1.0), smoothstep(0.28, 0.62, s));
 		depth = 0.5;
 	}
+	// What stands around it is mirrored, broken up by the ripples.
+	if (rays_on > 0.5 && falling < 0.5) {
+		vec4 shows = textureLod(ray_mirror, SCREEN_UV + (ripples.rg - 0.45) * vec2(0.03, 0.06) / (1.0 + length(VERTEX) * 0.03), 0.0);
+		float much = clamp(shows.a, 0.0, 1.0) * mix(0.22, 0.75, low) * (1.0 - shore) * (1.0 - mud * 0.5);
+		c *= 1.0 - much;
+		EMISSION = shows.rgb * much;
+	}
 	ALBEDO = c;
 	ALPHA = falling > 0.5 ? 0.95 : max(mix(mix(0.6, 0.8, mud), 0.94, clamp(depth * 2.0, 0.0, 1.0)), max(shore * 0.9, low * 0.9));
 	ROUGHNESS = 1.0;

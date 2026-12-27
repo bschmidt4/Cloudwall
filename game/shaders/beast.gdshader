@@ -20,6 +20,9 @@ instance uniform vec2 nod = vec2(0.0);
 // How far it has walked, how far its legs swing, and how far they are drawn up behind it
 instance uniform vec3 gait = vec3(0.0);
 
+// How much of the sun rays reach from here
+varying float seen;
+
 void vertex() {
 	vec3 v = VERTEX;
 	float leg = clamp((hip - v.y) / hip, 0.0, 1.0) * smoothstep(apart, apart + 0.08, abs(v.x) + 0.0001);
@@ -40,12 +43,16 @@ void vertex() {
 }
 
 void fragment() {
+	vec2 rays = rays_at(SCREEN_UV);
+	seen = rays.x;
 	ALBEDO = mix(texture(picture, UV).rgb * tint, vec3(0.9, 0.1, 0.05), flash);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	if (!FRONT_FACING) NORMAL = -NORMAL;
+	AO = open_to(rays);
+	EMISSION += ALBEDO * back_from(SCREEN_UV);
 }
 
 void light() {
-	DIFFUSE_LIGHT += soft(dot(NORMAL, LIGHT)) * ATTENUATION * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += soft(dot(NORMAL, LIGHT)) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? seen : 1.0) * LIGHT_COLOR / PI;
 }

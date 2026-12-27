@@ -79,6 +79,7 @@ public partial class IslandView : Node3D
     {
         var shape = Shape = IslandShape.Of(seed, radius);
         int region = Math.Max(0, (int)shape.Biome - 1);
+        AddToGroup(RayScene.Carries);
         AddChild(Side(shape, 0, shape.TopIndexCount, Look.Material("ground", ("rides", true), ("region", region), ("turf", Turf(shape.Biome)))));
         AddChild(Side(shape, shape.TopIndexCount, shape.Indices.Length - shape.TopIndexCount, Look.Material("rock", ("rides", true), ("region", region))));
 

@@ -24,6 +24,9 @@ uvec3 pcg(uvec3 v) {
 }
 vec3 chance(uvec3 h) { return vec3(h >> uvec3(8u)) / 16777216.0; }
 
+// How much of the sun rays reach from here
+varying float seen;
+
 void vertex() {
 	uint id = uint(MODEL_MATRIX[0].x);
 	uint hue = uint(MODEL_MATRIX[0].y);
@@ -92,6 +95,8 @@ void vertex() {
 }
 
 void fragment() {
+	vec2 rays = rays_at(SCREEN_UV);
+	seen = rays.x;
 	// A point that only grazes a blade reads what lies past its edge, so nothing may be taken as it comes.
 	float up = clamp(tip, 0.0, 1.0), close = clamp(near, 0.0, 1.0), blows = clamp(gust, 0.0, 1.0);
 	vec3 c = drifts(pow(clamp(COLOR.rgb, vec3(0.0), vec3(1.0)), vec3(2.2)), patchy);
@@ -100,12 +105,13 @@ void fragment() {
 	vec3 n = (VIEW_MATRIX * vec4(round_n, 0.0)).xyz;
 	NORMAL = n / max(length(n), 0.0001);
 	ROUGHNESS = 1.0;
-	AO = mix(1.0, 0.55 + 0.45 * up, close);
+	AO = (mix(1.0, 0.55 + 0.45 * up, close)) * open_to(rays);
 	AO_LIGHT_AFFECT = 0.3;
+	EMISSION += ALBEDO * back_from(SCREEN_UV);
 }
 
 void light() {
-	float sunny = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit : 1.0), up = clamp(tip, 0.0, 1.0);
+	float sunny = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit * seen : 1.0), up = clamp(tip, 0.0, 1.0);
 	// The sun shines through the points of blades that stand between it and the viewer, and runs along others.
 	float through = pow(clamp(dot(-LIGHT, VIEW), 0.0, 1.0), 3.0) * up * 0.45;
 	vec3 half_way = LIGHT + VIEW;

@@ -10,6 +10,9 @@ varying flat vec2 looks;
 varying float tip;
 varying flat float sunlit;
 
+// How much of the sun rays reach from here
+varying float seen;
+
 void vertex() {
 	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	float away = distance(root, CAMERA_POSITION_WORLD);
@@ -30,14 +33,19 @@ void vertex() {
 }
 
 void fragment() {
+	vec2 rays = rays_at(SCREEN_UV);
+	// Light gets through and between plants, so they never go as dark as a wall would.
+	seen = mix(0.3, 1.0, rays.x);
 	vec4 c = texture(pictures, vec3(UV, looks.x));
 	if (c.a < 0.5) discard;
 	ALBEDO = c.rgb * looks.y * mix(0.7, 1.12, tip);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	if (!FRONT_FACING) NORMAL = -NORMAL;
+	AO = open_to(rays);
+	EMISSION += ALBEDO * back_from(SCREEN_UV);
 }
 
 void light() {
-	DIFFUSE_LIGHT += max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit : 1.0) * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit * seen : 1.0) * LIGHT_COLOR / PI;
 }

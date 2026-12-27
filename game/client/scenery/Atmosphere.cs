@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Cloudwall.Shared.World;
 using Godot;
 using Environment = Godot.Environment;
@@ -16,6 +17,10 @@ public partial class Atmosphere : Node3D
     private DirectionalLight3D _light = null!;
     private Environment _air = null!;
     private readonly Veil? _veil = Sward.Can ? new Veil() : null;
+    private readonly Rays? _rays = Rays.On ? new Rays() : null;
+
+    /// <summary>For measuring: how many things rays may meet.</summary>
+    public int RayThings => _rays?.Things ?? 0;
 
     public override void _ExitTree() => _veil?.End();
 
@@ -146,6 +151,10 @@ public partial class Atmosphere : Node3D
         _air.FogDensity = ClearHaze * mood.Thick + 0.004f * weather.Falling + 0.10f * weather.Sand * weather.Sand + 0.06f * weather.Mist * weather.Mist + 0.06f * weather.Frost * weather.Frost + 0.018f * weather.Ash * weather.Ash;
         _air.FogSkyAffect = Mathf.Clamp(weather.Sand + weather.Mist + weather.Frost + 0.85f * weather.Ash, 0f, 1f);
         _air.AmbientLightEnergy += 1.4f * Flare;
+        if (_rays == null)
+            return;
+        static Color Lit(Color c, float energy) => c.SrgbToLinear() is var l ? new Color(l.R * energy, l.G * energy, l.B * energy) : default;
+        _rays.Light = (night ? moon : sun, Lit(_light.LightColor, _light.LightEnergy), Lit(_air.AmbientLightColor, _air.AmbientLightEnergy), Lit(_air.FogLightColor, 1f), (night ? 0.5f * moonUp : daylight) * (1f - gray));
     }
 
     public override void _Ready()
@@ -158,7 +167,7 @@ public partial class Atmosphere : Node3D
         });
         AddChild(new WorldEnvironment
         {
-            Compositor = _veil != null ? new Compositor { CompositorEffects = [_veil] } : null,
+            Compositor = _veil != null || _rays != null ? new Compositor { CompositorEffects = [.. new CompositorEffect?[] { _rays, _veil }.OfType<CompositorEffect>()] } : null,
             Environment = _air = new Environment
             {
                 BackgroundMode = Environment.BGMode.Sky,
@@ -175,7 +184,8 @@ public partial class Atmosphere : Node3D
                 GlowEnabled = true,
                 GlowIntensity = 0.35f,
                 GlowBloom = 0.03f,
-                SsaoEnabled = true,
+                // Rays find out for themselves how open a place is.
+                SsaoEnabled = _rays == null,
                 SsaoRadius = 1.4f,
                 SsaoIntensity = 1.2f,
                 AdjustmentEnabled = true,
@@ -183,6 +193,8 @@ public partial class Atmosphere : Node3D
             },
         });
         AddChild(_sea);
+        if (_rays != null)
+            AddChild(new RayScene(_rays));
         AddChild(new MeshInstance3D
         {
             Mesh = new QuadMesh { Size = new Vector2(2f, 2f) }, MaterialOverride = _flare, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,

@@ -22,3 +22,25 @@ float fbm(vec2 p) {
 float soft(float d) {
 	return clamp((d + 0.25) / 1.25, 0.0, 1.0);
 }
+
+// What real rays found out about each point of the picture, where the card can follow them. See Rays.cs.
+// How much of the sun is seen from there, and how much of the sky
+global uniform sampler2D ray_sun : repeat_disable, filter_nearest;
+// The light that comes back from what lies around
+global uniform sampler2D ray_light : repeat_disable, filter_nearest;
+// What water shows there, and whether it shows anything but sky
+global uniform sampler2D ray_mirror : repeat_disable, filter_linear;
+global uniform float rays_on;
+
+vec2 rays_at(vec2 screen) {
+	return rays_on > 0.5 ? textureLod(ray_sun, screen, 0.0).rg : vec2(1.0);
+}
+
+// Light from the sky that is left in a place this open
+float open_to(vec2 rays) {
+	return mix(0.58, 1.0, rays.y);
+}
+
+vec3 back_from(vec2 screen) {
+	return rays_on > 0.5 ? textureLod(ray_light, screen, 0.0).rgb : vec3(0.0);
+}

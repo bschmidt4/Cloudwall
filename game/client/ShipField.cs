@@ -122,6 +122,7 @@ public partial class ShipField(ClientSession session) : Node3D
             if (!_drawn.TryGetValue(ship.Id, out var its))
             {
                 _drawn[ship.Id] = its = new Drawn(ship);
+                its.Root.AddToGroup(RayScene.Carries);
                 AddChild(its.Root);
                 if (ship.Hull != null)
                 {

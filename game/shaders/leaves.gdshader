@@ -15,6 +15,9 @@ varying float bright;
 varying float snow;
 varying flat float sunlit;
 
+// How much of the sun rays reach from here
+varying float seen;
+
 void vertex() {
 	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	float gust = sin(TIME * 1.3 + root.x + root.z * 0.7) + 0.4 * sin(TIME * 3.7 + VERTEX.x * 1.5 + VERTEX.y + root.z);
@@ -28,14 +31,19 @@ void vertex() {
 }
 
 void fragment() {
+	vec2 rays = rays_at(SCREEN_UV);
+	// Light gets through and between plants, so they never go as dark as a wall would.
+	seen = mix(0.3, 1.0, rays.x);
 	vec4 c = texture(picture, UV);
 	if (c.a < 0.5) discard;
 	ALBEDO = mix(c.rgb * tint, vec3(0.74, 0.80, 0.88), snow) * bright;
 	NORMAL = normalize((VIEW_MATRIX * vec4(round_normal, 0.0)).xyz);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
+	AO = open_to(rays);
+	EMISSION += ALBEDO * back_from(SCREEN_UV);
 }
 
 void light() {
-	DIFFUSE_LIGHT += soft(dot(NORMAL, LIGHT)) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit : 1.0) * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += soft(dot(NORMAL, LIGHT)) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit * seen : 1.0) * LIGHT_COLOR / PI;
 }

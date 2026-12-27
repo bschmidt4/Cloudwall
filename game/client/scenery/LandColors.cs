@@ -148,11 +148,13 @@ public static class LandColors
         }
         var picture = new Texture2DArray();
         picture.CreateFromImages(images);
-        _kept = picture;
+        (Picture, Span) = (picture, (float)across * Step);
         RenderingServer.GlobalShaderParameterSet("land_look", picture);
-        RenderingServer.GlobalShaderParameterSet("land_span", (float)across * Step);
+        RenderingServer.GlobalShaderParameterSet("land_span", Span);
     }
 
-    /// <summary>The engine doesn't keep it.</summary>
-    private static Texture2DArray? _kept;
+    /// <summary>The picture, layer by layer as in land.gdshaderinc. The engine doesn't keep it.</summary>
+    public static Texture2DArray? Picture { get; private set; }
+    /// <summary>How many meters it is wide.</summary>
+    public static float Span { get; private set; }
 }

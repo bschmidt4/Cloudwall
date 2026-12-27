@@ -14,12 +14,17 @@ instance uniform vec3 tint : source_color = vec3(1.0);
 varying vec3 at;
 varying vec3 way;
 
+// How much of the sun rays reach from here
+varying float seen;
+
 void vertex() {
 	at = VERTEX;
 	way = NORMAL;
 }
 
 void fragment() {
+	vec2 rays = rays_at(SCREEN_UV);
+	seen = rays.x;
 	vec3 n = normalize(way), a = abs(n);
 	vec2 uv = a.y > 0.92 ? at.xz : vec2(a.x > a.z ? at.z * sign(n.x) : at.x * -sign(n.z), -at.y / max(sqrt(1.0 - n.y * n.y), 0.3));
 	vec3 c = texture(picture, (turned ? uv.yx : uv) * often).rgb * color * tint;
@@ -27,8 +32,10 @@ void fragment() {
 	EMISSION = c * glow;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
+	AO = open_to(rays);
+	EMISSION += ALBEDO * back_from(SCREEN_UV);
 }
 
 void light() {
-	DIFFUSE_LIGHT += soft(dot(NORMAL, LIGHT)) * ATTENUATION * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += soft(dot(NORMAL, LIGHT)) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? seen : 1.0) * LIGHT_COLOR / PI;
 }
