@@ -166,9 +166,8 @@ public sealed partial class GameServer
         return true;
     }
 
-    /// <summary>For testing. A meal that nobody cooked would have nothing in it, so this one is made of the first real dish.</summary>
-    private ItemStack Sample(ushort item) => _options.Data.Cooking is { } rules && item == rules.Makes.Index && rules.Dishes.FirstOrDefault(d => d.Of.Count > 1) is { } dish
-        ? Cooked([.. dish.Of]) : new ItemStack(item, 1);
+    /// <summary>For testing. A meal that nobody cooked would have nothing in it.</summary>
+    private ItemStack Sample(ushort item) => item == _options.Data.Cooking?.Makes.Index ? SampleMeal() : new ItemStack(item, 1);
 
     private static bool IsLost(DeathCause cause) => cause is DeathCause.Void or DeathCause.Lost;
 

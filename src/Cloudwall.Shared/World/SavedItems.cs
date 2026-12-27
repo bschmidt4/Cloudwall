@@ -5,15 +5,30 @@ using Cloudwall.Shared.Sim;
 
 namespace Cloudwall.Shared.World;
 
-/// <param name="Dish">The id of the dish, or empty if it has no name.</param>
-public sealed record SavedMeal(string Dish, int Food, int Water, Effect Effect, int Minutes);
+/// <param name="Main">The id of what it is mostly made of, and <paramref name="Side"/> of what comes second, or empty. Meals from before that was known have neither.</param>
+public sealed record SavedMeal(string Main, int Food, int Water, Effect Effect, int Minutes, int Strength = 2, Grade Grade = Grade.None, Style Style = Style.None, string Side = "")
+{
+    private static string IdOf(ushort more, GameData data) => more == 0 ? "" : data.Items[more - 1].Id;
+
+    public static SavedMeal? From(in Meal m, GameData data) => m == default ? null : new SavedMeal(IdOf(m.Main, data), m.Food, m.Water, m.Effect, m.Minutes, m.Strength, m.Grade, m.Style, IdOf(m.Side, data));
+
+    /// <summary>Null if it is damaged.</summary>
+    public Meal? ToMeal(GameData data)
+    {
+        if (Food is < 0 or > 100 || Water is < 0 or > 100 || Minutes is < 0 or > byte.MaxValue || Strength is < 0 or > 3 || !Enum.IsDefined(Effect) || !Enum.IsDefined(Grade) || !Enum.IsDefined(Style))
+            return null;
+        // One that is made of something that no longer exists only loses its name.
+        ushort Of(string id) => (ushort)(data.Find(id) is { Cook: not null } kind ? kind.Index + 1 : 0);
+        return new Meal((byte)Food, (byte)Water, Effect, (byte)Minutes, (byte)(Effect == Effect.None ? 0 : Strength), Grade, Style, Of(Main), Of(Side));
+    }
+}
 
 /// <summary>Items as saved: by id, because their order in the list can change.</summary>
 public readonly record struct SavedStack(int Slot, string Item, int Count, int Wear, SavedMeal? Meal = null, Trait Traits = Trait.None)
 {
     public static SavedStack[] From(IReadOnlyList<ItemStack> slots, GameData data) =>
         [.. slots.Select((s, i) => (s, i)).Where(p => !p.s.Empty).Select(p => new SavedStack(p.i, data.Items[p.s.Item].Id, p.s.Count, p.s.Wear,
-            p.s.Meal is var m && m == default ? null : new SavedMeal(data.DishOf(p.s)?.Id ?? "", m.Food, m.Water, m.Effect, m.Minutes), p.s.Traits))];
+            SavedMeal.From(p.s.Meal, data), p.s.Traits))];
 
     /// <summary>What someone wears is saved as if in slots from here on, whatever the size of their pack.</summary>
     public const int FirstWorn = 200;
@@ -38,13 +53,7 @@ public readonly record struct SavedStack(int Slot, string Item, int Count, int W
         if (Count is < 1 or > ushort.MaxValue || Wear is < 0 or > ushort.MaxValue || Slot is < 0 or >= FirstWorn + Pack.WornSlots)
             throw new InvalidDataException($"A saved stack of {Item} is damaged.");
         var stack = new ItemStack(kind.Index, (ushort)Count, (ushort)Wear, Traits: Traits);
-        if (Meal is not { } meal)
-            return stack;
-        if (meal.Food is < 0 or > 100 || meal.Water is < 0 or > 100 || meal.Minutes is < 0 or > byte.MaxValue || !Enum.IsDefined(meal.Effect))
-            throw new InvalidDataException($"A saved stack of {Item} is damaged.");
-        // A dish that no longer exists only loses its name.
-        int dish = data.Cooking?.Dishes.FirstOrDefault(d => d.Id == meal.Dish)?.Index + 1 ?? 0;
-        return stack with { Meal = new Meal((byte)dish, (byte)meal.Food, (byte)meal.Water, meal.Effect, (byte)meal.Minutes) };
+        return Meal is not { } meal ? stack : stack with { Meal = meal.ToMeal(data) ?? throw new InvalidDataException($"A saved stack of {Item} is damaged.") };
     }
 }
 

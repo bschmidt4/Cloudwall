@@ -15,10 +15,10 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 28;
+    private const int Version = 29;
 
     /// <summary>By name, because worlds of different ages have them in different orders.</summary>
-    private const string PlayerColumns = "name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known, health, food, water, exposure, wet, effect, effect_for, slept, fate, cause, fate_by, bed_ready, powers, clan_ready, jobs, figure, identity";
+    private const string PlayerColumns = "name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known, health, food, water, exposure, wet, effect, effect_for, effect_strength, slept, fate, cause, fate_by, bed_ready, powers, clan_ready, jobs, figure, identity";
 
     private readonly SqliteConnection _db;
     private readonly BlockingCollection<(WorldChanges? Changes, ManualResetEventSlim? Done)> _queue = [];
@@ -210,23 +210,27 @@ public sealed class SqliteWorldStore : IWorldStore
                 CREATE TABLE bans (name TEXT NOT NULL, identity TEXT NOT NULL, address TEXT NOT NULL, reason TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, until INTEGER NOT NULL);
                 CREATE TABLE deeds (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, by TEXT NOT NULL, what TEXT NOT NULL);
                 """);
+        if (version < 29)
+            Run("ALTER TABLE players ADD COLUMN effect_strength INTEGER NOT NULL DEFAULT 0; UPDATE players SET effect_strength = 2 WHERE effect <> 0");
         if (version != Version)
             Run("INSERT OR REPLACE INTO facts VALUES ('version', $a)", ("$a", Version.ToString(CultureInfo.InvariantCulture)));
         transaction.Commit();
     }
 
     /// <summary>
-    /// Items as text, such as "0 stone 5 0;3 plank 2 0": slot, item, count and wear. Meals are followed by their dish, food,
-    /// water, effect and minutes, such as "4 meal 1 0 sweet_roots,26,6,Warming,9". Relics have a - there, and then their traits: "5 bow 1 0 - Taut,Quick".
+    /// Items as text, such as "0 stone 5 0;3 plank 2 0": slot, item, count and wear. Meals are followed by what they are mostly made of,
+    /// food, water, effect, minutes, strength, grade, style and what comes second, such as "4 meal 1 0 trout,26,6,Warming,9,2,Good,Fried,root". Old ones end after the minutes. Relics have a - there, and then their traits: "5 bow 1 0 - Taut,Quick".
     /// </summary>
     private static string Write(SavedStack[] stacks) =>
-        string.Join(';', stacks.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.Slot} {s.Item} {s.Count} {s.Wear}{(s.Meal is { } m ? $" {m.Dish},{m.Food},{m.Water},{m.Effect},{m.Minutes}" : "")}{(s.Traits == Trait.None ? "" : (s.Meal == null ? " - " : " ") + s.Traits.ToString().Replace(", ", ","))}")));
+        string.Join(';', stacks.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.Slot} {s.Item} {s.Count} {s.Wear}{(s.Meal is { } m ? $" {m.Main},{m.Food},{m.Water},{m.Effect},{m.Minutes},{m.Strength},{m.Grade},{m.Style},{m.Side}" : "")}{(s.Traits == Trait.None ? "" : (s.Meal == null ? " - " : " ") + s.Traits.ToString().Replace(", ", ","))}")));
 
     private static SavedMeal ReadMeal(string text)
     {
         string[] f = text.Split(',');
         return new SavedMeal(f[0], int.Parse(f[1], CultureInfo.InvariantCulture), int.Parse(f[2], CultureInfo.InvariantCulture),
-            Enum.TryParse<Effect>(f[3], out var effect) ? effect : throw new FormatException(), int.Parse(f[4], CultureInfo.InvariantCulture));
+            Enum.TryParse<Effect>(f[3], out var effect) ? effect : throw new FormatException(), int.Parse(f[4], CultureInfo.InvariantCulture),
+            f.Length < 9 ? 2 : int.Parse(f[5], CultureInfo.InvariantCulture), f.Length < 9 ? Grade.None : Enum.TryParse<Grade>(f[6], out var grade) ? grade : throw new FormatException(),
+            f.Length < 9 ? Style.None : Enum.TryParse<Style>(f[7], out var style) ? style : throw new FormatException(), f.Length < 9 ? "" : f[8]);
     }
 
     private static Trait ReadTraits(string text) => !char.IsAsciiLetter(text[0]) ? throw new FormatException()
@@ -281,8 +285,8 @@ public sealed class SqliteWorldStore : IWorldStore
                     Stamina = (ushort)r.GetInt32(11),
                 }, r.IsDBNull(12) ? float.NaN : r.GetFloat(12), ReadStacks(r.GetString(13)),
                     r.GetString(14).Split(' ', StringSplitOptions.RemoveEmptyEntries),
-                    new Vitals { Health = r.GetFloat(15), Food = r.GetFloat(16), Water = r.GetFloat(17), Exposure = r.GetFloat(18), WetFor = r.GetFloat(19), Effect = (Effect)r.GetByte(20), EffectFor = r.GetFloat(21) },
-                    new Sleep(r.GetInt64(22), (SleepFate)r.GetByte(23), (DeathCause)r.GetByte(24), r.GetString(25)), r.GetInt64(26), Powers.Parse(r.GetString(27)), r.GetInt64(28), Job.Load(r.GetString(29)), (Figure)r.GetByte(30), r.GetString(31)));
+                    new Vitals { Health = r.GetFloat(15), Food = r.GetFloat(16), Water = r.GetFloat(17), Exposure = r.GetFloat(18), WetFor = r.GetFloat(19), Effect = (Effect)r.GetByte(20), EffectFor = r.GetFloat(21), Strength = r.GetByte(22) },
+                    new Sleep(r.GetInt64(23), (SleepFate)r.GetByte(24), (DeathCause)r.GetByte(25), r.GetString(26)), r.GetInt64(27), Powers.Parse(r.GetString(28)), r.GetInt64(29), Job.Load(r.GetString(30)), (Figure)r.GetByte(31), r.GetString(32)));
         command.CommandText = "SELECT id, kind, x, y, z, turn, resting, contents, details, burns, island, owner, health FROM objects ORDER BY id";
         using (var r = command.ExecuteReader())
             while (r.Read())
@@ -342,6 +346,9 @@ public sealed class SqliteWorldStore : IWorldStore
             world.LandId = ulong.Parse(land, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
         command.CommandText = "SELECT value FROM facts WHERE name = 'caves'";
         world.CavesPlaced = command.ExecuteScalar() != null;
+        command.CommandText = "SELECT value FROM facts WHERE name = 'kitchen'";
+        if (command.ExecuteScalar() is string kitchen)
+            world.Kitchen = ulong.Parse(kitchen, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
         command.CommandText = "SELECT name, identity, address, reason, by, at, until FROM bans";
         using (var r = command.ExecuteReader())
             while (r.Read())
@@ -438,14 +445,14 @@ public sealed class SqliteWorldStore : IWorldStore
         {
             var s = p.State;
             var v = p.Vitals ?? new Vitals();
-            Run($"INSERT OR REPLACE INTO players (key, {PlayerColumns}) VALUES ($key, $name, $start, $frame, $x, $y, $z, $vx, $vy, $vz, $facing, $flags, $stamina, $ground, $pack, $known, $health, $food, $water, $exposure, $wet, $effect, $effectFor, $slept, $fate, $cause, $by, $bed, $powers, $clan, $jobs, $figure, $identity)",
+            Run($"INSERT OR REPLACE INTO players (key, {PlayerColumns}) VALUES ($key, $name, $start, $frame, $x, $y, $z, $vx, $vy, $vz, $facing, $flags, $stamina, $ground, $pack, $known, $health, $food, $water, $exposure, $wet, $effect, $effectFor, $effectStrength, $slept, $fate, $cause, $by, $bed, $powers, $clan, $jobs, $figure, $identity)",
                 ("$key", PlayerRecord.KeyOf(p.Name)), ("$name", p.Name), ("$start", p.Start), ("$frame", s.Frame),
                 ("$x", s.Position.X), ("$y", s.Position.Y), ("$z", s.Position.Z),
                 ("$vx", s.Velocity.X), ("$vy", s.Velocity.Y), ("$vz", s.Velocity.Z),
                 ("$facing", s.Facing), ("$flags", (int)s.Flags), ("$stamina", s.Stamina),
                 ("$ground", float.IsNaN(p.Ground) ? DBNull.Value : p.Ground), ("$pack", Write(p.Pack)),
                 ("$known", string.Join(' ', p.Known ?? [])), ("$health", v.Health), ("$food", v.Food), ("$water", v.Water), ("$exposure", v.Exposure), ("$wet", v.WetFor),
-                ("$effect", (int)v.Effect), ("$effectFor", v.EffectFor),
+                ("$effect", (int)v.Effect), ("$effectFor", v.EffectFor), ("$effectStrength", v.Strength),
                 ("$slept", p.Sleep.Since), ("$fate", (int)p.Sleep.Fate), ("$cause", (int)p.Sleep.Cause), ("$by", p.Sleep.By ?? ""), ("$bed", p.BedReady), ("$powers", p.Powers.ToString()), ("$clan", p.ClanReady), ("$jobs", Job.Save(p.Jobs ?? [])), ("$figure", (int)p.Figure), ("$identity", p.Identity));
         }
         foreach (uint id in changes.GoneObjects)
@@ -516,6 +523,8 @@ public sealed class SqliteWorldStore : IWorldStore
         }
         if (changes.CavesPlaced)
             Run("INSERT OR REPLACE INTO facts VALUES ('caves', 'placed')");
+        if (changes.Kitchen != 0)
+            Run("INSERT OR REPLACE INTO facts VALUES ('kitchen', $a)", ("$a", changes.Kitchen.ToString("x16", CultureInfo.InvariantCulture)));
         if (changes.Watched is { } watched)
             Run("INSERT OR REPLACE INTO facts VALUES ('watched', $a)", ("$a", JsonSerializer.Serialize(watched)));
         if (changes.LandId != 0)

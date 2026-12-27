@@ -75,7 +75,7 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
     private Node3D Person(string words)
     {
         static string Read(string name) => Godot.FileAccess.GetFileAsString("res://data/" + name);
-        _data ??= Shared.Items.GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"), Read("pieces.json"), Read("dishes.json"));
+        _data ??= Shared.Items.GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"), Read("pieces.json"));
         string[] w = words.Split('/');
         ushort? Of(int i) => w.Length > i && w[i] != "" ? _data.Find(w[i])!.Index : null;
         var person = new CharacterView(w[0], "");

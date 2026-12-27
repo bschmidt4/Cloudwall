@@ -47,9 +47,35 @@ public partial class FireModel : Node3D
         Burn(0f);
     }
 
+    private PotModel? _pot;
+
+    /// <summary>Shows what stands on it.</summary>
+    /// <param name="from">Where in the world whoever throws something in stands, or null if nobody just did.</param>
+    public void Cook(Shared.Items.PotView? pot, Shared.Items.GameData data, Vector3? from)
+    {
+        if (_pot != null && _pot.Item != pot?.Vessel)
+        {
+            _pot.QueueFree();
+            _pot = null;
+        }
+        if (pot != null)
+        {
+            if (_pot == null)
+                AddChild(_pot = new PotModel(data, pot.Vessel) { Position = new Vector3(0, 0.27f, 0) });
+            _pot.Show(pot, _strength > 0f, from is { } at ? _pot.ToLocal(at) : null);
+        }
+        // The flames lick around it, rather than through it.
+        for (int i = 0; i < _flames.GetChildCount(); i++)
+        {
+            (float sin, float cos) = MathF.SinCos(i * (_pot == null ? 2.4f : MathF.Tau / 4f));
+            ((Node3D)_flames.GetChild(i)).Position = _pot == null && i == 0 ? Vector3.Zero : new Vector3(cos, 0, sin) * (_pot == null ? 0.17f : 0.27f);
+        }
+    }
+
     /// <param name="secondsLeft">0 once it is out. It shrinks a little shortly before.</param>
     public void Burn(float secondsLeft)
     {
+        _pot?.Heat(secondsLeft > 0f);
         _strength = secondsLeft <= 0f ? 0f : Mathf.Clamp(0.55f + secondsLeft / 130f, 0f, 1f);
         _flames.Visible = _light.Visible = _strength > 0f;
     }
@@ -69,6 +95,6 @@ public partial class FireModel : Node3D
             flame.FlipH = MathF.Sin(t * (11f + i * 2f)) > 0f;
             flame.Scale = new Vector3(1f + wave * 0.12f, 1f + MathF.Sin(t * (6f + i) + i) * 0.15f, 1f);
         }
-        _flames.Scale = new Vector3(1f, 0.92f + 0.12f * MathF.Sin(t * 11f), 1f) * _strength;
+        _flames.Scale = new Vector3(1f, (0.92f + 0.12f * MathF.Sin(t * 11f)) * (_pot == null ? 1f : 0.55f), 1f) * _strength;
     }
 }

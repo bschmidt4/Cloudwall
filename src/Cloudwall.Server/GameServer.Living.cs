@@ -62,7 +62,7 @@ public sealed partial class GameServer
         var trouble = TroubleOf(p);
         if (trouble != Trouble.None && _options.Data.Combat is { } combat && _options.Data.Weather is { } weather)
             p.Vitals.Hurt(trouble == Trouble.Sand ? weather.Strong.SandHarm : weather.Strong.AshHarm, combat.HealDelay);
-        p.Vitals.Pass(1f, FeelsTo(p, rules), rules, _options.Data.Cooking?.Hastens(p.Vitals.Effect) ?? 1f);
+        p.Vitals.Pass(1f, FeelsTo(p, rules), rules, _options.Data.Cooking?.Hastens(p.Vitals.Effect, p.Vitals.Strength) ?? 1f, _options.Data.Cooking?.Hungers(p.Vitals.Effect, p.Vitals.Strength) ?? 1f);
         if (p.Vitals.Dead)
         {
             if (poisoned)
@@ -130,7 +130,7 @@ public sealed partial class GameServer
         // Whoever has found shelter from the rain must not freeze in the wind instead, except in a storm.
         bool calm = indoors || sky.Falling <= SkyState.Heavy && (roof || CrownOver(p) != null);
         float wind = calm || _options.Data.Weather is not { } weather ? 0f : sky.Wind * weather.WindChill + sky.Frost * weather.Strong.FrostChill;
-        float eases = _options.Data.Cooking?.Eases(p.Vitals.Effect) ?? 0f;
+        float eases = _options.Data.Cooking?.Eases(p.Vitals.Effect, p.Vitals.Strength) ?? 0f;
         var clothes = p.Pack.Worn.Where(s => !s.Empty).Select(s => _options.Data.KindOf(s));
         return Vitals.Feels(new Surroundings(biome, DayTime.Daylight(DayTime.At(DaySeconds, rules.DayMinutes)), p.Vitals.Wet, roof, indoors, FireFor(p),
             Warmer: MathF.Max(0f, eases) + clothes.Sum(k => k.Warmth), Cooler: MathF.Max(0f, -eases) + clothes.Sum(k => k.Shade), Wind: wind), rules);
@@ -163,7 +163,7 @@ public sealed partial class GameServer
         var show = (Whole(p.Vitals.Most), Whole(p.Vitals.Health), Whole(p.Vitals.Food), Whole(p.Vitals.Water), (sbyte)p.Vitals.Exposure,
             (sbyte)Math.Clamp(FeelsTo(p, rules) * 50f, -127f, 127f), (byte)((p.Vitals.Wet ? 1 : 0) | (int)TroubleOf(p) << 1),
             // In steps of ten seconds, because nobody needs to hear about each one.
-            p.Vitals.Effect, (byte)Math.Clamp(MathF.Ceiling(p.Vitals.EffectFor / 10f), 0f, 255f), Whole(p.Vitals.Poison));
+            (byte)((int)p.Vitals.Effect | p.Vitals.Strength << 4), (byte)Math.Clamp(MathF.Ceiling(p.Vitals.EffectFor / 10f), 0f, 255f), Whole(p.Vitals.Poison));
         if (p.ShownVitals == show)
             return;
         p.ShownVitals = show;
@@ -174,7 +174,7 @@ public sealed partial class GameServer
         _writer.SByte(show.Item5);
         _writer.SByte(show.Item6);
         _writer.Byte(show.Item7);
-        _writer.Byte((byte)show.Item8);
+        _writer.Byte(show.Item8);
         _writer.Byte(show.Item9);
         _writer.Byte(show.Item10);
         Send(p.Peer, Delivery.Reliable);

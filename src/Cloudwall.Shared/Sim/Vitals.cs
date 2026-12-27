@@ -44,6 +44,8 @@ public record struct Vitals()
     /// <summary>What the last good meal does, and for how many more seconds.</summary>
     public Effect Effect;
     public float EffectFor;
+    /// <summary>How strong that is, from 1 to 3.</summary>
+    public byte Strength;
     /// <summary>For how many more seconds nothing heals.</summary>
     public float HurtFor;
     /// <summary>How much health the poison in them will still take.</summary>
@@ -95,8 +97,8 @@ public record struct Vitals()
     /// <param name="cures">Whether it cures poison.</param>
     public readonly bool Wants(in Meal food, bool cures = false) => (cures && Poison > 0f) || (food.Food > 0 && Food < Enough) || (food.Water > 0 && Water < Enough) || (food.Edible && Helps(food));
 
-    /// <summary>Whether its effect is another one than they have, or lasts at least a minute longer.</summary>
-    private readonly bool Helps(in Meal food) => food.Effect != Effect.None && (food.Effect != Effect || EffectFor < (food.Minutes - 1) * 60f);
+    /// <summary>Whether its effect is another one than they have, or a stronger one, or lasts at least a minute longer.</summary>
+    private readonly bool Helps(in Meal food) => food.Effect is not (Effect.None or Effect.Queasy) && (food.Effect != Effect || food.Strength > Strength || food.Strength == Strength && EffectFor < (food.Minutes - 1) * 60f);
 
     public void Eat(in Meal food)
     {
@@ -104,19 +106,21 @@ public record struct Vitals()
         Water = MathF.Min(Full, Water + food.Water);
         // Only one at a time. A plain meal leaves the last one be.
         if (food.Effect != Effect.None)
-            (Effect, EffectFor) = (food.Effect, food.Effect == Effect ? MathF.Max(EffectFor, food.Minutes * 60f) : food.Minutes * 60f);
+            (Effect, EffectFor, Strength) = food.Effect == Effect && food.Strength < Strength ? (Effect, EffectFor, Strength)
+                : (food.Effect, food.Effect == Effect && food.Strength == Strength ? MathF.Max(EffectFor, food.Minutes * 60f) : food.Minutes * 60f, food.Strength);
     }
 
     /// <summary>What a stretch of time does to someone.</summary>
     /// <param name="healing">How many times faster than usual health comes back.</param>
-    public void Pass(float seconds, float feels, LivingRules rules, float healing = 1f)
+    /// <param name="hunger">How many times faster hunger comes.</param>
+    public void Pass(float seconds, float feels, LivingRules rules, float healing = 1f, float hunger = 1f)
     {
         float minutes = seconds / 60f;
         WetFor = MathF.Max(0f, WetFor - seconds);
         EffectFor = MathF.Max(0f, EffectFor - seconds);
         if (EffectFor == 0f)
-            Effect = Effect.None;
-        Food = MathF.Max(0f, Food - Full * minutes / rules.FoodMinutes);
+            (Effect, Strength) = (Effect.None, 0);
+        Food = MathF.Max(0f, Food - Full * minutes * hunger / rules.FoodMinutes);
         Water = MathF.Max(0f, Water - Full * minutes / rules.WaterMinutes);
         // Someone too cold recovers anywhere that isn't cold, and faster than they got cold. So does someone too hot.
         float recovery = Full * minutes / rules.RecoverMinutes;

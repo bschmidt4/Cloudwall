@@ -57,6 +57,8 @@ public sealed class WorldChanges
     public ulong LandId { get; set; }
     /// <summary>Whether natural caves were given their places. That happens once in each world.</summary>
     public bool CavesPlaced { get; set; }
+    /// <summary>What decides which foods go well together in this world, or 0 if that was not saved this time. Never tell any player.</summary>
+    public ulong Kitchen { get; set; }
     public List<(int X, int Z, byte[] Data)> Tiles { get; } = [];
     public List<Cellar> Cellars { get; } = [];
     /// <summary>The key of whoever dug a cellar. Empty if it is nobody's any more.</summary>
@@ -106,7 +108,7 @@ public sealed class WorldChanges
         && Objects.Count == 0 && GoneObjects.Count == 0 && GoneProps.Count == 0 && Plants.Count == 0
         && Buildings.Count == 0 && Pieces.Count == 0 && GoneBuildings.Count == 0 && GonePieces.Count == 0 && Allowances.Count == 0 && Clans.Count == 0
         && Crops.Count == 0 && GoneCrops.Count == 0 && Trees.Count == 0
-        && CellarOwners.Count == 0 && IdleCellars.Count == 0 && Rock.Count == 0 && !CavesPlaced && Bans == null && Deeds.Count == 0 && Islands == null && Ships == null;
+        && CellarOwners.Count == 0 && IdleCellars.Count == 0 && Rock.Count == 0 && !CavesPlaced && Kitchen == 0 && Bans == null && Deeds.Count == 0 && Islands == null && Ships == null;
 }
 
 public interface IWorldStore : IDisposable

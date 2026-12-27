@@ -26,7 +26,7 @@ public partial class IconShot(string only) : Node
         _studio.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-50, 35, 0), LightEnergy = 1.5f });
         _studio.AddChild(new WorldEnvironment { Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.ClearColor, AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(0.75f, 0.8f, 1f), AmbientLightEnergy = 0.9f } });
         static string Read(string name) => Godot.FileAccess.GetFileAsString("res://data/" + name);
-        var data = GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"), Read("pieces.json"), Read("dishes.json"));
+        var data = GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"), Read("pieces.json"));
         var wanted = only.Split(',', StringSplitOptions.RemoveEmptyEntries);
         foreach (var kind in data.Items)
             if (wanted.Length > 0 ? wanted.Contains(kind.Id) : !ResourceLoader.Exists($"res://assets/textures/icon-{kind.Id}.res"))
@@ -52,7 +52,7 @@ public partial class IconShot(string only) : Node
         {
             "glider" => Arts.Model("glider"),
             "silk_glider" => Tinted("glider", new Color(0.75f, 0.95f, 1.15f)),
-            "hatch" => Hatch(), "cart" => new CartModel(), "campfire" => Lit(), "cannon" => new CannonModel(), "boat" => Arts.Model("longboat"), "canoe" or "raft" => Arts.Model(kind.Id),
+            "hatch" => Hatch(), "cart" => new CartModel(), "campfire" => Lit(), "cannon" => new CannonModel(), "boat" => Arts.Model("longboat"), "canoe" or "raft" or "pot" => Arts.Model(kind.Id), "pan" => Arts.Model(kind.Id, degrees: new Vector3(20, 30, 0)),
             _ => data.Pieces.FirstOrDefault(p => p.Item == kind) is { } piece ? new MeshInstance3D { Mesh = BuildingField.MeshOf(piece.Shape, piece.Material) } : null,
         };
         if (model == null)
@@ -115,6 +115,15 @@ public partial class IconShot(string only) : Node
             return;
         var image = _studio.GetTexture().GetImage();
         image.Convert(Image.Format.Rgba8);
+        // Something round that is seen at an angle takes up less than its box would.
+        var used = image.GetUsedRect();
+        int side = Mathf.Max(used.Size.X, used.Size.Y) * 7 / 6;
+        if (side is > 0 and < 230)
+        {
+            var close = Image.CreateEmpty(side, side, false, Image.Format.Rgba8);
+            close.BlitRect(image, used, (new Vector2I(side, side) - used.Size) / 2);
+            image = close;
+        }
         ArtBaker.SaveIcon(_due.Dequeue().Kind.Id, image);
         _shown.QueueFree();
         _shown = null;

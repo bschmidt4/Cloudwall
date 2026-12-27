@@ -26,6 +26,8 @@ public sealed class RemoteObject(uint id, ObjectForm form, ItemStack items = def
     public ItemStack Items { get; } = items;
     /// <summary>What is in it, if this is a cart.</summary>
     public ItemStack[] Cargo { get; internal set; } = [];
+    /// <summary>What stands on it, if this is a fire with a pot or pan.</summary>
+    public PotView? Pot { get; internal set; }
     /// <summary>The tick at which it runs out of wood, if this is a fire.</summary>
     public double BurnsUntil { get; internal set; }
     /// <param name="tick">Such as from <see cref="ClientSession.ServerTick"/>.</param>

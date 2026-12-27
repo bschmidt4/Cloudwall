@@ -14,7 +14,7 @@ public sealed partial class FleetTests
 {
     private static string Text(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "data", name));
     /// <summary>The real rules, except that building is allowed at the start points.</summary>
-    private static readonly GameData Yard = GameData.Parse(Text("items.json"), Text("rules.json").Replace("\"startClear\": 60", "\"startClear\": 0"), Text("recipes.json"), Text("pieces.json"), Text("dishes.json"));
+    private static readonly GameData Yard = GameData.Parse(Text("items.json"), Text("rules.json").Replace("\"startClear\": 60", "\"startClear\": 0"), Text("recipes.json"), Text("pieces.json"));
 
     private readonly Dictionary<ClientSession, List<BuildProblem>> _refused = [];
 

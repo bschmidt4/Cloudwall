@@ -296,6 +296,6 @@ public sealed partial class BowTests : IDisposable
     public void A_gun_that_cannot_work_is_refused(string right, string wrong)
     {
         Assert.Contains(right, Data.ItemsText);
-        Assert.Throws<InvalidDataException>(() => GameData.Parse(Data.ItemsText.Replace(right, wrong), Data.RulesText, Data.RecipesText, Data.PiecesText, Data.DishesText));
+        Assert.Throws<InvalidDataException>(() => GameData.Parse(Data.ItemsText.Replace(right, wrong), Data.RulesText, Data.RecipesText, Data.PiecesText));
     }
 }

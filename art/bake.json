@@ -60,6 +60,8 @@
   { "id": "boulder-2", "kind": "prop", "size": 128, "wide": 2, "turn": [0, 180, 0], "pivot": [0.5, 0.5, 0.5] },
   { "id": "workbench", "kind": "prop", "size": 128, "wide": 1.8, "turn": [0, 180, 0] },
   { "id": "campfire", "kind": "prop", "size": 128, "wide": 1.1, "turn": [0, 180, 0], "cut": [0, 0.45] },
+  { "id": "pot", "kind": "prop", "size": 128, "wide": 0.62 },
+  { "id": "pan", "kind": "prop", "size": 128, "wide": 0.85 },
   { "id": "chest-ruin", "kind": "prop", "size": 128, "wide": 1, "turn": [0, 180, 0] },
   { "id": "chest-ruin-base", "kind": "prop", "from": "chest-ruin", "size": 128, "wide": 1, "turn": [0, 180, 0], "cut": [0, 0.66] },
   { "id": "chest-ruin-lid", "kind": "prop", "from": "chest-ruin", "size": 128, "wide": 1, "turn": [0, 180, 0], "cut": [0.66, 1] },

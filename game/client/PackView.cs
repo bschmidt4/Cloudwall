@@ -12,7 +12,7 @@ namespace Cloudwall.Game.Client;
 /// The pack window. Drag to move, right-drag to move half, and drag outside to drop. It only ever shows
 /// what the server has confirmed.
 /// </summary>
-public partial class PackView(ClientSession session, QuickBar quickBar, CraftView craft, CookView cook, PeopleView people, ClanView clan, TradeView trade) : CanvasLayer
+public partial class PackView(ClientSession session, QuickBar quickBar, CraftView craft, PeopleView people, ClanView clan, TradeView trade) : CanvasLayer
 {
     private const int Columns = Pack.HandSlots, SlotSize = 92, Gap = 6;
 
@@ -34,7 +34,6 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
 
     private const string Help = "Drag to move, right-drag for half, right-click to eat, drink, wear or take in something, shift-click to move to or from a chest, drag outside to drop. Keys 1 to 8 hold what is in the top row.";
     private const string NoRoom = "There is no room in your pack to take it off.";
-    private bool _cooking;
 
     /// <summary>What to write in the corner of a slot: how many there are, how good a tool still is, or how full a flask.</summary>
     public static string Amount(ItemKind kind, in ItemStack stack) => kind.Uses > 0 ? $"{100 - 100 * stack.Wear / kind.Uses}%"
@@ -89,7 +88,8 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         if (stack.Empty)
             return "";
         var kind = session.Data.KindOf(stack);
-        return kind.Grants is { } power ? session.Gains(power) ? $"{Doing(power)} {Gain(session.Powers[power] + 1) - Gain(session.Powers[power]):0.#}% more, for good" : "you have taken in all that can help you"
+        return kind.Vessel is { } vessel ? $"take it in hand and press E at a campfire to cook. Holds {vessel.Most} ingredients{(vessel.Sips > 0 ? " and water" : ". Quick, but things burn easily in it")}"
+            : kind.Grants is { } power ? session.Gains(power) ? $"{Doing(power)} {Gain(session.Powers[power] + 1) - Gain(session.Powers[power]):0.#}% more, for good" : "you have taken in all that can help you"
             : kind.Holds > 0 ? stack.Wear >= kind.Holds ? "empty. Press E beside water to fill it" : $"water for {kind.Holds - stack.Wear} {(kind.Holds - stack.Wear == 1 ? "drink" : "drinks")}"
             : kind.Weapon is { } w ? $"does {w.Damage}, reaches {w.Reach:0.#} m{(w.TwoHanded ? ", takes both hands" : "")}. Click to strike, hold for a heavy one, right-click to guard"
             : kind.Bow is { Gun: true } g ? $"does {g.Damage} up to {g.Range:0} meters away, and less beyond. Hold to aim, let go to fire, right-click to lower it"
@@ -101,7 +101,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             : kind.Worn == WornOn.Arm ? "right-click to guard behind it" + (stack.Traits != Trait.None ? $". Lasts {kind.Uses} blows and weighs {kind.Grams / 1000f:0.#} kg" : "") : kind.Armor > 0f ? $"takes away {kind.Armor * 100f:0}% of every blow{(kind.Warmth > 0.5f ? " and keeps the cold away" : kind.Warmth > 0f ? " and a little of the cold" : "")}"
             : kind.Glide > 0f ? $"glides {kind.Glide:0.#} m for each one it sinks, and lasts {kind.Uses} flights"
             : kind.Warmth > 0f ? "keeps the cold away" : kind.Shade > 0f ? "keeps the heat away"
-            : session.Data.FoodOf(stack) is { Edible: true } food ? CookView.Describe(food) : "";
+            : session.Data.FoodOf(stack) is { Edible: true } food ? FireView.Describe(food) : "";
     }
 
     /// <summary>How many percent better someone is with this many essences.</summary>
@@ -113,12 +113,6 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         Power.Gliding => "lets you glide further,", _ => "lets you carry more,",
     };
 
-    private void Show(bool cooking)
-    {
-        _cooking = cooking;
-        Refresh();
-    }
-
     private readonly PanelContainer _chestWindow = new() { Visible = false };
     private readonly Label _chestTitle = new();
     private readonly GridContainer _chestGrid = new() { Columns = 4 };
@@ -126,7 +120,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     /// <summary>Whether what is being dragged came from the chest.</summary>
     private bool _fromChest;
 
-    public PackView() : this(null!, null!, null!, null!, null!, null!, null!) { }
+    public PackView() : this(null!, null!, null!, null!, null!, null!) { }
 
     /// <summary>Whether it was opened to look into a chest.</summary>
     public bool ForChest { get; private set; }
@@ -154,10 +148,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         left.AddChild(below);
         both.AddChild(left);
         both.AddChild(craft);
-        both.AddChild(cook);
         both.AddChild(trade);
-        craft.SwitchPressed += () => Show(cooking: true);
-        cook.SwitchPressed += () => Show(cooking: false);
         _window.AddThemeStyleboxOverride("panel", Skin.Window(0f));
         _chestWindow.AddThemeStyleboxOverride("panel", Skin.Window());
         Skin.Head(_chestTitle, 17);
@@ -206,14 +197,12 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         session.WaresChanged -= Refresh;
     }
 
-    /// <param name="cooking">Whether to show what can be cooked, rather than what can be made.</param>
-    public void Toggle(bool cooking)
+    public void Toggle()
     {
         Visible = !Visible;
         _letThrough = false;
         ForChest = Visible && session.Chest != null;
         ForTrade = Visible && session.Wares != null;
-        _cooking = cooking;
         Release();
         Refresh();
     }
@@ -230,8 +219,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         _chestWindow.Visible = session.Chest != null;
         _chestTitle.Text = session.FindPiece(session.ChestId)?.Piece.Shape == PieceShape.Engine ? "In the engine" : "In the chest";
         trade.Visible = session.Chest == null && session.Wares != null;
-        craft.Visible = session.Chest == null && session.Wares == null && !_cooking;
-        cook.Visible = session.Chest == null && session.Wares == null && _cooking;
+        craft.Visible = session.Chest == null && session.Wares == null;
         if (!Visible)
             return;
         var pack = session.Pack;
@@ -314,7 +302,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         : _window.GetGlobalRect().HasPoint(at) ? -1 : quickBar.SlotAt(at);
 
     /// <summary>Parts of the window with buttons of their own.</summary>
-    private bool HasButtons(Vector2 at) => (cook.IsVisibleInTree() && cook.GetGlobalRect().HasPoint(at)) || (craft.IsVisibleInTree() && craft.GetGlobalRect().HasPoint(at)) || (people.IsVisibleInTree() && people.GetGlobalRect().HasPoint(at)) || (clan.IsVisibleInTree() && clan.GetGlobalRect().HasPoint(at))
+    private bool HasButtons(Vector2 at) => (craft.IsVisibleInTree() && craft.GetGlobalRect().HasPoint(at)) || (people.IsVisibleInTree() && people.GetGlobalRect().HasPoint(at)) || (clan.IsVisibleInTree() && clan.GetGlobalRect().HasPoint(at))
         || (trade.IsVisibleInTree() && trade.GetGlobalRect().HasPoint(at));
 
     /// <summary>Moves a whole stack across, onto the same kind if there is any, and otherwise to the first free place.</summary>

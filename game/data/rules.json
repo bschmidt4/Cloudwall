@@ -722,19 +722,24 @@
   "voice": { "whisper": 5, "talk": 25, "shout": 60, "voices": 6 },
   "cooking": {
     "makes": "meal",
-    // How many ingredients go into one meal, and how long it takes.
-    "most": 5,
-    "seconds": 5,
-    // How much more a meal fills than its ingredients raw, and how much more again if the mix has a name. See dishes.json.
-    "better": 1.5,
-    "namedBetter": 1.25,
-    // How long an effect lasts for each ingredient that adds to it, and at most.
-    "minutesEach": 3,
-    "mostMinutes": 15,
+    // Which foods go well together is a secret of each world, which nobody can look up. These are only its limits.
+    // How many ingredients make one portion.
+    "perPortion": 3,
+    // How long an effect lasts for each ingredient in a portion that adds to it, and at most.
+    "minutesEach": 4,
+    "mostMinutes": 20,
+    // How long it takes until a drink of water has boiled away.
+    "sipSeconds": 45,
     // How much of the cold or heat they take away, compared with "climate" above.
     "warms": 0.5,
     "cools": 0.5,
     // How many times faster health comes back.
-    "heals": 3
+    "heals": 3,
+    // How much more blows do, how much less harm does and how much more slowly hunger comes, as parts of what they were.
+    "strong": 0.2,
+    "sturdy": 0.2,
+    "filling": 0.4,
+    // How many times faster hunger comes for someone who ate something bad.
+    "queasy": 2
   }
 }

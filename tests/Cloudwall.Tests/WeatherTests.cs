@@ -48,7 +48,7 @@ public sealed class WeatherTests
         string At(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "data", name));
         string rules = At("rules.json");
         Assert.Contains(good, rules);
-        var e = Assert.Throws<InvalidDataException>(() => GameData.Parse(At("items.json"), rules.Replace(good, bad), At("recipes.json"), At("pieces.json"), At("dishes.json")));
+        var e = Assert.Throws<InvalidDataException>(() => GameData.Parse(At("items.json"), rules.Replace(good, bad), At("recipes.json"), At("pieces.json")));
         Assert.Contains(about, e.Message);
     }
 

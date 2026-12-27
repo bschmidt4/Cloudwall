@@ -96,15 +96,13 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>Every kind of item they have ever held, also as it goes into the next save.</summary>
     public readonly HashSet<ushort> Known = [];
     public string[] SavedKnown = [];
-    /// <summary>Every dish they have cooked.</summary>
-    public readonly HashSet<byte> Dishes = [];
     public bool KnownToSend;
     public GameServer.Making? Making;
     public Vitals Vitals = new();
     /// <summary>The essences they took in.</summary>
     public Powers Powers;
     /// <summary>What the player was last told about them.</summary>
-    public (byte Most, byte Health, byte Food, byte Water, sbyte Exposure, sbyte Feels, byte Flags, Effect Effect, byte Tens, byte Poison)? ShownVitals;
+    public (byte Most, byte Health, byte Food, byte Water, sbyte Exposure, sbyte Feels, byte Flags, byte Effect, byte Tens, byte Poison)? ShownVitals;
     public uint NextDrinkTick, NextEatTick, NextMendTick, NextInspectTick;
     /// <summary>Their fishing line, where they stood when they cast it, and when something bites or gets away.</summary>
     public FishingLine Line;

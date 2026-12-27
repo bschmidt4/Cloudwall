@@ -56,7 +56,6 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private BuildView? _build;
     private PackView _pack = null!;
     private CraftView _craft = null!;
-    private CookView _cook = null!;
     private VoiceChat _voice = null!;
     private ClanView _clan = null!;
     private Recipe? _clicked;
@@ -91,6 +90,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private float _cameraLift;
     /// <summary>To the right while someone can fight, or their own back would hide whoever stands in front of them.</summary>
     private float _cameraSide;
+    /// <summary>From 0 to 1, how far it has moved to where one sees into a pot.</summary>
+    private float _cameraCook;
     /// <summary>1 when it is turned in to where a blow goes, and 0 with a bow.</summary>
     private float _cameraTurn = 1f;
     /// <summary>The click that takes hold of the mouse shouldn't also attack or dig.</summary>
@@ -141,7 +142,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         AddChild(_ships = new ShipField(_session));
         _islands.News += text => _hud.Say(text, 6f);
         _session.TabletRead += island => _hud.Say(PuzzleView.Known(_session.CluesFor(island)!), 8f);
-        AddChild(_pack = new PackView(_session, quickBar, _craft = new CraftView(_session), _cook = new CookView(_session, _collision), new PeopleView(_session), _clan = new ClanView(_session), _trade = new TradeView(_session)));
+        AddChild(_pack = new PackView(_session, quickBar, _craft = new CraftView(_session), new PeopleView(_session), _clan = new ClanView(_session), _trade = new TradeView(_session)));
         _clan.News += text => _hud.Say(text, 6f);
         _session.MakingChanged += problem =>
         {
@@ -186,11 +187,6 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (_clock - _joinedAt > 2)
                 _hud.Say(recipes.Count > 4 ? $"You could make {recipes.Count} new things. Press Tab"
                     : $"You could make: {string.Join(", ", recipes.Select(r => r.Makes.Name.ToLowerInvariant()))}. Press Tab");
-        };
-        _session.DishFound += dish =>
-        {
-            if (_clock - _joinedAt > 2)
-                _hud.Say($"You found out how to cook {dish.Name.ToLowerInvariant()}!");
         };
         _session.Strengthened += power => _hud.Say($"Your {power.ToString().ToLowerInvariant()} is now {_pack.Gain(_session.Powers[power]):0.#}% better, for good.", 5f);
         _session.ToolBroke += tool => _hud.Say($"Your {tool.Name.ToLowerInvariant()} broke.");
@@ -312,7 +308,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "rained" or "sheltered" ? new WeatherPilot(_session, role)
                     : role is "planter" or "ranger" or "forester" ? new ForestPilot(_session, role)
                     : role is "gardener" or "friend" or "harvester" ? new GardenPilot(_session, role).Listening()
-                    : role is "cook" or "diner" ? new CookPilot(_session, role)
+                    : role is "cook" or "diner" ? new CookPilot(_session, role, OnKey, Prompt)
                     : role is "camper" or "neighbor" or "fireside" ? new FirePilot(_session, role)
                     : role == "looker" ? new LookPilot(args.Get("seconds", 20))
                     : role == "sailor" ? new GlidePilot(_session)
@@ -463,8 +459,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
     private void TogglePack()
     {
-        // Beside a fire most people want to cook. With a workbench there as well, it depends on which one they look at.
-        _pack.Toggle(cooking: _cook.Fire != null && (_craft.Bench == null || (AtFire && !AtBench)));
+        _pack.Toggle();
         // A button still held from dragging must not attack or dig.
         _ignoreClick = true;
         if (_autopilot == null)
@@ -597,7 +592,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     _session.Harvest(sprout.At.X, sprout.At.Z, early: true);
                 return;
             }
-            if (_haul.ActOther() || _build?.TakeDown() == true)
+            if (_haul.ActOther())
+                return;
+            // Before anything built behind it, for which it takes a hammer.
+            if (_session.InHand?.Tool != ToolKind.Hammer && ShowsFire && _fire.ActOther())
+                return;
+            if (_build?.TakeDown() == true)
                 return;
             if (_craft.Bench is { } bench && AtBench)
                 _session.TakeBench(bench.Id);
@@ -917,11 +917,16 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     {
         get
         {
-            return _craft.Bench is { } bench && Towards(bench.Latest.Position.ToGodot()) > 0.3f && BeforePeople(bench);
+            return _craft.Bench is { } bench && Towards(bench.Latest.Position.ToGodot()) is > 0.3f and var straight && BeforePeople(bench)
+                // Benches often stand beside fires.
+                && !(_fire.Fire is { Pot: not null } fire && Towards(fire.Latest.Position.ToGodot()) > straight);
         }
     }
 
     private bool AtFire => _fire.Fire is { } fire && BeforePeople(fire);
+
+    /// <summary>Whether the prompt is about the fire. X does nothing to a pot otherwise, as that can't be undone.</summary>
+    private bool ShowsFire => AtFire && !AtBench && !_haul.CanAct && _target == null && _find == null && _stone == null && _garden is not { Target.Ripe: true } && !Robs;
 
     /// <summary>Whether the player looks at something more than at anyone they could greet.</summary>
     private bool BeforePeople(RemoteObject item) => Facing() is not { } id || _session.Entities.GetValueOrDefault(id)?.Name != ""
@@ -988,10 +993,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             return Lines(garden.Prompt, BuildLine);
         if (_target == null)
             return _pack.Visible ? ""
-                : Robs ? Lines(BodyPrompt, BuildLine) : Lines(CanRob ? "" : BodyPrompt, _charges.Prompt, _guns.Prompt, _magic.Prompt, _ropes.Prompt, _garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : !_haul.CanAct && AtFire ? _fire.Prompt : "",
+                : Robs ? Lines(BodyPrompt, BuildLine) : Lines(CanRob ? "" : BodyPrompt, _charges.Prompt, _guns.Prompt, _magic.Prompt, _ropes.Prompt, _garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : ShowsFire ? _fire.Prompt : "",
                     !_haul.CanAct && !AtBench && _canDrink && !(AtFire && _fire.CanAct) ? _session.Vitals is not { Water: < Vitals.Enough } ? "E: fill your flask" : _session.Pack.Thirsty ? "E: drink and fill your flask" : "E: drink" : "",
                     AtFire && !_fire.Fire!.Belongs && !AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the fire apart" : "",
-                    FoodInHand is { } food && _session.Vitals!.Value.Wants(food, _session.InHand!.Cures) ? $"Click: {(_session.InHand!.Holds > 0 ? "drink from" : "eat")} {_session.Data.NameOf(_session.Pack.Slots[_session.Hand]).ToLowerInvariant()} ({CookView.Describe(food)})" : "", EssenceInHand is { } power && _session.Gains(power) ? $"Click: take in the {_session.InHand!.Name.ToLowerInvariant()}" : "", _build?.Prompt,
+                    FoodInHand is { } food && _session.Vitals!.Value.Wants(food, _session.InHand!.Cures) ? $"Click: {(_session.InHand!.Holds > 0 ? "drink from" : "eat")} {_session.Data.NameOf(_session.Pack.Slots[_session.Hand]).ToLowerInvariant()} ({FireView.Describe(food)})" : "", EssenceInHand is { } power && _session.Gains(power) ? $"Click: take in the {_session.InHand!.Name.ToLowerInvariant()}" : "", _build?.Prompt,
                     AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the workbench with you" : "", FoodInHand == null && EssenceInHand == null && _session.InHand?.Blast == null && _fish.Prompt == "" ? _work?.Prompt : "", _craft.Doing(_clock));
         if (_target.Kind == ObjectKind.Cache)
             return Lines(_target.State == CacheState.Guarded ? "Locked. Beat those who guard it first" : "E: open the chest", BuildLine);
@@ -1002,6 +1007,17 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>What a click or X would do to a building or rock, which matters even with something to pick up in front of it.</summary>
     private string? BuildLine => _pack.Visible ? "" : Lines(_charges.Prompt, _guns.Prompt, _magic.Prompt, _ropes.Prompt, WorkLine);
     private string? WorkLine => _work is { AtRock: true } work ? work.Prompt : _work is { AtPiece: true } breaks ? Lines(breaks.Prompt, _build?.Prompt) : _build?.Prompt;
+
+    /// <summary>The hand of whoever is awake and nearest to some place, or null if nobody is close.</summary>
+    private Vector3? HandNear(Vector3 at)
+    {
+        Vector3? best = null;
+        float nearest = FireShape.Reach + 1.5f;
+        foreach (var view in _others.Where(o => _session.Entities.GetValueOrDefault(o.Key)?.Slumber == Slumber.Awake).Select(o => o.Value).Prepend(_self))
+            if (view.Position.DistanceTo(at) is var far && far < nearest)
+                (best, nearest) = (view.Position + new Vector3(0, 1.25f, 0) + (at - view.Position with { Y = at.Y }).Normalized() * 0.4f, far);
+        return best;
+    }
 
     /// <summary>The person closest to where the camera points, within talking distance.</summary>
     private uint? Facing()
@@ -1045,6 +1061,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private float RoomBehind(Vector3 head, Vector3 back)
     {
         float zoom = Mathf.Max(_zoom, _cameraLift * 6f);
+        zoom = Mathf.Lerp(zoom, Mathf.Min(zoom, 2.2f), Mathf.SmoothStep(0f, 1f, _cameraCook));
         _collision.Ground?.Prepare((head + back * zoom).ToShared());
         return _cameraDistance = zoom * FreeWay(head, back * zoom);
     }
@@ -1106,7 +1123,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 if (prop is { } id)
                     _scenery.Cut(id);
             };
-            AddChild(_objects = new ObjectField(_session, cuts));
+            AddChild(_objects = new ObjectField(_session, cuts) { HandNear = HandNear });
             AddChild(_creatures = new CreatureField(_session));
             AddChild(_work = new WorkView(_session, cuts, ground.CellarOf));
             AddChild(_garden = new GardenView(_session, _collision));
@@ -1326,9 +1343,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             // Not through a low ceiling
             head += Vector3.Up * _cameraLift * FreeWay(head, Vector3.Up * _cameraLift);
         }
+        // Whoever cooks wants to see into the pot, past their own back.
+        _cameraCook = Mathf.MoveToward(_cameraCook, AtFire && _fire.Fire!.Pot != null && new Vector2(state.Velocity.X, state.Velocity.Z).Length() < 1f ? 1f : 0f, (float)delta * 2f);
+        head += Vector3.Up * 0.25f * _cameraCook * FreeWay(head, Vector3.Up * 0.25f);
         Vector3 middle = head;
         // With a bow it looks along the way of the arrow.
-        _cameraSide = Mathf.MoveToward(_cameraSide, Aims ? ArrowFlight.Side : _guns.Fires || state.SwingTicks > 0 || state.Guard != Guard.None ? 0.8f : 0f, (float)delta * 2.5f);
+        _cameraSide = Mathf.MoveToward(_cameraSide, Aims ? ArrowFlight.Side : _guns.Fires || state.SwingTicks > 0 || state.Guard != Guard.None ? 0.8f : _cameraCook > 0f ? 0.95f : 0f, (float)delta * 2.5f);
         float drawn = ArrowFlight.Strength(state.Windup, state.DrawTicks);
         _crosshair.Show(Aims && (state.Burden == Burden.None || state is { Burden: Burden.Flyer, Buck: 0, Grapple: 0 }) && !_pack.Visible ? HasBow ? drawn : state.Grapple > 0 ? _ropes.Holds ? 1f : 0f : state.SpellWait > 0 || state.Stamina < state.SpellCost ? 0f : 1f : _guns.Fires && !_pack.Visible ? 1f : null);
         _camera.Fov = Mathf.MoveToward(_camera.Fov, drawn > 0f ? 50f : 65f, (float)delta * 45f);
@@ -1359,15 +1379,16 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.ShowSteed(state, (float)_clock);
         _hud.ShowShip(_session.Frames.Ship(state.Frame) != null ? _session.StateOf(state.Frame) : null, state.Burden == Burden.Helm, new NVector3(deck.Speed.X, 0f, deck.Speed.Z).Length(), deck.Speed.Y, (float)_clock);
         _fire.Aim(state, _yaw, real);
-        _garden?.Aim(_pack.Visible ? null : AimPoint(), _clock);
+        // Nobody plants the food that they are about to cook.
+        _garden?.Aim(_pack.Visible || AtFire && _fire.Fire!.Pot != null ? null : AimPoint(), _clock);
+        _hud.PromptLow = AtFire && _fire.Fire!.Pot != null;
         _garden?.Draw(_clock);
         if (_autopilot is GardenPilot gardener)
             gardener.Drawn = _garden?.Drawn ?? 0;
         _fish.Aim(_camera, _cameraDistance);
         _fish.Draw(view, id => (id == _session.LocalId ? _self : _others.GetValueOrDefault(id))?.RodTip);
         _craft.Update(_clock, delta);
-        _cook.Update(_clock, delta, real);
-        _craft.AtFire = _cook.Fire != null;
+        _craft.AtFire = _fire.Burns(real);
         _build?.Aim(_camera, _cameraDistance, state, _yaw, now);
         _canDrink = _session.Vitals is { } needs && (needs.Water < Vitals.Enough || _session.Pack.Thirsty) && _session.Terrain != null && Drinking.WaterNear(_session.Terrain, state, _collision) != null;
         ShowWeather(real, (float)delta);
@@ -1388,7 +1409,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album && DisplayServer.GetName() != "headless")
             GetViewport().GetTexture().GetImage().SavePng($"{album}/{photo}.png");
         if (_autopilot?.WantsPack is { } open && open != _pack.Visible)
-            _pack.Toggle(cooking: _cook.Fire != null);
+            _pack.Toggle();
         // Through the whole window, just as a player would.
         void Press(Vector2 at)
         {
@@ -1397,14 +1418,6 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
         if (_autopilot is CraftPilot { Click: { } wanted } && wanted != _clicked)
             Press(_craft.ButtonFor(wanted));
-        if (_autopilot is CookPilot { Click: { } wish } && _cook.ButtonFor(wish) is { Disabled: false } button)
-        {
-            // Without a screen there is no window to click in.
-            if (DisplayServer.GetName() == "headless")
-                button.EmitSignal(BaseButton.SignalName.Pressed);
-            else
-                Press(button.GetGlobalRect().GetCenter());
-        }
         if (_autopilot is HuntPilot { RightClick: { } } or RelicPilot { RightClick: { } })
         {
             int thing = (_autopilot as HuntPilot)?.RightClick ?? ((RelicPilot)_autopilot).RightClick!.Value;

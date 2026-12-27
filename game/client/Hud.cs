@@ -20,6 +20,8 @@ public partial class Hud : CanvasLayer
     public Label Status { get; } = new() { Position = new Vector2(16, 12) };
     /// <summary>What a key would do right now.</summary>
     public Label Prompt { get; } = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    /// <summary>Further down than usual, where it doesn't hide what one looks at.</summary>
+    public bool PromptLow { set => Prompt.AnchorTop = Prompt.AnchorBottom = value ? 0.74f : 0.6f; }
 
     /// <summary>How the player's own voice is set.</summary>
     public Label Voice { get; } = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
@@ -89,7 +91,7 @@ public partial class Hud : CanvasLayer
         {
             < -0.7f => "Freezing", < -Vitals.Pleasant => "Cold", > 0.7f => "Scorching", > Vitals.Pleasant => "Hot", _ => "",
         };
-        _meal.Text = v.Effect == Effect.None ? "" : $"{v.Effect}, {(v.EffectFor > 90f ? $"{v.EffectFor / 60f:0} min" : $"{v.EffectFor:0} s")}";
+        _meal.Text = v.Effect == Effect.None ? "" : $"{(v.Strength == 3 ? "Very " + v.Effect.ToString().ToLowerInvariant() : v.Strength == 1 ? "Slightly " + v.Effect.ToString().ToLowerInvariant() : v.Effect)}, {(v.EffectFor > 90f ? $"{v.EffectFor / 60f:0} min" : $"{v.EffectFor:0} s")}";
         _poison.Text = badAir ? "This air is poison. Get out of it, or wear a mask" : "Poisoned. A raw herb helps";
         _poison.Visible = v.Poison > 0f;
         _trouble.Text = trouble == Trouble.Sand ? "The sand hurts. Wear a mask, or get behind a wall or rock" : "You are breathing ash. Wear a mask, or get under a roof";

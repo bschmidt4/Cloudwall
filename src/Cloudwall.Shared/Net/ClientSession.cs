@@ -278,11 +278,8 @@ public sealed class ClientSession : IDisposable
     public float MakingProgress(double now) => Making is { } m ? (float)Math.Clamp((now - _makingSince) * SimConfig.TickRate / m.Ticks, 0, 1) : 0f;
     /// <summary>Making something began, went on or ended. Says why if it could not go on.</summary>
     public event Action<CraftProblem>? MakingChanged;
-    private readonly HashSet<byte> _dishes = [];
-    /// <summary>Every dish the local player has cooked, by its place in the list.</summary>
-    public IReadOnlySet<byte> Dishes => _dishes;
-    /// <summary>The local player cooked a dish for the first time. After joining, also for every one from before.</summary>
-    public event Action<Dish>? DishFound;
+    /// <summary>What is on a fire changed, given the fire and what was on it before.</summary>
+    public event Action<RemoteObject, PotView?>? PotChanged;
     private readonly HashSet<ushort> _known = [];
     /// <summary>Every kind of item the local player has ever held.</summary>
     public IReadOnlySet<ushort> Known => _known;
@@ -1030,14 +1027,24 @@ public sealed class ClientSession : IDisposable
     /// <summary>Whether taking in one of these would still do anything.</summary>
     public bool Gains(Power power) => Data.Powers?.Helps(Powers[power]) == true;
 
-    /// <summary>Cooks a meal of these on a fire. The ingredients come from the pack once it is done.</summary>
-    public void Cook(uint fire, IReadOnlyList<ItemKind> pot, int times = 1)
+    /// <summary>Puts one of what is in a slot of the pack on a fire: a pot, or into the pot an ingredient or a drink of water.</summary>
+    public void PutOn(uint fire, int slot)
     {
         _writer.Begin(MessageType.Cook).UInt32(fire);
-        _writer.Byte((byte)Math.Clamp(times, 1, Crafting.MostAtOnce));
-        _writer.Byte((byte)pot.Count);
-        foreach (var item in pot)
-            _writer.UInt16(item.Index);
+        _writer.Bool(true);
+        _writer.Byte((byte)slot);
+        _writer.UInt16(Pack.Slots[slot].Item);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>Takes a portion out of the pot on a fire, or the pot itself if nothing is in it.</summary>
+    public void TakeOff(uint fire)
+    {
+        if (Objects.GetValueOrDefault(fire)?.Pot is not { } pot)
+            return;
+        _writer.Begin(MessageType.Cook).UInt32(fire);
+        _writer.Bool(false);
+        _writer.Byte(pot.Seen);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
@@ -1188,7 +1195,7 @@ public sealed class ClientSession : IDisposable
             case MessageType.GameData:
                 try
                 {
-                    Data = GameData.Parse(r.String(GameData.MaxText), r.String(GameData.MaxText), r.String(GameData.MaxText), r.String(GameData.MaxText), r.String(GameData.MaxText));
+                    Data = GameData.Parse(r.String(GameData.MaxText), r.String(GameData.MaxText), r.String(GameData.MaxText), r.String(GameData.MaxText));
                     Pack = new Pack(Data);
                 }
                 catch (InvalidDataException)
@@ -1214,7 +1221,8 @@ public sealed class ClientSession : IDisposable
                 var vitals = new Vitals { Most = r.Byte(), Health = r.Byte(), Food = r.Byte(), Water = r.Byte(), Exposure = r.SByte() };
                 float feels = r.SByte() / 50f;
                 int flags = r.Byte();
-                (vitals.Effect, vitals.EffectFor) = ((Effect)r.Byte(), r.Byte() * 10f);
+                byte effect = r.Byte();
+                (vitals.Effect, vitals.Strength, vitals.EffectFor) = ((Effect)(effect & 15), (byte)(effect >> 4), r.Byte() * 10f);
                 vitals.Poison = r.Byte();
                 if (!r.Failed)
                     (Vitals, Weather, Trouble) = (vitals, (feels, (flags & 1) != 0), (Trouble)(flags >> 1));
@@ -1493,8 +1501,13 @@ public sealed class ClientSession : IDisposable
             case MessageType.Fire:
             {
                 uint since = r.UInt32();
-                if (_objects.GetValueOrDefault(r.VarUInt()) is { } fire && r.VarUInt() is var seconds && !r.Failed)
+                if (_objects.GetValueOrDefault(r.VarUInt()) is { } fire && r.VarUInt() is var seconds && PotView.Read(ref r, Data.Items.Count) is var pot && !r.Failed)
+                {
                     fire.BurnsUntil = since + seconds * (double)SimConfig.TickRate;
+                    var before = fire.Pot;
+                    fire.Pot = pot;
+                    PotChanged?.Invoke(fire, before);
+                }
                 break;
             }
             case MessageType.Making:
@@ -1508,9 +1521,6 @@ public sealed class ClientSession : IDisposable
                         _known.Add((ushort)item);
                 if (Data.Recipes.Where(recipe => recipe.KnownTo(_known) && !recipe.KnownTo(before)).ToList() is { Count: > 0 } revealed)
                     Revealed?.Invoke(revealed);
-                for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
-                    if (r.Byte() is var dish && !r.Failed && dish < Data.Cooking?.Dishes.Count && _dishes.Add(dish))
-                        DishFound?.Invoke(Data.Cooking.Dishes[dish]);
                 break;
             }
             case MessageType.BuildingEnter:
@@ -1690,10 +1700,11 @@ public sealed class ClientSession : IDisposable
                     var items = form.Kind == ObjectKind.Drop ? ItemStack.Read(ref r) : default;
                     var load = form.HasCargo ? ReadCargo(ref r) : [];
                     uint fire = form.Kind == ObjectKind.Campfire ? r.VarUInt() : 0, burns = fire >> 1;
+                    var pot = form.Kind == ObjectKind.Campfire ? PotView.Read(ref r, Data.Items.Count) : null;
                     var state = form.Kind == ObjectKind.Cache ? (CacheState)r.Byte() : CacheState.Empty;
                     if (r.Failed || load == null)
                         break;
-                    var item = _objects[id] = new RemoteObject(id, form, items, on, on == 0 ? null : () => Frames.At(on, FrameTick(_now))) { State = state, Belongs = (fire & 1) != 0, Cargo = load, BurnsUntil = tick + burns * (double)SimConfig.TickRate };
+                    var item = _objects[id] = new RemoteObject(id, form, items, on, on == 0 ? null : () => Frames.At(on, FrameTick(_now))) { State = state, Belongs = (fire & 1) != 0, Cargo = load, Pot = pot, BurnsUntil = tick + burns * (double)SimConfig.TickRate };
                     item.Add(tick, pose, resting);
                     ObjectChanged?.Invoke(item);
                 }

@@ -10,7 +10,7 @@ namespace Cloudwall.Tests;
 public sealed class ShipBuildTests
 {
     private static string At(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "data", name));
-    private static readonly GameData Data = GameData.Parse(At("items.json"), At("rules.json"), At("recipes.json"), At("pieces.json"), At("dishes.json"));
+    private static readonly GameData Data = GameData.Parse(At("items.json"), At("rules.json"), At("recipes.json"), At("pieces.json"));
     private static ShipRules Rules => Data.Ships!;
 
     private static PieceKind Kind(string item) => Data.PieceOf(Data.Find(item))!;
@@ -228,6 +228,6 @@ public sealed class ShipBuildTests
     {
         string pieces = At("pieces.json");
         Assert.Contains(right, pieces);
-        Assert.Throws<InvalidDataException>(() => GameData.Parse(At("items.json"), At("rules.json"), At("recipes.json"), pieces.Replace(right, wrong), At("dishes.json")));
+        Assert.Throws<InvalidDataException>(() => GameData.Parse(At("items.json"), At("rules.json"), At("recipes.json"), pieces.Replace(right, wrong)));
     }
 }

@@ -25,11 +25,13 @@ public readonly record struct ItemStack(ushort Item, ushort Count, ushort Wear =
             w.Byte((byte)Traits);
         if (!meal)
             return;
-        w.Byte(Meal.Dish);
         w.Byte(Meal.Food);
         w.Byte(Meal.Water);
-        w.Byte((byte)Meal.Effect);
+        w.Byte((byte)((int)Meal.Effect | Meal.Strength << 4));
         w.Byte(Meal.Minutes);
+        w.Byte((byte)((int)Meal.Grade | (int)Meal.Style << 4));
+        w.VarUInt(Meal.Main);
+        w.VarUInt(Meal.Side);
     }
 
     public static ItemStack Read(ref PacketReader r)
@@ -40,7 +42,10 @@ public readonly record struct ItemStack(ushort Item, ushort Count, ushort Wear =
         var stack = new ItemStack((ushort)r.VarUInt(), count, (ushort)r.VarUInt());
         if ((code & 2) != 0)
             stack = stack with { Traits = (Trait)r.Byte() };
-        return code % 2 == 0 ? stack : stack with { Meal = new Meal(r.Byte(), r.Byte(), r.Byte(), (Effect)r.Byte(), r.Byte()) };
+        if (code % 2 == 0)
+            return stack;
+        byte food = r.Byte(), water = r.Byte(), effect = r.Byte(), minutes = r.Byte(), how = r.Byte();
+        return stack with { Meal = new Meal(food, water, (Effect)(effect & 15), minutes, (byte)(effect >> 4), (Grade)(how & 15), (Style)(how >> 4), (ushort)r.VarUInt(), (ushort)r.VarUInt()) };
     }
 }
 

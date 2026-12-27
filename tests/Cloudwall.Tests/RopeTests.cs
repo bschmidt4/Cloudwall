@@ -293,6 +293,6 @@ public class RopeTests
     {
         var data = LivingTests.Real;
         Assert.Contains(right, data.ItemsText);
-        Assert.Throws<InvalidDataException>(() => Cloudwall.Shared.Items.GameData.Parse(data.ItemsText.Replace(right, wrong), data.RulesText, data.RecipesText, data.PiecesText, data.DishesText));
+        Assert.Throws<InvalidDataException>(() => Cloudwall.Shared.Items.GameData.Parse(data.ItemsText.Replace(right, wrong), data.RulesText, data.RecipesText, data.PiecesText));
     }
 }

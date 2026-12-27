@@ -455,6 +455,12 @@ public partial class CharacterView : Node3D
             _tool.AddChild(_tip);
             return;
         }
+        if (kind.Id is "pot" or "pan")
+        {
+            // The pan by its handle
+            _tool.AddChild(kind.Id == "pan" ? Arts.Model("pan", new Vector3(0, -0.07f, -0.3f), new Vector3(0, -90, 0)) : Arts.Model("pot", new Vector3(0, -0.32f, -0.16f), scale: 0.8f));
+            return;
+        }
         if (InHand(kind) is { } tool)
         {
             _tool.AddChild(tool);

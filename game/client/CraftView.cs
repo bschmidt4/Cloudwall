@@ -22,17 +22,14 @@ public partial class CraftView(ClientSession session) : PanelContainer
     private readonly VBoxContainer _list = new();
     private readonly List<Row> _recipes = [];
     private readonly Dictionary<int, Row> _repairs = [];
-    private readonly Button _cook = new() { Text = "Cook on the fire", FocusMode = FocusModeEnum.None };
-    /// <summary>The player would rather cook.</summary>
-    public event Action? SwitchPressed;
     private double _wait;
     private (bool Bench, bool Fire)? _sortedFor;
     private bool _atFire;
 
     public CraftView() : this(null!) { }
 
-    /// <summary>Whether there is a fire to cook on instead.</summary>
-    public bool AtFire { set => _cook.Visible = _atFire = value; }
+    /// <summary>Whether there is a burning fire, which some things need.</summary>
+    public bool AtFire { set => _atFire = value; }
 
     /// <summary>The bench the player stands at, or null.</summary>
     public RemoteObject? Bench { get; private set; }
@@ -56,8 +53,7 @@ public partial class CraftView(ClientSession session) : PanelContainer
         _list.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _list.AddThemeConstantOverride("separation", 8);
         scroll.AddChild(_list);
-        _cook.Pressed += () => SwitchPressed?.Invoke();
-        foreach (var child in new Control[] { _title, _cook, now, _progress, scroll, _hint })
+        foreach (var child in new Control[] { _title, now, _progress, scroll, _hint })
             box.AddChild(child);
     }
 

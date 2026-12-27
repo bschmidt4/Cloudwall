@@ -13,7 +13,7 @@ namespace Cloudwall.Tests;
 public sealed class LivingTests : IDisposable
 {
     internal static string At(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "data", name));
-    internal static readonly GameData Real = GameData.Parse(At("items.json"), At("rules.json"), At("recipes.json"), At("pieces.json"), At("dishes.json"));
+    internal static readonly GameData Real = GameData.Parse(At("items.json"), At("rules.json"), At("recipes.json"), At("pieces.json"));
     private static readonly LivingRules Rules = Real.Living!;
     private static readonly LandMap Land = GatherTests.Land;
     private readonly string _folder = Directory.CreateTempSubdirectory("cloudwall-living").FullName;
@@ -25,7 +25,7 @@ public sealed class LivingTests : IDisposable
         string rules = At("rules.json");
         foreach (var (name, value) in changes)
             rules = System.Text.RegularExpressions.Regex.Replace(rules, $"\"{name}\": [0-9.]+", $"\"{name}\": {value}");
-        return GameData.Parse(At("items.json"), rules, At("recipes.json"), At("pieces.json"), At("dishes.json"));
+        return GameData.Parse(At("items.json"), rules, At("recipes.json"), At("pieces.json"));
     }
 
     internal sealed class World
@@ -177,7 +177,7 @@ public sealed class LivingTests : IDisposable
     public void Wrong_rules_are_refused(string find, string replace, string reason)
     {
         Assert.Contains(find, At("rules.json"));
-        Assert.Contains(reason, Assert.Throws<InvalidDataException>(() => GameData.Parse(At("items.json"), At("rules.json").Replace(find, replace), At("recipes.json"), At("pieces.json"), At("dishes.json"))).Message);
+        Assert.Contains(reason, Assert.Throws<InvalidDataException>(() => GameData.Parse(At("items.json"), At("rules.json").Replace(find, replace), At("recipes.json"), At("pieces.json"))).Message);
     }
 
     // --- Server ---------------------------------------------------------------------------------

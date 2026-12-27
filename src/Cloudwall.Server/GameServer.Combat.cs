@@ -22,11 +22,11 @@ public sealed partial class GameServer
     private static WeaponKind? WeaponOf(ServerPlayer p) => p.Pack.KindIn(p.Hand)?.Weapon;
 
     /// <summary>What a blow with whatever is in hand does. Someone out of breath only does half as much.</summary>
-    private static float DamageOf(ServerPlayer p, CombatRules rules)
+    private float DamageOf(ServerPlayer p, CombatRules rules)
     {
         var weapon = WeaponOf(p);
         float damage = weapon?.Damage ?? (p.Pack.KindIn(p.Hand) is { Tool: not ToolKind.None } ? rules.ToolDamage : rules.FistDamage);
-        return damage * (weapon != null && p.State.Has(MoveFlags.Heavy) ? 2f : 1f) * (p.Tired ? 0.5f : 1f);
+        return damage * (weapon != null && p.State.Has(MoveFlags.Heavy) ? 2f : 1f) * (p.Tired ? 0.5f : 1f) * (_options.Data.Cooking?.Strikes(p.Vitals.Effect, p.Vitals.Strength) ?? 1f);
     }
 
     /// <summary>Tells the movement code what someone can strike and guard with. A shield needs a hand that isn't busy.</summary>
@@ -146,6 +146,9 @@ public sealed partial class GameServer
     {
         if (amount <= 0f || _options.Data.Combat is not { } rules)
             return false;
+        // Nothing saves anyone from a deep fall or what else kills at once.
+        if (amount < p.Vitals.Most && _options.Data.Cooking is { } cooking)
+            amount *= cooking.Suffers(p.Vitals.Effect, p.Vitals.Strength);
         p.Vitals.Hurt(amount, rules.HealDelay);
         // Both take calm.
         StopMaking(p);

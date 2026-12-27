@@ -15,7 +15,7 @@ namespace Cloudwall.Tests;
 public sealed partial class BuildTests
 {
     private static GameData Rules(string find, string replace) => GameData.Parse(At("items.json"),
-        At("rules.json").Replace("\"startClear\": 60", "\"startClear\": 0").Replace(find, replace), At("recipes.json"), At("pieces.json"), At("dishes.json"));
+        At("rules.json").Replace("\"startClear\": 60", "\"startClear\": 0").Replace(find, replace), At("recipes.json"), At("pieces.json"));
 
     private static uint AddBench(Session s, Vector3 at) =>
         s.Objects.Add(new ObjectPose(at with { Y = s.Map.HeightAt(at.X, at.Z) }, Quaternion.Identity), resting: true, ObjectForm.Bench);
@@ -115,7 +115,7 @@ public sealed partial class BuildTests
             db.Open();
             using var command = db.CreateCommand();
             command.CommandText = "ALTER TABLE cellars DROP COLUMN margin; ALTER TABLE cellars DROP COLUMN owner; ALTER TABLE cellars DROP COLUMN idle; ALTER TABLE cellars DROP COLUMN cave; DROP TABLE rock; ALTER TABLE objects DROP COLUMN owner; ALTER TABLE objects DROP COLUMN health; DROP TABLE islands; ALTER TABLE players DROP COLUMN health; ALTER TABLE players DROP COLUMN food; "
-                + "ALTER TABLE players DROP COLUMN figure; ALTER TABLE players DROP COLUMN identity; ALTER TABLE players DROP COLUMN water; ALTER TABLE players DROP COLUMN exposure; ALTER TABLE players DROP COLUMN wet; ALTER TABLE objects DROP COLUMN burns; ALTER TABLE objects DROP COLUMN island; ALTER TABLE players DROP COLUMN effect; ALTER TABLE players DROP COLUMN effect_for; DROP TABLE plants; DROP TABLE crops; DROP TABLE trees; ALTER TABLE pieces DROP COLUMN worn; ALTER TABLE pieces DROP COLUMN sleeper; ALTER TABLE players DROP COLUMN slept; ALTER TABLE players DROP COLUMN fate; ALTER TABLE players DROP COLUMN cause; ALTER TABLE players DROP COLUMN fate_by; ALTER TABLE players DROP COLUMN bed_ready; ALTER TABLE players DROP COLUMN powers; ALTER TABLE players DROP COLUMN clan_ready; ALTER TABLE players DROP COLUMN jobs; DROP TABLE clans; DROP TABLE ships; DROP TABLE bans; DROP TABLE deeds; ALTER TABLE pieces DROP COLUMN burns; UPDATE facts SET value = '4' WHERE name = 'version'";
+                + "ALTER TABLE players DROP COLUMN figure; ALTER TABLE players DROP COLUMN identity; ALTER TABLE players DROP COLUMN effect_strength; ALTER TABLE players DROP COLUMN water; ALTER TABLE players DROP COLUMN exposure; ALTER TABLE players DROP COLUMN wet; ALTER TABLE objects DROP COLUMN burns; ALTER TABLE objects DROP COLUMN island; ALTER TABLE players DROP COLUMN effect; ALTER TABLE players DROP COLUMN effect_for; DROP TABLE plants; DROP TABLE crops; DROP TABLE trees; ALTER TABLE pieces DROP COLUMN worn; ALTER TABLE pieces DROP COLUMN sleeper; ALTER TABLE players DROP COLUMN slept; ALTER TABLE players DROP COLUMN fate; ALTER TABLE players DROP COLUMN cause; ALTER TABLE players DROP COLUMN fate_by; ALTER TABLE players DROP COLUMN bed_ready; ALTER TABLE players DROP COLUMN powers; ALTER TABLE players DROP COLUMN clan_ready; ALTER TABLE players DROP COLUMN jobs; DROP TABLE clans; DROP TABLE ships; DROP TABLE bans; DROP TABLE deeds; ALTER TABLE pieces DROP COLUMN burns; UPDATE facts SET value = '4' WHERE name = 'version'";
             command.ExecuteNonQuery();
         }
         using var again = new SqliteWorldStore(path);
@@ -196,7 +196,7 @@ public sealed partial class BuildTests
     [Fact]
     public void A_bench_in_a_claim_is_private_near_the_start_too()
     {
-        var strict = GameData.Parse(At("items.json"), At("rules.json"), At("recipes.json"), At("pieces.json"), At("dishes.json"));
+        var strict = GameData.Parse(At("items.json"), At("rules.json"), At("recipes.json"), At("pieces.json"));
         var s = new Session(Start, null, strict);
         var house = Start + new Vector3(63f, 0f, 0f);
         house.Y = s.Map.HeightAt(house.X, house.Z) + 1f;

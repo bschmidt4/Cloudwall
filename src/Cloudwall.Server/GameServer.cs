@@ -44,6 +44,8 @@ public sealed class ServerOptions
     public bool? Pirates { get; init; }
     /// <summary>Whether cloud islands drift past.</summary>
     public bool Islands { get; init; } = true;
+    /// <summary>For checks: what decides which foods go well together in a new world. Null for something nobody knows.</summary>
+    public ulong? KitchenSecret { get; init; }
     /// <summary>For checks that need the same islands every time.</summary>
     public int? IslandSeed { get; init; }
     /// <summary>For checks: the puzzles that new islands get, by turns.</summary>
@@ -162,6 +164,7 @@ public sealed partial class GameServer
         }
         else if (saved is { Objects.Count: > 0 })
             throw new InvalidDataException("This saved world has things lying around, which this kind of map can't hold.");
+        StartKitchen(saved?.Kitchen ?? 0);
         LoadCrops(saved);
         LoadForest(saved);
         StartCreatures();
@@ -200,6 +203,7 @@ public sealed partial class GameServer
             }
         _collision.PlaceFrames(Frames, CurrentTick);
         Objects?.Update(CurrentTick);
+        CatchThrown();
 
         foreach (var p in _players.Values)
             Simulate(p);
@@ -481,7 +485,6 @@ public sealed partial class GameServer
         _writer.String(_options.Data.RulesText);
         _writer.String(_options.Data.RecipesText);
         _writer.String(_options.Data.PiecesText);
-        _writer.String(_options.Data.DishesText);
         Send(peer, Delivery.Reliable);
         _writer.Begin(MessageType.Welcome).UInt32(p.Id);
         _writer.UInt32(CurrentTick);
@@ -760,6 +763,7 @@ public sealed partial class GameServer
     {
         FinishWear();
         _terrain?.SaveIdle();
+        Objects?.SavePots();
         Save();
         _options.Store?.Flush();
     }
@@ -781,6 +785,7 @@ public sealed partial class GameServer
         SaveCrops(changes);
         SaveForest(changes);
         SaveAdmins(changes);
+        changes.Kitchen = KitchenToSave();
         // Islands move all the time, but in a world where nothing else happened nobody would miss a minute of that.
         if (ShipsMoved() || !changes.Empty || Islands?.Changed == true)
         {

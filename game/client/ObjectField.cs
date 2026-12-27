@@ -53,6 +53,7 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
         session.ObjectGone += OnGone;
         session.Scarred += OnScarred;
         session.PullChanged += OnPull;
+        session.PotChanged += OnPot;
         foreach (var item in session.Objects.Values)
             OnChanged(item);
     }
@@ -61,6 +62,17 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
     {
         if (prop == null && _logs.TryGetValue(id, out var log) && session.Objects.GetValueOrDefault(id) is { Kind: ObjectKind.Trunk or ObjectKind.Log } item)
             Carve(log.View, item);
+    }
+
+    /// <summary>Where the hands of whoever is nearest to some place are, to know who threw something. Set by whoever draws people.</summary>
+    public Func<Vector3, Vector3?>? HandNear { get; set; }
+
+    private void OnPot(RemoteObject fire, PotView? before)
+    {
+        if (!_fires.TryGetValue(fire.Id, out var model))
+            return;
+        bool more = fire.Pot != null && fire.Pot.In.Count > (before?.In.Count ?? 0);
+        model.Cook(fire.Pot, session.Data, more ? HandNear?.Invoke(fire.Latest.Position.ToGodot()) : null);
     }
 
     /// <summary>Shows a trunk or log with what was cut out of it.</summary>
@@ -102,7 +114,10 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
             if (item.Form.Rideable)
                 _mounts.Add(item.Id);
             if (log.View is FireModel fire)
+            {
                 _fires[item.Id] = fire;
+                fire.Cook(item.Pot, session.Data, null);
+            }
         }
         (log.View as CartModel)?.Show(item.Cargo, session.Data);
         (log.View as BoatModel)?.Show(item.Cargo, session.Data);
@@ -289,6 +304,7 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
         session.ObjectGone -= OnGone;
         session.Scarred -= OnScarred;
         session.PullChanged -= OnPull;
+        session.PotChanged -= OnPot;
         foreach (var (_, body) in _logs.Values)
             if (body.IsValid)
                 PhysicsServer3D.FreeRid(body);

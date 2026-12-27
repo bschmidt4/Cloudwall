@@ -30,11 +30,20 @@ public sealed partial class GameServer
                 LetFall(meets.Ship, meets.At, contents);
             else
                 Objects!.Drop(at, contents, velocity);
-        }
-        else if (!_collision.Ray(at, at - new Vector3(0f, LongestDrop, 0f), out var ground, out ushort ship))
             return;
+        }
+        if (!_collision.Ray(at, at - new Vector3(0f, LongestDrop, 0f), out var ground, out ushort ship))
+            return;
+        // Nothing falls there, so whether it lands in a pot has to be known beforehand.
+        if (contents is [var one] && Objects!.PotAt(ground) is not 0 and var fire)
+        {
+            var left = IntoPot(fire, one);
+            if (left.Count == 0)
+                return;
+            contents = [left];
+        }
         // What misses the deck of a ship may still land on something below it.
-        else if ((frame = Frames.FrameOf(ground, ship, frame, CurrentTick)) == 0)
+        if ((frame = Frames.FrameOf(ground, ship, frame, CurrentTick)) == 0)
             Objects!.Drop(ground + new Vector3(0f, DropShape.Height, 0f), contents, default);
         else
             Objects!.DropAboard(frame, new ObjectPose(Frames.At(frame, CurrentTick).ToLocal(ground + new Vector3(0f, DropShape.Height / 2f, 0f)),

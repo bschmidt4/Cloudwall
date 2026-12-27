@@ -38,7 +38,7 @@ public interface IObjectPhysics
 /// Loose objects. Lying ones are sent once, exactly. Only moving ones are sent repeatedly, in their own
 /// packets so they never take room from players.
 /// </summary>
-public sealed class WorldObjects
+public sealed partial class WorldObjects
 {
     private const float Enter = 100f, Leave = 120f;
     /// <summary>Arriving in a busy place spreads the news over a few seconds, nearest first.</summary>
@@ -82,6 +82,9 @@ public sealed class WorldObjects
         /// <summary>For how many seconds nobody has touched it while the server was running. Not for fires and dropped things.</summary>
         public int Idle;
         public bool Moving;
+        /// <summary>For a fire with a pot: for how many seconds the next drink of water has been boiling away, and what everyone was told that it looks like.</summary>
+        public float Boiled;
+        public PotView? Shown;
         /// <summary>Someone who isn't a player put it there, and takes it away again. It is never saved, never moves and never falls apart.</summary>
         public bool Prop;
         /// <summary>A chest that stays shut for now.</summary>
@@ -301,7 +304,9 @@ public sealed class WorldObjects
         Remove(id);
         uint next = frame != 0 ? AddAboard(frame, local, old.Form, old.Contents) : Add(local, resting: false, old.Form, old.Contents);
         var item = _items[next];
-        (item.EndTick, item.Burns, item.Owner, item.Health, item.Idle) = (old.EndTick, old.Burns, old.Owner, old.Health, old.Idle);
+        (item.EndTick, item.Burns, item.Owner, item.Health, item.Idle, item.Boiled, item.Shown) = (old.EndTick, old.Burns, old.Owner, old.Health, old.Idle, old.Boiled, old.Shown);
+        if (item is { Kind: ObjectKind.Campfire, Contents.Length: > 0 })
+            _pots.Add(next);
         return next;
     }
 
@@ -326,6 +331,7 @@ public sealed class WorldObjects
             return;
         _moving.Remove(id);
         _flyers.Remove(id);
+        _pots.Remove(id);
         // It may have come to rest in this very tick.
         _rested.Remove(id);
         _grid.Remove(id);
@@ -687,6 +693,7 @@ public sealed class WorldObjects
     {
         _tick = tick;
         Drift();
+        Simmer();
         _rested.Clear();
         _reports.Clear();
         _ended.Clear();
@@ -762,8 +769,8 @@ public sealed class WorldObjects
             // What is left of a fire disappears as long after it went out as dropped things do.
             if ((item.EndTick != 0 && tick >= item.EndTick) || (item is { Kind: ObjectKind.Campfire, Prop: false } && _clock() - item.Burns >= _data.DropMinutes * 60L))
                 _ended.Add(item.Id);
-        foreach (uint id in _ended)
-            Remove(id);
+        foreach (uint id in _ended.ToArray())
+            TakeApart(id);
         Rot();
     }
 
@@ -850,6 +857,7 @@ public sealed class WorldObjects
                 w.Begin(MessageType.Fire).UInt32(_tick);
                 w.VarUInt(id);
                 w.VarUInt((uint)SecondsLeft(cart));
+                PotView.Write(w, cart.Shown);
                 send(Delivery.Reliable);
                 continue;
             }
@@ -939,7 +947,10 @@ public sealed class WorldObjects
             else if (item.Form.HasCargo)
                 WriteCargo(w, item.Contents);
             else if (item.Kind == ObjectKind.Campfire)
+            {
                 w.VarUInt((uint)SecondsLeft(item) << 1 | (item.Prop ? 1u : 0u));
+                PotView.Write(w, item.Shown);
+            }
             // What is in it is a surprise.
             else if (item.Kind == ObjectKind.Cache)
                 w.Byte((byte)(item.Contents.Length == 0 ? CacheState.Empty : item.Guarded ? CacheState.Guarded : CacheState.Full));

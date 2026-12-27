@@ -571,7 +571,7 @@ public sealed partial class GameServer
     }
 
     /// <summary>
-    /// Takes a campfire apart, under the same rules as moving a bench. Nothing of it is left. Without this, a stranger could
+    /// Takes a campfire apart, under the same rules as moving a bench. Nothing of it is left but the pot that stood on it. Without this, a stranger could
     /// keep a fire going where someone wants to build.
     /// </summary>
     private void TakeFireApart(ServerPlayer p, uint id)
@@ -586,7 +586,7 @@ public sealed partial class GameServer
             Refuse(p, problem == BuildProblem.Claimed ? BuildProblem.Private : problem);
             return;
         }
-        Objects.Remove(id);
+        Objects.TakeApart(id);
         WearTool(p);
     }
 

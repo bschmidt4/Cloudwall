@@ -11,19 +11,20 @@
   { "id": "plank", "name": "Plank", "kg": 2, "value": 0.4, "stack": 10, "color": "c79a62", "burnMinutes": 6 },
   // "food" and "water" are how much of a full 100 eating one gives.
   // One that "cures" ends poisoning when eaten raw.
-  // "effect" is warming, cooling, tireless, healing or breathing, with which poison air does nothing. It only comes out when cooked together with a "seasoning".
-  { "id": "berries", "name": "Berries", "kg": 0.1, "value": 0.2, "stack": 20, "color": "b03a5b", "food": 4, "water": 3, "effect": "cooling" },
-  { "id": "mushroom", "name": "Mushroom", "kg": 0.1, "value": 0.3, "stack": 20, "color": "b5835a", "food": 7, "effect": "tireless" },
-  { "id": "root", "name": "Root", "kg": 0.3, "value": 0.4, "stack": 20, "color": "d98b45", "food": 10, "effect": "warming" },
-  { "id": "herb", "name": "Herb", "kg": 0.05, "value": 0.4, "stack": 20, "color": "6fae6a", "food": 1, "seasoning": true, "cures": true },
-  { "id": "grain", "name": "Wild grain", "kg": 0.1, "value": 0.2, "stack": 20, "color": "d9b95c", "food": 4 },
+  // "effect" is warming, cooling, tireless, healing or breathing, with which poison air does nothing. It comes out when cooked well, or together with a "seasoning".
+  // "cook" is about how long it takes, what it is called in a dish, and whether it is meat, fish, fruit, grain, herb or (if left out) green.
+  { "id": "berries", "name": "Berries", "kg": 0.1, "value": 0.2, "stack": 20, "color": "b03a5b", "food": 4, "water": 3, "effect": "cooling", "cook": { "seconds": 14, "as": "berry", "sort": "fruit" } },
+  { "id": "mushroom", "name": "Mushroom", "kg": 0.1, "value": 0.3, "stack": 20, "color": "b5835a", "food": 7, "effect": "tireless", "cook": { "seconds": 20, "as": "mushroom" } },
+  { "id": "root", "name": "Root", "kg": 0.3, "value": 0.4, "stack": 20, "color": "d98b45", "food": 10, "effect": "warming", "cook": { "seconds": 45, "as": "root" } },
+  { "id": "herb", "name": "Herb", "kg": 0.05, "value": 0.4, "stack": 20, "color": "6fae6a", "food": 1, "seasoning": true, "cures": true, "cook": { "seconds": 9, "as": "herb", "sort": "herb" } },
+  { "id": "grain", "name": "Wild grain", "kg": 0.1, "value": 0.2, "stack": 20, "color": "d9b95c", "food": 4, "cook": { "seconds": 30, "as": "grain", "sort": "grain" } },
   { "id": "acorn", "name": "Acorn", "kg": 0.05, "stack": 20, "color": "a9793c" },
   { "id": "pine_cone", "name": "Pine cone", "kg": 0.05, "stack": 20, "color": "7a5638" },
-  { "id": "raw_meat", "name": "Raw meat", "kg": 0.4, "value": 0.8, "stack": 20, "color": "b5474a", "food": 12 },
-  { "id": "trout", "name": "Trout", "kg": 0.5, "value": 1.2, "stack": 20, "color": "8fa3b5", "food": 14 },
-  { "id": "carp", "name": "Carp", "kg": 0.8, "value": 1.2, "stack": 20, "color": "a08a4a", "food": 16 },
+  { "id": "raw_meat", "name": "Raw meat", "kg": 0.4, "value": 0.8, "stack": 20, "color": "b5474a", "food": 12, "cook": { "seconds": 38, "as": "meat", "sort": "meat" } },
+  { "id": "trout", "name": "Trout", "kg": 0.5, "value": 1.2, "stack": 20, "color": "8fa3b5", "food": 14, "cook": { "seconds": 24, "as": "trout", "sort": "fish" } },
+  { "id": "carp", "name": "Carp", "kg": 0.8, "value": 1.2, "stack": 20, "color": "a08a4a", "food": 16, "cook": { "seconds": 30, "as": "carp", "sort": "fish" } },
   // Only bites at night.
-  { "id": "moonfin", "name": "Moonfin", "kg": 0.4, "value": 4, "stack": 20, "color": "7fd0e6", "food": 12, "effect": "tireless" },
+  { "id": "moonfin", "name": "Moonfin", "kg": 0.4, "value": 4, "stack": 20, "color": "7fd0e6", "food": 12, "effect": "tireless", "cook": { "seconds": 18, "as": "moonfin", "sort": "fish" } },
   { "id": "hide", "name": "Hide", "kg": 0.4, "value": 2, "stack": 20, "color": "9a7352" },
   // From animals that defend themselves. See "animals" in rules.json.
   { "id": "thick_hide", "name": "Thick hide", "kg": 1, "value": 4, "stack": 20, "color": "5f4430" },
@@ -37,8 +38,8 @@
   { "id": "ember_hide", "name": "Ember hide", "kg": 1, "value": 10, "stack": 20, "color": "b5402a" },
   // From the swamp and the jungle. Lotus only grows where the air is poison.
   { "id": "reed", "name": "Reed", "kg": 0.1, "value": 0.3, "stack": 20, "color": "a9a65a", "burnMinutes": 0.5 },
-  { "id": "lotus", "name": "Bog lotus", "kg": 0.1, "value": 2.5, "stack": 20, "color": "e6a6d8", "food": 2, "effect": "breathing", "cures": true },
-  { "id": "fruit", "name": "Sun fruit", "kg": 0.3, "value": 0.8, "stack": 20, "color": "f0862e", "food": 9, "water": 9, "effect": "healing" },
+  { "id": "lotus", "name": "Bog lotus", "kg": 0.1, "value": 2.5, "stack": 20, "color": "e6a6d8", "food": 2, "effect": "breathing", "cures": true, "cook": { "seconds": 12, "as": "lotus", "sort": "herb" } },
+  { "id": "fruit", "name": "Sun fruit", "kg": 0.3, "value": 0.8, "stack": 20, "color": "f0862e", "food": 9, "water": 9, "effect": "healing", "cook": { "seconds": 16, "as": "sun fruit", "sort": "fruit" } },
   // From boulders and caves in the volcanic land.
   { "id": "black_glass", "name": "Black glass", "kg": 0.4, "value": 4, "stack": 20, "color": "26222e" },
   { "id": "sky_iron", "name": "Sky iron", "kg": 0.5, "value": 25, "stack": 20, "color": "8fc6e8" },
@@ -76,6 +77,9 @@
   { "id": "ember_vest", "name": "Ember vest", "kg": 6, "value": 65, "stack": 1, "uses": 220, "color": "b5402a", "worn": "body", "armor": 0.34, "shade": 0.8 },
   // "holds" is how many drinks of water fit in.
   { "id": "water_flask", "name": "Water flask", "kg": 0.5, "value": 6, "stack": 1, "color": "6f8f9a", "holds": 4 },
+  // To cook in, on a campfire. "most" is how many ingredients fit in, and "sips" how many drinks of water.
+  { "id": "pan", "name": "Stone pan", "kg": 2, "value": 0.5, "stack": 1, "color": "6d6f7a", "vessel": { "most": 4 } },
+  { "id": "pot", "name": "Stone pot", "kg": 5, "value": 1, "stack": 1, "color": "5f616b", "vessel": { "most": 12, "sips": 6 } },
   // Whatever is cooked becomes one of these. What it gives depends on what went in. See "cooking" in rules.json.
   { "id": "meal", "name": "Mixed food", "kg": 0.3, "stack": 5, "color": "a9835c" },
   { "id": "stone_axe", "name": "Stone axe", "kg": 2, "value": 1, "stack": 1, "uses": 120, "color": "b0573f", "tool": "axe", "breaks": 1 },

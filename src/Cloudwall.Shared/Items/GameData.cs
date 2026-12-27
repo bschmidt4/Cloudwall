@@ -19,7 +19,7 @@ namespace Cloudwall.Shared.Items;
 /// <param name="Stands">What it becomes when it is made, for things that are used where they stand.</param>
 /// <param name="Food">How much of a full stomach eating it gives, and how much water.</param>
 /// <param name="BurnSeconds">How much longer a fire burns with it.</param>
-/// <param name="Effect">What it can do once it is cooked with a seasoning.</param>
+/// <param name="Effect">What it can do once it is cooked well, or with a seasoning.</param>
 /// <param name="Seasoning">Brings out the effect of whatever it is cooked with.</param>
 /// <param name="Worn">Where it can be worn, if it can.</param>
 /// <param name="Warmth">How much of the cold it takes away when worn, in the numbers of the climate.</param>
@@ -40,10 +40,12 @@ namespace Cloudwall.Shared.Items;
 /// <param name="Hides">By how much closer someone who wears it can come before animals notice, from 0 to 1.</param>
 /// <param name="Holds">How many drinks of water fit in. How many are missing is kept as its wear.</param>
 /// <param name="Value">What a trader asks for one, in coins. 0 if they don't deal in it.</param>
+/// <param name="Cook">How it cooks, if it is an ingredient.</param>
+/// <param name="Vessel">What fits in, if it is something to cook in.</param>
 public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, int Stack, int Uses, uint Color, ToolKind Tool, int Power, bool Large = false, ObjectKind? Stands = null,
     int Food = 0, int Water = 0, int BurnSeconds = 0, Effect Effect = Effect.None, bool Seasoning = false,
     WornOn Worn = WornOn.None, float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f, Power? Grants = null,
-    float Breaks = 0f, BlastKind? Blast = null, GunLoad? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false, float Value = 0f, int Grapple = 0, BoatKind Boat = default)
+    float Breaks = 0f, BlastKind? Blast = null, GunLoad? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false, float Value = 0f, int Grapple = 0, CookKind? Cook = null, VesselKind? Vessel = null, BoatKind Boat = default)
 {
     /// <summary>What stands there once it is made or put down.</summary>
     public ObjectForm? Form => Stands is not { } kind ? null : kind == ObjectKind.Boat ? ObjectForm.BoatOf(Boat) : new ObjectForm(kind);
@@ -140,7 +142,6 @@ public sealed partial class GameData
     public string RulesText { get; }
     public string RecipesText { get; }
     public string PiecesText { get; }
-    public string DishesText { get; }
     /// <summary>How long large things, other than logs, stay on the ground.</summary>
     public int LargeDropHours { get; }
     /// <summary>How long logs and trunks lie that nobody touches, and how long carts and benches stand, while the server runs.</summary>
@@ -217,7 +218,7 @@ public sealed partial class GameData
         int Stack = 1, int Uses = 0, string Color = "ffffff", string Tool = "", int Power = 1, bool Large = false, string Stands = "",
         int Food = 0, int Water = 0, float BurnMinutes = 0f, string Effect = "", bool Seasoning = false,
         string Worn = "", float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f, string Grants = "",
-        float Breaks = 0f, BlastKind? Blast = null, GunLine? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false, float Value = 0f, int Grapple = 0);
+        float Breaks = 0f, BlastKind? Blast = null, GunLine? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false, float Value = 0f, int Grapple = 0, CookKind? Cook = null, VesselKind? Vessel = null);
     private sealed record StockLineText([property: JsonRequired] string Item, int Least = 1, int Most = 1, float Chance = 1f);
     private sealed record BringLine([property: JsonRequired] string Item, [property: JsonRequired] int Count, [property: JsonRequired] int Pay);
     private sealed record HuntLine([property: JsonRequired] string Animal, [property: JsonRequired] int Count, [property: JsonRequired] int Pay);
@@ -269,8 +270,7 @@ public sealed partial class GameData
     private sealed record FarmLine(float GrowMinutes, float KeepHours, int MostEach, Dictionary<string, CropLine> Crops);
     private sealed record SeedLine(string Tree, string[] Soil);
     private sealed record ForestLine(float GrowHours, float SpreadHours, float SpreadMeters, int SeedsPerTree, float FindsHours, float StartFindsHours, Dictionary<string, SeedLine> Seeds);
-    private sealed record CookLine(string Makes, int Most, float Seconds, float Better, float NamedBetter, int MinutesEach, int MostMinutes, float Warms, float Cools, float Heals);
-    private sealed record DishLine([property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] string[] Of, string Effect = "", string Color = "c98a4b");
+    private sealed record CookLine(string Makes, int PerPortion, int MinutesEach, int MostMinutes, float SipSeconds, float Warms, float Cools, float Heals, float Strong, float Sturdy, float Filling, float Queasy);
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
         int LargeDropHours = 24, int LogDays = 14, int StandDays = 30, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null,
         FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null, IslandRules? Islands = null, FlyerRules? Flyers = null, TreasureLine? Treasure = null, TraitRules? Traits = null, PowerRules? Powers = null, VoiceRules? Voice = null, ClanRules? Clans = null, RaidRules? Raiding = null, MineralLine? Minerals = null, CannonLine? Cannon = null, TradeLine? Trade = null, BanditsLine? Bandits = null, ShipRules? Ships = null);
@@ -292,7 +292,7 @@ public sealed partial class GameData
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         // Nor may a missing one count as 0, which could turn a rule off.
         RespectRequiredConstructorParameters = true,
-        Converters = { new JsonStringEnumConverter<Spell>(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
+        Converters = { new JsonStringEnumConverter<Spell>(JsonNamingPolicy.CamelCase, allowIntegerValues: false), new JsonStringEnumConverter<FoodSort>(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
     };
 
     /// <summary>No items at all, with ordinary rules. Must come after <see cref="Format"/>, which it needs.</summary>
@@ -303,11 +303,11 @@ public sealed partial class GameData
     private static partial Regex IdPattern();
 
     /// <summary>Throws <see cref="InvalidDataException"/> with a readable reason if anything is wrong.</summary>
-    public static GameData Parse(string items, string rules, string recipes = "[]", string pieces = "[]", string dishes = "[]")
+    public static GameData Parse(string items, string rules, string recipes = "[]", string pieces = "[]")
     {
         try
         {
-            return new GameData(items, rules, recipes, pieces, dishes);
+            return new GameData(items, rules, recipes, pieces);
         }
         catch (JsonException e)
         {
@@ -367,9 +367,9 @@ public sealed partial class GameData
         return new LootTable(table.Picks, all, table.Second ?? Traits?.Second ?? 0f);
     }
 
-    private GameData(string items, string rules, string recipes, string pieces, string dishes)
+    private GameData(string items, string rules, string recipes, string pieces)
     {
-        (ItemsText, RulesText, RecipesText, PiecesText, DishesText) = (items, rules, recipes, pieces, dishes);
+        (ItemsText, RulesText, RecipesText, PiecesText) = (items, rules, recipes, pieces);
         var file = JsonSerializer.Deserialize<RulesFile>(rules, Format) ?? throw new InvalidDataException("The rules are empty.");
         if (file.Pack == null)
             throw new InvalidDataException("rules.json: pack is empty.");
@@ -429,6 +429,10 @@ public sealed partial class GameData
             Check(line.Worn != "" || line is { Filters: false, Dry: false, Hides: 0f }, $"items.json: {line.Id} can only filter the air, keep someone dry or hide them if it is worn.");
             Check(line.Holds is >= 0 and <= 100, $"items.json: {line.Id} must hold 0 to 100 drinks.");
             Check(line.Holds == 0 || line is { Large: false, Stack: 1, Uses: 0, Food: 0, Water: 0, BurnMinutes: 0f }, $"items.json: {line.Id} holds water, so it can't be large, stack, wear out, be eaten or burn.");
+            Check((line.Cook != null) == (line.Food > 0 || line.Water > 0), $"items.json: {line.Id} needs cook if it can be eaten, and only then.");
+            Check(line.Cook is null or { Seconds: >= 1f and <= 600f, As.Length: >= 1 and <= 20 }, $"items.json: {line.Id} must cook for 1 to 600 seconds, and needs a word of up to 20 letters for what it is called in a dish.");
+            Check(line.Vessel is null || line is { Large: false, Stack: 1, Uses: 0, Holds: 0, Worn: "", Tool: "", Food: 0, Water: 0, BurnMinutes: 0f, Weapon: null } && line.Vessel is { Most: >= 1 and <= PotView.Limit, Sips: >= 0 and <= 20 },
+                $"items.json: {line.Id} is something to cook in, so it must fit 1 to {PotView.Limit} ingredients and 0 to 20 drinks, and it can't be large, stack, wear out or be good for anything else.");
             Check(line.Value is >= 0f and <= 10_000f && (line.Value == 0f || !line.Large), $"items.json: the value of {line.Id} must be 0 to 10000, and nobody deals in large things.");
             Check(line.Stands == "" || line.Large, $"items.json: {line.Id} stands, so it must be large.");
             Check(line.Power is >= 1 and <= 100, $"items.json: the power of {line.Id} must be 1 to 100.");
@@ -439,7 +443,7 @@ public sealed partial class GameData
                 line.Stands switch { "" => null, "bench" => ObjectKind.Bench, "fire" => ObjectKind.Campfire, "cannon" => ObjectKind.Cannon, "boat" or "canoe" or "raft" => ObjectKind.Boat, _ => ObjectKind.Cart },
                 line.Food, line.Water, (int)MathF.Round(line.BurnMinutes * 60f), EffectCalled(line.Effect, $"items.json: the effect of {line.Id}"), line.Seasoning,
                 line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, "arm" => WornOn.Arm, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds, line.Weapon, line.Armor, line.Bow, line.Arrow, line.Cures, line.Glide,
-                line.Grants == "" ? null : Enum.Parse<Power>(line.Grants, ignoreCase: true), line.Breaks, line.Blast, Spell: line.Spell, Filters: line.Filters, Dry: line.Dry, Hides: line.Hides, Metal: line.Metal, Value: line.Value, Grapple: line.Grapple,
+                line.Grants == "" ? null : Enum.Parse<Power>(line.Grants, ignoreCase: true), line.Breaks, line.Blast, Spell: line.Spell, Filters: line.Filters, Dry: line.Dry, Hides: line.Hides, Metal: line.Metal, Value: line.Value, Grapple: line.Grapple, Cook: line.Cook, Vessel: line.Vessel,
                 Boat: line.Stands switch { "canoe" => BoatKind.Canoe, "raft" => BoatKind.Raft, _ => BoatKind.Longboat });
             Check(_byId.TryAdd(kind.Id, kind), $"items.json: {line.Id} is listed twice.");
             kinds.Add(kind);
@@ -551,8 +555,7 @@ public sealed partial class GameData
         Fishing = file.Fishing is { } fishing ? ReadFishing(fishing) : null;
         Farming = file.Farming is { } farming ? ReadFarming(farming) : null;
         Forest = file.Forest is { } forest ? ReadForest(forest) : null;
-        Cooking = file.Cooking is { } cooking ? ReadCooking(cooking, dishes) : null;
-        Check(Cooking != null || JsonSerializer.Deserialize<DishLine[]>(dishes, Format) is { Length: 0 }, "dishes.json: rules.json needs cooking before there can be dishes.");
+        Cooking = file.Cooking is { } cooking ? ReadCooking(cooking) : null;
     }
 
     private static Effect EffectCalled(string? name, string where)
@@ -563,52 +566,66 @@ public sealed partial class GameData
         return Enum.Parse<Effect>(name, ignoreCase: true);
     }
 
-    private CookRules ReadCooking(CookLine c, string text)
+    private CookRules ReadCooking(CookLine c)
     {
         var makes = Find(c.Makes ?? "");
         Check(makes is { Large: false, Uses: 0, Edible: false, BurnSeconds: 0 }, $"rules.json: \"{c.Makes}\" can't be what cooking makes. It needs an item that is not large, does not wear out, and has no food of its own.");
-        Check(c.Most is >= 1 and <= 10, "rules.json: most must be 1 to 10.");
-        Check(c.Seconds is > 0f and <= 600f, "rules.json: the seconds of cooking must be up to 600.");
-        Check(c.Better is >= 0.1f and <= 10f && c.NamedBetter is >= 0.1f and <= 10f, "rules.json: better and namedBetter must be 0.1 to 10.");
-        Check(c.MinutesEach is >= 0 and <= 250 && c.MostMinutes is >= 0 and <= 40, "rules.json: minutesEach must be 0 to 250, and mostMinutes 0 to 40.");
+        Check(Items.All(i => i.Vessel == null || i.Vessel.Most <= makes.Stack * c.PerPortion), "rules.json: a full pot must not make more portions than stack.");
+        Check(c.PerPortion is >= 1 and <= 10, "rules.json: perPortion must be 1 to 10.");
+        Check(c.MinutesEach is >= 0 and <= 40 && c.MostMinutes is >= 0 and <= 40, "rules.json: minutesEach and mostMinutes must be 0 to 40.");
+        Check(c.SipSeconds is >= 1f and <= 3600f, "rules.json: sipSeconds must be 1 to 3600.");
         Check(c.Warms is >= 0f and <= 3f && c.Cools is >= 0f and <= 3f, "rules.json: warms and cools must be 0 to 3.");
         Check(c.Heals is >= 1f and <= 20f, "rules.json: heals must be 1 to 20.");
-        var all = new List<Dish>();
-        foreach (var line in JsonSerializer.Deserialize<DishLine[]>(text, Format) ?? throw new InvalidDataException("The dish list is empty."))
-        {
-            Check(line is { Id: not null, Name: not null, Of: not null, Color: not null }, "dishes.json: something is empty.");
-            Check(IdPattern().IsMatch(line.Id) && all.TrueForAll(d => d.Id != line.Id), $"dishes.json: \"{line.Id}\" is listed twice, or not a usable id. Use small letters, numbers and _.");
-            Check(line.Name.Length is >= 1 and <= 40, $"dishes.json: {line.Id} needs a name of up to 40 letters.");
-            Check(line.Of.Length >= 1 && line.Of.Length <= c.Most && line.Of.Distinct().Count() == line.Of.Length, $"dishes.json: {line.Id} needs 1 to {c.Most} different ingredients.");
-            Check(all.Count < 250, "dishes.json: there are too many.");
-            var of = new List<ItemKind>();
-            foreach (string id in line.Of)
-            {
-                var kind = Find(id ?? "");
-                Check(kind is { Edible: true }, $"dishes.json: {line.Id} can't be made of \"{id}\".");
-                of.Add(kind);
-            }
-            Check(all.Find(d => d.Of.ToHashSet().SetEquals(of)) is not { } same, $"dishes.json: {line.Id} has the same ingredients as another dish.");
-            Check(line.Color.Length == 6 && uint.TryParse(line.Color, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _), $"dishes.json: the color of {line.Id} must look like 8a6240.");
-            all.Add(new Dish((byte)all.Count, line.Id, line.Name, of, EffectCalled(line.Effect, $"dishes.json: the effect of {line.Id}"), uint.Parse(line.Color, NumberStyles.HexNumber, CultureInfo.InvariantCulture)));
-        }
-        return new CookRules(makes, c.Most, Math.Max(1, (int)(c.Seconds * SimConfig.TickRate)), c.Better, c.NamedBetter, c.MinutesEach, c.MostMinutes, c.Warms, c.Cools, c.Heals, all);
+        Check(c.Strong is >= 0f and <= 1f && c.Sturdy is >= 0f and <= 0.5f && c.Filling is >= 0f and <= 0.6f, "rules.json: strong must be 0 to 1, sturdy 0 to 0.5 and filling 0 to 0.6.");
+        Check(c.Queasy is >= 1f and <= 10f, "rules.json: queasy must be 1 to 10.");
+        return new CookRules(makes, c.PerPortion, c.MinutesEach, c.MostMinutes, c.SipSeconds, c.Warms, c.Cools, c.Heals, c.Strong, c.Sturdy, c.Filling, c.Queasy);
     }
 
-    /// <summary>The dish that a cooked meal is, or null.</summary>
-    public Dish? DishOf(in ItemStack stack) => stack.Meal.Dish is > 0 and var dish && dish <= Cooking?.Dishes.Count ? Cooking.Dishes[dish - 1] : null;
-    public string NameOf(in ItemStack stack) => DishOf(stack)?.Name ?? KindOf(stack).Name;
+    private ItemKind? IngredientOf(ushort more) => more > 0 && more <= Items.Count ? Items[more - 1] : null;
+
+    /// <summary>Such as "Splendid trout and root stew". It tells what is in it, but not how much of it, nor what else.</summary>
+    public string NameOf(in ItemStack stack)
+    {
+        if (IngredientOf(stack.Meal.Main)?.Cook is not { } main)
+            return KindOf(stack).Name;
+        string? side = IngredientOf(stack.Meal.Side)?.Cook?.As;
+        string both = side == null ? main.As : $"{main.As} and {side}", with = side == null ? main.As : $"{main.As} with {side}";
+        string name = stack.Meal.Style switch
+        {
+            Style.Fried => $"fried {with}",
+            Style.Baked => $"baked {with}",
+            _ when main.Sort == FoodSort.Grain => side == null ? "porridge" : $"{side} porridge",
+            Style.Soup when main.Sort == FoodSort.Herb => $"{both} tea",
+            Style.Soup => $"{both} soup",
+            _ when main.Sort == FoodSort.Fruit => $"stewed {with}",
+            _ => $"{both} stew",
+        };
+        name = stack.Meal.Grade switch { Grade.Ruined => "ruined ", Grade.Poor => "poor ", Grade.Good => "tasty ", Grade.Splendid => "splendid ", Grade.Perfect => "perfect ", _ => "" } + name;
+        return char.ToUpperInvariant(name[0]) + name[1..];
+    }
+
+    /// <summary>Its own color, or a mix of those of the ingredients for a meal.</summary>
+    public uint ColorOf(in ItemStack stack)
+    {
+        if (IngredientOf(stack.Meal.Main) is not { } main)
+            return Items[stack.Item].Color;
+        uint side = (IngredientOf(stack.Meal.Side) ?? main).Color, mixed = 0;
+        float dark = stack.Meal.Grade switch { Grade.Ruined => 0.3f, Grade.Poor => 0.65f, _ => 1f };
+        for (int shift = 0; shift < 24; shift += 8)
+            mixed |= (uint)Math.Clamp((((main.Color >> shift) & 255) * 0.5f + ((side >> shift) & 255) * 0.25f + ((0xB07A48u >> shift) & 255) * 0.25f) * dark, 0f, 255f) << shift;
+        return mixed;
+    }
+
     /// <summary>What something is like, with whatever is better about it if it is a relic. Compare kinds by their index, as relics differ from the rest of their kind.</summary>
     public ItemKind KindOf(in ItemStack stack) => stack.Traits == Trait.None || Traits is not { } rules ? Items[stack.Item]
         : _relics.GetOrAdd((stack.Item, stack.Traits), key => rules.Improve(Items[key.Item], key.Traits));
-    public uint ColorOf(in ItemStack stack) => DishOf(stack)?.Color ?? Items[stack.Item].Color;
     /// <summary>What eating one gives, raw or cooked.</summary>
     public Meal FoodOf(in ItemStack stack)
     {
         if (stack.Empty || stack.Meal != default)
             return stack.Meal;
         var kind = Items[stack.Item];
-        return kind.Holds == 0 ? new Meal(0, (byte)kind.Food, (byte)kind.Water) : stack.Wear < kind.Holds ? new Meal(0, 0, (byte)(Living?.DrinkGives ?? 0)) : default;
+        return kind.Holds == 0 ? new Meal((byte)kind.Food, (byte)kind.Water) : stack.Wear < kind.Holds ? new Meal(0, (byte)(Living?.DrinkGives ?? 0)) : default;
     }
 
     /// <summary>Some of an item as it is when it was just made. What holds water is empty then.</summary>

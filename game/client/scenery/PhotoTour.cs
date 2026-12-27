@@ -91,7 +91,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
         var map = new TerrainMap(picked);
         static string Read(string name) => Godot.FileAccess.GetFileAsString("res://data/" + name);
-        map.Flora.Wild = Shared.Items.GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"), Read("pieces.json"), Read("dishes.json")).Wild;
+        map.Flora.Wild = Shared.Items.GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"), Read("pieces.json")).Wild;
         var land = map.Land;
         AddChild(_atmosphere);
         AddChild(new GroundView(map));

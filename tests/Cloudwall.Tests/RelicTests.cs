@@ -82,7 +82,7 @@ public sealed class RelicTests : IDisposable
         Assert.Equal((pack.Grams, pack.MaxGrams, pack.ComfortGrams), (read.Grams, read.MaxGrams, read.ComfortGrams));
 
         string path = Path.Combine(_folder, "world.db");
-        var meal = new ItemStack(Data.Cooking!.Makes.Index, 2, Meal: new Meal(0, 20, 5, Effect.Warming, 9));
+        var meal = new ItemStack(Data.Cooking!.Makes.Index, 2, Meal: new Meal(20, 5, Effect.Warming, 9, 2, Grade.Good, Style.Stew, (ushort)(Item("trout").Index + 1), (ushort)(Item("root").Index + 1)));
         pack.Restore(10, meal);
         pack.Restore(11, new ItemStack(Item("bow").Index, 1, 7, Traits: Trait.Taut | Trait.Quick | Trait.Lasting));
         var powers = new Powers(1, 0, 3, 250, 0);
@@ -355,6 +355,6 @@ public sealed class RelicTests : IDisposable
         string At(string name) => LivingTests.At(name + ".json");
         string Text(string name) => name == file ? At(name).Replace(find, replace) : At(name);
         Assert.Contains(find, At(file));
-        Assert.Contains(reason, Assert.Throws<InvalidDataException>(() => GameData.Parse(Text("items"), Text("rules"), At("recipes"), At("pieces"), At("dishes"))).Message);
+        Assert.Contains(reason, Assert.Throws<InvalidDataException>(() => GameData.Parse(Text("items"), Text("rules"), At("recipes"), At("pieces"))).Message);
     }
 }

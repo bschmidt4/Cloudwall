@@ -67,8 +67,9 @@ public sealed class RegionTests
         }
         else if (help == "lotus")
         {
-            var meal = Data.Cooking!.Cook([Data.Find("lotus")!, Data.Find("herb")!]);
-            Assert.Equal((Effect.Breathing, 6), (meal.Effect, meal.Minutes));
+            // In any world where the two don't taste terrible together
+            var meal = Enumerable.Range(1, 9).Select(i => CookTests.Cook(new Kitchen((ulong)i, Data.Cooking!), Data.Find("pan")!.Vessel!, "lotus herb").Meal).First(m => m.Grade >= Grade.Plain);
+            Assert.Equal((Effect.Breathing, true), (meal.Effect, meal.Minutes > 4));
             s.Server.VitalsOf(ann.LocalId, new Vitals { Effect = meal.Effect, EffectFor = meal.Minutes * 60f });
         }
         s.Run(30 * 5);

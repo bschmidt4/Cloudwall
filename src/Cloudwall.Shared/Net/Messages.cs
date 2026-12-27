@@ -61,7 +61,7 @@ public enum MessageType : byte
     Eat = 32,
     /// <summary>Put wood from the pack on a fire.</summary>
     AddFuel = 33,
-    /// <summary>Cook something on a fire.</summary>
+    /// <summary>Put a pot, or something into the pot, on a fire, or take something off.</summary>
     Cook = 34,
     /// <summary>Throw out a fishing line.</summary>
     Cast = 35,

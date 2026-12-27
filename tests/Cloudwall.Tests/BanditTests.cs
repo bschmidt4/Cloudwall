@@ -74,7 +74,7 @@ public sealed class BanditTests
         void Wrong(string from, string to)
         {
             Assert.Contains(from, Data.RulesText);
-            Assert.Throws<InvalidDataException>(() => GameData.Parse(Data.ItemsText, Data.RulesText.Replace(from, to), Data.RecipesText, Data.PiecesText, Data.DishesText));
+            Assert.Throws<InvalidDataException>(() => GameData.Parse(Data.ItemsText, Data.RulesText.Replace(from, to), Data.RecipesText, Data.PiecesText));
         }
         Wrong("\"range\": 32", "\"range\": 0");
         Wrong("\"sizes\": [ { \"bandits\": 2, \"archers\": 1 }", "\"sizes\": [ { \"bandits\": 20, \"archers\": 1 }");

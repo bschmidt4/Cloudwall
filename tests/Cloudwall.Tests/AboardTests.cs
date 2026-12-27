@@ -262,8 +262,20 @@ public sealed class AboardTests : IDisposable
         ann.AddFuel(fire.Id, Enumerable.Range(0, 24).First(i => !ann.Pack.Slots[i].Empty && ann.Pack.Slots[i].Item == Item("branch")));
         s.Run(10);
         Assert.InRange(s.Objects.BurnsFor(fire.Id)!.Value, left + 100, left + 200);
-        ann.Cook(fire.Id, [Real.Find("berries")!, Real.Find("berries")!], 1);
-        s.Run(200);
+        ann.GiveItem(Item("pan"), 1);
+        s.Run(10);
+        foreach (string put in new[] { "pan", "berries", "berries" })
+        {
+            ann.PutOn(fire.Id, ann.Pack.Slots.ToList().FindIndex(x => !x.Empty && x.Item == Item(put)));
+            s.Run(10);
+        }
+        s.Run(300);
+        ann.TakeOff(fire.Id);
+        s.Run(10);
+        // Nothing falls on an island, but what is dropped over a pan still lands in it, as far as it fits.
+        s.Server.Leave(fire.Frame, fire.Latest.Position + new Vector3(0.1f, 1f, 0f), [new ItemStack(Item("berries"), 6)], default);
+        s.Run(10);
+        Assert.Equal((4, 2), (fire.Pot!.In.Count, ann.Objects.Values.Where(o => o.Kind == ObjectKind.Drop && o.Items.Item == Item("berries")).Sum(o => o.Items.Count)));
         Assert.Equal(1, ann.Pack.CountOf(Item("meal")));
     }
 

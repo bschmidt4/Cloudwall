@@ -863,5 +863,25 @@
     "task": "01a2b8f4-2c23-708c-b7f5-95a3aa1dd51a",
     "status": "done",
     "credits": 4
+  },
+  "pan-picture": {
+    "task": "01a2b904-323d-778f-a035-17663fae7df8",
+    "status": "done",
+    "credits": 4
+  },
+  "pot-picture": {
+    "task": "01a2b904-323f-76f0-bfff-c943084f55e4",
+    "status": "done",
+    "credits": 4
+  },
+  "pot": {
+    "task": "01a2b904-aa54-737c-a850-7f65ed86aedd",
+    "status": "done",
+    "credits": 15
+  },
+  "pan": {
+    "task": "01a2b904-aa5c-7659-b992-08d8fca8228d",
+    "status": "done",
+    "credits": 15
   }
 }

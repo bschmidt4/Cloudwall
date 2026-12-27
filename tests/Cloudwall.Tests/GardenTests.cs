@@ -97,9 +97,9 @@ public sealed class GardenTests : IDisposable
     [Fact]
     public void A_garden_feeds_its_owner()
     {
-        // Someone who plants 12 roots every two hours, keeps 12 of what comes up, and cooks the rest.
+        // Someone who plants 12 roots every two hours, keeps 12 of what comes up, and cooks the rest without any skill.
         var root = Farm.Of(Data.Find("root"))!;
-        float left = 12 * root.Gives - 12, cooked = left * Data.Items[root.Item.Index].Food * Data.Cooking!.Better * Data.Cooking.NamedBetter;
+        float left = 12 * root.Gives - 12, cooked = left * Data.Items[root.Item.Index].Food * CookTests.Cook(new Cloudwall.Server.Kitchen(1, Data.Cooking!), Data.Find("pan")!.Vessel!, "root").Meal.Food / root.Item.Food;
         Assert.InRange(cooked, 100f * Farm.GrowMinutes / Data.Living!.FoodMinutes, 1000f);
     }
 
@@ -563,6 +563,6 @@ public sealed class GardenTests : IDisposable
     public void Mistakes_in_the_rules_are_reported(string from, string to)
     {
         Assert.Contains(from, Data.RulesText);
-        Assert.Throws<InvalidDataException>(() => GameData.Parse(Data.ItemsText, Data.RulesText.Replace(from, to), Data.RecipesText, Data.PiecesText, Data.DishesText));
+        Assert.Throws<InvalidDataException>(() => GameData.Parse(Data.ItemsText, Data.RulesText.Replace(from, to), Data.RecipesText, Data.PiecesText));
     }
 }

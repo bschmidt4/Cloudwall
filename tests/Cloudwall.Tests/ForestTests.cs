@@ -515,6 +515,6 @@ public sealed class ForestTests : IDisposable
     public void Mistakes_in_the_rules_are_reported(string from, string to)
     {
         Assert.Contains(from, Data.RulesText);
-        Assert.Throws<InvalidDataException>(() => GameData.Parse(Data.ItemsText, Data.RulesText.Replace(from, to), Data.RecipesText, Data.PiecesText, Data.DishesText));
+        Assert.Throws<InvalidDataException>(() => GameData.Parse(Data.ItemsText, Data.RulesText.Replace(from, to), Data.RecipesText, Data.PiecesText));
     }
 }
