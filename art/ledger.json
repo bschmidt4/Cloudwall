@@ -799,28 +799,38 @@
     "status": "done",
     "credits": 4
   },
-  "man": {
-    "task": "01a2b87d-ad86-76bc-b21a-a91757c458f6",
-    "status": "done",
-    "credits": 30
-  },
-  "man-rig": {
-    "task": "01a2b87f-100c-71ca-bdb4-e15a048954de",
-    "status": "done",
-    "credits": 5
-  },
   "woman-views": {
     "task": "01a2b882-23f8-739a-ac59-680f3b9ebb5a",
     "status": "done",
     "credits": 4
   },
+  "man-sides": {
+    "task": "01a2b88c-2353-7511-b724-882850b5f800",
+    "status": "done",
+    "credits": 4
+  },
+  "man": {
+    "task": "01a2b88d-c232-758d-8cdf-4d8531d17c16",
+    "status": "done",
+    "credits": 30
+  },
+  "man-rig": {
+    "task": "01a2b88f-1510-71e8-b173-4337055341a2",
+    "status": "done",
+    "credits": 5
+  },
+  "woman-sides": {
+    "task": "01a2b892-9d83-70c1-8214-157a6f5a6d6d",
+    "status": "done",
+    "credits": 4
+  },
   "woman": {
-    "task": "01a2b882-af10-7101-8e87-7e28c1ad025c",
+    "task": "01a2b893-3b57-70c0-a306-2f50b83b6638",
     "status": "done",
     "credits": 30
   },
   "woman-rig": {
-    "task": "01a2b884-237d-75cc-bc2a-18a0d3a1c94e",
+    "task": "01a2b894-68d5-77c1-bcac-d7c63af4173d",
     "status": "done",
     "credits": 5
   }

@@ -120,6 +120,7 @@ public sealed class ClientSession : IDisposable
 
     private readonly ITransport _net;
     private readonly string _name;
+    public string Name => _name;
     private readonly ICollisionWorld? _collision;
     private readonly Func<ulong, LandMap?>? _lands;
     private readonly PacketWriter _writer = new();
@@ -199,6 +200,17 @@ public sealed class ClientSession : IDisposable
 
     /// <summary>The server lets players jump around for testing.</summary>
     public bool ShortcutsAllowed { get; private set; }
+    /// <summary>Whether the player keeps order on this server.</summary>
+    public bool IsAdmin { get; private set; }
+    /// <summary>What an admin last heard about who is there, or null.</summary>
+    public AdminSight? Sight { get; private set; }
+    public event Action? SightChanged;
+    /// <summary>Raised with a line of text for this player alone, and with what an admin tells everyone.</summary>
+    public event Action<string>? Noticed, Announced;
+    /// <summary>Whom an admin watches unseen, with their name, or 0. They are nowhere themselves meanwhile.</summary>
+    public (uint Id, string Name) Watching { get; private set; }
+    /// <summary>Whether the player flies freely through everything. For testing only.</summary>
+    public bool Soaring { get; private set; }
 
     /// <summary>The server's items and rules.</summary>
     public GameData Data { get; private set; } = GameData.Empty;
@@ -426,6 +438,14 @@ public sealed class ClientSession : IDisposable
     {
         if (!Joined)
             return false;
+        if (Watching.Id != 0 || Soaring)
+        {
+            _stepped = now;
+            VisualOffset = Vector3.Zero;
+            _history.Clear();
+            FlyArrows(ViewTick(now));
+            return false;
+        }
         // Until the server has seen what is in hand now, a click would do what the last thing did, such as jumping far ahead.
         // A button that was already down before they took a staff in hand is no click for it either, however long it stays down.
         bool settling = _collision != null && Settling, held = (buttons & Buttons.Attack) != 0;
@@ -537,6 +557,32 @@ public sealed class ClientSession : IDisposable
 
     /// <summary>Takes what someone carries who is asleep.</summary>
     public void Rob(uint id) => Ask(MessageType.Rob, id);
+
+    public void Ask(AdminWish wish, string name = "", string text = "", uint hours = 0)
+    {
+        _writer.Begin(MessageType.Admin).Byte((byte)wish);
+        _writer.String(name);
+        _writer.String(text);
+        _writer.VarUInt(hours);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>Begins to fly freely, or lands on whatever is below. For testing only.</summary>
+    public void Soar(bool on)
+    {
+        _writer.Begin(MessageType.Soar).Byte((byte)(on ? 1 : 0));
+        _writer.Vector3(Here);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>Flies on by this much. Call once per tick, also with nothing.</summary>
+    public void SoarOn(Vector3 by)
+    {
+        Predicted.Position += by;
+        _writer.Begin(MessageType.Soar).Byte(2);
+        _writer.Vector3(Predicted.Position);
+        _net.Send(0, _writer.Span, Delivery.Unreliable);
+    }
 
     public void Teleport(float x, float z)
     {
@@ -1074,6 +1120,7 @@ public sealed class ClientSession : IDisposable
                 Confirmed = Predicted = MoveState.Read(ref r);
                 ulong landId = r.UInt32() | (ulong)r.UInt32() << 32;
                 ShortcutsAllowed = r.Bool();
+                IsAdmin = r.Bool();
                 if (landId != 0 && _lands != null)
                 {
                     if (_lands(landId) is not { } land)
@@ -1089,6 +1136,37 @@ public sealed class ClientSession : IDisposable
                     Crops = new CropMap();
                 }
                 Joined = !r.Failed;
+                break;
+            case MessageType.AdminSight:
+                if (AdminSight.Read(ref r) is var sight && r.Complete)
+                {
+                    Sight = sight;
+                    SightChanged?.Invoke();
+                }
+                break;
+            case MessageType.Notice:
+                if (r.String(1000) is var notice && !r.Failed)
+                    Noticed?.Invoke(notice);
+                break;
+            case MessageType.Announcement:
+                if (r.String(AdminSight.MaxNews * 4) is var said2 && !r.Failed)
+                    Announced?.Invoke(said2);
+                break;
+            case MessageType.Watching:
+                if ((r.VarUInt(), r.String(SimConfig.MaxNameLength * 4)) is var watched && !r.Failed)
+                {
+                    Watching = watched;
+                    _history.Clear();
+                }
+                break;
+            case MessageType.Soaring:
+                if (r.Bool() is var soars && !r.Failed)
+                {
+                    if (soars && !Soaring)
+                        Predicted = new MoveState { Position = Here };
+                    Soaring = soars;
+                    _history.Clear();
+                }
                 break;
             case MessageType.GameData:
                 try
@@ -1822,7 +1900,11 @@ public sealed class ClientSession : IDisposable
             PullChanged?.Invoke(self.Cart);
         if (acknowledged != 0)
             SetAhead(acknowledged, tick);
-        if (_collision != null)
+        // They know best where they are.
+        if (Soaring)
+            return;
+        // Not yet the answer to anything that was done since, but nothing else tells where they are now.
+        if (_collision != null && _history.Count > 0)
             Reconcile(self, acknowledged);
         else
             Predicted = self;

@@ -104,14 +104,19 @@ public sealed partial class GameServer
         return true;
     }
 
-    /// <summary>Whether a name belongs to nobody, or to whoever has this key. Otherwise they are sent away.</summary>
+    /// <summary>Whether a name belongs to nobody, or to whoever has this key, and they are not banned. Otherwise they are sent away.</summary>
     private bool NameIsFree(int peer, string name, string identity)
     {
         string key = PlayerRecord.KeyOf(name);
         // Whoever only just joined for the first time is not in the book yet.
-        string owner = _players.Values.FirstOrDefault(p => p.Key == key)?.Identity is { Length: > 0 } here ? here : _book.Find(key)?.Identity ?? "";
+        string owner = _byPeer.Values.FirstOrDefault(p => p.Key == key)?.Identity is { Length: > 0 } here ? here : _book.Find(key)?.Identity ?? "";
         if (owner == "" || owner == identity)
-            return true;
+        {
+            if (BanOn(peer, name, identity) is not { } why)
+                return true;
+            Refuse(peer, why);
+            return false;
+        }
         Refuse(peer, "That name belongs to another computer. Choose another one, or ask the admin to free it.");
         return false;
     }

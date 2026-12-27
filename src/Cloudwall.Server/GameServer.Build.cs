@@ -522,7 +522,7 @@ public sealed partial class GameServer
         {
             _goneBuildings.Add(building.Id);
             _wornUntil.Remove(building.Id);
-            foreach (var other in _players.Values)
+            foreach (var other in _byPeer.Values)
                 other.Buildings.Remove(building.Id);
         }
     }
@@ -742,7 +742,7 @@ public sealed partial class GameServer
         _writer.Begin(MessageType.People).VarUInt((uint)met.Count);
         foreach (string key in met)
         {
-            _writer.String(_book.Find(key)?.Name ?? _players.Values.FirstOrDefault(o => o.Key == key)?.Name ?? key);
+            _writer.String(_book.Find(key)?.Name ?? _byPeer.Values.FirstOrDefault(o => o.Key == key)?.Name ?? key);
             _writer.Bool(_book.Allows(p.Key, key));
         }
         Send(p.Peer, Delivery.Reliable);
@@ -754,7 +754,7 @@ public sealed partial class GameServer
     private void SendToViewers(Building building)
     {
         var ship = ShipOf(building);
-        foreach (var p in _players.Values)
+        foreach (var p in _byPeer.Values)
             if (ship != null ? p.Ships.Contains(ship.Id) : p.Buildings.Contains(building.Id))
                 Send(p.Peer, Delivery.Reliable);
     }

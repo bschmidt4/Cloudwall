@@ -474,6 +474,12 @@ public partial class CharacterView : Node3D
             var cap = Arts.Model(OnBody(hat) ?? "cap-iron");
             // Women's heads sit a little lower.
             cap.Position = (hat.Id == "reed_mask" ? new Vector3(0, 1.585f, -0.075f) : hat.Id == "straw_hat" ? new Vector3(0, 1.7f, -0.005f) : new Vector3(0, 1.585f, 0f)) * (_figure == "woman" ? new Vector3(1f, 0.968f, 1f) : Vector3.One);
+            // Men have thick hair, most of it behind.
+            if (_figure == "man" && hat.Id is not ("reed_mask" or "straw_hat" or "hide_cap"))
+            {
+                cap.Position += new Vector3(0f, 0.005f, 0.03f);
+                cap.Scale *= new Vector3(1.1f, 1.06f, 1.2f);
+            }
             _head.AddChild(cap);
             _clothes.Add(cap);
         }

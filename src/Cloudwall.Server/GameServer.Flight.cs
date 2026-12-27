@@ -213,7 +213,7 @@ public sealed partial class GameServer
                 continue;
             (ship.Shown, ship.NextTold) = (now, CurrentTick + TellStateEvery);
             WriteState(ship);
-            foreach (var p in _players.Values)
+            foreach (var p in _byPeer.Values)
                 if (p.Ships.Contains(ship.Id))
                     Send(p.Peer, Delivery.Reliable);
         }

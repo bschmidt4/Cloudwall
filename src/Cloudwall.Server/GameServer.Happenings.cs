@@ -157,7 +157,7 @@ public sealed partial class GameServer
     private void End(Going going, ServerPlayer? winner)
     {
         going.Over = true;
-        foreach (var p in _players.Values)
+        foreach (var p in _byPeer.Values)
         {
             if (!p.Heard.Remove(going.What.Id))
                 continue;

@@ -42,7 +42,8 @@ This file records what has been decided. Change it when a decision changes.
 - **Falls on land:** hurt, and kill from high enough. This arrives with health in Milestone 3.
 - **Names:** strangers' names are never shown, and the server never sends them. Both people must agree to exchange names. Clan members always know each other.
 - **Camera:** third person with adjustable distance, over the shoulder when aiming.
-- **Test shortcuts:** only on servers started with `--shortcuts`. F1-F11 jump to places, L drops a log, K makes a cart, and G gives half a stack of everything.
+- **Test shortcuts:** only on servers started with `--shortcuts`. F1-F11 jump to places, L drops a log, K makes a cart, and G gives half a stack of everything. Z flies fast through everything and lands again, I goes to the edge of the land, and F12 to the next island. The slash key shows them all.
+- **Admins:** the server is started with `--admins "Ben,Ann"`, or `CLOUDWALL_ADMINS`. A name counts only if it already belonged to a computer when the server started, so whoever is new plays for half a minute first, and then the server starts again. `everyone` is for trying things out alone. The key left of 1 opens their window: go to someone, watch them unseen, kick, ban, free a name, announce. All of it is written down. Whoever watches is taken out of the world meanwhile, so nothing in it can notice them.
 
 ## Survival and building (decided for Milestone 2)
 

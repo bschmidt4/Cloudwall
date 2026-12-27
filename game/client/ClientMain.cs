@@ -107,7 +107,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
     private KeysView AddKeys()
     {
-        var keys = new KeysView(_session.ShortcutsAllowed) { Visible = args.Has("keys") };
+        var keys = new KeysView(_session.ShortcutsAllowed, _session.IsAdmin) { Visible = args.Has("keys") };
         _hud.AddChild(keys);
         return keys;
     }
@@ -228,6 +228,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             }
             _hud.ShowDeath(cause, by, _session.Woke);
         };
+        _session.Announced += text => _hud.Announce(text);
+        _session.Noticed += text => _hud.Say(text);
         _session.Slept += sleep => _hud.ShowSleep(sleep, _session.Woke);
         _session.BedChanged += () =>
         {
@@ -316,6 +318,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role == "sailor" ? new GlidePilot(_session)
                     : role is "solver" or "guesser" or "late" ? new PuzzlePilot(_session, role, () => _stone, id => _islands.Of(id)?.Puzzle)
                     : role is "founder" or "recruit" or "defector" ? new ClanPilot(_session, role, _clan)
+                    : role is "warden" or "culprit" ? new AdminPilot(_session, role, OnKey, () => _admin, Prompt, () => _hud.News)
                     : role is "owner" or "raider" ? new RaidPilot(_session, role, Prompt)
                     : role is "gunner" or "mark" ? new GunPilot(_session, role, Prompt, _guns)
                     : role is "mage" or "foil" ? new MagicPilot(_session, role, Prompt, _magic)
@@ -359,6 +362,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     public ObjectPose? Cart { get; private set; }
 
     private bool Controlling => Input.MouseMode == Input.MouseModeEnum.Captured;
+    /// <summary>Whether keys do anything. Automated checks have no mouse to capture.</summary>
+    private bool Commanding => Controlling || _autopilot != null;
 
     public override void _ExitTree()
     {
@@ -382,7 +387,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             OnKey(key.PhysicalKeycode);
         }
-        else if (e is InputEventMouseButton && Controlling && Lying)
+        else if (e is InputEventMouseButton { Pressed: true } && _admin?.Visible == true && _autopilot == null)
+        {
+            // Beside the window
+            ShowAdmin(false);
+        }
+        else if (e is InputEventMouseButton && Controlling && (Lying || Bodiless))
         {
             // Nothing can be done until they get up.
         }
@@ -464,9 +474,55 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>Whether the player was knocked down and can do nothing.</summary>
     private bool Lying => _session.Predicted.Down > 0;
 
+    private AdminView? _admin;
+    /// <summary>Whether the player has no body now, because they watch someone or fly freely.</summary>
+    private bool Bodiless => _session.Watching.Id != 0 || _session.Soaring;
+
+    private void ShowAdmin(bool on)
+    {
+        if (_admin == null)
+            _hud.AddChild(_admin = new AdminView(_session));
+        _admin.Visible = on;
+        _ignoreClick = true;
+        if (_autopilot == null)
+            Input.MouseMode = on ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
+    }
+
+    /// <summary>In meters per second. Over the whole land in half a minute.</summary>
+    private const float SoarSpeed = 45f, SoarFast = 260f;
+
+    /// <summary>Moves along the way that the camera looks.</summary>
+    private void Soar(float dt)
+    {
+        var way = Vector3.Zero;
+        if (Controlling && !Typing)
+        {
+            float Axis(Key plus, Key minus) => (Input.IsPhysicalKeyPressed(plus) ? 1f : 0f) - (Input.IsPhysicalKeyPressed(minus) ? 1f : 0f);
+            way = _camera.Basis * new Vector3(Axis(Key.D, Key.A), 0f, Axis(Key.S, Key.W)) + Vector3.Up * Axis(Key.Space, Key.Ctrl);
+        }
+        _session.SoarOn((way.LimitLength() * (Input.IsPhysicalKeyPressed(Key.Shift) ? SoarFast : SoarSpeed) * dt).ToShared());
+    }
+
     private void OnKey(Key key)
     {
-        if (_pack.Visible && (key is Key.Escape or Key.Tab or Key.E))
+        if (_admin?.Visible == true)
+        {
+            if (key is Key.Escape or Key.Quoteleft or Key.Tab)
+                ShowAdmin(false);
+        }
+        else if (key == Key.Quoteleft && _session.IsAdmin && !_pack.Visible)
+            ShowAdmin(true);
+        else if (_session.Watching.Id != 0 && key is not (Key.Escape or Key.Slash))
+        {
+            if (key == Key.E)
+                _session.Ask(AdminWish.StopWatching);
+        }
+        else if (key == Key.Z && _session.ShortcutsAllowed && _session.Joined && Commanding && !Lying)
+            _session.Soar(!_session.Soaring);
+        else if (_session.Soaring && key is not (Key.Escape or Key.Slash or Key.N or Key.V or Key.I or (>= Key.F1 and <= Key.F12)))
+        {
+        }
+        else if (_pack.Visible && (key is Key.Escape or Key.Tab or Key.E))
         {
             TogglePack();
             _session.CloseChest();
@@ -496,7 +552,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             _session.Mute(them, !_session.Entities[them].Muted);
         }
-        else if (!_session.Joined || !Controlling || Lying)
+        else if (!_session.Joined || !Commanding || Lying)
         {
             return;
         }
@@ -651,6 +707,17 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 var at = shape.Site(SiteKind.Wind).At + island.PositionAt(_session.FrameTick(_clock));
                 _session.Teleport(at.X, at.Z);
                 _hud.Say(shape.Name);
+                return;
+            }
+            if (key == Key.I)
+            {
+                // The nearest place where the land ends
+                var out1 = new NVector3(_session.Here.X, 0f, _session.Here.Z) is var from && from.Length() > 1f ? NVector3.Normalize(from) : NVector3.UnitX;
+                float rim = land.EdgeRadius(out1.X, out1.Z) - 15f;
+                _session.Teleport(out1.X * rim, out1.Z * rim);
+                // Looking out
+                _yaw = MathF.Atan2(-out1.X, -out1.Z);
+                _hud.Say("The edge of the land");
                 return;
             }
             var places = land.Starts.Concat(land.Places).ToList();
@@ -894,6 +961,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
     private string Prompt()
     {
+        if (_session.Watching.Id != 0)
+            return $"You watch {_session.Watching.Name} unseen. E: stop";
+        if (_session.Soaring)
+            return "Z: land   Shift: faster   Space and Ctrl: up and down";
         if (Lying)
             return "";
         if (Answering && !_pack.Visible)
@@ -1047,7 +1118,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (_session.Predicted.Grapple > 0 && _session.Predicted.Rope == 0f)
                 _hud.Say("The hook only holds on to rock and wood within reach.", 2f);
         }
-        if (_autopilot == null && Controlling && !Lying && !_ignoreClick && AimPoint() is { } aim)
+        if (_session.Soaring && _autopilot == null)
+            Soar((float)delta);
+        if (_autopilot == null && Controlling && !Lying && !Bodiless && !_ignoreClick && AimPoint() is { } aim)
         {
             if ((Input.IsMouseButtonPressed(MouseButton.Right) && !Guards) || Input.IsPhysicalKeyPressed(Key.F))
             {
@@ -1141,10 +1214,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         NVector3 before = _previous.Frame == state.Frame ? _previous.Position : _session.Frames.At(state.Frame, then).ToLocal(_session.Frames.At(_previous.Frame, then).ToWorld(_previous.Position));
         Placed deck = _session.Frames.At(state.Frame, now);
         // What a correction still has to make up for is measured along the axes of the world.
-        NVector3 local = NVector3.DistanceSquared(before, state.Position) < 25f
+        NVector3 local = NVector3.DistanceSquared(before, state.Position) < (_session.Soaring ? 400f : 25f)
             ? NVector3.Lerp(before + deck.In(_previousOffset), state.Position + deck.In(_session.VisualOffset), blend)
             : state.Position;
-        _self.Visible = true;
+        _self.Visible = !Bodiless;
         double view = _session.ViewTick(renderClock);
         float facing = deck.FacingOut(state.Facing);
         // Whoever only sits in a boat is drawn in it, wherever it is drawn.
@@ -1154,6 +1227,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             (local, facing) = (boat.Position + MountShape.SeatOf(boat.Facing), boat.Facing);
         }
         _self.Position = deck.ToWorld(local).ToGodot();
+        // Right with whom they watch, wherever that one is drawn
+        if (_session.Watching.Id != 0 && _session.Entities.TryGetValue(_session.Watching.Id, out var watched) && watched.Sample(view) is var seen)
+            _self.Position = _session.Frames.At(seen.Frame, now).ToWorld(seen.Position).ToGodot();
         // The view turns along with a ship, or whoever steers would soon look over its side.
         if (_deck.Frame == state.Frame)
             _yaw += Mathf.Wrap(deck.Yaw - _deck.Yaw, -Mathf.Pi, Mathf.Pi);

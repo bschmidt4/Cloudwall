@@ -171,6 +171,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         var server = new GameServer(_net!, _collision, new ServerOptions
         {
             Password = Password,
+            Admins = args.Get("admins", System.Environment.GetEnvironmentVariable("CLOUDWALL_ADMINS") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries),
             NamesNeedKeys = true,
             Terrain = map,
             Roads = Mainland.RoadsOf(map.Land),
@@ -199,6 +200,9 @@ public partial class ServerMain(LaunchArgs args) : Node3D
                 return new NVector3(x, map.StandingHeightAt(x, z) + 1f, z);
             },
         });
+        server.AdminDid += (by, what) => GD.Print($"[admin] {by} {what}");
+        foreach (string name in server.UnknownAdmins)
+            GD.Print($"[server] {name} can't be an admin yet, because nobody has played with that name. Play as {name} for half a minute, then start the server again");
         foreach (var cave in map.Cellars.Where(c => c.Natural))
             GD.Print($"[server] cave at {cave.X},{cave.Z}");
         if (server.FellOnLoad > 0)

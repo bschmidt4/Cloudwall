@@ -8,6 +8,8 @@ namespace Cloudwall.Shared.Net;
 public sealed class LiteNetTransport : ITransport, ILiteNetEventListener
 {
     private const string ConnectionKey = "cloudwall";
+    /// <summary>In bytes.</summary>
+    private const int MaxReason = 256;
 
     private readonly LiteNetManager _net;
     private readonly int _maxPeers, _maxPerAddress;
@@ -57,7 +59,12 @@ public sealed class LiteNetTransport : ITransport, ILiteNetEventListener
     public void Disconnect(int peer, string reason)
     {
         if (_net.GetPeerById(peer) is { } p)
+        {
+            // Whatever is longer would not be read at the other end.
+            while (Encoding.UTF8.GetByteCount(reason) > MaxReason)
+                reason = reason[..^1];
             _net.DisconnectPeer(p, Encoding.UTF8.GetBytes(reason));
+        }
     }
 
     public int RoundTripMs(int peer) => _net.GetPeerById(peer)?.RoundTripTime ?? 0;
@@ -81,7 +88,7 @@ public sealed class LiteNetTransport : ITransport, ILiteNetEventListener
 
     void ILiteNetEventListener.OnPeerDisconnected(LiteNetPeer peer, DisconnectInfo info)
     {
-        string reason = info.AdditionalData is { AvailableBytes: > 0 and <= 256 } extra
+        string reason = info.AdditionalData is { AvailableBytes: > 0 and <= MaxReason } extra
             ? Encoding.UTF8.GetString(extra.GetRemainingBytesSpan())
             : info.Reason switch
             {

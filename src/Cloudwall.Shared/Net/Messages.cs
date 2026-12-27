@@ -116,6 +116,10 @@ public enum MessageType : byte
     UseShipCannon = 59,
     /// <summary>Answers a challenge: that they know the password, and that the key is theirs.</summary>
     Prove = 60,
+    /// <summary>Something that only admins may do: an <see cref="AdminWish"/>, a name, a text, and a number of hours.</summary>
+    Admin = 61,
+    /// <summary>Fly freely through everything: whether to, and where they are. Refused unless the server allows test shortcuts.</summary>
+    Soar = 62,
 
     // Server to client
     Welcome = 64,
@@ -278,6 +282,16 @@ public enum MessageType : byte
     PirateNews = 149,
     /// <summary>Something new to prove oneself with. Has a salt too if there is a password.</summary>
     Challenge = 150,
+    /// <summary>What the window of an admin shows. See <see cref="Net.AdminSight"/>.</summary>
+    AdminSight = 151,
+    /// <summary>A line of text for this player alone, such as why something did not happen.</summary>
+    Notice = 152,
+    /// <summary>Something that an admin tells everyone.</summary>
+    Announcement = 153,
+    /// <summary>Whom the player watches unseen now, and their name. 0 for nobody.</summary>
+    Watching = 154,
+    /// <summary>Whether the player flies freely now. For testing only.</summary>
+    Soaring = 155,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

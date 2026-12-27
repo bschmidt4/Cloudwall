@@ -165,7 +165,7 @@ public sealed partial class GameServer
             return BuildProblem.Blocked;
         Launch([(kind, default)], on.Middle, on.Yaw, p.Key);
         Finished(p, on.Middle, lifted);
-        foreach (var other in _players.Values)
+        foreach (var other in _byPeer.Values)
             ShowShips(other);
         return BuildProblem.None;
     }
@@ -376,7 +376,7 @@ public sealed partial class GameServer
         ForgetPirates(ship, beaten: cause != DeathCause.Lost);
         Frames.RemoveShip(ship.Id);
         _collision.PlaceFrames(Frames, CurrentTick);
-        foreach (var p in _players.Values)
+        foreach (var p in _byPeer.Values)
             ShowShips(p);
     }
 
@@ -433,7 +433,7 @@ public sealed partial class GameServer
             Decide(ship, leg, CurrentTick);
         }
         LoseShips();
-        foreach (var p in _players.Values)
+        foreach (var p in _byPeer.Values)
             TellShips(p);
         if (_options.Data.Ships != null)
             TellStates();

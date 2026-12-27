@@ -28,7 +28,15 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>Which body they have.</summary>
     public Cloudwall.Shared.World.Figure Figure;
     /// <summary>The public half of the key that their name belongs to, or "".</summary>
-    public required string Identity { get; init; }
+    public required string Identity { get; set; }
+    public uint JoinedTick;
+    /// <summary>Where they fly freely, through everything, or null. For testing only.</summary>
+    public Vector3? Soars;
+    /// <summary>Whom they watch unseen, or null, and where they were before that.</summary>
+    public ServerPlayer? Watches;
+    public (MoveState State, float Ground) WatchesFrom;
+    /// <summary>Where they were before they went to someone as an admin.</summary>
+    public (MoveState State, float Ground)? CameFrom;
     /// <summary>Which start point they return to after dying.</summary>
     public int Start;
 

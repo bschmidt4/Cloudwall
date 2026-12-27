@@ -15,7 +15,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 27;
+    private const int Version = 28;
 
     /// <summary>By name, because worlds of different ages have them in different orders.</summary>
     private const string PlayerColumns = "name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known, health, food, water, exposure, wet, effect, effect_for, slept, fate, cause, fate_by, bed_ready, powers, clan_ready, jobs, figure, identity";
@@ -205,6 +205,11 @@ public sealed class SqliteWorldStore : IWorldStore
             Run("ALTER TABLE players ADD COLUMN figure INTEGER NOT NULL DEFAULT 0");
         if (version < 27)
             Run("ALTER TABLE players ADD COLUMN identity TEXT NOT NULL DEFAULT ''");
+        if (version < 28)
+            Run("""
+                CREATE TABLE bans (name TEXT NOT NULL, identity TEXT NOT NULL, address TEXT NOT NULL, reason TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, until INTEGER NOT NULL);
+                CREATE TABLE deeds (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, by TEXT NOT NULL, what TEXT NOT NULL);
+                """);
         if (version != Version)
             Run("INSERT OR REPLACE INTO facts VALUES ('version', $a)", ("$a", Version.ToString(CultureInfo.InvariantCulture)));
         transaction.Commit();
@@ -337,6 +342,14 @@ public sealed class SqliteWorldStore : IWorldStore
             world.LandId = ulong.Parse(land, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
         command.CommandText = "SELECT value FROM facts WHERE name = 'caves'";
         world.CavesPlaced = command.ExecuteScalar() != null;
+        command.CommandText = "SELECT name, identity, address, reason, by, at, until FROM bans";
+        using (var r = command.ExecuteReader())
+            while (r.Read())
+                (world.Bans ??= []).Add(new SavedBan(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetInt64(5), r.GetInt64(6)));
+        command.CommandText = "SELECT at, by, what FROM (SELECT * FROM deeds ORDER BY id DESC LIMIT 100) ORDER BY id";
+        using (var r = command.ExecuteReader())
+            while (r.Read())
+                world.Deeds.Add(new SavedDeed(r.GetInt64(0), r.GetString(1), r.GetString(2)));
         command.CommandText = "SELECT value FROM facts WHERE name = 'watched'";
         if (command.ExecuteScalar() is string watched)
             world.Watched = JsonSerializer.Deserialize<Dictionary<string, long>>(watched);
@@ -460,6 +473,14 @@ public sealed class SqliteWorldStore : IWorldStore
                 Run("DELETE FROM trees WHERE x = $a AND z = $b AND spot = $c", ("$a", id.TileX), ("$b", id.TileZ), ("$c", id.Index));
         foreach (var (a, b) in changes.Meetings)
             Run("INSERT OR IGNORE INTO meetings VALUES ($a, $b)", ("$a", a), ("$b", b));
+        if (changes.Bans is { } bans)
+        {
+            Run("DELETE FROM bans");
+            foreach (var b in bans)
+                Run("INSERT INTO bans VALUES ($a, $b, $c, $d, $e, $f, $g)", ("$a", b.Name), ("$b", b.Identity), ("$c", b.Address), ("$d", b.Reason), ("$e", b.By), ("$f", b.At), ("$g", b.Until));
+        }
+        foreach (var d in changes.Deeds)
+            Run("INSERT INTO deeds (at, by, what) VALUES ($a, $b, $c)", ("$a", d.At), ("$b", d.By), ("$c", d.What));
         foreach (var c in changes.Clans)
             if (c.Members.Length == 0)
                 Run("DELETE FROM clans WHERE id = $a", ("$a", c.Id));

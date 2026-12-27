@@ -45,7 +45,7 @@ public sealed partial class GameServer
     {
         IEnumerable<string> owners = _book.ClanOf(owner)?.Members ?? [owner];
         foreach (string key in owners)
-            if (_players.Values.Any(p => p.Key == key) || Lately(_leftAt, key, rules) || Lately(_raidedAt, key, rules))
+            if (_byPeer.Values.Any(p => p.Key == key) || Lately(_leftAt, key, rules) || Lately(_raidedAt, key, rules))
                 return false;
         return true;
     }
@@ -56,7 +56,7 @@ public sealed partial class GameServer
     /// </summary>
     private void PartFrom(IReadOnlyList<string> members)
     {
-        bool here = _players.Values.Any(p => members.Contains(p.Key));
+        bool here = _byPeer.Values.Any(p => members.Contains(p.Key));
         foreach (var when in new[] { _leftAt, _raidedAt })
             if (here && when == _leftAt || members.Any(when.ContainsKey))
             {
@@ -78,7 +78,7 @@ public sealed partial class GameServer
                     all[key] = Math.Max(all.GetValueOrDefault(key), Clock() - (CurrentTick - tick) / SimConfig.TickRate);
                 else
                     when.Remove(key);
-        foreach (var p in _players.Values)
+        foreach (var p in _byPeer.Values)
             all[p.Key] = Clock();
         return all;
     }
@@ -123,7 +123,7 @@ public sealed partial class GameServer
         _writer.VarUInt(piece.Id);
         _writer.Byte((byte)(broken ? 100.0 : Math.Clamp(info.Worn * 100.0, 0.0, 99.0)));
         _writer.Bool(tough);
-        foreach (var p in _players.Values)
+        foreach (var p in _byPeer.Values)
             if (p.Id == by || Vector3.DistanceSquared(p.World, middle) < StruckRange * StruckRange && (ship != null ? p.Ships.Contains(ship.Id) : p.Buildings.Contains(building.Id)))
                 Send(p.Peer, Delivery.Reliable);
         if (broken)
@@ -206,7 +206,7 @@ public sealed partial class GameServer
     /// <summary>Tells everyone near a burning charge who doesn't know of it yet.</summary>
     private void ShowCharge(Charge charge)
     {
-        foreach (var p in _players.Values)
+        foreach (var p in _byPeer.Values)
         {
             if (Vector3.DistanceSquared(p.World, charge.At) > ChargeRange * ChargeRange || !charge.Told.Add(p.Id))
                 continue;
@@ -219,7 +219,7 @@ public sealed partial class GameServer
 
     private void SendAround(Vector3 at, float range)
     {
-        foreach (var p in _players.Values)
+        foreach (var p in _byPeer.Values)
             if (Vector3.DistanceSquared(p.World, at) < range * range)
                 Send(p.Peer, Delivery.Reliable);
     }

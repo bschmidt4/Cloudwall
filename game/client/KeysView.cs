@@ -16,12 +16,14 @@ public partial class KeysView : PanelContainer
 
     private static readonly (string Keys, string What)[] Tests =
     [
+        ("Z", "Fly fast through everything, and land again. Shift is faster"), ("I", "Go to the edge of the land"),
         ("F1 to F5", "Go to where people start"), ("F6 to F10", "Go to other places"), ("F11", "Go to the next of the remaining places"), ("F12", "Go to the next island"), ("L", "Drop a log"), ("K, U, B", "Make a cart, a cannon or a boat"),
         ("H, P", "Make a horse, or something that flies"), ("C", "Dig a cellar"), ("G", "Get items"), ("N", "Skip an eighth of the day"), ("V", "Change the weather"), ("J", "Call the next kind of animal, an ambush, a camp or an event"),
     ];
 
     /// <param name="tests">Whether to show the keys that only work on a server for testing too.</param>
-    public KeysView(bool tests)
+    /// <param name="admin">And the one for admins.</param>
+    public KeysView(bool tests, bool admin)
     {
         Visible = false;
         MouseFilter = MouseFilterEnum.Ignore;
@@ -31,12 +33,12 @@ public partial class KeysView : PanelContainer
         var both = new HBoxContainer();
         both.AddThemeConstantOverride("separation", 36);
         AddChild(both);
-        both.AddChild(Column("Keys", Usual));
+        both.AddChild(Column("Keys", admin ? [.. Usual, ("Left of 1", "Keep order as an admin")] : Usual));
         if (tests)
             both.AddChild(Column("For testing", Tests));
     }
 
-    public KeysView() : this(false) { }
+    public KeysView() : this(false, false) { }
 
     private static VBoxContainer Column(string head, (string Keys, string What)[] lines)
     {

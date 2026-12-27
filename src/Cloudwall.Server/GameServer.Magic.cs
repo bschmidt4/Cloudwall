@@ -42,7 +42,7 @@ public sealed partial class GameServer
         _writer.Vector3(spell.Does == Spell.Blink ? before : p.World);
         _writer.Single(input.YawRadians);
         _writer.Single(input.PitchRadians);
-        foreach (var other in _players.Values)
+        foreach (var other in _byPeer.Values)
             if (other != p && other.Visible.ContainsKey(p.Id) && Vector3.DistanceSquared(other.World, p.World) < CastSeen * CastSeen)
                 Send(other.Peer, Delivery.Reliable);
         switch (spell.Does)
@@ -135,7 +135,7 @@ public sealed partial class GameServer
         _writer.Begin(MessageType.WardStruck).VarUInt(ward.Id);
         _writer.Byte(ShareOf(ward));
         foreach (uint id in ward.Told)
-            if (_players.TryGetValue(id, out var p))
+            if (TryViewer(id, out var p))
                 Send(p.Peer, Delivery.Reliable);
     }
 
@@ -146,7 +146,7 @@ public sealed partial class GameServer
     private void ShowWard(Ward ward, bool stood)
     {
         Vector3 place = PlaceOf(ward);
-        foreach (var p in _players.Values)
+        foreach (var p in _byPeer.Values)
         {
             if (Vector3.DistanceSquared(p.World, place) > CastSeen * CastSeen || !ward.Told.Add(p.Id))
                 continue;

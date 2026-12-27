@@ -110,7 +110,7 @@ public sealed partial class GameServer
         arrow.Flight.Write(_writer);
         _writer.Byte((byte)shot.Look);
         _writer.Single((float)lead);
-        foreach (var other in _players.Values)
+        foreach (var other in _byPeer.Values)
             if (other == p || (p == null || other.Visible.ContainsKey(p.Id)) && Vector3.DistanceSquared(other.World, p?.World ?? flight.From) < ArrowRange * ArrowRange)
             {
                 arrow.Told.Add(other.Id);
@@ -246,7 +246,7 @@ public sealed partial class GameServer
         _writer.VarUInt((uint)Math.Max(0, (when - arrow.Flight.Birth) * RemoteArrow.EndSteps));
         _writer.Byte((byte)how);
         foreach (uint id in arrow.Told)
-            if (_players.TryGetValue(id, out var p))
+            if (TryViewer(id, out var p))
                 Send(p.Peer, Delivery.Reliable);
     }
 

@@ -116,7 +116,7 @@ public sealed partial class GameServer
             _book.Meet(key, p.Key);
             if (!met && SleeperOf(key) is { } body && p.Visible.ContainsKey(body.Id))
                 SendName(p, body);
-            if (_players.Values.FirstOrDefault(o => o.Key == key) is not { } other)
+            if (_byPeer.Values.FirstOrDefault(o => o.Key == key) is not { } other)
                 continue;
             other.PeopleToSend = true;
             if (met)
@@ -141,7 +141,7 @@ public sealed partial class GameServer
             if (!Allowed(other, key))
                 TakeBedFrom(other, key);
         }
-        if (_players.Values.FirstOrDefault(o => o.Key == key) is { } gone)
+        if (_byPeer.Values.FirstOrDefault(o => o.Key == key) is { } gone)
             gone.ClanToSend = true;
         TellClan(clan);
     }
@@ -150,7 +150,7 @@ public sealed partial class GameServer
     private void TellClan(PlayerBook.Clan? clan)
     {
         if (clan != null)
-            foreach (var p in _players.Values)
+            foreach (var p in _byPeer.Values)
                 p.ClanToSend |= clan.Members.Contains(p.Key);
     }
 
@@ -164,7 +164,7 @@ public sealed partial class GameServer
         _writer.VarUInt((uint)(clan?.Members.Count ?? 0));
         foreach (string key in clan?.Members ?? [])
         {
-            var here = _players.Values.FirstOrDefault(o => o.Key == key);
+            var here = _byPeer.Values.FirstOrDefault(o => o.Key == key);
             _writer.String(here?.Name ?? _book.Find(key)?.Name ?? key);
             _writer.Bool(here != null);
         }

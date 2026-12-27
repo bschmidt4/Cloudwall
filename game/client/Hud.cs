@@ -194,6 +194,9 @@ public partial class Hud : CanvasLayer
         _message.AddThemeFontOverride("font", Skin.Title);
         _message.AddThemeFontSizeOverride("font_size", 23);
         Place(_message, 0.5f, 0.72f, new Rect2(-500, 0, 1000, 40));
+        Skin.Head(_news, 24);
+        _news.AddThemeColorOverride("font_color", new Color(1f, 0.85f, 0.4f));
+        Place(_news, 0.5f, 0f, new Rect2(-450, 92, 900, 70));
         _blow.AddThemeFontSizeOverride("font_size", 24);
         _blow.AddThemeColorOverride("font_color", new Color(1f, 0.92f, 0.65f));
         Place(_blow, 0.5f, 0.3f, new Rect2(-400, 0, 800, 36));
@@ -223,6 +226,13 @@ public partial class Hud : CanvasLayer
 
     /// <summary>How a blow ended. It has a line of its own, so that it never hides anything more important.</summary>
     public void ShowBlow(string text) => (_blow.Text, _blowTime) = (text, 1.2f);
+
+    private readonly Label _news = new() { HorizontalAlignment = HorizontalAlignment.Center, AutowrapMode = TextServer.AutowrapMode.WordSmart };
+    private float _newsTime;
+
+    /// <summary>What an admin tells everyone. It has a place of its own and stays for a while.</summary>
+    public void Announce(string text) => (_news.Text, _newsTime) = (text, 15f);
+    public string News => _newsTime > 0f ? _news.Text : "";
 
     /// <summary>Whether there is still something to read that <see cref="Say"/> would replace.</summary>
     public bool Speaking => _messageTime > 0f;
@@ -327,6 +337,8 @@ public partial class Hud : CanvasLayer
 
         _messageTime -= delta;
         _message.Visible = _messageTime > 0f;
+        _newsTime -= delta;
+        _news.Visible = _newsTime > 0f;
         _blowTime -= delta;
         _blow.Visible = _blowTime > 0f;
         _flash = Mathf.MoveToward(_flash, 0f, delta * 0.5f);

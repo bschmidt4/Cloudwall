@@ -95,7 +95,7 @@ public sealed partial class GameServer
         p.Line = line;
         WriteLine(p);
         Send(p.Peer, Delivery.Reliable);
-        foreach (var other in _players.Values)
+        foreach (var other in _byPeer.Values)
             if (other.Visible.ContainsKey(p.Id))
                 Send(other.Peer, Delivery.Reliable);
     }

@@ -73,7 +73,7 @@ public sealed partial class GameServer
     {
         _writer.Begin(MessageType.Shot).Vector3(at);
         _writer.Bool(cannon);
-        foreach (var p in _players.Values)
+        foreach (var p in _byPeer.Values)
             if (p != except && Vector3.DistanceSquared(p.World, at) < range * range)
                 Send(p.Peer, Delivery.Reliable);
     }

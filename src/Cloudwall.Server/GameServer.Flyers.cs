@@ -468,7 +468,7 @@ public sealed partial class GameServer
             return;
         }
         Objects.Remove(id);
-        if (_players.Values.FirstOrDefault(p => p.Key == owner) is { } theirs)
+        if (_byPeer.Values.FirstOrDefault(p => p.Key == owner) is { } theirs)
             Tell(theirs, FlyerNews.Killed, form.Flyer);
     }
 

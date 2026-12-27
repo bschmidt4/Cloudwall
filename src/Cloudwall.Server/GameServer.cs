@@ -30,6 +30,8 @@ public sealed class ServerOptions
     public string? Password { get; init; }
     /// <summary>Whether names belong to the computer that used them first, so that nobody can play as someone else.</summary>
     public bool NamesNeedKeys { get; init; }
+    /// <summary>The names of those who keep order.</summary>
+    public IReadOnlyList<string> Admins { get; init; } = [];
     /// <summary>Lets players jump anywhere. For testing only.</summary>
     public bool AllowShortcuts { get; init; }
     /// <summary>Lets players build and dig right at the start points. For testing only.</summary>
@@ -112,7 +114,7 @@ public sealed partial class GameServer
     public uint CurrentTick { get; internal set; } = 1;
     public FrameTable Frames { get; } = new();
     public ServerMetrics Metrics { get; } = new();
-    public int PlayerCount => _players.Count;
+    public int PlayerCount => _byPeer.Count;
     public WorldObjects? Objects { get; }
 
     /// <summary>Raised when an attack lands: attacker, target.</summary>
@@ -133,6 +135,7 @@ public sealed partial class GameServer
                 stack.ToStack(options.Data);
         _book = new PlayerBook(saved);
         WatchAgain(saved?.Watched);
+        LoadAdmins(saved);
         if (options.Terrain != null)
         {
             options.Terrain.Flora.Wild = options.Data.Wild;
@@ -254,6 +257,7 @@ public sealed partial class GameServer
                 Objects?.SendMovers(p.Objects, p.World, _writer, _sendToViewer);
             }
         }
+        UpdateWatchers();
         Objects?.ChangesSent();
         LandStrikes();
         if (CurrentTick % RegrowEveryTicks == 0)
@@ -324,19 +328,9 @@ public sealed partial class GameServer
         if (!_byPeer.Remove(peer, out var player))
             return;
         Metrics.Disconnects++;
-        BringDown(player);
-        LetGo(player);
-        LetGoOfRope(player, player.Roped, player.Roped);
-        // Leaving in the air is a flight like any other.
-        if (player.Flew && player.BestGlider >= 0)
-        {
-            player.Pack.Use(player.BestGlider);
-            PackChanged(player);
-        }
-        Remember(player);
-        _players.Remove(player.Id);
+        StopWatching(player);
+        TakeOut(player);
         _leftAt[player.Key] = CurrentTick;
-        _grid.Remove(player.Id);
         FallAsleep(player);
         TellClan(_book.ClanOf(player.Key));
     }
@@ -346,10 +340,13 @@ public sealed partial class GameServer
         var r = new PacketReader(data);
         var type = (MessageType)r.Byte();
         bool known = _byPeer.TryGetValue(peer, out var player);
+        // Whoever watches has no hands.
+        if (known && player!.Watches != null && type is not MessageType.Admin)
+            return;
         // Whoever lies on the ground can only watch and tidy up.
         if (known && player!.State.Down > 0 && type is not (MessageType.Input or MessageType.Hold or MessageType.MoveItem or MessageType.Greet or MessageType.Allow
             or MessageType.Voice or MessageType.Mute or MessageType.StopMaking or MessageType.CloseChest or MessageType.Inspect or MessageType.Teleport or MessageType.DropLog or MessageType.GiveItem
-            or MessageType.ChangeSky or MessageType.SkipTime))
+            or MessageType.ChangeSky or MessageType.SkipTime or MessageType.Admin))
             return;
         // Whoever rides has no hand free for anything on the ground.
         if (known && (player!.State.Burden.Mounted() || player.State.Burden == Burden.Helm) && type is MessageType.Gather or MessageType.PickUp or MessageType.Rob or MessageType.MoveInChest or MessageType.Touch or MessageType.Harvest
@@ -376,6 +373,7 @@ public sealed partial class GameServer
             MessageType.Touch when known => OnTouch(player!, ref r),
             MessageType.Greet when known => OnGreet(player!, ref r),
             MessageType.Teleport when known && _options.AllowShortcuts => OnTeleport(player!, ref r),
+            MessageType.Soar when known && _options.AllowShortcuts => OnSoar(player!, ref r),
             MessageType.DropLog when known && _options.AllowShortcuts => OnDropLog(player!, ref r),
             MessageType.MoveItem when known => OnMoveItem(player!, ref r),
             MessageType.DropItem when known => OnDropItem(player!, ref r),
@@ -417,6 +415,7 @@ public sealed partial class GameServer
             MessageType.Harvest when known => OnHarvest(player!, ref r),
             MessageType.ChangeSky when known && _options.AllowShortcuts => OnChangeSky(player!, ref r),
             MessageType.SkipTime when known && _options.AllowShortcuts => OnSkipTime(player!, ref r),
+            MessageType.Admin when known => OnAdmin(player!, ref r),
             // Inputs can overtake the greeting being processed. Harmless.
             MessageType.Input => true,
             _ => false,
@@ -434,7 +433,7 @@ public sealed partial class GameServer
         _waiting.Remove(peer);
         // Joining again replaces the old connection.
         string key = PlayerRecord.KeyOf(name);
-        if (_players.Values.FirstOrDefault(other => other.Key == key) is { } old)
+        if (_byPeer.Values.FirstOrDefault(other => other.Key == key) is { } old)
         {
             int oldPeer = old.Peer;
             OnDisconnected(oldPeer, "");
@@ -452,7 +451,7 @@ public sealed partial class GameServer
         var p = new ServerPlayer(peer, _nextId++, record?.Name ?? name, key)
         {
             Start = record != null && record.Start < _options.StartPoints ? record.Start : Random.Shared.Next(_options.StartPoints),
-            BedReady = record?.BedReady ?? 0, Powers = record?.Powers ?? default, ClanReady = record?.ClanReady ?? 0, Figure = figure, Identity = identity,
+            JoinedTick = CurrentTick, BedReady = record?.BedReady ?? 0, Powers = record?.Powers ?? default, ClanReady = record?.ClanReady ?? 0, Figure = figure, Identity = identity,
         };
         if (record == null || record.Sleep.Fate == SleepFate.Killed || !TryReturn(p, record.State, record.Ground))
             Spawn(p);
@@ -489,6 +488,7 @@ public sealed partial class GameServer
         _writer.UInt32((uint)land);
         _writer.UInt32((uint)(land >> 32));
         _writer.Bool(_options.AllowShortcuts);
+        _writer.Bool(IsAdmin(p));
         Send(peer, Delivery.Reliable);
         SendPowers(p);
         SendPack(p);
@@ -609,6 +609,62 @@ public sealed partial class GameServer
         float x = r.Single(), z = r.Single();
         if (!r.Complete)
             return false;
+        if (!PutAt(p, x, z) || p.Soars == null)
+            return true;
+        p.Soars = null;
+        (p.Debt, p.SteppedAt) = (0f, 0);
+        _writer.Begin(MessageType.Soaring).Bool(false);
+        Send(p.Peer, Delivery.Reliable);
+        return true;
+    }
+
+    private bool OnSoar(ServerPlayer p, ref PacketReader r)
+    {
+        // 0 to land, 1 to take off, 2 to fly on
+        byte wish = r.Byte();
+        var at = r.Vector3();
+        if (!r.Complete || wish > 2 || !(MathF.Abs(at.X) < 20000f && MathF.Abs(at.Z) < 20000f && at.Y > _options.VoidHeight && at.Y < 5000f))
+            return false;
+        p.TicksWithoutInput = 0;
+        bool on = wish != 0;
+        if (on == (p.Soars != null))
+        {
+            if (on)
+                p.Soars = at;
+            return true;
+        }
+        // They fly on until they hear that they have landed.
+        if (wish == 2)
+            return true;
+        if (on)
+        {
+            if (p.State.Down > 0)
+                return true;
+            StopMaking(p);
+            EndLine(p);
+            BringDown(p);
+            LetGo(p);
+            LetGoOfRope(p, p.Roped, p.Roped);
+            p.Soars = PlaceOf(p);
+        }
+        else if (PutAt(p, at.X, at.Z))
+        {
+            p.Soars = null;
+            (p.Debt, p.SteppedAt) = (0f, 0);
+        }
+        else
+        {
+            _writer.Begin(MessageType.Notice).String("There is nothing below you to land on.");
+            Send(p.Peer, Delivery.Reliable);
+        }
+        _writer.Begin(MessageType.Soaring).Bool(p.Soars != null);
+        Send(p.Peer, Delivery.Reliable);
+        return true;
+    }
+
+    /// <summary>Puts someone on whatever is there. Returns false if there is nothing.</summary>
+    private bool PutAt(ServerPlayer p, float x, float z)
+    {
         if (DeckAt(x, z) is var (ship, deck))
         {
             LetGo(p);
@@ -626,7 +682,7 @@ public sealed partial class GameServer
                 return true;
             }
         if (_terrain?.Map.HeightAt(x, z) is not { } ground || float.IsNaN(ground))
-            return true;
+            return false;
         LetGo(p);
         float water = _terrain.Map.Land.WaterAt(x, z, out _);
         p.World = new Vector3(x, (water > ground ? water : ground) + 0.5f, z);
@@ -722,6 +778,7 @@ public sealed partial class GameServer
         SaveBuildings(changes);
         SaveCrops(changes);
         SaveForest(changes);
+        SaveAdmins(changes);
         // Islands move all the time, but in a world where nothing else happened nobody would miss a minute of that.
         if (ShipsMoved() || !changes.Empty || Islands?.Changed == true)
         {
@@ -927,6 +984,14 @@ public sealed partial class GameServer
 
     private void Simulate(ServerPlayer p)
     {
+        if (p.Soars is { } at)
+        {
+            p.Inputs.Clear();
+            p.TicksWithoutInput++;
+            p.State = new MoveState { Position = p.World = at, Stamina = p.State.MostStamina };
+            _grid.Set(p.Id, at);
+            return;
+        }
         (p.State.Slow, p.State.Load) = ((byte)Math.Min(90, (int)p.Pack.Slow), (byte)Math.Min(90, LoadOf(p)));
         Arm(p);
         p.State.Glider = GliderOf(p);
@@ -983,7 +1048,7 @@ public sealed partial class GameServer
             return;
         p.ShownRope = rope;
         WriteRope(p);
-        foreach (var other in _players.Values)
+        foreach (var other in _byPeer.Values)
             if (other.Visible.ContainsKey(p.Id))
                 Send(other.Peer, Delivery.Reliable);
     }
@@ -1178,7 +1243,7 @@ public sealed partial class GameServer
             // New arrivals start overdue, so their first position goes out quickly.
             viewer.Visible[other.Id] = 100f;
             _writer.VarUInt(other.Id);
-            _writer.String(_book.HaveMet(viewer.Key, other.Key) ? other.Name : "");
+            _writer.String(viewer.Watches != null || _book.HaveMet(viewer.Key, other.Key) ? other.Name : "");
             _writer.UInt16(other.State.Frame);
             _writer.Vector3(other.State.Position);
             _writer.Single(other.State.Facing);

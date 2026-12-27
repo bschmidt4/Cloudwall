@@ -40,6 +40,16 @@ public sealed record SavedTree(PropId Id, NewTree? Tree, long Planted);
 /// <param name="At">When that was, in seconds since 1970.</param>
 public sealed record SavedRock(uint Cellar, RockCell Cell, double? Stones, long At);
 
+/// <summary>Someone who may not join.</summary>
+/// <param name="Identity">The key of their computer, or "".</param>
+/// <param name="Address">Where they came from, or "".</param>
+/// <param name="At">When it began, in seconds since 1970.</param>
+/// <param name="Until">When it ends, or 0 for never.</param>
+public sealed record SavedBan(string Name, string Identity, string Address, string Reason, string By, long At, long Until);
+
+/// <summary>Something that an admin did.</summary>
+public sealed record SavedDeed(long At, string By, string What);
+
 /// <summary>Everything that changed since the last save. Written all together or not at all.</summary>
 public sealed class WorldChanges
 {
@@ -80,6 +90,10 @@ public sealed class WorldChanges
     public List<(string Owner, string Friend, bool Allowed)> Allowances { get; } = [];
     /// <summary>Clans that are new, have changed or are gone.</summary>
     public List<SavedClan> Clans { get; } = [];
+    /// <summary>All bans there are, or null if they did not change.</summary>
+    public List<SavedBan>? Bans { get; set; }
+    /// <summary>What admins did since the last save. When loaded, the last hundred, oldest first.</summary>
+    public List<SavedDeed> Deeds { get; } = [];
     /// <summary>When players, by key, were last there or raided, in seconds since 1970, if that was recent. Null if it was not saved this time.</summary>
     public Dictionary<string, long>? Watched { get; set; }
     /// <summary>All islands there are, or null if that was not saved this time.</summary>
@@ -92,7 +106,7 @@ public sealed class WorldChanges
         && Objects.Count == 0 && GoneObjects.Count == 0 && GoneProps.Count == 0 && Plants.Count == 0
         && Buildings.Count == 0 && Pieces.Count == 0 && GoneBuildings.Count == 0 && GonePieces.Count == 0 && Allowances.Count == 0 && Clans.Count == 0
         && Crops.Count == 0 && GoneCrops.Count == 0 && Trees.Count == 0
-        && CellarOwners.Count == 0 && IdleCellars.Count == 0 && Rock.Count == 0 && !CavesPlaced && Islands == null && Ships == null;
+        && CellarOwners.Count == 0 && IdleCellars.Count == 0 && Rock.Count == 0 && !CavesPlaced && Bans == null && Deeds.Count == 0 && Islands == null && Ships == null;
 }
 
 public interface IWorldStore : IDisposable

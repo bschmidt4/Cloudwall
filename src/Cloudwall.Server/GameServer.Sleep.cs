@@ -174,7 +174,7 @@ public sealed partial class GameServer
     }
 
     /// <summary>The name of someone, if this player knows them.</summary>
-    private string NameFor(ServerPlayer p, string? key) => key is { Length: > 0 } && _book.HaveMet(p.Key, key) ? _book.Find(key)?.Name ?? _players.Values.FirstOrDefault(o => o.Key == key)?.Name ?? "" : "";
+    private string NameFor(ServerPlayer p, string? key) => key is { Length: > 0 } && _book.HaveMet(p.Key, key) ? _book.Find(key)?.Name ?? _byPeer.Values.FirstOrDefault(o => o.Key == key)?.Name ?? "" : "";
 
     // --- What happens to bodies -----------------------------------------------------------------
 
@@ -294,7 +294,7 @@ public sealed partial class GameServer
         Remember(body);
         _entered.Clear();
         _entered.Add(body);
-        foreach (var p in _players.Values)
+        foreach (var p in _byPeer.Values)
             if (p.Visible.Remove(body.Id))
             {
                 _writer.Begin(MessageType.EntitiesLeave).VarUInt(1);
@@ -401,7 +401,7 @@ public sealed partial class GameServer
     {
         if (info.Sleeper.Length == 0 || !_beds.Remove(info.Sleeper))
             return;
-        foreach (var p in _players.Values)
+        foreach (var p in _byPeer.Values)
             p.BedToSend |= p.Key == info.Sleeper;
     }
 

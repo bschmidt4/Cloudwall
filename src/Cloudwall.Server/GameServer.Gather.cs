@@ -66,7 +66,7 @@ public sealed partial class GameServer
         _writer.VarUInt(held.Arm);
         Ridden.Write(_writer, held.Rides);
         Send(p.Peer, Delivery.Reliable);
-        foreach (var other in _players.Values)
+        foreach (var other in _byPeer.Values)
             if (other.Visible.ContainsKey(p.Id))
                 Send(other.Peer, Delivery.Reliable);
     }
@@ -283,7 +283,7 @@ public sealed partial class GameServer
     {
         _writer.Begin(MessageType.Struck);
         struck.Write(_writer);
-        foreach (var p in _players.Values)
+        foreach (var p in _byPeer.Values)
             if (p == by || (p.Visible.ContainsKey(by.Id) && Vector3.DistanceSquared(p.World, by.World) < StruckRange * StruckRange))
                 Send(p.Peer, Delivery.Reliable);
     }
@@ -341,7 +341,7 @@ public sealed partial class GameServer
     {
         _writer.Begin(MessageType.PropsGone).VarUInt(1);
         WriteGone(tile);
-        foreach (var p in _players.Values)
+        foreach (var p in _byPeer.Values)
             if (p.PropsFrom is { } from && InPropRange(from, tile))
                 Send(p.Peer, Delivery.Reliable);
     }

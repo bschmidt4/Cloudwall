@@ -87,7 +87,7 @@ public sealed partial class GameServer
     /// <summary>Sends what was just written to everyone near an island.</summary>
     private void SendNear(ushort island)
     {
-        foreach (var p in _players.Values)
+        foreach (var p in _byPeer.Values)
             if (p.Islands.Contains(island))
                 Send(p.Peer, Delivery.Reliable);
     }

@@ -88,7 +88,7 @@ public sealed partial class GameServer
         _writer.VarUInt(1);
         _writer.VarUInt(c.Id);
         SendToWatchers(c.Id);
-        foreach (var p in _players.Values)
+        foreach (var p in _byPeer.Values)
             p.Creatures.Remove(c.Id);
     }
 
@@ -106,7 +106,7 @@ public sealed partial class GameServer
 
     private void SendToWatchers(uint id)
     {
-        foreach (var p in _players.Values)
+        foreach (var p in _byPeer.Values)
             if (p.Creatures.Contains(id))
                 Send(p.Peer, Delivery.Reliable);
     }
@@ -150,7 +150,7 @@ public sealed partial class GameServer
                     _prey.Add(PreyOf(p, below: p.State.Frame == 0 && Underground(p.World)) with { At = on.ToLocal(p.World), Elsewhere = true, Facing = null });
             herd.Update(CurrentTick, _people, _prey, _prey, night);
         }
-        foreach (var p in _players.Values)
+        foreach (var p in _byPeer.Values)
             if ((p.Id + CurrentTick) % CreaturesEvery == 0)
                 ShowCreatures(p);
     }

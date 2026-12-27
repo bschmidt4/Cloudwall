@@ -74,6 +74,7 @@ int Cost(JsonObject a) => (string)a["make"]! switch
 (string Path, JsonObject Body) Request(JsonObject a)
 {
     string From() => (string)ledger[(string)a["from"]!]!["task"]!;
+    JsonArray Looks() => new([.. a["looks"]!.AsArray().Select(l => (JsonNode)("data:image/png;base64," + Convert.ToBase64String(File.ReadAllBytes(Path.Combine(root, "raw", (string)l! + ".png")))))]);
     string Styled(string kind)
     {
         string said = $"{a["prompt"]} {manifest["styles"]![(string?)a["style"] ?? kind]}".Trim();
@@ -93,6 +94,13 @@ int Cost(JsonObject a) => (string)a["make"]! switch
             }
             else if (a["pose"] == null)
                 image["aspect_ratio"] = (string?)a["aspect"] ?? "1:1";
+            if (a["from"] != null)
+            {
+                // The same one as in another picture
+                image["input_task_id"] = From();
+                image.Remove("pose_mode");
+                return ("/openapi/v2/image-to-image", image);
+            }
             return ("/openapi/v2/text-to-image", image);
         case "model":
             var model = new JsonObject
@@ -108,6 +116,12 @@ int Cost(JsonObject a) => (string)a["make"]! switch
                 {
                     model["ai_model"] = (string?)a["ai"] ?? "latest";
                     model["should_remesh"] = true;
+                    // They don't always come with the front first, as it has to be.
+                    if (a["looks"] != null)
+                    {
+                        model.Remove("input_task_id");
+                        model["image_urls"] = Looks();
+                    }
                     return ("/openapi/v2/multi-image-to-3d", model);
                 }
                 if (a["prompt"] != null)
@@ -116,6 +130,9 @@ int Cost(JsonObject a) => (string)a["make"]! switch
             }
             model["prompt"] = Styled("model");
             return ("/openapi/v2/text-to-3d", model);
+        case "texture" when a["looks"] != null:
+            // Painted from pictures, the first of them from the front
+            return ("/openapi/v2/retexture", new JsonObject { ["input_task_id"] = From(), ["multiview_image_urls"] = Looks(), ["texture_model"] = "meshy-7", ["uv_mode"] = "preserve", ["target_formats"] = new JsonArray("glb") });
         case "texture":
             return ("/openapi/v2/retexture", new JsonObject { ["input_task_id"] = From(), ["texture_prompt"] = Styled("model"), ["texture_model"] = "meshy-7", ["uv_mode"] = "preserve", ["target_formats"] = new JsonArray("glb") });
         case "rig":
