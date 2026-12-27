@@ -258,8 +258,9 @@ public sealed partial class GameData
     private sealed record BoulderLine([property: JsonRequired] string Item, [property: JsonRequired] int Least, [property: JsonRequired] int Most, float Chance = 1f);
     private sealed record MineralLine([property: JsonRequired] CaveLine Cave, [property: JsonRequired] Dictionary<string, CaveLine> Caves, [property: JsonRequired] Dictionary<string, BoulderLine[]> Boulders);
     private sealed record LootLine([property: JsonRequired] string Item, int Least = 1, int Most = 1, float Chance = 1f, bool Relic = false);
-    private sealed record LootTableLine([property: JsonRequired] int Picks, [property: JsonRequired] LootLine[] Of);
-    private sealed record TreasureLine([property: JsonRequired] LootTableLine Ruins, [property: JsonRequired] LootTableLine Vault, [property: JsonRequired] LootTableLine Essences);
+    private sealed record LootTableLine([property: JsonRequired] int Picks, [property: JsonRequired] LootLine[] Of, float? Second = null);
+    private sealed record TreasureLine([property: JsonRequired] LootTableLine Ruins, [property: JsonRequired] LootTableLine Vault, [property: JsonRequired] LootTableLine Essences,
+        [property: JsonRequired] LootTableLine FarRuins, [property: JsonRequired] LootTableLine FarVault);
     private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material);
 
     private static readonly JsonSerializerOptions Format = new()
@@ -342,7 +343,8 @@ public sealed partial class GameData
             Check(!line.Relic || Traits != null && TraitRules.For(item).Count > 0, $"{where}: {item.Id} can't be a relic. That needs traits, and something they could make better.");
             all.Add(new Loot(item, line.Least, line.Most, line.Chance, line.Relic ? TraitRules.For(item) : []));
         }
-        return new LootTable(table.Picks, all, Traits?.Second ?? 0f);
+        Check(table.Second is null or >= 0f and <= 1f, $"{where}: second must be 0 to 1.");
+        return new LootTable(table.Picks, all, table.Second ?? Traits?.Second ?? 0f);
     }
 
     private GameData(string items, string rules, string recipes, string pieces, string dishes)
@@ -492,7 +494,8 @@ public sealed partial class GameData
         Check(Clans?.Problem == null, $"rules.json: clans: {Clans?.Problem}.");
         Voice = file.Voice;
         Check(Voice?.Problem == null, $"rules.json: voice: {Voice?.Problem}.");
-        Treasure = file.Treasure is { } treasure ? new TreasureRules(ReadLoot(treasure.Ruins, "ruins"), ReadLoot(treasure.Vault, "vault"), ReadLoot(treasure.Essences, "essences")) : null;
+        Treasure = file.Treasure is { } treasure ? new TreasureRules(ReadLoot(treasure.Ruins, "ruins"), ReadLoot(treasure.Vault, "vault"), ReadLoot(treasure.Essences, "essences"),
+            ReadLoot(treasure.FarRuins, "farRuins"), ReadLoot(treasure.FarVault, "farVault")) : null;
         Sleep = file.Sleep;
         if (Sleep is { } sleep)
         {

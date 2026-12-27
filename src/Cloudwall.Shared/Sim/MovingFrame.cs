@@ -5,19 +5,35 @@ namespace Cloudwall.Shared.Sim;
 
 /// <summary>
 /// Something large that drifts through the world and carries whatever is on it. Its path is a formula,
-/// so clients work out its position themselves instead of being sent updates.
+/// so clients work out its position themselves instead of being sent updates. Some end by falling.
 /// </summary>
 /// <param name="WindFrom">Where a column of rising wind starts.</param>
 /// <param name="Wind">How high it reaches above that, or 0 if there is none.</param>
 /// <param name="Open">Whether the vault on it is open. Not sent with the rest, as only those nearby may know.</param>
-/// <param name="LeavesAt">The tick from which on it is out of reach of the mainland, or 0 if it never is.</param>
-public sealed record MovingFrame(ushort Id, Vector3 Origin, Vector3 Velocity, uint StartTick, float Radius, float Below, float Above, uint ShapeSeed = 0, Vector3 WindFrom = default, float Wind = 0f, uint LeavesAt = 0, bool Open = false)
+/// <param name="LeavesAt">The tick from which on it is out of reach of the mainland or falls, or 0 if it stays for good.</param>
+/// <param name="FallsAt">The tick at which it breaks loose and falls, or 0 if it never does.</param>
+public sealed record MovingFrame(ushort Id, Vector3 Origin, Vector3 Velocity, uint StartTick, float Radius, float Below, float Above, uint ShapeSeed = 0, Vector3 WindFrom = default, float Wind = 0f, uint LeavesAt = 0, bool Open = false, uint FallsAt = 0)
 {
     /// <summary>Extra distance before something already aboard counts as having left.</summary>
     private const float LeaveMargin = 6f;
 
-    public Vector3 PositionAt(double tick) =>
-        Origin + Velocity * (float)((tick - StartTick) * SimConfig.TickDelta);
+    /// <summary>In meters per second, each second. Slow enough for whoever is quick to still get away.</summary>
+    private const float FallsFaster = 0.35f;
+    /// <summary>This long after it broke loose it is too deep for anyone to have got away.</summary>
+    public const uint FallTicks = 45 * SimConfig.TickRate;
+
+    public Vector3 PositionAt(double tick)
+    {
+        var at = Origin + Velocity * (float)((tick - StartTick) * SimConfig.TickDelta);
+        float fell = FellFor(tick);
+        at.Y -= FallsFaster / 2f * fell * fell;
+        return at;
+    }
+
+    public Vector3 VelocityAt(double tick) => Velocity - new Vector3(0f, FallsFaster * FellFor(tick), 0f);
+
+    /// <summary>For how many seconds it has been falling.</summary>
+    public float FellFor(double tick) => FallsAt == 0 || tick <= FallsAt ? 0f : (float)((tick - FallsAt) * SimConfig.TickDelta);
 
     public bool Contains(Vector3 local, bool alreadyAboard)
     {
@@ -40,10 +56,11 @@ public sealed record MovingFrame(ushort Id, Vector3 Origin, Vector3 Velocity, ui
         w.Vector3(WindFrom);
         w.Single(Wind);
         w.UInt32(LeavesAt);
+        w.UInt32(FallsAt);
     }
 
     public static MovingFrame Read(ref PacketReader r) =>
-        new(r.UInt16(), r.Vector3(), r.Vector3(), r.UInt32(), r.Single(), r.Single(), r.Single(), r.UInt32(), r.Vector3(), r.Single(), r.UInt32());
+        new(r.UInt16(), r.Vector3(), r.Vector3(), r.UInt32(), r.Single(), r.Single(), r.Single(), r.UInt32(), r.Vector3(), r.Single(), r.UInt32(), false, r.UInt32());
 }
 
 /// <summary>All the moving frames in the world. Frame 0 is the mainland, which never moves.</summary>
@@ -69,8 +86,8 @@ public sealed class FrameTable
     public Vector3 PositionAt(ushort id, double tick) =>
         _frames.TryGetValue(id, out var f) ? f.PositionAt(tick) : Vector3.Zero;
 
-    public Vector3 VelocityOf(ushort id) =>
-        _frames.TryGetValue(id, out var f) ? f.Velocity : Vector3.Zero;
+    public Vector3 VelocityOf(ushort id, double tick) =>
+        _frames.TryGetValue(id, out var f) ? f.VelocityAt(tick) : Vector3.Zero;
 
     /// <summary>Which frame a character at this world position belongs to.</summary>
     public ushort FrameFor(Vector3 world, ushort current, double tick)
@@ -90,7 +107,7 @@ public sealed class FrameTable
         ushort next = FrameFor(world, s.Frame, tick);
         if (next == s.Frame)
             return;
-        s.Velocity += VelocityOf(s.Frame) - VelocityOf(next);
+        s.Velocity += VelocityOf(s.Frame, tick) - VelocityOf(next, tick);
         s.Position = world - PositionAt(next, tick);
         s.Frame = next;
     }

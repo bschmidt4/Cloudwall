@@ -167,8 +167,8 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         return _all[c.Id] = c;
     }
 
-    /// <summary>From 0 in the calm middle of the land to 1 near its edge. Islands are as they are.</summary>
-    private float DangerAt(Vector2 at) => island != null ? 0f : rules.Danger?.At(at.X, at.Y) ?? 0f;
+    /// <summary>From 0 in the calm middle of the land to 1 near its edge, and on islands far beyond it.</summary>
+    private float DangerAt(Vector2 at) => island != null ? island.Far ? 1f : 0f : rules.Danger?.At(at.X, at.Y) ?? 0f;
 
     /// <summary>For testing: adds some around a place, whether anyone sees it or not.</summary>
     public void Scatter(Vector2 around, float within, int count, uint tick)

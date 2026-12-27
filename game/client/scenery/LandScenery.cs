@@ -10,7 +10,6 @@ namespace Cloudwall.Game.Client.Scenery;
 /// </summary>
 public partial class LandScenery : Node3D
 {
-    private readonly (IslandView View, float Speed)[] _far = [];
 
     private readonly PoisonAir _haze = null!;
 
@@ -37,28 +36,6 @@ public partial class LandScenery : Node3D
             var bank = Props.CloudBank(random, 45f + random.NextSingle() * 55f + i);
             bank.Position = new Vector3(MathF.Cos(a) * distance, -62f - random.NextSingle() * 22f, MathF.Sin(a) * distance);
             AddChild(bank);
-        }
-
-        _far = new (IslandView, float)[land.Radius > 2000f ? 20 : 11];
-        for (int i = 0; i < _far.Length; i++)
-        {
-            float a = i * 2.39996f + 0.35f, distance = land.Radius + 560f + i % 11 * 85f;
-            var island = new IslandView((uint)(i + 20), 55f + random.NextSingle() * 80f, 0f)
-            {
-                Position = new Vector3(MathF.Cos(a) * distance, -8f + random.NextSingle() * 95f, MathF.Sin(a) * distance),
-            };
-            AddChild(island);
-            _far[i] = (island, 0.7f + random.NextSingle() * 0.8f);
-        }
-    }
-
-    public override void _Process(double delta)
-    {
-        foreach (var (view, speed) in _far)
-        {
-            // Drift slowly around the land.
-            var tangent = new Vector3(-view.Position.Z, 0, view.Position.X).Normalized();
-            view.Position += tangent * speed * (float)delta;
         }
     }
 }

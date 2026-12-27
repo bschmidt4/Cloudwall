@@ -126,6 +126,7 @@ public class MainlandTests
     {
         var rules = GatherTests.Data.Islands ?? LivingTests.Real.Islands!;
         var islands = new WorldIslands(Land, rules, null, 0, 6f, new Random(3));
-        Assert.InRange(islands.All.Count, rules.Count * 3, rules.Count * 4);
+        Assert.InRange(islands.All.Values.Count(i => !i.Shape.Far), rules.Count * 3, rules.Count * 4);
+        Assert.InRange(islands.All.Values.Count(i => i.Shape.Far), rules.Far!.Count * 2, rules.Far.Count * 4);
     }
 }

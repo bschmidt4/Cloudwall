@@ -20,7 +20,7 @@ public sealed partial class WorldCreatures
         var harmless = Kinds.Where(k => k.Attack == null && k.Lives.GetValueOrDefault(island!.Biome) > 0f).ToList();
         foreach (var site in island!.Sites)
         {
-            if (site.Kind != SiteKind.Ruin || guards.Count == 0 || _random.NextSingle() >= Guarded)
+            if (site.Kind != SiteKind.Ruin || guards.Count == 0 || !island.Far && _random.NextSingle() >= Guarded)
                 continue;
             var kind = Pick(guards);
             var middle = new Vector2(site.At.X, site.At.Z);
@@ -31,7 +31,7 @@ public sealed partial class WorldCreatures
                     left--;
                 }
         }
-        for (int left = harmless.Count == 0 ? 0 : _random.Next(LeastHarmless, MostHarmless + 1), tries = 100; left > 0 && tries > 0; tries--)
+        for (int left = harmless.Count == 0 ? 0 : _random.Next(LeastHarmless, MostHarmless + 1) * (island.Far ? 3 : 1), tries = 100; left > 0 && tries > 0; tries--)
             if (Around(0f, island.Radius * 0.8f) is var at && CanStand(at, null, out _))
             {
                 Add(Pick(harmless), at, tick);

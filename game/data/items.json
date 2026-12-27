@@ -41,6 +41,7 @@
   { "id": "fruit", "name": "Sun fruit", "kg": 0.3, "value": 0.8, "stack": 20, "color": "f0862e", "food": 9, "water": 9, "effect": "healing" },
   // From boulders and caves in the volcanic land.
   { "id": "black_glass", "name": "Black glass", "kg": 0.4, "value": 4, "stack": 20, "color": "26222e" },
+  { "id": "sky_iron", "name": "Sky iron", "kg": 0.5, "value": 25, "stack": 20, "color": "8fc6e8" },
   { "id": "iron_ore", "name": "Iron ore", "kg": 1, "value": 3, "stack": 20, "color": "8a5648" },
   { "id": "iron", "name": "Iron", "kg": 0.8, "value": 9, "stack": 20, "color": "a7adb5" },
   // Only from the ruins on cloud islands.
@@ -93,6 +94,8 @@
   { "id": "iron_sword", "name": "Iron sword", "kg": 1.8, "value": 80, "stack": 1, "uses": 350, "color": "a7adb5", "weapon": { "damage": 30, "reach": 2.4, "seconds": 0.7 }, "metal": true },
   { "id": "iron_spear", "name": "Iron spear", "kg": 2, "value": 58, "stack": 1, "uses": 350, "color": "a7adb5", "weapon": { "damage": 26, "reach": 3.2, "seconds": 0.65, "twoHanded": true }, "metal": true },
   // Sharper than anything else, but it soon breaks.
+  // Of metal that only the large islands far out hold.
+  { "id": "sky_sword", "name": "Sky sword", "kg": 1.4, "value": 240, "stack": 1, "uses": 500, "color": "8fc6e8", "weapon": { "damage": 34, "reach": 2.4, "seconds": 0.65 } },
   { "id": "glass_blade", "name": "Black glass blade", "kg": 1.2, "value": 32, "stack": 1, "uses": 50, "color": "26222e", "weapon": { "damage": 36, "reach": 2.2, "seconds": 0.65 } },
   // A "glide" is how many meters a glider flies for each one it sinks. Each flight wears it out by one.
   { "id": "glider", "name": "Glider", "kg": 4, "value": 15, "stack": 1, "uses": 40, "color": "d8b26a", "glide": 6 },
@@ -123,6 +126,8 @@
   { "id": "iron_shield", "name": "Iron shield", "kg": 5, "value": 65, "stack": 1, "uses": 450, "color": "a7adb5", "worn": "arm", "metal": true },
   { "id": "iron_cap", "name": "Iron cap", "kg": 2, "value": 55, "stack": 1, "uses": 350, "color": "a7adb5", "worn": "head", "armor": 0.22, "metal": true },
   { "id": "iron_vest", "name": "Iron vest", "kg": 8, "value": 130, "stack": 1, "uses": 450, "color": "a7adb5", "worn": "body", "armor": 0.4, "metal": true },
+  { "id": "sky_cap", "name": "Sky helmet", "kg": 1.2, "value": 170, "stack": 1, "uses": 500, "color": "8fc6e8", "worn": "head", "armor": 0.25 },
+  { "id": "sky_vest", "name": "Sky mail", "kg": 4, "value": 330, "stack": 1, "uses": 600, "color": "8fc6e8", "worn": "body", "armor": 0.4 },
   { "id": "hide_cap", "name": "Hide cap", "kg": 0.6, "value": 6, "stack": 1, "uses": 80, "color": "86613f", "worn": "head", "armor": 0.1 },
   { "id": "hide_vest", "name": "Hide vest", "kg": 2.5, "value": 13, "stack": 1, "uses": 80, "color": "74512f", "worn": "body", "warmth": 0.2, "armor": 0.25 },
   { "id": "boar_vest", "name": "Boarhide vest", "kg": 5, "value": 18, "stack": 1, "uses": 160, "color": "5f4430", "worn": "body", "warmth": 0.25, "armor": 0.32 },

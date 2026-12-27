@@ -21,6 +21,8 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
 
     public PhotoTour() : this("", null!, 0f) { }
 
+    private static readonly float[] Radii = [45f, 95f, 120f, 190f];
+
     private readonly Atmosphere _atmosphere = new();
 
     public override void _Ready()
@@ -75,7 +77,19 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
                 ("7d-far-out", Ground(95, 160) + new Vector3(0, 2, 0), Ground(97, 130)),
                 ("8-from-above", new Vector3(0, 700, 1500), new Vector3(0, 0, 0)),
                 ("9-over-the-edge", Ground(20, 300) + new Vector3(0, 90, 0), Ground(35, 0)),
+                ("a-islands-from-the-cliff", Ground(60, 6) + new Vector3(0, 3, 0), Isle(0) + new Vector3(0, 10, 0)),
+                ("b-far-island", Isle(3) + new Vector3(330, 130, 60), Isle(3)),
+                ("c-on-a-far-island", Isle(3) + On(3, 90, 0) + new Vector3(0, 3, 0), Isle(3) + On(3, 0, 0) + new Vector3(0, 4, 0)),
             ];
+        // A small, a large, and two far ones, off the cliffs at 60 degrees
+        for (int i = 0; i < 4; i++)
+        {
+            ulong start = Time.GetTicksMsec();
+            AddChild(new IslandView((uint)(i + 11), Radii[i], 40f) { Position = Isle(i) });
+            GD.Print($"[photos] an island of {Radii[i]} m took {Time.GetTicksMsec() - start} ms");
+        }
+        Vector3 Isle(int i) => Ground(60 + (i - 1.2f) * 2f, -Radii[i] - (i < 2 ? 50 + i * 60 : 500 + (i - 2) * 500)) with { Y = i < 2 ? 5f : 40f + i * 20f };
+        static Vector3 On(int i, float x, float z) => new(x, IslandShape.Of((uint)(i + 11), Radii[i]).GroundAt(x, z), z);
         if (only != "")
             _stops = [.. _stops.Where(s => only.Split(',').Contains(s.Name.Split('-')[0]))];
         Directory.CreateDirectory(folder);

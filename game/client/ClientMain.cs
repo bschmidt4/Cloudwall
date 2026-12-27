@@ -238,7 +238,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _session.CreatureHurt += (id, guarded) =>
         {
             // Only their own blows matter to them.
-            if (guarded && _session.Creatures.GetValueOrDefault(id) is { } claws && NVector3.Distance(claws.PositionAt(_session.ViewTick(_clock), _session.Terrain!) + _session.Frames.PositionAt(claws.Frame, _session.ServerTick(_clock)), _session.Here) < 6f)
+            if (guarded && _session.Creatures.GetValueOrDefault(id) is { } claws && NVector3.Distance(claws.PositionAt(_session.ViewTick(_clock), _session.Terrain!) + _session.Frames.PositionAt(claws.Frame, _session.FrameTick(_clock)), _session.Here) < 6f)
                 _hud.ShowBlow("Its claws stop nearly everything");
         };
         _session.Hurt += (cause, amount, from) =>
@@ -248,7 +248,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (_autopilot != null)
                 GD.Print($"[hurt] {cause} {amount} at {_session.Predicted.Position}");
             // None of the others ever jump off anything, so it would be the ground, stairs or a cave that count as a fall.
-            _fell |= cause == DeathCause.Fell && _autopilot is not (null or FightPilot or GlidePilot);
+            _fell |= cause == DeathCause.Fell && _autopilot is not (null or FightPilot or GlidePilot or FallPilot);
         };
         if (args.Has("autopilot"))
         {
@@ -295,6 +295,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "caller" or "hearer" ? new VoicePilot(_session, role, _voice)
                     : role is "blessed" or "reborn" ? new RelicPilot(_session, role)
                     : role is "settler" or "islander" or "castaway" ? new AboardPilot(_session, role)
+                    : role is "sinker" or "leaper" ? new FallPilot(_session, role)
                     : role is "rower" or "passenger" or "stabler" ? new RidePilot(_session, role)
                     : role is "merchant" or "debtor" ? new TradePilot(_session, role, _trade, Prompt)
                     : role is "avenger" ? new BanditPilot(_session, Prompt, () => _hud.Jobs.Text)
@@ -611,7 +612,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 var island = islands.FirstOrDefault(f => f.Id > _visited) ?? islands[0];
                 _visited = island.Id;
                 var shape = IslandShape.Of(island.ShapeSeed, island.Radius);
-                var at = shape.Site(SiteKind.Wind).At + island.PositionAt(_session.ServerTick(_clock));
+                var at = shape.Site(SiteKind.Wind).At + island.PositionAt(_session.FrameTick(_clock));
                 _session.Teleport(at.X, at.Z);
                 _hud.Say(shape.Name);
                 return;
@@ -1060,7 +1061,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         // The simulation runs at 30 steps per second. Drawing blends between the last two steps.
         float blend = (float)Engine.GetPhysicsInterpolationFraction();
         double renderClock = _clock + (blend - 1.0) * SimConfig.TickDelta;
-        double now = _session.ServerTick(renderClock);
+        double now = _session.FrameTick(renderClock);
+        // For everything that has nothing to do with where islands are
+        double real = _session.ServerTick(renderClock);
 
         var state = _session.Predicted;
         // Whoever crosses to an island is measured from there from now on.
@@ -1169,7 +1172,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _guns.Aim(_camera, _cameraDistance, state, _yaw);
         _objects?.Aim(_guns.Aimed);
         _haul.Aim(state, _yaw, view);
-        _fire.Aim(state, _yaw, now);
+        _fire.Aim(state, _yaw, real);
         _garden?.Aim(_pack.Visible ? null : AimPoint(), _clock);
         _garden?.Draw(_clock);
         if (_autopilot is GardenPilot gardener)
@@ -1177,12 +1180,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _fish.Aim(_camera, _cameraDistance);
         _fish.Draw(view, id => (id == _session.LocalId ? _self : _others.GetValueOrDefault(id))?.RodTip);
         _craft.Update(_clock, delta);
-        _cook.Update(_clock, delta, now);
+        _cook.Update(_clock, delta, real);
         _craft.AtFire = _cook.Fire != null;
         _build?.Aim(_camera, _cameraDistance, state, _yaw);
         _canDrink = _session.Vitals is { } needs && (needs.Water < Vitals.Enough || _session.Pack.Thirsty) && _session.Terrain != null && Drinking.WaterNear(_session.Terrain, state, _collision) != null;
-        ShowWeather(now, (float)delta);
-        _hud.ShowVitals(_session.Vitals, _session.Weather, (float)_clock, BreathesPoison(now), _session.Trouble);
+        ShowWeather(real, (float)delta);
+        _hud.ShowVitals(_session.Vitals, _session.Weather, (float)_clock, BreathesPoison(real), _session.Trouble);
         _hud.Jobs.Text = _pack.Visible ? "" : Lines(_happenings.Reminder(at => _trade.Where(at, _yaw)), _trade.Reminder(_yaw));
         _hud.Prompt.Text = Prompt() is { Length: > 0 } prompt ? prompt : _emptied && !_pack.Visible ? "This chest is empty" : "";
         if (_tried.Id != 0 && _clock > _tried.Until)
@@ -1191,7 +1194,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 _hud.Say("You can't carry any of what is in it.", 2f);
             _tried = default;
         }
-        _hud.Advice.Text = _autopilot is null or CraftPilot ? FirstSteps.Next(_session, now, _collision) : "";
+        _hud.Advice.Text = _autopilot is null or CraftPilot ? FirstSteps.Next(_session, real, _collision) : "";
         _hud.Show(state, _self.Position.Y, (float)delta, _yaw);
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Values.Count(e => e.Slumber == Slumber.Awake)}\n" +
                        $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
@@ -1230,7 +1233,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (_autopilot is BuildPilot { Click: true })
             _build?.Build();
         _clicked = (_autopilot as CraftPilot)?.Click;
-        if (_autopilot?.Observe(now, local, state.Frame) == true)
+        if (_autopilot?.Observe(real, local, state.Frame) == true)
         {
             if (args.Get("snapshot", "") is { Length: > 0 } picture)
                 GetViewport().GetTexture().GetImage().SavePng(picture);

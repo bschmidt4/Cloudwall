@@ -141,14 +141,29 @@
   // Cloud islands drift past the cliffs on straight lines. Lengths are in meters. "count" is how many there are at once for each
   // kilometer from the middle of the land to the cliffs.
   "islands": {
-    "count": 6, "speed": 0.7,
-    "leastRadius": 55, "mostRadius": 85,
+    "count": 6,
+    // Their size decides for how many minutes they are within reach.
+    "leastRadius": 45, "mostRadius": 95,
+    "leastStay": 8, "mostStay": 35,
+    // This part of them breaks loose and falls in the end. The others drift out of sight.
+    "falls": 0.33,
     // How close to the cliffs they come at the closest.
     "leastGap": 40, "mostGap": 60,
     // How far away someone can still get home from, where everyone aboard is lost, and where the island is gone.
     "reach": 110, "lostAt": 200, "goneAt": 350,
     // How far below the lowest cliff on its way an island is, and how far above the highest its wind carries people at least.
-    "below": 22, "windAbove": 30
+    "below": 22, "windAbove": 30,
+    // Large islands far out, which nobody can reach with a glider alone. Count is for each kilometer as well.
+    "far": {
+      "count": 2,
+      "leastRadius": 110, "mostRadius": 200,
+      "leastStay": 60, "mostStay": 240,
+      "falls": 0.33,
+      "leastGap": 400, "mostGap": 1800,
+      "reach": 2200, "lostAt": 2300, "goneAt": 2500,
+      // How far above the cliffs their middle is.
+      "lowest": -20, "highest": 80
+    }
   },
   // What is in the chests on cloud islands: this many different things from the list. "chance" is compared with the others in it.
   "treasure": {
@@ -196,6 +211,48 @@
         { "item": "staff_leap", "chance": 2.5, "relic": true },
         { "item": "venom_arrow", "least": 15, "most": 30, "chance": 3 },
         { "item": "stone_scale", "least": 8, "most": 15, "chance": 2 }
+      ]
+    },
+    // On the large islands far out, which are harder to reach and better guarded. Sky iron is found nowhere else.
+    "farRuins": {
+      "picks": 5,
+      "of": [
+        { "item": "sky_iron", "least": 2, "most": 4, "chance": 12 },
+        { "item": "cloud_silk", "least": 4, "most": 8, "chance": 10 },
+        { "item": "coin", "least": 25, "most": 60, "chance": 6 },
+        { "item": "iron", "least": 4, "most": 9, "chance": 4 },
+        { "item": "venom_arrow", "least": 10, "most": 25, "chance": 4 },
+        { "item": "glass_arrow", "least": 10, "most": 25, "chance": 4 },
+        { "item": "iron_cap", "chance": 1.5 },
+        { "item": "iron_shield", "chance": 1.5 },
+        { "item": "iron_spear", "chance": 1.5 },
+        { "item": "iron_sword", "chance": 1.5 },
+        { "item": "iron_vest", "chance": 1 },
+        { "item": "silk_glider", "chance": 1 },
+        { "item": "staff_fire", "chance": 1 },
+        { "item": "staff_wind", "chance": 1 },
+        { "item": "staff_ward", "chance": 1 },
+        { "item": "staff_leap", "chance": 1 }
+      ]
+    },
+    // With two essences besides. "second" is how often a relic from here has two traits.
+    "farVault": {
+      "picks": 6,
+      "second": 1,
+      "of": [
+        { "item": "sky_iron", "least": 6, "most": 10, "chance": 30 },
+        { "item": "sky_sword", "chance": 3, "relic": true },
+        { "item": "sky_vest", "chance": 3, "relic": true },
+        { "item": "sky_cap", "chance": 3, "relic": true },
+        { "item": "silk_glider", "chance": 3, "relic": true },
+        { "item": "iron_spear", "chance": 3, "relic": true },
+        { "item": "iron_shield", "chance": 3, "relic": true },
+        { "item": "bear_cloak", "chance": 3, "relic": true },
+        { "item": "bow", "chance": 3, "relic": true },
+        { "item": "staff_fire", "chance": 2.5, "relic": true },
+        { "item": "staff_wind", "chance": 2.5, "relic": true },
+        { "item": "staff_ward", "chance": 2.5, "relic": true },
+        { "item": "staff_leap", "chance": 2.5, "relic": true }
       ]
     },
     // Each vault holds one of these as well.

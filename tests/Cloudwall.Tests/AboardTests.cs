@@ -132,7 +132,7 @@ public sealed class AboardTests : IDisposable
             s.Run(300);
             // It went along, and everyone knows where it is without being told.
             var now = s.Objects.PoseOf(bag.Id)!.Value.Position;
-            Assert.InRange(Vector3.Distance(before, now), 6f, 8f);
+            Assert.InRange(Vector3.Distance(before, now) - island.Frame.Velocity.Length() * 10f, -0.5f, 0.5f);
             Assert.InRange(Vector3.Distance(ben.Objects[bag.Id].Latest.Position, now), 0f, 0.2f);
             Assert.Equal(place, ben.Objects[bag.Id].Placed.Position);
             full = s.Objects.Ids.Count(id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Cache);

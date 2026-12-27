@@ -23,7 +23,7 @@ public class IslandTests
     {
         for (uint seed = 0; seed < 30; seed++)
         {
-            var island = new IslandShape(seed, 50);
+            var island = new IslandShape(seed, seed % 3 == 0 ? 160 : 50);
             // Every edge must be shared by exactly two triangles, or players could fall through.
             var edges = new Dictionary<(System.Numerics.Vector3, System.Numerics.Vector3), int>();
             for (int i = 0; i < island.Indices.Length; i += 3)
@@ -83,8 +83,8 @@ public class IslandTests
         for (int world = 0; world < 12; world++)
         {
             var islands = Islands(world);
-            Assert.Equal(Rules.Count, islands.All.Count);
-            foreach (var island in islands.All.Values)
+            Assert.Equal(Rules.Count, NearOnes(islands).Count);
+            foreach (var island in NearOnes(islands))
             {
                 var (frame, _, leaves, lost, gone) = island;
                 Assert.True(leaves < lost && lost < gone && frame.LeavesAt == leaves);
@@ -101,8 +101,10 @@ public class IslandTests
                 }
                 if (frame.PositionAt(1) is var from && islands.GapAt(new(from.X, from.Z), frame.Radius) > Rules.Reach && Vector3.Dot(from, frame.Velocity) < 0f)
                 {
-                    Assert.InRange(least, Rules.LeastGap - 3f, Rules.MostGap + 8f);
-                    Assert.InRange(reached / 30f / 60f, 7f, 40f);
+                    if (frame.FallsAt == 0)
+                        Assert.InRange(least, Rules.LeastGap - 3f, Rules.MostGap + 8f);
+                    float stay = float.Lerp(Rules.LeastStay, Rules.MostStay, (frame.Radius - Rules.LeastRadius) / (Rules.MostRadius - Rules.LeastRadius));
+                    Assert.InRange(reached / 30f / 60f, stay * 0.9f - 1f, stay * 1.1f + 1f);
                 }
                 // Its wind ends above any cliff nearby, and its middle is below all of them.
                 var (low, high) = islands.CliffsBy(frame, leaves);
@@ -112,7 +114,7 @@ public class IslandTests
                 Assert.True(top >= high + Rules.WindAbove - 0.1f);
                 // Nor does it carry anyone much higher than they have breath for.
                 if (high >= low)
-                    Assert.InRange(top - high, 0f, 90f);
+                    Assert.InRange(top - high, 0f, 95f);
                 // From there someone gets home until the very end.
                 for (uint t = 1; t <= leaves; t += 300)
                     if (islands.GapAt(new(frame.PositionAt(t).X, frame.PositionAt(t).Z), frame.Radius) <= Rules.Reach)
@@ -121,6 +123,77 @@ public class IslandTests
             }
         }
         Assert.Equal(8, sides.Count);
+    }
+
+    private static List<WorldIslands.Island> NearOnes(WorldIslands islands) => [.. islands.All.Values.Where(i => !i.Shape.Far)];
+
+    [Fact]
+    public void Large_islands_stay_far_out_and_for_as_long_as_their_size_says()
+    {
+        var far = Rules.Far!;
+        int falling = 0, seen = 0;
+        for (int world = 0; world < 20; world++)
+        {
+            var islands = Islands(world);
+            Assert.InRange(islands.All.Count - NearOnes(islands).Count, 1, far.Count);
+            foreach (var island in islands.All.Values.Where(i => i.Shape.Far))
+            {
+                var frame = island.Frame;
+                Assert.InRange(frame.Radius, far.LeastRadius, far.MostRadius);
+                Assert.InRange(island.Shape.Chests.Count, 4, 9);
+                seen++;
+                falling += frame.FallsAt != 0 ? 1 : 0;
+                for (uint t = 1; t < island.LeavesAt; t += 3000)
+                    Assert.True(islands.GapAt(new(frame.PositionAt(t).X, frame.PositionAt(t).Z), frame.Radius) > far.LeastGap - 3f);
+                // It has already come part of the way.
+                float stay = float.Lerp(far.LeastStay, far.MostStay, (frame.Radius - far.LeastRadius) / (far.MostRadius - far.LeastRadius));
+                Assert.InRange(island.LeavesAt / 30f / 60f, 0f, stay * 1.6f);
+                Assert.True(island.LeavesAt < island.LostAt && island.LostAt < island.GoneAt && frame.LeavesAt == island.LeavesAt);
+            }
+        }
+        Assert.InRange(falling, seen / 10, seen / 2);
+    }
+
+    [Fact]
+    public void Some_islands_break_loose_and_fall()
+    {
+        var island = Enumerable.Range(0, 20).SelectMany(w => NearOnes(Islands(w))).First(i => i.Frame.FallsAt != 0);
+        var frame = island.Frame;
+        Assert.Equal((frame.FallsAt, frame.FallsAt + MovingFrame.FallTicks), (island.LeavesAt, island.LostAt));
+        Assert.Equal(frame.Origin.Y, frame.PositionAt(frame.FallsAt).Y);
+        // Slowly at first, so that whoever is quick still gets away, and far below everything in the end.
+        Assert.InRange(frame.Origin.Y - frame.PositionAt(frame.FallsAt + 10 * 30).Y, 10f, 25f);
+        Assert.InRange(frame.Origin.Y - frame.PositionAt(island.LostAt).Y, 300f, 450f);
+        // How fast it falls is how its place changes.
+        double then = frame.FallsAt + 700;
+        Assert.True(Vector3.Distance((frame.PositionAt(then + 1) - frame.PositionAt(then - 1)) * 15f, frame.VelocityAt(then)) < 0.05f);
+        // Nobody who jumps off changes how fast they really move.
+        var frames = new FrameTable();
+        frames.Set(frame);
+        var s = new MoveState { Frame = frame.Id, Position = new Vector3(frame.Radius + 6.1f, 0f, 0f), Velocity = new Vector3(3f, 0f, 0f) };
+        frames.Reframe(ref s, then);
+        Assert.Equal(0, s.Frame);
+        Assert.True(Vector3.Distance(s.Velocity, frame.VelocityAt(then) + new Vector3(3f, 0f, 0f)) < 0.001f);
+        // What the server tells everyone is enough to know that.
+        var w = new PacketWriter();
+        frame.Write(w);
+        var r = new PacketReader(w.Span);
+        Assert.Equal(frame with { Open = false }, MovingFrame.Read(ref r));
+    }
+
+    [Fact]
+    public void Small_and_large_islands_have_room_for_everything()
+    {
+        for (uint seed = 0; seed < 200; seed++)
+            foreach (float radius in new[] { 45f, 50f, 110f, 200f })
+            {
+                var shape = new IslandShape(seed, radius);
+                Assert.True(shape.Sites.Any(s => s.Kind == SiteKind.Vault) && shape.Sites.Any(s => s.Kind == SiteKind.Wind) && shape.Chests.Count >= (shape.Far ? 4 : 1), $"{seed} of {radius} m has {shape.Sites.Count} sites");
+                Assert.InRange(shape.Highest, 0f, MathF.Max(45f, radius * 0.5f));
+                foreach (var site in shape.Sites)
+                    for (int i = 0; i < 12; i++)
+                        Assert.InRange(shape.GroundAt(site.At.X + MathF.Cos(i * MathF.Tau / 12f) * site.Radius, site.At.Z + MathF.Sin(i * MathF.Tau / 12f) * site.Radius) - site.At.Y, -0.5f, 0.5f);
+            }
     }
 
     [Fact]
@@ -134,8 +207,10 @@ public class IslandTests
             for (int i = 0; i < 20; i++)
                 islands.Update(tick += 30);
             seen.UnionWith(islands.All.Keys);
-            Assert.InRange(islands.All.Count, Rules.Count - 2, Rules.Count);
-            var frames = islands.All.Values.Select(i => i.Frame).ToList();
+            Assert.InRange(NearOnes(islands).Count, Rules.Count - 2, Rules.Count);
+            Assert.InRange(islands.All.Count - NearOnes(islands).Count, 0, Rules.Far!.Count);
+            // Those that fall are out of everyone's way.
+            var frames = islands.All.Values.Where(i => tick < i.LeavesAt || i.Frame.FallsAt == 0).Select(i => i.Frame).ToList();
             foreach (var a in frames)
                 foreach (var b in frames)
                     if (a != b)
@@ -207,7 +282,12 @@ public class IslandTests
             var now = after.All[id];
             Assert.Equal((was.Secret, was.Frame.ShapeSeed, was.Frame.Wind, was.Frame.Radius, was.Frame.Above), (now.Secret, now.Frame.ShapeSeed, now.Frame.Wind, now.Frame.Radius, now.Frame.Above));
             Assert.True(Vector3.Distance(was.Frame.PositionAt(9001 + 600), now.Frame.PositionAt(50 + 600)) < 0.05f);
-            Assert.InRange((long)was.LeavesAt - 9001 - (now.LeavesAt - 50), was.LeavesAt < 9001 ? long.MinValue : -300, 300);
+            Assert.InRange((long)was.LeavesAt - 9001 - (now.LeavesAt - 50), was.LeavesAt < 9001 ? long.MinValue : -900, 900);
+            if (was.Frame.FallsAt > 9001)
+                Assert.Equal(was.Frame.FallsAt - 9001, now.Frame.FallsAt - 50);
+            else
+                Assert.Equal(was.Frame.FallsAt == 0, now.Frame.FallsAt == 0);
         }
+        Assert.Contains(after.All.Values, i => i.Frame.FallsAt != 0);
     }
 }

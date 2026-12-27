@@ -17,12 +17,19 @@ public readonly record struct IslandSite(SiteKind Kind, Vector3 At, float Radius
 /// </summary>
 public sealed partial class IslandShape
 {
-    private const int Segments = 96;
-    private const int Rings = 28;
+    /// <summary>Larger ones are only found far out. They hold more, and are more dangerous.</summary>
+    public const float FarFrom = 100f;
+    /// <summary>The hills of islands up to this size are as wide as those on land. Larger ones have wider hills, or they would be too steep.</summary>
+    private const float Usual = 85f;
+    /// <summary>How many triangles there are around it, and from the middle to the edge, above and below. More on far islands.</summary>
+    private readonly int Segments = 96, Rings = 28, Under = 28;
     /// <summary>How far around a site the ground is level too, and over how many meters it then goes back to normal.</summary>
-    private const float SiteRoom = 5f, SiteBlend = 8f;
+    private const float SiteBlend = 8f;
+    /// <summary>More on far islands, whose triangles are larger.</summary>
+    private float SiteRoom => Far ? 9f : 5f;
 
     public float Radius { get; }
+    public bool Far => Radius > FarFrom;
     public float Depth { get; }
     public IslandStyle Style { get; }
     /// <summary>What grows there.</summary>
@@ -62,6 +69,8 @@ public sealed partial class IslandShape
         _vault = new(PlanVault);
         _walls = new(() => [.. _ruins.Value.Walls, .. _vault.Value.Walls]);
         Radius = radius;
+        if (Far)
+            (Segments, Rings, Under) = (128, 40, 14);
         Depth = radius * 0.7f;
         _noise = new Noise(seed);
         var dice = new Dice(seed);
@@ -71,9 +80,10 @@ public sealed partial class IslandShape
         _ridge = dice.Between(0f, MathF.PI);
         if (Style == IslandStyle.Spires)
         {
-            _spires = new (Vector2, float, float)[4 + dice.Next(4)];
+            float larger = MathF.Max(1f, radius / Usual);
+            _spires = new (Vector2, float, float)[4 + dice.Next(4) + (Far ? 5 : 0)];
             for (int i = 0; i < _spires.Length; i++)
-                _spires[i] = (dice.InDisc(radius * 0.7f), dice.Between(9f, 18f), dice.Between(9f, 13f));
+                _spires[i] = (dice.InDisc(radius * 0.7f), dice.Between(9f, 18f) * larger, dice.Between(9f, 13f) * larger);
         }
         Sites = PlaceSites(ref dice);
 
@@ -81,10 +91,11 @@ public sealed partial class IslandShape
         for (int side = 0; side < 2; side++)
         {
             vertices.Add(Snap(new Vector3(0, side == 0 ? TopAt(0, 0) : -Depth, 0)));
-            for (int ring = 1; ring <= Rings; ring++)
+            int rings = side == 0 ? Rings : Under;
+            for (int ring = 1; ring <= rings; ring++)
                 for (int s = 0; s < Segments; s++)
                 {
-                    float angle = MathF.Tau * s / Segments, t = ring / (float)Rings;
+                    float angle = MathF.Tau * s / Segments, t = ring / (float)rings;
                     float x = MathF.Cos(angle), z = MathF.Sin(angle), edge = EdgeAt(x, z), r = edge * t;
                     float rim = TopAt(x * edge, z * edge);
                     float y = side == 0
@@ -96,9 +107,9 @@ public sealed partial class IslandShape
         Vertices = [.. vertices];
 
         var indices = new List<int>();
-        AddSide(indices, 0, flip: false);
+        AddSide(indices, 0, Rings, flip: false);
         TopIndexCount = indices.Count;
-        AddSide(indices, vertices.Count / 2, flip: true);
+        AddSide(indices, 1 + Rings * Segments, Under, flip: true);
         Indices = [.. indices];
         Highest = Vertices.Max(v => v.Y);
     }
@@ -127,7 +138,7 @@ public sealed partial class IslandShape
     /// <summary>The ground without any sites.</summary>
     private float Wild(float x, float z)
     {
-        float hills = _noise.Fractal(x * 0.03f, z * 0.03f, 3), out2 = (x * x + z * z) / (Radius * Radius);
+        float wide = 0.03f * MathF.Min(1f, Usual / Radius), hills = _noise.Fractal(x * wide, z * wide, 3), out2 = (x * x + z * z) / (Radius * Radius);
         switch (Style)
         {
             case IslandStyle.Bowl:
@@ -176,8 +187,8 @@ public sealed partial class IslandShape
         }
         Place(ref dice, SiteKind.Vault, 8f, 0f, 0.2f);
         Place(ref dice, SiteKind.Wind, 4f, 0.45f, 0.7f);
-        for (int i = 0; i < 3; i++)
-            Place(ref dice, SiteKind.Ruin, 5f, 0.3f, 0.7f);
+        for (int i = Far ? 4 + (int)((Radius - FarFrom) / 20f) : 3; i > 0; i--)
+            Place(ref dice, SiteKind.Ruin, 5f, Far ? 0.2f : 0.3f, Far ? 0.85f : 0.7f);
         return [.. sites];
     }
 
@@ -192,7 +203,7 @@ public sealed partial class IslandShape
         {
             // The cell it should be in first, and then its neighbors, as the edges between cells aren't quite straight.
             int ring = near + (d / 3) switch { 0 => 0, 1 => -1, _ => 1 }, at = s + (d % 3) switch { 0 => 0, 1 => -1, _ => 1 };
-            if (ring is < 0 or >= Rings)
+            if (ring < 0 || ring >= Rings)
                 continue;
             if (ring == 0 ? Over(x, z, 0, At(1, at), At(1, at + 1), out float y)
                 : Over(x, z, At(ring, at), At(ring + 1, at), At(ring + 1, at + 1), out y) || Over(x, z, At(ring, at), At(ring + 1, at + 1), At(ring, at + 1), out y))
@@ -223,9 +234,9 @@ public sealed partial class IslandShape
         new(MathF.Round(v.X * 256f) / 256f, MathF.Round(v.Y * 256f) / 256f, MathF.Round(v.Z * 256f) / 256f);
 
     /// <summary>The vertex of the top at a ring from 1 and a segment.</summary>
-    private static int At(int ring, int s) => 1 + (ring - 1) * Segments + (s % Segments + Segments) % Segments;
+    private int At(int ring, int s) => 1 + (ring - 1) * Segments + (s % Segments + Segments) % Segments;
 
-    private static void AddSide(List<int> indices, int start, bool flip)
+    private void AddSide(List<int> indices, int start, int rings, bool flip)
     {
         void Triangle(int a, int b, int c)
         {
@@ -236,7 +247,7 @@ public sealed partial class IslandShape
         for (int s = 0; s < Segments; s++)
         {
             Triangle(0, At(1, s), At(1, s + 1));
-            for (int ring = 1; ring < Rings; ring++)
+            for (int ring = 1; ring < rings; ring++)
             {
                 Triangle(At(ring, s), At(ring + 1, s), At(ring + 1, s + 1));
                 Triangle(At(ring, s), At(ring + 1, s + 1), At(ring, s + 1));

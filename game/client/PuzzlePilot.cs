@@ -47,7 +47,7 @@ public sealed class PuzzlePilot : IPilot
     private IEnumerable<int> Offers(int stone) => Until(() => _aimed() == stone, $"E touches {stone}", 45);
 
     private void Problem(string what) => _problems.Add(what);
-    private double Tick => _session.ServerTick(_clock);
+    private double Tick => _session.FrameTick(_clock);
     private bool Open => _session.Frames.Get(_island.Id)?.Open == true;
     private byte[] Stones => _session.PuzzleOn(_island.Id)?.Stones ?? [];
 

@@ -36,7 +36,7 @@ The decisions behind this are in [DESIGN.md](../DESIGN.md).
 
 | Topic | Rule |
 |---|---|
-| Near islands | As many as now (24 around the large land), 35 to 95 m from the middle to the edge. The smallest stay within reach for about 8 minutes, the largest for 35 |
+| Near islands | As many as now (24 around the large land), 45 to 95 m from the middle to the edge. The smallest stay within reach for about 8 minutes, the largest for 35 |
 | Far islands | 8 around the large land, 110 to 200 m, between 400 and 1800 m from the cliffs. The smallest stay for 1 hour, the largest for 4 |
 | How they end | Two in three drift out of sight. One in three trembles, sinks faster and faster, and is gone. The horn sounds for both, and the countdown says which it will be |
 | Falling | It takes about a minute until it is too deep to escape. Anyone can still jump and glide in that time |

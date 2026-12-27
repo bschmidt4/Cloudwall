@@ -191,7 +191,7 @@ Chosen by Claude to keep going, and still to be confirmed by playing. The number
 
 Chosen by Claude to keep going, and to be confirmed by playing. The numbers are in `game/data/rules.json` under "islands".
 
-- **Six islands at once.** Each passes the cliffs in a straight line at 0.7 m/s, 40 to 60 m away at the closest, and is within reach for about 8 to 20 minutes. When one is gone, another comes somewhere else, with its own shape, ground and name.
+- **Six islands at once.** Each passes the cliffs in a straight line, 40 to 60 m away at the closest. When one is gone, another comes somewhere else, with its own shape, ground and name. How long they stay and how they end was decided for Milestone 7, below.
 - **Leaving.** A horn sounds 3 minutes and 1 minute before it is out of reach. Whoever stays aboard is lost with everything they carry, asleep or awake.
 - **Glider.** Made at a workbench, and lasts 40 flights. Jump in the air opens or folds it. It flies at 9 m/s, 6 m forward for each meter down, or 4.5 m with the heaviest pack. Leaning forward or back changes the speed. A full bar of stamina lasts 50 seconds, and without any it sinks three times as fast, though still softly. Whoever loses their connection in flight lands where the glider would have taken them, if there is anything within reach. That counts as a flight.
 - **Wind.** Every island has a column of rising wind, marked by a ring of stones, that carries gliders at least 30 m above the highest cliff on its way, and always high enough to get home until the countdown ends, even with the plainest glider and the heaviest pack. In practice that is 50 to 80 m. A heavy pack counts only half as much in the air as on foot, or the wind would have to be much higher. It costs no stamina.
@@ -269,6 +269,16 @@ Chosen by Claude to keep going, and to be confirmed by playing. The numbers are 
   - A roof keeps off lightning and rocks, and nobody asleep is ever struck. Walls, boulders and slopes against the wind keep off sand. Weather never harms what is built, and strikes never come down where new players arrive.
 - **Looks:** only the land and the light are improved for now.
 - **Land and light:** every region has its own ground, plants, rock, haze and color of light. All of it comes from one small picture painted when the game starts ([LandColors.cs](../game/client/scenery/LandColors.cs)), so ground, grass, trees, rock and water always agree. The shadows of clouds drift over the land. The haze of a region lies low: whoever climbs or flies high sees far. Ground within 150 m is drawn exactly as solid as it is, and only further away are edges smoothed. Measured at 1440p on an RX 6700 XT: 10 to 11.5 ms per frame in every region, where 60 frames a second allow 16.6. To take pictures: `--photos folder`, with `--time`, `--weather` and `--stops`.
+
+## The full sky (decided for Milestone 7)
+
+Decided by the user: islands are never permanent, near or far. They always move, their size decides how long they stay, and in the end they fall away or travel so far that they are gone for good. The rest is Claude's, to be confirmed by playing. The numbers are in `game/data/rules.json` under "islands" and "treasure".
+
+- **Near islands** are 45 to 95 m from the middle to the edge. The smallest are within reach for 8 minutes and the largest for 35, whatever way they take, so small ones are fast and large ones slow.
+- **Far islands** are 110 to 200 m, pass 400 to 1800 m from the cliffs, and stay for 1 to 4 hours. There are two for each kilometer from the middle to the cliffs, so 8 at once. No glider gets there from land. Their wind only carries people over the island itself.
+- **More danger, better loot.** Far islands have 4 to 8 ruins, all of them guarded, by animals as strong as those at the edge of the land. Their chests hold more, and their vaults two essences and relics with two traits each. Sky iron is only found there, and makes the best sword, helmet and mail. None of it draws lightning.
+- **How they end.** Two in three drift out of sight. One in three breaks loose at the end of its stay and falls, slowly at first: 17 m in the first ten seconds, and 350 m in 45. Until then anyone can still jump and glide. Whoever stays longer is lost with it. The countdown says from the start which it will be. The horn sounds 3 minutes and 1 minute before, and on far islands also 10 minutes before.
+- **The same moment for everyone.** The player's computer now works out moving things for exactly the tick in which the server will play its input. Stepping on or off an island needs no correction any more, however fast it moves.
 
 ## Working defaults (not yet confirmed by playtests)
 

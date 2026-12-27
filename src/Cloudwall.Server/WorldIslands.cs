@@ -5,14 +5,21 @@ using Cloudwall.Shared.World;
 
 namespace Cloudwall.Server;
 
-/// <summary>The islands that drift past the mainland. Each comes once, on a straight line, and is then gone for good.</summary>
+/// <summary>
+/// The islands that drift past the mainland. Each comes once, on a straight line, and is then gone for good. The larger it is, the longer
+/// it stays. Some drift out of sight, and others break loose and fall. Large ones pass far out, where only mounts and ships get to.
+/// </summary>
 public sealed class WorldIslands
 {
     /// <summary>How far apart two of them always stay.</summary>
     private const float Apart = 60f;
     /// <summary>For how many seconds one step of looking ahead counts.</summary>
     private const int LookAhead = 5;
-    private const int LongestTrip = 6 * 3600;
+    private const int LongestTrip = 16 * 3600;
+    /// <summary>Those that fall in the end are so much slower that they would have stayed this many times as long.</summary>
+    private const float FallsEarly = 1.6f;
+    /// <summary>Nobody finds the world with an island that falls sooner than this, in seconds.</summary>
+    private const float SoonestFall = 240f;
     /// <param name="LeavesAt">The tick from which on nobody gets home any more.</param>
     /// <param name="LostAt">The tick from which on nobody aboard is still alive.</param>
     public sealed record Island(MovingFrame Frame, ulong Secret, uint LeavesAt, uint LostAt, uint GoneAt)
@@ -41,7 +48,8 @@ public sealed class WorldIslands
     private readonly bool _waits;
     private readonly float _poorestGlide;
     /// <summary>How many there are at once. A larger land has longer cliffs.</summary>
-    private readonly int _wanted;
+    private readonly int _wanted, _wantedFar;
+    private readonly float _usualCliff;
 
     public ushort NextId { get; private set; } = 1;
     public IReadOnlyDictionary<ushort, Island> All => _islands;
@@ -51,7 +59,8 @@ public sealed class WorldIslands
     public WorldIslands(LandMap land, IslandRules rules, WorldChanges? saved, uint tick, float poorestGlide, Random? random = null)
     {
         (_land, _rules, _random, _waits, _poorestGlide) = (land, rules, random ?? new Random(), random != null, poorestGlide);
-        _wanted = (int)MathF.Round(rules.Count * MathF.Max(1f, land.Radius / 1000f));
+        float larger = MathF.Max(1f, land.Radius / 1000f);
+        (_wanted, _wantedFar) = ((int)MathF.Round(rules.Count * larger), (int)MathF.Round((rules.Far?.Count ?? 0) * larger));
         // About every 4 m
         int count = (int)(land.Radius * MathF.Tau / 4f);
         _rim = new Vector2[count];
@@ -67,21 +76,31 @@ public sealed class WorldIslands
             _rimHeight[i] = land.SurfaceAt(x * (far - 2f), z * (far - 2f));
             _ledges[i] = new Vector3(x * (far - 2f), _rimHeight[i], z * (far - 2f));
         }
+        _usualCliff = _rimHeight.Average();
         NextId = Math.Max((ushort)1, saved?.NextIsland ?? 1);
         foreach (var s in saved?.Islands ?? [])
         {
-            var frame = FrameOf(s.Id, s.Seed, s.At, s.Velocity, s.Radius, s.Wind, tick) with { Open = s.Open };
+            var frame = FrameOf(s.Id, s.Seed, s.At, s.Velocity, s.Radius, s.Wind, tick) with { Open = s.Open, FallsAt = s.FallsIn is { } left ? Math.Max(1u, tick + (uint)Math.Max(0, left)) : 0 };
             var island = _islands[s.Id] = Timed(frame, s.Secret, tick, s.Puzzle);
             (island.Gone, island.Stocked, island.Vaulted) = (s.Gone, s.Stocked, s.Puzzle != null);
             if (island.Puzzle.Solved && !s.Open)
                 Open(s.Id);
         }
         // The first time, some are already on their way.
-        for (int i = _islands.Count; i < _wanted; i++)
+        bool young = saved is not { Islands.Count: > 0 };
+        for (int i = Near; i < _wanted; i++)
             for (int attempt = 0; attempt < 60; attempt++)
-                if (Begin(tick, saved is { Islands.Count: > 0 } ? 0f : i == 0 ? 0.4f : (float)_random.NextDouble() * 0.8f))
+                if (Begin(tick, !young ? 0f : i == 0 ? 0.4f : (float)_random.NextDouble() * 0.8f, far: false))
+                    break;
+        for (int i = _islands.Count - Near; i < _wantedFar; i++)
+            for (int attempt = 0; attempt < 60; attempt++)
+                // Worlds from before there were any get some that are already here too.
+                if (Begin(tick, (float)_random.NextDouble() * 0.6f, far: true))
                     break;
     }
+
+    /// <summary>How many of them come close to the cliffs.</summary>
+    private int Near => _islands.Values.Count(i => i.Frame.Radius <= IslandShape.FarFrom);
 
     private static MovingFrame FrameOf(ushort id, uint seed, Vector3 at, Vector3 velocity, float radius, float wind, uint tick)
     {
@@ -106,12 +125,13 @@ public sealed class WorldIslands
             }
             _planned = null;
         }
-        else if (_planned == null && _islands.Count < _wanted)
+        else if (_planned == null && (Near < _wanted || _islands.Count - Near < _wantedFar))
         {
+            bool far = Near >= _wanted;
             // Thinking of a way takes about as long as a whole tick, so it happens on the side.
             var others = _islands.Values.ToList();
             ushort id = NextId;
-            _planned = Task.Run(() => Plan(id, others, tick, 0f));
+            _planned = Task.Run(() => Plan(id, others, tick, 0f, far));
             if (_waits)
                 _planned.Wait();
         }
@@ -125,10 +145,16 @@ public sealed class WorldIslands
     {
         Changed = false;
         changes.NextIsland = NextId;
-        changes.Islands = [.. _islands.Values.Select(i => new SavedIsland(i.Id, i.Frame.ShapeSeed, i.Secret, i.Frame.PositionAt(tick), i.Frame.Velocity, i.Frame.Radius, i.Frame.Wind, i.Gone, i.Stocked, 
+        changes.Islands = [.. _islands.Values.Select(i => new SavedIsland(i.Id, i.Frame.ShapeSeed, i.Secret, (i.Frame with { FallsAt = 0 }).PositionAt(tick), i.Frame.Velocity, i.Frame.Radius, i.Frame.Wind, i.Gone, i.Stocked, 
             // A copy, because it is written on the side while people go on touching stones
-            i.Vaulted ? [.. i.Puzzle.State] : null, i.Frame.Open))];
+            i.Vaulted ? [.. i.Puzzle.State] : null, i.Frame.Open, i.Frame.FallsAt == 0 ? null : (int)((long)i.Frame.FallsAt - tick)))];
     }
+
+    /// <summary>For checks: makes an island fall, whatever its way was.</summary>
+    internal Island Drop(ushort id, uint tick) => _islands[id] = _islands[id] with
+    {
+        Frame = _islands[id].Frame with { FallsAt = tick, LeavesAt = tick }, LeavesAt = tick, LostAt = tick + MovingFrame.FallTicks, GoneAt = tick + MovingFrame.FallTicks + 5 * SimConfig.TickRate,
+    };
 
     /// <summary>Someone solved the puzzle of an island.</summary>
     public Island Open(ushort id) => _islands[id] = _islands[id] with { Frame = _islands[id].Frame with { Open = true } };
@@ -192,16 +218,23 @@ public sealed class WorldIslands
     private Island Timed(MovingFrame frame, ulong secret, uint tick, byte[]? puzzle = null)
     {
         uint leaves = tick, lost = tick, gone = tick;
-        for (int s = 0; s < LongestTrip; s += LookAhead)
+        var (reach, lostAt, goneAt) = frame.Radius > IslandShape.FarFrom && _rules.Far is { } far ? (far.Reach, far.LostAt, far.GoneAt) : (_rules.Reach, _rules.LostAt, _rules.GoneAt);
+        for (int s = 0; s < LongestTrip; s += frame.Radius > IslandShape.FarFrom ? LookAhead * 4 : LookAhead)
         {
             uint then = tick + (uint)(s * SimConfig.TickRate);
+            if (frame.FallsAt != 0 && then >= frame.FallsAt)
+            {
+                (leaves, lost) = (frame.FallsAt, frame.FallsAt + MovingFrame.FallTicks);
+                gone = lost + 5 * SimConfig.TickRate;
+                break;
+            }
             Vector3 at = frame.PositionAt(then);
             float gap = GapAt(new(at.X, at.Z), frame.Radius);
-            if (gap <= _rules.Reach)
+            if (gap <= reach)
                 leaves = then;
-            if (gap <= _rules.LostAt)
+            if (gap <= lostAt)
                 lost = then;
-            if (gap <= _rules.GoneAt)
+            if (gap <= goneAt)
                 gone = then;
             // Straight lines only come close once.
             else if (Vector2.Dot(new(at.X, at.Z), new(frame.Velocity.X, frame.Velocity.Z)) > 0f)
@@ -212,9 +245,9 @@ public sealed class WorldIslands
 
     /// <summary>Tries to add a new island. That often fails, because it would come too close to another one.</summary>
     /// <param name="part">How much of its way it has already come.</param>
-    private bool Begin(uint tick, float part)
+    private bool Begin(uint tick, float part, bool far)
     {
-        if (Plan(NextId, [.. _islands.Values], tick, part) is not { } island)
+        if (Plan(NextId, [.. _islands.Values], tick, part, far) is not { } island)
             return false;
         Add(island);
         return true;
@@ -228,15 +261,17 @@ public sealed class WorldIslands
         while (_islands.ContainsKey(NextId));
     }
 
-    private Island? Plan(ushort id, List<Island> others, uint tick, float part)
+    private Island? Plan(ushort id, List<Island> others, uint tick, float part, bool distant)
     {
         float Between(float least, float most) => least + (most - least) * _random.NextSingle();
-        float angle = Between(0f, MathF.Tau), radius = MathF.Round(Between(_rules.LeastRadius, _rules.MostRadius)), wanted = Between(_rules.LeastGap, _rules.MostGap);
+        var r = distant && _rules.Far is { } f ? (f.LeastRadius, f.MostRadius, f.LeastStay, f.MostStay, f.Falls, f.LeastGap, f.MostGap, f.Reach, f.GoneAt)
+            : (_rules.LeastRadius, _rules.MostRadius, _rules.LeastStay, _rules.MostStay, _rules.Falls, _rules.LeastGap, _rules.MostGap, _rules.Reach, _rules.GoneAt);
+        float angle = Between(0f, MathF.Tau), radius = MathF.Round(Between(r.LeastRadius, r.MostRadius)), wanted = Between(r.LeastGap, r.MostGap);
         Vector2 outward = new(MathF.Cos(angle), MathF.Sin(angle)), along = new Vector2(-outward.Y, outward.X) * (_random.Next(2) == 0 ? 1f : -1f);
         // Move the line out or in until it passes the cliffs at the right distance. They are uneven, so that takes a few tries.
-        const float step = 10f;
+        float step = distant ? 60f : 10f;
         float far = _land.EdgeRadius(outward.X, outward.Y) + radius + wanted;
-        int half = (int)((_land.Radius + _rules.GoneAt) / step);
+        int half = (int)((_land.Radius + r.GoneAt + 200f) / step);
         var gaps = new float[half * 2 + 1];
         for (int i = 0; i < 4; i++)
         {
@@ -246,19 +281,30 @@ public sealed class WorldIslands
                 break;
             far += wanted - gaps.Min();
         }
-        if (gaps.Min() < _rules.LeastGap - 2f || gaps.Min() > _rules.MostGap + 2f)
+        if (gaps.Min() < r.LeastGap - 2f || gaps.Min() > r.MostGap + 2f)
             return null;
-        int first = Array.FindIndex(gaps, g => g < _rules.GoneAt), last = Array.FindLastIndex(gaps, g => g < _rules.GoneAt);
+        int first = Array.FindIndex(gaps, g => g < r.GoneAt), last = Array.FindLastIndex(gaps, g => g < r.GoneAt);
+        int near = Array.FindIndex(gaps, g => g < r.Reach), away = Array.FindLastIndex(gaps, g => g < r.Reach);
+        // The larger it is the longer it stays, whatever way it takes.
+        bool falls = _random.NextSingle() < r.Falls;
+        float size = r.MostRadius > r.LeastRadius ? (radius - r.LeastRadius) / (r.MostRadius - r.LeastRadius) : 0f;
+        float stay = (r.LeastStay + (r.MostStay - r.LeastStay) * size) * 60f, speed = (away - near + 1) * step / (stay * (falls ? FallsEarly : 1f));
+        float gone = (last - first) * part * step / speed, fallsIn = (near - first) * step / speed + stay - gone;
+        if (falls && fallsIn < SoonestFall)
+            return null;
         // Lower than all of the cliffs it passes, so that someone can glide to it from any of them, with wind that carries them back up onto any.
-        var (low, high) = CliffsAlong(gaps, k => outward * far + along * ((k - half) * step), radius);
+        var (low, high) = distant ? (_usualCliff, _usualCliff) : CliffsAlong(gaps, k => outward * far + along * ((k - half) * step), radius);
         uint seed = (uint)_random.NextInt64(1, uint.MaxValue);
         var shape = IslandShape.Of(seed, radius);
-        float y = low - _rules.Below - shape.Site(SiteKind.Vault).At.Y;
+        float y = distant ? low + Between(_rules.Far!.Lowest, _rules.Far.Highest) : low - _rules.Below - shape.Site(SiteKind.Vault).At.Y;
         Vector2 start = outward * far + along * ((first - half + (last - first) * part) * step);
         // High enough to get home even at the last moment, from a column on the far side.
         var wind = shape.Site(SiteKind.Wind).At;
         float above = MathF.Max(_rules.WindAbove, (_rules.Reach + radius + new Vector2(wind.X, wind.Z).Length()) / _poorestGlide + 3f);
-        var frame = FrameOf(id, seed, new Vector3(start.X, y, start.Y), new Vector3(along.X, 0f, along.Y) * _rules.Speed, radius, high + above - y - wind.Y, tick);
+        // The land is too far away for that from there, so their wind only carries people over the island itself.
+        float rises = distant ? shape.Highest - wind.Y + _rules.WindAbove : high + above - y - wind.Y;
+        var frame = FrameOf(id, seed, new Vector3(start.X, y, start.Y), new Vector3(along.X, 0f, along.Y) * speed, radius, rises, tick)
+            with { FallsAt = falls ? tick + (uint)(fallsIn * SimConfig.TickRate) : 0 };
         if (!Clear(frame, others, tick))
             return null;
         // Worked out here, on the side, rather than when someone first asks.
@@ -289,7 +335,8 @@ public sealed class WorldIslands
             for (int s = 0; s < LongestTrip; s += LookAhead * 2)
             {
                 uint then = tick + (uint)(s * SimConfig.TickRate);
-                if (then > other.GoneAt)
+                // Nothing is in the way of one that falls.
+                if (then > other.GoneAt || frame.FallsAt != 0 && then > frame.FallsAt)
                     break;
                 Vector3 a = frame.PositionAt(then), b = other.Frame.PositionAt(then);
                 if (Vector2.Distance(new(a.X, a.Z), new(b.X, b.Z)) < frame.Radius + other.Frame.Radius + Apart)

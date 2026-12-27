@@ -98,7 +98,9 @@ public sealed partial class IslandShape
         };
         float larger = Radius * Radius / (70f * 70f);
         (trees, rocks) = ((int)(trees * larger), (int)(rocks * larger));
-        if (trees + rocks > Prop.FirstFind)
+        if (Far)
+            (trees, rocks) = (Math.Min(trees, 170), Math.Min(rocks, 70));
+        else if (trees + rocks > Prop.FirstFind)
             (trees, rocks) = (Prop.FirstFind - Math.Min(rocks, 16), Math.Min(rocks, 16));
         var all = new List<Prop>();
         for (int i = 0; i < trees + rocks; i++)

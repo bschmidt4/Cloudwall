@@ -63,7 +63,7 @@ public sealed class AboardPilot : IPilot
     /// <summary>To a place on the island, looking at another.</summary>
     private void GoTo(NVector3 local, NVector3 facing)
     {
-        var at = local + _island!.PositionAt(_session.ServerTick(_clock));
+        var at = local + _island!.PositionAt(_session.FrameTick(_clock));
         _session.Teleport(at.X, at.Z);
         var way = facing - local;
         _yaw = MathF.Atan2(-way.X, -way.Z);

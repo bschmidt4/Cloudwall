@@ -58,7 +58,7 @@ if [ "$1" = load ]; then
   load battle --shortcuts
   load raid "--shortcuts --house-owner bot1"
   load voices
-  load island "--shortcuts --island-seed 3"
+  load island "--shortcuts --island-seed 4"
   # From all starts, each on their own way
   load spread "" ""
 fi

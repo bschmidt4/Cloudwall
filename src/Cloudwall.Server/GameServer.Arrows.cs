@@ -90,7 +90,7 @@ public sealed partial class GameServer
         // Beside a wall, the shoulder may be on its other side.
         if (_collision.Ray(ArrowFlight.Head(feet), from, out _))
             from = ArrowFlight.Head(feet);
-        Launch(p, input.Sequence, ArrowFlight.Loose(view, from, input.YawRadians, input.PitchRadians, bow, strength, Frames.VelocityOf(p.State.Frame)), shot);
+        Launch(p, input.Sequence, ArrowFlight.Loose(view, from, input.YawRadians, input.PitchRadians, bow, strength, Frames.VelocityOf(p.State.Frame, view)), shot);
         return from;
     }
 

@@ -48,13 +48,13 @@ public sealed partial class GameServer
                 island.Stocked = true;
                 var dice = Dice.Secret(island.Secret, 2);
                 foreach (var chest in island.Shape.Chests)
-                    Put(chest, _options.Data.Treasure?.Ruins.Fill(ref dice) ?? []);
+                    Put(chest, _options.Data.Treasure?.ForRuin(island.Shape.Far, ref dice) ?? []);
             }
             if (!island.Vaulted)
             {
                 island.Vaulted = true;
                 var dice = Dice.Secret(island.Secret, 3);
-                Put(island.Shape.VaultChest, _options.Data.Treasure is { } treasure ? [.. treasure.Vault.Fill(ref dice), .. treasure.Essences.Fill(ref dice)] : []);
+                Put(island.Shape.VaultChest, _options.Data.Treasure?.ForVault(island.Shape.Far, ref dice) ?? []);
             }
         }
     }

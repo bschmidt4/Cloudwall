@@ -322,7 +322,7 @@ public sealed class ClientSession : IDisposable
     private double _now;
 
     /// <summary>Where the player stands in the world, on an island too.</summary>
-    public Vector3 Here => Frames.PositionAt(Predicted.Frame, ServerTick(_now)) + Predicted.Position;
+    public Vector3 Here => Frames.PositionAt(Predicted.Frame, FrameTick(_now)) + Predicted.Position;
 
     /// <summary>The island the player is on, or null on land.</summary>
     public IslandShape? Island => Frames.Get(Predicted.Frame) is { } frame ? IslandShape.Of(frame.ShapeSeed, frame.Radius) : null;
@@ -356,6 +356,29 @@ public sealed class ClientSession : IDisposable
     /// <summary>Best estimate of the server's current tick, less the time messages take to get here.</summary>
     public double ServerTick(double now) => now * SimConfig.TickRate + _clockOffset;
 
+    /// <summary>
+    /// The server's tick in which it will play the player's latest input, and so the moment for which islands and ships are drawn. They move
+    /// by a formula, so whoever steps on or off one does it in exactly the same place on the server.
+    /// </summary>
+    public double FrameTick(double now) => _ahead is { } ahead ? (long)_sequence + ahead + (now - _stepped) * SimConfig.TickRate : ServerTick(now);
+
+    /// <summary>How far the server's ticks are ahead of the numbers of the inputs it plays in them. Always the same, except after a hiccup.</summary>
+    private long? _ahead;
+    private long _aheadSeen;
+    private int _aheadTimes;
+    /// <summary>When the latest input was made.</summary>
+    private double _stepped;
+
+    private void SetAhead(uint acknowledged, uint tick)
+    {
+        long seen = (long)tick - acknowledged;
+        _aheadTimes = seen == _aheadSeen ? _aheadTimes + 1 : 1;
+        _aheadSeen = seen;
+        // One late packet changes it only for a moment.
+        if (_ahead == null || _aheadTimes >= 4)
+            _ahead = seen;
+    }
+
     /// <summary>The moment other players are drawn at.</summary>
     public double ViewTick(double now) => Math.Max(0, ServerTick(now) - SimConfig.InterpolationTicks);
 
@@ -382,13 +405,15 @@ public sealed class ClientSession : IDisposable
         if (settling || _stale && InHand?.Spell != null)
             buttons &= ~Buttons.Attack;
         var input = PlayerInput.Create(++_sequence, moveX, moveY, yaw, buttons, pitch);
+        _stepped = now;
         bool attacked = false;
         if (_collision != null)
         {
-            _collision.PlaceFrames(Frames, ServerTick(now));
+            double then = FrameTick(now);
+            _collision.PlaceFrames(Frames, then);
             int drawn = Predicted.Windup;
-            Vector3 stood = Frames.PositionAt(Predicted.Frame, ServerTick(now)) + Predicted.Position;
-            attacked = Locomotion.Step(ref Predicted, input, _collision, Frames, ServerTick(now));
+            Vector3 stood = Frames.PositionAt(Predicted.Frame, then) + Predicted.Position;
+            attacked = Locomotion.Step(ref Predicted, input, _collision, Frames, then);
             if (attacked && Predicted.DrawTicks > 0 && InHand?.Bow is { } bow)
                 Loose(input, bow, drawn, ViewTick(now));
             if (attacked && Predicted.Spell != Spell.None)
@@ -414,7 +439,7 @@ public sealed class ClientSession : IDisposable
         if (_collision!.Ray(ArrowFlight.Head(feet), from, out _))
             from = ArrowFlight.Head(feet);
         _arrows.Add(new RemoteArrow(LocalId, input.Sequence, ArrowFlight.Loose(view, from, input.YawRadians, input.PitchRadians, bow,
-            bow.Gun ? 1f : ArrowFlight.Strength(drawn, bow.Ticks), Frames.VelocityOf(Predicted.Frame)), bow.Gun ? ShotLook.Ball : look));
+            bow.Gun ? 1f : ArrowFlight.Strength(drawn, bow.Ticks), Frames.VelocityOf(Predicted.Frame, view)), bow.Gun ? ShotLook.Ball : look));
         if (bow.Gun)
             Shot?.Invoke(from, false);
     }
@@ -1383,7 +1408,7 @@ public sealed class ClientSession : IDisposable
                     var state = form.Kind == ObjectKind.Cache ? (CacheState)r.Byte() : CacheState.Empty;
                     if (r.Failed || load == null)
                         break;
-                    var item = _objects[id] = new RemoteObject(id, form, items, on, on == 0 ? null : () => Frames.PositionAt(on, ServerTick(_now))) { State = state, Belongs = (fire & 1) != 0, Cargo = load, BurnsUntil = tick + burns * (double)SimConfig.TickRate };
+                    var item = _objects[id] = new RemoteObject(id, form, items, on, on == 0 ? null : () => Frames.PositionAt(on, FrameTick(_now))) { State = state, Belongs = (fire & 1) != 0, Cargo = load, BurnsUntil = tick + burns * (double)SimConfig.TickRate };
                     item.Add(tick, pose, resting);
                     ObjectChanged?.Invoke(item);
                 }
@@ -1618,13 +1643,15 @@ public sealed class ClientSession : IDisposable
         Confirmed = self;
         if (pull)
             PullChanged?.Invoke(self.Cart);
+        if (acknowledged != 0)
+            SetAhead(acknowledged, tick);
         if (_collision != null)
-            Reconcile(self, acknowledged, tick);
+            Reconcile(self, acknowledged);
         else
             Predicted = self;
     }
 
-    private void Reconcile(in MoveState self, uint acknowledged, uint tick)
+    private void Reconcile(in MoveState self, uint acknowledged)
     {
         int i = _history.FindIndex(h => h.Input.Sequence == acknowledged);
         if (i < 0)
@@ -1653,13 +1680,14 @@ public sealed class ClientSession : IDisposable
 
         LastCorrection = (predictedThen, self);
         // The server disagreed. Start again from its answer and replay everything it hasn't seen yet.
-        double nowTick = ServerTick(_now);
+        double nowTick = FrameTick(_stepped);
         Vector3 before = Frames.PositionAt(Predicted.Frame, nowTick) + Predicted.Position + VisualOffset;
-        _collision!.PlaceFrames(Frames, nowTick);
         Predicted = self;
         for (int k = 0; k < _history.Count; k++)
         {
-            Locomotion.Step(ref Predicted, _history[k].Input, _collision!, Frames, nowTick);
+            double then = nowTick - (_sequence - _history[k].Input.Sequence);
+            _collision!.PlaceFrames(Frames, then);
+            Locomotion.Step(ref Predicted, _history[k].Input, _collision, Frames, then);
             _history[k] = (_history[k].Input, Predicted);
         }
         Vector3 offset = before - (Frames.PositionAt(Predicted.Frame, nowTick) + Predicted.Position);

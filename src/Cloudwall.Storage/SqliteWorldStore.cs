@@ -15,7 +15,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 22;
+    private const int Version = 23;
 
     /// <summary>By name, because worlds of different ages have them in different orders.</summary>
     private const string PlayerColumns = "name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known, health, food, water, exposure, wet, effect, effect_for, slept, fate, cause, fate_by, bed_ready, powers, clan_ready, jobs";
@@ -184,6 +184,8 @@ public sealed class SqliteWorldStore : IWorldStore
                 """);
         if (version < 22)
             Run("ALTER TABLE players ADD COLUMN jobs TEXT NOT NULL DEFAULT ''");
+        if (version < 23)
+            Run("ALTER TABLE islands ADD COLUMN falls INTEGER");
         // Some early worlds were opened while version 6 was still being made, and missed what was added to it last.
         command.CommandText = "SELECT count(*) FROM pragma_table_info('players') WHERE name = 'wet'";
         if (command.ExecuteScalar() is 0L)
@@ -322,12 +324,12 @@ public sealed class SqliteWorldStore : IWorldStore
         command.CommandText = "SELECT value FROM facts WHERE name = 'next_island'";
         if (command.ExecuteScalar() is string next)
             world.NextIsland = ushort.Parse(next, CultureInfo.InvariantCulture);
-        command.CommandText = "SELECT id, seed, secret, x, y, z, vx, vy, vz, radius, wind, finds, plants, stocked, puzzle, open FROM islands ORDER BY id";
+        command.CommandText = "SELECT id, seed, secret, x, y, z, vx, vy, vz, radius, wind, finds, plants, stocked, puzzle, open, falls FROM islands ORDER BY id";
         using (var r = command.ExecuteReader())
             while (r.Read())
                 (world.Islands ??= []).Add(new SavedIsland((ushort)r.GetInt32(0), (uint)r.GetInt64(1), (ulong)r.GetInt64(2), new Vector3(r.GetFloat(3), r.GetFloat(4), r.GetFloat(5)),
                     new Vector3(r.GetFloat(6), r.GetFloat(7), r.GetFloat(8)), r.GetFloat(9), r.GetFloat(10),
-                    new GoneProps(0, (ulong)r.GetInt64(11), (ulong)r.GetInt64(12)), r.GetBoolean(13), r.IsDBNull(14) ? null : r.GetFieldValue<byte[]>(14), r.GetBoolean(15)));
+                    new GoneProps(0, (ulong)r.GetInt64(11), (ulong)r.GetInt64(12)), r.GetBoolean(13), r.IsDBNull(14) ? null : r.GetFieldValue<byte[]>(14), r.GetBoolean(15), r.IsDBNull(16) ? null : r.GetInt32(16)));
         return world;
     }
 
@@ -460,9 +462,9 @@ public sealed class SqliteWorldStore : IWorldStore
         {
             Run("DELETE FROM islands");
             foreach (var i in islands)
-                Run("INSERT INTO islands VALUES ($a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $k, $l, $m, $n, $o, $p)", ("$a", i.Id), ("$b", i.Seed), ("$c", (long)i.Secret), ("$d", i.At.X), ("$e", i.At.Y), ("$f", i.At.Z),
+                Run("INSERT INTO islands VALUES ($a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $k, $l, $m, $n, $o, $p, $q)", ("$a", i.Id), ("$b", i.Seed), ("$c", (long)i.Secret), ("$d", i.At.X), ("$e", i.At.Y), ("$f", i.At.Z),
                     ("$g", i.Velocity.X), ("$h", i.Velocity.Y), ("$i", i.Velocity.Z), ("$j", i.Radius), ("$k", i.Wind),
-                    ("$l", (long)i.Gone.Finds), ("$m", (long)i.Gone.Plants), ("$n", i.Stocked), ("$o", (object?)i.Puzzle ?? DBNull.Value), ("$p", i.Open));
+                    ("$l", (long)i.Gone.Finds), ("$m", (long)i.Gone.Plants), ("$n", i.Stocked), ("$o", (object?)i.Puzzle ?? DBNull.Value), ("$p", i.Open), ("$q", (object?)i.FallsIn ?? DBNull.Value));
             Run("INSERT OR REPLACE INTO facts VALUES ('next_island', $a)", ("$a", changes.NextIsland.ToString(CultureInfo.InvariantCulture)));
         }
         if (changes.CavesPlaced)

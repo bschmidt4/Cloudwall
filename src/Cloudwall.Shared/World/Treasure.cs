@@ -39,4 +39,10 @@ public sealed record LootTable(int Picks, IReadOnlyList<Loot> Of, float Second)
 
 /// <summary>What the chests on cloud islands hold.</summary>
 /// <param name="Essences">What is in the chest of a vault besides that.</param>
-public sealed record TreasureRules(LootTable Ruins, LootTable Vault, LootTable Essences);
+/// <param name="FarRuins">What the ruins far out hold.</param>
+/// <param name="FarVault">What the vaults far out hold, besides two essences.</param>
+public sealed record TreasureRules(LootTable Ruins, LootTable Vault, LootTable Essences, LootTable FarRuins, LootTable FarVault)
+{
+    public ItemStack[] ForRuin(bool far, ref Dice dice) => (far ? FarRuins : Ruins).Fill(ref dice);
+    public ItemStack[] ForVault(bool far, ref Dice dice) => [.. (far ? FarVault : Vault).Fill(ref dice), .. (far ? Essences with { Picks = Essences.Picks * 2 } : Essences).Fill(ref dice)];
+}

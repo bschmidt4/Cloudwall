@@ -24,6 +24,13 @@ public sealed partial class GameServer
                 _book.Update(key, record with { State = record.State with { Position = island.Shape.Doorstep, Velocity = default }, Ground = float.NaN });
     }
 
+    /// <summary>For checks: all islands near the cliffs break loose at some tick.</summary>
+    public void DropIslands(uint tick)
+    {
+        foreach (ushort id in Islands?.All.Values.Where(i => !i.Shape.Far).Select(i => i.Id).ToList() ?? [])
+            Frames.Set(Islands!.Drop(id, tick).Frame);
+    }
+
     private void UpdateIslands()
     {
         if (Islands == null || CurrentTick % SimConfig.TickRate != 0)
