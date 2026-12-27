@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Cloudwall.Game.Client.Scenery;
 using Cloudwall.Game.World;
 using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
@@ -13,7 +14,7 @@ using NVector3 = System.Numerics.Vector3;
 namespace Cloudwall.Game.Client;
 
 /// <summary>Shows what the tool in hand would work on, how far along that is, where the notch is, and flying chips.</summary>
-public partial class WorkView(ClientSession session) : Node3D
+public partial class WorkView(ClientSession session, Cuts? cuts = null, Func<uint, CellarView?>? cellars = null) : Node3D
 {
     /// <summary>The same as the server's.</summary>
     private const float Reach = 2.2f;
@@ -30,6 +31,7 @@ public partial class WorkView(ClientSession session) : Node3D
         Mesh = new SphereMesh { Radius = 0.11f, Height = 0.22f, RadialSegments = 12, Rings = 6 },
         MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(1f, 0.55f, 0.1f) },
     };
+    private Debris? _debris;
     private double _time, _nextForget, _nextAsk;
     /// <summary>What is known about pieces that the player had in front of them, or saw someone hit.</summary>
     private readonly Dictionary<uint, (bool? Mine, float Worn, bool Tough, double Time, double Asked)> _pieces = [];
@@ -87,10 +89,22 @@ public partial class WorkView(ClientSession session) : Node3D
             {
                 // Where the way from whoever dug to the middle of the block meets its side
                 var to = Tunnels.MiddleOf(room, cell) - digger;
+                var eyes = digger + new NVector3(0f, Drinking.EyeHeight - 0.2f, 0f);
+                var aside = NVector3.Normalize(new NVector3(-to.Z, 0f, to.X));
+                float Some(float most) => (Random.Shared.NextSingle() * 2f - 1f) * most;
+                // Not twice in the same place
+                if (cellars?.Invoke(cellar)?.Strike(eyes, (to with { Y = 0f }) + aside * Some(0.45f) + new NVector3(0f, Some(0.4f) - 0.25f, 0f)) is var (piece, at))
+                {
+                    Fly(piece, new Transform3D(Basis.Identity, at), (eyes.ToGodot() - at).Normalized() * 1.8f + Vector3.Up, digger.Y);
+                    Chips(at, Stone, 14);
+                    return;
+                }
                 float far = MathF.Max(MathF.Abs(to.X), MathF.Abs(to.Z));
                 Chips((digger + to * Math.Clamp((far - Tunnels.Size / 2f - 0.1f) / MathF.Max(far, 0.1f), 0f, 1f)).ToGodot() with { Y = digger.Y + 1.1f }, Stone, 14);
             }
         }
+        else if (struck.Cut != null && cuts != null && Break(struck, cuts))
+            return;
         else if (struck.Prop is { } id && FindProp(id) is { } prop && WhereIs(struck.By) is { } from)
         {
             var side = NVector3.Normalize(new NVector3(from.X - prop.Position.X, 0.001f, from.Z - prop.Position.Z));
@@ -103,6 +117,55 @@ public partial class WorkView(ClientSession session) : Node3D
             float k = Math.Clamp(NVector3.Dot(feet - item.Latest.Position, along), -item.Form.HalfAxis, item.Form.HalfAxis);
             Chips((item.Latest.Position + along * k + new NVector3(0, item.Form.Radius, 0)).ToGodot(), Wood, 10);
         }
+    }
+
+    /// <summary>Lets what was cut out fly off, with chips around it.</summary>
+    private bool Break(StruckInfo struck, Cuts cuts)
+    {
+        Transform3D stood;
+        bool wood = true;
+        IEnumerable<Chunk> pieces;
+        if (struck.Prop is { } id)
+        {
+            if (FindProp(id) is not { } prop)
+                return false;
+            (stood, wood) = (PropField.PlaceOf(prop), prop.IsTree);
+            var whole = PropField.WholeOf(session.Terrain!.Land, prop);
+            cuts.Of(id, prop, whole);
+            if (!wood && struck.Progress >= 1f)
+            {
+                foreach (var part in cuts.Burst(id, prop, whole))
+                    Fly(part, stood, (stood * part.Middle - prop.Position.ToGodot()).Normalized() * 2.2f + Vector3.Up * 1.5f);
+                Chips(stood.Origin + Vector3.Up * prop.Scale * 0.5f, Stone, 40);
+                return true;
+            }
+            pieces = cuts.LastOf(id, 0) is { } piece ? [piece] : [];
+        }
+        else if (session.Objects.GetValueOrDefault(struck.Object) is { Kind: ObjectKind.Trunk or ObjectKind.Log } item)
+        {
+            stood = item.Latest.ToGodot() * ObjectField.StoodOf(item);
+            pieces = cuts.LastOf(null, item.Id) is { } piece ? [piece] : [];
+        }
+        else
+            return false;
+        bool any = false;
+        foreach (var piece in pieces)
+        {
+            var at = stood * piece.Middle;
+            // Back toward whoever hit it
+            var back = WhereIs(struck.By) is { } feet ? (feet.ToGodot() + Vector3.Up - at).Normalized() : Vector3.Up;
+            Fly(piece, stood, back * 1.6f + Vector3.Up * 2f);
+            Chips(at, wood ? Wood : Stone, struck.OnNotch ? 22 : 12);
+            any = true;
+        }
+        return any;
+    }
+
+    private void Fly(Chunk piece, Transform3D stood, Vector3 away, float? floor = null)
+    {
+        if (_debris == null)
+            AddChild(_debris = new Debris(session.Terrain!));
+        _debris.Throw(piece, stood, away, floor);
     }
 
     /// <summary>Also finds one that this very hit took away.</summary>

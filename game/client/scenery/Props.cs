@@ -126,7 +126,7 @@ public static class Props
                 return ((end ? to.At : from.At) + out1 * (end ? to.Radius : from.Radius), out1, new Vector2(wraps * k / sides, end ? -next : -along));
             }
             for (int k = 0; k < sides; k++)
-                foreach (var (at, normal, uv) in new[] { Corner(k, false), Corner(k + 1, true), Corner(k + 1, false), Corner(k, false), Corner(k, true), Corner(k + 1, true) })
+                foreach (var (at, normal, uv) in new[] { Corner(k, false), Corner(k + 1, false), Corner(k + 1, true), Corner(k, false), Corner(k + 1, true), Corner(k, true) })
                 {
                     tool.SetNormal(normal);
                     tool.SetUV(uv);
@@ -150,7 +150,7 @@ public static class Props
         void Finish(string picture, Color tint)
         {
             bark.Commit(mesh);
-            mesh.SurfaceSetMaterial(0, Look.Material("trunk", ("picture", Arts.Picture(picture)), ("color", tint)));
+            mesh.SurfaceSetMaterial(0, Look.Material("trunk", ("picture", Arts.Picture(picture)), ("color", tint), ("deep", 0.045f)));
         }
 
         // Cards all around a ball, each about facing outward

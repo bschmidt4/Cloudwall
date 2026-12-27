@@ -1,8 +1,12 @@
 shader_type spatial;
 // Bark, in the shadows of clouds like everything else that stands on the land.
 #include "land.gdshaderinc"
+// How deep its furrows are, in meters
+uniform float deep = 0.0;
 uniform sampler2D picture : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec3 color : source_color = vec3(1.0);
+#define RELIEF_PICTURE(uv, layer, dx, dy) textureGrad(picture, uv, dx, dy)
+#include "relief.gdshaderinc"
 instance uniform bool rides = false;
 varying float sunlit;
 varying float low;
@@ -18,7 +22,11 @@ void vertex() {
 void fragment() {
 	vec2 rays = rays_at(SCREEN_UV);
 	seen = rays.x;
-	ALBEDO = texture(picture, UV).rgb * color * mix(0.6, 1.0, low);
+	vec2 dx = dFdx(UV), dy = dFdy(UV);
+	vec3 normal = NORMAL;
+	vec3 there = relief(UV, 0.0, dx, dy, VERTEX, dFdx(VERTEX), dFdy(VERTEX), deep, 14.0, 1.9, normal);
+	NORMAL = normal;
+	ALBEDO = textureGrad(picture, there.xy, dx, dy).rgb * color * mix(0.6, 1.0, low) * mix(1.0, 0.65, there.z);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	AO = open_to(rays);

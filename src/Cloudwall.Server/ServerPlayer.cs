@@ -194,6 +194,8 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public uint Cart;
     /// <summary>The tile this client was last told about missing trees from.</summary>
     public (int X, int Z)? PropsFrom;
+    /// <summary>What they know about where tools went into things: which list, and how much of it.</summary>
+    public readonly Dictionary<(PropId?, uint), (List<Scar> Scars, int Known)> Scars = [];
 
     private readonly (uint Tick, ushort Frame, Vector3 Position)[] _history = new (uint, ushort, Vector3)[HistoryLength];
 

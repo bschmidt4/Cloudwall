@@ -8,7 +8,7 @@ PORT="${1:-7891}"
 T=$(mktemp -d); W=$(cygpath -m "$T" 2>/dev/null || echo "$T")/world.db
 trap 'kill $(jobs -p) 2>/dev/null; wait 2>/dev/null; rm -rf "$T"' EXIT
 serve() { "$G" --headless --path game -- --server --map testland --tame --weather clear --start 1 --shortcuts --build-anywhere --world "$W" --port $PORT > "$T/server$1.log" 2>&1 & SERVER=$!; disown $SERVER; ready "$T/server$1.log"; }
-play() { timeout 90 "$G" --headless --path game -- --autopilot --role "$1" --name "$1" --port "$2" > "$T/$1.log" 2>&1; }
+play() { timeout 90 "$G" $([ -n "$PICTURES" ] && [ $1 = cutter ] || echo --headless) --path game -- --autopilot --role "$1" --name "$1" --port "$2" ${PICTURES:+--pictures "$PICTURES"} > "$T/$1.log" 2>&1; }
 serve 1
 dotnet tools/Cloudwall.Bots/bin/Release/net10.0/Cloudwall.Bots.dll proxy --listen $((PORT+1)) --port $PORT --latency 100 --loss 2 > /dev/null 2>&1 &
 sleep 0.5

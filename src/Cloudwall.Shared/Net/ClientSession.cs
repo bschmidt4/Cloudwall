@@ -251,6 +251,22 @@ public sealed class ClientSession : IDisposable
     public event Action<uint>? PullChanged;
     /// <summary>Someone nearby, or the local player, hit something with the right tool.</summary>
     public event Action<StruckInfo>? Struck;
+
+    /// <summary>Where tools went into trees and boulders, and into trunks and logs by their number.</summary>
+    private readonly Dictionary<(PropId? Prop, uint Object), List<Scar>> _scars = [];
+    public IReadOnlyList<Scar> ScarsOf(PropId prop) => _scars.GetValueOrDefault((prop, 0u)) ?? [];
+    public IReadOnlyList<Scar> ScarsOf(uint item) => _scars.GetValueOrDefault((null, item)) ?? [];
+    /// <summary>Raised when those of a tree, a boulder or something loose changed.</summary>
+    public event Action<PropId?, uint>? Scarred;
+
+    private void SetScars(PropId? prop, uint item, List<Scar> scars)
+    {
+        if (scars.Count == 0)
+            _scars.Remove((prop, item));
+        else
+            _scars[(prop, item)] = scars;
+        Scarred?.Invoke(prop, item);
+    }
     /// <summary>The local player's tool wore out.</summary>
     public event Action<ItemKind>? ToolBroke;
 
@@ -1380,8 +1396,23 @@ public sealed class ClientSession : IDisposable
                 break;
             case MessageType.Struck:
                 if (StruckInfo.Read(ref r) is var struck && !r.Failed)
+                {
+                    if (struck.Cut is { } cut)
+                        SetScars(struck.Prop, struck.Object, [.. _scars.GetValueOrDefault((struck.Prop, struck.Object)) ?? [], cut]);
                     Struck?.Invoke(struck);
+                }
                 break;
+            case MessageType.Scars:
+            {
+                PropId? carved = r.Bool() ? PropId.Read(ref r) : null;
+                uint carvedItem = carved == null ? r.VarUInt() : 0;
+                var all = new List<Scar>();
+                for (int n = r.Byte(); n > 0 && !r.Failed; n--)
+                    all.Add(Scar.Read(ref r));
+                if (!r.Failed)
+                    SetScars(carved, carvedItem, all);
+                break;
+            }
             case MessageType.Held:
             {
                 uint holder = r.VarUInt();

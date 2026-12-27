@@ -92,6 +92,7 @@
   { "id": "water", "kind": "ground", "size": 256 },
   { "id": "rock-grey", "kind": "ground", "size": 256 },
   { "id": "rock-canyon", "kind": "ground", "size": 256 },
+  { "id": "rock-broken", "kind": "ground", "size": 128 },
   { "id": "rock-basalt", "kind": "ground", "size": 256 },
   { "id": "rock-island", "kind": "ground", "size": 256 },
   { "id": "sky-billow", "kind": "ground", "size": 256 },

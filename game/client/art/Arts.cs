@@ -47,8 +47,11 @@ public static class Arts
     {
         var color = tint ?? Colors.White;
         return Stuffs.TryGetValue((picture, color, meters, turned), out var known) ? known
-            : Stuffs[(picture, color, meters, turned)] = Look.Material("stuff", ("picture", Picture(picture)), ("color", color), ("often", 1f / meters), ("turned", turned));
+            : Stuffs[(picture, color, meters, turned)] = Look.Material("stuff", ("picture", Picture(picture)), ("color", color), ("often", 1f / meters), ("turned", turned), ("deep", DepthOf(picture) * meters / 1.5f));
     }
+
+    /// <summary>How deep the dark parts of a picture lie when it covers a meter and a half.</summary>
+    private static float DepthOf(string picture) => picture switch { "blocks" or "ruin" => 0.05f, "rock-grey" => 0.06f, "beam" => 0.015f, "planks" or "shingles" => 0.012f, _ => 0f };
 
     /// <summary>The same, but shining by itself.</summary>
     public static Material Shining(string picture, Color tint, float glow, float meters = 1.5f) => Look.Material("stuff", ("picture", Picture(picture)), ("color", tint), ("often", 1f / meters), ("glow", glow));

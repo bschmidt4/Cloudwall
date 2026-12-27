@@ -1097,11 +1097,18 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (_session.Terrain != null && _collision.Ground == null)
         {
             _collision.Ground = new GroundCollision(_session.Terrain, GetWorld3D().Space);
-            AddChild(new GroundView(_session.Terrain));
-            AddChild(_scenery = new LandScenery(_session.Terrain, _session.Builds, _session.Crops));
-            AddChild(_objects = new ObjectField(_session));
+            var ground = new GroundView(_session.Terrain);
+            AddChild(ground);
+            var cuts = new Cuts((prop, item) => prop is { } id ? _session.ScarsOf(id) : _session.ScarsOf(item));
+            AddChild(_scenery = new LandScenery(_session.Terrain, _session.Builds, _session.Crops, cuts));
+            _session.Scarred += (prop, _) =>
+            {
+                if (prop is { } id)
+                    _scenery.Cut(id);
+            };
+            AddChild(_objects = new ObjectField(_session, cuts));
             AddChild(_creatures = new CreatureField(_session));
-            AddChild(_work = new WorkView(_session));
+            AddChild(_work = new WorkView(_session, cuts, ground.CellarOf));
             AddChild(_garden = new GardenView(_session, _collision));
             _buildings = new BuildingCollision(_session.Builds!, GetWorld3D().Space);
             AddChild(new BuildingField(_session.Builds!));

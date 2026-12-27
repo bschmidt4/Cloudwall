@@ -18,11 +18,16 @@ public partial class PropField : Node3D
     private readonly HashSet<(int X, int Z)> _stale = [];
     private readonly Dictionary<(int X, int Z), (Node3D Node, bool Detailed)> _tiles = [];
 
+    private readonly Cuts? _cuts;
+    /// <summary>Trees and boulders with cuts in them. No two are alike, so each is drawn by itself.</summary>
+    private readonly Dictionary<PropId, MeshInstance3D> _carved = [];
+
     public PropField() { }
 
-    public PropField(TerrainMap map)
+    public PropField(TerrainMap map, Cuts? cuts = null)
     {
         _map = map;
+        _cuts = cuts;
         map.Flora.Changed += OnTaken;
         map.Changed += OnDug;
     }
@@ -32,6 +37,29 @@ public partial class PropField : Node3D
         _map.Flora.Changed -= OnTaken;
         _map.Changed -= OnDug;
     }
+
+    /// <summary>Shows new cuts in a tree or boulder, or that it is whole again.</summary>
+    public void Cut(PropId id)
+    {
+        if (!_tiles.TryGetValue(id.Tile, out var tile) || !tile.Detailed)
+            return;
+        if (_carved.TryGetValue(id, out var old) && _map.Flora.Find(id) is { } prop && Carve(id, prop, WholeOf(_map.Land, prop)) is { } now)
+        {
+            old.QueueFree();
+            tile.Node.AddChild(now);
+        }
+        else
+            _stale.Add(id.Tile);
+    }
+
+    /// <summary>What a tree or boulder looks like up close as long as nobody touched it.</summary>
+    public static Mesh WholeOf(LandMap land, in Prop p) => Props.Detailed(p.Kind, p.Variant, p.IsTree ? land.BiomeAt((int)p.Position.X, (int)p.Position.Z) : Biome.Meadow);
+    private Biome RegionOf(in Prop p) => p.IsTree ? _map.Land.BiomeAt((int)p.Position.X, (int)p.Position.Z) : Biome.Meadow;
+    public static Transform3D PlaceOf(in Prop p) => new(new Basis(Vector3.Up, p.Yaw).Scaled(Vector3.One * p.Scale), p.Position.ToGodot());
+
+    /// <summary>A tree or boulder that something was cut out of, or null.</summary>
+    private MeshInstance3D? Carve(PropId id, in Prop prop, Mesh whole) =>
+        _cuts?.Of(id, prop, whole) is { } mesh ? _carved[id] = new MeshInstance3D { Mesh = mesh, Transform = PlaceOf(prop) } : null;
 
     private void OnTaken((int X, int Z) tile) => _stale.Add(tile);
 
@@ -55,6 +83,7 @@ public partial class PropField : Node3D
         foreach (var key in _tiles.Keys.Where(t => Distance(t) > Range + size).ToList())
         {
             _tiles.Remove(key, out var old);
+            Forget(key);
             old.Node.QueueFree();
         }
         const int reach = (int)(Range / size) + 1;
@@ -72,11 +101,19 @@ public partial class PropField : Node3D
         {
             if (_tiles.Remove(key, out var old))
                 old.Node.QueueFree();
+            Forget(key);
             var node = Build(key, detailed);
             AddChild(node);
             _tiles[key] = (node, detailed);
             _stale.Remove(key);
         }
+    }
+
+    private void Forget((int X, int Z) tile)
+    {
+        foreach (var id in _carved.Keys)
+            if (id.Tile == tile)
+                _carved.Remove(id);
     }
 
     private Node3D Build((int X, int Z) key, bool detailed)
@@ -85,9 +122,21 @@ public partial class PropField : Node3D
         var here = _map.Flora.InTile(key).Where(p => _map.Flora.Stands(key, p));
         if (detailed)
             here = here.Concat(_map.Flora.FindsIn(key).Concat(_map.Flora.PlantsIn(key)).Where(p => _map.Flora.Stands(key, p)).Concat(_map.Flora.SeedlingsIn(key)).Select(p => p with { Position = p.Position with { Y = _map.StandingHeightAt(p.Position.X, p.Position.Z) } }));
-        foreach (var group in here.GroupBy(p => (p.Kind, p.Variant, Region: p.IsTree ? _map.Land.BiomeAt((int)p.Position.X, (int)p.Position.Z) : Biome.Meadow)))
+        foreach (var group in here.GroupBy(p => (p.Kind, p.Variant, Region: RegionOf(p))))
         {
             var props = group.ToList();
+            if (detailed && _cuts != null && (group.First().IsTree || group.Key.Kind == PropKind.Rock))
+            {
+                props.RemoveAll(p =>
+                {
+                    if (Carve(new PropId((short)key.X, (short)key.Z, p.Index), p, WholeOf(_map.Land, p)) is not { } own)
+                        return false;
+                    node.AddChild(own);
+                    return true;
+                });
+                if (props.Count == 0)
+                    continue;
+            }
             var many = new MultiMesh
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
@@ -95,7 +144,7 @@ public partial class PropField : Node3D
                 InstanceCount = props.Count,
             };
             for (int i = 0; i < props.Count; i++)
-                many.SetInstanceTransform(i, new Transform3D(new Basis(Vector3.Up, props[i].Yaw).Scaled(Vector3.One * props[i].Scale), props[i].Position.ToGodot()));
+                many.SetInstanceTransform(i, PlaceOf(props[i]));
             var drawn = new MultiMeshInstance3D
             {
                 Multimesh = many,

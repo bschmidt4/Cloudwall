@@ -78,6 +78,7 @@
 
     { "id": "rock-grey", "group": "rocks", "make": "image", "style": "surface", "prompt": "Weathered grey-brown cliff rock with big blocky fractures, vertical furrows and a little moss in the cracks." },
     { "id": "rock-canyon", "group": "rocks", "make": "image", "style": "surface", "prompt": "Canyon cliff of horizontal sandstone layers in orange, rust red and cream, with vertical erosion streaks." },
+    { "id": "rock-broken", "group": "rocks", "make": "image", "style": "surface", "prompt": "One flat face of freshly broken light grey granite, pale and clean, shallow shell-shaped chip marks and small facets from a pickaxe, fine speckles. No joints, no blocks, no moss, no dark cracks." },
     { "id": "rock-basalt", "group": "rocks", "make": "image", "style": "surface", "prompt": "Black volcanic basalt cliff with rough vertical columns, charcoal grey highlights and dark reddish-brown stains." },
     { "id": "rock-island", "group": "rocks", "make": "image", "style": "surface", "prompt": "Underside of a floating island: layered brown earth and pale rock with hanging thin roots, embedded round stones and small pale blue crystals." },
     { "id": "ruin", "group": "rocks", "make": "image", "style": "surface", "prompt": "Ancient temple wall of large fitted pale violet-grey stone blocks, chipped edges, worn swirling cloud carvings on a few blocks, moss in the joints." },

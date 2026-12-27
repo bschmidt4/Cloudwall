@@ -858,5 +858,10 @@
     "task": "01a2b8dc-986b-70bd-9418-62f54d75e38f",
     "status": "done",
     "credits": 15
+  },
+  "rock-broken": {
+    "task": "01a2b8f4-2c23-708c-b7f5-95a3aa1dd51a",
+    "status": "done",
+    "credits": 4
   }
 }

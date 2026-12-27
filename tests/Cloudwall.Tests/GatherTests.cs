@@ -359,6 +359,61 @@ public sealed class GatherTests : IDisposable
         Assert.Equal(Data.Gathering!.StonesFrom(boulder), Of(ann, ObjectKind.Drop).Sum(o => o.Items.Count));
     }
 
+    /// <summary>The cuts are where whoever made them stood, everyone knows the same ones, and the trunk that falls has them too.</summary>
+    [Fact]
+    public void Everyone_sees_where_an_axe_went_into_a_tree()
+    {
+        var (id, tree) = Tree;
+        var s = new Session(Beside(tree));
+        ClientSession ann = s.Join("Ann", "axe"), ben = s.Join("Ben");
+        int cuts = 0;
+        ben.Struck += struck => cuts += struck.Cut != null ? 1 : 0;
+        s.Until(() => cuts == 3, ann, tree.Position);
+        Assert.Equal(3, ben.ScarsOf(id).Count);
+        Assert.Equal(ben.ScarsOf(id), ann.ScarsOf(id));
+        Vector3 to = Vector3.Transform((ann.Predicted.Position - tree.Position) with { Y = 0f }, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -tree.Yaw));
+        Assert.All(ben.ScarsOf(id), scar =>
+        {
+            Assert.True(Vector3.Dot(Vector3.Normalize(to), scar.Out) > 0.8f);
+            Assert.InRange(scar.Height, 0.3f, 2.1f);
+        });
+        // Someone who comes later
+        var cid = s.Join("Cid");
+        s.Run(40);
+        Assert.Equal(ben.ScarsOf(id), cid.ScarsOf(id));
+
+        s.Until(() => s.Map.Flora.Find(id) == null, ann, tree.Position);
+        s.Run(3);
+        var trunk = Assert.Single(Of(cid, ObjectKind.Trunk));
+        Assert.True(cid.ScarsOf(trunk.Id).Count > 3);
+        Assert.Equal(cid.ScarsOf(trunk.Id), ann.ScarsOf(trunk.Id));
+        s.Run(40);
+        Assert.Empty(cid.ScarsOf(id));
+        s.Run(120);
+        int before = ben.ScarsOf(trunk.Id).Count;
+        s.Until(() => ben.ScarsOf(trunk.Id).Count > before, ann, s.Objects.PoseOf(trunk.Id)!.Value.Position);
+        Assert.InRange(ben.ScarsOf(trunk.Id)[^1].Height, 0f, trunk.Form.Length);
+        s.Until(() => Of(ben, ObjectKind.Trunk).Count == 0, ann, s.Objects.PoseOf(trunk.Id)!.Value.Position);
+        s.Run(40);
+        Assert.Empty(ben.ScarsOf(trunk.Id));
+    }
+
+    [Fact]
+    public void Stones_come_off_a_boulder_while_it_is_worked_on()
+    {
+        var (id, boulder) = Boulder;
+        var s = new Session(Beside(boulder));
+        var ann = s.Join("Ann", "pick");
+        int all = Data.Gathering!.StonesFrom(boulder);
+        float done = 0f;
+        ann.Struck += struck => done = struck.Progress;
+        s.Until(() => done > 0.7f, ann, boulder.Position);
+        s.Run(30);
+        Assert.NotNull(s.Map.Flora.Find(id));
+        Assert.InRange(Of(ann, ObjectKind.Drop).Sum(o => o.Items.Count), all / 2, all - 1);
+        Assert.NotEmpty(ann.ScarsOf(id));
+    }
+
     [Fact]
     public void Boulders_of_the_canyon_have_sulfur_in_them_and_others_do_not()
     {

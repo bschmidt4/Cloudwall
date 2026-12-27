@@ -292,19 +292,22 @@ public enum MessageType : byte
     Watching = 154,
     /// <summary>Whether the player flies freely now. For testing only.</summary>
     Soaring = 155,
+    /// <summary>Every place where a tool went into a tree, boulder, trunk or log. None if it is whole again.</summary>
+    Scars = 156,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>
 /// <param name="Prop">The tree or boulder, or null if it was something else.</param>
 /// <param name="Rock">The block of rock beside which cellar, or null if it was something else.</param>
 /// <param name="Progress">0 to 1. At 1 it falls or breaks.</param>
+/// <param name="Cut">Where it went in, or null if that can't be seen.</param>
 /// <param name="Notch">The direction from its middle where the next hit counts for more, or null if there is none.</param>
-public readonly record struct StruckInfo(uint By, PropId? Prop, uint Object, float Progress, float? Notch, bool OnNotch, (uint Cellar, RockCell Cell)? Rock = null)
+public readonly record struct StruckInfo(uint By, PropId? Prop, uint Object, float Progress, float? Notch, bool OnNotch, (uint Cellar, RockCell Cell)? Rock = null, Scar? Cut = null)
 {
     public void Write(PacketWriter w)
     {
         w.VarUInt(By);
-        w.Byte((byte)((Prop != null ? 1 : 0) | (Notch != null ? 2 : 0) | (OnNotch ? 4 : 0) | (Rock != null ? 8 : 0)));
+        w.Byte((byte)((Prop != null ? 1 : 0) | (Notch != null ? 2 : 0) | (OnNotch ? 4 : 0) | (Rock != null ? 8 : 0) | (Cut != null ? 16 : 0)));
         if (Prop is { } prop)
             prop.Write(w);
         else if (Rock is var (cellar, cell))
@@ -318,6 +321,7 @@ public readonly record struct StruckInfo(uint By, PropId? Prop, uint Object, flo
         w.Byte((byte)(Math.Clamp(Progress, 0f, 1f) * 255f));
         if (Notch is { } notch)
             w.Single(notch);
+        Cut?.Write(w);
     }
 
     public static StruckInfo Read(ref PacketReader r)
@@ -327,7 +331,7 @@ public readonly record struct StruckInfo(uint By, PropId? Prop, uint Object, flo
         PropId? prop = (flags & 1) != 0 ? PropId.Read(ref r) : null;
         (uint, RockCell)? rock = (flags & 8) != 0 ? (r.VarUInt(), new RockCell((sbyte)r.Byte(), (sbyte)r.Byte())) : null;
         uint item = prop == null && rock == null ? r.VarUInt() : 0;
-        return new StruckInfo(by, prop, item, r.Byte() / 255f, (flags & 2) != 0 ? r.Single() : null, (flags & 4) != 0, rock);
+        return new StruckInfo(by, prop, item, r.Byte() / 255f, (flags & 2) != 0 ? r.Single() : null, (flags & 4) != 0, rock, (flags & 16) != 0 ? Scar.Read(ref r) : null);
     }
 }
 

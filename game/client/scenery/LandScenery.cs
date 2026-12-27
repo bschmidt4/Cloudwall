@@ -13,6 +13,10 @@ public partial class LandScenery : Node3D
 {
 
     private readonly PoisonAir _haze = null!;
+    private readonly PropField _props = null!;
+
+    /// <summary>Shows what a tool just did to a tree or boulder.</summary>
+    public void Cut(PropId id) => _props.Cut(id);
 
     /// <param name="swell">How many times as wide as usual poison air lies.</param>
     public void Haze(float swell) => _haze.Swell = swell;
@@ -20,7 +24,8 @@ public partial class LandScenery : Node3D
     public LandScenery() { }
 
     /// <param name="builds">What is built, and what is planted. Grass keeps off both.</param>
-    public LandScenery(TerrainMap map, BuildingMap? builds = null, CropMap? crops = null)
+    /// <param name="cuts">What tools did to trees and boulders.</param>
+    public LandScenery(TerrainMap map, BuildingMap? builds = null, CropMap? crops = null, Cuts? cuts = null)
     {
         var land = map.Land;
         LandColors.Use(land);
@@ -30,7 +35,7 @@ public partial class LandScenery : Node3D
         AddChild(new GrassField(map));
         if (Sward.Can)
             AddChild(new LandSward(map, builds, crops));
-        AddChild(new PropField(map));
+        AddChild(_props = new PropField(map, cuts));
         AddChild(new Glows(map));
         AddChild(_haze = new PoisonAir(map.Flora.Air));
 

@@ -272,6 +272,8 @@ public sealed partial class GameServer
             ChangeWeather();
             WearDown();
             LeaveCellars();
+            foreach (var p in _byPeer.Values)
+                UpdateScars(p);
         }
         if (CurrentTick % SpreadEveryTicks == 0)
             SpreadTrees();

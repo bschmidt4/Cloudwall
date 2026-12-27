@@ -3,6 +3,8 @@ shader_type spatial;
 #include "land.gdshaderinc"
 uniform sampler2D picture : source_color, filter_linear_mipmap, repeat_enable;
 uniform float open = 1.0;
+// Rock that was broken open just now is paler.
+uniform float pale = 1.0;
 // On islands everything has a color of its own, whatever land they drift past.
 instance uniform bool rides = false;
 instance uniform vec3 tint = vec3(1.0);
@@ -30,7 +32,7 @@ void vertex() {
 void fragment() {
 	vec2 rays = rays_at(SCREEN_UV);
 	seen = rays.x;
-	vec3 c = texture(picture, UV).rgb;
+	vec3 c = texture(picture, UV).rgb * pale;
 	ALBEDO = mix(c * stone, vec3(0.74, 0.80, 0.88) * (0.8 + c * 0.6), smoothstep(0.35, 0.7, up.y) * snowy);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;

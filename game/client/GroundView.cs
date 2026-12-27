@@ -49,7 +49,9 @@ public partial class GroundView : Node3D
     private readonly List<Tile> _tiles = [];
     private readonly Dictionary<(int X, int Z), Tile> _byKey = [];
     private readonly HashSet<(int X, int Z)> _urgent = [];
-    private readonly HashSet<uint> _cellars = [];
+    private readonly Dictionary<uint, CellarView> _cellars = [];
+    /// <summary>One that was drawn already.</summary>
+    public CellarView? CellarOf(uint id) => _cellars.GetValueOrDefault(id);
     private readonly List<(float Order, Tile Tile, int Step)> _due = [];
     private readonly Material _ground = Look.Material("ground");
     private readonly Material _stone = Look.Material("rock", ("moss", 0f), ("open", 0f));
@@ -275,8 +277,8 @@ public partial class GroundView : Node3D
         if (_cellars.Count == _map.Cellars.Count)
             return;
         foreach (var cellar in _map.Cellars)
-            if (_cellars.Add(cellar.Id))
-                AddChild(new CellarView(_map, cellar, _stone));
+            if (!_cellars.ContainsKey(cellar.Id))
+                AddChild(_cellars[cellar.Id] = new CellarView(_map, cellar, _stone));
     }
 
     /// <summary>How much of the ground around each point is road, from 0 to 1, or null if there is none. Softer than whole meters would be.</summary>

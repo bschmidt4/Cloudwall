@@ -3,6 +3,7 @@ using System.Linq;
 using Cloudwall.Game.World;
 using Cloudwall.Shared.World;
 using Godot;
+using NVector3 = System.Numerics.Vector3;
 
 namespace Cloudwall.Game.Client.Scenery;
 
@@ -10,10 +11,19 @@ namespace Cloudwall.Game.Client.Scenery;
 public partial class CellarView(TerrainMap map, Cellar cellar, Material rock) : Node3D
 {
     private static readonly SphereMesh Lump = new() { Radius = 0.5f, Height = 1f, RadialSegments = 7, Rings = 3, Material = Art.Arts.Shining("rock-grey", new Color(1.5f, 1.65f, 1.95f), 0.05f, 0.9f) };
-    private readonly MeshInstance3D _solid = new() { MaterialOverride = rock };
+    private readonly MeshInstance3D _solid = new();
     private readonly MultiMeshInstance3D _veins = new() { Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = Lump } };
+    /// <summary>Not as pale as outside, or it would shine in the dark.</summary>
+    private static readonly Material Fresh = Look.Material("boulder", ("picture", Art.Arts.Picture("rock-broken")), ("open", 0f), ("pale", 0.2f));
     private CaveShape? _shape;
     private int _dug = -1;
+    /// <summary>The walls as they are now, and as they were before anyone hit them.</summary>
+    private List<Facet> _walls = [], _smooth = [];
+    /// <summary>Where picks went in since this was first seen.</summary>
+    private readonly List<(NVector3 At, NVector3 Outward, float Deep, int Seed)> _pits = [];
+    private const int MostPits = 60;
+    /// <summary>No hollow goes deeper than this, however long someone works there.</summary>
+    private const float Deepest = 0.5f;
 
     public CellarView() : this(null!, default, null!) { }
 
@@ -39,6 +49,81 @@ public partial class CellarView(TerrainMap map, Cellar cellar, Material rock) : 
             Build();
     }
 
+    /// <summary>Knocks a piece out of the wall that lies this way.</summary>
+    /// <returns>That piece, and where it was, or null if there is no wall close by.</returns>
+    public (Chunk Piece, Vector3 At)? Strike(NVector3 from, NVector3 way)
+    {
+        way = NVector3.Normalize(way);
+        if (Meets(_walls, from, way) is not { } far || far > 4f)
+            return null;
+        float before = Meets(_smooth, from, way) ?? far, deep = Mathf.Min(0.16f + GD.Randf() * 0.1f, before + Deepest - far);
+        if (deep < 0.03f)
+            return null;
+        var pit = (At: from + way * far, Outward: -way, Deep: deep, Seed: (int)(GD.Randi() & 0xffffff));
+        if (_pits.Count == MostPits)
+            _pits.RemoveAt(0);
+        _pits.Add(pit);
+        (_walls, var piece) = Carving.Pit(_walls, pit.At, pit.Outward, pit.Deep, new System.Random(pit.Seed));
+        _solid.Mesh = MeshOf(_walls);
+        if (piece.Count == 0)
+            return null;
+        // Around its middle, as it flies off by itself
+        var middle = piece.Aggregate(NVector3.Zero, (sum, f) => sum + f.A.At) / piece.Count;
+        var mesh = MeshOf([.. piece.Select(f => new Facet(f.A with { At = f.A.At - middle }, f.B with { At = f.B.At - middle }, f.C with { At = f.C.At - middle }, Facet.Inside))]);
+        return (new Chunk(mesh, Vector3.Zero, 0.2f), middle.ToGodot());
+    }
+
+    /// <summary>How far away the first wall is that can be seen from there.</summary>
+    private static float? Meets(List<Facet> walls, NVector3 from, NVector3 way)
+    {
+        float? near = null;
+        foreach (var f in walls)
+        {
+            NVector3 e1 = f.B.At - f.A.At, e2 = f.C.At - f.A.At, p = NVector3.Cross(way, e2), t = from - f.A.At;
+            float det = NVector3.Dot(e1, p);
+            // Seen from behind it isn't there.
+            if (det > -1e-9f && det < 1e-9f || NVector3.Dot(NVector3.Cross(e1, e2), way) < 0f)
+                continue;
+            var q = NVector3.Cross(t, e1);
+            float u = NVector3.Dot(t, p) / det, v = NVector3.Dot(way, q) / det, d = NVector3.Dot(e2, q) / det;
+            if (u >= 0f && v >= 0f && u + v <= 1f && d > 0f && !(d > near))
+                near = d;
+        }
+        return near;
+    }
+
+    private static List<Facet> WallsOf(Mesh mesh)
+    {
+        var arrays = mesh.SurfaceGetArrays(0);
+        var at = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        var normals = arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+        var order = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+        Shared.World.Corner Of(int i) => new(at[i].ToShared(), normals[i].ToShared(), default);
+        var all = new List<Facet>(order.Length / 3);
+        for (int i = 0; i + 2 < order.Length; i += 3)
+            all.Add(new Facet(Of(order[i]), Of(order[i + 1]), Of(order[i + 2])));
+        return all;
+    }
+
+    private ArrayMesh MeshOf(List<Facet> facets)
+    {
+        var mesh = new ArrayMesh();
+        foreach (var (inside, material) in new[] { (false, rock), (true, Fresh) })
+        {
+            var some = facets.Where(f => f.Fresh == inside).SelectMany(f => new[] { f.A, f.B, f.C }).ToList();
+            if (some.Count == 0)
+                continue;
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = some.Select(c => c.At.ToGodot()).ToArray();
+            arrays[(int)Mesh.ArrayType.Normal] = some.Select(c => c.Normal.ToGodot()).ToArray();
+            arrays[(int)Mesh.ArrayType.TexUV] = some.Select(c => new Vector2(c.Uv.X, c.Uv.Y)).ToArray();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, material);
+        }
+        return mesh;
+    }
+
     private void Build()
     {
         var dug = map.DugFrom(cellar.Id);
@@ -46,7 +131,14 @@ public partial class CellarView(TerrainMap map, Cellar cellar, Material rock) : 
         {
             _dug = dug.Count;
             _shape = cellar.Natural ? new CaveShape(cellar, dug) : null;
-            _solid.Mesh = _shape != null ? MeshOf(_shape) : MeshOf(cellar.Boxes(dug).Concat(Tunnels.Boxes(cellar, dug)).Select(b => (b.Center.ToGodot(), b.Size.ToGodot())));
+            var whole = _shape != null ? MeshOf(_shape) : MeshOf(cellar.Boxes(dug).Concat(Tunnels.Boxes(cellar, dug)).Select(b => (b.Center.ToGodot(), b.Size.ToGodot())));
+            whole.SurfaceSetMaterial(0, rock);
+            _smooth = _walls = WallsOf(whole);
+            // Where the wall was dug away, nothing is left to have a hollow in it.
+            _pits.RemoveAll(p => !(Meets(_smooth, p.At + p.Outward, -p.Outward) is > 1f - Deepest - 0.05f and < 1.02f));
+            foreach (var pit in _pits)
+                _walls = Carving.Pit(_walls, pit.At, pit.Outward, pit.Deep, new System.Random(pit.Seed)).Left;
+            _solid.Mesh = _pits.Count == 0 ? whole : MeshOf(_walls);
         }
         var lumps = new List<Transform3D>();
         foreach (var (cell, state) in map.RockOf(cellar.Id))

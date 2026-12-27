@@ -28,7 +28,7 @@ public sealed class GatherPilot : IPilot
     private float _yaw, _furthestTilt;
     private bool _finished, _sawUpright;
     private uint _object;
-    private int _logs, _logsBefore;
+    private int _logs, _logsBefore, _taken;
     private (PropId Id, Prop Prop) _tree, _boulder, _find;
     private float? _notch;
 
@@ -153,6 +153,8 @@ public sealed class GatherPilot : IPilot
                     Next($"felled a tree with {_hits} hits ({_notchHits} on the notch)");
                     break;
                 }
+                if (_hits is > 1 and var so && so != _taken)
+                    Picture = $"tree{_taken = so}";
                 return Circle(_tree.Prop);
             case 1:
                 if (waited is 18 or 40)
@@ -196,6 +198,8 @@ public sealed class GatherPilot : IPilot
                     Next("cut a log");
                     break;
                 }
+                if (waited == 150)
+                    Picture = "log";
                 return waited < 15 ? default : (Vector2.Zero, Face(cut.Latest.Position), Buttons.Attack);
             case 5:
                 // Pick up everything that was dropped: planks and branches.
@@ -222,6 +226,7 @@ public sealed class GatherPilot : IPilot
                     break;
                 if (!Flora.Stands(_boulder.Id.Tile, _boulder.Prop))
                 {
+                    Picture = "burst";
                     Next($"broke a boulder with {_hits} hits");
                     break;
                 }

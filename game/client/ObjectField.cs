@@ -11,7 +11,7 @@ using Godot;
 namespace Cloudwall.Game.Client;
 
 /// <summary>Draws logs, felled trees and dropped things. Logs and trunks at rest are made solid, so that walking into them is predicted correctly.</summary>
-public partial class ObjectField(ClientSession session) : Node3D
+public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Node3D
 {
     private static Node3D Log() => Inside(new MeshInstance3D { Mesh = Arts.Mesh("log"), Scale = new Vector3(LogShape.Radius * 2f, LogShape.Length, LogShape.Radius * 2f) });
 
@@ -51,10 +51,39 @@ public partial class ObjectField(ClientSession session) : Node3D
         _space = GetWorld3D().Space;
         session.ObjectChanged += OnChanged;
         session.ObjectGone += OnGone;
+        session.Scarred += OnScarred;
         session.PullChanged += OnPull;
         foreach (var item in session.Objects.Values)
             OnChanged(item);
     }
+
+    private void OnScarred(Shared.World.PropId? prop, uint id)
+    {
+        if (prop == null && _logs.TryGetValue(id, out var log) && session.Objects.GetValueOrDefault(id) is { Kind: ObjectKind.Trunk or ObjectKind.Log } item)
+            Carve(log.View, item);
+    }
+
+    /// <summary>Shows a trunk or log with what was cut out of it.</summary>
+    private void Carve(Node3D view, RemoteObject item)
+    {
+        var old = view.GetChild<MeshInstance3D>(0);
+        var whole = WholeOf(item, RegionOf(item));
+        if ((cuts?.Of(item.Id, whole, StoodOf(item).Basis.Scale) ?? whole) is var mesh && mesh == old.Mesh)
+            return;
+        view.RemoveChild(old);
+        view.AddChild(new MeshInstance3D { Mesh = mesh, Transform = old.Transform });
+        view.MoveChild(view.GetChild(-1), 0);
+        old.QueueFree();
+    }
+
+    /// <summary>What a trunk or log looks like as long as nobody touched it.</summary>
+    public static Mesh WholeOf(RemoteObject item, Shared.World.Biome region) => item.Kind == ObjectKind.Log ? Arts.Mesh("log") : Props.Detailed(item.Form.Tree, item.Form.Variant, region);
+
+    /// <summary>How the model of a trunk or log sits in it.</summary>
+    public static Transform3D StoodOf(RemoteObject item) => item.Kind == ObjectKind.Log ? new(Basis.FromScale(new Vector3(LogShape.Radius * 2f, LogShape.Length, LogShape.Radius * 2f)), Vector3.Zero)
+        : new(Basis.FromScale(Vector3.One * item.Form.Scale), new Vector3(0, -item.Form.Reach, 0));
+
+    private Shared.World.Biome RegionOf(RemoteObject item) => session.Terrain?.Land.BiomeAt((int)item.Placed.Position.X, (int)item.Placed.Position.Z) ?? Shared.World.Biome.Meadow;
 
     private void OnChanged(RemoteObject item)
     {
@@ -64,9 +93,11 @@ public partial class ObjectField(ClientSession session) : Node3D
             // Nothing that lies on an island is solid, and the chests there belong to the ruins.
             if (item.Kind != ObjectKind.Drop && !item.Form.Rideable && item.Frame == 0)
                 body = NewBody(item.Form);
-            _logs[item.Id] = log = (item.Kind == ObjectKind.Trunk ? Trunk(item.Form, session.Terrain?.Land.BiomeAt((int)item.Placed.Position.X, (int)item.Placed.Position.Z) ?? Shared.World.Biome.Meadow) : item.Kind == ObjectKind.Cart ? new CartModel() : item.Kind == ObjectKind.Horse ? new HorseModel(item.Form.Variant, saddle: true) : item.Kind == ObjectKind.Boat ? new BoatModel(item.Form.Boat) : item.Kind == ObjectKind.Flyer ? new FlyerModel(item.Form.Flyer, saddle: true) : item.Kind == ObjectKind.Cannon ? new CannonModel() : item.Kind == ObjectKind.Bench ? new BenchModel()
+            _logs[item.Id] = log = (item.Kind == ObjectKind.Trunk ? Trunk(item.Form, RegionOf(item)) : item.Kind == ObjectKind.Cart ? new CartModel() : item.Kind == ObjectKind.Horse ? new HorseModel(item.Form.Variant, saddle: true) : item.Kind == ObjectKind.Boat ? new BoatModel(item.Form.Boat) : item.Kind == ObjectKind.Flyer ? new FlyerModel(item.Form.Flyer, saddle: true) : item.Kind == ObjectKind.Cannon ? new CannonModel() : item.Kind == ObjectKind.Bench ? new BenchModel()
                 : item.Kind == ObjectKind.Campfire ? new FireModel() : item.Kind == ObjectKind.Cache ? new ChestModel(item.State) : item.Kind == ObjectKind.Camp ? new CampModel((CampThing)item.Form.Variant)
                 : item.Kind == ObjectKind.Log ? Log() : Drop(item.Id, item.Items), body);
+            if (item.Kind is ObjectKind.Trunk or ObjectKind.Log)
+                Carve(log.View, item);
             AddChild(log.View);
             if (item.Form.Rideable)
                 _mounts.Add(item.Id);
@@ -256,6 +287,7 @@ public partial class ObjectField(ClientSession session) : Node3D
     {
         session.ObjectChanged -= OnChanged;
         session.ObjectGone -= OnGone;
+        session.Scarred -= OnScarred;
         session.PullChanged -= OnPull;
         foreach (var (_, body) in _logs.Values)
             if (body.IsValid)

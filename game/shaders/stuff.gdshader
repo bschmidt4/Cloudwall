@@ -4,6 +4,10 @@ shader_type spatial;
 uniform sampler2D picture : source_color, filter_linear_mipmap, repeat_enable;
 // How often the picture repeats within a meter
 uniform float often = 0.67;
+// How deep the dark parts of the picture lie, in meters
+uniform float deep = 0.0;
+#define RELIEF_PICTURE(uv, layer, dx, dy) textureGrad(picture, uv, dx, dy)
+#include "relief.gdshaderinc"
 uniform vec3 color : source_color = vec3(1.0);
 uniform float flash = 0.0;
 // How strongly it shines by itself.
@@ -27,7 +31,12 @@ void fragment() {
 	seen = rays.x;
 	vec3 n = normalize(way), a = abs(n);
 	vec2 uv = a.y > 0.92 ? at.xz : vec2(a.x > a.z ? at.z * sign(n.x) : at.x * -sign(n.z), -at.y / max(sqrt(1.0 - n.y * n.y), 0.3));
-	vec3 c = texture(picture, (turned ? uv.yx : uv) * often).rgb * color * tint;
+	uv = (turned ? uv.yx : uv) * often;
+	vec2 dx = dFdx(uv), dy = dFdy(uv);
+	vec3 normal = NORMAL;
+	vec3 there = relief(uv, 0.0, dx, dy, VERTEX, dFdx(VERTEX), dFdy(VERTEX), deep, 14.0, 1.7, normal);
+	NORMAL = normal;
+	vec3 c = textureGrad(picture, there.xy, dx, dy).rgb * color * tint * mix(1.0, 0.7, there.z);
 	ALBEDO = mix(c, vec3(0.9, 0.1, 0.05), flash);
 	EMISSION = c * glow;
 	ROUGHNESS = 1.0;

@@ -25,6 +25,10 @@ public sealed partial class GameServer
     {
         public float Done;
         public float? Notch;
+        /// <summary>How many of its parts a boulder has given already.</summary>
+        public int Given;
+        /// <summary>Whether it is whole again. But nobody gets stones from a boulder over and over.</summary>
+        public bool Forgotten(uint tick) => Given == 0 && tick - LastTick > WorkedTicks;
         public uint LastTick;
     }
 
@@ -164,7 +168,7 @@ public sealed partial class GameServer
 
     private static Work Begin<T>(Dictionary<T, Work> all, T id, uint tick) where T : notnull
     {
-        if (!all.TryGetValue(id, out var work) || tick - work.LastTick > WorkedTicks)
+        if (!all.TryGetValue(id, out var work) || work.Forgotten(tick))
             all[id] = work = new Work();
         work.LastTick = tick;
         return work;
@@ -173,10 +177,13 @@ public sealed partial class GameServer
     private void ForgetOldWork()
     {
         foreach (var (id, work) in _workedProps)
-            if (CurrentTick - work.LastTick > WorkedTicks)
+            if (work.Forgotten(CurrentTick))
+            {
                 _workedProps.Remove(id);
+                _scars.Remove((id, 0u));
+            }
         foreach (var (id, work) in _workedObjects)
-            if (CurrentTick - work.LastTick > WorkedTicks || Objects?.FormOf(id) == null)
+            if (work.Forgotten(CurrentTick) || Objects?.FormOf(id) == null)
                 _workedObjects.Remove(id);
         foreach (var (id, work) in _workedRock)
             if (CurrentTick - work.LastTick > WorkedTicks)
@@ -191,6 +198,8 @@ public sealed partial class GameServer
             return;
         }
         var work = Begin(_workedProps, id, CurrentTick);
+        if (work.Done == 0f)
+            _scars.Remove((id, 0u));
         float side = MathF.Atan2(p.World.X - target.Position.X, p.World.Z - target.Position.Z);
         bool onNotch = work.Notch is { } notch && MathF.Abs(MathF.IEEERemainder(side - notch, MathF.Tau)) < NotchWidth;
         work.Done += tool.Power * (onNotch ? rules.NotchCounts : 1);
@@ -198,42 +207,58 @@ public sealed partial class GameServer
         // The next one is a step to the left or right, so the quickest way is to keep moving around.
         float step = (35f + Random.Shared.NextSingle() * 30f) * MathF.PI / 180f;
         work.Notch = MathF.IEEERemainder(side + (Random.Shared.Next(2) == 0 ? step : -step), MathF.Tau);
-        SendStruck(p, new StruckInfo(p.Id, id, 0, progress, progress < 1f ? work.Notch : null, onNotch));
+        SendStruck(p, new StruckInfo(p.Id, id, 0, progress, progress < 1f ? work.Notch : null, onNotch, Cut: ScarOn(p, target, forward, tool.Power)));
         WearTool(p);
+        if (!target.IsTree)
+            for (int part = (int)(MathF.Min(progress, 1f) * BoulderParts + 0.001f); work.Given < part; work.Given++)
+                Yield(target, work.Given, p.World, rules);
         if (progress < 1f)
             return;
         _workedProps.Remove(id);
+        _scars.Remove((id, 0u), out var scars);
         RemoveProp(id);
         // Whatever lay on it or leaned on it should fall.
         float half = target.IsTree ? Prop.TrunkHeight * target.Scale / 2f : 0f;
         Objects!.WakeNear(target.Position + new Vector3(0f, half, 0f), MathF.Max(half, target.Radius) + 0.5f);
         if (target.IsTree)
-            Fell(target, forward);
-        else
-            Break(target, rules);
+            Fell(target, forward, scars);
     }
 
     /// <summary>Turns a standing tree into a trunk that topples away from whoever felled it.</summary>
-    private void Fell(in Prop tree, Vector3 forward)
+    private void Fell(in Prop tree, Vector3 forward, List<Scar>? scars)
     {
         const float spin = 0.4f;
         var form = ObjectForm.TrunkOf(tree);
         uint trunk = Objects!.Add(new ObjectPose(tree.Position + new Vector3(0f, form.Reach + 0.02f, 0f),
             Quaternion.CreateFromAxisAngle(Vector3.UnitY, tree.Yaw)), resting: false, form);
         Objects.Push(trunk, forward * (spin * form.Reach), Vector3.Cross(Vector3.UnitY, forward) * spin);
+        if (scars == null)
+            return;
+        _scars[(null, trunk)] = scars;
+        foreach (var p in _byPeer.Values)
+            UpdateScars(p);
     }
 
-    private void Break(in Prop boulder, GatherRules rules)
+    private const int BoulderParts = 3;
+
+    /// <summary>Part of the stones of a boulder come loose, in front of whoever broke them off. The last time whatever else is in it does too.</summary>
+    private void Yield(in Prop boulder, int part, Vector3 by, GatherRules rules)
     {
-        int left = rules.StonesFrom(boulder);
-        for (int i = 0; i < 3 && left > 0; i++)
+        int left = rules.StonesFrom(boulder), count = 0;
+        for (int i = 0; i <= part; i++)
         {
-            int count = (left + 2 - i) / (3 - i);
-            (float sin, float cos) = MathF.SinCos(boulder.Yaw + i * MathF.Tau / 3f);
-            Objects!.Drop(boulder.Position + new Vector3(sin * 0.4f, 0.6f, cos * 0.4f), [new ItemStack(rules.Stone.Index, (ushort)count)],
-                new Vector3(sin * 1.5f, 2f, cos * 1.5f));
             left -= count;
+            count = (left + BoulderParts - 1 - i) / (BoulderParts - i);
         }
+        bool last = part == BoulderParts - 1;
+        // While it still stands, they fall beside it.
+        float side = MathF.Atan2(by.X - boulder.Position.X, by.Z - boulder.Position.Z) + (part - 1) * 0.7f, away = last ? 0.2f : boulder.Radius * 0.75f;
+        (float sin, float cos) = MathF.SinCos(side);
+        if (count > 0)
+            Objects!.Drop(boulder.Position + new Vector3(sin * away, last ? 0.6f : MathF.Max(0.6f, boulder.Radius * 0.7f), cos * away), [new ItemStack(rules.Stone.Index, (ushort)count)],
+                new Vector3(sin * 1.5f, 1.5f, cos * 1.5f));
+        if (!last)
+            return;
         var region = _terrain!.Map.Land.BiomeAt((int)MathF.Floor(boulder.Position.X), (int)MathF.Floor(boulder.Position.Z));
         if (_options.Data.Minerals?.Boulders.TryGetValue(region, out var also) == true)
             foreach (var (item, least, most, chance) in also)
@@ -255,11 +280,12 @@ public sealed partial class GameServer
         var work = Begin(_workedObjects, id, CurrentTick);
         work.Done += tool.Power;
         float progress = work.Done / rules.HitsFor(form);
-        SendStruck(p, new StruckInfo(p.Id, null, id, progress, null, false));
+        SendStruck(p, new StruckInfo(p.Id, null, id, progress, null, false, Cut: ScarOn(p, form, Objects.PoseOf(id)!.Value, tool.Power)));
         WearTool(p);
         if (progress < 1f)
             return;
         _workedObjects.Remove(id);
+        _scars.Remove((null, id));
         var pose = Objects.PoseOf(id)!.Value;
         Objects.Remove(id);
         if (form.Kind == ObjectKind.Log)
@@ -281,11 +307,112 @@ public sealed partial class GameServer
 
     private void SendStruck(ServerPlayer by, in StruckInfo struck)
     {
+        var key = (struck.Prop, struck.Object);
+        var scars = struck.Cut is { } cut ? Remember(key, cut) : null;
         _writer.Begin(MessageType.Struck);
-        struck.Write(_writer);
+        // Too many are neither kept nor seen.
+        (scars == null ? struck with { Cut = null } : struck).Write(_writer);
         foreach (var p in _byPeer.Values)
             if (p == by || (p.Visible.ContainsKey(by.Id) && Vector3.DistanceSquared(p.World, by.World) < StruckRange * StruckRange))
+            {
                 Send(p.Peer, Delivery.Reliable);
+                // Whoever missed something before is told all of it soon.
+                if (scars != null && (p.Scars.TryGetValue(key, out var knows) ? knows.Scars == scars && knows.Known == scars.Count - 1 : scars.Count == 1))
+                    p.Scars[key] = (scars, scars.Count);
+            }
+    }
+
+    // --- Where tools went in --------------------------------------------------------------------
+
+    /// <summary>Trees and boulders by their name, trunks and logs by their number.</summary>
+    private readonly Dictionary<(PropId? Prop, uint Object), List<Scar>> _scars = [];
+    /// <summary>From how close scars are seen, and how far away they are forgotten again.</summary>
+    private const float ScarRange = 90f, ScarsForgotten = 115f;
+
+    private List<Scar>? Remember((PropId?, uint) key, in Scar cut)
+    {
+        if (!_scars.TryGetValue(key, out var all))
+            _scars[key] = all = [];
+        if (all.Count >= Scar.Most)
+            return null;
+        all.Add(cut);
+        return all;
+    }
+
+    /// <summary>No two blows land in quite the same place.</summary>
+    private static float Astray(float most) => (Random.Shared.NextSingle() * 2f - 1f) * most;
+
+    /// <summary>Where someone hits a tree or boulder: where they look, as far as they can get there.</summary>
+    private static Scar ScarOn(ServerPlayer p, in Prop on, Vector3 forward, int power)
+    {
+        Vector3 to = (on.Position - p.World) with { Y = 0f };
+        // How far beside its middle they look
+        Vector3 beside = forward * Vector3.Dot(to, forward) - to;
+        float most = on.Radius * 0.75f, aside = beside.Length();
+        if (aside > most)
+            beside *= most / aside;
+        Vector3 hit = beside - forward * MathF.Sqrt(MathF.Max(0f, on.Radius * on.Radius - beside.LengthSquared()));
+        float high = Drinking.EyeHeight + MathF.Tan(Math.Clamp(p.Pitch, -1.2f, 1.2f)) * (to + hit).Length() + p.World.Y - on.Position.Y;
+        var local = Vector3.Transform(hit, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -on.Yaw));
+        return on.IsTree ? Scar.At(MathF.Atan2(local.X, local.Z) + Astray(0.08f), Math.Clamp(high, 0.35f, 2f) + Astray(0.05f), power)
+            : Scar.At(MathF.Atan2(local.X, local.Z) + Astray(0.3f), Math.Clamp(high, on.Radius * 0.15f, on.Radius * 0.85f) + Astray(on.Radius * 0.15f), power);
+    }
+
+    /// <summary>The same for a trunk or log that lies somewhere.</summary>
+    private Scar ScarOn(ServerPlayer p, in ObjectForm on, in ObjectPose pose, int power)
+    {
+        var along = Vector3.Transform(Vector3.UnitY, pose.Rotation);
+        (float sin, float cos) = MathF.SinCos(FacingOf(p));
+        var forward = new Vector3(-sin, 0f, -cos);
+        Vector3 to = p.World - pose.Position;
+        // Where the line in front of them crosses it, but close to them
+        float beside = Vector3.Dot(to, along), cross = along.X * forward.Z - along.Z * forward.X;
+        float at = MathF.Abs(cross) > 0.3f ? (to.X * forward.Z - to.Z * forward.X) / cross : beside;
+        at = Math.Clamp(Math.Clamp(at, beside - 0.8f, beside + 0.8f), -on.HalfAxis, on.HalfAxis) + Astray(0.06f);
+        var eyes = Vector3.Transform(Eyes(p) - pose.Position - along * at, Quaternion.Conjugate(pose.Rotation));
+        return Scar.At(MathF.Atan2(eyes.X, eyes.Z) + Astray(0.15f), at + (on.Kind == ObjectKind.Trunk ? on.Reach : 0f), power);
+    }
+
+    /// <summary>Tells someone about scars that came into sight, or that they missed, and about things that are whole again.</summary>
+    private void UpdateScars(ServerPlayer p)
+    {
+        foreach (var (key, scars) in _scars)
+        {
+            if ((key.Prop is { } id ? _terrain?.Map.Flora.At(id)?.Position : Objects?.PoseOf(key.Object)?.Position) is not { } at)
+            {
+                _scars.Remove(key);
+                continue;
+            }
+            float away = Vector3.Distance(at, p.World);
+            bool knows = p.Scars.TryGetValue(key, out var known);
+            if (away > ScarsForgotten)
+                p.Scars.Remove(key);
+            else if (away < ScarRange && !(knows && known.Scars == scars && known.Known == scars.Count))
+            {
+                p.Scars[key] = (scars, scars.Count);
+                WriteScars(key, scars);
+                Send(p.Peer, Delivery.Reliable);
+            }
+        }
+        foreach (var key in p.Scars.Keys)
+            if (!_scars.ContainsKey(key))
+            {
+                p.Scars.Remove(key);
+                WriteScars(key, []);
+                Send(p.Peer, Delivery.Reliable);
+            }
+    }
+
+    private void WriteScars((PropId? Prop, uint Object) key, List<Scar> scars)
+    {
+        _writer.Begin(MessageType.Scars).Bool(key.Prop != null);
+        if (key.Prop is { } prop)
+            prop.Write(_writer);
+        else
+            _writer.VarUInt(key.Object);
+        _writer.Byte((byte)scars.Count);
+        foreach (var scar in scars)
+            scar.Write(_writer);
     }
 
     // --- What is gone ---------------------------------------------------------------------------

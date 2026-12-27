@@ -62,6 +62,27 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         _camera.LookAtFromPosition(at + from.Rotated(Vector3.Up, facing), at + Vector3.Up * 0.7f);
     }
     private float _ran;
+    /// <summary>What tools were used on.</summary>
+    private readonly System.Collections.Generic.Dictionary<PropId, Scar[]> _worked = [];
+
+    /// <summary>A tree and two boulders someone has been at, each seen from the side they stood on.</summary>
+    private System.Collections.Generic.IEnumerable<(string, Vector3, Vector3)> Worked(TerrainMap map, Vector3 near)
+    {
+        var (tx, tz) = TerrainMap.TileOf((int)near.X, (int)near.Z);
+        var all = (from x in Enumerable.Range(tx - 12, 25) from z in Enumerable.Range(tz - 12, 25) from p in map.Flora.InTile((x, z))
+                   orderby p.Position.ToGodot().DistanceTo(near) select (Id: new PropId((short)x, (short)z, p.Index), Prop: p)).ToList();
+        var trees = all.Where(a => a.Prop.IsTree).ToList();
+        var rocks = all.Where(a => a.Prop.Kind == PropKind.Rock && a.Prop.Scale > 0.8f).ToList();
+        foreach (var (name, (id, prop), count) in new[] { ("1j-tree", trees[0], 1), ("1k-tree", trees[1], 9), ("1l-boulder", rocks[0], 4), ("1m-boulder", rocks[1], 11) })
+        {
+            var random = new System.Random(5);
+            float Some(float most) => (random.NextSingle() * 2f - 1f) * most;
+            _worked[id] = [.. Enumerable.Range(0, count).Select(_ => prop.IsTree ? Scar.At(0.4f + Some(0.12f), 1.1f + Some(0.08f), 2) : Scar.At(0.4f + Some(0.7f), prop.Scale * (0.45f + Some(0.35f)), 2))];
+            float side = 0.4f + prop.Yaw + 0.5f;
+            var at = prop.Position.ToGodot() + Vector3.Up * (prop.IsTree ? 1.1f : prop.Scale * 0.5f);
+            yield return (name, at + new Vector3(Mathf.Sin(side), 0.35f, Mathf.Cos(side)) * (prop.IsTree ? 1.5f : prop.Scale * 2.6f), at);
+        }
+    }
 
     public override void _Ready()
     {
@@ -74,7 +95,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         var land = map.Land;
         AddChild(_atmosphere);
         AddChild(new GroundView(map));
-        AddChild(new LandScenery(map));
+        AddChild(new LandScenery(map, cuts: new Cuts((prop, _) => prop is { } id && _worked.TryGetValue(id, out var scars) ? scars : [])));
         AddChild(_camera);
 
         Vector3 Ground(float degrees, float inward)
@@ -129,6 +150,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
                 ("1d-swimmer", Lake(5.5f, 3f, 5f), Lake(0f, 0f, 0f)),
                 ("1e-splash", Lake(5.5f, 2.6f, 5f), Lake(0f, 0f, 0f)),
                 .. new[] { "1f-longboat", "1g-canoe", "1h-raft", "1i-longboat-behind" }.Select(n => (n, Lake(5f, 3f, 5f), Lake(0f, 0f, 0f))),
+                .. Worked(map, Place("Forest", 0, 0, 0)),
                 ("1b-lake", Place("Lake 1", 40, 5, 25), Place("Lake 1", 0, -3, 0)),
                 ("1c-under-trees", Place("Forest", 20, 1.7f, 30), Place("Forest", 60, 2f, 60)),
                 ("2-mountains", Place("Mountains 1", -500, 60, -300), Place("Mountains 1", 0, 0, 0)),
@@ -144,6 +166,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
                 ("7c-gorge", Place("Canyon 1", 300, 40, 200), Place("Canyon 1", 180, -20, 60)),
                 // Close to the ground and far from the middle, where numbers are less exact
                 ("7d-far-out", Ground(95, 160) + new Vector3(0, 2, 0), Ground(97, 130)),
+                ("7e-cliff", Ground(20, -7) + new Vector3(0, -5, 0), Ground(21, 1) + new Vector3(0, -7, 0)),
                 ("8-from-above", new Vector3(0, 700, 1500), new Vector3(0, 0, 0)),
                 ("9-over-the-edge", Ground(20, 300) + new Vector3(0, 90, 0), Ground(35, 0)),
                 ("a-islands-from-the-cliff", Ground(60, 6) + new Vector3(0, 3, 0), Isle(0) + new Vector3(0, 10, 0)),
