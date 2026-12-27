@@ -252,7 +252,7 @@ public sealed partial class GameServer
         bool adds = recipe.Makes.Stands != null
             || (recipe.Makes.Large && p.State.Burden != Burden.None && CartWithRoom(p, m.Bench) == 0)
             || (!recipe.Makes.Large && p.Pack.RoomFor(new ItemStack(recipe.Makes.Index, (ushort)recipe.Count)) < recipe.Count);
-        if ((adds && !RoomFor(1)) || (recipe.Makes.Stands is { } stands && SpotFor(p, stands) == null))
+        if ((adds && !RoomFor(1)) || (recipe.Makes.Form is { } stands && SpotFor(p, stands) == null))
             return CraftProblem.NoRoom;
         return CraftProblem.None;
     }
@@ -311,7 +311,7 @@ public sealed partial class GameServer
     private void Finish(ServerPlayer p, Making m)
     {
         // Found before anything is used up, because it must not fail afterwards.
-        var spot = m.Recipe?.Makes.Stands is { } stands ? SpotFor(p, stands) : null;
+        var spot = m.Recipe?.Makes.Form is { } stands ? SpotFor(p, stands) : null;
         foreach (var (kind, count) in CostOf(m))
             if (kind.Large)
                 TakeLarge(p, m.Bench, kind.Index, count);
@@ -350,11 +350,11 @@ public sealed partial class GameServer
     {
         var made = GameData.New(recipe.Makes, recipe.Count);
         Learn(p, made.Item);
-        if (recipe.Makes.Stands is { } stands)
+        if (recipe.Makes.Form is { } stands)
         {
-            uint id = p.State.Frame != 0 ? Objects!.AddAboard(p.State.Frame, Frames.At(p.State.Frame, CurrentTick).ToLocal(spot!.Value), new ObjectForm(stands))
-                : Objects!.Add(spot!.Value, resting: false, new ObjectForm(stands));
-            if (stands == ObjectKind.Campfire)
+            uint id = p.State.Frame != 0 ? Objects!.AddAboard(p.State.Frame, Frames.At(p.State.Frame, CurrentTick).ToLocal(spot!.Value), stands)
+                : Objects!.Add(spot!.Value, resting: false, stands);
+            if (stands.Kind == ObjectKind.Campfire)
                 Objects.SetBurning(id, _options.Data.Fires!.StartSeconds);
             return;
         }
@@ -429,10 +429,11 @@ public sealed partial class GameServer
     // --- Where it goes --------------------------------------------------------------------------
 
     /// <summary>A clear, fairly level place beside someone, preferably in front of them. Null if there is none.</summary>
-    private ObjectPose? SpotFor(ServerPlayer p, ObjectKind kind)
+    private ObjectPose? SpotFor(ServerPlayer p, ObjectForm form)
     {
-        if (kind == ObjectKind.Boat)
-            return SpotForBoat(p);
+        var kind = form.Kind;
+        if (form.Rideable)
+            return SpotForMount(p, form);
         for (int i = 0; i < 4; i++)
         {
             float yaw = FacingOf(p) + i switch { 0 => 0f, 1 => MathF.PI / 2f, 2 => -MathF.PI / 2f, _ => MathF.PI };

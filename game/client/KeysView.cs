@@ -17,7 +17,7 @@ public partial class KeysView : PanelContainer
     private static readonly (string Keys, string What)[] Tests =
     [
         ("Z", "Fly fast through everything, and land again. Shift is faster"), ("I", "Go to the edge of the land"),
-        ("F1 to F5", "Go to where people start"), ("F6 to F10", "Go to other places"), ("F11", "Go to the next of the remaining places"), ("F12", "Go to the next island"), ("L", "Drop a log"), ("K, U, B", "Make a cart, a cannon or a boat"),
+        ("F1 to F5", "Go to where people start"), ("F6 to F10", "Go to other places"), ("F11", "Go to the next of the remaining places"), ("F12", "Go to the next island"), ("L", "Drop a log"), ("K, U, B", "Make a cart, a cannon, or the next kind of boat"),
         ("H, P", "Make a horse, or something that flies"), ("C", "Dig a cellar"), ("G", "Get items"), ("N", "Skip an eighth of the day"), ("V", "Change the weather"), ("J", "Call the next kind of animal, an ambush, a camp or an event"),
     ];
 

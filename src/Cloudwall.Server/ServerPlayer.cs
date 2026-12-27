@@ -186,6 +186,8 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public (uint Flyer, uint Until) Trust;
     /// <summary>Who rows the boat they sit in, or 0.</summary>
     public uint Driver;
+    /// <summary>Which seat they have there.</summary>
+    public byte Seat;
     /// <summary>Where the horse or boat they are on last stood on land or water.</summary>
     public (Vector3 At, float Facing) Stood;
     /// <summary>The cart they pull, or 0.</summary>

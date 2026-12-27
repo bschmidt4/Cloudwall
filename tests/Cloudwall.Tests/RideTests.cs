@@ -97,15 +97,16 @@ public sealed class RideTests
     [Fact]
     public void Boats_float_go_with_the_current_and_hardly_move_on_land()
     {
+        var hull = Hull.Of(BoatKind.Longboat);
         var (still, speed) = Go(Burden.Boat, new Flat(3f));
-        Assert.Equal(Locomotion.RowSpeed, speed, 1);
-        Assert.Equal(3f - Locomotion.BoatDraft, still.Position.Y, 2);
+        Assert.Equal(hull.Speed, speed, 1);
+        Assert.Equal(3f - hull.Draft, still.Position.Y, 2);
         Assert.False(still.Swimming);
         var downstream = new Vector3(0f, 0f, -0.9f);
-        Assert.Equal(Locomotion.RowSpeed + 1.8f, Go(Burden.Boat, new Flat(3f, downstream)).Speed, 1);
+        Assert.Equal(hull.Speed + 1.8f, Go(Burden.Boat, new Flat(3f, downstream)).Speed, 1);
         Assert.Equal(1.8f, Go(Burden.Boat, new Flat(3f, downstream), forward: 0f).Speed, 1);
         // Even the strongest river can be rowed up.
-        Assert.Equal(Locomotion.RowSpeed - 1.8f, Go(Burden.Boat, new Flat(3f, -downstream)).Speed, 1);
+        Assert.Equal(hull.Speed - 1.8f, Go(Burden.Boat, new Flat(3f, -downstream)).Speed, 1);
         Assert.Equal(Locomotion.BeachedSpeed, Go(Burden.Boat, new Flat()).Speed, 1);
     }
 
@@ -141,6 +142,8 @@ public sealed class RideTests
     }
 
     // --- Together -------------------------------------------------------------------------------
+
+    private static readonly ObjectForm Longboat = ObjectForm.BoatOf(BoatKind.Longboat);
 
     private static uint Put(Session s, ObjectForm form, Vector3 at, params ItemStack[] cargo) =>
         s.Objects.Add(MountShape.Pose(at with { Y = s.Map.HeightAt(at.X, at.Z) }, 0f), resting: true, form, cargo);
@@ -212,11 +215,12 @@ public sealed class RideTests
     }
 
     [Fact]
-    public void Two_go_by_boat_and_whoever_is_left_rows_on()
+    public void A_canoe_has_two_seats_and_whoever_is_left_rows_on()
     {
         var s = new Session(Start(), data: Data);
         ClientSession ann = s.Join("Ann"), ben = s.Join("Ben"), cid = s.Join("Cid");
-        uint boat = Put(s, ObjectForm.Boat, Start() + new Vector3(0.5f, 0f, 0f), new ItemStack(Log, 2));
+        var canoe = ObjectForm.BoatOf(BoatKind.Canoe);
+        uint boat = Put(s, canoe, Start() + new Vector3(0.5f, 0f, 0f), new ItemStack(Log, 2));
         s.Run(20);
         ann.Mount(boat);
         s.Run(6);
@@ -238,10 +242,105 @@ public sealed class RideTests
         s.Clients.Remove(ann);
         s.Run(20);
         Assert.Equal(Burden.Boat, second.Predicted.Burden);
-        Assert.Equal(new Ridden(ObjectForm.Boat, Cargo: 2), second.Rides);
+        Assert.Equal(new Ridden(canoe, Cargo: 2), second.Rides);
         second.PutDown();
         s.Run(20);
         Assert.Equal(new ItemStack(Log, 2), Assert.Single(s.Objects.CargoOf(Only(s, ObjectKind.Boat))!));
+    }
+
+    /// <summary>One rows, three sit. When the first leaves, the next has the oars and the others stay in their seats.</summary>
+    [Fact]
+    public void A_longboat_has_room_for_four()
+    {
+        var s = new Session(Start(), data: Data);
+        var all = new[] { "Ann", "Ben", "Cid", "Dan", "Eve" }.Select(n => s.Join(n)).ToList();
+        uint boat = Put(s, Longboat, Start() + new Vector3(0.5f, 0f, 0f));
+        s.Run(20);
+        all[0].Mount(boat);
+        s.Run(6);
+        foreach (var c in all.Skip(1))
+        {
+            c.Board(all[0].LocalId);
+            s.Run(6);
+        }
+        Assert.Equal([Burden.Boat, Burden.Seat, Burden.Seat, Burden.Seat, Burden.None], all.Select(c => c.Predicted.Burden));
+        Assert.Equal([0, 1, 2], all.Skip(1).Take(3).Select(c => (int)c.Rides!.Value.Seat));
+        void Apart()
+        {
+            var places = all.Where(c => c.Predicted.Burden is Burden.Boat or Burden.Seat).Select(c => c.Predicted.Position).ToList();
+            for (int i = 0; i < places.Count; i++)
+                for (int k = 0; k < i; k++)
+                    Assert.InRange(Vector3.Distance(places[i], places[k]), 0.7f, 4f);
+        }
+        Apart();
+        all[0].PutDown();
+        s.Run(10);
+        Assert.Equal([Burden.None, Burden.Boat, Burden.Seat, Burden.Seat, Burden.None], all.Select(c => c.Predicted.Burden));
+        Assert.All(all.Skip(2).Take(2), c => Assert.Equal(all[1].LocalId, c.Rides!.Value.Driver));
+        s.Control = c => c == all[1] ? (0f, 1f, 1f, Buttons.None) : default;
+        s.Run(60);
+        Apart();
+        // The seat that became free can be taken again.
+        s.Control = null;
+        s.Server.MoveTo(all[4].LocalId, all[1].Predicted.Position + new Vector3(0.5f, 0f, 0f));
+        s.Run(10);
+        all[4].Board(all[1].LocalId);
+        s.Run(6);
+        Assert.Equal((byte)0, all[4].Rides!.Value.Seat);
+    }
+
+    [Theory]
+    [InlineData(BoatKind.Longboat, "boat")]
+    [InlineData(BoatKind.Canoe, "canoe")]
+    [InlineData(BoatKind.Raft, "raft")]
+    public void Every_kind_of_boat_stays_what_it_is(BoatKind kind, string item)
+    {
+        var form = ObjectForm.BoatOf(kind);
+        Assert.Equal(form, ObjectForm.From((byte)ObjectKind.Boat, form.Details));
+        Assert.Equal(form, Data.Find(item)!.Form);
+        Assert.NotNull(Data.RecipeFor(Data.Find(item)!));
+        var s = new Session(Start(), data: Data);
+        ClientSession ann = s.Join("Ann"), ben = s.Join("Ben");
+        uint boat = Put(s, form, Start() + new Vector3(0.8f, 0f, 0f));
+        s.Run(20);
+        Assert.Equal(form, ben.Objects[boat].Form);
+        ann.Lift(boat);
+        s.Run(6);
+        Assert.Equal(Data.Find(item)!.Index, ann.Shoulder);
+        ann.PutDown();
+        s.Run(30);
+        boat = Only(s, ObjectKind.Boat);
+        Assert.Equal(form, s.Objects.FormOf(boat));
+        ann.Mount(boat);
+        s.Run(6);
+        Assert.Equal((Burden.Boat, kind), (ann.Predicted.Burden, ann.Predicted.Boat));
+        Assert.Equal(form, ben.Entities[ann.LocalId].Rides!.Value.Form);
+        ben.Board(ann.LocalId);
+        s.Run(6);
+        Assert.Equal(form, ben.Rides!.Value.Form);
+        // No corrections: they know how fast it is.
+        s.Control = c => c == ann ? (0f, 1f, 1f, Buttons.None) : default;
+        s.Run(60);
+        s.Control = null;
+        ann.PutDown();
+        ben.PutDown();
+        s.Run(20);
+        Assert.Equal(form, s.Objects.FormOf(Only(s, ObjectKind.Boat)));
+    }
+
+    [Fact]
+    public void A_canoe_is_the_quickest_and_a_raft_the_slowest()
+    {
+        float Row(BoatKind kind)
+        {
+            var s = new MoveState { Burden = Burden.Boat, Boat = kind, Flags = MoveFlags.Grounded };
+            for (int i = 0; i < 120; i++)
+                Locomotion.Step(ref s, PlayerInput.Create((uint)i, 0f, 1f, 0f, Buttons.None), new Flat(3f), new FrameTable(), i);
+            Assert.Equal(3f - Hull.Of(kind).Draft, s.Position.Y, 2);
+            return s.Velocity.Length();
+        }
+        Assert.True(Row(BoatKind.Canoe) > Row(BoatKind.Longboat) + 0.5f);
+        Assert.True(Row(BoatKind.Longboat) > Row(BoatKind.Raft) + 0.5f);
     }
 
     [Fact]
@@ -249,8 +348,8 @@ public sealed class RideTests
     {
         var s = new Session(Start(), data: Data);
         var ann = s.Join("Ann");
-        uint boat = Put(s, ObjectForm.Boat, Start() + new Vector3(0.8f, 0f, 0f));
-        for (int i = 0; i < 5; i++)
+        uint boat = Put(s, Longboat, Start() + new Vector3(0.8f, 0f, 0f));
+        for (int i = 0; i <= Data.Hauling.BoatHolds; i++)
         {
             uint log = s.Objects.Add(new ObjectPose(Start() + new Vector3(0f, 0.3f, 0.8f), Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 1.57f)), resting: true);
             s.Run(20);
@@ -266,7 +365,7 @@ public sealed class RideTests
         ann.Lift(boat);
         s.Run(5);
         Assert.Equal(Burden.None, ann.Predicted.Burden);
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < Data.Hauling.BoatHolds; i++)
         {
             ann.UnloadCart(boat, Log);
             s.Run(5);
@@ -275,7 +374,7 @@ public sealed class RideTests
         }
         ann.Lift(boat);
         s.Run(5);
-        Assert.Equal(Data.Items.Single(i => i.Stands == ObjectKind.Boat).Index, ann.Shoulder);
+        Assert.Equal(Data.Find("boat")!.Index, ann.Shoulder);
         Assert.DoesNotContain(s.Objects.Ids, id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Boat);
         ann.PutDown();
         s.Run(20);
@@ -329,12 +428,12 @@ public sealed class RideTests
         var s = new Session(Start(), store, Data);
         ClientSession ann = s.Join("Ann"), ben = s.Join("Ben");
         Put(s, ObjectForm.HorseOf(3), Start() + new Vector3(1f, 0f, 0f));
-        Put(s, ObjectForm.Boat, Start() + new Vector3(-1f, 0f, 0f), new ItemStack(Log, 3));
+        Put(s, Longboat, Start() + new Vector3(-1f, 0f, 0f), new ItemStack(Log, 3));
         var end = Start() + new Vector3(0f, 0f, -1f);
         uint cart = s.Objects.Add(CartShape.Pose(end + new Vector3(0f, 0f, CartShape.Longest), end), resting: true, ObjectForm.Cart, [new ItemStack(Log, 2)]);
         var random = new Random(7);
         var did = new HashSet<Burden>();
-        ushort boatItem = Data.Items.Single(i => i.Stands == ObjectKind.Boat).Index;
+        ushort boatItem = Data.Find("boat")!.Index;
         for (int i = 0; i < 2500; i++)
         {
             var who = s.Clients[random.Next(2)];
@@ -415,7 +514,7 @@ public sealed class RideTests
         // A boat with its back to a wall has its second seat on this side of it.
         s.Server.MoveTo(ann.LocalId, Start());
         s.Server.MoveTo(ben.LocalId, Start() + new Vector3(-0.8f, 0f, 0f));
-        uint boat = s.Objects.Add(MountShape.Pose(Start(), MathF.PI / 2f), resting: true, ObjectForm.Boat);
+        uint boat = s.Objects.Add(MountShape.Pose(Start(), MathF.PI / 2f), resting: true, Longboat);
         s.Run(20);
         ann.Mount(boat);
         s.Run(6);
@@ -438,7 +537,7 @@ public sealed class RideTests
     {
         var s = new Session(Start(), data: Data);
         ClientSession ann = s.Join("Ann"), ben = s.Join("Ben"), cid = s.Join("Cid");
-        uint mount = Put(s, kind == ObjectKind.Boat ? ObjectForm.Boat : ObjectForm.HorseOf(0), Start() + new Vector3(0.8f, 0f, 0f));
+        uint mount = Put(s, kind == ObjectKind.Boat ? Longboat : ObjectForm.HorseOf(0), Start() + new Vector3(0.8f, 0f, 0f));
         s.Run(20);
         ann.Mount(mount);
         s.Run(6);
@@ -550,7 +649,7 @@ public sealed class RideTests
     [Fact]
     public void What_people_ride_survives_the_way_over_the_net()
     {
-        foreach (var what in new Ridden?[] { null, new(ObjectForm.HorseOf(3)), new(ObjectForm.Boat, Cargo: 4), new(ObjectForm.Boat, Driver: 70_000) })
+        foreach (var what in new Ridden?[] { null, new(ObjectForm.HorseOf(3)), new(Longboat, Cargo: 4), new(Longboat, Driver: 70_000, Seat: 2), new(ObjectForm.BoatOf(BoatKind.Raft), Cargo: 1) })
         {
             var w = new PacketWriter();
             Ridden.Write(w, what);

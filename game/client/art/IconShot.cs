@@ -52,7 +52,7 @@ public partial class IconShot(string only) : Node
         {
             "glider" => Arts.Model("glider"),
             "silk_glider" => Tinted("glider", new Color(0.75f, 0.95f, 1.15f)),
-            "hatch" => Hatch(), "cart" => new CartModel(), "campfire" => Lit(), "cannon" => new CannonModel(), "boat" => Arts.Model("boat"),
+            "hatch" => Hatch(), "cart" => new CartModel(), "campfire" => Lit(), "cannon" => new CannonModel(), "boat" => Arts.Model("longboat"), "canoe" or "raft" => Arts.Model(kind.Id),
             _ => data.Pieces.FirstOrDefault(p => p.Item == kind) is { } piece ? new MeshInstance3D { Mesh = BuildingField.MeshOf(piece.Shape, piece.Material) } : null,
         };
         if (model == null)

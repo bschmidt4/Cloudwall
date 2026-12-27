@@ -43,8 +43,10 @@ namespace Cloudwall.Shared.Items;
 public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, int Stack, int Uses, uint Color, ToolKind Tool, int Power, bool Large = false, ObjectKind? Stands = null,
     int Food = 0, int Water = 0, int BurnSeconds = 0, Effect Effect = Effect.None, bool Seasoning = false,
     WornOn Worn = WornOn.None, float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f, Power? Grants = null,
-    float Breaks = 0f, BlastKind? Blast = null, GunLoad? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false, float Value = 0f, int Grapple = 0)
+    float Breaks = 0f, BlastKind? Blast = null, GunLoad? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false, float Value = 0f, int Grapple = 0, BoatKind Boat = default)
 {
+    /// <summary>What stands there once it is made or put down.</summary>
+    public ObjectForm? Form => Stands is not { } kind ? null : kind == ObjectKind.Boat ? ObjectForm.BoatOf(Boat) : new ObjectForm(kind);
     /// <summary>Whether it can be eaten as it is, or cooked.</summary>
     public bool Edible => Food > 0 || Water > 0;
 }
@@ -102,8 +104,12 @@ public sealed record GatherRules(
 
 /// <param name="CartHolds">How many large things fit in a cart.</param>
 /// <param name="SlowPercentEach">How much slower each of them makes whoever pulls it.</param>
-/// <param name="BoatHolds">How many fit in a boat.</param>
-public sealed record HaulRules([property: JsonRequired] int CartHolds, [property: JsonRequired] int SlowPercentEach, int BoatHolds = 4);
+/// <param name="BoatHolds">How many fit in a longboat, and then in the others.</param>
+public sealed record HaulRules([property: JsonRequired] int CartHolds, [property: JsonRequired] int SlowPercentEach, int BoatHolds = 6, int CanoeHolds = 1, int RaftHolds = 4)
+{
+    /// <summary>How many fit into a cart or a boat.</summary>
+    public int HoldsOf(in ObjectForm form) => form.Kind != ObjectKind.Boat ? CartHolds : form.Boat switch { BoatKind.Canoe => CanoeHolds, BoatKind.Raft => RaftHolds, _ => BoatHolds };
+}
 
 /// <param name="SlowestPercent">How much slower a player is when carrying the most they can.</param>
 public sealed record PackRules(int Slots, int ComfortGrams, int MaxGrams, int SlowestPercent);
@@ -387,7 +393,7 @@ public sealed partial class GameData
             Check(line.Uses == 0 || line.Stack == 1, $"items.json: {line.Id} wears out, so its stack must be 1.");
             Check(line.Tool is "" or "axe" or "pick" or "shovel" or "hammer" or "rod", $"items.json: the tool of {line.Id} must be axe, pick, shovel, hammer or rod.");
             Check(!line.Large || line is { Stack: 1, Uses: 0, Tool: "" }, $"items.json: {line.Id} is large, so it can't stack, wear out or be a tool.");
-            Check(line.Stands is "" or "bench" or "cart" or "fire" or "cannon" or "boat", $"items.json: {line.Id} can only stand as a bench, cart, fire, cannon or boat.");
+            Check(line.Stands is "" or "bench" or "cart" or "fire" or "cannon" or "boat" or "canoe" or "raft", $"items.json: {line.Id} can only stand as a bench, cart, fire, cannon, boat, canoe or raft.");
             Check(line.Stands != "cannon" || file.Cannon != null, $"items.json: {line.Id} is a cannon, so rules.json needs cannon.");
             Check(line.Stands != "fire" || file.Fires != null, $"items.json: {line.Id} is a fire, so rules.json needs fires.");
             Check(line.Food is >= 0 and <= 100 && line.Water is >= 0 and <= 100, $"items.json: the food and water of {line.Id} must be 0 to 100.");
@@ -430,10 +436,11 @@ public sealed partial class GameData
                 $"items.json: the color of {line.Id} must look like 8a6240.");
             var kind = new ItemKind((ushort)kinds.Count, line.Id, line.Name, Grams(line.Kg), line.Stack, line.Uses, color,
                 line.Tool == "" ? ToolKind.None : Enum.Parse<ToolKind>(line.Tool, ignoreCase: true), line.Power, line.Large,
-                line.Stands switch { "" => null, "bench" => ObjectKind.Bench, "fire" => ObjectKind.Campfire, "cannon" => ObjectKind.Cannon, "boat" => ObjectKind.Boat, _ => ObjectKind.Cart },
+                line.Stands switch { "" => null, "bench" => ObjectKind.Bench, "fire" => ObjectKind.Campfire, "cannon" => ObjectKind.Cannon, "boat" or "canoe" or "raft" => ObjectKind.Boat, _ => ObjectKind.Cart },
                 line.Food, line.Water, (int)MathF.Round(line.BurnMinutes * 60f), EffectCalled(line.Effect, $"items.json: the effect of {line.Id}"), line.Seasoning,
                 line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, "arm" => WornOn.Arm, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds, line.Weapon, line.Armor, line.Bow, line.Arrow, line.Cures, line.Glide,
-                line.Grants == "" ? null : Enum.Parse<Power>(line.Grants, ignoreCase: true), line.Breaks, line.Blast, Spell: line.Spell, Filters: line.Filters, Dry: line.Dry, Hides: line.Hides, Metal: line.Metal, Value: line.Value, Grapple: line.Grapple);
+                line.Grants == "" ? null : Enum.Parse<Power>(line.Grants, ignoreCase: true), line.Breaks, line.Blast, Spell: line.Spell, Filters: line.Filters, Dry: line.Dry, Hides: line.Hides, Metal: line.Metal, Value: line.Value, Grapple: line.Grapple,
+                Boat: line.Stands switch { "canoe" => BoatKind.Canoe, "raft" => BoatKind.Raft, _ => BoatKind.Longboat });
             Check(_byId.TryAdd(kind.Id, kind), $"items.json: {line.Id} is listed twice.");
             kinds.Add(kind);
         }
@@ -447,7 +454,7 @@ public sealed partial class GameData
         Check(Gathering is not { Log.Large: false }, "items.json: log must be large.");
         Hauling = file.Hauling ?? new HaulRules(8, 5);
         Check(Hauling.CartHolds is >= 1 and <= 50, "rules.json: cartHolds must be 1 to 50.");
-        Check(Hauling.BoatHolds is >= 1 and <= 50, "rules.json: boatHolds must be 1 to 50.");
+        Check(Hauling.BoatHolds is >= 1 and <= 50 && Hauling.CanoeHolds is >= 0 and <= 50 && Hauling.RaftHolds is >= 0 and <= 50, "rules.json: boatHolds must be 1 to 50, canoeHolds and raftHolds 0 to 50.");
         Check(Hauling.SlowPercentEach is >= 0 and <= 50, "rules.json: slowPercentEach must be 0 to 50.");
         Recipes = ReadRecipes(recipes);
         LargeDropHours = file.LargeDropHours;

@@ -833,5 +833,30 @@
     "task": "01a2b894-68d5-77c1-bcac-d7c63af4173d",
     "status": "done",
     "credits": 5
+  },
+  "canoe": {
+    "task": "01a2b8d2-153a-7138-bb39-16507675671c",
+    "status": "done",
+    "credits": 15
+  },
+  "raft-picture": {
+    "task": "01a2b8dc-1ccb-70e1-b494-515b8052dae2",
+    "status": "done",
+    "credits": 4
+  },
+  "longboat-picture": {
+    "task": "01a2b8dc-1cd1-74bd-b433-058f97bf4a14",
+    "status": "done",
+    "credits": 4
+  },
+  "raft": {
+    "task": "01a2b8dc-9864-7778-90e3-38810e010919",
+    "status": "done",
+    "credits": 15
+  },
+  "longboat": {
+    "task": "01a2b8dc-986b-70bd-9418-62f54d75e38f",
+    "status": "done",
+    "credits": 15
   }
 }

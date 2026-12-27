@@ -6,15 +6,15 @@ public static partial class Locomotion
 {
     /// <summary>How fast a horse goes: usually, in a hurry, and with a cart behind it.</summary>
     public const float TrotSpeed = 7f, GallopSpeed = 12f, TeamSpeed = 8f;
-    /// <summary>How fast someone rows in still water, and drags a boat they sit in over the ground.</summary>
-    public const float RowSpeed = 3.5f, BeachedSpeed = 0.9f;
+    /// <summary>How fast someone drags a boat they sit in over the ground. See <see cref="Hull"/> for the water.</summary>
+    public const float BeachedSpeed = 0.9f;
     /// <summary>A current takes a boat along this many times as fast as someone who swims.</summary>
     public const float BoatDrift = 2f;
     /// <summary>How much faster everyone is on a road.</summary>
     public const float RoadSpeed = 1.1f;
-    /// <summary>How deep a boat and a horse lie in the water.</summary>
-    public const float BoatDraft = 0.3f, HorseDraft = 1.3f;
-    private const float HorseAcceleration = 14f, BoatAcceleration = 5f, HorseSwimSpeed = 2.5f;
+    /// <summary>How deep a horse lies in the water.</summary>
+    public const float HorseDraft = 1.3f;
+    private const float HorseAcceleration = 14f, HorseSwimSpeed = 2.5f;
     /// <summary>What a horse or a boat with someone on it takes up. More than someone on foot, so that no horse fits through a door.</summary>
     public const float RiderRadius = 0.6f, RiderHeight = 2.5f;
 
@@ -34,14 +34,15 @@ public static partial class Locomotion
         }
         var world = narrow.Riding;
         bool boat = s.Burden == Burden.Boat, team = s.Burden == Burden.Team, grounded = s.Grounded, moving = direction != Vector3.Zero;
-        float draft = boat ? BoatDraft : HorseDraft;
+        var hull = Hull.Of(s.Boat);
+        float draft = boat ? hull.Draft : HorseDraft;
         Vector3 start = feet, horizontal = new(s.Velocity.X, 0f, s.Velocity.Z);
         float vertical = s.Velocity.Y;
         // Whatever swims rests on the ground only where the water is too shallow for it.
         if (surface - feet.Y > draft - 0.05f)
         {
-            float speed = boat ? RowSpeed : HorseSwimSpeed;
-            horizontal = Approach(horizontal, direction * (speed * s.Pace) + flow * (boat ? BoatDrift : 1f), (boat ? BoatAcceleration : AirAcceleration) * dt);
+            float speed = boat ? hull.Speed : HorseSwimSpeed;
+            horizontal = Approach(horizontal, direction * (speed * s.Pace) + flow * (boat ? BoatDrift : 1f), (boat ? hull.Acceleration : AirAcceleration) * dt);
             float rise = Math.Clamp((surface - draft - feet.Y) * 5f, -3f, 3f);
             vertical = Approach(new Vector3(0f, vertical, 0f), new Vector3(0f, rise, 0f), 60f * dt).Y;
             Float(ref feet, ref horizontal, vertical, world);
@@ -83,7 +84,7 @@ public static partial class Locomotion
             Haul(ref s, start, ref feet, ref horizontal, grounded, narrow, frames, tick);
         // A horse looks where it goes, and not at once where it is told to.
         if (moving)
-            s.Facing = TurnTo(s.Facing, MathF.Atan2(-direction.X, -direction.Z), (boat ? 1.6f : 6f) * dt);
+            s.Facing = TurnTo(s.Facing, MathF.Atan2(-direction.X, -direction.Z), (boat ? hull.Turn : 6f) * dt);
         s.AirTicks = grounded ? (byte)0 : s.AirTicks == byte.MaxValue ? byte.MaxValue : (byte)(s.AirTicks + 1);
         s.JumpWait = 0;
         s.Set(MoveFlags.Grounded, grounded);

@@ -28,6 +28,39 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
     private CharacterView? _runner;
     private Vector3 _around, _lake;
     private float _fell;
+    private readonly System.Collections.Generic.List<CharacterView> _crew = [];
+    private int _manned = -1;
+
+    /// <summary>A boat with everyone in it, on its way across the lake.</summary>
+    private void Boat(string name, float delta)
+    {
+        var kind = name[1] switch { 'g' => Shared.Sim.BoatKind.Canoe, 'h' => Shared.Sim.BoatKind.Raft, _ => Shared.Sim.BoatKind.Longboat };
+        var form = Shared.Sim.ObjectForm.BoatOf(kind);
+        if (_manned != _stop)
+        {
+            _crew.ForEach(c => c.QueueFree());
+            _crew.Clear();
+            for (int i = 0; i <= form.Hull.Seats.Length; i++)
+            {
+                var one = new CharacterView(i % 2 == 0 ? "man" : "woman", "");
+                AddChild(one);
+                one.Ride(new Shared.Sim.Ridden(form, Driver: i == 0 ? 0u : 1u, Cargo: kind == Shared.Sim.BoatKind.Raft ? (byte)2 : (byte)1, Seat: (byte)System.Math.Max(0, i - 1)));
+                _crew.Add(one);
+            }
+            _manned = _stop;
+        }
+        _ran += delta * 0.25f;
+        var at = _lake + new Vector3(Mathf.Cos(_ran) * 9f, -form.Hull.Draft, Mathf.Sin(_ran) * 9f);
+        float facing = -_ran - Mathf.Pi;
+        for (int i = 0; i < _crew.Count; i++)
+        {
+            _crew[i].Position = at + (i == 0 ? Vector3.Zero : form.Hull.SeatAt(i - 1, facing).ToGodot());
+            _crew[i].Tread(_crew[i].Position, facing, 0, delta);
+            _crew[i].Pose(facing, Shared.Sim.MoveFlags.Grounded, swings: false);
+        }
+        var from = name[1] == 'i' ? new Vector3(0.8f, 3.4f, 5.4f) : kind == Shared.Sim.BoatKind.Longboat ? new Vector3(2.4f, 2.3f, -2.6f) : new Vector3(1.9f, 1.7f, -2.4f);
+        _camera.LookAtFromPosition(at + from.Rotated(Vector3.Up, facing), at + Vector3.Up * 0.7f);
+    }
     private float _ran;
 
     public override void _Ready()
@@ -95,6 +128,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
                 ("1a-runner", _around + new Vector3(0, 3.4f, 5.6f), _around + new Vector3(0, 0f, 1.5f)),
                 ("1d-swimmer", Lake(5.5f, 3f, 5f), Lake(0f, 0f, 0f)),
                 ("1e-splash", Lake(5.5f, 2.6f, 5f), Lake(0f, 0f, 0f)),
+                .. new[] { "1f-longboat", "1g-canoe", "1h-raft", "1i-longboat-behind" }.Select(n => (n, Lake(5f, 3f, 5f), Lake(0f, 0f, 0f))),
                 ("1b-lake", Place("Lake 1", 40, 5, 25), Place("Lake 1", 0, -3, 0)),
                 ("1c-under-trees", Place("Forest", 20, 1.7f, 30), Place("Forest", 60, 2f, 60)),
                 ("2-mountains", Place("Mountains 1", -500, 60, -300), Place("Mountains 1", 0, 0, 0)),
@@ -169,6 +203,8 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             _runner.Tread(_runner.Position, -_ran - Mathf.Pi, 0, (float)delta);
             _runner.Pose(-_ran - Mathf.Pi, swims ? Shared.Sim.MoveFlags.Swimming : falls ? Shared.Sim.MoveFlags.None : Shared.Sim.MoveFlags.Grounded | Shared.Sim.MoveFlags.Sprinting, swings: false);
         }
+        if (name[0] == '1' && name[1] is >= 'f' and <= 'i')
+            Boat(name, (float)delta);
         _slowest = System.Math.Max(_slowest, _frame > 1 ? delta : 0);
         _frame++;
         if (_frame > SettleFrames)

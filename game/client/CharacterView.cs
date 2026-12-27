@@ -78,18 +78,20 @@ public partial class CharacterView : Node3D
             return;
         _rides = what;
         _mount?.QueueFree();
-        _mount = what is not { Driver: 0 } it ? null : it.Form.Kind switch { ObjectKind.Horse => new HorseModel(it.Form.Variant, saddle: true), ObjectKind.Flyer => new FlyerModel(it.Form.Flyer, saddle: true), _ => new BoatModel() };
+        _mount = what is not { Driver: 0 } it ? null : it.Form.Kind switch { ObjectKind.Horse => new HorseModel(it.Form.Variant, saddle: true), ObjectKind.Flyer => new FlyerModel(it.Form.Flyer, saddle: true), _ => new BoatModel(it.Form.Boat) };
         if (_mount != null)
             AddChild(_mount);
         (_mount as BoatModel)?.Show(what!.Value.Cargo);
         // Sitting, their hips are half a meter up already.
-        _seat = what == null ? 0f : what.Value.Form.Kind switch { ObjectKind.Horse => HorseModel.Back - 0.52f, ObjectKind.Flyer => FlyerModel.Back * what.Value.Form.Flyer.Size - Locomotion.FlyerBelow - 0.52f, _ => -0.12f };
+        _seat = what == null ? 0f : what.Value.Form.Kind switch { ObjectKind.Horse => HorseModel.Back - 0.52f, ObjectKind.Flyer => FlyerModel.Back * what.Value.Form.Flyer.Size - Locomotion.FlyerBelow - 0.52f, _ => BoatModel.SeatOf(what.Value.Form.Boat) };
         if (_mount is FlyerModel)
             _mount.Position = new Vector3(0, -Locomotion.FlyerBelow, 0);
         _name.Position = new Vector3(0, 2.2f + _seat, 0);
         _voice.Position = new Vector3(0, 2.45f + _seat, 0);
     }
 
+    /// <summary>Whether they stand on a raft.</summary>
+    private bool Upright => _rides is { Form: { Kind: ObjectKind.Boat } boat } && BoatModel.StandsIn(boat.Boat);
     private bool Astride => _rides?.Form.Kind is ObjectKind.Horse or ObjectKind.Flyer;
 
     // --- Moving --------------------------------------------------------------------------------
@@ -136,10 +138,10 @@ public partial class CharacterView : Node3D
         if (IsInsideTree())
         {
             Wake.Tread(GetInstanceId(), GlobalPosition, delta, _rides != null ? 1.6f : 1f);
-            var (tall, wide) = _rides?.Form.Kind switch { null => (1.75f, 0.35f), ObjectKind.Boat => (1f, 1f), _ => (2f, 0.7f) };
-            Ripples.Touch(GetInstanceId(), GlobalPosition, tall, wide, delta, alive: true);
-            if (_rides is { Form.Kind: ObjectKind.Boat, Driver: 0 })
-                Ripples.Keep(GlobalPosition, GlobalBasis.Z);
+            if (_rides is not { Form: { Kind: ObjectKind.Boat } boat })
+                Ripples.Touch(GetInstanceId(), GlobalPosition, _rides == null ? 1.75f : 2f, _rides == null ? 0.35f : 0.7f, delta, alive: true);
+            else if (_rides.Value.Driver == 0)
+                BoatModel.Stir(GetInstanceId(), boat.Boat, GlobalPosition, GlobalBasis.Z, delta);
         }
     }
 
@@ -203,7 +205,7 @@ public partial class CharacterView : Node3D
             // Whoever comes into view asleep was lying there already.
             _body.Play("sleep", 0.5f, blend: _posed ? 0.22f : 0f);
         else if (_rides != null)
-            _body.Play("sit", 0.6f, blend: _posed ? -1f : 0f);
+            _body.Play(Upright ? "idle" : "sit", 0.6f, blend: _posed ? -1f : 0f);
         else if (Is(MoveFlags.Gliding))
             _body.Play("hang");
         else if (Is(MoveFlags.Swimming))
@@ -245,6 +247,15 @@ public partial class CharacterView : Node3D
         _tilt = Mathf.Lerp(_tilt, tilt, 1f - Mathf.Exp(-10f * delta));
         _lean.Rotation = new Vector3(_tilt, 0, 0);
         _lean.Position = new Vector3(0, _seat, _glider != null ? -_tilt * -1.6f : 0f) + Vector3.Up * _afloat;
+        if (_rides is { Form: { Kind: ObjectKind.Boat, Boat: BoatKind.Canoe } })
+        {
+            // It is too shallow for anything but legs stretched out.
+            foreach (var (hip, knee, foot, side) in new[] { (_leftHip, _leftKnee, _leftFoot, -1f), (_rightHip, _rightKnee, _rightFoot, 1f) })
+            {
+                _body.Point(hip, knee, new Vector3(side * 0.12f, 0.32f, -1f));
+                _body.Point(knee, foot, new Vector3(side * -0.05f, -0.42f, -1f));
+            }
+        }
         if (!Astride)
             return;
         // Legs around whatever they ride
@@ -315,6 +326,29 @@ public partial class CharacterView : Node3D
         Hand(_strap, _leftElbow, _leftHand, turn, _leftShare, -0.08f);
         _swing = Mathf.MoveToward(_swing, 0f, delta / SwingSeconds);
         _untilNext -= delta;
+    }
+
+    /// <summary>Puts both hands on the oars, or on whatever else moves the boat.</summary>
+    private void Row(BoatModel boat)
+    {
+        var (left, right) = boat.Hands;
+        Grasp(_leftArm, _leftElbow, _leftHand, _body.ToLocal(boat.ToGlobal(left)), new Vector3(-0.5f, -1f, 0.3f));
+        Grasp(_rightArm, _rightElbow, _rightHand, _body.ToLocal(boat.ToGlobal(right)), new Vector3(0.5f, -1f, 0.3f));
+    }
+
+    /// <summary>Bends an arm so that its hand gets to a place, or as close as it can.</summary>
+    /// <param name="bent">Where the elbow goes when the arm is not stretched.</param>
+    private void Grasp(int arm, int elbow, int hand, Vector3 to, Vector3 bent)
+    {
+        Vector3 shoulder = _body.PoseOf(arm).Origin, middle = _body.PoseOf(elbow).Origin, way = to - shoulder;
+        float upper = shoulder.DistanceTo(middle), lower = middle.DistanceTo(_body.PoseOf(hand).Origin), far = Mathf.Clamp(way.Length(), Mathf.Abs(upper - lower) + 0.01f, (upper + lower) * 0.995f);
+        way = way.Normalized();
+        // What the fingers hold is a little further than the wrist.
+        far = Mathf.Max(far - 0.08f, Mathf.Abs(upper - lower) + 0.01f);
+        float along = (upper * upper - lower * lower + far * far) / (2f * far), aside = Mathf.Sqrt(Mathf.Max(0f, upper * upper - along * along));
+        Vector3 bends = shoulder + way * along + (bent - way * bent.Dot(way)).Normalized() * aside;
+        _body.Point(arm, elbow, bends - shoulder);
+        _body.Point(elbow, hand, shoulder + way * far - bends);
     }
 
     /// <summary>Points an arm somewhere. Without a turn it hangs down.</summary>
@@ -527,6 +561,8 @@ public partial class CharacterView : Node3D
         (_mount as BoatModel)?.Step((float)delta, rowed: true);
         Move((float)delta);
         Reach((float)delta);
+        if (_mount is BoatModel boat)
+            Row(boat);
         _body.Settle();
         if (_flash <= 0f)
             return;

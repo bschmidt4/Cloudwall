@@ -30,21 +30,21 @@ public sealed partial class GameServer
         return false;
     }
 
-    /// <summary>Where whoever sits behind a rower is: a little closer if something solid is in the way, or they would end up on its other side.</summary>
-    private Vector3 SeatBehind(ServerPlayer driver)
+    /// <summary>Where a seat in someone's boat is: a little closer to them if something solid is in the way, or whoever has it would end up on its other side.</summary>
+    private Vector3 SeatIn(ServerPlayer driver, byte number)
     {
-        Vector3 up = new(0f, 0.4f, 0f), seat = MountShape.SeatOf(driver.State.Facing);
+        Vector3 up = new(0f, 0.4f, 0f), seat = Hull.Of(driver.State.Boat).SeatAt(number, driver.State.Facing);
         if (_collision.Sweep(driver.World, up, out _))
             return driver.World;
         return driver.World + (_collision.Sweep(driver.World + up, seat, out var hit) ? hit.Travel : seat);
     }
 
     /// <summary>What everyone can see someone ride.</summary>
-    private static Ridden? RiddenBy(ServerPlayer p) =>
-        p.Driver != 0 ? new Ridden(ObjectForm.Boat, p.Driver) : p.Steed is { } steed ? new Ridden(steed.Kind.Form) : p.Mount is { } mount ? new Ridden(mount.Form, Cargo: (byte)Math.Min(255, mount.Contents.Sum(c => c.Count))) : null;
+    private Ridden? RiddenBy(ServerPlayer p) =>
+        p.Driver != 0 ? new Ridden(ObjectForm.BoatOf(_players.TryGetValue(p.Driver, out var rower) ? rower.State.Boat : default), p.Driver, Seat: p.Seat) : p.Steed is { } steed ? new Ridden(steed.Kind.Form) : p.Mount is { } mount ? new Ridden(mount.Form, Cargo: (byte)Math.Min(255, mount.Contents.Sum(c => c.Count))) : null;
 
     /// <summary>How many large things fit.</summary>
-    private int HoldsOf(uint id) => Objects?.FormOf(id)?.Kind == ObjectKind.Boat ? _options.Data.Hauling.BoatHolds : _options.Data.Hauling.CartHolds;
+    private int HoldsOf(uint id) => _options.Data.Hauling.HoldsOf(Objects?.FormOf(id) ?? ObjectForm.Cart);
 
     private bool OnMount(ServerPlayer p, ref PacketReader r)
     {
@@ -75,14 +75,14 @@ public sealed partial class GameServer
         uint id = r.UInt32();
         if (!r.Complete)
             return false;
-        if (p.State is not { Frame: 0, Burden: Burden.None, Climbing: false } || !_players.TryGetValue(id, out var driver) || driver.State.Burden != Burden.Boat || PassengerOf(driver) != null
-            || ObjectForm.Boat.DistanceOutside(MountShape.Pose(driver.World, driver.State.Facing), p.World + new Vector3(0f, 0.9f, 0f)) > GetOnReach
+        if (p.State is not { Frame: 0, Burden: Burden.None, Climbing: false } || !_players.TryGetValue(id, out var driver) || driver.State.Burden != Burden.Boat || FreeSeat(driver) is not { } seat
+            || ObjectForm.BoatOf(driver.State.Boat).DistanceOutside(MountShape.Pose(driver.World, driver.State.Facing), p.World + new Vector3(0f, 0.9f, 0f)) > GetOnReach
             || !Sees(p, driver.World + new Vector3(0f, 1f, 0f)) || !StandsFirm(p) || !MayHaul(p) || !CanGetTo(p, driver.World))
             return true;
         StopMaking(p);
         EndLine(p);
-        p.Driver = id;
-        SitDown(p, Burden.Seat, SeatBehind(driver), driver.State.Facing);
+        (p.Driver, p.Seat) = (id, seat);
+        SitDown(p, Burden.Seat, SeatIn(driver, seat), driver.State.Facing);
         return true;
     }
 
@@ -94,6 +94,7 @@ public sealed partial class GameServer
         p.State.LetGo();
         p.State.Calm();
         p.State.Burden = on;
+        p.State.Boat = on == Burden.Boat && p.Mount is { } mount ? mount.Form.Boat : default;
         (p.State.Position, p.State.Velocity, p.State.Facing, p.State.AirTicks) = (at, Vector3.Zero, facing, 0);
         p.State.Set(MoveFlags.Swimming, false);
         p.State.Set(MoveFlags.Grounded, true);
@@ -109,11 +110,23 @@ public sealed partial class GameServer
         ShowHeld(p);
     }
 
-    private ServerPlayer? PassengerOf(ServerPlayer driver)
+    /// <summary>Those who sit in the boat that someone rows, from the first seat to the last.</summary>
+    private List<ServerPlayer> PassengersOf(ServerPlayer driver)
     {
+        var all = new List<ServerPlayer>();
         foreach (var p in _players.Values)
             if (p.Driver == driver.Id)
-                return p;
+                all.Add(p);
+        all.Sort((a, b) => a.Seat.CompareTo(b.Seat));
+        return all;
+    }
+
+    private byte? FreeSeat(ServerPlayer driver)
+    {
+        var taken = PassengersOf(driver);
+        for (byte seat = 0; seat < Hull.Of(driver.State.Boat).Seats.Length; seat++)
+            if (!taken.Exists(p => p.Seat == seat))
+                return seat;
         return null;
     }
 
@@ -129,7 +142,7 @@ public sealed partial class GameServer
                 LetGo(p);
                 continue;
             }
-            (p.State.Position, p.State.Facing) = (SeatBehind(driver), driver.State.Facing);
+            (p.State.Position, p.State.Facing) = (SeatIn(driver, p.Seat), driver.State.Facing);
             p.World = p.State.Position;
             _grid.Set(p.Id, p.World);
         }
@@ -140,18 +153,23 @@ public sealed partial class GameServer
         FrameTable.IsShip(p.State.Frame) || _ships.Count > 0 && _collision.Ray(p.World + new Vector3(0f, 0.5f, 0f), p.World - new Vector3(0f, LongestDrop, 0f), out _, out ushort ship) && ship != 0
             ? p.Stood : (p.World, p.State.Facing);
 
-    /// <summary>Leaves what someone rode where they are, or to whoever sits behind them.</summary>
+    /// <summary>Leaves what someone rode where they are, or to whoever sits there with them.</summary>
     private void LeaveMount(ServerPlayer p)
     {
         if (p.Mount is not { } mount)
             return;
         p.Mount = null;
         var (at, facing) = LeavesAt(p);
-        if (mount.Form.Kind == ObjectKind.Boat && PassengerOf(p) is { } next && !FrameTable.IsShip(p.State.Frame))
+        if (mount.Form.Kind == ObjectKind.Boat && PassengersOf(p) is [var next, .. var others] && !FrameTable.IsShip(p.State.Frame))
         {
             next.Driver = 0;
             next.Mount = mount;
             SitDown(next, Burden.Boat, p.World, p.State.Facing);
+            foreach (var other in others)
+            {
+                other.Driver = next.Id;
+                ShowHeld(other);
+            }
             return;
         }
         Objects!.Forget(mount.Id);
@@ -172,6 +190,8 @@ public sealed partial class GameServer
             return;
         }
         float facing = p.State.Facing;
+        // Out of anything wider than a horse they have further to go.
+        float step = RiddenBy(p) is { Form: { Kind: ObjectKind.Boat } boat } ? MathF.Max(StepOff, boat.Radius + 0.5f) : StepOff;
         LetGo(p);
         (float sin, float cos) = MathF.SinCos(facing);
         Vector3 left = new(-cos, 0f, sin), behind = new(sin, 0f, cos), up = new(0f, 0.3f, 0f);
@@ -180,8 +200,8 @@ public sealed partial class GameServer
             p.State.Velocity = Vector3.Zero;
         foreach (var way in (ReadOnlySpan<Vector3>)[left, -left, behind, -behind])
         {
-            Vector3 aside = p.World + up + way * StepOff;
-            if (_collision.Sweep(p.World, up, out _) || _collision.Sweep(p.World + up, way * StepOff, out _))
+            Vector3 aside = p.World + up + way * step;
+            if (_collision.Sweep(p.World, up, out _) || _collision.Sweep(p.World + up, way * step, out _))
                 continue;
             // Not off a cliff, but into the water if there is nothing else.
             if (_collision.Sweep(aside, new Vector3(0f, -1.5f, 0f), out var floor))
@@ -195,10 +215,11 @@ public sealed partial class GameServer
         ShowHeld(p);
     }
 
-    /// <summary>Where a boat can be set down: on level ground or on water, preferably in front of someone.</summary>
-    private ObjectPose? SpotForBoat(ServerPlayer p)
+    /// <summary>Where a boat or a horse can be set down: on level ground or on water, preferably in front of someone.</summary>
+    private ObjectPose? SpotForMount(ServerPlayer p, ObjectForm form)
     {
-        const float ahead = 2.6f, lift = 0.6f;
+        const float lift = 0.6f;
+        float draft = form.Kind == ObjectKind.Boat ? form.Hull.Draft : 0.3f, ahead = MathF.Max(2.6f, form.Reach + 0.8f);
         for (int i = 0; i < 4; i++)
         {
             float yaw = p.State.Facing + i * MathF.PI / 2f;
@@ -208,7 +229,7 @@ public sealed partial class GameServer
                 continue;
             Vector3 at = start + forward * ahead;
             float? floor = _collision.Sweep(at, new Vector3(0f, -2.5f, 0f), out var hit) && hit.Normal.Y > 0.7f ? at.Y + hit.Travel.Y : null;
-            float water = _collision.WaterAt(at, out _) - Locomotion.BoatDraft;
+            float water = _collision.WaterAt(at, out _) - draft;
             if (floor == null && float.IsNaN(water))
                 continue;
             at.Y = floor is { } ground && !(water > ground) ? ground : water;

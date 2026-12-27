@@ -185,7 +185,7 @@ public sealed class HaulView(ClientSession session, FlyerField? flyers = null)
                     (Prompt, _act, _other, Item) = ($"E: hitch your horse to the {(o.Kind == ObjectKind.Cannon ? "cannon" : "cart")}\nX: get off the horse", () => session.Pull(o.Id), session.PutDown, o);
                     return;
                 }
-        (Prompt, _act) = (me.Burden == Burden.Horse ? "E: get off the horse" : "E: get out of the boat", session.PutDown);
+        (Prompt, _act) = (me.Burden == Burden.Horse ? "E: get off the horse" : me.Burden == Burden.Boat && me.Boat == BoatKind.Raft ? "E: get off the raft" : "E: get out of the boat", session.PutDown);
     }
 
     /// <summary>Horses that trust people, and boats, with or without someone in them.</summary>
@@ -201,10 +201,10 @@ public sealed class HaulView(ClientSession session, FlyerField? flyers = null)
                 (best, nearest) = (o, distance);
         if (me.Burden == Burden.Shoulder)
         {
-            int full = best?.Cargo.Sum(c => c.Count) ?? 0, room = session.Data.Hauling.BoatHolds;
+            int full = best?.Cargo.Sum(c => c.Count) ?? 0, room = best == null ? 0 : session.Data.Hauling.HoldsOf(best.Form);
             if (best == null || full >= room)
                 return false;
-            (Prompt, _act, Item) = ($"E: put {(session.Shoulder is { } carried ? NameOf(carried) : "it")} in the boat ({full} of {room})", () => session.LoadCart(best.Id), best);
+            (Prompt, _act, Item) = ($"E: put {(session.Shoulder is { } carried ? NameOf(carried) : "it")} {(best.Form.Boat == BoatKind.Raft ? "on" : "in")} the {Called(best.Form)} ({full} of {room})", () => session.LoadCart(best.Id), best);
             return true;
         }
         // The server lets nobody on who is in the air.
@@ -212,10 +212,10 @@ public sealed class HaulView(ClientSession session, FlyerField? flyers = null)
             return false;
         foreach (var (id, them) in session.Entities)
         {
-            if (them.Rides is not { Form.Kind: ObjectKind.Boat, Driver: 0 } || them.Sample(tick) is not { Frame: 0 } at || session.Entities.Values.Any(e => e.Rides?.Driver == id)
-                || ObjectForm.Boat.DistanceOutside(MountShape.Pose(at.Position, at.Facing), chest) is var distance && distance >= nearest || !Before(at.Position))
+            if (them.Rides is not { Form.Kind: ObjectKind.Boat, Driver: 0 } || them.Sample(tick) is not { Frame: 0 } at || session.Entities.Values.Count(e => e.Rides?.Driver == id) >= them.Rides.Value.Form.Hull.Seats.Length
+                || them.Rides.Value.Form.DistanceOutside(MountShape.Pose(at.Position, at.Facing), chest) is var distance && distance >= nearest || !Before(at.Position))
                 continue;
-            (Prompt, _act) = ($"E: get into {(them.Name == "" ? "their" : them.Name + "'s")} boat", () => session.Board(id));
+            (Prompt, _act) = ($"E: get {(them.Rides.Value.Form.Boat == BoatKind.Raft ? "onto" : "into")} {(them.Name == "" ? "their" : them.Name + "'s")} {Called(them.Rides.Value.Form)}", () => session.Board(id));
             return true;
         }
         if (best == null)
@@ -227,15 +227,17 @@ public sealed class HaulView(ClientSession session, FlyerField? flyers = null)
             Prompt = best.Kind == ObjectKind.Flyer ? $"E: get on {best.Form.Flyer.Name}" : "E: get on the horse";
             return true;
         }
-        Prompt = "E: get into the boat";
+        Prompt = $"E: get {(best.Form.Boat == BoatKind.Raft ? "onto" : "into")} the {Called(best.Form)}";
         if (me.Swimming)
             return true;
         if (best.Cargo.Length == 0)
-            (Prompt, _other) = (Prompt + "\nX: lift the boat onto your shoulder", () => session.Lift(best.Id));
+            (Prompt, _other) = (Prompt + "\nX: lift it onto your shoulder", () => session.Lift(best.Id));
         else if (best.Cargo[^1].Item is var last)
-            (Prompt, _other) = (Prompt + $"\nX: take {NameOf(last)} out ({best.Cargo.Sum(c => c.Count)} of {session.Data.Hauling.BoatHolds})", () => session.UnloadCart(best.Id, last));
+            (Prompt, _other) = (Prompt + $"\nX: take {NameOf(last)} out ({best.Cargo.Sum(c => c.Count)} of {session.Data.Hauling.HoldsOf(best.Form)})", () => session.UnloadCart(best.Id, last));
         return true;
     }
+
+    private static string Called(in ObjectForm boat) => boat.Boat.ToString().ToLowerInvariant();
 
     /// <summary>Whether there is a trader to talk to.</summary>
     private bool Traders(in MoveState me, NVector3 forward, double tick)

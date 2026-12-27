@@ -13,7 +13,7 @@ public enum Buttons : ushort
     Drop = 8,
     /// <summary>Hold a weapon or shield in front of oneself.</summary>
     Guard = 16,
-    /// <summary>A quick step to one side.</summary>
+    /// <summary>A roll the way they move.</summary>
     Dodge = 32,
 }
 

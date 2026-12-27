@@ -64,7 +64,7 @@ public partial class ObjectField(ClientSession session) : Node3D
             // Nothing that lies on an island is solid, and the chests there belong to the ruins.
             if (item.Kind != ObjectKind.Drop && !item.Form.Rideable && item.Frame == 0)
                 body = NewBody(item.Form);
-            _logs[item.Id] = log = (item.Kind == ObjectKind.Trunk ? Trunk(item.Form, session.Terrain?.Land.BiomeAt((int)item.Placed.Position.X, (int)item.Placed.Position.Z) ?? Shared.World.Biome.Meadow) : item.Kind == ObjectKind.Cart ? new CartModel() : item.Kind == ObjectKind.Horse ? new HorseModel(item.Form.Variant, saddle: true) : item.Kind == ObjectKind.Boat ? new BoatModel() : item.Kind == ObjectKind.Flyer ? new FlyerModel(item.Form.Flyer, saddle: true) : item.Kind == ObjectKind.Cannon ? new CannonModel() : item.Kind == ObjectKind.Bench ? new BenchModel()
+            _logs[item.Id] = log = (item.Kind == ObjectKind.Trunk ? Trunk(item.Form, session.Terrain?.Land.BiomeAt((int)item.Placed.Position.X, (int)item.Placed.Position.Z) ?? Shared.World.Biome.Meadow) : item.Kind == ObjectKind.Cart ? new CartModel() : item.Kind == ObjectKind.Horse ? new HorseModel(item.Form.Variant, saddle: true) : item.Kind == ObjectKind.Boat ? new BoatModel(item.Form.Boat) : item.Kind == ObjectKind.Flyer ? new FlyerModel(item.Form.Flyer, saddle: true) : item.Kind == ObjectKind.Cannon ? new CannonModel() : item.Kind == ObjectKind.Bench ? new BenchModel()
                 : item.Kind == ObjectKind.Campfire ? new FireModel() : item.Kind == ObjectKind.Cache ? new ChestModel(item.State) : item.Kind == ObjectKind.Camp ? new CampModel((CampThing)item.Form.Variant)
                 : item.Kind == ObjectKind.Log ? Log() : Drop(item.Id, item.Items), body);
             AddChild(log.View);
@@ -196,10 +196,10 @@ public partial class ObjectField(ClientSession session) : Node3D
                 horse.Step(delta, graze: true);
             else if (_logs[id].View is FlyerModel flyer)
                 flyer.Step(delta, stands: true);
-            else
+            else if (_logs[id].View is BoatModel boat)
             {
-                (_logs[id].View as BoatModel)?.Step(delta, rowed: false);
-                Ripples.Keep(_logs[id].View.Position, _logs[id].View.Basis.Z);
+                boat.Step(delta, rowed: false);
+                BoatModel.Stir(boat.GetInstanceId(), boat.Kind, boat.Position, boat.Basis.Z, delta);
             }
         float time = Time.GetTicksMsec() / 1000f;
         foreach (var (id, picture) in _bobbing)
@@ -246,7 +246,7 @@ public partial class ObjectField(ClientSession session) : Node3D
     private static void Stir(in ObjectForm form, Node3D what, float delta)
     {
         bool round = form.Kind is ObjectKind.Log or ObjectKind.Trunk;
-        float thick = round ? form.Radius : form.Kind == ObjectKind.Boat ? 1f : form.Kind == ObjectKind.Drop ? 0.15f : 0.5f, along = round ? form.Length / 2f - form.Radius : 0f;
+        float thick = round ? form.Radius : form.Kind == ObjectKind.Drop ? 0.15f : 0.5f, along = round ? form.Length / 2f - form.Radius : 0f;
         ulong who = what.GetInstanceId() * 3 + (1UL << 62);
         for (int i = along > 0.6f ? -1 : 0; i <= (along > 0.6f ? 1 : 0); i++)
             Ripples.Touch(who + (ulong)(i + 1), what.Position + what.Basis.Y * along * i + Vector3.Down * (round ? thick : 0f), thick * 2f, MathF.Max(thick, 0.15f), delta);

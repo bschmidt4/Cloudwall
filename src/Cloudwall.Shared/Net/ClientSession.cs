@@ -1057,9 +1057,10 @@ public sealed class ClientSession : IDisposable
     }
 
     /// <summary>For testing: creates a cart in front of the player.</summary>
-    public void MakeCart(ObjectKind kind = ObjectKind.Cart)
+    public void MakeCart(ObjectKind kind = ObjectKind.Cart, BoatKind boat = default)
     {
         _writer.Begin(MessageType.MakeCart).Byte((byte)kind);
+        _writer.Byte((byte)boat);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 

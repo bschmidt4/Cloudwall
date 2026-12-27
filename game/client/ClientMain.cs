@@ -686,7 +686,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
         else if (key is Key.H or Key.B or Key.P && _session.ShortcutsAllowed)
         {
-            _session.MakeCart(key == Key.H ? ObjectKind.Horse : key == Key.P ? ObjectKind.Flyer : ObjectKind.Boat);
+            _session.MakeCart(key == Key.H ? ObjectKind.Horse : key == Key.P ? ObjectKind.Flyer : ObjectKind.Boat, _nextBoat);
+            // One kind after another
+            if (key == Key.B)
+                _nextBoat = (BoatKind)(((int)_nextBoat + 1) % Hull.Kinds);
         }
         else if (key == Key.L && _session.ShortcutsAllowed)
         {
@@ -944,6 +947,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>What the test shortcut called last.</summary>
     private TradeView _trade = null!;
     private CreatureKind _summons = CreatureKind.Fowl;
+    private BoatKind _nextBoat;
     private int _further;
     private bool CanRob => _body is { } id && _session.Entities.TryGetValue(id, out var entity) && entity.Slumber == Slumber.Asleep && !AtPeace;
     /// <summary>Whether they stand where new players arrive and nobody can hurt anyone.</summary>
@@ -1231,7 +1235,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (state.Burden == Burden.Seat && _session.Rides is { Driver: var rower } && _session.Entities.TryGetValue(rower, out var rows))
         {
             var boat = rows.Sample(view);
-            (local, facing) = (boat.Position + MountShape.SeatOf(boat.Facing), boat.Facing);
+            (local, facing) = (boat.Position + _session.Rides.Value.SeatAt(boat.Facing), boat.Facing);
         }
         _self.Position = deck.ToWorld(local).ToGodot();
         // Right with whom they watch, wherever that one is drawn
@@ -1274,8 +1278,14 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             other.Visible = _session.Frames.Has(pose.Frame);
             other.Place(under.ToWorld(pose.Position).ToGodot(), pose.Frame, (float)delta);
             other.Ride(entity.Rides);
-            if (entity.Rides?.Driver is { } driver && driver == _session.LocalId && state.Burden == Burden.Boat)
-                other.Position = _self.Position + MountShape.SeatOf(state.Facing).ToGodot();
+            // Whoever sits in a boat is drawn in it, wherever it is drawn.
+            if (entity.Rides is { Driver: not 0 } sits)
+            {
+                if (sits.Driver == _session.LocalId && state.Burden == Burden.Boat)
+                    (other.Position, pose) = (_self.Position + sits.SeatAt(state.Facing).ToGodot(), pose with { Facing = state.Facing });
+                else if (_session.Entities.TryGetValue(sits.Driver, out var rowing) && rowing.Sample(view) is { Frame: 0 } there)
+                    (other.Position, pose) = ((there.Position + sits.SeatAt(there.Facing)).ToGodot(), pose with { Facing = there.Facing });
+            }
             other.Hold(entity.Shoulder == null ? entity.Held : null, _session.Data);
             other.Carry(entity.Shoulder, _session.Data);
             other.Wear(entity.Head, entity.Body, entity.Arm, _session.Data);

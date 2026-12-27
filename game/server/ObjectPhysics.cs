@@ -121,7 +121,7 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
         if (form.Rideable)
         {
             // On whatever is below it, however far down, or on the water. Below the edge of the land there is nothing.
-            float stands = Below(pose.Position, body, 400f) ?? pose.Position.Y - 1000f, floats = ground.WaterAt(pose.Position, out _) - MountShape.DraftOf(form.Kind);
+            float stands = Below(pose.Position, body, 400f) ?? pose.Position.Y - 1000f, floats = ground.WaterAt(pose.Position, out _) - MountShape.DraftOf(form);
             var settled = pose with { Position = pose.Position with { Y = floats > stands && floats < pose.Position.Y + 4f ? floats : stands } };
             _moved[id] = new Motion(settled, Vector3.Zero, Vector3.Zero);
             Place(body, settled);

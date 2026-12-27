@@ -34,7 +34,9 @@
     // How much slower each thing in a cart makes whoever pulls it.
     // This counts half on a road, and half for a horse.
     "slowPercentEach": 5,
-    "boatHolds": 4
+    "boatHolds": 6,
+    "canoeHolds": 1,
+    "raftHolds": 4
   },
   "building": {
     // Only the owner, and people they allow, can build or dig this many meters around each piece.

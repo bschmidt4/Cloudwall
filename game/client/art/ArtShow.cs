@@ -42,7 +42,7 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
             case "bench": node.AddChild(new BenchModel()); break;
             case "cart": node.AddChild(new CartModel()); break;
             case "cannon": node.AddChild(new CannonModel()); break;
-            case "boat": node.AddChild(new BoatModel()); break;
+            case "boat": node.AddChild(new BoatModel((BoatKind)Of(1).ToInt())); break;
             case "chest": node.AddChild(new ChestModel(Enum.Parse<CacheState>(Of(1)))); break;
             case "camp": node.AddChild(new CampModel(Enum.Parse<CampThing>(Of(1)))); break;
             case "fire":

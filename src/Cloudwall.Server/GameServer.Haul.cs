@@ -35,7 +35,7 @@ public sealed partial class GameServer
             return default;
         // An empty boat can be carried past a fall.
         if (form.Kind == ObjectKind.Boat)
-            return Objects.CargoOf(id) is { Count: 0 } && _options.Data.Items.FirstOrDefault(i => i.Stands == ObjectKind.Boat) is { } boat ? new ItemStack(boat.Index, 1) : default;
+            return Objects.CargoOf(id) is { Count: 0 } && _options.Data.Items.FirstOrDefault(i => i.Form == form) is { } boat ? new ItemStack(boat.Index, 1) : default;
         if (form.Kind == ObjectKind.Log)
             return _options.Data.Gathering is { } rules ? new ItemStack(rules.Log.Index, 1) : default;
         return Objects.ContentsOf(id) is [var only] && _options.Data.Items[only.Item].Large && only.Count == 1 ? only : default;
@@ -105,11 +105,11 @@ public sealed partial class GameServer
         if (!r.Complete)
             return false;
         // A workbench is set up, not dropped.
-        if (!p.Shoulder.Empty && p.State.Frame == 0 && _options.Data.Items[p.Shoulder.Item].Stands is { } stands)
+        if (!p.Shoulder.Empty && p.State.Frame == 0 && _options.Data.Items[p.Shoulder.Item].Form is { } stands)
         {
             if (SpotFor(p, stands) is { } spot)
             {
-                Objects!.Add(spot, resting: false, new ObjectForm(stands));
+                Objects!.Add(spot, resting: false, stands);
                 UseUpShoulder(p);
             }
             else if (MayHaul(p))
@@ -264,7 +264,8 @@ public sealed partial class GameServer
     private bool OnMakeCart(ServerPlayer p, ref PacketReader r)
     {
         var kind = (ObjectKind)r.Byte();
-        if (!r.Complete || !(new ObjectForm(kind) is { Wheeled: true } or { Rideable: true }))
+        byte boat = r.Byte();
+        if (!r.Complete || boat >= Hull.Kinds || !(new ObjectForm(kind) is { Wheeled: true } or { Rideable: true }))
             return false;
         if (Objects == null || p.State.Frame != 0 || Objects.Count >= MaxLooseObjects || kind == ObjectKind.Cannon && _options.Data.Cannon == null)
             return true;
@@ -276,8 +277,9 @@ public sealed partial class GameServer
         }
         if (new ObjectForm(kind).Rideable)
         {
-            if (SpotForBoat(p) is { } spot)
-                Objects.Add(spot, resting: false, kind == ObjectKind.Horse ? ObjectForm.HorseOf(Objects.NewId()) : ObjectForm.Boat);
+            var form = kind == ObjectKind.Horse ? ObjectForm.HorseOf(Objects.NewId()) : ObjectForm.BoatOf((BoatKind)boat);
+            if (SpotForMount(p, form) is { } spot)
+                Objects.Add(spot, resting: false, form);
             return true;
         }
         (float sin, float cos) = MathF.SinCos(p.State.Facing);

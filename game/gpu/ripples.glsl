@@ -56,7 +56,8 @@ void main() {
 	for (int i = 0; i < s.touches; i++) {
 		if (touch[i].does.w > 0.0) {
 			vec2 off = at - touch[i].at.xy, way = touch[i].does.xy;
-			hull = max(hull, smoothstep(0.7, -0.7, max(abs(dot(off, way)) - touch[i].does.z, abs(dot(off, vec2(-way.y, way.x))) - touch[i].at.z)));
+			float along = dot(off, way) / touch[i].does.z;
+			hull = max(hull, smoothstep(0.7, -0.7, abs(dot(off, vec2(-way.y, way.x))) - touch[i].at.z * (1.0 - along * along)));
 			continue;
 		}
 		vec2 d = (at - touch[i].at.xy) / touch[i].at.z;

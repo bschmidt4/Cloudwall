@@ -129,21 +129,20 @@ public partial class Ripples : Node3D
     /// <param name="tall">How far up from there it reaches.</param>
     /// <param name="wide">Its radius.</param>
     /// <param name="alive">Whether it moves a little even when it stays where it is.</param>
-    public static void Touch(ulong who, Vector3 at, float tall, float wide, float delta, bool alive = false) => _here?.Feel(who, at, tall, wide, delta, alive);
+    /// <param name="throws">Whether it throws up drops when it is fast. They would fall into a boat.</param>
+    public static void Touch(ulong who, Vector3 at, float tall, float wide, float delta, bool alive = false, bool throws = true) => _here?.Feel(who, at, tall, wide, delta, alive, throws);
 
     /// <summary>A boat is here in this picture, and no water comes in.</summary>
     /// <param name="along">Which way it is longer.</param>
-    public static void Keep(Vector3 at, Vector3 along)
+    /// <param name="half">Half of how wide and long it is where the water reaches it. Both ends are pointed.</param>
+    public static void Keep(Vector3 at, Vector3 along, Vector2 half)
     {
         if (_here is not { } here || here._land.WaterAt(at.X, at.Z, out _) is not (> float.MinValue))
             return;
         var way = new Vector2(along.X, along.Z).Normalized();
         if (here._touched.Count < Most && here.Off(at) < Reach)
-            here._touched.Add(new Touched { At = new Vector4(at.X / Fine, at.Z / Fine, Boat.X / Fine, 0f), Does = new Vector4(way.X, way.Y, Boat.Y / Fine, 1f) });
+            here._touched.Add(new Touched { At = new Vector4(at.X / Fine, at.Z / Fine, half.X / Fine, 0f), Does = new Vector4(way.X, way.Y, half.Y / Fine, 1f) });
     }
-
-    /// <summary>Half of how wide and long a boat is where the water reaches it.</summary>
-    private static readonly Vector2 Boat = new(0.84f, 1.42f);
 
     /// <summary>Something hits the water here, if there is any.</summary>
     /// <param name="hard">About as much as something as large as a person at so many m/s.</param>
@@ -164,7 +163,7 @@ public partial class Ripples : Node3D
         return true;
     }
 
-    private void Feel(ulong who, Vector3 at, float tall, float wide, float delta, bool alive)
+    private void Feel(ulong who, Vector3 at, float tall, float wide, float delta, bool alive, bool throws)
     {
         if (delta <= 0f)
             return;
@@ -198,7 +197,7 @@ public partial class Ripples : Node3D
             if (its.Walked > 1.1f)
             {
                 its.Walked = 0f;
-                if (speed > 2.6f)
+                if (speed > 2.6f && throws)
                     Throw(new Vector3(at.X, surface, at.Z), (int)(4f + speed * 1.5f), 0.7f + speed * 0.22f, wide * 0.6f, new Vector3(moved.X, 0f, moved.Z) * 0.12f);
             }
             return;

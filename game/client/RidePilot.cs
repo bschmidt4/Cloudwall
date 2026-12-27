@@ -124,7 +124,7 @@ public sealed class RidePilot(ClientSession session, string role) : IPilot
         if (The(ObjectKind.Boat) is not { } boat)
             yield break;
         float surface = Land.WaterAt(boat.Latest.Position.X, boat.Latest.Position.Z, out _);
-        Check(boat.Latest.Position.Y > surface - Locomotion.BoatDraft - 0.05f, $"the boat lies at {boat.Latest.Position.Y}, but the water is at {surface}");
+        Check(boat.Latest.Position.Y > surface - boat.Form.Hull.Draft - 0.05f, $"the boat lies at {boat.Latest.Position.Y}, but the water is at {surface}");
         // A log from the shore
         session.Teleport(dry.X, dry.Z);
         foreach (var s in Wait(30)) yield return s;
@@ -289,7 +289,8 @@ public sealed class RidePilot(ClientSession session, string role) : IPilot
             {
                 Shoot("seat");
                 float apart = NVector3.Distance(rower.Sample(_tick).Position, Me);
-                Check(apart is > 0.3f and < 2.5f, $"they sit {apart:0.0} m from who rows");
+                // Whoever rows is shown a moment late, which brings the two closer here than they are drawn.
+                Check(apart is > 0.05f and < 2.5f, $"they sit {apart:0.0} m from who rows");
             }
             yield return (Vector2.Zero, Toward(middle), Buttons.None);
         }

@@ -62,6 +62,8 @@ public struct MoveState()
     public byte JumpWait;
     /// <summary>What they have hold of. The server decides when that starts. It can end by itself, such as in deep water.</summary>
     public Burden Burden;
+    /// <summary>What they row, while they do.</summary>
+    public BoatKind Boat;
     /// <summary>The cart they pull, and where its wheels are. Meaningless otherwise.</summary>
     public uint Cart;
     public Vector3 Axle;
@@ -274,6 +276,8 @@ public struct MoveState()
             }
         }
         w.Byte((byte)Burden);
+        if (Burden == Burden.Boat)
+            w.Byte((byte)Boat);
         if (Burden == Burden.Flyer)
         {
             w.VarUInt(Flyer);
@@ -302,6 +306,8 @@ public struct MoveState()
                 (s.HookFrame, s.Hook) = (r.UInt16(), r.Vector3());
         }
         s.Burden = (Burden)r.Byte();
+        if (s.Burden == Burden.Boat)
+            s.Boat = (BoatKind)r.Byte();
         if (s.Burden == Burden.Flyer)
             (s.Flyer, s.FlyerBreath, s.Buck, s.FlyerHealth) = (r.VarUInt(), r.UInt16(), r.UInt16(), r.Byte());
         if (s.Burden.Pulls())

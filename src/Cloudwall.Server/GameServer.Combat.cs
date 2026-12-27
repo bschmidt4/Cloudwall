@@ -179,8 +179,10 @@ public sealed partial class GameServer
         if (_collision.WaterAt(p.World, out _) - p.World.Y is > 0f and var depth)
             harm *= MathF.Max(0f, 1f - depth / CombatRules.SoftWater);
         // Whoever sits in the same boat falls just as far.
-        if (p.State.Burden == Burden.Boat && PassengerOf(p) is { } passenger && !Hurt(passenger, passenger.Vitals.Share(harm), DeathCause.Fell) && harm >= CombatRules.Heavy)
-            KnockDown(passenger, default);
+        if (p.State.Burden == Burden.Boat)
+            foreach (var passenger in PassengersOf(p))
+                if (!Hurt(passenger, passenger.Vitals.Share(harm), DeathCause.Fell) && harm >= CombatRules.Heavy)
+                    KnockDown(passenger, default);
         if (Hurt(p, p.Vitals.Share(harm), DeathCause.Fell))
             return true;
         // However much health they have, the same falls throw everyone down.
