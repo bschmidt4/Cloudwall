@@ -145,6 +145,8 @@ public sealed partial class GameServer
             (met, end) = (wet, ArrowEnd.Lost);
 
         ServerPlayer? person = null;
+        bool steed = false;
+        uint waiting = 0;
         _inTheWay.Clear();
         _grid.Query(to, length + ElsewhereDistance, _inTheWay);
         foreach (uint id in _inTheWay)
@@ -160,10 +162,15 @@ public sealed partial class GameServer
             if (Vector3.DistanceSquared(then, next) > FastestStep * FastestStep)
                 then = next;
             var (radius, height) = ArrowFlight.SizeOf(target.State);
-            if (ArrowFlight.Meets(from - then, to - next, radius, height) is not { } where || (end != null && where >= met))
-                continue;
-            (met, end, person) = (where, ArrowEnd.Person, target);
+            if (ArrowFlight.Meets(from - then, to - next, radius, height) is { } where && !(end != null && where >= met))
+                (met, end, person, steed) = (where, ArrowEnd.Person, target, false);
+            // What they fly on is below them, and wider.
+            if (target.Steed is { Wild: null } && new Vector3(0f, Locomotion.FlyerBelow, 0f) is var lower && ArrowFlight.Meets(from - then + lower, to - next + lower, 0.75f, 1.2f) is { } body && !(end != null && body >= met))
+                (met, end, person, steed) = (body, ArrowEnd.Person, target, true);
         }
+        foreach (uint id in Objects?.Flyers ?? [])
+            if (Objects!.PoseOf(id) is { } pose && Vector3.DistanceSquared(pose.Position, to) < (length + 3f) * (length + 3f) && ArrowFlight.Meets(from - pose.Position, to - pose.Position, 0.75f, 1.3f) is { } there && !(end != null && there >= met))
+                (met, end, person, waiting) = (there, ArrowEnd.Animal, null, id);
         WorldCreatures.Creature? animal = null;
         // People don't shoot their mates or animals by mistake unless they are players.
         foreach (uint id in arrow.By?.Creatures ?? [])
@@ -176,7 +183,7 @@ public sealed partial class GameServer
                 var (radius, height) = ArrowFlight.SizeOf(c.Rules.Kind, c.Strength);
                 if (ArrowFlight.Meets(from - PlaceOf(c, before, placedBefore), to - PlaceOf(c, after, placedAfter), radius, height) is not { } where || (end != null && where >= met))
                     continue;
-                (met, end, person, animal) = (where, ArrowEnd.Animal, null, c);
+                (met, end, person, animal, waiting) = (where, ArrowEnd.Animal, null, c, 0);
             }
 
         arrow.Now = after;
@@ -189,7 +196,12 @@ public sealed partial class GameServer
         }
         double when = before + met;
         Vector3 place = arrow.Flight.At(when), flying = arrow.Flight.VelocityAt(when);
-        if (person != null && !Pierce(arrow, person, place, flying))
+        if (person != null && steed)
+        {
+            if (!arrow.Peaceful)
+                StrikeSteed(person, arrow.DamageAt(place), arrow.By);
+        }
+        else if (person != null && !Pierce(arrow, person, place, flying))
         {
             // Past them, but whatever is behind them in the same moment still counts.
             arrow.Dodged.Add(person.Id);
@@ -199,6 +211,8 @@ public sealed partial class GameServer
         End(arrow, when, end.Value);
         if (arrow.Shot.Look == ShotLook.Fire && end != ArrowEnd.Lost)
             Kindle(place, when + arrow.Lead);
+        if (waiting != 0 && !arrow.Peaceful)
+            StrikeWaiting(waiting, arrow.DamageAt(place), arrow.By);
         if (animal != null)
             Wound(arrow.By!, animal, arrow.DamageAt(place) + arrow.Poison, peaceful: arrow.Peaceful);
         // Nobody can be hurt where a peaceful one came from, so nobody could stop whoever burns a house down from there.

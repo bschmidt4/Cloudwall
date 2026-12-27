@@ -10,12 +10,12 @@ public static class MountShape
 {
     /// <summary>How many coats a horse can have.</summary>
     public const int Coats = 4;
-    private static readonly Vector3 Horse = new(0.7f, 1.6f, 2.2f), Boat = new(1.2f, 0.6f, 3.6f);
+    private static readonly Vector3 Horse = new(0.7f, 1.6f, 2.2f), Boat = new(1.2f, 0.6f, 3.6f), Flyer = new(1.1f, 1.3f, 2.4f);
 
-    public static Vector3 SizeOf(ObjectKind kind) => kind == ObjectKind.Boat ? Boat : Horse;
+    public static Vector3 SizeOf(ObjectKind kind) => kind switch { ObjectKind.Boat => Boat, ObjectKind.Flyer => Flyer, _ => Horse };
 
     /// <summary>How deep it lies in water that is deep enough.</summary>
-    public static float DraftOf(ObjectKind kind) => kind == ObjectKind.Boat ? Locomotion.BoatDraft : Locomotion.HorseDraft;
+    public static float DraftOf(ObjectKind kind) => kind switch { ObjectKind.Boat => Locomotion.BoatDraft, ObjectKind.Flyer => Locomotion.FlyerDraft, _ => Locomotion.HorseDraft };
 
     /// <summary>How far a point is from the outside of it.</summary>
     public static float DistanceTo(ObjectKind kind, in ObjectPose pose, Vector3 point)
@@ -43,11 +43,13 @@ public readonly record struct Ridden(ObjectForm Form, uint Driver = 0, byte Carg
 {
     public static void Write(Net.PacketWriter w, Ridden? what)
     {
-        w.Byte(what is not { } it ? (byte)0 : it.Driver != 0 ? (byte)3 : it.Form.Kind == ObjectKind.Horse ? (byte)1 : (byte)2);
+        w.Byte(what is not { } it ? (byte)0 : it.Driver != 0 ? (byte)3 : it.Form.Kind switch { ObjectKind.Horse => (byte)1, ObjectKind.Flyer => (byte)4, _ => (byte)2 });
         if (what is not { } ridden)
             return;
         if (ridden.Driver != 0)
             w.VarUInt(ridden.Driver);
+        else if (ridden.Form.Kind == ObjectKind.Flyer)
+            w.VarUInt(ridden.Form.Details);
         else
             w.Byte(ridden.Form.Kind == ObjectKind.Horse ? ridden.Form.Variant : ridden.Cargo);
     }
@@ -57,6 +59,7 @@ public readonly record struct Ridden(ObjectForm Form, uint Driver = 0, byte Carg
         1 => new Ridden(new ObjectForm(ObjectKind.Horse, Variant: r.Byte())),
         2 => new Ridden(ObjectForm.Boat, Cargo: r.Byte()),
         3 => new Ridden(ObjectForm.Boat, Driver: r.VarUInt()),
+        4 => new Ridden(new FlyerKind(r.VarUInt() % FlyerKind.Seeds).Form),
         _ => null,
     };
 }

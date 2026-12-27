@@ -55,7 +55,8 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
 
     public void Aim(in MoveState me)
     {
-        Prompt = session.InHand?.Spell is not { } spell || session.Settling || me.Swimming || me.Climbing || me.Gliding || me.Burden != Burden.None || me.Down > 0 ? ""
+        Prompt = session.InHand?.Spell is not { } spell || session.Settling || me.Swimming || me.Climbing || me.Gliding || me.Burden is not (Burden.None or Burden.Flyer) || me.Buck > 0 || me.Down > 0 ? ""
+            : me.Burden == Burden.Flyer && spell.Does == Spell.Blink ? "This staff would take you away from what you ride"
             : me.Has(MoveFlags.Exhausted) || me.Stamina < me.SpellCost ? "You are too short of breath to use this staff"
             : me.SpellWait > 0 ? $"You can use a staff again in {(me.SpellWait + SimTicks - 1) / SimTicks} s" : $"Click: {Describe(spell)}";
     }

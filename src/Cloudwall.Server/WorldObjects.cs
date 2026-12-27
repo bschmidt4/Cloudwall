@@ -76,6 +76,9 @@ public sealed class WorldObjects
         public Vector3 Velocity, Turning;
         /// <summary>Until when a fire has wood, in seconds since 1970.</summary>
         public long Burns;
+        /// <summary>Whose animal it is, and how it is doing, if it is one that flies.</summary>
+        public string Owner = "";
+        public float Health;
         /// <summary>For how many seconds nobody has touched it while the server was running. Not for fires and dropped things.</summary>
         public int Idle;
         public bool Moving;
@@ -157,6 +160,7 @@ public sealed class WorldObjects
                 _items[id].Burns = o.Burns;
             else
                 _items[id].Idle = (int)o.Burns;
+            (_items[id].Owner, _items[id].Health) = (o.Owner, o.Health);
         }
         _unsaved.Clear();
         _added.Clear();
@@ -196,6 +200,8 @@ public sealed class WorldObjects
         if (item.Kind == ObjectKind.Drop)
             item.EndTick = _tick + (item.Contents.Any(c => _data.Items[c.Item].Large) ? (uint)_data.LargeDropHours * 60 : (uint)_data.DropMinutes) * 60 * SimConfig.TickRate;
         _items[item.Id] = item;
+        if (item.Kind == ObjectKind.Flyer)
+            _flyers.Add(item.Id);
         if (!item.Prop)
             _unsaved.Add(item.Id);
         _added.Add(item.Id);
@@ -211,6 +217,28 @@ public sealed class WorldObjects
         Include(item);
         _physics.Add(item.Id, form, item.Pose, resting: true);
         return item.Id;
+    }
+
+    // --- Animals that fly -----------------------------------------------------------------------
+
+    private readonly HashSet<uint> _flyers = [];
+    /// <summary>Tame ones that wait for their owners.</summary>
+    public IEnumerable<uint> Flyers => _flyers;
+
+    /// <param name="local">Its place, measured from the island if there is one.</param>
+    public uint AddFlyer(ushort island, ObjectPose local, FlyerKind kind, string owner, float health)
+    {
+        uint id = island != 0 ? AddAboard(island, local, kind.Form) : Add(local, resting: false, kind.Form);
+        (_items[id].Owner, _items[id].Health) = (owner, health);
+        return id;
+    }
+
+    public (string Owner, float Health) FlyerOf(uint id) => _items.TryGetValue(id, out var item) ? (item.Owner, item.Health) : ("", 0f);
+
+    internal void SetHealth(uint id, float health)
+    {
+        _items[id].Health = health;
+        _unsaved.Add(id);
     }
 
     public bool IsProp(uint id) => _items.TryGetValue(id, out var item) && item.Prop;
@@ -270,6 +298,7 @@ public sealed class WorldObjects
         if (!_items.Remove(id, out var item))
             return;
         _moving.Remove(id);
+        _flyers.Remove(id);
         // It may have come to rest in this very tick.
         _rested.Remove(id);
         _grid.Remove(id);
@@ -344,7 +373,7 @@ public sealed class WorldObjects
         {
             var item = _items[id];
             changes.Objects.Add(new SavedObject(id, item.Form, item.Frame != 0 ? item.Local : item.Pose, !item.Moving, SavedStack.From(item.Contents, _data),
-                item.Kind == ObjectKind.Campfire ? item.Burns : item.Idle, item.Frame));
+                item.Kind == ObjectKind.Campfire ? item.Burns : item.Idle, item.Frame, item.Owner, item.Health));
         }
         changes.GoneObjects.AddRange(_unsavedGone);
         _unsaved.Clear();
@@ -727,6 +756,12 @@ public sealed class WorldObjects
     /// </summary>
     private void Rot()
     {
+        foreach (uint id in _flyers)
+            if (_items[id] is { } resting && resting.Health < resting.Form.Flyer.Health && _data.Flyers is { } flyers)
+            {
+                resting.Health = MathF.Min(resting.Form.Flyer.Health, resting.Health + flyers.HealPerMinute * RotSeconds / 60f);
+                _unsaved.Add(id);
+            }
         foreach (var item in _items.Values)
         {
             if (item.Moving || item.Prop || item.Frame != 0 || item.Kind is ObjectKind.Drop or ObjectKind.Campfire)

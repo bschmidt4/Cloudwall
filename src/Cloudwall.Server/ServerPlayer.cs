@@ -158,6 +158,14 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public uint ShoulderId;
     /// <summary>The horse or boat they are on, with the load of the boat and the id it has in saves. Not for someone who only sits in one.</summary>
     public (ObjectForm Form, ItemStack[] Contents, uint Id)? Mount;
+    /// <summary>What they fly on, or null.</summary>
+    public Steed? Steed;
+    /// <summary>How much breath that had in the last tick.</summary>
+    public ushort LastFlyerBreath;
+    /// <summary>The wild one they race against, and for how many ticks they have been beside it.</summary>
+    public (uint Flyer, int Ticks) Race;
+    /// <summary>The one they beat, and until when it lets them get on.</summary>
+    public (uint Flyer, uint Until) Trust;
     /// <summary>Who rows the boat they sit in, or 0.</summary>
     public uint Driver;
     /// <summary>The cart they pull, or 0.</summary>

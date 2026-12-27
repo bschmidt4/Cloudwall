@@ -248,6 +248,7 @@ public sealed partial class GameServer
                         continue;
                     if (Warded(p, ref harm))
                         continue;
+                    StrikeSteed(p, harm, charge.By);
                     Absorb(p, ref harm);
                     if (Hurt(p, harm, DeathCause.Blast, middle, charge.By) || share < 0.3f)
                         continue;
@@ -255,6 +256,9 @@ public sealed partial class GameServer
                     KnockDown(p, (away.Length() > 0.1f ? Vector3.Normalize(away) : Vector3.UnitX) * (8f * share) + new Vector3(0f, 4f * share, 0f));
                 }
         }
+        foreach (uint id in Objects?.Flyers.ToList() ?? [])
+            if (Objects!.PoseOf(id) is { } pose && pose.Position + new Vector3(0f, 0.7f, 0f) is var body && Vector3.Distance(body, middle) < kind.HurtReach && !_collision.WallBetween(middle, body))
+                StrikeWaiting(id, kind.Hurts * BlastKind.ShareAt(Vector3.Distance(body, middle), kind.HurtReach), charge.By);
         // Animals only exist while someone is near enough to know of them. They blame whoever lit it, who may have left and come back,
         // and nobody else, even if that person is gone.
         var felt = new HashSet<uint>();

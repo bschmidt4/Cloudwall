@@ -63,7 +63,7 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
         {
             // Never simulated. It only moves when someone pulls it, or when the ground below it changes.
             PhysicsServer3D.BodySetMode(body, PhysicsServer3D.BodyMode.Static);
-            var (shape, middle) = form.Kind switch { ObjectKind.Cart or ObjectKind.Cannon => (_cart, CartMiddle), ObjectKind.Campfire => (_fire, FireMiddle), ObjectKind.Horse or ObjectKind.Boat => (_drop, Transform3D.Identity), ObjectKind.Camp or ObjectKind.Cache => BoxOf(form.Box), _ => (_bench, BenchMiddle) };
+            var (shape, middle) = form.Kind switch { ObjectKind.Cart or ObjectKind.Cannon => (_cart, CartMiddle), ObjectKind.Campfire => (_fire, FireMiddle), ObjectKind.Horse or ObjectKind.Boat or ObjectKind.Flyer => (_drop, Transform3D.Identity), ObjectKind.Camp or ObjectKind.Cache => BoxOf(form.Box), _ => (_bench, BenchMiddle) };
             PhysicsServer3D.BodyAddShape(body, shape.GetRid(), middle);
             PhysicsServer3D.BodySetSpace(body, space);
             if (resting)

@@ -165,6 +165,9 @@
       "lowest": -20, "highest": 80
     }
   },
+  // Animals that fly. "atIslands" is how many of the islands near the cliffs have one, and "atCliffs" how many circle in front of the
+  // cliffs for each kilometer from the middle of the land. Whoever stays beside one for "raceSeconds" may get on without a fight.
+  "flyers": { "atIslands": 0.5, "atCliffs": 3, "returnMinutes": 20, "raceSeconds": 15, "trustSeconds": 40, "healPerMinute": 12 },
   // What is in the chests on cloud islands: this many different things from the list. "chance" is compared with the others in it.
   "treasure": {
     "ruins": {

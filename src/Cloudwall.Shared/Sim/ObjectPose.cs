@@ -43,6 +43,8 @@ public enum ObjectKind : byte
     Boat,
     /// <summary>Something in a camp of hostile people. See <see cref="CampShape"/>.</summary>
     Camp,
+    /// <summary>A tame animal that flies, and waits for its owner. See <see cref="FlyerKind"/>.</summary>
+    Flyer,
 }
 
 /// <summary>What everyone can see of a chest that somebody left.</summary>
@@ -72,11 +74,14 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
     public static ObjectForm HorseOf(uint coat) => new(ObjectKind.Horse, Variant: (byte)(coat % MountShape.Coats));
     public static ObjectForm TrunkOf(in Prop tree) => new(ObjectKind.Trunk, tree.Kind, tree.Variant, (byte)MathF.Round(tree.Scale * 100f));
 
+    /// <summary>Everything about something that flies.</summary>
+    public FlyerKind Flyer => new(Details);
+
     public float Scale => Size / 100f;
     /// <summary>Stays where it is put, unless the ground below it changes.</summary>
     public bool Stands => Wheeled || Rideable || Kind is ObjectKind.Bench or ObjectKind.Campfire or ObjectKind.Camp or ObjectKind.Cache;
     /// <summary>Whether someone can get on or into it.</summary>
-    public bool Rideable => Kind is ObjectKind.Horse or ObjectKind.Boat;
+    public bool Rideable => Kind is ObjectKind.Horse or ObjectKind.Boat or ObjectKind.Flyer;
     /// <summary>For what stands in camps, and chests there: how large the box is that it fills. The position is the middle of its foot.</summary>
     public Vector3 Box => Kind == ObjectKind.Camp ? CampShape.SizeOf(Variant) : IslandShape.ChestSize;
     /// <summary>Whether large things can be put into it.</summary>
@@ -89,8 +94,8 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
     public bool IsWood => Kind is ObjectKind.Log or ObjectKind.Trunk;
     /// <summary>How many logs a trunk is cut into.</summary>
     public int Logs => Scale < 1.05f ? 2 : Scale < 1.25f ? 3 : 4;
-    public float Length => Kind switch { ObjectKind.Drop => DropShape.Height, ObjectKind.Log => LogShape.Length, ObjectKind.Cart or ObjectKind.Cannon => CartShape.Length, ObjectKind.Bench => BenchShape.Width, ObjectKind.Campfire => FireShape.Width, ObjectKind.Cache => IslandShape.ChestSize.X, ObjectKind.Camp => CampShape.SizeOf(Variant) is var size ? MathF.Max(size.X, size.Z) : 0f, ObjectKind.Horse or ObjectKind.Boat => MountShape.SizeOf(Kind).Z, _ => Logs * LogShape.Length };
-    public float Radius => Kind switch { ObjectKind.Drop => DropShape.Height / 2f, ObjectKind.Log => LogShape.Radius, ObjectKind.Cart or ObjectKind.Cannon => CartShape.Width / 2f, ObjectKind.Bench => BenchShape.Depth / 2f, ObjectKind.Campfire => FireShape.Width / 2f, ObjectKind.Cache => IslandShape.ChestSize.Z / 2f, ObjectKind.Camp => CampShape.SizeOf(Variant) is var size ? MathF.Min(size.X, size.Z) / 2f : 0f, ObjectKind.Horse or ObjectKind.Boat => MountShape.SizeOf(Kind).X / 2f, _ => Prop.TrunkRadius * Scale };
+    public float Length => Kind switch { ObjectKind.Drop => DropShape.Height, ObjectKind.Log => LogShape.Length, ObjectKind.Cart or ObjectKind.Cannon => CartShape.Length, ObjectKind.Bench => BenchShape.Width, ObjectKind.Campfire => FireShape.Width, ObjectKind.Cache => IslandShape.ChestSize.X, ObjectKind.Camp => CampShape.SizeOf(Variant) is var size ? MathF.Max(size.X, size.Z) : 0f, ObjectKind.Horse or ObjectKind.Boat or ObjectKind.Flyer => MountShape.SizeOf(Kind).Z, _ => Logs * LogShape.Length };
+    public float Radius => Kind switch { ObjectKind.Drop => DropShape.Height / 2f, ObjectKind.Log => LogShape.Radius, ObjectKind.Cart or ObjectKind.Cannon => CartShape.Width / 2f, ObjectKind.Bench => BenchShape.Depth / 2f, ObjectKind.Campfire => FireShape.Width / 2f, ObjectKind.Cache => IslandShape.ChestSize.Z / 2f, ObjectKind.Camp => CampShape.SizeOf(Variant) is var size ? MathF.Min(size.X, size.Z) / 2f : 0f, ObjectKind.Horse or ObjectKind.Boat or ObjectKind.Flyer => MountShape.SizeOf(Kind).X / 2f, _ => Prop.TrunkRadius * Scale };
     /// <summary>Furthest it reaches from its middle.</summary>
     public float Reach => Length / 2f;
     /// <summary>From the middle to the center of the rounded end. Zero for drops, which are treated as a ball.</summary>
@@ -99,7 +104,7 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
     /// <summary>For things that stand: how far a point is from the outside of it.</summary>
     public float DistanceOutside(in ObjectPose pose, Vector3 point) => Kind switch
     {
-        ObjectKind.Cart or ObjectKind.Cannon => CartShape.DistanceTo(pose, point), ObjectKind.Campfire => FireShape.DistanceTo(pose, point), ObjectKind.Horse or ObjectKind.Boat => MountShape.DistanceTo(Kind, pose, point),
+        ObjectKind.Cart or ObjectKind.Cannon => CartShape.DistanceTo(pose, point), ObjectKind.Campfire => FireShape.DistanceTo(pose, point), ObjectKind.Horse or ObjectKind.Boat or ObjectKind.Flyer => MountShape.DistanceTo(Kind, pose, point),
         ObjectKind.Camp => CampShape.DistanceTo(CampShape.SizeOf(Variant), pose, point), ObjectKind.Cache => CampShape.DistanceTo(IslandShape.ChestSize, pose, point), _ => BenchShape.DistanceTo(pose, point),
     };
 
@@ -130,7 +135,7 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
     }
 
     /// <summary>Everything but the kind, in one number for saving.</summary>
-    public uint Details => (uint)(Kind switch { ObjectKind.Trunk => (byte)Tree | Variant << 8 | Size << 16, ObjectKind.Horse or ObjectKind.Camp => Variant << 8, _ => 0 });
+    public uint Details => (uint)(Kind switch { ObjectKind.Trunk or ObjectKind.Flyer => (byte)Tree | Variant << 8 | Size << 16, ObjectKind.Horse or ObjectKind.Camp => Variant << 8, _ => 0 });
 
     /// <summary>Returns null if there can be no such thing.</summary>
     public static ObjectForm? From(byte kind, uint details)
@@ -140,6 +145,7 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
         {
             ObjectKind.Log or ObjectKind.Drop or ObjectKind.Cart or ObjectKind.Bench or ObjectKind.Campfire or ObjectKind.Cache or ObjectKind.Cannon or ObjectKind.Boat => details == 0,
             ObjectKind.Camp => form.Variant < CampShape.Things && details >> 16 == 0 && (byte)details == 0,
+            ObjectKind.Flyer => details < FlyerKind.Seeds,
             ObjectKind.Horse => form.Variant < MountShape.Coats && details >> 16 == 0 && (byte)details == 0,
             ObjectKind.Trunk => form.Tree <= PropKind.DeadTree && form.Variant < 3 && form.Size is >= 50 and <= 200 && details >> 24 == 0,
             _ => false,
@@ -154,7 +160,7 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
             w.VarUInt(Details);
     }
 
-    private static bool HasDetails(ObjectKind kind) => kind is ObjectKind.Trunk or ObjectKind.Horse or ObjectKind.Camp;
+    private static bool HasDetails(ObjectKind kind) => kind is ObjectKind.Trunk or ObjectKind.Horse or ObjectKind.Camp or ObjectKind.Flyer;
 
     /// <summary>Returns null if the message is damaged.</summary>
     public static ObjectForm? Read(ref PacketReader r)

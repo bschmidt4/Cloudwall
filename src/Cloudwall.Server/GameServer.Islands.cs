@@ -1,4 +1,5 @@
 using System.Numerics;
+using Cloudwall.Shared.Sim;
 using Cloudwall.Shared;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.World;
@@ -18,9 +19,12 @@ public sealed partial class GameServer
         Islands = new WorldIslands(_terrain.Map.Land, rules, saved, CurrentTick, _options.Data.PoorestGlide, _options.IslandSeed is { } seed ? new Random(seed) : null, _options.Puzzles);
         foreach (var island in Islands.All.Values)
             Frames.Set(island.Frame);
-        // Whoever left on an island before there were vaults may be behind the door of one now, or in a stone.
+        // Whoever left on an island before there were vaults may be behind the door of one now, or in a stone. And a ball that was
+        // still rolling when the server stopped lies where it was going to.
+        static bool InBall(Vector3 at, WorldIslands.Island island) => island.Frame.Balls.Any(b => at - b.At is var to
+            && to.Y < IslandShape.BallRadius && to.Y > -Locomotion.CapsuleHeight - IslandShape.BallRadius && new Vector2(to.X, to.Z).Length() < IslandShape.BallRadius + Locomotion.CapsuleRadius);
         foreach (var (key, record) in _book.All.ToList())
-            if (record.State.Frame != 0 && Islands.All.GetValueOrDefault(record.State.Frame) is { } island && island.Shape.Blocked(record.State.Position, island.Frame.Open))
+            if (record.State.Frame != 0 && Islands.All.GetValueOrDefault(record.State.Frame) is { } island && (island.Shape.Blocked(record.State.Position, island.Frame.Open) || InBall(record.State.Position, island)))
                 _book.Update(key, record with { State = record.State with { Position = island.Shape.Doorstep, Velocity = default }, Ground = float.NaN });
     }
 
@@ -48,6 +52,7 @@ public sealed partial class GameServer
         foreach (int peer in _byPeer.Keys)
             Send(peer, Delivery.Reliable);
         Settle();
+        SettleFlyers();
     }
 
     /// <summary>Someone this far from the edge of an island hears what was done there, and someone a little further still does.</summary>

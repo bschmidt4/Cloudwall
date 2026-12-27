@@ -170,6 +170,8 @@ public sealed partial class GameData
     public SleepRules? Sleep { get; }
     /// <summary>Null where no cloud islands come.</summary>
     public IslandRules? Islands { get; }
+    /// <summary>Animals that fly, or null for a world without any.</summary>
+    public FlyerRules? Flyers { get; }
     /// <summary>Null if chests on islands are empty.</summary>
     public TreasureRules? Treasure { get; }
     /// <summary>Null if relics are no better than other things.</summary>
@@ -254,7 +256,7 @@ public sealed partial class GameData
     private sealed record DishLine([property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] string[] Of, string Effect = "", string Color = "c98a4b");
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
         int LargeDropHours = 24, int LogDays = 14, int StandDays = 30, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null,
-        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null, IslandRules? Islands = null, TreasureLine? Treasure = null, TraitRules? Traits = null, PowerRules? Powers = null, VoiceRules? Voice = null, ClanRules? Clans = null, RaidRules? Raiding = null, MineralLine? Minerals = null, CannonLine? Cannon = null, TradeLine? Trade = null, BanditsLine? Bandits = null);
+        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null, IslandRules? Islands = null, FlyerRules? Flyers = null, TreasureLine? Treasure = null, TraitRules? Traits = null, PowerRules? Powers = null, VoiceRules? Voice = null, ClanRules? Clans = null, RaidRules? Raiding = null, MineralLine? Minerals = null, CannonLine? Cannon = null, TradeLine? Trade = null, BanditsLine? Bandits = null);
     private sealed record CaveLine([property: JsonRequired] string Item, [property: JsonRequired] float Chance);
     private sealed record BoulderLine([property: JsonRequired] string Item, [property: JsonRequired] int Least, [property: JsonRequired] int Most, float Chance = 1f);
     private sealed record MineralLine([property: JsonRequired] CaveLine Cave, [property: JsonRequired] Dictionary<string, CaveLine> Caves, [property: JsonRequired] Dictionary<string, BoulderLine[]> Boulders);
@@ -478,6 +480,8 @@ public sealed partial class GameData
             Check(combat.SafeLog is >= 0f and <= 1000f && combat.DeadlyLog > combat.SafeLog, "rules.json: safeLog must be 0 to 1000, and deadlyLog more than that.");
             Check(combat.Peace is >= 0 and <= 10_000, "rules.json: peace must be 0 to 10000.");
         }
+        Flyers = file.Flyers;
+        Check(Flyers?.Problem == null, $"rules.json: flyers: {Flyers?.Problem}.");
         Islands = file.Islands;
         Check(Islands?.Problem == null, $"rules.json: islands: {Islands?.Problem}.");
         Traits = file.Traits;

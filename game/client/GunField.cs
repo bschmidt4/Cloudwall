@@ -39,13 +39,13 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
     public void Aim(Camera3D camera, float skip, in MoveState me, float yaw)
     {
         (Prompt, Aimed) = ("", null);
-        if (me.Swimming || me.Climbing || me.Burden != Burden.None || me.Down > 0)
+        if (me.Swimming || me.Climbing || me.Burden is not (Burden.None or Burden.Flyer) || me.Buck > 0 || me.Down > 0)
             return;
         if (session.InHand is { Loads: { } load } && session.Making == null)
             Prompt = Missing(load.Needs) is { Length: > 0 } missing ? $"To load this you need {missing}" : $"Click: load it ({List(load.Needs)})";
         else if (session.InHand is { Bow.Gun: true } && !me.Gliding)
             Prompt = me.Has(MoveFlags.Exhausted) ? "You are too short of breath to aim" : "Hold the left button to aim, let go to fire";
-        if (me.Frame != 0 || session.Data.Cannon is not { } rules)
+        if (me.Frame != 0 || me.Burden != Burden.None || session.Data.Cannon is not { } rules)
             return;
         var forward = new NVector3(-MathF.Sin(yaw), 0f, -MathF.Cos(yaw));
         NVector3 feet = me.Position, chest = feet + new NVector3(0f, 0.9f, 0f);
@@ -105,7 +105,7 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
     /// <summary>Loads the gun in hand. Returns whether they hold an empty one.</summary>
     public bool Click()
     {
-        if (session.InHand?.Loads == null || session.Predicted.Burden != Burden.None)
+        if (session.InHand?.Loads == null || session.Predicted.Burden is not (Burden.None or Burden.Flyer))
             return false;
         if (session.Making == null)
             session.LoadGun();

@@ -1,5 +1,6 @@
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
+using Cloudwall.Shared;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
 using Godot;
@@ -98,8 +99,42 @@ public partial class Hud : CanvasLayer
         _weather.Text = weather.Wet ? feels == "" ? "Wet" : feels + ", wet" : feels;
     }
 
+    private readonly VBoxContainer _steed = new() { Visible = false };
+    private readonly Label _steedName = new(), _lean = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly Meter _steedBreath = new("Breath"), _steedHealth = new("Health");
+
+    /// <summary>How whatever someone flies on is doing, and which way to lean while it tries to throw them off.</summary>
+    public void ShowSteed(in MoveState me, float clock)
+    {
+        _steed.Visible = me.Burden == Burden.Flyer && me.Buck == 0;
+        _lean.Visible = me.Burden == Burden.Flyer && me.Buck > 0;
+        if (me.Burden != Burden.Flyer)
+            return;
+        var kind = new FlyerKind(me.Flyer);
+        if (me.Buck > 0)
+        {
+            int ago = Locomotion.BuckTicks - me.Buck;
+            var lean = kind.LeanAt(ago / Locomotion.BuckTurnTicks);
+            _lean.Text = $"{(lean.X < 0f ? "◀  A: lean left" : lean.X > 0f ? "D: lean right  ▶" : lean.Y > 0f ? "▲  W: lean forward" : "▼  S: lean back")}\nHold on to {kind.Name}: {(me.Buck + SimConfig.TickRate - 1) / SimConfig.TickRate} s";
+            // Flares up whenever it changes its mind
+            _lean.Modulate = ago % Locomotion.BuckTurnTicks < Locomotion.BuckGrace ? new Color(1f, 0.85f, 0.35f) : Colors.White;
+            return;
+        }
+        _steedName.Text = kind.Name;
+        float breath = 100f * me.FlyerBreath / kind.Breath;
+        _steedBreath.Show(breath, new Color(0.75f, 0.85f, 0.95f), breath < 25f, clock);
+        _steedHealth.Show(me.FlyerHealth, new Color(0.85f, 0.28f, 0.25f), me.FlyerHealth < 30, clock);
+    }
+
     public override void _Ready()
     {
+        foreach (var part in new Control[] { _steedName, _steedBreath, _steedHealth })
+            _steed.AddChild(part);
+        Place(_steed, 0.5f, 1f, new Rect2(-135, -210, 270, 84));
+        _lean.AddThemeFontSizeOverride("font_size", 34);
+        _lean.AddThemeConstantOverride("outline_size", 8);
+        _lean.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 0.6f));
+        Place(_lean, 0.5f, 0.36f, new Rect2(-400, 0, 800, 90));
         _fade.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         AddChild(_fade);
         _from.AddThemeFontSizeOverride("font_size", 44);

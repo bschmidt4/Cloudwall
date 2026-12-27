@@ -66,6 +66,15 @@ public struct MoveState()
     public uint Cart;
     public Vector3 Axle;
 
+    /// <summary>What they fly on, see <see cref="FlyerKind"/>. Meaningless otherwise, like the next three.</summary>
+    public uint Flyer;
+    /// <summary>For how many more ticks it can fly.</summary>
+    public ushort FlyerBreath;
+    /// <summary>For how many more ticks it tries to throw them off, or 0 if it carries them.</summary>
+    public ushort Buck;
+    /// <summary>How many percent of its health it has left. Set by the server.</summary>
+    public byte FlyerHealth;
+
     /// <summary>For this many more ticks they lie on the ground.</summary>
     public byte Down;
 
@@ -187,7 +196,7 @@ public struct MoveState()
     /// <summary>Lets go of the rope.</summary>
     public void Unhook() => (Rope, HookFrame, Hook) = (0f, 0, default);
 
-    public void LetGo() => (Burden, Cart, Axle) = (Burden.None, 0, default);
+    public void LetGo() => (Burden, Cart, Axle, Flyer, FlyerBreath, Buck, FlyerHealth) = (Burden.None, 0, default, 0, 0, 0, 0);
 
     /// <summary>Lets go of a cart, but stays on the horse that pulled it.</summary>
     public void Unhitch() => (Burden, Cart, Axle) = (Burden == Burden.Team ? Burden.Horse : Burden.None, 0, default);
@@ -265,6 +274,13 @@ public struct MoveState()
             }
         }
         w.Byte((byte)Burden);
+        if (Burden == Burden.Flyer)
+        {
+            w.VarUInt(Flyer);
+            w.UInt16(FlyerBreath);
+            w.UInt16(Buck);
+            w.Byte(FlyerHealth);
+        }
         if (!Burden.Pulls())
             return;
         w.VarUInt(Cart);
@@ -286,6 +302,8 @@ public struct MoveState()
                 (s.HookFrame, s.Hook) = (r.UInt16(), r.Vector3());
         }
         s.Burden = (Burden)r.Byte();
+        if (s.Burden == Burden.Flyer)
+            (s.Flyer, s.FlyerBreath, s.Buck, s.FlyerHealth) = (r.VarUInt(), r.UInt16(), r.UInt16(), r.Byte());
         if (s.Burden.Pulls())
             (s.Cart, s.Axle) = (r.VarUInt(), r.Vector3());
         return s;

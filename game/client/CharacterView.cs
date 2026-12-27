@@ -38,12 +38,14 @@ public partial class CharacterView : Node3D
             return;
         _rides = what;
         _mount?.QueueFree();
-        _mount = what is not { Driver: 0 } it ? null : it.Form.Kind == ObjectKind.Horse ? new HorseModel(it.Form.Variant, saddle: true) : new BoatModel();
+        _mount = what is not { Driver: 0 } it ? null : it.Form.Kind switch { ObjectKind.Horse => new HorseModel(it.Form.Variant, saddle: true), ObjectKind.Flyer => new FlyerModel(it.Form.Flyer, saddle: true), _ => new BoatModel() };
         if (_mount != null)
             AddChild(_mount);
         (_mount as BoatModel)?.Show(what!.Value.Cargo);
-        bool horse = what?.Form.Kind == ObjectKind.Horse;
-        _seat = what == null ? 0f : horse ? 0.95f : -0.3f;
+        bool horse = what?.Form.Kind is ObjectKind.Horse or ObjectKind.Flyer;
+        _seat = what == null ? 0f : what.Value.Form.Kind switch { ObjectKind.Horse => 0.95f, ObjectKind.Flyer => FlyerModel.Back * what.Value.Form.Flyer.Size - Locomotion.FlyerBelow - 0.62f, _ => -0.3f };
+        if (_mount is FlyerModel)
+            _mount.Position = new Vector3(0, -Locomotion.FlyerBelow, 0);
         for (int i = 0; i < 2; i++)
         {
             float side = i == 0 ? -1f : 1f;
@@ -108,7 +110,9 @@ public partial class CharacterView : Node3D
         Part(new CylinderMesh { TopRadius = 0.12f, BottomRadius = 0.34f, Height = 0.95f }, dark, new Vector3(0, 0.98f, 0.13f), new Vector3(-8, 0, 0));
     }
 
-    private bool _posed;
+    private bool _posed, _stands;
+    /// <summary>Whether what they hold on to tries to throw them off.</summary>
+    public bool Bucks;
     private Node3D? _glider;
 
     /// <summary>Two sloping wings of hide on a frame of branches.</summary>
@@ -177,6 +181,7 @@ public partial class CharacterView : Node3D
             _glider = null;
         }
         Rotation = new Vector3(0, facing, 0);
+        _stands = (flags & MoveFlags.Grounded) != 0;
         bool down = (flags & MoveFlags.Down) != 0;
         float target = down ? -1.5f : (flags & MoveFlags.Swimming) != 0 ? -1.1f : (flags & MoveFlags.Climbing) != 0 ? -0.12f : glides ? -0.5f
             : (flags & MoveFlags.Staggered) != 0 ? 0.35f : (flags & MoveFlags.Dodging) != 0 ? -0.45f : (flags & MoveFlags.Sprinting) != 0 ? _rides != null ? -0.3f : -0.22f : 0f;
@@ -376,6 +381,7 @@ public partial class CharacterView : Node3D
     public override void _Process(double delta)
     {
         (_mount as HorseModel)?.Step((float)delta, graze: false);
+        (_mount as FlyerModel)?.Step((float)delta, _stands, Bucks);
         (_mount as BoatModel)?.Step((float)delta, rowed: true);
         // Up over the shoulder, then down hard.
         // A bow is held out in front instead.

@@ -14,13 +14,17 @@ public enum Burden : byte
     Boat,
     /// <summary>They sit in a boat that someone else rows.</summary>
     Seat,
+    /// <summary>They ride something that flies, with both hands free to fight. Their place is that of their own feet, see <see cref="Locomotion.FlyerBelow"/>.</summary>
+    Flyer,
 }
 
 public static class Burdens
 {
     public static bool Pulls(this Burden b) => b is Burden.Cart or Burden.Team;
     /// <summary>Whether they are on a horse or in a boat.</summary>
-    public static bool Rides(this Burden b) => b >= Burden.Horse;
+    public static bool Rides(this Burden b) => b is >= Burden.Horse and <= Burden.Seat;
+    /// <summary>Whether they are on anything at all.</summary>
+    public static bool Mounted(this Burden b) => b >= Burden.Horse;
 }
 
 public static partial class Locomotion

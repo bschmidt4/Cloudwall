@@ -45,6 +45,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private GunField _guns = null!;
     private MagicField _magic = null!;
     private RopeField _ropes = null!;
+    private FlyerField _flyers = null!;
     private HappeningField _happenings = null!;
     private GardenView? _garden;
     private BuildingCollision? _buildings;
@@ -109,7 +110,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _collision = new GodotCollision(GetWorld3D().Space) { Watching = () => _session.Here };
         var net = LiteNetTransport.Connect(host, args.Get("port", SimConfig.DefaultPort));
         _session = new ClientSession(net, playerName, _collision, lands: Mainland.Find);
-        _haul = new HaulView(_session);
+        _flyers = new FlyerField(_session, _hud);
+        _haul = new HaulView(_session, _flyers);
         _fire = new FireView(_session, _collision);
         AddChild(_fish = new FishView(_session, _collision));
         AddChild(_voice = new VoiceChat(_session, _collision));
@@ -183,6 +185,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         AddChild(_charges = new ChargeField(_session, _collision));
         AddChild(_magic = new MagicField(_session, _charges));
         AddChild(_ropes = new RopeField(_session, _charges, _collision));
+        AddChild(_flyers);
         _session.SpellCast += (by, _, _, _, _) =>
         {
             if (by != _session.LocalId)
@@ -250,7 +253,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (_autopilot != null)
                 GD.Print($"[hurt] {cause} {amount} at {_session.Predicted.Position}");
             // None of the others ever jump off anything, so it would be the ground, stairs or a cave that count as a fall.
-            _fell |= cause == DeathCause.Fell && _autopilot is not (null or FightPilot or GlidePilot or FallPilot or RopePilot);
+            _fell |= cause == DeathCause.Fell && _autopilot is not (null or FightPilot or GlidePilot or FallPilot or RopePilot or FlyPilot);
         };
         if (args.Has("autopilot"))
         {
@@ -299,6 +302,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "settler" or "islander" or "castaway" ? new AboardPilot(_session, role)
                     : role is "sinker" or "leaper" ? new FallPilot(_session, role)
                     : role is "grappler" or "belayer" ? new RopePilot(_session, role, _collision, () => _ropes.Shown)
+                    : role is "tamer" or "groundling" ? new FlyPilot(_session, role)
                     : role is "rower" or "passenger" or "stabler" ? new RidePilot(_session, role)
                     : role is "merchant" or "debtor" ? new TradePilot(_session, role, _trade, Prompt)
                     : role is "avenger" ? new BanditPilot(_session, Prompt, () => _hud.Jobs.Text)
@@ -595,9 +599,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             _session.MakeCart(ObjectKind.Cannon);
         }
-        else if (key is Key.H or Key.B && _session.ShortcutsAllowed)
+        else if (key is Key.H or Key.B or Key.P && _session.ShortcutsAllowed)
         {
-            _session.MakeCart(key == Key.H ? ObjectKind.Horse : ObjectKind.Boat);
+            _session.MakeCart(key == Key.H ? ObjectKind.Horse : key == Key.P ? ObjectKind.Flyer : ObjectKind.Boat);
         }
         else if (key == Key.L && _session.ShortcutsAllowed)
         {
@@ -710,6 +714,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 for (int i = 0; i < shape.Stones.Count + shape.Tablets.Count; i++)
                 {
                     bool tablet = i >= shape.Stones.Count;
+                    // Nobody can touch anything until all balls lie still.
+                    if (!tablet && _session.PuzzleOn(island)?.Moves.Any(m => m.Still > _session.FrameTick(_clock)) == true)
+                        continue;
                     var at = aboard + (tablet ? shape.Tablets[i - shape.Stones.Count].At : shape.PlaceOf(i, _session.PuzzleOn(island)?.Stones));
                     // The top must be in sight, just as the server has it.
                     float high = (tablet ? IslandShape.TabletSize : shape.SizeOf(i)).Y;
@@ -862,7 +869,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (Answering && !_pack.Visible)
             return "E: exchange names";
         if (_session.Predicted.Burden != Burden.None && !_pack.Visible)
-            return Lines(_build?.Prompt, UsesPiece ? _build!.UsePrompt : _haul.Prompt, _craft.Bench != null ? "Tab: use the workbench" : "", _craft.Doing(_clock));
+            return Lines(_build?.Prompt, UsesPiece ? _build!.UsePrompt : _haul.Prompt, _guns.Prompt, _magic.Prompt, _craft.Bench != null ? "Tab: use the workbench" : "", _craft.Doing(_clock));
         // There is little time to answer a bite.
         if (_session.Line.State != LineState.None && !_pack.Visible)
             return _fish.Prompt;
@@ -1097,10 +1104,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             (local, facing) = (boat.Position + MountShape.SeatOf(boat.Facing), boat.Facing);
         }
         _self.Position = (_session.Frames.PositionAt(state.Frame, now) + local).ToGodot();
-        _self.Ride(state.Burden.Rides() ? _session.Rides : null);
+        _self.Ride(state.Burden == Burden.Flyer ? new Ridden(new FlyerKind(state.Flyer).Form) : state.Burden.Rides() ? _session.Rides : null);
+        _self.Bucks = state.Buck > 0;
         _islands.Draw(now, _self.Position);
         _hud.Island.Text = _islands.Text;
-        _self.Hold(state.Burden == Burden.None ? _session.InHand?.Index : null, _session.Data);
+        _self.Hold(state.Burden is Burden.None or Burden.Flyer && state.Buck == 0 ? _session.InHand?.Index : null, _session.Data);
         _self.Carry(state.Burden == Burden.Shoulder ? _session.Shoulder : null, _session.Data);
         _self.Wear(Worn(WornOn.Head), Worn(WornOn.Body), Worn(WornOn.Arm), _session.Data);
         _self.Pose(facing, state.Flags, swings: false);
@@ -1115,6 +1123,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _objects?.Draw(view, now, cart, (float)delta);
         _creatures?.Draw(view, now, (float)delta);
         _arrows.Draw(view, now);
+        _flyers.Draw(now, _camera.Position, (float)delta);
         foreach (var (id, entity) in _session.Entities)
         {
             var pose = entity.Sample(view);
@@ -1150,7 +1159,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _pitch = _autopilot?.Pitch ?? _pitch;
         _camera.Rotation = new Vector3(_pitch, _yaw, 0);
         // From higher up and further back while pulling a cart, or it would fill the view.
-        _cameraLift = Mathf.MoveToward(_cameraLift, state.Burden switch { Burden.Cart => 1.4f, Burden.Horse => 1f, Burden.Team => 1.8f, _ => 0f }, (float)delta * 2.5f);
+        _cameraLift = Mathf.MoveToward(_cameraLift, state.Burden switch { Burden.Cart => 1.4f, Burden.Horse => 1f, Burden.Team => 1.8f, Burden.Flyer => 1.1f, _ => 0f }, (float)delta * 2.5f);
         Vector3 head = _self.Position + new Vector3(0, 1.6f, 0);
         if (_cameraLift > 0f)
         {
@@ -1163,7 +1172,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         // With a bow it looks along the way of the arrow.
         _cameraSide = Mathf.MoveToward(_cameraSide, Aims ? ArrowFlight.Side : state.SwingTicks > 0 || state.Guard != Guard.None ? 0.8f : 0f, (float)delta * 2.5f);
         float drawn = ArrowFlight.Strength(state.Windup, state.DrawTicks);
-        _crosshair.Show(Aims && state.Burden == Burden.None && !_pack.Visible ? HasBow ? drawn : state.Grapple > 0 ? _ropes.Holds ? 1f : 0f : state.SpellWait > 0 || state.Stamina < state.SpellCost ? 0f : 1f : _guns.Fires && !_pack.Visible ? 1f : null);
+        _crosshair.Show(Aims && (state.Burden == Burden.None || state is { Burden: Burden.Flyer, Buck: 0, Grapple: 0 }) && !_pack.Visible ? HasBow ? drawn : state.Grapple > 0 ? _ropes.Holds ? 1f : 0f : state.SpellWait > 0 || state.Stamina < state.SpellCost ? 0f : 1f : _guns.Fires && !_pack.Visible ? 1f : null);
         _camera.Fov = Mathf.MoveToward(_camera.Fov, drawn > 0f ? 50f : 65f, (float)delta * 45f);
         if (_cameraSide > 0f)
         {
@@ -1188,7 +1197,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _magic.Draw(now, view, delta);
         _guns.Aim(_camera, _cameraDistance, state, _yaw);
         _objects?.Aim(_guns.Aimed);
+        _flyers.Aim(state, now);
         _haul.Aim(state, _yaw, view);
+        _hud.ShowSteed(state, (float)_clock);
         _fire.Aim(state, _yaw, real);
         _garden?.Aim(_pack.Visible ? null : AimPoint(), _clock);
         _garden?.Draw(_clock);
@@ -1215,8 +1226,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.Show(state, _self.Position.Y, (float)delta, _yaw);
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Values.Count(e => e.Slumber == Slumber.Awake)}\n" +
                        $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
-                       "WASD move, Shift sprint, Space jump, or open and fold a glider in the air, Ctrl let go, left click attack, use tool, eat, drink or fish, hold it with a weapon to strike harder or with a bow to draw it, right click lowers a bow, right click with a weapon or shield to guard, Q dodge, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, or load and fire a cannon, X take down with a hammer or pull up a plant, or lift a boat, E pick up, harvest, feed a fire or a horse, ride, drink or exchange names, T talk, Y whisper, talk or shout, O open the microphone, M mute whoever you look at, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
-                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 where people start, F6-F10 other places, F11 the next of the remaining ones, F12 the next island, L drop a log, K make a cart, U a cannon, H a horse, B a boat, C dig a cellar, G get items, N skip an eighth of the day, V change the weather, J call the next kind of wild animal, then an ambush, a camp and events" : "");
+                       "WASD move, Shift sprint, Space jump, or open and fold a glider in the air, or climb on something that flies, Ctrl let go, or fly down, left click attack, use tool, eat, drink or fish, hold it with a weapon to strike harder or with a bow to draw it, right click lowers a bow, right click with a weapon or shield to guard, Q dodge, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, or load and fire a cannon, X take down with a hammer or pull up a plant, or lift a boat, E pick up, harvest, feed a fire or a horse, ride, drink or exchange names, T talk, Y whisper, talk or shout, O open the microphone, M mute whoever you look at, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
+                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 where people start, F6-F10 other places, F11 the next of the remaining ones, F12 the next island, L drop a log, K make a cart, U a cannon, H a horse, B a boat, P something that flies, C dig a cellar, G get items, N skip an eighth of the day, V change the weather, J call the next kind of wild animal, then an ambush, a camp and events" : "");
 
         if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album && DisplayServer.GetName() != "headless")
             GetViewport().GetTexture().GetImage().SavePng($"{album}/{photo}.png");

@@ -501,7 +501,7 @@ public sealed partial class GameServer
             return false;
         if (Builds?.Find(id) is not var (building, piece) || p.State.Frame != 0 || piece.Shape is not (PieceShape.Door or PieceShape.Chest or PieceShape.Bed) || !MayHaul(p))
             return true;
-        if (building.BoxesOf(piece).Min(b => b.DistanceTo(Eyes(p))) > UseReach || p.State.Burden.Rides() && piece.Shape != PieceShape.Door)
+        if (building.BoxesOf(piece).Min(b => b.DistanceTo(Eyes(p))) > UseReach || p.State.Burden.Mounted() && piece.Shape != PieceShape.Door)
             return true;
         if (!Allowed(p, _pieceInfo[id].Owner))
         {
@@ -558,6 +558,7 @@ public sealed partial class GameServer
         if (p.Chest == 0 || !_pieceInfo.TryGetValue(p.Chest, out var info) || info.Chest is not { } chest)
             return true;
         Pack source = fromChest ? chest : p.Pack, target = toChest ? chest : p.Pack;
+        LetGoOfRope(p, fromChest ? -1 : from, toChest ? -1 : to);
         // Someone else may have been quicker, so show how things are.
         p.ChestToSend = p.PackToSend = true;
         if (from >= source.All.Count || source.All[from] is not { Empty: false } stack || stack.Item != item || !Pack.Transfer(source, from, target, to, count))

@@ -272,6 +272,17 @@ public class RopeTests
         Assert.Equal(1, ann.Pack.Slots[0].Wear);
         Assert.Equal(0f, ann.Predicted.Rope);
         Assert.Equal(corrections, ann.Corrections);
+        // Putting it away is letting go.
+        does = Buttons.None;
+        session.Server.MoveTo(ann.LocalId, field);
+        session.Run(40);
+        does = Buttons.Attack;
+        session.Run(30);
+        Assert.True(ann.Predicted.Rope > 0f);
+        ann.MoveItem(0, 5, 1);
+        session.Run(15);
+        Assert.Equal(2, ann.Pack.Slots[5].Wear);
+        Assert.Equal(0f, ann.Predicted.Rope);
     }
 
     [Theory]

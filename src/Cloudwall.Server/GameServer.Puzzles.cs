@@ -102,6 +102,9 @@ public sealed partial class GameServer
                         away = far > 0.05f ? away / far : rolls ? way : Vector3.UnitX;
                         p.State.Position = ball with { Y = p.State.Position.Y } + away * room;
                         p.World = island.Frame.PositionAt(CurrentTick) + p.State.Position;
+                        // Or its owner would wake up where the ball is now.
+                        if (p.Asleep)
+                            Changed(p);
                     }
                 }
             }

@@ -213,7 +213,7 @@ public sealed partial class GameServer
         if (m.Cannon != 0)
             return !NearCannon(p, m.Cannon) || Objects!.IsMoving(m.Cannon) || !CanLift(p) || Objects.CannonLoad(m.Cannon) is { Count: > 0 } ? CraftProblem.Interrupted : CraftProblem.None;
         if (m.Gun != null)
-            return p.State.Swimming || p.State.Climbing || p.State.Burden != Burden.None ? CraftProblem.HandsFull : p.Hand != m.Slot || p.Pack.All[m.Slot] != m.Tool ? CraftProblem.Interrupted : CraftProblem.None;
+            return p.State.Swimming || p.State.Climbing || p.State.Burden is not (Burden.None or Burden.Flyer) || p.State.Buck > 0 ? CraftProblem.HandsFull : p.Hand != m.Slot || p.Pack.All[m.Slot] != m.Tool ? CraftProblem.Interrupted : CraftProblem.None;
         if ((m.Recipe == null || m.Recipe.AtBench) && (m.Bench == 0 || Objects?.FormOf(m.Bench)?.Kind != ObjectKind.Bench
             || p.State.Frame != 0 || !BenchShape.InReach(Objects.PoseOf(m.Bench)!.Value, p.World, 0.5f)))
             return CraftProblem.NoBench;

@@ -365,6 +365,42 @@ public sealed class PuzzleTests : IDisposable
         Assert.Equal(shape.StateCount, ben.Frames.Get(id)!.Balls.Length);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Nobody_wakes_up_inside_a_ball_that_came_to_rest_where_they_sleep(bool restart)
+    {
+        var s = With(PuzzleKind.Balls, out var island);
+        var shape = island.Shape;
+        ushort id = island.Id;
+        var (ann, ben) = (s.Join("Ann"), s.Join("Ben"));
+        byte[] now = [.. island.Puzzle.State];
+        var step = new PuzzleSolver(shape).Next(now)!.Value;
+        var (stone, way) = (step.Stone, step.Way);
+        byte to = shape.RollsTo(now, stone, way);
+        Vector3 stop = shape.CellAt(IslandShape.CellOf(to));
+        // Nobody is remembered who only looked in.
+        s.Run(300);
+        On(s, ben, island, stop);
+        s.Clients.Remove(ben);
+        s.Net.ServerEnd.Disconnect(1, "");
+        s.Run(20);
+        On(s, ann, island, shape.PlaceOf(stone, now) - Toward(shape, way));
+        ann.Touch(id, stone);
+        s.Run(6);
+        Assert.Equal(to, s.Server.Islands!.All[id].Puzzle.State[stone]);
+        if (restart)
+        {
+            s.Server.SaveNow();
+            s = AboardTests.Start(_stores[^1]);
+        }
+        s.Run(120);
+        var back = s.Join("Ben");
+        s.Run(20);
+        Assert.Equal(id, back.Predicted.Frame);
+        Assert.True(((back.Predicted.Position - stop) with { Y = 0f }).Length() > IslandShape.BallRadius + 0.2f, $"{back.Predicted.Position} {stop}");
+    }
+
     [Fact]
     public void Balls_that_are_stuck_can_be_put_back()
     {

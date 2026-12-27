@@ -108,6 +108,8 @@ public enum MessageType : byte
     Talk = 55,
     /// <summary>Buy from a trader, sell to them, or take on a job or hand it in.</summary>
     Trade = 56,
+    /// <summary>Get hold of a wild animal that flies past.</summary>
+    Grab = 57,
 
     // Server to client
     Welcome = 64,
@@ -250,6 +252,10 @@ public enum MessageType : byte
     Carries = 139,
     /// <summary>What only whoever stands on a plate of an island is told.</summary>
     Whisper = 140,
+    /// <summary>All the wild animals that fly. See <see cref="Sim.WildFlyer"/>.</summary>
+    Flyers = 141,
+    /// <summary>What happened between the player and one of them: a <see cref="Sim.FlyerNews"/>, which one, and a number.</summary>
+    FlyerNews = 142,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

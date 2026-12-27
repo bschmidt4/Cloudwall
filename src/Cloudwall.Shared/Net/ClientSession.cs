@@ -479,7 +479,7 @@ public sealed class ClientSession : IDisposable
             Vector3 Feet(double tick) => other.Sample(tick) is var pose ? Frames.PositionAt(pose.Frame, tick + arrow.Lead) + pose.Position : default;
             // Arrows fly over whoever lies on the ground.
             bool lies = other.Slumber != Slumber.Awake || (MoveState.FromSeen(other.Sample(after).Flags) & MoveFlags.Down) != 0;
-            var (radius, height) = ArrowFlight.SizeOf(new MoveState { Down = lies ? (byte)1 : (byte)0, Burden = other.Rides is not { } ridden ? Burden.None : ridden.Form.Kind == ObjectKind.Horse ? Burden.Horse : Burden.Boat });
+            var (radius, height) = ArrowFlight.SizeOf(new MoveState { Down = lies ? (byte)1 : (byte)0, Burden = other.Rides is not { } ridden ? Burden.None : ridden.Form.Kind switch { ObjectKind.Horse => Burden.Horse, ObjectKind.Flyer => Burden.Flyer, _ => Burden.Boat } });
             if (ArrowFlight.Meets(from - Feet(before), to - Feet(after), radius, height) is { } where && !(where >= met))
                 met = where;
         }
@@ -577,6 +577,16 @@ public sealed class ClientSession : IDisposable
     public void Pull(uint cart) => Ask(MessageType.Pull, cart);
     /// <summary>Gets on a tame horse or into a boat.</summary>
     public void Mount(uint id) => Ask(MessageType.Mount, id);
+    /// <summary>Gets hold of a wild animal in the air.</summary>
+    public void Grab(uint flyer)
+    {
+        _writer.Begin(MessageType.Grab).VarUInt(flyer);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+    private readonly Dictionary<uint, WildFlyer> _flyers = [];
+    /// <summary>All the wild animals that fly, wherever they are.</summary>
+    public IReadOnlyDictionary<uint, WildFlyer> Flyers => _flyers;
+    public event Action<FlyerNews, FlyerKind, int>? FlyerTold;
     /// <summary>Gets into a boat that someone rows.</summary>
     public void Board(uint driver) => Ask(MessageType.Board, driver);
     /// <summary>Holds out what is in hand to an animal.</summary>
@@ -1200,6 +1210,22 @@ public sealed class ClientSession : IDisposable
                     climber.Rope = hook;
                 break;
             }
+            case MessageType.Flyers:
+            {
+                var all = new List<WildFlyer>();
+                for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+                    all.Add(WildFlyer.Read(ref r));
+                if (r.Failed)
+                    break;
+                _flyers.Clear();
+                foreach (var one in all)
+                    _flyers[one.Id] = one;
+                break;
+            }
+            case MessageType.FlyerNews:
+                if (((FlyerNews)r.Byte(), new FlyerKind(r.VarUInt()), (int)r.Byte()) is var (news, about, much) && !r.Failed)
+                    FlyerTold?.Invoke(news, about, much);
+                break;
             case MessageType.Fed:
                 if ((r.VarUInt(), (int)r.Byte(), (int)r.Byte()) is var (fed, meals, takes) && !r.Failed)
                     Fed?.Invoke(fed, meals, takes);
@@ -1700,6 +1726,7 @@ public sealed class ClientSession : IDisposable
         if (error <= CorrectionThreshold && Vector3.Distance(predictedThen.Velocity, self.Velocity) < 0.1f
             && predictedThen.Stamina == self.Stamina && predictedThen.Flags == self.Flags && predictedThen.Slow == self.Slow && predictedThen.Load == self.Load
             && predictedThen.Burden == self.Burden && predictedThen.Cart == self.Cart && Vector3.Distance(predictedThen.Axle, self.Axle) <= CorrectionThreshold
+            && (predictedThen.Flyer, predictedThen.FlyerBreath, predictedThen.Buck, predictedThen.FlyerHealth) == (self.Flyer, self.FlyerBreath, self.Buck, self.FlyerHealth)
             && predictedThen.AirTicks == self.AirTicks && predictedThen.JumpWait == self.JumpWait && predictedThen.Down == self.Down
             && (predictedThen.SwingTicks, predictedThen.DrawTicks, predictedThen.Guard, predictedThen.Windup, predictedThen.Guarded, predictedThen.GuardRest, predictedThen.Dodge, predictedThen.Stagger, predictedThen.Glider, predictedThen.Breath, predictedThen.Fleet, predictedThen.Spell, predictedThen.SpellCost, predictedThen.SpellReach, predictedThen.SpellRest, predictedThen.SpellWait, predictedThen.ClickHeld, predictedThen.Grapple, predictedThen.HookFrame)
                 == (self.SwingTicks, self.DrawTicks, self.Guard, self.Windup, self.Guarded, self.GuardRest, self.Dodge, self.Stagger, self.Glider, self.Breath, self.Fleet, self.Spell, self.SpellCost, self.SpellReach, self.SpellRest, self.SpellWait, self.ClickHeld, self.Grapple, self.HookFrame)

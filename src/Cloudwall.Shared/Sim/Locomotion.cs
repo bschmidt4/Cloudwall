@@ -173,6 +173,21 @@ public static partial class Locomotion
             return false;
         }
 
+        if (s.Burden == Burden.Flyer)
+        {
+            Fly(ref s, input, move, direction, ref feet, surface, world);
+            s.Position = feet - frameOrigin;
+            frames.Reframe(ref s, tick);
+            if (s.Buck == 0 && s.Burden == Burden.Flyer)
+                // A staff that carries people off would leave it behind.
+                return UpdateAttack(ref s, input, clicked && s.Spell != Spell.Blink, world, frames, tick);
+            // Both hands hold on.
+            CoolDown(ref s, input);
+            s.Disarm();
+            s.Set(MoveFlags.AttackHeld, false);
+            return false;
+        }
+
         bool thrown = Throw(ref s, input, clicked, feet, world, frames, tick);
         if (s.Rope > 0f && Swing(ref s, input, direction, jump, depth > (s.Swimming ? OutOfWater : SwimDepth), ref feet, world, frames, tick))
         {

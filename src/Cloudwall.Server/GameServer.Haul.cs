@@ -118,7 +118,9 @@ public sealed partial class GameServer
             }
             return true;
         }
-        if (p.State.Burden.Rides())
+        if (p.State is { Burden: Burden.Flyer, Buck: 0 })
+            GetOffFlyer(p);
+        else if (p.State.Burden.Rides())
             GetOff(p);
         else
             LetGo(p);
@@ -147,6 +149,7 @@ public sealed partial class GameServer
         }
         if (p.Mount != null && p.State.Burden is not (Burden.Horse or Burden.Team or Burden.Boat))
             LeaveMount(p);
+        UpdateSteed(p);
         if (p.State.Burden != Burden.Seat)
             p.Driver = 0;
         if (p.Cart != 0)
@@ -249,6 +252,12 @@ public sealed partial class GameServer
             return false;
         if (Objects == null || p.State.Frame != 0 || Objects.Count >= MaxLooseObjects || kind == ObjectKind.Cannon && _options.Data.Cannon == null)
             return true;
+        if (kind == ObjectKind.Flyer)
+        {
+            var one = new FlyerKind((uint)Random.Shared.Next((int)FlyerKind.Seeds));
+            Objects.AddFlyer(0, MountShape.Pose(p.World, p.State.Facing), one, p.Key, one.Health);
+            return true;
+        }
         if (new ObjectForm(kind).Rideable)
         {
             if (SpotForBoat(p) is { } spot)

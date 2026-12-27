@@ -55,9 +55,9 @@ public partial class ObjectField(ClientSession session) : Node3D
         {
             Rid body = default;
             // Nothing that lies on an island is solid, and the chests there belong to the ruins.
-            if (item.Kind is not (ObjectKind.Drop or ObjectKind.Horse or ObjectKind.Boat) && item.Frame == 0)
+            if (item.Kind != ObjectKind.Drop && !item.Form.Rideable && item.Frame == 0)
                 body = NewBody(item.Form);
-            _logs[item.Id] = log = (item.Kind == ObjectKind.Trunk ? Trunk(item.Form) : item.Kind == ObjectKind.Cart ? new CartModel() : item.Kind == ObjectKind.Horse ? new HorseModel(item.Form.Variant, saddle: true) : item.Kind == ObjectKind.Boat ? new BoatModel() : item.Kind == ObjectKind.Cannon ? new CannonModel() : item.Kind == ObjectKind.Bench ? new BenchModel()
+            _logs[item.Id] = log = (item.Kind == ObjectKind.Trunk ? Trunk(item.Form) : item.Kind == ObjectKind.Cart ? new CartModel() : item.Kind == ObjectKind.Horse ? new HorseModel(item.Form.Variant, saddle: true) : item.Kind == ObjectKind.Boat ? new BoatModel() : item.Kind == ObjectKind.Flyer ? new FlyerModel(item.Form.Flyer, saddle: true) : item.Kind == ObjectKind.Cannon ? new CannonModel() : item.Kind == ObjectKind.Bench ? new BenchModel()
                 : item.Kind == ObjectKind.Campfire ? new FireModel() : item.Kind == ObjectKind.Cache ? new ChestModel(item.State) : item.Kind == ObjectKind.Camp ? new CampModel((CampThing)item.Form.Variant)
                 : new MeshInstance3D { Mesh = item.Kind == ObjectKind.Log ? Log : DropMesh(item.Items) }, body);
             AddChild(log.View);
@@ -77,7 +77,7 @@ public partial class ObjectField(ClientSession session) : Node3D
         (item.Frame == 0 ? _lively : _aboard).Add(item.Id);
     }
 
-    /// <summary>Horses and boats without anyone on them.</summary>
+    /// <summary>Horses, boats and tame flyers without anyone on them.</summary>
     private readonly HashSet<uint> _mounts = [];
     private uint _aimed;
 
@@ -180,6 +180,8 @@ public partial class ObjectField(ClientSession session) : Node3D
         foreach (uint id in _mounts)
             if (_logs[id].View is HorseModel horse)
                 horse.Step(delta, graze: true);
+            else if (_logs[id].View is FlyerModel flyer)
+                flyer.Step(delta, stands: true);
             else
                 (_logs[id].View as BoatModel)?.Step(delta, rowed: false);
         foreach (uint id in _aboard)

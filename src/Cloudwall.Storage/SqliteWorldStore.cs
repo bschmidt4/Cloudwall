@@ -15,7 +15,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 23;
+    private const int Version = 24;
 
     /// <summary>By name, because worlds of different ages have them in different orders.</summary>
     private const string PlayerColumns = "name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known, health, food, water, exposure, wet, effect, effect_for, slept, fate, cause, fate_by, bed_ready, powers, clan_ready, jobs";
@@ -186,6 +186,11 @@ public sealed class SqliteWorldStore : IWorldStore
             Run("ALTER TABLE players ADD COLUMN jobs TEXT NOT NULL DEFAULT ''");
         if (version < 23)
             Run("ALTER TABLE islands ADD COLUMN falls INTEGER");
+        if (version < 24)
+            Run("""
+                ALTER TABLE objects ADD COLUMN owner TEXT NOT NULL DEFAULT '';
+                ALTER TABLE objects ADD COLUMN health REAL NOT NULL DEFAULT 0;
+                """);
         // Some early worlds were opened while version 6 was still being made, and missed what was added to it last.
         command.CommandText = "SELECT count(*) FROM pragma_table_info('players') WHERE name = 'wet'";
         if (command.ExecuteScalar() is 0L)
@@ -263,13 +268,13 @@ public sealed class SqliteWorldStore : IWorldStore
                     r.GetString(14).Split(' ', StringSplitOptions.RemoveEmptyEntries),
                     new Vitals { Health = r.GetFloat(15), Food = r.GetFloat(16), Water = r.GetFloat(17), Exposure = r.GetFloat(18), WetFor = r.GetFloat(19), Effect = (Effect)r.GetByte(20), EffectFor = r.GetFloat(21) },
                     new Sleep(r.GetInt64(22), (SleepFate)r.GetByte(23), (DeathCause)r.GetByte(24), r.GetString(25)), r.GetInt64(26), Powers.Parse(r.GetString(27)), r.GetInt64(28), Job.Load(r.GetString(29))));
-        command.CommandText = "SELECT id, kind, x, y, z, turn, resting, contents, details, burns, island FROM objects ORDER BY id";
+        command.CommandText = "SELECT id, kind, x, y, z, turn, resting, contents, details, burns, island, owner, health FROM objects ORDER BY id";
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Objects.Add(new SavedObject((uint)r.GetInt64(0),
                     ObjectForm.From((byte)r.GetInt32(1), (uint)r.GetInt64(8)) ?? throw new InvalidDataException($"Saved object {r.GetInt64(0)} is damaged."),
                     new ObjectPose(new Vector3(r.GetFloat(2), r.GetFloat(3), r.GetFloat(4)), PackedRotation.Unpack((uint)r.GetInt64(5))),
-                    r.GetBoolean(6), ReadStacks(r.GetString(7)), r.GetInt64(9), (ushort)r.GetInt32(10)));
+                    r.GetBoolean(6), ReadStacks(r.GetString(7)), r.GetInt64(9), (ushort)r.GetInt32(10), r.GetString(11), r.GetFloat(12)));
         command.CommandText = "SELECT x, z, rooted, finds FROM gone_props";
         using (var r = command.ExecuteReader())
             while (r.Read())
@@ -419,8 +424,8 @@ public sealed class SqliteWorldStore : IWorldStore
         foreach (uint id in changes.GoneObjects)
             Run("DELETE FROM objects WHERE id = $a", ("$a", id));
         foreach (var o in changes.Objects)
-            Run("INSERT OR REPLACE INTO objects VALUES ($a, $b, $x, $y, $z, $turn, $resting, $contents, $details, $burns, $island)",
-                ("$burns", o.Burns), ("$island", (int)o.Island), ("$details", o.Form.Details), ("$a", o.Id), ("$b", (int)o.Form.Kind), ("$x", o.Pose.Position.X), ("$y", o.Pose.Position.Y), ("$z", o.Pose.Position.Z),
+            Run("INSERT OR REPLACE INTO objects VALUES ($a, $b, $x, $y, $z, $turn, $resting, $contents, $details, $burns, $island, $owner, $health)",
+                ("$owner", o.Owner), ("$health", o.Health), ("$burns", o.Burns), ("$island", (int)o.Island), ("$details", o.Form.Details), ("$a", o.Id), ("$b", (int)o.Form.Kind), ("$x", o.Pose.Position.X), ("$y", o.Pose.Position.Y), ("$z", o.Pose.Position.Z),
                 ("$turn", PackedRotation.Pack(o.Pose.Rotation)), ("$resting", o.Resting), ("$contents", Write(o.Contents)));
         foreach (var (x, z, gone) in changes.GoneProps)
             Run("INSERT OR REPLACE INTO gone_props VALUES ($a, $b, $c, $d)", ("$a", x), ("$b", z), ("$c", (long)gone.Rooted), ("$d", (long)gone.Finds));

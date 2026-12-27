@@ -77,9 +77,22 @@ public sealed partial class GameServer
         ushort item = r.UInt16(), count = r.UInt16();
         if (!r.Complete)
             return false;
+        LetGoOfRope(p, from, to);
         if (Holds(p, from, item) && p.Pack.Move(from, to, count))
             PackChanged(p);
         return true;
+    }
+
+    /// <summary>The grapple someone hangs from only wears once they let go, so it can't be put anywhere else before that.</summary>
+    private void LetGoOfRope(ServerPlayer p, int from, int to)
+    {
+        if (p.Roped < 0 || p.Roped != from && p.Roped != to)
+            return;
+        p.State.Unhook();
+        int slot = p.Roped;
+        p.Roped = -1;
+        if (p.Pack.KindIn(slot)?.Grapple > 0)
+            WearOut(p, slot);
     }
 
     private bool OnDropItem(ServerPlayer p, ref PacketReader r)
@@ -96,6 +109,9 @@ public sealed partial class GameServer
             p.PackToSend = true;
             return true;
         }
+        LetGoOfRope(p, slot, slot);
+        if (!Holds(p, slot, item))
+            return true;
         p.NextDropTick = Math.Max(p.NextDropTick, CurrentTick) + DropEveryTicks;
         (float sin, float cos) = MathF.SinCos(p.State.Facing);
         var forward = new Vector3(-sin, 0f, -cos);

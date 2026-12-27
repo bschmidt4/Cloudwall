@@ -9,7 +9,7 @@ using NVector3 = System.Numerics.Vector3;
 namespace Cloudwall.Game.Client;
 
 /// <summary>Works out what the E key would do with logs and carts, and does it.</summary>
-public sealed class HaulView(ClientSession session)
+public sealed class HaulView(ClientSession session, FlyerField? flyers = null)
 {
     private const float LiftReach = 1.8f, CartReach = 1.4f;
 
@@ -44,6 +44,21 @@ public sealed class HaulView(ClientSession session)
     public void Aim(in MoveState me, float yaw, double tick)
     {
         (Prompt, _act, _other, Item) = ("", null, null, null);
+        if (me.Burden == Burden.Flyer)
+        {
+            if (me.Buck == 0)
+                (Prompt, _act) = (me.Grounded ? "E: get off" : "E: jump off", session.PutDown);
+            return;
+        }
+        if (flyers is { InReach: { } wild })
+        {
+            (Prompt, _act) = (flyers.Prompt, () => session.Grab(wild));
+            return;
+        }
+        if (me.Frame != 0 && !me.Climbing)
+            Waiting(me, new NVector3(-MathF.Sin(yaw), 0, -MathF.Cos(yaw)));
+        if (Prompt == "")
+            Prompt = flyers?.Prompt ?? "";
         if (me.Frame != 0 || me.Climbing)
             return;
         if (me.Burden.Rides())
@@ -61,9 +76,23 @@ public sealed class HaulView(ClientSession session)
 
         if (Traders(me, forward, tick) || Mounts(me, chest, forward, tick) || Animals(me, forward, tick) || me.Swimming)
             return;
+        string wildOne = Prompt;
+        Prompt = "";
         Carts(me, chest, feet, forward);
         if (Prompt == "")
-            Prompt = _hint;
+            Prompt = _hint != "" ? _hint : wildOne;
+    }
+
+    /// <summary>Tame flyers on an island, which are the only things there that someone can get on.</summary>
+    private void Waiting(in MoveState me, NVector3 forward)
+    {
+        if (me.Burden != Burden.None || !me.Grounded)
+            return;
+        float nearest = MountReach;
+        foreach (var o in session.Objects.Values)
+            if (o.Kind == ObjectKind.Flyer && o.Frame == me.Frame && o.Resting && o.Form.DistanceOutside(o.Placed, me.Position + new NVector3(0, 0.9f, 0)) is var distance && distance < nearest
+                && o.Placed.Position - me.Position is var to && NVector3.Dot(to, forward) > 0.2f * new NVector3(to.X, 0, to.Z).Length() - 0.3f)
+                (nearest, Prompt, _act, Item) = (distance, $"E: get on {o.Form.Flyer.Name}", () => session.Mount(o.Id), o);
     }
 
     private void Carts(in MoveState me, NVector3 chest, NVector3 feet, NVector3 forward)
@@ -149,7 +178,7 @@ public sealed class HaulView(ClientSession session)
         RemoteObject? best = null;
         float nearest = MountReach;
         foreach (var o in session.Objects.Values)
-            if (o.Form.Rideable && o.Resting && (o.Kind == ObjectKind.Boat || me.Burden == Burden.None) && NVector3.DistanceSquared(o.Latest.Position, feet) < 25f
+            if (o.Form.Rideable && o.Frame == 0 && o.Resting && (o.Kind == ObjectKind.Boat || me.Burden == Burden.None) && NVector3.DistanceSquared(o.Latest.Position, feet) < 25f
                 && o.Form.DistanceOutside(o.Latest, chest) is var distance && distance < nearest && Before(o.Latest.Position))
                 (best, nearest) = (o, distance);
         if (me.Burden == Burden.Shoulder)
@@ -174,9 +203,9 @@ public sealed class HaulView(ClientSession session)
             return false;
         Item = best;
         _act = () => session.Mount(best.Id);
-        if (best.Kind == ObjectKind.Horse)
+        if (best.Kind != ObjectKind.Boat)
         {
-            Prompt = "E: get on the horse";
+            Prompt = best.Kind == ObjectKind.Flyer ? $"E: get on {best.Form.Flyer.Name}" : "E: get on the horse";
             return true;
         }
         Prompt = "E: get into the boat";

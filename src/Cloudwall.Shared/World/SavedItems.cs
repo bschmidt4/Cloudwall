@@ -61,4 +61,5 @@ public sealed record SavedPiece(uint Id, uint Building, string Item, Place At, b
 /// <summary>A log, a felled tree, or things lying on the ground.</summary>
 /// <param name="Burns">Until when a fire has wood, in seconds since 1970. For logs, carts and benches, for how many seconds nobody touched them.</param>
 /// <param name="Island">The cloud island it lies on, and then its place is measured from there, or 0.</param>
-public sealed record SavedObject(uint Id, ObjectForm Form, ObjectPose Pose, bool Resting, SavedStack[] Contents, long Burns = 0, ushort Island = 0);
+/// <param name="Owner">Whose animal it is, and with how much health, if it is one that flies.</param>
+public sealed record SavedObject(uint Id, ObjectForm Form, ObjectPose Pose, bool Resting, SavedStack[] Contents, long Burns = 0, ushort Island = 0, string Owner = "", float Health = 0f);

@@ -158,6 +158,7 @@ public sealed partial class GameServer
         ClearPlantsOnLoad();
         PlaceCaves(saved);
         Settle();
+        StartFlyers();
         LoadSleepers();
         _sendToViewer = delivery => Send(_viewerPeer, delivery);
         net.PeerConnected += peer => _waiting[peer] = CurrentTick;
@@ -188,6 +189,7 @@ public sealed partial class GameServer
         foreach (var p in _players.Values)
             Simulate(p);
         SeatPassengers();
+        UpdateFlyers();
         UpdateSleepers();
         CrushPeople();
         RollBalls();
@@ -307,7 +309,9 @@ public sealed partial class GameServer
         if (!_byPeer.Remove(peer, out var player))
             return;
         Metrics.Disconnects++;
+        BringDown(player);
         LetGo(player);
+        LetGoOfRope(player, player.Roped, player.Roped);
         // Leaving in the air is a flight like any other.
         if (player.Flew && player.BestGlider >= 0)
         {
@@ -333,7 +337,7 @@ public sealed partial class GameServer
             or MessageType.ChangeSky or MessageType.SkipTime))
             return;
         // Whoever rides has no hand free for anything on the ground.
-        if (known && player!.State.Burden.Rides() && type is MessageType.Gather or MessageType.PickUp or MessageType.Rob or MessageType.MoveInChest or MessageType.Touch or MessageType.Harvest
+        if (known && player!.State.Burden.Mounted() && type is MessageType.Gather or MessageType.PickUp or MessageType.Rob or MessageType.MoveInChest or MessageType.Touch or MessageType.Harvest
             or MessageType.Plant or MessageType.LoadCart or MessageType.UnloadCart or MessageType.Lift or MessageType.UseCannon or MessageType.TakeBench)
             return;
         bool ok = type switch
@@ -374,6 +378,7 @@ public sealed partial class GameServer
             MessageType.Summon when known && _options.AllowShortcuts => OnSummon(player!, ref r),
             MessageType.Mount when known => OnMount(player!, ref r),
             MessageType.Board when known => OnBoard(player!, ref r),
+            MessageType.Grab when known => OnGrab(player!, ref r),
             MessageType.Feed when known => OnFeed(player!, ref r),
             MessageType.Talk when known => OnTalk(player!, ref r),
             MessageType.Trade when known => OnTrade(player!, ref r),
@@ -489,6 +494,8 @@ public sealed partial class GameServer
         SendVitals(p);
         SendSlept(p, record?.Sleep ?? default);
         WriteFrames();
+        Send(peer, Delivery.Reliable);
+        WriteWild();
         Send(peer, Delivery.Reliable);
         ShowIslands(p);
         if (_terrain != null)
@@ -695,6 +702,7 @@ public sealed partial class GameServer
         Objects?.Collect(changes);
         SaveShoulders(changes);
         SaveMounts(changes);
+        SaveSteeds(changes);
         SaveBuildings(changes);
         SaveCrops(changes);
         SaveForest(changes);
@@ -712,9 +720,10 @@ public sealed partial class GameServer
     {
         if (p.StepsPlayed < RememberAfterTicks && !p.LeftAMark && _book.Find(p.Key) == null)
             return;
-        float ground = p.State.Frame == 0 && _terrain != null
-            ? _terrain.Map.StandingHeightAt(p.State.Position.X, p.State.Position.Z) : float.NaN;
-        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, p.State, ground, p.SavedPack, p.SavedKnown, p.Vitals, p.Sleep, p.BedReady, p.Powers, p.ClanReady, p.SavedJobs));
+        var state = Landing(p);
+        float ground = state.Frame == 0 && _terrain != null
+            ? _terrain.Map.StandingHeightAt(state.Position.X, state.Position.Z) : float.NaN;
+        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, state, ground, p.SavedPack, p.SavedKnown, p.Vitals, p.Sleep, p.BedReady, p.Powers, p.ClanReady, p.SavedJobs));
     }
 
     /// <summary>Changes the ground, lifting anyone standing on it so that they aren't buried.</summary>
@@ -1027,7 +1036,7 @@ public sealed partial class GameServer
         var animal = CreatureInFront(attacker, view, forward, reach);
         ServerPlayer? victim = null;
         float nearest = reach;
-        bool straight = false;
+        bool straight = false, under = false;
         Vector3 line = default;
         foreach (uint id in attacker.Visible.Keys)
         {
@@ -1040,8 +1049,9 @@ public sealed partial class GameServer
             Vector3 to = frame == attacker.State.Frame
                 ? position - attacker.State.Position
                 : Frames.PositionAt(frame, CurrentTick) + position - (Frames.PositionAt(attacker.State.Frame, CurrentTick) + attacker.State.Position);
-            if (MathF.Abs(to.Y) > Locomotion.CapsuleHeight)
+            if (MathF.Abs(to.Y) > Locomotion.CapsuleHeight && !(target.Steed != null && to.Y > 0f && to.Y < Locomotion.CapsuleHeight + FromBelow))
                 continue;
+            float above = to.Y;
             to.Y = 0f;
             float distance = to.Length(), ahead = distance > 0.3f ? Vector3.Dot(to / distance, forward) : AttackHalfAngleCos;
             // Whoever they aim at comes first, then whoever can hit back, and then whoever is nearest.
@@ -1049,7 +1059,7 @@ public sealed partial class GameServer
             if (distance > reach || !better || ahead < AttackHalfAngleCos
                 || !Sees(attacker, target.World + new Vector3(0f, 1f, 0f)))
                 continue;
-            (victim, nearest, straight, line) = (target, distance, aimed, to);
+            (victim, nearest, straight, line, under) = (target, distance, aimed, to, above > FromBelow);
         }
         // Whichever they aim at, or else whichever is nearer.
         if (animal is var (creature, away, meant) && (victim == null || (meant != straight ? meant : away <= nearest)))
@@ -1057,9 +1067,24 @@ public sealed partial class GameServer
             HitCreature(attacker, creature);
             return;
         }
+        // Nobody cuts trees from the back of an animal.
+        bool rides = attacker.State.Burden == Burden.Flyer;
+        if (victim == null && WaitingInFront(attacker, forward, reach) is > 0 and var waiting)
+        {
+            StrikeWaiting(waiting, DamageOf(attacker, _options.Data.Combat ?? Harmless), attacker);
+            Tire(attacker);
+        }
         // Whoever fells a tree must not hit the friend who stands beside or behind it, unless they aim at them.
-        if (attacker.State.Frame == 0 && Swing(attacker, forward, straight ? line : null) || victim == null)
+        if (!rides && attacker.State.Frame == 0 && Swing(attacker, forward, straight ? line : null) || victim == null)
             return;
+        if (under && victim.Steed is { Wild: null } && _options.Data.Combat is { } rules)
+        {
+            if (!InPeace(attacker, rules))
+                StrikeSteed(victim, DamageOf(attacker, rules), attacker);
+            WearTool(attacker);
+            Tire(attacker);
+            return;
+        }
         HitLanded?.Invoke(attacker.Id, victim.Id);
         Strike(attacker, victim);
     }

@@ -83,7 +83,7 @@ public sealed partial class GameServer
         uint id = r.VarUInt();
         if (!r.Complete)
             return false;
-        if (p.State is not { Frame: 0, Climbing: false } || p.State.Burden.Rides() || !p.Creatures.Contains(id) || Creatures?.All.GetValueOrDefault(id) is not { Party: { GoneUntil: 0 } party } c || c != party.Trader
+        if (p.State is not { Frame: 0, Climbing: false } || p.State.Burden.Mounted() || !p.Creatures.Contains(id) || Creatures?.All.GetValueOrDefault(id) is not { Party: { GoneUntil: 0 } party } c || c != party.Trader
             || Creatures.PositionOf(c, CurrentTick) is var at && Vector3.Distance(at, p.World) > TradeRules.Reach || !Sees(p, at + new Vector3(0f, 1.4f, 0f)))
             return true;
         if (WontDeal(p, party) is { } why)
@@ -117,7 +117,7 @@ public sealed partial class GameServer
 
     /// <summary>The trader someone talks to, or null once that is over.</summary>
     private WorldCreatures.Party? TraderOf(ServerPlayer p) =>
-        p.Trader != 0 && Creatures?.All.GetValueOrDefault(p.Trader) is { Party: { GoneUntil: 0 } party } c && p.State.Frame == 0 && !p.State.Burden.Rides()
+        p.Trader != 0 && Creatures?.All.GetValueOrDefault(p.Trader) is { Party: { GoneUntil: 0 } party } c && p.State.Frame == 0 && !p.State.Burden.Mounted()
             && Vector3.Distance(Creatures.PositionOf(c, CurrentTick), p.World) < TradeRules.Leaves && CurrentTick - p.SpokeTick < SilenceTicks && WontDeal(p, party) == null ? party : null;
 
     private void UpdateTrade(ServerPlayer p)

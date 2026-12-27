@@ -41,7 +41,7 @@ public sealed partial class GameServer
 
     /// <summary>What everyone can see someone ride.</summary>
     private static Ridden? RiddenBy(ServerPlayer p) =>
-        p.Driver != 0 ? new Ridden(ObjectForm.Boat, p.Driver) : p.Mount is { } mount ? new Ridden(mount.Form, Cargo: (byte)Math.Min(255, mount.Contents.Sum(c => c.Count))) : null;
+        p.Driver != 0 ? new Ridden(ObjectForm.Boat, p.Driver) : p.Steed is { } steed ? new Ridden(steed.Kind.Form) : p.Mount is { } mount ? new Ridden(mount.Form, Cargo: (byte)Math.Min(255, mount.Contents.Sum(c => c.Count))) : null;
 
     /// <summary>How many large things fit.</summary>
     private int HoldsOf(uint id) => Objects?.FormOf(id)?.Kind == ObjectKind.Boat ? _options.Data.Hauling.BoatHolds : _options.Data.Hauling.CartHolds;
@@ -51,6 +51,11 @@ public sealed partial class GameServer
         uint id = r.UInt32();
         if (!r.Complete)
             return false;
+        if (Objects?.FormOf(id) is { Kind: ObjectKind.Flyer } flyer)
+        {
+            Mount(p, id, flyer);
+            return true;
+        }
         // Someone else may have been quicker. Anyone can take one that they can get to.
         if (p.State is not { Frame: 0, Burden: Burden.None, Climbing: false } || Objects?.FormOf(id) is not { Rideable: true } form || Objects.IsMoving(id)
             || Objects.PoseOf(id) is not { } pose || form.DistanceOutside(pose, p.World + new Vector3(0f, 0.9f, 0f)) > GetOnReach || !SeesPart(p, id) || !StandsFirm(p) || !MayHaul(p) || !CanGetTo(p, pose.Position))
