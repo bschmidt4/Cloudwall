@@ -62,6 +62,8 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         _camera.LookAtFromPosition(at + from.Rotated(Vector3.Up, facing), at + Vector3.Up * 0.7f);
     }
     private float _ran;
+    private Vector3 _burning;
+    private readonly Vector3[] _campfires = new Vector3[2];
     /// <summary>What tools were used on.</summary>
     private readonly System.Collections.Generic.Dictionary<PropId, Scar[]> _worked = [];
 
@@ -84,6 +86,42 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         }
     }
 
+    private readonly Shared.Sim.Wildfire _burns = new();
+    private FireField? _fires;
+    private const uint FireTick = 100_000;
+
+    /// <summary>Grass that burns: a front that the wind drives on, with black ground behind it.</summary>
+    private void Burn(TerrainMap map, Vector3 at)
+    {
+        var random = new System.Random(3);
+        var (cx, cz) = Shared.Sim.Wildfire.SquareAt(at.X, at.Z);
+        var wind = Shared.World.SkyState.WindWay;
+        for (int z = -9; z <= 9; z++)
+            for (int x = -9; x <= 9; x++)
+            {
+                // Seconds since it caught fire
+                float along = x * wind.X + z * wind.Y, across = x * -wind.Y + z * wind.X, since = 10f - along * 2.2f - Mathf.Abs(across) * 1.5f + random.NextSingle() * 4f;
+                if (since <= 0f || since > 45f || Mathf.Abs(across) > 8f)
+                    continue;
+                var middle = Shared.Sim.Wildfire.MiddleOf((cx + x, cz + z));
+                uint from = FireTick - (uint)(since * 30f);
+                _burns.Set((cx + x, cz + z), new Shared.Sim.Blaze(from, from + Shared.Sim.Wildfire.BurnTicks + (uint)random.Next(90), map.HeightAt(middle.X, middle.Y)));
+            }
+        AddChild(_fires = new FireField(_burns));
+        for (int i = 0; i < 2; i++)
+        {
+            var fire = new FireModel { Position = at + new Vector3(30f + i * 5f, 0f, 6f) };
+            fire.Position = fire.Position with { Y = map.HeightAt(fire.Position.X, fire.Position.Z) };
+            _campfires[i] = fire.Position;
+            AddChild(fire);
+            fire.Burn(600f);
+            if (i == 1)
+                fire.Cook(new Shared.Items.PotView(_data.Find("pan")!.Index, 0, Shared.Items.Smell.Plain, [], default), _data, null);
+        }
+    }
+
+    private Shared.Items.GameData _data = null!;
+
     public override void _Ready()
     {
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
@@ -91,7 +129,8 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
         var map = new TerrainMap(picked);
         static string Read(string name) => Godot.FileAccess.GetFileAsString("res://data/" + name);
-        map.Flora.Wild = Shared.Items.GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"), Read("pieces.json")).Wild;
+        _data = Shared.Items.GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"), Read("pieces.json"));
+        map.Flora.Wild = _data.Wild;
         var land = map.Land;
         AddChild(_atmosphere);
         AddChild(new GroundView(map));
@@ -130,6 +169,8 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
                     where Glows.Hot(map, x + 4f, z) && Glows.Hot(map, x + 9f, z) && Enumerable.Range(0, 6).All(k => !Glows.Hot(map, x - k * 2f, z))
                     select new Vector3(x, map.HeightAt(x, z), z)).FirstOrDefault(hot);
             _around = Place("Meadow", -25, 0, 25);
+            _burning = Place("Meadow", 60, 0, -60);
+            Burn(map, _burning);
             AddChild(_runner = new CharacterView("man", ""));
             AddChild(new CharacterView("woman", "") { Position = lava + new Vector3(1f, 0, 0), RotationDegrees = new Vector3(0, 60, 0) });
         }
@@ -150,6 +191,11 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
                 ("1d-swimmer", Lake(5.5f, 3f, 5f), Lake(0f, 0f, 0f)),
                 ("1e-splash", Lake(5.5f, 2.6f, 5f), Lake(0f, 0f, 0f)),
                 .. new[] { "1f-longboat", "1g-canoe", "1h-raft", "1i-longboat-behind" }.Select(n => (n, Lake(5f, 3f, 5f), Lake(0f, 0f, 0f))),
+                ("1n-campfire", _campfires[0] + new Vector3(1.6f, 1.2f, 2.4f), _campfires[0] + new Vector3(0f, 0.6f, 0f)),
+                ("1o-pan", _campfires[1] + new Vector3(1.4f, 1.3f, 1.9f), _campfires[1] + new Vector3(0f, 0.45f, 0f)),
+                ("1p-grass-fire", _burning + new Vector3(13f, 2f, 9f), _burning + new Vector3(0f, 0.3f, 0f)),
+                ("1q-grass-fire-above", _burning + new Vector3(-4f, 14f, 24f), _burning),
+                ("1r-burnt", _burning + new Vector3(8f, 2.4f, 9f), _burning + new Vector3(-4f, 0f, -2f)),
                 .. Worked(map, Place("Forest", 0, 0, 0)),
                 ("1b-lake", Place("Lake 1", 40, 5, 25), Place("Lake 1", 0, -3, 0)),
                 ("1c-under-trees", Place("Forest", 20, 1.7f, 30), Place("Forest", 60, 2f, 60)),
@@ -226,6 +272,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             _runner.Tread(_runner.Position, -_ran - Mathf.Pi, 0, (float)delta);
             _runner.Pose(-_ran - Mathf.Pi, swims ? Shared.Sim.MoveFlags.Swimming : falls ? Shared.Sim.MoveFlags.None : Shared.Sim.MoveFlags.Grounded | Shared.Sim.MoveFlags.Sprinting, swings: false);
         }
+        _fires?.Draw(FireTick + (name.StartsWith("1r") ? 40.0 * 30 : 0.0) + _frame * 0.25, at, Shared.World.SkyState.Of(sky).Wind);
         if (name[0] == '1' && name[1] is >= 'f' and <= 'i')
             Boat(name, (float)delta);
         _slowest = System.Math.Max(_slowest, _frame > 1 ? delta : 0);

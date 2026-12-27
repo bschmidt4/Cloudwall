@@ -23,7 +23,8 @@ public sealed partial class GameServer
         public readonly uint Id = id;
         public readonly ServerPlayer? By = by;
         public readonly ArrowFlight Flight = flight;
-        public readonly Shot Shot = shot;
+        /// <summary>It changes when the arrow catches fire on the way.</summary>
+        public Shot Shot = shot;
         public int Poison => Shot.Kind.Arrow?.Poison ?? 0;
         public float DamageAt(Vector3 at) => Shot.Damage * (Shot.Gun?.ShareAt(Vector3.Distance(Flight.From, at)) ?? 1f);
         /// <summary>Shot from where nobody can hurt anyone.</summary>
@@ -80,7 +81,8 @@ public sealed partial class GameServer
         PackChanged(p);
         WearTool(p);
         float strength = bow.Gun ? 1f : ArrowFlight.Strength(drawn, bow.Ticks);
-        Vector3 from = Loose(p, input, bow, strength, new Shot(kind, (bow.Damage + (kind.Arrow?.Damage ?? 0)) * strength, bow.Gun ? ShotLook.Ball : ShotLook.Arrow, Gun: bow));
+        var shot = new Shot(kind, (bow.Damage + (kind.Arrow?.Damage ?? 0)) * strength, bow.Gun ? ShotLook.Ball : ShotLook.Arrow, Gun: bow);
+        Vector3 from = Loose(p, input, bow, strength, !bow.Gun && LightsArrow(p) ? Lit(shot) : shot);
         if (bow.Gun)
             TellShot(from, GunHeard, cannon: false, except: p);
     }
@@ -189,6 +191,7 @@ public sealed partial class GameServer
             }
 
         arrow.Now = after;
+        PassFlames(arrow, from, end == null ? to : Vector3.Lerp(from, to, met));
         if (end == null)
         {
             if (after - arrow.Flight.Birth < ArrowFlight.MostTicks && to.Y > _options.VoidHeight)
@@ -215,8 +218,12 @@ public sealed partial class GameServer
         End(arrow, when, end.Value);
         // Before the animal is hurt, which may be gone then
         ushort? stood = person?.State.Frame ?? (waiting != 0 ? Objects?.FrameOf(waiting) : null);
-        if (arrow.Shot.Look == ShotLook.Fire && end != ArrowEnd.Lost)
+        if (arrow.Shot.Look is ShotLook.Fire or ShotLook.FireArrow && end != ArrowEnd.Lost)
+        {
             Kindle(place, when + arrow.Lead);
+            if (!arrow.Peaceful)
+                Ignite(place, arrow.By);
+        }
         if (waiting != 0 && !arrow.Peaceful)
             StrikeWaiting(waiting, arrow.DamageAt(place), arrow.By);
         if (animal != null)
@@ -230,8 +237,8 @@ public sealed partial class GameServer
             else
                 HitPrey(struck);
         }
-        // Those of bandits break, or hiding from an archer would be a way to get as many as one wants.
-        if (end != ArrowEnd.Lost && arrow.By != null && Random.Shared.NextSingle() < arrow.Shot.Kind.Arrow?.Keeps && RoomFor(1))
+        // Burning ones are gone. Those of bandits break, or hiding from an archer would be a way to get as many as one wants.
+        if (end != ArrowEnd.Lost && arrow.By != null && arrow.Shot.Look != ShotLook.FireArrow && Random.Shared.NextSingle() < arrow.Shot.Kind.Arrow?.Keeps && RoomFor(1))
             // Back out of whatever it hit, or it would fall inside a wall.
         {
             ushort on = end == ArrowEnd.Stuck ? Frames.FrameOf(place, struck, 0, when + arrow.Lead) : stood ?? Frames.IslandFor(place, 0, when + arrow.Lead);
@@ -259,7 +266,7 @@ public sealed partial class GameServer
         {
             float damage = arrow.DamageAt(place);
             Vector3 source = target.World - flying;
-            result = DefendShot(target, source, ref damage, arrow.Shot.Look == ShotLook.Arrow ? 0f : 0.5f);
+            result = DefendShot(target, source, ref damage, arrow.Shot.Look is ShotLook.Arrow or ShotLook.FireArrow ? 0f : 0.5f);
             if (Warded(target, ref damage))
                 result = BlowResult.Warded;
             Absorb(target, ref damage);

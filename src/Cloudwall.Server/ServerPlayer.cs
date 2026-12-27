@@ -194,6 +194,11 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public (int X, int Z)? PropsFrom;
     /// <summary>What they know about where tools went into things: which list, and how much of it.</summary>
     public readonly Dictionary<(PropId?, uint), (List<Scar> Scars, int Known)> Scars = [];
+    /// <summary>The burning squares of grass that they were told of, and until when those burn as far as they know.</summary>
+    public readonly Dictionary<(int X, int Z), uint> KnownFires = [];
+    /// <summary>What had happened to fires, and where they were, when they were last told of any.</summary>
+    public uint? FireNews;
+    public System.Numerics.Vector2 FiresFrom;
 
     private readonly (uint Tick, ushort Frame, Vector3 Position)[] _history = new (uint, ushort, Vector3)[HistoryLength];
 

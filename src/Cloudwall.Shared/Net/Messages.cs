@@ -294,6 +294,10 @@ public enum MessageType : byte
     Soaring = 155,
     /// <summary>Every place where a tool went into a tree, boulder, trunk or log. None if it is whole again.</summary>
     Scars = 156,
+    /// <summary>Squares of grass that caught fire, or that rain put out. See <see cref="Sim.Wildfire"/>.</summary>
+    Fires = 157,
+    /// <summary>An arrow flew through flames and burns from now on.</summary>
+    ArrowLit = 158,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>
@@ -335,4 +339,4 @@ public readonly record struct StruckInfo(uint By, PropId? Prop, uint Object, flo
     }
 }
 
-public enum DeathCause : byte { Void, Drowned, Starved, Thirst, Cold, Heat, Slain, Fell, Crushed, Poison, Boar, Wolf, Bear, Scorpion, Crawler, Lost, Blast, Cat, Toad, Lizard, Lightning, Rock, Sand, Ash, Guard, Bandit }
+public enum DeathCause : byte { Void, Drowned, Starved, Thirst, Cold, Heat, Slain, Fell, Crushed, Poison, Boar, Wolf, Bear, Scorpion, Crawler, Lost, Blast, Cat, Toad, Lizard, Lightning, Rock, Sand, Ash, Guard, Bandit, Burnt }

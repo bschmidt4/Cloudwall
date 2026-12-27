@@ -324,6 +324,7 @@ public sealed partial class GameServer
             {
                 Objects?.UpdateInterest(p.Objects, p.World, _writer, _sendToViewer);
                 UpdateBuildings(p);
+                ShowFires(p);
             }
             if (at % SimConfig.SnapshotEveryTicks == 0)
             {

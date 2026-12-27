@@ -218,6 +218,7 @@ public sealed partial class GameServer
         FadeWards();
         foreach (var p in _players.Values)
             p.Record(CurrentTick);
+        SpreadFires();
         FlyArrows();
         UpdateCreatures();
         UpdateBands();
@@ -253,6 +254,7 @@ public sealed partial class GameServer
             {
                 Objects?.UpdateInterest(p.Objects, p.World, _writer, _sendToViewer);
                 UpdateBuildings(p);
+                ShowFires(p);
             }
             if ((CurrentTick + p.Id) % SimConfig.SnapshotEveryTicks == 0)
             {
@@ -276,6 +278,7 @@ public sealed partial class GameServer
             ChangeWeather();
             WearDown();
             LeaveCellars();
+            RoastFood();
             foreach (var p in _byPeer.Values)
                 UpdateScars(p);
         }

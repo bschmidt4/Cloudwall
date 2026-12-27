@@ -336,7 +336,7 @@ public static partial class Locomotion
             (down ? SlideAcceleration : grounded ? GroundAcceleration : AirAcceleration) * dt);
         float vertical = s.Velocity.Y;
 
-        if (!grounded && TurnGlider(ref s, feet, jump, world))
+        if (!grounded && TurnGlider(ref s, feet, jump, world, frames, tick))
             s.JumpWait = 0;
         else if (jump)
             s.JumpWait = JumpGraceTicks + 1;

@@ -13,7 +13,7 @@ public partial class IslandGrass(IslandShape shape) : Node3D
     private const float Range = 48f;
 
     private static readonly Mesh Tuft = GrassField.Tuft(1f);
-    private static readonly Material Look1 = Look.Material("grass", ("pictures", Art.Arts.Stack("tufts")), ("far_fade", Range));
+    private static readonly Material Look1 = Look.Material("grass", ("pictures", Art.Arts.Stack("tufts")), ("far_fade", Range), ("rides", true));
     private readonly Dictionary<(int X, int Z), MultiMeshInstance3D> _patches = [];
 
     public IslandGrass() : this(null!) { }

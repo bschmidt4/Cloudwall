@@ -24,7 +24,7 @@ public static partial class Locomotion
     /// <summary>The wind fades out over this many meters.</summary>
     private const float WindFade = 6f;
 
-    /// <summary>How fast wind lifts a glider at a place, or 0 where there is none.</summary>
+    /// <summary>How fast wind, or the hot air above a fire, lifts a glider at a place, or 0 where there is none.</summary>
     public static float WindAt(FrameTable frames, double tick, Vector3 at)
     {
         foreach (var frame in frames.All)
@@ -36,17 +36,18 @@ public static partial class Locomotion
             if (local.X * local.X + local.Z * local.Z < WindRadius * WindRadius && local.Y > -2f && left > 0f)
                 return WindLift * MathF.Min(1f, left / WindFade);
         }
-        return 0f;
+        return frames.Fires.LiftAt(at, tick);
     }
 
     /// <summary>Opens a glider in the air, or folds it again.</summary>
-    private static bool TurnGlider(ref MoveState s, Vector3 feet, bool jump, ICollisionWorld world)
+    private static bool TurnGlider(ref MoveState s, Vector3 feet, bool jump, ICollisionWorld world, FrameTable frames, double tick)
     {
         if (s.Gliding && (s.Glider == 0 || s.Down > 0 || s.Burden != Burden.None))
             s.Set(MoveFlags.Gliding, false);
         if (!jump || s.Glider == 0 || s.Down > 0 || s.Stagger > 0 || !s.Gliding && s.Has(MoveFlags.Exhausted) || s.AirTicks <= JumpGraceTicks)
             return false;
-        if (!s.Gliding && world.Sweep(feet, new Vector3(0f, -LeastGlideHeight, 0f), out _))
+        // A jump above burning grass is enough, as the air there carries them up at once.
+        if (!s.Gliding && world.Sweep(feet, new Vector3(0f, -LeastGlideHeight, 0f), out _) && frames.Fires.LiftAt(feet, tick) <= 0f)
             return false;
         s.Set(MoveFlags.Gliding, !s.Gliding);
         return true;

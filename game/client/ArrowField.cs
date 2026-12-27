@@ -13,6 +13,8 @@ public partial class ArrowField(ClientSession session) : Node3D
 {
     private readonly Dictionary<RemoteArrow, Node3D> _views = [];
     private readonly List<RemoteArrow> _gone = [];
+    /// <summary>What each looked like when it was made. One that flies through a fire looks different from there on.</summary>
+    private readonly Dictionary<RemoteArrow, ShotLook> _looks = [];
     /// <summary>Those that have gone through the surface of water already.</summary>
     private readonly HashSet<RemoteArrow> _wet = [];
 
@@ -31,14 +33,10 @@ public partial class ArrowField(ClientSession session) : Node3D
         var node = new Node3D();
         if (look == ShotLook.Fire)
         {
-            foreach (var (size, back) in new[] { (0.75f, 0f), (0.55f, 0.3f), (0.35f, 0.6f) })
-            {
-                var flame = FireModel.Painted("flame", size, new Color(1.6f, 1.5f, 1.4f));
-                flame.Offset = Vector2.Zero;
-                flame.Position = new Vector3(0f, 0f, back);
-                node.AddChild(flame);
-            }
-            node.AddChild(new OmniLight3D { LightColor = new Color(1f, 0.65f, 0.3f), OmniRange = 7f, LightEnergy = 2.5f });
+            foreach (var (size, back) in new[] { (0.8f, 0f), (0.65f, 0.3f), (0.45f, 0.65f), (0.3f, 1f) })
+                Burn(node, size, new Vector3(0f, -size * 0.35f, back));
+            node.AddChild(Flames.Embers(10));
+            node.AddChild(new OmniLight3D { LightColor = Flames.Light, OmniRange = 7f, LightEnergy = 2.5f });
             return node;
         }
         if (look != ShotLook.Arrow)
@@ -56,6 +54,14 @@ public partial class ArrowField(ClientSession session) : Node3D
         var arrow = Arts.Model("arrow", new Vector3(0, 0, 0.4f));
         arrow.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         node.AddChild(arrow);
+        if (look == ShotLook.FireArrow)
+        {
+            foreach (var (size, back) in new[] { (0.42f, -0.35f), (0.34f, -0.1f), (0.24f, 0.15f) })
+                Burn(node, size, new Vector3(0f, -size * 0.3f, back));
+            node.AddChild(Flames.Embers(6));
+            node.AddChild(new OmniLight3D { LightColor = Flames.Light, OmniRange = 5f, LightEnergy = 1.6f });
+            return node;
+        }
         node.AddChild(new MeshInstance3D
         {
             Mesh = new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0f, Height = 2.4f, RadialSegments = 4 }, MaterialOverride = Trail, Position = new Vector3(0, 0, 2f), RotationDegrees = new Vector3(-90, 0, 0),
@@ -64,14 +70,25 @@ public partial class ArrowField(ClientSession session) : Node3D
         return node;
     }
 
+    private static void Burn(Node3D to, float size, Vector3 at)
+    {
+        var flame = Flames.Flame(size, size * 0.8f);
+        flame.Position = at;
+        to.AddChild(flame);
+    }
+
     /// <param name="tick">The moment that everyone else is shown at.</param>
     /// <param name="placed">The moment that islands are shown at.</param>
     public void Draw(double tick, double placed)
     {
         foreach (var arrow in session.Arrows)
         {
-            if (!_views.TryGetValue(arrow, out var view))
+            if (!_views.TryGetValue(arrow, out var view) || _looks[arrow] != arrow.Look)
+            {
+                view?.QueueFree();
                 AddChild(_views[arrow] = view = Create(arrow.Look));
+                _looks[arrow] = arrow.Look;
+            }
             view.Visible = arrow.FliesAt(tick);
             if (!view.Visible)
                 continue;
@@ -90,6 +107,7 @@ public partial class ArrowField(ClientSession session) : Node3D
         foreach (var arrow in _gone)
         {
             _wet.Remove(arrow);
+            _looks.Remove(arrow);
             _views.Remove(arrow, out var view);
             view!.QueueFree();
         }

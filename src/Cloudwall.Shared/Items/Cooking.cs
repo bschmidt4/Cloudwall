@@ -28,7 +28,7 @@ public enum Effect : byte
 public enum Grade : byte { None, Ruined, Poor, Plain, Good, Splendid, Perfect }
 
 /// <summary>What kind of dish came of it, which depends on what it was cooked in.</summary>
-public enum Style : byte { None, Fried, Baked, Stew, Soup }
+public enum Style : byte { None, Fried, Baked, Stew, Soup, Roasted }
 
 /// <summary>What sort of food an ingredient is. Only for the name of the dish, and because raw meat and fish make people sick.</summary>
 public enum FoodSort : byte { Green, Meat, Fish, Fruit, Grain, Herb }

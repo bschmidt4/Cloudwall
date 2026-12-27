@@ -126,6 +126,10 @@ public sealed class Kitchen(ulong secret, CookRules rules)
         return Harmony([.. Sorted(foods.Select(f => f.Kind)).Select(f => f.Kind)], StyleOf(vessel, sips, foods.Count)) switch { < -0.3f => Smell.Foul, < 0.15f => Smell.Plain, < 0.5f => Smell.Good, _ => Smell.Wonderful };
     }
 
+    /// <summary>What becomes of something that just lies beside a fire. It fills more than raw, but nothing goes with it, and it dries out.</summary>
+    public static Meal Roast(ItemKind food) =>
+        new((byte)Math.Clamp(food.Food * 1.4f, 1f, 100f), (byte)(food.Water / 2), Grade: Grade.Plain, Style: Style.Roasted, Main: (ushort)(food.Index + 1));
+
     // --- Serving --------------------------------------------------------------------------------
 
     /// <summary>What comes of it if it is served now, and for how many.</summary>

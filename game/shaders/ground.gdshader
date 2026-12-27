@@ -1,6 +1,7 @@
 shader_type spatial;
 #include "land.gdshaderinc"
 #include "wind.gdshaderinc"
+#include "burnt.gdshaderinc"
 uniform sampler2DArray pictures : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 // Islands are of one region, and the pattern moves along with them.
 uniform bool rides = false;
@@ -84,13 +85,21 @@ void fragment() {
 		if (road > 0.01)
 			c = mix(c, laid(pictures, world.xz, dx.xz, dy.xz, ROAD, 4.0, far * 0.5), road);
 		c = mix(c, vec3(0.03, 0.16, 0.24), COLOR.g);
+		// Black where grass burned, with ash in it, and embers as long as it does
+		vec2 scorched = burnt_at(world.xz);
+		if (scorched.x > 0.001) {
+			float black = scorched.x * (1.0 - cliff) * (1.0 - road * 0.7), crumbs = vnoise(world.xz * 9.0) * 0.6 + vnoise(world.xz * 23.0) * 0.4;
+			c = mix(c, mix(vec3(0.010, 0.009, 0.008), vec3(0.030, 0.028, 0.027), smoothstep(0.45, 0.8, crumbs)), black * 0.94);
+			meadow *= 1.0 - black;
+			EMISSION += vec3(1.0, 0.24, 0.03) * scorched.y * black * smoothstep(0.80, 1.02, vnoise(world.xz * 9.0) * 0.8 + vnoise(world.xz * 2.1 + TIME * 0.25) * 0.4) * 0.8;
+		}
 		// Lava between the rocks where the ground is hot
 		if (marks.g > 0.05) {
 			float seam = vnoise(world.xz * 0.021 + 3.0) + (n - 0.5) * 0.12, ashen = smoothstep(0.55, 1.0, marks.g);
 			float hot = smoothstep(0.70, 0.76, seam) * ashen * (1.0 - road) * (1.0 - cliff);
 			// What lies beside it is lit by it.
 			float beside = smoothstep(0.54, 0.73, seam) * ashen;
-			EMISSION = c * vec3(1.0, 0.34, 0.08) * beside * (1.0 - hot) * 2.4;
+			EMISSION += c * vec3(1.0, 0.34, 0.08) * beside * (1.0 - hot) * 2.4;
 			if (hot > 0.01) {
 				vec3 lava = laid(pictures, world.xz + TIME * vec2(0.05, 0.03), dx.xz, dy.xz, LAVA, 7.0, 0.0);
 				c = mix(c, lava, hot);

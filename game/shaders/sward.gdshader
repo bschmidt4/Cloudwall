@@ -6,6 +6,7 @@ render_mode cull_disabled, specular_disabled, world_vertex_coords;
 #include "land.gdshaderinc"
 #include "wind.gdshaderinc"
 #include "wake.gdshaderinc"
+#include "burnt.gdshaderinc"
 // Where the island that it grows on is by now
 uniform vec3 adrift = vec3(0.0);
 varying float tip;     // 0 at the root, 1 at the point
@@ -14,6 +15,7 @@ varying float patchy;
 varying float near;    // 0 far away, where the field is one soft surface
 varying vec3 round_n;
 varying float sunlit;
+varying vec2 scorched; // how black, and how much it still glows
 
 uvec3 pcg(uvec3 v) {
 	v = v * 1664525u + 1013904223u;
@@ -47,6 +49,9 @@ void vertex() {
 	root += vec3(off.x, dot(slope, off) - 0.02, off.y);
 	d = distance(root, eye);
 	float tall = height * (0.52 + 0.62 * luck.z * (0.4 + 0.6 * more.x)) * grow;
+	// What fire leaves of it are short black stubs, some a little longer.
+	scorched = adrift == vec3(0.0) ? burnt_at(root.xz) : vec2(0.0);
+	tall *= 1.0 - scorched.x * (0.66 + 0.24 * luck.y);
 	tall *= smoothstep(0.15, 0.7, d - tall); // never fill the lens
 	float round_ = more.y * 6.2832;
 	vec2 face = vec2(cos(round_), sin(round_));
@@ -102,6 +107,10 @@ void fragment() {
 	vec3 c = drifts(pow(clamp(COLOR.rgb, vec3(0.0), vec3(1.0)), vec3(2.2)), patchy);
 	c *= 1.0 + blows * 0.20 * up; // Light runs over the tips where the wind bends them.
 	ALBEDO = c * mix(mix(vec3(0.86, 0.90, 0.86), vec3(0.56, 0.70, 0.66), close), mix(vec3(1.06, 1.04, 0.98), vec3(1.14, 1.12, 0.98), close), smoothstep(0.0, 0.9, up));
+	float black = clamp(scorched.x, 0.0, 1.0);
+	ALBEDO = mix(ALBEDO, vec3(0.012, 0.010, 0.009), smoothstep(0.0, 0.55, black));
+	// The points glow while it burns.
+	EMISSION = vec3(1.0, 0.26, 0.03) * clamp(scorched.y, 0.0, 1.0) * smoothstep(0.02, 0.35, black) * up * 1.0;
 	vec3 n = (VIEW_MATRIX * vec4(round_n, 0.0)).xyz;
 	NORMAL = n / max(length(n), 0.0001);
 	ROUGHNESS = 1.0;

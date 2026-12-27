@@ -594,6 +594,7 @@ public sealed partial class GameData
         {
             Style.Fried => $"fried {with}",
             Style.Baked => $"baked {with}",
+            Style.Roasted => $"roasted {with}",
             _ when main.Sort == FoodSort.Grain => side == null ? "porridge" : $"{side} porridge",
             Style.Soup when main.Sort == FoodSort.Herb => $"{both} tea",
             Style.Soup => $"{both} soup",

@@ -37,6 +37,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private ObjectField? _objects;
     private CreatureField? _creatures;
     private ArrowField _arrows = null!;
+    private FireField _fires = null!;
     private readonly Crosshair _crosshair = new();
     private WorkView? _work;
     private HaulView _haul = null!;
@@ -138,6 +139,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.AddChild(quickBar);
         _hud.AddChild(_crosshair);
         AddChild(_arrows = new ArrowField(_session));
+        AddChild(_fires = new FireField(_session.Frames.Fires));
         AddChild(_islands = new IslandField(_session));
         AddChild(_ships = new ShipField(_session));
         _islands.News += text => _hud.Say(text, 6f);
@@ -316,6 +318,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "founder" or "recruit" or "defector" ? new ClanPilot(_session, role, _clan)
                     : role is "warden" or "culprit" ? new AdminPilot(_session, role, OnKey, () => _admin, Prompt, () => _hud.News)
                     : role is "owner" or "raider" ? new RaidPilot(_session, role, Prompt)
+                    : role == "burner" ? new FlamePilot(_session)
                     : role is "gunner" or "mark" ? new GunPilot(_session, role, Prompt, _guns)
                     : role is "mage" or "foil" ? new MagicPilot(_session, role, Prompt, _magic)
                     : role is "caller" or "hearer" ? new VoicePilot(_session, role, _voice)
@@ -1290,6 +1293,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _objects?.Draw(view, now, cart, (float)delta);
         _creatures?.Draw(view, now, (float)delta);
         _arrows.Draw(view, now);
+        _fires.Draw(now, _camera.GlobalPosition, _weather.Wind);
         _flyers.Draw(now, _camera.Position, (float)delta);
         foreach (var (id, entity) in _session.Entities)
         {

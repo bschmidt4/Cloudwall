@@ -54,7 +54,7 @@ public sealed class BowPilot : IPilot
     private int Arrows => _session.Pack.CountOf(_session.Data.Find("arrow")!.Index);
 
     /// <summary>A place to stand with an open, fairly level field in front, towards -Z.</summary>
-    private static (float X, float Z) Range(TerrainMap map)
+    internal static (float X, float Z) Range(TerrainMap map)
     {
         for (int x = -900; x < 900; x += 9)
             for (int z = -900; z < 900; z += 9)

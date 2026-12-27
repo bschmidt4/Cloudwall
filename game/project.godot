@@ -73,6 +73,14 @@ ripples={
 "type": "sampler2D",
 "value": ""
 }
+burnt={
+"type": "sampler2D",
+"value": ""
+}
+burnt_from={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 ripples_where={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)

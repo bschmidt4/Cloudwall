@@ -99,7 +99,7 @@ public sealed partial class GameServer
         foreach (var arrow in _arrows.ToList())
         {
             // Balls of stone are too heavy and too fast.
-            if (arrow.By == p || arrow.Shot.Look is not (ShotLook.Arrow or ShotLook.Fire))
+            if (arrow.By == p || arrow.Shot.Look is not (ShotLook.Arrow or ShotLook.Fire or ShotLook.FireArrow))
                 continue;
             Vector3 at = arrow.Flight.At(arrow.Now);
             if (Share(at) <= 0f || _collision.WallBetween(eyes, at))

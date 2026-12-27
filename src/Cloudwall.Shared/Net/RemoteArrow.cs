@@ -12,7 +12,7 @@ public sealed class RemoteArrow(uint owner, uint sequence, ArrowFlight flight, S
     /// <summary>0 for one of the player's own that the server has not confirmed yet.</summary>
     public uint Id { get; internal set; }
     public uint Owner { get; } = owner;
-    public ShotLook Look { get; } = look;
+    public ShotLook Look { get; internal set; } = look;
     internal uint Sequence { get; } = sequence;
     public ArrowFlight Flight { get; internal set; } = flight;
     /// <summary>How much later it is for the islands it passes than for the people. See the server.</summary>

@@ -115,7 +115,7 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
 
     private void OnEnded(RemoteArrow arrow)
     {
-        if (arrow.Look == ShotLook.Fire && arrow.End != ArrowEnd.Lost)
+        if (arrow.Look is ShotLook.Fire or ShotLook.FireArrow && arrow.End != ArrowEnd.Lost)
             _ended.Add(arrow);
     }
 

@@ -118,6 +118,8 @@ public sealed partial class GameServer
             Vector3 away = (p.World - strike.At) with { Y = 0f };
             KnockDown(p, (away.Length() > 0.1f ? Vector3.Normalize(away) : Vector3.UnitX) * 4f + new Vector3(0f, 2f, 0f));
         }
+        // Lightning comes with rain, which soon puts it out.
+        Ignite(strike.At, null, wet: true);
         if (rock && _options.Data.Find("black_glass") is { } glass && Random.Shared.NextSingle() < rules.RockGlass && Objects != null && RoomFor(1)
             && _terrain!.Map.StandingHeightAt(strike.At.X, strike.At.Z) >= strike.At.Y - 0.05f && !_collision.WallBetween(strike.At + new Vector3(0f, 0.3f, 0f), strike.At + new Vector3(0f, SkyState.RoofReach, 0f)))
             Leave(0, strike.At + new Vector3(0f, 0.4f, 0f), [new ItemStack(glass.Index, 1)], new Vector3(0f, 1.5f, 0f));

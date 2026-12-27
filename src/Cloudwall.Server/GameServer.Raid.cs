@@ -289,5 +289,6 @@ public sealed partial class GameServer
         foreach (var other in _charges)
             if (Vector3.Distance(other.At, charge.At) < kind.Reach)
                 other.Ends = Math.Min(other.Ends, CurrentTick + ChainTicks);
+        Ignite(charge.At, by);
     }
 }

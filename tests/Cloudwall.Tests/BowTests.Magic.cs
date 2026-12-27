@@ -37,7 +37,9 @@ public sealed partial class BowTests
         r.AnnDoes = t => t >= 2 ? Buttons.Attack : Buttons.None;
         r.Run(40);
         Assert.Equal([BlowResult.Hit], r.Blows);
-        Assert.Equal([45], r.Hurt);
+        // Then the grass around them burns.
+        Assert.Equal(45, r.Hurt[0]);
+        Assert.All(r.Hurt.Skip(1), h => Assert.Equal(3, h));
         Assert.Equal(1, r.Ann.Pack.Slots[1].Wear);
     }
 
@@ -126,7 +128,9 @@ public sealed partial class BowTests
         }
         // Four times 45 is 180, and it takes 150.
         Assert.Equal([BlowResult.Warded, BlowResult.Warded, BlowResult.Warded, BlowResult.Hit], blows);
-        Assert.Equal([30], hurt);
+        // Once it is gone, so is what kept the burning grass off.
+        Assert.Equal(30, hurt[0]);
+        Assert.All(hurt.Skip(1), h => Assert.Equal(3, h));
         Assert.Equal([0.7f, 0.4f, 0.1f, 0f], left);
     }
 

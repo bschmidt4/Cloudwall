@@ -11,10 +11,13 @@ public partial class FireModel : Node3D
     private const float LightReach = 14f;
     private readonly OmniLight3D _light = new()
     {
-        LightColor = new Color(1f, 0.62f, 0.3f), OmniRange = LightReach, OmniAttenuation = 0.9f, Position = new Vector3(0, 1.1f, 0),
+        LightColor = Flames.Light, OmniRange = LightReach, OmniAttenuation = 0.9f, Position = new Vector3(0, 1.1f, 0),
         DistanceFadeEnabled = true, DistanceFadeBegin = 70f, DistanceFadeLength = 25f,
     };
     private readonly Node3D _flames = new();
+    /// <summary>A large one in the middle and smaller ones around it.</summary>
+    private readonly MeshInstance3D[] _tongues = new MeshInstance3D[9];
+    private readonly MeshInstance3D _embers = Flames.Embers(16), _smoke = Flames.Embers(4, smoke: true);
     private readonly float _start = GD.Randf() * 100f;
     private float _strength = 1f;
 
@@ -34,14 +37,12 @@ public partial class FireModel : Node3D
                 Mesh = Handmade.Rod(0.05f, 0.62f, 0.035f), MaterialOverride = Arts.Stuff("bark-oak", meters: 0.6f),
                 Position = new Vector3(0, 0.17f, 0), Basis = new Basis(Vector3.Up, i * MathF.Tau / 4f) * new Basis(Vector3.Right, 1.05f),
             });
-        for (int i = 0; i < 4; i++)
-        {
-            (float sin, float cos) = MathF.SinCos(i * 2.4f);
-            var flame = Painted("flame", i == 0 ? 0.95f : 0.5f + i * 0.06f, new Color(1.5f, 1.4f, 1.3f));
-            flame.Position = i == 0 ? Vector3.Zero : new Vector3(cos * 0.17f, 0, sin * 0.17f);
-            _flames.AddChild(flame);
-        }
-        _flames.Position = new Vector3(0, 0.12f, 0);
+        for (int i = 0; i < _tongues.Length; i++)
+            _flames.AddChild(_tongues[i] = Flames.Flame(1f));
+        Place();
+        _flames.AddChild(_embers);
+        _flames.AddChild(_smoke);
+        _flames.Position = new Vector3(0, 0.1f, 0);
         AddChild(_flames);
         AddChild(_light);
         Burn(0f);
@@ -64,12 +65,22 @@ public partial class FireModel : Node3D
                 AddChild(_pot = new PotModel(data, pot.Vessel) { Position = new Vector3(0, 0.27f, 0) });
             _pot.Show(pot, _strength > 0f, from is { } at ? _pot.ToLocal(at) : null);
         }
-        // The flames lick around it, rather than through it.
-        for (int i = 0; i < _flames.GetChildCount(); i++)
+        Place();
+    }
+
+    /// <summary>With a pot on the fire, the flames lick around it rather than through it.</summary>
+    private void Place()
+    {
+        for (int i = 0; i < _tongues.Length; i++)
         {
-            (float sin, float cos) = MathF.SinCos(i * (_pot == null ? 2.4f : MathF.Tau / 4f));
-            ((Node3D)_flames.GetChild(i)).Position = _pot == null && i == 0 ? Vector3.Zero : new Vector3(cos, 0, sin) * (_pot == null ? 0.17f : 0.27f);
+            bool first = i == 0 && _pot == null;
+            // Around the middle by the golden angle, the further out the smaller, and no two of a size
+            (float sin, float cos) = MathF.SinCos(i * 2.4f + 0.6f);
+            float luck = i * 0.618f % 1f, tall = first ? 1.0f : _pot == null ? 0.3f + 0.42f * luck : 0.24f + 0.26f * luck;
+            _tongues[i].Position = first ? Vector3.Zero : new Vector3(cos, 0, sin) * (_pot == null ? 0.08f + 0.17f * (i / 8f) : 0.27f + 0.05f * luck);
+            _tongues[i].Scale = new Vector3(tall * (first ? 0.72f : 0.55f + 0.35f * (i * 0.41f % 1f)), tall, 1f);
         }
+        _smoke.Position = new Vector3(0, _pot == null ? 1f : 0.7f, 0);
     }
 
     /// <param name="secondsLeft">0 once it is out. It shrinks a little shortly before.</param>
@@ -78,6 +89,10 @@ public partial class FireModel : Node3D
         _pot?.Heat(secondsLeft > 0f);
         _strength = secondsLeft <= 0f ? 0f : Mathf.Clamp(0.55f + secondsLeft / 130f, 0f, 1f);
         _flames.Visible = _light.Visible = _strength > 0f;
+        foreach (var tongue in _tongues)
+            Flames.Tell(tongue, _strength);
+        Flames.Tell(_embers, _strength);
+        Flames.Tell(_smoke, _strength);
     }
 
     public override void _Process(double delta)
@@ -87,14 +102,5 @@ public partial class FireModel : Node3D
         float t = _start + Time.GetTicksMsec() / 1000f;
         float flicker = 0.9f + 0.06f * MathF.Sin(t * 9.1f) + 0.04f * MathF.Sin(t * 23.7f);
         _light.LightEnergy = 3.2f * _strength * flicker;
-        for (int i = 0; i < _flames.GetChildCount(); i++)
-        {
-            float wave = MathF.Sin(t * (7f + i) + i * 1.9f);
-            var flame = (Sprite3D)_flames.GetChild(i);
-            // Flips now and then, as if it were another picture
-            flame.FlipH = MathF.Sin(t * (11f + i * 2f)) > 0f;
-            flame.Scale = new Vector3(1f + wave * 0.12f, 1f + MathF.Sin(t * (6f + i) + i) * 0.15f, 1f);
-        }
-        _flames.Scale = new Vector3(1f, (0.92f + 0.12f * MathF.Sin(t * 11f)) * (_pot == null ? 1f : 0.55f), 1f) * _strength;
     }
 }

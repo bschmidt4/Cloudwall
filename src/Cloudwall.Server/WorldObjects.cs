@@ -85,6 +85,8 @@ public sealed partial class WorldObjects
         /// <summary>For a fire with a pot: for how many seconds the next drink of water has been boiling away, and what everyone was told that it looks like.</summary>
         public float Boiled;
         public PotView? Shown;
+        /// <summary>For how many seconds raw food that lies around has been beside a fire.</summary>
+        public int Roast;
         /// <summary>Someone who isn't a player put it there, and takes it away again. It is never saved, never moves and never falls apart.</summary>
         public bool Prop;
         /// <summary>A chest that stays shut for now.</summary>
@@ -207,6 +209,8 @@ public sealed partial class WorldObjects
         _items[item.Id] = item;
         if (item.Kind == ObjectKind.Flyer)
             _flyers.Add(item.Id);
+        if (item.Kind == ObjectKind.Campfire)
+            _fires.Add(item.Id);
         if (!item.Prop)
             _unsaved.Add(item.Id);
         _added.Add(item.Id);
@@ -235,6 +239,8 @@ public sealed partial class WorldObjects
     // --- Animals that fly -----------------------------------------------------------------------
 
     private readonly HashSet<uint> _flyers = [];
+    /// <summary>All campfires. There are few of them, while a search around a place goes through everything in a wide area.</summary>
+    private readonly HashSet<uint> _fires = [];
     /// <summary>Tame ones that wait for their owners.</summary>
     public IEnumerable<uint> Flyers => _flyers;
 
@@ -331,6 +337,7 @@ public sealed partial class WorldObjects
             return;
         _moving.Remove(id);
         _flyers.Remove(id);
+        _fires.Remove(id);
         _pots.Remove(id);
         // It may have come to rest in this very tick.
         _rested.Remove(id);
@@ -420,6 +427,48 @@ public sealed partial class WorldObjects
 
     // Never more than one can hold, in case the clock was set back.
     private int SecondsLeft(Item fire) => (int)Math.Clamp(fire.Burns - _clock(), 0, _data.Fires?.MostSeconds ?? 0);
+
+    /// <summary>Where fires burn near a place.</summary>
+    internal IEnumerable<Vector3> BurningNear(Vector3 at, float reach)
+    {
+        foreach (uint id in _fires)
+            if (_items[id] is var fire && Vector3.DistanceSquared(fire.Pose.Position, at) <= reach * reach && SecondsLeft(fire) > 0)
+                yield return fire.Pose.Position;
+    }
+
+    /// <summary>Raw food that has lain beside a fire or in flames for long enough. Call once a second.</summary>
+    /// <param name="grass">Whether any grass burns.</param>
+    internal List<(uint Id, ItemStack Stack)> Roasting(float reach, bool grass, Func<Vector3, bool> inFlames)
+    {
+        var ready = new List<(uint, ItemStack)>();
+        // By squares as wide as the reach, so that much food and many fires cost little.
+        (int, int) Square(Vector3 at) => ((int)MathF.Floor(at.X / reach), (int)MathF.Floor(at.Z / reach));
+        var burning = _fires.Select(id => _items[id]).Where(f => SecondsLeft(f) > 0).ToLookup(f => Square(f.Pose.Position), f => f.Pose.Position);
+        if (burning.Count == 0 && !grass)
+            return ready;
+        bool Beside(Vector3 at)
+        {
+            var (x, z) = Square(at);
+            for (int i = 0; i < 9; i++)
+                foreach (var fire in burning[(x + i % 3 - 1, z + i / 3 - 1)])
+                    if (Vector3.DistanceSquared(fire, at) <= reach * reach)
+                        return true;
+            return false;
+        }
+        foreach (var item in _items.Values)
+        {
+            if (item is not { Kind: ObjectKind.Drop, Moving: false, Contents: [var stack] } || stack.Meal != default || _data.Items[stack.Item].Cook == null)
+                continue;
+            if (!inFlames(item.Pose.Position) && !Beside(item.Pose.Position))
+                item.Roast = 0;
+            // A big pile takes longer.
+            else if (++item.Roast >= Math.Min(RoastSeconds + 2 * stack.Count, 60))
+                ready.Add((item.Id, stack));
+        }
+        return ready;
+    }
+
+    private const int RoastSeconds = 10;
 
     internal void SetBurning(uint id, int seconds)
     {

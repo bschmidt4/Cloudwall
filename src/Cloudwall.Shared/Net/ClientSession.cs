@@ -1820,7 +1820,28 @@ public sealed class ClientSession : IDisposable
                 var arrow = owner == LocalId ? _arrows.Find(a => a.Id == 0 && a.Sequence == sequence) : null;
                 if (arrow == null)
                     _arrows.Add(arrow = new RemoteArrow(owner, sequence, flight, look));
-                (arrow.Id, arrow.Flight, arrow.Lead) = (id, flight, lead);
+                // Their own may have been lit as it was let go, which only the server knows.
+                (arrow.Id, arrow.Flight, arrow.Lead, arrow.Look) = (id, flight, lead, look);
+                break;
+            }
+            case MessageType.ArrowLit:
+            {
+                uint id = r.VarUInt();
+                if (!r.Failed && _arrows.Find(a => a.Id == id) is { } burning)
+                    burning.Look = ShotLook.FireArrow;
+                break;
+            }
+            case MessageType.Fires:
+            {
+                for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+                {
+                    var square = (r.Int16(), r.Int16());
+                    var blaze = new Blaze(r.UInt32(), r.UInt32(), r.Single());
+                    if (!r.Failed)
+                        Frames.Fires.Set(square, blaze);
+                }
+                foreach (var square in Frames.Fires.Squares.Where(s => Wildfire.Over(s.Value, ServerTick(_now))).Select(s => s.Key).ToList())
+                    Frames.Fires.Remove(square);
                 break;
             }
             case MessageType.ArrowEnds:

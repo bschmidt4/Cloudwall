@@ -294,7 +294,7 @@ public partial class Hud : CanvasLayer
         {
             DeathCause.Drowned => new Color(0.02f, 0.1f, 0.18f),
             DeathCause.Cold => new Color(0.75f, 0.85f, 0.95f),
-            DeathCause.Heat => new Color(0.5f, 0.18f, 0.05f),
+            DeathCause.Heat or DeathCause.Burnt => new Color(0.5f, 0.18f, 0.05f),
             _ => Colors.Black,
         };
         Say(cause switch
@@ -305,6 +305,7 @@ public partial class Hud : CanvasLayer
             DeathCause.Thirst => "You died of thirst.",
             DeathCause.Cold => "You froze to death.",
             DeathCause.Heat => "You died of the heat.",
+            DeathCause.Burnt => by == "" ? "You burned to death." : $"You burned to death in a fire that {by} lit.",
             DeathCause.Slain => by == "" ? "Someone killed you." : $"{by} killed you.",
             DeathCause.Fell => "You fell to your death.",
             DeathCause.Crushed => "You were crushed by a log.",

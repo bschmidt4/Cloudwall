@@ -85,6 +85,9 @@ public sealed class FrameTable
     /// <summary>In order of their numbers, so that everyone asks them in the same order.</summary>
     private readonly SortedDictionary<ushort, ShipFrame> _ships = [];
 
+    /// <summary>The grass that burns on the land. Hot air rises there, just as wind does on some islands.</summary>
+    public Wildfire Fires { get; } = new();
+
     /// <summary>The islands.</summary>
     public IReadOnlyCollection<MovingFrame> All => _frames.Values;
     public IReadOnlyCollection<ShipFrame> Ships => _ships.Values;

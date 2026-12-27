@@ -117,7 +117,9 @@ public partial class PuzzleView : Node3D
 
     private static void Flame(Node3D to, float tall, float high)
     {
-        var flame = FireModel.Painted("flame", tall, new Color(1.5f, 1.4f, 1.3f));
+        var flame = new Node3D();
+        flame.AddChild(Flames.Flame(tall));
+        flame.AddChild(Flames.Embers(8));
         flame.Position = new Vector3(0, high, 0);
         to.AddChild(flame);
         var light = Glows.Light(Fire, 6f, 1.4f);
