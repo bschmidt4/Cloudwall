@@ -407,7 +407,8 @@ public partial class CharacterView : Node3D
             _tool.AddChild(tool);
             return;
         }
-        _tool.AddChild(Trinket(kind, 0.3f) is var trinket && trinket != null ? trinket : new Node3D());
+        var trinket = Trinket(kind, 0.3f);
+        _tool.AddChild(trinket);
         trinket.Position = new Vector3(0, -0.06f, -0.08f);
     }
 
