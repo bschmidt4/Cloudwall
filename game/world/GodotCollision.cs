@@ -326,7 +326,7 @@ public sealed class GodotCollision : ICollisionWorld
         static (IslandShape, Vector3[]) Shape(MovingFrame frame)
         {
             var solid = IslandShape.Of(frame.ShapeSeed, frame.Radius);
-            _ = solid.Rooted.Count + solid.Walls.Count;
+            _ = solid.Rooted.Count + solid.Walls.Count + solid.Camp.Count;
             return (solid, [.. solid.Indices.Select(i => solid.Vertices[i].ToGodot())]);
         }
         if (Watching == null)
@@ -451,7 +451,7 @@ public sealed class GodotCollision : ICollisionWorld
             return body;
         }
         var ground = new ConcavePolygonShape3D { Data = triangles };
-        return (Body(WorldLayer, solid.Rooted.Select(GroundCollision.Solid).Prepend((ground, Transform3D.Identity))),
+        return (Body(WorldLayer, solid.Rooted.Select(GroundCollision.Solid).Prepend((ground, Transform3D.Identity)).Concat(solid.Camp.Select(Box))),
             Body(WorldLayer | WallLayer, solid.Walls.Select(Box)), Body(WorldLayer | WallLayer, [Box(solid.Door)]), [.. shapes]);
     }
 

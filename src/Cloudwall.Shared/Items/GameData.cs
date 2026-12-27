@@ -229,7 +229,10 @@ public sealed partial class GameData
     private sealed record EventLine([property: JsonRequired] float EveryMinutes, [property: JsonRequired] float LastsMinutes, [property: JsonRequired] float From, [property: JsonRequired] float To, [property: JsonRequired] float Heard,
         [property: JsonRequired] float FallSeconds, [property: JsonRequired] float BeastStrength, [property: JsonRequired] Crew Robbers, [property: JsonRequired] LootTableLine Star, [property: JsonRequired] LootTableLine Beast, [property: JsonRequired] LootTableLine Robbed);
     private sealed record BanditsLine([property: JsonRequired] BanditLine Bandit, [property: JsonRequired] BanditLine Archer, [property: JsonRequired] BanditLine Chief,
-        [property: JsonRequired] CampLine Camps, [property: JsonRequired] AmbushLine Ambushes, [property: JsonRequired] EventLine Events);
+        [property: JsonRequired] CampLine Camps, [property: JsonRequired] AmbushLine Ambushes, [property: JsonRequired] EventLine Events, PirateLine? Pirates = null);
+    private sealed record PirateLine([property: JsonRequired] int Each, [property: JsonRequired] float CalmMinutes, [property: JsonRequired] float ReturnMinutes, [property: JsonRequired] float Worth,
+        [property: JsonRequired] float Sees, [property: JsonRequired] float ChaseMinutes, [property: JsonRequired] float Range, [property: JsonRequired] float LoadSeconds, [property: JsonRequired] float Miss,
+        [property: JsonRequired] float Strength, [property: JsonRequired] Crew Crew, [property: JsonRequired] LootTableLine Loot, [property: JsonRequired] Crew Hideout, [property: JsonRequired] LootTableLine HideoutLoot);
     private sealed record GunLine([property: JsonRequired] string Into, [property: JsonRequired] string Powder, [property: JsonRequired] string Ball, [property: JsonRequired] float Seconds);
     private sealed record CannonLine([property: JsonRequired] string Powder, [property: JsonRequired] int PowderEach, [property: JsonRequired] string Ball, [property: JsonRequired] float LoadSeconds,
         [property: JsonRequired] float Damage, [property: JsonRequired] float Speed, [property: JsonRequired] float Turn, [property: JsonRequired] float Lowest, [property: JsonRequired] float Highest, AimLine? Ship = null);
@@ -688,10 +691,22 @@ public sealed partial class GameData
         Check(e.EveryMinutes is >= 0.01f and <= 100_000f && e.LastsMinutes is >= 0.01f and <= 1000f, $"{where}: events: everyMinutes must be 0.01 to 100000 and lastsMinutes 0.01 to 1000.");
         Check(e.From is >= 60f && e.To >= e.From && e.To <= 5000f && e.Heard >= e.To && e.Heard <= 100_000f, $"{where}: events: from must be at least 60, to at least that and at most 5000, and heard at least to.");
         Check(e.FallSeconds is >= 0f and <= 600f && e.BeastStrength is >= 1f and <= 1f + DangerRules.MostStronger, $"{where}: events: fallSeconds must be 0 to 600 and beastStrength 1 to {1f + DangerRules.MostStronger}.");
+        PirateRules? pirates = null;
+        if (b.Pirates is { } p)
+        {
+            Check(p.Each is >= 1 and <= 1000 && p.CalmMinutes is >= 0f and <= 10_000f && p.ReturnMinutes is >= 0f and <= 10_000f && p.Worth is >= 0f and <= 1e6f, $"{where}: pirates: each must be 1 to 1000, calmMinutes and returnMinutes 0 to 10000, and worth 0 to 1000000.");
+            Check(p.Sees is >= 50f and <= 700f && p.Range is >= 20f and <= 100f && p.ChaseMinutes is >= 0.1f and <= 100f && p.LoadSeconds is >= 1f and <= 600f, $"{where}: pirates: sees must be 50 to 700, range 20 to 100, chaseMinutes 0.1 to 100 and loadSeconds 1 to 600.");
+            Check(p.Miss is >= 0f and <= 20f && p.Strength is >= 1f and <= 1f + DangerRules.MostStronger, $"{where}: pirates: miss must be 0 to 20, and strength 1 to {1f + DangerRules.MostStronger}.");
+            Some(p.Crew, "the crew of a pirate ship");
+            Check(p.Crew.Bandits + p.Crew.Archers + p.Crew.Chiefs <= PirateRules.MostCrew, $"{where}: pirates: there is only room for {PirateRules.MostCrew} on a ship.");
+            Some(p.Hideout, "the pirates in a hideout");
+            pirates = new PirateRules(p.Each, p.CalmMinutes, p.ReturnMinutes, p.Worth, p.Sees, p.ChaseMinutes, p.Range, p.LoadSeconds, p.Miss, p.Strength,
+                p.Crew, ReadLoot(p.Loot, "pirates: loot", section), p.Hideout, ReadLoot(p.HideoutLoot, "pirates: hideoutLoot", section));
+        }
         return new BanditRules(Who(CreatureKind.Bandit, b.Bandit), Who(CreatureKind.Archer, b.Archer), Who(CreatureKind.Chief, b.Chief),
             new CampRules(c.ReturnMinutes, c.Sizes, [.. c.Loot.Select((l, i) => ReadLoot(l, $"camps: loot {i + 1}", section))]),
             new AmbushRules(a.Count, a.ReturnMinutes, a.FromStart, a.Notice, a.Crews),
-            new HappeningRules(e.EveryMinutes, e.LastsMinutes, e.From, e.To, e.Heard, e.FallSeconds, e.BeastStrength, e.Robbers, ReadLoot(e.Star, "events: star", section), ReadLoot(e.Beast, "events: beast", section), ReadLoot(e.Robbed, "events: robbed", section)));
+            new HappeningRules(e.EveryMinutes, e.LastsMinutes, e.From, e.To, e.Heard, e.FallSeconds, e.BeastStrength, e.Robbers, ReadLoot(e.Star, "events: star", section), ReadLoot(e.Beast, "events: beast", section), ReadLoot(e.Robbed, "events: robbed", section)), pirates);
     }
 
     private TradeRules ReadTrade(TradeLine t)

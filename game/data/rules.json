@@ -669,6 +669,49 @@
         { "item": "iron_pick", "chance": 1 },
         { "item": "iron_cap", "chance": 1 }
       ] }
+    },
+    // Ships with a crew that look for people with loot out in the sky. There is one for "each" this many people up there, and at least one, but
+    // none in the first "calmMinutes", and none for "returnMinutes" after one was beaten. They go after whoever has things with them that are
+    // "worth" this many coins, if they are closer than "sees", and give up if they haven't hit anything for "chaseMinutes". "miss" is in
+    // degrees. All of them are "strength" times as strong as others.
+    "pirates": {
+      "each": 6, "calmMinutes": 8, "returnMinutes": 25, "worth": 120, "sees": 500, "chaseMinutes": 4, "range": 45, "loadSeconds": 16, "miss": 3, "strength": 1.3,
+      "crew": { "bandits": 3, "archers": 2, "chiefs": 1 },
+      "loot": { "picks": 7, "of": [
+        { "item": "coin", "least": 60, "most": 120, "chance": 40 },
+        { "item": "cloud_silk", "least": 3, "most": 8, "chance": 6 },
+        { "item": "sky_iron", "least": 1, "most": 3, "chance": 5 },
+        { "item": "iron", "least": 8, "most": 16, "chance": 4 },
+        { "item": "cannonball", "least": 2, "most": 5, "chance": 4 },
+        { "item": "fire_powder", "least": 10, "most": 20, "chance": 4 },
+        { "item": "glass_arrow", "least": 10, "most": 20, "chance": 3 },
+        { "item": "matchlock", "chance": 2 },
+        { "item": "iron_sword", "chance": 2, "relic": true },
+        { "item": "iron_vest", "chance": 2, "relic": true },
+        { "item": "grapple", "chance": 1.5 },
+        { "item": "silk_glider", "chance": 1 }
+      ] },
+      // Who lives in a hideout on an island far out, and what is in their chest.
+      "hideout": { "bandits": 5, "archers": 3, "chiefs": 1 },
+      "hideoutLoot": { "picks": 9, "of": [
+        { "item": "coin", "least": 100, "most": 200, "chance": 40 },
+        { "item": "sky_iron", "least": 2, "most": 5, "chance": 7 },
+        { "item": "cloud_silk", "least": 5, "most": 10, "chance": 6 },
+        { "item": "sky_sword", "chance": 2, "relic": true },
+        { "item": "iron_spear", "chance": 3, "relic": true },
+        { "item": "iron_vest", "chance": 3, "relic": true },
+        { "item": "iron_shield", "chance": 3, "relic": true },
+        { "item": "powder_charge", "least": 1, "most": 3, "chance": 4 },
+        { "item": "essence_health", "chance": 1.5 },
+        { "item": "essence_stamina", "chance": 1.5 },
+        { "item": "essence_running", "chance": 1 },
+        { "item": "essence_gliding", "chance": 1 },
+        { "item": "essence_carrying", "chance": 1 },
+        { "item": "staff_fire", "chance": 0.7 },
+        { "item": "staff_wind", "chance": 0.7 },
+        { "item": "staff_ward", "chance": 0.7 },
+        { "item": "staff_leap", "chance": 0.7 }
+      ] }
     }
   },
   // How many can be in one clan, and how long someone who left one must wait until they can be in another.

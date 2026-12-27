@@ -118,6 +118,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         BuildProblem.ShipTooLarge => "A ship can't get any larger that way",
         BuildProblem.OneHelm => "This ship already has a helm",
         BuildProblem.FirstKeel => "The whole ship hangs from this keel. Take down everything else first",
+        BuildProblem.Crewed => "Its crew still holds this ship",
         BuildProblem.OwnShip => "Your own ship is in the way of the shot",
         BuildProblem.NoShore => "To tie up a ship, stop it close to land or an island",
         BuildProblem.HelmTaken => "Someone else is steering",

@@ -136,14 +136,14 @@ public sealed class GatherTests : IDisposable
         public Func<ClientSession, (float X, float Y, float Yaw, Buttons Buttons)>? Control;
         public Func<ClientSession, float>? Pitch;
 
-        public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null, bool caves = false, int delay = 1, Func<long>? clock = null, bool tame = true, uint tick = 1, bool islands = false, int? islandSeed = null, LandMap? land = null, RoadMap? roads = null)
+        public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null, bool caves = false, int delay = 1, Func<long>? clock = null, bool tame = true, uint tick = 1, bool islands = false, int? islandSeed = null, LandMap? land = null, RoadMap? roads = null, bool? pirates = null)
         {
             Map = new TerrainMap(land ?? Land);
             Net = new FakeNetwork(delay);
             Server = new GameServer(Net.ServerEnd, new FleetCollision(_ground = new Ground(Map) { Hooks = () => Hooks }), new ServerOptions
             {
                 Terrain = Map, Roads = roads, Store = store, Data = data ?? Data, ObjectPhysics = Physics, AllowShortcuts = true, VoidHeight = -850f,
-                SpawnPoint = (_, _) => spawn, Sky = SkyKind.Clear, Caves = caves, Clock = clock, Tame = tame, Islands = islands, IslandSeed = islandSeed,
+                SpawnPoint = (_, _) => spawn, Sky = SkyKind.Clear, Caves = caves, Clock = clock, Tame = tame, Pirates = pirates, Islands = islands, IslandSeed = islandSeed,
                 // Or it would depend on when the tests run, and animals are bolder at night.
                 TimeOfDay = 0.5f,
             }) { CurrentTick = tick };

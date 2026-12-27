@@ -50,6 +50,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private RopeField _ropes = null!;
     private FlyerField _flyers = null!;
     private HappeningField _happenings = null!;
+    private PirateField _pirates = null!;
     private GardenView? _garden;
     private BuildingCollision? _buildings;
     private BuildView? _build;
@@ -204,6 +205,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         AddChild(_guns = new GunField(_session, _charges, _collision));
         AddChild(_strikes = new StrikeField(_session, _charges, _atmosphere));
         AddChild(_happenings = new HappeningField(_session, _hud, _atmosphere));
+        AddChild(_pirates = new PirateField(_session, _hud));
         _session.Died += (cause, by) =>
         {
             // Or it would hide what happened.
@@ -320,6 +322,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role == "deckhand" ? new ShipPilot(_session, args.Get("name", ""), args.Get("deckhands", 4), _ships)
                     : role is "captain" or "sailmate" or "docker" ? new CaptainPilot(_session, role, _ships, Prompt)
                     : role is "broadsider" or "carpenter" ? new BroadsidePilot(_session, role, Prompt, _guns, () => _hud.Jobs.Text)
+                    : role is "smuggler" or "lodger" ? new PiratePilot(_session, role, Prompt, () => _hud.Jobs.Text)
                     : role == "rafter" ? new RaftPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
                 : new Autopilot(_session, args.Get("seconds", 60));
@@ -1255,7 +1258,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _canDrink = _session.Vitals is { } needs && (needs.Water < Vitals.Enough || _session.Pack.Thirsty) && _session.Terrain != null && Drinking.WaterNear(_session.Terrain, state, _collision) != null;
         ShowWeather(real, (float)delta);
         _hud.ShowVitals(_session.Vitals, _session.Weather, (float)_clock, BreathesPoison(real), _session.Trouble);
-        _hud.Jobs.Text = _pack.Visible ? "" : Lines(_happenings.Reminder(at => _trade.Where(at, _yaw)), _trade.Reminder(_yaw), _clock < _spots.Until ? ShipField.Tell(_spots.All, at => _trade.Where(at, _yaw)) : "");
+        _hud.Jobs.Text = _pack.Visible ? "" : Lines(_pirates.Reminder(_session.ServerTick(_clock), at => _trade.Where(at, _yaw)), _happenings.Reminder(at => _trade.Where(at, _yaw)), _trade.Reminder(_yaw), _clock < _spots.Until ? ShipField.Tell(_spots.All, at => _trade.Where(at, _yaw)) : "");
         _hud.Prompt.Text = Prompt() is { Length: > 0 } prompt ? prompt : _emptied && !_pack.Visible ? "This chest is empty" : "";
         if (_tried.Id != 0 && _clock > _tried.Until)
         {

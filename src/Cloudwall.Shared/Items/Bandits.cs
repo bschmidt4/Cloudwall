@@ -30,8 +30,28 @@ public sealed record AmbushRules(int Count, float ReturnMinutes, float FromStart
 /// <param name="BeastStrength">How many times as strong a great beast is as others of its kind.</param>
 public sealed record HappeningRules(float EveryMinutes, float LastsMinutes, float From, float To, float Heard, float FallSeconds, float BeastStrength, Crew Robbers, LootTable Star, LootTable Beast, LootTable Robbed);
 
+/// <summary>Hostile people who fly ships, and have hideouts on some of the islands far out.</summary>
+/// <param name="Each">There is one ship for this many people in the sky, and at least one if there is anyone.</param>
+/// <param name="CalmMinutes">How long after the first of them got there it comes at the earliest.</param>
+/// <param name="ReturnMinutes">How long after one was beaten the next one comes.</param>
+/// <param name="Worth">They go after whoever has things with them that a trader would ask this many coins for.</param>
+/// <param name="Sees">From how far away they see that.</param>
+/// <param name="ChaseMinutes">They give up if they haven't hit anything for this long.</param>
+/// <param name="Range">From how far away they like to fire.</param>
+/// <param name="LoadSeconds">How long they take to load a cannon.</param>
+/// <param name="Miss">How many degrees off they fire at most.</param>
+/// <param name="Strength">How many times as strong they are as others.</param>
+/// <param name="Crew">Who is on a ship.</param>
+/// <param name="Loot">What is in the chest there.</param>
+/// <param name="Hideout">Who is in a hideout.</param>
+public sealed record PirateRules(int Each, float CalmMinutes, float ReturnMinutes, float Worth, float Sees, float ChaseMinutes, float Range, float LoadSeconds, float Miss, float Strength,
+    Crew Crew, LootTable Loot, Crew Hideout, LootTable HideoutLoot)
+{
+    public const int MostCrew = 8;
+}
+
 /// <summary>Hostile people, and what else goes on in the land.</summary>
-public sealed record BanditRules(CreatureRules Bandit, CreatureRules Archer, CreatureRules Chief, CampRules Camps, AmbushRules Ambushes, HappeningRules Events)
+public sealed record BanditRules(CreatureRules Bandit, CreatureRules Archer, CreatureRules Chief, CampRules Camps, AmbushRules Ambushes, HappeningRules Events, PirateRules? Pirates = null)
 {
     public const int MostTogether = 12;
 

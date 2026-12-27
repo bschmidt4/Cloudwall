@@ -4,8 +4,10 @@ ready() {
   local i
   for ((i = 0; i < 300; i++)); do
     [ "$(grep -c '\[server\] map .* on port' "$1" 2>/dev/null)" -ge "${2:-1}" ] 2>/dev/null && return 0
+    # One that failed to start will not get ready any more.
+    grep -q "ServerMain._Ready()" "$1" 2>/dev/null && break
     sleep 0.1
   done
-  echo "the server was not ready after 30 seconds:"; tail -n 8 "$1"
+  echo "the server did not get ready:"; tail -n 8 "$1"
   return 1
 }

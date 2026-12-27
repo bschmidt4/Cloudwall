@@ -32,6 +32,8 @@ public sealed partial class GameServer
         var rules = _options.Data.ShipCannon!;
         if (!MayUse(p, id))
             Refuse(p, BuildProblem.Private);
+        else if (_pirates.ContainsKey(ship.Id))
+            Refuse(p, BuildProblem.Crewed);
         else if (!fires && !cannon.Open && p.Making == null && MayCraft(p))
             Begin(p, new Making { ShipCannon = id, Left = 1, Ticks = rules.LoadTicks, Since = CurrentTick });
         else if (fires && cannon.Open)

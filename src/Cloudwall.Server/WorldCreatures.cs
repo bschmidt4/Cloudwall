@@ -14,9 +14,12 @@ namespace Cloudwall.Server;
 /// <param name="tame">Leaves out everything that attacks people.</param>
 /// <param name="island">The cloud island they live on, or null for those of the land. Then all places are measured from it.</param>
 /// <param name="ids">Gives each its number, if there are other herds too.</param>
+/// <param name="deck">The ship they are the crew of, or null.</param>
 public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Func<Vector3, Vector3, bool> wall, Func<Vector3, float, bool>? fire = null, bool tame = false,
-    IslandShape? island = null, ushort frame = 0, Func<uint>? ids = null)
+    IslandShape? island = null, ushort frame = 0, Func<uint>? ids = null, IFooting? deck = null)
 {
+    /// <summary>What has an edge and carries them, if they don't live on the land.</summary>
+    private readonly IFooting? _on = (IFooting?)island ?? deck;
     /// <summary>They appear in tiles this many away from a player's own, but never closer than anyone could notice.</summary>
     private const int TileRange = 2;
     private static readonly Vector2 Half = new(0.5f);
@@ -74,14 +77,14 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         return OnGround(leg.At(tick), c.Cave) + new Vector3(0f, leg.LiftAt(tick), 0f);
     }
 
-    private Vector3 OnGround(Vector2 at, uint cave = 0) => new(at.X, island != null ? island.GroundAt(at.X, at.Y) : cave != 0 ? map.FloorOf(cave) : map.StandingHeightAt(at.X, at.Y), at.Y);
+    private Vector3 OnGround(Vector2 at, uint cave = 0) => new(at.X, _on != null ? _on.GroundAt(at.X, at.Y) : cave != 0 ? map.FloorOf(cave) : map.StandingHeightAt(at.X, at.Y), at.Y);
 
     /// <param name="people">Where everyone is who could see animals here, and those in cellars too.</param>
     /// <param name="scary">Which of those an animal would run from. Everyone if left out.</param>
     /// <param name="prey">Everyone that could be attacked.</param>
     public void Update(uint tick, IReadOnlyList<Vector3> people, IReadOnlyList<Person>? scary = null, IReadOnlyList<Person>? prey = null, bool night = false)
     {
-        if (tick % SimConfig.TickRate == 0 && island == null)
+        if (tick % SimConfig.TickRate == 0 && _on == null)
             Populate(tick, people, night);
         foreach (var c in _all.Values)
             if ((c.Id + tick) % ThinkEvery != 0 || c.Party != null && c.Mood == Mood.Calm)
@@ -92,7 +95,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
                 Think(c, tick, scary ??= [.. people.Select(p => new Person(0, p))]);
         if (_parties.Count > 0)
             UpdateParties(tick, people);
-        if (_bands.Count > 0 && tick % SimConfig.TickRate == 0)
+        if (_bands.Count > 0 && tick % SimConfig.TickRate == 0 && _on == null)
             UpdateBands(tick, people);
         Fight(tick, prey ?? []);
     }
@@ -193,7 +196,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
             Lose(party, c, killed, tick);
         else if (c.Band is { } band)
             Lose(band, c, killed, tick);
-        else if (island != null)
+        else if (_on != null)
         {
         }
         else if (c.Cave != 0)
@@ -390,7 +393,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
     /// <param name="wades">How deep the water may be.</param>
     private bool IsDry(Vector2 at, float wades = 0f)
     {
-        if (island != null)
+        if (_on != null)
             return IsDryAboard(at);
         foreach (var (x, z) in (ReadOnlySpan<(float, float)>)[(0f, 0f), (Shy, Shy), (-Shy, Shy), (Shy, -Shy), (-Shy, -Shy)])
             if (map.StandingHeightAt(at.X + x, at.Y + z) is var height && (!float.IsFinite(height) || map.Land.WaterAt(at.X + x, at.Y + z, out _) > height + wades))
@@ -406,10 +409,10 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
             height = map.FloorOf(cave);
             return map.InTunnel(cave, at, 0.6f);
         }
-        if (island != null)
+        if (_on != null)
         {
-            height = island.GroundAt(at.X, at.Y);
-            return IsDryAboard(at) && !(MathF.Abs(height - (before ?? height)) > Step * 1.1f) && !island.Covers(at, 0.4f);
+            height = _on.GroundAt(at.X, at.Y);
+            return IsDryAboard(at) && !(MathF.Abs(height - (before ?? height)) > Step * 1.1f) && !_on.Covers(at, 0.4f) && !InCamp(at);
         }
         height = map.StandingHeightAt(at.X, at.Y);
         int x = (int)MathF.Floor(at.X), z = (int)MathF.Floor(at.Y);

@@ -212,8 +212,16 @@ public sealed class WorldObjects
 
     /// <summary>Puts something there that only exists while it is needed.</summary>
     /// <param name="guarded">Whether nobody can take anything out of it yet.</param>
-    public uint AddProp(ObjectPose pose, ObjectForm form, ItemStack[]? contents = null, bool guarded = false)
+    /// <param name="frame">The island it stands on, from which its place is measured, or 0.</param>
+    public uint AddProp(ObjectPose pose, ObjectForm form, ItemStack[]? contents = null, bool guarded = false, ushort frame = 0)
     {
+        if (frame != 0)
+        {
+            uint id = AddAboard(frame, pose, form, contents);
+            (_items[id].Prop, _items[id].Guarded, _items[id].LastReport) = (true, guarded, _tick);
+            _unsaved.Remove(id);
+            return id;
+        }
         var item = new Item(_nextId++, form, pose, contents ?? []) { Prop = true, Guarded = guarded, LastReport = _tick };
         item.Round();
         Include(item);
@@ -251,7 +259,7 @@ public sealed class WorldObjects
     {
         var old = _items[id];
         Remove(id);
-        return AddProp(old.Pose, old.Form, old.Contents);
+        return AddProp(old.Frame != 0 ? old.Local : old.Pose, old.Form, old.Contents, frame: old.Frame);
     }
 
     // --- On cloud islands -----------------------------------------------------------------------
@@ -310,7 +318,7 @@ public sealed class WorldObjects
 
     /// <summary>Something else in place of another. A new object, so that nobody can act on what used to be in it.</summary>
     private uint Replace(Item old, ItemStack[] contents) =>
-        old.Prop ? AddProp(old.Pose, old.Form, contents, old.Guarded) : old.Frame != 0 ? AddAboard(old.Frame, old.Local, old.Form, contents) : Add(old.Pose, !old.Moving, old.Form, contents);
+        old.Prop ? AddProp(old.Frame != 0 ? old.Local : old.Pose, old.Form, contents, old.Guarded, old.Frame) : old.Frame != 0 ? AddAboard(old.Frame, old.Local, old.Form, contents) : Add(old.Pose, !old.Moving, old.Form, contents);
 
     public void Remove(uint id)
     {

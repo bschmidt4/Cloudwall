@@ -20,6 +20,12 @@ public sealed partial class WorldCreatures
         internal uint ClosesSince;
         /// <summary>Someone hurt one of them from afar, so they come after whoever it was much further than usual.</summary>
         internal bool Enraged;
+        /// <summary>For one of a crew: which way they look at their post.</summary>
+        internal float Faces;
+        /// <summary>For one of a crew: at the helm or a cannon. They leave those on other ships to the rest.</summary>
+        internal bool Works;
+        /// <summary>Whether they are at their post and have nothing else to do.</summary>
+        public bool AtPost(uint tick) => Mood == Mood.Calm && tick >= Busy && Vector2.Distance(Trail.At(tick), Home) < 0.8f;
     }
 
     public enum BandKind : byte
@@ -27,6 +33,8 @@ public sealed partial class WorldCreatures
         Camp, Ambush, Robbers,
         /// <summary>A single animal that is stronger than others.</summary>
         Beast,
+        /// <summary>Those who fly a ship. Each has a post.</summary>
+        Crew,
     }
 
     /// <param name="size">For a camp, 0 to 2.</param>
@@ -117,6 +125,31 @@ public sealed partial class WorldCreatures
         if (now)
             Appear(band, tick);
         return band;
+    }
+
+    /// <summary>Puts a crew on the deck.</summary>
+    /// <param name="posts">Where each of them belongs, and which way they look there.</param>
+    internal Band Man(IReadOnlyList<(CreatureRules Kind, Vector2 At, float Faces)> posts, uint tick, float strength)
+    {
+        var band = new Band(BandKind.Crew, 0, [.. posts.Select(p => p.Kind)], strength) { Once = true, Appeared = true, Fresh = false };
+        band.Waiting.Clear();
+        foreach (var (kind, at, faces) in posts)
+        {
+            var c = new Creature(ids?.Invoke() ?? _nextId++, kind, (0, 0), Leg.Standing(tick, at, faces), strength) { Band = band, Frame = frame, Faces = faces };
+            _all[c.Id] = c;
+            band.Living.Add(c);
+        }
+        return band;
+    }
+
+    /// <summary>One of a crew takes over another post.</summary>
+    internal static void Post(Creature c, Vector2 at, float faces, bool works) => (c.Home, c.Faces, c.Works) = (at, faces, works);
+
+    /// <summary>Kills those who have nothing left to stand on.</summary>
+    internal void DropOff(uint tick)
+    {
+        foreach (var c in _all.Values.Where(c => float.IsNaN(OnGround(c.Trail.At(tick)).Y)).ToList())
+            Remove(c, killed: true, tick);
     }
 
     private static void Furnish(Band band) =>
@@ -247,7 +280,7 @@ public sealed partial class WorldCreatures
                         break;
                 }
             float strength = band.Strength ?? 1f + (rules.Danger?.Stronger ?? 0f) * DangerAt(at);
-            var c = new Creature(ids?.Invoke() ?? _nextId++, kind, (0, 0), Leg.Standing(tick, at, Leg.FacingTo(at, band.At), band.Kind == BandKind.Ambush ? Stance.Lurks : Stance.Free), strength) { Band = band };
+            var c = new Creature(ids?.Invoke() ?? _nextId++, kind, (0, 0), Leg.Standing(tick, at, Leg.FacingTo(at, band.At), band.Kind == BandKind.Ambush ? Stance.Lurks : Stance.Free), strength) { Band = band, Frame = frame };
             c.Until = tick + (uint)_random.Next(30, 200);
             _all[c.Id] = c;
             band.Living.Add(c);
@@ -294,7 +327,7 @@ public sealed partial class WorldCreatures
     /// <summary>One that has nobody to fight. They stay around their fire, or hidden beside the road.</summary>
     private void Idle(Creature c, Band band, uint tick, Vector2 here, IReadOnlyList<Person> people, bool night)
     {
-        bool waits = band.Kind == BandKind.Ambush;
+        bool waits = band.Kind == BandKind.Ambush, mans = band.Kind == BandKind.Crew;
         if (tick - c.CalmSince > HealTicks)
             c.Health = c.Most;
         if (tick >= c.NextStrike && Notices(c, here, people, waits ? _bandits?.Ambushes.Notice ?? c.Rules.Alarm : c.Rules.Alarm * (night ? c.Rules.Attack!.AtNight : 1f)) is { } near)
@@ -309,10 +342,15 @@ public sealed partial class WorldCreatures
             return;
         }
         float far = Vector2.Distance(here, c.Home);
-        if (far > (waits ? 1f : 6f))
+        if (far > (waits ? 1f : mans ? 0.5f : 6f))
         {
             if (c.Trail.Latest.Over(tick))
                 Head(c, tick, here, MathF.Atan2(c.Home.Y - here.Y, c.Home.X - here.X), c.Rules.Flee * 0.6f, MathF.Min(8f, far));
+        }
+        else if (mans)
+        {
+            if (c.Trail.Latest.Over(tick) && MathF.Abs(MathF.IEEERemainder(c.Faces - c.Trail.Latest.Facing, MathF.Tau)) > 0.1f)
+                Go(c, Leg.Standing(tick, here, c.Faces));
         }
         else if (!waits)
             Wander(c, tick, here);
@@ -324,7 +362,7 @@ public sealed partial class WorldCreatures
     private void Choose(Creature c, Vector2 here, IReadOnlyList<Person> people, uint tick)
     {
         float chase = ChaseOf(c);
-        bool Fits(in Person p) => !p.Safe && p.Cave == c.Cave && Vector2.Distance(p.Flat, c.Home) <= chase;
+        bool Fits(in Person p) => !p.Safe && Minds(c, p) && p.Cave == c.Cave && Vector2.Distance(p.Flat, c.Home) <= chase;
         float limit = Find(people, c.Prey) is { } prey && Fits(prey) ? Vector2.Distance(prey.Flat, here) * 0.5f : c.Rules.Alarm * 1.5f;
         foreach (var p in people)
             if (p.Id != c.Prey && !p.Glides && Fits(p) && Vector2.Distance(p.Flat, here) is var distance && distance < limit)
@@ -381,6 +419,9 @@ public sealed partial class WorldCreatures
         else if (c.Trail.Latest.Over(tick) && MathF.Abs(MathF.IEEERemainder(Leg.FacingTo(here, prey.Flat) - c.Trail.Latest.Facing, MathF.Tau)) > 0.3f)
             Go(c, Leg.Standing(tick, here, Leg.FacingTo(here, prey.Flat)));
     }
+
+    /// <summary>Only those with a bow care about people who aren't on the same deck.</summary>
+    private static bool Minds(Creature c, in Person p) => !p.Elsewhere || c.Rules.Attack!.Range > 0f && !c.Works;
 
     /// <summary>Whether an arrow would get to someone.</summary>
     private bool SeesPerson(Creature c, Vector2 here, in Person p) => !(Shields ?? wall)(OnGround(here, c.Cave) + new Vector3(0f, 1.4f, 0f), p.At + new Vector3(0f, 1.1f, 0f));

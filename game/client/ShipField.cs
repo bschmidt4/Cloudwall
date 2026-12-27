@@ -123,7 +123,7 @@ public partial class ShipField(ClientSession session) : Node3D
                 AddChild(its.Root);
                 if (ship.Hull != null)
                 {
-                    its.Root.AddChild(its.Hull = new BuildingField(ship.Hull, ship: true));
+                    its.Root.AddChild(its.Hull = new BuildingField(ship.Hull, ship: true, pirates: ship.Pirates));
                     its.Root.AddChild(its.Moving);
                 }
             }

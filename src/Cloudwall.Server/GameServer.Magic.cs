@@ -90,9 +90,11 @@ public sealed partial class GameServer
                     continue;
                 var herd = HerdOf(c);
                 herd.Provoke(c, SeenFrom(c, p), heavy: false, CurrentTick);
+                Provoke(c.Frame, p);
                 if (c.Party != null)
                     Robbed(p, c, killed: false, place);
-                herd.Shove(c, CurrentTick, new Vector2(flat.X, flat.Z), gust.Reach * 0.6f * share);
+                Vector3 along = Frames.At(c.Frame, CurrentTick).In(flat);
+                herd.Shove(c, CurrentTick, new Vector2(along.X, along.Z), gust.Reach * 0.6f * share);
             }
         foreach (var arrow in _arrows.ToList())
         {

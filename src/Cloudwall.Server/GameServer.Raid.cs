@@ -155,6 +155,7 @@ public sealed partial class GameServer
         {
             WearTool(p);
             Damage(building, piece, harm, rules, p.Id);
+            Provoke(ShipOf(building)?.Id ?? 0, p);
         }
         return true;
     }

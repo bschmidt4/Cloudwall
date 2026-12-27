@@ -88,6 +88,8 @@ public sealed class ShipFrame(ushort id)
     public readonly ushort Id = id;
     /// <summary>Whether the player may build on it.</summary>
     public bool Mine { get; set; }
+    /// <summary>Whether sky pirates built it, so that everyone can tell from afar.</summary>
+    public bool Pirates { get; init; }
     private readonly List<ShipLeg> _legs = [];
     /// <summary>What it did lately and will do, in order.</summary>
     public IReadOnlyList<ShipLeg> Legs => _legs;

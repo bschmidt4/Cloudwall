@@ -17,7 +17,7 @@ public sealed class Ship(ShipFrame frame, Building home, string owner)
     public Building Home { get; } = home;
     public BuildingMap Hull => Frame.Hull!;
     /// <summary>The key of the player it belongs to.</summary>
-    public string Owner { get; } = owner;
+    public string Owner { get; internal set; } = owner;
     /// <summary>The island it is tied to, 0 for the land, or -1 for nothing.</summary>
     public int Tied { get; set; } = -1;
     /// <summary>For how many seconds nobody has been aboard.</summary>
@@ -153,7 +153,7 @@ public sealed partial class GameServer
             return BuildProblem.TooFar;
         if (MayChange(p, on.Middle, out _) is not BuildProblem.None and var not)
             return not;
-        if (_options.Data.Ships is not { } rules || _ships.Count >= rules.OnServer || _ships.Values.Count(s => s.Owner == p.Key) >= rules.Each)
+        if (_options.Data.Ships is not { } rules || _ships.Values.Count(s => !IsPirate(s)) >= rules.OnServer || _ships.Values.Count(s => s.Owner == p.Key) >= rules.Each)
             return BuildProblem.TooManyShips;
         var hull = Shipyard.Empty(_options.Data.Hulls);
         if (Shipyard.Check(hull, on, kind, default, _terrain.Map) is not BuildProblem.None and var wrong)
@@ -327,6 +327,8 @@ public sealed partial class GameServer
             LoseShip(ship, null);
             return;
         }
+        if (_herds.TryGetValue(ship.Id, out var crew))
+            crew.DropOff(CurrentTick);
         var on = Under(ship);
         var middles = all.Select(p => on.ToWorld(ship.Home.MiddleOf(p.Shape, p.At))).ToList();
         foreach (var middle in middles)
@@ -371,6 +373,7 @@ public sealed partial class GameServer
                 Objects!.Move(id, 0, Objects.PoseOf(id)!.Value);
         }
         _ships.Remove(ship.Id);
+        ForgetPirates(ship, beaten: cause != DeathCause.Lost);
         Frames.RemoveShip(ship.Id);
         _collision.PlaceFrames(Frames, CurrentTick);
         foreach (var p in _players.Values)
@@ -498,6 +501,7 @@ public sealed partial class GameServer
         _writer.Begin(MessageType.ShipEnter).UInt16(ship.Id);
         _writer.VarUInt(ship.Home.Id);
         _writer.Bool(Allowed(p, ship.Owner));
+        _writer.Bool(IsPirate(ship));
         uint since = CurrentTick > ShipPast ? CurrentTick - ShipPast : 0;
         var legs = ship.Frame.Legs;
         int first = legs.Count - 1;

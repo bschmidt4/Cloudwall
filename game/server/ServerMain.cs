@@ -178,6 +178,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             Sky = args.Get("weather", args.Has("time") ? "clear" : "") is { Length: > 0 } sky ? Enum.Parse<SkyKind>(sky, ignoreCase: true) : null,
             BuildAnywhere = args.Has("build-anywhere"),
             Tame = args.Has("tame"),
+            Pirates = args.Has("pirates") ? true : null,
             Caves = !args.Has("no-caves"),
             Islands = !args.Has("no-islands"),
             IslandSeed = args.Get("island-seed", -1) is >= 0 and var islands ? islands : null,
@@ -231,6 +232,16 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             var ground = new NVector3(from.X + 90f, 0f, from.Z);
             ground.Y = Enumerable.Range(0, 16).Max(i => map.HeightAt(ground.X + i % 4, ground.Z + i / 4)) + 0.3f;
             server.AddBuilding(ground, 0f, [(Of("wood_foundation"), default), (Of("mooring_post"), default)], "carpenter");
+        }
+        // For checks: a ship full of loot out beyond the cliffs, for sky pirates to find.
+        if (args.Has("pirates"))
+        {
+            var from = map.Land.Starts[0];
+            var away = NVector3.Normalize(new NVector3(from.X, 0f, from.Z));
+            var at = away * (map.Land.EdgeRadius(away.X, away.Z) + 420f) + new NVector3(0f, map.HeightAt(from.X, from.Z) + 60f, 0f);
+            var ship = server.Launch(TestShip.Small(LoadData()), at, MathF.Atan2(-away.X, -away.Z), "check");
+            ship.Afloat = true;
+            GD.Print(FormattableString.Invariant($"[server] loot ship at {at.X:0},{at.Z:0}"));
         }
         // For checks: the same, but its bow points at the side of an island.
         if (args.Has("ship-by-island") && server.Islands?.All.Values.Where(i => !i.Shape.Far).MinBy(i => i.Id) is { } near)

@@ -10,9 +10,9 @@ namespace Cloudwall.Game.Client;
 
 /// <summary>Draws buildings. All pieces of one kind in one building are drawn together.</summary>
 /// <param name="ship">Whether its wheel is drawn by itself, because it turns, and its sails can be furled.</param>
-public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
+public partial class BuildingField(BuildingMap map, bool ship = false, bool pirates = false) : Node3D
 {
-    private readonly record struct Form(PieceShape Shape, PieceMaterial Material, bool Open, bool Shallow);
+    private readonly record struct Form(PieceShape Shape, PieceMaterial Material, bool Open, bool Shallow, bool Pirates = false);
 
     private sealed class Drawn
     {
@@ -85,7 +85,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
             drawn.Root.Position = building.Origin.ToGodot();
             AddChild(drawn.Root);
         }
-        var groups = building.Pieces.GroupBy(p => new Form(p.Shape, p.Kind.Material, LooksOpen(p), p.Shallow)).ToDictionary(g => g.Key, g => g.ToList());
+        var groups = building.Pieces.GroupBy(p => new Form(p.Shape, p.Kind.Material, LooksOpen(p), p.Shallow, pirates && p.Shape is (PieceShape.Balloon or PieceShape.Sail))).ToDictionary(g => g.Key, g => g.ToList());
         foreach (var form in drawn.Parts.Keys.Where(f => !groups.ContainsKey(f)).ToList())
         {
             drawn.Parts.Remove(form, out var part);
@@ -97,7 +97,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
             {
                 drawn.Parts[form] = part = new MultiMeshInstance3D
                 {
-                    Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = MeshOf(form.Shape, form.Material, form.Open, form.Shallow) },
+                    Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = MeshOf(form.Shape, form.Material, form.Open, form.Shallow, form.Pirates) },
                 };
                 drawn.Root.AddChild(part);
             }
@@ -112,8 +112,13 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
 
     // --- What they look like --------------------------------------------------------------------
 
-    private static Material Tone(PieceMaterial material, int tone)
+    /// <summary>What pirates fly under, so that everyone sees from afar who comes.</summary>
+    private static readonly Material Dark = Look.Material("cloth", ("color", Scenery.CampModel.Red)), Black = Look.Material("cloth", ("color", new Color(0.13f, 0.12f, 0.13f)));
+
+    private static Material Tone(PieceMaterial material, int tone, bool pirates = false)
     {
+        if (pirates && tone is (Cloth or Seam))
+            return tone == Cloth ? Dark : Black;
         if (!Tones.TryGetValue((material, tone), out var it))
             Tones[(material, tone)] = it = Look.Material("cloth", ("color", (material, tone) switch
             {
@@ -140,9 +145,9 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
     public static Mesh Barrel => MeshOf(PieceShape.Cannon, PieceMaterial.Wood, shallow: true);
 
     /// <param name="open">Doors stand open, sails are furled, helms have no wheel, and cannons no barrel.</param>
-    public static Mesh MeshOf(PieceShape shape, PieceMaterial material, bool open = false, bool shallow = false)
+    public static Mesh MeshOf(PieceShape shape, PieceMaterial material, bool open = false, bool shallow = false, bool pirates = false)
     {
-        var form = new Form(shape, material, open, shallow);
+        var form = new Form(shape, material, open, shallow, pirates);
         if (Meshes.TryGetValue(form, out var done))
             return done;
         var tones = Enumerable.Range(0, AllTones).Select(_ => new SurfaceTool()).ToArray();
@@ -334,7 +339,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
             int before = mesh.GetSurfaceCount();
             tones[i].Commit(mesh);
             if (mesh.GetSurfaceCount() > before)
-                mesh.SurfaceSetMaterial(before, Tone(material, i));
+                mesh.SurfaceSetMaterial(before, Tone(material, i, pirates));
         }
         return Meshes[form] = mesh;
     }

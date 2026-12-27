@@ -101,7 +101,7 @@ public sealed class RemoteCreature(uint id, CreatureKind kind, uint cave, Leg le
     {
         var leg = Trail.LegAt(tick);
         var at = leg.At(tick);
-        return new Vector3(at.X, (island != null ? island.GroundAt(at.X, at.Y) : Cave != 0 ? map.FloorOf(Cave) : map.StandingHeightAt(at.X, at.Y)) + leg.LiftAt(tick), at.Y);
+        return new Vector3(at.X, (FrameTable.IsShip(Frame) ? 0f : island != null ? island.GroundAt(at.X, at.Y) : Cave != 0 ? map.FloorOf(Cave) : map.StandingHeightAt(at.X, at.Y)) + leg.LiftAt(tick), at.Y);
     }
     public Trail Trail { get; } = new(leg);
 }
@@ -607,6 +607,11 @@ public sealed class ClientSession : IDisposable
     /// <summary>All the wild animals that fly, wherever they are.</summary>
     public IReadOnlyDictionary<uint, WildFlyer> Flyers => _flyers;
     public event Action<FlyerNews, FlyerKind, int>? FlyerTold;
+    /// <summary>What sky pirates do that concerns the player, and the number of their ship, or 0.</summary>
+    public event Action<PirateNews, ushort>? PiratesTold;
+    /// <summary>The pirate ship that is after the player, or 0.</summary>
+    public ushort HuntedBy => _hunters.Count > 0 ? _hunters[^1] : (ushort)0;
+    private readonly List<ushort> _hunters = [];
     /// <summary>Gets into a boat that someone rows.</summary>
     public void Board(uint driver) => Ask(MessageType.Board, driver);
     /// <summary>Holds out what is in hand to an animal.</summary>
@@ -1311,6 +1316,15 @@ public sealed class ClientSession : IDisposable
                 if (((FlyerNews)r.Byte(), new FlyerKind(r.VarUInt()), (int)r.Byte()) is var (news, about, much) && !r.Failed)
                     FlyerTold?.Invoke(news, about, much);
                 break;
+            case MessageType.PirateNews:
+                if (((PirateNews)r.Byte(), r.UInt16()) is var (told2, pirates) && !r.Failed && Enum.IsDefined(told2))
+                {
+                    _hunters.Remove(pirates);
+                    if (told2 == PirateNews.Hunts)
+                        _hunters.Add(pirates);
+                    PiratesTold?.Invoke(told2, pirates);
+                }
+                break;
             case MessageType.Fed:
                 if ((r.VarUInt(), (int)r.Byte(), (int)r.Byte()) is var (fed, meals, takes) && !r.Failed)
                     Fed?.Invoke(fed, meals, takes);
@@ -1815,7 +1829,7 @@ public sealed class ClientSession : IDisposable
     {
         ushort id = r.UInt16();
         uint building = r.VarUInt();
-        bool mine = r.Bool();
+        bool mine = r.Bool(), pirates = r.Bool();
         var legs = new List<ShipLeg>();
         for (int n = r.Byte(); n > 0 && !r.Failed; n--)
             legs.Add(ShipLeg.Read(ref r));
@@ -1826,7 +1840,7 @@ public sealed class ClientSession : IDisposable
                 hull.Add(home, piece);
         if (r.Failed || !FrameTable.IsShip(id) || legs.Count == 0 || !legs.TrueForAll(l => l.Sound))
             return;
-        var ship = new ShipFrame(id) { Hull = hull, Mine = mine };
+        var ship = new ShipFrame(id) { Hull = hull, Mine = mine, Pirates = pirates };
         foreach (var leg in legs)
             ship.Add(leg);
         Frames.SetShip(ship);

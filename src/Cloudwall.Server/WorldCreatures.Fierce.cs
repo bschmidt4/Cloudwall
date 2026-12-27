@@ -19,7 +19,8 @@ public sealed partial class WorldCreatures
     /// <param name="Hidden">Which part closer they can come before they are noticed.</param>
     /// <param name="Facing">Where they look, or null if that is not known.</param>
     /// <param name="Offers">What they hold out, unless they run.</param>
-    public readonly record struct Person(uint Id, Vector3 At, bool Safe = false, uint Cave = 0, bool Glides = false, float Hidden = 0f, float? Facing = null, ItemKind? Offers = null)
+    /// <param name="Elsewhere">Whether they are near the ship of a crew, but not on it.</param>
+    public readonly record struct Person(uint Id, Vector3 At, bool Safe = false, uint Cave = 0, bool Glides = false, float Hidden = 0f, float? Facing = null, ItemKind? Offers = null, bool Elsewhere = false)
     {
         /// <summary>Whether they look roughly at a place.</summary>
         public bool Watches(Vector2 at)
@@ -201,7 +202,7 @@ public sealed partial class WorldCreatures
         }
         if (c.Mood == Mood.Hunting && IsPerson(c))
             Choose(c, here, people, tick);
-        if (Find(people, c.Prey) is not { Safe: false } prey || prey.Cave != c.Cave || Vector2.Distance(prey.Flat, c.Home) > ChaseOf(c))
+        if (Find(people, c.Prey) is not { Safe: false } prey || !Minds(c, prey) || prey.Cave != c.Cave || Vector2.Distance(prey.Flat, c.Home) > ChaseOf(c))
         {
             CalmDown(c, tick, here);
             return;
@@ -327,7 +328,7 @@ public sealed partial class WorldCreatures
         Person? best = null;
         float limit = within;
         foreach (var p in people)
-            if (!p.Safe && !p.Glides && p.Cave == c.Cave && Vector2.Distance(p.Flat, here) / (1f - p.Hidden) is var distance && distance < limit
+            if (!p.Safe && (!p.Glides || p.Elsewhere) && Minds(c, p) && p.Cave == c.Cave && Vector2.Distance(p.Flat, here) / (1f - p.Hidden) is var distance && distance < limit
                 // A cat goes for whoever isn't looking first. Someone behind a wall must not hide the others from it.
                 && !(c.Rules.Kind == CreatureKind.Cat && wall(OnGround(here, c.Cave) + new Vector3(0f, 0.8f, 0f), p.At + new Vector3(0f, 1f, 0f)))
                 && (c.Rules.Kind == CreatureKind.Cat && best is { } other && p.Watches(here) != other.Watches(here) ? other.Watches(here) : distance < within))
@@ -576,6 +577,9 @@ public sealed partial class WorldCreatures
             c.Reached = tick;
         if (c.Mood == Mood.Hunting && c.Prey == by.Id && tick - c.Reached > 2 * SimConfig.TickRate)
             reachable = false;
+        // A crew stays at its posts while someone shoots at it from elsewhere.
+        if (!reachable && c.Band?.Kind == BandKind.Crew)
+            return;
         if (!reachable)
         {
             // One on the ceiling has to come down first.

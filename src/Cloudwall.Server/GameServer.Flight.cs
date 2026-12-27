@@ -40,6 +40,8 @@ public sealed partial class GameServer
             return BuildProblem.HandsFull;
         if (!p.State.Grounded || !AtHelm(p, ship, helm, 0.4f))
             return BuildProblem.TooFar;
+        if (_pirates.ContainsKey(ship.Id))
+            return BuildProblem.Crewed;
         if (HelmsmanOf(ship) != null)
             return BuildProblem.HelmTaken;
         StopMaking(p);
@@ -68,12 +70,18 @@ public sealed partial class GameServer
         }
         (int Rudder, int Faster, int Height) steers = helmsman == null ? default : (Math.Sign(helmsman.LastMove.X), Math.Sign(helmsman.LastMove.Y),
             ((helmsman.LastButtons & Buttons.Jump) != 0 ? 1 : 0) - ((helmsman.LastButtons & Buttons.Drop) != 0 ? 1 : 0));
+        var pirates = _pirates.GetValueOrDefault(ship.Id);
+        if (pirates != null)
+        {
+            steers = (pirates.Rudder, 0, pirates.Height);
+            ship.Throttle += Math.Clamp(pirates.Throttle - ship.Throttle, -ThrottleStep, ThrottleStep);
+        }
         news = steers != ship.Steers;
         ship.Steers = steers;
-        ship.Manned = helmsman != null;
+        ship.Manned = helmsman != null || pirates != null;
 
         // Where it is moored it can wait for ever, and should the post break, the time only begins then.
-        ship.Empty = _players.Values.Any(p => p.State.Frame == ship.Id) ? 0 : ship.Moored ? Math.Min(ship.Empty + dt, GoesOn + 1) : ship.Empty + dt;
+        ship.Empty = pirates != null || _players.Values.Any(p => p.State.Frame == ship.Id) ? 0 : ship.Moored ? Math.Min(ship.Empty + dt, GoesOn + 1) : ship.Empty + dt;
         if (steers.Faster == 0)
             ship.Notched = false;
         else if (!ship.Notched)

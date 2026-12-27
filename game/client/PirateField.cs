@@ -1,0 +1,33 @@
+using System;
+using Cloudwall.Shared.Net;
+using Cloudwall.Shared.Sim;
+using Godot;
+
+namespace Cloudwall.Game.Client;
+
+/// <summary>Tells the player what sky pirates are up to.</summary>
+public partial class PirateField(ClientSession session, Hud hud) : Node
+{
+    public PirateField() : this(null!, null!) { }
+
+    public override void _Ready() => session.PiratesTold += OnTold;
+    public override void _ExitTree() => session.PiratesTold -= OnTold;
+
+    private void OnTold(PirateNews news, ushort ship) => hud.Say(news switch
+    {
+        PirateNews.Hunts => "Sky pirates are after you! Outrun them, reach land, shoot back or board them",
+        PirateNews.GaveUp => "The pirates gave up",
+        PirateNews.Beaten => "The pirates are beaten. Whatever is left of their ship is anyone's",
+        PirateNews.Hideout => "Sky pirates have their hideout on this island",
+        _ => "The hideout is beaten. Their chest is open",
+    }, 6f);
+
+    /// <summary>How far away those are who are after the player, or nothing.</summary>
+    /// <param name="where">Says how far something is and which way.</param>
+    public string Reminder(double tick, Func<System.Numerics.Vector2, string> where)
+    {
+        if (session.HuntedBy == 0)
+            return "";
+        return session.Frames.Ship(session.HuntedBy) is { } ship && ship.PlacedAt(tick, session.Frames).Middle is var at ? $"Pirates after you: {where(new(at.X, at.Z))}" : "Pirates after you";
+    }
+}

@@ -45,10 +45,16 @@ public sealed partial class GameServer
             (at, reach) => Objects?.NearestFire(at + Here(), reach, _ => true) != null, _options.Tame, island.Shape, island.Id, () => _nextCreature++);
         Follow(herd);
         herd.Settle(CurrentTick);
+        SettleHideout(island, herd);
     }
 
     private void LoseHerd(ushort island)
     {
+        if (_hideouts.Remove(island, out var hideout))
+        {
+            _campings.Remove(hideout);
+            _welcomed.RemoveWhere(w => w.Island == island);
+        }
         if (!_herds.Remove(island, out var herd))
             return;
         foreach (var c in herd.All.Values)
@@ -128,7 +134,8 @@ public sealed partial class GameServer
         Creatures.Update(CurrentTick, _people, _scary, _prey, night);
         foreach (var (island, herd) in _herds)
         {
-            Vector3 here = Frames.At(island, CurrentTick).Middle;
+            var on = Frames.At(island, CurrentTick);
+            Vector3 here = on.Middle;
             if (herd.All.Count == 0 || !_players.Values.Any(p => Vector3.DistanceSquared(p.World, here) < HerdSleeps * HerdSleeps))
                 continue;
             _people.Clear();
@@ -139,6 +146,8 @@ public sealed partial class GameServer
                     _people.Add(p.State.Position);
                     _prey.Add(PreyOf(p, below: false));
                 }
+                else if (FrameTable.IsShip(island) && Vector3.DistanceSquared(p.World, here) < CrewSees * CrewSees)
+                    _prey.Add(PreyOf(p, below: p.State.Frame == 0 && Underground(p.World)) with { At = on.ToLocal(p.World), Elsewhere = true, Facing = null });
             herd.Update(CurrentTick, _people, _prey, _prey, night);
         }
         foreach (var p in _players.Values)
@@ -162,7 +171,8 @@ public sealed partial class GameServer
         }
         var leg = c.Trail.LegAt(CurrentTick);
         Vector3 at = PlaceOf(c, CurrentTick, CurrentTick);
-        (float sin, float cos) = MathF.SinCos(leg.Facing);
+        // On a ship it faces along the deck.
+        (float sin, float cos) = MathF.SinCos(Frames.At(c.Frame, CurrentTick).FacingOut(leg.Facing));
         var forward = new Vector3(-sin, 0f, -cos);
         foreach (var p in _players.Values.ToList())
         {
@@ -248,8 +258,8 @@ public sealed partial class GameServer
             {
                 bool known = p.Creatures.Contains(c.Id);
                 float limit = known ? LoseCreatures : SeeCreatures;
-                Vector3 island = Frames.At(c.Frame, CurrentTick).Middle;
-                bool near = Vector2.DistanceSquared(c.Trail.At(CurrentTick), new Vector2(p.World.X - island.X, p.World.Z - island.Z)) < limit * limit;
+                Vector3 there = Frames.At(c.Frame, CurrentTick).ToLocal(p.World);
+                bool near = Vector2.DistanceSquared(c.Trail.At(CurrentTick), new Vector2(there.X, there.Z)) < limit * limit;
                 if (near && !known)
                     _appeared.Add(c);
                 else if (!near && known)
@@ -338,8 +348,8 @@ public sealed partial class GameServer
         if (Protected(target, peaceful ?? _options.Data.Combat is { } rules && InPeace(p, rules)))
             return;
         var herd = HerdOf(target);
-        Vector3 where = PlaceOf(target, CurrentTick, CurrentTick), island = Frames.At(target.Frame, CurrentTick).Middle;
-        bool guarded = WorldCreatures.Guards(target, new Vector2(p.World.X - island.X, p.World.Z - island.Z), CurrentTick);
+        Vector3 where = PlaceOf(target, CurrentTick, CurrentTick), island = Frames.At(target.Frame, CurrentTick).Middle, there = Frames.At(target.Frame, CurrentTick).ToLocal(p.World);
+        bool guarded = WorldCreatures.Guards(target, new Vector2(there.X, there.Z), CurrentTick);
         if (guarded)
             damage *= PastClaws;
         _writer.Begin(MessageType.CreatureHurt).VarUInt(target.Id);
@@ -347,12 +357,14 @@ public sealed partial class GameServer
         SendToWatchers(target.Id);
         if (!herd.Hurt(target, Math.Max(1, (int)MathF.Round(damage)), CurrentTick))
         {
+            Provoke(target.Frame, p);
             herd.Provoke(target, SeenFrom(target, p), heavy && !guarded, CurrentTick);
             if (target.Party != null)
                 Robbed(p, target, killed: false, where);
             return;
         }
         p.LeftAMark = true;
+        Provoke(target.Frame, p);
         Hunted(p, target.Rules.Kind);
         if (target.Party != null)
             Robbed(p, target, killed: true, where);

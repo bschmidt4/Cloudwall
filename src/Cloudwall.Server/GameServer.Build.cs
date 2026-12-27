@@ -620,6 +620,11 @@ public sealed partial class GameServer
         var on = Under(ship);
         if (piece.Shape is PieceShape.Chest or PieceShape.Engine)
         {
+            if (ship != null && _pirates.ContainsKey(ship.Id))
+            {
+                Refuse(p, BuildProblem.Crewed);
+                return true;
+            }
             if (Sees(p, on.ToWorld(building.MiddleOf(piece.Shape, piece.At))))
                 (p.Chest, p.ChestToSend) = (id, true);
             return true;

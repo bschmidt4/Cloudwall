@@ -324,6 +324,8 @@ public sealed class WorldIslands
         do
             seed = (uint)_random.NextInt64(1, uint.MaxValue);
         while (_kinds is { Count: > 0 } && new IslandShape(seed, radius).Puzzle != _kinds[id % _kinds.Count]);
+        if (distant)
+            seed = ForPirates(seed, radius, others.Count(o => o.Shape.Hideout != null) < (_wantedFar + 2) / (int)IslandShape.HideoutsEach);
         var shape = IslandShape.Of(seed, radius);
         float y = distant ? low + Between(_rules.Far!.Lowest, _rules.Far.Highest) : low - _rules.Below - shape.Site(SiteKind.Vault).At.Y;
         Vector2 start = outward * far + along * ((first - half + (last - first) * part) * step);
@@ -341,6 +343,18 @@ public sealed class WorldIslands
         // Not from the same numbers as its shape, which everyone knows.
         ulong secret = _waits ? (ulong)_random.NextInt64() : BitConverter.ToUInt64(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8));
         return Timed(frame, secret, tick);
+    }
+
+    /// <summary>The next seed that gives an island a hideout, or none.</summary>
+    private static uint ForPirates(uint seed, float radius, bool hideout)
+    {
+        if (!hideout)
+            return IslandShape.WantsHideout(seed) ? seed + 1 : seed;
+        seed = Math.Max(IslandShape.HideoutsEach, seed - seed % IslandShape.HideoutsEach);
+        // Not each has room for one.
+        for (int tries = 0; tries < 12 && new IslandShape(seed, radius).Hideout == null; tries++)
+            seed = unchecked(seed + IslandShape.HideoutsEach) is var next && next != 0 ? next : IslandShape.HideoutsEach;
+        return seed;
     }
 
     /// <summary>The lowest and highest cliff within reach along the way.</summary>

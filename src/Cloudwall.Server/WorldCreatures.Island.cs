@@ -53,8 +53,10 @@ public sealed partial class WorldCreatures
 
     private bool IsDryAboard(Vector2 at)
     {
-        foreach (var (x, z) in (ReadOnlySpan<(float, float)>)[(0f, 0f), (FromEdge, 0f), (-FromEdge, 0f), (0f, FromEdge), (0f, -FromEdge)])
-            if (float.IsNaN(island!.GroundAt(at.X + x, at.Y + z)))
+        // There is little room on a deck, and its edge is straight.
+        float edge = deck != null ? 0.4f : FromEdge;
+        foreach (var (x, z) in (ReadOnlySpan<(float, float)>)[(0f, 0f), (edge, 0f), (-edge, 0f), (0f, edge), (0f, -edge)])
+            if (float.IsNaN(_on!.GroundAt(at.X + x, at.Y + z)))
                 return false;
         return true;
     }

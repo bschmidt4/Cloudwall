@@ -34,6 +34,8 @@ public sealed class ServerOptions
     public bool Caves { get; init; }
     /// <summary>Leaves out all animals that attack people. For testing only.</summary>
     public bool Tame { get; init; }
+    /// <summary>For checks: whether sky pirates come after a few seconds, and near. Null for as the rules say.</summary>
+    public bool? Pirates { get; init; }
     /// <summary>Whether cloud islands drift past.</summary>
     public bool Islands { get; init; } = true;
     /// <summary>For checks that need the same islands every time.</summary>
@@ -208,6 +210,7 @@ public sealed partial class GameServer
         FlyArrows();
         UpdateCreatures();
         UpdateBands();
+        UpdatePirates();
 
         foreach (var p in _players.Values)
         {

@@ -15,7 +15,7 @@ public readonly record struct IslandSite(SiteKind Kind, Vector3 At, float Radius
 /// A cloud island's solid shape, built entirely from its seed: ground on top, tapering rock
 /// below. Server and client each build it and must get the same result.
 /// </summary>
-public sealed partial class IslandShape
+public sealed partial class IslandShape : IFooting
 {
     /// <summary>Larger ones are only found far out. They hold more, and are more dangerous.</summary>
     public const float FarFrom = 100f;
@@ -68,6 +68,8 @@ public sealed partial class IslandShape
         _ruins = new(Build);
         _vault = new(PlanVault);
         _walls = new(() => [.. _ruins.Value.Walls, .. _vault.Value.Walls]);
+        _hideout = new(PlanHideout);
+        _camp = new(BuildCamp);
         Radius = radius;
         if (Far)
             (Segments, Rings, Under) = (128, 40, 14);

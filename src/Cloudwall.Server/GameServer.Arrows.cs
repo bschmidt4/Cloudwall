@@ -179,8 +179,8 @@ public sealed partial class GameServer
             {
                 if (CreatureOf(id) is not { } c)
                     continue;
-                Vector3 island = Frames.At(c.Frame, placedAfter).Middle;
-                if (Vector2.DistanceSquared(c.Trail.At(after), new Vector2(to.X - island.X, to.Z - island.Z)) > (length + 1f) * (length + 1f))
+                Vector3 there = Frames.At(c.Frame, placedAfter).ToLocal(to);
+                if (Vector2.DistanceSquared(c.Trail.At(after), new Vector2(there.X, there.Z)) > (length + 1f) * (length + 1f))
                     continue;
                 var (radius, height) = ArrowFlight.SizeOf(c.Rules.Kind, c.Strength);
                 if (ArrowFlight.Meets(from - PlaceOf(c, before, placedBefore), to - PlaceOf(c, after, placedAfter), radius, height) is not { } where || (end != null && where >= met))
@@ -210,6 +210,8 @@ public sealed partial class GameServer
             arrow.Now = before;
             return Fly(arrow);
         }
+        if (person != null && arrow.By == null && arrow.Shot.OnlyShips)
+            HitPrey(person.State.Frame, person.Id);
         End(arrow, when, end.Value);
         // Before the animal is hurt, which may be gone then
         ushort? stood = person?.State.Frame ?? (waiting != 0 ? Objects?.FrameOf(waiting) : null);
@@ -221,7 +223,13 @@ public sealed partial class GameServer
             Wound(arrow.By!, animal, arrow.DamageAt(place) + arrow.Poison, peaceful: arrow.Peaceful);
         // Nobody can be hurt where a peaceful one came from, so nobody could stop whoever burns a house down from there.
         if (end == ArrowEnd.Stuck && arrow.Shot.Breaks > 0f && !(arrow.Peaceful && _options.Data.Combat != null))
+        {
             Smash(place, arrow.Shot.Breaks, onlyWood: arrow.Shot.Look == ShotLook.Fire, struck, when + arrow.Lead, arrow.Shot.OnlyShips);
+            if (arrow.By != null)
+                Provoke(struck, arrow.By);
+            else
+                HitPrey(struck);
+        }
         // Those of bandits break, or hiding from an archer would be a way to get as many as one wants.
         if (end != ArrowEnd.Lost && arrow.By != null && Random.Shared.NextSingle() < arrow.Shot.Kind.Arrow?.Keeps && RoomFor(1))
             // Back out of whatever it hit, or it would fall inside a wall.

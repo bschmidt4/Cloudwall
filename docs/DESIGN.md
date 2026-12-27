@@ -305,6 +305,13 @@ Decided by the user: islands are never permanent, near or far. They always move,
   - *Moored:* tied up within 8 m of a mooring post that belongs to its owner or their clan, a ship is a part of the base, as tough as a house and no longer quick to repair, so that nobody lives in one to be harder to raid. Only they can open and steer it, and once all of them have been away for 15 minutes it is five times as tough. Tied up anywhere else, anyone can take it, and after a day without anyone aboard it comes loose. If the post breaks, that day begins then.
   - *Stolen ones* still belong to their owner. A mooring post tells its owner and their clan where all of their ships are.
   - *How it stays smooth:* the server decides where a ship goes a quarter of a second ahead and tells everyone, so all of them see it in the same place at the same time, and those aboard are never corrected. In return a ship answers the helm a moment late. The wheel turns at once.
+- **Sky pirates** fly ships like those of players, with dark red balloons, a cannon on each side and a crew of six. They obey the same rules as everyone: only a living crew at its posts can steer and fire.
+  - *How many:* one ship for every 6 people in the sky, and at least one. None in the first 8 minutes after someone gets up there, and none for 25 minutes after one was beaten. They come from out of sight.
+  - *Whom they hunt:* ships with people and loot aboard worth 120 coins or more, and riders of flying mounts who carry that much, if they are closer than 500 m. Also whoever attacks them, with loot or without. Everyone who is hunted is told, and sees how far away they are.
+  - *How to be rid of them:* outrun them, get within 110 m of the cliffs, moor the ship or land on an island, hit them until they sink, or board them. They give up if they hit nothing for 4 minutes, and then leave that ship alone for 10. Whoever only slips away from them has one minute. Once someone is aboard, their ship stops.
+  - *What they do:* they fly beside a ship at 45 m and fire at its balloons, sails and engines every 16 seconds. Those with bows shoot at people on deck. They never come to the land, and never attack bases.
+  - *The prize:* once the crew is dead, the chest and the ship are for whoever takes them. It belongs to nobody, so nobody can build on it, and it disappears with all that is on it once nobody has been aboard for 10 minutes. At most ten of them are kept.
+  - *Hideouts:* two of the eight islands far out have a camp with a chief and eight others. Its chest has sky iron, relics and sometimes a staff or an essence in it, and opens once all of them are dead.
 
 ## Working defaults (not yet confirmed by playtests)
 

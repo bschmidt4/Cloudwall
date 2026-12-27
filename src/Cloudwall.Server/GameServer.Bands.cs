@@ -150,7 +150,10 @@ public sealed partial class GameServer
         if (!_players.TryGetValue(c.Prey, out var target) || _options.Data.Items.FirstOrDefault(i => i.Arrow != null) is not { } arrow)
             return;
         Vector3 at = PlaceOf(c, CurrentTick, CurrentTick), chest = target.World + new Vector3(0f, ArrowFlight.SizeOf(target.State).Height * 0.6f, 0f), from = at + new Vector3(0f, 1.4f, 0f);
-        var (speed, _) = Lob(from, chest);
+        var (speed, seconds) = Lob(from, chest);
+        // They know how fast a ship is that someone stands on, but not which way that someone will run.
+        if (FrameTable.IsShip(target.State.Frame))
+            (speed, _) = Lob(from, chest + Under(_ships.GetValueOrDefault(target.State.Frame)).VelocityAt(target.World) * seconds);
         float miss = (Random.Shared.NextSingle() * 2f - 1f) * BanditMiss, high = (Random.Shared.NextSingle() * 2f - 1f) * BanditMiss / 2f;
         speed = Vector3.Transform(speed, Quaternion.CreateFromAxisAngle(Vector3.UnitY, miss)) + new Vector3(0f, high * BanditArrow, 0f);
         Launch(null, 0, ArrowFlight.Launch(CurrentTick - 1, from, speed), new Shot(arrow, attack.Damage * c.Strength, ShotLook.Arrow));

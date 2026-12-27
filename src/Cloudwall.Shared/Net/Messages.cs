@@ -272,6 +272,8 @@ public enum MessageType : byte
     ShipIsMine = 147,
     /// <summary>Where the ships of the player and their clan are. See <see cref="Sim.ShipSpot"/>.</summary>
     ShipSpots = 148,
+    /// <summary>What sky pirates do that concerns the player: a <see cref="Sim.PirateNews"/>, and the number of their ship, or 0.</summary>
+    PirateNews = 149,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>
