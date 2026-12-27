@@ -130,7 +130,7 @@ public sealed class SleepPilot : IPilot
         Give("club");
         _session.Teleport(top.X + 1.1f, top.Z);
         (_yaw, Pitch) = (MathF.PI / 2f, -0.5f);
-        foreach (int w in Until(() => MathF.Abs(Me.Y - top.Y) < 0.05f, "they stand beside the body", 90))
+        foreach (int w in Until(() => MathF.Abs(Me.Y - top.Y) < 0.05f && _session.Pack.Slots.Take(Pack.HandSlots).Any(i => _session.Data.KindOf(i)?.Weapon != null), "they stand beside the body", 150))
             yield return w;
         _session.Hold(Enumerable.Range(0, Pack.HandSlots).First(i => _session.Pack.KindIn(i)?.Weapon != null));
         yield return DisplayServer.GetName() == "headless" ? 5 : 45;

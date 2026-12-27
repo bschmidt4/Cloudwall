@@ -31,7 +31,7 @@ for script in tools/test-*.sh; do
   P=$((P+10)); bash "$script" $P > "$D/$t.txt" 2>&1 & JOBS[$t]=$!
 done
 BAD=0
-for t in "${!JOBS[@]}"; do wait ${JOBS[$t]} && echo "PASS $t" || { echo "FAIL $t"; BAD=1; grep -E 'PROBLEM|FAIL|failed ' "$D/$t.txt" | head -5; }; done
+for t in "${!JOBS[@]}"; do wait ${JOBS[$t]} && echo "PASS $t" || { echo "FAIL $t"; BAD=1; grep -E -A6 'PROBLEM|FAIL|^failed ' "$D/$t.txt" | head -20; }; done
 # It measures timing, so it runs alone.
 island $((P+10)) > "$D/island.txt" 2>&1
 # On a moving island rounding differs a little between computers, above all when sliding along walls. Nobody can see a correction of under 5 cm,

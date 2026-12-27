@@ -22,6 +22,7 @@ public partial class LandScenery : Node3D
     public LandScenery(TerrainMap map)
     {
         var land = map.Land;
+        LandColors.Use(land);
         AddChild(new Cliffs(land));
         AddChild(new Water(land));
         AddChild(new GrassField(map));

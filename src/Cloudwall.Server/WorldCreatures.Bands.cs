@@ -56,6 +56,8 @@ public sealed partial class WorldCreatures
         /// <summary>For an ambush: whether no place was found for it yet, and when they look for another one.</summary>
         internal bool Lost;
         public bool IsLost => Lost;
+        /// <summary>For an ambush: where each of them hides.</summary>
+        internal Vector2[] Hideouts = [];
         internal uint MovesAt;
         /// <summary>When others take the place of the dead, while some are still alive.</summary>
         internal uint FullAt;
@@ -196,9 +198,12 @@ public sealed partial class WorldCreatures
                 continue;
             var on = way.At(MathF.Min(along + 1f, way.Length)) - way.At(MathF.Max(0f, along - 1f));
             (band.At, band.Turn) = (at, MathF.Atan2(on.X, on.Y));
-            if (IsSettled(band) || Enumerable.Range(0, band.Crew.Count).Any(i => Hideout(band, i) == null))
+            if (IsSettled(band))
                 continue;
-            band.Lost = false;
+            var hideouts = Enumerable.Range(0, band.Crew.Count).Select(i => Hideout(band, i)).OfType<Vector2>().ToArray();
+            if (hideouts.Length < band.Crew.Count)
+                continue;
+            (band.Lost, band.Hideouts) = (false, hideouts);
             band.MovesAt = tick + (uint)(rules.ReturnMinutes * 60f * SimConfig.TickRate * (1f + _random.NextSingle()));
             Refill(band);
             return;
@@ -232,7 +237,7 @@ public sealed partial class WorldCreatures
             var at = band.At;
             float ground = OnGround(band.At).Y;
             if (band.Kind == BandKind.Ambush)
-                at = Hideout(band, band.Members.Count) ?? at;
+                at = band.Members.Count < band.Hideouts.Length && band.Hideouts[band.Members.Count] is var hideout && CanStand(hideout, null, out _) ? hideout : Hideout(band, band.Members.Count) ?? at;
             else if (band.Kind != BandKind.Beast)
                 for (int tries = 0; tries < 40; tries++)
                 {

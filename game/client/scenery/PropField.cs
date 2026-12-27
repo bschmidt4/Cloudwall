@@ -95,10 +95,16 @@ public partial class PropField : Node3D
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
                 Mesh = detailed ? Props.Detailed(group.Key.Kind, group.Key.Variant) : _simple[group.Key.Kind],
+                // From far away each still has the color that it has from close by.
+                UseCustomData = !detailed && group.Key.Kind == PropKind.Broadleaf,
                 InstanceCount = props.Count,
             };
             for (int i = 0; i < props.Count; i++)
+            {
                 many.SetInstanceTransform(i, new Transform3D(new Basis(Vector3.Up, props[i].Yaw).Scaled(Vector3.One * props[i].Scale), props[i].Position.ToGodot()));
+                if (many.UseCustomData)
+                    many.SetInstanceCustomData(i, Props.CrownOf(props[i].Variant));
+            }
             node.AddChild(new MultiMeshInstance3D
             {
                 Multimesh = many,

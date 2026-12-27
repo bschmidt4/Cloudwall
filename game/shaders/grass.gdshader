@@ -1,11 +1,12 @@
 shader_type spatial;
 render_mode cull_disabled, shadows_disabled;
 // Blades take the ground's color and shading, so a field reads as brush strokes instead of noise.
-#include "common.gdshaderinc"
+#include "land.gdshaderinc"
 uniform float near_fade = 0.0;
 uniform float far_fade = 60.0;
 varying vec3 tint;
 varying float tip;
+varying flat float sunlit;
 
 void vertex() {
 	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -22,7 +23,8 @@ void vertex() {
 	p.y -= bend * 0.2;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(p, 1.0)).xyz;
 	NORMAL = normalize(transpose(mat3(MODEL_MATRIX)) * INSTANCE_CUSTOM.xyz);
-	tint = meadow(root.xz) * (0.92 + INSTANCE_CUSTOM.w * 0.16);
+	tint = grass_at(root.xz, land_uv(root.xz)) * (0.92 + INSTANCE_CUSTOM.w * 0.16);
+	sunlit = under_clouds(root.xz, TIME);
 	tint = mix(tint, tint * 1.7 + vec3(0.022, 0.030, 0.0), tip * (0.55 + gust * 0.6));
 }
 
@@ -35,5 +37,5 @@ void fragment() {
 
 void light() {
 	float through = pow(clamp(dot(-LIGHT, VIEW), 0.0, 1.0), 3.0) * tip * 0.5;
-	DIFFUSE_LIGHT += (cel(dot(NORMAL, LIGHT)) + through) * ATTENUATION * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += (cel(dot(NORMAL, LIGHT)) + through) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit : 1.0) * LIGHT_COLOR / PI;
 }

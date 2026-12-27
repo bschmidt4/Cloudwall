@@ -762,6 +762,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         // None of it gets into a cave or cellar, though someone near the entrance still sees some.
         bool below = _session is { Predicted: { Frame: 0, Position: var me }, Terrain: { } land } && land.StandingHeightAt(me.X, me.Z) > me.Y + 1f;
         _buried = Mathf.MoveToward(_buried, below ? 1f : 0f, delta * 0.8f);
+        _atmosphere.Enter(region, delta);
         _atmosphere.SetTime(_session.DayTimeAt(tick) ?? DayTime.Always, _buried <= 0f ? _weather : SkyState.Lerp(_weather, _weather with { Falling = 0f, Frost = 0f, Sand = 0f, Mist = 0f, Ash = 0f, Fire = 0f }, _buried));
         _downfall.Show(_camera, _weather, _falls, Crown, _atmosphere.Brightness, delta);
         _strikes.Draw(tick, _weather, delta, 1f - _buried);

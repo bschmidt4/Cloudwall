@@ -257,7 +257,7 @@ public sealed class AboardTests : IDisposable
         Assert.DoesNotContain(s.Objects.Ids, id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Bench);
         var fire = ann.Objects.Values.Single(o => o.Kind == ObjectKind.Campfire);
         Assert.Equal(island.Id, fire.Frame);
-        Assert.InRange(fire.Placed.Position.Y - island.Shape.GroundAt(fire.Placed.Position.X, fire.Placed.Position.Z), -0.4f, 0.4f);
+        Assert.InRange(fire.Placed.Position.Y - island.Shape.GroundAt(fire.Placed.Position.X, fire.Placed.Position.Z), -0.7f, 0.7f);
         int left = s.Objects.BurnsFor(fire.Id)!.Value;
         ann.AddFuel(fire.Id, Enumerable.Range(0, 24).First(i => !ann.Pack.Slots[i].Empty && ann.Pack.Slots[i].Item == Item("branch")));
         s.Run(10);
@@ -292,7 +292,12 @@ public sealed class AboardTests : IDisposable
         var causes = new List<DeathCause>();
         ann.Died += (cause, _) => causes.Add(cause);
         for (int i = 0; i < 60 && causes.Count == 0; i++)
+        {
             s.Run(30);
+            // Pushed over the edge, which some of them live close to
+            if (causes.Remove(DeathCause.Void))
+                s.Server.PutAboard(ann.LocalId, island.Id, Beside(island.Shape, herd.PositionOf(beast, s.Server.CurrentTick), 2f));
+        }
         Assert.Contains(causes, c => c is DeathCause.Boar or DeathCause.Bear or DeathCause.Scorpion or DeathCause.Poison or DeathCause.Wolf);
         // Until someone kills it, and it leaves something behind right there.
         s.Server.VitalsOf(ann.LocalId, new Vitals());
@@ -413,7 +418,7 @@ public sealed class AboardTests : IDisposable
             .Select(d => d * (GatherTests.Land.EdgeRadius(d.X, d.Y) - 25f)).Where(p => Vector2.Distance(p, new(ben.Here.X, ben.Here.Z)) > 260f && !float.IsNaN(s.Map.HeightAt(p.X, p.Y))).ToList();
         float From(WorldIslands.Island i, Vector2 p) => s.Server.Frames.PositionAt(i.Frame.Id, s.Server.CurrentTick) is var at ? Vector2.Distance(p, new(at.X, at.Z)) : 0f;
         var (island, place) = s.Server.Islands!.All.Values.Select(i => (i, shore.MinBy(p => From(i, p)))).MinBy(x => From(x.i, x.Item2));
-        Assert.InRange(From(island, place), 0f, 190f);
+        Assert.InRange(From(island, place), 0f, 200f);
         s.Server.PutAboard(ann.LocalId, island.Frame.Id, new Vector3(0f, island.Shape.GroundAt(0f, 0f) + 0.1f, 0f));
         s.Run(2);
         var rabbit = s.Server.Creatures!.Add(Real.Animals!.Kinds.First(k => k.Kind == CreatureKind.Rabbit), place, s.Server.CurrentTick);

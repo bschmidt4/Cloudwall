@@ -65,7 +65,7 @@ Each step ends with something you can try, passing tests, a review and a commit.
 | 4 (done) | **Roads, horses and boats** | Riding is smooth with 100 ms of lag |
 | 5 (done) | **Coins, traders and jobs** | Someone can earn coins, spend them and lose them |
 | 6 (done) | **Hostile people and events** | One careful player can clear a small camp, and a group a large one |
-| 7 | **Land and light** | The regions can be told apart at a glance, at 60 frames a second |
+| 7 (done) | **Land and light** | The regions can be told apart at a glance, at 60 frames a second |
 | 8 | **Review and full checks**, and new builds | Everything below passes |
 
 ## Checks

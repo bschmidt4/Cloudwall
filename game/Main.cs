@@ -1,6 +1,7 @@
 using Cloudwall.Game.Client;
 using Cloudwall.Game.Client.Scenery;
 using Cloudwall.Game.Server;
+using Cloudwall.Shared.World;
 using Godot;
 
 namespace Cloudwall.Game;
@@ -15,7 +16,8 @@ public partial class Main : Node
     {
         _args = new LaunchArgs(OS.GetCmdlineUserArgs());
         if (_args.Get("photos", "") is { Length: > 0 } folder)
-            AddChild(new PhotoTour(folder, _args.Get("map", "") == "testland" ? World.Mainland.TestLand : World.Mainland.Map));
+            AddChild(new PhotoTour(folder, _args.Get("map", "") == "testland" ? World.Mainland.TestLand : World.Mainland.Map, _args.Get("time", DayTime.Always),
+                System.Enum.TryParse<SkyKind>(_args.Get("weather", ""), true, out var sky) ? sky : SkyKind.Clear, _args.Get("stops", "")));
         else if (_args.Has("server") || OS.HasFeature("dedicated_server"))
             AddChild(new ServerMain(_args) { Name = "Server" });
         else if (_args.Get("name", "") is { Length: > 0 } name)

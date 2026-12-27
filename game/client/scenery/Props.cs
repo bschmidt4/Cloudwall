@@ -12,17 +12,20 @@ public static class Props
 {
     private static readonly Material Rock = Look.Material("rock", ("moss", 0.8f));
     private static readonly Material Bark = Look.Material("cloth", ("color", new Color(0.36f, 0.26f, 0.19f)));
-    private static readonly Material[] Leaves =
-    [
-        Look.Material("leaves"),
-        Look.Material("leaves", ("dark", new Color(0.24f, 0.40f, 0.13f)), ("bright", new Color(0.66f, 0.70f, 0.22f))),
-        Look.Material("leaves", ("dark", new Color(0.12f, 0.33f, 0.20f)), ("bright", new Color(0.38f, 0.60f, 0.28f))),
-    ];
+    private static readonly (Color Dark, Color Bright)[] LeafColors =
+        [(new(0.16f, 0.36f, 0.14f), new(0.50f, 0.66f, 0.22f)), (new(0.20f, 0.38f, 0.13f), new(0.58f, 0.67f, 0.22f)), (new(0.12f, 0.33f, 0.20f), new(0.38f, 0.60f, 0.28f))];
+    private static readonly Material[] Leaves = [.. LeafColors.Select(c => Look.Material("leaves", ("dark", c.Dark), ("bright", c.Bright)))];
+    /// <summary>Which of these each look of a tree has.</summary>
+    private static readonly int[] LeavesOf = [0, 1, 2];
+
+    /// <summary>The color of the leaves of a tree as seen from far away, without the encoding of colors on screens.</summary>
+    public static Color CrownOf(int variant) => LeafColors[LeavesOf[variant % LeavesOf.Length]] is var (dark, bright) ? dark.SrgbToLinear().Lerp(bright.SrgbToLinear(), 0.55f) : default;
     private static readonly Material Pebble = Look.Material("cloth", ("color", new Color(0.55f, 0.57f, 0.6f)));
     private static readonly Material Puff = Look.Material("cloud_puff");
     private static readonly Mesh PuffMesh = new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 40, Rings = 20 };
 
-    private static readonly Material Needles = Look.Material("cloth", ("color", new Color(0.13f, 0.30f, 0.17f)));
+    private static readonly Material Needles = Look.Material("crown", ("color", new Color(0.13f, 0.30f, 0.17f)));
+    private static readonly Material FarCrown = Look.Material("crown", ("varied", true));
     private static readonly Material Crown = Look.Material("cloth", ("color", new Color(0.30f, 0.50f, 0.17f)));
 
     private static readonly Material Berry = Look.Material("cloth", ("color", new Color(0.75f, 0.12f, 0.28f)));
@@ -45,7 +48,7 @@ public static class Props
             var random = new Random(4 + (int)kind);
             Looks[kind] = looks = kind switch
             {
-                PropKind.Broadleaf => [Broadleaf(random), Broadleaf(random), Broadleaf(random)],
+                PropKind.Broadleaf => [.. LeavesOf.Select(leaves => Broadleaf(random, leaves))],
                 PropKind.Rock => [Boulder(random), Boulder(random), Boulder(random)],
                 _ => [Simple(kind)],
             };
@@ -56,7 +59,7 @@ public static class Props
     /// <summary>A tree as a node of its own, at a random size.</summary>
     public static Node3D Tree(Random random) => new MeshInstance3D
     {
-        Mesh = Broadleaf(random), RotationDegrees = new Vector3(0, random.Next(360), 0), Scale = Vector3.One * (0.85f + random.NextSingle() * 0.6f),
+        Mesh = Broadleaf(random, random.Next(Leaves.Length)), RotationDegrees = new Vector3(0, random.Next(360), 0), Scale = Vector3.One * (0.85f + random.NextSingle() * 0.6f),
     };
 
     internal static void Add(ArrayMesh mesh, Material material, params (Mesh Part, Vector3 At, Basis Turn)[] parts)
@@ -170,7 +173,8 @@ public static class Props
                 ((Mesh)new CylinderMesh { TopRadius = 0.05f, BottomRadius = 2.0f - i * 0.42f, Height = 2.6f, RadialSegments = 9, Rings = 1, CapBottom = true },
                     new Vector3(0, 2.6f + i * 1.35f, 0), Basis.Identity))]);
         else if (kind == PropKind.Broadleaf)
-            Add(mesh, Crown, (new SphereMesh { Radius = 2.1f, Height = 3.6f, RadialSegments = 9, Rings = 5 }, new Vector3(0, h + 1f, 0), Basis.Identity));
+            Add(mesh, FarCrown, [.. new[] { (new Vector3(0, 1.45f, 0), 1.6f), (new Vector3(1f, 0.55f, 0.35f), 1.45f), (new Vector3(-0.75f, 0.5f, 0.8f), 1.4f), (new Vector3(-0.2f, 0.6f, -1f), 1.45f) }.Select(b =>
+                ((Mesh)new SphereMesh { Radius = b.Item2, Height = b.Item2 * 1.8f, RadialSegments = 8, Rings = 4 }, b.Item1 + new Vector3(0, h, 0), Basis.Identity))]);
         else if (kind == PropKind.DeadTree)
             Add(mesh, Bark, [.. new[] { 0, 1, 2 }.Select(i => ((Mesh)new CylinderMesh { TopRadius = 0.03f, BottomRadius = 0.1f, Height = 1.7f, RadialSegments = 6, Rings = 1 },
                 new Vector3(Mathf.Cos(i * 2.1f) * 0.55f, 2.3f + i * 0.55f, -Mathf.Sin(i * 2.1f) * 0.55f),
@@ -178,7 +182,7 @@ public static class Props
         return mesh;
     }
 
-    public static ArrayMesh Broadleaf(Random random)
+    private static ArrayMesh Broadleaf(Random random, int leaves)
     {
         const float height = Prop.TrunkHeight;
         var mesh = new ArrayMesh();
@@ -213,7 +217,7 @@ public static class Props
             }
         }
         tool.Commit(mesh);
-        mesh.SurfaceSetMaterial(1, Leaves[random.Next(Leaves.Length)]);
+        mesh.SurfaceSetMaterial(1, Leaves[leaves]);
         return mesh;
     }
 

@@ -254,7 +254,7 @@ Chosen by Claude to keep going, and to be confirmed by playing. The numbers are 
   - Whoever kills a trader gets the coins, and part of the goods from the mule. The guard fights back, and no trader deals with them for an hour. Another party sets out after 40 minutes.
   - Within 60 m of where new players arrive nobody can harm traders, and they don't deal there either.
   - Traders are not saved. After a restart they start somewhere else, with new goods, and have forgotten who hurt them.
-- **Hostile people** hold 40 camps, more and stronger ones toward the edge, and lie in wait beside the roads. They never attack bases, and don't follow anyone further than 60 m from their camp.
+- **Hostile people** hold 40 camps, more and stronger ones toward the edge, and lie in wait beside the roads. They never attack bases, and follow someone 60 m from their camp, or up to 160 m if they were shot at from afar.
   - Bandits go in one after another, so that someone alone has a chance. Archers keep their distance, and miss whoever moves sideways. A chief breaks a guard.
   - The chest of a camp stays locked until all of them are dead. Whoever builds inside a cleared camp keeps others from moving in.
 - **Events** are heard of within 1.2 km: a falling star, a huge animal, or robbers with what they stole. A light shows where. The first to open the chest or kill the animal wins, and that counts for their clan.
@@ -268,6 +268,7 @@ Chosen by Claude to keep going, and to be confirmed by playing. The numbers are 
   - *Ash* in volcanic land hurts whoever has neither mask nor roof. In an *eruption* glowing rocks fall as well. They can be stepped away from, and some leave black glass.
   - A roof keeps off lightning and rocks, and nobody asleep is ever struck. Walls, boulders and slopes against the wind keep off sand. Weather never harms what is built, and strikes never come down where new players arrive.
 - **Looks:** only the land and the light are improved for now.
+- **Land and light:** every region has its own ground, plants, rock, haze and color of light. All of it comes from one small picture painted when the game starts ([LandColors.cs](../game/client/scenery/LandColors.cs)), so ground, grass, trees, rock and water always agree. The shadows of clouds drift over the land. The haze of a region lies low: whoever climbs or flies high sees far. Ground within 150 m is drawn exactly as solid as it is, and only further away are edges smoothed. Measured at 1440p on an RX 6700 XT: 10 to 11.5 ms per frame in every region, where 60 frames a second allow 16.6. To take pictures: `--photos folder`, with `--time`, `--weather` and `--stops`.
 
 ## Working defaults (not yet confirmed by playtests)
 

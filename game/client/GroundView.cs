@@ -188,13 +188,18 @@ public partial class GroundView : Node3D
                 float Near(int dx, int dz) => land.RoughlyAt(ox + x * FarStep + dx, oz + z * FarStep + dz) is { Biome: not Biome.Void } n ? n.Height : h;
                 vertices.Add(new Vector3(px, h, pz));
                 normals.Add(new Vector3(Near(-FarStep, 0) - Near(FarStep, 0), 2f * FarStep, Near(0, -FarStep) - Near(0, FarStep)).Normalized());
-                colors.Add(wet ? new Color(0.05f, 0.14f, 0.19f, 0f) : ColorOf(biome, h));
+                colors.Add(new Color(0f, wet ? 1f : 0f, 0f));
             }
         var indices = new List<int>();
         for (int z = 0; z < count; z++)
             for (int x = 0; x < count; x++)
             {
                 int a = z * row + x, b = a + 1, c = a + row, d = c + 1;
+                if (solid[a] && solid[b] && solid[c] && solid[d])
+                {
+                    Square(indices, vertices[a].Y, vertices[b].Y, vertices[c].Y, vertices[d].Y, a, b, c, d);
+                    continue;
+                }
                 if (solid[a] || solid[b] || solid[c])
                     indices.AddRange([a, b, c]);
                 if (solid[b] || solid[d] || solid[c])
@@ -273,16 +278,41 @@ public partial class GroundView : Node3D
                 AddChild(new CellarView(_map, cellar, _stone));
     }
 
-    /// <summary>Placeholder ground colors. Alpha is how much of the meadow's painted green to use.</summary>
-    private Color ColorAt(int x, int z, float height)
+    /// <summary>How much of the ground around each point is road, from 0 to 1, or null if there is none. Softer than whole meters would be.</summary>
+    private float[]? RoadsIn(int ox, int oz, int step, int row)
     {
-        if (_map.Land.IsRoad(x, z))
-            return new Color(0.24f, 0.19f, 0.12f, 0f);
-        Color At(int px, int pz) => ColorOf(_map.Land.BiomeAt(px, pz), height);
-        const int blur = 5;
-        return (At(x - blur, z) + At(x + blur, z) + At(x, z - blur) + At(x, z + blur)) * 0.25f;
+        int reach = Math.Max(2, step / 2 + 1), wide = TerrainMap.TileSize + 2 * reach + 1;
+        // Each says how many there are to the left of it and above.
+        var sums = new int[(wide + 1) * (wide + 1)];
+        for (int z = 0; z < wide; z++)
+            for (int x = 0, along = 0; x < wide; x++)
+            {
+                along += _map.Land.IsRoad(ox + x - reach, oz + z - reach) ? 1 : 0;
+                sums[(z + 1) * (wide + 1) + x + 1] = sums[z * (wide + 1) + x + 1] + along;
+            }
+        if (sums[^1] == 0)
+            return null;
+        var part = new float[row * row];
+        int size = 2 * reach + 1;
+        for (int z = 0; z < row; z++)
+            for (int x = 0; x < row; x++)
+            {
+                int left = x * step, top = z * step, right = left + size, bottom = top + size;
+                part[z * row + x] = (sums[bottom * (wide + 1) + right] - sums[top * (wide + 1) + right] - sums[bottom * (wide + 1) + left] + sums[top * (wide + 1) + left]) / (float)(size * size);
+            }
+        return part;
     }
 
+    /// <summary>Which way a square is cut into two triangles: along whichever diagonal is more level, so that ridges and the edges of gorges don't look like saws.</summary>
+    private static void Square(List<int> indices, float ha, float hb, float hc, float hd, int a, int b, int c, int d)
+    {
+        if (MathF.Abs(ha - hd) < MathF.Abs(hb - hc) - 0.05f)
+            indices.AddRange([a, b, d, a, d, c]);
+        else
+            indices.AddRange([a, b, c, b, d, c]);
+    }
+
+    /// <summary>Colors of the tops of islands. Alpha is how much of the meadow's painted green to use.</summary>
     public static Color ColorOf(Biome biome, float height) => biome switch
     {
         Biome.Forest => new Color(0.045f, 0.075f, 0.022f, 0.35f),
@@ -310,6 +340,7 @@ public partial class GroundView : Node3D
         var vertices = new List<Vector3>(row * row + row * 4);
         var normals = new List<Vector3>(vertices.Capacity);
         var colors = new List<Color>(vertices.Capacity);
+        var roads = RoadsIn(ox, oz, step, row);
         for (int z = 0; z <= count; z++)
             for (int x = 0; x <= count; x++)
             {
@@ -318,7 +349,7 @@ public partial class GroundView : Node3D
                 bool gap = float.IsNaN(here);
                 vertices.Add(new Vector3(ox + x * step, gap ? 0 : here, oz + z * step));
                 normals.Add(gap ? Vector3.Up : new Vector3(Near(-1, 0) - Near(1, 0), 2f * step, Near(0, -1) - Near(0, 1)).Normalized());
-                colors.Add(gap ? Colors.White : ColorAt(ox + x * step, oz + z * step, here));
+                colors.Add(new Color(roads?[z * row + x] ?? 0f, 0f, 0f));
             }
         var indices = new List<int>(count * count * 6);
         for (int z = 0; z < count; z++)
@@ -327,7 +358,11 @@ public partial class GroundView : Node3D
                 if (float.IsNaN(h[x + 1, z + 1] + h[x + 2, z + 1] + h[x + 1, z + 2] + h[x + 2, z + 2]))
                     continue;
                 int a = z * row + x, b = a + 1, c = a + row, d = c + 1;
-                indices.AddRange([a, b, c, b, d, c]);
+                // Where someone may stand it has to look just as it feels, or they would hang in the air beside an edge.
+                if (step == 1)
+                    indices.AddRange([a, b, c, b, d, c]);
+                else
+                    Square(indices, h[x + 1, z + 1], h[x + 2, z + 1], h[x + 1, z + 2], h[x + 2, z + 2], a, b, c, d);
             }
         // A hanging skirt hides the cracks where a neighbor is drawn at a different detail.
         // It must reach the lowest ground the coarsest neighbor could skip over.

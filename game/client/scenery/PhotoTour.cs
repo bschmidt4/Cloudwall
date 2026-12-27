@@ -8,9 +8,9 @@ namespace Cloudwall.Game.Client.Scenery;
 
 /// <summary>
 /// Visits fixed viewpoints without a server, saves a picture at each and measures the frame rate.
-/// Run with: -- --photos some/folder
+/// Run with: -- --photos some/folder [--map testland] [--time 0.6] [--weather storm] [--stops 1,4]
 /// </summary>
-public partial class PhotoTour(string folder, LandMap picked) : Node3D
+public partial class PhotoTour(string folder, LandMap picked, float time, SkyKind sky = SkyKind.Clear, string only = "") : Node3D
 {
     private const int SettleFrames = 240, MeasureFrames = 120;
 
@@ -19,7 +19,9 @@ public partial class PhotoTour(string folder, LandMap picked) : Node3D
     private int _stop, _frame;
     private double _gpuMs, _cpuMs, _slowest;
 
-    public PhotoTour() : this("", null!) { }
+    public PhotoTour() : this("", null!, 0f) { }
+
+    private readonly Atmosphere _atmosphere = new();
 
     public override void _Ready()
     {
@@ -29,7 +31,7 @@ public partial class PhotoTour(string folder, LandMap picked) : Node3D
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
         var map = new TerrainMap(picked);
         var land = map.Land;
-        AddChild(new Atmosphere());
+        AddChild(_atmosphere);
         AddChild(new GroundView(map));
         AddChild(new LandScenery(map));
         AddChild(_camera);
@@ -66,9 +68,14 @@ public partial class PhotoTour(string folder, LandMap picked) : Node3D
                 ("5-jungle", Place("Jungle 1", 0, 12, 0), Place("Jungle 1", 80, 0, 60)),
                 ("6-volcano", Place("Volcanic 1", 700, 30, 0), Place("Volcanic 1", 0, 20, 0)),
                 ("7-river-mouth", Place("River mouth 2", 60, 30, 130), Place("River mouth 2", 0, 0, 0)),
+                ("7a-forest", Place("Forest", 40, 3, 0), Place("Forest", 0, 3, 10)),
+                ("7b-highlands", Place("Highlands", 0, 8, 40), Place("Highlands", 60, 0, -60)),
+                ("7c-gorge", Place("Canyon 1", 300, 40, 200), Place("Canyon 1", 180, -20, 60)),
                 ("8-from-above", new Vector3(0, 700, 1500), new Vector3(0, 0, 0)),
                 ("9-over-the-edge", Ground(20, 300) + new Vector3(0, 90, 0), Ground(35, 0)),
             ];
+        if (only != "")
+            _stops = [.. _stops.Where(s => only.Split(',').Contains(s.Name.Split('-')[0]))];
         Directory.CreateDirectory(folder);
     }
 
@@ -81,6 +88,8 @@ public partial class PhotoTour(string folder, LandMap picked) : Node3D
         }
         var (name, at, toward) = _stops[_stop];
         _camera.LookAtFromPosition(at, toward);
+        _atmosphere.Enter(picked.BiomeAt((int)at.X, (int)at.Z), 100f);
+        _atmosphere.SetTime(time, SkyState.Of(sky));
         _slowest = System.Math.Max(_slowest, _frame > 1 ? delta : 0);
         _frame++;
         if (_frame > SettleFrames)

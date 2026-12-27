@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cloudwall.Shared.World;
 using Godot;
@@ -35,6 +36,38 @@ public partial class Atmosphere : Node3D
         Ambient = new(new(0.52f, 0.63f, 0.82f), new(0.55f, 0.53f, 0.66f), new(0.26f, 0.36f, 0.62f)),
         OnClouds = new(Colors.White, new(0.98f, 0.74f, 0.62f), new(0.13f, 0.18f, 0.30f));
 
+    /// <summary>What a region does to the light: how it colors the haze, the sunlight and the shadows, and how thick the haze is.</summary>
+    private readonly record struct Mood(Vector3 Haze, Vector3 Sun, Vector3 Shade, float Thick)
+    {
+        public Mood Lerp(in Mood to, float k) => new(Haze.Lerp(to.Haze, k), Sun.Lerp(to.Sun, k), Shade.Lerp(to.Shade, k), Mathf.Lerp(Thick, to.Thick, k));
+    }
+
+    private static readonly Mood Plain = new(Vector3.One, Vector3.One, Vector3.One, 1f);
+
+    private static Mood MoodOf(Biome region) => region switch
+    {
+        Biome.Forest => new(new(0.86f, 0.96f, 0.84f), new(1f, 0.99f, 0.92f), new(0.92f, 1.02f, 0.92f), 1.5f),
+        Biome.Highlands => new(new(1.03f, 0.99f, 0.94f), new(1.03f, 1f, 0.95f), new(1.02f, 1f, 1.02f), 0.8f),
+        Biome.Mountains => new(new(0.90f, 0.98f, 1.06f), new(0.97f, 1f, 1.05f), new(0.94f, 1f, 1.08f), 0.85f),
+        Biome.Canyon => new(new(1.14f, 0.92f, 0.74f), new(1.06f, 0.96f, 0.84f), new(1.06f, 0.95f, 0.90f), 1.4f),
+        Biome.Swamp => new(new(0.86f, 0.90f, 0.62f), new(0.86f, 0.87f, 0.68f), new(0.84f, 0.92f, 0.76f), 4.2f),
+        Biome.Jungle => new(new(0.84f, 0.98f, 0.80f), new(1.02f, 1f, 0.88f), new(0.86f, 1.02f, 0.90f), 2.3f),
+        Biome.Volcanic => new(new(0.88f, 0.60f, 0.48f), new(0.98f, 0.86f, 0.76f), new(1.02f, 0.90f, 0.90f), 2.4f),
+        _ => Plain,
+    };
+
+    private Mood _mood = Plain;
+    private bool _anywhere = true;
+
+    /// <summary>The region whose light it has. It changes slowly, except the first time.</summary>
+    public void Enter(Biome region, float delta)
+    {
+        _mood = _mood.Lerp(MoodOf(region), _anywhere ? 1f : 1f - MathF.Exp(-delta * 0.4f));
+        _anywhere = false;
+    }
+
+    private static Color Times(Color c, Vector3 by) => new(Mathf.Min(1f, c.R * by.X), Mathf.Min(1f, c.G * by.Y), Mathf.Min(1f, c.B * by.Z), c.A);
+
     /// <summary>The direction to something that rises at 0 and sets at 1.</summary>
     private static Vector3 Path(float part)
     {
@@ -57,6 +90,8 @@ public partial class Atmosphere : Node3D
     public void SetTime(float time, SkyState weather = default)
     {
         float gray = weather.Clouds;
+        // The haze of a region lies low, so whoever climbs or flies high above it sees far.
+        var mood = _mood.Lerp(Plain with { Thick = 0.6f }, Mathf.SmoothStep(110f, 320f, GetViewport()?.GetCamera3D()?.GlobalPosition.Y ?? 0f));
         float daylight = DayTime.Daylight(time);
         bool night = time >= DayTime.Sunset;
         // At night the sun goes on below the ground, so that it comes up where it should.
@@ -68,14 +103,19 @@ public partial class Atmosphere : Node3D
         // One light is both, because each one costs as much as drawing all shadows again. Both are out when they change places.
         float moonUp = night ? Mathf.SmoothStep(0f, 0.03f, Mathf.Min(time - DayTime.Sunset, 1f - time)) : 0f;
         _light.LookAtFromPosition(Vector3.Zero, night ? -moon : -sun);
-        _light.LightColor = night ? MoonLight : DayLight.Lerp(LowLight, low);
+        _light.LightColor = Times(night ? MoonLight : DayLight.Lerp(LowLight, low), mood.Sun);
         _light.LightEnergy = night ? 0.42f * moonUp : 1.7f * daylight;
         _light.LightEnergy *= 1f - 0.72f * gray;
         _light.Visible = _light.LightEnergy > 0.001f;
 
         _sky.SetShaderParameter("zenith", Dull(Zenith.At(daylight, low).Lerp(Horizon.At(daylight, low), 0.45f * gray), gray));
-        _sky.SetShaderParameter("middle", Dull(Middle.At(daylight, low), gray));
-        _sky.SetShaderParameter("horizon", Dull(Horizon.At(daylight, low), gray));
+        var middle = Times(Dull(Middle.At(daylight, low), gray), Vector3.One.Lerp(mood.Haze, 0.5f));
+        _sky.SetShaderParameter("middle", middle);
+        _sky.SetShaderParameter("horizon", Times(Dull(Horizon.At(daylight, low), gray), mood.Haze));
+        var shine = middle.SrgbToLinear();
+        RenderingServer.GlobalShaderParameterSet("sky_shine", new Vector3(shine.R, shine.G, shine.B));
+        // Clouds that cover everything cast no shadows of their own.
+        RenderingServer.GlobalShaderParameterSet("cloud_shade", (night ? 0.5f * moonUp : daylight) * (1f - gray));
         _sky.SetShaderParameter("to_sun", sun);
         _sky.SetShaderParameter("to_moon", moon);
         _sky.SetShaderParameter("night", night ? moonUp : 0f);
@@ -87,15 +127,15 @@ public partial class Atmosphere : Node3D
             layer.SetShaderParameter("light", onClouds);
         // Between day and night, when neither the sun nor the moon shines, the sky must not leave it darker than at midnight.
         _air.AmbientLightEnergy = 0.75f + 0.9f * (1f - (night ? moonUp : daylight));
-        _air.AmbientLightColor = Dull(Ambient.At(daylight, low), gray * 0.6f);
+        _air.AmbientLightColor = Times(Dull(Ambient.At(daylight, low), gray * 0.6f), mood.Shade);
         // What fills the air takes over its color, and hides everything further away.
         float bright = 0.12f + 0.88f * (night ? 0.12f * moonUp : daylight);
-        Color haze = Dull(Fog.At(daylight, low), gray), sand = new Color(0.82f, 0.62f, 0.40f) * bright, mist = new Color(0.78f, 0.82f, 0.84f) * bright,
+        Color haze = Times(Dull(Fog.At(daylight, low), gray), mood.Haze), sand = new Color(0.82f, 0.62f, 0.40f) * bright, mist = new Color(0.78f, 0.82f, 0.84f) * bright,
             snow = new Color(0.60f, 0.67f, 0.76f) * bright, ash = new Color(0.27f, 0.24f, 0.24f) * bright + new Color(0.30f, 0.09f, 0.02f) * weather.Fire;
         haze = haze.Lerp(ash, weather.Ash).Lerp(sand, weather.Sand).Lerp(snow, weather.Frost).Lerp(mist, weather.Mist);
         _air.FogLightColor = haze with { A = 1f };
         // Each squared, so that it closes in slowly at first.
-        _air.FogDensity = ClearHaze + 0.004f * weather.Falling + 0.10f * weather.Sand * weather.Sand + 0.06f * weather.Mist * weather.Mist + 0.06f * weather.Frost * weather.Frost + 0.018f * weather.Ash * weather.Ash;
+        _air.FogDensity = ClearHaze * mood.Thick + 0.004f * weather.Falling + 0.10f * weather.Sand * weather.Sand + 0.06f * weather.Mist * weather.Mist + 0.06f * weather.Frost * weather.Frost + 0.018f * weather.Ash * weather.Ash;
         _air.FogSkyAffect = Mathf.Clamp(weather.Sand + weather.Mist + weather.Frost + 0.85f * weather.Ash, 0f, 1f);
         _air.AmbientLightEnergy += 1.4f * Flare;
     }
