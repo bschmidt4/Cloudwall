@@ -43,6 +43,9 @@ public interface ICollisionWorld
     /// <summary>How far a character gets before it touches this ship, whatever else is in the way, or null if it doesn't.</summary>
     float? Reaches(ushort ship, Vector3 feet, Vector3 motion) => null;
 
+    /// <summary>Like <see cref="Sweep"/>, but as if this ship weren't there.</summary>
+    bool SweepBeside(ushort ship, Vector3 feet, Vector3 motion, out SweepHit hit) => Sweep(feet, motion, out hit);
+
     /// <summary>What a hook on a rope meets first on a straight line, if it holds on there: rock and wood, but not soil or anything that lies around loose.</summary>
     /// <param name="frame">The island it is on, or 0.</param>
     bool Hook(Vector3 from, Vector3 to, out Vector3 at, out ushort frame)
@@ -56,8 +59,9 @@ public interface ICollisionWorld
 
     /// <summary>What an arrow meets on a piece of its way, from 0 to 1, or null. Islands count as being where they are at the moments it is there, not where they are now.</summary>
     /// <param name="before">When it is at the beginning, and <paramref name="after"/> at the end.</param>
-    float? Meets(Vector3 from, Vector3 to, FrameTable frames, double before, double after) =>
-        Ray(from, to, out var at) ? Math.Clamp(Vector3.Distance(from, at) / MathF.Max(Vector3.Distance(from, to), 1e-3f), 0f, 1f) : null;
+    /// <param name="ship">The ship that it meets, or 0.</param>
+    float? Meets(Vector3 from, Vector3 to, FrameTable frames, double before, double after, out ushort ship) =>
+        Ray(from, to, out var at, out ship) ? Math.Clamp(Vector3.Distance(from, at) / MathF.Max(Vector3.Distance(from, to), 1e-3f), 0f, 1f) : null;
 
     /// <summary>Whether a built wall is between two points.</summary>
     bool WallBetween(Vector3 from, Vector3 to) => false;
@@ -116,10 +120,12 @@ public static partial class Locomotion
     private const int MaxSlides = 4;
 
     /// <summary>Advances one tick. Returns true if an attack started.</summary>
-    public static bool Step(ref MoveState s, in PlayerInput given, ICollisionWorld world, FrameTable frames, double tick)
+    /// <param name="since">When they last took a step, if that was not in the tick before.</param>
+    public static bool Step(ref MoveState s, in PlayerInput given, ICollisionWorld world, FrameTable frames, double tick, double? since = null)
     {
         if (frames.Ships.Count == 0)
             return StepInWorld(ref s, given, world, frames, tick);
+        Shove(ref s, world, frames, since ?? tick - 1.0, tick);
         // A ship turns, so everything is measured along its own axes and turns with it. The step itself happens along those of the world.
         Placed on = frames.At(s.Frame, tick), hooked = frames.At(s.HookFrame, tick);
         var before = s;
@@ -134,6 +140,43 @@ public static partial class Locomotion
         s.Facing = same && s.Facing == turned.Facing ? before.Facing : now.FacingIn(s.Facing);
         s.Hook = s.HookFrame == before.HookFrame && s.Hook == turned.Hook ? before.Hook : holds.In(s.Hook);
         return attacked;
+    }
+
+    /// <summary>A ship pushes whoever is in its way ahead of itself. Where they can't get out of the way, they end up on top of it.</summary>
+    private static void Shove(ref MoveState s, ICollisionWorld world, FrameTable frames, double since, double tick)
+    {
+        const float least = 1e-4f, squeezed = 0.05f, over = 0.3f;
+        if (since >= tick)
+            return;
+        Placed on = frames.At(s.Frame, tick);
+        Vector3 feet = on.ToWorld(s.Position), before = frames.Carry(s.Frame, feet, tick, since);
+        bool moved = false;
+        foreach (var ship in frames.Ships)
+        {
+            if (ship.Id == s.Frame)
+                continue;
+            Placed now = ship.PlacedAt(tick, frames);
+            Vector3 beside = ship.PlacedAt(since, frames).ToLocal(before);
+            if (!ship.Contains(beside, alreadyAboard: true) && !ship.Contains(now.ToLocal(feet), alreadyAboard: true))
+                continue;
+            // As if they had been carried along, and went back from there to where they are.
+            Vector3 carried = now.ToWorld(beside), back = feet - carried;
+            if (back.Length() < least || world.Reaches(ship.Id, carried, back) is not { } far)
+                continue;
+            Vector3 goal = carried + Vector3.Normalize(back) * far, way = goal - feet;
+            if (way.Length() < least)
+                continue;
+            if (world.SweepBeside(ship.Id, feet, way, out var hit) && (way - hit.Travel).Length() > squeezed)
+            {
+                goal = feet + hit.Travel;
+                Vector3 above = goal with { Y = now.Middle.Y + ship.Box.Most.Y + over };
+                if (above.Y > goal.Y && world.Reaches(ship.Id, above, goal - above) is { } down)
+                    goal = above - new Vector3(0f, down, 0f);
+            }
+            (feet, moved) = (goal, true);
+        }
+        if (moved)
+            s.Position = on.ToLocal(feet);
     }
 
     private static bool StepInWorld(ref MoveState s, in PlayerInput given, ICollisionWorld world, FrameTable frames, double tick)
@@ -312,7 +355,8 @@ public static partial class Locomotion
             // Someone pushing against a wall on a slope would otherwise creep down and hop back up without end, and never
             // at the same moment on both sides of the connection. Someone standing still on a slope would slowly slide down,
             // because the physics pushes them out of the ground a little in every step, and not straight up.
-            if ((blocked || horizontal == Vector3.Zero) && grounded && Vector3.DistanceSquared(feet, before) < StuckDistance * StuckDistance)
+            float still = horizontal == Vector3.Zero ? StandDistance : StuckDistance;
+            if ((blocked || horizontal == Vector3.Zero) && grounded && Vector3.DistanceSquared(feet, before) < still * still)
                 // The speed along the wall stays, so that pushing at a slight angle still builds up to sliding past it.
                 feet = before;
         }
@@ -483,6 +527,8 @@ public static partial class Locomotion
 
     /// <summary>Getting less far than this in a step, with a wall in the way, counts as standing still.</summary>
     private const float StuckDistance = 0.008f;
+    /// <summary>The same for someone who doesn't try to go anywhere. The physics pushes them this far on stairs or on the steepest slope they can stand on.</summary>
+    private const float StandDistance = 0.015f;
 
     /// <summary>Returns whether a wall was in the way.</summary>
     /// <param name="step">How far past an edge they must get to stand on it.</param>

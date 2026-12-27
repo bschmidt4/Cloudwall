@@ -1,4 +1,5 @@
 using System.Numerics;
+using Cloudwall.Server;
 using Cloudwall.Shared;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
@@ -29,6 +30,8 @@ internal sealed class HullCollision(ushort id, ICollisionWorld hull, ICollisionW
     }
 
     public float? Reaches(ushort ship, Vector3 feet, Vector3 motion) => ship == id && OnHull(feet, motion, out var hit) ? hit.Travel.Length() : null;
+
+    public bool SweepBeside(ushort ship, Vector3 feet, Vector3 motion, out SweepHit hit) => ship == id ? land.Sweep(feet, motion, out hit) : Sweep(feet, motion, out hit);
 
     public bool Hook(Vector3 from, Vector3 to, out Vector3 at, out ushort frame)
     {
@@ -289,5 +292,164 @@ public class ShipTests
         frames.RemoveShip(Id);
         Locomotion.Step(ref s, PlayerInput.Create(151, 0f, 0f, 0f, Buttons.None), hull, frames, 150);
         Assert.Equal(0f, s.Rope);
+    }
+
+    // --- In the way of one ----------------------------------------------------------------------
+
+    /// <summary>Someone on the ground in the way of a ship that flies along +X at 6 m/s, whose bow has not reached them yet.</summary>
+    private static (FrameTable Frames, HullCollision World, MoveState Who) InTheWay(params (Vector3, Vector3)[] more)
+    {
+        var land = new BoxCollision([(new(-200, -1, -200), new(200, 0, 200)), .. more]);
+        var world = new HullCollision(Id, new BoxCollision((new(-6, 0.1f, -12), new(6, 3, 12))), land);
+        var frames = With(Leg(1, new(-10f, 0f, 0f), speed: new(6f, 0f, 0f)));
+        frames.Ship(Id)!.Box = (new(-6, 0.1f, -12), new(6, 3, 12));
+        return (frames, world, new MoveState { Position = new(0f, 0.001f, 0f), Stamina = Locomotion.MaxStamina, Flags = MoveFlags.Grounded });
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    public void A_ship_pushes_whoever_is_in_its_way_even_if_their_steps_come_late(uint every)
+    {
+        var (frames, world, who) = InTheWay();
+        uint last = 1;
+        for (uint tick = 2; tick < 120; tick++)
+        {
+            if (tick % every != 0)
+                continue;
+            world.PlaceFrames(frames, tick);
+            Locomotion.Step(ref who, default, world, frames, tick, last);
+            last = tick;
+            float bow = frames.At(Id, tick).Middle.X + 6f;
+            Assert.Equal(0, who.Frame);
+            Assert.True(who.Position.X >= bow + Locomotion.CapsuleRadius - 0.02f || bow < 0f, $"{who.Position} is inside, the bow is at {bow} in tick {tick}");
+        }
+        Assert.InRange(who.Position.X, 15f, 21f);
+        Assert.InRange(who.Position.Y, 0f, 0.05f);
+    }
+
+    [Fact]
+    public void Whoever_is_squeezed_against_a_wall_ends_up_on_deck_and_not_in_the_wall()
+    {
+        var (frames, world, who) = InTheWay((new(4f, 0f, -50f), new(5f, 10f, 50f)));
+        for (uint tick = 2; tick < 70; tick++)
+        {
+            world.PlaceFrames(frames, tick);
+            Locomotion.Step(ref who, default, world, frames, tick);
+            Assert.True(frames.At(who.Frame, tick).ToWorld(who.Position).X < 4f - Locomotion.CapsuleRadius + 0.05f || who.Frame == Id, $"{who.Position} on {who.Frame} in tick {tick}");
+        }
+        Assert.Equal(Id, who.Frame);
+        Assert.InRange(who.Position.Y, 2.9f, 3.1f);
+    }
+
+    [Fact]
+    public void A_ship_that_leaves_or_lies_still_moves_nobody()
+    {
+        foreach (var speed in new[] { new Vector3(-6f, 0f, 0f), default, new Vector3(0f, 2f, 0f) })
+        {
+            var (_, world, who) = InTheWay();
+            var frames = With(Leg(1, new(-6.4f, 0f, 0f), speed: speed));
+            frames.Ship(Id)!.Box = (new(-6, 0.1f, -12), new(6, 3, 12));
+            for (uint tick = 2; tick < 60; tick++)
+            {
+                world.PlaceFrames(frames, tick);
+                Locomotion.Step(ref who, default, world, frames, tick);
+            }
+            Assert.Equal((0, new Vector3(0f, 0.001f, 0f)), (who.Frame, who.Position with { Y = 0.001f }));
+        }
+    }
+
+    // --- Steering -------------------------------------------------------------------------------
+
+    [Fact]
+    public void It_gets_as_fast_as_it_is_meant_to_be_within_its_limits_and_then_says_no_more()
+    {
+        var frames = new FrameTable();
+        var limits = new ShipLimits();
+        var ship = new ShipFrame(Id);
+        ship.Add(Leg(1, new(0f, 100f, 0f), 0.7f));
+        var wish = new ShipWish(new(0f, 1f, -9f), 0f);
+        int legs = 0;
+        Placed before = ship.PlacedAt(2, frames);
+        for (uint tick = 2; tick < 900; tick++)
+        {
+            if (tick == 400)
+                wish = new(default, 0.2f);
+            if (tick == 700)
+                wish = default;
+            if (ShipHelm.Next(ship.Last, tick + ShipHelm.Lead, wish, tick is 400 or 700, limits, frames) is { } leg)
+            {
+                Assert.Equal(tick + ShipHelm.Lead, leg.Start);
+                ship.Add(leg);
+                legs++;
+                Assert.True(tick is < 250 or (>= 400 and < 640) or >= 700 and < 800, $"news in tick {tick}: {leg}");
+            }
+            Placed now = ship.PlacedAt(tick, frames);
+            Assert.True(MathF.Abs(now.Speed.Y - before.Speed.Y) < limits.Climb / 30f + 1e-3f && MathF.Abs(now.Spin - before.Spin) < limits.Twist / 30f + 1e-3f);
+            Assert.True(new Vector2(now.Speed.X - before.Speed.X, now.Speed.Z - before.Speed.Z).Length() < limits.Slower / 30f + 0.02f, $"{before.Speed} {now.Speed} in tick {tick}");
+            Assert.True(Vector3.Distance(now.Middle, before.Middle + (now.Speed + before.Speed) / 60f) < 0.002f);
+            before = now;
+            if (tick == 390)
+                Assert.True(Vector3.Distance(now.Speed, now.Out(wish.Speed)) < 1e-3f);
+        }
+        Assert.Equal((default, 0f), (before.Speed, before.Spin));
+        Assert.InRange(legs, 10, 90);
+    }
+
+    // --- Who hears of it ------------------------------------------------------------------------
+
+    private static Ship Launch(GatherTests.Session s, Vector3 at, string owner = "ann")
+    {
+        var floor = LivingTests.Real.PieceOf(LivingTests.Real.Find("wood_floor"))!;
+        return s.Server.Launch(Enumerable.Range(-2, 5).Select(z => (floor, new Shared.Building.Place(0, 0, z))), at, 0.3f, owner);
+    }
+
+    [Fact]
+    public void Everyone_near_knows_where_a_ship_is_and_nobody_far_away()
+    {
+        var start = new Vector3(0f, 10f, 0f);
+        var s = new GatherTests.Session(start, data: LivingTests.Real);
+        var ann = s.Join("ann");
+        var ship = Launch(s, start + new Vector3(0f, 80f, 0f));
+        ship.Steered = tick => new ShipWish(new(0f, MathF.Sin(tick / 200 % 5), -7f), 0.1f * (tick / 150 % 3));
+        s.Run(20);
+        var ben = s.Join("ben");
+        for (int i = 0; i < 400; i++)
+        {
+            s.Run(1);
+            foreach (var c in s.Clients)
+                foreach (double back in new[] { 0.0, 3.5, 7.0 })
+                    Assert.Equal(s.Server.Frames.At(ship.Id, s.Server.CurrentTick - back), c.Frames.At(ship.Id, s.Server.CurrentTick - back));
+        }
+        Assert.Equal(0f, ann.LargestShipJump);
+        Assert.True(ann.Frames.Ship(ship.Id) is { Mine: true, Hull.Count: 5 } && ben.Frames.Ship(ship.Id) is { Mine: false });
+        // The middle of its first cell is what it turns around.
+        Assert.Equal((new Vector3(-1.5f, -0.2f, -7.5f), new Vector3(1.5f, 0f, 7.5f)), ben.Frames.Ship(ship.Id)!.Box);
+        s.Server.MoveTo(ben.LocalId, start + new Vector3(2500f, 0f, 0f));
+        s.Run(10);
+        Assert.Null(ben.Frames.Ship(ship.Id));
+        Assert.NotNull(ann.Frames.Ship(ship.Id));
+        s.Server.MoveTo(ben.LocalId, start);
+        s.Run(10);
+        Assert.Equal(s.Server.Frames.At(ship.Id, s.Server.CurrentTick), ben.Frames.At(ship.Id, s.Server.CurrentTick));
+    }
+
+    [Fact]
+    public void News_of_many_ships_fits_into_small_packets_and_one_that_flies_straight_is_silent()
+    {
+        var start = new Vector3(0f, 10f, 0f);
+        var s = new GatherTests.Session(start, data: LivingTests.Real);
+        var ann = s.Join("ann");
+        for (int i = 0; i < 40; i++)
+            Launch(s, start + new Vector3(i * 10f - 200f, 80f, 0f)).Steered = tick => new ShipWish(new(0f, 0f, -5f), tick < 300 ? 0.2f : 0f);
+        s.Run(250);
+        Assert.Equal(40, ann.Frames.Ships.Count);
+        s.Run(450);
+        long before = ann.BytesReceived;
+        s.Run(60);
+        long quiet = ann.BytesReceived - before;
+        Assert.True(quiet < 60 * 60, $"{quiet} bytes in two seconds");
+        foreach (var ship in s.Server.Ships.Values)
+            Assert.Equal(s.Server.Frames.At(ship.Id, s.Server.CurrentTick), ann.Frames.At(ship.Id, s.Server.CurrentTick));
     }
 }

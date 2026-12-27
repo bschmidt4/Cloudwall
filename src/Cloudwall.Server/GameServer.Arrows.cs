@@ -139,7 +139,7 @@ public sealed partial class GameServer
         Vector3 from = arrow.Flight.At(before), to = arrow.Flight.At(after);
         float met = 1f, length = Vector3.Distance(from, to);
         ArrowEnd? end = null;
-        if (_collision.Meets(from, to, Frames, placedBefore, placedAfter) is { } solid)
+        if (_collision.Meets(from, to, Frames, placedBefore, placedAfter, out ushort struck) is { } solid)
             (met, end) = (solid, ArrowEnd.Stuck);
         if (_collision.WaterAt(to, out _) is var surface && to.Y < surface
             && (from.Y > surface ? (from.Y - surface) / (from.Y - to.Y) : 0f) is var wet && (end == null || wet < met))
@@ -223,7 +223,7 @@ public sealed partial class GameServer
         if (end != ArrowEnd.Lost && arrow.By != null && Random.Shared.NextSingle() < arrow.Shot.Kind.Arrow?.Keeps && RoomFor(1))
             // Back out of whatever it hit, or it would fall inside a wall.
         {
-            ushort on = Frames.FrameFor(place, 0, when + arrow.Lead);
+            ushort on = end == ArrowEnd.Stuck ? Frames.FrameOf(place, struck, 0, when + arrow.Lead) : person?.State.Frame ?? Frames.IslandFor(place, 0, when + arrow.Lead);
             Leave(on, Frames.Carry(on, place - Vector3.Normalize(flying) * 0.3f, when + arrow.Lead, CurrentTick), [new ItemStack(arrow.Shot.Kind.Index, 1)], default);
         }
         return false;

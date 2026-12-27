@@ -1,4 +1,5 @@
 using System.Numerics;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Net;
 
 namespace Cloudwall.Shared.Sim;
@@ -82,12 +83,49 @@ public sealed class ShipFrame(ushort id)
     private const float Beside = 1f, Over = 2f, LeaveMargin = 2f;
 
     public readonly ushort Id = id;
+    /// <summary>Whether the player may build on it.</summary>
+    public bool Mine { get; init; }
     private readonly List<ShipLeg> _legs = [];
     /// <summary>What it did lately and will do, in order.</summary>
     public IReadOnlyList<ShipLeg> Legs => _legs;
     public ShipLeg Last => _legs[^1];
+
+    /// <summary>Where the corner of its first cell is. It turns around the middle of that cell, and everything on it is measured from there.</summary>
+    public static readonly Vector3 Corner = new(-PieceForm.Grid / 2f, 0f, -PieceForm.Grid / 2f);
+    private BuildingMap? _hull;
+    /// <summary>What it is built of: one building, along the axes of the ship.</summary>
+    public BuildingMap? Hull
+    {
+        get => _hull;
+        init
+        {
+            _hull = value;
+            if (value == null)
+                return;
+            value.Added += (_, _) => _box = null;
+            value.Removed += (_, _) => _box = null;
+        }
+    }
+
+    private (Vector3 Least, Vector3 Most)? _box;
     /// <summary>The corners of its hull, along its own axes.</summary>
-    public (Vector3 Least, Vector3 Most) Box { get; set; }
+    public (Vector3 Least, Vector3 Most) Box
+    {
+        get => _box ??= Around();
+        set => _box = value;
+    }
+
+    private (Vector3, Vector3) Around()
+    {
+        Vector3 least = new(float.MaxValue), most = new(float.MinValue);
+        foreach (var building in _hull?.Buildings.Values ?? [])
+            foreach (var box in building.Pieces.SelectMany(p => building.BoxesOf(p)))
+            {
+                Vector3 half = Vector3.Abs(Vector3.Transform(Vector3.UnitX, box.Turn)) * box.Size.X / 2f + Vector3.Abs(Vector3.Transform(Vector3.UnitY, box.Turn)) * box.Size.Y / 2f + Vector3.Abs(Vector3.Transform(Vector3.UnitZ, box.Turn)) * box.Size.Z / 2f;
+                (least, most) = (Vector3.Min(least, box.Center - half), Vector3.Max(most, box.Center + half));
+            }
+        return least.X > most.X ? default : (least, most);
+    }
 
     /// <summary>They may come late, twice or in any order. Returns whether it was news.</summary>
     public bool Add(in ShipLeg leg)

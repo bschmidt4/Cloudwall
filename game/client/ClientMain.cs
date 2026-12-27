@@ -33,6 +33,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private readonly CharacterView _self = new(new Color(0.25f, 0.55f, 0.9f), "") { Visible = false };
     private readonly Dictionary<uint, CharacterView> _others = [];
     private IslandField _islands = null!;
+    private ShipField _ships = null!;
     private ObjectField? _objects;
     private CreatureField? _creatures;
     private ArrowField _arrows = null!;
@@ -76,7 +77,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private double _clock;
     private readonly PhysicsShapeQueryParameters3D _cameraQuery = new()
     {
-        Shape = new SphereShape3D { Radius = 0.2f }, CollisionMask = GodotCollision.WorldLayer,
+        Shape = new SphereShape3D { Radius = 0.2f }, CollisionMask = GodotCollision.WorldLayer | GodotCollision.ShipLayer,
     };
     private int _digWait;
     private float _zoom = 5f;
@@ -123,6 +124,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.AddChild(_crosshair);
         AddChild(_arrows = new ArrowField(_session));
         AddChild(_islands = new IslandField(_session));
+        AddChild(_ships = new ShipField(_session));
         _islands.News += text => _hud.Say(text, 6f);
         _session.TabletRead += island => _hud.Say(PuzzleView.Known(_session.CluesFor(island)!), 8f);
         AddChild(_pack = new PackView(_session, quickBar, _craft = new CraftView(_session), _cook = new CookView(_session, _collision), new PeopleView(_session), _clan = new ClanView(_session), _trade = new TradeView(_session)));
@@ -306,6 +308,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "rower" or "passenger" or "stabler" ? new RidePilot(_session, role)
                     : role is "merchant" or "debtor" ? new TradePilot(_session, role, _trade, Prompt)
                     : role is "avenger" ? new BanditPilot(_session, Prompt, () => _hud.Jobs.Text)
+                    : role == "deckhand" ? new ShipPilot(_session, args.Get("name", ""), args.Get("deckhands", 4), _ships)
                     : role == "rafter" ? new RaftPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
                 : new Autopilot(_session, args.Get("seconds", 60));
@@ -942,10 +945,21 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     {
         float zoom = Mathf.Max(_zoom, _cameraLift * 6f);
         _collision.Ground?.Prepare((head + back * zoom).ToShared());
-        _cameraQuery.Transform = new Transform3D(Basis.Identity, head);
-        _cameraQuery.Motion = back * zoom;
-        float[] clear = GetWorld3D().DirectSpaceState.CastMotion(_cameraQuery);
-        return _cameraDistance = zoom * clear[0];
+        return _cameraDistance = zoom * FreeWay(head, back * zoom);
+    }
+
+    /// <summary>How much of a way the camera can go, from 0 to 1.</summary>
+    private float FreeWay(Vector3 from, Vector3 way)
+    {
+        // What is solid stays where it was in the last step, while a ship is drawn further on. So look from where they were on it then.
+        if (FrameTable.IsShip(_deck.Frame))
+        {
+            Vector3 Then(Vector3 at) => _session.Frames.Carry(_deck.Frame, at.ToShared(), _drawnAt, _collision.PlacedAt).ToGodot();
+            (from, way) = (Then(from), Then(from + way) - Then(from));
+        }
+        _cameraQuery.Transform = new Transform3D(Basis.Identity, from);
+        _cameraQuery.Motion = way;
+        return GetWorld3D().DirectSpaceState.CastMotion(_cameraQuery)[0];
     }
 
     private NVector3? AimPoint()
@@ -1044,6 +1058,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>What the player was on when it was last drawn, and how that was turned.</summary>
     private (ushort Frame, float Yaw) _deck;
 
+    /// <summary>The moment that islands and ships were last drawn at.</summary>
+    private double _drawnAt;
+
     /// <summary>Whether what is typed goes into a text field.</summary>
     private bool Typing => GetViewport().GuiGetFocusOwner() is LineEdit;
 
@@ -1087,7 +1104,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         // The simulation runs at 30 steps per second. Drawing blends between the last two steps.
         float blend = (float)Engine.GetPhysicsInterpolationFraction();
         double renderClock = _clock + (blend - 1.0) * SimConfig.TickDelta;
-        double now = _session.FrameTick(renderClock);
+        double now = _drawnAt = _session.DrawTick(renderClock);
         // For everything that has nothing to do with where islands are
         double real = _session.ServerTick(renderClock);
 
@@ -1116,6 +1133,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _deck = (state.Frame, deck.Yaw);
         _self.Ride(state.Burden == Burden.Flyer ? new Ridden(new FlyerKind(state.Flyer).Form) : state.Burden.Rides() ? _session.Rides : null);
         _self.Bucks = state.Buck > 0;
+        _ships.Draw(now, renderClock);
         _islands.Draw(now, _self.Position);
         _hud.Island.Text = _islands.Text;
         _self.Hold(state.Burden is Burden.None or Burden.Flyer && state.Buck == 0 ? _session.InHand?.Index : null, _session.Data);
@@ -1141,6 +1159,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 AddChild(_others[id] = other = new CharacterView(new Color(0.9f, 0.6f, 0.3f), entity.Name));
             // Drawn where they stood on the island then, but on the island where it is now.
             Placed under = _session.Frames.At(pose.Frame, now);
+            // News of the ship they are on may still be on its way.
+            other.Visible = _session.Frames.Has(pose.Frame);
             other.Place(under.ToWorld(pose.Position).ToGodot(), pose.Frame, (float)delta);
             other.Ride(entity.Rides);
             if (entity.Rides?.Driver is { } driver && driver == _session.LocalId && state.Burden == Burden.Boat)
@@ -1175,9 +1195,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (_cameraLift > 0f)
         {
             // Not through a low ceiling
-            _cameraQuery.Transform = new Transform3D(Basis.Identity, head);
-            _cameraQuery.Motion = Vector3.Up * _cameraLift;
-            head += Vector3.Up * _cameraLift * GetWorld3D().DirectSpaceState.CastMotion(_cameraQuery)[0];
+            head += Vector3.Up * _cameraLift * FreeWay(head, Vector3.Up * _cameraLift);
         }
         Vector3 middle = head;
         // With a bow it looks along the way of the arrow.
@@ -1187,9 +1205,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _camera.Fov = Mathf.MoveToward(_camera.Fov, drawn > 0f ? 50f : 65f, (float)delta * 45f);
         if (_cameraSide > 0f)
         {
-            _cameraQuery.Transform = new Transform3D(Basis.Identity, head);
-            _cameraQuery.Motion = _camera.Basis.X * _cameraSide;
-            head += _camera.Basis.X * _cameraSide * GetWorld3D().DirectSpaceState.CastMotion(_cameraQuery)[0];
+            head += _camera.Basis.X * _cameraSide * FreeWay(head, _camera.Basis.X * _cameraSide);
         }
         _camera.Position = head + _camera.Basis.Z * RoomBehind(head, _camera.Basis.Z);
         // Turned in a little, so that the middle of the screen is where a blow goes at the usual distance.

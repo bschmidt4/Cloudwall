@@ -26,7 +26,12 @@ public sealed partial class GameServer
     {
         if (frame == 0)
             Objects!.Drop(at, contents, velocity);
-        else if (_collision.Ray(at, at - new Vector3(0f, LongestDrop, 0f), out var ground))
+        else if (!_collision.Ray(at, at - new Vector3(0f, LongestDrop, 0f), out var ground, out ushort ship))
+            return;
+        // What misses the deck of a ship may still land on something below it.
+        else if ((frame = Frames.FrameOf(ground, ship, frame, CurrentTick)) == 0)
+            Objects!.Drop(ground + new Vector3(0f, DropShape.Height, 0f), contents, default);
+        else
             Objects!.DropAboard(frame, new ObjectPose(Frames.At(frame, CurrentTick).ToLocal(ground + new Vector3(0f, DropShape.Height / 2f, 0f)),
                 Quaternion.CreateFromAxisAngle(Vector3.UnitY, Random.Shared.NextSingle() * MathF.Tau)), contents);
     }

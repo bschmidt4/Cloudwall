@@ -256,6 +256,12 @@ public enum MessageType : byte
     Flyers = 141,
     /// <summary>What happened between the player and one of them: a <see cref="Sim.FlyerNews"/>, which one, and a number.</summary>
     FlyerNews = 142,
+    /// <summary>A ship is near enough to be seen: its number, that of its building, whether it is the player's, what it does, and its pieces.</summary>
+    ShipEnter = 143,
+    /// <summary>The player no longer hears of a ship, because it is far away or no more.</summary>
+    ShipLeave = 144,
+    /// <summary>What ships are about to do, each with its number, up to the end. Sent more than once, because any may be lost. See <see cref="Sim.ShipLeg"/>.</summary>
+    ShipLegs = 145,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

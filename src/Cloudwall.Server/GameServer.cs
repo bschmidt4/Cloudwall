@@ -183,13 +183,17 @@ public sealed partial class GameServer
         UpdatePuzzles();
         foreach (var p in _players.Values)
             if ((p.Id + CurrentTick) % ShowIslandsEvery == 0)
+            {
                 ShowIslands(p);
+                ShowShips(p);
+            }
         _collision.PlaceFrames(Frames, CurrentTick);
         Objects?.Update(CurrentTick);
 
         foreach (var p in _players.Values)
             Simulate(p);
         SeatPassengers();
+        UpdateShips();
         UpdateFlyers();
         UpdateSleepers();
         CrushPeople();
@@ -499,6 +503,7 @@ public sealed partial class GameServer
         WriteWild();
         Send(peer, Delivery.Reliable);
         ShowIslands(p);
+        ShowShips(p);
         if (_terrain != null)
         {
             UpdateGround(p);
@@ -584,6 +589,7 @@ public sealed partial class GameServer
         LetGo(p);
         LosePack(p, cause);
         Spawn(p);
+        ShowShips(p);
         if (_terrain != null)
         {
             // They may wake up far away, and would fall through a floor they don't know of yet.
@@ -604,6 +610,15 @@ public sealed partial class GameServer
         float x = r.Single(), z = r.Single();
         if (!r.Complete)
             return false;
+        if (DeckAt(x, z) is var (ship, deck))
+        {
+            LetGo(p);
+            p.State = new MoveState();
+            PutOn(p, ship, deck, 0f);
+            Rest(p);
+            ShowShips(p);
+            return true;
+        }
         foreach (var island in Islands?.All.Values ?? [])
             if (CurrentTick < island.LostAt && island.Frame.PositionAt(CurrentTick) is var middle && island.Shape.GroundAt(x - middle.X, z - middle.Z) is var soil && !float.IsNaN(soil))
             {
@@ -621,6 +636,7 @@ public sealed partial class GameServer
             p.World.Y += 60f + top.Travel.Y;
         p.State = new MoveState { Position = p.World, Facing = FacingOf(p) };
         Rest(p);
+        ShowShips(p);
         return true;
     }
 
@@ -1000,7 +1016,8 @@ public sealed partial class GameServer
     private void StepPlayer(ServerPlayer p, in PlayerInput input)
     {
         var before = p.State;
-        bool attacks = Locomotion.Step(ref p.State, input, _collision, Frames, CurrentTick);
+        bool attacks = Locomotion.Step(ref p.State, input, _collision, Frames, CurrentTick, p.SteppedAt == 0 ? null : p.SteppedAt);
+        p.SteppedAt = CurrentTick;
         // Each flight wears it out a little, however often it was folded on the way. It never breaks in the air.
         if (p.State.Gliding)
             p.Flew = true;

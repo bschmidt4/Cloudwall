@@ -372,6 +372,14 @@ public sealed class ClientSession : IDisposable
     /// </summary>
     public double FrameTick(double now) => _ahead is { } ahead ? (long)_sequence + ahead + (now - _stepped) * SimConfig.TickRate : ServerTick(now);
 
+    /// <summary>
+    /// The same moment for drawing. After a hiccup that one jumps by a whole tick, and everybody would see fast ships jump with it, so this one
+    /// catches up little by little.
+    /// </summary>
+    public double DrawTick(double now) => FrameTick(now) + _lagBefore + (_lag - _lagBefore) * Math.Clamp(1.0 + (now - _stepped) * SimConfig.TickRate, 0.0, 1.0);
+
+    private double _lag, _lagBefore;
+
     /// <summary>How far the server's ticks are ahead of the numbers of the inputs it plays in them. Always the same, except after a hiccup.</summary>
     private long? _ahead;
     private long _aheadSeen;
@@ -386,7 +394,11 @@ public sealed class ClientSession : IDisposable
         _aheadSeen = seen;
         // One late packet changes it only for a moment.
         if (_ahead == null || _aheadTimes >= 4)
+        {
+            const double most = 5.0;
+            _lag = _ahead is { } was && Math.Abs(_lag + was - seen) < most ? _lag + was - seen : 0.0;
             _ahead = seen;
+        }
     }
 
     /// <summary>The moment other players are drawn at.</summary>
@@ -416,6 +428,8 @@ public sealed class ClientSession : IDisposable
             buttons &= ~Buttons.Attack;
         var input = PlayerInput.Create(++_sequence, moveX, moveY, yaw, buttons, pitch);
         _stepped = now;
+        const double catchUp = 0.1;
+        (_lagBefore, _lag) = (_lag, Math.Abs(_lag) <= catchUp ? 0.0 : _lag - Math.Sign(_lag) * catchUp);
         bool attacked = false;
         if (_collision != null)
         {
@@ -477,7 +491,7 @@ public sealed class ClientSession : IDisposable
             return;
         arrow.Checked = after;
         Vector3 from = arrow.Flight.At(before), to = arrow.Flight.At(after);
-        float? met = _collision!.Meets(from, to, Frames, before + arrow.Lead, after + arrow.Lead);
+        float? met = _collision!.Meets(from, to, Frames, before + arrow.Lead, after + arrow.Lead, out _);
         foreach (var other in _entities.Values)
         {
             Vector3 Feet(double tick) => other.Sample(tick) is var pose ? Frames.At(pose.Frame, tick + arrow.Lead).ToWorld(pose.Position) : default;
@@ -1119,6 +1133,23 @@ public sealed class ClientSession : IDisposable
                 }
                 break;
             }
+            case MessageType.ShipEnter:
+                ReadShip(ref r);
+                break;
+            case MessageType.ShipLeave:
+                if (r.UInt16() is var sailed && !r.Failed)
+                    Frames.RemoveShip(sailed);
+                break;
+            case MessageType.ShipLegs:
+                while (r.Remaining > 0)
+                    if ((r.UInt16(), ShipLeg.Read(ref r)) is var (which, leg) && !r.Failed && leg.Sound && Frames.Ship(which) is { } ship)
+                    {
+                        double tick = FrameTick(_now);
+                        var expected = ship.PlacedAt(tick, Frames).Middle;
+                        ship.Add(leg);
+                        LargestShipJump = MathF.Max(LargestShipJump, Vector3.Distance(expected, ship.PlacedAt(tick, Frames).Middle));
+                    }
+                break;
             case MessageType.IslandPuzzle:
             {
                 var (on, wrong, unlocked) = (r.UInt16(), r.Bool(), r.Bool());
@@ -1706,6 +1737,30 @@ public sealed class ClientSession : IDisposable
             Reconcile(self, acknowledged);
         else
             Predicted = self;
+    }
+
+    /// <summary>For checks: how far a ship was from where it should have been when news of it came too late.</summary>
+    public float LargestShipJump { get; private set; }
+
+    private void ReadShip(ref PacketReader r)
+    {
+        ushort id = r.UInt16();
+        uint building = r.VarUInt();
+        bool mine = r.Bool();
+        var legs = new List<ShipLeg>();
+        for (int n = r.Byte(); n > 0 && !r.Failed; n--)
+            legs.Add(ShipLeg.Read(ref r));
+        var hull = new BuildingMap(Data.Building);
+        var home = hull.Open(building, ShipFrame.Corner, 0f);
+        for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+            if (Piece.Read(ref r, Data.Pieces) is { } piece)
+                hull.Add(home, piece);
+        if (r.Failed || !FrameTable.IsShip(id) || legs.Count == 0 || !legs.TrueForAll(l => l.Sound))
+            return;
+        var ship = new ShipFrame(id) { Hull = hull, Mine = mine };
+        foreach (var leg in legs)
+            ship.Add(leg);
+        Frames.SetShip(ship);
     }
 
     private void Reconcile(in MoveState self, uint acknowledged)

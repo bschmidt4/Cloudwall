@@ -88,6 +88,12 @@ public partial class ServerMain(LaunchArgs args) : Node3D
                 GetTree().Quit(GroundTest.Run(_collision, islands, args.Get("each", 100)) ? 0 : 1);
                 return;
             }
+            if (args.Has("ship-trial"))
+            {
+                GetTree().Quit(TestShip.Try(_collision, LoadData()) ? 0 : 1);
+                SetPhysicsProcess(false);
+                return;
+            }
             _logTest?.Tick();
             _server!.Tick();
         }
@@ -194,6 +200,12 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         // For checks: all islands near the cliffs break loose this many seconds after the start.
         if (args.Get("falls-in", 0) is > 0 and var falls)
             server.DropIslands(server.CurrentTick + (uint)(falls * SimConfig.TickRate));
+        // For checks: ships that fly by themselves, this many of them.
+        for (int i = 0; i < args.Get("test-ships", 0); i++)
+        {
+            var from = map.Land.Starts[0];
+            server.Launch(TestShip.Plan(LoadData()), new NVector3(from.X + i * 45f, map.HeightAt(from.X, from.Z) + 120f, from.Z), 0.4f * i, "check").Steered = TestShip.Fly;
+        }
         // Risk test: scatter logs around the first start point and keep some of them rolling.
         if (args.Get("logs", 0) is > 0 and var logs)
             _logTest = new LogTest(server.Objects!, map, logs, args.Get("rolling", 30), args.Get("log-radius", 90));

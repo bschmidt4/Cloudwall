@@ -16,7 +16,7 @@ public partial class Downfall : MultiMeshInstance3D
 
     private readonly float[] _tops = new float[Side * Side];
     private readonly byte[] _bytes = new byte[Side * Side * sizeof(float)];
-    private readonly PhysicsRayQueryParameters3D _down = new() { CollisionMask = GodotCollision.WorldLayer };
+    private readonly PhysicsRayQueryParameters3D _down = new() { CollisionMask = GodotCollision.WorldLayer | GodotCollision.ShipLayer };
     private readonly ShaderMaterial _material = Look.Material("downfall", ("box", Box));
     private Image _image = null!;
     private ImageTexture _texture = null!;

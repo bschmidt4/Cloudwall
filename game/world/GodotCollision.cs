@@ -26,12 +26,18 @@ public sealed class GodotCollision : ICollisionWorld
     public const uint SoilLayer = 64;
     /// <summary>Built of stone, which nobody can climb.</summary>
     public const uint SmoothLayer = 32;
+    /// <summary>The hulls of ships and what stands on them. Loose things pass through, because these jump instead of moving.</summary>
+    public const uint ShipLayer = 128;
+    /// <summary>Everything that people can stand on or bump into, and what wheels can.</summary>
+    private const uint ForPeople = WorldLayer | CartLayer | ShipLayer, ForWheels = WorldLayer | ShipLayer;
     private const float Margin = 0.01f;
 
     private readonly Rid _space;
     private readonly Rid _probe;
     private readonly CapsuleShape3D _shape = new() { Radius = Locomotion.CapsuleRadius, Height = Locomotion.CapsuleHeight }, _riderShape = new() { Radius = Locomotion.RiderRadius, Height = Locomotion.RiderHeight };
     private readonly Rid _rider;
+    /// <summary>For looking for ships only.</summary>
+    private readonly Rid _boarder;
     private readonly Rider _riding;
     private readonly PhysicsTestMotionParameters3D _parameters = new() { Margin = Margin, MaxCollisions = 6 };
     private readonly PhysicsTestMotionResult3D _result = new();
@@ -40,22 +46,26 @@ public sealed class GodotCollision : ICollisionWorld
     /// <summary>The stone balls on each island that has any.</summary>
     private readonly Dictionary<ushort, Rid[]> _balls = [];
     private readonly SphereShape3D _ball = new() { Radius = IslandShape.BallRadius };
+    private readonly SortedDictionary<ushort, (ShipFrame Frame, ShipBodies Bodies)> _ships = [];
+    private readonly Dictionary<Rid, ushort> _shipOf = [];
+    private readonly PieceShapes _pieceShapes = new();
 
     public GodotCollision(Rid space)
     {
         _space = space;
         _probe = Probe(_shape);
         _rider = Probe(_riderShape);
+        _boarder = Probe(_shape, ShipLayer);
         _riding = new Rider(this);
     }
 
-    private Rid Probe(Shape3D shape)
+    private Rid Probe(Shape3D shape, uint meets = ForPeople)
     {
         Rid probe = PhysicsServer3D.BodyCreate();
         PhysicsServer3D.BodySetMode(probe, PhysicsServer3D.BodyMode.Kinematic);
         PhysicsServer3D.BodyAddShape(probe, shape.GetRid());
         PhysicsServer3D.BodySetCollisionLayer(probe, 0);
-        PhysicsServer3D.BodySetCollisionMask(probe, WorldLayer | CartLayer);
+        PhysicsServer3D.BodySetCollisionMask(probe, meets);
         PhysicsServer3D.BodySetSpace(probe, _space);
         return probe;
     }
@@ -75,11 +85,35 @@ public sealed class GodotCollision : ICollisionWorld
 
     public bool SweepWheels(NVector3 axle, NVector3 motion, out SweepHit hit)
     {
-        PhysicsServer3D.BodySetCollisionMask(_probe, WorldLayer);
+        PhysicsServer3D.BodySetCollisionMask(_probe, ForWheels);
         bool any = Sweep(axle, motion, out hit);
-        PhysicsServer3D.BodySetCollisionMask(_probe, WorldLayer | CartLayer);
+        PhysicsServer3D.BodySetCollisionMask(_probe, ForPeople);
         return any;
     }
+
+    public float? Reaches(ushort ship, NVector3 feet, NVector3 motion)
+    {
+        if (!_ships.ContainsKey(ship))
+            return null;
+        if (_ships.Count > 1)
+            _parameters.ExcludeBodies = [.. _ships.Where(s => s.Key != ship).SelectMany(s => s.Value.Bodies.All)];
+        bool any = Sweep(_boarder, Locomotion.CapsuleHeight, feet, motion, out var hit);
+        if (_ships.Count > 1)
+            _parameters.ExcludeBodies = [];
+        return any ? hit.Travel.Length() : null;
+    }
+
+    public bool SweepBeside(ushort ship, NVector3 feet, NVector3 motion, out SweepHit hit)
+    {
+        if (_ships.TryGetValue(ship, out var its))
+            _parameters.ExcludeBodies = [.. its.Bodies.All];
+        bool any = Sweep(feet, motion, out hit);
+        _parameters.ExcludeBodies = [];
+        return any;
+    }
+
+    /// <summary>Which ship and which piece of it a body and one of its shapes are, or nothing.</summary>
+    public (ushort Ship, uint Piece)? ShipPiece(Rid body, int shape) => _shipOf.TryGetValue(body, out ushort ship) ? (ship, _ships[ship].Bodies.PieceOf(body, shape)) : null;
 
     public bool Sweep(NVector3 feet, NVector3 motion, out SweepHit hit) => Sweep(_probe, Locomotion.CapsuleHeight, feet, motion, out hit);
 
@@ -121,59 +155,84 @@ public sealed class GodotCollision : ICollisionWorld
         return PhysicsServer3D.SpaceGetDirectState(_space).IntersectRay(_sight).Count > 0;
     }
 
-    private readonly PhysicsRayQueryParameters3D _flight = new() { CollisionMask = WorldLayer | CartLayer | WallLayer };
+    private readonly PhysicsRayQueryParameters3D _flight = new() { CollisionMask = WorldLayer | CartLayer | WallLayer | ShipLayer };
 
-    public bool Ray(NVector3 from, NVector3 to, out NVector3 at)
+    public bool Ray(NVector3 from, NVector3 to, out NVector3 at) => Ray(from, to, out at, out _);
+
+    public bool Ray(NVector3 from, NVector3 to, out NVector3 at, out ushort ship)
     {
-        at = to;
+        (at, ship) = (to, 0);
         Ground?.Prepare(to);
         (_flight.From, _flight.To) = (from.ToGodot(), to.ToGodot());
         var hit = PhysicsServer3D.SpaceGetDirectState(_space).IntersectRay(_flight);
         if (hit.Count == 0)
             return false;
         at = hit["position"].AsVector3().ToShared();
+        if (_ships.Count > 0)
+            ship = _shipOf.GetValueOrDefault(hit["rid"].AsRid());
         return true;
     }
 
     /// <summary>The moment that the islands were placed at.</summary>
     private double _placed;
 
-    public float? Meets(NVector3 from, NVector3 to, FrameTable frames, double before, double after)
+    public float? Meets(NVector3 from, NVector3 to, FrameTable frames, double before, double after, out ushort ship)
     {
+        const float still = 0.02f;
         float length = Mathf.Max(NVector3.Distance(from, to), 1e-3f);
-        float? Along(NVector3 start, NVector3 end) => Ray(start, end, out var at) ? Mathf.Clamp(NVector3.Distance(start, at) / Mathf.Max(NVector3.Distance(start, end), 1e-3f), 0f, 1f) : null;
+        float? nearest = null;
+        ship = 0;
+        Godot.Collections.Array<Rid> seen = [];
+        // Whatever is somewhere else at those moments is looked at by itself, from where it is now. Everything else is then met as it is.
+        void Alone(ushort id, NVector3 first, NVector3 last, uint mask, Godot.Collections.Array<Rid> bodies, ref ushort ship)
+        {
+            (_only.From, _only.To, _only.CollisionMask) = (first.ToGodot(), last.ToGodot(), mask);
+            _only.Exclude = [];
+            seen.AddRange(bodies);
+            for (int tries = 0; tries < 4 && PhysicsServer3D.SpaceGetDirectState(_space).IntersectRay(_only) is { Count: > 0 } hit; tries++)
+            {
+                if (bodies.Contains(hit["rid"].AsRid()))
+                {
+                    float met = Mathf.Clamp(_only.From.DistanceTo(hit["position"].AsVector3()) / Mathf.Max(_only.From.DistanceTo(_only.To), 1e-3f), 0f, 1f);
+                    if (!(met >= nearest))
+                        (nearest, ship) = (met, FrameTable.IsShip(id) ? id : (ushort)0);
+                    return;
+                }
+                _only.Exclude = [.. _only.Exclude, hit["rid"].AsRid()];
+            }
+        }
         foreach (var (id, island) in _islands)
         {
             if (frames.Get(id) is not { } frame)
                 continue;
             NVector3 now = frame.PositionAt(_placed), first = now - frame.PositionAt(before), last = now - frame.PositionAt(after), away = from - frame.PositionAt(before);
-            if (away.X * away.X + away.Z * away.Z > (frame.Radius + length) * (frame.Radius + length) || Mathf.Max(first.LengthSquared(), last.LengthSquared()) < 0.02f * 0.02f)
+            if (away.X * away.X + away.Z * away.Z > (frame.Radius + length) * (frame.Radius + length) || Mathf.Max(first.LengthSquared(), last.LengthSquared()) < still * still)
                 continue;
-            // Seen from the island, with nothing else in the way, and then everything but the island.
-            Godot.Collections.Array<Rid> bodies = [island.Ground, island.Ruins, island.Door, .. _balls.GetValueOrDefault(id) ?? []];
-            (_only.From, _only.To) = ((from + first).ToGodot(), (to + last).ToGodot());
-            float? met = null;
-            _only.Exclude = [];
-            for (int tries = 0; tries < 4 && PhysicsServer3D.SpaceGetDirectState(_space).IntersectRay(_only) is { Count: > 0 } hit; tries++)
-            {
-                if (bodies.Contains(hit["rid"].AsRid()))
-                {
-                    met = Mathf.Clamp(_only.From.DistanceTo(hit["position"].AsVector3()) / Mathf.Max(_only.From.DistanceTo(_only.To), 1e-3f), 0f, 1f);
-                    break;
-                }
-                _only.Exclude = [.. _only.Exclude, hit["rid"].AsRid()];
-            }
-            _flight.Exclude = bodies;
-            float? other = Along(from, to);
-            _flight.Exclude = [];
-            return met < other || other == null ? met : other;
+            Alone(id, from + first, to + last, WorldLayer | WallLayer, [island.Ground, island.Ruins, island.Door, .. _balls.GetValueOrDefault(id) ?? []], ref ship);
         }
-        return Along(from, to);
+        foreach (var (id, (frame, bodies)) in _ships)
+        {
+            Placed then = frame.PlacedAt(before, frames), now = frame.PlacedAt(_placed, frames);
+            var (least, most) = frame.Box;
+            NVector3 local = then.ToLocal(from), outside = local - NVector3.Clamp(local, least, most);
+            // It moves as well meanwhile, but never far in the moment that an arrow takes for this.
+            if (outside.Length() > length + 2f)
+                continue;
+            NVector3 first = now.ToWorld(local), last = now.ToWorld(frame.PlacedAt(after, frames).ToLocal(to));
+            if (NVector3.Distance(first, from) >= still || NVector3.Distance(last, to) >= still)
+                Alone(id, first, last, ShipLayer, [.. bodies.All], ref ship);
+        }
+        _flight.Exclude = seen;
+        bool any = Ray(from, to, out var at, out ushort other);
+        _flight.Exclude = [];
+        if (any && Mathf.Clamp(NVector3.Distance(from, at) / length, 0f, 1f) is var part && !(part >= nearest))
+            (nearest, ship) = (part, other);
+        return nearest;
     }
 
     private readonly PhysicsRayQueryParameters3D _only = new() { CollisionMask = WorldLayer | WallLayer };
 
-    private readonly PhysicsRayQueryParameters3D _hook = new() { CollisionMask = WorldLayer | WallLayer };
+    private readonly PhysicsRayQueryParameters3D _hook = new() { CollisionMask = WorldLayer | WallLayer | ShipLayer };
     /// <summary>Ground this level is covered in soil or snow.</summary>
     private const float Soil = 0.75f;
 
@@ -190,6 +249,7 @@ public sealed class GodotCollision : ICollisionWorld
         Rid body = hit["rid"].AsRid();
         uint layer = PhysicsServer3D.BodyGetCollisionLayer(body);
         bool soil = (layer & SoilLayer) != 0;
+        frame = _shipOf.GetValueOrDefault(body);
         foreach (var (id, island) in _islands)
             if (body == island.Ground || body == island.Ruins || body == island.Door)
                 // The ground is its first shape, and trees and boulders are the others.
@@ -257,9 +317,36 @@ public sealed class GodotCollision : ICollisionWorld
 
     private bool Distant(MovingFrame frame, double tick) => Watching != null && ((frame.PositionAt(tick) - Watching()) with { Y = 0f }).Length() > frame.Radius + AtOnce;
 
+    /// <summary>The moment that everything was put where it is.</summary>
+    public double PlacedAt => _placed;
+
+    private void PlaceShips(FrameTable frames, double tick)
+    {
+        // One that comes back is a new one, even if it has the same number.
+        foreach (ushort gone in _ships.Where(s => frames.Ship(s.Key) != s.Value.Frame).Select(s => s.Key).ToList())
+        {
+            foreach (var body in _ships[gone].Bodies.All)
+                _shipOf.Remove(body);
+            _ships[gone].Bodies.Free();
+            _ships.Remove(gone);
+        }
+        foreach (var ship in frames.Ships)
+        {
+            if (!_ships.TryGetValue(ship.Id, out var its))
+            {
+                _ships[ship.Id] = its = (ship, new ShipBodies(ship, _space, _pieceShapes));
+                foreach (var body in its.Bodies.All)
+                    _shipOf[body] = ship.Id;
+            }
+            its.Bodies.Place(ship.PlacedAt(tick, frames));
+        }
+    }
+
     public void PlaceFrames(FrameTable frames, double tick)
     {
         _placed = tick;
+        if (_ships.Count > 0 || frames.Ships.Count > 0)
+            PlaceShips(frames, tick);
         bool built = false;
         if (_shaping.Count > 0)
             foreach (ushort gone in _shaping.Keys.Where(id => frames.Get(id) == null).ToList())
@@ -353,6 +440,11 @@ public sealed class GodotCollision : ICollisionWorld
         Ground?.Free();
         PhysicsServer3D.FreeRid(_probe);
         PhysicsServer3D.FreeRid(_rider);
+        PhysicsServer3D.FreeRid(_boarder);
+        foreach (var (_, bodies) in _ships.Values)
+            bodies.Free();
+        _ships.Clear();
+        _shipOf.Clear();
         foreach (var (ground, ruins, door, _) in _islands.Values)
         {
             PhysicsServer3D.FreeRid(ground);
