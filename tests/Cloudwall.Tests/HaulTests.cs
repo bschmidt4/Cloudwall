@@ -140,6 +140,7 @@ public sealed class HaulTests
                 kept = AddLog(s, Start() + new Vector3(0, 0, 9f));
                 cart = AddCart(s, Start() + new Vector3(6f, 0, 2.5f), Start() + new Vector3(6f, 0, 8f));
                 used = AddCart(s, Start() + new Vector3(0, 0, 2.5f), Start() + new Vector3(0, 0, 8f));
+                s.Objects.AddFlyer(0, new ObjectPose(Start() + new Vector3(9f, 0f, 9f), Quaternion.Identity), new FlyerKind(3), "Ann", 40f);
                 s.Run(30);
                 s.Server.SaveNow();
                 // As if the server had been running for that long
@@ -165,6 +166,7 @@ public sealed class HaulTests
                 s.Run(900);
                 Assert.Null(s.Objects.FormOf(log));
                 Assert.Null(s.Objects.FormOf(cart));
+                Assert.Single(s.Objects.Flyers);
                 Assert.All([moved, used, kept], id => Assert.NotNull(s.Objects.FormOf(id)));
                 Assert.Equal(1, s.Objects.CargoOf(used)!.Sum(c => c.Count));
                 // How long it has lain there is saved now and then.

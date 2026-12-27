@@ -464,6 +464,22 @@ public sealed class FlyerTests : IDisposable
     }
 
     [Fact]
+    public void Nobody_leaves_one_on_an_island_that_is_about_to_go()
+    {
+        var (s, ann) = Rider();
+        var island = s.Server.Islands!.All.Values.First(i => s.Server.CurrentTick + 9000 < i.LeavesAt);
+        s.Server.SteedOf(ann.LocalId)!.Perch = null;
+        // It has half a minute left.
+        s.Server.CurrentTick = island.LeavesAt - 900;
+        var top = island.Shape.GroundAt(0f, 0f);
+        s.Server.MoveTo(ann.LocalId, island.Frame.PositionAt(s.Server.CurrentTick) + new Vector3(0f, top + 6f, 0f));
+        s.Run(3);
+        ann.PutDown();
+        s.Run(5);
+        Assert.NotEqual(island.Id, s.Objects.FrameOf(Assert.Single(s.Objects.Flyers)));
+    }
+
+    [Fact]
     public void Getting_off_for_a_moment_is_no_rest()
     {
         var (s, ann) = Rider();

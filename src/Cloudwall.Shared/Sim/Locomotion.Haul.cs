@@ -56,7 +56,7 @@ public static partial class Locomotion
     /// character stays where they were.
     /// </summary>
     /// <param name="before">Where they stood before this step.</param>
-    private static void Haul(ref MoveState s, Vector3 before, ref Vector3 feet, ref Vector3 velocity, bool grounded, ICollisionWorld world)
+    private static void Haul(ref MoveState s, Vector3 before, ref Vector3 feet, ref Vector3 velocity, bool grounded, ICollisionWorld world, FrameTable frames, double tick)
     {
         static Vector3 Flat(Vector3 v) => v with { Y = 0f };
         // Someone may have raised or dug away the ground below the wheels.
@@ -65,6 +65,12 @@ public static partial class Locomotion
             s.Axle.Y += buried;
         else if (world.SweepWheels(s.Axle, new Vector3(0f, -MaxCartTilt, 0f), out var below))
             s.Axle += below.Travel;
+        // A ship came in under it.
+        if (OverShip(s.Axle, world, frames, tick))
+        {
+            s.Unhitch();
+            return;
+        }
         Vector3 to = Flat(feet - s.Axle);
         float distance = to.Length();
         float more = s.Burden == Burden.Team ? HorseLength : 0f, shortest = CartShape.Shortest + more, longest = CartShape.Longest + more;
@@ -78,7 +84,7 @@ public static partial class Locomotion
         if (gap == 0f)
             return;
         Vector3 motion = to / distance * Math.Clamp(gap, -MaxCartStep, MaxCartStep);
-        if (Roll(ref s.Axle, motion, world))
+        if (Roll(ref s.Axle, motion, world, frames, tick))
             return;
         // It is stuck, so only let them move in a way that slackens the shafts.
         float gapBefore = Flat(before - s.Axle).Length();
@@ -94,8 +100,34 @@ public static partial class Locomotion
         velocity = Vector3.Zero;
     }
 
+    /// <summary>Whether the first solid thing right below a place is a ship.</summary>
+    private static bool OverShip(Vector3 at, ICollisionWorld world, FrameTable frames, double tick)
+    {
+        const float above = 0.5f, below = 0.8f;
+        foreach (var ship in frames.Ships)
+            if (ship.Contains(ship.PlacedAt(tick, frames).ToLocal(at), alreadyAboard: true))
+                return world.Ray(at + new Vector3(0f, above, 0f), at - new Vector3(0f, below, 0f), out _, out ushort found) && found != 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Horses, boats and carts stay on the land, as a ship would fly off from under them. They stop before a deck, and whoever comes down
+    /// on one with them loses hold of them.
+    /// </summary>
+    /// <param name="stood">Whether they were on the ground before this step, which was at <paramref name="before"/>.</param>
+    private static void KeepOffShips(ref MoveState s, bool stood, Vector3 before, ref Vector3 feet, ICollisionWorld world, FrameTable frames, double tick)
+    {
+        // Whoever only sits in a boat goes where it goes.
+        if (!(s.Burden.Pulls() || s.Burden.Rides()) || s.Burden == Burden.Seat || !s.Grounded || !OverShip(feet, world, frames, tick))
+            return;
+        if (stood && !OverShip(before, world, frames, tick))
+            (feet, s.Velocity) = (before, Vector3.Zero);
+        else
+            s.LetGo();
+    }
+
     /// <summary>Rolls the wheels over the ground. Returns false, and leaves them alone, if something is in the way.</summary>
-    private static bool Roll(ref Vector3 axle, Vector3 motion, ICollisionWorld world)
+    private static bool Roll(ref Vector3 axle, Vector3 motion, ICollisionWorld world, FrameTable frames, double tick)
     {
         Vector3 p = axle, lift = new(0f, WheelLift, 0f);
         p += world.SweepWheels(p, lift, out var up) ? up.Travel : lift;
@@ -106,6 +138,8 @@ public static partial class Locomotion
         if (!world.SweepWheels(p, new Vector3(0f, -(p.Y - axle.Y) - WheelDrop, 0f), out var down) || down.Normal.Y < MinFloorY)
             return false;
         p += down.Travel;
+        if (OverShip(p, world, frames, tick))
+            return false;
         float rise = -(down.Normal.X * motion.X + down.Normal.Z * motion.Z) / (down.Normal.Y * motion.Length());
         // One that is too deep already may still come out toward the shore.
         float depth = world.WaterAt(p, out _) - p.Y;

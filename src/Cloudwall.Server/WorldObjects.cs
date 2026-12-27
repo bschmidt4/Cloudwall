@@ -791,7 +791,8 @@ public sealed class WorldObjects
             }
         foreach (var item in _items.Values)
         {
-            if (item.Moving || item.Prop || item.Frame != 0 || item.Kind is ObjectKind.Drop or ObjectKind.Campfire)
+            // A tame flying animal waits for its owner however long they are away.
+            if (item.Moving || item.Prop || item.Frame != 0 && !item.Form.IsWood || item.Kind is ObjectKind.Drop or ObjectKind.Campfire or ObjectKind.Flyer)
                 continue;
             item.Idle += RotSeconds;
             if (item.Idle >= (item.Form.IsWood ? _data.LogDays : _data.StandDays) * 86400L)

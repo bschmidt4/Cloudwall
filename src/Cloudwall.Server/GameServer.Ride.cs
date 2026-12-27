@@ -98,6 +98,7 @@ public sealed partial class GameServer
         p.State.Set(MoveFlags.Swimming, false);
         p.State.Set(MoveFlags.Grounded, true);
         p.World = at;
+        p.Stood = (at, facing);
         if (p.Chest != 0)
         {
             p.Chest = 0;
@@ -134,13 +135,19 @@ public sealed partial class GameServer
         }
     }
 
+    /// <summary>Where what someone rides would be left: where they are, or where it last stood if there is a ship below, which would fly off without it.</summary>
+    private (Vector3 At, float Facing) LeavesAt(ServerPlayer p) =>
+        FrameTable.IsShip(p.State.Frame) || _ships.Count > 0 && _collision.Ray(p.World + new Vector3(0f, 0.5f, 0f), p.World - new Vector3(0f, LongestDrop, 0f), out _, out ushort ship) && ship != 0
+            ? p.Stood : (p.World, p.State.Facing);
+
     /// <summary>Leaves what someone rode where they are, or to whoever sits behind them.</summary>
     private void LeaveMount(ServerPlayer p)
     {
         if (p.Mount is not { } mount)
             return;
         p.Mount = null;
-        if (mount.Form.Kind == ObjectKind.Boat && PassengerOf(p) is { } next)
+        var (at, facing) = LeavesAt(p);
+        if (mount.Form.Kind == ObjectKind.Boat && PassengerOf(p) is { } next && !FrameTable.IsShip(p.State.Frame))
         {
             next.Driver = 0;
             next.Mount = mount;
@@ -149,8 +156,8 @@ public sealed partial class GameServer
         }
         Objects!.Forget(mount.Id);
         // It didn't come along onto an island, and there is nothing below it there.
-        if (p.State.Frame == 0)
-            Objects.Add(MountShape.Pose(p.World, p.State.Facing), resting: false, mount.Form, mount.Contents);
+        if (p.State.Frame == 0 || FrameTable.IsShip(p.State.Frame))
+            Objects.Add(MountShape.Pose(at, facing), resting: false, mount.Form, mount.Contents);
     }
 
     /// <summary>Someone gets off, or lets go of the cart behind their horse.</summary>
@@ -251,7 +258,7 @@ public sealed partial class GameServer
     private void SaveMounts(WorldChanges changes)
     {
         foreach (var p in _players.Values)
-            if (p.Mount is { } mount)
-                changes.Objects.Add(new SavedObject(mount.Id, mount.Form, MountShape.Pose(p.World, p.State.Facing), false, SavedStack.From(mount.Contents, _options.Data)));
+            if (p.Mount is { } mount && LeavesAt(p) is var (at, facing))
+                changes.Objects.Add(new SavedObject(mount.Id, mount.Form, MountShape.Pose(at, facing), false, SavedStack.From(mount.Contents, _options.Data)));
     }
 }

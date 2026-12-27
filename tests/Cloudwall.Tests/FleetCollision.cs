@@ -95,7 +95,14 @@ internal sealed class FleetCollision(ICollisionWorld land) : ICollisionWorld
     public bool HookHolds(Vector3 at) => _ships.Values.Any(s => s.Boxes.Any(b => b.DistanceTo(s.At.ToLocal(at)) < 0.1f)) || land.HookHolds(at);
 
     public ICollisionWorld Riding => _ships.Count == 0 ? land.Riding : this;
-    public bool SweepWheels(Vector3 axle, Vector3 motion, out SweepHit hit) => land.SweepWheels(axle, motion, out hit);
+    public bool SweepWheels(Vector3 axle, Vector3 motion, out SweepHit hit)
+    {
+        bool any = land.SweepWheels(axle, motion, out hit);
+        foreach (var ship in _ships.Values)
+            if (Sweep(ship, axle, motion, out var other) && (!any || other.Travel.LengthSquared() < hit.Travel.LengthSquared()))
+                (any, hit) = (true, other);
+        return any;
+    }
     public bool OnRoad(Vector3 feet) => land.OnRoad(feet);
     public float GroundAt(Vector3 feet) => land.GroundAt(feet);
     public float WaterAt(Vector3 feet, out Vector3 flow) => land.WaterAt(feet, out flow);

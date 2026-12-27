@@ -242,7 +242,8 @@ public static partial class Locomotion
 
         if (s.Burden.Rides())
         {
-            Ride(ref s, direction, (input.Buttons & Buttons.Sprint) != 0 && move != Vector2.Zero, (input.Buttons & Buttons.Jump) != 0, ref feet, surface, flow, world);
+            Ride(ref s, direction, (input.Buttons & Buttons.Sprint) != 0 && move != Vector2.Zero, (input.Buttons & Buttons.Jump) != 0, ref feet, surface, flow, world, frames, tick);
+            KeepOffShips(ref s, !fell, start, ref feet, world, frames, tick);
             s.Position = feet - frameOrigin;
             frames.Reframe(ref s, tick, world);
             // Horses and boats stay behind on the land.
@@ -380,13 +381,14 @@ public static partial class Locomotion
         }
 
         if (s.Burden.Pulls())
-            Haul(ref s, start, ref feet, ref horizontal, grounded, world);
+            Haul(ref s, start, ref feet, ref horizontal, grounded, world, frames, tick);
 
         s.AirTicks = grounded ? (byte)0 : jumped || s.AirTicks == byte.MaxValue || s.Climbing ? byte.MaxValue : (byte)(s.AirTicks + 1);
         s.Set(MoveFlags.Grounded, grounded);
         if (grounded || s.Climbing)
             s.Set(MoveFlags.Gliding, false);
         s.Velocity = horizontal with { Y = vertical };
+        KeepOffShips(ref s, !fell, start, ref feet, world, frames, tick);
         s.Position = feet - frameOrigin;
         frames.Reframe(ref s, tick, world);
 

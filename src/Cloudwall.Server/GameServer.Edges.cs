@@ -19,6 +19,11 @@ public sealed partial class GameServer
     /// <summary>After this many seconds without anyone awake aboard, a ship that is not tied up begins to sink, this fast.</summary>
     private const double Forsaken = 600;
     private const float ForsakenSinks = 0.05f;
+    /// <summary>
+    /// After this many seconds without anyone awake aboard, a ship that is not tied up falls apart with all that is on it, or those left on the ground
+    /// would use up the room for new ones. Not while someone sleeps aboard, who is gone after a while as well.
+    /// </summary>
+    internal const double GivenUp = 3 * 24 * 3600;
     /// <summary>An island pushes ships out of its way this much faster than it drifts.</summary>
     private const float Shoves = 1.5f;
 
@@ -148,9 +153,14 @@ public sealed partial class GameServer
         var at = ship.Frame.Last.PlacedAt(head, Frames);
         Vector3 want = at.Out(wish.Speed);
         bool still = at.Speed == default && at.Spin == 0f && want == default && wish.Spin == 0f;
+        // One that nobody steers and that can't sink any further lies still as well, but goes on trying.
+        bool lies = at.Speed == default && at.Spin == 0f && ship.Empty > GoesOn && (ship.Blocked & Ways.Upright) != 0;
         // Something may come its way even then.
-        if (still && (CurrentTick + ship.Id) % 6 != 0)
+        if ((still || lies) && (CurrentTick + ship.Id) % 6 != 0)
+        {
+            wish = default;
             return null;
+        }
         var (low, high) = Cliffs;
         if (at.Middle.Y > high + Highest && want.Y > 0f)
             want.Y = 0f;
@@ -292,14 +302,18 @@ public sealed partial class GameServer
     private void LoseShips()
     {
         uint head = CurrentTick + ShipHelm.Lead;
-        List<Ship>? lost = null;
+        List<Ship>? lost = null, left = null;
         foreach (var ship in _ships.Values)
         {
             if (ship.Tied > 0 && Leaves((ushort)ship.Tied, head))
                 Untie(ship, head);
             if (ship.Frame.PlacedAt(CurrentTick, Frames).Middle.Y < _options.VoidHeight)
                 (lost ??= []).Add(ship);
+            else if (ship.Tied < 0 && ship.Empty > GivenUp && !People.Any(p => p.State.Frame == ship.Id))
+                (left ??= []).Add(ship);
         }
+        foreach (var ship in left ?? [])
+            Scrap(ship);
         foreach (var ship in lost ?? [])
             LoseShip(ship, DeathCause.Void);
     }

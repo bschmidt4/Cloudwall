@@ -22,10 +22,15 @@ public sealed partial class GameServer
     /// Leaves things behind. On land they fall. On an island they lie on the ground below at once, because nothing rolls or slides there,
     /// or are lost to the void where there is none.
     /// </summary>
-    private void Leave(ushort frame, Vector3 at, ItemStack[] contents, Vector3 velocity)
+    internal void Leave(ushort frame, Vector3 at, ItemStack[] contents, Vector3 velocity)
     {
         if (frame == 0)
-            Objects!.Drop(at, contents, velocity);
+        {
+            if (OntoShip(at, velocity) is { } meets)
+                LetFall(meets.Ship, meets.At, contents);
+            else
+                Objects!.Drop(at, contents, velocity);
+        }
         else if (!_collision.Ray(at, at - new Vector3(0f, LongestDrop, 0f), out var ground, out ushort ship))
             return;
         // What misses the deck of a ship may still land on something below it.
@@ -34,6 +39,26 @@ public sealed partial class GameServer
         else
             Objects!.DropAboard(frame, new ObjectPose(Frames.At(frame, CurrentTick).ToLocal(ground + new Vector3(0f, DropShape.Height / 2f, 0f)),
                 Quaternion.CreateFromAxisAngle(Vector3.UnitY, Random.Shared.NextSingle() * MathF.Tau)), contents);
+    }
+
+    /// <summary>
+    /// Where something that is thrown from the land or in the air meets a ship first, or null. Loose things fall through ships, so it has to be known
+    /// beforehand. From higher up a ship is somewhere else by the time that it would land.
+    /// </summary>
+    private (ushort Ship, Vector3 At)? OntoShip(Vector3 at, Vector3 velocity)
+    {
+        const float step = 0.1f, seconds = 2f, gravity = 15.7f, near = 80f;
+        if (!_ships.Values.Any(s => Vector3.Distance(Under(s).Middle, at) < near))
+            return null;
+        for (float t = 0f; t < seconds; t += step)
+        {
+            Vector3 next = at + velocity * step;
+            if (_collision.Ray(at, next, out var hit, out ushort ship))
+                // From just before it, or what hits the side of a hull would end up inside of it.
+                return ship == 0 ? null : (ship, hit - Vector3.Normalize(next - at) * 0.1f);
+            (at, velocity) = (next, velocity - new Vector3(0f, gravity * step, 0f));
+        }
+        return null;
     }
 
     /// <summary>Fills the chests of islands that are new, and lets animals live on them.</summary>

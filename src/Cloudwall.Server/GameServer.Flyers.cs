@@ -308,7 +308,7 @@ public sealed partial class GameServer
         if (p.World.Y < _options.VoidHeight)
             return null;
         // Close below, or far below if it has no place to go back to
-        if (Under(LandsBelow) is { } close)
+        if (Under(LandsBelow) is { } close && Stays(close.Frame))
             return close;
         if (!near && steed.Perch is { } perch && Stays(perch.Frame))
             return perch;

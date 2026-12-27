@@ -157,8 +157,14 @@ public sealed partial class GameServer
             // Beside a wall it slides down along them, which is nothing to be knocked over by.
             p.NextCrushTick = Math.Max(p.NextCrushTick, CurrentTick + CrushEveryTicks);
         }
-        if (p.Mount != null && p.State.Burden is not (Burden.Horse or Burden.Team or Burden.Boat))
-            LeaveMount(p);
+        if (p.Mount != null)
+        {
+            if (p.State.Burden is not (Burden.Horse or Burden.Team or Burden.Boat))
+                LeaveMount(p);
+            // Nobody on one ever stands on a ship. See Locomotion.
+            else if (p.State.Grounded)
+                p.Stood = (p.World, p.State.Facing);
+        }
         UpdateSteed(p);
         if (p.State.Burden != Burden.Seat)
             p.Driver = 0;

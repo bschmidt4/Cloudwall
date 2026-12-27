@@ -20,7 +20,7 @@ public static partial class Locomotion
 
     /// <summary>One tick of someone on a horse or in a boat. They can't do anything else there.</summary>
     /// <param name="fast">Whether they are in a hurry.</param>
-    private static void Ride(ref MoveState s, Vector3 direction, bool fast, bool jump, ref Vector3 feet, float surface, Vector3 flow, ICollisionWorld narrow)
+    private static void Ride(ref MoveState s, Vector3 direction, bool fast, bool jump, ref Vector3 feet, float surface, Vector3 flow, ICollisionWorld narrow, FrameTable frames, double tick)
     {
         const float dt = SimConfig.TickDelta;
         // Whoever only sits in a boat goes where it goes.
@@ -80,7 +80,7 @@ public static partial class Locomotion
         }
         s.Recover(StaminaRecovery);
         if (team)
-            Haul(ref s, start, ref feet, ref horizontal, grounded, narrow);
+            Haul(ref s, start, ref feet, ref horizontal, grounded, narrow, frames, tick);
         // A horse looks where it goes, and not at once where it is told to.
         if (moving)
             s.Facing = TurnTo(s.Facing, MathF.Atan2(-direction.X, -direction.Z), (boat ? 1.6f : 6f) * dt);
