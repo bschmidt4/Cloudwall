@@ -77,5 +77,10 @@
   { "makes": "stone_doorway", "needs": { "stone": 9 }, "seconds": 5, "at": "bench" },
   { "makes": "stone_stairs", "needs": { "stone": 14 }, "seconds": 6, "at": "bench" },
   { "makes": "stone_pillar", "needs": { "stone": 5 }, "seconds": 3, "at": "bench" },
-  { "makes": "hatch", "needs": { "stone": 16, "plank": 10 }, "seconds": 10, "at": "bench" }
+  { "makes": "hatch", "needs": { "stone": 16, "plank": 10 }, "seconds": 10, "at": "bench" },
+  { "makes": "keel", "needs": { "plank": 12 }, "seconds": 8, "at": "bench" },
+  { "makes": "balloon", "needs": { "cloud_silk": 2, "hide": 6 }, "seconds": 10, "at": "bench" },
+  { "makes": "sail", "needs": { "hide": 6, "plank": 2, "branch": 4 }, "seconds": 8, "at": "bench" },
+  { "makes": "engine", "needs": { "iron": 8, "stone": 10, "plank": 4 }, "seconds": 20, "at": "bench" },
+  { "makes": "helm", "needs": { "plank": 4, "iron": 1 }, "seconds": 6, "at": "bench" }
 ]

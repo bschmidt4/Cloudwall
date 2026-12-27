@@ -42,7 +42,7 @@ public sealed partial class GameServer
     {
         while (_ships.ContainsKey(_nextShip) || _nextShip < ShipFrame.FirstId)
             _nextShip++;
-        var hull = new BuildingMap(_options.Data.Building);
+        var hull = new BuildingMap(_options.Data.Hulls);
         var home = hull.Open(_nextBuilding++, ShipFrame.Corner, 0f);
         foreach (var (kind, place) in pieces)
             hull.Add(home, new Piece(_nextPiece++, kind, place));

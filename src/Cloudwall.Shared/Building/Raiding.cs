@@ -6,8 +6,8 @@ namespace Cloudwall.Shared.Building;
 
 /// <summary>How much it takes to break what others built.</summary>
 /// <param name="Wood">How much damage a wooden piece takes until it falls.</param>
-/// <param name="Weak">How much of that doors, chests and beds take.</param>
-/// <param name="Foundation">How many times as much foundations take.</param>
+/// <param name="Weak">How much of that doors, chests, beds, helms, balloons and sails take.</param>
+/// <param name="Foundation">How many times as much foundations and keels take.</param>
 /// <param name="MendWaitSeconds">For how long after the last damage a piece can't be repaired.</param>
 /// <param name="AwayMinutes">How long after the last of its owners left a base gets tougher, and how long after it was last damaged.</param>
 /// <param name="AwayTimes">How many times tougher it is then.</param>
@@ -26,7 +26,8 @@ public sealed record RaidRules(float Wood, float Stone, float Weak, float Founda
 
     /// <summary>How much damage a new piece takes until it falls. One that is worn takes less.</summary>
     public float Toughness(PieceKind kind) => (kind.Material == PieceMaterial.Stone ? Stone : Wood)
-        * (kind.Shape is PieceShape.Door or PieceShape.Chest or PieceShape.Bed ? Weak : kind.Shape == PieceShape.Foundation ? Foundation : 1f);
+        * (kind.Shape is PieceShape.Door or PieceShape.Chest or PieceShape.Bed or PieceShape.Helm or PieceShape.Balloon or PieceShape.Sail ? Weak
+            : kind.Shape is PieceShape.Foundation or PieceShape.Keel ? Foundation : 1f);
 
     /// <summary>What a swing with a tool does to a piece: an axe cuts wood, and a pick breaks stone.</summary>
     public static float Harm(ItemKind? tool, PieceKind kind) =>

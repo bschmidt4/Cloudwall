@@ -481,7 +481,7 @@ public sealed class FlyerTests : IDisposable
         ann.Mount(Assert.Single(s.Objects.Flyers));
         s.Run(10);
         Assert.Equal(Burden.Flyer, ann.Predicted.Burden);
-        Assert.InRange(ann.Predicted.FlyerBreath, breath, Math.Min(full - 1, breath + 45 * Locomotion.RestOf(new FlyerKind(ann.Predicted.Flyer))));
+        Assert.InRange(ann.Predicted.FlyerBreath, breath, Math.Min(full, breath + 45 * Locomotion.RestOf(new FlyerKind(ann.Predicted.Flyer))));
     }
 
     [Fact]

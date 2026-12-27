@@ -138,12 +138,51 @@ public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rule
         return bare;
     }
 
+    /// <summary>Which part of the grid is built on, from the first line of it to the last. Worked out anew each time.</summary>
+    public (int X0, int X1, int Z0, int Z1) Span()
+    {
+        if (_slots.Count == 0)
+            return default;
+        var all = (X0: int.MaxValue, X1: int.MinValue, Z0: int.MaxValue, Z1: int.MinValue);
+        foreach (var piece in _slots.Values)
+            all = Both(all, PieceForm.SpanOf(piece.Shape, piece.At));
+        return all;
+    }
+
+    private static (int X0, int X1, int Z0, int Z1) Both((int X0, int X1, int Z0, int Z1) a, (int X0, int X1, int Z0, int Z1) b) =>
+        (Math.Min(a.X0, b.X0), Math.Max(a.X1, b.X1), Math.Min(a.Z0, b.Z0), Math.Max(a.Z1, b.Z1));
+
     // --- What fits ------------------------------------------------------------------------------
+
+    /// <summary>Whether a ship may have this piece there. Everything on one starts from its first keel, in the cell at 0, 0.</summary>
+    private BuildProblem FitsShip(ShipRules ship, PieceKind kind, in Place p)
+    {
+        if (!kind.OnShips)
+            return BuildProblem.NotOnShips;
+        if (_slots.Count >= ship.Pieces)
+            return BuildProblem.Full;
+        var span = PieceForm.SpanOf(kind.Shape, p);
+        var (x0, x1, z0, z1) = _slots.Count == 0 ? span : Both(Span(), span);
+        if (p.Level < 0 || p.Level >= ship.High || x1 - x0 > ship.Wide || z1 - z0 > ship.Long)
+            return BuildProblem.ShipTooLarge;
+        return kind.Shape == PieceShape.Helm && _slots.Values.Any(o => o.Shape == PieceShape.Helm) ? BuildProblem.OneHelm : BuildProblem.None;
+    }
+
+    /// <summary>Whether two things in one cell would run into each other.</summary>
+    private bool Meets(PieceShape shape, in Place at, Piece other)
+    {
+        var theirs = BoxesOf(other);
+        return Array.Exists(BoxesOf(shape, at), box => Array.Exists(theirs, o => box.Overlaps(o, 0.02f)));
+    }
 
     /// <summary>Whether the grid has room for a piece and something to hold it up. Says nothing about the world around it.</summary>
     public BuildProblem Fits(PieceKind kind, in Place p)
     {
-        if (!p.InRange || (kind.Shape == PieceShape.Foundation && p.Level != 0) || (p.Level < 0 && kind.Shape != PieceShape.Stairs) || (!PieceForm.Turns(kind.Shape) && p.Turn != 0) || kind.Shape == PieceShape.Hatch)
+        if (rules.Ship == null && !kind.OnLand)
+            return BuildProblem.OnlyOnShips;
+        if (rules.Ship is { } ship && FitsShip(ship, kind, p) is not BuildProblem.None and var wrong)
+            return wrong;
+        if (!p.InRange || (kind.Shape is PieceShape.Foundation or PieceShape.Keel && p.Level != 0) || (p.Level < 0 && kind.Shape != PieceShape.Stairs) || (!PieceForm.Turns(kind.Shape) && p.Turn != 0) || kind.Shape == PieceShape.Hatch)
             return BuildProblem.Uneven;
         if (_slots.Count >= MaxPieces)
             return BuildProblem.Full;
@@ -151,15 +190,23 @@ public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rule
         // Stairs need the way up to stay open.
         bool stairsBelow = slot.Kind == SlotKind.Cell && At(new Slot(SlotKind.Volume, p.X, p.Level - 1, p.Z))?.Shape == PieceShape.Stairs;
         bool floorAbove = kind.Shape == PieceShape.Stairs && At(new Slot(SlotKind.Cell, p.X, p.Level + 1, p.Z)) != null;
-        if (_slots.ContainsKey(slot) || stairsBelow || floorAbove)
+        bool balloonInTheWay = kind.Shape == PieceShape.Balloon && At(slot with { Level = p.Level - 1 })?.Shape == PieceShape.Stairs
+            || kind.Shape == PieceShape.Stairs && At(slot with { Level = p.Level + 1 })?.Shape == PieceShape.Balloon;
+        if (_slots.ContainsKey(slot) || stairsBelow || floorAbove || balloonInTheWay)
             return BuildProblem.Taken;
+        if (kind.Shape == PieceShape.Balloon || PieceForm.MidFloor(kind.Shape))
+            for (int side = 0; side < 4; side++)
+                if (At(new Slot(SlotKind.Against, p.X, p.Level, p.Z, side)) is { } beside && Meets(kind.Shape, p, beside))
+                    return BuildProblem.Taken;
+        if (PieceForm.MidFloor(kind.Shape) && At(new Slot(SlotKind.Cell, p.X, p.Level, p.Z)) == null)
+            return BuildProblem.NeedsFloor;
         if (kind.Shape == PieceShape.Stairs)
             for (int side = 0; side < 4; side++)
                 if (_slots.ContainsKey(new Slot(SlotKind.Against, p.X, p.Level, p.Z, side)))
                     return BuildProblem.Taken;
         if (PieceForm.OnFloor(kind.Shape))
         {
-            if (At(new Slot(SlotKind.Volume, p.X, p.Level, p.Z))?.Shape == PieceShape.Stairs)
+            if (At(new Slot(SlotKind.Volume, p.X, p.Level, p.Z)) is { } inside && (inside.Shape == PieceShape.Stairs || !inside.Kind.OnLand && Meets(kind.Shape, p, inside)))
                 return BuildProblem.Taken;
             // A bed reaches into the corners, where it could meet what stands against the next side.
             var box = BoxesOf(kind.Shape, p, open: false, shallow: false)[0];
@@ -180,8 +227,19 @@ public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rule
         {
             case PieceShape.Foundation:
                 return (Ground, null);
+            case PieceShape.Keel:
+                // The first one carries the whole ship, and the others are as strong wherever they are joined to it edge to edge.
+                if (p is { X: 0, Z: 0 })
+                    return (Ground, null);
+                foreach (var (x, z) in Sides)
+                    if (At(new Slot(SlotKind.Cell, p.X + x, 0, p.Z + z)) is { Shape: PieceShape.Keel, Strength: > 0 } beside)
+                        return (beside.Strength, beside);
+                return (0, null);
             case PieceShape.Chest:
             case PieceShape.Bed:
+            case PieceShape.Helm:
+            case PieceShape.Sail:
+            case PieceShape.Engine:
                 return At(new Slot(SlotKind.Cell, p.X, p.Level, p.Z)) is { } floor ? (floor.Strength, floor) : (0, null);
             case PieceShape.Door:
                 return At(new Slot(SlotKind.Edge, p.X, p.Level, p.Z, p.Turn & 1)) is { Shape: PieceShape.Doorway } frame ? (frame.Strength, frame) : (0, null);
@@ -195,8 +253,10 @@ public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rule
         return (best, by);
     }
 
-    /// <summary>Stone is too heavy for anything but stone to carry.</summary>
-    private static bool Carries(Piece holder, PieceKind kind) => kind.Material != PieceMaterial.Stone || holder.Kind.Material == PieceMaterial.Stone;
+    private static readonly (int X, int Z)[] Sides = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+
+    /// <summary>Stone is too heavy for anything but stone to carry, and nothing can be built on a balloon.</summary>
+    private static bool Carries(Piece holder, PieceKind kind) => holder.Shape != PieceShape.Balloon && (kind.Material != PieceMaterial.Stone || holder.Kind.Material == PieceMaterial.Stone);
 
     private int Loss(PieceKind kind, Part mine, Part theirs)
     {
@@ -219,8 +279,12 @@ public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rule
         int side = p.Turn & 1;
         switch (shape)
         {
+            case PieceShape.Balloon:
+                return Line(p.X, p.Level, p.Z, 0, Part.Bottom).Concat(Line(p.X, p.Level, p.Z + 1, 0, Part.Bottom))
+                    .Append((Edge(p.X, p.Level, p.Z, 1), Part.Bottom)).Append((Edge(p.X + 1, p.Level, p.Z, 1), Part.Bottom));
             case PieceShape.Foundation:
             case PieceShape.Floor:
+            case PieceShape.Keel:
                 return [
                     (Edge(p.X, p.Level, p.Z, 0), Part.Level), (Edge(p.X, p.Level, p.Z, 1), Part.Level),
                     (Edge(p.X, p.Level, p.Z + 1, 0), Part.Level), (Edge(p.X + 1, p.Level, p.Z, 1), Part.Level),
@@ -332,10 +396,14 @@ public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rule
                 if (other != piece)
                     yield return other;
         var p = piece.At;
-        if (piece.Shape is PieceShape.Foundation or PieceShape.Floor)
+        if (piece.Shape is PieceShape.Foundation or PieceShape.Floor or PieceShape.Keel)
+        {
             for (int side = 0; side < 4; side++)
                 if (At(new Slot(SlotKind.Against, p.X, p.Level, p.Z, side)) is { } chest)
                     yield return chest;
+            if (At(new Slot(SlotKind.Volume, p.X, p.Level, p.Z)) is { } middle && PieceForm.MidFloor(middle.Shape))
+                yield return middle;
+        }
         if (piece.Shape == PieceShape.Doorway && At(new Slot(SlotKind.Door, p.X, p.Level, p.Z, p.Turn & 1)) is { } door)
             yield return door;
     }

@@ -21,6 +21,8 @@ public partial class BuildingField(BuildingMap map) : Node3D
 
     private static readonly Dictionary<Form, Mesh> Meshes = [];
     private static readonly Dictionary<(PieceMaterial, int), Material> Tones = [];
+    /// <summary>Tones of their own for ships, after the light, dark and darkest ones of each material.</summary>
+    private const int Cloth = 3, Seam = 4, Metal = 5, AllTones = 6;
 
     private readonly Dictionary<uint, Drawn> _drawn = [];
     private readonly HashSet<uint> _changed = [];
@@ -99,6 +101,9 @@ public partial class BuildingField(BuildingMap map) : Node3D
         if (!Tones.TryGetValue((material, tone), out var it))
             Tones[(material, tone)] = it = Look.Material("cloth", ("color", (material, tone) switch
             {
+                (_, Cloth) => new Color(0.92f, 0.88f, 0.78f),
+                (_, Seam) => new Color(0.80f, 0.42f, 0.30f),
+                (_, Metal) => new Color(0.34f, 0.36f, 0.40f),
                 (PieceMaterial.Wood, 0) => new Color(0.63f, 0.46f, 0.28f),
                 (PieceMaterial.Wood, 1) => new Color(0.55f, 0.39f, 0.23f),
                 (PieceMaterial.Wood, _) => new Color(0.36f, 0.25f, 0.17f),
@@ -115,7 +120,7 @@ public partial class BuildingField(BuildingMap map) : Node3D
         var form = new Form(shape, material, open, shallow);
         if (Meshes.TryGetValue(form, out var done))
             return done;
-        var tones = new[] { new SurfaceTool(), new SurfaceTool(), new SurfaceTool() };
+        var tones = Enumerable.Range(0, AllTones).Select(_ => new SurfaceTool()).ToArray();
         foreach (var tool in tones)
             tool.Begin(Mesh.PrimitiveType.Triangles);
         void Box(int tone, Vector3 center, Vector3 size, Basis? turn = null) => AddBox(tones[tone], center, size, turn ?? Basis.Identity);
@@ -136,6 +141,70 @@ public partial class BuildingField(BuildingMap map) : Node3D
             Box(0, at + new Vector3(0.05f, 0.1f, 0), new Vector3(size.X - 0.14f, 0.24f, size.Z - 0.08f));
             Box(1, at + new Vector3(-0.72f, 0.2f, 0), new Vector3(0.4f, 0.14f, size.Z - 0.2f));
             Box(2, at + new Vector3(-size.X / 2f + 0.04f, 0.15f, 0), new Vector3(0.08f, size.Y + 0.3f, size.Z));
+        }
+        else if (shape == PieceShape.Keel)
+        {
+            const int boards = 10;
+            const float wide = PieceForm.Grid / boards;
+            for (int i = 0; i < boards; i++)
+                Box(i % 2, new Vector3(-half + (i + 0.5f) * wide, -0.1f - (i % 2) * 0.01f, 0), new Vector3(wide, 0.2f - (i % 2) * 0.02f, PieceForm.Grid));
+            // Ribs across, and the beam that they are fixed to, which shows the way that the ship flies.
+            foreach (float z in new[] { -1.2f, 0f, 1.2f })
+                Box(1, new Vector3(0, -0.3f, z), new Vector3(PieceForm.Grid, 0.2f, 0.25f));
+            Box(2, new Vector3(0, -(PieceForm.KeelThick + PieceForm.KeelDepth) / 2f + 0.05f, 0), new Vector3(0.6f, PieceForm.KeelDepth - PieceForm.KeelThick + 0.1f, PieceForm.Grid));
+        }
+        else if (shape == PieceShape.Balloon)
+        {
+            const float from = PieceForm.BalloonFrom, tall = (PieceForm.Grid - from) / 2f;
+            AddBall(tones[Cloth], tones[Seam], new Vector3(0, from + tall, 0), new Vector3(1.42f, tall, 1.42f));
+            foreach (float x in new[] { -1f, 1f })
+                foreach (float z in new[] { -1f, 1f })
+                {
+                    Vector3 foot = new(x * half * 0.97f, 0, z * half * 0.97f), top = new(x * 0.95f, from + tall * 0.95f, z * 0.95f), along = top - foot;
+                    Box(2, (foot + top) / 2f, new Vector3(0.05f, along.Length(), 0.05f), new Basis(new Quaternion(Vector3.Up, along.Normalized())));
+                }
+        }
+        else if (shape == PieceShape.Sail)
+        {
+            Box(1, new Vector3(0, half, 0), new Vector3(0.2f, PieceForm.Grid, 0.2f));
+            foreach (float y in new[] { 0.75f, 2.8f })
+                Box(2, new Vector3(0, y, -0.13f), new Vector3(2.8f, 0.1f, 0.1f));
+            // The cloth hangs ahead of the mast, and the wind has blown it out.
+            const int strips = 6;
+            for (int i = 0; i < strips; i++)
+            {
+                float share = (i + 0.5f) / strips, bulge = Mathf.Sin(share * Mathf.Pi) * 0.4f, slope = Mathf.Cos(share * Mathf.Pi) * 0.4f * Mathf.Pi / 2.05f;
+                Box(i == 2 ? Seam : Cloth, new Vector3(0, 0.75f + share * 2.05f, -0.18f - bulge), new Vector3(2.6f, 2.05f / strips * 1.12f, 0.04f), new Basis(Vector3.Right, -Mathf.Atan(slope)));
+            }
+        }
+        else if (shape == PieceShape.Engine)
+        {
+            Vector3 size = PieceForm.EngineSize.ToGodot();
+            Box(1, new Vector3(0, 0.1f, 0), new Vector3(size.X, 0.2f, size.Z));
+            Box(Metal, new Vector3(0, 0.7f, 0), new Vector3(size.X - 0.12f, 1f, size.Z - 0.12f));
+            foreach (float y in new[] { 0.35f, 1.05f })
+                Box(2, new Vector3(0, y, 0), new Vector3(size.X - 0.04f, 0.08f, size.Z - 0.04f));
+            // The fire door, at the back
+            Box(Seam, new Vector3(0, 0.65f, size.Z / 2f - 0.06f), new Vector3(0.5f, 0.4f, 0.06f));
+            Box(Metal, new Vector3(0, 1.8f, -0.4f), new Vector3(0.36f, 1.2f, 0.36f));
+            Box(2, new Vector3(0, 2.34f, -0.4f), new Vector3(0.44f, 0.12f, 0.44f));
+        }
+        else if (shape == PieceShape.Helm)
+        {
+            Vector3 size = PieceForm.HelmSize.ToGodot(), at = PieceForm.Middle(shape).ToGodot();
+            Box(1, new Vector3(0, 0.05f, at.Z), new Vector3(size.X, 0.1f, size.Z));
+            Box(0, new Vector3(0, 0.45f, at.Z), new Vector3(0.24f, 0.9f, 0.24f));
+            // The wheel faces whoever stands behind it.
+            var hub = new Vector3(0, 0.95f, at.Z + 0.16f);
+            Box(2, hub, new Vector3(0.14f, 0.14f, 0.12f));
+            const int parts = 12;
+            for (int i = 0; i < parts; i++)
+            {
+                var turn = new Basis(Vector3.Back, i * Mathf.Tau / parts);
+                Box(i % 2, hub + turn * new Vector3(0, 0.36f, 0), new Vector3(0.21f, 0.06f, 0.06f), turn);
+                if (i % 2 == 0)
+                    Box(2, hub + turn * new Vector3(0, 0.25f, 0), new Vector3(0.04f, 0.5f, 0.04f), turn);
+            }
         }
         else if (shape == PieceShape.Stairs)
         {
@@ -201,6 +270,26 @@ public partial class BuildingField(BuildingMap map) : Node3D
                 mesh.SurfaceSetMaterial(before, Tone(material, i));
         }
         return Meshes[form] = mesh;
+    }
+
+    /// <summary>A ball of cloth in panels, with every third one in another color.</summary>
+    private static void AddBall(SurfaceTool cloth, SurfaceTool seam, Vector3 center, Vector3 radius)
+    {
+        const int around = 12, up = 8;
+        static Vector3 At(int i, int j)
+        {
+            float a = i * Mathf.Tau / around, b = j * Mathf.Pi / up;
+            return new Vector3(Mathf.Sin(b) * Mathf.Cos(a), Mathf.Cos(b), Mathf.Sin(b) * Mathf.Sin(a));
+        }
+        for (int i = 0; i < around; i++)
+            for (int j = 0; j < up; j++)
+                foreach (var (x, y) in new[] { (0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1) })
+                {
+                    var on = At(i + x, j + y);
+                    var tool = i % 3 == 0 ? seam : cloth;
+                    tool.SetNormal((on / radius).Normalized());
+                    tool.AddVertex(center + on * radius);
+                }
     }
 
     private static void AddBox(SurfaceTool tool, Vector3 center, Vector3 size, Basis turn)

@@ -70,7 +70,7 @@ public sealed class ShipBodies
         foreach (var building in _hull?.Buildings.Values ?? [])
             foreach (var piece in building.Pieces)
             {
-                var (body, pieces) = PieceForm.OnFloor(piece.Shape) ? (_furniture, _ofFurniture) : (_walls, _ofWalls);
+                var (body, pieces) = PieceForm.SeenPast(piece.Shape) ? (_furniture, _ofFurniture) : (_walls, _ofWalls);
                 var pose = BuildingCollision.PoseOf(building, piece);
                 foreach (var (shape, at) in _shapes.Of(piece))
                 {

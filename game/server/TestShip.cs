@@ -23,7 +23,7 @@ public static class TestShip
     {
         for (int z = -4; z <= 4; z++)
             for (int x = -1; x <= 1; x++)
-                yield return ("wood_floor", new Place(x, 0, z));
+                yield return (x == 0 ? "keel" : "wood_floor", new Place(x, 0, z));
         for (int x = -1; x <= 1; x++)
         {
             yield return (x == 0 ? "wood_doorway" : "wood_wall", new Place(x, 0, 2));
@@ -45,7 +45,16 @@ public static class TestShip
         yield return ("wood_pillar", new Place(1, 0, -2));
     }
 
-    public static List<(PieceKind Kind, Place At)> Plan(GameData data) => [.. Pieces().Select(p => (data.PieceOf(data.Find(p.Item))!, p.At))];
+    public static List<(PieceKind Kind, Place At)> Plan(GameData data) => [.. Pieces().OrderBy(p => p.At.Z != 0 ? Math.Abs(p.At.Z) : -1).ThenBy(p => p.Item != "keel").Select(p => (data.PieceOf(data.Find(p.Item))!, p.At))];
+
+    /// <summary>The smallest one that people would build to travel, with an engine as well.</summary>
+    public static List<(PieceKind Kind, Place At)> Small(GameData data) => [.. new (string, Place)[]
+    {
+        ("keel", default), ("keel", new(0, 0, 1)), ("keel", new(0, 0, 2)), ("wood_floor", new(-1, 0, 0)), ("wood_floor", new(1, 0, 0)), ("wood_floor", new(-1, 0, 1)), ("wood_floor", new(1, 0, 1)),
+        ("wood_pillar", new(-1, 0, 0)), ("wood_pillar", new(2, 0, 0)), ("wood_pillar", new(-1, 0, 2)), ("wood_pillar", new(2, 0, 2)),
+        ("balloon", new(-1, 1, 0)), ("balloon", new(1, 1, 0)), ("balloon", new(-1, 1, 1)), ("balloon", new(1, 1, 1)),
+        ("sail", default), ("helm", new(0, 0, 1)), ("engine", new(0, 0, 2)), ("chest", new(-1, 0, 1, 1)),
+    }.Select(p => (data.PieceOf(data.Find(p.Item1))!, p.Item2))];
 
     /// <summary>What it does at a tick, over and over.</summary>
     public static ShipWish Fly(uint tick) => (tick / SimConfig.TickRate % 40) switch
@@ -65,7 +74,7 @@ public static class TestShip
         var plan = Plan(data);
         ShipFrame Ship(ushort number, NVector3 at)
         {
-            var hull = new BuildingMap(data.Building);
+            var hull = new BuildingMap(data.Hulls);
             var home = hull.Open(number, ShipFrame.Corner, 0f);
             uint id = 1;
             foreach (var (kind, place) in plan)

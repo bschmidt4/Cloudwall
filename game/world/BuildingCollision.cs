@@ -51,7 +51,7 @@ public sealed class BuildingCollision
             PhysicsServer3D.BodyAddShape(body, shape.GetRid(), at);
         uint layer = GodotCollision.WorldLayer;
         // Whoever looks into a chest must not be stopped by the chest.
-        if (!PieceForm.OnFloor(piece.Shape))
+        if (!PieceForm.SeenPast(piece.Shape))
             layer |= GodotCollision.WallLayer;
         if (piece.Kind.Material == PieceMaterial.Stone)
             layer |= GodotCollision.SmoothLayer;

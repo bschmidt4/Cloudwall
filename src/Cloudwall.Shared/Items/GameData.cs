@@ -141,6 +141,11 @@ public sealed partial class GameData
     public int LogDays { get; }
     public int StandDays { get; }
     public BuildRules Building { get; }
+    /// <summary>Null if nobody can build ships.</summary>
+    public ShipRules? Ships { get; }
+    /// <summary>The rules for building, as they are for the hull of a ship.</summary>
+    public BuildRules Hulls => _hulls ??= Building with { Ship = Ships };
+    private BuildRules? _hulls;
     public IReadOnlyList<PieceKind> Pieces { get; }
     /// <summary>Null if there are no days or needs here.</summary>
     public LivingRules? Living { get; }
@@ -256,7 +261,7 @@ public sealed partial class GameData
     private sealed record DishLine([property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] string[] Of, string Effect = "", string Color = "c98a4b");
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
         int LargeDropHours = 24, int LogDays = 14, int StandDays = 30, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null,
-        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null, IslandRules? Islands = null, FlyerRules? Flyers = null, TreasureLine? Treasure = null, TraitRules? Traits = null, PowerRules? Powers = null, VoiceRules? Voice = null, ClanRules? Clans = null, RaidRules? Raiding = null, MineralLine? Minerals = null, CannonLine? Cannon = null, TradeLine? Trade = null, BanditsLine? Bandits = null);
+        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null, IslandRules? Islands = null, FlyerRules? Flyers = null, TreasureLine? Treasure = null, TraitRules? Traits = null, PowerRules? Powers = null, VoiceRules? Voice = null, ClanRules? Clans = null, RaidRules? Raiding = null, MineralLine? Minerals = null, CannonLine? Cannon = null, TradeLine? Trade = null, BanditsLine? Bandits = null, ShipRules? Ships = null);
     private sealed record CaveLine([property: JsonRequired] string Item, [property: JsonRequired] float Chance);
     private sealed record BoulderLine([property: JsonRequired] string Item, [property: JsonRequired] int Least, [property: JsonRequired] int Most, float Chance = 1f);
     private sealed record MineralLine([property: JsonRequired] CaveLine Cave, [property: JsonRequired] Dictionary<string, CaveLine> Caves, [property: JsonRequired] Dictionary<string, BoulderLine[]> Boulders);
@@ -264,7 +269,7 @@ public sealed partial class GameData
     private sealed record LootTableLine([property: JsonRequired] int Picks, [property: JsonRequired] LootLine[] Of, float? Second = null);
     private sealed record TreasureLine([property: JsonRequired] LootTableLine Ruins, [property: JsonRequired] LootTableLine Vault, [property: JsonRequired] LootTableLine Essences,
         [property: JsonRequired] LootTableLine FarRuins, [property: JsonRequired] LootTableLine FarVault);
-    private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material);
+    private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material, string On = "land", int Lift = 0, float Push = 0f);
 
     private static readonly JsonSerializerOptions Format = new()
     {
@@ -451,6 +456,8 @@ public sealed partial class GameData
         Check(Building.ChestSlots is >= 1 and <= MaxSlots, $"rules.json: chestSlots must be 1 to {MaxSlots}.");
         foreach (var m in new[] { Building.Wood, Building.Stone })
             Check(m is { Up: >= 1 and <= 100, Side: >= 1 and <= 100, Hang: >= 1 and <= 100 }, "rules.json: up, side and hang must be 1 to 100.");
+        Ships = file.Ships;
+        Check(Ships?.Problem == null, $"rules.json: for ships, {Ships?.Problem}.");
         Pieces = ReadPieces(pieces);
         Living = file.Living is { } living ? ReadLiving(living) : null;
         Weather = file.Weather is { } weather ? ReadWeather(weather) : null;
@@ -953,7 +960,14 @@ public sealed partial class GameData
                 $"pieces.json: {line.Item} can't have the shape \"{line.Shape}\".");
             Check(line.Material is "wood" or "stone", $"pieces.json: {line.Item} must be of wood or stone.");
             Check(all.Count < 255, "pieces.json: there are too many.");
-            var kind = new PieceKind((byte)all.Count, item, shape, line.Material == "stone" ? PieceMaterial.Stone : PieceMaterial.Wood);
+            Check(line.On is "land" or "ships" or "both", $"pieces.json: {line.Item} must be on land, ships or both.");
+            bool land = line.On != "ships", ships = line.On != "land";
+            Check(!ships || Ships != null, "rules.json: there are pieces for ships, but no \"ships\".");
+            Check(!ships || shape is not (PieceShape.Foundation or PieceShape.Hatch) && line.Material == "wood", $"pieces.json: {line.Item} can't be on ships. Only wood can, and no foundations.");
+            Check(land == shape is not (PieceShape.Keel or PieceShape.Balloon or PieceShape.Sail or PieceShape.Engine or PieceShape.Helm), $"pieces.json: a {line.Shape} must be on {(land ? "ships" : "land")}.");
+            Check(shape == PieceShape.Balloon ? line.Lift is >= 1 and <= 10_000 : line.Lift == 0, $"pieces.json: only balloons lift anything, 1 to 10000 kg, not {line.Item}.");
+            Check(shape is PieceShape.Sail or PieceShape.Engine ? line.Push is >= 0.01f and <= 100f : line.Push == 0f, $"pieces.json: only sails and engines push, 0.01 to 100, not {line.Item}.");
+            var kind = new PieceKind((byte)all.Count, item, shape, line.Material == "stone" ? PieceMaterial.Stone : PieceMaterial.Wood, land, ships, line.Lift, line.Push);
             Check(_pieceOf.TryAdd(item, kind), $"pieces.json: {line.Item} is listed twice.");
             all.Add(kind);
         }

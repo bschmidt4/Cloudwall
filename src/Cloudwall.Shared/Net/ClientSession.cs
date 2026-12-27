@@ -1750,7 +1750,7 @@ public sealed class ClientSession : IDisposable
         var legs = new List<ShipLeg>();
         for (int n = r.Byte(); n > 0 && !r.Failed; n--)
             legs.Add(ShipLeg.Read(ref r));
-        var hull = new BuildingMap(Data.Building);
+        var hull = new BuildingMap(Data.Hulls);
         var home = hull.Open(building, ShipFrame.Corner, 0f);
         for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
             if (Piece.Read(ref r, Data.Pieces) is { } piece)

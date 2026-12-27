@@ -104,6 +104,10 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         BuildProblem.JustHit => "Someone just damaged it. Wait a minute",
         BuildProblem.NearArrivals => "Nobody can break into anything from here. This is where new players arrive",
         BuildProblem.NotHere => "Fire powder can't be set off here",
+        BuildProblem.OnlyOnShips => "That is only for ships, which begin with a keel",
+        BuildProblem.NotOnShips => "That can't be built on a ship",
+        BuildProblem.ShipTooLarge => "A ship can't get any larger that way",
+        BuildProblem.OneHelm => "This ship already has a helm",
         BuildProblem.TooManyCrops => "You already have as many plants in the ground as you can look after",
         _ => "",
     };

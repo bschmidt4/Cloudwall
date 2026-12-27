@@ -446,10 +446,29 @@
     "reach": 6
   },
   // How much damage it takes to break something new that others built. What is worn takes less. Tools and charges are in items.json.
+  // Ships start with a keel, and everything on them has to be joined to it.
+  "ships": {
+    "pieces": 60,
+    // How many cells of 3 m one has at most, along the way it flies, across, and up.
+    "long": 9,
+    "wide": 5,
+    "high": 5,
+    // How many each player can have, and the whole world.
+    "each": 3,
+    "onServer": 40,
+    // In meters per second. A ship gets half as fast as this if its sails and engines push as hard as it weighs in tons.
+    "topSpeed": 14,
+    // How fast one rises whose balloons lift a quarter more than it weighs. With less than its weight, it sinks.
+    "climb": 3,
+    // In radians per second, for ships of up to 12 m. Longer ones turn slower.
+    "turn": 0.35,
+    // How many times faster than a campfire an engine burns.
+    "burns": 4
+  },
   "raiding": {
     "wood": 400,
     "stone": 2000,
-    // How many times that for doors, chests and beds, and for foundations.
+    // How many times that for doors, chests, beds, helms, balloons and sails, and for foundations and keels.
     "weak": 0.5,
     "foundation": 2,
     // For how long after the last damage a piece can't be repaired.
