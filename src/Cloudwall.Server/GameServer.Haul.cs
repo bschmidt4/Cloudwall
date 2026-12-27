@@ -16,8 +16,8 @@ public sealed partial class GameServer
 {
     private const float ShoulderHeight = 1.35f;
 
-    /// <summary>Whether someone has both feet on the land and both hands free.</summary>
-    private static bool CanLift(ServerPlayer p) => p.State is { Frame: 0, Burden: Burden.None, Swimming: false, Climbing: false };
+    /// <summary>Whether someone has both feet on the land or a ship, and both hands free.</summary>
+    private static bool CanLift(ServerPlayer p) => (p.State.Frame == 0 || FrameTable.IsShip(p.State.Frame)) && p.State is { Burden: Burden.None, Swimming: false, Climbing: false };
 
     /// <summary>Allows one of these requests every few ticks, because each is news for everyone nearby.</summary>
     private bool MayHaul(ServerPlayer p)
@@ -134,15 +134,23 @@ public sealed partial class GameServer
         EndBurden(p);
     }
 
+    private void SetDown(ServerPlayer p, in ItemStack large)
+    {
+        var (form, contents) = Lying(large);
+        if (_ships.ContainsKey(p.State.Frame))
+            SetDownAboard(p, form, contents);
+        else
+            Objects!.Add(OnShoulder(p, 0.8f), resting: false, form, contents);
+    }
+
     /// <summary>Follows up on what a player's own movement did to their burden. Call after every step.</summary>
     private void EndBurden(ServerPlayer p)
     {
         if (!p.Shoulder.Empty && p.State.Burden != Burden.Shoulder)
         {
             // Below this it is lost to the void in any case. What was thrown off must never be lost to a full world.
-            var (form, contents) = Lying(p.Shoulder);
             Objects!.Forget(p.ShoulderId);
-            Objects.Add(OnShoulder(p, 0.8f), resting: false, form, contents);
+            SetDown(p, p.Shoulder);
             p.Shoulder = default;
             // Beside a wall it slides down along them, which is nothing to be knocked over by.
             p.NextCrushTick = Math.Max(p.NextCrushTick, CurrentTick + CrushEveryTicks);
@@ -176,7 +184,7 @@ public sealed partial class GameServer
             return false;
         // A horse can be put before a cart too.
         bool rides = p.State.Burden == Burden.Horse;
-        if (!rides && !CanLift(p) || !p.State.Grounded || Objects?.FormOf(id) is not { Wheeled: true } || Objects.IsMoving(id))
+        if (!rides && !CanLift(p) || p.State.Frame != 0 || !p.State.Grounded || Objects?.FormOf(id) is not { Wheeled: true } || Objects.IsMoving(id))
             return true;
         var pose = Objects.PoseOf(id)!.Value;
         // A little more than the client allows, because the player may have moved since.

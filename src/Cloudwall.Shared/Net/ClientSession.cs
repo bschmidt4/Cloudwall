@@ -1755,7 +1755,7 @@ public sealed class ClientSession : IDisposable
     public float LargestShipJump { get; private set; }
 
     /// <summary>Everything built that the player knows of: all houses, and the hull of each ship.</summary>
-    private IEnumerable<(BuildingMap Map, ShipFrame? Ship)> Built =>
+    public IEnumerable<(BuildingMap Map, ShipFrame? Ship)> Built =>
         (Builds is { } houses ? [(houses, (ShipFrame?)null)] : Enumerable.Empty<(BuildingMap, ShipFrame?)>()).Concat(Frames.Ships.Where(s => s.Hull != null).Select(s => (s.Hull!, (ShipFrame?)s)));
 
     /// <summary>A built piece, and the ship it is a part of, if it is.</summary>

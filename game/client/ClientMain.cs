@@ -308,6 +308,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "rower" or "passenger" or "stabler" ? new RidePilot(_session, role)
                     : role is "merchant" or "debtor" ? new TradePilot(_session, role, _trade, Prompt)
                     : role is "avenger" ? new BanditPilot(_session, Prompt, () => _hud.Jobs.Text)
+                    : role is "shipwright" or "stowaway" or "salvager" ? new ShipwrightPilot(_session, role)
                     : role == "deckhand" ? new ShipPilot(_session, args.Get("name", ""), args.Get("deckhands", 4), _ships)
                     : role == "rafter" ? new RaftPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
@@ -752,11 +753,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
     /// <summary>Whether E would open the workbench: it is in reach, and the player looks at it more than at anyone they could greet.</summary>
     /// <summary>The region the player is in, or that their island is like. The void past the edge.</summary>
-    private Biome Region => _session.Terrain == null ? Biome.Void : _session.Predicted.Frame != 0 ? _islands.Of(_session.Predicted.Frame)?.Shape!.Biome ?? Biome.Void
-        : _session.Terrain.Land.BiomeAt((int)MathF.Floor(_session.Predicted.Position.X), (int)MathF.Floor(_session.Predicted.Position.Z));
+    private Biome Region => _session.Terrain == null ? Biome.Void : _session.Predicted.Frame != 0 && !FrameTable.IsShip(_session.Predicted.Frame) ? _islands.Of(_session.Predicted.Frame)?.Shape!.Biome ?? Biome.Void
+        : _session.Terrain.Land.BiomeAt((int)MathF.Floor(_session.Here.X), (int)MathF.Floor(_session.Here.Z));
 
     /// <summary>Whether the air is what poisons them. The server decides the same way.</summary>
-    private bool BreathesPoison(double tick) => _session is { Predicted: { Frame: 0, Position: var at }, Terrain: { } map } && map.Flora.Air.Holds(at, _session.SkyOver(Biome.Swamp, tick).Swell)
+    private bool BreathesPoison(double tick) => _session is { Predicted.Frame: 0 or >= ShipFrame.FirstId, Here: var at, Terrain: { } map } && map.Flora.Air.Holds(at, _session.SkyOver(Biome.Swamp, tick).Swell)
         && at.Y > map.StandingHeightAt(at.X, at.Z) - 1f && _session.Vitals?.Effect != Effect.Breathing && !_session.Pack.Worn.Any(s => !s.Empty && _session.Data.KindOf(s).Filters);
 
     /// <summary>The announced weather they were last told about.</summary>
@@ -1237,7 +1238,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _craft.Update(_clock, delta);
         _cook.Update(_clock, delta, real);
         _craft.AtFire = _cook.Fire != null;
-        _build?.Aim(_camera, _cameraDistance, state, _yaw);
+        _build?.Aim(_camera, _cameraDistance, state, _yaw, now);
         _canDrink = _session.Vitals is { } needs && (needs.Water < Vitals.Enough || _session.Pack.Thirsty) && _session.Terrain != null && Drinking.WaterNear(_session.Terrain, state, _collision) != null;
         ShowWeather(real, (float)delta);
         _hud.ShowVitals(_session.Vitals, _session.Weather, (float)_clock, BreathesPoison(real), _session.Trouble);
@@ -1285,7 +1286,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 foreach (bool down in new[] { true, false })
                     GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = down, Position = _pack.CenterOf(thing), GlobalPosition = _pack.CenterOf(thing) });
         }
-        if (_autopilot is BuildPilot { Click: true })
+        if (_autopilot is BuildPilot { Click: true } or ShipwrightPilot { Click: true })
             _build?.Build();
         _clicked = (_autopilot as CraftPilot)?.Click;
         if (_autopilot?.Observe(real, local, state.Frame) == true)

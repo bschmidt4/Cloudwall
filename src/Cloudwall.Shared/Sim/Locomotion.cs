@@ -382,7 +382,8 @@ public static partial class Locomotion
         s.Position = feet - frameOrigin;
         frames.Reframe(ref s, tick, world);
 
-        if (s.Frame != 0)
+        // Large things can be carried aboard a ship, but not to an island.
+        if (s.Frame != 0 && !(s.Burden == Burden.Shoulder && FrameTable.IsShip(s.Frame)))
             s.LetGo();
         if (s.Climbing || loaded || s.Gliding)
         {

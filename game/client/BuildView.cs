@@ -38,9 +38,9 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     public string Prompt { get; private set; } = "";
     private bool IsMyBed => _piece != 0 && session.Bed.Piece == _piece;
     /// <summary>Whether E would open a door or chest, or choose a bed.</summary>
-    public bool CanUse => !IsMyBed && _piece != 0 && _near && session.Builds?.Find(_piece)?.Piece.Shape is { } shape
+    public bool CanUse => !IsMyBed && _piece != 0 && _near && session.FindPiece(_piece)?.Piece.Shape is { } shape
         && (shape == PieceShape.Door || shape is PieceShape.Chest or PieceShape.Bed && !session.Predicted.Burden.Mounted());
-    public string UsePrompt => session.Builds?.Find(_piece)?.Piece is not { } p ? "" : p.Shape switch
+    public string UsePrompt => session.FindPiece(_piece)?.Piece is not { } p ? "" : p.Shape switch
     {
         PieceShape.Chest => "E: open the chest",
         PieceShape.Bed => "E: make this your bed",
@@ -50,8 +50,12 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     private string MyBed => !IsMyBed || !_near ? "" : session.Bed.In is > 0 and var wait
         ? $"Your bed. You can wake up here again in {(wait > 90 ? $"{Math.Ceiling(wait / 60)} minutes" : $"{Math.Ceiling(wait)} seconds")}\n" : "Your bed. You wake up here if you die\n";
     /// <summary>The middle of the piece the player looks at, if there is one.</summary>
-    public Vector3? LooksAt => session.Builds?.Find(_piece) is var (building, piece) ? building.MiddleOf(piece.Shape, piece.At).ToGodot() : null;
+    public Vector3? LooksAt => session.FindPiece(_piece) is var (_, building, piece, ship) ? Under(ship).ToWorld(building.MiddleOf(piece.Shape, piece.At)).ToGodot() : null;
     private bool _near;
+    /// <summary>The moment that ships are drawn at, which is not where they are solid.</summary>
+    private double _tick;
+    /// <summary>Where the grid of a building is, as drawn.</summary>
+    private Placed Under(ShipFrame? ship) => ship?.PlacedAt(_tick, session.Frames) ?? default;
     public BuildProblem Problem { get; private set; }
     public bool Placing { get; private set; }
 
@@ -108,26 +112,34 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         BuildProblem.NotOnShips => "That can't be built on a ship",
         BuildProblem.ShipTooLarge => "A ship can't get any larger that way",
         BuildProblem.OneHelm => "This ship already has a helm",
+        BuildProblem.FirstKeel => "The whole ship hangs from this keel. Take down everything else first",
+        BuildProblem.TooManyShips => "You can't have any more ships. Take one of yours apart first",
         BuildProblem.TooManyCrops => "You already have as many plants in the ground as you can look after",
         _ => "",
     };
 
     /// <summary>Works out what the player looks at. Call once per frame.</summary>
     /// <param name="skip">How far from the camera to begin, which is where the player's head is.</param>
-    public void Aim(Camera3D camera, float skip, in MoveState me, float yaw)
+    /// <param name="tick">The moment that islands and ships are drawn at.</param>
+    public void Aim(Camera3D camera, float skip, in MoveState me, float yaw, double tick)
     {
-        (Prompt, Placing, Problem, _site, _hatch, _piece, _mends) = ("", false, BuildProblem.None, null, null, 0, false);
+        (Prompt, Placing, Problem, _site, _hatch, _piece, _mends, _tick) = ("", false, BuildProblem.None, null, null, 0, false, tick);
         _ghost.Visible = false;
-        if (session.Builds is not { } builds || session.Terrain is not { } ground || me.Frame != 0 || me.Swimming || me.Climbing)
+        if (session.Builds is not { } builds || session.Terrain is not { } ground || me.Swimming || me.Climbing)
             return;
         Vector3 look = -camera.Basis.Z, from = camera.Position + look * skip;
         _ray.From = from;
         _ray.To = from + look * (BuildingMap.Reach + 1.5f);
         var hit = GetWorld3D().DirectSpaceState.IntersectRay(_ray);
-        NVector3 eyes = me.Position + new NVector3(0, 1.5f, 0);
-        if (hit.Count > 0 && solid.PieceOf(hit["rid"].AsRid()) is > 0 and var id && builds.Find(id) is var (building, piece))
+        NVector3 eyes = session.Frames.At(me.Frame, tick).ToWorld(me.Position) + new NVector3(0, 1.5f, 0);
+        Vector3? at = hit.Count > 0 ? hit["position"].AsVector3() : null;
+        uint id = hit.Count > 0 ? solid.PieceOf(hit["rid"].AsRid()) : 0;
+        if (OnShips(from.ToShared(), at?.ToShared() ?? _ray.To.ToShared()) is var (part, there))
+            (id, at) = (part, there.ToGodot());
+        if (id > 0 && session.FindPiece(id) is var (_, building, piece, ship))
         {
-            float distance = building.BoxesOf(piece).Min(b => b.DistanceTo(eyes));
+            var seen = Under(ship).ToLocal(eyes);
+            float distance = building.BoxesOf(piece).Min(b => b.DistanceTo(seen));
             _piece = distance <= BuildingMap.Reach ? id : 0;
             _near = distance <= UseReach;
         }
@@ -135,9 +147,50 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         if (carried != _carried)
             (_carried, _turns) = (carried, 0);
         if (carried is { } item && session.Data.PieceOf(session.Data.Items[item]) is { } kind)
-            Preview(kind, hit.Count > 0 ? hit["position"].AsVector3() - look * 0.3f : from + look * 4.5f, hit.Count > 0, yaw, eyes, builds, ground);
+            Preview(kind, at is { } spot ? spot - look * 0.3f : from + look * 4.5f, at != null, yaw, eyes, builds, ground);
         else if (_piece != 0 && me.Burden == Burden.None)
-            Prompt = (MyBed + Condition(builds.Find(_piece)!.Value.Piece.Kind.Item.Name.ToLowerInvariant(), session.InHand?.Tool == ToolKind.Hammer)).TrimEnd('\n');
+            Prompt = (MyBed + Condition(session.FindPiece(_piece)!.Value.Piece.Kind.Item.Name.ToLowerInvariant(), session.InHand?.Tool == ToolKind.Hammer)).TrimEnd('\n');
+    }
+
+    /// <summary>The first piece of a ship on a line. Not found by their bodies, because a ship is drawn a little further on than it is solid.</summary>
+    private (uint Piece, NVector3 At)? OnShips(NVector3 from, NVector3 to)
+    {
+        (uint, NVector3)? first = null;
+        float nearest = 1f;
+        foreach (var ship in session.Frames.Ships)
+        {
+            var on = Under(ship);
+            NVector3 a = on.ToLocal(from), b = on.ToLocal(to);
+            foreach (var building in ship.Hull?.Near(a, (to - from).Length()) ?? [])
+                foreach (var piece in building.Around(a, (to - from).Length()))
+                    foreach (var box in building.BoxesOf(piece))
+                        if (box.Meets(a, b) is { } far && far < nearest)
+                            (first, nearest) = ((piece.Id, NVector3.Lerp(from, to, far)), far);
+        }
+        return first;
+    }
+
+    /// <summary>The place someone means for a piece, what it would be a part of, and why it can't go there.</summary>
+    private (Site Site, Building Building, ShipFrame? Ship, Placed On, BuildProblem Problem)? Find(PieceKind kind, NVector3 aim, float yaw, BuildingMap builds, TerrainMap ground)
+    {
+        (Site Site, BuildingMap Map, ShipFrame? Ship, BuildProblem Problem)? best = null, second = null;
+        float nearest = float.MaxValue;
+        foreach (var (map, ship) in session.Built)
+        {
+            var on = Under(ship);
+            if (map.Nearest(kind, on.ToLocal(aim), on.FacingIn(yaw), _turns, out var refused) is var (site, distance) && distance < nearest)
+                (best, nearest) = ((site, map, ship, BuildProblem.None), distance);
+            if (refused is var (wrong, why))
+                second ??= (wrong, map, ship, why);
+        }
+        if (best == null && kind.Shape == PieceShape.Foundation && builds.Snap(kind, aim, yaw, _turns, ground) is { } first)
+            best = (first, builds, null, BuildProblem.None);
+        if ((best ?? second) is var (where, of, its, problem))
+            return of.TryOpen(where, out var building) ? (where, building, its, Under(its), problem) : null;
+        // A keel that belongs to nothing begins a ship.
+        if (kind.Shape != PieceShape.Keel || Shipyard.Lay(ground, aim, yaw + _turns * (MathF.PI / 12f), out var uneven) is not { } lies)
+            return null;
+        return (new Site(0, default, lies.Middle, lies.Yaw), Shipyard.Empty(session.Data.Hulls), null, lies, uneven);
     }
 
     /// <summary>How worn the piece is that the player looks at, and what they can do about it.</summary>
@@ -192,21 +245,26 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
             Show(_cellar, new Transform3D(Basis.Identity, float.IsFinite(corner.Y) ? corner.ToGodot() + new Vector3(0, 0.1f, 0) : at), name, "");
             return;
         }
-        if (builds.Snap(kind, aim, yaw, _turns, ground) is not { } site || !builds.TryOpen(site, out var building))
+        if (Find(kind, aim, yaw, builds, ground) is not var (site, building, ship, on, problem))
         {
-            Prompt = kind.Shape == PieceShape.Foundation ? "" : $"Look at where the {name} should go. It needs something to hold it up";
+            Prompt = kind.Shape is PieceShape.Foundation or PieceShape.Keel ? "" : $"Look at where the {name} should go. It needs something to hold it up";
             return;
         }
         _site = site;
-        var middle = building.MiddleOf(kind.Shape, site.At);
-        Problem = BuildingMap.Check(building, kind, site.At, ground, out bool shallow);
-        if (Problem == BuildProblem.None && builds.OverlapsAnother(building, kind.Shape, site.At, shallow))
+        bool afloat = ship != null || kind.Shape == PieceShape.Keel, shallow = false;
+        var middle = on.ToWorld(building.MiddleOf(kind.Shape, site.At));
+        Problem = problem != BuildProblem.None ? problem : afloat ? Shipyard.Check(building, on, kind, site.At, ground) : BuildingMap.Check(building, kind, site.At, ground, out shallow);
+        if (Problem == BuildProblem.None && !afloat && builds.OverlapsAnother(building, kind.Shape, site.At, shallow))
+            Problem = BuildProblem.Taken;
+        var boxes = afloat ? Shipyard.BoxesOf(building, on, kind.Shape, site.At) : building.BoxesOf(kind.Shape, site.At, open: false, shallow);
+        // Other pieces of the same house or ship don't count, but a new ship is not a part of anything.
+        if (Problem == BuildProblem.None && Shipyard.Meets(kind.Shape, boxes, session.Built.Where(b => b.Ship != ship || afloat && ship == null).Select(b => (b.Map, Under(b.Ship)))))
             Problem = BuildProblem.Taken;
         if (Problem == BuildProblem.None)
-            Problem = NVector3.Distance(middle, eyes) > BuildingMap.Reach ? BuildProblem.TooFar : NearStart(middle);
+            Problem = NVector3.Distance(middle, eyes) > BuildingMap.Reach ? BuildProblem.TooFar : ship != null ? BuildProblem.None : NearStart(middle);
         var (place, turn) = building.PoseOf(kind.Shape, site.At);
         // Slightly larger, so that it isn't lost inside whatever it touches.
-        var pose = new Transform3D(new Basis(new Quaternion(turn.X, turn.Y, turn.Z, turn.W)).Scaled(Vector3.One * 1.01f), place.ToGodot());
+        var pose = new Transform3D(new Basis(Vector3.Up, on.Yaw) * new Basis(new Quaternion(turn.X, turn.Y, turn.Z, turn.W)).Scaled(Vector3.One * 1.01f), on.ToWorld(place).ToGodot());
         Show(BuildingField.MeshOf(kind.Shape, kind.Material, false, shallow), pose, name, PieceForm.Turns(kind.Shape) || site is { Building: 0, AtCellar: false } ? "   R: turn it" : "");
     }
 

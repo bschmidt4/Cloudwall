@@ -126,11 +126,11 @@ public sealed partial class GameServer
     /// <summary>Whether someone could work on a built piece with a hammer.</summary>
     private BuildProblem MayMend(ServerPlayer p, Building building, Piece piece) =>
         p.State.Burden != Burden.None ? BuildProblem.HandsFull : !HoldsHammer(p) ? BuildProblem.NeedsHammer
-        : building.BoxesOf(piece).Min(b => b.DistanceTo(Eyes(p))) > BuildingMap.Reach ? BuildProblem.TooFar
+        : AwayFrom(p, building, piece) > BuildingMap.Reach ? BuildProblem.TooFar
         : !Allowed(p, _pieceInfo[piece.Id].Owner) ? BuildProblem.Private : BuildProblem.None;
 
     private List<(ItemKind Kind, int Count)> MendCost(Piece piece, WearRules rules) =>
-        _pieceInfo[piece.Id] is var info ? rules.Cost(_options.Data.RecipeFor(piece.Kind.Item), info.Worn, _owned[info.Owner]) : [];
+        _pieceInfo[piece.Id] is var info ? rules.Cost(_options.Data.RecipeFor(piece.Kind.Item), info.Worn, info.OnShip ? FindPiece(piece.Id)!.Value.Building.Pieces.Count : _owned[info.Owner]) : [];
 
     /// <summary>One blow makes a piece like new, for some of what it is made of.</summary>
     private bool OnMend(ServerPlayer p, ref PacketReader r)
@@ -138,7 +138,7 @@ public sealed partial class GameServer
         uint id = r.VarUInt();
         if (!r.Complete)
             return false;
-        if (_options.Data.Wear is not { } rules || Builds?.Find(id) is not var (building, piece) || p.State.Frame != 0 || p.State.Swimming || p.State.Climbing || !MayHaul(p)
+        if (_options.Data.Wear is not { } rules || FindPiece(id) is not var (_, building, piece, _) || p.State.Swimming || p.State.Climbing || !MayHaul(p)
             || CurrentTick < p.NextMendTick)
             return true;
         if (MayMend(p, building, piece) is not BuildProblem.None and var problem)
@@ -178,8 +178,8 @@ public sealed partial class GameServer
         uint id = r.VarUInt();
         if (!r.Complete)
             return false;
-        if (_options.Data.Wear is { } rules && p.State.Frame == 0 && CurrentTick >= p.NextInspectTick && Builds?.Find(id) is var (building, piece)
-            && building.BoxesOf(piece).Min(b => b.DistanceTo(Eyes(p))) <= BuildingMap.Reach + 1f)
+        if (_options.Data.Wear is { } rules && CurrentTick >= p.NextInspectTick && FindPiece(id) is var (_, building, piece, _)
+            && AwayFrom(p, building, piece) <= BuildingMap.Reach + 1f)
         {
             p.NextInspectTick = CurrentTick + 3;
             TellCondition(p, piece, rules);

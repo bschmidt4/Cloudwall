@@ -59,6 +59,14 @@ public sealed class HaulView(ClientSession session, FlyerField? flyers = null)
             Waiting(me, new NVector3(-MathF.Sin(yaw), 0, -MathF.Cos(yaw)));
         if (Prompt == "")
             Prompt = flyers?.Prompt ?? "";
+        if (FrameTable.IsShip(me.Frame) && _act == null && !me.Climbing)
+        {
+            string flyer = Prompt;
+            Carts(me, session.Here + new NVector3(0, 0.9f, 0), session.Here, new NVector3(-MathF.Sin(yaw), 0, -MathF.Cos(yaw)));
+            if (Prompt == "")
+                Prompt = flyer;
+            return;
+        }
         if (me.Frame != 0 || me.Climbing)
             return;
         if (me.Burden.Rides())
@@ -103,7 +111,7 @@ public sealed class HaulView(ClientSession session, FlyerField? flyers = null)
         float nearest = CartReach;
         foreach (var o in session.Objects.Values)
         {
-            if (!(o.Kind == ObjectKind.Cart || o.Kind == ObjectKind.Cannon && me.Burden != Burden.Shoulder) || NVector3.DistanceSquared(o.Latest.Position, feet) > 40f)
+            if (me.Frame != 0 || !(o.Kind == ObjectKind.Cart || o.Kind == ObjectKind.Cannon && me.Burden != Burden.Shoulder) || NVector3.DistanceSquared(o.Latest.Position, feet) > 40f)
                 continue;
             float distance = CartShape.AtShafts(o.Latest, feet, 0f) ? 0.8f : CartShape.DistanceTo(o.Latest, chest);
             NVector3 to = o.Latest.Position - feet;

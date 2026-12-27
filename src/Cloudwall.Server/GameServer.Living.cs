@@ -76,7 +76,7 @@ public sealed partial class GameServer
     private const float BadAirPoison = 4f;
 
     /// <summary>Whether someone is in poison air, with nothing that keeps it out.</summary>
-    private bool BreathesPoison(ServerPlayer p) => _terrain != null && p.State.Frame == 0 && _terrain.Map.Flora.Air.Holds(p.World, SkyOver(Biome.Swamp).Swell) && !Underground(p.World) && !BreathesClean(p);
+    private bool BreathesPoison(ServerPlayer p) => _terrain != null && (p.State.Frame == 0 || FrameTable.IsShip(p.State.Frame)) && _terrain.Map.Flora.Air.Holds(p.World, SkyOver(Biome.Swamp).Swell) && !Underground(p.World) && !BreathesClean(p);
 
     /// <summary>Tells whoever shot the arrow that its poison killed someone.</summary>
     private void TellOfPoison(ServerPlayer dead, ServerPlayer? by)

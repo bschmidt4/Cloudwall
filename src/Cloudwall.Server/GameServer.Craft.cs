@@ -240,8 +240,9 @@ public sealed partial class GameServer
             return p.Pack.RoomFor(Cooked(m.Pot)) == 1 || RoomFor(1) ? CraftProblem.None : CraftProblem.NoRoom;
         if (m.Recipe is not { } recipe)
             return CraftProblem.None;
-        // Whatever can't be held is put down, which needs a place to do so. Nothing large can be made on an island but a fire.
-        if (Objects == null || p.State.Frame != 0 && recipe.Makes is { Large: true, Stands: not ObjectKind.Campfire })
+        // Whatever can't be held is put down, which needs a place to do so. Nothing large can be made on an island but a fire, and nothing that has
+        // to stand somewhere on a ship.
+        if (Objects == null || p.State.Frame != 0 && (FrameTable.IsShip(p.State.Frame) ? recipe.Makes.Stands != null : recipe.Makes is { Large: true, Stands: not ObjectKind.Campfire }))
             return recipe.Makes.Large || p.Pack.RoomFor(new ItemStack(recipe.Makes.Index, (ushort)recipe.Count)) < recipe.Count ? CraftProblem.NoRoom : CraftProblem.None;
         // A full world only stops what would add to it.
         bool adds = recipe.Makes.Stands != null
@@ -358,8 +359,8 @@ public sealed partial class GameServer
                 PutInCart(cart, made);
             else if (p.State.Burden == Burden.None)
                 Shoulder(p, made, Objects!.NewId());
-            else if (Lying(made) is var (form, contents))
-                Objects!.Add(OnShoulder(p, 0.8f), resting: false, form, contents);
+            else
+                SetDown(p, made);
             return;
         }
         GiveOrDrop(p, made);

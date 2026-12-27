@@ -1,6 +1,7 @@
 using System.Numerics;
 using Cloudwall.Shared;
 using Cloudwall.Shared.Net;
+using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
 
 namespace Cloudwall.Server;
@@ -93,7 +94,7 @@ public sealed partial class GameServer
     }
 
     private Biome? RegionOf(ServerPlayer p) =>
-        p.State.Frame != 0 ? IslandOf(p)?.Biome : _terrain?.Map.Land.BiomeAt((int)MathF.Floor(p.World.X), (int)MathF.Floor(p.World.Z));
+        p.State.Frame != 0 && !FrameTable.IsShip(p.State.Frame) ? IslandOf(p)?.Biome : _terrain?.Map.Land.BiomeAt((int)MathF.Floor(p.World.X), (int)MathF.Floor(p.World.Z));
 
     private SkyState SkyOver(Biome biome) => _skies.TryGetValue(biome, out var sky) ? sky.Sky.At(CurrentTick) : default;
 

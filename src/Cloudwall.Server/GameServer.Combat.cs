@@ -13,7 +13,7 @@ public sealed partial class GameServer
     private readonly List<uint> _inTheWay = [];
 
     /// <summary>Whether someone is where newcomers arrive, and nobody can hurt them.</summary>
-    private bool InPeace(ServerPlayer p, CombatRules rules) => _terrain != null && p.State.Frame == 0
+    private bool InPeace(ServerPlayer p, CombatRules rules) => _terrain != null && (p.State.Frame == 0 || FrameTable.IsShip(p.State.Frame))
         && _terrain.Map.Land.Starts.Any(s => new Vector2(s.X - p.World.X, s.Z - p.World.Z).LengthSquared() < rules.Peace * rules.Peace);
 
     /// <summary>For worlds without rules for fighting, where animals can be hunted all the same.</summary>

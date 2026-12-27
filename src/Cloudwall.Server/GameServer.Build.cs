@@ -228,6 +228,16 @@ public sealed partial class GameServer
 
     private bool Allowed(ServerPlayer p, string owner) => Allowed(p.Key, owner);
 
+    /// <summary>Whether someone may open a door or look into a chest. On ships anyone may, or nobody could ever rob or take one.</summary>
+    private bool MayUse(ServerPlayer p, uint piece) => _pieceInfo[piece] is var info && (info.OnShip || Allowed(p, info.Owner));
+
+    /// <summary>How far someone's eyes are from a built piece, on a ship too.</summary>
+    private float AwayFrom(ServerPlayer p, Building building, Piece piece)
+    {
+        Vector3 eyes = Under(ShipOf(building)).ToLocal(Eyes(p));
+        return building.BoxesOf(piece).Min(b => b.DistanceTo(eyes));
+    }
+
     /// <summary>Whether someone may build or dig here. If so, says whose claim it is, or null if it is nobody's yet.</summary>
     /// <param name="ground">For digging, where a base far above or below counts too.</param>
     private BuildProblem MayChange(ServerPlayer p, Vector3 at, out string? owner, bool ground = false)
@@ -282,8 +292,15 @@ public sealed partial class GameServer
         float yaw = into == 0 ? r.Single() : 0f;
         if (!r.Complete || turn > 3 || !place.InRange || !(origin.Length() < 1e6f) || !(MathF.Abs(yaw) < 10f))
             return false;
-        if (Builds == null || _terrain == null || p.State.Frame != 0 || p.Shoulder.Empty || _options.Data.PieceOf(_options.Data.Items[p.Shoulder.Item]) is not { } kind || !MayHaul(p))
+        if (Builds == null || _terrain == null || p.Shoulder.Empty || _options.Data.PieceOf(_options.Data.Items[p.Shoulder.Item]) is not { } kind || !MayHaul(p))
             return true;
+        var ship = into == 0 ? null : _ships.Values.FirstOrDefault(s => s.Home.Id == into);
+        if (ship != null || into == 0 && kind.Shape == PieceShape.Keel)
+        {
+            if ((ship != null ? TryPlace(p, ship, kind, place) : TryBegin(p, kind, origin, yaw)) is not BuildProblem.None and var wrong)
+                Refuse(p, wrong);
+            return true;
+        }
         if (kind.Shape == PieceShape.Hatch)
         {
             if (TryCellar(p, origin) is not BuildProblem.None and var refused)
@@ -338,21 +355,10 @@ public sealed partial class GameServer
             return problem;
         if (BuildingMap.Check(building, kind, place, _terrain!.Map, out bool shallow) is not BuildProblem.None and var wrong)
             return wrong;
-        if (Builds.OverlapsAnother(building, kind.Shape, place, shallow))
+        var boxes = building.BoxesOf(kind.Shape, place, open: false, shallow);
+        if (Builds.OverlapsAnother(building, kind.Shape, place, shallow) || Shipyard.Meets(kind.Shape, boxes, _ships.Values.Select(s => (s.Hull, Under(s)))))
             return BuildProblem.Taken;
-        var boxes = building.BoxesOf(kind.Shape, place, open: false, shallow).ToList();
-        bool slab = kind.Shape is PieceShape.Foundation or PieceShape.Floor;
-        var lifted = new List<ServerPlayer>();
-        foreach (var other in People)
-        {
-            if (other.State.Frame != 0 || Vector3.DistanceSquared(other.World, middle) > 36f || !BuildingMap.Touches(boxes, other.World))
-                continue;
-            // Someone whose feet are in a new floor can step up onto it.
-            if (!slab || other.World.Y < middle.Y - 0.7f)
-                return BuildProblem.Blocked;
-            lifted.Add(other);
-        }
-        if (Objects?.StandsIn(boxes) == true)
+        if (!HasRoom(kind.Shape, boxes, middle, out var lifted))
             return BuildProblem.Blocked;
         if (building.Id == 0)
         {
@@ -369,12 +375,7 @@ public sealed partial class GameServer
         _unsavedPieces.Add(piece.Id);
         if (kind.Shape == PieceShape.Bed && !_beds.ContainsKey(p.Key))
             Claim(p, piece.Id);
-        foreach (var other in lifted)
-        {
-            other.State.Position.Y = other.World.Y = middle.Y + 0.01f;
-            if (other.Asleep)
-                Changed(other);
-        }
+        StepUp(lifted, middle.Y);
         UseUpShoulder(p);
         if (!p.Buildings.Contains(building.Id))
             SendBuilding(p, building);
@@ -385,6 +386,35 @@ public sealed partial class GameServer
         Objects?.WakeNear(middle, 3f);
         ClearPlantsAround(middle);
         return BuildProblem.None;
+    }
+
+    /// <summary>Whether nobody and nothing is in the way of a new piece.</summary>
+    /// <param name="boxes">Its solid parts in the world.</param>
+    /// <param name="lifted">Whose feet are in a new floor. They can step up onto it.</param>
+    private bool HasRoom(PieceShape shape, SolidBox[] boxes, Vector3 middle, out List<ServerPlayer> lifted)
+    {
+        bool slab = shape is PieceShape.Foundation or PieceShape.Floor or PieceShape.Keel;
+        lifted = [];
+        foreach (var other in People)
+        {
+            if (Vector3.DistanceSquared(other.World, middle) > 36f || !BuildingMap.Touches(boxes, other.World))
+                continue;
+            if (!slab || other.World.Y < middle.Y - 0.7f)
+                return false;
+            lifted.Add(other);
+        }
+        return Objects?.StandsIn(boxes) != true;
+    }
+
+    private void StepUp(List<ServerPlayer> lifted, float floor)
+    {
+        foreach (var other in lifted)
+        {
+            other.World.Y = floor + 0.01f;
+            other.State.Position.Y = Frames.At(other.State.Frame, CurrentTick).ToLocal(other.World).Y;
+            if (other.Asleep)
+                Changed(other);
+        }
     }
 
     /// <summary>
@@ -423,30 +453,35 @@ public sealed partial class GameServer
         uint id = r.VarUInt();
         if (!r.Complete)
             return false;
-        if (Builds?.Find(id) is not var (building, piece) || p.State.Frame != 0 || p.State.Swimming || p.State.Climbing || !MayHaul(p))
+        if (FindPiece(id) is not { } built || p.State.Swimming || p.State.Climbing || !MayHaul(p))
             return true;
-        if (TryTakeDown(p, building, piece) is not BuildProblem.None and var problem)
+        if (TryTakeDown(p, built) is not BuildProblem.None and var problem)
             Refuse(p, problem);
         return true;
     }
 
-    private BuildProblem TryTakeDown(ServerPlayer p, Building building, Piece piece)
+    private BuildProblem TryTakeDown(ServerPlayer p, in Built built)
     {
+        var (map, building, piece, ship) = built;
         if (p.State.Burden != Burden.None)
             return BuildProblem.HandsFull;
         if (!HoldsHammer(p))
             return BuildProblem.NeedsHammer;
-        if (building.BoxesOf(piece).Min(b => b.DistanceTo(Eyes(p))) > BuildingMap.Reach)
+        if (AwayFrom(p, building, piece) > BuildingMap.Reach)
             return BuildProblem.TooFar;
         if (!Allowed(p, _pieceInfo[piece.Id].Owner))
             return BuildProblem.Private;
+        // All of the ship hangs from it.
+        if (ship != null && piece is { Shape: PieceShape.Keel, At: { X: 0, Z: 0 } } && building.Pieces.Count > 1)
+            return BuildProblem.FirstKeel;
         if (_pieceInfo[piece.Id].Chest is { Empty: false })
             return BuildProblem.NotEmpty;
         // Or a new one could take its place in the middle of a raid. The same goes for whatever would fall with it, such as a door with its doorway.
         if (JustHit(_pieceInfo[piece.Id]) || building.HeldUpBy(piece).Any(other => JustHit(_pieceInfo[other.Id])))
             return BuildProblem.JustHit;
-        Vector3 middle = building.MiddleOf(piece.Shape, piece.At);
-        var fallen = Builds!.Remove(piece.Id);
+        var fallen = map.Remove(piece.Id);
+        if (ship != null)
+            _collision.PlaceFrames(Frames, CurrentTick);
         WearTool(p);
         var small = new Dictionary<ItemKind, int>();
         if (IsFresh(_pieceInfo[piece.Id]))
@@ -454,7 +489,7 @@ public sealed partial class GameServer
         else
             AddHalf(small, piece.Kind, _pieceInfo[piece.Id]);
         Drop(FallenFrom(building, fallen), small);
-        DropMaterials(small, p.World + new Vector3(0f, 1f, 0f));
+        DropMaterials(small, p.World + new Vector3(0f, 1f, 0f), FrameTable.IsShip(p.State.Frame) ? p.State.Frame : (ushort)0);
         PiecesAreGone(building, [piece, .. fallen]);
         return BuildProblem.None;
     }
@@ -558,18 +593,19 @@ public sealed partial class GameServer
         uint id = r.VarUInt();
         if (!r.Complete)
             return false;
-        if (Builds?.Find(id) is not var (building, piece) || p.State.Frame != 0 || piece.Shape is not (PieceShape.Door or PieceShape.Chest or PieceShape.Bed) || !MayHaul(p))
+        if (FindPiece(id) is not var (map, building, piece, ship) || piece.Shape is not (PieceShape.Door or PieceShape.Chest or PieceShape.Bed or PieceShape.Engine) || !MayHaul(p))
             return true;
-        if (building.BoxesOf(piece).Min(b => b.DistanceTo(Eyes(p))) > UseReach || p.State.Burden.Mounted() && piece.Shape != PieceShape.Door)
+        if (AwayFrom(p, building, piece) > UseReach || p.State.Burden.Mounted() && piece.Shape != PieceShape.Door)
             return true;
-        if (!Allowed(p, _pieceInfo[id].Owner))
+        if (!MayUse(p, id))
         {
             Refuse(p, BuildProblem.Private);
             return true;
         }
-        if (piece.Shape == PieceShape.Chest)
+        var on = Under(ship);
+        if (piece.Shape is PieceShape.Chest or PieceShape.Engine)
         {
-            if (Sees(p, building.MiddleOf(piece.Shape, piece.At)))
+            if (Sees(p, on.ToWorld(building.MiddleOf(piece.Shape, piece.At))))
                 (p.Chest, p.ChestToSend) = (id, true);
             return true;
         }
@@ -579,13 +615,13 @@ public sealed partial class GameServer
                 UseBed(p, id);
             return true;
         }
-        var after = building.BoxesOf(piece.Shape, piece.At, !piece.Open).ToList();
-        if (_players.Values.Any(o => o.State.Frame == 0 && Vector3.DistanceSquared(o.World, after[0].Center) < 16f && BuildingMap.Touches(after, o.World)))
+        var after = building.BoxesOf(piece.Shape, piece.At, !piece.Open).Select(b => on.ToWorld(b)).ToList();
+        if (_players.Values.Any(o => Vector3.DistanceSquared(o.World, after[0].Center) < 16f && BuildingMap.Touches(after, o.World)))
         {
             Refuse(p, BuildProblem.Blocked);
             return true;
         }
-        Builds.SetOpen(id, !piece.Open);
+        map.SetOpen(id, !piece.Open);
         _unsavedPieces.Add(id);
         _writer.Begin(MessageType.PieceOpen).VarUInt(id);
         _writer.Bool(piece.Open);
@@ -635,8 +671,7 @@ public sealed partial class GameServer
     {
         if (p.Chest == 0)
             return;
-        bool there = Builds?.Find(p.Chest) is var (building, piece) && p.State.Frame == 0 && Allowed(p, _pieceInfo[p.Chest].Owner)
-            && building.BoxesOf(piece)[0].DistanceTo(Eyes(p)) <= UseReach + 0.5f;
+        bool there = FindPiece(p.Chest) is var (_, building, piece, _) && MayUse(p, p.Chest) && AwayFrom(p, building, piece) <= UseReach + 0.5f;
         if (there && !p.ChestToSend)
             return;
         p.ChestToSend = false;

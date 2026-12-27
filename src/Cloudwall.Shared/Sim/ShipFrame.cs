@@ -24,6 +24,9 @@ public readonly record struct Placed(Vector3 Middle, float Yaw, Vector3 Speed, f
     public ObjectPose ToWorld(in ObjectPose pose) => new(ToWorld(pose.Position), Turned ? Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, Yaw) * pose.Rotation) : pose.Rotation);
     public ObjectPose ToLocal(in ObjectPose pose) => new(ToLocal(pose.Position), Turned ? Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, -Yaw) * pose.Rotation) : pose.Rotation);
 
+    public Building.SolidBox ToWorld(in Building.SolidBox box) => new(ToWorld(box.Center), box.Size, Turned ? Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, Yaw) * box.Turn) : box.Turn);
+    public Building.SolidBox ToLocal(in Building.SolidBox box) => new(ToLocal(box.Center), box.Size, Turned ? Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, -Yaw) * box.Turn) : box.Turn);
+
     /// <summary>How fast a point of it moves that is here in the world now.</summary>
     public Vector3 VelocityAt(Vector3 world) => Spin == 0f ? Speed : Speed + new Vector3(world.Z - Middle.Z, 0f, Middle.X - world.X) * Spin;
 }

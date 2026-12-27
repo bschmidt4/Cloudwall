@@ -185,16 +185,20 @@ public sealed class BuildingMap(BuildRules rules)
     /// <summary>Whether a piece would run into one of another building. Two grids know nothing of each other.</summary>
     public bool OverlapsAnother(Building building, PieceShape shape, in Place place, bool shallow)
     {
-        // Half as thick as nearly everything, so houses may touch. Doors move, and are thinner than that.
+        // Doors move, and are thinner than what may overlap.
+        return shape != PieceShape.Door && Overlaps(building.BoxesOf(shape, place, open: false, shallow), building.Id);
+    }
+
+    /// <summary>Whether boxes run into anything that is built, except for one building.</summary>
+    public bool Overlaps(SolidBox[] boxes, uint except)
+    {
+        // Half as thick as nearly everything, so houses may touch.
         const float slack = 0.15f;
-        if (shape == PieceShape.Door)
-            return false;
-        var boxes = building.BoxesOf(shape, place, open: false, shallow);
         Vector3 middle = default;
         foreach (var box in boxes)
             middle += box.Center / boxes.Length;
         foreach (var (other, piece, _) in PiecesNear(middle, PieceForm.Grid + 0.5f))
-            if (other.Id != building.Id && piece.Shape != PieceShape.Door)
+            if (other.Id != except && piece.Shape != PieceShape.Door)
                 foreach (var theirs in other.BoxesOf(piece))
                     foreach (var box in boxes)
                         if (box.Overlaps(theirs, slack))
@@ -206,10 +210,16 @@ public sealed class BuildingMap(BuildRules rules)
 
     /// <summary>Finds the place someone means, going by the spot they look at. Prefers one that fits.</summary>
     /// <param name="turns">How many quarter turns they asked for.</param>
-    public Site? Snap(PieceKind kind, Vector3 aim, float lookYaw, int turns, TerrainMap ground)
+    public Site? Snap(PieceKind kind, Vector3 aim, float lookYaw, int turns, TerrainMap ground) =>
+        Nearest(kind, aim, lookYaw, turns, out _)?.Site ?? (kind.Shape == PieceShape.Foundation ? First(aim, lookYaw + turns * (MathF.PI / 12f), ground) : null);
+
+    /// <summary>The place someone means in anything that is built already, and how far it is from where they look.</summary>
+    /// <param name="refused">If there is none that fits, one that would if there weren't another reason against it.</param>
+    public (Site Site, float Distance)? Nearest(PieceKind kind, Vector3 aim, float lookYaw, int turns, out (Site Site, BuildProblem Problem)? refused)
     {
-        Site? best = null;
-        float nearest = 3f;
+        (Site, float)? best = null;
+        refused = null;
+        float nearest = 3f, nearestRefused = 3f;
         foreach (var building in Near(aim, 6f))
         {
             Vector3 local = building.ToLocal(aim);
@@ -223,13 +233,18 @@ public sealed class BuildingMap(BuildRules rules)
                         {
                             var place = new Place(x + dx, level + dl, z + dz, turn);
                             float distance = Vector3.Distance(building.MiddleOf(kind.Shape, place), aim);
-                            if (distance < nearest && building.Fits(kind, place) == BuildProblem.None)
-                                (best, nearest) = (new Site(building.Id, place), distance);
+                            if (distance >= MathF.Max(nearest, nearestRefused))
+                                continue;
+                            var problem = building.Fits(kind, place);
+                            if (distance < nearest && problem == BuildProblem.None)
+                                (best, nearest) = ((new Site(building.Id, place), distance), distance);
+                            else if (distance < nearestRefused && problem is BuildProblem.OnlyOnShips or BuildProblem.NotOnShips or BuildProblem.ShipTooLarge or BuildProblem.OneHelm or BuildProblem.Full)
+                                (refused, nearestRefused) = ((new Site(building.Id, place), problem), distance);
                         }
         }
-        if (best != null || kind.Shape != PieceShape.Foundation)
-            return best;
-        return First(aim, lookYaw + turns * (MathF.PI / 12f), ground);
+        if (best != null)
+            refused = null;
+        return best;
     }
 
     private static IEnumerable<int> TurnsFor(PieceShape shape, int ahead, int turns)
@@ -326,7 +341,7 @@ public sealed class BuildingMap(BuildRules rules)
     }
 
     /// <summary>Whether a tree or boulder is where these boxes would be.</summary>
-    private static bool InTheWay(List<SolidBox> boxes, TerrainMap ground)
+    internal static bool InTheWay(List<SolidBox> boxes, TerrainMap ground)
     {
         Vector3 at = boxes[0].Center;
         var (tx, tz) = TerrainMap.TileOf((int)MathF.Floor(at.X), (int)MathF.Floor(at.Z));

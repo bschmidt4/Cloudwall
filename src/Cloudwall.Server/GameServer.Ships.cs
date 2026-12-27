@@ -80,6 +80,88 @@ public sealed partial class GameServer
         return piece;
     }
 
+    // --- Building one ---------------------------------------------------------------------------
+
+    private IEnumerable<(BuildingMap, Placed)> AllBuilt(Ship? but) => _ships.Values.Where(s => s != but).Select(s => (s.Hull, Under(s))).Prepend((Builds!, default));
+
+    /// <summary>Begins a new ship on the ground with its first keel.</summary>
+    /// <param name="yaw">Which way its bow points.</param>
+    private BuildProblem TryBegin(ServerPlayer p, PieceKind kind, Vector3 at, float yaw)
+    {
+        // Not the height they say, which may differ a little.
+        if (Shipyard.Lay(_terrain!.Map, at, yaw, out var problem) is not { } on || problem != BuildProblem.None)
+            return BuildProblem.Uneven;
+        // A little more than the client allows, because the player may have moved since.
+        if (Vector3.Distance(on.Middle, Eyes(p)) > BuildingMap.Reach + 1f)
+            return BuildProblem.TooFar;
+        if (MayChange(p, on.Middle, out _) is not BuildProblem.None and var not)
+            return not;
+        if (_options.Data.Ships is not { } rules || _ships.Count >= rules.OnServer || _ships.Values.Count(s => s.Owner == p.Key) >= rules.Each)
+            return BuildProblem.TooManyShips;
+        var hull = Shipyard.Empty(_options.Data.Hulls);
+        if (Shipyard.Check(hull, on, kind, default, _terrain.Map) is not BuildProblem.None and var wrong)
+            return wrong;
+        var boxes = Shipyard.BoxesOf(hull, on, kind.Shape, default);
+        if (Shipyard.Meets(kind.Shape, boxes, AllBuilt(null)))
+            return BuildProblem.Taken;
+        if (!HasRoom(kind.Shape, boxes, on.Middle, out var lifted))
+            return BuildProblem.Blocked;
+        var ship = Launch([(kind, default)], on.Middle, on.Yaw, p.Key);
+        // It lies on the ground.
+        ship.Tied = 0;
+        Finished(p, on.Middle, lifted);
+        foreach (var other in _players.Values)
+            ShowShips(other);
+        return BuildProblem.None;
+    }
+
+    /// <summary>Adds to a ship what someone carries.</summary>
+    private BuildProblem TryPlace(ServerPlayer p, Ship ship, PieceKind kind, Place place)
+    {
+        var on = Under(ship);
+        Vector3 middle = on.ToWorld(ship.Home.MiddleOf(kind.Shape, place));
+        if (Vector3.Distance(middle, Eyes(p)) > BuildingMap.Reach + 1f)
+            return BuildProblem.TooFar;
+        if (!Allowed(p, ship.Owner))
+            return BuildProblem.Private;
+        if (Shipyard.Check(ship.Home, on, kind, place, _terrain!.Map) is not BuildProblem.None and var wrong)
+            return wrong;
+        var boxes = Shipyard.BoxesOf(ship.Home, on, kind.Shape, place);
+        if (Shipyard.Meets(kind.Shape, boxes, AllBuilt(ship)))
+            return BuildProblem.Taken;
+        if (!HasRoom(kind.Shape, boxes, middle, out var lifted))
+            return BuildProblem.Blocked;
+        var piece = AddTo(ship, kind, place);
+        Finished(p, middle, lifted);
+        _writer.Begin(MessageType.PieceBuilt).VarUInt(ship.Home.Id);
+        piece.Write(_writer);
+        SendToViewers(ship.Home);
+        return BuildProblem.None;
+    }
+
+    private void Finished(ServerPlayer p, Vector3 middle, List<ServerPlayer> lifted)
+    {
+        _collision.PlaceFrames(Frames, CurrentTick);
+        StepUp(lifted, middle.Y);
+        UseUpShoulder(p);
+        // Nothing grows through the deck of a ship on the ground.
+        if (_terrain!.Map.HeightAt(middle.X, middle.Z) > middle.Y - PieceForm.Grid)
+            ClearPlantsAround(middle);
+    }
+
+    /// <summary>Puts something large down on the deck, where someone lets go of it.</summary>
+    private void SetDownAboard(ServerPlayer p, ObjectForm form, ItemStack[] contents)
+    {
+        var ship = _ships[p.State.Frame];
+        if (form.Kind == ObjectKind.Drop || DeckUnder(ship, p.World) is not { } deck)
+        {
+            LetFall(ship.Id, p.World, contents);
+            return;
+        }
+        var pose = new ObjectPose(deck + new Vector3(0f, form.Radius, 0f), Quaternion.CreateFromYawPitchRoll(FacingOf(p), MathF.PI / 2f, 0f));
+        Objects!.AddAboard(ship.Id, Under(ship).ToLocal(pose), form, contents);
+    }
+
     // --- Saving ---------------------------------------------------------------------------------
 
     /// <summary>The ships as they were last saved. While all of them lie still, there is nothing to save.</summary>
