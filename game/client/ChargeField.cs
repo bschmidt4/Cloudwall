@@ -122,16 +122,24 @@ public partial class ChargeField(ClientSession session, GodotCollision solid) : 
             burning.View.QueueFree();
         var place = at.ToGodot();
         Flash(place + new Vector3(0f, 0.8f, 0f), 22f, 12f);
-        Burst(place, 60, 0.5, 4f, 9f, -4f, Glowing(0.28f, new Color(1f, 0.6f, 0.2f)));
-        Burst(place, 50, 1.6, 4f, 12f, -14f, new BoxMesh { Size = new Vector3(0.16f, 0.08f, 0.12f), Material = new StandardMaterial3D { AlbedoColor = new Color(0.3f, 0.25f, 0.2f) } });
+        Burst(place, 60, 0.5, 4f, 9f, -4f, Flames(1.1f));
+        Burst(place, 50, 1.6, 4f, 12f, -14f, new BoxMesh { Size = new Vector3(0.16f, 0.08f, 0.12f), Material = Arts.Stuff("planks", new Color(0.6f, 0.5f, 0.4f), 0.3f) });
         Burst(place, 40, 2.6, 0.6f, 3f, 0.8f, Smoke(0.45f));
         Play(Boom.Value, place, 60f, 400f);
     }
 
-    internal static SphereMesh Smoke(float radius) => new()
+    /// <summary>Painted puffs, each always seen from its front.</summary>
+    internal static QuadMesh Smoke(float radius) => new()
     {
-        Radius = radius, Height = radius * 2f, RadialSegments = 8, Rings = 4,
-        Material = new StandardMaterial3D { AlbedoColor = new Color(0.55f, 0.53f, 0.5f, 0.4f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha },
+        Size = Vector2.One * radius * 2.4f, Material = Sprite("smoke", new Color(1f, 0.97f, 0.93f, 0.55f), BaseMaterial3D.ShadingModeEnum.PerPixel),
+    };
+
+    internal static QuadMesh Flames(float tall) => new() { Size = new Vector2(tall * 0.5f, tall), Material = Sprite("flame", new Color(1.5f, 1.35f, 1.2f), BaseMaterial3D.ShadingModeEnum.Unshaded) };
+
+    private static StandardMaterial3D Sprite(string picture, Color color, BaseMaterial3D.ShadingModeEnum shading) => new()
+    {
+        AlbedoTexture = Arts.Picture(picture), AlbedoColor = color, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = shading,
+        BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles, BillboardKeepScale = true, VertexColorUseAsAlbedo = true,
     };
 
     /// <summary>A light that fades within half a second.</summary>

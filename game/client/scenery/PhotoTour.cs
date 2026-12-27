@@ -8,9 +8,9 @@ namespace Cloudwall.Game.Client.Scenery;
 
 /// <summary>
 /// Visits fixed viewpoints without a server, saves a picture at each and measures the frame rate.
-/// Run with: -- --photos some/folder [--map testland] [--time 0.6] [--weather storm] [--stops 1,4]
+/// Run with: -- --photos some/folder [--map testland] [--time 0.6] [--weather storm] [--stops 1,4] [--lines 1440]
 /// </summary>
-public partial class PhotoTour(string folder, LandMap picked, float time, SkyKind sky = SkyKind.Clear, string only = "") : Node3D
+public partial class PhotoTour(string folder, LandMap picked, float time, SkyKind sky = SkyKind.Clear, string only = "", float lines = Retro.Classic) : Node3D
 {
     private const int SettleFrames = 240, MeasureFrames = 120;
 
@@ -28,8 +28,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
     public override void _Ready()
     {
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
-        // The window can be shorter than asked for, so render at 1440 lines whatever its size.
-        GetViewport().Scaling3DScale = Mathf.Max(1f, 1440f / GetViewport().GetVisibleRect().Size.Y);
+        AddChild(new Retro { Lines = lines });
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
         var map = new TerrainMap(picked);
         var land = map.Land;
@@ -78,6 +77,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
                 ("8-from-above", new Vector3(0, 700, 1500), new Vector3(0, 0, 0)),
                 ("9-over-the-edge", Ground(20, 300) + new Vector3(0, 90, 0), Ground(35, 0)),
                 ("a-islands-from-the-cliff", Ground(60, 6) + new Vector3(0, 3, 0), Isle(0) + new Vector3(0, 10, 0)),
+                .. Enumerable.Range(0, 4).Select(i => ("d-vault-" + i, Vault(i, 9f, 5f), Vault(i, 0f, 1f))),
                 ("b-far-island", Isle(3) + new Vector3(330, 130, 60), Isle(3)),
                 ("c-on-a-far-island", Isle(3) + On(3, 90, 0) + new Vector3(0, 3, 0), Isle(3) + On(3, 0, 0) + new Vector3(0, 4, 0)),
             ];
@@ -89,6 +89,17 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             GD.Print($"[photos] an island of {Radii[i]} m took {Time.GetTicksMsec() - start} ms");
         }
         Vector3 Isle(int i) => Ground(60 + (i - 1.2f) * 2f, -Radii[i] - (i < 2 ? 50 + i * 60 : 500 + (i - 2) * 500)) with { Y = i < 2 ? 5f : 40f + i * 20f };
+        // In front of a door, among the stones of its puzzle
+        Vector3 Vault(int i, float away, float up)
+        {
+            var shape = IslandShape.Of((uint)(i + 11), Radii[i]);
+            var out1 = System.Numerics.Vector3.Transform(System.Numerics.Vector3.UnitZ, shape.Door.Turn);
+            var vault = shape.Walls.Where(w => System.Numerics.Vector3.Distance(w.Center, shape.Door.Center) < 5f && w.Size.X + w.Size.Z > 3f).ToList();
+            var middle = vault.Aggregate(System.Numerics.Vector3.Zero, (sum, w) => sum + w.Center) / System.Math.Max(1, vault.Count);
+            if (System.Numerics.Vector3.Dot(out1, middle - shape.Door.Center) > 0f)
+                out1 = -out1;
+            return Isle(i) + (shape.Door.Center + out1 * away).ToGodot() + new Vector3(0, up, 0);
+        }
         static Vector3 On(int i, float x, float z) => new(x, IslandShape.Of((uint)(i + 11), Radii[i]).GroundAt(x, z), z);
         if (only != "")
             _stops = [.. _stops.Where(s => only.Split(',').Contains(s.Name.Split('-')[0]))];

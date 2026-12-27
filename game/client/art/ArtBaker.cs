@@ -15,7 +15,7 @@ namespace Cloudwall.Game.Client.Art;
 public partial class ArtBaker(string art, string only) : Node
 {
     /// <summary>How to bake one thing. Sizes are in meters.</summary>
-    /// <param name="Kind">ground, card, icons, prop, person, moves or beast.</param>
+    /// <param name="Kind">ground, card, icons, stack, prop, person, moves or beast.</param>
     /// <param name="Size">How many pixels wide the picture is.</param>
     /// <param name="Tall">How tall it gets, or how long, or how wide. Only one of these.</param>
     /// <param name="Turn">Degrees around X, then around Y and then around Z, before it is measured.</param>
@@ -24,7 +24,7 @@ public partial class ArtBaker(string art, string only) : Node
     /// <param name="Stretch">How much more to scale it along each axis.</param>
     /// <param name="Names">What the pictures of a sheet of icons are called, in order, or what each clip that is wanted is called there and here.</param>
     /// <param name="For">Whose skeletons the clips are made for as well.</param>
-    /// <param name="Fill">Whether to close the holes inside of a picture.</param>
+    /// <param name="Fill">Whether to close the holes inside of a picture. For a stack: whether it is made of cut-outs.</param>
     /// <param name="Erase">Two corners of a box, from 0 to 1 across its own, in which nothing is kept.</param>
     /// <param name="Rests">Whether to add a clip of standing still.</param>
     /// <param name="Cut">Which part of its height to keep, from and to.</param>
@@ -48,7 +48,7 @@ public partial class ArtBaker(string art, string only) : Node
         {
             if (wanted.Count > 0 && !wanted.Contains(e.Id))
                 continue;
-            if ((e.From ?? e.Id).Split(',').Concat(e.For ?? []).Any(id => !File.Exists(Path.Combine(art, "raw", id + ".png")) && !File.Exists(Path.Combine(art, "raw", id + ".glb"))))
+            if ((e.Kind == "stack" ? e.Names! : (e.From ?? e.Id).Split(',')).Concat(e.For ?? []).Any(id => !File.Exists(Path.Combine(art, "raw", id + ".png")) && !File.Exists(Path.Combine(art, "raw", id + ".glb"))))
             {
                 GD.Print($"[bake] {e.Id}: not there yet");
                 continue;
@@ -59,6 +59,7 @@ public partial class ArtBaker(string art, string only) : Node
                 {
                     case "ground": SaveTexture(e.Id, Ground(e)); break;
                     case "card": SaveTexture(e.Id, Card(e)); break;
+                    case "stack": Stack(e); break;
                     case "icons": Icons(e); break;
                     case "prop": Prop(e); break;
                     case "person" or "beast": Rigged(e); break;
@@ -142,7 +143,7 @@ public partial class ArtBaker(string art, string only) : Node
     private Image Card(Entry e)
     {
         var image = Load(Raw(e, ".png"));
-        if (e.Fill)
+        if (e.Fill && e.Kind == "card")
             Fill(image);
         Clean(image);
         var used = image.GetUsedRect();
@@ -154,6 +155,32 @@ public partial class ArtBaker(string art, string only) : Node
         Reduce(image, e, cut: true);
         image.FixAlphaEdges();
         return WithMipmaps(image);
+    }
+
+    /// <summary>Several pictures of one size that a shader picks from by number. Cut-outs stand on the lower edge.</summary>
+    private void Stack(Entry e)
+    {
+        var all = new Godot.Collections.Array<Image>();
+        foreach (string name in e.Names!)
+        {
+            var one = e with { Id = name, From = null };
+            if (!e.Fill)
+            {
+                all.Add(Ground(one));
+                continue;
+            }
+            var card = Card(one);
+            card.ClearMipmaps();
+            var square = Image.CreateEmpty(e.Size, e.Size, false, Image.Format.Rgba8);
+            square.BlitRect(card, new Rect2I(Vector2I.Zero, card.GetSize()), new Vector2I((e.Size - card.GetWidth()) / 2, e.Size - card.GetHeight()));
+            square.FixAlphaEdges();
+            all.Add(WithMipmaps(square));
+        }
+        // A texture of this kind doesn't keep its pictures without a graphics card. See Arts.Stack.
+        var stack = new Resource();
+        stack.SetMeta("pictures", all);
+        Save(stack, Textures + e.Id + ".res");
+        GD.Print($"[bake] {e.Id}: {all.Count} of {e.Size}");
     }
 
     /// <summary>Makes everything solid that can't be reached from the outside. Cut-outs of gray things have holes in them.</summary>

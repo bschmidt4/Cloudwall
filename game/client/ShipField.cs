@@ -25,9 +25,9 @@ public partial class ShipField(ClientSession session) : Node3D
         public float Turned;
     }
 
-    private static readonly SphereMesh Puff = Fading(ChargeField.Smoke(0.22f));
+    private static readonly QuadMesh Puff = Fading(ChargeField.Smoke(0.22f));
     /// <summary>Nobody at the helm could see where they fly if it filled the view.</summary>
-    private static SphereMesh Fading(SphereMesh smoke)
+    private static QuadMesh Fading(QuadMesh smoke)
     {
         var look = (StandardMaterial3D)smoke.Material;
         (look.DistanceFadeMode, look.DistanceFadeMinDistance, look.DistanceFadeMaxDistance) = (BaseMaterial3D.DistanceFadeModeEnum.PixelAlpha, 5f, 14f);

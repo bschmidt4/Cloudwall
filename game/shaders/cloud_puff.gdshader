@@ -1,7 +1,8 @@
 shader_type spatial;
 render_mode depth_draw_opaque, shadows_disabled;
-// Solid-looking cumulus with edges that dissolve.
+// Heaps of cloud: round shapes with painted billows on them, and edges that dissolve.
 #include "common.gdshaderinc"
+uniform sampler2D picture : source_color, filter_linear_mipmap, repeat_enable;
 varying vec3 world;
 
 void vertex() {
@@ -12,10 +13,10 @@ void vertex() {
 }
 
 void fragment() {
+	vec3 c = texture(picture, vec2(world.x + world.z, -world.y * 1.6) * 0.012).rgb;
 	float facing = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	float n = vnoise(world.xy * 0.16 + world.z * 0.1) * 0.35;
-	ALPHA = smoothstep(0.08 + n, 0.6 + n * 0.6, facing);
-	ALBEDO = vec3(0.86, 0.87, 0.90);
+	ALPHA = smoothstep(0.1, 0.55, facing + (c.r - 0.8) * 0.9);
+	ALBEDO = c * c * 0.95;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }

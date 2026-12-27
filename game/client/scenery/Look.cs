@@ -10,6 +10,8 @@ public static class Look
     public static ShaderMaterial Material(string shader, params (string Name, Variant Value)[] parameters)
     {
         var m = new ShaderMaterial { Shader = GD.Load<Shader>($"res://shaders/{shader}.gdshader") };
+        if (shader is "ground" or "rock")
+            m.SetShaderParameter("pictures", Art.Arts.Stack("grounds"));
         foreach (var (name, value) in parameters)
             m.SetShaderParameter(name, value);
         return m;

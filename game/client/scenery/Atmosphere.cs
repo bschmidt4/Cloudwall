@@ -11,6 +11,7 @@ public partial class Atmosphere : Node3D
 {
     private readonly Node3D _sea = new();
     private readonly List<ShaderMaterial> _clouds = [];
+    private readonly ShaderMaterial _flare = Look.Material("flare");
     private ShaderMaterial _sky = null!;
     private DirectionalLight3D _light = null!;
     private Environment _air = null!;
@@ -33,7 +34,7 @@ public partial class Atmosphere : Node3D
         Horizon = new(new(0.86f, 0.90f, 0.90f), new(0.98f, 0.68f, 0.46f), new(0.15f, 0.22f, 0.36f)),
         Fog = new(new(0.74f, 0.84f, 0.92f), new(0.86f, 0.66f, 0.58f), new(0.12f, 0.18f, 0.30f)),
         // Cool shadows against warm light carry most of the painted look.
-        Ambient = new(new(0.52f, 0.63f, 0.82f), new(0.55f, 0.53f, 0.66f), new(0.26f, 0.36f, 0.62f)),
+        Ambient = new(new(0.60f, 0.65f, 0.76f), new(0.60f, 0.55f, 0.62f), new(0.30f, 0.38f, 0.60f)),
         OnClouds = new(Colors.White, new(0.98f, 0.74f, 0.62f), new(0.13f, 0.18f, 0.30f));
 
     /// <summary>What a region does to the light: how it colors the haze, the sunlight and the shadows, and how thick the haze is.</summary>
@@ -118,6 +119,9 @@ public partial class Atmosphere : Node3D
         RenderingServer.GlobalShaderParameterSet("cloud_shade", (night ? 0.5f * moonUp : daylight) * (1f - gray));
         _sky.SetShaderParameter("to_sun", sun);
         _sky.SetShaderParameter("to_moon", moon);
+        _flare.SetShaderParameter("to_sun", sun);
+        _flare.SetShaderParameter("color", _light.LightColor);
+        _flare.SetShaderParameter("strength", night ? 0f : daylight * (1f - gray) * (1f - Mathf.Max(weather.Sand, Mathf.Max(weather.Mist, weather.Ash))));
         _sky.SetShaderParameter("night", night ? moonUp : 0f);
         _sky.SetShaderParameter("overcast", gray);
         Color clouds = Dull(OnClouds.At(daylight, low), gray * (0.5f + 0.5f * weather.Falling));
@@ -126,7 +130,7 @@ public partial class Atmosphere : Node3D
         foreach (var layer in _clouds)
             layer.SetShaderParameter("light", onClouds);
         // Between day and night, when neither the sun nor the moon shines, the sky must not leave it darker than at midnight.
-        _air.AmbientLightEnergy = 0.75f + 0.9f * (1f - (night ? moonUp : daylight));
+        _air.AmbientLightEnergy = 0.75f + 0.9f * (1f - (night ? moonUp : daylight)) + (night ? 0.55f * moonUp : 0f);
         _air.AmbientLightColor = Times(Dull(Ambient.At(daylight, low), gray * 0.6f), mood.Shade);
         // What fills the air takes over its color, and hides everything further away.
         float bright = 0.12f + 0.88f * (night ? 0.12f * moonUp : daylight);
@@ -153,7 +157,7 @@ public partial class Atmosphere : Node3D
             Environment = _air = new Environment
             {
                 BackgroundMode = Environment.BGMode.Sky,
-                Sky = new Godot.Sky { SkyMaterial = _sky = Look.Material("sky"), RadianceSize = Godot.Sky.RadianceSizeEnum.Size128 },
+                Sky = new Godot.Sky { SkyMaterial = _sky = Look.Material("sky", ("clouds", Art.Arts.Picture("sky-clouds")), ("moon_picture", Art.Arts.Picture("moon"))), RadianceSize = Godot.Sky.RadianceSizeEnum.Size128 },
                 AmbientLightSource = Environment.AmbientSource.Color,
                 TonemapMode = Environment.ToneMapper.Aces,
                 TonemapExposure = 1.05f,
@@ -174,12 +178,18 @@ public partial class Atmosphere : Node3D
             },
         });
         AddChild(_sea);
+        AddChild(new MeshInstance3D
+        {
+            Mesh = new QuadMesh { Size = new Vector2(2f, 2f) }, MaterialOverride = _flare, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            // The shader spreads it over the whole picture, wherever it is.
+            ExtraCullMargin = 16384f, SortingOffset = 10000f,
+        });
         (float Y, float Cover, Vector2 Drift)[] layers =
             [(-75, 0.46f, new(2.4f, 0.8f)), (-115, 0.50f, new(1.6f, 0.9f)), (-165, 0.58f, new(1.0f, 0.4f)), (-240, 0.72f, new(0.5f, 0.3f))];
         for (int i = 0; i < layers.Length; i++)
         {
             float deep = i / 3f;
-            var material = Look.Material("cloud_sea",
+            var material = Look.Material("cloud_sea", ("picture", Art.Arts.Picture("sky-billow")),
                 ("cover", layers[i].Cover), ("drift", layers[i].Drift),
                 ("crest", new Color(0.98f, 0.96f, 0.93f).Lerp(new Color(0.70f, 0.80f, 0.90f), deep)),
                 ("trough", new Color(0.68f, 0.78f, 0.89f).Lerp(new Color(0.50f, 0.64f, 0.80f), deep)));

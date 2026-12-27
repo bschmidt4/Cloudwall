@@ -14,7 +14,7 @@ public partial class Water : Node3D
     private const double BudgetMs = 1.5;
 
     private readonly LandMap _land = null!;
-    private readonly Material _material = Look.Material("water");
+    private readonly Material _material = Look.Material("water", ("picture", Art.Arts.Picture("water")));
     /// <summary>Tiles with water, and what is drawn there.</summary>
     private readonly Dictionary<(int X, int Z), MeshInstance3D?> _tiles = [];
 

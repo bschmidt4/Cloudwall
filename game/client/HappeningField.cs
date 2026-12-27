@@ -95,8 +95,8 @@ public partial class HappeningField(ClientSession session, Hud hud, Atmosphere a
             node.AddChild(star = new Node3D());
             star.AddChild(new MeshInstance3D
             {
-                Mesh = new SphereMesh { Radius = 3f, Height = 6f, RadialSegments = 12, Rings = 6 }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.9f, 0.97f, 1f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, DisableFog = true },
+                Mesh = Scenery.Props.Boulder(0), Scale = Vector3.One * 3f, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                MaterialOverride = Art.Arts.Shining("sky-billow", new Color(0.7f, 0.9f, 1f), 3f, 2f),
             });
             star.AddChild(new OmniLight3D { LightColor = color, OmniRange = 60f, LightEnergy = 4f });
             // Its tail points back to where it came from.

@@ -20,7 +20,7 @@ public partial class GardenView(ClientSession session, ICollisionWorld solid) : 
     private const double RedrawSeconds = 15;
 
     private static readonly Mesh Mound = new CylinderMesh { TopRadius = 0.24f, BottomRadius = 0.44f, Height = 0.16f, RadialSegments = 10, Rings = 1 };
-    private static readonly Material Soil = Look.Material("cloth", ("color", new Color(0.34f, 0.24f, 0.16f)));
+    private static readonly Material Soil = Art.Arts.Stuff("ground-soil", meters: 1.2f);
 
     private readonly Dictionary<(int X, int Z), Node3D> _tiles = [];
     private readonly HashSet<(int X, int Z)> _stale = [];

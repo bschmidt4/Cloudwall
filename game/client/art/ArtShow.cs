@@ -54,7 +54,10 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
                 node.AddChild(new MeshInstance3D { Mesh = BuildingField.MeshOf(Enum.Parse<Shared.Building.PieceShape>(Of(1)), Enum.Parse<Shared.Building.PieceMaterial>(Of(2) == "0" ? "Wood" : Of(2)), open: Of(3) == "open") });
                 break;
             case "prop":
-                node.AddChild(new MeshInstance3D { Mesh = Of(3) == "far" ? Props.Simple(Enum.Parse<Shared.World.PropKind>(Of(1))) : Props.Detailed(Enum.Parse<Shared.World.PropKind>(Of(1)), Of(2).ToInt()) });
+                var (plant, region) = (Enum.Parse<Shared.World.PropKind>(Of(1)), Of(3) == "0" ? Shared.World.Biome.Meadow : Enum.Parse<Shared.World.Biome>(Of(3)));
+                var grown = new MeshInstance3D { Mesh = Of(4) == "far" ? Props.Simple(plant, Of(2).ToInt(), region) : Props.Detailed(plant, Of(2).ToInt(), region) };
+                grown.SetInstanceShaderParameter("rides", true);
+                node.AddChild(grown);
                 break;
             default:
                 var beast = new BeastModel(Enum.Parse<CreatureKind>(w[0], true));

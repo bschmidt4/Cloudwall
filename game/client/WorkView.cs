@@ -130,7 +130,7 @@ public partial class WorkView(ClientSession session) : Node3D
         {
             Position = at, OneShot = true, Emitting = true, Explosiveness = 1f, Amount = count, Lifetime = 0.7, Direction = Vector3.Up, Spread = 75f,
             InitialVelocityMin = 1.5f, InitialVelocityMax = 4f, Gravity = new Vector3(0, -14f, 0), ScaleAmountMin = 0.5f, ScaleAmountMax = 1.3f,
-            Mesh = new BoxMesh { Size = new Vector3(0.07f, 0.03f, 0.05f), Material = new StandardMaterial3D { AlbedoColor = color } },
+            Mesh = new BoxMesh { Size = new Vector3(0.07f, 0.03f, 0.05f), Material = Art.Arts.Stuff(color == Wood ? "planks" : "rock-grey", color * 1.6f, 0.3f) },
         };
         AddChild(chips);
         chips.Finished += chips.QueueFree;

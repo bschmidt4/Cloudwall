@@ -1,4 +1,4 @@
-// Shared look: soft two-tone light, and colors that ground and grass agree on.
+// Shared by all looks: noise, and light.
 
 float hash21(vec2 p) {
 	// The factors are small, so that kilometers away from the middle there are still digits left behind the point.
@@ -16,16 +16,6 @@ float vnoise(vec2 p) {
 
 float fbm(vec2 p) {
 	return vnoise(p) * 0.5 + vnoise(p * 2.03 + 7.1) * 0.25 + vnoise(p * 4.1 + 3.7) * 0.15 + vnoise(p * 8.2) * 0.1;
-}
-
-vec3 meadow(vec2 xz) {
-	float broad = vnoise(xz * 0.018), fine = vnoise(xz * 0.11 + 40.0);
-	vec3 c = mix(vec3(0.050, 0.130, 0.022), vec3(0.120, 0.200, 0.036), smoothstep(0.25, 0.8, broad));
-	return mix(c, vec3(0.230, 0.235, 0.060), smoothstep(0.55, 0.95, fine) * 0.35);
-}
-
-float cel(float d) {
-	return smoothstep(-0.05, 0.28, d) * 0.85 + smoothstep(0.45, 0.75, d) * 0.15;
 }
 
 // Light as it falls on models with few corners: even from the front, and fading a little way around the edge.

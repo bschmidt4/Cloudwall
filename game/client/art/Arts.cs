@@ -20,6 +20,18 @@ public static class Arts
     public static Texture2D? Find(string id) => Pictures.TryGetValue(id, out var picture) ? picture
         : Pictures[id] = $"res://assets/textures/{id}.res" is var path && ResourceLoader.Exists(path) ? GD.Load<Texture2D>(path) : null;
 
+    private static readonly Dictionary<string, Texture2DArray> Stacks = [];
+
+    /// <summary>Several pictures that a shader picks from by number.</summary>
+    public static Texture2DArray Stack(string id)
+    {
+        if (Stacks.TryGetValue(id, out var known))
+            return known;
+        var stack = Stacks[id] = new Texture2DArray();
+        stack.CreateFromImages(GD.Load<Resource>($"res://assets/textures/{id}.res").GetMeta("pictures").AsGodotArray<Image>());
+        return stack;
+    }
+
     /// <summary>What an item looks like in a list, or null if nobody has painted it.</summary>
     public static Texture2D? Icon(ItemKind kind) => Find("icon-" + kind.Id);
 
@@ -37,6 +49,9 @@ public static class Arts
         return Stuffs.TryGetValue((picture, color, meters, turned), out var known) ? known
             : Stuffs[(picture, color, meters, turned)] = Look.Material("stuff", ("picture", Picture(picture)), ("color", color), ("often", 1f / meters), ("turned", turned));
     }
+
+    /// <summary>The same, but shining by itself.</summary>
+    public static Material Shining(string picture, Color tint, float glow, float meters = 1.5f) => Look.Material("stuff", ("picture", Picture(picture)), ("color", tint), ("often", 1f / meters), ("glow", glow));
 
     /// <summary>A model stretched to exactly this size, standing on its origin.</summary>
     /// <param name="turn">In degrees, before it is stretched.</param>

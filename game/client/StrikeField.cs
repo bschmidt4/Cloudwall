@@ -63,7 +63,7 @@ public partial class StrikeField(ClientSession session, ChargeField effects, Atm
         if (rock)
         {
             AddChild(stone = new Node3D { Position = at.ToGodot() + From, Visible = false });
-            stone.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.75f, Height = 1.5f, RadialSegments = 8, Rings = 5 }, MaterialOverride = Bright(new Color(1f, 0.55f, 0.18f)) });
+            stone.AddChild(new MeshInstance3D { Mesh = Scenery.Props.Boulder(1), Scale = Vector3.One * 0.8f, MaterialOverride = Art.Arts.Shining("ground-lava", Colors.White, 3f, 1.6f) });
             stone.AddChild(new OmniLight3D { LightColor = Orange, OmniRange = 26f, LightEnergy = 5f });
             stone.AddChild(new CpuParticles3D
             {

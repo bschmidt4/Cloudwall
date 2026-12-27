@@ -5,28 +5,26 @@ using Godot;
 namespace Cloudwall.Game.Client.Scenery;
 
 /// <summary>
-/// The colors of every region as one small picture of the whole land, from which ground, grass, rock, leaves and water all take theirs.
+/// Which region is where, as one small picture of the whole land, from which ground, grass, rock, leaves and water all take their looks.
 /// So they always agree, and regions run into each other. See land.gdshaderinc.
 /// </summary>
 public static class LandColors
 {
-    /// <param name="Grass">Its alpha is how much of it grows on rocks.</param>
-    /// <param name="Patch">Flowers or dry grass here and there. Its alpha is how strongly they show.</param>
-    /// <param name="Floor">What lies below the grass. Its alpha is how much of it the grass covers.</param>
-    /// <param name="Marks">How much there is of layers in the rock, glowing cracks, mud, and snow higher up.</param>
-    private readonly record struct Paint(Color Grass, Color Patch, Color Floor, Color Rock, Color Marks);
+    /// <param name="Grass">Leaves lean toward it.</param>
+    /// <param name="Marks">How much there is of nothing, lava, mud, and snow higher up.</param>
+    private readonly record struct Paint(Color Grass, Color Rock, Color Marks);
 
     private const int Layers = 5, Step = 16;
 
     private static readonly Paint
-        Meadow = new(new(0.085f, 0.165f, 0.029f, 1f), new(0.230f, 0.235f, 0.060f, 0.35f), new(0.10f, 0.13f, 0.035f, 1f), new(0.215f, 0.175f, 0.140f), new(0f, 0f, 0f, 0f)),
-        Forest = new(new(0.040f, 0.105f, 0.030f, 1f), new(0.110f, 0.150f, 0.035f, 0.30f), new(0.090f, 0.062f, 0.028f, 0.6f), new(0.165f, 0.155f, 0.130f), new(0f, 0f, 0f, 0f)),
-        Highlands = new(new(0.150f, 0.155f, 0.042f, 0.7f), new(0.215f, 0.120f, 0.165f, 0.60f), new(0.170f, 0.140f, 0.060f, 0.85f), new(0.230f, 0.200f, 0.160f), new(0.3f, 0f, 0f, 0f)),
-        Mountains = new(new(0.100f, 0.140f, 0.070f, 0.25f), new(0.200f, 0.205f, 0.170f, 0.35f), new(0.150f, 0.152f, 0.140f, 0.45f), new(0.205f, 0.205f, 0.225f), new(0.2f, 0f, 0f, 1f)),
-        Canyon = new(new(0.300f, 0.230f, 0.080f, 0f), new(0.330f, 0.250f, 0.100f, 0.40f), new(0.430f, 0.205f, 0.092f, 0f), new(0.390f, 0.155f, 0.072f), new(1f, 0f, 0f, 0f)),
-        Swamp = new(new(0.062f, 0.078f, 0.026f, 1f), new(0.140f, 0.105f, 0.045f, 0.50f), new(0.044f, 0.040f, 0.022f, 0.6f), new(0.115f, 0.115f, 0.090f), new(0f, 0f, 1f, 0f)),
-        Jungle = new(new(0.026f, 0.130f, 0.024f, 1f), new(0.120f, 0.215f, 0.030f, 0.40f), new(0.075f, 0.066f, 0.030f, 0.85f), new(0.155f, 0.150f, 0.120f), new(0f, 0f, 0.3f, 0f)),
-        Volcanic = new(new(0.110f, 0.075f, 0.045f, 0f), new(0.085f, 0.055f, 0.045f, 0.30f), new(0.044f, 0.040f, 0.041f, 0f), new(0.066f, 0.056f, 0.056f), new(0f, 1f, 0f, 0f));
+        Meadow = new(new(0.085f, 0.165f, 0.029f), new(0.215f, 0.190f, 0.165f), new(0f, 0f, 0f, 0f)),
+        Forest = new(new(0.060f, 0.125f, 0.030f), new(0.180f, 0.175f, 0.150f), new(0f, 0f, 0f, 0f)),
+        Highlands = new(new(0.110f, 0.160f, 0.040f), new(0.230f, 0.205f, 0.170f), new(0f, 0f, 0f, 0f)),
+        Mountains = new(new(0.080f, 0.150f, 0.050f), new(0.205f, 0.205f, 0.225f), new(0f, 0f, 0f, 1f)),
+        Canyon = new(new(0.130f, 0.150f, 0.035f), new(0.430f, 0.185f, 0.090f), new(0f, 0f, 0f, 0f)),
+        Swamp = new(new(0.075f, 0.115f, 0.026f), new(0.130f, 0.130f, 0.095f), new(0f, 0f, 1f, 0f)),
+        Jungle = new(new(0.060f, 0.170f, 0.028f), new(0.165f, 0.165f, 0.125f), new(0f, 0f, 0.3f, 0f)),
+        Volcanic = new(new(0.085f, 0.075f, 0.035f), new(0.075f, 0.064f, 0.062f), new(0f, 1f, 0f, 0f));
 
     private static Paint Of(Biome biome) => biome switch
     {
@@ -56,7 +54,12 @@ public static class LandColors
         {
             var colors = new Color[Enum.GetValues<Biome>().Length];
             foreach (var biome in Enum.GetValues<Biome>())
-                colors[(int)biome] = Of(biome) is var paint && layer switch { 0 => paint.Grass, 1 => paint.Patch, 2 => paint.Floor, 3 => paint.Rock, _ => paint.Marks } is var c ? c : default;
+            {
+                var paint = Of(biome);
+                // Regions four by four, in the order in which they are numbered. Beyond the land it is as in the meadow.
+                int at = Math.Max(0, (int)biome - 1) - (layer - 3) * 4;
+                colors[(int)biome] = layer switch { 0 => paint.Grass, 1 => paint.Rock, 2 => paint.Marks, _ => new Color(at == 0 ? 1f : 0f, at == 1 ? 1f : 0f, at == 2 ? 1f : 0f, at == 3 ? 1f : 0f) };
+            }
             var bytes = new byte[across * across * 8];
             for (int z = 0; z < across; z++)
                 for (int x = 0; x < across; x++)

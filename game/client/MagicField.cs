@@ -12,7 +12,7 @@ namespace Cloudwall.Game.Client;
 /// <summary>What staffs look and sound like, and what the one in hand would do.</summary>
 public partial class MagicField(ClientSession session, ChargeField effects) : Node3D
 {
-    private sealed record Dome(ushort Frame, NVector3 At, float Radius, MeshInstance3D View, StandardMaterial3D Skin, double Ends)
+    private sealed record Dome(ushort Frame, NVector3 At, float Radius, MeshInstance3D View, ShaderMaterial Skin, double Ends)
     {
         public float Share { get; set; } = 1f;
         public double StruckAt { get; set; } = -10;
@@ -87,11 +87,7 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
     private void OnRaised(uint id, ushort frame, NVector3 at, float radius, float seconds, bool stood)
     {
         Remove(id);
-        var skin = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.45f, 0.75f, 1f, 0.18f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled, RimEnabled = true,
-        };
+        var skin = Scenery.Look.Material("dome", ("picture", Art.Arts.Picture("water")));
         var view = new MeshInstance3D
         {
             Mesh = new SphereMesh { Radius = radius, Height = radius * 2f, RadialSegments = 32, Rings = 16 }, MaterialOverride = skin, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
@@ -158,7 +154,7 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
             float hit = Mathf.Max(0f, 1f - (float)(_time - dome.StruckAt) * 3f);
             // Fainter the less it can still take, and blinking before it ends.
             float alpha = (0.07f + 0.11f * dome.Share + 0.35f * hit) * (left < 2f ? 0.6f + 0.4f * Mathf.Sin((float)_time * 14f) : 1f);
-            dome.Skin.AlbedoColor = new Color(0.45f, 0.75f, 1f, alpha);
+            dome.Skin.SetShaderParameter("color", new Color(0.45f, 0.75f, 1f, alpha));
         }
     }
 

@@ -13,7 +13,7 @@ namespace Cloudwall.Game.Client;
 /// <summary>Draws the fishing lines of everyone nearby, and lets the player cast and reel in their own.</summary>
 public partial class FishView(ClientSession session, ICollisionWorld solid) : Node3D
 {
-    private static readonly Material Red = Look.Material("cloth", ("color", new Color(0.85f, 0.2f, 0.16f)));
+    private static readonly Material Red = Art.Arts.Stuff("canvas", new Color(1.1f, 0.2f, 0.15f), 0.4f);
     private static readonly Material Thread = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.95f, 0.95f, 0.9f) };
 
     private sealed class View

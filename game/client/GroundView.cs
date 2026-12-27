@@ -312,19 +312,6 @@ public partial class GroundView : Node3D
             indices.AddRange([a, b, c, b, d, c]);
     }
 
-    /// <summary>Colors of the tops of islands. Alpha is how much of the meadow's painted green to use.</summary>
-    public static Color ColorOf(Biome biome, float height) => biome switch
-    {
-        Biome.Forest => new Color(0.045f, 0.075f, 0.022f, 0.35f),
-        Biome.Highlands => new Color(0.17f, 0.15f, 0.06f, 0.5f),
-        Biome.Mountains => new Color(0.16f, 0.17f, 0.16f, 0.15f).Lerp(new Color(0.72f, 0.77f, 0.84f, 0f), Mathf.SmoothStep(70f, 90f, height)),
-        Biome.Canyon => new Color(0.38f, 0.18f, 0.085f, 0f),
-        Biome.Swamp => new Color(0.055f, 0.065f, 0.03f, 0.15f),
-        Biome.Jungle => new Color(0.03f, 0.085f, 0.02f, 0.25f),
-        Biome.Volcanic => new Color(0.05f, 0.043f, 0.042f, 0f),
-        _ => new Color(0.1f, 0.16f, 0.03f, 1f),
-    };
-
     private void Build(Tile tile, int step)
     {
         tile.Step = step;

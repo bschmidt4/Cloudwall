@@ -21,8 +21,8 @@ public partial class RopeField(ClientSession session, ChargeField effects, Godot
         public (ushort Frame, NVector3 At) Tied;
     }
 
-    private static readonly Material Hemp = Look.Material("cloth", ("color", new Color(0.72f, 0.62f, 0.42f)));
-    private static readonly Material Iron = Look.Material("cloth", ("color", new Color(0.4f, 0.42f, 0.46f)));
+    private static readonly Material Hemp = Art.Arts.Stuff("bark-palm", new Color(1.2f, 1.05f, 0.8f), 0.2f);
+    private static readonly Material Iron = Art.Arts.Stuff("iron", meters: 0.3f);
     private static readonly Lazy<AudioStreamWav> Clang = new(() => ChargeField.Sound(0.5f, false, t =>
         0.3f * (MathF.Sin(MathF.Tau * 1240f * t) + 0.6f * MathF.Sin(MathF.Tau * 1987f * t) + 0.4f * MathF.Sin(MathF.Tau * 2710f * t)) * MathF.Min(1f, t * 400f) * MathF.Exp(-t * 13f)));
 

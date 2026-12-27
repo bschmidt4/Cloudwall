@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Cloudwall.Game.Client.Art;
 using Cloudwall.Game.Client.Scenery;
 using Cloudwall.Game.World;
 using Cloudwall.Shared.Net;
@@ -12,8 +13,8 @@ namespace Cloudwall.Game.Client;
 /// <summary>What the stones of an island's puzzle show, and the door of its vault. The stones themselves are drawn with the ruins.</summary>
 public partial class PuzzleView : Node3D
 {
-    private static readonly StandardMaterial3D Dark = Plain(new Color(0.2f, 0.22f, 0.28f)), Glowing = Plain(new Color(0.45f, 0.95f, 1f), 2.5f), Wrong = Plain(new Color(1f, 0.25f, 0.2f), 2f),
-        Gold = Plain(new Color(0.95f, 0.75f, 0.3f), 0.4f);
+    private static readonly Material Dark = Arts.Stuff("iron", new Color(0.55f, 0.6f, 0.8f), 0.8f), Glowing = Arts.Shining("water", new Color(0.7f, 1.3f, 1.3f), 2.5f, 0.9f), Wrong = Arts.Shining("ground-lava", new Color(1.6f, 0.9f, 0.9f), 2f, 0.9f),
+        Gold = Arts.Shining("iron", new Color(1.9f, 1.35f, 0.5f), 0.35f, 0.8f);
     private static readonly StandardMaterial3D Air = new()
     {
         AlbedoColor = new Color(0.8f, 0.97f, 1f, 0.45f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
@@ -27,8 +28,6 @@ public partial class PuzzleView : Node3D
     private byte[] _turned = [];
     private float _open;
 
-    private static StandardMaterial3D Plain(Color color, float shine = 0f) => new() { AlbedoColor = color, EmissionEnabled = shine > 0f, Emission = color, EmissionEnergyMultiplier = shine };
-
     public PuzzleView() { }
 
     public PuzzleView(IslandShape shape)
@@ -38,7 +37,7 @@ public partial class PuzzleView : Node3D
         var door = shape.Door;
         AddChild(_door = new MeshInstance3D
         {
-            Mesh = new BoxMesh { Size = door.Size.ToGodot() }, MaterialOverride = Look.Material("cloth", ("color", new Color(0.45f, 0.4f, 0.52f))), Position = door.Center.ToGodot(),
+            Mesh = new BoxMesh { Size = door.Size.ToGodot() }, MaterialOverride = Arts.Stuff("ruin", new Color(0.72f, 0.62f, 0.95f), 1.6f), Position = door.Center.ToGodot(),
             Quaternion = new Quaternion(door.Turn.X, door.Turn.Y, door.Turn.Z, door.Turn.W),
         });
         foreach (var plate in shape.Plates)
@@ -68,8 +67,9 @@ public partial class PuzzleView : Node3D
         }
     }
 
-    private static readonly StandardMaterial3D Granite = Plain(new Color(0.55f, 0.52f, 0.5f)), Silver = Plain(new Color(0.85f, 0.92f, 1f), 0.25f), Crystal = Plain(new Color(0.5f, 0.45f, 0.75f)), Lit = Plain(new Color(1f, 0.9f, 0.5f), 2.5f),
-        Frozen = Plain(new Color(0.75f, 0.92f, 1f), 0.15f), Burning = Plain(new Color(1f, 0.5f, 0.12f), 3f), Watery = Plain(new Color(0.15f, 0.45f, 0.85f), 0.2f);
+    private static readonly Material Granite = Arts.Stuff("ruin", new Color(1.15f, 1.05f, 0.95f), 2f), Silver = Arts.Shining("sky-billow", new Color(0.8f, 0.92f, 1f), 0.25f, 2f), Crystal = Arts.Shining("sky-billow", new Color(0.55f, 0.42f, 0.95f), 0.15f),
+        Lit = Arts.Shining("sky-billow", new Color(1f, 0.85f, 0.4f), 2.5f), Frozen = Arts.Shining("ground-snow", new Color(0.75f, 0.92f, 1.1f), 0.15f, 1f), Burning = Arts.Shining("ground-lava", new Color(1.4f, 1.2f, 1f), 3f, 0.8f),
+        Watery = Arts.Shining("water", Colors.White, 0.2f, 1f);
     private static readonly StandardMaterial3D Ray = new()
     {
         AlbedoColor = new Color(1f, 0.93f, 0.55f, 0.75f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
@@ -91,6 +91,13 @@ public partial class PuzzleView : Node3D
         var part = new MeshInstance3D { Mesh = mesh, MaterialOverride = material, Position = new Vector3(0, high, 0) };
         to.AddChild(part);
         return part;
+    }
+
+    private static void Flame(Node3D to, float tall, float high)
+    {
+        var flame = FireModel.Painted("flame", tall, new Color(1.5f, 1.4f, 1.3f));
+        flame.Position = new Vector3(0, high, 0);
+        to.AddChild(flame);
     }
 
     private void BuildOthers()
@@ -119,10 +126,10 @@ public partial class PuzzleView : Node3D
             }
             else if (_shape.Gives(i) is not Element.None and var gives)
             {
-                var light = gives == Element.Fire ? Part(node, new CylinderMesh { TopRadius = 0f, BottomRadius = 0.32f, Height = 0.9f, RadialSegments = 8 }, Burning, size.Y + 0.4f)
-                    : Part(node, new CylinderMesh { TopRadius = 0.4f, BottomRadius = 0.4f, Height = 0.1f, RadialSegments = 16 }, Watery, size.Y + 0.06f);
-                if (gives == Element.Water)
-                    Part(light, new CylinderMesh { TopRadius = 0.05f, BottomRadius = 0.12f, Height = 0.5f, RadialSegments = 8 }, Watery, 0.25f);
+                if (gives == Element.Fire)
+                    Flame(node, 1f, size.Y - 0.05f);
+                else
+                    Part(Part(node, new CylinderMesh { TopRadius = 0.4f, BottomRadius = 0.4f, Height = 0.1f, RadialSegments = 12 }, Watery, size.Y + 0.06f), new CylinderMesh { TopRadius = 0.05f, BottomRadius = 0.12f, Height = 0.5f, RadialSegments = 8 }, Watery, 0.25f);
                 continue;
             }
             else
@@ -136,7 +143,7 @@ public partial class PuzzleView : Node3D
                 // In the order of what a bowl can hold
                 Part(inside, new BoxMesh { Size = new Vector3(0.55f, 0.5f, 0.55f) }, Frozen, 0.25f);
                 Part(inside, new CylinderMesh { TopRadius = 0.35f, BottomRadius = 0.35f, Height = 0.04f, RadialSegments = 16 }, Dark, 0.02f);
-                Part(inside, new CylinderMesh { TopRadius = 0f, BottomRadius = 0.3f, Height = 0.8f, RadialSegments = 8 }, Burning, 0.4f);
+                Flame(inside, 0.9f, 0f);
                 Part(inside, new CylinderMesh { TopRadius = 0.38f, BottomRadius = 0.38f, Height = 0.12f, RadialSegments = 16 }, Watery, 0.06f);
                 node = inside;
             }

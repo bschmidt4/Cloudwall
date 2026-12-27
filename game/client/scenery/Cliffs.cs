@@ -23,7 +23,7 @@ public partial class Cliffs : Node3D
             });
         }
 
-        var water = Look.Material("water", ("falling", 1f));
+        var water = Look.Material("water", ("falling", 1f), ("picture", Art.Arts.Picture("water")));
         foreach (var mouth in land.Places.Where(p => p.Name.StartsWith("River mouth")))
         {
             var outward = new Vector3(mouth.X, 0, mouth.Z).Normalized();

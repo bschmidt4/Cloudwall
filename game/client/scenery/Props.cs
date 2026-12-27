@@ -1,245 +1,360 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Cloudwall.Game.Client.Art;
 using Cloudwall.Shared.World;
 using Godot;
-using Noise = Cloudwall.Shared.World.Noise;
 
 namespace Cloudwall.Game.Client.Scenery;
 
-/// <summary>Trees, boulders and cloud banks made in code, standing in until there are real models.</summary>
+/// <summary>Trees, plants, boulders and cloud banks. Leaves and small plants are pictures on crossed cards.</summary>
 public static class Props
 {
-    private static readonly Material Rock = Look.Material("rock", ("moss", 0.8f));
-    private static readonly Material Bark = Look.Material("cloth", ("color", new Color(0.36f, 0.26f, 0.19f)));
-    private static readonly (Color Dark, Color Bright)[] LeafColors =
-        [(new(0.16f, 0.36f, 0.14f), new(0.50f, 0.66f, 0.22f)), (new(0.20f, 0.38f, 0.13f), new(0.58f, 0.67f, 0.22f)), (new(0.12f, 0.33f, 0.20f), new(0.38f, 0.60f, 0.28f))];
-    private static readonly Material[] Leaves = [.. LeafColors.Select(c => Look.Material("leaves", ("dark", c.Dark), ("bright", c.Bright)))];
-    /// <summary>Which of these each look of a tree has.</summary>
-    private static readonly int[] LeavesOf = [0, 1, 2];
+    private enum Style { Oak, JungleTree, Palm, Willow, Pine, Dead }
 
-    /// <summary>The color of the leaves of a tree as seen from far away, without the encoding of colors on screens.</summary>
-    public static Color CrownOf(int variant) => LeafColors[LeavesOf[variant % LeavesOf.Length]] is var (dark, bright) ? dark.SrgbToLinear().Lerp(bright.SrgbToLinear(), 0.55f) : default;
-    private static readonly Material Pebble = Look.Material("cloth", ("color", new Color(0.55f, 0.57f, 0.6f)));
-    private static readonly Material Puff = Look.Material("cloud_puff");
-    private static readonly Mesh PuffMesh = new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 40, Rings = 20 };
-
-    private static readonly Material Needles = Look.Material("crown", ("color", new Color(0.13f, 0.30f, 0.17f)));
-    private static readonly Material FarCrown = Look.Material("crown", ("varied", true));
-    private static readonly Material Crown = Look.Material("cloth", ("color", new Color(0.30f, 0.50f, 0.17f)));
-
-    private static readonly Material Berry = Look.Material("cloth", ("color", new Color(0.75f, 0.12f, 0.28f)));
-    private static readonly Material Pale = Look.Material("cloth", ("color", new Color(0.88f, 0.83f, 0.72f)));
-    private static readonly Material Cap = Look.Material("cloth", ("color", new Color(0.72f, 0.36f, 0.2f)));
-    private static readonly Material Carrot = Look.Material("cloth", ("color", new Color(0.88f, 0.5f, 0.2f)));
-    private static readonly Material Leaf = Look.Material("cloth", ("color", new Color(0.36f, 0.6f, 0.4f)));
-    private static readonly Material Petal = Look.Material("cloth", ("color", new Color(0.93f, 0.62f, 0.85f)));
-    private static readonly Material Straw = Look.Material("cloth", ("color", new Color(0.72f, 0.68f, 0.34f)));
-    private static readonly Material Ear = Look.Material("cloth", ("color", new Color(0.9f, 0.74f, 0.32f)));
-    private static readonly Material Blossom = Look.Material("cloth", ("color", new Color(0.62f, 0.45f, 0.82f)));
-
-    private static readonly System.Collections.Generic.Dictionary<PropKind, Mesh[]> Looks = [];
-
-    /// <summary>One of a few looks of a kind, for up close.</summary>
-    public static Mesh Detailed(PropKind kind, int variant)
+    /// <summary>What a tree of a region looks like. The same tree looks the same to everyone.</summary>
+    private static Style StyleOf(PropKind kind, int variant, Biome region) => kind switch
     {
-        if (!Looks.TryGetValue(kind, out var looks))
-        {
-            var random = new Random(4 + (int)kind);
-            Looks[kind] = looks = kind switch
-            {
-                PropKind.Broadleaf => [.. LeavesOf.Select(leaves => Broadleaf(random, leaves))],
-                PropKind.Rock => [Boulder(random), Boulder(random), Boulder(random)],
-                _ => [Simple(kind)],
-            };
-        }
-        return looks[variant % looks.Length];
-    }
-
-    /// <summary>A tree as a node of its own, at a random size.</summary>
-    public static Node3D Tree(Random random) => new MeshInstance3D
-    {
-        Mesh = Broadleaf(random, random.Next(Leaves.Length)), RotationDegrees = new Vector3(0, random.Next(360), 0), Scale = Vector3.One * (0.85f + random.NextSingle() * 0.6f),
+        PropKind.Pine => Style.Pine,
+        PropKind.DeadTree => Style.Dead,
+        _ => region switch { Biome.Jungle => variant == 2 ? Style.JungleTree : Style.Palm, Biome.Swamp => Style.Willow, _ => Style.Oak },
     };
 
-    internal static void Add(ArrayMesh mesh, Material material, params (Mesh Part, Vector3 At, Basis Turn)[] parts)
+    /// <summary>Flat cards, all with one picture.</summary>
+    private sealed class Cards
     {
-        var tool = new SurfaceTool();
-        tool.Begin(Mesh.PrimitiveType.Triangles);
-        foreach (var (part, at, turn) in parts)
-            tool.AppendFrom(part, 0, new Transform3D(turn, at));
-        tool.Commit(mesh);
-        mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, material);
+        private readonly List<Vector3> _at = [], _normals = [];
+        private readonly List<Vector2> _uvs = [];
+        private readonly List<Color> _colors = [];
+        private readonly List<int> _indices = [];
+
+        /// <summary>Which way a corner counts as facing, as part of a round whole.</summary>
+        public Func<Vector3, Vector3> Facing = _ => Vector3.Up;
+        /// <summary>How bright a corner is, how far the wind moves it, and how much snow lies there.</summary>
+        public Func<Vector3, Color> Shade = _ => new Color(1f, 0f, 0f);
+
+        /// <param name="low">The middle of its lower edge.</param>
+        /// <param name="side">From there to its right corner.</param>
+        /// <param name="up">From the lower to the upper edge.</param>
+        public void Add(Vector3 low, Vector3 side, Vector3 up, float left = 0f, float right = 1f, float bottom = 1f, float top = 0f)
+        {
+            int first = _at.Count;
+            foreach (var (at, uv) in new[] { (low - side, new Vector2(left, bottom)), (low + side, new Vector2(right, bottom)), (low + side + up, new Vector2(right, top)), (low - side + up, new Vector2(left, top)) })
+            {
+                _at.Add(at);
+                _uvs.Add(uv);
+                _normals.Add(Facing(at));
+                _colors.Add(Shade(at));
+            }
+            _indices.AddRange([first, first + 1, first + 2, first, first + 2, first + 3]);
+        }
+
+        /// <summary>Part of a long leaf whose picture lies on its side.</summary>
+        public void AddLeaf(Vector3 from, Vector3 part, Vector3 side, float start, float end)
+        {
+            int first = _at.Count;
+            foreach (var (at, uv) in new[] { (from - side, new Vector2(start, 1f)), (from + part - side, new Vector2(end, 1f)), (from + part + side, new Vector2(end, 0f)), (from + side, new Vector2(start, 0f)) })
+            {
+                _at.Add(at);
+                _uvs.Add(uv);
+                _normals.Add(Facing(at));
+                _colors.Add(Shade(at));
+            }
+            _indices.AddRange([first, first + 1, first + 2, first, first + 2, first + 3]);
+        }
+
+        public void AddTo(ArrayMesh mesh, Material material)
+        {
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = _at.ToArray();
+            arrays[(int)Mesh.ArrayType.Normal] = _normals.ToArray();
+            arrays[(int)Mesh.ArrayType.TexUV] = _uvs.ToArray();
+            arrays[(int)Mesh.ArrayType.Color] = _colors.ToArray();
+            arrays[(int)Mesh.ArrayType.Index] = _indices.ToArray();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, material);
+        }
     }
 
-    private static CylinderMesh Trunk(float height, float top = 0.13f) =>
-        new() { TopRadius = top, BottomRadius = Prop.TrunkRadius, Height = height, RadialSegments = 8, Rings = 1 };
+    private static readonly Dictionary<(string, Color, float), Material> Painted = [];
 
-    /// <summary>A cheap version for the distance, or for kinds that are simple anyway.</summary>
-    public static ArrayMesh Simple(PropKind kind)
+    private static Material Leaves(string card, Color? color = null, float region = 0.4f) => Painted.TryGetValue((card, color ?? Colors.White, region), out var known) ? known
+        : Painted[(card, color ?? Colors.White, region)] = Look.Material("leaves", ("picture", Arts.Picture("card-" + card)), ("color", color ?? Colors.White), ("region", region));
+
+    /// <summary>How much wider than tall a picture is.</summary>
+    private static float Wide(string card) => Arts.Picture("card-" + card).GetSize() is var size ? size.X / size.Y : 1f;
+
+    private static readonly Dictionary<(PropKind, Style, int, bool), Mesh> Known = [];
+
+    /// <summary>One of a few looks of a kind, for up close.</summary>
+    /// <param name="region">Where it grows.</param>
+    public static Mesh Detailed(PropKind kind, int variant, Biome region = Biome.Meadow) => Find(kind, variant, region, false);
+
+    /// <summary>The same with far fewer and larger cards.</summary>
+    public static Mesh Simple(PropKind kind, int variant, Biome region = Biome.Meadow) => Find(kind, variant, region, true);
+
+    private static Mesh Find(PropKind kind, int variant, Biome region, bool far)
     {
-        var mesh = new ArrayMesh();
-        float h = Prop.TrunkHeight;
-        if (kind == PropKind.Branch)
-        {
-            var lying = new Basis(Vector3.Back, 1.5f);
-            Add(mesh, Bark,
-                (new CylinderMesh { TopRadius = 0.025f, BottomRadius = 0.045f, Height = 1.1f, RadialSegments = 6, Rings = 1 }, new Vector3(0, 0.05f, 0), lying),
-                (new CylinderMesh { TopRadius = 0.015f, BottomRadius = 0.03f, Height = 0.5f, RadialSegments = 6, Rings = 1 }, new Vector3(-0.2f, 0.07f, 0.17f), new Basis(Vector3.Up, 0.8f) * lying));
-            return mesh;
-        }
-        if (kind == PropKind.Stone)
-        {
-            Add(mesh, Pebble, (new SphereMesh { Radius = 0.16f, Height = 0.22f, RadialSegments = 7, Rings = 4 }, new Vector3(0, 0.07f, 0), Basis.Identity));
-            return mesh;
-        }
-        if (kind == PropKind.Berries)
-        {
-            Add(mesh, Crown, [.. Enumerable.Range(0, 4).Select(i => ((Mesh)new SphereMesh { Radius = 0.36f, Height = 0.6f, RadialSegments = 8, Rings = 5 },
-                new Vector3(Mathf.Cos(i * 1.6f) * 0.24f, 0.3f + i % 2 * 0.14f, Mathf.Sin(i * 1.6f) * 0.24f), Basis.Identity))]);
-            Add(mesh, Berry, [.. Enumerable.Range(0, 18).Select(i => ((Mesh)new SphereMesh { Radius = 0.055f, Height = 0.11f, RadialSegments = 6, Rings = 3 },
-                new Vector3(Mathf.Cos(i * 2.4f) * (0.56f - i * 0.018f), 0.2f + i * 0.03f, Mathf.Sin(i * 2.4f) * (0.56f - i * 0.018f)), Basis.Identity))]);
-            return mesh;
-        }
-        if (kind == PropKind.Mushroom)
-        {
-            var spots = new[] { (new Vector3(0, 0, 0), 1.7f), (new Vector3(0.32f, 0, 0.14f), 1.2f), (new Vector3(-0.16f, 0, 0.3f), 0.9f) };
-            Add(mesh, Pale, [.. spots.Select(s => ((Mesh)new CylinderMesh { TopRadius = 0.05f * s.Item2, BottomRadius = 0.07f * s.Item2, Height = 0.3f * s.Item2, RadialSegments = 7, Rings = 1 },
-                s.Item1 + new Vector3(0, 0.15f * s.Item2, 0), Basis.Identity))]);
-            Add(mesh, Cap, [.. spots.Select(s => ((Mesh)new SphereMesh { Radius = 0.18f * s.Item2, Height = 0.18f * s.Item2, IsHemisphere = true, RadialSegments = 10, Rings = 4 },
-                s.Item1 + new Vector3(0, 0.27f * s.Item2, 0), Basis.Identity))]);
-            return mesh;
-        }
-        if (kind == PropKind.Grain)
-        {
-            var stalks = Enumerable.Range(0, 14).Select(i => new Transform3D(new Basis(Vector3.Up, i * 2.4f) * new Basis(Vector3.Right, 0.1f + i % 4 * 0.06f), new Vector3(Mathf.Cos(i * 2.4f), 0, Mathf.Sin(i * 2.4f)) * (0.03f + i * 0.017f))).ToList();
-            Add(mesh, Straw, [.. stalks.Select(s => ((Mesh)new CylinderMesh { TopRadius = 0.008f, BottomRadius = 0.014f, Height = 0.9f, RadialSegments = 4, Rings = 1 }, s * new Vector3(0, 0.45f, 0), s.Basis))]);
-            Add(mesh, Ear, [.. stalks.Select(s => ((Mesh)new SphereMesh { Radius = 0.032f, Height = 0.24f, RadialSegments = 6, Rings = 4 }, s * new Vector3(0, 0.95f, 0), s.Basis))]);
-            return mesh;
-        }
-        if (kind == PropKind.Reed)
-        {
-            var stalks = Enumerable.Range(0, 12).Select(i => new Transform3D(new Basis(Vector3.Up, i * 2.4f) * new Basis(Vector3.Right, 0.04f + i % 3 * 0.05f), new Vector3(Mathf.Cos(i * 2.4f), 0, Mathf.Sin(i * 2.4f)) * (0.04f + i * 0.03f))).ToList();
-            Add(mesh, Straw, [.. stalks.Select((s, i) => ((Mesh)new CylinderMesh { TopRadius = 0.006f, BottomRadius = 0.02f, Height = 1.7f + i % 4 * 0.15f, RadialSegments = 4, Rings = 1 }, s * new Vector3(0, 0.85f, 0), s.Basis))]);
-            Add(mesh, Bark, [.. stalks.Where((_, i) => i % 2 == 0).Select(s => ((Mesh)new CylinderMesh { TopRadius = 0.035f, BottomRadius = 0.035f, Height = 0.28f, RadialSegments = 6, Rings = 1 }, s * new Vector3(0, 1.6f, 0), s.Basis))]);
-            return mesh;
-        }
-        if (kind == PropKind.Lotus)
-        {
-            Add(mesh, Leaf, [.. Enumerable.Range(0, 5).Select(i => ((Mesh)new CylinderMesh { TopRadius = 0.2f, BottomRadius = 0.17f, Height = 0.03f, RadialSegments = 10, Rings = 1 },
-                new Vector3(Mathf.Cos(i * 1.26f) * 0.3f, 0.06f + i % 2 * 0.03f, Mathf.Sin(i * 1.26f) * 0.3f), Basis.Identity))]);
-            Add(mesh, Petal, [.. Enumerable.Range(0, 11).Select(i =>
-            {
-                var turn = new Basis(Vector3.Up, i * 2.4f) * new Basis(Vector3.Right, i < 6 ? 0.95f : 0.45f);
-                return ((Mesh)new SphereMesh { Radius = 0.06f, Height = 0.34f, RadialSegments = 6, Rings = 4 }, new Vector3(0, 0.2f, 0) + turn * new Vector3(0, 0.15f, 0), turn);
-            })]);
-            Add(mesh, Ear, (new SphereMesh { Radius = 0.06f, Height = 0.12f, RadialSegments = 8, Rings = 4 }, new Vector3(0, 0.27f, 0), Basis.Identity));
-            return mesh;
-        }
-        if (kind == PropKind.Fruit)
-        {
-            // Wide leaves around a stem, with the fruit hanging where a hand can reach it
-            Add(mesh, Bark, (new CylinderMesh { TopRadius = 0.05f, BottomRadius = 0.08f, Height = 1.2f, RadialSegments = 6, Rings = 1 }, new Vector3(0, 0.6f, 0), Basis.Identity));
-            Add(mesh, Crown, [.. Enumerable.Range(0, 8).Select(i =>
-            {
-                var turn = new Basis(Vector3.Up, i * 0.785f) * new Basis(Vector3.Right, 1.1f + i % 2 * 0.35f);
-                return ((Mesh)new SphereMesh { Radius = 0.13f, Height = 1f, RadialSegments = 6, Rings = 4 }, new Vector3(0, 1.2f, 0) + turn * new Vector3(0, 0.45f, 0), turn.Scaled(new Vector3(1f, 0.6f, 1f)));
-            })]);
-            Add(mesh, Carrot, [.. Enumerable.Range(0, 4).Select(i => ((Mesh)new SphereMesh { Radius = 0.1f, Height = 0.23f, RadialSegments = 8, Rings = 5 },
-                new Vector3(Mathf.Cos(i * 1.57f + 0.4f) * 0.17f, 0.95f - i % 2 * 0.1f, Mathf.Sin(i * 1.57f + 0.4f) * 0.17f), Basis.Identity))]);
-            return mesh;
-        }
-        if (kind is PropKind.Root or PropKind.Herb)
-        {
-            bool root = kind == PropKind.Root;
-            Add(mesh, root ? Crown : Leaf, [.. Enumerable.Range(0, root ? 7 : 9).Select(i =>
-            {
-                var turn = new Basis(Vector3.Up, i * 2.4f) * new Basis(Vector3.Right, root ? 0.5f : 0.2f + i % 3 * 0.1f);
-                float tall = root ? 0.75f : 0.6f;
-                return ((Mesh)new CylinderMesh { TopRadius = 0f, BottomRadius = root ? 0.07f : 0.025f, Height = tall, RadialSegments = 4, Rings = 1 }, turn * new Vector3(0, tall / 2f, 0), turn);
-            })]);
-            if (root)
-                Add(mesh, Carrot, (new CylinderMesh { TopRadius = 0.15f, BottomRadius = 0.1f, Height = 0.24f, RadialSegments = 8, Rings = 1 }, new Vector3(0, 0.08f, 0), Basis.Identity));
-            else
-                Add(mesh, Blossom, [.. Enumerable.Range(0, 9).Select(i => ((Mesh)new SphereMesh { Radius = 0.05f, Height = 0.14f, RadialSegments = 6, Rings = 3 },
-                    new Basis(Vector3.Up, i * 2.4f) * new Basis(Vector3.Right, 0.2f + i % 3 * 0.1f) * new Vector3(0, 0.6f, 0), Basis.Identity))]);
-            return mesh;
-        }
-        Add(mesh, kind == PropKind.Rock ? Rock : Bark, kind == PropKind.Rock
-            ? (new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 9, Rings = 5 }, Vector3.Zero, Basis.Identity)
-            : (Trunk(h), new Vector3(0, h / 2f - 0.3f, 0), Basis.Identity));
-        if (kind == PropKind.Pine)
-            Add(mesh, Needles, [.. new[] { 0, 1, 2, 3 }.Select(i =>
-                ((Mesh)new CylinderMesh { TopRadius = 0.05f, BottomRadius = 2.0f - i * 0.42f, Height = 2.6f, RadialSegments = 9, Rings = 1, CapBottom = true },
-                    new Vector3(0, 2.6f + i * 1.35f, 0), Basis.Identity))]);
-        else if (kind == PropKind.Broadleaf)
-            Add(mesh, FarCrown, [.. new[] { (new Vector3(0, 1.45f, 0), 1.6f), (new Vector3(1f, 0.55f, 0.35f), 1.45f), (new Vector3(-0.75f, 0.5f, 0.8f), 1.4f), (new Vector3(-0.2f, 0.6f, -1f), 1.45f) }.Select(b =>
-                ((Mesh)new SphereMesh { Radius = b.Item2, Height = b.Item2 * 1.8f, RadialSegments = 8, Rings = 4 }, b.Item1 + new Vector3(0, h, 0), Basis.Identity))]);
-        else if (kind == PropKind.DeadTree)
-            Add(mesh, Bark, [.. new[] { 0, 1, 2 }.Select(i => ((Mesh)new CylinderMesh { TopRadius = 0.03f, BottomRadius = 0.1f, Height = 1.7f, RadialSegments = 6, Rings = 1 },
-                new Vector3(Mathf.Cos(i * 2.1f) * 0.55f, 2.3f + i * 0.55f, -Mathf.Sin(i * 2.1f) * 0.55f),
-                new Basis(Vector3.Up, i * 2.1f) * new Basis(Vector3.Back, -0.85f)))]);
-        return mesh;
+        bool tree = kind is PropKind.Broadleaf or PropKind.Pine or PropKind.DeadTree;
+        var key = (kind, tree ? StyleOf(kind, variant, region) : default, tree || kind == PropKind.Rock ? variant % 3 : 0, far && tree);
+        return Known.TryGetValue(key, out var known) ? known : Known[key] = tree ? Tree(key.Item2, key.Item3, far) : kind == PropKind.Rock ? Boulder(key.Item3) : Plant(kind);
     }
 
-    private static ArrayMesh Broadleaf(Random random, int leaves)
+    // --- Trees ---------------------------------------------------------------------------------
+
+    private const float Trunk = Prop.TrunkHeight;
+
+    private static Vector3 Around(float turn, float away = 1f, float y = 0f) => new(MathF.Cos(turn) * away, y, MathF.Sin(turn) * away);
+
+    /// <summary>A round stem through the given points, with bark wrapped around it.</summary>
+    private static void Stem(SurfaceTool tool, int sides, float wraps, float meters, params (Vector3 At, float Radius)[] points)
     {
-        const float height = Prop.TrunkHeight;
-        var mesh = new ArrayMesh();
-        Add(mesh, Bark, (Trunk(height), new Vector3(0, height / 2f - 0.3f, 0), Basis.Identity));
-        var tool = new SurfaceTool();
-        tool.Begin(Mesh.PrimitiveType.Triangles);
-        int lobes = 5 + random.Next(3);
-        float crown = height + 0.6f;
-        for (int l = 0; l < lobes; l++)
+        float along = 0f;
+        // The same all the way, or there would be cracks where it bends.
+        var whole = (points[^1].At - points[0].At).Normalized();
+        var side = whole.Cross(MathF.Abs(whole.X) > 0.9f ? Vector3.Forward : Vector3.Right).Normalized();
+        var other = side.Cross(whole);
+        for (int i = 0; i + 1 < points.Length; i++)
         {
-            float a = MathF.Tau * l / lobes + random.NextSingle(), away = l == 0 ? 0f : 1.0f + random.NextSingle() * 0.6f;
-            var center = new Vector3(MathF.Cos(a) * away, crown + (l == 0 ? 0.9f : random.NextSingle() * 0.7f - 0.3f), MathF.Sin(a) * away);
-            float radius = 1.15f + random.NextSingle() * 0.45f;
-            for (int i = 0; i < 95; i++)
+            var (from, to) = (points[i], points[i + 1]);
+            float next = along + (to.At - from.At).Length() / meters;
+            (Vector3 At, Vector3 Normal, Vector2 Uv) Corner(int k, bool end)
             {
-                // Even spread of cards over a ball, each roughly facing outward
-                float t = (i + 0.5f) / 95f, yaw = i * 2.39996f, y = 1f - 2f * t, ring = MathF.Sqrt(1f - y * y);
-                var dir = new Vector3(MathF.Cos(yaw) * ring, y, MathF.Sin(yaw) * ring);
-                var at = center + dir * radius * (0.72f + random.NextSingle() * 0.3f);
-                var facing = (dir + new Vector3(random.NextSingle() - 0.5f, random.NextSingle() - 0.5f, random.NextSingle() - 0.5f) * 1.3f).Normalized();
-                var side = facing.Cross(MathF.Abs(facing.Y) > 0.9f ? Vector3.Right : Vector3.Up).Normalized();
-                var up = side.Cross(facing);
-                float size = 0.42f + random.NextSingle() * 0.22f;
-                tool.SetColor(new Color(Math.Clamp((at.Y - crown + 1.2f) / 3.4f, 0f, 1f), 0, 0));
-                var normal = (dir * 0.6f + (at - new Vector3(0, crown, 0)).Normalized() * 0.7f).Normalized();
-                foreach (var (x, v) in new[] { (-1, -1), (1, -1), (1, 1), (-1, -1), (1, 1), (-1, 1) })
+                float a = MathF.Tau * k / sides;
+                var out1 = side * MathF.Cos(a) + other * MathF.Sin(a);
+                return ((end ? to.At : from.At) + out1 * (end ? to.Radius : from.Radius), out1, new Vector2(wraps * k / sides, end ? -next : -along));
+            }
+            for (int k = 0; k < sides; k++)
+                foreach (var (at, normal, uv) in new[] { Corner(k, false), Corner(k + 1, true), Corner(k + 1, false), Corner(k, false), Corner(k, true), Corner(k + 1, true) })
                 {
                     tool.SetNormal(normal);
-                    tool.SetUV(new Vector2(x * 0.5f + 0.5f, v * 0.5f + 0.5f));
-                    tool.AddVertex(at + (side * x + up * v) * size);
+                    tool.SetUV(uv);
+                    tool.AddVertex(at);
                 }
+            along = next;
+        }
+    }
+
+    private static ArrayMesh Tree(Style style, int variant, bool far)
+    {
+        var random = new Random(31 + (int)style * 7 + variant);
+        float Some(float from, float to) => from + random.NextSingle() * (to - from);
+        var mesh = new ArrayMesh();
+        var bark = new SurfaceTool();
+        bark.Begin(Mesh.PrimitiveType.Triangles);
+        int sides = far ? 4 : 7;
+        const float foot = Prop.TrunkRadius;
+        // Nobody can walk through the first meters, so those look just as they are.
+        void Root(float top) => Stem(bark, sides, 2f, 1.6f, (new Vector3(0, -0.5f, 0), foot * 1.45f), (new Vector3(0, 0.35f, 0), foot * 1.02f), (new Vector3(0, Trunk, 0), top));
+        void Finish(string picture, Color tint)
+        {
+            bark.Commit(mesh);
+            mesh.SurfaceSetMaterial(0, Look.Material("trunk", ("picture", Arts.Picture(picture)), ("color", tint)));
+        }
+
+        // Cards all around a ball, each about facing outward
+        void Crown(Cards cards, Vector3 middle, Vector3 radii, int count, float half)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                float y = 1f - 2f * (i + 0.5f) / count, ring = MathF.Sqrt(1f - y * y);
+                var way = Around(i * 2.39996f + variant, ring, y);
+                var facing = (way + new Vector3(Some(-1, 1), Some(-0.5f, 1), Some(-1, 1)) * 0.45f).Normalized();
+                var side = facing.Cross(MathF.Abs(facing.Y) > 0.9f ? Vector3.Right : Vector3.Up).Normalized();
+                side = side.Rotated(facing, Some(0f, MathF.Tau));
+                var up = side.Cross(facing);
+                float size = half * Some(0.85f, 1.15f);
+                cards.Add(middle + way * radii - up * size, side * size, up * size * 2f);
             }
         }
-        tool.Commit(mesh);
-        mesh.SurfaceSetMaterial(1, Leaves[leaves]);
+        // Branches with everything on them on one card, from the stem outward and down
+        void Boughs(Cards cards, Vector3 from, int count, float length, float width, float drop, float turn)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                var way = Around(turn + MathF.Tau * i / count);
+                var down = (way * MathF.Cos(drop) + Vector3.Down * MathF.Sin(drop)) * length * Some(0.9f, 1.1f);
+                cards.Add(from + down, new Vector3(-way.Z, 0, way.X) * width, -down);
+            }
+        }
+        Color ShadeOf(Vector3 at, float low, float high, float inner) => new(
+            Mathf.Lerp(0.5f, 1.12f, Mathf.Clamp((at.Y - low) / (high - low), 0f, 1f)) * Mathf.Lerp(0.75f, 1f, Mathf.Clamp(new Vector2(at.X, at.Z).Length() / inner, 0f, 1f)),
+            Mathf.Clamp((at.Y - 2f) / 4f, 0f, 1f), Mathf.Clamp((at.Y - low) / (high - low), 0f, 1f));
+
+        switch (style)
+        {
+            case Style.Oak or Style.JungleTree:
+            {
+                bool jungle = style == Style.JungleTree;
+                float rise = jungle ? 1.9f : 1.15f;
+                var middle = new Vector3(0, Trunk + rise, 0);
+                var radii = jungle ? new Vector3(2.5f, 1.05f, 2.5f) : new Vector3(2f, 1.3f, 2f) * (0.92f + variant * 0.08f);
+                Root(foot * 0.72f);
+                for (int i = 0; i < (far ? 0 : 4); i++)
+                    Stem(bark, 5, 1f, 1.6f, (new Vector3(0, Trunk - 0.35f, 0), foot * 0.6f), (middle + Around(i * 1.57f + variant, radii.X * 0.7f, -0.1f), 0.06f));
+                Finish("bark-oak", jungle ? new Color(1.25f, 1.15f, 0.95f) : new Color(1.5f, 1.3f, 1.1f));
+                var cards = new Cards { Facing = at => ((at - middle) / radii + new Vector3(0, 0.25f, 0)).Normalized(), Shade = at => ShadeOf(at, middle.Y - 1.6f, middle.Y + 1.9f, 1.8f) };
+                Crown(cards, middle, radii * (far ? 0.75f : 1f), far ? 11 : jungle ? 36 : 38, far ? 1.8f : 1.2f);
+                cards.AddTo(mesh, Leaves("oak-leaves", jungle ? new Color(0.75f, 1f, 0.6f) : variant switch { 0 => new Color(1f, 1.05f, 0.85f), 1 => new Color(1.1f, 1.02f, 0.75f), _ => new Color(0.86f, 0.98f, 0.82f) }));
+                if (jungle && !far)
+                {
+                    var vines = new Cards { Facing = at => new Vector3(at.X, 1f, at.Z).Normalized(), Shade = at => new Color(1f, Mathf.Clamp((Trunk + 1f - at.Y) / 3f, 0f, 1f), 0f) };
+                    for (int i = 0; i < 5; i++)
+                        vines.Add(Around(i * 1.257f + 0.4f, 1.9f, Trunk - 1.4f), Around(i * 1.257f + 1.9f, 0.55f), new Vector3(0, 2.6f, 0));
+                    vines.AddTo(mesh, Leaves("roots"));
+                }
+                break;
+            }
+            case Style.Palm:
+            {
+                var top = new Vector3(0.25f + variant * 0.15f, Trunk + 1.4f + variant * 0.5f, 0.1f);
+                Stem(bark, sides, 1f, 1.1f, (new Vector3(0, -0.5f, 0), foot * 1.35f), (new Vector3(0, 0.5f, 0), foot * 0.95f), (new Vector3(0, Trunk, 0), foot * 0.66f), (top, foot * 0.55f));
+                Finish("bark-palm", new Color(1.1f, 1.05f, 0.95f));
+                var cards = new Cards { Facing = at => (at - top + new Vector3(0, 1.6f, 0)).Normalized(), Shade = at => new Color(Mathf.Clamp(1.15f + (at.Y - top.Y) * 0.22f, 0.6f, 1.15f), new Vector2(at.X - top.X, at.Z - top.Z).Length() * 0.4f, 0f) };
+                int count = far ? 7 : 12, bends = far ? 2 : 4;
+                for (int i = 0; i < count; i++)
+                {
+                    float turn = MathF.Tau * i / count + variant, length = Some(2.7f, 3.3f), lift = i % 2 == 0 ? 0.75f : 0.25f, half = length / Wide("palm") * 0.5f;
+                    var way = Around(turn);
+                    var side = new Vector3(-way.Z, 0, way.X) * half;
+                    // The stem of the picture is at its left, so each part of a leaf stands on its side.
+                    var from = top;
+                    for (int b = 0; b < bends; b++)
+                    {
+                        float slope = lift - (b + 0.5f) / bends * 1.7f;
+                        var part = (way * MathF.Cos(slope) + Vector3.Up * MathF.Sin(slope)) * length / bends;
+                        cards.AddLeaf(from, part, side, b / (float)bends, (b + 1f) / bends);
+                        from += part;
+                    }
+                }
+                cards.AddTo(mesh, Leaves("palm", new Color(0.85f, 0.95f, 0.8f), 0.2f));
+                break;
+            }
+            case Style.Willow:
+            {
+                Root(foot * 0.8f);
+                var top = new Vector3(0, Trunk + 2.3f, 0);
+                for (int i = 0; i < (far ? 0 : 4); i++)
+                    Stem(bark, 5, 1f, 1.6f, (new Vector3(0, Trunk - 0.4f, 0), foot * 0.7f), (Around(i * 1.57f + variant * 0.5f, 1.5f, Trunk + 1.3f), 0.07f));
+                Finish("bark-oak", new Color(1.2f, 1.15f, 0.95f));
+                var cards = new Cards { Facing = at => new Vector3(at.X, MathF.Max(0.3f, at.Y - Trunk), at.Z).Normalized(), Shade = at => ShadeOf(at, 1.5f, top.Y, 2.2f) with { G = Mathf.Clamp((top.Y - at.Y) / 3f, 0f, 1.2f) } };
+                Boughs(cards, top, far ? 4 : 7, 2.6f, far ? 1.9f : 1.35f, 0.5f, variant);
+                foreach (var (count, away, high, tall, half) in far ? new[] { (5, 1.9f, 1.4f, 3.6f, 1.6f) } : [(6, 1.35f, 1.9f, 3.3f, 0.95f), (9, 2.35f, 1.15f, 3.7f, 1.05f)])
+                    for (int i = 0; i < count; i++)
+                    {
+                        float turn = MathF.Tau * i / count + away, long1 = tall * Some(0.85f, 1.1f);
+                        cards.Add(Around(turn, away + 0.25f, Trunk + high - long1), Around(turn + MathF.PI / 2f, half), Around(turn, -0.25f, long1));
+                    }
+                cards.AddTo(mesh, Leaves("willow", new Color(1.15f, 1.2f, 0.9f)));
+                break;
+            }
+            case Style.Pine:
+            {
+                float height = 8.3f + variant * 0.5f;
+                Stem(bark, sides, 2f, 1.6f, (new Vector3(0, -0.5f, 0), foot * 1.35f), (new Vector3(0, 0.35f, 0), foot), (new Vector3(0, Trunk, 0), foot * 0.7f), (new Vector3(0, height, 0), 0.03f));
+                Finish("bark-oak", new Color(1.75f, 1.35f, 1.05f));
+                var cards = new Cards { Facing = at => new Vector3(at.X, 0.9f, at.Z).Normalized(), Shade = at => ShadeOf(at, 1.5f, height, 1.6f) with { B = 0.75f } };
+                int tiers = far ? 6 : 8;
+                for (int i = 0; i < tiers; i++)
+                {
+                    float up = i / (tiers - 1f), length = Mathf.Lerp(far ? 2.9f : 2.5f, far ? 1.7f : 0.95f, up);
+                    Boughs(cards, new Vector3(0, Mathf.Lerp(2.9f, height + 0.25f, up), 0), far ? 4 : up > 0.8f ? 4 : 6, length, length * Wide("pine") * (far ? 0.55f : 0.42f), Mathf.Lerp(0.45f, 1.05f, up), i * 0.7f + variant);
+                }
+                cards.AddTo(mesh, Leaves("pine", new Color(1.35f, 1.5f, 1.05f), 0.25f));
+                break;
+            }
+            default:
+            {
+                Root(foot * 0.55f);
+                var ends = Enumerable.Range(0, 4).Select(i => Around(i * 1.7f + variant, 0.95f, Trunk + (i % 2 == 0 ? 0.35f : -0.7f))).ToArray();
+                for (int i = 0; i < (far ? 0 : ends.Length); i++)
+                    Stem(bark, 5, 1f, 1.6f, (new Vector3(0, ends[i].Y - 1.1f, 0), foot * 0.45f), (ends[i], 0.05f));
+                Finish("bark-oak", new Color(1.7f, 1.6f, 1.5f));
+                var cards = new Cards { Facing = at => new Vector3(at.X, 1f, at.Z).Normalized(), Shade = at => new Color(1f, 0.15f, 0.5f) };
+                const float tall = 2.5f;
+                float half = tall * Wide("twigs") / 2f;
+                for (int i = 0; i < (far ? 2 : 3); i++)
+                    cards.Add(new Vector3(0, Trunk - 0.5f, 0), Around(i * (far ? 1.57f : 1.05f) + variant, half), new Vector3(0, tall, 0));
+                foreach (var end in far ? [] : ends)
+                {
+                    var way = new Vector3(end.X, 0.9f, end.Z).Normalized();
+                    cards.Add(end - way * 0.5f, new Vector3(-end.Z, 0, end.X).Normalized() * half * 0.6f, way * tall * 0.65f);
+                }
+                cards.AddTo(mesh, Leaves("twigs", new Color(1f, 0.95f, 0.9f), 0f));
+                break;
+            }
+        }
         return mesh;
     }
 
-    /// <summary>A boulder one meter in radius.</summary>
-    public static ArrayMesh Boulder(Random random)
+    // --- Plants --------------------------------------------------------------------------------
+
+    /// <summary>One picture on a few cards that cross each other.</summary>
+    private static ArrayMesh Crossed(string card, float tall, int count = 3, float sway = 0.5f, float lean = 0f)
     {
-        var noise = new Noise((uint)random.Next());
-        var sphere = new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 26, Rings = 14 };
-        var tool = new SurfaceTool();
-        tool.Begin(Mesh.PrimitiveType.Triangles);
-        var arrays = sphere.GetMeshArrays();
-        var vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-        foreach (int i in arrays[(int)Mesh.ArrayType.Index].AsInt32Array())
+        var mesh = new ArrayMesh();
+        var cards = new Cards { Facing = at => new Vector3(at.X, tall * 0.8f, at.Z).Normalized(), Shade = at => new Color(Mathf.Lerp(0.72f, 1.1f, Mathf.Clamp(at.Y / tall, 0f, 1f)), at.Y / tall * sway, 0f) };
+        for (int i = 0; i < count; i++)
         {
-            var v = vertices[i];
-            tool.AddVertex(v * (0.98f + 0.05f * noise.At(v.X * 1.5f + v.Y, v.Z * 1.5f - v.Y)));
+            float turn = MathF.PI * i / count + 0.3f;
+            cards.Add(Around(turn + MathF.PI / 2f, -lean * 0.5f, -0.04f), Around(turn, tall * Wide(card) / 2f), Around(turn + MathF.PI / 2f, lean, tall));
         }
-        tool.GenerateNormals();
-        var mesh = tool.Commit();
-        mesh.SurfaceSetMaterial(0, Rock);
+        cards.AddTo(mesh, Leaves(card, region: 0f));
         return mesh;
     }
+
+    private static Mesh Plant(PropKind kind)
+    {
+        switch (kind)
+        {
+            case PropKind.Branch: return Arts.Mesh("branch");
+            case PropKind.Stone: return Arts.Mesh("stone");
+            case PropKind.Berries: return Crossed("berries", 0.95f, sway: 0.15f);
+            case PropKind.Root: return Crossed("root", 0.7f);
+            case PropKind.Herb: return Crossed("herb", 0.8f);
+            case PropKind.Grain: return Crossed("grain", 1.05f, lean: 0.12f);
+            case PropKind.Reed: return Crossed("reed", 1.9f, lean: 0.15f);
+            case PropKind.Fruit: return Crossed("fruit", 1.7f, sway: 0.25f);
+        }
+        // Three mushrooms of different sizes, or one flower
+        var mesh = new ArrayMesh();
+        var model = Arts.Mesh(kind == PropKind.Mushroom ? "mushroom" : "lotus");
+        var tool = new SurfaceTool();
+        tool.Begin(Mesh.PrimitiveType.Triangles);
+        foreach (var (at, scale) in kind == PropKind.Mushroom ? new[] { (Vector3.Zero, 1.4f), (new Vector3(0.34f, 0, 0.14f), 1f), (new Vector3(-0.17f, 0, 0.32f), 0.75f) } : [(Vector3.Zero, 1f)])
+            tool.AppendFrom(model, 0, new Transform3D(new Basis(Vector3.Up, scale * 9f).Scaled(Vector3.One * scale), at));
+        tool.Commit(mesh);
+        mesh.SurfaceSetMaterial(0, model.SurfaceGetMaterial(0));
+        return mesh;
+    }
+
+    // --- Rocks and clouds ----------------------------------------------------------------------
+
+    private static readonly Dictionary<(string, bool), Material> Rocks = [];
+
+    private static Material RockOf(string id, bool open) => Rocks.TryGetValue((id, open), out var known) ? known
+        : Rocks[(id, open)] = Look.Material("boulder", ("picture", ((ShaderMaterial)Arts.Mesh(id).SurfaceGetMaterial(0)).GetShaderParameter("picture")), ("open", open ? 1f : 0f));
+
+    /// <summary>A boulder one meter in radius.</summary>
+    /// <param name="open">Whether snow can fall on it.</param>
+    public static ArrayMesh Boulder(int variant, bool open = true)
+    {
+        string id = variant % 2 == 0 ? "boulder" : "boulder-2";
+        var model = Arts.Mesh(id);
+        // As round as it is to whoever climbs it
+        var box = model.GetAabb();
+        var fits = Basis.FromScale(new Vector3(2.12f, 2.12f, 2.12f) / box.Size);
+        var tool = new SurfaceTool();
+        tool.Begin(Mesh.PrimitiveType.Triangles);
+        tool.AppendFrom(model, 0, new Transform3D(new Basis(Vector3.Up, variant * 1.3f) * fits, -(new Basis(Vector3.Up, variant * 1.3f) * fits * box.GetCenter())));
+        var mesh = tool.Commit();
+        mesh.SurfaceSetMaterial(0, RockOf(id, open));
+        return mesh;
+    }
+
+    private static readonly Mesh PuffMesh = new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 16, Rings = 9 };
+    private static readonly Material Puff = Look.Material("cloud_puff", ("picture", Arts.Picture("sky-billow")));
 
     /// <summary>Puffs of cloud around the waist of an island, so it looks like it rests on them.</summary>
     public static Node3D CloudBank(Random random, float radius)

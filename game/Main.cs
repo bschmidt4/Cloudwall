@@ -17,7 +17,7 @@ public partial class Main : Node
         _args = new LaunchArgs(OS.GetCmdlineUserArgs());
         if (_args.Get("photos", "") is { Length: > 0 } folder)
             AddChild(new PhotoTour(folder, _args.Get("map", "") == "testland" ? World.Mainland.TestLand : World.Mainland.Map, _args.Get("time", DayTime.Always),
-                System.Enum.TryParse<SkyKind>(_args.Get("weather", ""), true, out var sky) ? sky : SkyKind.Clear, _args.Get("stops", "")));
+                System.Enum.TryParse<SkyKind>(_args.Get("weather", ""), true, out var sky) ? sky : SkyKind.Clear, _args.Get("stops", ""), _args.Get("lines", Client.Scenery.Retro.Classic)));
         else if (_args.Get("bake", "") is { Length: > 0 } art)
             AddChild(new Client.Art.ArtBaker(art, _args.Get("only", "")));
         else if (_args.Get("show", "") is { Length: > 0 } shown)

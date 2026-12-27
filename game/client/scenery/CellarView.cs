@@ -9,8 +9,7 @@ namespace Cloudwall.Game.Client.Scenery;
 /// <summary>Draws one cellar with its tunnels, and the veins of stone in their walls.</summary>
 public partial class CellarView(TerrainMap map, Cellar cellar, Material rock) : Node3D
 {
-    private static readonly StandardMaterial3D Ore = new() { AlbedoColor = new Color(0.62f, 0.66f, 0.72f), Roughness = 0.6f };
-    private static readonly SphereMesh Lump = new() { Radius = 0.5f, Height = 1f, RadialSegments = 7, Rings = 3, Material = Ore };
+    private static readonly SphereMesh Lump = new() { Radius = 0.5f, Height = 1f, RadialSegments = 7, Rings = 3, Material = Art.Arts.Shining("rock-grey", new Color(1.5f, 1.65f, 1.95f), 0.05f, 0.9f) };
     private readonly MeshInstance3D _solid = new() { MaterialOverride = rock };
     private readonly MultiMeshInstance3D _veins = new() { Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = Lump } };
     private CaveShape? _shape;
@@ -24,9 +23,9 @@ public partial class CellarView(TerrainMap map, Cellar cellar, Material rock) : 
         AddChild(_veins);
         if (cellar.Natural)
         {
-            var random = new System.Random((int)cellar.Cave);
+            int number = (int)(cellar.Cave % 7);
             foreach (var (center, radius) in CaveShape.Boulders(cellar))
-                AddChild(new MeshInstance3D { Mesh = Props.Boulder(random), Position = center.ToGodot(), Scale = Vector3.One * radius });
+                AddChild(new MeshInstance3D { Mesh = Props.Boulder(number++, open: false), Position = center.ToGodot(), Scale = Vector3.One * radius });
         }
         map.RockChanged += OnRockChanged;
         Build();

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Cloudwall.Game.Client.Art;
 using Cloudwall.Game.Client.Scenery;
 using Cloudwall.Game.World;
 using Cloudwall.Shared.Sim;
@@ -13,7 +14,7 @@ namespace Cloudwall.Game.Client;
 /// <summary>Draws an island. It has no collision of its own; prediction handles that.</summary>
 public partial class IslandView : Node3D
 {
-    private static readonly Material Stone = Look.Material("rock", ("moss", 0.8f), ("rides", true)), Ruin = Look.Material("rock", ("moss", 0.35f), ("rides", true));
+    private static readonly Material Ruin = Arts.Stuff("ruin", new Color(1.1f, 1.1f, 1.1f), 2.4f);
     /// <summary>What can be picked, by its spot.</summary>
     private readonly Dictionary<byte, Node3D> _small = [];
 
@@ -42,13 +43,12 @@ public partial class IslandView : Node3D
             LocalCoords = true, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
         // A ring of stones shows where to stand.
-        var stone = Look.Material("rock", ("moss", 0f), ("rides", true));
         for (int i = 0; i < 9; i++)
         {
             float a = MathF.Tau * i / 9f;
             column.AddChild(new MeshInstance3D
             {
-                Mesh = new BoxMesh { Size = new Vector3(0.6f, 0.35f, 0.4f) }, MaterialOverride = stone,
+                Mesh = new BoxMesh { Size = new Vector3(0.6f, 0.35f, 0.4f) }, MaterialOverride = Ruin,
                 Position = new Vector3(MathF.Cos(a) * 3.6f, 0.05f, MathF.Sin(a) * 3.6f), Rotation = new Vector3(0, -a, 0),
             });
         }
@@ -65,13 +65,12 @@ public partial class IslandView : Node3D
         }
     }
 
-    private MeshInstance3D Grow(Prop p)
+    private MeshInstance3D Grow(Prop p, Biome region)
     {
-        var view = new MeshInstance3D { Mesh = Props.Detailed(p.Kind, p.Variant), Position = p.Position.ToGodot(), Rotation = new Vector3(0, p.Yaw, 0), Scale = Vector3.One * p.Scale };
+        var view = new MeshInstance3D { Mesh = Props.Detailed(p.Kind, p.Variant, region), Position = p.Position.ToGodot(), Rotation = new Vector3(0, p.Yaw, 0), Scale = Vector3.One * p.Scale };
+        view.SetInstanceShaderParameter("rides", true);
         if (p.Kind == PropKind.Rock)
-            view.MaterialOverride = Stone;
-        else
-            view.SetInstanceShaderParameter("rides", true);
+            view.SetInstanceShaderParameter("tint", region switch { Biome.Canyon => new Vector3(1.8f, 0.95f, 0.6f), Biome.Volcanic => new Vector3(0.4f, 0.38f, 0.4f), _ => new Vector3(1.05f, 1f, 0.95f) });
         AddChild(view);
         return view;
     }
@@ -79,24 +78,35 @@ public partial class IslandView : Node3D
     public IslandView(uint seed, float radius, float wind, WildRules? wild = null)
     {
         var shape = Shape = IslandShape.Of(seed, radius);
-        AddChild(Side(shape, 0, shape.TopIndexCount, Look.Material("ground", ("rides", true)), GroundView.ColorOf(shape.Biome, 80f)));
-        AddChild(Side(shape, shape.TopIndexCount, shape.Indices.Length - shape.TopIndexCount, Look.Material("rock", ("rides", true)), Colors.White));
+        int region = Math.Max(0, (int)shape.Biome - 1);
+        AddChild(Side(shape, 0, shape.TopIndexCount, Look.Material("ground", ("rides", true), ("region", region))));
+        AddChild(Side(shape, shape.TopIndexCount, shape.Indices.Length - shape.TopIndexCount, Look.Material("rock", ("rides", true), ("region", region))));
 
         var random = new Random((int)seed);
         AddChild(Props.CloudBank(random, radius));
         AddChild(Wind(shape.Site(SiteKind.Wind).At, wind));
         AddChild(Puzzle = new PuzzleView(shape));
+        AddChild(new IslandGrass(shape));
         foreach (var p in shape.Rooted)
-            Grow(p);
+            Grow(p, shape.Biome);
         foreach (var p in shape.Small(wild))
         {
-            var view = Grow(p);
+            var view = Grow(p, shape.Biome);
             view.VisibilityRangeEnd = 90f;
             _small[p.Index] = view;
         }
         foreach (var wall in shape.Walls)
             // The chests are drawn on their own, as they open.
-            if (wall.Size != IslandShape.ChestSize)
+            if ((wall.Size.X, wall.Size.Z) is var (wide, deep) && ((wide, deep) == (IslandShape.StoneSize.X, IslandShape.StoneSize.Z) || (wide, deep) == (IslandShape.TabletSize.X, IslandShape.TabletSize.Z)))
+            {
+                // A little larger than what is solid, which stands somewhat in the ground
+                var stone = new Node3D { Position = wall.Center.ToGodot(), Quaternion = new Quaternion(wall.Turn.X, wall.Turn.Y, wall.Turn.Z, wall.Turn.W) };
+                var model = Arts.Fit("rune-stone", new Vector3(wall.Size.X * 1.12f, wall.Size.Y, wall.Size.Z * 1.1f), 180f);
+                model.Position -= new Vector3(0, wall.Size.Y / 2f, 0);
+                stone.AddChild(model);
+                AddChild(stone);
+            }
+            else if (wall.Size != IslandShape.ChestSize)
                 AddChild(new MeshInstance3D
                 {
                     Mesh = new BoxMesh { Size = wall.Size.ToGodot() }, MaterialOverride = Ruin, Position = wall.Center.ToGodot(),
@@ -104,15 +114,12 @@ public partial class IslandView : Node3D
                 });
     }
 
-    private static MeshInstance3D Side(IslandShape shape, int first, int count, Material material, Color color)
+    private static MeshInstance3D Side(IslandShape shape, int first, int count, Material material)
     {
         var tool = new SurfaceTool();
         tool.Begin(Mesh.PrimitiveType.Triangles);
         foreach (int i in shape.Indices.Skip(first).Take(count))
-        {
-            tool.SetColor(color);
             tool.AddVertex(shape.Vertices[i].ToGodot());
-        }
         tool.GenerateNormals();
         return new MeshInstance3D { Mesh = tool.Commit(), MaterialOverride = material };
     }

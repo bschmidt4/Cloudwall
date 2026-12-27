@@ -384,7 +384,7 @@ public partial class CharacterView : Node3D
             if (_bow && !_large)
                 _tool.AddChild(new MeshInstance3D
                 {
-                    Mesh = new CylinderMesh { TopRadius = 0.004f, BottomRadius = 0.004f, Height = 1.38f, RadialSegments = 3, Rings = 1 }, MaterialOverride = Look.Material("cloth", ("color", new Color(0.9f, 0.88f, 0.8f))),
+                    Mesh = new CylinderMesh { TopRadius = 0.004f, BottomRadius = 0.004f, Height = 1.38f, RadialSegments = 3, Rings = 1 }, MaterialOverride = Arts.Stuff("canvas", new Color(1.3f, 1.25f, 1.15f), 0.2f),
                     Position = new Vector3(0, 0.16f, 0), RotationDegrees = new Vector3(90, 0, 0),
                 });
             return;
@@ -400,7 +400,7 @@ public partial class CharacterView : Node3D
             Texture = icon, PixelSize = size / icon.GetWidth(), Billboard = BaseMaterial3D.BillboardModeEnum.FixedY, AlphaCut = SpriteBase3D.AlphaCutMode.Discard,
             TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmaps, Shaded = true,
         }
-        : new MeshInstance3D { Mesh = new BoxMesh { Size = Vector3.One * size * 0.6f }, MaterialOverride = Look.Material("cloth", ("color", new Color(kind.Color << 8 | 0xFF))) };
+        : new MeshInstance3D { Mesh = new BoxMesh { Size = Vector3.One * size * 0.6f }, MaterialOverride = Arts.Stuff("canvas", new Color(kind.Color << 8 | 0xFF) * 1.3f, 0.5f) };
 
     private Node3D? _tip;
     /// <summary>The end of the fishing rod in hand, or null.</summary>

@@ -1,41 +1,41 @@
 shader_type spatial;
 render_mode cull_disabled;
-// Foliage cards shaded as one round mass.
+// Pictures of leaves, twigs and whole plants on flat cards, shaded as one round mass.
 #include "land.gdshaderinc"
-uniform vec3 dark : source_color = vec3(0.16, 0.36, 0.14);
-uniform vec3 bright : source_color = vec3(0.50, 0.66, 0.22);
+uniform sampler2D picture : source_color, filter_linear_mipmap, repeat_disable;
+uniform vec3 color : source_color = vec3(1.0);
+// How much they take on the color of the region.
+uniform float region = 0.4;
 // On islands everything is as in the meadow, whatever land they drift past.
 instance uniform bool rides = false;
+// Corners say how bright they are in red, how far the wind moves them in green, and how much snow lies there in blue.
 varying vec3 round_normal;
-varying float height;
-varying flat vec3 region;
+varying flat vec3 tint;
+varying float bright;
+varying float snow;
 varying flat float sunlit;
 
 void vertex() {
 	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	float sway = sin(TIME * 1.3 + root.x) * 0.03 * max(VERTEX.y - 1.5, 0.0);
-	VERTEX.x += sway + sin(TIME * 4.0 + VERTEX.z * 3.0 + VERTEX.y * 2.0) * 0.02;
+	float gust = sin(TIME * 1.3 + root.x + root.z * 0.7) + 0.4 * sin(TIME * 3.7 + VERTEX.x * 1.5 + VERTEX.y + root.z);
+	VERTEX.xz += vec2(1.0, 0.4) * gust * 0.07 * COLOR.g;
 	round_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	height = COLOR.r;
-	region = rides ? vec3(1.0) : mix(vec3(1.0), land_at(land_uv(root.xz), GRASS).rgb / vec3(0.085, 0.165, 0.029), 0.55);
+	bright = COLOR.r;
+	vec2 uv = land_uv(root.xz);
+	tint = rides ? color : color * region_tint(uv, region);
+	snow = rides ? 0.0 : COLOR.b * snow_at(root.y, 0.5, land_at(uv, MARKS).a);
 	sunlit = rides ? 1.0 : under_clouds(root.xz, TIME);
 }
 
 void fragment() {
-	// A cluster of leaf shapes cut from each card
-	vec2 p = UV * 3.0;
-	vec2 cell = floor(p), f = fract(p) - 0.5;
-	float a = hash21(cell + 3.0) * 6.28;
-	f = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * f;
-	float leaf = length(vec2(f.x * 2.1, f.y * 1.05));
-	if (leaf > 0.48 || length(UV - 0.5) > 0.52) discard;
-	ALBEDO = mix(dark, bright, clamp(height + (hash21(cell) - 0.5) * 0.25, 0.0, 1.0)) * region;
+	vec4 c = texture(picture, UV);
+	if (c.a < 0.5) discard;
+	ALBEDO = mix(c.rgb * tint, vec3(0.74, 0.80, 0.88), snow) * bright;
 	NORMAL = normalize((VIEW_MATRIX * vec4(round_normal, 0.0)).xyz);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }
 
 void light() {
-	float through = pow(clamp(dot(-LIGHT, VIEW), 0.0, 1.0), 3.0) * 0.35;
-	DIFFUSE_LIGHT += (cel(dot(NORMAL, LIGHT)) + through) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit : 1.0) * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += soft(dot(NORMAL, LIGHT)) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit : 1.0) * LIGHT_COLOR / PI;
 }

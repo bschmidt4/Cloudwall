@@ -110,6 +110,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         AddChild(_self = new CharacterView(figure, "") { Visible = false });
         AddChild(_hud);
         AddChild(_atmosphere);
+        AddChild(new Retro { Lines = args.Get("lines", Retro.Classic) });
         AddChild(_downfall);
 
         _collision = new GodotCollision(GetWorld3D().Space) { Watching = () => _session.Here };
@@ -275,7 +276,6 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             {
                 Engine.MaxFps = 0;
                 DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
-                GetViewport().Scaling3DScale = Mathf.Max(0.25f, args.Get("lines", 1440f) / GetViewport().GetVisibleRect().Size.Y);
                 RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
                 _frameTimes = [];
             }
@@ -342,7 +342,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         foreach (var (what, list) in new[] { ("drawing", times), ("whole frames", _realTimes) })
         {
             list.Sort();
-            GD.Print(FormattableString.Invariant($"[frames] {what}: {list.Count} at {args.Get("lines", 1440)}p, {list.Average():0.0} ms on average, 99% within {list[(int)(list.Count * 0.99)]:0.0} ms, longest {list[^1]:0.0} ms, pieces nearby {_session.Builds?.Count ?? 0}"));
+            GD.Print(FormattableString.Invariant($"[frames] {what}: {list.Count} at {args.Get("lines", Retro.Classic):0} lines, {list.Average():0.0} ms on average, 99% within {list[(int)(list.Count * 0.99)]:0.0} ms, longest {list[^1]:0.0} ms, pieces nearby {_session.Builds?.Count ?? 0}"));
         }
     }
 
