@@ -10,11 +10,30 @@ namespace Cloudwall.Game.Client.Scenery;
 /// </summary>
 public static class LandColors
 {
-    /// <param name="Grass">Leaves lean toward it.</param>
+    /// <param name="Grass">Leaves lean toward it, and blades of grass have it.</param>
     /// <param name="Marks">How much there is of nothing, lava, mud, and snow higher up.</param>
     private readonly record struct Paint(Color Grass, Color Rock, Color Marks);
 
     private const int Layers = 5, Step = 16;
+
+    /// <summary>What blades of grass are like in a region: how thickly they grow, how many meters tall, and what share of them is straw.</summary>
+    public readonly record struct Blades(float Grows, float Tall, float Dry)
+    {
+        public static Blades operator +(Blades a, Blades b) => new(a.Grows + b.Grows, a.Tall + b.Tall, a.Dry + b.Dry);
+        public static Blades operator *(Blades a, float by) => new(a.Grows * by, a.Tall * by, a.Dry * by);
+    }
+
+    private static Blades BladesOf(Biome biome) => biome switch
+    {
+        Biome.Meadow => new(1f, 0.42f, 0.06f),
+        Biome.Highlands => new(0.85f, 0.36f, 0.30f),
+        Biome.Forest => new(0.6f, 0.34f, 0.08f),
+        Biome.Jungle => new(0.8f, 0.50f, 0.03f),
+        Biome.Swamp => new(0.6f, 0.55f, 0.25f),
+        Biome.Mountains => new(0.6f, 0.26f, 0.20f),
+        Biome.Canyon => new(0.10f, 0.32f, 0.85f),
+        _ => default,
+    };
 
     private static readonly Paint
         Meadow = new(new(0.085f, 0.165f, 0.029f), new(0.215f, 0.190f, 0.165f), new(0f, 0f, 0f, 0f)),
@@ -30,6 +49,41 @@ public static class LandColors
     {
         Biome.Forest => Forest, Biome.Highlands => Highlands, Biome.Mountains => Mountains, Biome.Canyon => Canyon, Biome.Swamp => Swamp, Biome.Jungle => Jungle, Biome.Volcanic => Volcanic, _ => Meadow,
     };
+
+    /// <summary>The region of each point of the picture, and what grows there, softened just as the picture is.</summary>
+    private static (Color Tint, Blades Blades, float Snowy)[] _grass = [];
+    private static int _across;
+
+    /// <summary>The color and kind of the grass at a place, and how much snow lies there higher up. It agrees with land_uv and land_at in land.gdshaderinc.</summary>
+    public static (Color Tint, Blades Blades, float Snowy) GrassAt(float x, float z)
+    {
+        float px = (x + (Rough(x * 0.021f, z * 0.021f) - 0.5f) * 34f) / Step + _across / 2, pz = (z + (Rough(x * 0.021f + 31.7f, z * 0.021f + 31.7f) - 0.5f) * 34f) / Step + _across / 2;
+        px = Math.Clamp(px, 0f, _across - 1.001f);
+        pz = Math.Clamp(pz, 0f, _across - 1.001f);
+        int ix = (int)px, iz = (int)pz;
+        float u = px - ix, v = pz - iz;
+        var (a, b, c, d) = (_grass[iz * _across + ix], _grass[iz * _across + ix + 1], _grass[(iz + 1) * _across + ix], _grass[(iz + 1) * _across + ix + 1]);
+        float wa = (1f - u) * (1f - v), wb = u * (1f - v), wc = (1f - u) * v, wd = u * v;
+        return (a.Tint * wa + b.Tint * wb + c.Tint * wc + d.Tint * wd, a.Blades * wa + b.Blades * wb + c.Blades * wc + d.Blades * wd, a.Snowy * wa + b.Snowy * wb + c.Snowy * wc + d.Snowy * wd);
+    }
+
+    /// <summary>The same for something that is all of one region.</summary>
+    public static (Color Tint, Blades Blades, float Snowy) GrassOf(Biome biome) => (Of(biome).Grass, BladesOf(biome), Of(biome).Marks.A);
+
+    /// <summary>The same as vnoise in common.gdshaderinc.</summary>
+    private static float Rough(float x, float z)
+    {
+        static float Part(float v) => v - MathF.Floor(v);
+        static float Hash(float x, float z)
+        {
+            float a = Part(x * 0.1031f), b = Part(z * 0.1031f), c = a;
+            float d = a * (b + 33.33f) + b * (c + 33.33f) + c * (a + 33.33f);
+            return Part((a + d + b + d) * (c + d));
+        }
+        float ix = MathF.Floor(x), iz = MathF.Floor(z), u = x - ix, v = z - iz;
+        (u, v) = (u * u * (3f - 2f * u), v * v * (3f - 2f * v));
+        return Mathf.Lerp(Mathf.Lerp(Hash(ix, iz), Hash(ix + 1f, iz), u), Mathf.Lerp(Hash(ix, iz + 1f), Hash(ix + 1f, iz + 1f), u), v);
+    }
 
     /// <summary>Paints everything in the colors of this land from now on.</summary>
     public static void Use(LandMap land)
@@ -49,6 +103,20 @@ public static class LandColors
                 }
                 kinds[z * across + x] = biome;
             }
+        _across = across;
+        _grass = new (Color, Blades, float)[across * across];
+        for (int z = 0; z < across; z++)
+            for (int x = 0; x < across; x++)
+            {
+                (Color tint, Blades blades, float snowy) = (default, default, 0f);
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        var of = GrassOf(kinds[Math.Clamp(z + dz, 0, across - 1) * across + Math.Clamp(x + dx, 0, across - 1)]);
+                        (tint, blades, snowy) = (tint + of.Tint, blades + of.Blades, snowy + of.Snowy);
+                    }
+                _grass[z * across + x] = (tint / 9f, blades * (1f / 9f), snowy / 9f);
+            }
         var images = new Godot.Collections.Array<Image>();
         for (int layer = 0; layer < Layers; layer++)
         {
@@ -58,7 +126,7 @@ public static class LandColors
                 var paint = Of(biome);
                 // Regions four by four, in the order in which they are numbered. Beyond the land it is as in the meadow.
                 int at = Math.Max(0, (int)biome - 1) - (layer - 3) * 4;
-                colors[(int)biome] = layer switch { 0 => paint.Grass, 1 => paint.Rock, 2 => paint.Marks, _ => new Color(at == 0 ? 1f : 0f, at == 1 ? 1f : 0f, at == 2 ? 1f : 0f, at == 3 ? 1f : 0f) };
+                colors[(int)biome] = layer switch { 0 => paint.Grass with { A = BladesOf(biome).Grows }, 1 => paint.Rock, 2 => paint.Marks, _ => new Color(at == 0 ? 1f : 0f, at == 1 ? 1f : 0f, at == 2 ? 1f : 0f, at == 3 ? 1f : 0f) };
             }
             var bytes = new byte[across * across * 8];
             for (int z = 0; z < across; z++)

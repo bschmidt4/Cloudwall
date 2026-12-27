@@ -24,6 +24,10 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
     private static readonly float[] Radii = [45f, 95f, 120f, 190f];
 
     private readonly Atmosphere _atmosphere = new();
+    /// <summary>Runs in circles, to show how grass is trodden down.</summary>
+    private CharacterView? _runner;
+    private Vector3 _around;
+    private float _ran;
 
     public override void _Ready()
     {
@@ -63,6 +67,8 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             lava = (from i in Enumerable.Range(0, 10000) let x = hot.X + i % 100 * 2f - 100f let z = hot.Z + i / 100 * 2f - 100f
                     where Glows.Hot(map, x + 4f, z) && Glows.Hot(map, x + 9f, z) && Enumerable.Range(0, 6).All(k => !Glows.Hot(map, x - k * 2f, z))
                     select new Vector3(x, map.HeightAt(x, z), z)).FirstOrDefault(hot);
+            _around = Place("Meadow", -25, 0, 25);
+            AddChild(_runner = new CharacterView("man", ""));
             AddChild(new CharacterView("woman", "") { Position = lava + new Vector3(1f, 0, 0), RotationDegrees = new Vector3(0, 60, 0) });
         }
         _stops = land.Radius < 2000f ?
@@ -78,6 +84,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         ] :
             [
                 ("1-start", Place("Meadow", 6, 3, 6), Place("Meadow", -60, 4, -50)),
+                ("1a-runner", _around + new Vector3(0, 3.4f, 5.6f), _around + new Vector3(0, 0f, 1.5f)),
                 ("2-mountains", Place("Mountains 1", -500, 60, -300), Place("Mountains 1", 0, 0, 0)),
                 ("3-canyon", Place("Canyon 1", 0, 30, 80), Place("Canyon 1", 60, -10, -60)),
                 ("4-swamp", Place("Swamp 1", 0, 6, 0), Place("Swamp 1", 60, 0, 40)),
@@ -134,6 +141,14 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         _camera.LookAtFromPosition(at, toward);
         _atmosphere.Enter(picked.BiomeAt((int)at.X, (int)at.Z), 100f);
         _atmosphere.SetTime(time, SkyState.Of(sky));
+        if (_runner != null)
+        {
+            _ran += (float)delta * 5f / 3f;
+            var place = _around + new Vector3(Mathf.Cos(_ran), 0, Mathf.Sin(_ran)) * 3f;
+            _runner.Position = place with { Y = picked.SurfaceAt(place.X, place.Z) };
+            _runner.Tread(_runner.Position, -_ran - Mathf.Pi, 0, (float)delta);
+            _runner.Pose(-_ran - Mathf.Pi, Shared.Sim.MoveFlags.Grounded | Shared.Sim.MoveFlags.Sprinting, swings: false);
+        }
         _slowest = System.Math.Max(_slowest, _frame > 1 ? delta : 0);
         _frame++;
         if (_frame > SettleFrames)
@@ -146,6 +161,8 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         var image = GetViewport().GetTexture().GetImage();
         image.SavePng(Path.Combine(folder, name + ".png"));
         float scale = GetViewport().Scaling3DScale;
+        if (Sward.On)
+            GD.Print("[photos] tufts: " + string.Join("; ", GetTree().Root.FindChildren("*", "", true, false).OfType<Sward>().Select(s => string.Join(" ", s.Tally()))));
         GD.Print($"[photos] {name}: gpu {_gpuMs / MeasureFrames:0.0} ms, cpu {_cpuMs / MeasureFrames:0.0} ms per frame at {image.GetWidth() * scale:0}x{image.GetHeight() * scale:0}, " +
                  $"{Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame) / 1e6:0.0}M triangles, " +
                  $"{System.Environment.WorkingSet / 1e6:0} MB, slowest frame {_slowest * 1000:0} ms");

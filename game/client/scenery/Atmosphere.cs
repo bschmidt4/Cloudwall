@@ -15,6 +15,9 @@ public partial class Atmosphere : Node3D
     private ShaderMaterial _sky = null!;
     private DirectionalLight3D _light = null!;
     private Environment _air = null!;
+    private readonly Veil? _veil = Sward.Can ? new Veil() : null;
+
+    public override void _ExitTree() => _veil?.End();
 
     /// <summary>How far the paths of the sun and moon lean away from straight overhead.</summary>
     private static readonly float Lean = Mathf.DegToRad(40f);
@@ -155,6 +158,7 @@ public partial class Atmosphere : Node3D
         });
         AddChild(new WorldEnvironment
         {
+            Compositor = _veil != null ? new Compositor { CompositorEffects = [_veil] } : null,
             Environment = _air = new Environment
             {
                 BackgroundMode = Environment.BGMode.Sky,

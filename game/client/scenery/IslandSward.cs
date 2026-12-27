@@ -1,0 +1,57 @@
+using System;
+using Cloudwall.Shared.World;
+using Godot;
+
+namespace Cloudwall.Game.Client.Scenery;
+
+/// <summary>Blades of grass on an island. They drift along with it, and so do the paths that people leave in them.</summary>
+public partial class IslandSward(IslandShape shape) : Sward
+{
+    private Vector3 _was;
+    private bool _known;
+
+    public IslandSward() : this(null!) { }
+
+    public override void _Process(double delta)
+    {
+        if (_known && GlobalPosition != _was)
+            Wake.Carry(_was, shape.Radius * 1.3f, GlobalPosition - _was);
+        (_was, _known) = (GlobalPosition, true);
+        if (GetViewport().GetCamera3D() is { } camera)
+            Lay(camera.GlobalPosition - GlobalPosition);
+    }
+
+    protected override bool Has((int X, int Z) key)
+    {
+        // The corner that is nearest to the middle
+        float x = MathF.Max(MathF.Max(key.X * Soil.Size, -(key.X + 1) * Soil.Size), 0f), z = MathF.Max(MathF.Max(key.Z * Soil.Size, -(key.Z + 1) * Soil.Size), 0f);
+        return x * x + z * z < shape.Radius * shape.Radius * 1.7f;
+    }
+
+    protected override void Fill(Soil soil, (int X, int Z) key)
+    {
+        soil.Begin(key, (x, z) => shape.GroundAt(x, z));
+        var (tint, blades, snowy) = LandColors.GrassOf(shape.Biome);
+        for (int z = 0; z < Soil.Row; z++)
+            for (int x = 0; x < Soil.Row; x++)
+            {
+                if (!float.IsFinite(soil.Height(x, z)))
+                    continue;
+                var slope = soil.Slope(x, z);
+                float level = 1f / MathF.Sqrt(1f + slope.X * slope.X + slope.Z * slope.Z);
+                int wx = key.X * Soil.Size + x, wz = key.Z * Soil.Size + z;
+                float tall = blades.Tall * (0.86f + 0.55f * MathF.Max(0f, MathF.Sin(wx * 0.11f) * MathF.Sin(wz * 0.13f + 1f)));
+                // Islands in the mountains lie under snow.
+                soil.Sow(x, z, blades.Grows * (1f - 0.95f * snowy) * (1f - Mathf.SmoothStep(0.13f, 0.24f, 1f - level)), tall, blades.Dry, tint);
+            }
+        foreach (var wall in shape.Walls)
+        {
+            if (wall.Center.Y - wall.Size.Y / 2f is var foot && shape.GroundAt(wall.Center.X, wall.Center.Z) is var ground && foot > ground + 0.5f)
+                continue;
+            var along = System.Numerics.Vector3.Transform(System.Numerics.Vector3.UnitX, wall.Turn);
+            soil.Clear(new Vector2(wall.Center.X, wall.Center.Z), new Vector2(wall.Size.X / 2f + 0.3f, wall.Size.Z / 2f + 0.3f), MathF.Atan2(-along.Z, along.X));
+        }
+        foreach (var p in shape.Rooted)
+            soil.Clear(new Vector2(p.Position.X, p.Position.Z), p.Radius);
+    }
+}

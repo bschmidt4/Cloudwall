@@ -7,7 +7,10 @@ using Godot;
 
 namespace Cloudwall.Game.Client.Scenery;
 
-/// <summary>Grass and other small growth around the camera: many tufts up close, few large ones further out.</summary>
+/// <summary>
+/// Flowers, ferns and other small growth around the camera: many tufts up close, few large ones further out. Grass is among it only
+/// where the graphics card can't draw blades of it. See <see cref="Sward"/>.
+/// </summary>
 public partial class GrassField : Node3D
 {
     private sealed class Ring(int patch, float range, float perSquareMeter, float size, Material material)
@@ -127,7 +130,7 @@ public partial class GrassField : Node3D
                 h[x, z] = _map.HeightAt(ox + x, oz + z);
 
         var hatches = _map.Cellars.Where(c => c.X - 1 < ox + size && c.X + c.Width + 1 > ox && c.Z - 1 < oz + size && c.Z + 6 > oz).ToArray();
-        var random = new Random(HashCode.Combine(key.X, key.Z, size));
+        var random = new Random(key.X * 73856093 ^ key.Z * 19349663 ^ size);
         var buffer = new List<float>(ring.Count * 16);
         for (int i = 0; i < ring.Count; i++)
         {
@@ -158,16 +161,34 @@ public partial class GrassField : Node3D
     {
             float turn = random.NextSingle() * MathF.Tau, vary = random.NextSingle();
             var (grows, kinds) = GrowthOf(region);
-            if (random.NextSingle() >= grows * share)
-                return;
+            bool some = random.NextSingle() < grows * share;
             // The same kinds stand together.
-            float pick = Mathf.Clamp((random.NextSingle() - 0.5f) * 0.5f + Patches.GetNoise2D(at.X, at.Z) * 1.1f + 0.5f, 0f, 0.999f);
+            float pick = Mathf.Clamp((random.NextSingle() - 0.5f) * (Sward.On ? 0.9f : 0.5f) + Patches.GetNoise2D(at.X, at.Z) * 1.1f + 0.5f, 0f, 0.999f);
             int kind = 0;
             for (; kind < kinds.Length - 1 && pick >= kinds[kind].Share; kind++)
                 pick -= kinds[kind].Share;
+            float bright = kinds[kind].Bright;
+            if (Sward.On)
+            {
+                // Among blades these are only here and there, and in the same light as those.
+                var (part, dim) = kinds[kind].What switch
+                {
+                    Growth.Grass => (0f, 1f),
+                    Growth.Flowers => (0.30f, 1f),
+                    Growth.Fern => (0.35f, 0.62f),
+                    Growth.Dry => (0.16f, 0.62f),
+                    Growth.Heather => (0.30f, 0.80f),
+                    Growth.Sedge => (0.22f, 1.25f),
+                    _ => (0.40f, 0.80f),
+                };
+                some &= random.NextSingle() < part;
+                bright *= dim;
+            }
+            if (!some)
+                return;
             float s = (0.75f + vary * 0.5f) * kinds[kind].Size;
             (float sin, float cos) = MathF.SinCos(turn);
-            buffer.AddRange([cos * s, 0, sin * s, at.X, 0, s, 0, at.Y - 0.04f, -sin * s, 0, cos * s, at.Z, normal.X, normal.Z, (float)kinds[kind].What, kinds[kind].Bright * (0.88f + vary * 0.24f)]);
+            buffer.AddRange([cos * s, 0, sin * s, at.X, 0, s, 0, at.Y - 0.04f, -sin * s, 0, cos * s, at.Z, normal.X, normal.Z, (float)kinds[kind].What, bright * (0.88f + vary * 0.24f)]);
     }
 
     internal static MultiMesh? Many(Mesh mesh, List<float> buffer) => buffer.Count == 0 ? null : new MultiMesh

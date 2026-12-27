@@ -18,11 +18,23 @@ public partial class IslandGrass(IslandShape shape) : Node3D
 
     public IslandGrass() : this(null!) { }
 
+    private IslandSward? _blades;
+
     public override void _Process(double delta)
     {
         if (GetViewport().GetCamera3D() is not { } camera)
             return;
         var eye = GlobalTransform.AffineInverse() * camera.GlobalPosition;
+        float near = new Vector2(eye.X, eye.Z).Length() - shape.Radius * 1.3f;
+        if (_blades == null && Sward.Can && near < Sward.Reach && MathF.Abs(eye.Y) < Sward.Reach + 60f)
+        {
+            AddChild(_blades = new IslandSward(shape));
+        }
+        else if (_blades != null && (near > Sward.Reach + 40f || MathF.Abs(eye.Y) > Sward.Reach + 100f))
+        {
+            _blades.QueueFree();
+            _blades = null;
+        }
         if (MathF.Abs(eye.Y) > 120f || new Vector2(eye.X, eye.Z).Length() > shape.Radius * 1.3f + Range)
         {
             foreach (var old in _patches.Values)
@@ -54,7 +66,7 @@ public partial class IslandGrass(IslandShape shape) : Node3D
     private MultiMesh? Fill((int X, int Z) key)
     {
         const int count = (int)(Patch * Patch * 2.2f);
-        var random = new Random(HashCode.Combine(key.X, key.Z));
+        var random = new Random(key.X * 73856093 ^ key.Z * 19349663);
         var buffer = new List<float>(count * 16);
         for (int i = 0; i < count; i++)
         {

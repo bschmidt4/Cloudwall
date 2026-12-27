@@ -177,6 +177,8 @@ public partial class CreatureField(ClientSession session) : Node3D
             var on = session.Frames.At(c.Frame, now);
             view.Node.Position = on.ToWorld(place.ToShared()).ToGodot();
             view.Node.Rotation = new Vector3(0, on.FacingOut(view.Turn), 0);
+            if (view.Body is not CharacterView)
+                Scenery.Wake.Tread(view.Node.GetInstanceId(), view.Node.Position, delta, (c.Kind is CreatureKind.Rabbit or CreatureKind.Fowl ? 0.5f : 1.4f) * view.Node.Scale.X);
             if (view.Body is HorseModel horse)
             {
                 horse.Step(delta, graze: leg.Speed == 0f);

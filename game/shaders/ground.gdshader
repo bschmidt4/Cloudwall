@@ -1,13 +1,18 @@
 shader_type spatial;
 #include "land.gdshaderinc"
+#include "wind.gdshaderinc"
 uniform sampler2DArray pictures : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 // Islands are of one region, and the pattern moves along with them.
 uniform bool rides = false;
 uniform int region = 0;
+// The color of the grass there, and how thickly it grows
+uniform vec4 turf = vec4(0.085, 0.165, 0.029, 1.0);
 // The vertices of the land say where a road is in red, and where water is that is too far away to be drawn in green.
 varying vec3 world;
 varying vec3 up;
 varying float sunlit;
+// How much this passes for a field of grass seen from far away
+varying float meadow;
 
 void vertex() {
 	world = rides ? VERTEX : (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -47,9 +52,30 @@ void fragment() {
 	float snow = (rides ? marks.a : snow_at(world.y, n, marks.a)) * (1.0 - smoothstep(0.36, 0.5, steep));
 	if (snow > 0.01)
 		c = mix(c, laid(pictures, world.xz, dx.xz, dy.xz, SNOW, 6.0, far), smoothstep(0.35, 0.65, snow));
+	float road = 0.0;
+	if (!rides)
+		road = smoothstep(0.38, 0.62, COLOR.r + (n - 0.5) * 0.5 * smoothstep(0.02, 0.3, COLOR.r) * (1.0 - smoothstep(0.75, 1.0, COLOR.r)));
+	// Among blades of grass the ground lies in their shade, and beyond the last of them it takes over their color and the gusts that cross them.
+	meadow = 0.0;
+	if (blades_reach > 0.0) {
+		vec4 grass = rides ? turf : land_at(uv, GRASS);
+		float lawn = smoothstep(0.05, 0.75, grass.a) * (1.0 - smoothstep(0.13, 0.24, 1.0 - up.y)) * (1.0 - cliff) * (1.0 - smoothstep(0.05, 0.6, snow)) * (1.0 - road) * (1.0 - COLOR.g);
+		if (lawn > 0.01) {
+			float away = length(VERTEX), down = smoothstep(0.2, 0.7, (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).y);
+			float among = 1.0 - smoothstep(5.0, mix(55.0, 130.0, down), away);
+			float fine = texture(paint, world.xz / 2.0).r;
+			float tuft = texture(paint, world.xz * 0.5 + (fine - 0.5) * 0.7).r * 0.5 + texture(paint, world.zx * 1.7 + fine).r * 0.5;
+			float patchy = texture(paint, world.xz / 128.0).r * 0.7 + texture(paint, world.xz / 16.0).r * 0.3;
+			vec3 blades = drifts(grass.rgb, patchy) * (1.0 + wind_at(world.xz, TIME) * 0.12);
+			vec3 shade = blades * mix(vec3(0.24, 0.30, 0.24), vec3(0.58, 0.64, 0.50), smoothstep(0.30, 0.66, tuft));
+			// Its own picture still shows a little, so that it isn't all one color.
+			float own = clamp(dot(c, vec3(0.3, 0.6, 0.1)) / max(dot(grass.rgb, vec3(0.3, 0.6, 0.1)), 0.01), 0.5, 1.6);
+			c = mix(c, mix(blades * mix(1.0, own, 0.35), shade, among), lawn * 0.92);
+			meadow = lawn * (1.0 - among);
+		}
+	}
 	if (!rides) {
 		// Old roads, trodden into whatever is there
-		float road = smoothstep(0.38, 0.62, COLOR.r + (n - 0.5) * 0.5 * smoothstep(0.02, 0.3, COLOR.r) * (1.0 - smoothstep(0.75, 1.0, COLOR.r)));
 		if (road > 0.01)
 			c = mix(c, laid(pictures, world.xz, dx.xz, dy.xz, ROAD, 4.0, far * 0.5), road);
 		c = mix(c, vec3(0.03, 0.16, 0.24), COLOR.g);
@@ -73,5 +99,7 @@ void fragment() {
 }
 
 void light() {
-	DIFFUSE_LIGHT += max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit : 1.0) * LIGHT_COLOR / PI;
+	// Light comes through the blades toward whoever faces the sun.
+	float through = pow(clamp(dot(-LIGHT, VIEW), 0.0, 1.0), 3.0) * clamp(meadow, 0.0, 1.0) * 0.25;
+	DIFFUSE_LIGHT += (max(dot(NORMAL, LIGHT), 0.0) + through) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit : 1.0) * LIGHT_COLOR / PI;
 }

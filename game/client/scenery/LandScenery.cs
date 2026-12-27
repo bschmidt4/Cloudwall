@@ -1,4 +1,5 @@
 using System;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.World;
 using Godot;
 
@@ -18,13 +19,16 @@ public partial class LandScenery : Node3D
 
     public LandScenery() { }
 
-    public LandScenery(TerrainMap map)
+    /// <param name="builds">What is built, and what is planted. Grass keeps off both.</param>
+    public LandScenery(TerrainMap map, BuildingMap? builds = null, CropMap? crops = null)
     {
         var land = map.Land;
         LandColors.Use(land);
         AddChild(new Cliffs(land));
         AddChild(new Water(land));
         AddChild(new GrassField(map));
+        if (Sward.Can)
+            AddChild(new LandSward(map, builds, crops));
         AddChild(new PropField(map));
         AddChild(new Glows(map));
         AddChild(_haze = new PoisonAir(map.Flora.Air));

@@ -49,6 +49,18 @@ cloud_shade={
 "type": "float",
 "value": 1.0
 }
+paint={
+"type": "sampler2D",
+"value": ""
+}
+wake={
+"type": "sampler2D",
+"value": ""
+}
+blades_reach={
+"type": "float",
+"value": 0.0
+}
 sky_shine={
 "type": "vec3",
 "value": Vector3(0.47, 0.7, 0.9)

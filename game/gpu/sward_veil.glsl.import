@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://c30hrhdeog25f"
+path="res://.godot/imported/sward_veil.glsl-ffc8f37e7517fcf6d34538fef40e7382.res"
+
+[deps]
+
+source_file="res://gpu/sward_veil.glsl"
+dest_files=["res://.godot/imported/sward_veil.glsl-ffc8f37e7517fcf6d34538fef40e7382.res"]
+
+[params]
+

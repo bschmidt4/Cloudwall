@@ -79,7 +79,7 @@ public partial class IslandView : Node3D
     {
         var shape = Shape = IslandShape.Of(seed, radius);
         int region = Math.Max(0, (int)shape.Biome - 1);
-        AddChild(Side(shape, 0, shape.TopIndexCount, Look.Material("ground", ("rides", true), ("region", region))));
+        AddChild(Side(shape, 0, shape.TopIndexCount, Look.Material("ground", ("rides", true), ("region", region), ("turf", Turf(shape.Biome)))));
         AddChild(Side(shape, shape.TopIndexCount, shape.Indices.Length - shape.TopIndexCount, Look.Material("rock", ("rides", true), ("region", region))));
 
         var random = new Random((int)seed);
@@ -112,6 +112,13 @@ public partial class IslandView : Node3D
                     Mesh = new BoxMesh { Size = wall.Size.ToGodot() }, MaterialOverride = Ruin, Position = wall.Center.ToGodot(),
                     Quaternion = new Quaternion(wall.Turn.X, wall.Turn.Y, wall.Turn.Z, wall.Turn.W),
                 });
+    }
+
+    /// <summary>The color of the grass in a region, and how thickly it grows there.</summary>
+    private static Vector4 Turf(Biome biome)
+    {
+        var (tint, blades, _) = LandColors.GrassOf(biome);
+        return new Vector4(tint.R, tint.G, tint.B, blades.Grows);
     }
 
     private static MeshInstance3D Side(IslandShape shape, int first, int count, Material material)

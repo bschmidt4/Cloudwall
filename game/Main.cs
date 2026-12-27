@@ -17,6 +17,7 @@ public partial class Main : Node
         _args = new LaunchArgs(OS.GetCmdlineUserArgs());
         if (!_args.Has("server") && !OS.HasFeature("dedicated_server"))
             Client.Skin.Use();
+        Client.Scenery.Sward.Density = _args.Get("grass", Client.Scenery.Sward.Density);
         if (_args.Get("photos", "") is { Length: > 0 } folder)
             AddChild(new PhotoTour(folder, _args.Get("map", "") == "testland" ? World.Mainland.TestLand : World.Mainland.Map, _args.Get("time", DayTime.Always),
                 System.Enum.TryParse<SkyKind>(_args.Get("weather", ""), true, out var sky) ? sky : SkyKind.Clear, _args.Get("stops", ""), _args.Get("lines", Client.Scenery.Retro.Classic)));

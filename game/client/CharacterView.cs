@@ -133,6 +133,8 @@ public partial class CharacterView : Node3D
         var moved = _was is { } was && on == _wasOn && at.DistanceSquaredTo(was) < 9f ? (at - was) / delta : default;
         (_was, _wasOn) = (at, on);
         _pace = _pace.Lerp(moved.Rotated(Vector3.Up, -facing), 1f - Mathf.Exp(-12f * delta));
+        if (IsInsideTree())
+            Wake.Tread(GetInstanceId(), GlobalPosition, delta, _rides != null ? 1.6f : 1f);
     }
 
     public void ShowAs(string name) => _name.Text = name;

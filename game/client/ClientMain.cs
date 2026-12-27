@@ -1094,7 +1094,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             _collision.Ground = new GroundCollision(_session.Terrain, GetWorld3D().Space);
             AddChild(new GroundView(_session.Terrain));
-            AddChild(_scenery = new LandScenery(_session.Terrain));
+            AddChild(_scenery = new LandScenery(_session.Terrain, _session.Builds, _session.Crops));
             AddChild(_objects = new ObjectField(_session));
             AddChild(_creatures = new CreatureField(_session));
             AddChild(_work = new WorkView(_session));
