@@ -122,6 +122,7 @@ public partial class ChargeField(ClientSession session, GodotCollision solid) : 
             burning.View.QueueFree();
         var place = at.ToGodot();
         Flash(place + new Vector3(0f, 0.8f, 0f), 22f, 12f);
+        Scenery.Ripples.Hit(place, 13f, 1.6f, deep: 4f);
         Burst(place, 60, 0.5, 4f, 9f, -4f, Flames(1.1f));
         Burst(place, 50, 1.6, 4f, 12f, -14f, new BoxMesh { Size = new Vector3(0.16f, 0.08f, 0.12f), Material = Arts.Stuff("planks", new Color(0.6f, 0.5f, 0.4f), 0.3f) });
         Burst(place, 40, 2.6, 0.6f, 3f, 0.8f, Smoke(0.45f));

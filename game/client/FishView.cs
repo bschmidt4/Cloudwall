@@ -115,12 +115,17 @@ public partial class FishView(ClientSession session, ICollisionWorld solid) : No
                 Shape = shape,
             };
             AddChild(view.Float);
+            Scenery.Ripples.Hit(line.Float.ToGodot(), 1.5f, 0.15f);
             AddChild(view.Line);
         }
         // Rocks on the waves, and is jerked under when something bites.
         float time = (float)(tick / 30.0), dip = line.State == LineState.Bite ? -0.16f + 0.1f * Mathf.Sin(time * 26f) : 0.03f * Mathf.Sin(time * 2.2f + id);
         var at = line.Float.ToGodot() + new Vector3(0, dip, 0);
         view.Float.Position = at;
+        // Only its lower half is in the water.
+        Scenery.Ripples.Touch(view.Float.GetInstanceId(), at + new Vector3(0f, -0.1f, 0f), 0.2f, 0.12f, (float)GetProcessDeltaTime(), alive: true);
+        if (line.State == LineState.Bite && time % 0.35f < (float)GetProcessDeltaTime())
+            Scenery.Ripples.Hit(at, 1.5f, 0.2f);
         view.Shape.ClearSurfaces();
         view.Shape.SurfaceBegin(Mesh.PrimitiveType.LineStrip, Thread);
         float sag = line.State == LineState.Bite ? 0f : 0.5f;

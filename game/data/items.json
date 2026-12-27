@@ -106,7 +106,7 @@
   // meters a second. "keeps" is how often an arrow is still good after it hit something.
   { "id": "bow", "name": "Bow", "kg": 1, "value": 7, "stack": 1, "uses": 120, "color": "8f5f35", "bow": { "damage": 24, "speed": 55, "seconds": 1 } },
   { "id": "arrow", "name": "Arrow", "kg": 0.05, "value": 0.4, "stack": 30, "color": "d8c9a0", "arrow": { "damage": 8, "keeps": 0.75 } },
-  // "poison" is how much health it takes in the seconds after a hit, unless a shield or dodge stops the arrow.
+  // "poison" is how much health it takes in the seconds after a hit, unless a shield or roll stops the arrow.
   { "id": "venom_arrow", "name": "Venom arrow", "kg": 0.05, "value": 1.5, "stack": 30, "color": "8fd14f", "arrow": { "damage": 8, "keeps": 0.25, "poison": 14 } },
   { "id": "glass_arrow", "name": "Glass arrow", "kg": 0.05, "value": 1.5, "stack": 30, "color": "26222e", "arrow": { "damage": 15, "keeps": 0.2 } },
   // A gun "loads" into another item, with one powder and one ball. Loaded, it is a "bow" that needs no arrow. It does all its damage up to

@@ -257,7 +257,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             string says = (result, target == _session.LocalId) switch
             {
                 (BlowResult.Blocked, false) => "Blocked", (BlowResult.Parried, true) => "Parried! Strike back", (BlowResult.Parried, false) => "They turned your blow aside",
-                (BlowResult.Broken, true) => "Your guard broke", (BlowResult.Broken, false) => "You broke their guard", (BlowResult.Dodged, false) => "They dodged",
+                (BlowResult.Broken, true) => "Your guard broke", (BlowResult.Broken, false) => "You broke their guard", (BlowResult.Dodged, false) => "They rolled out of the way",
                 (BlowResult.Peaceful, false) => "Nobody can be hurt this close to where new players arrive", (BlowResult.Warded, true) => "The ward took it", (BlowResult.Warded, false) => "A ward protects them", _ => "",
             };
             if (says != "" && !killed)
@@ -1164,6 +1164,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>Whether what is typed goes into a text field.</summary>
     private bool Typing => GetViewport().GuiGetFocusOwner() is LineEdit;
 
+    private bool _goesDown;
+
     private (Vector2 Move, float Yaw, Buttons Buttons) ReadControls()
     {
         if (!Input.IsMouseButtonPressed(MouseButton.Left) && !Input.IsMouseButtonPressed(MouseButton.Right))
@@ -1178,9 +1180,14 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             (Input.IsPhysicalKeyPressed(plus) ? 1f : 0f) - (Input.IsPhysicalKeyPressed(minus) ? 1f : 0f);
         var buttons = Buttons.None;
         if (Input.IsPhysicalKeyPressed(Key.Space)) buttons |= Buttons.Jump;
-        if (Input.IsPhysicalKeyPressed(Key.Ctrl)) buttons |= Buttons.Drop;
+        // The same key rolls on the ground, and lets go or goes down everywhere else. Held from there, it doesn't roll as well.
+        bool down = Input.IsPhysicalKeyPressed(Key.Ctrl);
+        if (!down)
+            _goesDown = false;
+        else if (!_session.Predicted.Grounded)
+            _goesDown = true;
+        if (down) buttons |= _goesDown ? Buttons.Drop : Buttons.Drop | Buttons.Dodge;
         if (Input.IsPhysicalKeyPressed(Key.Shift)) buttons |= Buttons.Sprint;
-        if (Input.IsPhysicalKeyPressed(Key.Q)) buttons |= Buttons.Dodge;
         _guarding = Input.IsMouseButtonPressed(MouseButton.Right) && (_guarding || !_ignoreClick && Controlling && Guardable);
         if (lowers || _guarding && Controlling) buttons |= Buttons.Guard;
         if (Input.IsMouseButtonPressed(MouseButton.Left) && !_ignoreClick && Controlling) buttons |= Buttons.Attack;

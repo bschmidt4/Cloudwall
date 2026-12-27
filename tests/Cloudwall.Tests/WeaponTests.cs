@@ -373,22 +373,49 @@ public class WeaponTests
     [Theory]
     [InlineData(1f, 0f)]
     [InlineData(0f, 0f)]
-    public void A_dodge_goes_a_few_steps_and_costs_stamina(float x, float y)
+    public void A_roll_goes_a_few_steps_and_costs_stamina(float x, float y)
     {
         var s = Standing(0);
         Do(ref s, 1, x, y, Buttons.Dodge);
         Assert.True(s.Has(MoveFlags.Dodging));
         // Holding the key or walking elsewhere changes nothing.
         Do(ref s, CombatRules.DodgeTicks, 0, 1, Buttons.Dodge);
-        float gone = x != 0f ? s.Position.X : s.Position.Z;
-        Assert.InRange(gone, 1.7f, 3.4f);
+        float gone = x != 0f ? s.Position.X : -s.Position.Z;
+        Assert.InRange(gone, 1.7f, 3.6f);
         Assert.False(s.Has(MoveFlags.Dodging));
         Assert.Equal(0, s.Dodge);
         Assert.InRange(s.Stamina, Locomotion.MaxStamina - CombatRules.DodgeCost, Locomotion.MaxStamina - CombatRules.DodgeCost + 60);
-        // They keep looking where they looked.
-        s = Standing();
-        Do(ref s, 3, x, y, Buttons.Dodge);
-        Assert.Equal(0f, s.Facing);
+    }
+
+    [Theory]
+    [InlineData(1f, 0f)]
+    [InlineData(-1f, 0f)]
+    [InlineData(0f, -1f)]
+    [InlineData(0.7f, 0.7f)]
+    public void A_roll_goes_head_first_the_way_they_move(float x, float y)
+    {
+        // Also with a weapon in hand, and whatever they press while it lasts
+        var s = Standing();
+        Do(ref s, 1, x, y, Buttons.Dodge);
+        Do(ref s, CombatRules.DodgeTicks - 2, -x, 0, Buttons.None);
+        var gone = Vector2.Normalize(new Vector2(s.Position.X, s.Position.Z));
+        Assert.True(Vector2.Dot(gone, Vector2.Normalize(new Vector2(x, -y))) > 0.99f);
+        Assert.True(Vector2.Dot(gone, new Vector2(-MathF.Sin(s.Facing), -MathF.Cos(s.Facing))) > 0.99f);
+    }
+
+    [Fact]
+    public void Without_a_key_a_roll_goes_where_they_were_going_or_look()
+    {
+        var s = Standing(0);
+        Do(ref s, 20, 1f, 0f, Buttons.None);
+        float from = s.Position.X;
+        Do(ref s, 5, 0f, 0f, Buttons.Dodge);
+        Assert.True(s.Position.X > from + 1f);
+        // They stand and look to the right.
+        Do(ref s, 60, 0f, 0f, Buttons.None);
+        from = s.Position.X;
+        Do(ref s, 5, 0f, 0f, Buttons.Dodge);
+        Assert.True(s.Position.X > from + 1f);
     }
 
     [Fact]
@@ -404,7 +431,7 @@ public class WeaponTests
     }
 
     [Fact]
-    public void Nobody_dodges_in_the_air_or_out_of_breath()
+    public void Nobody_rolls_in_the_air_or_out_of_breath()
     {
         var s = Standing();
         // Not with both keys at once either

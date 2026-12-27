@@ -50,6 +50,7 @@ public partial class Downfall : MultiMeshInstance3D
     {
         float amount = kind == FallKind.Sand ? sky.Sand : kind == FallKind.Ash ? sky.Ash : sky.Falling;
         Visible = amount > 0.01f;
+        Ripples.Rain = Visible && kind == FallKind.Rain ? amount : 0f;
         if (!Visible)
         {
             _known = false;

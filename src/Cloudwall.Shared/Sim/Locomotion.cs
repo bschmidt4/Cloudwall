@@ -310,7 +310,9 @@ public static partial class Locomotion
 
         bool dodgeHeld = (input.Buttons & Buttons.Dodge) != 0;
         if (dodgeHeld && !s.Has(MoveFlags.DodgeHeld | MoveFlags.Exhausted) && s.Stamina > CombatRules.DodgeCost && s.Grounded && !loaded && s.Dodge == 0 && !jump && s.JumpWait == 0)
-            StartDodge(ref s, move != Vector2.Zero ? Vector3.Normalize(direction) : new Vector3(sin, 0f, cos));
+            // The way they are told to go, or are going, or look
+            StartDodge(ref s, move != Vector2.Zero ? Vector3.Normalize(direction) : new Vector3(s.Velocity.X, 0f, s.Velocity.Z) is var goes && goes.LengthSquared() > 1f ? Vector3.Normalize(goes)
+                : new Vector3(-MathF.Sin(s.Facing), 0f, -MathF.Cos(s.Facing)));
         s.Set(MoveFlags.DodgeHeld, dodgeHeld);
         float speed = sprinting ? SprintSpeed * (1f + s.Fleet / 100f) : dazed ? WalkSpeed * 0.3f : s.Guarded > 0 ? WalkSpeed * 0.55f : s.Windup > 0 ? WalkSpeed * (s.DrawTicks > 0 ? 0.5f : 0.75f) : WalkSpeed;
         bool road = s.Grounded && world.OnRoad(feet);
@@ -319,10 +321,10 @@ public static partial class Locomotion
         if (fast)
             // Straight on, wherever they look or walk by now.
             wish = new Vector3(s.Velocity.X, 0f, s.Velocity.Z) is var going && going.LengthSquared() > 1f ? Vector3.Normalize(going) * (DodgeSpeed * WadeFactor(depth) * s.Pace) : default;
-        else if (move != Vector2.Zero)
+        else if (move != Vector2.Zero && s.Dodge == 0)
             s.Facing = MathF.Atan2(-wish.X, -wish.Z);
         // Whoever fights keeps looking at the other, whichever way they step.
-        if (s.Windup > 0 || s.Guarded > 0 || s.Dodge > 0)
+        if (s.Windup > 0 || s.Guarded > 0)
             s.Facing = input.YawRadians;
 
         // In the air too, or hopping along would make sprinting free.
@@ -412,12 +414,14 @@ public static partial class Locomotion
 
     public const float DodgeSpeed = 9f;
 
+    /// <summary>A roll, head first the way it goes.</summary>
     private static void StartDodge(ref MoveState s, Vector3 direction)
     {
         s.Disarm();
         s.Spend(CombatRules.DodgeCost);
         s.Dodge = CombatRules.DodgeTicks;
         s.Velocity = direction * (DodgeSpeed * s.Pace);
+        s.Facing = MathF.Atan2(-direction.X, -direction.Z);
     }
 
     /// <param name="clicked">Whether they pressed the button just now.</param>

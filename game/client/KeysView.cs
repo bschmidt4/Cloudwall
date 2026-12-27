@@ -7,7 +7,7 @@ public partial class KeysView : PanelContainer
 {
     private static readonly (string Keys, string What)[] Usual =
     [
-        ("W A S D", "Move"), ("Shift", "Sprint"), ("Space", "Jump. In the air, open and fold a glider"), ("Ctrl", "Let go of a cliff, or fly down"), ("Q", "Dodge"), ("1 to 8", "Choose what to hold"),
+        ("W A S D", "Move"), ("Shift", "Sprint"), ("Space", "Jump. In the air, open and fold a glider"), ("Ctrl", "Roll the way you move. Also lets go of a cliff, dives and flies down"), ("1 to 8", "Choose what to hold"),
         ("Left click", "Attack, use a tool, eat, drink or fish. Hold it to strike harder or to draw a bow"), ("Right click", "Guard, lower a bow, dig or plant"),
         ("E", "Pick up, harvest, feed, ride, drink, open, or exchange names"), ("F", "Raise the ground"), ("R", "Turn a piece, or load and fire a cannon"), ("X", "Take down with a hammer, pull up a plant, or lift a boat"),
         ("Tab", "Pack and making things, or cooking beside a fire"), ("T", "Talk, while the microphone is closed"), ("Y", "Whisper, talk or shout"), ("O", "Open or close the microphone"), ("M", "Mute whoever you look at"),

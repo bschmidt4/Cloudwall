@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cloudwall.Game.Client.Art;
 using Cloudwall.Game.Client.Scenery;
@@ -196,7 +197,10 @@ public partial class ObjectField(ClientSession session) : Node3D
             else if (_logs[id].View is FlyerModel flyer)
                 flyer.Step(delta, stands: true);
             else
+            {
                 (_logs[id].View as BoatModel)?.Step(delta, rowed: false);
+                Ripples.Keep(_logs[id].View.Position, _logs[id].View.Basis.Z);
+            }
         float time = Time.GetTicksMsec() / 1000f;
         foreach (var (id, picture) in _bobbing)
             picture.Position = new Vector3(0, 0.14f + 0.05f * Mathf.Sin(time * 2.4f + id), 0);
@@ -213,6 +217,7 @@ public partial class ObjectField(ClientSession session) : Node3D
         {
             var item = session.Objects[id];
             _logs[id].View.Transform = item.Sample(view).ToGodot();
+            Stir(item.Form, _logs[id].View, delta);
             if (item.Resting && view >= item.LatestTick)
                 _settled.Add(id);
         }
@@ -235,6 +240,16 @@ public partial class ObjectField(ClientSession session) : Node3D
         if (pulled is { } pose)
             cart.View.Transform = pose.ToGodot();
         _lively.Add(_pulled);
+    }
+
+    /// <summary>Makes waves where it moves in water. Something long does so at both ends too.</summary>
+    private static void Stir(in ObjectForm form, Node3D what, float delta)
+    {
+        bool round = form.Kind is ObjectKind.Log or ObjectKind.Trunk;
+        float thick = round ? form.Radius : form.Kind == ObjectKind.Boat ? 1f : form.Kind == ObjectKind.Drop ? 0.15f : 0.5f, along = round ? form.Length / 2f - form.Radius : 0f;
+        ulong who = what.GetInstanceId() * 3 + (1UL << 62);
+        for (int i = along > 0.6f ? -1 : 0; i <= (along > 0.6f ? 1 : 0); i++)
+            Ripples.Touch(who + (ulong)(i + 1), what.Position + what.Basis.Y * along * i + Vector3.Down * (round ? thick : 0f), thick * 2f, MathF.Max(thick, 0.15f), delta);
     }
 
     public override void _ExitTree()

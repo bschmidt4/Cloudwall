@@ -26,7 +26,8 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
     private readonly Atmosphere _atmosphere = new();
     /// <summary>Runs in circles, to show how grass is trodden down.</summary>
     private CharacterView? _runner;
-    private Vector3 _around;
+    private Vector3 _around, _lake;
+    private float _fell;
     private float _ran;
 
     public override void _Ready()
@@ -56,7 +57,14 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             var p = land.Starts.Concat(land.Places).First(m => m.Name == name);
             return new Vector3(p.X + x, land.SurfaceAt(p.X + x, p.Z + z) + y, p.Z + z);
         }
+        // On the surface, a good way from the shore
+        Vector3 Lake(float x, float y, float z)
+        {
+            var p = Place("Lake 1", 0, 0, 0) + new Vector3(12f + x, 0f, 8f + z);
+            return p with { Y = picked.WaterAt(p.X, p.Z, out _) + y };
+        }
         Vector3 lotus = default, lava = default;
+        _lake = land.Radius > 2000f ? Lake(0f, 0f, 0f) : default;
         if (land.Radius > 2000f)
         {
             var (bog, hot) = (Place("Swamp 1", 0, 0, 0), Place("Volcanic 1", 700, 0, 0));
@@ -85,6 +93,8 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             [
                 ("1-start", Place("Meadow", 6, 3, 6), Place("Meadow", -60, 4, -50)),
                 ("1a-runner", _around + new Vector3(0, 3.4f, 5.6f), _around + new Vector3(0, 0f, 1.5f)),
+                ("1d-swimmer", Lake(5.5f, 3f, 5f), Lake(0f, 0f, 0f)),
+                ("1e-splash", Lake(5.5f, 2.6f, 5f), Lake(0f, 0f, 0f)),
                 ("1b-lake", Place("Lake 1", 40, 5, 25), Place("Lake 1", 0, -3, 0)),
                 ("1c-under-trees", Place("Forest", 20, 1.7f, 30), Place("Forest", 60, 2f, 60)),
                 ("2-mountains", Place("Mountains 1", -500, 60, -300), Place("Mountains 1", 0, 0, 0)),
@@ -143,13 +153,21 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         _camera.LookAtFromPosition(at, toward);
         _atmosphere.Enter(picked.BiomeAt((int)at.X, (int)at.Z), 100f);
         _atmosphere.SetTime(time, SkyState.Of(sky));
+        Ripples.Rain = SkyState.Of(sky).Falling;
         if (_runner != null)
         {
-            _ran += (float)delta * 5f / 3f;
-            var place = _around + new Vector3(Mathf.Cos(_ran), 0, Mathf.Sin(_ran)) * 3f;
-            _runner.Position = place with { Y = picked.SurfaceAt(place.X, place.Z) };
+            bool swims = name.StartsWith("1d"), falls = name.StartsWith("1e");
+            _ran += (float)delta * (swims ? 3f : 5f) / 3f;
+            var place = (swims || falls ? _lake : _around) + new Vector3(Mathf.Cos(_ran), 0, Mathf.Sin(_ran)) * 3f;
+            _runner.Position = place with { Y = swims ? _lake.Y - Shared.Sim.Locomotion.FloatDepth : picked.SurfaceAt(place.X, place.Z) };
+            if (falls)
+            {
+                // Someone jumps in, and is seen just after that.
+                _fell = _frame < SettleFrames + MeasureFrames - 110 ? 6f : System.MathF.Max(-1.35f, _fell - 10f * (float)delta);
+                _runner.Position = _lake + Vector3.Up * _fell;
+            }
             _runner.Tread(_runner.Position, -_ran - Mathf.Pi, 0, (float)delta);
-            _runner.Pose(-_ran - Mathf.Pi, Shared.Sim.MoveFlags.Grounded | Shared.Sim.MoveFlags.Sprinting, swings: false);
+            _runner.Pose(-_ran - Mathf.Pi, swims ? Shared.Sim.MoveFlags.Swimming : falls ? Shared.Sim.MoveFlags.None : Shared.Sim.MoveFlags.Grounded | Shared.Sim.MoveFlags.Sprinting, swings: false);
         }
         _slowest = System.Math.Max(_slowest, _frame > 1 ? delta : 0);
         _frame++;

@@ -26,6 +26,7 @@ public partial class LandScenery : Node3D
         LandColors.Use(land);
         AddChild(new Cliffs(land));
         AddChild(new Water(land));
+        AddChild(new Ripples(land));
         AddChild(new GrassField(map));
         if (Sward.Can)
             AddChild(new LandSward(map, builds, crops));

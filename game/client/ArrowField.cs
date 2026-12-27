@@ -13,6 +13,8 @@ public partial class ArrowField(ClientSession session) : Node3D
 {
     private readonly Dictionary<RemoteArrow, Node3D> _views = [];
     private readonly List<RemoteArrow> _gone = [];
+    /// <summary>Those that have gone through the surface of water already.</summary>
+    private readonly HashSet<RemoteArrow> _wet = [];
 
     /// <summary>A faint line behind it, or nobody would see something so thin and fast.</summary>
     private static readonly StandardMaterial3D Trail = new()
@@ -75,6 +77,9 @@ public partial class ArrowField(ClientSession session) : Node3D
                 continue;
             var way = arrow.Flight.VelocityAt(tick).ToGodot();
             view.Position = arrow.Shown(tick, placed, session.Frames).ToGodot();
+            // The server ends its flight there, maybe before it has been drawn below the surface.
+            if (!_wet.Contains(arrow) && Ripples.Pierce(view.Position - way * 0.03f, view.Position + way * 0.05f, arrow.Look == ShotLook.Cannonball ? 11f : 2f, arrow.Look == ShotLook.Cannonball ? 0.7f : 0.15f))
+                _wet.Add(arrow);
             if (way.LengthSquared() > 0.01f)
                 view.Basis = Basis.LookingAt(way, Mathf.Abs(way.Normalized().Y) > 0.99f ? Vector3.Right : Vector3.Up);
         }
@@ -84,6 +89,7 @@ public partial class ArrowField(ClientSession session) : Node3D
                 _gone.Add(arrow);
         foreach (var arrow in _gone)
         {
+            _wet.Remove(arrow);
             _views.Remove(arrow, out var view);
             view!.QueueFree();
         }

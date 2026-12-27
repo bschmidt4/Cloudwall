@@ -134,7 +134,13 @@ public partial class CharacterView : Node3D
         (_was, _wasOn) = (at, on);
         _pace = _pace.Lerp(moved.Rotated(Vector3.Up, -facing), 1f - Mathf.Exp(-12f * delta));
         if (IsInsideTree())
+        {
             Wake.Tread(GetInstanceId(), GlobalPosition, delta, _rides != null ? 1.6f : 1f);
+            var (tall, wide) = _rides?.Form.Kind switch { null => (1.75f, 0.35f), ObjectKind.Boat => (1f, 1f), _ => (2f, 0.7f) };
+            Ripples.Touch(GetInstanceId(), GlobalPosition, tall, wide, delta, alive: true);
+            if (_rides is { Form.Kind: ObjectKind.Boat, Driver: 0 })
+                Ripples.Keep(GlobalPosition, GlobalBasis.Z);
+        }
     }
 
     public void ShowAs(string name) => _name.Text = name;
@@ -183,6 +189,8 @@ public partial class CharacterView : Node3D
     }
 
     private const float RollSeconds = 0.62f;
+    /// <summary>How much higher than their feet say they are drawn.</summary>
+    private float _afloat;
 
     /// <summary>Chooses the clip that goes with what they do.</summary>
     private void Move(float delta)
@@ -209,7 +217,6 @@ public partial class CharacterView : Node3D
             _body.Play("climb", Mathf.Clamp((_pace.Y + Mathf.Abs(_pace.X)) / 1.5f, -1.3f, 1.3f));
         else if (_rolls > 0f)
         {
-            // Backwards is a hop out of the way, which the same clip shows well enough the other way round.
             if (_body.Clip != "roll")
                 _body.Restart("roll", 1.83f / RollSeconds * 0.85f, 0.15f);
         }
@@ -233,9 +240,11 @@ public partial class CharacterView : Node3D
         _posed = true;
         _body.Step(delta);
         float tilt = Is(MoveFlags.Staggered) ? 0.3f : Astride && Is(MoveFlags.Sprinting) ? -0.3f : Is(MoveFlags.Gliding) ? -0.35f : 0f;
+        // Stretched out they lie at the surface, not as deep as their feet were.
+        _afloat = Mathf.MoveToward(_afloat, Is(MoveFlags.Swimming) && _rides == null && _body.Clip == "swim" ? 0.8f : 0f, delta * 1.5f);
         _tilt = Mathf.Lerp(_tilt, tilt, 1f - Mathf.Exp(-10f * delta));
         _lean.Rotation = new Vector3(_tilt, 0, 0);
-        _lean.Position = new Vector3(0, _seat, _glider != null ? -_tilt * -1.6f : 0f);
+        _lean.Position = new Vector3(0, _seat, _glider != null ? -_tilt * -1.6f : 0f) + Vector3.Up * _afloat;
         if (!Astride)
             return;
         // Legs around whatever they ride
@@ -266,6 +275,9 @@ public partial class CharacterView : Node3D
         _untilNext = SecondsBetweenSwings;
         // A weapon is up already.
         _swing = _weapon ? 0.6f : _swing > 0f ? _swing : 1f;
+        // Someone who stands in water hits that too.
+        if (IsInsideTree())
+            Ripples.Hit(GlobalPosition + GlobalBasis * new Vector3(0f, 0f, -0.9f), 3f, 0.25f, deep: 1.6f);
     }
 
     private void Reach(float delta)

@@ -148,6 +148,7 @@ public partial class StrikeField(ClientSession session, ChargeField effects, Atm
 
     private void Land(Coming c)
     {
+        Scenery.Ripples.Hit(c.At, c.Kind == StrikeKind.Rock ? 13f : 7f, c.Kind == StrikeKind.Rock ? 1.2f : 0.6f);
         if (c.Kind == StrikeKind.Rock)
         {
             effects.Flash(c.At + Vector3.Up, 20f, 10f);
