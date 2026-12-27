@@ -148,7 +148,7 @@ public sealed partial class GameServer
             RefuseToPlant(p, problem);
             return;
         }
-        p.Pack.Take(slot, 1);
+        p.Pack.UseUp(slot);
         PackChanged(p);
         p.LeftAMark = true;
         var (id, dx, dz) = NewTree.SpotOf(at.X, at.Z);

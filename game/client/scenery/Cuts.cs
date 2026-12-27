@@ -143,7 +143,7 @@ public sealed class Cuts(Func<PropId?, uint, IReadOnlyList<Scar>> scars)
     private static NVector3 Net(Vector3 v) => new(v.X, v.Y, v.Z);
 
     private static readonly Material FreshWood = Look.Material("trunk", ("picture", Arts.Picture("log-end")), ("color", new Color(0.95f, 0.85f, 0.7f)));
-    private static readonly Material FreshRock = Look.Material("boulder", ("picture", Arts.Picture("rock-broken")), ("open", 0f), ("pale", 0.5f));
+    private static readonly Material FreshRock = Look.Material("boulder", ("picture", Arts.Picture("rock-broken")), ("open", 0f), ("pale", 0.36f));
 
     /// <summary>A model of these, with everything of the whole one that can't be cut if it is not a piece.</summary>
     private static ArrayMesh Build(Carved of, List<Facet> facets, bool rest)

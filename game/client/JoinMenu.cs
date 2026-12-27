@@ -9,7 +9,6 @@ namespace Cloudwall.Game.Client;
 /// <summary>Asks for a name and a server. The name stands in for an account until Steam login exists.</summary>
 public partial class JoinMenu(string message, Action<string, string, string> join) : CanvasLayer
 {
-    private const string SettingsFile = "user://settings.cfg";
     /// <summary>The body that whoever plays here chose last.</summary>
     public static Figure Chosen { get; private set; }
     private readonly LineEdit _name = new() { PlaceholderText = "Your name", MaxLength = SimConfig.MaxNameLength, CustomMinimumSize = new Vector2(360, 44) };
@@ -22,8 +21,7 @@ public partial class JoinMenu(string message, Action<string, string, string> joi
     public override void _Ready()
     {
         Input.MouseMode = Input.MouseModeEnum.Visible;
-        var settings = new ConfigFile();
-        settings.Load(SettingsFile);
+        var settings = Settings.Open();
         _name.Text = settings.GetValue("join", "name", "").AsString();
         _host.Text = settings.GetValue("join", "host", "127.0.0.1").AsString();
         _password.Text = settings.GetValue("join", "password", "").AsString();
@@ -73,7 +71,12 @@ public partial class JoinMenu(string message, Action<string, string, string> joi
         _name.TextSubmitted += _ => Join();
         _host.TextSubmitted += _ => Join();
         _password.TextSubmitted += _ => Join();
-        foreach (var child in new Control[] { _name, figures, _host, _password, button, _message })
+        var view = new SettingsView { Visible = false };
+        AddChild(view);
+        var set = new Button { Name = "Settings", Text = "Settings", CustomMinimumSize = new Vector2(360, 40) };
+        set.Pressed += () => (view.Visible, left.Visible) = (true, false);
+        view.Done += () => (view.Visible, left.Visible) = (false, true);
+        foreach (var child in new Control[] { _name, figures, _host, _password, button, set, _message })
             box.AddChild(child);
         _name.GrabFocus();
     }
@@ -86,13 +89,13 @@ public partial class JoinMenu(string message, Action<string, string, string> joi
             _message.Text = host == "" ? "Enter a server address." : PlayerName.Rule;
             return;
         }
-        var settings = new ConfigFile();
-        settings.Load(SettingsFile);
+        var settings = Settings.Open();
         settings.SetValue("join", "name", name);
         settings.SetValue("join", "host", host);
         settings.SetValue("join", "password", _password.Text.Trim());
         settings.SetValue("join", "figure", Chosen == Figure.Woman ? "woman" : "man");
-        settings.Save(SettingsFile);
+        if (Settings.File != "")
+            settings.Save(Settings.File);
         join(name, host, _password.Text.Trim());
     }
 }

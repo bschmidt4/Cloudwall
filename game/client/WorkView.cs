@@ -13,7 +13,7 @@ using NVector3 = System.Numerics.Vector3;
 
 namespace Cloudwall.Game.Client;
 
-/// <summary>Shows what the tool in hand would work on, how far along that is, where the notch is, and flying chips.</summary>
+/// <summary>Shows what the tool in hand would work on, how far along that is, and flying chips.</summary>
 public partial class WorkView(ClientSession session, Cuts? cuts = null, Func<uint, CellarView?>? cellars = null) : Node3D
 {
     /// <summary>The same as the server's.</summary>
@@ -25,12 +25,6 @@ public partial class WorkView(ClientSession session, Cuts? cuts = null, Func<uin
     private const float KnownRange = 45f;
 
     private readonly Dictionary<(PropId? Prop, uint Object, (uint, RockCell)? Rock), (StruckInfo Struck, double Time)> _progress = [];
-    private readonly MeshInstance3D _notch = new()
-    {
-        Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        Mesh = new SphereMesh { Radius = 0.11f, Height = 0.22f, RadialSegments = 12, Rings = 6 },
-        MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(1f, 0.55f, 0.1f) },
-    };
     private Debris? _debris;
     private double _time, _nextForget, _nextAsk;
     /// <summary>What is known about pieces that the player had in front of them, or saw someone hit.</summary>
@@ -47,7 +41,6 @@ public partial class WorkView(ClientSession session, Cuts? cuts = null, Func<uin
 
     public override void _Ready()
     {
-        AddChild(_notch);
         session.Struck += OnStruck;
         session.PieceStruck += OnPieceStruck;
         session.ConditionTold += OnTold;
@@ -134,8 +127,10 @@ public partial class WorkView(ClientSession session, Cuts? cuts = null, Func<uin
             cuts.Of(id, prop, whole);
             if (!wood && struck.Progress >= 1f)
             {
+                // It crumbles where it is, rather than coming at whoever broke it.
                 foreach (var part in cuts.Burst(id, prop, whole))
-                    Fly(part, stood, (stood * part.Middle - prop.Position.ToGodot()).Normalized() * 2.2f + Vector3.Up * 1.5f);
+                    for (int i = 0; i < 3; i++)
+                        Fly(part, stood, (stood * part.Middle - prop.Position.ToGodot()).Normalized() * (0.4f + i * 0.5f) + Vector3.Up * i * 0.8f);
                 Chips(stood.Origin + Vector3.Up * prop.Scale * 0.5f, Stone, 40);
                 return true;
             }
@@ -203,7 +198,6 @@ public partial class WorkView(ClientSession session, Cuts? cuts = null, Func<uin
     public void Aim(in MoveState me, float yaw, float pitch)
     {
         (Prompt, AtRock, AtPiece) = ("", false, false);
-        _notch.Visible = false;
         if (session.Terrain is not { } ground || session.Data.Gathering == null || me.Swimming || me.Climbing || me.Burden != Burden.None)
             return;
         var forward = new NVector3(-MathF.Sin(yaw), 0, -MathF.Cos(yaw));
@@ -257,12 +251,6 @@ public partial class WorkView(ClientSession session, Cuts? cuts = null, Func<uin
                 return;
             }
             Prompt = (target.IsTree ? "Left click: fell the tree" : "Left click: break the boulder") + Percent((id, 0, null));
-            if (_progress.TryGetValue((id, 0, null), out var known) && known.Struck.Notch is { } side)
-            {
-                _notch.Visible = true;
-                _notch.Position = OnSurface(target, side);
-                _notch.Scale = Vector3.One * (1f + 0.2f * MathF.Sin((float)_time * 8f));
-            }
         }
     }
 

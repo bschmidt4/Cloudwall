@@ -114,7 +114,7 @@ public sealed class GroundCollision
             const float half = TerrainMap.TileSize / 2f;
             Rid body = NewBody(new Vector3(key.X * TerrainMap.TileSize + half, 0, key.Z * TerrainMap.TileSize + half));
             PhysicsServer3D.BodyAddShape(body, shape.GetRid());
-            PhysicsServer3D.BodySetCollisionLayer(body, GodotCollision.WorldLayer | GodotCollision.SoilLayer);
+            PhysicsServer3D.BodySetCollisionLayer(body, GodotCollision.WorldLayer);
             _tiles[key] = tile = new Tile { Body = body, Shape = shape };
             AddProps(key);
             LetGo();

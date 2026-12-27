@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace Cloudwall.Shared.Sim;
 
-/// <summary>A grapple: a click throws its hook, which holds on to rock and wood. Holding the button pulls, and otherwise people swing from it.</summary>
+/// <summary>A grapple: a click throws its hook, which holds on to anything solid. Holding the button pulls, and otherwise people swing from it.</summary>
 public static partial class Locomotion
 {
     /// <summary>What a throw takes, and what pulling and hanging take in each tick. A full bar is good for pulling 11 seconds or hanging 50.</summary>

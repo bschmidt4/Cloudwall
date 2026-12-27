@@ -14,7 +14,7 @@ uniform float flash = 0.0;
 uniform float glow = 0.0;
 // Shows it lying on its side.
 uniform bool turned = false;
-instance uniform vec3 tint : source_color = vec3(1.0);
+instance uniform vec3 tint : source_color, instance_index(0) = vec3(1.0);
 varying vec3 at;
 varying vec3 way;
 

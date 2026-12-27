@@ -25,6 +25,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private const float PickUpReach = 3f;
 
     private ClientSession _session = null!;
+    public ClientSession Session => _session;
     private GodotCollision _collision = null!;
     private IPilot? _autopilot;
     private bool _fell;
@@ -116,12 +117,13 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
     public override void _Ready()
     {
+        Settings.Changed += OnSettings;
         AddChild(_camera);
         var figure = args.Get("figure", "") switch { "woman" => Figure.Woman, "man" => Figure.Man, _ => JoinMenu.Chosen };
         AddChild(_self = new CharacterView(figure, "") { Visible = false });
         AddChild(_hud);
         AddChild(_atmosphere);
-        AddChild(new Retro { Lines = args.Get("lines", Retro.Classic) });
+        AddChild(new Retro());
         AddChild(_downfall);
 
         _collision = new GodotCollision(GetWorld3D().Space) { Watching = () => _session.Here };
@@ -224,6 +226,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 _session.CloseChest();
                 _session.LeaveTrader();
             }
+            if (_builder?.Visible == true)
+                ShowBuilder(false);
+            _build?.Stop();
             _hud.ShowDeath(cause, by, _session.Woke);
         };
         _session.Announced += text => _hud.Announce(text);
@@ -353,7 +358,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         foreach (var (what, list) in new[] { ("drawing", times), ("whole frames", _realTimes) })
         {
             list.Sort();
-            GD.Print(FormattableString.Invariant($"[frames] {what}: {list.Count} at {args.Get("lines", Retro.Classic):0} lines, {list.Average():0.0} ms on average, 99% within {list[(int)(list.Count * 0.99)]:0.0} ms, longest {list[^1]:0.0} ms, pieces nearby {_session.Builds?.Count ?? 0}"));
+            GD.Print(FormattableString.Invariant($"[frames] {what}: {list.Count} at {Settings.Lines:0} lines, {list.Average():0.0} ms on average, 99% within {list[(int)(list.Count * 0.99)]:0.0} ms, longest {list[^1]:0.0} ms, pieces nearby {_session.Builds?.Count ?? 0}"));
         }
     }
 
@@ -366,6 +371,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
     public override void _ExitTree()
     {
+        Settings.Changed -= OnSettings;
         _session?.Dispose();
         _buildings?.Free();
         _collision?.Free();
@@ -375,28 +381,39 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     {
         if (e is InputEventMouseMotion motion && Input.MouseMode == Input.MouseModeEnum.Captured)
         {
-            _yaw -= motion.Relative.X * MouseSensitivity;
-            _pitch = Mathf.Clamp(_pitch - motion.Relative.Y * MouseSensitivity, -1.3f, 1.0f);
+            var turn = motion.Relative * MouseSensitivity * Settings.MouseSpeed;
+            _yaw -= turn.X;
+            _pitch = Mathf.Clamp(_pitch - (Settings.MouseUpsideDown ? -turn.Y : turn.Y), -1.3f, 1.0f);
         }
-        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel && !_pack.Visible)
+        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel && Controlling)
         {
             _zoom = Mathf.Clamp(_zoom + (wheel.ButtonIndex == MouseButton.WheelUp ? -0.5f : 0.5f), NearestCamera, FurthestCamera);
         }
         else if (e is InputEventKey { Pressed: true, Echo: false } key && _autopilot == null)
         {
-            OnKey(key.PhysicalKeycode);
+            OnKey(Controls.Meaning(key.PhysicalKeycode));
         }
-        else if (e is InputEventMouseButton { Pressed: true } && _autopilot == null && (_admin?.Visible == true || _report?.Visible == true))
+        else if (e is InputEventMouseButton { Pressed: true } && _autopilot == null && (_admin?.Visible == true || _report?.Visible == true || _menu?.Visible == true || _builder?.Visible == true))
         {
             // Beside the window
-            if (_report?.Visible == true)
+            if (_menu?.Visible == true)
+                ShowMenu(false);
+            else if (_report?.Visible == true)
                 ShowReport(false);
+            else if (_builder?.Visible == true)
+                ShowBuilder(false);
             else
                 ShowAdmin(false);
         }
         else if (e is InputEventMouseButton && Controlling && (Lying || Bodiless))
         {
             // Nothing can be done until they get up.
+        }
+        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } && _autopilot == null && Controlling && _build?.Active == true)
+        {
+            // Nor dig right away
+            _build.Stop();
+            _ignoreClick = true;
         }
         else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && _build?.Build() == true)
         {
@@ -489,6 +506,68 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             Input.MouseMode = on ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
     }
 
+    private BuildMenu? _builder;
+
+    /// <summary>Where they choose what to build an airship of. Public for the automated check.</summary>
+    public void ShowBuilder(bool on)
+    {
+        if (_builder == null)
+        {
+            if (_build == null || _session.Data.Ships == null)
+                return;
+            _hud.AddChild(_builder = new BuildMenu(_session, _build));
+            _builder.Closed += () => ShowBuilder(false);
+        }
+        if (on)
+            _builder.Open();
+        else
+            _builder.Close();
+        _ignoreClick = true;
+        if (_autopilot == null)
+            Input.MouseMode = on ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
+    }
+
+    /// <summary>What they build. For the automated check.</summary>
+    public BuildView? Builds => _build;
+    /// <summary>Turns their head. For the automated check.</summary>
+    public void Look(float yaw, float pitch) => (_yaw, _pitch) = (yaw, pitch);
+
+    private GameMenu? _menu;
+
+    private void ShowMenu(bool on)
+    {
+        if (_menu == null)
+        {
+            _hud.AddChild(_menu = new GameMenu());
+            _menu.GoOn += () => ShowMenu(false);
+            _menu.Leave += () => Leave("");
+            _menu.ShowKeys += () =>
+            {
+                ShowMenu(false);
+                _keys?.Visible = true;
+            };
+        }
+        if (on)
+            _menu.Open();
+        else
+            _menu.Close();
+        _ignoreClick = true;
+        if (_autopilot == null)
+            Input.MouseMode = on ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
+    }
+
+    /// <summary>The list of keys names those that are chosen now.</summary>
+    private void OnSettings()
+    {
+        if (_keys is not { } old)
+            return;
+        _keys = AddKeys();
+        _keys.Visible = old.Visible;
+        // Not in front of the settings
+        _hud.MoveChild(_keys, old.GetIndex());
+        old.QueueFree();
+    }
+
     private ReportView? _report;
 
     private void ShowReport(bool on)
@@ -515,15 +594,20 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         var way = Vector3.Zero;
         if (Controlling && !Typing)
         {
-            float Axis(Key plus, Key minus) => (Input.IsPhysicalKeyPressed(plus) ? 1f : 0f) - (Input.IsPhysicalKeyPressed(minus) ? 1f : 0f);
+            float Axis(Key plus, Key minus) => (Controls.Held(plus) ? 1f : 0f) - (Controls.Held(minus) ? 1f : 0f);
             way = _camera.Basis * new Vector3(Axis(Key.D, Key.A), 0f, Axis(Key.S, Key.W)) + Vector3.Up * Axis(Key.Space, Key.Ctrl);
         }
-        _session.SoarOn((way.LimitLength() * (Input.IsPhysicalKeyPressed(Key.Shift) ? SoarFast : SoarSpeed) * dt).ToShared());
+        _session.SoarOn((way.LimitLength() * (Controls.Held(Key.Shift) ? SoarFast : SoarSpeed) * dt).ToShared());
     }
 
     private void OnKey(Key key)
     {
-        if (_admin?.Visible == true)
+        if (_menu?.Visible == true)
+        {
+            if (key == Key.Escape && !_menu.Back())
+                ShowMenu(false);
+        }
+        else if (_admin?.Visible == true)
         {
             if (key is Key.Escape or Key.Quoteleft or Key.Tab)
                 ShowAdmin(false);
@@ -532,6 +616,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             if (key is Key.Escape or Key.Quoteleft or Key.Tab)
                 ShowReport(false);
+        }
+        else if (_builder?.Visible == true)
+        {
+            if (key is Key.Escape or Key.B or Key.Tab)
+                ShowBuilder(false);
         }
         else if (key == Key.Quoteleft && _session.IsAdmin && !_pack.Visible)
             ShowAdmin(true);
@@ -544,7 +633,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
         else if (key == Key.Z && _session.ShortcutsAllowed && _session.Joined && Commanding && !Lying)
             _session.Soar(!_session.Soaring);
-        else if (_session.Soaring && key is not (Key.Escape or Key.Slash or Key.N or Key.V or Key.I or (>= Key.F1 and <= Key.F12)))
+        else if (_session.Soaring && key is not (Key.Escape or Key.Slash or Key.N or Key.V or Key.I or Key.Q or Key.Key9 or Key.Key0 or (>= Key.F1 and <= Key.F12)))
         {
         }
         else if (_pack.Visible && (key is Key.Escape or Key.Tab or Key.E))
@@ -553,16 +642,18 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _session.CloseChest();
             _session.LeaveTrader();
         }
+        else if (key == Key.Escape && _build?.Active == true)
+            _build.Stop();
         else if (key == Key.Escape)
         {
-            // Once frees the mouse. Again, or while still connecting, goes back to the menu.
-            if (Controlling)
-                Input.MouseMode = Input.MouseModeEnum.Visible;
+            if (_session.Joined)
+                ShowMenu(true);
             else if (!_over)
                 Leave("");
         }
         else if (key is >= Key.Key1 and <= Key.Key8 && _session.Joined && (Controlling || _pack.Visible))
         {
+            _build?.Stop();
             _session.Hold((int)(key - Key.Key1));
         }
         else if (key == Key.Y && _session.Joined && _session.Data.Voice != null)
@@ -587,6 +678,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             TogglePack();
         }
+        else if (key == Key.B && !Bodiless)
+            ShowBuilder(true);
         else if (key == Key.E && Answering)
         {
             // Someone waiting for an answer comes before everything else.
@@ -599,11 +692,17 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
         else if (key == Key.R)
         {
-            if (!_guns.Use())
+            // A cannon beside it must not go off instead.
+            if (_build?.Active == true || !_guns.Use())
                 _build?.Turn();
         }
         else if (key == Key.X)
         {
+            if (_build?.Active == true)
+            {
+                _build.TakeDown();
+                return;
+            }
             // Only ever one of them, and the prompt shows which.
             if (_garden is { Target: { Ripe: false } young, PullsUp: true })
             {
@@ -678,6 +777,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             _session.Drink();
         }
+        else if (key == Key.Q && _session.ShortcutsAllowed)
+            _session.SetGod(!_session.God);
+        else if (key is Key.Key9 or Key.Key0 && _session.ShortcutsAllowed)
+            _session.Call(pirates: key == Key.Key9);
         else if (key == Key.N && _session.ShortcutsAllowed)
         {
             _session.SkipTime(1 / 8f);
@@ -714,11 +817,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             _session.MakeCart(ObjectKind.Cannon);
         }
-        else if (key is Key.H or Key.B or Key.P && _session.ShortcutsAllowed)
+        else if (key is Key.H or Key.Comma or Key.P && _session.ShortcutsAllowed)
         {
             _session.MakeCart(key == Key.H ? ObjectKind.Horse : key == Key.P ? ObjectKind.Flyer : ObjectKind.Boat, _nextBoat);
             // One kind after another
-            if (key == Key.B)
+            if (key == Key.Comma)
                 _nextBoat = (BoatKind)(((int)_nextBoat + 1) % Hull.Kinds);
         }
         else if (key == Key.L && _session.ShortcutsAllowed)
@@ -1010,6 +1113,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             return "E: exchange names";
         if (_session.Predicted.Burden != Burden.None && !_pack.Visible)
             return Lines(_build?.Prompt, UsesPiece ? _build!.UsePrompt : _haul.Prompt, _guns.Prompt, _magic.Prompt, _craft.Bench != null ? "Tab: use the workbench" : "", _craft.Doing(_clock));
+        if (_build?.Active == true && !_pack.Visible)
+            return Lines(UsesPiece ? _build.UsePrompt : "", _build.Prompt);
         // There is little time to answer a bite.
         if (_session.Line.State != LineState.None && !_pack.Visible)
             return _fish.Prompt;
@@ -1160,6 +1265,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _buildings = new BuildingCollision(_session.Builds!, GetWorld3D().Space);
             AddChild(new BuildingField(_session.Builds!));
             AddChild(_build = new BuildView(_session, _buildings));
+            _build.Told += what => _hud.Say(what, 4f);
         }
         _joinedAt = Math.Min(_joinedAt, _clock);
         _previous = _session.Predicted;
@@ -1174,13 +1280,13 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             _self.Swing();
             if (_session.Predicted.Grapple > 0 && _session.Predicted.Rope == 0f)
-                _hud.Say("The hook only holds on to rock and wood within reach.", 2f);
+                _hud.Say("The rope is too short to reach anything there.", 2f);
         }
         if (_session.Soaring && _autopilot == null)
             Soar((float)delta);
         if (_autopilot == null && Controlling && !Lying && !Bodiless && !_ignoreClick && AimPoint() is { } aim)
         {
-            if ((Input.IsMouseButtonPressed(MouseButton.Right) && !Guards) || Input.IsPhysicalKeyPressed(Key.F))
+            if ((Input.IsMouseButtonPressed(MouseButton.Right) && !Guards) || Controls.Held(Key.F))
             {
                 if (_session.Predicted.Burden != Burden.None)
                 {
@@ -1188,7 +1294,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                         _hud.Say("Your hands are full.", 2f);
                     _shovelHint = _clock + 3;
                 }
-                else if (_garden?.Holding == true && !Input.IsPhysicalKeyPressed(Key.F))
+                else if (_garden?.Holding == true && !Controls.Held(Key.F))
                 {
                     // Held down while walking, this plants a row.
                     if (_digWait-- <= 0 && _garden.Plant(_clock))
@@ -1202,7 +1308,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 }
                 else if (_digWait-- <= 0)
                 {
-                    _session.Dig(aim, raise: Input.IsPhysicalKeyPressed(Key.F));
+                    _session.Dig(aim, raise: Controls.Held(Key.F));
                     _digWait = 6;
                 }
             }
@@ -1235,17 +1341,17 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (Typing)
             return (Vector2.Zero, _yaw, lowers ? Buttons.Guard : Buttons.None);
         static float Axis(Key plus, Key minus) =>
-            (Input.IsPhysicalKeyPressed(plus) ? 1f : 0f) - (Input.IsPhysicalKeyPressed(minus) ? 1f : 0f);
+            (Controls.Held(plus) ? 1f : 0f) - (Controls.Held(minus) ? 1f : 0f);
         var buttons = Buttons.None;
-        if (Input.IsPhysicalKeyPressed(Key.Space)) buttons |= Buttons.Jump;
+        if (Controls.Held(Key.Space)) buttons |= Buttons.Jump;
         // The same key rolls on the ground, and lets go or goes down everywhere else. Held from there, it doesn't roll as well.
-        bool down = Input.IsPhysicalKeyPressed(Key.Ctrl);
+        bool down = Controls.Held(Key.Ctrl);
         if (!down)
             _goesDown = false;
         else if (!_session.Predicted.Grounded)
             _goesDown = true;
         if (down) buttons |= _goesDown ? Buttons.Drop : Buttons.Drop | Buttons.Dodge;
-        if (Input.IsPhysicalKeyPressed(Key.Shift)) buttons |= Buttons.Sprint;
+        if (Controls.Held(Key.Shift)) buttons |= Buttons.Sprint;
         _guarding = Input.IsMouseButtonPressed(MouseButton.Right) && (_guarding || !_ignoreClick && Controlling && Guardable);
         if (lowers || _guarding && Controlling) buttons |= Buttons.Guard;
         if (Input.IsMouseButtonPressed(MouseButton.Left) && !_ignoreClick && Controlling) buttons |= Buttons.Attack;
@@ -1364,9 +1470,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
 
         if (_autopilot == null)
-            _voice.Held = Input.IsPhysicalKeyPressed(Key.T) && GetWindow().HasFocus() && !Typing;
+            _voice.Held = Controls.Held(Key.T) && GetWindow().HasFocus() && !Typing;
         _voice.Update(_clock + (blend - 1.0) * SimConfig.TickDelta, delta, _self.Position, id => _others.GetValueOrDefault(id)?.Position);
-        _hud.Voice.Text = _voice.Text;
+        _hud.Voice.Text = Controls.Say(_voice.Text);
         _hud.Voice.Modulate = _voice.Talking ? new Color(0.6f, 1f, 0.6f) : new Color(1f, 1f, 1f, 0.75f);
 
         _pitch = _autopilot?.Pitch ?? _pitch;
@@ -1417,7 +1523,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _fire.Aim(state, _yaw, real);
         // Nobody plants the food that they are about to cook.
         _garden?.Aim(_pack.Visible || AtFire && _fire.Fire!.Pot != null ? null : AimPoint(), _clock);
-        _hud.PromptLow = AtFire && _fire.Fire!.Pot != null;
+        _hud.PromptLow = _build?.Active == true || AtFire && _fire.Fire!.Pot != null;
         _garden?.Draw(_clock);
         if (_autopilot is GardenPilot gardener)
             gardener.Drawn = _garden?.Drawn ?? 0;
@@ -1430,17 +1536,17 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         ShowWeather(real, (float)delta);
         _hud.ShowVitals(_session.Vitals, _session.Weather, (float)_clock, BreathesPoison(real), _session.Trouble);
         _hud.Jobs.Text = _pack.Visible ? "" : Lines(_pirates.Reminder(_session.ServerTick(_clock), at => _trade.Where(at, _yaw)), _happenings.Reminder(at => _trade.Where(at, _yaw)), _trade.Reminder(_yaw), _clock < _spots.Until ? ShipField.Tell(_spots.All, at => _trade.Where(at, _yaw)) : "");
-        _hud.Prompt.Text = Prompt() is { Length: > 0 } prompt ? prompt : _emptied && !_pack.Visible ? "This chest is empty" : "";
+        _hud.Prompt.Text = Prompt() is { Length: > 0 } prompt ? Controls.Say(prompt) : _emptied && !_pack.Visible ? "This chest is empty" : "";
         if (_tried.Id != 0 && _clock > _tried.Until)
         {
             if (_session.Objects.ContainsKey(_tried.Id))
                 _hud.Say("You can't carry any of what is in it.", 2f);
             _tried = default;
         }
-        _hud.Advice.Text = _autopilot is null or CraftPilot ? FirstSteps.Next(_session, real, _collision) : "";
+        _hud.Advice.Text = _autopilot is null or CraftPilot ? Controls.Say(FirstSteps.Next(_session, real, _collision)) : "";
         _hud.Show(state, _self.Position.Y, (float)delta, _yaw);
         _keys ??= AddKeys();
-        _hud.Status.Text = _keys.Visible ? "" : _session.ShortcutsAllowed ? $"/ shows the keys   {Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   {_session.Entities.Values.Count(e => e.Slumber == Slumber.Awake)} nearby" : "/ shows the keys";
+        _hud.Status.Text = _keys.Visible ? "" : _session.ShortcutsAllowed ? $"{Controls.Say("/ shows the keys")}   {Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   {_session.Entities.Values.Count(e => e.Slumber == Slumber.Awake)} nearby{(_session.God ? "   God mode" : "")}" : Controls.Say("/ shows the keys");
 
         if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album && DisplayServer.GetName() != "headless")
             GetViewport().GetTexture().GetImage().SavePng($"{album}/{photo}.png");

@@ -515,7 +515,9 @@ public sealed class FlyerTests : IDisposable
         var pose = Waiting(s)!.Value;
         Assert.True(new Vector2(pose.Position.X, pose.Position.Z).Length() is > 700f and < 1300f);
         var back = s.Join("Ann");
-        Assert.InRange(Vector3.Distance(back.Predicted.Position, pose.Position), 0f, 3f);
+        // That may also be an island, which goes on meanwhile.
+        pose = Waiting(s)!.Value;
+        Assert.InRange(Vector3.Distance(s.Server.Frames.At(back.Predicted.Frame, s.Server.CurrentTick).ToWorld(back.Predicted.Position), pose.Position), 0f, 3f);
     }
 
     [Fact]

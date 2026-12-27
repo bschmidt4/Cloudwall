@@ -6,8 +6,8 @@ uniform float open = 1.0;
 // Rock that was broken open just now is paler.
 uniform float pale = 1.0;
 // On islands everything has a color of its own, whatever land they drift past.
-instance uniform bool rides = false;
-instance uniform vec3 tint = vec3(1.0);
+instance uniform bool rides : instance_index(4) = false;
+instance uniform vec3 tint : instance_index(0) = vec3(1.0);
 varying flat vec3 stone;
 varying flat float snowy;
 varying vec3 up;

@@ -76,7 +76,7 @@ public sealed partial class GameServer
         else if (ArrowSlot(p, _options.Data.Items) is >= 0 and var slot && !bow.Gun)
         {
             kind = p.Pack.KindIn(slot)!;
-            p.Pack.Take(slot, 1);
+            p.Pack.UseUp(slot);
         }
         else
             return;

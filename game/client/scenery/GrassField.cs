@@ -24,6 +24,7 @@ public partial class GrassField : Node3D
     }
 
     private const int BuildsPerFrame = 3;
+    private bool _blades = Sward.On;
 
     private readonly TerrainMap _map = null!;
     private readonly Ring[] _rings = [];
@@ -81,6 +82,17 @@ public partial class GrassField : Node3D
         if (GetViewport().GetCamera3D() is not { } camera)
             return;
         Vector3 eye = camera.GlobalPosition;
+        if (_blades != Sward.On)
+        {
+            // Among blades there are fewer of them.
+            _blades = Sward.On;
+            foreach (var ring in _rings)
+            {
+                foreach (var patch in ring.Patches.Values)
+                    patch.QueueFree();
+                ring.Patches.Clear();
+            }
+        }
         foreach (var ring in _rings)
             Update(ring, eye);
         _changes.Clear();

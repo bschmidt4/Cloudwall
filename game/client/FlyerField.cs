@@ -56,7 +56,7 @@ public partial class FlyerField(ClientSession session, Hud hud) : Node3D
                     FlyerNews.RaceLost => $"{name} got away from you",
                     FlyerNews.RaceWon => $"You kept up with {name}! It trusts you for {much} seconds. Get hold of it",
                     FlyerNews.Thrown => $"{name} threw you off",
-                    FlyerNews.Tamed => $"{name} is yours now. {Describe(kind)}. Space climbs, Ctrl descends, Shift hurries. It gets out of breath, and it can die",
+                    FlyerNews.Tamed => $"{name} is yours now. {Describe(kind)}. Space: climb, Ctrl: go down, Shift: hurry. It gets out of breath, and it can die",
                     FlyerNews.Killed => $"{name} is dead.",
                     FlyerNews.Waits => $"{name} flies off to where it can wait for you",
                     FlyerNews.Gone => $"{name} found nowhere to go. It is lost.",

@@ -3,8 +3,8 @@ render_mode cull_disabled;
 // Flat pictures with holes in them, such as wings and flags.
 #include "common.gdshaderinc"
 uniform sampler2D picture : source_color, filter_linear_mipmap, repeat_disable;
-instance uniform vec3 tint : source_color = vec3(1.0);
-instance uniform float flash = 0.0;
+instance uniform vec3 tint : source_color, instance_index(0) = vec3(1.0);
+instance uniform float flash : instance_index(1) = 0.0;
 
 // How much of the sun rays reach from here
 varying float seen;

@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, world_vertex_coords;
 // Embers that rise from a fire, or puffs of smoke. One mesh holds them all (Flames.Bits), and where each is follows from the time alone.
 #include "common.gdshaderinc"
-instance uniform vec4 own = vec4(0.0, 1.0, 0.0, 0.0);
+instance uniform vec4 own : instance_index(5) = vec4(0.0, 1.0, 0.0, 0.0);
 uniform bool many = false;
 global uniform vec3 sky_shine;
 uniform bool smoke = false;

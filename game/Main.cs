@@ -3,6 +3,7 @@ using Cloudwall.Game.Client.Scenery;
 using Cloudwall.Game.Server;
 using Cloudwall.Shared.World;
 using Godot;
+using System.Linq;
 
 namespace Cloudwall.Game;
 
@@ -16,10 +17,21 @@ public partial class Main : Node
     {
         _args = new LaunchArgs(OS.GetCmdlineUserArgs());
         if (!_args.Has("server") && !OS.HasFeature("dedicated_server"))
+        {
             Client.Skin.Use();
-        Client.Scenery.Rays.On = _args.Get("rays", 1f) > 0f;
-        Client.Scenery.Sward.Density = _args.Get("grass", Client.Scenery.Sward.Density);
-        if (_args.Get("photos", "") is { Length: > 0 } folder)
+            // Checks and pictures come out the same however someone likes to play.
+            bool alone = new[] { "autopilot", "photos", "bake", "icons", "show", "menu-photo", "settings-check", "design-check" }.Any(_args.Has);
+            Settings.Load(_args.Get("settings", alone ? "" : Settings.Usual));
+            Settings.Rays = _args.Get("rays", Settings.Rays ? 1f : 0f) > 0f;
+            Settings.Grass = _args.Get("grass", Settings.Grass);
+            Settings.Lines = _args.Get("lines", Settings.Lines);
+            Settings.Apply(GetWindow());
+        }
+        if (_args.Has("settings-check"))
+            AddChild(new SettingsCheck(_args, Show, Join));
+        else if (_args.Has("design-check"))
+            AddChild(new DesignCheck(_args, Join));
+        else if (_args.Get("photos", "") is { Length: > 0 } folder)
             AddChild(new PhotoTour(folder, _args.Get("map", "") == "testland" ? World.Mainland.TestLand : World.Mainland.Map, _args.Get("time", DayTime.Always),
                 System.Enum.TryParse<SkyKind>(_args.Get("weather", ""), true, out var sky) ? sky : SkyKind.Clear, _args.Get("stops", ""), _args.Get("lines", Client.Scenery.Retro.Classic)));
         else if (_args.Get("bake", "") is { Length: > 0 } art)

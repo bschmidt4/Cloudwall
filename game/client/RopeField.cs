@@ -53,7 +53,7 @@ public partial class RopeField(ClientSession session, ChargeField effects, Godot
             return;
         }
         Holds = Locomotion.HookFrom(session.Here, yaw, pitch, me.Grapple, solid) != null;
-        Prompt = Holds ? "Click: throw the hook" : "Look at rock or wood to throw the hook at";
+        Prompt = Holds ? "Click: throw the hook" : "Nothing there is within reach of the rope";
     }
 
     /// <param name="tick">The moment that islands are drawn at.</param>

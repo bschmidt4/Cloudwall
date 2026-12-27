@@ -19,6 +19,8 @@ public partial class IslandGrass(IslandShape shape) : Node3D
     public IslandGrass() : this(null!) { }
 
     private IslandSward? _blades;
+    /// <summary>Whether the pictures of grass were made to stand among blades.</summary>
+    private bool _among = Sward.On;
 
     public override void _Process(double delta)
     {
@@ -35,7 +37,9 @@ public partial class IslandGrass(IslandShape shape) : Node3D
             _blades.QueueFree();
             _blades = null;
         }
-        if (MathF.Abs(eye.Y) > 120f || new Vector2(eye.X, eye.Z).Length() > shape.Radius * 1.3f + Range)
+        bool among = _among;
+        _among = Sward.On;
+        if (among != _among || MathF.Abs(eye.Y) > 120f || new Vector2(eye.X, eye.Z).Length() > shape.Radius * 1.3f + Range)
         {
             foreach (var old in _patches.Values)
                 old.QueueFree();

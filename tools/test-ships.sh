@@ -20,7 +20,7 @@ done
 BAD=0
 for p in $A "${P[@]}"; do wait $p || BAD=1; done
 grep -hE '\[deck\]|\[ship\] (RESULT|THROUGH)|PROBLEM|ERROR:|Exception|^ +at Cloudwall|disconnected' "$T"/*.log | grep -vE 'BUG: Unref|RID alloc|Pages in use' | cut -c1-400
-for n in 0 1 2 3; do grep -q RESULT "$T/deck$n.log" || { echo "deck$n never finished:"; tail -n 5 "$T/deck$n.log"; }; done
+for n in 0 1 2 3; do grep -q RESULT "$T/deck$n.log" || { echo "deck$n never finished:"; grep -aE "Fatal|Exception|ERROR" "$T/deck$n.log" | head -5; tail -n 5 "$T/deck$n.log"; }; done
 # Everyone else must be seen where they say they stand.
 cat "$T"/deck?.log | awk '$1=="[stands]" {x[$2]=$3; y[$2]=$4; z[$2]=$5; n++} $1=="[sees]" {s[++m]=$2" "$3" "$4" "$5}
   END {for (i=1;i<=m;i++) {split(s[i],a," "); d=sqrt((a[2]-x[a[1]])^2+(a[3]-y[a[1]])^2+(a[4]-z[a[1]])^2); if (d>w) w=d} printf "seen at most %.3f m from where they stand, %d of 12\n", w, m; exit !(n==4 && m==12 && w<0.03)}' || BAD=1

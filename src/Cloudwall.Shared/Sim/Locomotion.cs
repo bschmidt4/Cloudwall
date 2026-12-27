@@ -46,7 +46,7 @@ public interface ICollisionWorld
     /// <summary>Like <see cref="Sweep"/>, but as if this ship weren't there.</summary>
     bool SweepBeside(ushort ship, Vector3 feet, Vector3 motion, out SweepHit hit) => Sweep(feet, motion, out hit);
 
-    /// <summary>What a hook on a rope meets first on a straight line, if it holds on there: rock and wood, but not soil or anything that lies around loose.</summary>
+    /// <summary>What a hook on a rope meets first on a straight line, which it holds on to: anything solid.</summary>
     /// <param name="frame">The island it is on, or 0.</param>
     bool Hook(Vector3 from, Vector3 to, out Vector3 at, out ushort frame)
     {

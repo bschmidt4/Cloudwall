@@ -259,7 +259,7 @@ public sealed partial class GameServer
         Vector3 at = Creatures.PositionOf(c, CurrentTick);
         if (Vector3.Distance(at, p.World) > TameRules.Reach || !Sees(p, at + new Vector3(0f, 1f, 0f)) || !Creatures.Feed(c, CurrentTick))
             return true;
-        p.Pack.Take(p.Hand, 1);
+        p.Pack.UseUp(p.Hand);
         PackChanged(p);
         p.LeftAMark = true;
         bool tamed = c.Meals >= tame.Meals;

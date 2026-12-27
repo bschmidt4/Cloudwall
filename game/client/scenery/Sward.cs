@@ -221,6 +221,9 @@ public abstract partial class Sward : Node3D
 
     private void Pick()
     {
+        // Or the last ones that were chosen would stay.
+        foreach (var list in _lists)
+            list?.Visible = On;
         if (_card is not { } card || _most == 0 || !On || !IsVisibleInTree() || GetViewport().GetCamera3D() is not { } camera)
             return;
         var drift = GlobalPosition;

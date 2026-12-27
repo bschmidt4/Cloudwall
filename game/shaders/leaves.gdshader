@@ -7,7 +7,7 @@ uniform vec3 color : source_color = vec3(1.0);
 // How much they take on the color of the region.
 uniform float region = 0.4;
 // On islands everything is as in the meadow, whatever land they drift past.
-instance uniform bool rides = false;
+instance uniform bool rides : instance_index(4) = false;
 // Corners say how bright they are in red, how far the wind moves them in green, and how much snow lies there in blue.
 varying vec3 round_normal;
 varying flat vec3 tint;

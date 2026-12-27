@@ -40,7 +40,7 @@ public sealed class RemoteObject(uint id, ObjectForm form, ItemStack items = def
     public uint LatestTick => _samples[^1].Tick;
 
     /// <summary>Returns false if this is older than what is already known.</summary>
-    internal bool Add(uint tick, in ObjectPose pose, bool resting)
+    public bool Add(uint tick, in ObjectPose pose, bool resting)
     {
         if (_samples.Count > 0)
         {
@@ -58,6 +58,28 @@ public sealed class RemoteObject(uint id, ObjectForm form, ItemStack items = def
         if (_samples.Count > 24)
             _samples.RemoveAt(0);
         return true;
+    }
+
+    /// <summary>Where it must be at a moment that nothing is known about yet, and how it moves there.</summary>
+    public RollingLog Foresee(double tick)
+    {
+        // Longer ahead than this is only a guess.
+        const double most = 8.0;
+        if (_samples.Count < 2)
+            return new(Form, Latest, default, default);
+        var (t0, a) = _samples[^2];
+        var (t1, b) = _samples[^1];
+        float seconds = MathF.Max(1f, t1 - t0) * SimConfig.TickDelta, ahead = (float)Math.Min(tick - t1, most) * SimConfig.TickDelta;
+        var turned = Quaternion.Normalize(b.Rotation * Quaternion.Conjugate(a.Rotation));
+        if (turned.W < 0f)
+            turned = -turned;
+        Vector3 speed = (b.Position - a.Position) / seconds, axis = new(turned.X, turned.Y, turned.Z);
+        float angle = 2f * MathF.Atan2(axis.Length(), turned.W);
+        Vector3 turning = angle > 1e-4f ? Vector3.Normalize(axis) * (angle / seconds) : default;
+        if (ahead <= 0f)
+            return new(Form, Sample(tick), speed, turning);
+        var rotation = angle > 1e-4f ? Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), angle / seconds * ahead) * b.Rotation) : b.Rotation;
+        return new(Form, new ObjectPose(b.Position + speed * ahead, rotation), speed, turning);
     }
 
     public ObjectPose Sample(double tick)

@@ -55,6 +55,42 @@ public partial class IslandView : Node3D
         return column;
     }
 
+    /// <summary>Small clouds that the wind drives past the island, against its way, so that it shows how it moves.</summary>
+    private readonly List<(MeshInstance3D View, float Side, float Low, float Size, float Late)> _passed = [];
+
+    /// <summary>Moves the clouds it goes past. The island itself has to be moved as well.</summary>
+    /// <param name="velocity">Which way it goes, in meters per second.</param>
+    public void Pass(Vector3 velocity, double seconds, bool falls)
+    {
+        float speed = velocity.Length(), radius = Shape!.Radius;
+        if (_passed.Count == 0)
+        {
+            var random = new Random(radius.GetHashCode());
+            for (int i = 0; i < 18; i++)
+            {
+                var view = Props.Cloudlet();
+                AddChild(view);
+                // Most go by on either side, and every third comes out from under its stern.
+                float side = i % 3 == 0 ? (random.NextSingle() - 0.5f) * 1.2f : (i % 2 == 0 ? 1f : -1f) * (1.25f + random.NextSingle() * 0.5f);
+                _passed.Add((view, side, 0.02f + random.NextSingle() * 0.33f, 0.10f + random.NextSingle() * 0.10f, (i + random.NextSingle() * 0.6f) / 18f));
+            }
+        }
+        if (speed < 0.05f)
+            return;
+        // Many are slower than anyone would notice, or nobody had the time to do anything there.
+        float past = MathF.Max(speed, radius * 0.04f);
+        Vector3 ahead = velocity / speed, right = new(-ahead.Z, 0f, ahead.X);
+        foreach (var (view, side, low, size, late) in _passed)
+        {
+            // From ahead of it to far behind, or only behind if it would be inside of the island before.
+            float from = MathF.Abs(side) < 1f ? -0.7f : 1.8f, way = (from + 3.2f) * radius;
+            float part = (float)((seconds * past / way + late) % 1.0), grown = MathF.Min(1f, MathF.Min(part * 7f, (1f - part) * 3f));
+            view.Visible = !falls;
+            view.Position = ahead * (from * radius - part * way) + right * (side * radius) - new Vector3(0, low * radius, 0);
+            view.Scale = new Vector3(1.4f, 0.7f, 1.2f) * MathF.Max(0.01f, size * radius * grown);
+        }
+    }
+
     /// <summary>Takes away whatever was picked.</summary>
     public void Update(GoneProps gone)
     {

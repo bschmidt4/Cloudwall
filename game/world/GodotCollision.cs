@@ -22,8 +22,6 @@ public sealed class GodotCollision : ICollisionWorld
     public const uint WallLayer = 16;
     /// <summary>Logs, carts and whatever else can be moved.</summary>
     public const uint LooseLayer = 2;
-    /// <summary>Open ground, where a hook only holds on if it is steep.</summary>
-    public const uint SoilLayer = 64;
     /// <summary>Built of stone, which nobody can climb.</summary>
     public const uint SmoothLayer = 32;
     /// <summary>The hulls of ships and what stands on them. Loose things pass through, because these jump instead of moving.</summary>
@@ -256,9 +254,7 @@ public sealed class GodotCollision : ICollisionWorld
 
     private readonly PhysicsRayQueryParameters3D _only = new() { CollisionMask = WorldLayer | WallLayer };
 
-    private readonly PhysicsRayQueryParameters3D _hook = new() { CollisionMask = WorldLayer | WallLayer | ShipLayer };
-    /// <summary>Ground this level is covered in soil or snow.</summary>
-    private const float Soil = 0.75f;
+    private readonly PhysicsRayQueryParameters3D _hook = new() { CollisionMask = WorldLayer | WallLayer | ShipLayer | CartLayer };
 
     public bool Hook(NVector3 from, NVector3 to, out NVector3 at, out ushort frame)
     {
@@ -271,15 +267,11 @@ public sealed class GodotCollision : ICollisionWorld
             return false;
         at = hit["position"].AsVector3().ToShared();
         Rid body = hit["rid"].AsRid();
-        uint layer = PhysicsServer3D.BodyGetCollisionLayer(body);
-        bool soil = (layer & SoilLayer) != 0;
         frame = _shipOf.GetValueOrDefault(body);
         foreach (var (id, island) in _islands)
-            if (body == island.Ground || body == island.Ruins || body == island.Door)
-                // The ground is its first shape, and trees and boulders are the others.
-                (frame, soil) = (id, body == island.Ground && hit["shape"].AsInt32() == 0);
-        // Nor on worked stone, or no wall would keep anyone out.
-        return (layer & (LooseLayer | SmoothLayer)) == 0 && !(soil && hit["normal"].AsVector3().Y > Soil);
+            if (body == island.Ground || body == island.Ruins || body == island.Door || _balls.TryGetValue(id, out var balls) && balls.Contains(body))
+                frame = id;
+        return true;
     }
 
     private static readonly Vector3[] Sides = [Vector3.Down, Vector3.Left, Vector3.Right, Vector3.Forward, Vector3.Back, Vector3.Up];

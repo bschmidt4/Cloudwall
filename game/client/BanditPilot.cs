@@ -95,16 +95,18 @@ public sealed class BanditPilot(ClientSession session, Func<string> prompt, Func
     private IEnumerable<(Vector2, float, Buttons)> Walk(NVector2 to, float near, float seconds)
     {
         var last = Me;
-        int aside = 0;
+        int aside = 0, stuck = 0;
         for (int i = 0; i < seconds * 30 && Away(to) > near; i++)
         {
             if (i % 20 == 19)
             {
                 aside = NVector3.Distance(last, Me) < 0.5f ? 25 : 0;
+                // Around it on the other side, if this one leads nowhere
+                stuck += aside > 0 ? 1 : 0;
                 last = Me;
             }
             aside--;
-            yield return (new Vector2(aside > 0 ? 1f : 0f, 1f), Toward(to), Buttons.None);
+            yield return (new Vector2(aside <= 0 ? 0f : stuck % 4 < 2 ? 1f : -1f, 1f), Toward(to), Buttons.None);
         }
         Check(Away(to) <= near, $"is still {Away(to):0.0} m from {to}");
     }

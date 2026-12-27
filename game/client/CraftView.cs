@@ -80,7 +80,7 @@ public partial class CraftView(ClientSession session) : PanelContainer
 
     private int Have(ItemKind kind)
     {
-        if (!kind.Large)
+        if (!kind.Large || session.God)
             return session.Pack.CountOf(kind.Index);
         int count = session.Shoulder == kind.Index ? 1 : 0;
         if (Bench is not { } bench)
@@ -103,7 +103,7 @@ public partial class CraftView(ClientSession session) : PanelContainer
 
     private void Refresh()
     {
-        _title.Text = Bench != null ? "Make at the workbench" : "Make by hand";
+        _title.Text = session.God ? "Make anything" : Bench != null ? "Make at the workbench" : "Make by hand";
         var making = session.Making;
         _doing.Text = making != null ? Doing(0).Split(" 0%")[0] : "Not making anything";
         _stop.Disabled = making == null;
@@ -122,7 +122,7 @@ public partial class CraftView(ClientSession session) : PanelContainer
             if (!row.Box.Visible)
                 continue;
             row.Name.Text = (recipe.Count > 1 ? $"{recipe.Count} " : "") + recipe.Makes.Name;
-            bool enough = Fill(row.Needs, recipe.Needs, recipe.AtBench && Bench == null ? "At a workbench:   " : recipe.AtFire && !_atFire ? "At a burning fire:   " : "");
+            bool enough = Fill(row.Needs, recipe.Needs, session.God ? "" : recipe.AtBench && Bench == null ? "At a workbench:   " : recipe.AtFire && !_atFire ? "At a burning fire:   " : "");
             row.One.Disabled = !enough || !Here(recipe) || (making != null && making.Value.Recipe != recipe);
             if (row.Five != null)
                 row.Five.Disabled = row.One.Disabled;
@@ -144,13 +144,13 @@ public partial class CraftView(ClientSession session) : PanelContainer
             var kind = session.Data.KindOf(tool);
             row.Picture.Show(kind, kind.Color);
             row.Name.Text = $"{kind.Name}, {100 - 100 * tool.Wear / kind.Uses}% left";
-            row.One.Disabled = !Fill(row.Needs, cost, Bench == null ? "At a workbench:   " : "") || Bench == null || making != null;
+            row.One.Disabled = !Fill(row.Needs, cost, Bench == null && !session.God ? "At a workbench:   " : "") || Bench == null && !session.God || making != null;
         }
         Sort();
         _hint.Text = hidden > 0 ? "Pick up new materials to find out what else can be made." : "";
     }
 
-    private bool Here(Recipe recipe) => recipe.AtBench ? Bench != null : !recipe.AtFire || _atFire;
+    private bool Here(Recipe recipe) => session.God || (recipe.AtBench ? Bench != null : !recipe.AtFire || _atFire);
 
     /// <summary>What a bench or fire is for comes first at one. Only when arriving or leaving, so that nothing moves away from under the mouse.</summary>
     private void Sort()
@@ -165,6 +165,13 @@ public partial class CraftView(ClientSession session) : PanelContainer
         int i = 0;
         foreach (var row in rows.ToList())
             _list.MoveChild(row, i++);
+    }
+
+    /// <summary>What can't be made right now, and the button of everything else. For the automated check.</summary>
+    public (List<string> Barred, Action<Recipe> Press) Offers()
+    {
+        Refresh();
+        return ([.. session.Data.Recipes.Where(r => !_recipes[r.Index].Box.Visible || _recipes[r.Index].One.Disabled).Select(r => r.Makes.Name)], r => _recipes[r.Index].One.EmitSignal(BaseButton.SignalName.Pressed));
     }
 
     /// <summary>Where the button for making something is on the screen, for the autopilot.</summary>

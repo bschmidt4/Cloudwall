@@ -94,7 +94,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             : kind.Weapon is { } w ? $"does {w.Damage}, reaches {w.Reach:0.#} m{(w.TwoHanded ? ", takes both hands" : "")}. Click to strike, hold for a heavy one, right-click to guard"
             : kind.Bow is { Gun: true } g ? $"does {g.Damage} up to {g.Range:0} meters away, and less beyond. Hold to aim, let go to fire, right-click to lower it"
             : kind.Spell is { } spell ? $"click to {MagicField.Describe(spell)}. Costs {spell.Cost}% of your breath"
-            : kind.Grapple > 0 ? $"click to throw its hook at rock or wood up to {kind.Grapple} m away, and hold to be pulled there"
+            : kind.Grapple > 0 ? $"click to throw its hook at anything solid up to {kind.Grapple} m away, and hold to be pulled there"
             : kind.Loads is { } load ? $"takes one {load.Powder.Name.ToLowerInvariant()} and one {load.Ball.Name.ToLowerInvariant()} to load. Click with it in hand"
             : kind.Bow is { } b ? $"does {b.Damage} and what the arrow does. Hold to draw it, let go to shoot, right-click to lower it"
             : kind.Arrow is { } arrow ? $"does {arrow.Damage} more than the bow alone{(arrow.Poison > 0 ? $", and {arrow.Poison} by poison" : "")}"
@@ -335,7 +335,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
                     ? $"{session.Data.NameOf(goods)}: the trader gives {offer.Coins} for {(offer.Count == 1 ? "it" : offer.Count == goods.Count ? $"all {offer.Count}" : $"{offer.Count} of them")}. Shift-click to sell, shift-right-click for half."
                     : $"{session.Data.NameOf(goods)}: the trader gives nothing for {(goods.Count == 1 ? "it" : "so few")}.";
             else if (over >= 0 && (chest ? session.Chest : session.Pack) is { } shown && over < shown.All.Count && About(shown.All[over]) is { Length: > 0 } about)
-                _hint.Text = $"{session.Data.NameOf(shown.All[over])}: {about}." + (chest ? " Shift-click to take it." : over >= session.Pack.Slots.Count && session.Pack.Slots.All(s => !s.Empty) ? " " + NoRoom : Use(over, really: false) is { Length: > 0 } use ? $" Right-click to {use}." : "");
+                _hint.Text = $"{session.Data.NameOf(shown.All[over])}: {Controls.Say(about)}." + (chest ? " Shift-click to take it." : over >= session.Pack.Slots.Count && session.Pack.Slots.All(s => !s.Empty) ? " " + NoRoom : Use(over, really: false) is { Length: > 0 } use ? $" Right-click to {use}." : "");
             return;
         }
         if (e is not InputEventMouseButton button)

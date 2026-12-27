@@ -3,10 +3,10 @@ render_mode cull_disabled;
 // Anything with a painted picture: small textures, soft light, and nothing shiny except what is painted on.
 #include "common.gdshaderinc"
 uniform sampler2D picture : source_color, filter_linear_mipmap, repeat_enable;
-instance uniform vec3 tint : source_color = vec3(1.0);
-instance uniform float flash = 0.0;
+instance uniform vec3 tint : source_color, instance_index(0) = vec3(1.0);
+instance uniform float flash : instance_index(1) = 0.0;
 // How strongly the bright parts of the picture glow by themselves.
-instance uniform float glow = 0.0;
+instance uniform float glow : instance_index(2) = 0.0;
 
 // How much of the sun rays reach from here
 varying float seen;

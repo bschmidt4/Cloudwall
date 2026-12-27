@@ -127,6 +127,8 @@ public sealed partial class GameServer
 
     private void Begin(ServerPlayer p, Making making)
     {
+        if (p.God)
+            making.Ticks = 3;
         p.Making = making;
         if (Obstacle(p, making) is not CraftProblem.None and var early)
             StopMaking(p, early);
@@ -167,7 +169,7 @@ public sealed partial class GameServer
     /// <summary>Whatever makes it impossible right now. Cheap enough to check in every tick.</summary>
     private CraftProblem Obstacle(ServerPlayer p, Making m)
     {
-        if (m.Recipe?.AtFire == true)
+        if (m.Recipe?.AtFire == true && !p.God)
             return Objects?.BurnsFor(m.Fire) is not > 0 || !FireShape.InReach(Objects.PoseOf(m.Fire)!.Value, p.World, 0.5f) ? CraftProblem.NoFire
                 : p.State.Swimming || p.State.Climbing || p.State.Burden != Burden.None ? CraftProblem.HandsFull : CraftProblem.None;
         if (m.Cannon != 0)
@@ -176,9 +178,12 @@ public sealed partial class GameServer
             return CannonBeside(p, m.ShipCannon) is not (_, { Open: false }) ? CraftProblem.Interrupted : CraftProblem.None;
         if (m.Gun != null)
             return p.State.Swimming || p.State.Climbing || p.State.Burden is not (Burden.None or Burden.Flyer) || p.State.Buck > 0 ? CraftProblem.HandsFull : p.Hand != m.Slot || p.Pack.All[m.Slot] != m.Tool ? CraftProblem.Interrupted : CraftProblem.None;
-        if ((m.Recipe == null || m.Recipe.AtBench) && (m.Bench == 0 || Objects?.FormOf(m.Bench)?.Kind != ObjectKind.Bench
+        if ((m.Recipe == null || m.Recipe.AtBench) && !p.God && (m.Bench == 0 || Objects?.FormOf(m.Bench)?.Kind != ObjectKind.Bench
             || p.State.Frame != 0 || !BenchShape.InReach(Objects.PoseOf(m.Bench)!.Value, p.World, 0.5f)))
             return CraftProblem.NoBench;
+        // They need no hands, and what is made is set down if theirs are full.
+        if (p.God && m.Recipe != null)
+            return CraftProblem.None;
         // What is on the shoulder may be just what is needed.
         // And whoever makes several large things in a row has the first of them there.
         bool useful = p.State.Burden == Burden.Shoulder && m.Recipe is { } r
@@ -195,7 +200,7 @@ public sealed partial class GameServer
     private CraftProblem Shortage(ServerPlayer p, Making m)
     {
         foreach (var (kind, count) in CostOf(m))
-            if ((kind.Large ? LargeSupply(p, m.Bench, kind.Index).Sum(s => s.Count) : p.Pack.CountOf(kind.Index)) < count)
+            if (!p.God && (kind.Large ? LargeSupply(p, m.Bench, kind.Index).Sum(s => s.Count) : p.Pack.CountOf(kind.Index)) < count)
                 return CraftProblem.Materials;
         if (m.Recipe is not { } recipe)
             return CraftProblem.None;
@@ -268,7 +273,9 @@ public sealed partial class GameServer
         // Found before anything is used up, because it must not fail afterwards.
         var spot = m.Recipe?.Makes.Form is { } stands ? SpotFor(p, stands) : null;
         foreach (var (kind, count) in CostOf(m))
-            if (kind.Large)
+            if (p.God)
+                break;
+            else if (kind.Large)
                 TakeLarge(p, m.Bench, kind.Index, count);
             else
                 p.Pack.Spend(kind.Index, count);

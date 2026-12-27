@@ -80,6 +80,11 @@ public sealed class Pack
     /// <summary>How many percent more than others whoever carries this can carry.</summary>
     public byte Strength { get; set; }
 
+    /// <summary>For testing: nothing in it is ever used up or worn out, there is enough of everything, and it weighs nothing.</summary>
+    public bool Endless { get; set; }
+    /// <summary>How many of anything there seem to be then.</summary>
+    public const int Plenty = 999;
+
     private int With(int grams) => (int)(grams * (100L + Strength) / 100);
     /// <summary>The most that fits in, and how much of that slows nobody.</summary>
     public int MaxGrams => _chest ? int.MaxValue : With(_data.Pack.MaxGrams);
@@ -101,6 +106,8 @@ public sealed class Pack
     {
         get
         {
+            if (Endless)
+                return 0;
             int most = With(_data.Pack.MaxGrams) - ComfortGrams;
             return (byte)((long)Math.Clamp(Grams - ComfortGrams, 0, most) * _data.Pack.SlowestPercent / most);
         }
@@ -142,7 +149,7 @@ public sealed class Pack
         int grams = Kind(stack).Grams, space = 0;
         for (int i = 0; i < Slots.Count && space < stack.Count; i++)
             space += Room(i, stack);
-        int weight = grams == 0 ? stack.Count : Math.Max(0, MaxGrams - Grams) / grams;
+        int weight = grams == 0 || Endless ? stack.Count : Math.Max(0, MaxGrams - Grams) / grams;
         return Math.Min(stack.Count, Math.Min(space, weight));
     }
 
@@ -175,9 +182,14 @@ public sealed class Pack
         return there with { Count = (ushort)count };
     }
 
+    /// <summary>Uses up one of something and returns it.</summary>
+    public ItemStack UseUp(int slot) => Endless && slot >= 0 && slot < _slots.Length && !_slots[slot].Empty ? _slots[slot] with { Count = 1 } : Take(slot, 1);
+
     /// <summary>How many there are to make something of. Relics don't count, or they could be used up by mistake.</summary>
     public int CountOf(ushort item)
     {
+        if (Endless)
+            return Plenty;
         int count = 0;
         foreach (var s in Slots)
             count += !s.Empty && s.Item == item && s.Traits == Trait.None ? s.Count : 0;
@@ -187,6 +199,8 @@ public sealed class Pack
     /// <summary>Uses up this many of something, from the last slots first. Only call when there are enough.</summary>
     public void Spend(ushort item, int count)
     {
+        if (Endless)
+            return;
         for (int i = Slots.Count - 1; i >= 0 && count > 0; i--)
             if (!_slots[i].Empty && _slots[i].Item == item && _slots[i].Traits == Trait.None)
                 count -= Take(i, count).Count;
@@ -210,12 +224,12 @@ public sealed class Pack
     }
 
     /// <summary>Takes one drink out of something that has some left.</summary>
-    public void Sip(int slot) => Set(slot, _slots[slot] with { Wear = (ushort)(_slots[slot].Wear + 1) });
+    public void Sip(int slot) => Set(slot, _slots[slot] with { Wear = (ushort)(_slots[slot].Wear + (Endless ? 0 : 1)) });
 
     /// <summary>Uses a tool once. Returns true if that broke it.</summary>
     public bool Use(int slot)
     {
-        if (slot < 0 || slot >= _slots.Length || _slots[slot] is not { Empty: false } tool || Kind(tool).Uses == 0)
+        if (Endless || slot < 0 || slot >= _slots.Length || _slots[slot] is not { Empty: false } tool || Kind(tool).Uses == 0)
             return false;
         bool broke = tool.Wear + 1 >= Kind(tool).Uses;
         Set(slot, broke ? default : tool with { Wear = (ushort)(tool.Wear + 1) });

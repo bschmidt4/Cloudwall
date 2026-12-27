@@ -81,16 +81,11 @@ public static class Carving
         var over = Vector3.Cross(side, outward);
         // Where the pick meets what is left of it
         float far = Reach(solid, outward) ?? radius * 0.5f;
-        float deep = radius * (0.12f + 0.035f * scar.Power + 0.06f * Some(scar, 1));
-        var heart = outward * MathF.Max(far - deep, radius * 0.12f);
-        // Three breaks that meet in a hollow, none as steep as the next
-        var planes = new Plane[3];
-        for (int i = 0; i < 3; i++)
-        {
-            float turn = (Some(scar, 3) + i / 3f + (Some(scar, 4 + i) - 0.5f) * 0.12f) * MathF.Tau, steep = 0.45f + Some(scar, 7 + i) * 0.6f;
-            planes[i] = Facing(outward + (side * MathF.Cos(turn) + over * MathF.Sin(turn)) * steep, heart);
-        }
-        return Take(solid, planes);
+        float deep = radius * (0.07f + 0.02f * scar.Power + 0.05f * Some(scar, 1));
+        var heart = outward * MathF.Max(far - deep, MathF.Min(far, radius * 0.4f));
+        // One clean break right across. Hollows leave thin edges that glare, and the boulder would not get any smaller around them.
+        float turn = Some(scar, 3) * MathF.Tau, steep = Some(scar, 7) * 0.35f;
+        return Take(solid, [Facing(outward + (side * MathF.Cos(turn) + over * MathF.Sin(turn)) * steep, heart)]);
     }
 
     /// <summary>Breaks what is left of a boulder apart.</summary>

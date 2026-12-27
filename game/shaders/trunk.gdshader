@@ -7,7 +7,8 @@ uniform sampler2D picture : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec3 color : source_color = vec3(1.0);
 #define RELIEF_PICTURE(uv, layer, dx, dy) textureGrad(picture, uv, dx, dy)
 #include "relief.gdshaderinc"
-instance uniform bool rides = false;
+// Places of these are the same in every shader: one thing can be made of several, and they share what is in each place.
+instance uniform bool rides : instance_index(4) = false;
 varying float sunlit;
 varying float low;
 

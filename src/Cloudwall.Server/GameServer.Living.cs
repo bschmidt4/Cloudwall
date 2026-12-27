@@ -63,6 +63,8 @@ public sealed partial class GameServer
         if (trouble != Trouble.None && _options.Data.Combat is { } combat && _options.Data.Weather is { } weather)
             p.Vitals.Hurt(trouble == Trouble.Sand ? weather.Strong.SandHarm : weather.Strong.AshHarm, combat.HealDelay);
         p.Vitals.Pass(1f, FeelsTo(p, rules), rules, _options.Data.Cooking?.Hastens(p.Vitals.Effect, p.Vitals.Strength) ?? 1f, _options.Data.Cooking?.Hungers(p.Vitals.Effect, p.Vitals.Strength) ?? 1f);
+        if (p.God)
+            KeepWhole(p);
         if (p.Vitals.Dead)
         {
             if (poisoned)
@@ -211,7 +213,7 @@ public sealed partial class GameServer
         if (_options.Data.Items[item].Holds > 0)
             p.Pack.Sip(slot);
         else
-            p.Pack.Take(slot, 1);
+            p.Pack.UseUp(slot);
         PackChanged(p);
         SendVitals(p);
         return true;
@@ -229,7 +231,7 @@ public sealed partial class GameServer
             || !MayHaul(p) || !Holds(p, slot, item) || Objects.PoseOf(id) is not { } pose || !FireShape.InReach(pose, p.World, 0.5f)
             || !Sees(p, pose.Position + FireShape.Seen) || !rules.Takes(left, _options.Data.Items[item].BurnSeconds))
             return true;
-        p.Pack.Take(slot, 1);
+        p.Pack.UseUp(slot);
         Objects.SetBurning(id, left + _options.Data.Items[item].BurnSeconds);
         PackChanged(p);
         return true;

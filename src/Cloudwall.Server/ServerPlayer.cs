@@ -32,6 +32,8 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public uint JoinedTick;
     /// <summary>Whether an admin sent them away, so that they don't come first if they have to wait.</summary>
     public bool SentAway;
+    /// <summary>For testing: see <see cref="GameServer.SetGod"/>.</summary>
+    public bool God;
     /// <summary>Where they fly freely, through everything, or null. For testing only.</summary>
     public Vector3? Soars;
     /// <summary>Whom they watch unseen, or null, and where they were before that.</summary>

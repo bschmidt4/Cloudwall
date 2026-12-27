@@ -357,6 +357,9 @@ public static class Props
     private static readonly Material Puff = Look.Material("cloud_puff", ("picture", Arts.Picture("sky-billow")));
 
     /// <summary>Puffs of cloud around the waist of an island, so it looks like it rests on them.</summary>
+    /// <summary>A single round cloud.</summary>
+    public static MeshInstance3D Cloudlet() => new() { Mesh = PuffMesh, MaterialOverride = Puff, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+
     public static Node3D CloudBank(Random random, float radius)
     {
         var bank = new Node3D();

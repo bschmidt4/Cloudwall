@@ -876,11 +876,11 @@ public sealed partial class WorldObjects
     }
 
     /// <summary>Logs and trunks that moved in this tick, and how.</summary>
-    internal IEnumerable<(ObjectForm Form, ObjectPose Pose, Vector3 Velocity, Vector3 Turning)> RollingWood()
+    internal IEnumerable<RollingLog> RollingWood()
     {
         foreach (uint id in _moving)
             if (_items[id] is { Form.IsWood: true } item && item.LastReport == _tick)
-                yield return (item.Form, item.Pose, item.Velocity, item.Turning);
+                yield return new(item.Form, item.Pose, item.Velocity, item.Turning);
     }
 
     // --- Telling clients ------------------------------------------------------------------------

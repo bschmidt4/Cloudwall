@@ -1,15 +1,18 @@
 using System.Collections.Generic;
+using System;
 using Cloudwall.Shared.World;
 using Godot;
 
 namespace Cloudwall.Game.Client.Scenery;
 
-/// <summary>Pieces of wood and rock that were knocked off. They fly away, come to rest on the ground, and are gone soon after.</summary>
+/// <summary>Pieces of wood and rock that were knocked off. They fly away, shrink on the way, and are gone as soon as they lie on the ground.</summary>
 /// <param name="map">The ground they fall on.</param>
 public partial class Debris(TerrainMap map) : Node3D
 {
     private const int Most = 40;
-    private const float Lasts = 3.5f, Shrinks = 0.5f, Gravity = 14f;
+    private const float Lasts = 1.6f, Shrinks = 0.25f, Gravity = 14f;
+    /// <summary>None is drawn larger than this. A whole slab that comes flying looks as if the rock grew.</summary>
+    private const float Largest = 0.17f;
 
     private sealed class Flying
     {
@@ -20,7 +23,7 @@ public partial class Debris(TerrainMap map) : Node3D
         public required float Size;
         public float? Floor;
         public Basis Turned = Basis.Identity;
-        public float Age;
+        public float Age, Share;
     }
 
     private readonly List<Flying> _all = [];
@@ -41,7 +44,7 @@ public partial class Debris(TerrainMap map) : Node3D
         float Some() => _random.RandfRange(-1f, 1f);
         _all.Add(new Flying
         {
-            Node = node, Stood = stood.Basis, Middle = chunk.Middle, At = stood * chunk.Middle, Size = chunk.Size, Floor = floor,
+            Node = node, Stood = stood.Basis, Middle = chunk.Middle, At = stood * chunk.Middle, Size = MathF.Min(chunk.Size, Largest), Share = MathF.Min(1f, Largest / MathF.Max(chunk.Size, 0.01f)), Floor = floor,
             Speed = away + new Vector3(Some(), Some(), Some()) * 0.5f, Spin = new Vector3(Some(), Some(), Some()) * 9f,
         });
     }
@@ -70,13 +73,14 @@ public partial class Debris(TerrainMap map) : Node3D
             if (one.At.Y < floor)
             {
                 one.At = one.At with { Y = floor };
-                // Hops a little, then lies still.
+                // Hops a little, and is gone.
+                one.Age = MathF.Max(one.Age, Lasts - Shrinks);
                 one.Speed = one.Speed.Y < -2f ? new Vector3(one.Speed.X * 0.5f, -one.Speed.Y * 0.3f, one.Speed.Z * 0.5f) : Vector3.Zero;
                 one.Spin *= one.Speed == Vector3.Zero ? 0f : 0.5f;
             }
             if (one.Spin.LengthSquared() > 0.01f)
                 one.Turned = (new Basis(one.Spin.Normalized(), one.Spin.Length() * dt) * one.Turned).Orthonormalized();
-            var basis = (one.Turned * one.Stood).ScaledLocal(Vector3.One * Mathf.Clamp((Lasts - one.Age) / Shrinks, 0.01f, 1f));
+            var basis = (one.Turned * one.Stood).ScaledLocal(Vector3.One * one.Share * Mathf.Clamp((Lasts - one.Age) / Shrinks, 0.01f, 1f));
             one.Node.Transform = new Transform3D(basis, one.At - basis * one.Middle);
         }
     }

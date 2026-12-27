@@ -13,12 +13,12 @@ uniform float apart = 0.0;
 uniform float pairs = 0.8;
 // From here on its tail sways.
 uniform float tail = 100.0;
-instance uniform vec3 tint : source_color = vec3(1.0);
-instance uniform float flash = 0.0;
+instance uniform vec3 tint : source_color, instance_index(0) = vec3(1.0);
+instance uniform float flash : instance_index(1) = 0.0;
 // How far its head is up, and to the left
-instance uniform vec2 nod = vec2(0.0);
+instance uniform vec2 nod : instance_index(2) = vec2(0.0);
 // How far it has walked, how far its legs swing, and how far they are drawn up behind it
-instance uniform vec3 gait = vec3(0.0);
+instance uniform vec3 gait : instance_index(3) = vec3(0.0);
 
 // How much of the sun rays reach from here
 varying float seen;

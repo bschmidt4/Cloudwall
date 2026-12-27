@@ -232,7 +232,7 @@ public partial class ClanView(ClientSession session) : PanelContainer
         bool room = Leads && clan!.Members.Count < session.Data.Clans?.Most;
         _inviting.Visible = room && _whom.ItemCount > 0;
         _hint.Visible = room;
-        _hint.Text = _whom.ItemCount > 0 ? "They have to stand beside you." : "To invite someone, stand beside them, close the pack and press E to exchange names.";
+        _hint.Text = _whom.ItemCount > 0 ? "They have to stand beside you." : Controls.Say("To invite someone, stand beside them, close the pack and press E to exchange names.");
         _list.Visible = _leave.Visible = clan != null;
         _leave.Text = _sure ? "Really leave? What the others built will be closed to you" : "Leave the clan";
     }

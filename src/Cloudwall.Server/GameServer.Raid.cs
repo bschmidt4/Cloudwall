@@ -98,6 +98,9 @@ public sealed partial class GameServer
     private bool JustHit(Piece piece) => _options.Data.Raiding is { } rules && _pieceInfo[piece.Id] is { HitTick: not 0 } info
         && CurrentTick - info.HitTick < (info.OnShip && FindPiece(piece.Id)?.Ship is { Moored: false } ? rules.ShipMendWait : rules.MendWait);
 
+    /// <summary>The same for a whole ship, of which a piece may be gone already.</summary>
+    private bool JustHit(Ship ship) => _options.Data.Raiding is { } rules && ship.HitTick != 0 && CurrentTick - ship.HitTick < (ship.Moored ? rules.MendWait : rules.ShipMendWait);
+
     /// <summary>Breaks a piece a little further. Returns whether nothing is left of it.</summary>
     /// <param name="by">Who struck it, or 0 for a blast.</param>
     private bool Damage(Building building, Piece piece, float amount, RaidRules rules, uint by = 0)
@@ -116,6 +119,7 @@ public sealed partial class GameServer
             info.Worn = Math.Min(info.Worn, 0.99);
         info.HitTick = CurrentTick;
         ship?.Changed();
+        ship?.HitTick = CurrentTick;
         // A hair less than all of it would look and feel like nothing is left.
         bool broken = info.Worn >= 0.9999;
         Vector3 middle = Under(ship).ToWorld(building.MiddleOf(piece.Shape, piece.At));
@@ -195,7 +199,7 @@ public sealed partial class GameServer
             Refuse(p, BuildProblem.NotHere);
             return true;
         }
-        p.Pack.Take(slot, 1);
+        p.Pack.UseUp(slot);
         PackChanged(p);
         var charge = new Charge(_nextCharge++, ground, CurrentTick + kind.Ticks, kind, p);
         _charges.Add(charge);

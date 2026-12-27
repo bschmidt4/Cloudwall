@@ -62,7 +62,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         _camera.LookAtFromPosition(at + from.Rotated(Vector3.Up, facing), at + Vector3.Up * 0.7f);
     }
     private float _ran;
-    private Vector3 _burning;
+    private Vector3 _burning, _stones, _logs;
     private readonly Vector3[] _campfires = new Vector3[2];
     /// <summary>What tools were used on.</summary>
     private readonly System.Collections.Generic.Dictionary<PropId, Scar[]> _worked = [];
@@ -84,6 +84,46 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             var at = prop.Position.ToGodot() + Vector3.Up * (prop.IsTree ? 1.1f : prop.Scale * 0.5f);
             yield return (name, at + new Vector3(Mathf.Sin(side), 0.35f, Mathf.Cos(side)) * (prop.IsTree ? 1.5f : prop.Scale * 2.6f), at);
         }
+    }
+
+    /// <summary>Boulders of each kind beside each other, from whole to nearly gone.</summary>
+    private void Boulders(TerrainMap map, Vector3 at)
+    {
+        int[] counts = [0, 1, 2, 4, 7, 11, 16];
+        for (int kind = 0; kind < 3; kind++)
+            for (int i = 0; i < counts.Length; i++)
+            {
+                var random = new System.Random(kind * 7 + 3);
+                float Some(float most) => (random.NextSingle() * 2f - 1f) * most;
+                var place = at + new Vector3((i - 3) * 3.4f, 0f, kind * -3.6f);
+                var prop = new Prop(PropKind.Rock, new System.Numerics.Vector3(place.X, map.HeightAt(place.X, place.Z), place.Z), 1.3f, 0.395f + kind * 0.01f, 1);
+                // Someone who hits it from the front, as the server works it out
+                float high = prop.Radius * 0.5f;
+                Scar[] scars = [.. Enumerable.Range(0, counts[i]).Select(_ => Scar.At(-prop.Yaw + Some(0.5f), high + Some(prop.Radius * 0.35f), 2))];
+                var whole = PropField.WholeOf(map.Land, prop);
+                var mesh = new Cuts((_, _) => scars).Of(new PropId(0, 0, 1), prop, whole) ?? whole;
+                GD.Print($"[photos] boulder {kind} after {counts[i]}: {mesh.GetAabb()}");
+                AddChild(new MeshInstance3D { Mesh = mesh, Transform = PropField.PlaceOf(prop) });
+            }
+    }
+
+    /// <summary>Logs and felled trees beside each other, from whole to nearly cut up.</summary>
+    private void Logs(TerrainMap map, Vector3 at)
+    {
+        int[] counts = [0, 1, 3, 6];
+        for (int kind = 0; kind < 3; kind++)
+            for (int i = 0; i < counts.Length; i++)
+            {
+                var random = new System.Random(4);
+                float Some(float most) => (random.NextSingle() * 2f - 1f) * most;
+                Scar[] scars = [.. Enumerable.Range(0, counts[i]).Select(_ => Scar.At(0.2f + Some(0.3f), Some(0.15f) + (kind == 0 ? 0f : 3f), 2))];
+                var stretch = kind == 0 ? new Vector3(Shared.Sim.LogShape.Radius * 2f, Shared.Sim.LogShape.Length, Shared.Sim.LogShape.Radius * 2f) : Vector3.One;
+                var whole = kind == 0 ? Art.Arts.Mesh("log") : Props.Detailed(kind == 1 ? PropKind.Pine : PropKind.Broadleaf, 1);
+                var mesh = new Cuts((_, _) => scars).Of(1u, whole, stretch) ?? whole;
+                var place = at + new Vector3((i - 1.5f) * 3f, 0f, kind * -9f);
+                place.Y = map.HeightAt(place.X, place.Z) + 0.35f;
+                AddChild(new MeshInstance3D { Mesh = mesh, Transform = new Transform3D(new Basis(Vector3.Right, Mathf.Pi / 2f) * Basis.FromScale(stretch), place - (kind == 0 ? Vector3.Zero : new Vector3(0f, 0f, 3f))) });
+            }
     }
 
     private readonly Shared.Sim.Wildfire _burns = new();
@@ -171,6 +211,8 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             _around = Place("Meadow", -25, 0, 25);
             _burning = Place("Meadow", 60, 0, -60);
             Burn(map, _burning);
+            Boulders(map, _stones = Place("Meadow", -60, 0, 60));
+            Logs(map, _logs = Place("Meadow", -60, 0, 90));
             AddChild(_runner = new CharacterView("man", ""));
             AddChild(new CharacterView("woman", "") { Position = lava + new Vector3(1f, 0, 0), RotationDegrees = new Vector3(0, 60, 0) });
         }
@@ -196,6 +238,10 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
                 ("1p-grass-fire", _burning + new Vector3(13f, 2f, 9f), _burning + new Vector3(0f, 0.3f, 0f)),
                 ("1q-grass-fire-above", _burning + new Vector3(-4f, 14f, 24f), _burning),
                 ("1r-burnt", _burning + new Vector3(8f, 2.4f, 9f), _burning + new Vector3(-4f, 0f, -2f)),
+                ("1s-boulders", _stones + new Vector3(0f, 5.5f, 12f), _stones + new Vector3(0f, 0.3f, -2.5f)),
+                ("1t-boulders-close", _stones + new Vector3(-1f, 2f, 4.5f), _stones + new Vector3(-1f, 0.5f, 0f)),
+                ("1u-logs", _logs + new Vector3(0f, 3.2f, 5.5f), _logs + new Vector3(0f, 0.3f, -1.5f)),
+                ("1v-logs-close", _logs + new Vector3(3f, 1.8f, 2.6f), _logs + new Vector3(0f, 0.3f, 0f)),
                 .. Worked(map, Place("Forest", 0, 0, 0)),
                 ("1b-lake", Place("Lake 1", 40, 5, 25), Place("Lake 1", 0, -3, 0)),
                 ("1c-under-trees", Place("Forest", 20, 1.7f, 30), Place("Forest", 60, 2f, 60)),
@@ -224,7 +270,9 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         for (int i = 0; i < 4; i++)
         {
             ulong start = Time.GetTicksMsec();
-            AddChild(new IslandView((uint)(i + 11), Radii[i], 40f) { Position = Isle(i) });
+            var isle = new IslandView((uint)(i + 11), Radii[i], 40f) { Position = Isle(i) };
+            AddChild(isle);
+            isle.Pass(new Vector3(-2f, 0f, 2f), 1000.0, falls: false);
             GD.Print($"[photos] an island of {Radii[i]} m took {Time.GetTicksMsec() - start} ms");
         }
         Vector3 Isle(int i) => Ground(60 + (i - 1.2f) * 2f, -Radii[i] - (i < 2 ? 50 + i * 60 : 500 + (i - 2) * 500)) with { Y = i < 2 ? 5f : 40f + i * 20f };

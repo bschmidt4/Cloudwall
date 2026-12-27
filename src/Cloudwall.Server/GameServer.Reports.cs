@@ -106,7 +106,22 @@ public sealed partial class GameServer
 
     // --- Reports --------------------------------------------------------------------------------
 
-    private bool OnTell(ServerPlayer p, ref PacketReader r) => (TellKind)r.Byte() == TellKind.Report && OnReport(p, ref r);
+    private bool OnTell(ServerPlayer p, ref PacketReader r)
+    {
+        var kind = (TellKind)r.Byte();
+        if (kind == TellKind.Report)
+            return OnReport(p, ref r);
+        bool on = kind == TellKind.God && r.Bool();
+        if (!r.Complete || !_options.AllowShortcuts || kind > TellKind.CallPirates)
+            return false;
+        if (kind == TellKind.God)
+            SetGod(p, on);
+        else if (kind == TellKind.CallShip)
+            CallShip(p);
+        else
+            CallPirates(p);
+        return true;
+    }
 
     private bool OnReport(ServerPlayer p, ref PacketReader r)
     {

@@ -48,6 +48,20 @@ public sealed class ShipBuildTests
     }
 
     [Fact]
+    public void A_design_survives_being_written_down_and_nonsense_does_not()
+    {
+        // In any order, and all of it comes back in one that can be built.
+        var design = ShipDesign.Of("Small", [(Kind("balloon"), new(1, 1, 0)), (Kind("wood_pillar"), new(2, 0, 0)), (Kind("helm"), new(0, 0, -1)), (Kind("wood_floor"), new(1, 0, 0)), (Kind("keel"), new(0, 0, -1)), (Kind("keel"), default)], Data.Hulls)!;
+        Assert.Equal((6, "keel", default(Place)), (design.Pieces.Count, design.Pieces[0].Kind.Item.Id, design.Pieces[0].At));
+        var again = ShipDesign.Read("Small", design.Write(), Data)!;
+        Assert.Equal(design.Pieces, again.Pieces);
+        Assert.Equal((300_000L, true), (again.Shape(Data.Hulls).LiftGrams, again.Shape(Data.Hulls).Helm));
+        Assert.Contains((Data.Find("plank")!, 34), ShipDesign.Needs(design.Pieces.Select(p => p.Kind), Data));
+        foreach (string bad in new[] { "", "keel", "keel 0 0 0 x", "keel 0 0 0 0; nothing 1 0 0 0", "keel 0 0 0 0; keel 5 0 0 0", "wood_floor 0 0 0 0", "keel 0 0 0 0; keel 0 0 0 0", "keel 0 0 0 9", "keel 999 0 0 0", "keel 0 0 0 0; wood_foundation 1 0 0 0" })
+            Assert.Null(ShipDesign.Read("Bad", bad, Data));
+    }
+
+    [Fact]
     public void Houses_and_ships_have_pieces_of_their_own()
     {
         Put("keel", 0, 0, 0);

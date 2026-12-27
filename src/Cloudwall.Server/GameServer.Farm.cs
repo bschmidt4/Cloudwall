@@ -83,7 +83,7 @@ public sealed partial class GameServer
             RefuseToPlant(p, problem);
             return true;
         }
-        p.Pack.Take(slot, 1);
+        p.Pack.UseUp(slot);
         PackChanged(p);
         SetCrop(at, new Crop(kind, Clock(), p.Key));
         CropChanged(at);

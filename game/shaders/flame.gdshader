@@ -4,7 +4,7 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, world_v
 // licks, pace and color, and flares up and sinks again by itself. Rising noise tears its licks off, and streaks run through it.
 #include "common.gdshaderinc"
 // For a flame by itself. In a crowd of them (Flames.Many) these come with each: a number of its own, how strongly it burns, and which way it leans.
-instance uniform vec4 own = vec4(0.0, 1.0, 0.0, 0.0);
+instance uniform vec4 own : instance_index(5) = vec4(0.0, 1.0, 0.0, 0.0);
 uniform bool many = false;
 varying vec2 at;
 varying flat float seed;

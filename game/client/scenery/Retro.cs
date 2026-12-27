@@ -10,8 +10,8 @@ public partial class Retro : CanvasLayer
 
     private readonly ShaderMaterial _look = Look.Material("retro");
 
-    /// <summary>How many lines the world is drawn with, whatever the size of the window.</summary>
-    public float Lines { get; init; } = Classic;
+    /// <summary>How many lines the world is drawn with, whatever the size of the window. 0 for as many as that has. What the player set if not given.</summary>
+    public float? Lines { get; init; }
 
     public override void _Ready()
     {
@@ -24,10 +24,16 @@ public partial class Retro : CanvasLayer
         _Process(0);
     }
 
+    private float _bright = 1f, _filter = 1f;
+
     public override void _Process(double delta)
     {
+        if (_bright != Settings.Brightness)
+            _look.SetShaderParameter("brightness", _bright = Settings.Brightness);
+        if (_filter != Settings.Filter)
+            _look.SetShaderParameter("filter_share", _filter = Settings.Filter);
         float tall = GetViewport().GetVisibleRect().Size.Y;
-        float scale = Mathf.Clamp(Lines / Mathf.Max(tall, 1f), 0.25f, 2f);
+        float lines = Lines ?? Settings.Lines, scale = lines <= 0f ? 1f : Mathf.Clamp(lines / Mathf.Max(tall, 1f), 0.25f, 2f);
         if (Mathf.IsEqualApprox(scale, GetViewport().Scaling3DScale) && delta > 0)
             return;
         GetViewport().Scaling3DScale = scale;

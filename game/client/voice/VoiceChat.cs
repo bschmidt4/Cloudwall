@@ -23,7 +23,6 @@ public sealed partial class VoiceChat(ClientSession session, GodotCollision coll
     /// <summary>Someone indoors has walls or rock at most this far away.</summary>
     private const float Indoors = 14f;
     private const float Muffles = 0.55f, HeadHeight = 1.6f;
-    private const string SettingsFile = "user://settings.cfg";
 
     /// <summary>Someone who talks nearby.</summary>
     private sealed class Speaker(AudioStreamPlayer3D player) : IDisposable
@@ -80,8 +79,8 @@ public sealed partial class VoiceChat(ClientSession session, GodotCollision coll
         foreach (bool muffled in new[] { false, true })
             foreach (bool echoes in new[] { false, true })
                 AddBus(muffled, echoes);
-        var settings = new ConfigFile();
-        settings.Load(SettingsFile);
+        Settings.ApplySound();
+        var settings = Settings.Open();
         Open = Instead == null && settings.GetValue("voice", "open", false).AsBool();
         Loudness = (Loudness)Math.Clamp(settings.GetValue("voice", "loudness", (int)Loudness.Talk).AsInt32(), 0, 2);
         session.Heard += OnHeard;
@@ -126,13 +125,12 @@ public sealed partial class VoiceChat(ClientSession session, GodotCollision coll
 
     private void Save()
     {
-        if (Instead != null)
+        if (Instead != null || Settings.File == "")
             return;
-        var settings = new ConfigFile();
-        settings.Load(SettingsFile);
+        var settings = Settings.Open();
         settings.SetValue("voice", "open", Open);
         settings.SetValue("voice", "loudness", (int)Loudness);
-        settings.Save(SettingsFile);
+        settings.Save(Settings.File);
     }
 
     /// <summary>What to tell the player about their own voice.</summary>

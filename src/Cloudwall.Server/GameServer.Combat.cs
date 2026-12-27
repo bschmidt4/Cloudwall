@@ -144,7 +144,7 @@ public sealed partial class GameServer
     /// <param name="from">Where it came from, if it did come from somewhere.</param>
     private bool Hurt(ServerPlayer p, float amount, DeathCause cause, Vector3? from = null, ServerPlayer? by = null)
     {
-        if (amount <= 0f || _options.Data.Combat is not { } rules)
+        if (amount <= 0f || p.God || _options.Data.Combat is not { } rules)
             return false;
         // Nothing saves anyone from a deep fall or what else kills at once.
         if (amount < p.Vitals.Most && _options.Data.Cooking is { } cooking)
@@ -214,8 +214,7 @@ public sealed partial class GameServer
     {
         if (_options.Data.Combat is not { } rules || Objects == null)
             return;
-        // A list, because someone who is hit drops what they carry, which adds to what moves.
-        foreach (var (form, pose, velocity, turning) in Objects.RollingWood().ToList())
+        foreach (var (form, pose, velocity, turning) in _rolling)
         {
             // No part of it can be faster than this.
             if (velocity.Length() + turning.Length() * form.HalfAxis <= rules.SafeLog)
@@ -239,20 +238,12 @@ public sealed partial class GameServer
     internal static Vector3 Blow(ObjectForm form, in ObjectPose now, Vector3 velocity, Vector3 turning, Vector3 feet)
     {
         const float slack = 0.15f;
-        Vector3 axis = Vector3.Transform(Vector3.UnitY, now.Rotation), low = feet + new Vector3(0f, Locomotion.CapsuleRadius, 0f);
-        float high = Locomotion.CapsuleHeight - 2f * Locomotion.CapsuleRadius;
-        // The nearest points of two lines: that through the log, and that up through the person.
-        Vector3 apart = low - now.Position;
-        float slope = axis.Y, along = Vector3.Dot(apart, axis), t = 1f - slope * slope is > 1e-4f and var flat ? (along - apart.Y * slope) / flat : along;
-        t = Math.Clamp(t, -form.HalfAxis, form.HalfAxis);
-        float up = Math.Clamp((now.Position + axis * t - low).Y, 0f, high);
-        t = Math.Clamp(Vector3.Dot(low + new Vector3(0f, up, 0f) - now.Position, axis), -form.HalfAxis, form.HalfAxis);
-        Vector3 there = now.Position + axis * t, to = low + new Vector3(0f, up, 0f) - there;
+        Vector3 to = RollingLog.Apart(form, now, feet, out var arm);
         float distance = to.Length();
         if (distance > form.Radius + Locomotion.CapsuleRadius + slack)
             return default;
         // Without how it spins around itself, which only rubs.
-        velocity += Vector3.Cross(turning, axis * t);
+        velocity += Vector3.Cross(turning, arm);
         // Someone right inside it is hit whichever way it goes.
         Vector3 toward = distance > 0.05f ? to / distance : Vector3.Normalize(velocity + new Vector3(0f, 1e-3f, 0f));
         return toward * MathF.Max(0f, Vector3.Dot(velocity, toward));

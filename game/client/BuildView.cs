@@ -72,6 +72,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     public override void _Ready()
     {
         AddChild(_ghost);
+        AddChild(_plan);
         foreach (var (at, size) in new[]
         {
             (new Vector3(1f, 0f, 2.5f), new Vector3(2f, 0.3f, 5f)), (new Vector3(1f, 0f, 8f), new Vector3(6f, 0.1f, 6f)),
@@ -99,7 +100,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         BuildProblem.NotEmpty => "Empty it first",
         BuildProblem.NeedsHammer => "You need a hammer in hand for that",
         BuildProblem.HandsFull => "Your hands are full",
-        BuildProblem.Materials => "You don't have enough materials to repair it",
+        BuildProblem.Materials => "You don't have enough materials for that",
         BuildProblem.TooThin => "There is not enough ground above. Raise it with a shovel, or dig another way",
         BuildProblem.BuiltAbove => "Something built above reaches down there. Take it down and build it again",
         BuildProblem.NotYours => "You can only dig tunnels where your own claim is above",
@@ -110,7 +111,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         BuildProblem.PackFull => "Your pack is full",
         BuildProblem.Soil => "That does not grow in this region",
         BuildProblem.TreesTooClose => "Another tree is too close. Leave about 8 m between them",
-        BuildProblem.JustHit => "Someone just damaged it. Wait a minute",
+        BuildProblem.JustHit => "Someone just damaged it. Wait a moment",
         BuildProblem.NearArrivals => "Nobody can break into anything from here. This is where new players arrive",
         BuildProblem.NotHere => "Fire powder can't be set off here",
         BuildProblem.OnlyOnShips => "That is only for ships, which begin with a keel",
@@ -134,7 +135,10 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     public void Aim(Camera3D camera, float skip, in MoveState me, float yaw, double tick)
     {
         (Prompt, Placing, Problem, _site, _hatch, _piece, _mends, _tick) = ("", false, BuildProblem.None, null, null, 0, false, tick);
-        _ghost.Visible = false;
+        _ghost.Visible = _plan.Visible = false;
+        // Whoever steers, rides or carries something has other uses for the same keys.
+        if (Active && me.Burden != Burden.None)
+            Stop();
         if (session.Builds is not { } builds || session.Terrain is not { } ground || me.Swimming || me.Climbing)
             return;
         Vector3 look = -camera.Basis.Z, from = camera.Position + look * skip;
@@ -158,6 +162,8 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
             (_carried, _turns) = (carried, 0);
         if (carried is { } item && session.Data.PieceOf(session.Data.Items[item]) is { } kind)
             Preview(kind, at is { } spot ? spot - look * 0.3f : from + look * 4.5f, at != null, yaw, eyes, builds, ground);
+        else if (Active && me.Burden == Burden.None)
+            AimChosen(at is { } where ? where - look * 0.3f : from + look * 4.5f, at != null, yaw, eyes, builds, ground);
         else if (_piece != 0 && me.Burden == Burden.None)
             Prompt = (MyBed + Condition(session.FindPiece(_piece)!.Value.Piece.Kind.Item.Name.ToLowerInvariant(), session.InHand?.Tool == ToolKind.Hammer)).TrimEnd('\n');
     }
@@ -181,13 +187,15 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     }
 
     /// <summary>The place someone means for a piece, what it would be a part of, and why it can't go there.</summary>
-    private (Site Site, Building Building, ShipFrame? Ship, Placed On, BuildProblem Problem)? Find(PieceKind kind, NVector3 aim, float yaw, BuildingMap builds, TerrainMap ground)
+    private (Site Site, Building Building, ShipFrame? Ship, Placed On, BuildProblem Problem)? Find(PieceKind kind, NVector3 aim, float yaw, BuildingMap builds, TerrainMap ground, bool shipsOnly)
     {
         (Site Site, BuildingMap Map, ShipFrame? Ship, BuildProblem Problem)? best = null, second = null, theirs = null;
         float nearest = float.MaxValue;
         var uneven = BuildProblem.None;
         foreach (var (map, ship) in session.Built)
         {
+            if (shipsOnly && ship == null)
+                continue;
             var on = Under(ship);
             if (map.Nearest(kind, on.ToLocal(aim), on.FacingIn(yaw), _turns, out var refused) is var (site, distance))
             {
@@ -249,7 +257,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         _askedAt = Time.GetTicksMsec();
     }
 
-    private void Preview(PieceKind kind, Vector3 at, bool hit, float yaw, NVector3 eyes, BuildingMap builds, TerrainMap ground)
+    private void Preview(PieceKind kind, Vector3 at, bool hit, float yaw, NVector3 eyes, BuildingMap builds, TerrainMap ground, bool shipsOnly = false)
     {
         string name = kind.Item.Name.ToLowerInvariant();
         NVector3 aim = at.ToShared();
@@ -269,7 +277,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
             Show(_cellar, new Transform3D(Basis.Identity, float.IsFinite(corner.Y) ? corner.ToGodot() + new Vector3(0, 0.1f, 0) : at), name, "");
             return;
         }
-        if (Find(kind, aim, yaw, builds, ground) is not var (site, building, ship, on, problem))
+        if (Find(kind, aim, yaw, builds, ground, shipsOnly) is not var (site, building, ship, on, problem))
         {
             Prompt = kind.Shape is PieceShape.Foundation or PieceShape.Keel ? "" : $"Look at where the {name} should go. It needs something to hold it up";
             return;
@@ -286,11 +294,20 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
             Problem = BuildProblem.Taken;
         if (Problem == BuildProblem.None)
             Problem = NVector3.Distance(middle, eyes) > BuildingMap.Reach ? BuildProblem.TooFar : NearStart(middle) is var not && ship != null && not != BuildProblem.NearStart ? BuildProblem.None : not;
+        bool stoodOn = Problem == BuildProblem.None && StandsIn(kind.Shape, boxes, middle);
+        if (stoodOn)
+            Problem = BuildProblem.Blocked;
         var (place, turn) = building.PoseOf(kind.Shape, site.At);
         // Slightly larger, so that it isn't lost inside whatever it touches.
         var pose = new Transform3D(new Basis(Vector3.Up, on.Yaw) * new Basis(new Quaternion(turn.X, turn.Y, turn.Z, turn.W)).Scaled(Vector3.One * 1.01f), on.ToWorld(place).ToGodot());
         Show(BuildingField.MeshOf(kind.Shape, kind.Material, false, shallow), pose, name, PieceForm.Turns(kind.Shape) || site is { Building: 0, AtCellar: false } ? "   R: turn it" : "");
+        if (stoodOn)
+            Prompt = Prompt.Replace(Why(BuildProblem.Blocked), "You are standing in the way");
     }
+
+    /// <summary>Whether the player is where a new piece would be, as the server sees it: they can only step up onto a floor that is not above their knees.</summary>
+    private bool StandsIn(PieceShape shape, SolidBox[] boxes, NVector3 middle) =>
+        BuildingMap.Touches(boxes, session.Here) && (shape is not (PieceShape.Foundation or PieceShape.Floor or PieceShape.Keel) || session.Here.Y < middle.Y - 0.7f);
 
     private BuildProblem NearStart(NVector3 at) => NearStart(session, at);
 
@@ -314,6 +331,11 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     /// <summary>Builds what is shown. Returns whether there was anything to build.</summary>
     public bool Build()
     {
+        if (Active && session.Predicted.Burden == Burden.None)
+        {
+            BuildChosen();
+            return true;
+        }
         if (!Placing)
             return false;
         if (_hatch is { } at)
@@ -328,8 +350,11 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     /// <summary>Takes down the piece the player looks at. Returns whether there is one.</summary>
     public bool TakeDown()
     {
+        // A design that is being built would only put it back.
+        if (_begun)
+            return false;
         if (_piece != 0)
-            session.TakeDown(_piece);
+            session.TakeDown(_piece, apart: Active && session.FindPiece(_piece)?.Ship != null);
         return _piece != 0;
     }
 }

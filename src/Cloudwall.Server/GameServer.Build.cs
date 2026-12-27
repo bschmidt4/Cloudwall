@@ -289,12 +289,20 @@ public sealed partial class GameServer
     private bool OnPlace(ServerPlayer p, ref PacketReader r)
     {
         uint into = r.VarUInt();
-        int turn = r.Byte();
+        int how = r.Byte(), turn = how & 3;
         var place = Place.Read(ref r, turn);
         var origin = into == 0 ? r.Vector3() : default;
         float yaw = into == 0 ? r.Single() : 0f;
-        if (!r.Complete || turn > 3 || !place.InRange || !(origin.Length() < 1e6f) || !(MathF.Abs(yaw) < 10f))
+        // Made of what is in the pack, instead of carried here
+        int made = (how & 4) != 0 ? r.Byte() : -1;
+        if (!r.Complete || how > 7 || made >= _options.Data.Pieces.Count || !place.InRange || !(origin.Length() < 1e6f) || !(MathF.Abs(yaw) < 10f))
             return false;
+        if (made >= 0)
+        {
+            if (Builds != null && _terrain != null && MayHaul(p) && TryMake(p, _options.Data.Pieces[made], into, place, origin, yaw) is not BuildProblem.None and var not)
+                Refuse(p, not);
+            return true;
+        }
         if (Builds == null || _terrain == null || p.Shoulder.Empty || _options.Data.PieceOf(_options.Data.Items[p.Shoulder.Item]) is not { } kind || !MayHaul(p))
             return true;
         var ship = into == 0 ? null : _ships.Values.FirstOrDefault(s => s.Home.Id == into);
@@ -321,6 +329,39 @@ public sealed partial class GameServer
         return true;
     }
 
+    /// <summary>Makes a piece of a ship right where it goes.</summary>
+    /// <param name="into">The ship, or 0 to begin one.</param>
+    private BuildProblem TryMake(ServerPlayer p, PieceKind kind, uint into, Place place, Vector3 origin, float yaw)
+    {
+        if (!kind.OnShips)
+            return BuildProblem.NotOnShips;
+        if (p.State is not { Burden: Burden.None, Swimming: false, Climbing: false })
+            return BuildProblem.HandsFull;
+        if (_options.Data.RecipeFor(kind.Item) is not { } recipe || recipe.Needs.Any(n => p.Pack.CountOf(n.Kind.Index) < n.Count))
+            return BuildProblem.Materials;
+        if (into == 0)
+            return kind.Shape == PieceShape.Keel ? TryBegin(p, kind, origin, yaw, recipe) : BuildProblem.Unsupported;
+        // It may be gone since.
+        if (_ships.Values.FirstOrDefault(s => s.Home.Id == into) is not { } ship)
+            return BuildProblem.None;
+        // Or a new wall would stand there as soon as a ball has broken the last one.
+        return JustHit(ship) ? BuildProblem.JustHit : TryPlace(p, ship, kind, place, recipe);
+    }
+
+    /// <summary>Takes away what a new piece was made of.</summary>
+    /// <param name="from">Null if they carried it.</param>
+    private void Pay(ServerPlayer p, Recipe? from)
+    {
+        if (from == null)
+        {
+            UseUpShoulder(p);
+            return;
+        }
+        foreach (var (kind, count) in from.Needs)
+            p.Pack.Spend(kind.Index, count);
+        PackChanged(p);
+    }
+
     /// <summary>Puts up a whole building at once, for load tests. Pieces that nothing would hold up are left out.</summary>
     public void AddBuilding(Vector3 origin, float yaw, IEnumerable<(PieceKind Kind, Place At)> pieces, string owner)
     {
@@ -340,6 +381,9 @@ public sealed partial class GameServer
 
     private void UseUpShoulder(ServerPlayer p)
     {
+        // They go on building with it.
+        if (p.God)
+            return;
         Objects!.Forget(p.ShoulderId);
         p.Shoulder = default;
         p.State.LetGo();
@@ -454,21 +498,24 @@ public sealed partial class GameServer
     private bool OnTakeDown(ServerPlayer p, ref PacketReader r)
     {
         uint id = r.VarUInt();
+        bool apart = r.Bool();
         if (!r.Complete)
             return false;
         if (FindPiece(id) is not { } built || p.State.Swimming || p.State.Climbing || !MayHaul(p))
             return true;
-        if (TryTakeDown(p, built) is not BuildProblem.None and var problem)
+        if (TryTakeDown(p, built, apart) is not BuildProblem.None and var problem)
             Refuse(p, problem);
         return true;
     }
 
-    private BuildProblem TryTakeDown(ServerPlayer p, in Built built)
+    /// <param name="apart">Whether they want what a piece of a ship was made of, and not the piece.</param>
+    private BuildProblem TryTakeDown(ServerPlayer p, in Built built, bool apart)
     {
         var (map, building, piece, ship) = built;
+        apart &= ship != null;
         if (p.State.Burden != Burden.None)
             return BuildProblem.HandsFull;
-        if (!HoldsHammer(p))
+        if (!apart && !HoldsHammer(p))
             return BuildProblem.NeedsHammer;
         if (AwayFrom(p, building, piece) > BuildingMap.Reach)
             return BuildProblem.TooFar;
@@ -485,9 +532,12 @@ public sealed partial class GameServer
         var fallen = map.Remove(piece.Id);
         if (ship != null)
             _collision.PlaceFrames(Frames, CurrentTick);
-        WearTool(p);
+        if (!apart)
+            WearTool(p);
         var small = new Dictionary<ItemKind, int>();
-        if (IsFresh(_pieceInfo[piece.Id]))
+        if (apart)
+            GiveBack(p, piece.Kind, _pieceInfo[piece.Id], small);
+        else if (IsFresh(_pieceInfo[piece.Id]))
             Shoulder(p, new ItemStack(piece.Kind.Item.Index, 1), Objects!.NewId());
         else
             AddHalf(small, piece.Kind, _pieceInfo[piece.Id]);
@@ -496,6 +546,25 @@ public sealed partial class GameServer
         DropMaterials(small, p.World + new Vector3(0f, 1f, 0f), FrameTable.IsShip(p.State.Frame) ? p.State.Frame : (ushort)0);
         PiecesAreGone(building, [piece, .. fallen]);
         return BuildProblem.None;
+    }
+
+    /// <summary>What a piece was made of goes back into the pack: all of it if it is new, and else half.</summary>
+    /// <param name="rest">Gets what doesn't fit in.</param>
+    private void GiveBack(ServerPlayer p, PieceKind piece, PieceInfo info, Dictionary<ItemKind, int> rest)
+    {
+        // For them it cost nothing.
+        if (p.God)
+            return;
+        var back = new Dictionary<ItemKind, int>();
+        if (IsFresh(info))
+            foreach (var (kind, count) in _options.Data.RecipeFor(piece.Item)?.Needs ?? [])
+                back[kind] = count;
+        else
+            AddHalf(back, piece, info);
+        foreach (var (kind, count) in back)
+            if (count - p.Pack.Add(new ItemStack(kind.Index, (ushort)count)) is > 0 and var left)
+                rest[kind] = rest.GetValueOrDefault(kind) + left;
+        PackChanged(p);
     }
 
     /// <summary>Forgets pieces that no longer stand, and tells everyone who saw them.</summary>

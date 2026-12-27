@@ -116,7 +116,7 @@ public partial class Hud : CanvasLayer
         {
             int ago = Locomotion.BuckTicks - me.Buck;
             var lean = kind.LeanAt(ago / Locomotion.BuckTurnTicks);
-            _lean.Text = $"{(lean.X < 0f ? "◀  A: lean left" : lean.X > 0f ? "D: lean right  ▶" : lean.Y > 0f ? "▲  W: lean forward" : "▼  S: lean back")}\nHold on to {kind.Name}: {(me.Buck + SimConfig.TickRate - 1) / SimConfig.TickRate} s";
+            _lean.Text = $"{Controls.Say(lean.X < 0f ? "◀  A: lean left" : lean.X > 0f ? "D: lean right  ▶" : lean.Y > 0f ? "▲  W: lean forward" : "▼  S: lean back")}\nHold on to {kind.Name}: {(me.Buck + SimConfig.TickRate - 1) / SimConfig.TickRate} s";
             // Flares up whenever it changes its mind
             _lean.Modulate = ago % Locomotion.BuckTurnTicks < Locomotion.BuckGrace ? new Color(1f, 0.85f, 0.35f) : Colors.White;
             return;
@@ -153,7 +153,7 @@ public partial class Hud : CanvasLayer
         else if (s.Burning > 0 && s.Burning < s.Engines)
             engines = $"Only {s.Burning} of {s.Engines} engines {(s.Burning == 1 ? "has" : "have")} fuel, for {s.Minutes} min. ";
         _shipDrive.Text = $"{s.Weight} of {s.Lift} kg. {engines}{(s.Throttle > 0 && s.Wind > 0 ? $"The sails catch {s.Wind}% of the wind" : "")}";
-        _shipKeys.Text = "W and S: throttle, A and D: turn, Space and Ctrl: up and down";
+        _shipKeys.Text = Controls.Say("W and S: throttle, A and D: turn, Space and Ctrl: up and down");
     }
 
     public override void _Ready()
@@ -241,7 +241,7 @@ public partial class Hud : CanvasLayer
 
     public void Say(string text, float seconds = 5f)
     {
-        _message.Text = text;
+        _message.Text = Controls.Say(text);
         _messageTime = seconds;
     }
 

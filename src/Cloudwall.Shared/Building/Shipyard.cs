@@ -58,6 +58,12 @@ public static class Shipyard
     {
         if (hull.Fits(kind, place) is not BuildProblem.None and var problem)
             return problem;
+        return Room(hull, on, kind, place, ground);
+    }
+
+    /// <summary>The same, but only going by the ground, trees and boulders. For pieces that nothing could hold up yet.</summary>
+    public static BuildProblem Room(Building hull, in Placed on, PieceKind kind, in Place place, TerrainMap ground)
+    {
         if (PieceForm.SlotOf(kind.Shape, place).Kind == SlotKind.Cell)
         {
             foreach (var point in PointsOf(place))

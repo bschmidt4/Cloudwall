@@ -26,8 +26,8 @@
     "logHits": 16,
     "planksPerLog": 4,
     "branchesPerTree": 3,
-    // How many hits one on the marked notch counts for.
-    "notchCounts": 2
+    // How many hits one that lands where the last one did counts for.
+    "notchCounts": 1
   },
   "hauling": {
     "cartHolds": 8,
@@ -146,7 +146,7 @@
     "count": 6,
     // Their size decides for how many minutes they are within reach.
     "leastRadius": 45, "mostRadius": 95,
-    "leastStay": 8, "mostStay": 35,
+    "leastStay": 6, "mostStay": 18,
     // This part of them breaks loose and falls in the end. The others drift out of sight.
     "falls": 0.33,
     // How close to the cliffs they come at the closest.
@@ -159,7 +159,7 @@
     "far": {
       "count": 2,
       "leastRadius": 110, "mostRadius": 200,
-      "leastStay": 60, "mostStay": 240,
+      "leastStay": 20, "mostStay": 75,
       "falls": 0.33,
       "leastGap": 400, "mostGap": 1800,
       "reach": 2200, "lostAt": 2300, "goneAt": 2500,

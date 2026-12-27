@@ -71,7 +71,7 @@ public sealed partial class GameServer
             return true;
         else
         {
-            p.Pack.Take(slot, 1);
+            p.Pack.UseUp(slot);
             Objects.SetPot(fire, [.. pot, new ItemStack(item, 1)]);
         }
         PackChanged(p);

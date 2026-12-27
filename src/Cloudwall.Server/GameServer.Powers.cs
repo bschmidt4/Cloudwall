@@ -45,7 +45,7 @@ public sealed partial class GameServer
         if (CurrentTick < p.NextEatTick || !Holds(p, slot, item) || _options.Data.Items[item].Grants is not { } power || _options.Data.Powers?.Helps(p.Powers[power]) != true)
             return true;
         p.NextEatTick = CurrentTick + Vitals.EatTicks;
-        p.Pack.Take(slot, 1);
+        p.Pack.UseUp(slot);
         p.Powers = p.Powers.With(power, (byte)(p.Powers[power] + 1));
         p.Pack.Strength = Percent(p, Power.Carrying);
         p.Vitals.Grow(MostHealth(p));

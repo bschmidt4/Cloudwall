@@ -16,6 +16,8 @@ public sealed class Ship(ShipFrame frame, Building home, string owner)
     /// <summary>All of its pieces, along its own axes.</summary>
     public Building Home { get; } = home;
     public BuildingMap Hull => Frame.Hull!;
+    /// <summary>When someone last damaged any of it, or 0.</summary>
+    public uint HitTick { get; set; }
     /// <summary>The key of the player it belongs to.</summary>
     public string Owner { get; internal set; } = owner;
     /// <summary>The island it is tied to, 0 for the land, or -1 for nothing.</summary>
@@ -143,7 +145,8 @@ public sealed partial class GameServer
 
     /// <summary>Begins a new ship on the ground with its first keel.</summary>
     /// <param name="yaw">Which way its bow points.</param>
-    private BuildProblem TryBegin(ServerPlayer p, PieceKind kind, Vector3 at, float yaw)
+    /// <param name="from">What it is made of, or null if they carry it.</param>
+    private BuildProblem TryBegin(ServerPlayer p, PieceKind kind, Vector3 at, float yaw, Recipe? from = null)
     {
         // Not the height they say, which may differ a little.
         if (Shipyard.Lay(_terrain!.Map, at, yaw, out var problem) is not { } on || problem != BuildProblem.None)
@@ -164,14 +167,14 @@ public sealed partial class GameServer
         if (!HasRoom(kind.Shape, boxes, on.Middle, out var lifted))
             return BuildProblem.Blocked;
         Launch([(kind, default)], on.Middle, on.Yaw, p.Key);
-        Finished(p, on.Middle, lifted);
+        Finished(p, on.Middle, lifted, from);
         foreach (var other in _byPeer.Values)
             ShowShips(other);
         return BuildProblem.None;
     }
 
-    /// <summary>Adds to a ship what someone carries.</summary>
-    private BuildProblem TryPlace(ServerPlayer p, Ship ship, PieceKind kind, Place place)
+    /// <summary>Adds to a ship what someone carries, or makes out of what is in their pack.</summary>
+    private BuildProblem TryPlace(ServerPlayer p, Ship ship, PieceKind kind, Place place, Recipe? from = null)
     {
         var on = Under(ship);
         Vector3 middle = on.ToWorld(ship.Home.MiddleOf(kind.Shape, place));
@@ -191,7 +194,7 @@ public sealed partial class GameServer
         if (!HasRoom(kind.Shape, boxes, middle, out var lifted))
             return BuildProblem.Blocked;
         var piece = AddTo(ship, kind, place);
-        Finished(p, middle, lifted);
+        Finished(p, middle, lifted, from);
         _writer.Begin(MessageType.PieceBuilt).VarUInt(ship.Home.Id);
         piece.Write(_writer);
         SendToViewers(ship.Home);
@@ -224,11 +227,11 @@ public sealed partial class GameServer
         }
     }
 
-    private void Finished(ServerPlayer p, Vector3 middle, List<ServerPlayer> lifted)
+    private void Finished(ServerPlayer p, Vector3 middle, List<ServerPlayer> lifted, Recipe? from)
     {
         _collision.PlaceFrames(Frames, CurrentTick);
         StepUp(lifted, middle.Y);
-        UseUpShoulder(p);
+        Pay(p, from);
         // Nothing grows through the deck of a ship on the ground.
         if (_terrain!.Map.HeightAt(middle.X, middle.Z) > middle.Y - PieceForm.Grid)
             ClearPlantsAround(middle);

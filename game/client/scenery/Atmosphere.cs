@@ -17,7 +17,23 @@ public partial class Atmosphere : Node3D
     private DirectionalLight3D _light = null!;
     private Environment _air = null!;
     private readonly Veil? _veil = Sward.Can ? new Veil() : null;
-    private readonly Rays? _rays = Rays.On ? new Rays() : null;
+    private Rays? _rays;
+    private RayScene? _shapes;
+    private WorldEnvironment _world = null!;
+
+    /// <summary>Begins or stops following rays. The player may change their mind while playing.</summary>
+    private void Follow(bool rays)
+    {
+        // The picture must not use them any more before they give back what is on the card.
+        var old = _shapes;
+        (_rays, _shapes) = (rays ? new Rays() : null, null);
+        _world.Compositor = _veil != null || _rays != null ? new Compositor { CompositorEffects = [.. new CompositorEffect?[] { _rays, _veil }.OfType<CompositorEffect>()] } : null;
+        // Rays find out for themselves how open a place is.
+        _air.SsaoEnabled = _rays == null;
+        old?.QueueFree();
+        if (_rays != null)
+            AddChild(_shapes = new RayScene(_rays));
+    }
 
     /// <summary>For measuring: how many things rays may meet.</summary>
     public int RayThings => _rays?.Things ?? 0;
@@ -38,11 +54,11 @@ public partial class Atmosphere : Node3D
 
     private static readonly Shades
         Zenith = new(new(0.20f, 0.43f, 0.76f), new(0.24f, 0.32f, 0.55f), new(0.035f, 0.06f, 0.15f)),
-        Middle = new(new(0.47f, 0.70f, 0.90f), new(0.72f, 0.58f, 0.62f), new(0.07f, 0.12f, 0.25f)),
-        Horizon = new(new(0.86f, 0.90f, 0.90f), new(0.98f, 0.68f, 0.46f), new(0.15f, 0.22f, 0.36f)),
-        Fog = new(new(0.74f, 0.84f, 0.92f), new(0.86f, 0.66f, 0.58f), new(0.12f, 0.18f, 0.30f)),
+        Middle = new(new(0.40f, 0.68f, 0.94f), new(0.72f, 0.58f, 0.62f), new(0.07f, 0.12f, 0.25f)),
+        Horizon = new(new(0.76f, 0.89f, 0.97f), new(0.98f, 0.68f, 0.46f), new(0.15f, 0.22f, 0.36f)),
+        Fog = new(new(0.60f, 0.80f, 0.97f), new(0.86f, 0.66f, 0.58f), new(0.12f, 0.18f, 0.30f)),
         // Cool shadows against warm light carry most of the painted look.
-        Ambient = new(new(0.60f, 0.65f, 0.76f), new(0.60f, 0.55f, 0.62f), new(0.30f, 0.38f, 0.60f)),
+        Ambient = new(new(0.68f, 0.74f, 0.86f), new(0.60f, 0.55f, 0.62f), new(0.30f, 0.38f, 0.60f)),
         OnClouds = new(Colors.White, new(0.98f, 0.74f, 0.62f), new(0.13f, 0.18f, 0.30f));
 
     /// <summary>What a region does to the light: how it colors the haze, the sunlight and the shadows, and how thick the haze is.</summary>
@@ -55,13 +71,13 @@ public partial class Atmosphere : Node3D
 
     private static Mood MoodOf(Biome region) => region switch
     {
-        Biome.Forest => new(new(0.86f, 0.96f, 0.84f), new(1f, 0.99f, 0.92f), new(0.92f, 1.02f, 0.92f), 1.5f),
+        Biome.Forest => new(new(0.86f, 0.96f, 0.84f), new(1f, 0.99f, 0.92f), new(0.96f, 1.04f, 0.94f), 1.2f),
         Biome.Highlands => new(new(1.03f, 0.99f, 0.94f), new(1.03f, 1f, 0.95f), new(1.02f, 1f, 1.02f), 0.8f),
         Biome.Mountains => new(new(0.90f, 0.98f, 1.06f), new(0.97f, 1f, 1.05f), new(0.94f, 1f, 1.08f), 0.85f),
-        Biome.Canyon => new(new(1.14f, 0.92f, 0.74f), new(1.06f, 0.96f, 0.84f), new(1.06f, 0.95f, 0.90f), 1.4f),
-        Biome.Swamp => new(new(0.86f, 0.90f, 0.62f), new(0.86f, 0.87f, 0.68f), new(0.84f, 0.92f, 0.76f), 4.2f),
-        Biome.Jungle => new(new(0.84f, 0.98f, 0.80f), new(1.02f, 1f, 0.88f), new(0.86f, 1.02f, 0.90f), 2.3f),
-        Biome.Volcanic => new(new(0.88f, 0.60f, 0.48f), new(0.98f, 0.86f, 0.76f), new(1.02f, 0.90f, 0.90f), 2.4f),
+        Biome.Canyon => new(new(1.14f, 0.92f, 0.74f), new(1.06f, 0.96f, 0.84f), new(1.06f, 0.95f, 0.90f), 1.1f),
+        Biome.Swamp => new(new(0.90f, 1.00f, 0.66f), new(1.00f, 1.00f, 0.80f), new(0.96f, 1.06f, 0.84f), 2.8f),
+        Biome.Jungle => new(new(0.86f, 1.02f, 0.86f), new(1.04f, 1.02f, 0.90f), new(0.94f, 1.06f, 0.94f), 1.6f),
+        Biome.Volcanic => new(new(1.00f, 0.64f, 0.48f), new(1.04f, 0.92f, 0.82f), new(1.06f, 0.94f, 0.94f), 1.8f),
         _ => Plain,
     };
 
@@ -87,7 +103,7 @@ public partial class Atmosphere : Node3D
     /// <summary>How brightly lightning lights up everything right now, from 0 to 1.</summary>
     public float Flare { get; set; }
 
-    private const float ClearHaze = 0.00055f;
+    private const float ClearHaze = 0.00036f;
 
     /// <summary>How much light there is out in the open, for things that glow by themselves.</summary>
     public Vector3 Brightness { get; private set; } = Vector3.One;
@@ -100,7 +116,7 @@ public partial class Atmosphere : Node3D
     {
         float gray = weather.Clouds;
         // The haze of a region lies low, so whoever climbs or flies high above it sees far.
-        var mood = _mood.Lerp(Plain with { Thick = 0.6f }, Mathf.SmoothStep(110f, 320f, GetViewport()?.GetCamera3D()?.GlobalPosition.Y ?? 0f));
+        var mood = _mood.Lerp(Plain with { Thick = 0.35f }, Mathf.SmoothStep(110f, 320f, GetViewport()?.GetCamera3D()?.GlobalPosition.Y ?? 0f));
         float daylight = DayTime.Daylight(time);
         bool night = time >= DayTime.Sunset;
         // At night the sun goes on below the ground, so that it comes up where it should.
@@ -138,7 +154,7 @@ public partial class Atmosphere : Node3D
         foreach (var layer in _clouds)
             layer.SetShaderParameter("light", onClouds);
         // Between day and night, when neither the sun nor the moon shines, the sky must not leave it darker than at midnight.
-        _air.AmbientLightEnergy = 0.75f + 0.9f * (1f - (night ? moonUp : daylight)) + (night ? (0.55f + 0.22f * (mood.Thick - 1f)) * moonUp : 0f);
+        _air.AmbientLightEnergy = 0.95f + 0.9f * (1f - (night ? moonUp : daylight)) + (night ? (0.55f + 0.22f * (mood.Thick - 1f)) * moonUp : 0f);
         _air.AmbientLightColor = Times(Dull(Ambient.At(daylight, low), gray * 0.6f), night ? mood.Shade.Lerp(Vector3.One * 1.05f, 0.7f * moonUp) : mood.Shade);
         // Dark ground under thick haze would be black at night, so there the sky helps more.
         // What fills the air takes over its color, and hides everything further away.
@@ -165,9 +181,8 @@ public partial class Atmosphere : Node3D
             ShadowBlur = 1.4f,
             DirectionalShadowMaxDistance = 180f,
         });
-        AddChild(new WorldEnvironment
+        AddChild(_world = new WorldEnvironment
         {
-            Compositor = _veil != null || _rays != null ? new Compositor { CompositorEffects = [.. new CompositorEffect?[] { _rays, _veil }.OfType<CompositorEffect>()] } : null,
             Environment = _air = new Environment
             {
                 BackgroundMode = Environment.BGMode.Sky,
@@ -184,8 +199,6 @@ public partial class Atmosphere : Node3D
                 GlowEnabled = true,
                 GlowIntensity = 0.35f,
                 GlowBloom = 0.03f,
-                // Rays find out for themselves how open a place is.
-                SsaoEnabled = _rays == null,
                 SsaoRadius = 1.4f,
                 SsaoIntensity = 1.2f,
                 AdjustmentEnabled = true,
@@ -193,8 +206,7 @@ public partial class Atmosphere : Node3D
             },
         });
         AddChild(_sea);
-        if (_rays != null)
-            AddChild(new RayScene(_rays));
+        Follow(Rays.On);
         AddChild(new MeshInstance3D
         {
             Mesh = new QuadMesh { Size = new Vector2(2f, 2f) }, MaterialOverride = _flare, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
@@ -225,6 +237,9 @@ public partial class Atmosphere : Node3D
 
     public override void _Process(double delta)
     {
+        if (Rays.On != (_rays != null))
+            Follow(Rays.On);
+        _light.ShadowEnabled = Settings.Shadows > 0;
         // The sea follows the viewer, so it never ends.
         if (GetViewport().GetCamera3D() is { } camera)
             _sea.Position = new Vector3(Mathf.Snapped(camera.GlobalPosition.X, 56.25f), 0, Mathf.Snapped(camera.GlobalPosition.Z, 56.25f));

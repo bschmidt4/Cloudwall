@@ -225,6 +225,13 @@ public struct MoveState()
             Set(MoveFlags.Exhausted, true);
     }
 
+    /// <summary>For testing: all of the breath there can be.</summary>
+    public void Refresh()
+    {
+        Stamina = MostStamina;
+        Set(MoveFlags.Exhausted, false);
+    }
+
     internal void Recover(int amount)
     {
         Stamina = (ushort)Math.Min(MostStamina, Stamina + (Has(MoveFlags.Tireless) ? 2 * amount : amount));

@@ -210,6 +210,7 @@ public sealed partial class GameServer
             }
         _collision.PlaceFrames(Frames, CurrentTick);
         Objects?.Update(CurrentTick);
+        _rolling = [.. Objects?.RollingWood() ?? []];
         CatchThrown();
 
         foreach (var p in _players.Values)
@@ -614,7 +615,8 @@ public sealed partial class GameServer
         StopMaking(p);
         EndLine(p);
         LetGo(p);
-        LosePack(p, cause, HowOf(cause, p, by));
+        if (!p.God)
+            LosePack(p, cause, HowOf(cause, p, by));
         Spawn(p);
         ShowShips(p);
         if (_terrain != null)
@@ -1113,11 +1115,17 @@ public sealed partial class GameServer
         (p.State.Frame, p.State.Position, p.State.Facing, p.World) = (frame, on.ToLocal(world), on.FacingIn(facing), world);
     }
 
+    /// <summary>The logs and trunks that move in this tick.</summary>
+    private IReadOnlyList<RollingLog> _rolling = [];
+
     private void StepPlayer(ServerPlayer p, in PlayerInput input)
     {
         var before = p.State;
         bool attacks = Locomotion.Step(ref p.State, input, _collision, Frames, CurrentTick, p.SteppedAt == 0 ? null : p.SteppedAt);
+        Locomotion.KeepOffWood(ref p.State, _collision, _rolling);
         p.SteppedAt = CurrentTick;
+        if (p.God)
+            p.State.Refresh();
         // Each flight wears it out a little, however often it was folded on the way. It never breaks in the air.
         if (p.State.Gliding)
             p.Flew = true;

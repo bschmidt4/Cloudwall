@@ -482,6 +482,9 @@ public sealed class ClientSession : IDisposable
             int drawn = Predicted.Windup;
             Vector3 stood = Frames.At(Predicted.Frame, then).ToWorld(Predicted.Position);
             attacked = Locomotion.Step(ref Predicted, input, _collision, Frames, then);
+            Locomotion.KeepOffWood(ref Predicted, _collision, Rolling(then));
+            if (God)
+                Predicted.Refresh();
             if (attacked && Predicted.DrawTicks > 0 && InHand?.Bow is { } bow)
                 Loose(input, bow, drawn, ViewTick(now), then);
             if (attacked && Predicted.Spell != Spell.None)
@@ -593,6 +596,36 @@ public sealed class ClientSession : IDisposable
         _writer.String(name);
         _writer.String(text);
         _writer.VarUInt(hours);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    private readonly List<RollingLog> _rolling = [];
+
+    /// <summary>The logs and trunks near the player that move, where they are at some moment.</summary>
+    private List<RollingLog> Rolling(double tick)
+    {
+        _rolling.Clear();
+        foreach (var item in _objects.Values)
+            if (!item.Resting && item.Form.IsWood && item.Frame == 0 && Vector3.DistanceSquared(item.Latest.Position, Predicted.Position) < 400f)
+                _rolling.Add(item.Foresee(tick));
+        return _rolling;
+    }
+
+    /// <summary>Whether nothing hurts them or runs out. For testing only.</summary>
+    public bool God { get; private set; }
+
+    public void SetGod(bool on)
+    {
+        God = Pack.Endless = on;
+        _writer.Begin(MessageType.Tell).Byte((byte)TellKind.God);
+        _writer.Bool(on);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>For testing: a ship of their own, or one of pirates.</summary>
+    public void Call(bool pirates)
+    {
+        _writer.Begin(MessageType.Tell).Byte((byte)(pirates ? TellKind.CallPirates : TellKind.CallShip));
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
@@ -783,16 +816,19 @@ public sealed class ClientSession : IDisposable
     }
 
     /// <summary>Builds what is on the shoulder.</summary>
-    public void Place(in Site site)
+    /// <param name="make">A piece of a ship to be made of what is in the pack instead.</param>
+    public void Place(in Site site, PieceKind? make = null)
     {
         _writer.Begin(MessageType.Place).VarUInt(site.Building);
-        _writer.Byte((byte)site.At.Turn);
+        _writer.Byte((byte)(site.At.Turn | (make != null ? 4 : 0)));
         site.At.Write(_writer);
         if (site.Building == 0)
         {
             _writer.Vector3(site.Origin);
             _writer.Single(site.Yaw);
         }
+        if (make != null)
+            _writer.Byte(make.Index);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
@@ -805,7 +841,13 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
-    public void TakeDown(uint piece) => AskPiece(MessageType.TakeDown, piece);
+    /// <param name="apart">Whether a piece of a ship goes back into the pack as what it was made of, for which it takes no hammer.</param>
+    public void TakeDown(uint piece, bool apart = false)
+    {
+        _writer.Begin(MessageType.TakeDown).VarUInt(piece);
+        _writer.Bool(apart);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
     /// <summary>Repairs a piece with the hammer in hand.</summary>
     public void Mend(uint piece) => AskPiece(MessageType.Mend, piece);
     /// <summary>Asks how worn a piece is. See <see cref="Condition"/>.</summary>
@@ -1285,6 +1327,7 @@ public sealed class ClientSession : IDisposable
                 if (Pack.Read(ref r, Data) is { } pack)
                 {
                     Pack = pack;
+                    Pack.Endless = God;
                     PackChanged?.Invoke();
                 }
                 break;
@@ -2074,6 +2117,9 @@ public sealed class ClientSession : IDisposable
             double then = nowTick - (_sequence - _history[k].Input.Sequence);
             _collision!.PlaceFrames(Frames, then);
             Locomotion.Step(ref Predicted, _history[k].Input, _collision, Frames, then);
+            Locomotion.KeepOffWood(ref Predicted, _collision, Rolling(then));
+            if (God)
+                Predicted.Refresh();
             _history[k] = (_history[k].Input, Predicted);
         }
         Vector3 offset = before - Frames.At(Predicted.Frame, nowTick).ToWorld(Predicted.Position);
