@@ -110,6 +110,8 @@ public enum MessageType : byte
     Trade = 56,
     /// <summary>Get hold of a wild animal that flies past.</summary>
     Grab = 57,
+    /// <summary>Tie up the ship that they steer, or untie it.</summary>
+    TieShip = 58,
 
     // Server to client
     Welcome = 64,

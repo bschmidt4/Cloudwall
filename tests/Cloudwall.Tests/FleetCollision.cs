@@ -82,6 +82,7 @@ internal sealed class FleetCollision(ICollisionWorld land) : ICollisionWorld
         return any;
     }
 
+    public bool Blocks(in SolidBox box, out ushort island) => land.Blocks(box, out island);
     public bool WallBetween(Vector3 from, Vector3 to) => land.WallBetween(from, to) || _ships.Values.Any(s => s.Walls.Any(b => b.Meets(s.At.ToLocal(from), s.At.ToLocal(to)) != null));
 
     public bool Hook(Vector3 from, Vector3 to, out Vector3 at, out ushort frame)

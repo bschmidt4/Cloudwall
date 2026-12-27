@@ -63,6 +63,14 @@ public interface ICollisionWorld
     float? Meets(Vector3 from, Vector3 to, FrameTable frames, double before, double after, out ushort ship) =>
         Ray(from, to, out var at, out ship) ? Math.Clamp(Vector3.Distance(from, at) / MathF.Max(Vector3.Distance(from, to), 1e-3f), 0f, 1f) : null;
 
+    /// <summary>Whether a box would touch the land, a building or an island. Neither ships nor anything loose count.</summary>
+    /// <param name="island">The island that it touches, or 0.</param>
+    bool Blocks(in Building.SolidBox box, out ushort island)
+    {
+        island = 0;
+        return false;
+    }
+
     /// <summary>Whether a built wall is between two points.</summary>
     bool WallBetween(Vector3 from, Vector3 to) => false;
 

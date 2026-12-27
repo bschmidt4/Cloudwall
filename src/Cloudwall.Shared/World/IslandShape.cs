@@ -193,20 +193,42 @@ public sealed partial class IslandShape
     }
 
     /// <summary>Height of the solid ground above the island's origin, or NaN past its edge.</summary>
-    public float GroundAt(float x, float z)
+    public float GroundAt(float x, float z) => SurfaceAt(x, z, 0, Rings);
+
+    /// <summary>Whether a box that stands upright reaches into its rock or soil. Trees and walls don't count.</summary>
+    public bool Meets(in Building.SolidBox box)
+    {
+        float reach = new Vector2(box.Size.X, box.Size.Z).Length() / 2f, low = box.Center.Y - box.Size.Y / 2f, high = box.Center.Y + box.Size.Y / 2f;
+        if (new Vector2(box.Center.X, box.Center.Z).Length() > Radius + reach || low > Highest || high < Depth * -1.3f)
+            return false;
+        // Asks at enough points that nothing worth stopping for fits in between.
+        int wide = Math.Max(1, (int)MathF.Ceiling(box.Size.X / 0.75f)), deep = Math.Max(1, (int)MathF.Ceiling(box.Size.Z / 0.75f));
+        for (int i = 0; i <= wide; i++)
+            for (int k = 0; k <= deep; k++)
+            {
+                var at = box.Center + Vector3.Transform(new Vector3(((float)i / wide - 0.5f) * box.Size.X, 0f, ((float)k / deep - 0.5f) * box.Size.Z), box.Turn);
+                float top = GroundAt(at.X, at.Z);
+                if (top >= low && SurfaceAt(at.X, at.Z, 1 + Rings * Segments, Under) <= high)
+                    return true;
+            }
+        return false;
+    }
+
+    /// <param name="start">The first vertex of its top or its underside, which has this many rings.</param>
+    private float SurfaceAt(float x, float z, int start, int rings)
     {
         float far = MathF.Sqrt(x * x + z * z), turn = MathF.Atan2(z, x) / MathF.Tau * Segments;
         int s = (int)MathF.Floor(turn);
         float edge = far < 1e-4f ? Radius : EdgeAt(x / far, z / far);
-        int near = Math.Clamp((int)(far / edge * Rings), 0, Rings - 1);
+        int near = Math.Clamp((int)(far / edge * rings), 0, rings - 1);
         for (int d = 0; d < 9; d++)
         {
             // The cell it should be in first, and then its neighbors, as the edges between cells aren't quite straight.
             int ring = near + (d / 3) switch { 0 => 0, 1 => -1, _ => 1 }, at = s + (d % 3) switch { 0 => 0, 1 => -1, _ => 1 };
-            if (ring < 0 || ring >= Rings)
+            if (ring < 0 || ring >= rings)
                 continue;
-            if (ring == 0 ? Over(x, z, 0, At(1, at), At(1, at + 1), out float y)
-                : Over(x, z, At(ring, at), At(ring + 1, at), At(ring + 1, at + 1), out y) || Over(x, z, At(ring, at), At(ring + 1, at + 1), At(ring, at + 1), out y))
+            if (ring == 0 ? Over(x, z, start, start + At(1, at), start + At(1, at + 1), out float y)
+                : Over(x, z, start + At(ring, at), start + At(ring + 1, at), start + At(ring + 1, at + 1), out y) || Over(x, z, start + At(ring, at), start + At(ring + 1, at + 1), start + At(ring, at + 1), out y))
                 return y;
         }
         return float.NaN;

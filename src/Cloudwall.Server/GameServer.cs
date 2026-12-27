@@ -375,6 +375,7 @@ public sealed partial class GameServer
             MessageType.Gather when known => OnGather(player!, ref r),
             MessageType.Lift when known => OnLift(player!, ref r),
             MessageType.PutDown when known => OnPutDown(player!, ref r),
+            MessageType.TieShip when known => OnTie(player!, ref r),
             MessageType.Pull when known => OnPull(player!, ref r),
             MessageType.LoadCart when known => OnLoadCart(player!, ref r),
             MessageType.UnloadCart when known => OnUnloadCart(player!, ref r),

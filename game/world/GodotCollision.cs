@@ -147,6 +147,29 @@ public sealed class GodotCollision : ICollisionWorld
         return true;
     }
 
+    private readonly BoxShape3D _hullBox = new();
+    private PhysicsShapeQueryParameters3D? _hull;
+
+    public bool Blocks(in SolidBox box, out ushort island)
+    {
+        island = 0;
+        Ground?.Prepare(box.Center - new NVector3(0f, box.Size.Y / 2f, 0f));
+        // Not the wall layer, which the walls of ships are in as well: a ship would always be in its own way.
+        _hull ??= new PhysicsShapeQueryParameters3D { Shape = _hullBox, CollisionMask = WorldLayer };
+        _hullBox.Size = box.Size.ToGodot();
+        _hull.Transform = new Transform3D(new Basis(new Quaternion(box.Turn.X, box.Turn.Y, box.Turn.Z, box.Turn.W)), box.Center.ToGodot());
+        bool any = false;
+        foreach (var hit in PhysicsServer3D.SpaceGetDirectState(_space).IntersectShape(_hull, 8))
+        {
+            var body = hit["rid"].AsRid();
+            any = true;
+            foreach (var (id, its) in _islands)
+                if (body == its.Ground || body == its.Ruins || body == its.Door || _balls.TryGetValue(id, out var balls) && balls.Contains(body))
+                    island = id;
+        }
+        return any;
+    }
+
     private readonly PhysicsRayQueryParameters3D _sight = new() { CollisionMask = WallLayer };
 
     public bool WallBetween(NVector3 from, NVector3 to)

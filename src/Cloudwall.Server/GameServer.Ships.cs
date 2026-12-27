@@ -34,6 +34,16 @@ public sealed class Ship(ShipFrame frame, Building home, string owner)
     /// <summary>What whoever is at the helm does, whether there is anyone, and whether they have to let go before the throttle moves on.</summary>
     internal (int Rudder, int Faster, int Height) Steers;
     internal bool Manned, Notched;
+    /// <summary>Whether it is too heavy to stay up, and whether there is anything near that it could be tied to.</summary>
+    internal bool Sinks, Shore;
+    /// <summary>Which ways it can't go, and until when it only comes to a stop.</summary>
+    internal GameServer.Ways Blocked;
+    internal uint StopsAt;
+    /// <summary>Whether one that is <see cref="Steered"/> for a check keeps clear of things too.</summary>
+    public bool Careful { get; set; }
+    private SolidBox[] _columns = [];
+    /// <summary>What it runs into things with, along its own axes.</summary>
+    internal SolidBox[] Columns { get { Count(); return _columns; } }
     internal byte Burning;
     internal float Wind;
     /// <summary>What everyone was last told, and when they may hear more.</summary>
@@ -57,6 +67,7 @@ public sealed class Ship(ShipFrame frame, Building home, string owner)
             return;
         _counted = Home.Pieces.Count;
         _shape = ShipShape.Of(Home);
+        _columns = HullColumns.Of(Home);
         _helm = Home.Pieces.FirstOrDefault(p => p.Shape == PieceShape.Helm);
         _engines = [.. Home.Pieces.Where(p => p.Shape == PieceShape.Engine).OrderBy(p => p.Id)];
     }
@@ -370,12 +381,19 @@ public sealed partial class GameServer
             bool changed = false;
             var wish = ship.Steered != null ? ship.Steered(head) : _options.Data.Ships != null ? Fly(ship, out changed) : null;
             changed |= ship.Steered != null && wish != ship.Wish;
-            ship.Wish = wish ?? default;
-            if (wish == null || ShipHelm.Next(ship.Frame.Last, head, ship.Wish, changed, ship.Limits, Frames) is not { } leg)
+            var goes = wish ?? default;
+            if (wish != null && ship.Tied < 0 && _terrain != null && (ship.Steered == null || ship.Careful) && KeepClear(ship, ref goes, ref changed, head) is { } stop)
+            {
+                Decide(ship, stop, CurrentTick);
+                ship.Wish = goes;
                 continue;
-            ship.Frame.Add(leg);
-            ship.Told.Add((leg, CurrentTick));
+            }
+            ship.Wish = goes;
+            if (wish == null || head < ship.StopsAt || ShipHelm.Next(ship.Frame.Last, head, ship.Wish, changed, ship.Limits, Frames) is not { } leg)
+                continue;
+            Decide(ship, leg, CurrentTick);
         }
+        LoseShips();
         foreach (var p in _players.Values)
             TellShips(p);
         if (_options.Data.Ships != null)

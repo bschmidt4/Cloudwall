@@ -208,11 +208,20 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             var from = map.Land.Starts[0];
             server.Launch(i % 2 == 0 ? TestShip.Plan(LoadData()) : TestShip.Small(LoadData()), new NVector3(from.X + i * 28f, map.HeightAt(from.X, from.Z) + 120f, from.Z), 0.4f * i, "check").Steered = TestShip.Fly;
         }
-        // For checks: ships with fuel that wait in the air for someone to steer them.
+        // For checks: ships with fuel that wait in the air for someone to steer them, beside the circle where people arrive, which is closed to them.
         for (int i = 0; i < args.Get("idle-ships", 0); i++)
         {
             var from = map.Land.Starts[0];
-            var ship = server.Launch(TestShip.Small(LoadData()), new NVector3(from.X + i * 28f, map.HeightAt(from.X, from.Z) + 60f, from.Z), 0.4f, "check");
+            var ship = server.Launch(TestShip.Small(LoadData()), new NVector3(from.X + i * 28f, map.HeightAt(from.X, from.Z) + 60f, from.Z - 100f), 0.4f, "check");
+            server.Fill(ship.Home.Pieces.First(p => p.Shape == PieceShape.Engine).Id, new ItemStack(LoadData().Find("charcoal")!.Index, 20));
+        }
+        // For checks: the same, but its bow points at the side of an island.
+        if (args.Has("ship-by-island") && server.Islands?.All.Values.Where(i => !i.Shape.Far).MinBy(i => i.Id) is { } near)
+        {
+            var middle = near.Frame.PositionAt(server.CurrentTick);
+            var away = NVector3.Normalize(middle with { Y = 0f });
+            float rim = near.Shape.GroundAt(away.X * near.Frame.Radius * 0.7f, away.Z * near.Frame.Radius * 0.7f);
+            var ship = server.Launch(TestShip.Small(LoadData()), middle + away * (near.Frame.Radius + 60f) + new NVector3(0f, (float.IsFinite(rim) ? rim : 0f) - 3f, 0f), MathF.Atan2(away.X, away.Z), "check");
             server.Fill(ship.Home.Pieces.First(p => p.Shape == PieceShape.Engine).Id, new ItemStack(LoadData().Find("charcoal")!.Index, 20));
         }
         // Risk test: scatter logs around the first start point and keep some of them rolling.

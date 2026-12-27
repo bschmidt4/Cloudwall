@@ -88,12 +88,16 @@ public sealed partial class GameServer
             ship.Cargo = CargoOf(ship);
         var shape = ship.Shape;
         float rise = rules.Rise(shape, ship.Cargo);
-        if (ship.Tied >= 0 && rise > 0f && (ship.Throttle != 0f || steers.Rudder != 0 || steers.Height > 0))
-            ship.Tied = -1;
+        if (ship.Tied >= 0 && rise > 0f && CurrentTick + ShipHelm.Lead >= ship.StopsAt && (ship.Throttle != 0f || steers.Rudder != 0 || steers.Height > 0))
+            Untie(ship, CurrentTick + ShipHelm.Lead);
+        ship.Sinks = rise < 0f;
+        if ((CurrentTick + ship.Id) % WeighEvery == 1)
+            ship.Shore = ship.Manned && ship.Tied < 0 && Shore(ship, CurrentTick + ShipHelm.Lead) != null;
         if (ship.Tied >= 0)
         {
             ship.Burning = 0;
-            return null;
+            // One with others built on the ground never moved, and has nothing to come to rest from.
+            return ship.Frame.Last is { Lasts: 0, Speed: { X: 0f, Y: 0f, Z: 0f } } ? null : new ShipWish();
         }
 
         var at = ship.Frame.Last.PlacedAt(CurrentTick + ShipHelm.Lead, Frames);
@@ -102,7 +106,7 @@ public sealed partial class GameServer
         float push = ship.Throttle * (engines + (ship.Throttle > 0f ? shape.Sails * ship.Wind : 0f));
         // In steps, or a wind that gets up slowly would change its way all the time.
         float speed = MathF.Round(MathF.Sign(push) * rules.Speed(MathF.Abs(push), shape, ship.Cargo) * 10f) / 10f;
-        float climbs = rise < 0f ? rise : steers.Height > 0 ? rise : steers.Height < 0 ? -rules.Climb : 0f;
+        float climbs = rise < 0f ? rise : steers.Height > 0 ? rise : steers.Height < 0 ? -rules.Climb : ship.Empty > Forsaken ? -ForsakenSinks : 0f;
         // A ship under way answers better.
         float answers = 0.5f + 0.5f * MathF.Min(1f, new Vector2(at.Speed.X, at.Speed.Z).Length() / 3f);
         return new ShipWish(new Vector3(0f, climbs, -speed), steers.Rudder == 0 ? 0f : -steers.Rudder * MathF.Round(rules.Spin(shape) * answers * 50f) / 50f);
@@ -185,7 +189,7 @@ public sealed partial class GameServer
         var rules = _options.Data.Ships!;
         var shape = ship.Shape;
         return new ShipState((sbyte)MathF.Round(ship.Throttle * 100f), (sbyte)ship.Steers.Rudder, (sbyte)ship.Steers.Height, (int)(shape.LiftGrams / 1000), (int)((shape.Grams + ship.Cargo + 999) / 1000),
-            ship.Burning, (byte)ship.Engines.Count, FuelOf(ship, rules), (byte)MathF.Round(ship.Wind * 100f), ship.Tied >= 0, ship.Manned);
+            ship.Burning, (byte)ship.Engines.Count, FuelOf(ship, rules), (byte)MathF.Round(ship.Wind * 100f), ship.Tied >= 0, ship.Manned, ship.Shore);
     }
 
     private void TellStates()

@@ -310,7 +310,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "avenger" ? new BanditPilot(_session, Prompt, () => _hud.Jobs.Text)
                     : role is "shipwright" or "stowaway" or "salvager" ? new ShipwrightPilot(_session, role)
                     : role == "deckhand" ? new ShipPilot(_session, args.Get("name", ""), args.Get("deckhands", 4), _ships)
-                    : role is "captain" or "sailmate" ? new CaptainPilot(_session, role, _ships, Prompt)
+                    : role is "captain" or "sailmate" or "docker" ? new CaptainPilot(_session, role, _ships, Prompt)
                     : role == "rafter" ? new RaftPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
                 : new Autopilot(_session, args.Get("seconds", 60));

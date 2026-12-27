@@ -659,6 +659,13 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    /// <summary>Ties up the ship that they steer to whatever is close, or unties it.</summary>
+    public void TieShip()
+    {
+        _writer.Begin(MessageType.TieShip);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     /// <summary>Lets go of whatever is on the shoulder, or of the cart.</summary>
     public void PutDown()
     {

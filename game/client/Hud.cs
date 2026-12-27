@@ -142,7 +142,7 @@ public partial class Hud : CanvasLayer
         _tooHeavy.Text = $"Too heavy: the ship sinks. It weighs {s.Weight} kg, but its balloons only carry {s.Lift} kg";
         if (!steers)
             return;
-        _shipSpeed.Text = $"{ahead * 3.6f:0} km/h{(s.Throttle < 0 ? ", backwards" : "")}{(up > 0.2f ? ", rising" : up < -0.2f ? ", sinking" : "")}";
+        _shipSpeed.Text = s.Tied ? "Tied up. It stays here until you fly off" : $"{ahead * 3.6f:0} km/h{(s.Throttle < 0 ? ", backwards" : "")}{(up > 0.2f ? ", rising" : up < -0.2f ? ", sinking" : "")}";
         _throttle.Show(Mathf.Abs(s.Throttle), s.Throttle < 0 ? new Color(0.85f, 0.55f, 0.3f) : new Color(0.45f, 0.75f, 0.9f), false, clock);
         bool full = s.Weight * 1.05f > s.Lift;
         _load.Show(s.Lift == 0 ? 100f : Mathf.Min(100f, 100f * s.Weight / s.Lift), full ? new Color(0.85f, 0.28f, 0.25f) : new Color(0.7f, 0.65f, 0.5f), full, clock);
