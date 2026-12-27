@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Cloudwall.Game.Client.Art;
 using Cloudwall.Game.Client.Scenery;
 using Cloudwall.Game.World;
 using Cloudwall.Shared.Items;
@@ -11,13 +12,18 @@ namespace Cloudwall.Game.Client;
 /// <summary>Draws logs, felled trees and dropped things. Logs and trunks at rest are made solid, so that walking into them is predicted correctly.</summary>
 public partial class ObjectField(ClientSession session) : Node3D
 {
-    private static readonly Mesh Log = new CylinderMesh
-    {
-        Height = LogShape.Length, TopRadius = LogShape.Radius, BottomRadius = LogShape.Radius, RadialSegments = 12, Rings = 1,
-        Material = Look.Material("cloth", ("color", new Color(0.42f, 0.29f, 0.19f))),
-    };
+    private static Node3D Log() => Inside(new MeshInstance3D { Mesh = Arts.Mesh("log"), Scale = new Vector3(LogShape.Radius * 2f, LogShape.Length, LogShape.Radius * 2f) });
 
-    private readonly Dictionary<uint, Mesh> _drops = [];
+    /// <summary>In a node of its own, as this one gets moved around.</summary>
+    private static Node3D Inside(Node3D what)
+    {
+        var node = new Node3D();
+        node.AddChild(what);
+        return node;
+    }
+
+    /// <summary>Small things that lie around. They bob a little, so that one sees them in the grass.</summary>
+    private readonly Dictionary<uint, Node3D> _bobbing = [];
     private readonly Dictionary<uint, FireModel> _fires = [];
     private readonly Dictionary<(float Radius, float Length), CapsuleShape3D> _capsules = [];
     private readonly Dictionary<uint, (Node3D View, Rid Body)> _logs = [];
@@ -59,7 +65,7 @@ public partial class ObjectField(ClientSession session) : Node3D
                 body = NewBody(item.Form);
             _logs[item.Id] = log = (item.Kind == ObjectKind.Trunk ? Trunk(item.Form) : item.Kind == ObjectKind.Cart ? new CartModel() : item.Kind == ObjectKind.Horse ? new HorseModel(item.Form.Variant, saddle: true) : item.Kind == ObjectKind.Boat ? new BoatModel() : item.Kind == ObjectKind.Flyer ? new FlyerModel(item.Form.Flyer, saddle: true) : item.Kind == ObjectKind.Cannon ? new CannonModel() : item.Kind == ObjectKind.Bench ? new BenchModel()
                 : item.Kind == ObjectKind.Campfire ? new FireModel() : item.Kind == ObjectKind.Cache ? new ChestModel(item.State) : item.Kind == ObjectKind.Camp ? new CampModel((CampThing)item.Form.Variant)
-                : new MeshInstance3D { Mesh = item.Kind == ObjectKind.Log ? Log : DropMesh(item.Items) }, body);
+                : item.Kind == ObjectKind.Log ? Log() : Drop(item.Id, item.Items), body);
             AddChild(log.View);
             if (item.Form.Rideable)
                 _mounts.Add(item.Id);
@@ -145,18 +151,21 @@ public partial class ObjectField(ClientSession session) : Node3D
         return body;
     }
 
-    /// <summary>A box in the color of the item. A bag of several things is brown.</summary>
-    private Mesh DropMesh(ItemStack items)
+    /// <summary>A picture of the item, or a sack for a bag of several things. What is too large to carry along lies there itself.</summary>
+    private Node3D Drop(uint id, ItemStack items)
     {
-        uint color = items.Empty || items.Item >= session.Data.Items.Count ? 0x6b4a2fu : session.Data.ColorOf(items);
-        if (!_drops.TryGetValue(color, out var mesh))
-            _drops[color] = mesh = new BoxMesh
-            {
-                Size = !items.Empty && session.Data.Items[items.Item].Large ? new Vector3(1.8f, DropShape.Height, 0.5f)
-                    : new Vector3(DropShape.Width, DropShape.Height, DropShape.Width),
-                Material = Look.Material("cloth", ("color", new Color(color << 8 | 0xFF))),
-            };
-        return mesh;
+        if (items.Empty || items.Item >= session.Data.Items.Count)
+            return Inside(Arts.Model("sack", new Vector3(0, -DropShape.Height / 2f, 0)));
+        var kind = session.Data.Items[items.Item];
+        if (kind.Large)
+        {
+            var large = CartModel.Large(kind, session.Data);
+            large.RotationDegrees += new Vector3(0, 90, 0);
+            return Inside(large);
+        }
+        var picture = CharacterView.Trinket(kind, 0.42f);
+        _bobbing[id] = picture;
+        return Inside(picture);
     }
 
     private void OnGone(uint id)
@@ -167,6 +176,7 @@ public partial class ObjectField(ClientSession session) : Node3D
         _aboard.Remove(id);
         _fires.Remove(id);
         _mounts.Remove(id);
+        _bobbing.Remove(id);
         log.View.QueueFree();
         if (log.Body.IsValid)
             PhysicsServer3D.FreeRid(log.Body);
@@ -184,6 +194,9 @@ public partial class ObjectField(ClientSession session) : Node3D
                 flyer.Step(delta, stands: true);
             else
                 (_logs[id].View as BoatModel)?.Step(delta, rowed: false);
+        float time = Time.GetTicksMsec() / 1000f;
+        foreach (var (id, picture) in _bobbing)
+            picture.Position = new Vector3(0, 0.14f + 0.05f * Mathf.Sin(time * 2.4f + id), 0);
         foreach (uint id in _aboard)
         {
             var item = session.Objects[id];

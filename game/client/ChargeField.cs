@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Cloudwall.Game.Client.Art;
 using Cloudwall.Game.World;
 using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Net;
@@ -94,7 +95,7 @@ public partial class ChargeField(ClientSession session, GodotCollision solid) : 
     private void OnSet(uint id, NVector3 at, float seconds)
     {
         var view = new Node3D { Position = at.ToGodot() };
-        view.AddChild(new MeshInstance3D { Mesh = Keg(), Position = new Vector3(0f, 0.2f, 0f), MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.45f, 0.22f, 0.14f) } });
+        view.AddChild(Arts.Model("keg", scale: 0.85f));
         var spark = new OmniLight3D { Position = new Vector3(0f, 0.55f, 0f), LightColor = new Color(1f, 0.75f, 0.35f), OmniRange = 3.5f };
         view.AddChild(spark);
         view.AddChild(new CpuParticles3D

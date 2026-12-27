@@ -14,12 +14,16 @@ namespace Cloudwall.Shared.World;
 /// <param name="Powers">The essences they took in. Here together with the pack, so that none is ever both in there and used.</param>
 /// <param name="Jobs">What traders promised them coins for.</param>
 /// <param name="ClanReady">From when on they can be in a clan again after they left one, in seconds since 1970.</param>
+/// <param name="Figure">Which body they have, as they last chose.</param>
 public sealed record PlayerRecord(string Name, int Start, MoveState State, float Ground, SavedStack[] Pack, string[]? Known = null, Vitals? Vitals = null,
-    Sleep Sleep = default, long BedReady = 0, Powers Powers = default, long ClanReady = 0, Job[]? Jobs = null)
+    Sleep Sleep = default, long BedReady = 0, Powers Powers = default, long ClanReady = 0, Job[]? Jobs = null, Figure Figure = Figure.Man)
 {
     /// <summary>Names that differ only in capital letters are the same player.</summary>
     public static string KeyOf(string name) => name.ToLowerInvariant();
 }
+
+/// <summary>The bodies that players choose from. Only looks differ.</summary>
+public enum Figure : byte { Man, Woman }
 
 /// <param name="Members">Their keys, in the order in which they joined. Without any, the clan is gone.</param>
 public sealed record SavedClan(uint Id, string Name, string[] Members);

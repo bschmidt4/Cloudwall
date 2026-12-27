@@ -1,16 +1,21 @@
+using System;
 using System.Collections.Generic;
+using Cloudwall.Game.Client.Art;
 using Cloudwall.Game.Client.Scenery;
 using Cloudwall.Shared;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
 using Godot;
 
 namespace Cloudwall.Game.Client;
 
-/// <summary>A stand-in traveler built from simple shapes, until there is a real character model.</summary>
+/// <summary>
+/// A person: a body that walks, climbs, swims and fights, with whatever they wear, hold and ride. Clips move the legs. The arms are taken over
+/// by hand whenever a weapon is raised or a shield held up, because others have to see that at exactly the right moment.
+/// </summary>
 public partial class CharacterView : Node3D
 {
-    private readonly ShaderMaterial _tunic = null!;
     private readonly Label3D _name = new()
     {
         Position = new Vector3(0, 2.2f, 0), FontSize = 48, PixelSize = 0.006f, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
@@ -21,13 +26,48 @@ public partial class CharacterView : Node3D
         Text = "• • •", Position = new Vector3(0, 2.45f, 0), FontSize = 40, PixelSize = 0.006f, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Visible = false,
     };
     /// <summary>Everything but the name, so the body can lean without moving it.</summary>
-    private readonly Node3D _body = new();
-    private float _flash, _lean, _drop;
+    private readonly Node3D _lean = new();
+    private readonly Puppet _body = null!;
+    private readonly string _figure = "man";
+    private float _flash, _tilt;
     private Ridden? _rides;
     private Node3D? _mount;
     /// <summary>How much higher someone sits than they would stand.</summary>
     private float _seat;
-    private readonly List<MeshInstance3D> _legs = [];
+
+    // The bones that are turned by hand
+    private readonly int _rightArm, _rightElbow, _rightHand, _leftArm, _leftElbow, _leftHand, _leftHip, _leftKnee, _leftFoot, _rightHip, _rightKnee, _rightFoot, _chest;
+    private readonly Node3D _head = null!;
+    /// <summary>What is in the right hand: Y points back up the arm, and -Z is where a blade points.</summary>
+    private readonly Node3D _grip = new();
+    /// <summary>The same for the left lower arm, which carries the shield.</summary>
+    private readonly Node3D _strap = new();
+
+    public CharacterView() : this(Figure.Man, "") { }
+
+    public CharacterView(Figure figure, string label) : this(figure == Figure.Woman ? "woman" : "man", label) { }
+
+    /// <param name="model">Which baked person it is.</param>
+    public CharacterView(string model, string label)
+    {
+        _figure = model;
+        AddChild(_lean);
+        AddChild(_name);
+        AddChild(_voice);
+        ShowAs(label);
+        _lean.AddChild(_body = new Puppet(model, model + "-rig"));
+        int Of(string bone) => _body.Bone("mixamorig_" + bone);
+        (_rightArm, _rightElbow, _rightHand) = (Of("RightArm"), Of("RightForeArm"), Of("RightHand"));
+        (_leftArm, _leftElbow, _leftHand) = (Of("LeftArm"), Of("LeftForeArm"), Of("LeftHand"));
+        (_leftHip, _leftKnee, _leftFoot) = (Of("LeftUpLeg"), Of("LeftLeg"), Of("LeftFoot"));
+        (_rightHip, _rightKnee, _rightFoot) = (Of("RightUpLeg"), Of("RightLeg"), Of("RightFoot"));
+        _chest = Of("Spine1");
+        _head = _body.Attach(Of("Head"));
+        _lean.AddChild(_grip);
+        _lean.AddChild(_strap);
+    }
+
+    // --- Riding --------------------------------------------------------------------------------
 
     /// <summary>Puts them on a horse or in a boat, or takes that away again.</summary>
     public void Ride(Ridden? what)
@@ -42,95 +82,28 @@ public partial class CharacterView : Node3D
         if (_mount != null)
             AddChild(_mount);
         (_mount as BoatModel)?.Show(what!.Value.Cargo);
-        bool horse = what?.Form.Kind is ObjectKind.Horse or ObjectKind.Flyer;
-        _seat = what == null ? 0f : what.Value.Form.Kind switch { ObjectKind.Horse => 0.95f, ObjectKind.Flyer => FlyerModel.Back * what.Value.Form.Flyer.Size - Locomotion.FlyerBelow - 0.62f, _ => -0.3f };
+        // Sitting, their hips are half a meter up already.
+        _seat = what == null ? 0f : what.Value.Form.Kind switch { ObjectKind.Horse => HorseModel.Back - 0.52f, ObjectKind.Flyer => FlyerModel.Back * what.Value.Form.Flyer.Size - Locomotion.FlyerBelow - 0.52f, _ => -0.12f };
         if (_mount is FlyerModel)
             _mount.Position = new Vector3(0, -Locomotion.FlyerBelow, 0);
-        for (int i = 0; i < 2; i++)
-        {
-            float side = i == 0 ? -1f : 1f;
-            // Astride, or stretched out in front of them
-            _legs[i].Position = what == null ? new Vector3(side * 0.13f, 0.37f, 0) : horse ? new Vector3(side * 0.4f, 0.42f, -0.06f) : new Vector3(side * 0.13f, 0.66f, -0.36f);
-            _legs[i].RotationDegrees = what == null ? Vector3.Zero : horse ? new Vector3(-12, 0, side * 24) : new Vector3(80, 0, 0);
-        }
         _name.Position = new Vector3(0, 2.2f + _seat, 0);
         _voice.Position = new Vector3(0, 2.45f + _seat, 0);
     }
-    /// <summary>The right arm turns around this shoulder, and whatever is in hand turns with it.</summary>
-    private readonly Node3D _shoulder = new() { Position = new Vector3(0.26f, 1.36f, 0) };
-    /// <summary>The left arm, with a shield on it.</summary>
-    private readonly Node3D _left = new() { Position = new Vector3(-0.26f, 1.36f, 0) };
-    private MeshInstance3D? _shield;
-    private bool _weapon, _bow, _staff, _winding, _guarding;
-    /// <summary>1 while a weapon is held up to strike, and while guarding.</summary>
-    private float _raised, _guard;
-    private Node3D? _tool;
-    private ushort? _held;
-    /// <summary>1 at the start of a swing, 0 when there is none.</summary>
-    private float _swing;
-    private const float SwingSeconds = 0.42f, SecondsBetweenSwings = Locomotion.AttackTicks * SimConfig.TickDelta;
-    /// <summary>Time until a held button swings again.</summary>
-    private float _untilNext;
 
-    public CharacterView() : this(Colors.White, "") { }
+    private bool Astride => _rides?.Form.Kind is ObjectKind.Horse or ObjectKind.Flyer;
 
-    public CharacterView(Color color, string label)
-    {
-        AddChild(_body);
-        AddChild(_name);
-        AddChild(_voice);
-        ShowAs(label);
-        _tunic = Look.Material("cloth", ("color", color));
-        var skin = Look.Material("cloth", ("color", new Color(0.86f, 0.66f, 0.5f)));
-        var dark = Look.Material("cloth", ("color", new Color(0.28f, 0.2f, 0.16f)));
-        void Part(Mesh mesh, Material material, Vector3 at, Vector3 degrees = default) =>
-            _body.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = material, Position = at, RotationDegrees = degrees });
+    // --- Moving --------------------------------------------------------------------------------
 
-        foreach (float side in new[] { -0.13f, 0.13f })
-        {
-            var leg = new MeshInstance3D { Mesh = new CapsuleMesh { Radius = 0.1f, Height = 0.75f }, MaterialOverride = dark, Position = new Vector3(side, 0.37f, 0) };
-            _legs.Add(leg);
-            _body.AddChild(leg);
-        }
-        _body.AddChild(_left);
-        _left.AddChild(new MeshInstance3D
-        {
-            Mesh = new CapsuleMesh { Radius = 0.075f, Height = 0.66f }, MaterialOverride = _tunic, Position = new Vector3(-0.04f, -0.28f, 0), RotationDegrees = new Vector3(0, 0, -11.7f),
-        });
-        _body.AddChild(_shoulder);
-        _shoulder.AddChild(new MeshInstance3D
-        {
-            Mesh = new CapsuleMesh { Radius = 0.075f, Height = 0.66f }, MaterialOverride = _tunic, Position = new Vector3(0.04f, -0.28f, 0), RotationDegrees = new Vector3(0, 0, 11.7f),
-        });
-        Part(new CylinderMesh { TopRadius = 0.2f, BottomRadius = 0.31f, Height = 0.8f }, _tunic, new Vector3(0, 1.0f, 0));
-        Part(new CylinderMesh { TopRadius = 0.265f, BottomRadius = 0.275f, Height = 0.08f }, dark, new Vector3(0, 0.94f, 0));
-        Part(new SphereMesh { Radius = 0.2f, Height = 0.42f }, skin, new Vector3(0, 1.58f, 0));
-        // Hood, open toward the face (-Z)
-        Part(new SphereMesh { Radius = 0.245f, Height = 0.5f }, _tunic, new Vector3(0, 1.62f, 0.07f));
-        Part(new CylinderMesh { TopRadius = 0.12f, BottomRadius = 0.34f, Height = 0.95f }, dark, new Vector3(0, 0.98f, 0.13f), new Vector3(-8, 0, 0));
-    }
-
-    private bool _posed, _stands;
+    private bool _posed, _stands, _down;
     /// <summary>Whether what they hold on to tries to throw them off.</summary>
     public bool Bucks;
     private Node3D? _glider;
-
-    /// <summary>Two sloping wings of hide on a frame of branches.</summary>
-    private static Node3D GliderModel()
-    {
-        var glider = new Node3D { Position = new Vector3(0, 2.35f, 0) };
-        var sail = Look.Material("cloth", ("color", new Color(0.8f, 0.66f, 0.38f)));
-        var wood = Look.Material("cloth", ("color", new Color(0.42f, 0.29f, 0.19f)));
-        void Part(Mesh mesh, Material material, Vector3 at, Vector3 degrees) =>
-            glider.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = material, Position = at, RotationDegrees = degrees });
-        foreach (float side in new[] { -1f, 1f })
-        {
-            Part(new BoxMesh { Size = new Vector3(1.7f, 0.03f, 1.1f) }, sail, new Vector3(side * 0.8f, 0.12f, 0.1f), new Vector3(-4, side * -14, side * -14));
-            Part(new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.02f, Height = 0.95f, RadialSegments = 5 }, wood, new Vector3(side * 0.3f, -0.15f, 0), new Vector3(0, 0, side * -25));
-        }
-        Part(new CylinderMesh { TopRadius = 0.025f, BottomRadius = 0.025f, Height = 1.5f, RadialSegments = 5 }, wood, new Vector3(0, 0.3f, 0.05f), new Vector3(90, 0, 0));
-        return glider;
-    }
+    private MoveFlags _flags;
+    private Vector3? _was;
+    private ushort _wasOn;
+    /// <summary>How they move over whatever they stand on, as seen from themselves.</summary>
+    private Vector3 _pace;
+    private float _rolls, _airborne;
 
     private ushort _on;
     private Vector3 _late;
@@ -148,6 +121,18 @@ public partial class CharacterView : Node3D
         (_on, _placed) = (on, true);
         _late *= Mathf.Exp(-6f * delta);
         Position = at + _late;
+    }
+
+    /// <summary>Tells how far their feet got since the last time. Islands and ships that carry them don't count.</summary>
+    /// <param name="at">Where they are on whatever they stand on.</param>
+    /// <param name="facing">Which way they look there.</param>
+    public void Tread(Vector3 at, float facing, ushort on, float delta)
+    {
+        if (delta <= 0f)
+            return;
+        var moved = _was is { } was && on == _wasOn && at.DistanceSquaredTo(was) < 9f ? (at - was) / delta : default;
+        (_was, _wasOn) = (at, on);
+        _pace = _pace.Lerp(moved.Rotated(Vector3.Up, -facing), 1f - Mathf.Exp(-12f * delta));
     }
 
     public void ShowAs(string name) => _name.Text = name;
@@ -168,30 +153,23 @@ public partial class CharacterView : Node3D
         _voice.Scale = Vector3.One * (muted ? 0.6f : loudness switch { Loudness.Whisper => 0.6f, Loudness.Shout => 1.6f, _ => 1f });
     }
 
-    /// <summary>Placeholder poses: lean forward to swim, lie against the wall to climb.</summary>
     /// <param name="swings">Whether to swing for as long as the attack button is down. Otherwise call <see cref="Swing"/> for each attack.</param>
     public void Pose(float facing, MoveFlags flags, bool swings)
     {
         bool glides = (flags & MoveFlags.Gliding) != 0;
         if (glides && _glider == null)
-            AddChild(_glider = GliderModel());
+            AddChild(_glider = Arts.Model("glider", new Vector3(0, 1.98f, 0)));
         else if (!glides && _glider != null)
         {
             _glider.QueueFree();
             _glider = null;
         }
         Rotation = new Vector3(0, facing, 0);
+        if ((flags & MoveFlags.Dodging) != 0 && (_flags & MoveFlags.Dodging) == 0)
+            _rolls = RollSeconds;
+        _flags = flags;
         _stands = (flags & MoveFlags.Grounded) != 0;
-        bool down = (flags & MoveFlags.Down) != 0;
-        float target = down ? -1.5f : (flags & MoveFlags.Swimming) != 0 ? -1.1f : (flags & MoveFlags.Climbing) != 0 ? -0.12f : glides ? -0.5f
-            : (flags & MoveFlags.Staggered) != 0 ? 0.35f : (flags & MoveFlags.Dodging) != 0 ? -0.45f : (flags & MoveFlags.Sprinting) != 0 ? _rides != null ? -0.3f : -0.22f : 0f;
-        // Whoever comes into view asleep was lying there already.
-        float blend = _posed ? 0.15f : 1f;
-        _posed = true;
-        _lean = Mathf.Lerp(_lean, target, blend);
-        _body.Rotation = new Vector3(_lean, 0, 0);
-        _drop = Mathf.Lerp(_drop, down ? 0.85f : 0f, blend);
-        _body.Position = new Vector3(0, (_rides != null ? 0f : -_lean * 0.75f) - _drop + _seat, _rides != null ? -_lean * 0.6f : 0f);
+        _down = (flags & MoveFlags.Down) != 0;
         bool winding = (flags & MoveFlags.Winding) != 0;
         _guarding = (flags & MoveFlags.Guarding) != 0;
         // A weapon that comes down was swung, unless something kept them from it.
@@ -202,6 +180,84 @@ public partial class CharacterView : Node3D
             Swing();
     }
 
+    private const float RollSeconds = 0.62f;
+
+    /// <summary>Chooses the clip that goes with what they do.</summary>
+    private void Move(float delta)
+    {
+        bool Is(MoveFlags flag) => (_flags & flag) != 0;
+        float ahead = -_pace.Z, over = new Vector2(_pace.X, _pace.Z).Length();
+        _rolls = Mathf.MoveToward(_rolls, 0f, delta);
+        _airborne = _stands ? 0f : _airborne + delta;
+        if (_down)
+            // Whoever comes into view asleep was lying there already.
+            _body.Play("sleep", 0.5f, blend: _posed ? 0.22f : 0f);
+        else if (_rides != null)
+            _body.Play("sit", 0.6f, blend: _posed ? -1f : 0f);
+        else if (Is(MoveFlags.Gliding))
+            _body.Play("hang");
+        else if (Is(MoveFlags.Swimming))
+        {
+            if (over > 0.6f)
+                _body.Play("swim", Mathf.Clamp(over / 2.2f, 0.7f, 1.6f));
+            else
+                _body.Play("tread");
+        }
+        else if (Is(MoveFlags.Climbing))
+            _body.Play("climb", Mathf.Clamp((_pace.Y + Mathf.Abs(_pace.X)) / 1.5f, -1.3f, 1.3f));
+        else if (_rolls > 0f)
+        {
+            // Backwards is a hop out of the way, which the same clip shows well enough the other way round.
+            if (_body.Clip != "roll")
+                _body.Restart("roll", 1.83f / RollSeconds * 0.85f, 0.15f);
+        }
+        else if (_airborne > 0.12f)
+        {
+            if (_pace.Y < -9f)
+                _body.Play("fall");
+            else if (_body.Clip != "jump")
+                _body.Play("jump", 0.9f, 0.55f, 0.1f);
+        }
+        else if (over < 0.35f)
+            _body.Play("idle");
+        else
+        {
+            float way = ahead < -0.3f * over ? -1f : 1f;
+            if (over < 2.4f)
+                _body.Play("walk", way * Mathf.Clamp(over / 1.5f, 0.6f, 1.6f));
+            else
+                _body.Play("run", way * Mathf.Clamp(over / 5.2f, 0.75f, 1.5f));
+        }
+        _posed = true;
+        _body.Step(delta);
+        float tilt = Is(MoveFlags.Staggered) ? 0.3f : Astride && Is(MoveFlags.Sprinting) ? -0.3f : Is(MoveFlags.Gliding) ? -0.35f : 0f;
+        _tilt = Mathf.Lerp(_tilt, tilt, 1f - Mathf.Exp(-10f * delta));
+        _lean.Rotation = new Vector3(_tilt, 0, 0);
+        _lean.Position = new Vector3(0, _seat, _glider != null ? -_tilt * -1.6f : 0f);
+        if (!Astride)
+            return;
+        // Legs around whatever they ride
+        _body.Point(_leftHip, _leftKnee, new Vector3(-0.72f, -0.55f, -0.42f));
+        _body.Point(_rightHip, _rightKnee, new Vector3(0.72f, -0.55f, -0.42f));
+        _body.Point(_leftKnee, _leftFoot, new Vector3(0.06f, -1f, 0.28f));
+        _body.Point(_rightKnee, _rightFoot, new Vector3(-0.06f, -1f, 0.28f));
+    }
+
+    // --- Arms ----------------------------------------------------------------------------------
+
+    private bool _weapon, _bow, _staff, _winding, _guarding, _large;
+    /// <summary>1 while a weapon is held up to strike, and while guarding.</summary>
+    private float _raised, _guard;
+    private Node3D? _tool, _shield;
+    private ushort? _held;
+    /// <summary>1 at the start of a swing, 0 when there is none.</summary>
+    private float _swing;
+    private const float SwingSeconds = 0.42f, SecondsBetweenSwings = Locomotion.AttackTicks * SimConfig.TickDelta;
+    /// <summary>Time until a held button swings again.</summary>
+    private float _untilNext;
+    /// <summary>How much each arm is turned by hand instead of by a clip.</summary>
+    private float _rightShare, _leftShare;
+
     /// <summary>Starts a swing, unless one is under way. The next follows as long after this one as real attacks do.</summary>
     public void Swing()
     {
@@ -210,107 +266,141 @@ public partial class CharacterView : Node3D
         _swing = _weapon ? 0.6f : _swing > 0f ? _swing : 1f;
     }
 
-    /// <summary>Puts something in the hand: a tool on a handle, or a lump of anything else.</summary>
+    private void Reach(float delta)
+    {
+        // Up over the shoulder, then down hard. A bow is held out in front instead.
+        const float rest = 0.5f;
+        float high = _bow || _large ? 1.55f : 2.6f, done = 1f - _swing;
+        _raised = Mathf.MoveToward(_raised, _winding ? 1f : 0f, delta * 8f);
+        _guard = Mathf.MoveToward(_guard, _guarding ? 1f : 0f, delta * 10f);
+        bool strikes = _swing > 0f;
+        // Behind the shield if there is one, or else with the weapon across the chest.
+        float across = _shield == null ? _guard : 0f;
+        float right = !strikes ? Mathf.Lerp(Mathf.Lerp(rest, high, _raised), 1.15f, across)
+            : done < 0.4f ? Mathf.Lerp(rest, 2.6f, done / 0.4f) : Mathf.Lerp(2.6f, 0.55f, Mathf.Min(1f, (done - 0.4f) / 0.3f));
+        bool gun = _bow || _large;
+        float wanted = _load != null || strikes || _raised > 0f || across > 0f ? 1f : _staff || _large ? 0.75f : 0f;
+        _rightShare = Mathf.MoveToward(_rightShare, wanted, delta * (strikes ? 14f : 7f));
+        float left = _bow && _raised > 0f ? _raised : _shield != null ? _guard : across;
+        _leftShare = Mathf.MoveToward(_leftShare, left > 0f ? 1f : 0f, delta * 9f);
+        if (_down || _glider != null)
+            _rightShare = _leftShare = 0f;
+
+        // The body turns into a blow.
+        float twist = strikes ? done < 0.4f ? done / 0.4f * -0.3f : Mathf.Lerp(-0.3f, 0.4f, Mathf.Min(1f, (done - 0.4f) / 0.3f)) * Mathf.Min(1f, _swing * 4f) : -0.3f * _raised * (gun ? 0f : 1f);
+        if (twist != 0f && !_down)
+            _body.Turn(_chest, new Quaternion(Vector3.Up, twist));
+
+        var turn = _load != null ? new Basis(Vector3.Right, 2.5f) : Basis.FromEuler(new Vector3(right, across * 1.1f, 0));
+        float bend = _load != null ? 0.9f : gun ? 0f : 0.35f;
+        Bend(_rightArm, _rightElbow, _rightHand, turn, bend, 0.05f, _rightShare);
+        Hand(_grip, _rightElbow, _rightHand, turn, _rightShare, 0.07f);
+
+        turn = Basis.FromEuler(_bow ? new Vector3(1.35f, -0.6f, 0) : _shield != null ? new Vector3(1.25f, -0.75f, 0) : new Vector3(0.95f, -0.7f, 0));
+        Bend(_leftArm, _leftElbow, _leftHand, turn, 0.45f, -0.05f, _leftShare);
+        Hand(_strap, _leftElbow, _leftHand, turn, _leftShare, -0.08f);
+        _swing = Mathf.MoveToward(_swing, 0f, delta / SwingSeconds);
+        _untilNext -= delta;
+    }
+
+    /// <summary>Points an arm somewhere. Without a turn it hangs down.</summary>
+    /// <param name="bend">How much further the lower arm turns.</param>
+    private void Bend(int arm, int elbow, int hand, in Basis turn, float bend, float outward, float share)
+    {
+        if (share <= 0f)
+            return;
+        _body.Point(arm, elbow, turn * new Vector3(outward * 3f, -1f, 0), share);
+        _body.Point(elbow, hand, turn * (new Basis(Vector3.Right, bend) * new Vector3(outward, -1f, 0)), share);
+    }
+
+    /// <summary>Puts what someone holds where the hand is, pointing away from the lower arm at a right angle.</summary>
+    private void Hand(Node3D grip, int elbow, int hand, in Basis turn, float share, float further)
+    {
+        Vector3 from = _body.PoseOf(elbow).Origin, to = _body.PoseOf(hand).Origin, up = (from - to).Normalized();
+        Vector3 side = Vector3.Right.Lerp(turn.X, share);
+        side = (side - up * side.Dot(up)).Normalized();
+        grip.Transform = new Transform3D(new Basis(side, up, side.Cross(up)), to - up * further);
+    }
+
+    // --- Things in hand ------------------------------------------------------------------------
+
+    /// <summary>Which model shows an item in hand, and how it lies there.</summary>
+    private static (string Model, Color Tint, float Glow)? ModelOf(ItemKind kind)
+    {
+        (string, Color, float)? One(string model, Color? tint = null, float glow = 0f) => (model, tint ?? Colors.White, glow);
+        return kind.Id switch
+        {
+            "stone_axe" => One("axe-stone"), "iron_axe" => One("axe-iron"), "stone_pick" => One("pick-stone"), "iron_pick" => One("pick-iron"),
+            "stone_shovel" => One("shovel"), "stone_hammer" => One("hammer"), "club" => One("club"),
+            "stone_spear" => One("spear-stone"), "fang_spear" => One("spear-stone", new Color(1f, 0.96f, 0.82f)), "iron_spear" => One("spear-iron"),
+            "stone_sword" => One("sword-stone"), "iron_sword" => One("sword-iron"), "sky_sword" => One("sword-sky", glow: 0.35f), "glass_blade" => One("sword-stone", new Color(0.42f, 0.36f, 0.62f), 0.2f),
+            "bow" => One("bow"), "matchlock" or "loaded_matchlock" => One("matchlock"), "grapple" => One("grapple"),
+            "staff_fire" => One("staff", new Color(1f, 0.55f, 0.4f), 0.5f), "staff_wind" => One("staff", new Color(0.6f, 1f, 0.85f), 0.5f),
+            "staff_ward" => One("staff", new Color(0.65f, 0.75f, 1f), 0.5f), "staff_leap" => One("staff", new Color(1f, 0.9f, 0.5f), 0.5f),
+            _ => null,
+        };
+    }
+
+    /// <summary>Puts something in the hand: a tool, or a small picture of anything else.</summary>
     public void Hold(ushort? item, GameData data)
     {
         if (item == _held)
             return;
         _held = item;
-        _weapon = _bow = _staff = false;
+        _weapon = _bow = _staff = _large = false;
         _tool?.QueueFree();
         _tool = _tip = null;
         if (item is not { } index || index >= data.Items.Count)
             return;
         var kind = data.Items[index];
-        _tool = new Node3D { Position = new Vector3(0.09f, -0.6f, 0) };
-        _shoulder.AddChild(_tool);
-        var color = Look.Material("cloth", ("color", new Color(kind.Color << 8 | 0xFF)));
-        void Part(Mesh mesh, Material material, Vector3 at, Vector3 degrees = default) =>
-            _tool.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = material, Position = at, RotationDegrees = degrees });
-        if (kind.Loads != null || kind.Bow is { Gun: true })
-        {
-            // Held along the arm once that points ahead, like a bow
-            _bow = kind.Bow != null;
-            var stock = Look.Material("cloth", ("color", new Color(0.42f, 0.29f, 0.19f)));
-            Part(new CylinderMesh { TopRadius = 0.022f, BottomRadius = 0.028f, Height = 1.15f, RadialSegments = 8 }, Look.Material("cloth", ("color", new Color(0.3f, 0.31f, 0.34f))), new Vector3(0f, -0.62f, 0.05f));
-            Part(new BoxMesh { Size = new Vector3(0.05f, 0.9f, 0.07f) }, stock, new Vector3(0f, -0.3f, 0f));
-            Part(new BoxMesh { Size = new Vector3(0.05f, 0.32f, 0.14f) }, stock, new Vector3(0f, 0.25f, -0.04f), new Vector3(12f, 0f, 0f));
-            Part(new BoxMesh { Size = new Vector3(0.06f, 0.06f, 0.06f) }, color, new Vector3(0.03f, -0.05f, 0.05f));
-            return;
-        }
-        if (kind.Bow != null)
-        {
-            _bow = true;
-            // Two limbs that bend back towards the archer, and a string between their ends. Upright once the arm points ahead.
-            foreach (float side in new[] { -1f, 1f })
-                Part(new CylinderMesh { TopRadius = 0.012f, BottomRadius = 0.025f, Height = 0.75f, RadialSegments = 6 }, color, new Vector3(0, -0.1f, side * 0.35f), new Vector3(side * 75f, 0, 0));
-            Part(new CylinderMesh { TopRadius = 0.005f, BottomRadius = 0.005f, Height = 1.42f, RadialSegments = 4 }, Look.Material("cloth", ("color", new Color(0.9f, 0.88f, 0.8f))), new Vector3(0, 0.02f, 0), new Vector3(90, 0, 0));
-            return;
-        }
-        if (kind.Spell != null)
-        {
-            // Used once for each press, so holding the button swings nothing.
-            _staff = true;
-            Part(new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.028f, Height = 1.5f, RadialSegments = 8 }, Look.Material("cloth", ("color", new Color(0.36f, 0.25f, 0.17f))), new Vector3(0f, 0f, -0.35f), new Vector3(-90f, 0f, 0f));
-            Part(new SphereMesh { Radius = 0.1f, Height = 0.2f, RadialSegments = 8, Rings = 4 }, new StandardMaterial3D { AlbedoColor = new Color(kind.Color << 8 | 0xFF), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded }, new Vector3(0f, 0f, -1.15f));
-            return;
-        }
-        if (kind.Grapple > 0)
-        {
-            // Thrown once for each press as well.
-            _staff = true;
-            Part(new TorusMesh { InnerRadius = 0.07f, OuterRadius = 0.12f, Rings = 14, RingSegments = 6 }, Look.Material("cloth", ("color", new Color(0.72f, 0.62f, 0.42f))), new Vector3(0f, -0.05f, 0.02f), new Vector3(0f, 0f, 90f));
-            Part(new CylinderMesh { TopRadius = 0.015f, BottomRadius = 0.015f, Height = 0.28f, RadialSegments = 6 }, color, new Vector3(0f, 0f, -0.24f), new Vector3(-90f, 0f, 0f));
-            for (int i = 0; i < 3; i++)
-                Part(new CylinderMesh { TopRadius = 0.004f, BottomRadius = 0.014f, Height = 0.16f, RadialSegments = 5 }, color,
-                    new Vector3(Mathf.Cos(i * Mathf.Tau / 3f) * 0.055f, Mathf.Sin(i * Mathf.Tau / 3f) * 0.055f, -0.33f), new Vector3(50f, 0f, i * 120f - 90f));
-            return;
-        }
-        if (kind.Weapon is { } weapon)
-        {
-            _weapon = true;
-            var wood = Look.Material("cloth", ("color", new Color(0.42f, 0.29f, 0.19f)));
-            if (weapon.TwoHanded)
-            {
-                Part(new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.025f, Height = 2.2f, RadialSegments = 8 }, wood, new Vector3(0, 0, -0.6f), new Vector3(-90, 0, 0));
-                Part(new CylinderMesh { TopRadius = 0f, BottomRadius = 0.06f, Height = 0.32f, RadialSegments = 4 }, color, new Vector3(0, 0, -1.8f), new Vector3(-90, 0, 0));
-            }
-            else if (weapon.Crush > 1f)
-            {
-                Part(new CylinderMesh { TopRadius = 0.09f, BottomRadius = 0.03f, Height = 0.95f, RadialSegments = 8 }, color, new Vector3(0, 0, -0.4f), new Vector3(-90, 0, 0));
-            }
-            else
-            {
-                Part(new BoxMesh { Size = new Vector3(0.03f, 0.09f, 0.95f) }, color, new Vector3(0, 0, -0.62f));
-                Part(new BoxMesh { Size = new Vector3(0.05f, 0.26f, 0.05f) }, wood, new Vector3(0, 0, -0.14f));
-                Part(new CylinderMesh { TopRadius = 0.025f, BottomRadius = 0.025f, Height = 0.24f, RadialSegments = 8 }, wood, Vector3.Zero, new Vector3(-90, 0, 0));
-            }
-            return;
-        }
-        if (kind.Tool == ToolKind.None)
-        {
-            Part(new BoxMesh { Size = new Vector3(0.18f, 0.18f, 0.3f) }, color, new Vector3(0, -0.05f, -0.1f));
-            return;
-        }
+        _tool = new Node3D();
+        _grip.AddChild(_tool);
+        // Used once for each press, so holding the button swings nothing.
+        _staff = kind.Spell != null || kind.Grapple > 0;
+        _bow = kind.Bow != null;
+        _large = kind.Loads != null || kind.Bow is { Gun: true };
+        _weapon = kind.Weapon != null && !_bow && !_large && !_staff;
         if (kind.Tool == ToolKind.Rod)
         {
             // Points up and ahead, whatever the arm does with other tools.
-            Part(new CylinderMesh { TopRadius = 0.008f, BottomRadius = 0.022f, Height = 2.4f, RadialSegments = 6 }, color, new Vector3(0, 0.45f, -0.95f), new Vector3(-65, 0, 0));
+            _tool.AddChild(new MeshInstance3D
+            {
+                Mesh = new CylinderMesh { TopRadius = 0.008f, BottomRadius = 0.022f, Height = 2.4f, RadialSegments = 5, Rings = 1 }, MaterialOverride = Arts.Painted("bark-palm"),
+                Position = new Vector3(0, 0.45f, -0.95f), RotationDegrees = new Vector3(-65, 0, 0),
+            });
             _tip = new Node3D { Position = new Vector3(0, 0.96f, -2.03f) };
             _tool.AddChild(_tip);
             return;
         }
-        Part(new CylinderMesh { TopRadius = 0.022f, BottomRadius = 0.025f, Height = 0.8f, RadialSegments = 8 },
-            Look.Material("cloth", ("color", new Color(0.42f, 0.29f, 0.19f))), new Vector3(0, 0, -0.25f), new Vector3(-90, 0, 0));
-        var (size, at) = kind.Tool switch
+        if (ModelOf(kind) is { } look)
         {
-            ToolKind.Axe => (new Vector3(0.05f, 0.24f, 0.17f), new Vector3(0, -0.1f, -0.58f)),
-            ToolKind.Pick => (new Vector3(0.05f, 0.56f, 0.07f), new Vector3(0, 0, -0.6f)),
-            ToolKind.Shovel => (new Vector3(0.2f, 0.03f, 0.26f), new Vector3(0, 0, -0.74f)),
-            _ => (new Vector3(0.12f, 0.24f, 0.12f), new Vector3(0, 0, -0.58f)),
-        };
-        Part(new BoxMesh { Size = size }, color, at);
+            var model = Arts.Model(look.Model);
+            _tool.AddChild(model);
+            model.SetInstanceShaderParameter("tint", look.Tint);
+            model.SetInstanceShaderParameter("glow", look.Glow);
+            if (_large)
+                // Held along the arm once that points ahead, like a bow
+                model.RotationDegrees = new Vector3(-90, 0, 0);
+            if (_bow && !_large)
+                _tool.AddChild(new MeshInstance3D
+                {
+                    Mesh = new CylinderMesh { TopRadius = 0.004f, BottomRadius = 0.004f, Height = 1.38f, RadialSegments = 3, Rings = 1 }, MaterialOverride = Look.Material("cloth", ("color", new Color(0.9f, 0.88f, 0.8f))),
+                    Position = new Vector3(0, 0.16f, 0), RotationDegrees = new Vector3(90, 0, 0),
+                });
+            return;
+        }
+        _tool.AddChild(Trinket(kind, 0.3f) is var trinket && trinket != null ? trinket : new Node3D());
+        trinket.Position = new Vector3(0, -0.06f, -0.08f);
     }
+
+    /// <summary>A picture of an item that stands upright and turns towards whoever looks at it.</summary>
+    public static Node3D Trinket(ItemKind kind, float size) => Arts.Icon(kind) is { } icon
+        ? new Sprite3D
+        {
+            Texture = icon, PixelSize = size / icon.GetWidth(), Billboard = BaseMaterial3D.BillboardModeEnum.FixedY, AlphaCut = SpriteBase3D.AlphaCutMode.Discard,
+            TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmaps, Shaded = true,
+        }
+        : new MeshInstance3D { Mesh = new BoxMesh { Size = Vector3.One * size * 0.6f }, MaterialOverride = Look.Material("cloth", ("color", new Color(kind.Color << 8 | 0xFF))) };
 
     private Node3D? _tip;
     /// <summary>The end of the fishing rod in hand, or null.</summary>
@@ -330,14 +420,15 @@ public partial class CharacterView : Node3D
         if (item is not { } index || index >= data.Items.Count)
             return;
         _load = CartModel.Large(data.Items[index], data);
-        _load.Position = new Vector3(0.38f, 1.62f, 0);
-        _body.AddChild(_load);
+        _load.Position = new Vector3(0.3f, 1.72f, 0);
+        _lean.AddChild(_load);
     }
+
+    // --- Clothes -------------------------------------------------------------------------------
 
     private (ushort? Head, ushort? Body, ushort? Arm) _worn;
     private readonly List<Node3D> _clothes = [];
 
-    /// <summary>Shows what is worn: a hat with a wide brim, and a cloak with a thick collar.</summary>
     public void Wear(ushort? head, ushort? body, ushort? arm, GameData data)
     {
         if (_worn == (head, body, arm))
@@ -345,34 +436,35 @@ public partial class CharacterView : Node3D
         _worn = (head, body, arm);
         _shield?.QueueFree();
         _shield = null;
-        if (arm is { } shield && shield < data.Items.Count)
-            _left.AddChild(_shield = new MeshInstance3D
-            {
-                Mesh = new CylinderMesh { TopRadius = 0.36f, BottomRadius = 0.36f, Height = 0.05f }, MaterialOverride = Look.Material("cloth", ("color", new Color(data.Items[shield].Color << 8 | 0xFF))),
-                Position = new Vector3(-0.17f, -0.45f, 0), RotationDegrees = new Vector3(0, 0, 90),
-            });
+        ItemKind? Of(ushort? item) => item is { } i && i < data.Items.Count ? data.Items[i] : null;
+        if (Of(arm) is { } shield)
+        {
+            _shield = Arts.Model(shield.Id switch { "shell_shield" => "shield-shell", "iron_shield" => "shield-iron", _ => "shield-wood" }, new Vector3(-0.09f, 0.04f, 0), new Vector3(0, 90, 0));
+            _strap.AddChild(_shield);
+        }
         foreach (var old in _clothes)
             old.QueueFree();
         _clothes.Clear();
-        void Part(ushort item, Mesh mesh, Vector3 at, Vector3 degrees = default)
+        if (Of(head) is { } hat)
         {
-            var part = new MeshInstance3D { Mesh = mesh, MaterialOverride = Look.Material("cloth", ("color", new Color(data.Items[item].Color << 8 | 0xFF))), Position = at, RotationDegrees = degrees };
-            _body.AddChild(part);
-            _clothes.Add(part);
+            var cap = Arts.Model(hat.Id switch { "straw_hat" => "hat-straw", "reed_mask" => "mask-reed", "hide_cap" => "cap-hide", "scale_cap" => "cap-scale", "sky_cap" => "cap-sky", _ => "cap-iron" });
+            // Women's heads sit a little lower.
+            cap.Position = (hat.Id == "reed_mask" ? new Vector3(0, 1.585f, -0.075f) : hat.Id == "straw_hat" ? new Vector3(0, 1.7f, -0.005f) : new Vector3(0, 1.585f, 0f)) * (_figure == "woman" ? new Vector3(1f, 0.968f, 1f) : Vector3.One);
+            _head.AddChild(cap);
+            _clothes.Add(cap);
         }
-        if (head is { } cap && cap < data.Items.Count && data.Items[cap].Armor > 0f)
-            Part(cap, new SphereMesh { Radius = 0.27f, Height = 0.34f, IsHemisphere = true }, new Vector3(0, 1.62f, 0.05f));
-        else if (head is { } hat && hat < data.Items.Count)
+        if (Of(body) is { } coat)
         {
-            Part(hat, new CylinderMesh { TopRadius = 0.44f, BottomRadius = 0.5f, Height = 0.04f }, new Vector3(0, 1.74f, 0.02f), new Vector3(-6, 0, 0));
-            Part(hat, new CylinderMesh { TopRadius = 0.13f, BottomRadius = 0.25f, Height = 0.22f }, new Vector3(0, 1.85f, 0.03f), new Vector3(-6, 0, 0));
-        }
-        if (body is { } vest && vest < data.Items.Count && data.Items[vest].Armor > 0f)
-            Part(vest, new CylinderMesh { TopRadius = 0.25f, BottomRadius = 0.32f, Height = 0.6f }, new Vector3(0, 1.12f, 0));
-        else if (body is { } cloak && cloak < data.Items.Count)
-        {
-            Part(cloak, new CylinderMesh { TopRadius = 0.27f, BottomRadius = 0.48f, Height = 1.1f }, new Vector3(0, 0.88f, 0.13f), new Vector3(-6, 0, 0));
-            Part(cloak, new TorusMesh { InnerRadius = 0.16f, OuterRadius = 0.36f }, new Vector3(0, 1.4f, 0.03f), new Vector3(-8, 0, 0));
+            string cloth = coat.Id switch
+            {
+                "fur_cloak" => "wear-fur", "bear_cloak" => "wear-bear", "toad_cloak" => "wear-toad", "spotted_cloak" => "wear-spotted", "ember_vest" => "wear-ember", "boar_vest" => "wear-bear",
+                "scale_vest" => "wear-scale", "iron_vest" => "wear-iron", "sky_vest" => "wear-sky", _ => "wear-hide",
+            };
+            var layer = _body.Dress(Garments.Cut(_figure, _body, coat.Id.EndsWith("cloak")));
+            layer.MaterialOverride = Arts.Painted(cloth);
+            if (coat.Id is "ember_vest" or "sky_vest")
+                layer.SetInstanceShaderParameter("glow", 0.35f);
+            _clothes.Add(layer);
         }
     }
 
@@ -383,23 +475,12 @@ public partial class CharacterView : Node3D
         (_mount as HorseModel)?.Step((float)delta, graze: false);
         (_mount as FlyerModel)?.Step((float)delta, _stands, Bucks);
         (_mount as BoatModel)?.Step((float)delta, rowed: true);
-        // Up over the shoulder, then down hard.
-        // A bow is held out in front instead.
-        float rest = _held == null || _bow ? 0f : 0.45f, high = _bow ? 1.55f : 2.5f, done = 1f - _swing;
-        _raised = Mathf.MoveToward(_raised, _winding ? 1f : 0f, (float)delta * 8f);
-        _guard = Mathf.MoveToward(_guard, _guarding ? 1f : 0f, (float)delta * 10f);
-        // Behind the shield if there is one, or else with the weapon across the chest.
-        _left.Rotation = new Vector3(_bow ? _raised * 1.35f : _shield != null ? _guard * 1.35f : _guard * 0.9f, _bow ? -_raised * 0.6f : _shield != null ? -_guard * 1.1f : 0f, 0);
-        float across = _shield == null ? _guard : 0f;
-        _shoulder.Rotation = new Vector3(_swing <= 0f ? Mathf.Lerp(Mathf.Lerp(rest, high, _raised), 1.1f, across) : done < 0.4f ? Mathf.Lerp(rest, 2.5f, done / 0.4f) : Mathf.Lerp(2.5f, 0.5f, Mathf.Min(1f, (done - 0.4f) / 0.3f)), across * 1.1f, 0);
-        // Both hands on the bar
-        if (_glider != null)
-            _left.Rotation = _shoulder.Rotation = new Vector3(2.7f, 0, 0);
-        _swing = Mathf.MoveToward(_swing, 0f, (float)delta / SwingSeconds);
-        _untilNext -= (float)delta;
+        Move((float)delta);
+        Reach((float)delta);
+        _body.Settle();
         if (_flash <= 0f)
             return;
         _flash = Mathf.MoveToward(_flash, 0f, (float)delta * 3f);
-        _tunic.SetShaderParameter("flash", _flash);
+        _body.Shade("flash", _flash);
     }
 }

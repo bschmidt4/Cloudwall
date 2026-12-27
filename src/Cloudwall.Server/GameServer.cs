@@ -426,7 +426,9 @@ public sealed partial class GameServer
     {
         ushort version = r.UInt16();
         string name = r.String(SimConfig.MaxNameLength * 4).Trim();
-        if (!r.Complete || !_waiting.Remove(peer))
+        // Older versions don't say, and should still hear that they are old.
+        var figure = version == SimConfig.ProtocolVersion ? (Figure)r.Byte() : Figure.Man;
+        if (!r.Complete || figure > Figure.Woman || !_waiting.Remove(peer))
             return false;
         if (version != SimConfig.ProtocolVersion)
         {
@@ -459,7 +461,7 @@ public sealed partial class GameServer
         var p = new ServerPlayer(peer, _nextId++, record?.Name ?? name, key)
         {
             Start = record != null && record.Start < _options.StartPoints ? record.Start : Random.Shared.Next(_options.StartPoints),
-            BedReady = record?.BedReady ?? 0, Powers = record?.Powers ?? default, ClanReady = record?.ClanReady ?? 0,
+            BedReady = record?.BedReady ?? 0, Powers = record?.Powers ?? default, ClanReady = record?.ClanReady ?? 0, Figure = figure,
         };
         if (record == null || record.Sleep.Fate == SleepFate.Killed || !TryReturn(p, record.State, record.Ground))
             Spawn(p);
@@ -751,7 +753,7 @@ public sealed partial class GameServer
         var state = Landing(p);
         float ground = state.Frame == 0 && _terrain != null
             ? _terrain.Map.StandingHeightAt(state.Position.X, state.Position.Z) : float.NaN;
-        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, state, ground, p.SavedPack, p.SavedKnown, p.Vitals, p.Sleep, p.BedReady, p.Powers, p.ClanReady, p.SavedJobs));
+        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, state, ground, p.SavedPack, p.SavedKnown, p.Vitals, p.Sleep, p.BedReady, p.Powers, p.ClanReady, p.SavedJobs, p.Figure));
     }
 
     /// <summary>Changes the ground, lifting anyone standing on it so that they aren't buried.</summary>
@@ -1192,6 +1194,7 @@ public sealed partial class GameServer
             _writer.Single(other.State.Facing);
             _writer.Byte(other.State.Seen);
             _writer.Byte((byte)SlumberOf(other));
+            _writer.Byte((byte)other.Figure);
             _writer.VarUInt(other.ShownHeld.Hand);
             _writer.VarUInt(other.ShownHeld.Shoulder);
             _writer.VarUInt(other.ShownHeld.Head);

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Cloudwall.Game.Client.Art;
 using Cloudwall.Game.Client.Scenery;
 using Cloudwall.Game.World;
 using Cloudwall.Shared.Net;
@@ -13,8 +14,6 @@ public partial class ArrowField(ClientSession session) : Node3D
     private readonly Dictionary<RemoteArrow, Node3D> _views = [];
     private readonly List<RemoteArrow> _gone = [];
 
-    private static readonly Material Wood = Look.Material("cloth", ("color", new Color(0.55f, 0.4f, 0.25f)));
-    private static readonly Material Feather = Look.Material("cloth", ("color", new Color(0.79f, 0.33f, 0.23f)));
     /// <summary>A faint line behind it, or nobody would see something so thin and fast.</summary>
     private static readonly StandardMaterial3D Trail = new()
     {
@@ -23,19 +22,20 @@ public partial class ArrowField(ClientSession session) : Node3D
 
     public ArrowField() : this(null!) { }
 
-    private static readonly Material Stone = Look.Material("cloth", ("color", new Color(0.3f, 0.31f, 0.33f)));
+    private static Material Stone => Arts.Stuff("iron", meters: 0.4f);
 
     private static Node3D Create(ShotLook look)
     {
         var node = new Node3D();
         if (look == ShotLook.Fire)
         {
-            foreach (var (size, back, color) in new[] { (0.2f, 0f, new Color(1f, 0.85f, 0.45f)), (0.15f, 0.25f, new Color(1f, 0.6f, 0.2f)), (0.1f, 0.5f, new Color(0.9f, 0.35f, 0.12f)) })
-                node.AddChild(new MeshInstance3D
-                {
-                    Mesh = new SphereMesh { Radius = size, Height = size * 2f, RadialSegments = 10, Rings = 5 }, Position = new Vector3(0f, 0f, back), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                    MaterialOverride = new StandardMaterial3D { AlbedoColor = color, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded },
-                });
+            foreach (var (size, back) in new[] { (0.75f, 0f), (0.55f, 0.3f), (0.35f, 0.6f) })
+            {
+                var flame = FireModel.Painted("flame", size, new Color(1.6f, 1.5f, 1.4f));
+                flame.Offset = Vector2.Zero;
+                flame.Position = new Vector3(0f, 0f, back);
+                node.AddChild(flame);
+            }
             node.AddChild(new OmniLight3D { LightColor = new Color(1f, 0.65f, 0.3f), OmniRange = 7f, LightEnergy = 2.5f });
             return node;
         }
@@ -51,12 +51,14 @@ public partial class ArrowField(ClientSession session) : Node3D
             });
             return node;
         }
-        void Part(Mesh mesh, Material material, float z) =>
-            node.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = material, Position = new Vector3(0, 0, z), RotationDegrees = new Vector3(-90, 0, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-        Part(new CylinderMesh { TopRadius = 0.014f, BottomRadius = 0.014f, Height = 0.8f, RadialSegments = 6 }, Wood, 0.4f);
-        Part(new CylinderMesh { TopRadius = 0f, BottomRadius = 0.035f, Height = 0.12f, RadialSegments = 4 }, Wood, 0f);
-        Part(new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.05f, Height = 0.16f, RadialSegments = 4 }, Feather, 0.74f);
-        Part(new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0f, Height = 2.4f, RadialSegments = 4 }, Trail, 2f);
+        var arrow = Arts.Model("arrow", new Vector3(0, 0, 0.4f));
+        arrow.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        node.AddChild(arrow);
+        node.AddChild(new MeshInstance3D
+        {
+            Mesh = new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0f, Height = 2.4f, RadialSegments = 4 }, MaterialOverride = Trail, Position = new Vector3(0, 0, 2f), RotationDegrees = new Vector3(-90, 0, 0),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
         return node;
     }
 

@@ -30,7 +30,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private bool _fell;
     private readonly Camera3D _camera = new() { Fov = 65, Far = 6000 };
     private readonly Hud _hud = new();
-    private readonly CharacterView _self = new(new Color(0.25f, 0.55f, 0.9f), "") { Visible = false };
+    private CharacterView _self = null!;
     private readonly Dictionary<uint, CharacterView> _others = [];
     private IslandField _islands = null!;
     private ShipField _ships = null!;
@@ -106,14 +106,15 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     public override void _Ready()
     {
         AddChild(_camera);
-        AddChild(_self);
+        var figure = args.Get("figure", "") switch { "woman" => Figure.Woman, "man" => Figure.Man, _ => JoinMenu.Chosen };
+        AddChild(_self = new CharacterView(figure, "") { Visible = false });
         AddChild(_hud);
         AddChild(_atmosphere);
         AddChild(_downfall);
 
         _collision = new GodotCollision(GetWorld3D().Space) { Watching = () => _session.Here };
         var net = LiteNetTransport.Connect(host, args.Get("port", SimConfig.DefaultPort));
-        _session = new ClientSession(net, playerName, _collision, lands: Mainland.Find);
+        _session = new ClientSession(net, playerName, _collision, lands: Mainland.Find) { Figure = figure };
         _flyers = new FlyerField(_session, _hud);
         _haul = new HaulView(_session, _flyers);
         _fire = new FireView(_session, _collision);
@@ -1154,6 +1155,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _self.Hold(state.Burden is Burden.None or Burden.Flyer && state.Buck == 0 ? _session.InHand?.Index : null, _session.Data);
         _self.Carry(state.Burden == Burden.Shoulder ? _session.Shoulder : null, _session.Data);
         _self.Wear(Worn(WornOn.Head), Worn(WornOn.Body), Worn(WornOn.Arm), _session.Data);
+        _self.Tread(local.ToGodot(), state.Facing, state.Frame, (float)delta);
         _self.Pose(facing, state.Flags, swings: false);
 
         ObjectPose? cart = null;
@@ -1171,7 +1173,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             var pose = entity.Sample(view);
             if (!_others.TryGetValue(id, out var other))
-                AddChild(_others[id] = other = new CharacterView(new Color(0.9f, 0.6f, 0.3f), entity.Name));
+                AddChild(_others[id] = other = new CharacterView(entity.Figure, entity.Name));
             // Drawn where they stood on the island then, but on the island where it is now.
             Placed under = _session.Frames.At(pose.Frame, now);
             // News of the ship they are on may still be on its way.
@@ -1183,6 +1185,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             other.Hold(entity.Shoulder == null ? entity.Held : null, _session.Data);
             other.Carry(entity.Shoulder, _session.Data);
             other.Wear(entity.Head, entity.Body, entity.Arm, _session.Data);
+            other.Tread(pose.Position.ToGodot(), pose.Facing, pose.Frame, (float)delta);
             other.Pose(under.FacingOut(pose.Facing), MoveState.FromSeen(pose.Flags), swings: true);
             other.ShowName(other.Position.DistanceSquaredTo(_camera.Position) < NameRange * NameRange);
             other.ShowMate(entity.Name != "" && _session.Clan?.Members.Any(m => m.Name == entity.Name) == true);

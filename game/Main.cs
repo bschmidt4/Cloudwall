@@ -18,6 +18,10 @@ public partial class Main : Node
         if (_args.Get("photos", "") is { Length: > 0 } folder)
             AddChild(new PhotoTour(folder, _args.Get("map", "") == "testland" ? World.Mainland.TestLand : World.Mainland.Map, _args.Get("time", DayTime.Always),
                 System.Enum.TryParse<SkyKind>(_args.Get("weather", ""), true, out var sky) ? sky : SkyKind.Clear, _args.Get("stops", "")));
+        else if (_args.Get("bake", "") is { Length: > 0 } art)
+            AddChild(new Client.Art.ArtBaker(art, _args.Get("only", "")));
+        else if (_args.Get("show", "") is { Length: > 0 } shown)
+            AddChild(new Client.Art.ArtShow(shown, _args.Get("ids", ""), _args.Get("across", 4), _args.Get("turn", 30f)) { Tilt = _args.Get("tilt", 0f) });
         else if (_args.Has("server") || OS.HasFeature("dedicated_server"))
             AddChild(new ServerMain(_args) { Name = "Server" });
         else if (_args.Get("name", "") is { Length: > 0 } name)

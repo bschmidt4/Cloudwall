@@ -13,6 +13,7 @@ public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null
     public uint Id { get; } = id;
     /// <summary>Empty for strangers. The server doesn't tell us who they are.</summary>
     public string Name { get; internal set; } = name;
+    public Figure Figure { get; internal set; }
     /// <summary>What they have in their hand, or null for nothing.</summary>
     public ushort? Held { get; internal set; }
     /// <summary>What they carry on their shoulder, or null for nothing.</summary>
@@ -296,6 +297,9 @@ public sealed class ClientSession : IDisposable
     /// <param name="tick">Such as from <see cref="ServerTick"/>.</param>
     public float? DayTimeAt(double tick) => _day is { } d && Data.Living is { } rules
         ? DayTime.At(Math.Max(0, d.Seconds + (tick - d.Tick) * SimConfig.TickDelta), rules.DayMinutes) : null;
+
+    /// <summary>The body that this player chose. The server hears of it when they join.</summary>
+    public Figure Figure { get; init; }
 
     /// <param name="collision">Leave null to skip prediction, as most bots do.</param>
     /// <param name="land">Leave null to ignore the ground, as bots do.</param>
@@ -1023,6 +1027,7 @@ public sealed class ClientSession : IDisposable
     {
         _writer.Begin(MessageType.Hello).UInt16(SimConfig.ProtocolVersion);
         _writer.String(_name);
+        _writer.Byte((byte)Figure);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
@@ -1721,6 +1726,7 @@ public sealed class ClientSession : IDisposable
             var entity = new RemoteEntity(id, r.String(SimConfig.MaxNameLength * 4), Frames);
             entity.Add(tick, new EntityPose(r.UInt16(), r.Vector3(), r.Single(), r.Byte()));
             entity.Slumber = (Slumber)r.Byte();
+            entity.Figure = (Figure)r.Byte();
             (entity.Held, entity.Shoulder, entity.Head, entity.Body, entity.Arm) = (ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r));
             entity.Rides = Ridden.Read(ref r);
             if (!r.Failed)

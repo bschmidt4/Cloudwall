@@ -44,7 +44,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             return new Vector3(c * r, land.SurfaceAt(c * r, s * r), s * r);
         }
         var stand = Ground(20, 9);
-        var hero = new CharacterView(new Color(0.16f, 0.42f, 0.66f), "") { Position = stand, RotationDegrees = new Vector3(0, -110, 0) };
+        var hero = new CharacterView("man", "") { Position = stand, RotationDegrees = new Vector3(0, -110, 0) };
         AddChild(hero);
         Vector3 Place(string name, float x, float y, float z)
         {

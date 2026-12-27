@@ -115,7 +115,7 @@ public sealed partial class BuildTests
             db.Open();
             using var command = db.CreateCommand();
             command.CommandText = "ALTER TABLE cellars DROP COLUMN margin; ALTER TABLE cellars DROP COLUMN owner; ALTER TABLE cellars DROP COLUMN idle; ALTER TABLE cellars DROP COLUMN cave; DROP TABLE rock; ALTER TABLE objects DROP COLUMN owner; ALTER TABLE objects DROP COLUMN health; DROP TABLE islands; ALTER TABLE players DROP COLUMN health; ALTER TABLE players DROP COLUMN food; "
-                + "ALTER TABLE players DROP COLUMN water; ALTER TABLE players DROP COLUMN exposure; ALTER TABLE players DROP COLUMN wet; ALTER TABLE objects DROP COLUMN burns; ALTER TABLE objects DROP COLUMN island; ALTER TABLE players DROP COLUMN effect; ALTER TABLE players DROP COLUMN effect_for; DROP TABLE plants; DROP TABLE crops; DROP TABLE trees; ALTER TABLE pieces DROP COLUMN worn; ALTER TABLE pieces DROP COLUMN sleeper; ALTER TABLE players DROP COLUMN slept; ALTER TABLE players DROP COLUMN fate; ALTER TABLE players DROP COLUMN cause; ALTER TABLE players DROP COLUMN fate_by; ALTER TABLE players DROP COLUMN bed_ready; ALTER TABLE players DROP COLUMN powers; ALTER TABLE players DROP COLUMN clan_ready; ALTER TABLE players DROP COLUMN jobs; DROP TABLE clans; DROP TABLE ships; ALTER TABLE pieces DROP COLUMN burns; UPDATE facts SET value = '4' WHERE name = 'version'";
+                + "ALTER TABLE players DROP COLUMN figure; ALTER TABLE players DROP COLUMN water; ALTER TABLE players DROP COLUMN exposure; ALTER TABLE players DROP COLUMN wet; ALTER TABLE objects DROP COLUMN burns; ALTER TABLE objects DROP COLUMN island; ALTER TABLE players DROP COLUMN effect; ALTER TABLE players DROP COLUMN effect_for; DROP TABLE plants; DROP TABLE crops; DROP TABLE trees; ALTER TABLE pieces DROP COLUMN worn; ALTER TABLE pieces DROP COLUMN sleeper; ALTER TABLE players DROP COLUMN slept; ALTER TABLE players DROP COLUMN fate; ALTER TABLE players DROP COLUMN cause; ALTER TABLE players DROP COLUMN fate_by; ALTER TABLE players DROP COLUMN bed_ready; ALTER TABLE players DROP COLUMN powers; ALTER TABLE players DROP COLUMN clan_ready; ALTER TABLE players DROP COLUMN jobs; DROP TABLE clans; DROP TABLE ships; ALTER TABLE pieces DROP COLUMN burns; UPDATE facts SET value = '4' WHERE name = 'version'";
             command.ExecuteNonQuery();
         }
         using var again = new SqliteWorldStore(path);
@@ -147,12 +147,12 @@ public sealed partial class BuildTests
         using (var store = new SqliteWorldStore(path))
         {
             var changes = new WorldChanges { LandId = GatherTests.Land.Id };
-            changes.Players.Add(new PlayerRecord("Ann", 2, new MoveState { Position = new(1, 2, 3), Stamina = 44 }, 5f, []) { Vitals = vitals });
+            changes.Players.Add(new PlayerRecord("Ann", 2, new MoveState { Position = new(1, 2, 3), Stamina = 44 }, 5f, []) { Vitals = vitals, Figure = Figure.Woman });
             store.Save(changes);
         }
         using var again = new SqliteWorldStore(path);
         var ann = Assert.Single(again.Load().Players);
-        Assert.Equal(vitals, ann.Vitals);
+        Assert.Equal((vitals, Figure.Woman), (ann.Vitals, ann.Figure));
         Assert.Equal((2, 44, new Vector3(1, 2, 3)), (ann.Start, ann.State.Stamina, ann.State.Position));
         Assert.Equal(GatherTests.Land.Id, SqliteWorldStore.LandOf(path));
     }

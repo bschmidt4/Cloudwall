@@ -27,3 +27,8 @@ vec3 meadow(vec2 xz) {
 float cel(float d) {
 	return smoothstep(-0.05, 0.28, d) * 0.85 + smoothstep(0.45, 0.75, d) * 0.15;
 }
+
+// Light as it falls on models with few corners: even from the front, and fading a little way around the edge.
+float soft(float d) {
+	return clamp((d + 0.25) / 1.25, 0.0, 1.0);
+}

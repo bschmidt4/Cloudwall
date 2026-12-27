@@ -60,9 +60,9 @@ public sealed class ReviewTests : IDisposable
             SpawnPoint = (id, _) => (spawn?.Invoke(id) ?? Open) is var p ? p with { Y = Map.StandingHeightAt(p.X, p.Z) + 0.1f } : default,
         });
 
-        public ClientSession Join(string name)
+        public ClientSession Join(string name, Figure figure = Figure.Man)
         {
-            var c = new ClientSession(_net.AddClient(), name, null, Land);
+            var c = new ClientSession(_net.AddClient(), name, null, Land) { Figure = figure };
             _clients.Add(c);
             Run(6);
             return c;
@@ -114,6 +114,20 @@ public sealed class ReviewTests : IDisposable
             Assert.True(top > ground + 5f);
             Assert.True(ann.Confirmed.Position.Y > top - 1f, $"at {ann.Confirmed.Position.Y}, ground {top}");
         }
+    }
+
+    [Fact]
+    public void Everyone_sees_the_body_that_someone_chose_and_it_is_saved()
+    {
+        var store = new MemoryStore();
+        var game = new Game(store);
+        var ann = game.Join("Ann", Figure.Woman);
+        var ben = game.Join("Ben");
+        Assert.Equal(Figure.Woman, ben.Entities[ann.LocalId].Figure);
+        Assert.Equal(Figure.Man, ann.Entities[ben.LocalId].Figure);
+        game.Run(SimConfig.TickRate * 12, _ => ann.Tick(0, 0, 0, Buttons.None, game.Now));
+        game.Server.SaveNow();
+        Assert.Equal(Figure.Woman, store.Saved.Last(p => p.Name == "Ann").Figure);
     }
 
     [Fact]

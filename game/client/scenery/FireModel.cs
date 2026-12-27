@@ -1,4 +1,5 @@
 using System;
+using Cloudwall.Game.Client.Art;
 using Cloudwall.Shared.Sim;
 using Godot;
 
@@ -8,8 +9,6 @@ namespace Cloudwall.Game.Client.Scenery;
 public partial class FireModel : Node3D
 {
     private const float LightReach = 14f;
-    private static readonly Material Flame = Glowing(new Color(1f, 0.45f, 0.1f), 2.2f), Core = Glowing(new Color(1f, 0.82f, 0.35f), 3f);
-
     private readonly OmniLight3D _light = new()
     {
         LightColor = new Color(1f, 0.62f, 0.3f), OmniRange = LightReach, OmniAttenuation = 0.9f, Position = new Vector3(0, 1.1f, 0),
@@ -19,41 +18,28 @@ public partial class FireModel : Node3D
     private readonly float _start = GD.Randf() * 100f;
     private float _strength = 1f;
 
-    private static StandardMaterial3D Glowing(Color color, float energy) => new()
+    /// <summary>A painted flame or puff that always faces the camera.</summary>
+    public static Sprite3D Painted(string picture, float tall, Color? tint = null) => Arts.Picture(picture) is var it ? new Sprite3D
     {
-        AlbedoColor = color, EmissionEnabled = true, Emission = color, EmissionEnergyMultiplier = energy, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-    };
+        Texture = it, PixelSize = tall / it.GetHeight(), Billboard = BaseMaterial3D.BillboardModeEnum.FixedY, Shaded = false, AlphaCut = SpriteBase3D.AlphaCutMode.Discard, Modulate = tint ?? Colors.White,
+        TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmaps, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Offset = new Vector2(0, it.GetHeight() / 2f),
+    } : null!;
 
     public FireModel()
     {
-        var stone = Look.Material("cloth", ("color", new Color(0.45f, 0.46f, 0.48f)));
-        var wood = Look.Material("cloth", ("color", new Color(0.25f, 0.17f, 0.12f)));
-        const int stones = 8;
-        for (int i = 0; i < stones; i++)
-        {
-            (float sin, float cos) = MathF.SinCos(i * MathF.Tau / stones);
-            AddChild(new MeshInstance3D
-            {
-                Mesh = new SphereMesh { Radius = 0.13f, Height = 0.22f, RadialSegments = 7, Rings = 4 }, MaterialOverride = stone,
-                Position = new Vector3(cos, 0, sin) * (FireShape.Width / 2f - 0.1f) + new Vector3(0, 0.06f, 0), Rotation = new Vector3(0, i * 1.7f, 0),
-            });
-        }
+        AddChild(Arts.Fit("campfire", new Vector3(FireShape.Width * 1.25f, 0.24f, FireShape.Width * 1.25f)));
         for (int i = 0; i < 4; i++)
             AddChild(new MeshInstance3D
             {
-                Mesh = new CylinderMesh { TopRadius = 0.035f, BottomRadius = 0.05f, Height = 0.6f, RadialSegments = 6, Rings = 1 }, MaterialOverride = wood,
+                Mesh = Handmade.Rod(0.05f, 0.62f, 0.035f), MaterialOverride = Arts.Stuff("bark-oak", meters: 0.6f),
                 Position = new Vector3(0, 0.17f, 0), Basis = new Basis(Vector3.Up, i * MathF.Tau / 4f) * new Basis(Vector3.Right, 1.05f),
             });
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < 4; i++)
         {
             (float sin, float cos) = MathF.SinCos(i * 2.4f);
-            float tall = i == 0 ? 0.75f : 0.45f + i * 0.04f;
-            _flames.AddChild(new MeshInstance3D
-            {
-                Mesh = new CylinderMesh { TopRadius = 0f, BottomRadius = i == 0 ? 0.13f : 0.11f, Height = tall, RadialSegments = 6, Rings = 1 },
-                MaterialOverride = i == 0 ? Core : Flame, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                Position = i == 0 ? new Vector3(0, tall / 2f, 0) : new Vector3(cos * 0.14f, tall / 2f, sin * 0.14f),
-            });
+            var flame = Painted("flame", i == 0 ? 0.95f : 0.5f + i * 0.06f, new Color(1.5f, 1.4f, 1.3f));
+            flame.Position = i == 0 ? Vector3.Zero : new Vector3(cos * 0.17f, 0, sin * 0.17f);
+            _flames.AddChild(flame);
         }
         _flames.Position = new Vector3(0, 0.12f, 0);
         AddChild(_flames);
@@ -78,7 +64,10 @@ public partial class FireModel : Node3D
         for (int i = 0; i < _flames.GetChildCount(); i++)
         {
             float wave = MathF.Sin(t * (7f + i) + i * 1.9f);
-            ((Node3D)_flames.GetChild(i)).Rotation = new Vector3(wave * 0.12f, 0, MathF.Sin(t * (6f + i) + i) * 0.12f);
+            var flame = (Sprite3D)_flames.GetChild(i);
+            // Flips now and then, as if it were another picture
+            flame.FlipH = MathF.Sin(t * (11f + i * 2f)) > 0f;
+            flame.Scale = new Vector3(1f + wave * 0.12f, 1f + MathF.Sin(t * (6f + i) + i) * 0.15f, 1f);
         }
         _flames.Scale = new Vector3(1f, 0.92f + 0.12f * MathF.Sin(t * 11f), 1f) * _strength;
     }

@@ -1,6 +1,7 @@
 using System;
 using Cloudwall.Shared;
 using Cloudwall.Shared.Net;
+using Cloudwall.Shared.World;
 using Godot;
 
 namespace Cloudwall.Game.Client;
@@ -9,6 +10,8 @@ namespace Cloudwall.Game.Client;
 public partial class JoinMenu(string message, Action<string, string> join) : CanvasLayer
 {
     private const string SettingsFile = "user://settings.cfg";
+    /// <summary>The body that whoever plays here chose last.</summary>
+    public static Figure Chosen { get; private set; }
     private readonly LineEdit _name = new() { PlaceholderText = "Your name", MaxLength = SimConfig.MaxNameLength, CustomMinimumSize = new Vector2(360, 44) };
     private readonly LineEdit _host = new() { PlaceholderText = "Server address", CustomMinimumSize = new Vector2(360, 44) };
     private readonly Label _message = new() { Text = message, HorizontalAlignment = HorizontalAlignment.Center };
@@ -34,11 +37,21 @@ public partial class JoinMenu(string message, Action<string, string> join) : Can
         center.AddChild(box);
         var title = new Label { Text = "Cloudwall", HorizontalAlignment = HorizontalAlignment.Center };
         title.AddThemeFontSizeOverride("font_size", 56);
+        Chosen = settings.GetValue("join", "figure", "").AsString() == "woman" ? Figure.Woman : Figure.Man;
+        var figures = new HBoxContainer();
+        figures.AddThemeConstantOverride("separation", 12);
+        var either = new ButtonGroup();
+        foreach (var figure in new[] { Figure.Man, Figure.Woman })
+        {
+            var choice = new Button { Text = figure.ToString(), ToggleMode = true, ButtonGroup = either, ButtonPressed = figure == Chosen, CustomMinimumSize = new Vector2(174, 44) };
+            choice.Pressed += () => Chosen = figure;
+            figures.AddChild(choice);
+        }
         var button = new Button { Text = "Join", CustomMinimumSize = new Vector2(360, 48) };
         button.Pressed += Join;
         _name.TextSubmitted += _ => Join();
         _host.TextSubmitted += _ => Join();
-        foreach (var child in new Control[] { title, _name, _host, button, _message })
+        foreach (var child in new Control[] { title, _name, figures, _host, button, _message })
             box.AddChild(child);
         _name.GrabFocus();
     }
@@ -55,6 +68,7 @@ public partial class JoinMenu(string message, Action<string, string> join) : Can
         settings.Load(SettingsFile);
         settings.SetValue("join", "name", name);
         settings.SetValue("join", "host", host);
+        settings.SetValue("join", "figure", Chosen == Figure.Woman ? "woman" : "man");
         settings.Save(SettingsFile);
         join(name, host);
     }

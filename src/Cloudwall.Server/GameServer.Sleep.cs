@@ -78,7 +78,7 @@ public sealed partial class GameServer
                 continue;
             var body = new ServerPlayer(NoPeer, _nextId++, record.Name, key)
             {
-                Start = record.Start, State = record.State, BedReady = record.BedReady, ClanReady = record.ClanReady, Sleep = record.Sleep, Powers = record.Powers,
+                Start = record.Start, Figure = record.Figure, State = record.State, BedReady = record.BedReady, ClanReady = record.ClanReady, Sleep = record.Sleep, Powers = record.Powers,
             };
             body.Vitals = VitalsFor(body, record);
             LieDown(body, record);
@@ -103,7 +103,7 @@ public sealed partial class GameServer
             return;
         var body = new ServerPlayer(NoPeer, _nextId++, p.Name, p.Key)
         {
-            Start = p.Start, State = p.State, Vitals = p.Vitals, Powers = p.Powers, BedReady = p.BedReady, ClanReady = p.ClanReady, Sleep = new Sleep(Clock()),
+            Start = p.Start, Figure = p.Figure, State = p.State, Vitals = p.Vitals, Powers = p.Powers, BedReady = p.BedReady, ClanReady = p.ClanReady, Sleep = new Sleep(Clock()),
             // The log that just slid off their shoulder does them no harm.
             NextCrushTick = p.NextCrushTick,
         };
