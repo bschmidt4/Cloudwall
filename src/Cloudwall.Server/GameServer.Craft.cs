@@ -345,7 +345,7 @@ public sealed partial class GameServer
         Learn(p, made.Item);
         if (recipe.Makes.Stands is { } stands)
         {
-            uint id = p.State.Frame != 0 ? Objects!.AddAboard(p.State.Frame, spot!.Value with { Position = spot.Value.Position - Frames.PositionAt(p.State.Frame, CurrentTick) }, new ObjectForm(stands))
+            uint id = p.State.Frame != 0 ? Objects!.AddAboard(p.State.Frame, Frames.At(p.State.Frame, CurrentTick).ToLocal(spot!.Value), new ObjectForm(stands))
                 : Objects!.Add(spot!.Value, resting: false, new ObjectForm(stands));
             if (stands == ObjectKind.Campfire)
                 Objects.SetBurning(id, _options.Data.Fires!.StartSeconds);
@@ -371,7 +371,7 @@ public sealed partial class GameServer
         int left = made.Count - p.Pack.Add(made);
         if (left == 0)
             return;
-        (float sin, float cos) = MathF.SinCos(p.State.Facing);
+        (float sin, float cos) = MathF.SinCos(FacingOf(p));
         Leave(p.State.Frame, p.World + new Vector3(0f, 0.9f, 0f), [made with { Count = (ushort)left }], new Vector3(-sin, 1f, -cos));
     }
 
@@ -428,7 +428,7 @@ public sealed partial class GameServer
             return SpotForBoat(p);
         for (int i = 0; i < 4; i++)
         {
-            float yaw = p.State.Facing + i switch { 0 => 0f, 1 => MathF.PI / 2f, 2 => -MathF.PI / 2f, _ => MathF.PI };
+            float yaw = FacingOf(p) + i switch { 0 => 0f, 1 => MathF.PI / 2f, 2 => -MathF.PI / 2f, _ => MathF.PI };
             (float sin, float cos) = MathF.SinCos(yaw);
             Vector3 forward = new(-sin, 0f, -cos), side = new(cos, 0f, -sin);
             var (ahead, clear, half) = new ObjectForm(kind).Wheeled

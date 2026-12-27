@@ -45,10 +45,10 @@ public sealed partial class GameServer
         p.State.Guard = shield ? Guard.Shield : held?.Weapon != null ? Guard.Weapon : Guard.None;
     }
 
-    private static bool Faces(ServerPlayer p, Vector3 other)
+    private bool Faces(ServerPlayer p, Vector3 other)
     {
         Vector3 to = (other - p.World) with { Y = 0f };
-        (float sin, float cos) = MathF.SinCos(p.State.Facing);
+        (float sin, float cos) = MathF.SinCos(FacingOf(p));
         return Vector3.Dot(to, new Vector3(-sin, 0f, -cos)) >= CombatRules.GuardCos * to.Length();
     }
 
@@ -173,7 +173,7 @@ public sealed partial class GameServer
     {
         if (_options.Data.Combat is not { } rules || before.Grounded || before.Climbing || before.Swimming || !p.State.Grounded || !(before.Velocity.Y < 0f))
             return false;
-        p.World = Frames.PositionAt(p.State.Frame, CurrentTick) + p.State.Position;
+        p.World = PlaceOf(p);
         float harm = rules.FallHarm(MathF.Min(Locomotion.MaxFallSpeed, Locomotion.Gravity * SimConfig.TickDelta - before.Velocity.Y));
         // Someone fast can reach the bottom of a river within one step, before they count as swimming.
         if (_collision.WaterAt(p.World, out _) - p.World.Y is > 0f and var depth)
@@ -189,12 +189,13 @@ public sealed partial class GameServer
         return false;
     }
 
+    /// <param name="velocity">What throws them, along the axes of the world.</param>
     private void KnockDown(ServerPlayer p, Vector3 velocity)
     {
         if (p.Asleep)
             return;
         LetGo(p);
-        p.State.Knock(velocity, CombatRules.DownTicks);
+        p.State.Knock(Frames.At(p.State.Frame, CurrentTick).In(velocity), CombatRules.DownTicks);
     }
 
     /// <summary>Logs that roll and trees that fall hurt whoever they hit, by how fast they come at them. Call once per tick.</summary>

@@ -266,7 +266,7 @@ public sealed class PuzzleTests : IDisposable
         byte[] end = ben.PuzzleOn(id)!.Stones;
         Touch(1);
         Assert.Equal(end, ben.PuzzleOn(id)!.Stones);
-        var chest = again.Objects.Ids.Single(x => again.Objects.FrameOf(x) == id && Vector3.Distance(again.Objects.PoseOf(x)!.Value.Position - again.Server.Frames.PositionAt(id, again.Server.CurrentTick), shape.VaultChest.At) < 0.1f);
+        var chest = again.Objects.Ids.Single(x => again.Objects.FrameOf(x) == id && Vector3.Distance(again.Objects.PoseOf(x)!.Value.Position - again.Server.Frames.At(id, again.Server.CurrentTick).Middle, shape.VaultChest.At) < 0.1f);
         // Those far out hold more, and two essences.
         Assert.Equal(shape.Far ? LivingTests.Real.Treasure!.FarVault!.Picks + 2 : LivingTests.Real.Treasure!.Vault.Picks + 1, again.Objects.ContentsOf(chest)!.Count);
         again.Server.SaveNow();
@@ -476,7 +476,7 @@ public sealed class PuzzleTests : IDisposable
         }
         Assert.True(ben.Frames.Get(id)!.Open);
         Assert.Equal(Whisper.Nothing, ben.Heeds.Says);
-        var chest = s.Objects.Ids.Single(x => s.Objects.FrameOf(x) == id && Vector3.Distance(s.Objects.PoseOf(x)!.Value.Position - s.Server.Frames.PositionAt(id, s.Server.CurrentTick), shape.VaultChest.At) < 0.1f);
+        var chest = s.Objects.Ids.Single(x => s.Objects.FrameOf(x) == id && Vector3.Distance(s.Objects.PoseOf(x)!.Value.Position - s.Server.Frames.At(id, s.Server.CurrentTick).Middle, shape.VaultChest.At) < 0.1f);
         Assert.Equal(LivingTests.Real.Treasure!.Vault.Picks + 4, s.Objects.ContentsOf(chest)!.Count);
     }
 

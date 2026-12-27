@@ -113,7 +113,7 @@ public sealed partial class GameServer
         if (!Holds(p, slot, item))
             return true;
         p.NextDropTick = Math.Max(p.NextDropTick, CurrentTick) + DropEveryTicks;
-        (float sin, float cos) = MathF.SinCos(p.State.Facing);
+        (float sin, float cos) = MathF.SinCos(FacingOf(p));
         var forward = new Vector3(-sin, 0f, -cos);
         // Not through a wall
         Vector3 ahead = forward * 0.7f;

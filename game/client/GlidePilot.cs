@@ -80,7 +80,7 @@ public sealed class GlidePilot : IPilot
         (_part, _since, _stuck) = (part, 0, 0);
     }
 
-    private NVector3 World => _session.Frames.PositionAt(_session.Predicted.Frame, _session.FrameTick(_clock)) + _session.Predicted.Position;
+    private NVector3 World => _session.Frames.At(_session.Predicted.Frame, _session.FrameTick(_clock)).ToWorld(_session.Predicted.Position);
     private double _clock;
     private int _seen, _edgy;
 

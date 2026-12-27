@@ -97,7 +97,7 @@ public sealed partial class GameServer
     {
         var p = _players[id];
         p.State = p.State with { Frame = island, Position = local, Velocity = default };
-        p.World = Frames.PositionAt(island, CurrentTick) + local;
+        p.World = PlaceOf(p);
     }
 
     /// <summary>The clouds close around an island, and nobody aboard is ever seen again.</summary>

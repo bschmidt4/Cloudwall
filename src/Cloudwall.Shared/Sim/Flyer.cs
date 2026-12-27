@@ -98,7 +98,7 @@ public sealed record WildFlyer(uint Id, uint Seed, ushort Frame, Vector3 Middle,
     /// <summary>Where its middle is, measured from its island.</summary>
     public Vector3 LocalAt(double tick) => Circle(tick) + Away * Left(tick);
 
-    public Vector3 PositionAt(FrameTable frames, double tick) => frames.PositionAt(Frame, tick) + LocalAt(tick);
+    public Vector3 PositionAt(FrameTable frames, double tick) => frames.At(Frame, tick).ToWorld(LocalAt(tick));
 
     /// <summary>How it moves, measured from its island.</summary>
     public Vector3 VelocityAt(double tick) => (LocalAt(tick + 1.0) - LocalAt(tick - 1.0)) * (SimConfig.TickRate / 2f);
@@ -106,7 +106,7 @@ public sealed record WildFlyer(uint Id, uint Seed, ushort Frame, Vector3 Middle,
     public float FacingAt(double tick) => VelocityAt(tick) is var v ? MathF.Atan2(-v.X, -v.Z) : 0f;
 
     /// <summary>The same animal, which goes back to its circle from somewhere else.</summary>
-    public WildFlyer ReturnsFrom(Vector3 world, FrameTable frames, uint tick) => this with { Since = tick, Away = world - frames.PositionAt(Frame, tick) - Circle(tick) };
+    public WildFlyer ReturnsFrom(Vector3 world, FrameTable frames, uint tick) => this with { Since = tick, Away = frames.At(Frame, tick).ToLocal(world) - Circle(tick) };
 
     public void Write(PacketWriter w)
     {

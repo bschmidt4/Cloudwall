@@ -171,7 +171,7 @@ public class IslandTests
         var frames = new FrameTable();
         frames.Set(frame);
         var s = new MoveState { Frame = frame.Id, Position = new Vector3(frame.Radius + 6.1f, 0f, 0f), Velocity = new Vector3(3f, 0f, 0f) };
-        frames.Reframe(ref s, then);
+        frames.Reframe(ref s, then, new FlatCollision());
         Assert.Equal(0, s.Frame);
         Assert.True(Vector3.Distance(s.Velocity, frame.VelocityAt(then) + new Vector3(3f, 0f, 0f)) < 0.001f);
         // What the server tells everyone is enough to know that.
@@ -269,7 +269,7 @@ public class IslandTests
         var frames = new FrameTable();
         frames.Set(island.Frame);
         var ground = island.Shape.Site(SiteKind.Vault).At;
-        ushort On(Vector3 local, double tick) => frames.FrameFor(frames.PositionAt(island.Id, tick) + local, island.Id, tick);
+        ushort On(Vector3 local, double tick) => frames.FrameFor(frames.At(island.Id, tick).Middle + local, island.Id, tick);
         Vector3 high = ground with { Y = island.Shape.Highest + 14f };
         Assert.Equal(island.Id, On(high, 1000));
         Assert.Equal(0, On(high, 1001));

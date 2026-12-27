@@ -33,6 +33,16 @@ public interface ICollisionWorld
         return false;
     }
 
+    /// <summary>The same, with the ship that it belongs to, or 0.</summary>
+    bool Ray(Vector3 from, Vector3 to, out Vector3 at, out ushort ship)
+    {
+        ship = 0;
+        return Ray(from, to, out at);
+    }
+
+    /// <summary>How far a character gets before it touches this ship, whatever else is in the way, or null if it doesn't.</summary>
+    float? Reaches(ushort ship, Vector3 feet, Vector3 motion) => null;
+
     /// <summary>What a hook on a rope meets first on a straight line, if it holds on there: rock and wood, but not soil or anything that lies around loose.</summary>
     /// <param name="frame">The island it is on, or 0.</param>
     bool Hook(Vector3 from, Vector3 to, out Vector3 at, out ushort frame)
@@ -108,6 +118,26 @@ public static partial class Locomotion
     /// <summary>Advances one tick. Returns true if an attack started.</summary>
     public static bool Step(ref MoveState s, in PlayerInput given, ICollisionWorld world, FrameTable frames, double tick)
     {
+        if (frames.Ships.Count == 0)
+            return StepInWorld(ref s, given, world, frames, tick);
+        // A ship turns, so everything is measured along its own axes and turns with it. The step itself happens along those of the world.
+        Placed on = frames.At(s.Frame, tick), hooked = frames.At(s.HookFrame, tick);
+        var before = s;
+        (s.Position, s.Velocity, s.Facing, s.Hook) = (on.Out(s.Position), on.Out(s.Velocity), on.FacingOut(s.Facing), hooked.Out(s.Hook));
+        var turned = s;
+        bool attacked = StepInWorld(ref s, given, world, frames, tick);
+        Placed now = s.Frame == before.Frame ? on : frames.At(s.Frame, tick), holds = s.HookFrame == before.HookFrame ? hooked : frames.At(s.HookFrame, tick);
+        // Turning there and back would let whoever stands still creep along.
+        bool same = s.Frame == before.Frame;
+        s.Position = same && s.Position == on.Middle + turned.Position - on.Middle ? before.Position : now.In(s.Position);
+        s.Velocity = same && s.Velocity == turned.Velocity ? before.Velocity : now.In(s.Velocity);
+        s.Facing = same && s.Facing == turned.Facing ? before.Facing : now.FacingIn(s.Facing);
+        s.Hook = s.HookFrame == before.HookFrame && s.Hook == turned.Hook ? before.Hook : holds.In(s.Hook);
+        return attacked;
+    }
+
+    private static bool StepInWorld(ref MoveState s, in PlayerInput given, ICollisionWorld world, FrameTable frames, double tick)
+    {
         const float dt = SimConfig.TickDelta;
 
         // Whoever lies on the ground can't do anything, but still falls and slides.
@@ -129,7 +159,7 @@ public static partial class Locomotion
 
         // Everything below happens relative to the frame, which stands still for the length of a step.
         // That's why walking on a moving island needs no special handling.
-        Vector3 frameOrigin = frames.PositionAt(s.Frame, tick);
+        Vector3 frameOrigin = frames.At(s.Frame, tick).Middle;
         Vector3 feet = frameOrigin + s.Position;
 
         // Someone may have raised the ground into this character. Lift them, or they would drop through it.
@@ -163,7 +193,7 @@ public static partial class Locomotion
         {
             Ride(ref s, direction, (input.Buttons & Buttons.Sprint) != 0 && move != Vector2.Zero, (input.Buttons & Buttons.Jump) != 0, ref feet, surface, flow, world);
             s.Position = feet - frameOrigin;
-            frames.Reframe(ref s, tick);
+            frames.Reframe(ref s, tick, world);
             // Horses and boats stay behind on the land.
             if (s.Frame != 0)
                 s.LetGo();
@@ -177,7 +207,7 @@ public static partial class Locomotion
         {
             Fly(ref s, input, move, direction, ref feet, surface, world);
             s.Position = feet - frameOrigin;
-            frames.Reframe(ref s, tick);
+            frames.Reframe(ref s, tick, world);
             if (s.Buck == 0 && s.Burden == Burden.Flyer)
                 // A staff that carries people off would leave it behind.
                 return UpdateAttack(ref s, input, clicked && s.Spell != Spell.Blink, world, frames, tick);
@@ -193,7 +223,7 @@ public static partial class Locomotion
         {
             s.Set(MoveFlags.Sprinting, false);
             s.Position = feet - frameOrigin;
-            frames.Reframe(ref s, tick);
+            frames.Reframe(ref s, tick, world);
             CoolDown(ref s, input);
             s.Disarm();
             return thrown;
@@ -221,7 +251,7 @@ public static partial class Locomotion
             s.JumpWait = 0;
             s.Disarm();
             s.Position = feet - frameOrigin;
-            frames.Reframe(ref s, tick);
+            frames.Reframe(ref s, tick, world);
             CoolDown(ref s, input);
             return thrown;
         }
@@ -306,7 +336,7 @@ public static partial class Locomotion
             s.Set(MoveFlags.Gliding, false);
         s.Velocity = horizontal with { Y = vertical };
         s.Position = feet - frameOrigin;
-        frames.Reframe(ref s, tick);
+        frames.Reframe(ref s, tick, world);
 
         if (s.Frame != 0)
             s.LetGo();

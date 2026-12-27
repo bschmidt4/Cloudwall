@@ -243,7 +243,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _session.CreatureHurt += (id, guarded) =>
         {
             // Only their own blows matter to them.
-            if (guarded && _session.Creatures.GetValueOrDefault(id) is { } claws && NVector3.Distance(claws.PositionAt(_session.ViewTick(_clock), _session.Terrain!) + _session.Frames.PositionAt(claws.Frame, _session.FrameTick(_clock)), _session.Here) < 6f)
+            if (guarded && _session.Creatures.GetValueOrDefault(id) is { } claws && NVector3.Distance(_session.Frames.At(claws.Frame, _session.FrameTick(_clock)).ToWorld(claws.PositionAt(_session.ViewTick(_clock), _session.Terrain!)), _session.Here) < 6f)
                 _hud.ShowBlow("Its claws stop nearly everything");
         };
         _session.Hurt += (cause, amount, from) =>
@@ -695,10 +695,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _aim = bestDot;
         (_body, _bodyAim) = (null, 0.75f);
         NVector3 aboard = feet - _session.Predicted.Position;
+        Placed deck = _session.Frames.At(_session.Predicted.Frame, _session.FrameTick(_clock));
         if (_session.Predicted.Burden == Burden.None)
             foreach (var (id, entity) in _session.Entities)
                 if (entity.Slumber != Slumber.Awake && entity.Sample(double.MaxValue) is var body && body.Frame == _session.Predicted.Frame
-                    && aboard + body.Position is var lies && NVector3.Distance(lies, feet) < SleepRules.RobReach
+                    && deck.ToWorld(body.Position) is var lies && NVector3.Distance(lies, feet) < SleepRules.RobReach
                     && NVector3.Dot(NVector3.Normalize(lies + new NVector3(0f, 0.3f, 0f) - eye), look) is var dot && dot > _bodyAim && InSight(lies + new NVector3(0f, 0.1f, 0f)))
                     (_body, _bodyAim) = (id, dot);
         // The server doesn't let anyone reach through walls or rock either.
@@ -1040,6 +1041,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
     }
 
+    /// <summary>What the player was on when it was last drawn, and how that was turned.</summary>
+    private (ushort Frame, float Yaw) _deck;
+
     /// <summary>Whether what is typed goes into a text field.</summary>
     private bool Typing => GetViewport().GuiGetFocusOwner() is LineEdit;
 
@@ -1090,20 +1094,26 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         var state = _session.Predicted;
         // Whoever crosses to an island is measured from there from now on.
         double then = now - blend;
-        NVector3 before = _previous.Position + _session.Frames.PositionAt(_previous.Frame, then) - _session.Frames.PositionAt(state.Frame, then);
+        NVector3 before = _previous.Frame == state.Frame ? _previous.Position : _session.Frames.At(state.Frame, then).ToLocal(_session.Frames.At(_previous.Frame, then).ToWorld(_previous.Position));
+        Placed deck = _session.Frames.At(state.Frame, now);
+        // What a correction still has to make up for is measured along the axes of the world.
         NVector3 local = NVector3.DistanceSquared(before, state.Position) < 25f
-            ? NVector3.Lerp(before + _previousOffset, state.Position + _session.VisualOffset, blend)
+            ? NVector3.Lerp(before + deck.In(_previousOffset), state.Position + deck.In(_session.VisualOffset), blend)
             : state.Position;
         _self.Visible = true;
         double view = _session.ViewTick(renderClock);
-        float facing = state.Facing;
+        float facing = deck.FacingOut(state.Facing);
         // Whoever only sits in a boat is drawn in it, wherever it is drawn.
         if (state.Burden == Burden.Seat && _session.Rides is { Driver: var rower } && _session.Entities.TryGetValue(rower, out var rows))
         {
             var boat = rows.Sample(view);
             (local, facing) = (boat.Position + MountShape.SeatOf(boat.Facing), boat.Facing);
         }
-        _self.Position = (_session.Frames.PositionAt(state.Frame, now) + local).ToGodot();
+        _self.Position = deck.ToWorld(local).ToGodot();
+        // The view turns along with a ship, or whoever steers would soon look over its side.
+        if (_deck.Frame == state.Frame)
+            _yaw += Mathf.Wrap(deck.Yaw - _deck.Yaw, -Mathf.Pi, Mathf.Pi);
+        _deck = (state.Frame, deck.Yaw);
         _self.Ride(state.Burden == Burden.Flyer ? new Ridden(new FlyerKind(state.Flyer).Form) : state.Burden.Rides() ? _session.Rides : null);
         _self.Bucks = state.Buck > 0;
         _islands.Draw(now, _self.Position);
@@ -1130,14 +1140,15 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (!_others.TryGetValue(id, out var other))
                 AddChild(_others[id] = other = new CharacterView(new Color(0.9f, 0.6f, 0.3f), entity.Name));
             // Drawn where they stood on the island then, but on the island where it is now.
-            other.Place((_session.Frames.PositionAt(pose.Frame, now) + pose.Position).ToGodot(), pose.Frame, (float)delta);
+            Placed under = _session.Frames.At(pose.Frame, now);
+            other.Place(under.ToWorld(pose.Position).ToGodot(), pose.Frame, (float)delta);
             other.Ride(entity.Rides);
             if (entity.Rides?.Driver is { } driver && driver == _session.LocalId && state.Burden == Burden.Boat)
                 other.Position = _self.Position + MountShape.SeatOf(state.Facing).ToGodot();
             other.Hold(entity.Shoulder == null ? entity.Held : null, _session.Data);
             other.Carry(entity.Shoulder, _session.Data);
             other.Wear(entity.Head, entity.Body, entity.Arm, _session.Data);
-            other.Pose(pose.Facing, MoveState.FromSeen(pose.Flags), swings: true);
+            other.Pose(under.FacingOut(pose.Facing), MoveState.FromSeen(pose.Flags), swings: true);
             other.ShowName(other.Position.DistanceSquaredTo(_camera.Position) < NameRange * NameRange);
             other.ShowMate(entity.Name != "" && _session.Clan?.Members.Any(m => m.Name == entity.Name) == true);
             other.ShowVoice(_voice.HowLoud(id), entity.Muted);

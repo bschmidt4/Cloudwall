@@ -187,8 +187,8 @@ public partial class ObjectField(ClientSession session) : Node3D
         foreach (uint id in _aboard)
         {
             var item = session.Objects[id];
-            _logs[id].View.Visible = session.Frames.Get(item.Frame) != null;
-            _logs[id].View.Transform = (item.Placed with { Position = item.Placed.Position + session.Frames.PositionAt(item.Frame, now) }).ToGodot();
+            _logs[id].View.Visible = session.Frames.Has(item.Frame);
+            _logs[id].View.Transform = session.Frames.At(item.Frame, now).ToWorld(item.Placed).ToGodot();
         }
         foreach (var (id, fire) in _fires)
             fire.Burn(session.Objects[id].SecondsLeft(view));

@@ -24,8 +24,7 @@ public sealed class RemoteArrow(uint owner, uint sequence, ArrowFlight flight, S
     public Vector3 Shown(double tick, double placed, FrameTable frames)
     {
         Vector3 at = Flight.At(tick);
-        ushort by = frames.FrameFor(at, 0, tick + Lead);
-        return at + frames.PositionAt(by, placed) - frames.PositionAt(by, tick + Lead);
+        return frames.Carry(frames.FrameFor(at, 0, tick + Lead), at, tick + Lead, placed);
     }
 
     /// <summary>When it ends, once that is known.</summary>

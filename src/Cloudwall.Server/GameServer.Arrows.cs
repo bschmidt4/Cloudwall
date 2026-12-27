@@ -88,11 +88,12 @@ public sealed partial class GameServer
     private Vector3 Loose(ServerPlayer p, in PlayerInput input, BowKind bow, float strength, Shot shot)
     {
         double view = SeenBy(p);
-        Vector3 feet = Frames.PositionAt(p.State.Frame, CurrentTick) + p.State.Position, from = ArrowFlight.Shoulder(feet, input.YawRadians);
+        Placed on = Frames.At(p.State.Frame, CurrentTick);
+        Vector3 feet = on.ToWorld(p.State.Position), from = ArrowFlight.Shoulder(feet, input.YawRadians);
         // Beside a wall, the shoulder may be on its other side.
         if (_collision.Ray(ArrowFlight.Head(feet), from, out _))
             from = ArrowFlight.Head(feet);
-        Launch(p, input.Sequence, ArrowFlight.Loose(view, from, input.YawRadians, input.PitchRadians, bow, strength, Frames.VelocityOf(p.State.Frame, CurrentTick)), shot, CurrentTick - view);
+        Launch(p, input.Sequence, ArrowFlight.Loose(view, from, input.YawRadians, input.PitchRadians, bow, strength, on.VelocityAt(feet)), shot, CurrentTick - view);
         return from;
     }
 
@@ -155,8 +156,8 @@ public sealed partial class GameServer
                 || Vector3.DistanceSquared(target.World, to) > (length + ElsewhereDistance) * (length + ElsewhereDistance)
                 || !target.TryRewind(before, out ushort frame, out var then) || !target.TryRewind(after, out ushort nextFrame, out var next))
                 continue;
-            then += Frames.PositionAt(frame, placedBefore);
-            next += Frames.PositionAt(nextFrame, placedAfter);
+            then = Frames.At(frame, placedBefore).ToWorld(then);
+            next = Frames.At(nextFrame, placedAfter).ToWorld(next);
             if (Vector3.DistanceSquared(next, target.World) > ElsewhereDistance * ElsewhereDistance)
                 continue;
             if (Vector3.DistanceSquared(then, next) > FastestStep * FastestStep)
@@ -177,7 +178,7 @@ public sealed partial class GameServer
             {
                 if (CreatureOf(id) is not { } c)
                     continue;
-                Vector3 island = Frames.PositionAt(c.Frame, placedAfter);
+                Vector3 island = Frames.At(c.Frame, placedAfter).Middle;
                 if (Vector2.DistanceSquared(c.Trail.At(after), new Vector2(to.X - island.X, to.Z - island.Z)) > (length + 1f) * (length + 1f))
                     continue;
                 var (radius, height) = ArrowFlight.SizeOf(c.Rules.Kind, c.Strength);
@@ -223,7 +224,7 @@ public sealed partial class GameServer
             // Back out of whatever it hit, or it would fall inside a wall.
         {
             ushort on = Frames.FrameFor(place, 0, when + arrow.Lead);
-            Leave(on, place - Vector3.Normalize(flying) * 0.3f + Frames.PositionAt(on, CurrentTick) - Frames.PositionAt(on, when + arrow.Lead), [new ItemStack(arrow.Shot.Kind.Index, 1)], default);
+            Leave(on, Frames.Carry(on, place - Vector3.Normalize(flying) * 0.3f, when + arrow.Lead, CurrentTick), [new ItemStack(arrow.Shot.Kind.Index, 1)], default);
         }
         return false;
     }

@@ -5,8 +5,8 @@ using Cloudwall.Shared.Sim;
 namespace Cloudwall.Shared.Net;
 
 /// <summary>A loose object as this client knows it.</summary>
-/// <param name="island">Where the island it lies on is now, or null if it isn't on one.</param>
-public sealed class RemoteObject(uint id, ObjectForm form, ItemStack items = default, ushort frame = 0, Func<Vector3>? island = null)
+/// <param name="island">Where the island or ship it lies on is now, or null if it isn't on one.</param>
+public sealed class RemoteObject(uint id, ObjectForm form, ItemStack items = default, ushort frame = 0, Func<Placed>? island = null)
 {
     private readonly List<(uint Tick, ObjectPose Pose)> _samples = [];
 
@@ -34,7 +34,7 @@ public sealed class RemoteObject(uint id, ObjectForm form, ItemStack items = def
     public bool Resting { get; private set; }
     /// <summary>Where it is in the world.</summary>
     public ObjectPose Latest => InWorld(_samples[^1].Pose);
-    private ObjectPose InWorld(in ObjectPose pose) => island == null ? pose : pose with { Position = pose.Position + island() };
+    private ObjectPose InWorld(in ObjectPose pose) => island == null ? pose : island().ToWorld(pose);
     public uint LatestTick => _samples[^1].Tick;
 
     /// <summary>Returns false if this is older than what is already known.</summary>

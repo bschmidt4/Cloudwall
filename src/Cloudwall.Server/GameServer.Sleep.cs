@@ -126,7 +126,7 @@ public sealed partial class GameServer
         LoadJobs(body, record);
         LoadPack(body, record);
         body.State.LetGo();
-        body.World = Frames.PositionAt(body.State.Frame, CurrentTick) + body.State.Position;
+        body.World = PlaceOf(body);
         // Nobody may be hurt or robbed where newcomers arrive, so bodies would only pile up there. Whoever left in the air has to land first.
         if (body.Sleep.Fate == SleepFate.Killed || Overslept(body) || Peaceful(body) && (body.State.Grounded || body.State.Climbing || body.State.Swimming))
             return;
@@ -184,7 +184,7 @@ public sealed partial class GameServer
         foreach (var s in _sleepers.Values)
             if (s.State.Frame != 0)
             {
-                s.World = Frames.PositionAt(s.State.Frame, CurrentTick) + s.State.Position;
+                s.World = PlaceOf(s);
                 _grid.Set(s.Id, s.World);
             }
         if (_unsettled.Count > 0)
@@ -232,7 +232,7 @@ public sealed partial class GameServer
         // Over the void a glider still takes them as far as it would have, if there is anything within reach.
         if (glides && !_collision.Sweep(body.World, new Vector3(0f, -DeepestFall, 0f), out _)
             && Islands?.LandingFrom(body.World, state.Glider / 10f * state.GlidePace, state.Stamina, CurrentTick) is var (frame, place))
-            (body.State.Frame, body.World) = (frame, place + new Vector3(0f, 0.5f, 0f));
+            PutOn(body, frame, place + new Vector3(0f, 0.5f, 0f), FacingOf(body));
         float speed = fellAsleep && !state.Grounded && !state.Climbing && !state.Swimming ? MathF.Max(0f, -state.Velocity.Y) : 0f;
         float ground = StandingAt(body), before = body.World.Y;
         Vector3 feet = body.World;
@@ -262,10 +262,8 @@ public sealed partial class GameServer
             Die(body, DeathCause.Void);
             return;
         }
-        body.World = feet;
         // They may have flown high above an island that they lie on now, or the other way round.
-        body.State.Frame = Frames.FrameFor(feet, body.State.Frame, CurrentTick);
-        body.State.Position = feet - Frames.PositionAt(body.State.Frame, CurrentTick);
+        PutOn(body, Frames.FrameUnder(feet, body.State.Frame, CurrentTick, _collision), feet, FacingOf(body));
         body.Ground = StandingAt(body);
         _grid.Set(body.Id, body.World);
         float depth = _collision.WaterAt(feet, out _) - feet.Y, fell = before - feet.Y;

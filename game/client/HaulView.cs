@@ -89,9 +89,10 @@ public sealed class HaulView(ClientSession session, FlyerField? flyers = null)
         if (me.Burden != Burden.None || !me.Grounded)
             return;
         float nearest = MountReach;
+        NVector3 feet = session.Here;
         foreach (var o in session.Objects.Values)
-            if (o.Kind == ObjectKind.Flyer && o.Frame == me.Frame && o.Resting && o.Form.DistanceOutside(o.Placed, me.Position + new NVector3(0, 0.9f, 0)) is var distance && distance < nearest
-                && o.Placed.Position - me.Position is var to && NVector3.Dot(to, forward) > 0.2f * new NVector3(to.X, 0, to.Z).Length() - 0.3f)
+            if (o.Kind == ObjectKind.Flyer && o.Frame == me.Frame && o.Resting && o.Form.DistanceOutside(o.Latest, feet + new NVector3(0, 0.9f, 0)) is var distance && distance < nearest
+                && o.Latest.Position - feet is var to && NVector3.Dot(to, forward) > 0.2f * new NVector3(to.X, 0, to.Z).Length() - 0.3f)
                 (nearest, Prompt, _act, Item) = (distance, $"E: get on {o.Form.Flyer.Name}", () => session.Mount(o.Id), o);
     }
 

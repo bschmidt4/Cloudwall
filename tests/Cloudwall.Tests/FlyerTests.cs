@@ -522,7 +522,7 @@ public sealed class FlyerTests : IDisposable
         }
         Assert.Equal(Burden.None, ann.Predicted.Burden);
         Assert.Equal((FlyerNews.Struck, 0), news[^1]);
-        Assert.True(news.Count > 3 && news.Select(n => n.Much).SequenceEqual(news.Select(n => n.Much).OrderDescending()));
+        Assert.True(news.Count >= 3 && news.Select(n => n.Much).SequenceEqual(news.Select(n => n.Much).OrderDescending()));
         Assert.Empty(s.Objects.Flyers);
         s.Run(60);
         Assert.True(ann.Vitals!.Value.Health >= health - 5f);

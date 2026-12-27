@@ -36,7 +36,7 @@ public sealed partial class GameServer
         if (p.Pack.KindIn(p.Hand) is not { Spell: { } spell } staff)
             return;
         WearTool(p);
-        p.World = Frames.PositionAt(p.State.Frame, CurrentTick) + p.State.Position;
+        p.World = PlaceOf(p);
         _writer.Begin(MessageType.SpellCast).VarUInt(p.Id);
         _writer.Byte((byte)spell.Does);
         _writer.Vector3(spell.Does == Spell.Blink ? before : p.World);
@@ -119,7 +119,7 @@ public sealed partial class GameServer
         ShowWard(ward, stood: false);
     }
 
-    private Vector3 PlaceOf(Ward ward) => Frames.PositionAt(ward.Frame, CurrentTick) + ward.At;
+    private Vector3 PlaceOf(Ward ward) => Frames.At(ward.Frame, CurrentTick).ToWorld(ward.At);
 
     private void EndWard(Ward ward)
     {

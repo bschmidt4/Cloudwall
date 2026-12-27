@@ -212,8 +212,9 @@ public sealed partial class GameServer
         TellWild();
         var steed = new Steed(wild.Kind, Objects.NewId()) { Wild = wild };
         ushort stamina = Math.Max(p.State.Stamina, HoldOn);
-        Vector3 speed = wild.VelocityAt(CurrentTick) + Frames.VelocityOf(wild.Frame, CurrentTick) - Frames.VelocityOf(p.State.Frame, CurrentTick);
-        GetOnto(p, steed, at - Frames.PositionAt(p.State.Frame, CurrentTick), wild.FacingAt(CurrentTick), (ushort)(wild.Kind.Breath / 2));
+        Placed on = Frames.At(p.State.Frame, CurrentTick);
+        Vector3 speed = on.In(wild.VelocityAt(CurrentTick) + Frames.At(wild.Frame, CurrentTick).VelocityAt(at) - on.VelocityAt(at));
+        GetOnto(p, steed, on.ToLocal(at), on.FacingIn(wild.FacingAt(CurrentTick)), (ushort)(wild.Kind.Breath / 2));
         p.State.Set(MoveFlags.Grounded, false);
         (p.State.Velocity, p.State.AirTicks, p.State.Stamina) = (speed, byte.MaxValue, stamina);
         p.State.Set(MoveFlags.Exhausted, false);
@@ -228,7 +229,7 @@ public sealed partial class GameServer
         StopMaking(p);
         EndLine(p);
         SitDown(p, Burden.Flyer, local, facing);
-        p.World = Frames.PositionAt(p.State.Frame, CurrentTick) + local;
+        p.World = PlaceOf(p);
         _grid.Set(p.Id, p.World);
         p.Steed = steed;
         p.Race = default;
@@ -263,8 +264,9 @@ public sealed partial class GameServer
             Tell(p, FlyerNews.NotYours, form.Flyer);
             return;
         }
-        Vector3 local = pose.Position - Frames.PositionAt(frame, CurrentTick);
-        float facing = MountShape.FacingOf(pose);
+        var stands = Frames.At(frame, CurrentTick).ToLocal(pose);
+        Vector3 local = stands.Position;
+        float facing = MountShape.FacingOf(stands);
         Objects.Remove(id);
         p.LeftAMark = true;
         // Getting off for a moment is no rest.
@@ -299,10 +301,10 @@ public sealed partial class GameServer
     /// <param name="near">Whether it takes the nearest land there is rather than going back to where it last stood.</param>
     private (ushort Frame, Vector3 At, float Facing)? WaitsAt(ServerPlayer p, Steed steed, bool near = false)
     {
-        float facing = p.State.Facing;
+        float facing = FacingOf(p);
         Vector3 below = new(0f, Locomotion.FlyerBelow, 0f);
         if (p.State.Grounded)
-            return (p.State.Frame, p.State.Position - below, facing);
+            return (p.State.Frame, p.State.Position - below, p.State.Facing);
         if (p.World.Y < _options.VoidHeight)
             return null;
         // Close below, or far below if it has no place to go back to
@@ -317,18 +319,19 @@ public sealed partial class GameServer
         // On top of whatever is built at the edge
         if (land == 0 && Builds?.PiecesNear(at, 12f).Any() == true && _collision.Ray(at + new Vector3(0f, HighestRoof, 0f), at + new Vector3(0f, 0.1f, 0f), out var top))
             at = top;
-        return (land, at - Frames.PositionAt(land, CurrentTick), facing);
+        return (land, Frames.At(land, CurrentTick).ToLocal(at), facing);
 
         (ushort Frame, Vector3 At, float Facing)? Under(float depth)
         {
             Vector3 deep = p.World - new Vector3(0f, depth, 0f);
-            bool solid = _collision.Ray(p.World, deep, out var ground);
+            bool solid = _collision.Ray(p.World, deep, out var ground, out ushort ship);
             if (_collision.WaterAt(p.World, out _) - Locomotion.FlyerDraft is var water && water > deep.Y && !(solid && ground.Y > water))
                 return (0, p.World with { Y = water }, facing);
             if (!solid)
                 return null;
-            ushort on = Frames.FrameFor(ground, p.State.Frame, CurrentTick);
-            return (on, ground - Frames.PositionAt(on, CurrentTick), facing);
+            ushort on = Frames.FrameOf(ground, ship, p.State.Frame, CurrentTick);
+            Placed lies = Frames.At(on, CurrentTick);
+            return (on, lies.ToLocal(ground), lies.FacingIn(facing));
         }
     }
 
@@ -363,7 +366,7 @@ public sealed partial class GameServer
         foreach (uint old in _winded.Where(w => CurrentTick - w.Value.Since > 60 * SimConfig.TickRate).Select(w => w.Key).ToList())
             _winded.Remove(old);
         _winded[waits] = (p.LastFlyerBreath, CurrentTick);
-        if (Vector3.Distance(Frames.PositionAt(frame, CurrentTick) + at, p.World) > 6f)
+        if (Vector3.Distance(Frames.At(frame, CurrentTick).ToWorld(at), p.World) > 6f)
             Tell(p, FlyerNews.Waits, steed.Kind);
     }
 
@@ -372,7 +375,7 @@ public sealed partial class GameServer
         if (!MayHaul(p))
             return;
         bool stood = p.State.Grounded;
-        float facing = p.State.Facing;
+        float facing = FacingOf(p);
         LetGo(p);
         if (!stood)
         {
@@ -389,7 +392,7 @@ public sealed partial class GameServer
             if (_collision.Sweep(p.World, way * StepOff, out _) || !_collision.Sweep(p.World + way * StepOff, new Vector3(0f, -2.2f, 0f), out var floor))
                 continue;
             Vector3 aside = way * StepOff + floor.Travel;
-            p.State.Position += aside;
+            p.State.Position += Frames.At(p.State.Frame, CurrentTick).In(aside);
             p.World += aside;
             break;
         }
@@ -400,20 +403,20 @@ public sealed partial class GameServer
     /// <summary>Whoever leaves in the middle of a flight is set down first.</summary>
     private void BringDown(ServerPlayer p)
     {
-        if (p.Steed is not { Wild: null } steed || p.State.Grounded || WaitsAt(p, steed, near: true) is not var (frame, at, _))
+        if (p.Steed is not { Wild: null } steed || p.State.Grounded || WaitsAt(p, steed, near: true) is not var (frame, at, facing))
             return;
-        (p.State.Frame, p.State.Position, p.State.Velocity) = (frame, at + new Vector3(0f, Locomotion.FlyerBelow, 0f), default);
+        (p.State.Frame, p.State.Position, p.State.Velocity, p.State.Facing) = (frame, at + new Vector3(0f, Locomotion.FlyerBelow, 0f), default, facing);
         p.State.Set(MoveFlags.Grounded, true);
-        p.World = Frames.PositionAt(frame, CurrentTick) + p.State.Position;
+        p.World = PlaceOf(p);
     }
 
     /// <summary>How someone is saved who is in the air on something, so that nobody falls into the void if the server stops.</summary>
     private MoveState Landing(ServerPlayer p)
     {
         var state = p.State;
-        if (p.Steed is { Wild: null } steed && !state.Grounded && WaitsAt(p, steed) is var (frame, at, _))
+        if (p.Steed is { Wild: null } steed && !state.Grounded && WaitsAt(p, steed) is var (frame, at, facing))
         {
-            (state.Frame, state.Position, state.Velocity) = (frame, at, default);
+            (state.Frame, state.Position, state.Velocity, state.Facing) = (frame, at, default, facing);
             state.Set(MoveFlags.Grounded, true);
         }
         return state;

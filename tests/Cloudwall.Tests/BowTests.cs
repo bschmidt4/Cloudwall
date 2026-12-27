@@ -131,7 +131,7 @@ public partial class BowTests
         r.Target = () =>
         {
             var seen = r.Ann.Entities[r.Ben.LocalId].Sample(r.Ann.ViewTick(r.S.Now));
-            return r.Ann.Frames.PositionAt(seen.Frame, r.Ann.FrameTick(r.S.Now)) + seen.Position + new Vector3(0f, 1f, 0f) + speed * (Away / Bow.Speed);
+            return r.Ann.Frames.At(seen.Frame, r.Ann.FrameTick(r.S.Now)).ToWorld(seen.Position) + new Vector3(0f, 1f, 0f) + speed * (Away / Bow.Speed);
         };
         r.AnnDoes = Draw(40 + longer);
         r.Run(90);

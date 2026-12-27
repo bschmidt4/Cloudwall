@@ -74,7 +74,7 @@ public partial class RopeField(ClientSession session, ChargeField effects, Godot
             Remove(id);
             return;
         }
-        Vector3 end = (session.Frames.PositionAt(to.Frame, tick) + to.At).ToGodot(), hand = view.Position + new Vector3(0f, 1.15f, 0f) - view.Basis.Z * 0.3f + view.Basis.X * 0.2f;
+        Vector3 end = session.Frames.At(to.Frame, tick).ToWorld(to.At).ToGodot(), hand = view.Position + new Vector3(0f, 1.15f, 0f) - view.Basis.Z * 0.3f + view.Basis.X * 0.2f;
         if (!_ropes.TryGetValue(id, out var rope))
         {
             _ropes[id] = rope = new Rope

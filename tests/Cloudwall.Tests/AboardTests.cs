@@ -416,7 +416,7 @@ public sealed class AboardTests : IDisposable
         var (ann, ben) = (s.Join("Ann"), s.Join("Ben"));
         var shore = Enumerable.Range(0, 720).Select(a => new Vector2(MathF.Cos(a * MathF.Tau / 720f), MathF.Sin(a * MathF.Tau / 720f)))
             .Select(d => d * (GatherTests.Land.EdgeRadius(d.X, d.Y) - 25f)).Where(p => Vector2.Distance(p, new(ben.Here.X, ben.Here.Z)) > 260f && !float.IsNaN(s.Map.HeightAt(p.X, p.Y))).ToList();
-        float From(WorldIslands.Island i, Vector2 p) => s.Server.Frames.PositionAt(i.Frame.Id, s.Server.CurrentTick) is var at ? Vector2.Distance(p, new(at.X, at.Z)) : 0f;
+        float From(WorldIslands.Island i, Vector2 p) => s.Server.Frames.At(i.Frame.Id, s.Server.CurrentTick).Middle is var at ? Vector2.Distance(p, new(at.X, at.Z)) : 0f;
         var (island, place) = s.Server.Islands!.All.Values.Select(i => (i, shore.MinBy(p => From(i, p)))).MinBy(x => From(x.i, x.Item2));
         Assert.InRange(From(island, place), 0f, 200f);
         s.Server.PutAboard(ann.LocalId, island.Frame.Id, new Vector3(0f, island.Shape.GroundAt(0f, 0f) + 0.1f, 0f));

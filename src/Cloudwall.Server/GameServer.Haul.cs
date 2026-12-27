@@ -87,7 +87,7 @@ public sealed partial class GameServer
     /// <summary>Beside the carrier's head, along the way they face. Never inside something solid if there is room.</summary>
     private ObjectPose OnShoulder(ServerPlayer p, float aside)
     {
-        (float sin, float cos) = MathF.SinCos(p.State.Facing);
+        (float sin, float cos) = MathF.SinCos(FacingOf(p));
         Vector3 forward = new(-sin, 0f, -cos), right = new(cos, 0f, -sin), at = p.World;
         if (aside > 0f)
         {
@@ -97,7 +97,7 @@ public sealed partial class GameServer
             float behind = _collision.Sweep(at, -forward * half, out var back) ? back.Travel.Length() : half;
             at += forward * ((ahead - behind) / 2f);
         }
-        return new ObjectPose(at + new Vector3(0f, ShoulderHeight, 0f), Quaternion.CreateFromYawPitchRoll(p.State.Facing, MathF.PI / 2f, 0f));
+        return new ObjectPose(at + new Vector3(0f, ShoulderHeight, 0f), Quaternion.CreateFromYawPitchRoll(FacingOf(p), MathF.PI / 2f, 0f));
     }
 
     private bool OnPutDown(ServerPlayer p, ref PacketReader r)

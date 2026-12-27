@@ -235,7 +235,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             SpawnPoint = (id, _) =>
             {
                 float x = MathF.Cos(id * 2.4f) * 6f, z = MathF.Sin(id * 2.4f) * 6f;
-                return server.Frames.PositionAt(1, server.CurrentTick) + new NVector3(x, shape.GroundAt(x, z) + 1f, z);
+                return server.Frames.At(1, server.CurrentTick).Middle + new NVector3(x, shape.GroundAt(x, z) + 1f, z);
             },
             VoidHeight = 0f,
         });

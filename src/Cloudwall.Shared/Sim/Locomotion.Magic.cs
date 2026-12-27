@@ -29,7 +29,7 @@ public static partial class Locomotion
     private static void Blink(ref MoveState s, in PlayerInput input, ICollisionWorld world, FrameTable frames, double tick)
     {
         const float each = 1f;
-        Vector3 origin = frames.PositionAt(s.Frame, tick), feet = origin + s.Position;
+        Vector3 origin = frames.At(s.Frame, tick).Middle, feet = origin + s.Position;
         (float sin, float cos) = MathF.SinCos(input.YawRadians);
         (float up, float along) = MathF.SinCos(Math.Clamp(input.PitchRadians, SpellKind.BlinkDown, SpellKind.BlinkUp));
         Vector3 way = new(-sin * along, up, -cos * along);
@@ -69,6 +69,6 @@ public static partial class Locomotion
         s.Position = feet - origin;
         s.Set(MoveFlags.Grounded, false);
         s.AirTicks = byte.MaxValue;
-        frames.Reframe(ref s, tick);
+        frames.Reframe(ref s, tick, world);
     }
 }

@@ -117,7 +117,7 @@ public class RopeTests
         frames.Set(new MovingFrame(7, new Vector3(0f, 40f, 0f), new Vector3(3f, 0f, 0f), 0, 5f, 5f, 20f, FallsAt: falls ? 200u : 0u));
         var world = new BoxCollision(Floor) { HookFrame = 7 };
         var s = Hooked(world, new Vector3(0f, 25f, -5f), frames);
-        Vector3 Hook(int tick) => frames.PositionAt(7, tick) + s.Hook;
+        Vector3 Hook(int tick) => frames.At(7, tick).Middle + s.Hook;
         Run(ref s, world, 40, Buttons.Attack, frames: frames);
         float worst = 0f;
         for (int i = 0; i < 200; i++)

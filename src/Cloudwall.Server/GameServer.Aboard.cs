@@ -27,7 +27,7 @@ public sealed partial class GameServer
         if (frame == 0)
             Objects!.Drop(at, contents, velocity);
         else if (_collision.Ray(at, at - new Vector3(0f, LongestDrop, 0f), out var ground))
-            Objects!.DropAboard(frame, new ObjectPose(ground + new Vector3(0f, DropShape.Height / 2f, 0f) - Frames.PositionAt(frame, CurrentTick),
+            Objects!.DropAboard(frame, new ObjectPose(Frames.At(frame, CurrentTick).ToLocal(ground + new Vector3(0f, DropShape.Height / 2f, 0f)),
                 Quaternion.CreateFromAxisAngle(Vector3.UnitY, Random.Shared.NextSingle() * MathF.Tau)), contents);
     }
 

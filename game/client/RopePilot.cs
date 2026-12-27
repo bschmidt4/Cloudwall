@@ -75,7 +75,7 @@ public sealed class RopePilot : IPilot
                 .Where(f => !Equals(f.GetValue(thought), f.GetValue(was))).Select(f => $"{f.Name} {f.GetValue(thought)}, really {f.GetValue(was)}")));
         }
         _seen = _session.Corrections;
-        NVector3 at = _session.Frames.PositionAt(me.HookFrame, tick) + me.Hook, chest = _session.Here + new NVector3(0f, 1.1f, 0f);
+        NVector3 at = _session.Frames.At(me.HookFrame, tick).ToWorld(me.Hook), chest = _session.Here + new NVector3(0f, 1.1f, 0f);
         float far = NVector3.Distance(at, chest);
         switch (_part)
         {

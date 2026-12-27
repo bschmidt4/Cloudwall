@@ -174,8 +174,9 @@ public sealed partial class GameServer
     public void Tick()
     {
         long start = Stopwatch.GetTimestamp();
-        CurrentTick++;
+        // Before the next tick begins, as everything still stands where it was in the last one.
         _net.Poll();
+        CurrentTick++;
         SendVoices();
         KickSilentPeers();
         UpdateIslands();
@@ -519,14 +520,14 @@ public sealed partial class GameServer
         }
         p.State = new MoveState { Frame = _options.SpawnFrame };
         p.World = _options.SpawnPoint(p.Id, p.Start);
-        p.State.Position = p.World - Frames.PositionAt(p.State.Frame, CurrentTick);
+        p.State.Position = Frames.At(p.State.Frame, CurrentTick).ToLocal(p.World);
         Rest(p);
     }
 
     /// <summary>Puts a player back where they logged out, if that place still exists.</summary>
     private bool TryReturn(ServerPlayer p, MoveState state, float groundThen)
     {
-        if (state.Frame != 0 && Frames.Get(state.Frame) == null)
+        if (!Frames.Has(state.Frame))
             return false;
         if (state.Frame == 0 && _terrain != null)
         {
@@ -546,7 +547,7 @@ public sealed partial class GameServer
         Strengthen(p, ref state);
         state.Calm();
         p.State = state;
-        p.World = Frames.PositionAt(state.Frame, CurrentTick) + state.Position;
+        p.World = PlaceOf(p);
         return true;
     }
 
@@ -604,7 +605,7 @@ public sealed partial class GameServer
         if (!r.Complete)
             return false;
         foreach (var island in Islands?.All.Values ?? [])
-            if (CurrentTick < island.LostAt && Frames.PositionAt(island.Frame.Id, CurrentTick) is var middle && island.Shape.GroundAt(x - middle.X, z - middle.Z) is var soil && !float.IsNaN(soil))
+            if (CurrentTick < island.LostAt && island.Frame.PositionAt(CurrentTick) is var middle && island.Shape.GroundAt(x - middle.X, z - middle.Z) is var soil && !float.IsNaN(soil))
             {
                 LetGo(p);
                 PutAboard(p.Id, island.Frame.Id, new Vector3(x - middle.X, soil + 0.1f, z - middle.Z));
@@ -618,7 +619,7 @@ public sealed partial class GameServer
         // On top of whatever is built there
         if (Builds?.PiecesNear(p.World, 40f).Any() == true && _collision.Sweep(p.World + new Vector3(0f, 60f, 0f), new Vector3(0f, -60f, 0f), out var top))
             p.World.Y += 60f + top.Travel.Y;
-        p.State = new MoveState { Position = p.World, Facing = p.State.Facing };
+        p.State = new MoveState { Position = p.World, Facing = FacingOf(p) };
         Rest(p);
         return true;
     }
@@ -938,10 +939,10 @@ public sealed partial class GameServer
             // Nobody let go of any button, so nothing may strike, no glider folds, and they keep looking where they looked.
             p.State.Windup = 0;
             bool click = p.State.ClickHeld;
-            StepPlayer(p, new PlayerInput(p.LastSequence, 0, 0, (ushort)(int)MathF.Round(p.State.Facing / PlayerInput.YawToRadians), p.LastButtons & Buttons.Jump));
+            StepPlayer(p, new PlayerInput(p.LastSequence, 0, 0, (ushort)(int)MathF.Round(FacingOf(p) / PlayerInput.YawToRadians), p.LastButtons & Buttons.Jump));
             p.State.ClickHeld = click;
         }
-        p.World = Frames.PositionAt(p.State.Frame, CurrentTick) + p.State.Position;
+        p.World = PlaceOf(p);
         EndBurden(p);
         if (p.World.Y < _options.VoidHeight)
             Die(p, DeathCause.Void);
@@ -982,6 +983,20 @@ public sealed partial class GameServer
     private byte GliderOf(ServerPlayer p) =>
         (byte)MathF.Min(byte.MaxValue, MathF.Round((p.Pack.KindIn(p.BestGlider)?.Glide ?? 0f) * (10f + Percent(p, Power.Gliding) / 10f)));
 
+    /// <summary>Where someone is in the world, by what they did last.</summary>
+    private Vector3 PlaceOf(ServerPlayer p) => Frames.At(p.State.Frame, CurrentTick).ToWorld(p.State.Position);
+
+    /// <summary>Which way someone faces in the world. On a ship, <see cref="MoveState.Facing"/> is measured from its bow.</summary>
+    private float FacingOf(ServerPlayer p) => Frames.At(p.State.Frame, CurrentTick).FacingOut(p.State.Facing);
+
+    /// <summary>Puts someone somewhere, along with how they face there.</summary>
+    /// <param name="facing">Along the axes of the world.</param>
+    private void PutOn(ServerPlayer p, ushort frame, Vector3 world, float facing)
+    {
+        Placed on = Frames.At(frame, CurrentTick);
+        (p.State.Frame, p.State.Position, p.State.Facing, p.World) = (frame, on.ToLocal(world), on.FacingIn(facing), world);
+    }
+
     private void StepPlayer(ServerPlayer p, in PlayerInput input)
     {
         var before = p.State;
@@ -1019,7 +1034,7 @@ public sealed partial class GameServer
         else if (p.State.Grapple > 0)
             WearTool(p);
         else if (p.State.Spell != Spell.None)
-            Cast(p, input, Frames.PositionAt(before.Frame, CurrentTick) + before.Position);
+            Cast(p, input, Frames.At(before.Frame, CurrentTick).ToWorld(before.Position));
         else if (p.State.DrawTicks > 0)
             Shoot(p, input, before.Windup);
         else
@@ -1029,7 +1044,8 @@ public sealed partial class GameServer
     private void ResolveAttack(ServerPlayer attacker)
     {
         double view = SeenBy(attacker);
-        (float sin, float cos) = MathF.SinCos(attacker.State.Facing);
+        Placed on = Frames.At(attacker.State.Frame, CurrentTick);
+        (float sin, float cos) = MathF.SinCos(FacingOf(attacker));
         var forward = new Vector3(-sin, 0f, -cos);
 
         float reach = WeaponOf(attacker)?.Reach ?? AttackReach;
@@ -1043,12 +1059,13 @@ public sealed partial class GameServer
             if (!TryPerson(id, out var target) || !target.TryRewind(view, out ushort frame, out var position))
                 continue;
             // They died there, and are somewhere else by now.
-            if (Vector3.DistanceSquared(Frames.PositionAt(frame, CurrentTick) + position, target.World) > ElsewhereDistance * ElsewhereDistance)
+            Vector3 there = Frames.At(frame, CurrentTick).ToWorld(position);
+            if (Vector3.DistanceSquared(there, target.World) > ElsewhereDistance * ElsewhereDistance)
                 continue;
             // Within one frame, compare local positions: the island's own motion then can't affect the result.
             Vector3 to = frame == attacker.State.Frame
-                ? position - attacker.State.Position
-                : Frames.PositionAt(frame, CurrentTick) + position - (Frames.PositionAt(attacker.State.Frame, CurrentTick) + attacker.State.Position);
+                ? on.Out(position - attacker.State.Position)
+                : there - on.ToWorld(attacker.State.Position);
             if (MathF.Abs(to.Y) > Locomotion.CapsuleHeight && !(target.Steed != null && to.Y > 0f && to.Y < Locomotion.CapsuleHeight + FromBelow))
                 continue;
             float above = to.Y;
@@ -1202,7 +1219,7 @@ public sealed partial class GameServer
             var s = _players[id].State;
             Vector3 origin = s.Frame == viewer.State.Frame
                 ? viewer.State.Position
-                : viewer.World - Frames.PositionAt(s.Frame, CurrentTick);
+                : Frames.At(s.Frame, CurrentTick).ToLocal(viewer.World);
             SnapshotCodec.Write(_writer, id, new EntityPose(s.Frame, s.Position, s.Facing, s.Seen), viewer.State.Frame, origin);
             viewer.Visible[id] = 0f;
             count++;

@@ -130,7 +130,7 @@ public sealed partial class GameServer
     private bool SwingAtPiece(ServerPlayer p, float nearer)
     {
         if (_options.Data.Raiding is not { } rules || Builds == null || p.Pack.KindIn(p.Hand) is not { Breaks: > 0f } tool
-            || Builds.InFront(Eyes(p), p.State.Facing, p.Pitch) is not var (building, piece, distance) || distance > nearer
+            || Builds.InFront(Eyes(p), FacingOf(p), p.Pitch) is not var (building, piece, distance) || distance > nearer
             || Allowed(p, _pieceInfo[piece.Id].Owner))
             return false;
         // Nobody can be hurt there, so nobody could stop them either.

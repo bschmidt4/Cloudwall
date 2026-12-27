@@ -98,13 +98,13 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
         };
         AddChild(view);
         _domes[id] = new Dome(frame, at, radius, view, skin, _time + seconds);
-        Place(_domes[id], session.Frames.PositionAt(frame, 0));
+        Place(_domes[id], session.Frames.At(frame, _tick));
         view.Visible = false;
         if (!stood)
-            effects.Play(Chime.Value, (session.Frames.PositionAt(frame, _tick) + at).ToGodot(), 12f, 80f);
+            effects.Play(Chime.Value, session.Frames.At(frame, _tick).ToWorld(at).ToGodot(), 12f, 80f);
     }
 
-    private static void Place(Dome dome, NVector3 island) => dome.View.Position = (island + dome.At).ToGodot();
+    private static void Place(Dome dome, in Placed on) => dome.View.Position = on.ToWorld(dome.At).ToGodot();
 
     private void OnStruck(uint id, float share)
     {
@@ -148,12 +148,12 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
         foreach (var (id, dome) in _domes.ToList())
         {
             float left = (float)(dome.Ends - _time);
-            if (left <= 0f || dome.Frame != 0 && session.Frames.Get(dome.Frame) == null)
+            if (left <= 0f || !session.Frames.Has(dome.Frame))
             {
                 Remove(id);
                 continue;
             }
-            Place(dome, session.Frames.PositionAt(dome.Frame, now));
+            Place(dome, session.Frames.At(dome.Frame, now));
             dome.View.Visible = true;
             float hit = Mathf.Max(0f, 1f - (float)(_time - dome.StruckAt) * 3f);
             // Fainter the less it can still take, and blinking before it ends.

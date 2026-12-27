@@ -161,10 +161,10 @@ public sealed partial class GameServer
     {
         if (Creatures == null || Bandits is not { } bandits || p.State.Frame != 0)
             return;
-        (float sin, float cos) = MathF.SinCos(p.State.Facing);
+        (float sin, float cos) = MathF.SinCos(FacingOf(p));
         Vector2 here = new(p.World.X, p.World.Z), ahead = new(-sin, -cos);
         if (kind == CreatureKind.Bandit)
-            Creatures.Gather(WorldCreatures.BandKind.Ambush, here + ahead * 20f, p.State.Facing, bandits.Of(bandits.Ambushes.Crews[2 % bandits.Ambushes.Crews.Count]), CurrentTick, now: true);
+            Creatures.Gather(WorldCreatures.BandKind.Ambush, here + ahead * 20f, FacingOf(p), bandits.Of(bandits.Ambushes.Crews[2 % bandits.Ambushes.Crews.Count]), CurrentTick, now: true);
         else if (kind == CreatureKind.Archer)
             Creatures.Gather(WorldCreatures.BandKind.Camp, here + ahead * 32f, MathF.Atan2(-ahead.X, -ahead.Y), bandits.Of(bandits.Camps.Sizes[0]), CurrentTick, now: true);
         else

@@ -47,7 +47,7 @@ public static partial class Locomotion
         s.Facing = input.YawRadians;
         if (HookFrom(feet, input.YawRadians, input.PitchRadians, s.Grapple, world) is not var (at, frame))
             return true;
-        (s.HookFrame, s.Hook, s.Rope) = (frame, at - frames.PositionAt(frame, tick), MathF.Max(ShortestRope, Vector3.Distance(at, feet + Chest)));
+        (s.HookFrame, s.Hook, s.Rope) = (frame, at - frames.At(frame, tick).Middle, MathF.Max(ShortestRope, Vector3.Distance(at, feet + Chest)));
         // Whoever swims goes on doing so, or each throw would save them from drowning.
         s.Set(MoveFlags.Climbing | MoveFlags.Gliding, false);
         return true;
@@ -59,10 +59,10 @@ public static partial class Locomotion
         const float dt = SimConfig.TickDelta;
         // A click that is over by the time the hook gets there only ties the rope.
         bool pulls = (input.Buttons & Buttons.Attack) != 0 && s.AttackCooldown <= AttackTicks - FliesFor, down = (input.Buttons & Buttons.Drop) != 0;
-        Vector3 at = frames.PositionAt(s.HookFrame, tick) + s.Hook, chest = feet + Chest;
+        Vector3 at = frames.At(s.HookFrame, tick).Middle + s.Hook, chest = feet + Chest;
         float far = Vector3.Distance(at, chest);
         if (s.Grapple == 0 || s.Down > 0 || s.Burden != Burden.None || s.Has(MoveFlags.Exhausted) || far > s.Grapple + Slip || far > s.Rope + Slip
-            || s.HookFrame != 0 && frames.Get(s.HookFrame) == null || (long)tick % HoldsEvery == 0 && !world.HookHolds(at))
+            || !frames.Has(s.HookFrame) || (long)tick % HoldsEvery == 0 && !world.HookHolds(at))
         {
             s.Unhook();
             return false;
@@ -95,7 +95,9 @@ public static partial class Locomotion
             else if (down)
                 s.Rope = MathF.Min(s.Grapple, s.Rope + PayOutSpeed * dt);
             // Wherever they would get to, no further from the hook than the rope is long. What that takes away of their speed is what makes them swing.
-            Vector3 hook = at + (frames.VelocityOf(s.HookFrame, tick) - frames.VelocityOf(s.Frame, tick)) * dt, next = chest + velocity * dt, to = next - hook;
+            // How fast the hook moves for whoever is on another frame. On the same one it stays where it is, however that turns.
+            Vector3 drifts = s.HookFrame == s.Frame ? default : frames.At(s.HookFrame, tick).VelocityAt(at) - frames.At(s.Frame, tick).VelocityAt(at);
+            Vector3 hook = at + drifts * dt, next = chest + velocity * dt, to = next - hook;
             float length = to.Length();
             if (length > s.Rope)
                 // A rope that is far too short, such as after a correction, must not throw anyone.

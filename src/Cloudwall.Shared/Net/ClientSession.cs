@@ -68,7 +68,10 @@ public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null
             var (t1, b) = _samples[i + 1];
             // Someone who glides to an island is measured from there halfway through.
             if (a.Frame != b.Frame)
-                b = b with { Position = b.Position + (frames?.PositionAt(b.Frame, t1) ?? default) - (frames?.PositionAt(a.Frame, t1) ?? default) };
+            {
+                Placed from = frames?.At(b.Frame, t1) ?? default, to = frames?.At(a.Frame, t1) ?? default;
+                b = b with { Position = to.ToLocal(from.ToWorld(b.Position)), Facing = to.FacingIn(from.FacingOut(b.Facing)) };
+            }
             // Don't draw someone streaking across the world when they jump somewhere else.
             if (Vector3.DistanceSquared(a.Position, b.Position) > 20f * 20f)
                 return a;
@@ -324,7 +327,7 @@ public sealed class ClientSession : IDisposable
     private double _now;
 
     /// <summary>Where the player stands in the world, on an island too.</summary>
-    public Vector3 Here => Frames.PositionAt(Predicted.Frame, FrameTick(_now)) + Predicted.Position;
+    public Vector3 Here => Frames.At(Predicted.Frame, FrameTick(_now)).ToWorld(Predicted.Position);
 
     /// <summary>The island the player is on, or null on land.</summary>
     public IslandShape? Island => Frames.Get(Predicted.Frame) is { } frame ? IslandShape.Of(frame.ShapeSeed, frame.Radius) : null;
@@ -419,7 +422,7 @@ public sealed class ClientSession : IDisposable
             double then = FrameTick(now);
             _collision.PlaceFrames(Frames, then);
             int drawn = Predicted.Windup;
-            Vector3 stood = Frames.PositionAt(Predicted.Frame, then) + Predicted.Position;
+            Vector3 stood = Frames.At(Predicted.Frame, then).ToWorld(Predicted.Position);
             attacked = Locomotion.Step(ref Predicted, input, _collision, Frames, then);
             if (attacked && Predicted.DrawTicks > 0 && InHand?.Bow is { } bow)
                 Loose(input, bow, drawn, ViewTick(now), then);
@@ -442,11 +445,12 @@ public sealed class ClientSession : IDisposable
     /// <summary>Shows the player's own arrow at once. The server does exactly the same when it hears of it.</summary>
     private void Loose(in PlayerInput input, BowKind bow, int drawn, double view, double placed, ShotLook look = ShotLook.Arrow)
     {
-        Vector3 feet = Frames.PositionAt(Predicted.Frame, placed) + Predicted.Position, from = ArrowFlight.Shoulder(feet, input.YawRadians);
+        Placed on = Frames.At(Predicted.Frame, placed);
+        Vector3 feet = on.ToWorld(Predicted.Position), from = ArrowFlight.Shoulder(feet, input.YawRadians);
         if (_collision!.Ray(ArrowFlight.Head(feet), from, out _))
             from = ArrowFlight.Head(feet);
         _arrows.Add(new RemoteArrow(LocalId, input.Sequence, ArrowFlight.Loose(view, from, input.YawRadians, input.PitchRadians, bow,
-            bow.Gun ? 1f : ArrowFlight.Strength(drawn, bow.Ticks), Frames.VelocityOf(Predicted.Frame, placed)), bow.Gun ? ShotLook.Ball : look) { Lead = placed - view });
+            bow.Gun ? 1f : ArrowFlight.Strength(drawn, bow.Ticks), on.VelocityAt(feet)), bow.Gun ? ShotLook.Ball : look) { Lead = placed - view });
         if (bow.Gun)
             Shot?.Invoke(from, false);
     }
@@ -476,7 +480,7 @@ public sealed class ClientSession : IDisposable
         float? met = _collision!.Meets(from, to, Frames, before + arrow.Lead, after + arrow.Lead);
         foreach (var other in _entities.Values)
         {
-            Vector3 Feet(double tick) => other.Sample(tick) is var pose ? Frames.PositionAt(pose.Frame, tick + arrow.Lead) + pose.Position : default;
+            Vector3 Feet(double tick) => other.Sample(tick) is var pose ? Frames.At(pose.Frame, tick + arrow.Lead).ToWorld(pose.Position) : default;
             // Arrows fly over whoever lies on the ground.
             bool lies = other.Slumber != Slumber.Awake || (MoveState.FromSeen(other.Sample(after).Flags) & MoveFlags.Down) != 0;
             var (radius, height) = ArrowFlight.SizeOf(new MoveState { Down = lies ? (byte)1 : (byte)0, Burden = other.Rides is not { } ridden ? Burden.None : ridden.Form.Kind switch { ObjectKind.Horse => Burden.Horse, ObjectKind.Flyer => Burden.Flyer, _ => Burden.Boat } });
@@ -1460,7 +1464,7 @@ public sealed class ClientSession : IDisposable
                     var state = form.Kind == ObjectKind.Cache ? (CacheState)r.Byte() : CacheState.Empty;
                     if (r.Failed || load == null)
                         break;
-                    var item = _objects[id] = new RemoteObject(id, form, items, on, on == 0 ? null : () => Frames.PositionAt(on, FrameTick(_now))) { State = state, Belongs = (fire & 1) != 0, Cargo = load, BurnsUntil = tick + burns * (double)SimConfig.TickRate };
+                    var item = _objects[id] = new RemoteObject(id, form, items, on, on == 0 ? null : () => Frames.At(on, FrameTick(_now))) { State = state, Belongs = (fire & 1) != 0, Cargo = load, BurnsUntil = tick + burns * (double)SimConfig.TickRate };
                     item.Add(tick, pose, resting);
                     ObjectChanged?.Invoke(item);
                 }
@@ -1681,13 +1685,13 @@ public sealed class ClientSession : IDisposable
         SnapshotsReceived++;
         SetClock(tick);
 
-        Vector3 viewer = Frames.PositionAt(self.Frame, tick) + self.Position;
+        Vector3 viewer = Frames.At(self.Frame, tick).ToWorld(self.Position);
         for (; count > 0 && !r.Failed; count--)
         {
             var (id, frame, offset, facing, flags) = SnapshotCodec.Read(ref r, self.Frame);
             if (r.Failed || !_entities.TryGetValue(id, out var entity))
                 continue;
-            Vector3 origin = frame == self.Frame ? self.Position : viewer - Frames.PositionAt(frame, tick);
+            Vector3 origin = frame == self.Frame ? self.Position : Frames.At(frame, tick).ToLocal(viewer);
             entity.Add(tick, new EntityPose(frame, origin + offset, facing, flags));
         }
 
@@ -1736,7 +1740,7 @@ public sealed class ClientSession : IDisposable
         LastCorrection = (predictedThen, self);
         // The server disagreed. Start again from its answer and replay everything it hasn't seen yet.
         double nowTick = FrameTick(_stepped);
-        Vector3 before = Frames.PositionAt(Predicted.Frame, nowTick) + Predicted.Position + VisualOffset;
+        Vector3 before = Frames.At(Predicted.Frame, nowTick).ToWorld(Predicted.Position) + VisualOffset;
         Predicted = self;
         for (int k = 0; k < _history.Count; k++)
         {
@@ -1745,7 +1749,7 @@ public sealed class ClientSession : IDisposable
             Locomotion.Step(ref Predicted, _history[k].Input, _collision, Frames, then);
             _history[k] = (_history[k].Input, Predicted);
         }
-        Vector3 offset = before - (Frames.PositionAt(Predicted.Frame, nowTick) + Predicted.Position);
+        Vector3 offset = before - Frames.At(Predicted.Frame, nowTick).ToWorld(Predicted.Position);
         Corrections++;
         LargestCorrection = MathF.Max(LargestCorrection, offset.Length());
         // Large jumps are teleports or respawns: show those immediately.

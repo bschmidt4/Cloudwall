@@ -185,8 +185,9 @@ public partial class CreatureField(ClientSession session) : Node3D
             view.Walked = moving ? view.Walked + view.Last.DistanceTo(place) : 0f;
             view.Last = place;
             view.Turn = Mathf.LerpAngle(view.Turn, leg.Facing, Mathf.Min(1f, delta * 12f));
-            view.Node.Position = place + session.Frames.PositionAt(c.Frame, now).ToGodot();
-            view.Node.Rotation = new Vector3(0, view.Turn, 0);
+            var on = session.Frames.At(c.Frame, now);
+            view.Node.Position = on.ToWorld(place.ToShared()).ToGodot();
+            view.Node.Rotation = new Vector3(0, on.FacingOut(view.Turn), 0);
             if (view.Body is HorseModel horse)
             {
                 horse.Step(delta, graze: leg.Speed == 0f);

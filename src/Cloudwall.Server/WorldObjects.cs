@@ -101,9 +101,11 @@ public sealed class WorldObjects
         /// <summary>Rounds the pose to what clients will receive, so that everyone has exactly the same one.</summary>
         public void Round()
         {
-            _restingTurn = PackedRotation.Pack(Pose.Rotation);
-            Pose = Pose with { Rotation = PackedRotation.Unpack(_restingTurn) };
-            Local = Local with { Rotation = Pose.Rotation };
+            _restingTurn = PackedRotation.Pack((Frame != 0 ? Local : Pose).Rotation);
+            if (Frame != 0)
+                Local = Local with { Rotation = PackedRotation.Unpack(_restingTurn) };
+            else
+                Pose = Pose with { Rotation = PackedRotation.Unpack(_restingTurn) };
         }
 
         public void Write(PacketWriter w) => (Frame != 0 ? Local : Pose).Write(w, Moving ? PackedRotation.Pack(Pose.Rotation) : _restingTurn);
@@ -148,7 +150,7 @@ public sealed class WorldObjects
             _nextId = o.Id;
             ItemStack[] contents = [.. o.Contents.Select(s => s.ToStack(data))];
             // Its island may have left just before the server stopped. A server that runs without islands leaves everything on them as it is.
-            if (o.Island != 0 && _frames.Get(o.Island) == null)
+            if (!_frames.Has(o.Island))
             {
                 _nextId++;
                 if (_frames.All.Count > 0 || saved!.Islands?.Any(i => i.Id == o.Island) != true)
@@ -258,8 +260,10 @@ public sealed class WorldObjects
     /// <param name="local">Its place, measured from the island.</param>
     public uint AddAboard(ushort island, ObjectPose local, ObjectForm form, ItemStack[]? contents = null)
     {
-        var item = new Item(_nextId++, form, local with { Position = _frames.PositionAt(island, _tick) + local.Position }, contents ?? []) { Frame = island, Local = local };
+        var item = new Item(_nextId++, form, default, contents ?? []) { Frame = island, Local = local };
         item.Round();
+        item.Pose = item.Anchor = _frames.At(island, _tick).ToWorld(item.Local);
+        item.Reached = item.Pose.Position;
         _aboard.Add(item.Id);
         Include(item);
         return item.Id;
@@ -284,7 +288,7 @@ public sealed class WorldObjects
         foreach (uint id in _aboard)
         {
             var item = _items[id];
-            item.Pose = item.Local with { Position = _frames.PositionAt(item.Frame, _tick) + item.Local.Position };
+            item.Pose = _frames.At(item.Frame, _tick).ToWorld(item.Local);
             _grid.Set(id, item.Pose.Position);
         }
     }
@@ -720,11 +724,11 @@ public sealed class WorldObjects
             if (!_items.TryGetValue(id, out var fallen))
                 continue;
             // Dropped by someone who flew above an island
-            else if (fallen.Pose is var at && _frames.FrameFor(at.Position, 0, tick) is not 0 and var island)
+            else if (fallen.Pose is var at && _frames.IslandFor(at.Position, 0, tick) is not 0 and var island)
             {
                 ItemStack[] contents = fallen.Contents;
                 Remove(id);
-                DropAboard(island, at with { Position = at.Position - _frames.PositionAt(island, tick) }, contents);
+                DropAboard(island, _frames.At(island, tick).ToLocal(at), contents);
             }
             else
                 JoinPile(id);

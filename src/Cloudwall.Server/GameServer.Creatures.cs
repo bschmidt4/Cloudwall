@@ -40,7 +40,7 @@ public sealed partial class GameServer
     {
         if (_herds.ContainsKey(island.Id) || Creatures == null)
             return;
-        Vector3 Here() => Frames.PositionAt(island.Id, CurrentTick);
+        Vector3 Here() => Frames.At(island.Id, CurrentTick).Middle;
         var herd = _herds[island.Id] = new WorldCreatures(_terrain!.Map, _options.Data.Animals!, (a, b) => _collision.WallBetween(a + Here(), b + Here()),
             (at, reach) => Objects?.NearestFire(at + Here(), reach, _ => true) != null, _options.Tame, island.Shape, island.Id, () => _nextCreature++);
         Follow(herd);
@@ -74,7 +74,7 @@ public sealed partial class GameServer
     /// <summary>Where an animal is in the world.</summary>
     /// <param name="tick">When it was in that place.</param>
     /// <param name="island">The moment for which to say where its island is.</param>
-    private Vector3 PlaceOf(WorldCreatures.Creature c, double tick, double island) => HerdOf(c).PositionOf(c, tick) + Frames.PositionAt(c.Frame, island);
+    private Vector3 PlaceOf(WorldCreatures.Creature c, double tick, double island) => Frames.At(c.Frame, island).ToWorld(HerdOf(c).PositionOf(c, tick));
 
     private void Vanish(WorldCreatures.Creature c, bool killed)
     {
@@ -128,7 +128,7 @@ public sealed partial class GameServer
         Creatures.Update(CurrentTick, _people, _scary, _prey, night);
         foreach (var (island, herd) in _herds)
         {
-            Vector3 here = Frames.PositionAt(island, CurrentTick);
+            Vector3 here = Frames.At(island, CurrentTick).Middle;
             if (herd.All.Count == 0 || !_players.Values.Any(p => Vector3.DistanceSquared(p.World, here) < HerdSleeps * HerdSleeps))
                 continue;
             _people.Clear();
@@ -224,7 +224,7 @@ public sealed partial class GameServer
         }
         if (Creatures == null || p.State.Frame != 0 && !_herds.ContainsKey(p.State.Frame) || _options.Data.Animals!.Kinds.FirstOrDefault(k => k.Kind == kind) is not { } rules)
             return true;
-        (float sin, float cos) = MathF.SinCos(p.State.Facing);
+        (float sin, float cos) = MathF.SinCos(FacingOf(p));
         var herd = p.State.Frame != 0 ? _herds[p.State.Frame] : Creatures;
         var there = new Vector2(p.State.Position.X - sin * 12f, p.State.Position.Z - cos * 12f);
         uint cave = p.State.Frame == 0 && Underground(p.World) ? _terrain!.Map.Inside(p.World)?.Cellar.Id ?? 0 : 0;
@@ -248,7 +248,7 @@ public sealed partial class GameServer
             {
                 bool known = p.Creatures.Contains(c.Id);
                 float limit = known ? LoseCreatures : SeeCreatures;
-                Vector3 island = Frames.PositionAt(c.Frame, CurrentTick);
+                Vector3 island = Frames.At(c.Frame, CurrentTick).Middle;
                 bool near = Vector2.DistanceSquared(c.Trail.At(CurrentTick), new Vector2(p.World.X - island.X, p.World.Z - island.Z)) < limit * limit;
                 if (near && !known)
                     _appeared.Add(c);
@@ -324,7 +324,7 @@ public sealed partial class GameServer
     private WorldCreatures.Person SeenFrom(WorldCreatures.Creature c, ServerPlayer p)
     {
         var by = PreyOf(p, p.State.Frame == 0 && Underground(p.World));
-        return p.State.Frame == c.Frame ? by : by with { At = p.World - Frames.PositionAt(c.Frame, CurrentTick), Safe = true };
+        return p.State.Frame == c.Frame ? by : by with { At = Frames.At(c.Frame, CurrentTick).ToLocal(p.World), Safe = true };
     }
 
     /// <summary>Not even traders can be harmed where new players arrive, nor from there, as nobody could fight back.</summary>
@@ -338,7 +338,7 @@ public sealed partial class GameServer
         if (Protected(target, peaceful ?? _options.Data.Combat is { } rules && InPeace(p, rules)))
             return;
         var herd = HerdOf(target);
-        Vector3 where = PlaceOf(target, CurrentTick, CurrentTick), island = Frames.PositionAt(target.Frame, CurrentTick);
+        Vector3 where = PlaceOf(target, CurrentTick, CurrentTick), island = Frames.At(target.Frame, CurrentTick).Middle;
         bool guarded = WorldCreatures.Guards(target, new Vector2(p.World.X - island.X, p.World.Z - island.Z), CurrentTick);
         if (guarded)
             damage *= PastClaws;

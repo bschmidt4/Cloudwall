@@ -75,15 +75,22 @@ public sealed record MovingFrame(ushort Id, Vector3 Origin, Vector3 Velocity, ui
         new(r.UInt16(), r.Vector3(), r.Vector3(), r.UInt32(), r.Single(), r.Single(), r.Single(), r.UInt32(), r.Vector3(), r.Single(), r.UInt32(), false, r.UInt32(), r.Single());
 }
 
-/// <summary>All the moving frames in the world. Frame 0 is the mainland, which never moves.</summary>
+/// <summary>
+/// All that carries people through the world: islands, which follow a formula and never turn, and ships, which are steered. Frame 0 is the
+/// mainland, which never moves.
+/// </summary>
 public sealed class FrameTable
 {
     private readonly Dictionary<ushort, MovingFrame> _frames = [];
+    /// <summary>In order of their numbers, so that everyone asks them in the same order.</summary>
+    private readonly SortedDictionary<ushort, ShipFrame> _ships = [];
 
+    /// <summary>The islands.</summary>
     public IReadOnlyCollection<MovingFrame> All => _frames.Values;
+    public IReadOnlyCollection<ShipFrame> Ships => _ships.Values;
 
     public void Set(MovingFrame frame) => _frames[frame.Id] = frame;
-    /// <summary>These are now all there are.</summary>
+    /// <summary>These are now all the islands there are.</summary>
     public void Replace(IEnumerable<MovingFrame> frames)
     {
         var next = frames.ToList();
@@ -93,16 +100,86 @@ public sealed class FrameTable
     }
 
     public bool Remove(ushort id) => _frames.Remove(id);
+    /// <summary>An island, or null if there is none with this number.</summary>
     public MovingFrame? Get(ushort id) => _frames.GetValueOrDefault(id);
 
-    public Vector3 PositionAt(ushort id, double tick) =>
-        _frames.TryGetValue(id, out var f) ? f.PositionAt(tick) : Vector3.Zero;
+    public static bool IsShip(ushort id) => id >= ShipFrame.FirstId;
+    public ShipFrame? Ship(ushort id) => _ships.GetValueOrDefault(id);
+    public void SetShip(ShipFrame ship) => _ships[ship.Id] = ship;
+    public bool RemoveShip(ushort id) => _ships.Remove(id);
+    /// <summary>Whether it is still there. The mainland always is.</summary>
+    public bool Has(ushort id) => id == 0 || _frames.ContainsKey(id) || _ships.ContainsKey(id);
 
-    public Vector3 VelocityOf(ushort id, double tick) =>
-        _frames.TryGetValue(id, out var f) ? f.VelocityAt(tick) : Vector3.Zero;
+    /// <summary>Where a frame is and how it is turned and moves. Everything on it is measured along its own axes.</summary>
+    public Placed At(ushort id, double tick) =>
+        id == 0 ? default : _frames.TryGetValue(id, out var f) ? new Placed(f.PositionAt(tick), 0f, f.VelocityAt(tick), 0f) : _ships.TryGetValue(id, out var ship) ? ship.PlacedAt(tick, this) : default;
 
-    /// <summary>Which frame a character at this world position belongs to.</summary>
+    /// <summary>Where a place on a frame is at another moment.</summary>
+    public Vector3 Carry(ushort id, Vector3 world, double from, double to) => id == 0 ? world : At(id, to).ToWorld(At(id, from).ToLocal(world));
+
+    /// <summary>Which frame something in the air belongs to. Ships come first, as they are smaller.</summary>
     public ushort FrameFor(Vector3 world, ushort current, double tick)
+    {
+        if (_ships.Count > 0)
+        {
+            if (_ships.TryGetValue(current, out var aboard) && aboard.Contains(aboard.PlacedAt(tick, this).ToLocal(world), alreadyAboard: true))
+                return current;
+            foreach (var ship in _ships.Values)
+                if (ship.Contains(ship.PlacedAt(tick, this).ToLocal(world), alreadyAboard: false))
+                    return ship.Id;
+        }
+        return IslandFor(world, current, tick);
+    }
+
+    /// <summary>What something belongs to that was just found on a line down or ahead.</summary>
+    /// <param name="ship">The ship that was found there, or 0 for anything else.</param>
+    public ushort FrameOf(Vector3 world, ushort ship, ushort current, double tick) => ship != 0 ? ship : IslandFor(world, current, tick);
+
+    /// <summary>
+    /// Which frame a character belongs to. Whoever stands or climbs belongs to what they stand on or hold on to, or people on a dock would be
+    /// carried off by every ship that leaves it.
+    /// </summary>
+    private ushort FrameFor(in MoveState s, Vector3 world, double tick, ICollisionWorld collision)
+    {
+        if (_ships.Count == 0)
+            return IslandFor(world, s.Frame, tick);
+        // Horses, carts and boats never get on one.
+        if (s.Swimming || s.Burden.Rides() || s.Burden.Pulls())
+            return IslandFor(world, s.Frame, tick);
+        if (!s.Grounded && !s.Climbing)
+            return FrameFor(world, s.Frame, tick);
+        const float lift = 0.05f, slack = 0.03f;
+        (float sin, float cos) = MathF.SinCos(s.Facing);
+        Vector3 from = s.Climbing ? world : world + new Vector3(0f, lift, 0f);
+        Vector3 way = s.Climbing ? new Vector3(-sin, 0f, -cos) * 0.6f : new Vector3(0f, -(Locomotion.StepHeight + lift + (s.Burden == Burden.Flyer ? Locomotion.FlyerBelow : 0f)), 0f);
+        float? nearest = null;
+        ushort found = 0;
+        void Try(ShipFrame ship)
+        {
+            if (!ship.Contains(ship.PlacedAt(tick, this).ToLocal(world), alreadyAboard: true) || collision.Reaches(ship.Id, from, way) is not { } far)
+                return;
+            // Where two meet, both computers have to choose the same one.
+            nearest ??= collision.Sweep(from, way, out var hit) ? hit.Travel.Length() : 0f;
+            if (far <= nearest + slack)
+                found = ship.Id;
+        }
+        if (_ships.TryGetValue(s.Frame, out var aboard))
+            Try(aboard);
+        foreach (var ship in _ships.Values)
+            if (found == 0 && ship != aboard)
+                Try(ship);
+        if (found != 0)
+            return found;
+        // Whoever pulls themselves up over an edge touches nothing for a moment, and is as good as in the air above it.
+        return collision.Sweep(from, way, out _) ? IslandFor(world, s.Frame, tick) : FrameFor(world, s.Frame, tick);
+    }
+
+    /// <summary>What someone who lies or stands here belongs to.</summary>
+    public ushort FrameUnder(Vector3 world, ushort current, double tick, ICollisionWorld collision) =>
+        FrameFor(new MoveState { Frame = current, Flags = MoveFlags.Grounded }, world, tick, collision);
+
+    /// <summary>Which island someone at this place belongs to, or 0.</summary>
+    public ushort IslandFor(Vector3 world, ushort current, double tick)
     {
         if (_frames.TryGetValue(current, out var c) && c.Contains(world - c.PositionAt(tick), alreadyAboard: true, tick))
             return current;
@@ -113,14 +190,17 @@ public sealed class FrameTable
     }
 
     /// <summary>Moves a character between frames without changing where it is or how fast it really moves.</summary>
-    public void Reframe(ref MoveState s, double tick)
+    /// <param name="s">Seen along the axes of the world, like everything during a step.</param>
+    public void Reframe(ref MoveState s, double tick, ICollisionWorld collision)
     {
-        Vector3 world = PositionAt(s.Frame, tick) + s.Position;
-        ushort next = FrameFor(world, s.Frame, tick);
+        Placed on = At(s.Frame, tick);
+        Vector3 world = on.Middle + s.Position;
+        ushort next = FrameFor(s, world, tick, collision);
         if (next == s.Frame)
             return;
-        s.Velocity += VelocityOf(s.Frame, tick) - VelocityOf(next, tick);
-        s.Position = world - PositionAt(next, tick);
+        Placed to = At(next, tick);
+        s.Velocity += on.VelocityAt(world) - to.VelocityAt(world);
+        s.Position = world - to.Middle;
         s.Frame = next;
     }
 }
