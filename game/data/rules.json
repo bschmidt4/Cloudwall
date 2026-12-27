@@ -476,13 +476,19 @@
     // This long after the last of its owners has left, and after it was last damaged, everything is this many times tougher until
     // one of them is back.
     "awayMinutes": 15,
-    "awayTimes": 5
+    "awayTimes": 5,
+    // On a ship the same pieces take this many times as much, and can be repaired sooner, or nobody could save one that is under fire.
+    // Not one that is tied up at a mooring post in its owner's base. That is like a house, and gets tougher while they are away.
+    "ships": 3,
+    "shipMendWaitSeconds": 5
   },
   // What a shot with a cannon takes and does, to people and to what is built. It turns this many degrees to each side, and aims from
-  // "lowest" to "highest". To turn it further, someone has to pull it around.
+  // "lowest" to "highest". To turn it further, someone has to pull it around. One on a ship aims as "ship" says, and breaks nothing that is built
+  // on land.
   "cannon": {
     "powder": "fire_powder", "powderEach": 4, "ball": "cannonball", "loadSeconds": 12,
-    "damage": 400, "speed": 80, "turn": 15, "lowest": -10, "highest": 30
+    "damage": 400, "speed": 80, "turn": 15, "lowest": -10, "highest": 30,
+    "ship": { "turn": 20, "lowest": -20, "highest": 30 }
   },
   // What else than stone is in rock: with this chance beside each stone from a vein in any natural cave, more in the "caves" of some
   // regions, and what is in their boulders.

@@ -110,15 +110,19 @@ public sealed partial class GameServer
     /// <summary>Nothing is left of a piece that has worn out, except what was in it and what it held up.</summary>
     private void Crumble(Building building, Piece piece)
     {
-        Vector3 middle = building.MiddleOf(piece.Shape, piece.At);
-        var fallen = Builds!.Remove(piece.Id);
+        var ship = ShipOf(building);
+        Vector3 middle = Under(ship).ToWorld(building.MiddleOf(piece.Shape, piece.At));
+        var fallen = (ship?.Hull ?? Builds!).Remove(piece.Id);
+        if (ship != null)
+            _collision.PlaceFrames(Frames, CurrentTick);
         if (Objects != null)
         {
             if (_pieceInfo[piece.Id].Chest is { Empty: false } chest)
-                Objects.Drop(middle, chest.Clear(), default);
+                LetFall(ship?.Id ?? 0, middle, chest.Clear());
             var small = new Dictionary<ItemKind, int>();
             Drop(FallenFrom(building, fallen), small);
-            DropMaterials(small, middle);
+            Unload([piece, .. fallen], small);
+            DropMaterials(small, middle, ship?.Id ?? 0);
         }
         PiecesAreGone(building, [piece, .. fallen]);
     }
@@ -127,7 +131,10 @@ public sealed partial class GameServer
     private BuildProblem MayMend(ServerPlayer p, Building building, Piece piece) =>
         p.State.Burden != Burden.None ? BuildProblem.HandsFull : !HoldsHammer(p) ? BuildProblem.NeedsHammer
         : AwayFrom(p, building, piece) > BuildingMap.Reach ? BuildProblem.TooFar
-        : !Allowed(p, _pieceInfo[piece.Id].Owner) ? BuildProblem.Private : BuildProblem.None;
+        : !MayRepair(p, piece) ? BuildProblem.Private : BuildProblem.None;
+
+    /// <summary>Whoever is on a ship can help to save it.</summary>
+    private bool MayRepair(ServerPlayer p, Piece piece) => Allowed(p, _pieceInfo[piece.Id].Owner) || FindPiece(piece.Id)?.Ship is { } ship && ship.Id == p.State.Frame;
 
     private List<(ItemKind Kind, int Count)> MendCost(Piece piece, WearRules rules) =>
         _pieceInfo[piece.Id] is var info ? rules.Cost(_options.Data.RecipeFor(piece.Kind.Item), info.Worn, info.OnShip ? FindPiece(piece.Id)!.Value.Building.Pieces.Count : _owned[info.Owner]) : [];
@@ -148,7 +155,7 @@ public sealed partial class GameServer
         }
         if (_pieceInfo[id] is var info && info.Worn >= WearRules.Least)
         {
-            if (JustHit(info))
+            if (JustHit(piece))
             {
                 Refuse(p, BuildProblem.JustHit);
                 return true;
@@ -163,6 +170,7 @@ public sealed partial class GameServer
             foreach (var (kind, count) in cost)
                 p.Pack.Spend(kind.Index, count);
             info.Worn = 0.0;
+            ShipOf(building)?.Changed();
             _unsavedPieces.Add(id);
             // Also tells the player that their pack has changed.
             WearTool(p);
@@ -193,7 +201,7 @@ public sealed partial class GameServer
         _writer.Begin(MessageType.Condition).VarUInt(piece.Id);
         _writer.Byte((byte)Math.Clamp(worn * 100.0, 0.0, 99.0));
         _writer.Bool(Allowed(p, _pieceInfo[piece.Id].Owner));
-        var cost = worn >= WearRules.Least && Allowed(p, _pieceInfo[piece.Id].Owner) ? MendCost(piece, rules) : [];
+        var cost = worn >= WearRules.Least && MayRepair(p, piece) ? MendCost(piece, rules) : [];
         _writer.Byte((byte)cost.Count);
         foreach (var (kind, count) in cost)
         {

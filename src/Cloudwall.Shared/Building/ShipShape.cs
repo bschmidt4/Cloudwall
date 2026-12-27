@@ -16,7 +16,7 @@ public sealed record ShipRules(int Pieces, int Long, int Wide, int High, int Eac
     /// <summary>One that lifts this much more than it weighs climbs as fast as it can.</summary>
     private const float Plenty = 0.25f;
     /// <summary>How fast one sinks that lifts half of what it weighs, or yet less.</summary>
-    private const float SinkFastest = 5f;
+    private const float SinkFastest = 2f;
     private const float Nimble = 12f;
 
     [JsonIgnore]
@@ -62,7 +62,8 @@ public sealed record ShipRules(int Pieces, int Long, int Wide, int High, int Eac
 /// <param name="Length">How many meters it is from end to end, the longer way.</param>
 public readonly record struct ShipShape(long Grams, long LiftGrams, float Sails, float Engines, bool Helm, float Length)
 {
-    public static ShipShape Of(Building hull)
+    /// <param name="worn">How broken each of its pieces is, from 0 to 1. Holes in a balloon let out what lifts, and a broken engine or sail pushes less.</param>
+    public static ShipShape Of(Building hull, Func<uint, double>? worn = null)
     {
         long grams = 0, lift = 0;
         float sails = 0f, engines = 0f;
@@ -70,8 +71,9 @@ public readonly record struct ShipShape(long Grams, long LiftGrams, float Sails,
         foreach (var piece in hull.Pieces)
         {
             grams += piece.Kind.Item.Grams;
-            lift += piece.Kind.Lift * 1000L;
-            sails += piece.Shape == PieceShape.Sail ? piece.Kind.Push : 0f;
+            double whole = worn == null || piece.Kind is { Lift: 0, Push: 0f } ? 1.0 : 1.0 - Math.Clamp(worn(piece.Id), 0.0, 1.0);
+            lift += (long)(piece.Kind.Lift * 1000L * whole);
+            sails += piece.Shape == PieceShape.Sail ? piece.Kind.Push * (float)whole : 0f;
             engines += piece.Shape == PieceShape.Engine ? piece.Kind.Push : 0f;
             helm |= piece.Shape == PieceShape.Helm;
         }

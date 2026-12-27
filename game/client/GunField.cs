@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cloudwall.Game.World;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
@@ -26,6 +27,8 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
     public string Prompt { get; private set; } = "";
     /// <summary>The cannon that R would load or fire, and which way it would point then.</summary>
     public (uint Id, NVector3 Way)? Aimed { get; private set; }
+    /// <summary>The same for one on a ship, as seen from its deck.</summary>
+    public (uint Id, NVector3 Way)? OnShip { get; private set; }
     private bool _loaded;
     private (float Yaw, float Pitch) _look;
 
@@ -33,19 +36,24 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
     public override void _ExitTree() => session.Shot -= OnShot;
 
     /// <summary>Whether R would fire a cannon.</summary>
-    public bool Fires => Aimed != null && _loaded;
+    public bool Fires => (Aimed ?? OnShip) != null && _loaded;
 
     /// <param name="skip">How far from the camera to begin, which is where the player's head is.</param>
-    public void Aim(Camera3D camera, float skip, in MoveState me, float yaw)
+    /// <param name="tick">The moment that ships are drawn at.</param>
+    public void Aim(Camera3D camera, float skip, in MoveState me, float yaw, double tick)
     {
-        (Prompt, Aimed) = ("", null);
+        (Prompt, Aimed, OnShip) = ("", null, null);
         if (me.Swimming || me.Climbing || me.Burden is not (Burden.None or Burden.Flyer) || me.Buck > 0 || me.Down > 0)
             return;
         if (session.InHand is { Loads: { } load } && session.Making == null)
             Prompt = Missing(load.Needs) is { Length: > 0 } missing ? $"To load this you need {missing}" : $"Click: load it ({List(load.Needs)})";
         else if (session.InHand is { Bow.Gun: true } && !me.Gliding)
             Prompt = me.Has(MoveFlags.Exhausted) ? "You are too short of breath to aim" : "Hold the left button to aim, let go to fire";
-        if (me.Frame != 0 || me.Burden != Burden.None || session.Data.Cannon is not { } rules)
+        if (me.Burden != Burden.None || session.Data.Cannon is not { } rules)
+            return;
+        if (session.Frames.Ship(me.Frame) is { } ship)
+            AimOnShip(camera, skip, me, ship, yaw, tick);
+        if (me.Frame != 0)
             return;
         var forward = new NVector3(-MathF.Sin(yaw), 0f, -MathF.Cos(yaw));
         NVector3 feet = me.Position, chest = feet + new NVector3(0f, 0.9f, 0f);
@@ -75,19 +83,61 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
             return;
         }
         Aimed = (cannon.Id, CannonRules.Way(turned, raised));
+        Tell(rules, turned, raised, "pull it around first");
+    }
+
+    private void Tell(CannonRules rules, float turned, float raised, string otherwise)
+    {
         if (_loaded)
-            Prompt = "R: fire the cannon" + (MathF.Abs(MathF.IEEERemainder(turned - _look.Yaw, MathF.Tau)) > 0.01f ? ". It can't turn that far, so pull it around first"
+            Prompt = "R: fire the cannon" + (MathF.Abs(MathF.IEEERemainder(turned - _look.Yaw, MathF.Tau)) > 0.01f ? ". It can't turn that far, so " + otherwise
                 : raised > _look.Pitch + 0.01f ? ". It can't aim that low" : raised < _look.Pitch - 0.01f ? ". It can't aim that high" : "");
         else if (session.Making == null)
             Prompt = Missing(rules.Needs) is { Length: > 0 } missing ? $"To load this cannon you need {missing}" : $"R: load the cannon ({List(rules.Needs)})";
     }
 
+    /// <summary>The same for a cannon that is built on the ship they are on, all of it as seen from its deck.</summary>
+    private void AimOnShip(Camera3D camera, float skip, in MoveState me, ShipFrame ship, float yaw, double tick)
+    {
+        if (session.Data.ShipCannon is not { } rules || ship.Hull?.Buildings.Values.FirstOrDefault() is not { } hull)
+            return;
+        var on = ship.PlacedAt(tick, session.Frames);
+        NVector3 ahead = CannonRules.Way(on.FacingIn(yaw), 0f), chest = me.Position + new NVector3(0f, 0.9f, 0f);
+        Piece? cannon = null;
+        float nearest = ShipCannon.Reach;
+        foreach (var piece in hull.Pieces)
+            if (piece.Shape == PieceShape.Cannon && hull.BoxesOf(piece).Min(b => b.DistanceTo(chest)) is var away && away < nearest
+                && (hull.MiddleOf(piece.Shape, piece.At) - me.Position) with { Y = 0f } is var to && NVector3.Dot(to, ahead) > 0.3f * to.Length())
+                (cannon, nearest) = (piece, away);
+        if (cannon == null)
+            return;
+        NVector3 look = (-camera.Basis.Z).ToShared(), from = camera.Position.ToShared() + look * skip, middle = ShipCannon.Middle(hull, cannon);
+        // Past everything that is a part of this ship
+        NVector3 a = on.ToLocal(from), b = on.ToLocal(from + look * Furthest);
+        float past = 0f;
+        foreach (var piece in hull.Pieces)
+            foreach (var box in hull.BoxesOf(piece))
+                if (box.Meets(b, a) is { } back)
+                    past = MathF.Max(past, (1f - back) * Furthest);
+        NVector3 at = on.ToLocal(LookedAt(from, look, on.ToWorld(middle), past));
+        _look = rules.Towards(middle, at, on.In(on.VelocityAt(on.ToWorld(middle))));
+        (float turned, float raised) = rules.Aim(ShipCannon.Straight(cannon), _look.Yaw, _look.Pitch);
+        var way = CannonRules.Way(turned, raised);
+        _loaded = cannon.Open;
+        OnShip = (cannon.Id, way);
+        if (_loaded && ShipCannon.Blocked(hull, cannon, way))
+            Prompt = "Your own ship is in the way of the shot";
+        else
+            Tell(rules, turned, raised, "turn the ship first");
+    }
+
     /// <summary>Whatever is in the middle of the screen, but not the cannon itself or anything beside it.</summary>
-    private NVector3 LookedAt(NVector3 from, NVector3 look, NVector3 middle)
+    /// <param name="past">From where on something counts, at least.</param>
+    private NVector3 LookedAt(NVector3 from, NVector3 look, NVector3 middle, float past = 0f)
     {
         const float beside = 4f, step = 0.5f;
         float nearest = NVector3.Dot(middle - from, look), aside = NVector3.DistanceSquared(from + look * nearest, middle);
         float begin = aside < beside * beside ? MathF.Max(0f, nearest + MathF.Sqrt(beside * beside - aside)) : 0f, far = Furthest;
+        begin = MathF.Max(begin, past + 0.2f);
         // The ground far away is only solid once someone was there, so it is looked up on the map.
         if (session.Terrain is { } map)
             for (float d = begin; d < Furthest; d += step)
@@ -115,6 +165,12 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
     /// <summary>Loads or fires the cannon beside them. Returns whether there is one.</summary>
     public bool Use()
     {
+        if (OnShip is { } mounted)
+        {
+            if (_loaded || session.Making == null)
+                session.UseShipCannon(mounted.Id, _loaded, _look.Yaw, _look.Pitch);
+            return true;
+        }
         if (Aimed is not { } aimed)
             return false;
         if (_loaded || session.Making == null)

@@ -64,13 +64,14 @@ public partial class WorkView(ClientSession session) : Node3D
     {
         var before = _pieces.GetValueOrDefault(id);
         _pieces[id] = (before.Mine, worn, tough, _time, before.Asked);
-        if (session.Builds?.Find(id) is not var (building, piece))
+        if (session.FindPiece(id) is not var (_, building, piece, ship))
             return;
+        var on = ship?.PlacedAt(session.FrameNow, session.Frames) ?? default;
         var color = piece.Kind.Material == PieceMaterial.Stone ? Stone : Wood;
         if (by == 0)
-            Chips(building.MiddleOf(piece.Shape, piece.At).ToGodot(), color, 24);
+            Chips(on.ToWorld(building.MiddleOf(piece.Shape, piece.At)).ToGodot(), color, 24);
         else if (WhereIs(by) is { } feet && feet + new NVector3(0f, Drinking.EyeHeight - 0.2f, 0f) is var eyes)
-            Chips(building.BoxesOf(piece).Select(b => b.Nearest(eyes)).MinBy(p => NVector3.DistanceSquared(p, eyes)).ToGodot(), color, 14);
+            Chips(building.BoxesOf(piece).Select(b => on.ToWorld(b).Nearest(eyes)).MinBy(p => NVector3.DistanceSquared(p, eyes)).ToGodot(), color, 14);
     }
 
     private void OnStruck(StruckInfo struck)
@@ -113,8 +114,8 @@ public partial class WorkView(ClientSession session) : Node3D
         return null;
     }
 
-    private NVector3? WhereIs(uint player) => player == session.LocalId ? session.Predicted.Position
-        : session.Entities.TryGetValue(player, out var other) ? other.Sample(double.MaxValue).Position : null;
+    private NVector3? WhereIs(uint player) => player == session.LocalId ? session.Here
+        : session.Entities.TryGetValue(player, out var other) && other.Sample(double.MaxValue) is var there ? session.Frames.At(there.Frame, session.FrameNow).ToWorld(there.Position) : null;
 
     private static Vector3 OnSurface(in Prop prop, float side)
     {
@@ -140,20 +141,20 @@ public partial class WorkView(ClientSession session) : Node3D
     {
         (Prompt, AtRock, AtPiece) = ("", false, false);
         _notch.Visible = false;
-        if (session.Terrain is not { } ground || session.Data.Gathering == null || me.Frame != 0 || me.Swimming || me.Climbing || me.Burden != Burden.None)
+        if (session.Terrain is not { } ground || session.Data.Gathering == null || me.Swimming || me.Climbing || me.Burden != Burden.None)
             return;
         var forward = new NVector3(-MathF.Sin(yaw), 0, -MathF.Cos(yaw));
-        var prop = ground.Flora.InFront(me.Position, forward, Reach);
+        bool land = me.Frame == 0;
+        var prop = land ? ground.Flora.InFront(me.Position, forward, Reach) : null;
         RemoteObject? item = null;
         float nearest = Reach;
         foreach (var o in session.Objects.Values)
-            if (o.Form.IsWood && NVector3.DistanceSquared(o.Latest.Position, me.Position) < 100f
+            if (land && o.Form.IsWood && NVector3.DistanceSquared(o.Latest.Position, me.Position) < 100f
                 && o.Form.InFront(o.Latest, me.Position, forward) is { } distance && distance < nearest)
                 (item, nearest) = (o, distance);
 
         var tool = session.InHand?.Tool ?? ToolKind.None;
-        if (session.InHand is { Breaks: > 0f } breaker && session.Data.Raiding is { } raiding && session.Builds is { } builds
-            && builds.InFront(me.Position + new NVector3(0f, Drinking.EyeHeight, 0f), yaw, pitch) is var (_, piece, far)
+        if (session.InHand is { Breaks: > 0f } breaker && session.Data.Raiding is { } raiding && PieceInFront(yaw, pitch) is var (piece, far)
             && far <= MathF.Min(prop?.Distance ?? float.MaxValue, item != null ? nearest : float.MaxValue) && !IsMine(piece.Id))
         {
             AtPiece = true;
@@ -165,6 +166,8 @@ public partial class WorkView(ClientSession session) : Node3D
                     + (known.Tough ? $"\nIts owners are away, which makes it {raiding.AwayTimes:0.#} times tougher" : "");
             return;
         }
+        if (!land)
+            return;
         if (session.Data.Tunnels != null && (tool == ToolKind.Pick || item == null) && ground.RockInFront(me.Position, forward, Reach) is var (cellar, cell, _, away) && !(item != null && away > nearest))
         {
             AtRock = true;
@@ -200,6 +203,18 @@ public partial class WorkView(ClientSession session) : Node3D
         }
     }
 
+    /// <summary>The nearest thing that is built in front of them, on land or as a ship.</summary>
+    private (Piece Piece, float Distance)? PieceInFront(float yaw, float pitch)
+    {
+        (Piece Piece, float Distance)? first = null;
+        double tick = session.FrameNow;
+        NVector3 eyes = session.Here + new NVector3(0f, Drinking.EyeHeight, 0f);
+        foreach (var (map, ship) in session.Built)
+            if ((ship?.PlacedAt(tick, session.Frames) ?? default) is var on && map.InFront(on.ToLocal(eyes), on.FacingIn(yaw), pitch) is var (_, piece, far) && !(far >= first?.Distance))
+                first = (piece, far);
+        return first;
+    }
+
     /// <summary>Whether they may do as they like with it, in which case their blows do it no harm. Until the server has said so, it is taken to be theirs.</summary>
     private bool IsMine(uint piece)
     {
@@ -222,13 +237,13 @@ public partial class WorkView(ClientSession session) : Node3D
             return;
         _nextForget = _time + 0.5;
         foreach (var (id, known) in _pieces)
-            if (_time - known.Time > 60 || session.Builds?.Find(id) == null)
+            if (_time - known.Time > 60 || session.FindPiece(id) == null)
                 _pieces.Remove(id);
         foreach (var (key, known) in _progress)
         {
             var at = key.Rock is var (cellar, cell) ? session.Terrain!.Cellars.FirstOrDefault(c => c.Id == cellar) is { Id: > 0 } room ? Tunnels.MiddleOf(room, cell) : null
                 : key.Prop is { } id ? FindProp(id)?.Position : session.Objects.GetValueOrDefault(key.Object)?.Latest.Position;
-            if (at is not { } place || NVector3.Distance(place, session.Predicted.Position) > KnownRange || _time - known.Time > GatherRules.ForgetMinutes * 60)
+            if (at is not { } place || NVector3.Distance(place, session.Here) > KnownRange || _time - known.Time > GatherRules.ForgetMinutes * 60)
                 _progress.Remove(key);
         }
     }

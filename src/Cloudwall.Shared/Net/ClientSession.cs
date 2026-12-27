@@ -326,6 +326,8 @@ public sealed class ClientSession : IDisposable
 
     private double _now;
 
+    /// <summary>The moment at which islands and ships are where the player is moved along with them.</summary>
+    public double FrameNow => FrameTick(_now);
     /// <summary>Where the player stands in the world, on an island too.</summary>
     public Vector3 Here => Frames.At(Predicted.Frame, FrameTick(_now)).ToWorld(Predicted.Position);
 
@@ -846,6 +848,19 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    /// <summary>Loads a cannon on the ship they are on, or fires it to where someone looks, as seen from its deck.</summary>
+    public void UseShipCannon(uint piece, bool fires, float yaw, float pitch)
+    {
+        _writer.Begin(MessageType.UseShipCannon).VarUInt(piece);
+        _writer.Bool(fires);
+        _writer.Single(MathF.IEEERemainder(yaw, MathF.Tau));
+        _writer.Single(pitch);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>A mooring post told where all of their ships are.</summary>
+    public event Action<IReadOnlyList<ShipSpot>>? ShipsFound;
+
     /// <summary>Sets down a charge and lights it.</summary>
     public void SetCharge(int slot, Vector3 at)
     {
@@ -1166,6 +1181,15 @@ public sealed class ClientSession : IDisposable
                 if ((r.UInt16(), r.Bool()) is var (whose, may) && !r.Failed && Frames.Ship(whose) is { } sails)
                     sails.Mine = may;
                 break;
+            case MessageType.ShipSpots:
+            {
+                var spots = new List<ShipSpot>();
+                while (r.Remaining > 0 && !r.Failed)
+                    spots.Add(ShipSpot.Read(ref r));
+                if (!r.Failed)
+                    ShipsFound?.Invoke(spots);
+                break;
+            }
             case MessageType.ShipLegs:
                 while (r.Remaining > 0)
                     if ((r.UInt16(), ShipLeg.Read(ref r)) is var (which, leg) && !r.Failed && leg.Sound && Frames.Ship(which) is { } ship)

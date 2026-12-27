@@ -228,8 +228,11 @@ public sealed partial class GameServer
 
     private bool Allowed(ServerPlayer p, string owner) => Allowed(p.Key, owner);
 
-    /// <summary>Whether someone may open a door or look into a chest. On ships anyone may, or nobody could ever rob or take one.</summary>
-    private bool MayUse(ServerPlayer p, uint piece) => _pieceInfo[piece] is var info && (info.OnShip || Allowed(p, info.Owner));
+    /// <summary>
+    /// Whether someone may open a door, look into a chest or take a helm. On ships anyone may, or nobody could ever rob or take one, but not on one
+    /// that is moored in a base.
+    /// </summary>
+    private bool MayUse(ServerPlayer p, uint piece) => _pieceInfo[piece] is var info && (Allowed(p, info.Owner) || info.OnShip && FindPiece(piece)?.Ship is { Moored: false });
 
     /// <summary>How far someone's eyes are from a built piece, on a ship too.</summary>
     private float AwayFrom(ServerPlayer p, Building building, Piece piece)
@@ -477,7 +480,7 @@ public sealed partial class GameServer
         if (_pieceInfo[piece.Id].Chest is { Empty: false })
             return BuildProblem.NotEmpty;
         // Or a new one could take its place in the middle of a raid. The same goes for whatever would fall with it, such as a door with its doorway.
-        if (JustHit(_pieceInfo[piece.Id]) || building.HeldUpBy(piece).Any(other => JustHit(_pieceInfo[other.Id])))
+        if (JustHit(piece) || building.HeldUpBy(piece).Any(JustHit))
             return BuildProblem.JustHit;
         var fallen = map.Remove(piece.Id);
         if (ship != null)
@@ -489,6 +492,7 @@ public sealed partial class GameServer
         else
             AddHalf(small, piece.Kind, _pieceInfo[piece.Id]);
         Drop(FallenFrom(building, fallen), small);
+        Unload([piece, .. fallen], small);
         DropMaterials(small, p.World + new Vector3(0f, 1f, 0f), FrameTable.IsShip(p.State.Frame) ? p.State.Frame : (ushort)0);
         PiecesAreGone(building, [piece, .. fallen]);
         return BuildProblem.None;
@@ -593,7 +597,7 @@ public sealed partial class GameServer
         uint id = r.VarUInt();
         if (!r.Complete)
             return false;
-        if (FindPiece(id) is not var (map, building, piece, ship) || piece.Shape is not (PieceShape.Door or PieceShape.Chest or PieceShape.Bed or PieceShape.Engine or PieceShape.Helm) || !MayHaul(p))
+        if (FindPiece(id) is not var (map, building, piece, ship) || piece.Shape is not (PieceShape.Door or PieceShape.Chest or PieceShape.Bed or PieceShape.Engine or PieceShape.Helm or PieceShape.Post) || !MayHaul(p))
             return true;
         if (AwayFrom(p, building, piece) > UseReach || p.State.Burden.Mounted() && piece.Shape != PieceShape.Door)
             return true;
@@ -606,6 +610,11 @@ public sealed partial class GameServer
         {
             if (ship != null && TakeHelm(p, ship, piece) is not BuildProblem.None and var wrong)
                 Refuse(p, wrong);
+            return true;
+        }
+        if (piece.Shape == PieceShape.Post)
+        {
+            TellSpots(p);
             return true;
         }
         var on = Under(ship);

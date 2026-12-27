@@ -169,5 +169,7 @@
   { "id": "balloon", "name": "Balloon", "kg": 20, "color": "e9e2cf", "large": true },
   { "id": "sail", "name": "Sail", "kg": 30, "color": "efe8d6", "large": true },
   { "id": "engine", "name": "Engine", "kg": 120, "color": "5d6066", "large": true },
-  { "id": "helm", "name": "Helm", "kg": 20, "color": "a5713d", "large": true }
+  { "id": "helm", "name": "Helm", "kg": 20, "color": "a5713d", "large": true },
+  { "id": "ship_cannon", "name": "Ship cannon", "kg": 120, "color": "4d4f55", "large": true },
+  { "id": "mooring_post", "name": "Mooring post", "kg": 40, "color": "7d5a37", "large": true }
 ]

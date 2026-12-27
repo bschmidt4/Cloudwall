@@ -36,6 +36,12 @@ public sealed class Ship(ShipFrame frame, Building home, string owner)
     internal bool Manned, Notched;
     /// <summary>Whether it is too heavy to stay up, and whether there is anything near that it could be tied to.</summary>
     internal bool Sinks, Shore;
+    /// <summary>For checks: whether it hangs in the air by itself, tied to nothing.</summary>
+    public bool Afloat { get => Tied < 0; set => Tied = value ? -1 : 0; }
+    /// <summary>Whether it is tied up at a post in its owner's base. Then it is as private and as tough as that.</summary>
+    public bool Moored { get; internal set; }
+    internal bool LookedForPost;
+    internal Func<uint, double>? Worn;
     /// <summary>Which ways it can't go, and until when it only comes to a stop.</summary>
     internal GameServer.Ways Blocked;
     internal uint StopsAt;
@@ -58,7 +64,7 @@ public sealed class Ship(ShipFrame frame, Building home, string owner)
     internal Piece? Helm { get { Count(); return _helm; } }
     internal IReadOnlyList<Piece> Engines { get { Count(); return _engines; } }
 
-    /// <summary>Called when a piece was built or is gone.</summary>
+    /// <summary>Called when a piece was built, damaged or repaired, or is gone.</summary>
     internal void Changed() => _counted = -1;
 
     private void Count()
@@ -66,7 +72,7 @@ public sealed class Ship(ShipFrame frame, Building home, string owner)
         if (_counted == Home.Pieces.Count)
             return;
         _counted = Home.Pieces.Count;
-        _shape = ShipShape.Of(Home);
+        _shape = ShipShape.Of(Home, Worn);
         _columns = HullColumns.Of(Home);
         _helm = Home.Pieces.FirstOrDefault(p => p.Shape == PieceShape.Helm);
         _engines = [.. Home.Pieces.Where(p => p.Shape == PieceShape.Engine).OrderBy(p => p.Id)];
@@ -114,6 +120,7 @@ public sealed partial class GameServer
         var hull = new BuildingMap(_options.Data.Hulls);
         var ship = new Ship(new ShipFrame(id) { Hull = hull }, hull.Open(building, ShipFrame.Corner, 0f), owner);
         ship.Frame.Add(new ShipLeg(CurrentTick, parent, at, yaw, default, 0f, default, 0f, 0));
+        ship.Worn = piece => _pieceInfo.GetValueOrDefault(piece)?.Worn ?? 0.0;
         hull.Added += (_, _) => ship.Changed();
         hull.Removed += (_, _) => ship.Changed();
         _ships[id] = ship;
@@ -386,15 +393,15 @@ public sealed partial class GameServer
     /// <summary>For tests: a piece breaks, and whatever it held up falls.</summary>
     internal void BreakPiece(uint id)
     {
-        if (FindPiece(id) is not var (map, building, piece, ship))
-            return;
-        var middle = Under(ship).ToWorld(building.MiddleOf(piece.Shape, piece.At));
-        var fallen = map.Remove(id);
-        _collision.PlaceFrames(Frames, CurrentTick);
-        var small = new Dictionary<ItemKind, int>();
-        Drop(FallenFrom(building, [piece, .. fallen]), small);
-        DropMaterials(small, middle, ship?.Id ?? 0);
-        PiecesAreGone(building, [piece, .. fallen]);
+        if (FindPiece(id) is var (_, building, piece, _))
+            Crumble(building, piece);
+    }
+
+    /// <summary>For tests: strikes a piece this hard.</summary>
+    internal void StrikePiece(uint id, float damage)
+    {
+        if (FindPiece(id) is var (_, building, piece, _))
+            Damage(building, piece, damage, _options.Data.Raiding!);
     }
 
     // --- Where they go --------------------------------------------------------------------------

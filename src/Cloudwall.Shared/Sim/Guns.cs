@@ -28,18 +28,30 @@ public sealed record CannonRules(ItemKind Powder, int PowderEach, ItemKind Ball,
     {
         // It is pulled along its -Z, so the barrel points along +Z.
         Vector3 along = Vector3.Transform(Vector3.UnitZ, pose.Rotation);
-        float straight = MathF.Atan2(-along.X, -along.Z), side = Turn * MathF.PI / 180f;
+        return Aim(MathF.Atan2(-along.X, -along.Z), yaw, pitch);
+    }
+
+    /// <param name="straight">The way it points while nobody aims it.</param>
+    public (float Yaw, float Pitch) Aim(float straight, float yaw, float pitch)
+    {
+        float side = Turn * MathF.PI / 180f;
         return (straight + Math.Clamp(MathF.IEEERemainder(yaw - straight, MathF.Tau), -side, side), Math.Clamp(pitch, Lowest * MathF.PI / 180f, Highest * MathF.PI / 180f));
     }
 
     /// <summary>Which way to look to hit something, with how far the ball falls on the way.</summary>
-    public (float Yaw, float Pitch) Towards(in ObjectPose pose, Vector3 at)
+    public (float Yaw, float Pitch) Towards(in ObjectPose pose, Vector3 at) => Towards(Middle(pose), at);
+
+    /// <param name="middle">What the barrel turns around.</param>
+    /// <param name="moving">How fast the cannon itself moves, which carries the ball along.</param>
+    public (float Yaw, float Pitch) Towards(Vector3 middle, Vector3 at, Vector3 moving = default)
     {
-        Vector3 to = at - Middle(pose);
-        float far = MathF.Max(0.1f, new Vector2(to.X, to.Z).Length()), pitch = 0f;
+        float pitch = 0f, seconds = 0f;
+        Vector3 to = at - middle;
         for (int i = 0; i < 4; i++)
         {
-            float seconds = far / (Speed * MathF.Cos(pitch));
+            to = at - middle - moving * seconds;
+            float far = MathF.Max(0.1f, new Vector2(to.X, to.Z).Length());
+            seconds = far / (Speed * MathF.Cos(pitch));
             pitch = Math.Clamp(MathF.Atan2(to.Y + ArrowFlight.Gravity / 2f * seconds * seconds, far), -1.4f, 1.4f);
         }
         return (MathF.Atan2(-to.X, -to.Z), pitch);

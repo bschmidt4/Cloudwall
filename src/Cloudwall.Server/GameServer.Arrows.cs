@@ -11,8 +11,9 @@ public sealed partial class GameServer
 {
     /// <summary>What is shot, and what it does.</summary>
     /// <param name="Breaks">What it does to whatever is built.</param>
+    /// <param name="OnlyShips">Whether it breaks ships, but nothing that is built on land. Nobody can bomb a base from the air.</param>
     /// <param name="Gun">Where it came from, if it gets weaker with distance.</param>
-    private readonly record struct Shot(ItemKind Kind, float Damage, ShotLook Look, float Breaks = 0f, BowKind? Gun = null);
+    private readonly record struct Shot(ItemKind Kind, float Damage, ShotLook Look, float Breaks = 0f, BowKind? Gun = null, bool OnlyShips = false);
 
     /// <param name="by">Who shot it, or null if that wasn't a player.</param>
     /// <param name="lead">How much later than <see cref="Now"/> it is for islands: people are seen a little in the past, but the ground they stand on isn't.</param>
@@ -220,7 +221,7 @@ public sealed partial class GameServer
             Wound(arrow.By!, animal, arrow.DamageAt(place) + arrow.Poison, peaceful: arrow.Peaceful);
         // Nobody can be hurt where a peaceful one came from, so nobody could stop whoever burns a house down from there.
         if (end == ArrowEnd.Stuck && arrow.Shot.Breaks > 0f && !(arrow.Peaceful && _options.Data.Combat != null))
-            Smash(place, arrow.Shot.Breaks, onlyWood: arrow.Shot.Look == ShotLook.Fire);
+            Smash(place, arrow.Shot.Breaks, onlyWood: arrow.Shot.Look == ShotLook.Fire, struck, when + arrow.Lead, arrow.Shot.OnlyShips);
         // Those of bandits break, or hiding from an archer would be a way to get as many as one wants.
         if (end != ArrowEnd.Lost && arrow.By != null && Random.Shared.NextSingle() < arrow.Shot.Kind.Arrow?.Keeps && RoomFor(1))
             // Back out of whatever it hit, or it would fall inside a wall.

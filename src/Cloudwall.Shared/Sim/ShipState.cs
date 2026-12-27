@@ -10,13 +10,14 @@ namespace Cloudwall.Shared.Sim;
 /// <param name="Burning">How many of its engines burn right now.</param>
 /// <param name="Minutes">For how long all engines still have fuel.</param>
 /// <param name="Shore">Whether it could be tied up where it is.</param>
+/// <param name="Moored">Whether it is tied up at a post in the base of its owner.</param>
 /// <param name="Wind">How much of what they could do its sails get out of the wind, in percent.</param>
-public readonly record struct ShipState(sbyte Throttle, sbyte Rudder, sbyte Height, int Lift, int Weight, byte Burning, byte Engines, ushort Minutes, byte Wind, bool Tied, bool Steered, bool Shore)
+public readonly record struct ShipState(sbyte Throttle, sbyte Rudder, sbyte Height, int Lift, int Weight, byte Burning, byte Engines, ushort Minutes, byte Wind, bool Tied, bool Steered, bool Shore, bool Moored = false)
 {
     public void Write(PacketWriter w)
     {
         w.SByte(Throttle);
-        w.Byte((byte)(Rudder + 1 | Height + 1 << 2 | (Tied ? 16 : 0) | (Steered ? 32 : 0) | (Shore ? 64 : 0)));
+        w.Byte((byte)(Rudder + 1 | Height + 1 << 2 | (Tied ? 16 : 0) | (Steered ? 32 : 0) | (Shore ? 64 : 0) | (Moored ? 128 : 0)));
         w.VarUInt((uint)Lift);
         w.VarUInt((uint)Weight);
         w.Byte(Burning);
@@ -30,6 +31,6 @@ public readonly record struct ShipState(sbyte Throttle, sbyte Rudder, sbyte Heig
         sbyte throttle = r.SByte();
         byte flags = r.Byte();
         return new ShipState(throttle, (sbyte)((flags & 3) - 1), (sbyte)((flags >> 2 & 3) - 1), (int)Math.Min(r.VarUInt(), int.MaxValue), (int)Math.Min(r.VarUInt(), int.MaxValue), r.Byte(), r.Byte(), r.UInt16(), r.Byte(),
-            (flags & 16) != 0, (flags & 32) != 0, (flags & 64) != 0);
+            (flags & 16) != 0, (flags & 32) != 0, (flags & 64) != 0, (flags & 128) != 0);
     }
 }

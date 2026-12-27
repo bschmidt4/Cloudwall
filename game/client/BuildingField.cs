@@ -43,7 +43,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
         }
     }
     private bool _furled;
-    private bool LooksOpen(Piece p) => p.Open || ship && (p.Shape == PieceShape.Helm || p.Shape == PieceShape.Sail && _furled);
+    private bool LooksOpen(Piece p) => p.Open || ship && (p.Shape is PieceShape.Helm or PieceShape.Cannon || p.Shape == PieceShape.Sail && _furled);
 
     public override void _Ready()
     {
@@ -136,7 +136,10 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
     public static Mesh Wheel => MeshOf(PieceShape.Helm, PieceMaterial.Wood, shallow: true);
 
     /// <summary>Boards or blocks in the shape of the solid parts, so that what can be seen is also what is there.</summary>
-    /// <param name="open">Doors stand open, sails are furled, and helms have no wheel.</param>
+    /// <summary>Only the barrel of a cannon, around what it turns on.</summary>
+    public static Mesh Barrel => MeshOf(PieceShape.Cannon, PieceMaterial.Wood, shallow: true);
+
+    /// <param name="open">Doors stand open, sails are furled, helms have no wheel, and cannons no barrel.</param>
     public static Mesh MeshOf(PieceShape shape, PieceMaterial material, bool open = false, bool shallow = false)
     {
         var form = new Form(shape, material, open, shallow);
@@ -212,6 +215,42 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
             Box(Seam, new Vector3(0, 0.65f, size.Z / 2f - 0.06f), new Vector3(0.5f, 0.4f, 0.06f));
             Box(Metal, new Vector3(0, 1.8f, -0.4f), new Vector3(0.36f, 1.2f, 0.36f));
             Box(2, new Vector3(0, 2.34f, -0.4f), new Vector3(0.44f, 0.12f, 0.44f));
+        }
+        else if (shape == PieceShape.Cannon)
+        {
+            Vector3 size = PieceForm.CannonSize.ToGodot(), at = PieceForm.Middle(shape).ToGodot(), pivot = Cloudwall.Shared.Sim.ShipCannon.Pivot.ToGodot();
+            if (!shallow)
+            {
+                Box(2, new Vector3(0, 0.12f, at.Z), new Vector3(size.X, 0.24f, size.Z));
+                foreach (float x in new[] { -0.33f, 0.33f })
+                {
+                    Box(0, new Vector3(x, 0.7f, at.Z), new Vector3(0.14f, 0.95f, size.Z - 0.3f));
+                    Box(1, new Vector3(x, 1.27f, pivot.Z), new Vector3(0.12f, 0.36f, 0.4f));
+                }
+            }
+            const float muzzle = Cloudwall.Shared.Sim.ShipCannon.Muzzle;
+            Vector3 barrel = shallow ? Vector3.Zero : pivot;
+            // Eight sides are round enough.
+            for (int i = 0; i < 2 && !open; i++)
+            {
+                var turn = new Basis(Vector3.Back, i * Mathf.Pi / 4f);
+                Box(Metal, barrel + new Vector3(0, 0, 0.1f), new Vector3(0.4f, 0.4f, 0.9f), turn);
+                Box(Metal, barrel + new Vector3(0, 0, -(muzzle + 0.35f) / 2f), new Vector3(0.3f, 0.3f, muzzle - 0.35f), turn);
+                Box(2, barrel + new Vector3(0, 0, 0.1f - muzzle), new Vector3(0.36f, 0.36f, 0.12f), turn);
+            }
+            if (!open)
+                Box(2, barrel + new Vector3(0, 0, -muzzle), new Vector3(0.2f, 0.2f, 0.02f));
+        }
+        else if (shape == PieceShape.Post)
+        {
+            Vector3 size = PieceForm.PostSize.ToGodot();
+            Box(1, new Vector3(0, 0.08f, 0), new Vector3(size.X + 0.35f, 0.16f, size.Z + 0.35f));
+            Box(0, new Vector3(0, size.Y / 2f, 0), new Vector3(size.X - 0.1f, size.Y, size.Z - 0.1f));
+            Box(2, new Vector3(0, size.Y - 0.08f, 0), new Vector3(size.X + 0.05f, 0.16f, size.Z + 0.05f));
+            // The rope around it, and a bar to hold it
+            foreach (float y in new[] { 0.75f, 0.87f, 0.99f })
+                Box(Cloth, new Vector3(0, y, 0), new Vector3(size.X, 0.09f, size.Z), new Basis(Vector3.Up, y));
+            Box(Metal, new Vector3(0, 1.18f, 0), new Vector3(0.9f, 0.08f, 0.08f));
         }
         else if (shape == PieceShape.Helm)
         {

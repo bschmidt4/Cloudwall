@@ -206,7 +206,7 @@ public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rule
                     return BuildProblem.Taken;
         if (PieceForm.OnFloor(kind.Shape))
         {
-            if (At(new Slot(SlotKind.Volume, p.X, p.Level, p.Z)) is { } inside && (inside.Shape == PieceShape.Stairs || !inside.Kind.OnLand && Meets(kind.Shape, p, inside)))
+            if (At(new Slot(SlotKind.Volume, p.X, p.Level, p.Z)) is { } inside && (inside.Shape == PieceShape.Stairs || (!inside.Kind.OnLand || inside.Shape == PieceShape.Post) && Meets(kind.Shape, p, inside)))
                 return BuildProblem.Taken;
             // A bed reaches into the corners, where it could meet what stands against the next side.
             var box = BoxesOf(kind.Shape, p, open: false, shallow: false)[0];
@@ -237,9 +237,11 @@ public sealed class Building(uint id, Vector3 origin, float yaw, BuildRules rule
                 return (0, null);
             case PieceShape.Chest:
             case PieceShape.Bed:
+            case PieceShape.Cannon:
             case PieceShape.Helm:
             case PieceShape.Sail:
             case PieceShape.Engine:
+            case PieceShape.Post:
                 return At(new Slot(SlotKind.Cell, p.X, p.Level, p.Z)) is { } floor ? (floor.Strength, floor) : (0, null);
             case PieceShape.Door:
                 return At(new Slot(SlotKind.Edge, p.X, p.Level, p.Z, p.Turn & 1)) is { Shape: PieceShape.Doorway } frame ? (frame.Strength, frame) : (0, null);

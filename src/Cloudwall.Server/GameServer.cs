@@ -345,7 +345,7 @@ public sealed partial class GameServer
             return;
         // Whoever rides has no hand free for anything on the ground.
         if (known && (player!.State.Burden.Mounted() || player.State.Burden == Burden.Helm) && type is MessageType.Gather or MessageType.PickUp or MessageType.Rob or MessageType.MoveInChest or MessageType.Touch or MessageType.Harvest
-            or MessageType.Plant or MessageType.LoadCart or MessageType.UnloadCart or MessageType.Lift or MessageType.UseCannon or MessageType.TakeBench)
+            or MessageType.Plant or MessageType.LoadCart or MessageType.UnloadCart or MessageType.Lift or MessageType.UseCannon or MessageType.UseShipCannon or MessageType.TakeBench)
             return;
         bool ok = type switch
         {
@@ -404,6 +404,7 @@ public sealed partial class GameServer
             MessageType.SetCharge when known => OnSetCharge(player!, ref r),
             MessageType.LoadGun when known => OnLoadGun(player!, ref r),
             MessageType.UseCannon when known => OnUseCannon(player!, ref r),
+            MessageType.UseShipCannon when known => OnUseShipCannon(player!, ref r),
             MessageType.Harvest when known => OnHarvest(player!, ref r),
             MessageType.ChangeSky when known && _options.AllowShortcuts => OnChangeSky(player!, ref r),
             MessageType.SkipTime when known && _options.AllowShortcuts => OnSkipTime(player!, ref r),
@@ -1116,7 +1117,8 @@ public sealed partial class GameServer
             Tire(attacker);
         }
         // Whoever fells a tree must not hit the friend who stands beside or behind it, unless they aim at them.
-        if (!rides && attacker.State.Frame == 0 && Swing(attacker, forward, straight ? line : null) || victim == null)
+        // On an island or a ship there is nothing to work on but what someone built.
+        if (!rides && (attacker.State.Frame == 0 ? Swing(attacker, forward, straight ? line : null) : SwingAtPiece(attacker, straight ? line.Length() : float.MaxValue)) || victim == null)
             return;
         if (under && victim.Steed is { Wild: null } && _options.Data.Combat is { } rules)
         {

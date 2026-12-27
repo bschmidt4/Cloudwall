@@ -182,11 +182,11 @@ public sealed partial class FleetTests
         Press(s, ben, 30, y: 1f);
         Assert.True(ship.Throttle > 0.3f);
 
-        // Without a helm there is nothing to hold on to.
+        // Without a helm there is nothing to hold on to, and the ship stops, because nobody else could stop it.
         s.Server.BreakPiece(helm);
         s.Run(10);
         Assert.Equal((Burden.None, Burden.None), (ben.Predicted.Burden, s.Server.StateOf(ben.LocalId)!.Value.Burden));
-        Assert.True(ship.Throttle > 0.3f);
+        Assert.Equal(0f, ship.Throttle);
     }
 
     [Fact]

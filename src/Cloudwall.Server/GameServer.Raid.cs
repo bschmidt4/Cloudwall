@@ -95,7 +95,8 @@ public sealed partial class GameServer
     private bool Lately(Dictionary<string, uint> when, string key, RaidRules rules) => when.TryGetValue(key, out uint tick) && CurrentTick - tick < rules.AwayAfter;
 
     /// <summary>Whether a piece was damaged so recently that nobody can repair or replace it. A restart forgets that, which matters for a minute at most.</summary>
-    private bool JustHit(PieceInfo piece) => _options.Data.Raiding is { } rules && piece.HitTick != 0 && CurrentTick - piece.HitTick < rules.MendWait;
+    private bool JustHit(Piece piece) => _options.Data.Raiding is { } rules && _pieceInfo[piece.Id] is { HitTick: not 0 } info
+        && CurrentTick - info.HitTick < (info.OnShip && FindPiece(piece.Id)?.Ship is { Moored: false } ? rules.ShipMendWait : rules.MendWait);
 
     /// <summary>Breaks a piece a little further. Returns whether nothing is left of it.</summary>
     /// <param name="by">Who struck it, or 0 for a blast.</param>
@@ -104,20 +105,26 @@ public sealed partial class GameServer
         if (amount <= 0f)
             return false;
         var info = _pieceInfo[piece.Id];
-        bool tough = Unattended(info.Owner, rules);
-        if (!tough)
+        var ship = info.OnShip ? ShipOf(building) : null;
+        // A ship that is not moored has nothing to do with the base, or shooting at it somewhere else would make that easier to raid.
+        bool based = ship is not { Moored: false }, tough = based && Unattended(info.Owner, rules);
+        if (based && !tough)
             _raidedAt[info.Owner] = CurrentTick;
-        info.Worn += amount / (rules.Toughness(piece.Kind) * (tough ? rules.AwayTimes : 1f));
+        info.Worn += amount / (rules.Toughness(piece.Kind, onShip: !based) * (tough ? rules.AwayTimes : 1f));
+        // The whole ship hangs from its first keel, which holds until nothing else is left, or a few hits would end what should sink slowly.
+        if (ship != null && piece is { Shape: PieceShape.Keel, At: { X: 0, Z: 0 } } && building.Pieces.Count > 1)
+            info.Worn = Math.Min(info.Worn, 0.99);
         info.HitTick = CurrentTick;
+        ship?.Changed();
         // A hair less than all of it would look and feel like nothing is left.
         bool broken = info.Worn >= 0.9999;
-        Vector3 middle = building.MiddleOf(piece.Shape, piece.At);
+        Vector3 middle = Under(ship).ToWorld(building.MiddleOf(piece.Shape, piece.At));
         _writer.Begin(MessageType.PieceStruck).VarUInt(by);
         _writer.VarUInt(piece.Id);
         _writer.Byte((byte)(broken ? 100.0 : Math.Clamp(info.Worn * 100.0, 0.0, 99.0)));
         _writer.Bool(tough);
         foreach (var p in _players.Values)
-            if (p.Id == by || Vector3.DistanceSquared(p.World, middle) < StruckRange * StruckRange && p.Buildings.Contains(building.Id))
+            if (p.Id == by || Vector3.DistanceSquared(p.World, middle) < StruckRange * StruckRange && (ship != null ? p.Ships.Contains(ship.Id) : p.Buildings.Contains(building.Id)))
                 Send(p.Peer, Delivery.Reliable);
         if (broken)
             Crumble(building, piece);
@@ -129,9 +136,13 @@ public sealed partial class GameServer
     /// <summary>Swings an axe or a pick at what somebody else built, if that is in front of them and nothing else is nearer.</summary>
     private bool SwingAtPiece(ServerPlayer p, float nearer)
     {
-        if (_options.Data.Raiding is not { } rules || Builds == null || p.Pack.KindIn(p.Hand) is not { Breaks: > 0f } tool
-            || Builds.InFront(Eyes(p), FacingOf(p), p.Pitch) is not var (building, piece, distance) || distance > nearer
-            || Allowed(p, _pieceInfo[piece.Id].Owner))
+        if (_options.Data.Raiding is not { } rules || Builds == null || p.Pack.KindIn(p.Hand) is not { Breaks: > 0f } tool)
+            return false;
+        (Building Building, Piece Piece, float Distance)? first = null;
+        foreach (var (map, on) in AllBuilt(null))
+            if (map.InFront(on.ToLocal(Eyes(p)), on.FacingIn(FacingOf(p)), p.Pitch) is { } met && !(met.Distance >= first?.Distance))
+                first = met;
+        if (first is not var (building, piece, distance) || distance > nearer || Allowed(p, _pieceInfo[piece.Id].Owner))
             return false;
         // Nobody can be hurt there, so nobody could stop them either.
         if (_options.Data.Combat is { } combat && InPeace(p, combat))
@@ -269,10 +280,11 @@ public sealed partial class GameServer
                     && kind.Hurts * BlastKind.ShareAt(Vector3.Distance(place, middle), kind.HurtReach) is > 0f and var harm)
                     Wound(by, c, harm, peaceful: false);
         if (_options.Data.Raiding is { } rules && Builds != null)
-            foreach (var (building, piece, distance) in Builds.PiecesNear(middle, kind.Reach).ToList())
-                // It may have fallen with another one.
-                if (Builds.Find(piece.Id) != null)
-                    Damage(building, piece, kind.Damage * BlastKind.ShareAt(distance, kind.Reach), rules);
+            foreach (var (map, on) in AllBuilt(null).ToList())
+                foreach (var (building, piece, distance) in map.PiecesNear(on.ToLocal(middle), kind.Reach).ToList())
+                    // It may have fallen with another one.
+                    if (map.Find(piece.Id) != null)
+                        Damage(building, piece, kind.Damage * BlastKind.ShareAt(distance, kind.Reach), rules);
         foreach (var other in _charges)
             if (Vector3.Distance(other.At, charge.At) < kind.Reach)
                 other.Ends = Math.Min(other.Ends, CurrentTick + ChainTicks);

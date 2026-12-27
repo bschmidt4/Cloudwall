@@ -11,21 +11,26 @@ namespace Cloudwall.Shared.Building;
 /// <param name="MendWaitSeconds">For how long after the last damage a piece can't be repaired.</param>
 /// <param name="AwayMinutes">How long after the last of its owners left a base gets tougher, and how long after it was last damaged.</param>
 /// <param name="AwayTimes">How many times tougher it is then.</param>
-public sealed record RaidRules(float Wood, float Stone, float Weak, float Foundation, float MendWaitSeconds, float AwayMinutes, float AwayTimes)
+/// <param name="Ships">How many times tougher the same pieces are on a ship.</param>
+/// <param name="ShipMendWaitSeconds">For how long they can't be repaired there, or nobody could save a ship that is under fire.</param>
+public sealed record RaidRules(float Wood, float Stone, float Weak, float Foundation, float MendWaitSeconds, float AwayMinutes, float AwayTimes, float Ships = 3f, float ShipMendWaitSeconds = 5f)
 {
     [JsonIgnore]
     public string? Problem => Wood is not (>= 1f and <= 1e6f) || Stone is not (>= 1f and <= 1e6f) ? "wood and stone must be 1 to 1000000"
         : Weak is not (>= 0.01f and <= 100f) || Foundation is not (>= 0.01f and <= 100f) ? "weak and foundation must be 0.01 to 100"
-        : MendWaitSeconds is not (>= 0f and <= 86400f) ? "mendWaitSeconds must be 0 to 86400"
+        : MendWaitSeconds is not (>= 0f and <= 86400f) || ShipMendWaitSeconds is not (>= 0f and <= 86400f) ? "mendWaitSeconds and shipMendWaitSeconds must be 0 to 86400"
+        : Ships is not (>= 0.01f and <= 100f) ? "ships must be 0.01 to 100"
         : AwayMinutes is not (>= 0f and <= 10_000f) || AwayTimes is not (>= 1f and <= 1000f) ? "awayMinutes must be 0 to 10000 and awayTimes 1 to 1000" : null;
 
     [JsonIgnore]
     public uint MendWait => (uint)MathF.Round(MendWaitSeconds * SimConfig.TickRate);
     [JsonIgnore]
+    public uint ShipMendWait => (uint)MathF.Round(ShipMendWaitSeconds * SimConfig.TickRate);
+    [JsonIgnore]
     public uint AwayAfter => (uint)MathF.Round(AwayMinutes * 60f * SimConfig.TickRate);
 
     /// <summary>How much damage a new piece takes until it falls. One that is worn takes less.</summary>
-    public float Toughness(PieceKind kind) => (kind.Material == PieceMaterial.Stone ? Stone : Wood)
+    public float Toughness(PieceKind kind, bool onShip = false) => (onShip ? Ships : 1f) * (kind.Material == PieceMaterial.Stone ? Stone : Wood)
         * (kind.Shape is PieceShape.Door or PieceShape.Chest or PieceShape.Bed or PieceShape.Helm or PieceShape.Balloon or PieceShape.Sail ? Weak
             : kind.Shape is PieceShape.Foundation or PieceShape.Keel ? Foundation : 1f);
 

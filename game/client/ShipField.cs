@@ -21,6 +21,7 @@ public partial class ShipField(ClientSession session) : Node3D
         public int Pieces = -1;
         public MeshInstance3D? Wheel;
         public readonly List<CpuParticles3D> Smoke = [];
+        public readonly Dictionary<uint, (MeshInstance3D Barrel, Basis Straight)> Cannons = [];
         public float Turned;
     }
 
@@ -54,6 +55,7 @@ public partial class ShipField(ClientSession session) : Node3D
         foreach (var old in its.Moving.GetChildren())
             old.QueueFree();
         its.Smoke.Clear();
+        its.Cannons.Clear();
         its.Wheel = null;
         foreach (var building in hull.Buildings.Values)
             // Always in the same order, as only some of them may burn.
@@ -62,6 +64,12 @@ public partial class ShipField(ClientSession session) : Node3D
                 var at = BuildingCollision.PoseOf(building, piece);
                 if (piece.Shape == PieceShape.Helm)
                     its.Moving.AddChild(its.Wheel = new MeshInstance3D { Mesh = BuildingField.Wheel, Transform = at.TranslatedLocal(BuildingField.Hub).RotatedLocal(Vector3.Back, -its.Turned) });
+                else if (piece.Shape == PieceShape.Cannon)
+                {
+                    var barrel = new MeshInstance3D { Mesh = BuildingField.Barrel, Transform = at.TranslatedLocal(ShipCannon.Pivot.ToGodot()) };
+                    its.Moving.AddChild(barrel);
+                    its.Cannons[piece.Id] = (barrel, barrel.Basis);
+                }
                 else if (piece.Shape == PieceShape.Engine)
                 {
                     var smoke = new CpuParticles3D
@@ -74,6 +82,19 @@ public partial class ShipField(ClientSession session) : Node3D
                     its.Smoke.Add(smoke);
                 }
             }
+    }
+
+    /// <summary>What a mooring post says about someone's ships.</summary>
+    public static string Tell(IReadOnlyList<ShipSpot> spots, System.Func<System.Numerics.Vector2, string> where) => string.Join("\n", spots.Select(s =>
+        $"Your ship{(spots.Count > 1 ? $" {spots.ToList().IndexOf(s) + 1}" : "")}: {where(new(s.At.X, s.At.Z))}, {(s.Moored ? "moored" : s.Tied ? "tied up" : s.Sinks ? "sinking" : "not tied up")}{(s.Manned ? ", someone is aboard" : "")}"));
+
+    /// <summary>Turns the barrel of the cannon that someone aims, and all others back to straight ahead.</summary>
+    /// <param name="aimed">Its number, and which way it points as seen from its deck.</param>
+    public void Aim((uint Id, System.Numerics.Vector3 Way)? aimed)
+    {
+        foreach (var its in _drawn.Values)
+            foreach (var (id, (barrel, straight)) in its.Cannons)
+                barrel.Basis = aimed is var (which, way) && which == id ? Basis.LookingAt(way.ToGodot(), Vector3.Up) : straight;
     }
 
     /// <param name="tick">The moment that islands and ships are shown at.</param>

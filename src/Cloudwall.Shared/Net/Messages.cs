@@ -112,6 +112,8 @@ public enum MessageType : byte
     Grab = 57,
     /// <summary>Tie up the ship that they steer, or untie it.</summary>
     TieShip = 58,
+    /// <summary>Load a cannon that is built on a ship, or fire it.</summary>
+    UseShipCannon = 59,
 
     // Server to client
     Welcome = 64,
@@ -268,6 +270,8 @@ public enum MessageType : byte
     ShipState = 146,
     /// <summary>Who may build on a ship has changed: its number, and whether the player may.</summary>
     ShipIsMine = 147,
+    /// <summary>Where the ships of the player and their clan are. See <see cref="Sim.ShipSpot"/>.</summary>
+    ShipSpots = 148,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

@@ -82,5 +82,7 @@
   { "makes": "balloon", "needs": { "cloud_silk": 2, "hide": 6 }, "seconds": 10, "at": "bench" },
   { "makes": "sail", "needs": { "hide": 6, "plank": 2, "branch": 4 }, "seconds": 8, "at": "bench" },
   { "makes": "engine", "needs": { "iron": 8, "stone": 10, "plank": 4 }, "seconds": 20, "at": "bench" },
-  { "makes": "helm", "needs": { "plank": 4, "iron": 1 }, "seconds": 6, "at": "bench" }
+  { "makes": "helm", "needs": { "plank": 4, "iron": 1 }, "seconds": 6, "at": "bench" },
+  { "makes": "ship_cannon", "needs": { "iron": 12, "plank": 6 }, "seconds": 25, "at": "bench" },
+  { "makes": "mooring_post", "needs": { "plank": 6, "iron": 1 }, "seconds": 6, "at": "bench" }
 ]

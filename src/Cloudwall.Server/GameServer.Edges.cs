@@ -272,6 +272,7 @@ public sealed partial class GameServer
         // As short as before anything that is in the way, because nothing looks out for that from here on.
         Decide(ship, Change(ship, at, head, (ushort)to, Frames.At((ushort)to, head).Speed, 0f, StopsIn), CurrentTick);
         ship.StopsAt = head + SimConfig.TickRate;
+        ship.Moored = AtPost(ship);
         return true;
     }
 

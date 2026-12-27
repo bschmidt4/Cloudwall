@@ -60,7 +60,8 @@ public sealed partial class GameServer
         const float dt = SimConfig.TickDelta;
         var rules = _options.Data.Ships!;
         var helmsman = HelmsmanOf(ship);
-        if (helmsman != null && !(ship.Helm is { } helm && AtHelm(helmsman, ship, helm, 1f)))
+        // Nor can a stranger keep the helm of a ship that has become a part of somebody's base.
+        if (helmsman != null && !(ship.Helm is { } helm && AtHelm(helmsman, ship, helm, 1f) && (!ship.Moored || Allowed(helmsman, ship.Owner))))
         {
             LetGo(helmsman);
             helmsman = null;
@@ -71,7 +72,8 @@ public sealed partial class GameServer
         ship.Steers = steers;
         ship.Manned = helmsman != null;
 
-        ship.Empty = _players.Values.Any(p => p.State.Frame == ship.Id) ? 0 : ship.Empty + dt;
+        // Where it is moored it can wait for ever, and should the post break, the time only begins then.
+        ship.Empty = _players.Values.Any(p => p.State.Frame == ship.Id) ? 0 : ship.Moored ? Math.Min(ship.Empty + dt, GoesOn + 1) : ship.Empty + dt;
         if (steers.Faster == 0)
             ship.Notched = false;
         else if (!ship.Notched)
@@ -81,7 +83,8 @@ public sealed partial class GameServer
             ship.Notched = before * after < 0f || before != 0f && MathF.Abs(after) < ThrottleStep / 2f;
             ship.Throttle = ship.Notched ? 0f : after;
         }
-        if (ship.Empty > GoesOn)
+        // Without a helm nobody could ever stop it.
+        if (ship.Empty > GoesOn || ship.Helm == null)
             ship.Throttle = 0f;
 
         if ((CurrentTick + ship.Id) % WeighEvery == 0)
@@ -91,6 +94,7 @@ public sealed partial class GameServer
         // Only someone at the helm can untie it, not a throttle that was left on.
         if (ship.Tied >= 0 && rise > 0f && CurrentTick + ShipHelm.Lead >= ship.StopsAt && (steers.Faster != 0 && !ship.Notched || steers.Rudder != 0 || steers.Height > 0))
             Untie(ship, CurrentTick + ShipHelm.Lead);
+        UpdateMooring(ship);
         ship.Sinks = rise < 0f;
         if ((CurrentTick + ship.Id) % WeighEvery == 1)
             ship.Shore = ship.Manned && ship.Tied < 0 && Shore(ship, CurrentTick + ShipHelm.Lead) != null;
@@ -107,7 +111,7 @@ public sealed partial class GameServer
         float push = ship.Throttle * (engines + (ship.Throttle > 0f ? shape.Sails * ship.Wind : 0f));
         // In steps, or a wind that gets up slowly would change its way all the time.
         float speed = MathF.Round(MathF.Sign(push) * rules.Speed(MathF.Abs(push), shape, ship.Cargo) * 10f) / 10f;
-        float climbs = rise < 0f ? rise : steers.Height > 0 ? rise : steers.Height < 0 ? -rules.Climb : ship.Empty > Forsaken ? -ForsakenSinks : 0f;
+        float climbs = rise < 0f ? steers.Height < 0 ? MathF.Min(rise, -rules.Climb) : rise : steers.Height > 0 ? rise : steers.Height < 0 ? -rules.Climb : ship.Empty > Forsaken ? -ForsakenSinks : 0f;
         // A ship under way answers better.
         float answers = 0.5f + 0.5f * MathF.Min(1f, new Vector2(at.Speed.X, at.Speed.Z).Length() / 3f);
         return new ShipWish(new Vector3(0f, climbs, -speed), steers.Rudder == 0 ? 0f : -steers.Rudder * MathF.Round(rules.Spin(shape) * answers * 50f) / 50f);
@@ -144,7 +148,7 @@ public sealed partial class GameServer
             info.Burns = Math.Max(0.0, info.Burns - rules.Burns * SimConfig.TickDelta);
             if ((CurrentTick + engine.Id) % SaveFuelEvery == 0)
                 _unsavedPieces.Add(engine.Id);
-            push += engine.Kind.Push;
+            push += engine.Kind.Push * (float)(1.0 - Math.Clamp(info.Worn, 0.0, 1.0));
             burning++;
         }
         return (push, burning);
@@ -190,7 +194,7 @@ public sealed partial class GameServer
         var rules = _options.Data.Ships!;
         var shape = ship.Shape;
         return new ShipState((sbyte)MathF.Round(ship.Throttle * 100f), (sbyte)ship.Steers.Rudder, (sbyte)ship.Steers.Height, (int)(shape.LiftGrams / 1000), (int)((shape.Grams + ship.Cargo + 999) / 1000),
-            ship.Burning, (byte)ship.Engines.Count, FuelOf(ship, rules), (byte)MathF.Round(ship.Wind * 100f), ship.Tied >= 0, ship.Manned, ship.Shore);
+            ship.Burning, (byte)ship.Engines.Count, FuelOf(ship, rules), (byte)MathF.Round(ship.Wind * 100f), ship.Tied >= 0, ship.Manned, ship.Shore, ship.Moored);
     }
 
     private void TellStates()

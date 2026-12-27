@@ -168,7 +168,7 @@ public sealed class ShipBuildTests
         for (int i = 0; i < 4; i++)
             Put("wood_pillar", i % 2 * 3 - 1, 0, i / 2 * 2);
         var bare = ShipShape.Of(_ship);
-        Assert.Equal(-5f, Rules.Rise(bare));
+        Assert.Equal(-2f, Rules.Rise(bare));
         // The pillars are in the corners, and each holds the balloon above its cell.
         Put("balloon", -1, 1, 0);
         Put("balloon", 1, 1, 0);
@@ -177,7 +177,7 @@ public sealed class ShipBuildTests
         Assert.Equal(Rules.Climb, Rules.Rise(shape));
         Assert.Equal(0f, Rules.Rise(shape, 130_000));
         Assert.InRange(Rules.Rise(shape, 70_000), 1.2f, 1.6f);
-        Assert.InRange(Rules.Rise(shape, 200_000), -1.3f, -0.8f);
+        Assert.InRange(Rules.Rise(shape, 200_000), -0.5f, -0.3f);
         Assert.InRange(Rules.Speed(0.4f, shape), 6f, 7f);
         Assert.InRange(Rules.Speed(1f, shape), 9f, 10f);
         Assert.Equal(0f, Rules.Speed(0f, shape));

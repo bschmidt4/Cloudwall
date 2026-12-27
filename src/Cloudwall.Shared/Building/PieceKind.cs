@@ -5,7 +5,7 @@ using Cloudwall.Shared.Net;
 
 namespace Cloudwall.Shared.Building;
 
-public enum PieceShape : byte { Foundation, Floor, Wall, Window, Doorway, Door, Stairs, Roof, Gable, Pillar, Chest, Hatch, Bed, Keel, Balloon, Sail, Engine, Helm }
+public enum PieceShape : byte { Foundation, Floor, Wall, Window, Doorway, Door, Stairs, Roof, Gable, Pillar, Chest, Hatch, Bed, Keel, Balloon, Sail, Engine, Helm, Post, Cannon }
 
 public enum PieceMaterial : byte { Wood, Stone }
 
@@ -35,7 +35,7 @@ public sealed record BuildRules(int ClaimReach, int StartClear, int FullRefundMi
 }
 
 /// <summary>Why something can't be built, taken down or used.</summary>
-public enum BuildProblem : byte { None, Taken, Unsupported, NeedsDoorway, NeedsFloor, Uneven, Blocked, TooFar, Claimed, NearStart, Full, Private, NotEmpty, NeedsHammer, HandsFull, Soil, TooManyCrops, TreesTooClose, Materials, TooThin, BuiltAbove, NotYours, TunnelsFull, PackFull, NearCave, Littered, TakenBed, JustHit, NotHere, NearArrivals, OnlyOnShips, NotOnShips, ShipTooLarge, OneHelm, FirstKeel, TooManyShips, HelmTaken, OnlyFuel, NoShore }
+public enum BuildProblem : byte { None, Taken, Unsupported, NeedsDoorway, NeedsFloor, Uneven, Blocked, TooFar, Claimed, NearStart, Full, Private, NotEmpty, NeedsHammer, HandsFull, Soil, TooManyCrops, TreesTooClose, Materials, TooThin, BuiltAbove, NotYours, TunnelsFull, PackFull, NearCave, Littered, TakenBed, JustHit, NotHere, NearArrivals, OnlyOnShips, NotOnShips, ShipTooLarge, OneHelm, FirstKeel, TooManyShips, HelmTaken, OnlyFuel, NoShore, OwnShip }
 
 /// <summary>Which place in a building's grid something takes. Only one thing fits in each.</summary>
 public enum SlotKind : byte { Cell, Edge, Volume, Corner, Door, Against }
@@ -128,7 +128,7 @@ public static class PieceForm
     /// <summary>How far foundations reach down, so that they can stand on a slope. Less over a cellar.</summary>
     public const float FoundationDepth = 2.5f, ShallowDepth = 0.55f;
     public const float DoorWidth = 1.2f, DoorHeight = 2.3f;
-    public static readonly Vector3 ChestSize = new(1.2f, 0.8f, 0.6f), BedSize = new(2f, 0.5f, 0.9f), HelmSize = new(0.8f, 1.1f, 0.4f), EngineSize = new(1.4f, 1.2f, 1.4f);
+    public static readonly Vector3 ChestSize = new(1.2f, 0.8f, 0.6f), BedSize = new(2f, 0.5f, 0.9f), HelmSize = new(0.8f, 1.1f, 0.4f), EngineSize = new(1.4f, 1.2f, 1.4f), PostSize = new(0.45f, 1.5f, 0.45f), CannonSize = new(1f, 1.2f, 1.2f);
     /// <summary>How thick a keel is, and how far the beam below it reaches down.</summary>
     public const float KeelThick = 0.4f, KeelDepth = 0.9f;
     /// <summary>How high above the floor a balloon begins, and how wide it is.</summary>
@@ -138,16 +138,16 @@ public static class PieceForm
     public static bool OnEdge(PieceShape shape) => shape is PieceShape.Wall or PieceShape.Window or PieceShape.Doorway or PieceShape.Gable or PieceShape.Door;
 
     /// <summary>Whether it stands on a floor, against one of its sides.</summary>
-    public static bool OnFloor(PieceShape shape) => shape is PieceShape.Chest or PieceShape.Bed or PieceShape.Helm;
+    public static bool OnFloor(PieceShape shape) => shape is PieceShape.Chest or PieceShape.Bed or PieceShape.Helm or PieceShape.Cannon;
 
     /// <summary>Whether it stands in the middle of a floor, and on nothing else.</summary>
-    public static bool MidFloor(PieceShape shape) => shape is PieceShape.Sail or PieceShape.Engine;
+    public static bool MidFloor(PieceShape shape) => shape is PieceShape.Sail or PieceShape.Engine or PieceShape.Post;
 
     /// <summary>Whether people see past it, so that whoever looks into it isn't stopped by it.</summary>
-    public static bool SeenPast(PieceShape shape) => OnFloor(shape) || shape == PieceShape.Engine;
+    public static bool SeenPast(PieceShape shape) => OnFloor(shape) || shape is PieceShape.Engine or PieceShape.Post;
 
     /// <summary>Whether turning it makes any difference.</summary>
-    public static bool Turns(PieceShape shape) => OnEdge(shape) || shape is PieceShape.Stairs or PieceShape.Roof or PieceShape.Chest or PieceShape.Bed;
+    public static bool Turns(PieceShape shape) => OnEdge(shape) || shape is PieceShape.Stairs or PieceShape.Roof or PieceShape.Chest or PieceShape.Bed or PieceShape.Cannon;
 
     /// <summary>What part of the grid a piece takes up on the map, from the first line of it to the last.</summary>
     public static (int X0, int X1, int Z0, int Z1) SpanOf(PieceShape shape, in Place p) => shape == PieceShape.Pillar ? (p.X, p.X, p.Z, p.Z)
@@ -156,9 +156,9 @@ public static class PieceForm
     public static Slot SlotOf(PieceShape shape, in Place p) => shape switch
     {
         PieceShape.Foundation or PieceShape.Floor or PieceShape.Keel => new Slot(SlotKind.Cell, p.X, p.Level, p.Z),
-        PieceShape.Stairs or PieceShape.Roof or PieceShape.Balloon or PieceShape.Sail or PieceShape.Engine => new Slot(SlotKind.Volume, p.X, p.Level, p.Z),
+        PieceShape.Stairs or PieceShape.Roof or PieceShape.Balloon or PieceShape.Sail or PieceShape.Engine or PieceShape.Post => new Slot(SlotKind.Volume, p.X, p.Level, p.Z),
         PieceShape.Pillar => new Slot(SlotKind.Corner, p.X, p.Level, p.Z),
-        PieceShape.Chest or PieceShape.Bed or PieceShape.Helm => new Slot(SlotKind.Against, p.X, p.Level, p.Z, p.Turn),
+        PieceShape.Chest or PieceShape.Bed or PieceShape.Helm or PieceShape.Cannon => new Slot(SlotKind.Against, p.X, p.Level, p.Z, p.Turn),
         PieceShape.Door => new Slot(SlotKind.Door, p.X, p.Level, p.Z, p.Turn & 1),
         _ => new Slot(SlotKind.Edge, p.X, p.Level, p.Z, p.Turn & 1),
     };
@@ -181,7 +181,9 @@ public static class PieceForm
     {
         PieceShape.Foundation or PieceShape.Floor or PieceShape.Keel => Vector3.Zero,
         PieceShape.Helm => new Vector3(0f, HelmSize.Y / 2f, -Half + HelmSize.Z / 2f + 0.3f),
+        PieceShape.Cannon => new Vector3(0f, CannonSize.Y / 2f, -Half + CannonSize.Z / 2f + 0.15f),
         PieceShape.Engine => new Vector3(0f, EngineSize.Y / 2f, 0f),
+        PieceShape.Post => new Vector3(0f, PostSize.Y / 2f, 0f),
         PieceShape.Chest => new Vector3(0f, ChestSize.Y / 2f, -Half + ChestSize.Z / 2f + 0.15f),
         PieceShape.Bed => new Vector3(0f, BedSize.Y / 2f, -Half + BedSize.Z / 2f + 0.15f),
         PieceShape.Door => new Vector3(0f, DoorHeight / 2f, 0f),
@@ -238,6 +240,10 @@ public static class PieceForm
                 return [new SolidBox(Middle(shape), EngineSize, Quaternion.Identity), Box(-0.2f, 0.2f, EngineSize.Y, 2.4f, -0.4f, 0.4f)];
             case PieceShape.Helm:
                 return [new SolidBox(Middle(shape), HelmSize, Quaternion.Identity)];
+            case PieceShape.Cannon:
+                return [new SolidBox(Middle(shape), CannonSize, Quaternion.Identity)];
+            case PieceShape.Post:
+                return [new SolidBox(Middle(shape), PostSize, Quaternion.Identity)];
             case PieceShape.Chest:
             case PieceShape.Bed:
                 return [new SolidBox(Middle(shape), shape == PieceShape.Bed ? BedSize : ChestSize, Quaternion.Identity)];

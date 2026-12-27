@@ -39,13 +39,14 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     private bool IsMyBed => _piece != 0 && session.Bed.Piece == _piece;
     /// <summary>Whether E would open a door or chest, or choose a bed.</summary>
     public bool CanUse => !IsMyBed && _piece != 0 && _near && session.Predicted.Burden != Burden.Helm && session.FindPiece(_piece)?.Piece.Shape is { } shape
-        && (shape == PieceShape.Door || shape is PieceShape.Chest or PieceShape.Bed or PieceShape.Engine && !session.Predicted.Burden.Mounted() || shape == PieceShape.Helm && AtHelm);
+        && (shape == PieceShape.Door || shape is PieceShape.Chest or PieceShape.Bed or PieceShape.Engine or PieceShape.Post && !session.Predicted.Burden.Mounted() || shape == PieceShape.Helm && AtHelm);
     private bool AtHelm => session.Predicted is { Burden: Burden.None, Grounded: true } me && session.FindPiece(_piece) is var (_, building, piece, ship) && ship?.Id == me.Frame
         && ShipRules.AtHelm(building.MiddleOf(piece.Shape, piece.At), me.Position);
     public string UsePrompt => session.FindPiece(_piece)?.Piece is not { } p ? "" : p.Shape switch
     {
         PieceShape.Chest => "E: open the chest",
         PieceShape.Engine => "E: put fuel into the engine",
+        PieceShape.Post => "E: see where your ships are",
         PieceShape.Helm => session.StateOf(session.Predicted.Frame).Steered ? "Someone else is steering" : "E: take the helm",
         PieceShape.Bed => "E: make this your bed",
         _ => p.Open ? "E: close the door" : "E: open the door",
@@ -117,6 +118,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         BuildProblem.ShipTooLarge => "A ship can't get any larger that way",
         BuildProblem.OneHelm => "This ship already has a helm",
         BuildProblem.FirstKeel => "The whole ship hangs from this keel. Take down everything else first",
+        BuildProblem.OwnShip => "Your own ship is in the way of the shot",
         BuildProblem.NoShore => "To tie up a ship, stop it close to land or an island",
         BuildProblem.HelmTaken => "Someone else is steering",
         BuildProblem.OnlyFuel => "Only things that burn go into an engine, such as charcoal",
@@ -226,13 +228,14 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         string worn = $"{known.Worn * 100f:0}% worn", down = $"X: take down the {name}";
         if (!hammer)
             return known.Worn > 0.5f && known.Mine && _near ? $"The {name} is {worn}. It can be repaired with a hammer" : "";
-        if (known.Piece == _piece && !known.Mine)
+        bool mine = known.Piece != _piece || known.Mine;
+        if (!mine && known.Cost is not { Count: > 0 })
             return $"The {name} belongs to someone else" + (session.Data.Raiding != null ? ". An axe, a pick or fire powder can break it" : "");
         if (known.Cost is not { Count: > 0 } cost)
             return known.Worn >= WearRules.Least ? $"{down} ({worn})" : down;
         string takes = string.Join(" and ", cost.Select(n => $"{n.Count} {n.Kind.Name.ToLowerInvariant()}{(n.Count > 1 ? n.Kind.Name.EndsWith("ch") ? "es" : "s" : "")}"));
         _mends = cost.All(n => session.Pack.CountOf(n.Kind.Index) >= n.Count);
-        return $"{(_mends ? $"Click: repair it with {takes}" : $"Repairing it takes {takes}")} ({worn})   {down}";
+        return $"{(_mends ? $"Click: repair it with {takes}" : $"Repairing it takes {takes}")} ({worn}){(mine ? $"   {down}" : "")}";
     }
 
     /// <summary>Repairs the piece the player looks at, if it needs that and they can.</summary>

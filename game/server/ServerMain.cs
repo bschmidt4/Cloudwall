@@ -219,6 +219,19 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             var ship = server.Launch(TestShip.Small(LoadData()), new NVector3(from.X + i * 28f, map.HeightAt(from.X, from.Z) + 60f, from.Z - 100f), 0.4f, "check");
             server.Fill(ship.Home.Pieces.First(p => p.Shape == PieceShape.Engine).Id, new ItemStack(LoadData().Find("charcoal")!.Index, 20));
         }
+        // For checks: a ship with a cannon beside another one, both in the air, and a mooring post on the ground.
+        if (args.Has("broadside"))
+        {
+            var data = LoadData();
+            PieceKind Of(string item) => data.PieceOf(data.Find(item))!;
+            var from = map.Land.Starts[0];
+            var middle = new NVector3(from.X, map.HeightAt(from.X, from.Z) + 70f, from.Z - 130f);
+            server.Launch(TestShip.Small(data).Append((Of("ship_cannon"), new Place(1, 0, 1, 3))), middle, 0f, "check").Afloat = true;
+            server.Launch(TestShip.Small(data), middle + new NVector3(45f, 0f, 0f), 0f, "carpenter").Afloat = true;
+            var ground = new NVector3(from.X + 90f, 0f, from.Z);
+            ground.Y = Enumerable.Range(0, 16).Max(i => map.HeightAt(ground.X + i % 4, ground.Z + i / 4)) + 0.3f;
+            server.AddBuilding(ground, 0f, [(Of("wood_foundation"), default), (Of("mooring_post"), default)], "carpenter");
+        }
         // For checks: the same, but its bow points at the side of an island.
         if (args.Has("ship-by-island") && server.Islands?.All.Values.Where(i => !i.Shape.Far).MinBy(i => i.Id) is { } near)
         {

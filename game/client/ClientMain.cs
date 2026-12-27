@@ -44,6 +44,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private FishView _fish = null!;
     private ChargeField _charges = null!;
     private GunField _guns = null!;
+    /// <summary>What a mooring post told about their ships, and until when it is shown.</summary>
+    private (IReadOnlyList<ShipSpot> All, double Until) _spots = ([], 0.0);
     private MagicField _magic = null!;
     private RopeField _ropes = null!;
     private FlyerField _flyers = null!;
@@ -143,6 +145,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 }, 3f);
         };
         _session.BuildRefused += problem => _hud.Say(BuildView.Why(problem) + ".", 4f);
+        _session.ShipsFound += spots =>
+        {
+            _spots = (spots, _clock + 45.0);
+            if (spots.Count == 0)
+                _hud.Say("Neither you nor your clan has a ship.", 4f);
+        };
         _session.ChestChanged += () =>
         {
             // Opening one opens the pack beside it, and leaving it closes both.
@@ -311,6 +319,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "shipwright" or "stowaway" or "salvager" ? new ShipwrightPilot(_session, role)
                     : role == "deckhand" ? new ShipPilot(_session, args.Get("name", ""), args.Get("deckhands", 4), _ships)
                     : role is "captain" or "sailmate" or "docker" ? new CaptainPilot(_session, role, _ships, Prompt)
+                    : role is "broadsider" or "carpenter" ? new BroadsidePilot(_session, role, Prompt, _guns, () => _hud.Jobs.Text)
                     : role == "rafter" ? new RaftPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
                 : new Autopilot(_session, args.Get("seconds", 60));
@@ -1202,7 +1211,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
         Vector3 middle = head;
         // With a bow it looks along the way of the arrow.
-        _cameraSide = Mathf.MoveToward(_cameraSide, Aims ? ArrowFlight.Side : state.SwingTicks > 0 || state.Guard != Guard.None ? 0.8f : 0f, (float)delta * 2.5f);
+        _cameraSide = Mathf.MoveToward(_cameraSide, Aims ? ArrowFlight.Side : _guns.Fires || state.SwingTicks > 0 || state.Guard != Guard.None ? 0.8f : 0f, (float)delta * 2.5f);
         float drawn = ArrowFlight.Strength(state.Windup, state.DrawTicks);
         _crosshair.Show(Aims && (state.Burden == Burden.None || state is { Burden: Burden.Flyer, Buck: 0, Grapple: 0 }) && !_pack.Visible ? HasBow ? drawn : state.Grapple > 0 ? _ropes.Holds ? 1f : 0f : state.SpellWait > 0 || state.Stamina < state.SpellCost ? 0f : 1f : _guns.Fires && !_pack.Visible ? 1f : null);
         _camera.Fov = Mathf.MoveToward(_camera.Fov, drawn > 0f ? 50f : 65f, (float)delta * 45f);
@@ -1213,7 +1222,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _camera.Position = head + _camera.Basis.Z * RoomBehind(head, _camera.Basis.Z);
         // Turned in a little, so that the middle of the screen is where a blow goes at the usual distance.
         const float reach = 2f;
-        _cameraTurn = Mathf.MoveToward(_cameraTurn, Aims ? 0f : 1f, (float)delta * 4f);
+        _cameraTurn = Mathf.MoveToward(_cameraTurn, Aims || _guns.Fires ? 0f : 1f, (float)delta * 4f);
         _camera.Rotation = new Vector3(_pitch, _yaw + _cameraTurn * Mathf.Atan2((head - middle).Dot(_camera.Basis.X), _cameraDistance + reach), 0);
         if (_pack.Visible)
             (_target, _find, _stone) = (null, null, null);
@@ -1225,7 +1234,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _ropes.Draw(now, id => id == _session.LocalId ? _self : _others.GetValueOrDefault(id), delta);
         _magic.Aim(state);
         _magic.Draw(now, view, delta);
-        _guns.Aim(_camera, _cameraDistance, state, _yaw);
+        _guns.Aim(_camera, _cameraDistance, state, _yaw, now);
+        _ships.Aim(_guns.OnShip);
         _objects?.Aim(_guns.Aimed);
         _flyers.Aim(state, now);
         _haul.Aim(state, _yaw, view);
@@ -1245,7 +1255,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _canDrink = _session.Vitals is { } needs && (needs.Water < Vitals.Enough || _session.Pack.Thirsty) && _session.Terrain != null && Drinking.WaterNear(_session.Terrain, state, _collision) != null;
         ShowWeather(real, (float)delta);
         _hud.ShowVitals(_session.Vitals, _session.Weather, (float)_clock, BreathesPoison(real), _session.Trouble);
-        _hud.Jobs.Text = _pack.Visible ? "" : Lines(_happenings.Reminder(at => _trade.Where(at, _yaw)), _trade.Reminder(_yaw));
+        _hud.Jobs.Text = _pack.Visible ? "" : Lines(_happenings.Reminder(at => _trade.Where(at, _yaw)), _trade.Reminder(_yaw), _clock < _spots.Until ? ShipField.Tell(_spots.All, at => _trade.Where(at, _yaw)) : "");
         _hud.Prompt.Text = Prompt() is { Length: > 0 } prompt ? prompt : _emptied && !_pack.Visible ? "This chest is empty" : "";
         if (_tried.Id != 0 && _clock > _tried.Until)
         {

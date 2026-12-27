@@ -79,12 +79,17 @@ public sealed partial class GameServer
     }
 
     /// <summary>A cannonball breaks whatever is built where it hits, and a bolt of fire burns wood.</summary>
-    private void Smash(Vector3 at, float damage, bool onlyWood)
+    /// <param name="ship">The ship that it hit, or 0.</param>
+    /// <param name="when">The moment at which it did.</param>
+    private void Smash(Vector3 at, float damage, bool onlyWood, ushort ship, double when, bool onlyShips)
     {
         if (_options.Data.Raiding is not { } rules || Builds == null)
             return;
         (Building Building, Piece Piece, float Distance)? hit = null;
-        foreach (var near in Builds.PiecesNear(at, 0.4f))
+        var its = _ships.GetValueOrDefault(ship);
+        if (its == null && onlyShips)
+            return;
+        foreach (var near in its != null ? its.Hull.PiecesNear(Frames.At(ship, when).ToLocal(at), 0.4f) : Builds.PiecesNear(at, 0.4f))
             if (hit == null || near.Distance < hit.Value.Distance)
                 hit = near;
         if (hit is var (building, piece, _) && !(onlyWood && piece.Kind.Material != PieceMaterial.Wood))
