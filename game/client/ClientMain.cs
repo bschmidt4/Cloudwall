@@ -16,7 +16,7 @@ namespace Cloudwall.Game.Client;
 
 /// <summary>The playable client: sends input, predicts, and draws the world.</summary>
 /// <param name="left">Called with a reason when the connection ends.</param>
-public partial class ClientMain(LaunchArgs args, string playerName, string host, Action<string> left) : Node3D
+public partial class ClientMain(LaunchArgs args, string playerName, string host, string password, PlayerKey key, Action<string> left) : Node3D
 {
     private const float MouseSensitivity = 0.0025f;
     private const float NearestCamera = 2f, FurthestCamera = 9f;
@@ -101,7 +101,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private bool _over, _welcomed;
     private float _yaw, _pitch = -0.25f;
 
-    public ClientMain() : this(new LaunchArgs([]), "", "", _ => { }) { }
+    public ClientMain() : this(new LaunchArgs([]), "", "", "", null!, _ => { }) { }
 
     private KeysView? _keys;
 
@@ -124,7 +124,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
         _collision = new GodotCollision(GetWorld3D().Space) { Watching = () => _session.Here };
         var net = LiteNetTransport.Connect(host, args.Get("port", SimConfig.DefaultPort));
-        _session = new ClientSession(net, playerName, _collision, lands: Mainland.Find) { Figure = figure };
+        _session = new ClientSession(net, playerName, _collision, lands: Mainland.Find) { Figure = figure, Key = key, Password = password };
         _flyers = new FlyerField(_session, _hud);
         _haul = new HaulView(_session, _flyers);
         _fire = new FireView(_session, _collision);

@@ -61,7 +61,7 @@ internal static class LoadTest
             tick++;
             if (bots.Count < count)
             {
-                var added = new Bot(new ClientSession(LiteNetTransport.Connect(host, port), $"Bot{bots.Count + 1}", null, land), bots.Count);
+                var added = new Bot(new ClientSession(LiteNetTransport.Connect(host, port), $"Bot{bots.Count + 1}", null, land) { Key = o.Key, Password = o.Get("password", "") }, bots.Count);
                 added.Session.Died += (_, _) => (added.Since, added.Deaths) = (tick, added.Deaths + 1);
                 added.Session.Hurt += (cause, _, _) => (added.Wounds, added.Bites) = (added.Wounds + 1, added.Bites + (cause >= DeathCause.Boar ? 1 : 0));
                 added.Session.Heard += (_, _, _, _) => added.Heard++;

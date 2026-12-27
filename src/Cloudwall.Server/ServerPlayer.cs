@@ -27,6 +27,8 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public readonly string Key = key;
     /// <summary>Which body they have.</summary>
     public Cloudwall.Shared.World.Figure Figure;
+    /// <summary>The public half of the key that their name belongs to, or "".</summary>
+    public required string Identity { get; init; }
     /// <summary>Which start point they return to after dying.</summary>
     public int Start;
 

@@ -276,6 +276,12 @@ Chosen by Claude to keep going, and to be confirmed by playing. The numbers are 
 - **Menus:** dark blue glass in chrome frames, drawn when the game starts ([Skin.cs](../game/client/Skin.cs)). Every item has a small picture. Those of tools, clothes and building pieces are taken from their models with `--icons`. The / key shows what every key does.
 - **Land and light:** every region has its own ground, plants, rock, haze and color of light. The ground is laid out in painted pictures for each region, blended by one small map painted when the game starts ([LandColors.cs](../game/client/scenery/LandColors.cs)). The shadows of clouds drift over the land. The haze of a region lies low: whoever climbs or flies high sees far. Ground within 150 m is drawn exactly as solid as it is, and only further away are edges smoothed. Measured on an RX 6700 XT with 720 lines: 5 to 7 ms per frame in every region, where 60 frames a second allow 16.6. To take pictures: `--photos folder`, with `--time`, `--weather` and `--stops`.
 
+## Joining a server (Milestone 8)
+
+- **Password:** one for everyone, set on the server with the variable `CLOUDWALL_PASSWORD` or with `--password`. It is typed in the first menu and remembered there. It never travels: the server sends something new each time, and the game answers with a proof that only fits that. After 5 wrong tries, an address waits a minute.
+- **Names** belong to the computer that used them first. A secret key in the player's own folder (`player.key`) signs each greeting, and the server only knows its public half. Names from older worlds go to whoever joins with them first. Someone who stays for less than 10 seconds and changes nothing keeps no name.
+- **Not covered yet:** what is sent after joining is not encrypted, so someone in between could read or disturb it. Steam's network takes care of that in Milestone 9.
+
 ## The full sky (decided for Milestone 7)
 
 Decided by the user: islands are never permanent, near or far. They always move, their size decides how long they stay, and in the end they fall away or travel so far that they are gone for good. The rest is Claude's, to be confirmed by playing. The numbers are in `game/data/rules.json` under "islands" and "treasure".

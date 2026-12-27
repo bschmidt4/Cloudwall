@@ -300,6 +300,9 @@ public sealed class ClientSession : IDisposable
 
     /// <summary>The body that this player chose. The server hears of it when they join.</summary>
     public Figure Figure { get; init; }
+    /// <summary>Shows the server that the name is theirs. Null for checks that need none.</summary>
+    public PlayerKey? Key { get; init; }
+    public string Password { get; init; } = "";
 
     /// <param name="collision">Leave null to skip prediction, as most bots do.</param>
     /// <param name="land">Leave null to ignore the ground, as bots do.</param>
@@ -1028,6 +1031,15 @@ public sealed class ClientSession : IDisposable
         _writer.Begin(MessageType.Hello).UInt16(SimConfig.ProtocolVersion);
         _writer.String(_name);
         _writer.Byte((byte)Figure);
+        _writer.Bytes(Key?.Public ?? []);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    private void Answer(ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> salt)
+    {
+        byte[] words = PlayerKey.Words(nonce, _name.Trim(), Key?.Public ?? []);
+        _writer.Begin(MessageType.Prove).Bytes(salt.Length > 0 && Password.Trim() != "" ? PlayerKey.Prove(PlayerKey.Stretch(Password, salt), words) : []);
+        _writer.Bytes(Key?.Sign(words) ?? []);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
@@ -1051,6 +1063,11 @@ public sealed class ClientSession : IDisposable
         var r = new PacketReader(data);
         switch ((MessageType)r.Byte())
         {
+            case MessageType.Challenge:
+                var (nonce, salt) = (r.Bytes(PlayerKey.NonceSize).ToArray(), r.Bytes(PlayerKey.SaltSize).ToArray());
+                if (r.Complete && !Joined)
+                    Answer(nonce, salt);
+                break;
             case MessageType.Welcome:
                 LocalId = r.UInt32();
                 SetClock(r.UInt32());

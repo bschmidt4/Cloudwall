@@ -24,4 +24,6 @@ public interface ITransport : IDisposable
     void Send(int peer, ReadOnlySpan<byte> data, Delivery delivery);
     void Disconnect(int peer, string reason);
     int RoundTripMs(int peer);
+    /// <summary>Where someone connects from, without the port, or "".</summary>
+    string AddressOf(int peer) => "";
 }

@@ -37,7 +37,7 @@ internal static class TradeTest
             next += SimConfig.TickDelta;
             // One at a time. On a busy computer, connecting all of them first takes longer than a server waits for a greeting.
             if (bots.Count < count)
-                bots.Add(new ClientSession(LiteNetTransport.Connect("127.0.0.1", port), $"Trader{bots.Count + 1}", null));
+                bots.Add(new ClientSession(LiteNetTransport.Connect("127.0.0.1", port), $"Trader{bots.Count + 1}", null) { Key = o.Key });
             // Counting only means something once everyone has what they were given.
             if (give && !ready && bots.Count == count && bots.All(b => b.Joined && Goods.All(g => b.Pack.CountOf(b.Data.Find(g.Item)!.Index) == g.Count)))
             {

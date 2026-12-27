@@ -69,7 +69,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             _log = new StreamWriter(path) { AutoFlush = true };
             _log.WriteLine("seconds,players,p50_ms,p99_ms,max_ms,within_budget_percent,down_kbps_per_player,disconnects,slowest_step_ms,logs,rolling");
         }
-        GD.Print($"[server] map {(_land == null ? map : _land == Mainland.Map ? "mainland" : "testland")} on port {port}, " + (_store == null ? "not saved" : $"saved to {Path.GetFullPath(WorldPath)}"));
+        GD.Print($"[server] map {(_land == null ? map : _land == Mainland.Map ? "mainland" : "testland")} on port {port}, " + (_store == null ? "not saved" : $"saved to {Path.GetFullPath(WorldPath)}") + (Password == null ? ", without a password" : ", with a password"));
     }
 
     /// <summary>A server that can't run properly must end, not linger half working.</summary>
@@ -139,6 +139,9 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         }
     }
 
+    /// <summary>From the environment rather than the command line if possible, where every program can read it.</summary>
+    private string? Password => args.Get("password", System.Environment.GetEnvironmentVariable("CLOUDWALL_PASSWORD") ?? "") is { Length: > 0 } word ? word : null;
+
     private string WorldPath => args.Get("world", "../saves/mainland.db");
 
     /// <summary>Items and rules. "--data folder" uses other files than the ones that come with the game.</summary>
@@ -167,6 +170,8 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         _objects = new ObjectPhysics(GetWorld3D().Space, _collision.Ground);
         var server = new GameServer(_net!, _collision, new ServerOptions
         {
+            Password = Password,
+            NamesNeedKeys = true,
             Terrain = map,
             Roads = Mainland.RoadsOf(map.Land),
             ObjectPhysics = _objects,

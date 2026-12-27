@@ -62,6 +62,8 @@ public sealed class LiteNetTransport : ITransport, ILiteNetEventListener
 
     public int RoundTripMs(int peer) => _net.GetPeerById(peer)?.RoundTripTime ?? 0;
 
+    public string AddressOf(int peer) => _addresses.GetValueOrDefault(peer)?.ToString() ?? "";
+
     public void Dispose() => _net.Stop(true);
 
     void ILiteNetEventListener.OnConnectionRequest(LiteConnectionRequest request)

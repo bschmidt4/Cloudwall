@@ -78,6 +78,28 @@ public sealed class SleepTests : IDisposable
     }
 
     [Fact]
+    public void Nobody_else_can_wake_up_in_a_sleeping_body()
+    {
+        var s = World();
+        using PlayerKey hers = PlayerKey.Create(), other = PlayerKey.Create();
+        ClientSession As(PlayerKey key)
+        {
+            var c = new ClientSession(s.Net.AddClient(), "Ann", null, Land) { Key = key };
+            _peers[c] = _joined++;
+            s.Clients.Add(c);
+            s.Run(20);
+            return c;
+        }
+        var ann = As(hers);
+        Assert.True(ann.Joined);
+        s.Run(400);
+        Leave(s, ann);
+        s.Run(20);
+        Assert.Contains("another computer", As(other).DisconnectReason);
+        Assert.True(As(hers).Joined);
+    }
+
+    [Fact]
     public void Whoever_leaves_stays_behind_asleep_and_wakes_up_there()
     {
         var s = World();

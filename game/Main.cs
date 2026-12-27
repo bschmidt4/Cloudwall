@@ -29,7 +29,7 @@ public partial class Main : Node
         else if (_args.Has("server") || OS.HasFeature("dedicated_server"))
             AddChild(new ServerMain(_args) { Name = "Server" });
         else if (_args.Get("name", "") is { Length: > 0 } name)
-            Join(name, _args.Get("host", "127.0.0.1"));
+            Join(name, _args.Get("host", "127.0.0.1"), _args.Get("password", ""));
         else
             ShowMenu("");
         // For looking at the menu without being there: a picture of it after three seconds
@@ -49,5 +49,17 @@ public partial class Main : Node
 
     private void ShowMenu(string message) => Show(new JoinMenu(message, Join));
 
-    private void Join(string name, string host) => Show(new ClientMain(_args, name, host, ShowMenu));
+    private void Join(string name, string host, string password)
+    {
+        try
+        {
+            // The same for every server. It stays on this computer. Checks use others with --key.
+            Show(new ClientMain(_args, name, host, password, Cloudwall.Shared.Net.PlayerKey.Load(_args.Get("key", ProjectSettings.GlobalizePath("user://player.key"))), ShowMenu));
+        }
+        catch (System.Exception e) when (e is System.IO.IOException or System.IO.InvalidDataException or System.UnauthorizedAccessException)
+        {
+            GD.PrintErr(e.Message);
+            ShowMenu(e.Message);
+        }
+    }
 }

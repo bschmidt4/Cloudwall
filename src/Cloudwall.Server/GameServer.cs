@@ -26,6 +26,10 @@ public sealed class ServerOptions
     public GameData Data { get; init; } = GameData.Empty;
     /// <summary>Leave null for worlds without loose objects.</summary>
     public IObjectPhysics? ObjectPhysics { get; init; }
+    /// <summary>What everyone has to know to come in, or null.</summary>
+    public string? Password { get; init; }
+    /// <summary>Whether names belong to the computer that used them first, so that nobody can play as someone else.</summary>
+    public bool NamesNeedKeys { get; init; }
     /// <summary>Lets players jump anywhere. For testing only.</summary>
     public bool AllowShortcuts { get; init; }
     /// <summary>Lets players build and dig right at the start points. For testing only.</summary>
@@ -316,6 +320,7 @@ public sealed partial class GameServer
     {
         _waiting.Remove(peer);
         _strikes.Remove(peer);
+        _greetings.Remove(peer);
         if (!_byPeer.Remove(peer, out var player))
             return;
         Metrics.Disconnects++;
@@ -353,6 +358,7 @@ public sealed partial class GameServer
         bool ok = type switch
         {
             MessageType.Hello when !known => OnHello(peer, ref r),
+            MessageType.Prove when !known => OnProve(peer, ref r),
             MessageType.Input when known => OnInput(player!, ref r),
             MessageType.Dig when known => OnDig(player!, ref r),
             MessageType.Place when known => OnPlace(player!, ref r),
@@ -422,26 +428,11 @@ public sealed partial class GameServer
             _net.Disconnect(peer, "Too many invalid messages.");
     }
 
-    private bool OnHello(int peer, ref PacketReader r)
+    /// <param name="identity">The key that the name belongs to from now on, or "".</param>
+    private void Admit(int peer, string name, Figure figure, string identity)
     {
-        ushort version = r.UInt16();
-        string name = r.String(SimConfig.MaxNameLength * 4).Trim();
-        // Older versions don't say, and should still hear that they are old.
-        var figure = version == SimConfig.ProtocolVersion ? (Figure)r.Byte() : Figure.Man;
-        if (!r.Complete || figure > Figure.Woman || !_waiting.Remove(peer))
-            return false;
-        if (version != SimConfig.ProtocolVersion)
-        {
-            _net.Disconnect(peer, "Your game is a different version from the server. Please update.");
-            return true;
-        }
-        if (!PlayerName.IsValid(name))
-        {
-            _net.Disconnect(peer, PlayerName.Rule);
-            return true;
-        }
-
-        // Until there are real accounts, a name is all it takes. Joining again replaces the old connection.
+        _waiting.Remove(peer);
+        // Joining again replaces the old connection.
         string key = PlayerRecord.KeyOf(name);
         if (_players.Values.FirstOrDefault(other => other.Key == key) is { } old)
         {
@@ -461,7 +452,7 @@ public sealed partial class GameServer
         var p = new ServerPlayer(peer, _nextId++, record?.Name ?? name, key)
         {
             Start = record != null && record.Start < _options.StartPoints ? record.Start : Random.Shared.Next(_options.StartPoints),
-            BedReady = record?.BedReady ?? 0, Powers = record?.Powers ?? default, ClanReady = record?.ClanReady ?? 0, Figure = figure,
+            BedReady = record?.BedReady ?? 0, Powers = record?.Powers ?? default, ClanReady = record?.ClanReady ?? 0, Figure = figure, Identity = identity,
         };
         if (record == null || record.Sleep.Fate == SleepFate.Killed || !TryReturn(p, record.State, record.Ground))
             Spawn(p);
@@ -520,7 +511,6 @@ public sealed partial class GameServer
             // Before the first move, or whoever logged out in a tower would fall.
             UpdateBuildings(p);
         }
-        return true;
     }
 
     private void Spawn(ServerPlayer p)
@@ -753,7 +743,7 @@ public sealed partial class GameServer
         var state = Landing(p);
         float ground = state.Frame == 0 && _terrain != null
             ? _terrain.Map.StandingHeightAt(state.Position.X, state.Position.Z) : float.NaN;
-        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, state, ground, p.SavedPack, p.SavedKnown, p.Vitals, p.Sleep, p.BedReady, p.Powers, p.ClanReady, p.SavedJobs, p.Figure));
+        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, state, ground, p.SavedPack, p.SavedKnown, p.Vitals, p.Sleep, p.BedReady, p.Powers, p.ClanReady, p.SavedJobs, p.Figure, p.Identity));
     }
 
     /// <summary>Changes the ground, lifting anyone standing on it so that they aren't buried.</summary>

@@ -114,6 +114,8 @@ public enum MessageType : byte
     TieShip = 58,
     /// <summary>Load a cannon that is built on a ship, or fire it.</summary>
     UseShipCannon = 59,
+    /// <summary>Answers a challenge: that they know the password, and that the key is theirs.</summary>
+    Prove = 60,
 
     // Server to client
     Welcome = 64,
@@ -274,6 +276,8 @@ public enum MessageType : byte
     ShipSpots = 148,
     /// <summary>What sky pirates do that concerns the player: a <see cref="Sim.PirateNews"/>, and the number of their ship, or 0.</summary>
     PirateNews = 149,
+    /// <summary>Something new to prove oneself with. Has a salt too if there is a password.</summary>
+    Challenge = 150,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

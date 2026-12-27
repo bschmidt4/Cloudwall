@@ -318,7 +318,7 @@ public sealed class ItemServerTests : IDisposable
         s.Run(5);
         var raw = new FakeSender(s.Net);
         s.Run(3);
-        raw.End.Send(0, [(byte)MessageType.Hello, .. BitConverter.GetBytes(SimConfig.ProtocolVersion), 3, (byte)'E', (byte)'v', (byte)'e', 0], Delivery.Reliable);
+        raw.End.Send(0, [(byte)MessageType.Hello, .. BitConverter.GetBytes(SimConfig.ProtocolVersion), 3, (byte)'E', (byte)'v', (byte)'e', 0, 0], Delivery.Reliable);
         s.Run(5);
         raw.End.Send(0, [(byte)MessageType.MoveItem, 255, 255, 0, 0, 255, 255], Delivery.Reliable);
         raw.End.Send(0, [(byte)MessageType.DropItem, 255, 0, 0, 255, 255], Delivery.Reliable);
@@ -516,7 +516,7 @@ public sealed class ItemServerTests : IDisposable
         Sql("UPDATE facts SET value = '999' WHERE name = 'version'");
         Assert.Contains("newer", Assert.Throws<InvalidDataException>(() => new SqliteWorldStore(path)).Message);
         // The refusal must not leave the file locked.
-        Sql("UPDATE facts SET value = '26' WHERE name = 'version'");
+        Sql("UPDATE facts SET value = '27' WHERE name = 'version'");
         new SqliteWorldStore(path).Dispose();
     }
 
