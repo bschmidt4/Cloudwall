@@ -16,7 +16,7 @@ This file records what has been decided. Change it when a decision changes.
 | Death | Drop everything carried |
 | Logging out | The body stays asleep in the world |
 | Cloud travel | Glider, grapples and wind, flying mounts, airships (built in that order) |
-| Islands | Drift past and are gone forever. Open to everyone. Temporary camps only |
+| Islands | Never permanent. They always move, their size decides how long they stay, and they end by falling away or drifting out of sight for good. Open to everyone. Temporary camps only |
 | Permanent powers | Stack, with shrinking gains and a ceiling |
 | Building | Snap-together pieces, earthworks, and hatches into cellar rooms |
 | Upkeep | Grows with base size. Unpaid bases decay |
