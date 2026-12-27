@@ -292,6 +292,16 @@ Decided by the user: islands are never permanent, near or far. They always move,
 - **How they end.** Two in three drift out of sight. One in three breaks loose at the end of its stay and falls, slowly at first: 17 m in the first ten seconds, and 350 m in 45. Until then anyone can still jump and glide. Whoever stays longer is lost with it. The countdown says from the start which it will be. The horn sounds 3 minutes and 1 minute before, and on far islands also 10 minutes before.
 - **The same moment for everyone.** The player's computer now works out moving things for exactly the tick in which the server will play its input. Stepping on or off an island needs no correction any more, however fast it moves.
 
+- **Airships** are built piece by piece, like a house, from up to 60 pieces, at most 27 m long and 15 m wide. Three to a player. The first keel is laid on open ground on the mainland, and everything on the ship belongs to whoever laid it.
+  - *Going up:* each balloon lifts 300 kg. Pieces weigh something, and so does what is in chests and lies on deck. People do not. Too heavy, and it sinks. Balloons need cloud silk, so the first glide to an island comes before the first ship.
+  - *Going ahead:* sails are free but depend on where the wind comes from, engines push twice as hard as a sail and burn wood or charcoal. Up to 50 km/h. The view turns with the ship.
+  - *At the helm:* W and S set the throttle, which stays as it is, A and D turn, Space and Ctrl climb and sink, X ties the ship up, E lets go. With nobody awake aboard for 5 seconds the throttle goes to nothing.
+  - *Everyone else* can walk, build, fight, throw and sleep on deck while it flies. Large things can be put on deck, but no carts, boats or horses. There are no beds, benches or fires aboard for now.
+  - *Whose it is:* only the owner and their clan can add or take away pieces. Anyone who gets aboard can open doors, chests and engines, and take the helm.
+  - *What stops it:* land, water, trees, buildings, islands and other ships, without damage. Islands push loose ships out of their way. Ships can't get over the 60 m where new players arrive, further than 3 km out from the cliffs, or higher than 300 m above them.
+  - *Tied up* to land or an island, it is carried along and needs nobody aboard. An island lets go of it shortly before its end. A ship that is not tied up starts to sink after 10 minutes without anyone awake aboard, 3 m a minute, and in the void it is lost with all that is on it.
+  - *How it stays smooth:* the server decides where a ship goes a quarter of a second ahead and tells everyone, so all of them see it in the same place at the same time, and those aboard are never corrected. In return a ship answers the helm a moment late. The wheel turns at once.
+
 ## Working defaults (not yet confirmed by playtests)
 
 - Falling into the void destroys what you carry. Drowning leaves it behind in a bag that floats.

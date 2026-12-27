@@ -58,7 +58,7 @@ Each step ends with something you can try, passing tests, a review and a commit.
 | 2 (done) | **Grapple** | Pulling and swinging are smooth with 100 ms of lag, on land, on islands and from one to the other |
 | 3 (done) | **New puzzles** | A program solves 10,000 of each kind, with as many people as each needs, and no answer is sent to a client |
 | 4 (done) | **Flying mounts** | Someone wins one over, crosses to a far island and comes home |
-| 5 | **Airships fly.** Building, balloons, sails, engines, steering | Four people walk about on a ship that turns and climbs, with 100 ms of lag |
+| 5 (done) | **Airships fly.** Building, balloons, sails, engines, steering | Four people walk about on a ship that turns and climbs, with 100 ms of lag |
 | 6 | **Airships fight.** Damage, sinking, repair, mooring, cannons, capture | A ship can be shot down, saved, stolen and claimed back |
 | 7 | **Sky pirates** | One pirate ship can be beaten by a small crew, or escaped from |
 | 8 | **Review and full checks**, and new builds | Everything below passes |

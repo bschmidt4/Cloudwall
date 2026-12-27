@@ -206,7 +206,11 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         for (int i = 0; i < args.Get("test-ships", 0); i++)
         {
             var from = map.Land.Starts[0];
-            server.Launch(i % 2 == 0 ? TestShip.Plan(LoadData()) : TestShip.Small(LoadData()), new NVector3(from.X + i * 28f, map.HeightAt(from.X, from.Z) + 120f, from.Z), 0.4f * i, "check").Steered = TestShip.Fly;
+            // With "careful-ships" they keep clear of each other and all else, as if someone steered them, and start where they may be.
+            bool careful = args.Has("careful-ships");
+            var at = careful ? new NVector3(from.X + (i % 5 - 2) * 60f, map.HeightAt(from.X, from.Z) + 120f, from.Z - 130f - i / 5 * 60f) : new NVector3(from.X + i * 28f, map.HeightAt(from.X, from.Z) + 120f, from.Z);
+            var ship = server.Launch(i % 2 == 0 ? TestShip.Plan(LoadData()) : TestShip.Small(LoadData()), at, 0.4f * i, "check");
+            (ship.Steered, ship.Careful) = (TestShip.Fly, careful);
         }
         // For checks: ships with fuel that wait in the air for someone to steer them, beside the circle where people arrive, which is closed to them.
         for (int i = 0; i < args.Get("idle-ships", 0); i++)

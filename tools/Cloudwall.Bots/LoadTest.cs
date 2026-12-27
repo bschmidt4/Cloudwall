@@ -118,6 +118,13 @@ internal static class LoadTest
             if (aboard < 50)
                 Console.WriteLine("[bots] PROBLEM: too few are on the island");
         }
+        if (scenario == "ships")
+        {
+            var crews = bots.Where(b => b.Session.Joined && b.Session.Confirmed.Frame >= ShipFrame.FirstId).GroupBy(b => b.Session.Confirmed.Frame).ToList();
+            Console.WriteLine($"[bots] SHIPS aboard={crews.Sum(c => c.Count())} on {crews.Count} ships deaths={bots.Sum(b => b.Deaths)}");
+            if (crews.Sum(c => c.Count()) < 50 || crews.Count < 8)
+                Console.WriteLine("[bots] PROBLEM: too few are on the ships");
+        }
         if (scenario == "voices")
         {
             double voices = (bots.Sum(b => (long)b.Heard) - heardFrom) / span / count / VoiceRules.FramesPerSecond;
@@ -145,7 +152,7 @@ internal static class LoadTest
             return;
         }
         if (!bot.WasJoined)
-            (bot.Home, bot.Since) = (scenario is "crowd" or "voices" or "island" or "spread" ? s.Confirmed.Position : default, tick);
+            (bot.Home, bot.Since) = (scenario is "crowd" or "voices" or "island" or "ships" or "spread" ? s.Confirmed.Position : default, tick);
         bot.WasJoined = true;
         if (scenario == "battle")
         {
@@ -169,6 +176,15 @@ internal static class LoadTest
                 s.Teleport(middle.X + bot.Random.Next(-10, 11), middle.Z + bot.Random.Next(-10, 11));
             }
         }
+        if (scenario == "ships")
+        {
+            scenario = "crowd";
+            if (bot.Visits)
+            {
+                Sail(bot, tick, now);
+                return;
+            }
+        }
         if (scenario == "voices")
         {
             for (bot.ToSay += (float)VoiceRules.FramesPerSecond / SimConfig.TickRate; bot.ToSay >= 1f; bot.ToSay--)
@@ -190,6 +206,33 @@ internal static class LoadTest
         if (bot.Random.Next(60) == 0) buttons |= Buttons.Jump;
         if (bot.Random.Next(45) == 0) buttons |= Buttons.Attack;
         s.Tick(0f, 1f, bot.Yaw, buttons, now);
+    }
+
+    /// <summary>Gets aboard one of the ships and walks up and down there.</summary>
+    private static void Sail(Bot bot, int tick, double now)
+    {
+        var s = bot.Session;
+        double at = s.ServerTick(now);
+        // Where there is room on both kinds
+        var middle = new System.Numerics.Vector3(0f, 0f, 3.2f);
+        if (s.Frames.Ships.FirstOrDefault(f => f.Id == s.Confirmed.Frame) is { } ship)
+        {
+            if (tick >= bot.NextTurn)
+            {
+                bot.NextTurn = tick + bot.Random.Next(5, 20);
+                var off = middle + new System.Numerics.Vector3(bot.Random.NextSingle() - 0.5f, 0f, bot.Random.NextSingle() - 0.5f) - s.Confirmed.Position;
+                bot.Yaw = MathF.Atan2(-off.X, -off.Z);
+            }
+            s.Tick(0f, 0.4f, ship.PlacedAt(at, s.Frames).FacingOut(bot.Yaw), Buttons.None, now);
+            return;
+        }
+        var ships = s.Frames.Ships.OrderBy(f => f.Id).ToList();
+        if ((tick - bot.Since) % 60 == 40 && ships.Count > 0)
+        {
+            var to = ships[(int)(s.LocalId % (uint)ships.Count)].PlacedAt(at, s.Frames).ToWorld(middle);
+            s.Teleport(to.X, to.Z);
+        }
+        s.Tick(0f, 0f, 0f, Buttons.None, now);
     }
 
     private static readonly string[][] Kits = [["bow", "arrow"], ["stone_spear"], ["stone_sword", "wooden_shield"]];
