@@ -16,6 +16,8 @@ public enum Burden : byte
     Seat,
     /// <summary>They ride something that flies, with both hands free to fight. Their place is that of their own feet, see <see cref="Locomotion.FlyerBelow"/>.</summary>
     Flyer,
+    /// <summary>They stand at the helm of a ship and steer it. Whatever they press is for the ship.</summary>
+    Helm,
 }
 
 public static class Burdens
@@ -24,7 +26,14 @@ public static class Burdens
     /// <summary>Whether they are on a horse or in a boat.</summary>
     public static bool Rides(this Burden b) => b is >= Burden.Horse and <= Burden.Seat;
     /// <summary>Whether they are on anything at all.</summary>
-    public static bool Mounted(this Burden b) => b >= Burden.Horse;
+    public static bool Mounted(this Burden b) => b is >= Burden.Horse and <= Burden.Flyer;
+    /// <summary>Whether they can keep hold of it there. Large things can be carried aboard a ship, but not to an island, and carts stay on the land.</summary>
+    public static bool Allows(this Burden b, ushort frame) => b switch
+    {
+        Burden.Helm => FrameTable.IsShip(frame),
+        Burden.Shoulder => frame == 0 || FrameTable.IsShip(frame),
+        _ => frame == 0,
+    };
 }
 
 public static partial class Locomotion

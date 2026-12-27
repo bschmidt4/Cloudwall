@@ -186,7 +186,7 @@ public static partial class Locomotion
         // Whoever lies on the ground can't do anything, but still falls and slides.
         bool down = s.Down > 0;
         bool dazed = !down && s.Stagger > 0;
-        var input = down ? given with { MoveX = 0, MoveY = 0, Buttons = Buttons.None } : dazed ? given with { Buttons = Buttons.None } : given;
+        var input = down || s.Burden == Burden.Helm ? given with { MoveX = 0, MoveY = 0, Buttons = Buttons.None } : dazed ? given with { Buttons = Buttons.None } : given;
         if (down)
             s.Down--;
         if (s.Stagger > 0)
@@ -382,8 +382,7 @@ public static partial class Locomotion
         s.Position = feet - frameOrigin;
         frames.Reframe(ref s, tick, world);
 
-        // Large things can be carried aboard a ship, but not to an island.
-        if (s.Frame != 0 && !(s.Burden == Burden.Shoulder && FrameTable.IsShip(s.Frame)))
+        if (!s.Burden.Allows(s.Frame))
             s.LetGo();
         if (s.Climbing || loaded || s.Gliding)
         {

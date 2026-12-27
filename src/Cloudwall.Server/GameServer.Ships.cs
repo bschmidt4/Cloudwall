@@ -26,6 +26,41 @@ public sealed class Ship(ShipFrame frame, Building home, string owner)
     /// <summary>What it is meant to do from a tick on. Without this it goes on as it is.</summary>
     public Func<uint, ShipWish>? Steered { get; set; }
 
+    /// <summary>How hard it is driven, from 1 for full ahead to less than 0 for backwards. Stays as it is when nobody is at the helm.</summary>
+    public float Throttle { get; internal set; }
+    /// <summary>What everything aboard weighs, in grams.</summary>
+    public long Cargo { get; internal set; }
+
+    /// <summary>What whoever is at the helm does, whether there is anyone, and whether they have to let go before the throttle moves on.</summary>
+    internal (int Rudder, int Faster, int Height) Steers;
+    internal bool Manned, Notched;
+    internal byte Burning;
+    internal float Wind;
+    /// <summary>What everyone was last told, and when they may hear more.</summary>
+    internal ShipState Shown;
+    internal uint NextTold;
+
+    private int _counted = -1;
+    private ShipShape _shape;
+    private Piece? _helm;
+    private Piece[] _engines = [];
+    internal ShipShape Shape { get { Count(); return _shape; } }
+    internal Piece? Helm { get { Count(); return _helm; } }
+    internal IReadOnlyList<Piece> Engines { get { Count(); return _engines; } }
+
+    /// <summary>Called when a piece was built or is gone.</summary>
+    internal void Changed() => _counted = -1;
+
+    private void Count()
+    {
+        if (_counted == Home.Pieces.Count)
+            return;
+        _counted = Home.Pieces.Count;
+        _shape = ShipShape.Of(Home);
+        _helm = Home.Pieces.FirstOrDefault(p => p.Shape == PieceShape.Helm);
+        _engines = [.. Home.Pieces.Where(p => p.Shape == PieceShape.Engine).OrderBy(p => p.Id)];
+    }
+
     internal ShipWish Wish;
     /// <summary>What it decided lately, and when.</summary>
     internal readonly List<(ShipLeg Leg, uint At)> Told = [];
@@ -58,6 +93,8 @@ public sealed partial class GameServer
         _nextShip = _nextShip == ushort.MaxValue ? ShipFrame.FirstId : (ushort)(_nextShip + 1);
         foreach (var (kind, place) in pieces)
             AddTo(ship, kind, place);
+        // It stays there until someone flies it.
+        ship.Tied = 0;
         return ship;
     }
 
@@ -66,6 +103,8 @@ public sealed partial class GameServer
         var hull = new BuildingMap(_options.Data.Hulls);
         var ship = new Ship(new ShipFrame(id) { Hull = hull }, hull.Open(building, ShipFrame.Corner, 0f), owner);
         ship.Frame.Add(new ShipLeg(CurrentTick, parent, at, yaw, default, 0f, default, 0f, 0));
+        hull.Added += (_, _) => ship.Changed();
+        hull.Removed += (_, _) => ship.Changed();
         _ships[id] = ship;
         Frames.SetShip(ship.Frame);
         return ship;
@@ -106,9 +145,7 @@ public sealed partial class GameServer
             return BuildProblem.Taken;
         if (!HasRoom(kind.Shape, boxes, on.Middle, out var lifted))
             return BuildProblem.Blocked;
-        var ship = Launch([(kind, default)], on.Middle, on.Yaw, p.Key);
-        // It lies on the ground.
-        ship.Tied = 0;
+        Launch([(kind, default)], on.Middle, on.Yaw, p.Key);
         Finished(p, on.Middle, lifted);
         foreach (var other in _players.Values)
             ShowShips(other);
@@ -293,8 +330,8 @@ public sealed partial class GameServer
             ShowShips(p);
     }
 
-    /// <summary>For tests: puts something into a chest or an engine.</summary>
-    internal void Fill(uint piece, ItemStack stack)
+    /// <summary>For checks: puts something into a chest or an engine.</summary>
+    public void Fill(uint piece, ItemStack stack)
     {
         _pieceInfo[piece].Chest!.Add(stack);
         _unsavedPieces.Add(piece);
@@ -330,16 +367,19 @@ public sealed partial class GameServer
         foreach (var ship in _ships.Values)
         {
             ship.Told.RemoveAll(t => CurrentTick - t.At > TellSurely);
-            var wish = ship.Steered?.Invoke(head) ?? ship.Wish;
-            bool changed = wish != ship.Wish;
-            ship.Wish = wish;
-            if (ship.Steered == null || ShipHelm.Next(ship.Frame.Last, head, wish, changed, ship.Limits, Frames) is not { } leg)
+            bool changed = false;
+            var wish = ship.Steered != null ? ship.Steered(head) : _options.Data.Ships != null ? Fly(ship, out changed) : null;
+            changed |= ship.Steered != null && wish != ship.Wish;
+            ship.Wish = wish ?? default;
+            if (wish == null || ShipHelm.Next(ship.Frame.Last, head, ship.Wish, changed, ship.Limits, Frames) is not { } leg)
                 continue;
             ship.Frame.Add(leg);
             ship.Told.Add((leg, CurrentTick));
         }
         foreach (var p in _players.Values)
             TellShips(p);
+        if (_options.Data.Ships != null)
+            TellStates();
     }
 
     private void TellShips(ServerPlayer p)
@@ -385,6 +425,8 @@ public sealed partial class GameServer
             else if (far <= ShipSeen && p.Ships.Add(ship.Id))
             {
                 WriteShip(ship, p);
+                Send(p.Peer, Delivery.Reliable);
+                WriteState(ship);
                 Send(p.Peer, Delivery.Reliable);
             }
         }

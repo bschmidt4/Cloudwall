@@ -38,11 +38,15 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     public string Prompt { get; private set; } = "";
     private bool IsMyBed => _piece != 0 && session.Bed.Piece == _piece;
     /// <summary>Whether E would open a door or chest, or choose a bed.</summary>
-    public bool CanUse => !IsMyBed && _piece != 0 && _near && session.FindPiece(_piece)?.Piece.Shape is { } shape
-        && (shape == PieceShape.Door || shape is PieceShape.Chest or PieceShape.Bed && !session.Predicted.Burden.Mounted());
+    public bool CanUse => !IsMyBed && _piece != 0 && _near && session.Predicted.Burden != Burden.Helm && session.FindPiece(_piece)?.Piece.Shape is { } shape
+        && (shape == PieceShape.Door || shape is PieceShape.Chest or PieceShape.Bed or PieceShape.Engine && !session.Predicted.Burden.Mounted() || shape == PieceShape.Helm && AtHelm);
+    private bool AtHelm => session.Predicted is { Burden: Burden.None, Grounded: true } me && session.FindPiece(_piece) is var (_, building, piece, ship) && ship?.Id == me.Frame
+        && ShipRules.AtHelm(building.MiddleOf(piece.Shape, piece.At), me.Position);
     public string UsePrompt => session.FindPiece(_piece)?.Piece is not { } p ? "" : p.Shape switch
     {
         PieceShape.Chest => "E: open the chest",
+        PieceShape.Engine => "E: put fuel into the engine",
+        PieceShape.Helm => session.StateOf(session.Predicted.Frame).Steered ? "Someone else is steering" : "E: take the helm",
         PieceShape.Bed => "E: make this your bed",
         _ => p.Open ? "E: close the door" : "E: open the door",
     };
@@ -113,6 +117,8 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         BuildProblem.ShipTooLarge => "A ship can't get any larger that way",
         BuildProblem.OneHelm => "This ship already has a helm",
         BuildProblem.FirstKeel => "The whole ship hangs from this keel. Take down everything else first",
+        BuildProblem.HelmTaken => "Someone else is steering",
+        BuildProblem.OnlyFuel => "Only things that burn go into an engine, such as charcoal",
         BuildProblem.TooManyShips => "You can't have any more ships. Take one of yours apart first",
         BuildProblem.TooManyCrops => "You already have as many plants in the ground as you can look after",
         _ => "",

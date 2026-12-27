@@ -37,6 +37,19 @@ public sealed record ShipRules(int Pieces, int Long, int Wide, int High, int Eac
     /// <summary>How fast it flies in the end, if this is what moves it.</summary>
     public float Speed(float push, in ShipShape shape, long cargo = 0) => push > 0f ? TopSpeed * push / (push + (shape.Grams + cargo) / 1e6f) : 0f;
 
+    /// <summary>How hard the wind blows up there, from 0 to 1.</summary>
+    /// <param name="weather">What the weather makes of it over land, or null over the void, where it is always the same.</param>
+    public static float WindOver(float? weather) => weather is { } wind ? 0.4f + 0.6f * wind : 0.6f;
+
+    /// <summary>How much of the wind sails catch: all of it from behind, and some even against it.</summary>
+    /// <param name="along">1 if the ship looks the way that the wind blows, and -1 if it looks against it.</param>
+    public static float Catches(float along) => 0.35f + 0.65f * (1f + along) / 2f;
+
+    /// <summary>How near someone has to stand to steer.</summary>
+    private const float HelmReach = 1.6f;
+    public static bool AtHelm(System.Numerics.Vector3 helm, System.Numerics.Vector3 feet, float slack = 0f) =>
+        new System.Numerics.Vector2(helm.X - feet.X, helm.Z - feet.Z).Length() < HelmReach + slack && MathF.Abs(helm.Y - feet.Y) < 1.5f;
+
     /// <summary>How fast it can turn.</summary>
     public float Spin(in ShipShape shape) => Turn * MathF.Min(1f, Nimble / MathF.Max(shape.Length, 1f));
 }

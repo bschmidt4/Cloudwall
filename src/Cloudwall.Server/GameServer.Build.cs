@@ -593,13 +593,19 @@ public sealed partial class GameServer
         uint id = r.VarUInt();
         if (!r.Complete)
             return false;
-        if (FindPiece(id) is not var (map, building, piece, ship) || piece.Shape is not (PieceShape.Door or PieceShape.Chest or PieceShape.Bed or PieceShape.Engine) || !MayHaul(p))
+        if (FindPiece(id) is not var (map, building, piece, ship) || piece.Shape is not (PieceShape.Door or PieceShape.Chest or PieceShape.Bed or PieceShape.Engine or PieceShape.Helm) || !MayHaul(p))
             return true;
         if (AwayFrom(p, building, piece) > UseReach || p.State.Burden.Mounted() && piece.Shape != PieceShape.Door)
             return true;
         if (!MayUse(p, id))
         {
             Refuse(p, BuildProblem.Private);
+            return true;
+        }
+        if (piece.Shape == PieceShape.Helm)
+        {
+            if (ship != null && TakeHelm(p, ship, piece) is not BuildProblem.None and var wrong)
+                Refuse(p, wrong);
             return true;
         }
         var on = Under(ship);
@@ -656,14 +662,28 @@ public sealed partial class GameServer
         LetGoOfRope(p, fromChest ? -1 : from, toChest ? -1 : to);
         // Someone else may have been quicker, so show how things are.
         p.ChestToSend = p.PackToSend = true;
+        // What would go the other way because its place is taken has to burn too.
+        if (FindPiece(p.Chest)?.Piece.Shape == PieceShape.Engine && fromChest != toChest
+            && (toChest ? source : target) is var pack && (toChest ? from : to) is var slot && slot < pack.All.Count && pack.All[slot] is { Empty: false } goes
+            && (toChest || goes.Item != item) && _options.Data.Items[goes.Item].BurnSeconds == 0)
+        {
+            Refuse(p, BuildProblem.OnlyFuel);
+            return true;
+        }
         if (from >= source.All.Count || source.All[from] is not { Empty: false } stack || stack.Item != item || !Pack.Transfer(source, from, target, to, count))
             return true;
         if (!fromChest || !toChest)
             PackChanged(p);
         _unsavedPieces.Add(p.Chest);
-        foreach (var other in _players.Values)
-            other.ChestToSend |= other.Chest == p.Chest;
+        ShowChest(p.Chest);
         return true;
+    }
+
+    /// <summary>Shows everyone who looks into a chest what is in it now.</summary>
+    private void ShowChest(uint chest)
+    {
+        foreach (var other in _players.Values)
+            other.ChestToSend |= other.Chest == chest;
     }
 
     /// <summary>Keeps the open chest up to date, and closes it once it is gone or out of reach.</summary>

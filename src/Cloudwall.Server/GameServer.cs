@@ -343,7 +343,7 @@ public sealed partial class GameServer
             or MessageType.ChangeSky or MessageType.SkipTime))
             return;
         // Whoever rides has no hand free for anything on the ground.
-        if (known && player!.State.Burden.Mounted() && type is MessageType.Gather or MessageType.PickUp or MessageType.Rob or MessageType.MoveInChest or MessageType.Touch or MessageType.Harvest
+        if (known && (player!.State.Burden.Mounted() || player.State.Burden == Burden.Helm) && type is MessageType.Gather or MessageType.PickUp or MessageType.Rob or MessageType.MoveInChest or MessageType.Touch or MessageType.Harvest
             or MessageType.Plant or MessageType.LoadCart or MessageType.UnloadCart or MessageType.Lift or MessageType.UseCannon or MessageType.TakeBench)
             return;
         bool ok = type switch
@@ -943,7 +943,7 @@ public sealed partial class GameServer
             p.InputBudget -= 1f;
             p.Acting = input.Sequence;
             StepPlayer(p, input);
-            (p.LastSequence, p.LastButtons, p.LooksAt) = (input.Sequence, input.Buttons, input.YawRadians);
+            (p.LastSequence, p.LastButtons, p.LastMove, p.LooksAt) = (input.Sequence, input.Buttons, (input.MoveX, input.MoveY), input.YawRadians);
             ran++;
         }
         p.Shorten(ran > 1f);

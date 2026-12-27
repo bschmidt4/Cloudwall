@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Cloudwall.Game.World;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Godot;
@@ -10,7 +11,31 @@ namespace Cloudwall.Game.Client;
 /// <summary>Draws ships: what they are built of, wherever they are now.</summary>
 public partial class ShipField(ClientSession session) : Node3D
 {
-    private readonly Dictionary<ushort, (ShipFrame Frame, Node3D Root)> _drawn = [];
+    private sealed class Drawn(ShipFrame frame)
+    {
+        public readonly ShipFrame Frame = frame;
+        public readonly Node3D Root = new();
+        public BuildingField? Hull;
+        /// <summary>What moves on it, for as long as this many pieces are there.</summary>
+        public readonly Node3D Moving = new();
+        public int Pieces = -1;
+        public MeshInstance3D? Wheel;
+        public readonly List<CpuParticles3D> Smoke = [];
+        public float Turned;
+    }
+
+    private static readonly SphereMesh Puff = Fading(ChargeField.Smoke(0.22f));
+    /// <summary>Nobody at the helm could see where they fly if it filled the view.</summary>
+    private static SphereMesh Fading(SphereMesh smoke)
+    {
+        var look = (StandardMaterial3D)smoke.Material;
+        (look.DistanceFadeMode, look.DistanceFadeMinDistance, look.DistanceFadeMaxDistance) = (BaseMaterial3D.DistanceFadeModeEnum.PixelAlpha, 5f, 14f);
+        return smoke;
+    }
+
+    private readonly Dictionary<ushort, Drawn> _drawn = [];
+    /// <summary>What the player who is at the helm presses right now, so that the wheel needn't wait for the server.</summary>
+    public int Rudder { get; set; }
 
     public ShipField() : this(null!) { }
 
@@ -18,6 +43,38 @@ public partial class ShipField(ClientSession session) : Node3D
     public float LargestJump { get; set; }
     private readonly Dictionary<ushort, Placed> _last = [];
     private double _lastClock;
+
+    /// <summary>Puts the wheel and the smoke where the hull has them now.</summary>
+    private static void Rig(Drawn its, BuildingMap hull)
+    {
+        int pieces = hull.Buildings.Values.Sum(b => b.Pieces.Count);
+        if (its.Pieces == pieces)
+            return;
+        its.Pieces = pieces;
+        foreach (var old in its.Moving.GetChildren())
+            old.QueueFree();
+        its.Smoke.Clear();
+        its.Wheel = null;
+        foreach (var building in hull.Buildings.Values)
+            // Always in the same order, as only some of them may burn.
+            foreach (var piece in building.Pieces.OrderBy(p => p.Id))
+            {
+                var at = BuildingCollision.PoseOf(building, piece);
+                if (piece.Shape == PieceShape.Helm)
+                    its.Moving.AddChild(its.Wheel = new MeshInstance3D { Mesh = BuildingField.Wheel, Transform = at.TranslatedLocal(BuildingField.Hub) });
+                else if (piece.Shape == PieceShape.Engine)
+                {
+                    var smoke = new CpuParticles3D
+                    {
+                        Transform = at.TranslatedLocal(new Vector3(0f, 2.45f, -0.4f)), Emitting = false, Amount = 28, Lifetime = 2.6, Direction = Vector3.Up, Spread = 12f, InitialVelocityMin = 1f, InitialVelocityMax = 1.8f,
+                        // It stays behind in the air while the ship flies on.
+                        LocalCoords = false, Gravity = new Vector3(0f, 0.3f, 0f), ScaleAmountMin = 0.7f, ScaleAmountMax = 1.5f, Mesh = Puff,
+                    };
+                    its.Moving.AddChild(smoke);
+                    its.Smoke.Add(smoke);
+                }
+            }
+    }
 
     /// <param name="tick">The moment that islands and ships are shown at.</param>
     /// <param name="clock">The time that really passes, in seconds.</param>
@@ -30,23 +87,41 @@ public partial class ShipField(ClientSession session) : Node3D
                 LargestJump = Mathf.Max(LargestJump, System.Numerics.Vector3.Distance(now.Middle, was.Middle + (was.Speed + now.Speed) / 2f * (float)(clock - _lastClock)));
             _last[ship.Id] = now;
         }
+        float passed = (float)Mathf.Clamp(clock - _lastClock, 0.0, 0.25);
         _lastClock = clock;
         foreach (ushort gone in _drawn.Where(d => session.Frames.Ship(d.Key) != d.Value.Frame).Select(d => d.Key).ToList())
         {
             _drawn.Remove(gone, out var old);
-            old.Root.QueueFree();
+            old!.Root.QueueFree();
         }
         foreach (var ship in session.Frames.Ships)
         {
             if (!_drawn.TryGetValue(ship.Id, out var its))
             {
-                _drawn[ship.Id] = its = (ship, new Node3D());
+                _drawn[ship.Id] = its = new Drawn(ship);
                 AddChild(its.Root);
                 if (ship.Hull != null)
-                    its.Root.AddChild(new BuildingField(ship.Hull));
+                {
+                    its.Root.AddChild(its.Hull = new BuildingField(ship.Hull, ship: true));
+                    its.Root.AddChild(its.Moving);
+                }
             }
             var at = ship.PlacedAt(tick, session.Frames);
             its.Root.Transform = new Transform3D(new Basis(Vector3.Up, at.Yaw), at.Middle.ToGodot());
+            if (ship.Hull == null)
+                continue;
+            Rig(its, ship.Hull);
+            var state = session.StateOf(ship.Id);
+            its.Hull!.Furled = state.Throttle <= 0;
+            for (int i = 0; i < its.Smoke.Count; i++)
+                its.Smoke[i].Emitting = i < state.Burning;
+            if (its.Wheel is not { } wheel)
+                continue;
+            bool mine = session.Predicted is { Burden: Burden.Helm } me && me.Frame == ship.Id;
+            float turned = Mathf.MoveToward(its.Turned, (mine ? Rudder : state.Rudder) * 2.4f, passed * 4f);
+            // To the right as seen from behind it
+            wheel.RotateObjectLocal(Vector3.Back, its.Turned - turned);
+            its.Turned = turned;
         }
     }
 }

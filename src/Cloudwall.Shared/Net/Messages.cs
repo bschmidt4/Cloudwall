@@ -262,6 +262,8 @@ public enum MessageType : byte
     ShipLeave = 144,
     /// <summary>What ships are about to do, each with its number, up to the end. Sent more than once, because any may be lost. See <see cref="Sim.ShipLeg"/>.</summary>
     ShipLegs = 145,
+    /// <summary>How a ship is doing: its number, and a <see cref="Sim.ShipState"/>.</summary>
+    ShipState = 146,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

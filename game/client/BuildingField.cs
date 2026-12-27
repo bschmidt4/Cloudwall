@@ -9,7 +9,8 @@ using Godot;
 namespace Cloudwall.Game.Client;
 
 /// <summary>Draws buildings. All pieces of one kind in one building are drawn together.</summary>
-public partial class BuildingField(BuildingMap map) : Node3D
+/// <param name="ship">Whether its wheel is drawn by itself, because it turns, and its sails can be furled.</param>
+public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
 {
     private readonly record struct Form(PieceShape Shape, PieceMaterial Material, bool Open, bool Shallow);
 
@@ -28,6 +29,21 @@ public partial class BuildingField(BuildingMap map) : Node3D
     private readonly HashSet<uint> _changed = [];
 
     public BuildingField() : this(null!) { }
+
+    /// <summary>Whether the sails of a ship are rolled up.</summary>
+    public bool Furled
+    {
+        get => _furled;
+        set
+        {
+            if (_furled == value)
+                return;
+            _furled = value;
+            _changed.UnionWith(map.Buildings.Keys);
+        }
+    }
+    private bool _furled;
+    private bool LooksOpen(Piece p) => p.Open || ship && (p.Shape == PieceShape.Helm || p.Shape == PieceShape.Sail && _furled);
 
     public override void _Ready()
     {
@@ -69,7 +85,7 @@ public partial class BuildingField(BuildingMap map) : Node3D
             drawn.Root.Position = building.Origin.ToGodot();
             AddChild(drawn.Root);
         }
-        var groups = building.Pieces.GroupBy(p => new Form(p.Shape, p.Kind.Material, p.Open, p.Shallow)).ToDictionary(g => g.Key, g => g.ToList());
+        var groups = building.Pieces.GroupBy(p => new Form(p.Shape, p.Kind.Material, LooksOpen(p), p.Shallow)).ToDictionary(g => g.Key, g => g.ToList());
         foreach (var form in drawn.Parts.Keys.Where(f => !groups.ContainsKey(f)).ToList())
         {
             drawn.Parts.Remove(form, out var part);
@@ -114,7 +130,13 @@ public partial class BuildingField(BuildingMap map) : Node3D
         return it;
     }
 
+    /// <summary>What the wheel of a helm turns around, from the middle of its cell.</summary>
+    public static readonly Vector3 Hub = new(0f, 0.95f, PieceForm.Middle(PieceShape.Helm).Z + 0.16f);
+    /// <summary>Only the wheel, around its own middle.</summary>
+    public static Mesh Wheel => MeshOf(PieceShape.Helm, PieceMaterial.Wood, shallow: true);
+
     /// <summary>Boards or blocks in the shape of the solid parts, so that what can be seen is also what is there.</summary>
+    /// <param name="open">Doors stand open, sails are furled, and helms have no wheel.</param>
     public static Mesh MeshOf(PieceShape shape, PieceMaterial material, bool open = false, bool shallow = false)
     {
         var form = new Form(shape, material, open, shallow);
@@ -171,7 +193,9 @@ public partial class BuildingField(BuildingMap map) : Node3D
                 Box(2, new Vector3(0, y, -0.13f), new Vector3(2.8f, 0.1f, 0.1f));
             // The cloth hangs ahead of the mast, and the wind has blown it out.
             const int strips = 6;
-            for (int i = 0; i < strips; i++)
+            if (open)
+                Box(Cloth, new Vector3(0, 2.62f, -0.22f), new Vector3(2.6f, 0.26f, 0.24f));
+            for (int i = 0; i < strips && !open; i++)
             {
                 float share = (i + 0.5f) / strips, bulge = Mathf.Sin(share * Mathf.Pi) * 0.4f, slope = Mathf.Cos(share * Mathf.Pi) * 0.4f * Mathf.Pi / 2.05f;
                 Box(i == 2 ? Seam : Cloth, new Vector3(0, 0.75f + share * 2.05f, -0.18f - bulge), new Vector3(2.6f, 2.05f / strips * 1.12f, 0.04f), new Basis(Vector3.Right, -Mathf.Atan(slope)));
@@ -192,13 +216,17 @@ public partial class BuildingField(BuildingMap map) : Node3D
         else if (shape == PieceShape.Helm)
         {
             Vector3 size = PieceForm.HelmSize.ToGodot(), at = PieceForm.Middle(shape).ToGodot();
-            Box(1, new Vector3(0, 0.05f, at.Z), new Vector3(size.X, 0.1f, size.Z));
-            Box(0, new Vector3(0, 0.45f, at.Z), new Vector3(0.24f, 0.9f, 0.24f));
+            if (!shallow)
+            {
+                Box(1, new Vector3(0, 0.05f, at.Z), new Vector3(size.X, 0.1f, size.Z));
+                Box(0, new Vector3(0, 0.45f, at.Z), new Vector3(0.24f, 0.9f, 0.24f));
+            }
             // The wheel faces whoever stands behind it.
-            var hub = new Vector3(0, 0.95f, at.Z + 0.16f);
-            Box(2, hub, new Vector3(0.14f, 0.14f, 0.12f));
+            Vector3 hub = shallow ? Vector3.Zero : Hub;
+            if (!open)
+                Box(2, hub, new Vector3(0.14f, 0.14f, 0.12f));
             const int parts = 12;
-            for (int i = 0; i < parts; i++)
+            for (int i = 0; i < parts && !open; i++)
             {
                 var turn = new Basis(Vector3.Back, i * Mathf.Tau / parts);
                 Box(i % 2, hub + turn * new Vector3(0, 0.36f, 0), new Vector3(0.21f, 0.06f, 0.06f), turn);

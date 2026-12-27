@@ -44,6 +44,11 @@ public sealed class HaulView(ClientSession session, FlyerField? flyers = null)
     public void Aim(in MoveState me, float yaw, double tick)
     {
         (Prompt, _act, _other, Item) = ("", null, null, null);
+        if (me.Burden == Burden.Helm)
+        {
+            (Prompt, _act) = ("E: let go of the helm", session.PutDown);
+            return;
+        }
         if (me.Burden == Burden.Flyer)
         {
             if (me.Buck == 0)

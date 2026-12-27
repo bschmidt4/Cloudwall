@@ -1148,7 +1148,12 @@ public sealed class ClientSession : IDisposable
                         (Predicted.Frame, Predicted.Position, Predicted.Facing) = (0, world, last.FacingOut(Predicted.Facing));
                     }
                     Frames.RemoveShip(sailed);
+                    _shipStates.Remove(sailed);
                 }
+                break;
+            case MessageType.ShipState:
+                if ((r.UInt16(), ShipState.Read(ref r)) is var (told, doing) && !r.Failed && Frames.Ship(told) != null)
+                    _shipStates[told] = doing;
                 break;
             case MessageType.ShipLegs:
                 while (r.Remaining > 0)
@@ -1757,6 +1762,10 @@ public sealed class ClientSession : IDisposable
     /// <summary>Everything built that the player knows of: all houses, and the hull of each ship.</summary>
     public IEnumerable<(BuildingMap Map, ShipFrame? Ship)> Built =>
         (Builds is { } houses ? [(houses, (ShipFrame?)null)] : Enumerable.Empty<(BuildingMap, ShipFrame?)>()).Concat(Frames.Ships.Where(s => s.Hull != null).Select(s => (s.Hull!, (ShipFrame?)s)));
+
+    private readonly Dictionary<ushort, ShipState> _shipStates = [];
+    /// <summary>How a ship is doing, as far as is known.</summary>
+    public ShipState StateOf(ushort ship) => _shipStates.GetValueOrDefault(ship);
 
     /// <summary>A built piece, and the ship it is a part of, if it is.</summary>
     public (BuildingMap Map, Building.Building Building, Piece Piece, ShipFrame? Ship)? FindPiece(uint id)

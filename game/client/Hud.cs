@@ -126,8 +126,41 @@ public partial class Hud : CanvasLayer
         _steedHealth.Show(me.FlyerHealth, new Color(0.85f, 0.28f, 0.25f), me.FlyerHealth < 30, clock);
     }
 
+    private readonly VBoxContainer _ship = new() { Visible = false };
+    private readonly Label _shipSpeed = new(), _shipDrive = new(), _shipKeys = new() { Modulate = new Color(1f, 1f, 1f, 0.7f) };
+    private readonly Label _tooHeavy = new() { HorizontalAlignment = HorizontalAlignment.Center, Visible = false };
+    private readonly Meter _throttle = new("Throttle"), _load = new("Weight");
+
+    /// <summary>How the ship is doing that someone is on. Only whoever steers sees all of it.</summary>
+    /// <param name="speed">In meters per second, ahead and up.</param>
+    public void ShowShip(ShipState? on, bool steers, float ahead, float up, float clock)
+    {
+        _ship.Visible = on != null && steers;
+        _tooHeavy.Visible = on is { Tied: false } && on.Value.Weight > on.Value.Lift;
+        if (on is not { } s)
+            return;
+        _tooHeavy.Text = $"Too heavy: the ship sinks. It weighs {s.Weight} kg, but its balloons only carry {s.Lift} kg";
+        if (!steers)
+            return;
+        _shipSpeed.Text = $"{ahead * 3.6f:0} km/h{(s.Throttle < 0 ? ", backwards" : "")}{(up > 0.2f ? ", rising" : up < -0.2f ? ", sinking" : "")}";
+        _throttle.Show(Mathf.Abs(s.Throttle), s.Throttle < 0 ? new Color(0.85f, 0.55f, 0.3f) : new Color(0.45f, 0.75f, 0.9f), false, clock);
+        bool full = s.Weight * 1.05f > s.Lift;
+        _load.Show(s.Lift == 0 ? 100f : Mathf.Min(100f, 100f * s.Weight / s.Lift), full ? new Color(0.85f, 0.28f, 0.25f) : new Color(0.7f, 0.65f, 0.5f), full, clock);
+        string engines = s.Engines == 0 ? "" : s.Minutes == 0 ? "The engines have no fuel. " : $"Fuel for {s.Minutes} min. ";
+        if (s.Engines == 1)
+            engines = engines.Replace("engines have", "engine has");
+        _shipDrive.Text = $"{s.Weight} of {s.Lift} kg. {engines}{(s.Throttle > 0 && s.Wind > 0 ? $"The sails catch {s.Wind}% of the wind" : "")}";
+        _shipKeys.Text = "W and S: throttle, A and D: turn, Space and Ctrl: up and down";
+    }
+
     public override void _Ready()
     {
+        foreach (var part in new Control[] { _shipSpeed, _throttle, _load, _shipDrive, _shipKeys })
+            _ship.AddChild(part);
+        Place(_ship, 0.5f, 1f, new Rect2(-240, -270, 480, 130));
+        _tooHeavy.AddThemeFontSizeOverride("font_size", 20);
+        _tooHeavy.AddThemeColorOverride("font_color", new Color(1f, 0.6f, 0.4f));
+        Place(_tooHeavy, 0.5f, 0.2f, new Rect2(-400, 0, 800, 30));
         foreach (var part in new Control[] { _steedName, _steedBreath, _steedHealth })
             _steed.AddChild(part);
         Place(_steed, 0.5f, 1f, new Rect2(-135, -210, 270, 84));

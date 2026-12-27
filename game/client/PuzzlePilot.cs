@@ -364,10 +364,13 @@ public sealed class PuzzlePilot : IPilot
         foreach (int w in Until(() => _session.Heeds.Says == Whisper.Rune && _session.Heeds.Island == _island.Id, "the plate says something"))
             yield return w;
         Picture = "vault-plate";
+        // Which rune comes next is told a little after the last one lights up, or much later if that message got lost on the way. No rune comes twice.
+        var told = new Dictionary<int, Rune>();
         for (int i = 0; i < 30 * 60 && !Open; i++)
         {
-            if (_session.Heeds.Says == Whisper.Rune)
-                try { System.IO.File.WriteAllText(Voice, $"{Stones.Take(_shape.Stones.Count).Count(s => s != 0)} {_session.Heeds.Rune}"); }
+            int lit = Stones.Take(_shape.Stones.Count).Count(s => s != 0);
+            if (_session.Heeds.Says == Whisper.Rune && !told.Any(t => t.Key != lit && t.Value == _session.Heeds.Rune))
+                try { System.IO.File.WriteAllText(Voice, $"{lit} {told[lit] = _session.Heeds.Rune}"); }
                 catch (System.IO.IOException) { }
             yield return 1;
         }

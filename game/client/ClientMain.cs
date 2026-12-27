@@ -310,6 +310,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "avenger" ? new BanditPilot(_session, Prompt, () => _hud.Jobs.Text)
                     : role is "shipwright" or "stowaway" or "salvager" ? new ShipwrightPilot(_session, role)
                     : role == "deckhand" ? new ShipPilot(_session, args.Get("name", ""), args.Get("deckhands", 4), _ships)
+                    : role is "captain" or "sailmate" ? new CaptainPilot(_session, role, _ships, Prompt)
                     : role == "rafter" ? new RaftPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
                 : new Autopilot(_session, args.Get("seconds", 60));
@@ -1011,6 +1012,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _previous = _session.Predicted;
         _previousOffset = _session.VisualOffset;
         var (move, yaw, buttons) = _autopilot?.Decide(_clock) ?? ReadControls();
+        _ships.Rudder = Mathf.Abs(move.X) > 0.01f ? Mathf.Sign(move.X) : 0;
         _yaw = yaw;
         if (_autopilot == null && Input.MouseMode == Input.MouseModeEnum.Visible && !_welcomed)
             Input.MouseMode = Input.MouseModeEnum.Captured;
@@ -1191,7 +1193,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _pitch = _autopilot?.Pitch ?? _pitch;
         _camera.Rotation = new Vector3(_pitch, _yaw, 0);
         // From higher up and further back while pulling a cart, or it would fill the view.
-        _cameraLift = Mathf.MoveToward(_cameraLift, state.Burden switch { Burden.Cart => 1.4f, Burden.Horse => 1f, Burden.Team => 1.8f, Burden.Flyer => 1.1f, _ => 0f }, (float)delta * 2.5f);
+        _cameraLift = Mathf.MoveToward(_cameraLift, state.Burden switch { Burden.Cart => 1.4f, Burden.Horse => 1f, Burden.Team => 1.8f, Burden.Flyer => 1.1f, Burden.Helm => 1.3f, _ => 0f }, (float)delta * 2.5f);
         Vector3 head = _self.Position + new Vector3(0, 1.6f, 0);
         if (_cameraLift > 0f)
         {
@@ -1228,6 +1230,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _flyers.Aim(state, now);
         _haul.Aim(state, _yaw, view);
         _hud.ShowSteed(state, (float)_clock);
+        _hud.ShowShip(_session.Frames.Ship(state.Frame) != null ? _session.StateOf(state.Frame) : null, state.Burden == Burden.Helm, new NVector3(deck.Speed.X, 0f, deck.Speed.Z).Length(), deck.Speed.Y, (float)_clock);
         _fire.Aim(state, _yaw, real);
         _garden?.Aim(_pack.Visible ? null : AimPoint(), _clock);
         _garden?.Draw(_clock);

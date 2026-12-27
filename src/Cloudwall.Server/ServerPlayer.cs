@@ -64,6 +64,8 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public readonly Queue<PlayerInput> Inputs = new();
     private uint _newestQueued;
     public Buttons LastButtons;
+    /// <summary>Which way they last went, or steered.</summary>
+    public (sbyte X, sbyte Y) LastMove;
     /// <summary>Which way they last looked. The body only turns once they move.</summary>
     public float LooksAt;
     /// <summary>How many of the waiting inputs are too many, because that many have been waiting all along.</summary>
