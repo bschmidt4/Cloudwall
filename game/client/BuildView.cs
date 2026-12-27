@@ -38,7 +38,8 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     public string Prompt { get; private set; } = "";
     private bool IsMyBed => _piece != 0 && session.Bed.Piece == _piece;
     /// <summary>Whether E would open a door or chest, or choose a bed.</summary>
-    public bool CanUse => !IsMyBed && _piece != 0 && session.Builds?.Find(_piece)?.Piece.Shape is PieceShape.Door or PieceShape.Chest or PieceShape.Bed && _near;
+    public bool CanUse => !IsMyBed && _piece != 0 && _near && session.Builds?.Find(_piece)?.Piece.Shape is { } shape
+        && (shape == PieceShape.Door || shape is PieceShape.Chest or PieceShape.Bed && !session.Predicted.Burden.Mounted());
     public string UsePrompt => session.Builds?.Find(_piece)?.Piece is not { } p ? "" : p.Shape switch
     {
         PieceShape.Chest => "E: open the chest",

@@ -24,6 +24,9 @@ public partial class FlyerField(ClientSession session, Hud hud) : Node3D
     /// <summary>One within reach, or null.</summary>
     public uint? InReach { get; private set; }
 
+    /// <summary>Which one lets the player get on without a fight, and until when.</summary>
+    private (uint Seed, ulong Until) _trusts;
+
     public FlyerField() : this(null!, null!) { }
 
     public override void _Ready() => session.FlyerTold += OnTold;
@@ -32,6 +35,10 @@ public partial class FlyerField(ClientSession session, Hud hud) : Node3D
     private void OnTold(FlyerNews news, FlyerKind kind, int much)
     {
         string name = kind.Name;
+        if (news == FlyerNews.RaceWon)
+            _trusts = (kind.Seed, Time.GetTicksMsec() + (ulong)much * 1000);
+        else if (news == FlyerNews.Tamed)
+            _trusts = default;
         switch (news)
         {
             case FlyerNews.Race:
@@ -107,6 +114,8 @@ public partial class FlyerField(ClientSession session, Hud hud) : Node3D
             return;
         if (me.Burden == Burden.None && !me.Grounded && nearest < FlyerRules.Grab)
             (Prompt, InReach) = ($"E: get hold of {best.Kind.Name}", best.Id);
+        else if (me.Burden == Burden.None && _trusts.Seed == best.Kind.Seed && _trusts.Until > Time.GetTicksMsec())
+            Prompt = $"{best.Kind.Name} trusts you for {(_trusts.Until - Time.GetTicksMsec()) / 1000 + 1} s. Get close to it in the air and press E";
         else if (me.Burden == Burden.None)
             Prompt = $"{best.Kind.Name}, a wild one. {Describe(best.Kind)}\nFly beside it for {session.Data.Flyers.RaceSeconds} s to win its trust, or land on it and hold on";
     }

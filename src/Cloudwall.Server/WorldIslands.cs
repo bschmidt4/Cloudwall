@@ -186,7 +186,9 @@ public sealed class WorldIslands
 
     /// <summary>The nearest place where someone could land who glides from somewhere, and which island that is on, or null if there is none.</summary>
     /// <param name="ratio">How far the glider flies for each meter down.</param>
-    public (ushort Frame, Vector3 At)? LandingFrom(Vector3 from, float ratio, int stamina, uint tick)
+    /// <returns>The place in the world, and the island that it is on.</returns>
+    /// <param name="stays">How many ticks an island must still be within reach of the mainland, or 0 if that doesn't matter.</param>
+    public (ushort Frame, Vector3 At)? LandingFrom(Vector3 from, float ratio, int stamina, uint tick, uint stays = 0)
     {
         // Beyond this they are out of breath, and sink faster.
         float fresh = stamina / (float)Locomotion.GlideCost * SimConfig.TickDelta * Locomotion.GlideSpeed, nearest = float.MaxValue;
@@ -203,7 +205,7 @@ public sealed class WorldIslands
         }
         foreach (var ledge in _ledges)
             Try(0, ledge);
-        foreach (var island in _islands.Values.Where(i => tick < i.LostAt))
+        foreach (var island in _islands.Values.Where(i => tick < i.LostAt && (stays == 0 || tick + stays < i.LeavesAt)))
         {
             Vector3 middle = island.Frame.PositionAt(tick);
             var shape = IslandShape.Of(island.Frame.ShapeSeed, island.Frame.Radius);

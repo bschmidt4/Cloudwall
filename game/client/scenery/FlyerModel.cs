@@ -33,8 +33,10 @@ public partial class FlyerModel : Node3D
         static float Step(float value, int steps) => Mathf.Round(value * steps) / steps;
         Color hide = Color.FromHsv(Step(kind.Hue, 24) % 1f, 0.5f, 0.45f + 0.45f * Step(kind.Bright, 4)), wing = Color.FromHsv(Step(kind.WingHue, 24) % 1f, 0.58f, 0.9f - 0.35f * Step(kind.Bright, 4));
         Material fur = Of(hide), belly = Of(hide.Lightened(0.45f)), feathers = Of(wing), marks = Of(wing.Darkened(0.45f)), horn = Of(new Color(0.9f, 0.72f, 0.36f)), dark = Of(new Color(0.1f, 0.09f, 0.1f));
-        Scale = Vector3.One * kind.Size;
-        AddChild(_body);
+        // Not its own scale, which whoever places it would overwrite
+        var sized = new Node3D { Scale = Vector3.One * kind.Size };
+        AddChild(sized);
+        sized.AddChild(_body);
         Part(_body, new CapsuleMesh { Radius = 0.34f, Height = 1.7f }, fur, new Vector3(0, 0.84f, 0), new Vector3(90, 0, 0));
         Part(_body, new SphereMesh { Radius = 0.32f, Height = 0.64f }, belly, new Vector3(0, 0.75f, -0.35f), default, new Vector3(1f, 0.95f, 1.5f));
         for (int i = 0; i < 2; i++)

@@ -125,7 +125,8 @@ public sealed class StormPilot : IPilot
         foreach (var w in Wait(15))
             yield return w;
         _session.Wear(0);
-        foreach (var w in Until(() => _strikes().Next != null, 75, "lightning is about to strike"))
+        // The storm takes 20 s to build up, and then one comes every 12 s on average, but sometimes not for a minute.
+        foreach (var w in Until(() => _strikes().Next != null, 200, "lightning is about to strike"))
             yield return w;
         foreach (var w in Wait(25, Towards()))
             yield return w;
@@ -137,7 +138,7 @@ public sealed class StormPilot : IPilot
             yield return (Vector2.Zero, yaw, Buttons.None);
         Picture = "lightning";
         yield return (Vector2.Zero, yaw, Buttons.None);
-        Check(_strikes().Landed > 0, "no lightning struck");
+        Check(_strikes().Landed > 0, $"no lightning struck, {_strikes().Seen} seen");
 
         // Fog
         foreach (var w in GoTo(beside.X, beside.Z))

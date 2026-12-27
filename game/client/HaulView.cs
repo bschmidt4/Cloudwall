@@ -189,7 +189,8 @@ public sealed class HaulView(ClientSession session, FlyerField? flyers = null)
             (Prompt, _act, Item) = ($"E: put {(session.Shoulder is { } carried ? NameOf(carried) : "it")} in the boat ({full} of {room})", () => session.LoadCart(best.Id), best);
             return true;
         }
-        if (me.Burden != Burden.None)
+        // The server lets nobody on who is in the air.
+        if (me.Burden != Burden.None || !(me.Grounded || me.Swimming))
             return false;
         foreach (var (id, them) in session.Entities)
         {

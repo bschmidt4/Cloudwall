@@ -408,6 +408,61 @@ public sealed class FlyerTests : IDisposable
         Assert.InRange(Vector3.Distance(Waiting(s)!.Value.Position, stood), 0f, 1.5f);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void It_does_not_go_back_to_an_island_that_is_leaving(bool leaving)
+    {
+        var (s, ann) = Rider();
+        var island = s.Server.Islands!.All.Values.First(i => s.Server.CurrentTick + 9000 < i.LeavesAt);
+        s.Server.SteedOf(ann.LocalId)!.Perch = (island.Id, new Vector3(0f, island.Shape.GroundAt(0f, 0f), 0f), 0f);
+        s.Server.MoveTo(ann.LocalId, new Vector3(1300f, 60f, 0f));
+        s.Run(3);
+        s.Server.SteedOf(ann.LocalId)!.Perch = (island.Id, new Vector3(0f, island.Shape.GroundAt(0f, 0f), 0f), 0f);
+        if (leaving)
+            s.Server.Islands!.Drop(island.Id, s.Server.CurrentTick + 900);
+        s.Run(1);
+        ann.PutDown();
+        s.Run(10);
+        ushort on = s.Objects.FrameOf(Assert.Single(s.Objects.Flyers));
+        Assert.Equal(!leaving, on == island.Id);
+    }
+
+    [Fact]
+    public void Whoever_leaves_high_above_the_land_is_set_down_below_and_not_at_the_cliffs()
+    {
+        var (s, ann) = Rider();
+        s.Control = _ => (0f, -1f, 0f, Buttons.Jump);
+        s.Run(10);
+        s.Control = _ => (0f, -1f, 0f, Buttons.None);
+        Vector3 high = Start() + new Vector3(0f, 250f, 0f);
+        s.Server.MoveTo(ann.LocalId, high);
+        s.Run(5);
+        s.Clients.Remove(ann);
+        s.Net.ServerEnd.Disconnect(0, "");
+        s.Run(60);
+        var pose = Waiting(s)!.Value;
+        Assert.InRange(Vector2.Distance(new(pose.Position.X, pose.Position.Z), new(high.X, high.Z)), 0f, 25f);
+        Assert.InRange(pose.Position.Y, high.Y - 300f, high.Y - 150f);
+    }
+
+    [Fact]
+    public void One_without_a_place_to_go_back_to_waits_on_the_ground_of_the_nearest_island()
+    {
+        var (s, ann) = Rider();
+        var island = s.Server.Islands!.All.Values.Where(i => s.Server.CurrentTick + 9000 < i.LeavesAt).MaxBy(i => i.Frame.PositionAt(s.Server.CurrentTick).Length())!;
+        Vector3 middle = island.Frame.PositionAt(s.Server.CurrentTick);
+        s.Server.MoveTo(ann.LocalId, middle + Vector3.Normalize(middle with { Y = 0f }) * (island.Frame.Radius + 30f));
+        s.Run(3);
+        s.Server.SteedOf(ann.LocalId)!.Perch = null;
+        ann.PutDown();
+        s.Run(5);
+        uint id = Assert.Single(s.Objects.Flyers);
+        Assert.Equal(island.Id, s.Objects.FrameOf(id));
+        Vector3 local = s.Objects.PoseOf(id)!.Value.Position - island.Frame.PositionAt(s.Server.CurrentTick);
+        Assert.InRange(local.Y - island.Shape.GroundAt(local.X, local.Z), -0.3f, 0.3f);
+    }
+
     [Fact]
     public void Getting_off_for_a_moment_is_no_rest()
     {

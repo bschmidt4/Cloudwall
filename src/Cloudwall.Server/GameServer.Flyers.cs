@@ -305,19 +305,37 @@ public sealed partial class GameServer
             return (p.State.Frame, p.State.Position - below, facing);
         if (p.World.Y < _options.VoidHeight)
             return null;
-        Vector3 deep = p.World - new Vector3(0f, LandsBelow, 0f);
-        bool solid = _collision.Ray(p.World, deep, out var ground);
-        if (_collision.WaterAt(p.World, out _) - Locomotion.FlyerDraft is var water && water > deep.Y && !(solid && ground.Y > water))
-            return (0, p.World with { Y = water }, facing);
-        if (solid)
+        // Close below, or far below if it has no place to go back to
+        if (Under(LandsBelow) is { } close)
+            return close;
+        if (!near && steed.Perch is { } perch && Stays(perch.Frame))
+            return perch;
+        if (Under(DeepestFall) is { } far && Stays(far.Frame))
+            return far;
+        if (Islands?.LandingFrom(p.World + new Vector3(0f, 2000f, 0f), 50f, Locomotion.MaxStamina, CurrentTick, StaysFor) is not var (land, at))
+            return steed.Perch;
+        // On top of whatever is built at the edge
+        if (land == 0 && Builds?.PiecesNear(at, 12f).Any() == true && _collision.Ray(at + new Vector3(0f, HighestRoof, 0f), at + new Vector3(0f, 0.1f, 0f), out var top))
+            at = top;
+        return (land, at - Frames.PositionAt(land, CurrentTick), facing);
+
+        (ushort Frame, Vector3 At, float Facing)? Under(float depth)
         {
+            Vector3 deep = p.World - new Vector3(0f, depth, 0f);
+            bool solid = _collision.Ray(p.World, deep, out var ground);
+            if (_collision.WaterAt(p.World, out _) - Locomotion.FlyerDraft is var water && water > deep.Y && !(solid && ground.Y > water))
+                return (0, p.World with { Y = water }, facing);
+            if (!solid)
+                return null;
             ushort on = Frames.FrameFor(ground, p.State.Frame, CurrentTick);
             return (on, ground - Frames.PositionAt(on, CurrentTick), facing);
         }
-        if (!near && steed.Perch is { } perch && (perch.Frame == 0 || Frames.Get(perch.Frame) is { } frame && (frame.FallsAt == 0 || CurrentTick < frame.FallsAt)))
-            return perch;
-        return Islands?.LandingFrom(p.World + new Vector3(0f, 2000f, 0f), 50f, Locomotion.MaxStamina, CurrentTick) is var (land, at) ? (land, at, facing) : steed.Perch;
     }
+
+    /// <summary>Nothing is sent to wait on an island that leaves or falls sooner than this.</summary>
+    private const uint StaysFor = 60 * SimConfig.TickRate;
+
+    private bool Stays(ushort frame) => frame == 0 || (Islands?.All.TryGetValue(frame, out var island) == true ? CurrentTick + StaysFor < island.LeavesAt : Frames.Get(frame) != null);
 
     /// <summary>What becomes of what someone flew on without them.</summary>
     private void LeaveSteed(ServerPlayer p)
