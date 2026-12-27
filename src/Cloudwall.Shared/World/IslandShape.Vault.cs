@@ -5,9 +5,11 @@ namespace Cloudwall.Shared.World;
 
 /// <summary>
 /// What opens the vault of an island. Glow: touching a rune also changes others, and all must glow. Order: runes that must be touched in
-/// an order that tablets in the ruins tell. Wind: pillars that turn the wind, which must reach the vault.
+/// an order that tablets in the ruins tell. Wind: pillars that turn the wind, which must reach the vault. Balls: they roll until something
+/// stops them, and must end on plates. Voices: only people who stand on plates in the ruins see which rune comes next, and must tell those
+/// at the vault. Elements: bowls that need fire or water, which someone must carry there. Beams: mirrors that lead light through crystals.
 /// </summary>
-public enum PuzzleKind : byte { Glow, Order, Wind }
+public enum PuzzleKind : byte { Glow, Order, Wind, Balls, Voices, Elements, Beams }
 
 public enum Rune : byte { Sun, Moon, Star, Wave, Flame, Leaf, Bird, Peak }
 
@@ -30,7 +32,7 @@ public sealed partial class IslandShape
     private const float VaultHalf = 1.9f, VaultHeight = 2.6f, VaultThick = 0.4f, DoorWide = 1.5f, DoorTall = 2.1f, Deep = 0.6f;
 
     private readonly Lazy<VaultPlan> _vault;
-    private sealed record VaultPlan(PuzzleKind Kind, float Yaw, SolidBox[] Walls, SolidBox Door, ChestSpot Chest, PuzzleStone[] Stones, PuzzleStone[] Tablets, PuzzleStone? Mouth, int Blows);
+    private sealed record VaultPlan(PuzzleKind Kind, float Yaw, SolidBox[] Walls, SolidBox Door, ChestSpot Chest, PuzzleStone[] Stones, PuzzleStone[] Tablets, PuzzleStone? Mouth, int Blows, PuzzleStone[] Marks, PuzzleStone[] Plates);
 
     public PuzzleKind Puzzle => _vault.Value.Kind;
     /// <summary>How the vault and the grid of pillars are turned.</summary>
@@ -44,8 +46,6 @@ public sealed partial class IslandShape
     public IReadOnlyList<PuzzleStone> Tablets => _vault.Value.Tablets;
     /// <summary>Where the wind of the puzzle comes from, or null.</summary>
     public PuzzleStone? Mouth => _vault.Value.Mouth;
-
-    public float HeightOf(bool tablet) => (tablet ? TabletSize : Puzzle == PuzzleKind.Wind ? PillarSize : StoneSize).Y;
 
     /// <summary>One of the four directions of the grid, as steps from cell to cell.</summary>
     public static (int X, int Z) Way(int direction) => (direction & 3) switch { 0 => (0, 1), 1 => (1, 0), 2 => (0, -1), _ => (-1, 0) };
@@ -103,7 +103,7 @@ public sealed partial class IslandShape
     private VaultPlan PlanVault()
     {
         var dice = DiceFor(5, 0);
-        var kind = (PuzzleKind)dice.Next(3);
+        var kind = (PuzzleKind)dice.Next(Newer ? 7 : 3);
         float yaw = dice.Between(0f, MathF.Tau);
         var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
         var walls = new List<SolidBox>();
@@ -126,8 +126,46 @@ public sealed partial class IslandShape
         var tablets = new List<PuzzleStone>();
         PuzzleStone? mouth = null;
         int blows = 0;
+        List<PuzzleStone> marks = [], plates = [];
+        PuzzleStone InCell((int X, int Z) cell) => new(InVault(new Vector3(cell.X * GridStep, 0f, cell.Z * GridStep), yaw), yaw, default, cell);
+        PuzzleStone Around(float part, float far, Rune rune) =>
+            new(InVault(new Vector3(MathF.Sin(part * MathF.Tau) * far, 0f, MathF.Cos(part * MathF.Tau) * far), yaw), yaw + part * MathF.Tau, rune);
+        // Beside the way into a ruin, facing whoever comes
+        PuzzleStone Beside(IslandSite site, int number, float aside, ref Dice dice)
+        {
+            float facing = dice.Between(0f, MathF.Tau);
+            if (_ruins.Value.Yaws is var yaws && number < yaws.Length)
+                facing = yaws[number];
+            return new PuzzleStone(Snap(site.At + Vector3.Transform(new Vector3(aside, 0f, 4.6f), Quaternion.CreateFromAxisAngle(Vector3.UnitY, facing))), facing);
+        }
         if (kind == PuzzleKind.Wind)
             (mouth, blows) = PlacePillars(ref dice, yaw, stones);
+        else if (kind == PuzzleKind.Balls)
+        {
+            var (posts, balls, ends) = PlaceBalls(ref dice, Far ? 3 : 2);
+            marks.AddRange(posts.Select(InCell));
+            plates.AddRange(ends.Select(InCell));
+            stones.AddRange(balls.Select(InCell));
+            // Touching this one puts all of them back. It stands beside the door, where no ball ever rolls.
+            stones.Add(new PuzzleStone(InVault(new Vector3(-2.4f, 0f, 2.6f), yaw), yaw));
+        }
+        else if (kind == PuzzleKind.Beams)
+        {
+            var (lens, way, mirrors, crystals) = PlaceMirrors(ref dice, Far ? 4 : 3);
+            (mouth, blows) = (InCell(lens), way);
+            stones.AddRange(mirrors.Select(InCell));
+            marks.AddRange(crystals.Select(InCell));
+        }
+        else if (kind == PuzzleKind.Elements)
+        {
+            const int bowls = 5;
+            // Some of both
+            int fires = 2 + dice.Next(2), first = dice.Next(bowls);
+            for (int i = 0; i < bowls; i++)
+                stones.Add(Around((i + 0.5f) / bowls, 6f, (i + first) * 2 % bowls < fires ? Rune.Flame : Rune.Wave));
+            stones.Add(Around(1f / bowls, 9.5f, Rune.Flame));
+            stones.Add(Around(4f / bowls, 9.5f, Rune.Wave));
+        }
         else
         {
             var runes = Enum.GetValues<Rune>();
@@ -143,21 +181,22 @@ public sealed partial class IslandShape
             }
             if (kind == PuzzleKind.Order)
                 foreach (var site in Sites.Where(s => s.Kind == SiteKind.Ruin))
-                {
-                    // To the right of the way in, facing whoever comes
-                    float facing = dice.Between(0f, MathF.Tau);
-                    if (_ruins.Value.Yaws is var yaws && tablets.Count < yaws.Length)
-                        facing = yaws[tablets.Count];
-                    tablets.Add(new PuzzleStone(Snap(site.At + Vector3.Transform(new Vector3(3.4f, 0f, 4.6f), Quaternion.CreateFromAxisAngle(Vector3.UnitY, facing))), facing));
-                }
+                    tablets.Add(Beside(site, tablets.Count, 3.4f, ref dice));
+            if (kind == PuzzleKind.Voices)
+                foreach (var site in Sites.Where(s => s.Kind == SiteKind.Ruin).Take(Far ? 2 : 1))
+                    plates.Add(Beside(site, plates.Count, 3.4f, ref dice));
         }
-        foreach (var stone in stones)
-            Stand(stone, kind == PuzzleKind.Wind ? PillarSize : StoneSize);
+        for (int i = 0; i < stones.Count; i++)
+            // Balls roll about, so they are no walls.
+            if (kind != PuzzleKind.Balls || i == stones.Count - 1)
+                Stand(stones[i], kind is PuzzleKind.Wind or PuzzleKind.Beams ? PillarSize : kind == PuzzleKind.Elements ? i < stones.Count - 2 ? BowlSize : MouthSize : StoneSize);
+        foreach (var mark in marks)
+            Stand(mark, kind == PuzzleKind.Beams ? CrystalSize : PostSize);
         foreach (var tablet in tablets)
             Stand(tablet, TabletSize);
         if (mouth is { } from)
             Stand(from, MouthSize);
-        return new VaultPlan(kind, yaw, [.. walls], door, chest, [.. stones], [.. tablets], mouth, blows);
+        return new VaultPlan(kind, yaw, [.. walls], door, chest, [.. stones], [.. tablets], mouth, blows, [.. marks], [.. plates]);
     }
 
     /// <summary>

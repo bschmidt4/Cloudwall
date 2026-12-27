@@ -1,207 +1,263 @@
+using System.Numerics;
 using Cloudwall.Shared.World;
 
 namespace Cloudwall.Server;
 
-/// <summary>
-/// The puzzle of one island: how its stones stand, and what nobody is told. It is made up backward from its solution, so there always is one.
-/// </summary>
-public sealed class IslandPuzzle
+/// <summary>The puzzle of one island: how it stands, and what nobody is told. There always is a way to solve it.</summary>
+public abstract class IslandPuzzle
 {
-    /// <summary>How long everyone sees that the runes were touched in the wrong order, before they can try again.</summary>
+    /// <summary>How long everyone sees that something was wrong, before they can try again.</summary>
     public const uint WrongTicks = 2 * Shared.SimConfig.TickRate;
-    /// <summary>With fewer touches than this it would be solved by accident.</summary>
-    private const int LeastTouches = 3;
 
-    private readonly IslandShape _shape;
-    /// <summary>What else changes with each stone.</summary>
-    private readonly byte[][] _linked;
-    /// <summary>Which stones to touch, one after the other.</summary>
-    private readonly byte[] _order;
-    private uint _wrongUntil;
+    protected readonly IslandShape Shape;
+    protected uint WrongUntil;
 
-    /// <summary>For each stone: whether it glows, when it was touched (from 1), or which way it points.</summary>
-    public byte[] State { get; private set; }
-    public bool Solved { get; private set; }
-    public bool Wrong => _wrongUntil != 0;
+    protected IslandPuzzle(IslandShape shape, bool solved) => (Shape, State, Solved) = (shape, new byte[shape.StateCount], solved);
 
-    /// <param name="saved">How the stones stood, or null for a new island.</param>
-    public IslandPuzzle(IslandShape shape, ulong secret, byte[]? saved = null, bool solved = false)
+    /// <summary>Every part of it as a number. What those mean depends on its kind.</summary>
+    public byte[] State { get; protected set; }
+    public bool Solved { get; protected set; }
+    public bool Wrong => WrongUntil != 0;
+    /// <summary>How balls of stone last rolled. Empty for all other kinds.</summary>
+    public virtual BallMove[] Moves => [];
+
+    /// <param name="secret">Decides whatever players have to find out.</param>
+    /// <param name="saved">How it stood, or null for a new island.</param>
+    public static IslandPuzzle For(IslandShape shape, ulong secret, byte[]? saved = null, bool solved = false)
     {
-        _shape = shape;
-        int count = shape.Stones.Count;
-        var dice = Dice.Secret(secret, 1);
-        _linked = new byte[count][];
-        _order = [];
-        State = new byte[count];
-        Solved = solved;
-        if (shape.Puzzle == PuzzleKind.Order)
+        if (saved?.Length != shape.StateCount)
+            saved = null;
+        return shape.Puzzle switch
         {
-            var stones = Enumerable.Range(0, count).Select(i => (byte)i).ToList();
-            _order = new byte[IslandShape.OrderLength];
-            for (int i = 0; i < _order.Length; i++)
-            {
-                int pick = dice.Next(stones.Count);
-                _order[i] = stones[pick];
-                stones.RemoveAt(pick);
-            }
-        }
-        else
-        {
-            do
-            {
-                Link(ref dice);
-                Mix(ref dice);
-            }
-            while (Touches() < LeastTouches);
-        }
-        if (saved?.Length != count)
-            return;
-        State = [.. saved];
-        // The server may have stopped between the last touch and the opening of the door.
-        Solved |= shape.Puzzle == PuzzleKind.Order ? InOrder() : Done(State);
+            PuzzleKind.Balls => new BallPuzzle(shape, saved, solved),
+            PuzzleKind.Voices => new VoicePuzzle(shape, secret, saved, solved),
+            PuzzleKind.Elements => new ElementPuzzle(shape, secret, saved, solved),
+            _ => new StonePuzzle(shape, secret, saved, solved),
+        };
     }
 
-    private bool InOrder()
+    /// <summary>Someone touches a stone. Returns whether anything changed.</summary>
+    /// <param name="feet">Where they stand, from the middle of the island.</param>
+    /// <param name="with">What they carry to it.</param>
+    public abstract bool Touch(int stone, uint tick, Vector3 feet = default, Element with = Element.None);
+
+    /// <summary>Call once per tick. Returns whether anything changed.</summary>
+    public virtual bool Update(uint tick) => false;
+
+    /// <summary>What a tablet says: which rune comes at which place, from 0. Together they tell all of them.</summary>
+    public virtual IEnumerable<(byte Place, Rune Rune)> Read(int tablet) => [];
+}
+
+/// <summary>Balls that roll until something stops them. Everyone can see all there is to know.</summary>
+public sealed class BallPuzzle : IslandPuzzle
+{
+    /// <summary>How long balls take to vanish and appear where they were in the beginning. No ball ever rolls for exactly as long.</summary>
+    public const uint BackTicks = Shared.SimConfig.TickRate;
+    private readonly BallMove[] _moves;
+
+    public override BallMove[] Moves => _moves;
+
+    public BallPuzzle(IslandShape shape, byte[]? saved, bool solved) : base(shape, solved)
     {
-        for (int i = 0; i < _order.Length; i++)
-            if (State[_order[i]] != i + 1)
+        _moves = new BallMove[State.Length];
+        for (int i = 0; i < State.Length; i++)
+            State[i] = IslandShape.Number(shape.Stones[i].Cell);
+        if (saved != null && saved.Distinct().Count() == saved.Length)
+            State = [.. saved];
+        for (int i = 0; i < State.Length; i++)
+            _moves[i] = new BallMove(State[i], 0, 0);
+    }
+
+    private bool Still(uint tick) => _moves.All(m => tick >= m.Still);
+
+    public override bool Touch(int stone, uint tick, Vector3 feet = default, Element with = Element.None)
+    {
+        // One after the other, so that none runs into another on the way.
+        if (Solved || (uint)stone > State.Length || !Still(tick))
+            return false;
+        if (stone == State.Length)
+        {
+            byte[] start = [.. Shape.Stones.Take(State.Length).Select(s => IslandShape.Number(s.Cell))];
+            if (State.SequenceEqual(start))
+                return false;
+            for (int i = 0; i < start.Length; i++)
+                _moves[i] = start[i] == State[i] ? new BallMove(State[i], 0, 0) : new BallMove(State[i], tick, tick + BackTicks);
+            State = start;
+            return true;
+        }
+        byte from = State[stone], to = Shape.RollsTo(State, stone, Shape.PushedFrom(feet, Shape.PlaceOf(stone, State)));
+        if (to == from)
+            return false;
+        State[stone] = to;
+        _moves[stone] = new BallMove(from, tick, tick + IslandShape.RollTicks(from, to));
+        return true;
+    }
+
+    /// <summary>The vault opens once the last ball has come to rest.</summary>
+    public override bool Update(uint tick) => !Solved && Shape.AllOn(State) && Still(tick) && (Solved = true);
+}
+
+/// <summary>Runes in an order that only those who stand on the plates in the ruins are told, one at a time.</summary>
+public sealed class VoicePuzzle : IslandPuzzle
+{
+    /// <summary>Which stones to touch, one after the other.</summary>
+    private readonly byte[] _order = new byte[IslandShape.VoicesLength];
+    private int Runes => Shape.Stones.Count;
+
+    public VoicePuzzle(IslandShape shape, ulong secret, byte[]? saved, bool solved) : base(shape, solved)
+    {
+        var dice = Dice.Secret(secret, 1);
+        StonePuzzle.Order(_order, Runes, ref dice);
+        if (saved == null)
+            return;
+        // Nobody is on the plates any more, and a mistake is forgotten.
+        Array.Copy(saved, State, Runes);
+        int touched = State.Count(s => s != 0);
+        if (touched > _order.Length || Enumerable.Range(0, touched).Any(i => State[_order[i]] != i + 1))
+            Array.Clear(State);
+        Solved |= touched == _order.Length && State.Any(s => s != 0);
+    }
+
+    /// <summary>Whether someone stands on every plate. Otherwise the runes don't answer.</summary>
+    public bool Held => !State.AsSpan(Runes).Contains((byte)0);
+
+    /// <summary>Someone stepped onto a plate, or nobody is there any more. Returns whether that is new.</summary>
+    public bool Hold(int plate, bool held)
+    {
+        if (Solved || State[Runes + plate] == (held ? 1 : 0))
+            return false;
+        State[Runes + plate] = (byte)(held ? 1 : 0);
+        return true;
+    }
+
+    /// <summary>What someone on a plate sees. They take turns.</summary>
+    public (Whisper Says, Rune Rune) Tells(int plate)
+    {
+        int next = State.AsSpan(0, Runes).ToArray().Count(s => s != 0);
+        return Solved ? (Whisper.Nothing, default) : !Held ? (Whisper.Alone, default) : Wrong || next >= _order.Length ? (Whisper.Wait, default)
+            : next % Shape.Plates.Count == plate ? (Whisper.Rune, Shape.Stones[_order[next]].Rune) : (Whisper.Wait, default);
+    }
+
+    public override bool Touch(int stone, uint tick, Vector3 feet = default, Element with = Element.None)
+    {
+        if (Solved || Wrong || !Held || (uint)stone >= Runes || State[stone] != 0)
+            return false;
+        int already = 0;
+        for (int i = 0; i < Runes; i++)
+            already += State[i] != 0 ? 1 : 0;
+        State[stone] = (byte)(already + 1);
+        if (_order[already] != stone)
+            WrongUntil = tick + WrongTicks;
+        else if (already + 1 == _order.Length)
+        {
+            Solved = true;
+            // The plates have done their part.
+            Array.Clear(State, Runes, Shape.Plates.Count);
+        }
+        return true;
+    }
+
+    public override bool Update(uint tick)
+    {
+        if (!Wrong || tick < WrongUntil)
+            return false;
+        WrongUntil = 0;
+        Array.Clear(State, 0, Runes);
+        return true;
+    }
+}
+
+/// <summary>Bowls that change with the fire or water that someone brings, some of them two at a time.</summary>
+public sealed class ElementPuzzle : IslandPuzzle
+{
+    /// <summary>At least this much must be brought.</summary>
+    private const int Least = 4, Most = 9;
+    /// <summary>Which other bowl changes with each, or -1.</summary>
+    private readonly int[] _linked;
+
+    public ElementPuzzle(IslandShape shape, ulong secret, byte[]? saved, bool solved) : base(shape, solved)
+    {
+        var dice = Dice.Secret(secret, 1);
+        _linked = new int[State.Length];
+        do
+        {
+            for (int i = 0; i < _linked.Length; i++)
+                _linked[i] = dice.Next(3) == 0 ? -1 : (i + 1 + dice.Next(_linked.Length - 1)) % _linked.Length;
+            for (int i = 0; i < State.Length; i++)
+                State[i] = (byte)dice.Next(4);
+        }
+        while (!Good());
+        if (saved != null && saved.All(s => s < 4))
+            State = [.. saved];
+        Solved |= Done(State);
+    }
+
+    private bool Done(byte[] state)
+    {
+        for (int i = 0; i < state.Length; i++)
+            if (state[i] != (byte)Shape.Wanted(i))
                 return false;
         return true;
     }
 
-    private void Link(ref Dice dice)
+    private static int Number(byte[] state) => state.Aggregate(0, (n, s) => n * 4 + s);
+
+    private void Pour(byte[] state, int bowl, Element with)
     {
-        int count = _linked.Length;
-        for (int i = 0; i < count; i++)
+        state[bowl] = (byte)IslandShape.After((Bowl)state[bowl], with);
+        if (_linked[bowl] is >= 0 and var other)
+            state[other] = (byte)IslandShape.After((Bowl)state[other], with);
+    }
+
+    /// <summary>Whether it takes long enough, and nobody can ever get to where it can't be solved any more.</summary>
+    private bool Good()
+    {
+        var far = new Dictionary<int, int> { [Number(State)] = 0 };
+        var before = new Dictionary<int, List<int>>();
+        var next = new Queue<byte[]>([State]);
+        var ends = new List<int>();
+        while (next.TryDequeue(out var now))
         {
-            // A pillar turns another one now and then, a rune always changes one or two.
-            var others = new List<byte>();
-            for (int more = _shape.Puzzle == PuzzleKind.Glow ? 1 + dice.Next(2) : dice.Next(2); more > 0; more--)
-                if ((byte)dice.Next(count) is var other && other != i && !others.Contains(other))
-                    others.Add(other);
-            _linked[i] = [.. others];
-        }
-    }
-
-    /// <summary>Starts from the end, and touches things at random. Touching any of them often enough undoes that.</summary>
-    private void Mix(ref Dice dice)
-    {
-        if (_shape.Puzzle == PuzzleKind.Glow)
-            Array.Fill(State, (byte)1);
-        else
-            for (int i = 0; i < State.Length; i++)
-                State[i] = (byte)dice.Next(4);
-        if (_shape.Puzzle == PuzzleKind.Wind)
-            Aim();
-        for (int i = 0; i < State.Length; i++)
-            for (int n = dice.Next(Turns); n > 0; n--)
-                Press(State, i);
-    }
-
-    /// <summary>Points the pillars so that the wind reaches the vault.</summary>
-    private void Aim()
-    {
-        var path = new List<(int, int)>();
-        bool Try(int left)
-        {
-            path.Clear();
-            if (_shape.Trace(State, path))
-                return true;
-            // The last thing it met is where it went wrong, or anything before that.
-            for (int i = 0; i < State.Length && left > 0; i++)
-                if (path.Contains(_shape.Stones[i].Cell) && !_aimed.Contains(i))
-                {
-                    _aimed.Add(i);
-                    for (int way = 0; way < 4; way++)
-                    {
-                        State[i] = (byte)way;
-                        if (Try(left - 1))
-                            return true;
-                        path.Clear();
-                        _shape.Trace(State, path);
-                    }
-                    _aimed.Remove(i);
-                    return false;
-                }
-            return false;
-        }
-        _aimed.Clear();
-        if (!Try(State.Length))
-            throw new InvalidOperationException("The wind can't reach the vault.");
-    }
-
-    private readonly HashSet<int> _aimed = [];
-
-    /// <summary>After how many touches a stone is as it was.</summary>
-    private int Turns => _shape.Puzzle == PuzzleKind.Glow ? 2 : 4;
-
-    private void Press(byte[] state, int stone)
-    {
-        state[stone] = (byte)((state[stone] + 1) % Turns);
-        foreach (byte other in _linked[stone])
-            state[other] = (byte)((state[other] + 1) % Turns);
-    }
-
-    private bool Done(byte[] state) => _shape.Puzzle == PuzzleKind.Glow ? !state.Contains((byte)0) : _shape.Trace(state);
-
-    /// <summary>How many touches it takes at least, up to what is enough.</summary>
-    private int Touches()
-    {
-        var now = new List<byte[]> { State };
-        for (int touches = 0; touches < LeastTouches; touches++)
-        {
-            if (now.Exists(Done))
-                return touches;
-            now = [.. now.SelectMany(s => Enumerable.Range(0, s.Length).Select(i =>
+            int number = Number(now);
+            if (Done(now))
             {
-                byte[] next = [.. s];
-                Press(next, i);
-                return next;
-            }))];
+                if (far[number] is < Least or > Most && ends.Count == 0)
+                    return false;
+                // Nobody goes on from there.
+                ends.Add(number);
+                continue;
+            }
+            for (int bowl = 0; bowl < now.Length; bowl++)
+                foreach (var with in new[] { Element.Fire, Element.Water })
+                {
+                    byte[] then = [.. now];
+                    Pour(then, bowl, with);
+                    if (!before.TryGetValue(Number(then), out var from))
+                        before[Number(then)] = from = [];
+                    from.Add(number);
+                    if (far.TryAdd(Number(then), far[number] + 1))
+                        next.Enqueue(then);
+                }
         }
-        return now.Exists(Done) ? LeastTouches : LeastTouches + 1;
+        var back = new HashSet<int>(ends);
+        var todo = new Queue<int>(ends);
+        while (todo.TryDequeue(out int number))
+            foreach (int from in before.GetValueOrDefault(number) ?? [])
+                if (back.Add(from))
+                    todo.Enqueue(from);
+        return back.Count == far.Count;
     }
 
-    /// <summary>Someone touches a stone. Returns whether anything changed.</summary>
-    public bool Touch(int stone, uint tick)
+    public override bool Touch(int stone, uint tick, Vector3 feet = default, Element with = Element.None)
     {
-        if (Solved || Wrong || (uint)stone >= State.Length)
+        if (Solved || with == Element.None || (uint)stone >= State.Length)
             return false;
-        if (_shape.Puzzle != PuzzleKind.Order)
-        {
-            Press(State, stone);
-            Solved = Done(State);
-            return true;
-        }
-        if (State[stone] != 0)
+        byte[] then = [.. State];
+        Pour(then, stone, with);
+        if (then.AsSpan().SequenceEqual(State))
             return false;
-        int already = State.Count(s => s != 0);
-        State[stone] = (byte)(already + 1);
-        if (already + 1 == _order.Length)
-        {
-            Solved = InOrder();
-            if (!Solved)
-                _wrongUntil = tick + WrongTicks;
-        }
+        State = then;
+        Solved = Done(State);
         return true;
-    }
-
-    /// <summary>Lets everyone try again after a mistake. Returns whether anything changed.</summary>
-    public bool Update(uint tick)
-    {
-        // Also after a restart in the middle of that
-        if (!Wrong && (Solved || _order.Length == 0 || State.Count(s => s != 0) < _order.Length) || tick < _wrongUntil)
-            return false;
-        _wrongUntil = 0;
-        Array.Clear(State);
-        return true;
-    }
-
-    /// <summary>What a tablet says: which rune comes at which place, from 0. Together they tell all of them.</summary>
-    public IEnumerable<(byte Place, Rune Rune)> Read(int tablet)
-    {
-        for (int i = 0; i < _order.Length; i++)
-            if (i % _shape.Tablets.Count == tablet)
-                yield return ((byte)i, _shape.Stones[_order[i]].Rune);
     }
 }

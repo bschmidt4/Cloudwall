@@ -246,6 +246,10 @@ public enum MessageType : byte
     HappeningOver = 137,
     /// <summary>Where the hook of someone's rope holds on, or that it doesn't any more.</summary>
     Rope = 138,
+    /// <summary>What fire or water the player carries in their hands, and until when.</summary>
+    Carries = 139,
+    /// <summary>What only whoever stands on a plate of an island is told.</summary>
+    Whisper = 140,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

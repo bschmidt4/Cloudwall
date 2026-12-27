@@ -38,6 +38,8 @@ public sealed class ServerOptions
     public bool Islands { get; init; } = true;
     /// <summary>For checks that need the same islands every time.</summary>
     public int? IslandSeed { get; init; }
+    /// <summary>For checks: the puzzles that new islands get, by turns.</summary>
+    public IReadOnlyList<PuzzleKind>? Puzzles { get; init; }
     /// <summary>What time of day it is when the server starts, from 0 to 1. Null to follow the real clock.</summary>
     public float? TimeOfDay { get; init; }
     /// <summary>The weather everywhere, for good. Null to let it change.</summary>
@@ -188,6 +190,8 @@ public sealed partial class GameServer
         SeatPassengers();
         UpdateSleepers();
         CrushPeople();
+        RollBalls();
+        ListenToPlates();
         BurnCharges();
         FadeWards();
         foreach (var p in _players.Values)
@@ -982,6 +986,13 @@ public sealed partial class GameServer
             if (p.BestGlider >= 0)
                 WearOut(p, p.BestGlider);
         }
+        // Nor does a grapple while someone hangs from it.
+        if (p.Roped >= 0 && (p.State.Rope == 0f || attacks))
+        {
+            if (p.Pack.KindIn(p.Roped)?.Grapple > 0)
+                WearOut(p, p.Roped);
+            p.Roped = -1;
+        }
         if (Landed(p, before))
             return;
         if (before.Dodge == 0 && p.State.Dodge > 0)
@@ -994,7 +1005,9 @@ public sealed partial class GameServer
             return;
         StopMaking(p);
         EndLine(p);
-        if (p.State.Grapple > 0)
+        if (p.State.Rope > 0f)
+            p.Roped = p.Hand;
+        else if (p.State.Grapple > 0)
             WearTool(p);
         else if (p.State.Spell != Spell.None)
             Cast(p, input, Frames.PositionAt(before.Frame, CurrentTick) + before.Position);

@@ -174,7 +174,7 @@ public static partial class Locomotion
         }
 
         bool thrown = Throw(ref s, input, clicked, feet, world, frames, tick);
-        if (s.Rope > 0f && Swing(ref s, input, direction, jump, depth > SwimDepth, ref feet, world, frames, tick))
+        if (s.Rope > 0f && Swing(ref s, input, direction, jump, depth > (s.Swimming ? OutOfWater : SwimDepth), ref feet, world, frames, tick))
         {
             s.Set(MoveFlags.Sprinting, false);
             s.Position = feet - frameOrigin;
@@ -295,7 +295,7 @@ public static partial class Locomotion
 
         if (s.Frame != 0)
             s.LetGo();
-        if (s.Climbing || loaded || s.Gliding || s.Grapple > 0)
+        if (s.Climbing || loaded || s.Gliding)
         {
             CoolDown(ref s, input);
             s.Disarm();
@@ -308,7 +308,7 @@ public static partial class Locomotion
             // They have to feel the ground first, or a jump in this very moment would save them from any fall. It comes one tick later.
             s.ClickHeld = clicked = false;
         }
-        return UpdateAttack(ref s, input, clicked, world, frames, tick);
+        return UpdateAttack(ref s, input, clicked, world, frames, tick) || thrown;
     }
 
     public const float DodgeSpeed = 9f;
@@ -338,7 +338,8 @@ public static partial class Locomotion
         s.Set(MoveFlags.Winding, false);
         if (s.Spell != Spell.None)
             return UpdateSpell(ref s, input, free && clicked, world, frames, tick);
-        if (!free || s.Guarded > 0)
+        // A grapple is thrown before anyone moves.
+        if (!free || s.Guarded > 0 || s.Grapple > 0)
         {
             CoolDown(ref s, input);
             s.Set(MoveFlags.AttackHeld, false);

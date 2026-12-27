@@ -180,6 +180,48 @@ public class RopeTests
         Assert.False(Locomotion.Step(ref s, PlayerInput.Create(99, 0f, 0f, 0f, Buttons.Attack), world, new FrameTable(), 99));
     }
 
+    [Theory]
+    [InlineData(1.1f)]
+    [InlineData(0.4f)]
+    [InlineData(2.5f)]
+    public void Someone_is_pulled_along_level_ground_to_a_hook_no_higher_than_they_are(float high)
+    {
+        var world = new BoxCollision(Floor);
+        var s = Hooked(world, new Vector3(0f, high, -25f));
+        int ticks = Run(ref s, world, 200, Buttons.Attack, until: m => m.Position.Z < -23f);
+        Assert.InRange(ticks / 30f, 2f, 3.5f);
+        // A wall in between only holds them up.
+        world = new BoxCollision(Floor, (new(-5f, 0f, -10f), new(5f, 6f, -9f)));
+        s = Hooked(world, new Vector3(0f, high, -25f));
+        Run(ref s, world, 120, Buttons.Attack);
+        Assert.True(s.Rope > 0f);
+    }
+
+    [Fact]
+    public void Throwing_the_hook_does_not_save_anyone_from_drowning()
+    {
+        var world = new BoxCollision(Floor) { Water = 12f, Hooks = new Vector3(0f, 11f, -20f) };
+        var s = Standing(new Vector3(0f, 10.6f, 0f)) with { Flags = MoveFlags.Swimming, Stamina = 700 };
+        for (int i = 0; i < 1200 && s.Stamina > 0; i++)
+        {
+            ushort before = s.Stamina;
+            Locomotion.Step(ref s, PlayerInput.Create((uint)i, 0f, 0f, 0f, i % 20 == 0 ? Buttons.Attack : Buttons.None, 0.1f), world, new FrameTable(), i);
+            Assert.True(s.Stamina <= before, $"got breath back in tick {i}");
+        }
+        Assert.True(s is { Stamina: 0, Swimming: true }, $"{s.Stamina} {s.Flags} {s.Position} rope {s.Rope}");
+    }
+
+    [Fact]
+    public void Someone_with_a_grapple_in_hand_can_dodge()
+    {
+        var world = new BoxCollision(Floor);
+        var s = Standing();
+        Run(ref s, world, 1, Buttons.Dodge);
+        Assert.True(s.Has(MoveFlags.Dodging) && s.Dodge > 0);
+        Run(ref s, world, 5);
+        Assert.True(s.Dodge > 0 && s.Position.Length() > 1f);
+    }
+
     [Fact]
     public void The_rope_survives_the_way_over_the_network()
     {
@@ -219,13 +261,15 @@ public class RopeTests
         Assert.True(ann.Predicted is { Rope: > 0f, Grounded: false });
         Assert.Equal(corrections, ann.Corrections);
         Assert.True(ben.Entities[ann.LocalId].Rope is (0, var at) && Vector3.Distance(at, branch) < 0.01f);
-        Assert.Equal(1, ann.Pack.Slots[0].Wear);
+        // It wears once they let go, so that it never breaks while someone hangs from it.
+        Assert.Equal(0, ann.Pack.Slots[0].Wear);
         // Whoever comes later sees it as well.
         var cid = session.Join("Cid");
         Assert.NotNull(cid.Entities[ann.LocalId].Rope);
         does = Buttons.Jump;
         session.Run(15);
         Assert.Null(ben.Entities[ann.LocalId].Rope);
+        Assert.Equal(1, ann.Pack.Slots[0].Wear);
         Assert.Equal(0f, ann.Predicted.Rope);
         Assert.Equal(corrections, ann.Corrections);
     }

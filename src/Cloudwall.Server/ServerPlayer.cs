@@ -100,6 +100,10 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public uint NextCrushTick;
     /// <summary>When they may touch a stone of a puzzle again.</summary>
     public uint NextTouchTick;
+    /// <summary>Fire or water from an island that they carry in their hands, and until when it lasts.</summary>
+    public (Element What, ushort Island, uint Until) Carries;
+    /// <summary>What the plate they stand on last told them.</summary>
+    public (ushort Island, Whisper Says, Rune Rune) Heeds;
     /// <summary>How many pieces of speech they may send now, as of when.</summary>
     public float VoiceLeft;
     public uint VoiceTick;
@@ -139,6 +143,8 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public ServerPlayer? PoisonedBy;
     /// <summary>The slot of the glider they would use, or -1.</summary>
     public int BestGlider = -1;
+    /// <summary>The slot of the grapple whose hook holds them, or -1.</summary>
+    public int Roped = -1;
     /// <summary>Whether they used it since they last stood somewhere.</summary>
     public bool Flew;
     /// <summary>Whether they were out of breath when they struck, and not only because of it.</summary>

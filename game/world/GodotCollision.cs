@@ -37,6 +37,9 @@ public sealed class GodotCollision : ICollisionWorld
     private readonly PhysicsTestMotionResult3D _result = new();
     /// <summary>The ground with its trees and boulders, the ruins, which nobody can see or reach through, and the door of the vault.</summary>
     private readonly Dictionary<ushort, (Rid Ground, Rid Ruins, Rid Door, Shape3D[] Shapes)> _islands = [];
+    /// <summary>The stone balls on each island that has any.</summary>
+    private readonly Dictionary<ushort, Rid[]> _balls = [];
+    private readonly SphereShape3D _ball = new() { Radius = IslandShape.BallRadius };
 
     public GodotCollision(Rid space)
     {
@@ -147,7 +150,7 @@ public sealed class GodotCollision : ICollisionWorld
             if (away.X * away.X + away.Z * away.Z > (frame.Radius + length) * (frame.Radius + length) || Mathf.Max(first.LengthSquared(), last.LengthSquared()) < 0.02f * 0.02f)
                 continue;
             // Seen from the island, with nothing else in the way, and then everything but the island.
-            Godot.Collections.Array<Rid> bodies = [island.Ground, island.Ruins, island.Door];
+            Godot.Collections.Array<Rid> bodies = [island.Ground, island.Ruins, island.Door, .. _balls.GetValueOrDefault(id) ?? []];
             (_only.From, _only.To) = ((from + first).ToGodot(), (to + last).ToGodot());
             float? met = null;
             _only.Exclude = [];
@@ -267,6 +270,9 @@ public sealed class GodotCollision : ICollisionWorld
                 PhysicsServer3D.FreeRid(_islands[gone].Ground);
                 PhysicsServer3D.FreeRid(_islands[gone].Ruins);
                 PhysicsServer3D.FreeRid(_islands[gone].Door);
+                if (_balls.Remove(gone, out var balls))
+                    foreach (var ball in balls)
+                        PhysicsServer3D.FreeRid(ball);
                 _islands.Remove(gone);
             }
         foreach (var frame in frames.All)
@@ -287,6 +293,32 @@ public sealed class GodotCollision : ICollisionWorld
             uint shut = frame.Open ? 0 : WorldLayer | WallLayer;
             if (PhysicsServer3D.BodyGetCollisionLayer(island.Door) != shut)
                 PhysicsServer3D.BodySetCollisionLayer(island.Door, shut);
+            if (frame.Balls.Length > 0)
+                PlaceBalls(frame, at.Origin, tick);
+        }
+    }
+
+    private void PlaceBalls(MovingFrame frame, Vector3 island, double tick)
+    {
+        if (!_balls.TryGetValue(frame.Id, out var balls))
+        {
+            _balls[frame.Id] = balls = new Rid[frame.Balls.Length];
+            for (int i = 0; i < balls.Length; i++)
+            {
+                balls[i] = PhysicsServer3D.BodyCreate();
+                PhysicsServer3D.BodySetMode(balls[i], PhysicsServer3D.BodyMode.Static);
+                PhysicsServer3D.BodyAddShape(balls[i], _ball.GetRid());
+                PhysicsServer3D.BodySetCollisionLayer(balls[i], 0);
+                PhysicsServer3D.BodySetSpace(balls[i], _space);
+            }
+        }
+        for (int i = 0; i < balls.Length; i++)
+        {
+            PhysicsServer3D.BodySetState(balls[i], PhysicsServer3D.BodyState.Transform, new Transform3D(Basis.Identity, island + frame.Balls[i].At.ToGodot()));
+            // One that rolls is not solid. The server pushes whoever is in its way.
+            uint layer = tick >= frame.Balls[i].From ? WorldLayer | SmoothLayer : 0;
+            if (PhysicsServer3D.BodyGetCollisionLayer(balls[i]) != layer)
+                PhysicsServer3D.BodySetCollisionLayer(balls[i], layer);
         }
     }
 
@@ -327,6 +359,9 @@ public sealed class GodotCollision : ICollisionWorld
             PhysicsServer3D.FreeRid(ruins);
             PhysicsServer3D.FreeRid(door);
         }
+        foreach (var ball in _balls.Values.SelectMany(b => b))
+            PhysicsServer3D.FreeRid(ball);
+        _balls.Clear();
         _islands.Clear();
     }
 }

@@ -336,7 +336,12 @@ public sealed class ClientSession : IDisposable
     public const int FirstTablet = 64;
     /// <summary>How the stones of a puzzle stand: whether each glows, when it was touched (from 1), or which way it points.</summary>
     /// <param name="Wrong">They were touched in the wrong order, and will soon go dark.</param>
-    public sealed record PuzzleState(byte[] Stones, bool Wrong);
+    /// <param name="Moves">How the balls got to where they are, if there are any.</param>
+    public sealed record PuzzleState(byte[] Stones, bool Wrong, BallMove[] Moves);
+    /// <summary>What fire or water the player carries in their hands, and until which tick.</summary>
+    public (Element What, uint Until) Carries { get; private set; }
+    /// <summary>What the plate says that the player stands on.</summary>
+    public (ushort Island, Whisper Says, Rune Rune) Heeds { get; private set; }
     private readonly Dictionary<ushort, PuzzleState> _puzzles = [];
     private readonly Dictionary<ushort, Rune?[]> _clues = [];
     public PuzzleState? PuzzleOn(ushort island) => _puzzles.GetValueOrDefault(island);
@@ -1091,8 +1096,8 @@ public sealed class ClientSession : IDisposable
                         frames.Add(frame);
                 if (!r.Failed)
                 {
-                    // Whether a vault is open comes with its puzzle.
-                    Frames.Replace(frames.Select(f => Frames.Get(f.Id) is { Open: true } known && known.ShapeSeed == f.ShapeSeed ? f with { Open = true } : f).ToList());
+                    // Whether a vault is open comes with its puzzle, and where its balls lie.
+                    Frames.Replace(frames.Select(f => Frames.Get(f.Id) is { } known && known.ShapeSeed == f.ShapeSeed ? f with { Open = known.Open, Balls = known.Balls } : f).ToList());
                     foreach (ushort left in _picked.Keys.Where(id => Frames.Get(id) == null).ToList())
                         _picked.Remove(left);
                     foreach (ushort left in _puzzles.Keys.Where(id => Frames.Get(id) == null).ToList())
@@ -1106,14 +1111,25 @@ public sealed class ClientSession : IDisposable
                 var stones = new byte[r.Byte()];
                 for (int i = 0; i < stones.Length; i++)
                     stones[i] = r.Byte();
+                var moves = new List<BallMove>();
+                while (!r.Failed && r.Remaining > 0)
+                    moves.Add(new BallMove(r.Byte(), r.UInt32(), r.UInt32()));
                 if (r.Failed)
                     break;
-                _puzzles[on] = new PuzzleState(stones, wrong);
-                if (Frames.Get(on) is { } its && its.Open != unlocked)
-                    Frames.Set(its with { Open = unlocked });
+                _puzzles[on] = new PuzzleState(stones, wrong, [.. moves]);
+                if (Frames.Get(on) is { } its && (its.Open != unlocked || moves.Count > 0))
+                    Frames.Set(its with { Open = unlocked, Balls = moves.Count == 0 ? [] : IslandShape.Of(its.ShapeSeed, its.Radius).BallsAt(stones, [.. moves]) });
                 PuzzleChanged?.Invoke(on);
                 break;
             }
+            case MessageType.Carries:
+                if (((Element)r.Byte(), r.UInt32()) is var carries && !r.Failed)
+                    Carries = carries;
+                break;
+            case MessageType.Whisper:
+                if ((r.UInt16(), (Whisper)r.Byte(), (Rune)r.Byte()) is var heeds && !r.Failed)
+                    Heeds = heeds;
+                break;
             case MessageType.Tablet:
             {
                 ushort on = r.UInt16();

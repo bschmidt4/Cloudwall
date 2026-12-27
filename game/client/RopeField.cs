@@ -47,6 +47,11 @@ public partial class RopeField(ClientSession session, ChargeField effects, Godot
             Holds = true;
             return;
         }
+        if (!Locomotion.CanThrow(me))
+        {
+            Prompt = "You are out of breath";
+            return;
+        }
         Holds = Locomotion.HookFrom(session.Here, yaw, pitch, me.Grapple, solid) != null;
         Prompt = Holds ? "Click: throw the hook" : "Look at rock or wood to throw the hook at";
     }
@@ -80,8 +85,10 @@ public partial class RopeField(ClientSession session, ChargeField effects, Godot
             AddChild(rope.Line);
             AddChild(rope.Hook);
         }
-        if (rope.Tied != to)
-            (rope.Tied, rope.Flown) = (to, 0f);
+        // A small correction is not another throw.
+        if (rope.Tied.Frame != to.Frame || NVector3.Distance(rope.Tied.At, to.At) > 0.5f)
+            rope.Flown = 0f;
+        rope.Tied = to;
         float far = hand.DistanceTo(end), before = rope.Flown;
         rope.Flown = Mathf.Min(1f, rope.Flown + delta * 70f / Mathf.Max(far, 1f));
         if (before < 1f && rope.Flown >= 1f)

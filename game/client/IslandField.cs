@@ -111,7 +111,7 @@ public partial class IslandField : Node3D
                 News?.Invoke("The vault of this island is open!");
             else if (!frame.Open)
                 _shut.Add(frame.Id);
-            view.Puzzle!.Show(_session.PuzzleOn(frame.Id), frame.Open, (float)GetProcessDeltaTime());
+            view.Puzzle!.Show(_session.PuzzleOn(frame.Id), frame.Open, tick, (float)GetProcessDeltaTime());
             view.Position = at.ToGodot() - new Vector3(0, SunkBy(at, view.Shape!), 0);
             float away = frame.Id == aboard ? 0f : MathF.Max(0f, ((view.Position - here) with { Y = 0f }).Length() - frame.Radius);
             if (frame.LeavesAt != 0 && away < Near + (frame.Radius > IslandShape.FarFrom ? 150f : 0f) && !(away >= nearest?.Away))
@@ -129,6 +129,10 @@ public partial class IslandField : Node3D
         if (aboard == island.Id && _views[aboard].Shape! is var shape && _session.Predicted.Position is var me
             && (me - shape.Site(SiteKind.Vault).At with { Y = me.Y }).Length() < HintsWithin)
             Text += "\n" + PuzzleView.Hint(shape, _session.CluesFor(aboard), island.Open);
+        if (_session.Heeds is var heeds && heeds.Says != Whisper.Nothing && heeds.Island == aboard)
+            Text += "\n" + PuzzleView.Told(heeds.Says, heeds.Rune);
+        if (_session.Carries is var carries && carries.What != Element.None && carries.Until > tick)
+            Text += $"\nYou carry {(carries.What == Element.Fire ? "fire" : "water")} in your hands for {(carries.Until - tick) * SimConfig.TickDelta:0} more seconds";
         if (aboard == island.Id && aboard != _landedOn && _session.Predicted.Grounded)
         {
             _landedOn = aboard;

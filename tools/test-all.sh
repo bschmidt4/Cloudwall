@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds everything, then runs the unit tests and every game check side by side. With "load", also runs the
+# Builds everything, then runs the unit tests and every game check side by side. With "load-only" it runs only the load tests, and with "load" also the
 # 200-player load tests with 20,000 pieces, 2,000 logs, 300 animals and 200 fires in the rain afterwards, on their own so that nothing
 # disturbs the timing: first a peaceful crowd, then a battle in which everyone is armed, then a raid with cannons, powder and staffs, then a crowd in which everyone talks, then 60 of them on one cloud island, then everyone on their own way across the land. MAP=testland does it on the small land. Logs go to the folder it prints.
 cd "$(dirname "$0")/.." || exit 1
@@ -22,6 +22,9 @@ island() {
   wait "${w[@]}"; kill $s $q
 }
 declare -A JOBS
+BAD=0
+LAND="${MAP:-mainland}"
+if [ "$1" != load-only ]; then
 dotnet tests/Cloudwall.Tests/bin/Debug/net10.0/Cloudwall.Tests.dll > "$D/unit.txt" 2>&1 & JOBS[unit]=$!
 for script in tools/test-*.sh; do
   t=$(basename "$script" .sh); t=${t#test-}
@@ -30,8 +33,6 @@ for script in tools/test-*.sh; do
   while [ "$(jobs -rp | wc -l)" -ge "${AT_ONCE:-12}" ]; do sleep 0.3; done
   P=$((P+10)); bash "$script" $P > "$D/$t.txt" 2>&1 & JOBS[$t]=$!
 done
-BAD=0
-LAND="${MAP:-mainland}"
 for t in "${!JOBS[@]}"; do wait ${JOBS[$t]} && echo "PASS $t" || { echo "FAIL $t"; BAD=1; grep -E -A6 'PROBLEM|FAIL|^failed ' "$D/$t.txt" | head -20; }; done
 # It measures timing, so it runs alone.
 island $((P+10)) > "$D/island.txt" 2>&1
@@ -39,6 +40,7 @@ island $((P+10)) > "$D/island.txt" 2>&1
 # and there may be only a few.
 smooth() { [ "$(grep -cE 'corrections=(0 |[1-3] largest=0\.0[0-4][0-9]m)' "$D/island.txt")" = 2 ]; }
 smooth && echo "PASS island" || { echo "FAIL island"; BAD=1; grep RESULT "$D/island.txt"; }
+fi
 # The name of a scenario, and any other flags for its server, and where they start
 load() {
   "$G" --headless --path game -- --server --map "$LAND" ${3---start 0} --pieces 20000 --logs 2000 --rolling 30 ${2:-} --animals 300 --fires 200 --weather rain --metrics "$W/$1.csv" --world "$W/$1.db" --port $((P+30)) > "$D/$1-server.txt" 2>&1 & S=$!
@@ -53,7 +55,7 @@ load() {
   # until then they are still downloading the houses around them, which happens once. Voices may take 16 KB/s more, if everyone talks all the time.
   awk -F, -v most=$([ $1 = voices ] && echo 48 || echo 32) -v first=$([ $1 = voices ] && echo 90 || echo 97) 'NR==1 {print} $2==200 {print; n++; if ($6 < (n > 1 ? 99 : first) || $8 > 0 || (n > 1 && $7 > most)) bad=1} END {exit !(n > 2 && !bad)}' "$D/$1.csv" && grep -q RESULT "$D/$1-bots.txt" && ! grep -q PROBLEM "$D/$1-bots.txt" && echo "PASS load $1" || { echo "FAIL load $1"; BAD=1; }
 }
-if [ "$1" = load ]; then
+if [ "$1" = load ] || [ "$1" = load-only ]; then
   load crowd
   load battle --shortcuts
   load raid "--shortcuts --house-owner bot1"

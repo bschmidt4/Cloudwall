@@ -197,6 +197,8 @@ public sealed partial class GameServer
             return Fly(arrow);
         }
         End(arrow, when, end.Value);
+        if (arrow.Shot.Look == ShotLook.Fire && end != ArrowEnd.Lost)
+            Kindle(place, when + arrow.Lead);
         if (animal != null)
             Wound(arrow.By!, animal, arrow.DamageAt(place) + arrow.Poison, peaceful: arrow.Peaceful);
         // Nobody can be hurt where a peaceful one came from, so nobody could stop whoever burns a house down from there.

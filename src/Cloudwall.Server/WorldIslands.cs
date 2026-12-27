@@ -44,6 +44,7 @@ public sealed class WorldIslands
     /// <summary>Where someone can stand at each of those.</summary>
     private readonly Vector3[] _ledges;
 
+    private readonly IReadOnlyList<PuzzleKind>? _kinds;
     private Task<Island?>? _planned;
     private readonly bool _waits;
     private readonly float _poorestGlide;
@@ -56,8 +57,10 @@ public sealed class WorldIslands
 
     /// <param name="poorestGlide">How far everyone gets for each meter down at the very least.</param>
     /// <param name="random">For tests, so that the same happens every time.</param>
-    public WorldIslands(LandMap land, IslandRules rules, WorldChanges? saved, uint tick, float poorestGlide, Random? random = null)
+    /// <param name="kinds">For checks: the puzzles that islands get, by turns.</param>
+    public WorldIslands(LandMap land, IslandRules rules, WorldChanges? saved, uint tick, float poorestGlide, Random? random = null, IReadOnlyList<PuzzleKind>? kinds = null)
     {
+        _kinds = kinds;
         (_land, _rules, _random, _waits, _poorestGlide) = (land, rules, random ?? new Random(), random != null, poorestGlide);
         float larger = MathF.Max(1f, land.Radius / 1000f);
         (_wanted, _wantedFar) = ((int)MathF.Round(rules.Count * larger), (int)MathF.Round((rules.Far?.Count ?? 0) * larger));
@@ -88,7 +91,7 @@ public sealed class WorldIslands
             var island = _islands[s.Id] = Timed(frame, s.Secret, tick, s.Puzzle, (uint)fell);
             (island.Gone, island.Stocked, island.Vaulted) = (s.Gone, s.Stocked, s.Puzzle != null);
             if (island.Puzzle.Solved && !s.Open)
-                Open(s.Id);
+                Refresh(s.Id);
         }
         // The first time, some are already on their way.
         bool young = saved is not { Islands.Count: > 0 };
@@ -167,8 +170,10 @@ public sealed class WorldIslands
         Frame = _islands[id].Frame with { FallsAt = tick, LeavesAt = tick }, LeavesAt = tick, LostAt = tick + MovingFrame.FallTicks, GoneAt = tick + MovingFrame.FallTicks + 5 * SimConfig.TickRate,
     };
 
-    /// <summary>Someone solved the puzzle of an island.</summary>
-    public Island Open(ushort id) => _islands[id] = _islands[id] with { Frame = _islands[id].Frame with { Open = true } };
+    /// <summary>The puzzle of an island changed, and with that perhaps where its balls lie and whether its vault is open.</summary>
+    public Island Refresh(ushort id) => _islands[id] = Refreshed(_islands[id]);
+
+    private static Island Refreshed(Island i) => i with { Frame = i.Frame with { Open = i.Puzzle.Solved, Balls = i.Shape.BallsAt(i.Puzzle.State, i.Puzzle.Moves) } };
 
     /// <summary>How far the nearest cliff is from the edge of an island.</summary>
     public float GapAt(Vector2 at, float radius)
@@ -255,7 +260,9 @@ public sealed class WorldIslands
             else if (Vector2.Dot(new(at.X, at.Z), new(frame.Velocity.X, frame.Velocity.Z)) > 0f)
                 break;
         }
-        return new Island(frame with { LeavesAt = leaves }, secret, leaves, lost, gone) { Puzzle = new IslandPuzzle(IslandShape.Of(frame.ShapeSeed, frame.Radius), secret, puzzle, frame.Open) };
+        var shape = IslandShape.Of(frame.ShapeSeed, frame.Radius);
+        var island = new Island(frame with { LeavesAt = leaves }, secret, leaves, lost, gone) { Puzzle = IslandPuzzle.For(shape, secret, puzzle, frame.Open) };
+        return island with { Frame = island.Frame with { Balls = shape.BallsAt(island.Puzzle.State, island.Puzzle.Moves) } };
     }
 
     /// <summary>Tries to add a new island. That often fails, because it would come too close to another one.</summary>
@@ -281,7 +288,8 @@ public sealed class WorldIslands
         float Between(float least, float most) => least + (most - least) * _random.NextSingle();
         var r = distant && _rules.Far is { } f ? (f.LeastRadius, f.MostRadius, f.LeastStay, f.MostStay, f.Falls, f.LeastGap, f.MostGap, f.Reach, f.GoneAt)
             : (_rules.LeastRadius, _rules.MostRadius, _rules.LeastStay, _rules.MostStay, _rules.Falls, _rules.LeastGap, _rules.MostGap, _rules.Reach, _rules.GoneAt);
-        float angle = Between(0f, MathF.Tau), radius = MathF.Round(Between(r.LeastRadius, r.MostRadius)), wanted = Between(r.LeastGap, r.MostGap);
+        // Never a whole number, see IslandShape.Newer.
+        float angle = Between(0f, MathF.Tau), radius = MathF.Floor(Between(r.LeastRadius, r.MostRadius - 0.01f)) + 0.5f, wanted = Between(r.LeastGap, r.MostGap);
         Vector2 outward = new(MathF.Cos(angle), MathF.Sin(angle)), along = new Vector2(-outward.Y, outward.X) * (_random.Next(2) == 0 ? 1f : -1f);
         // Move the line out or in until it passes the cliffs at the right distance. They are uneven, so that takes a few tries.
         float step = distant ? 60f : 10f;
@@ -309,7 +317,10 @@ public sealed class WorldIslands
             return null;
         // Lower than all of the cliffs it passes, so that someone can glide to it from any of them, with wind that carries them back up onto any.
         var (low, high) = distant ? (_usualCliff, _usualCliff) : CliffsAlong(gaps, k => outward * far + along * ((k - half) * step), radius);
-        uint seed = (uint)_random.NextInt64(1, uint.MaxValue);
+        uint seed;
+        do
+            seed = (uint)_random.NextInt64(1, uint.MaxValue);
+        while (_kinds is { Count: > 0 } && new IslandShape(seed, radius).Puzzle != _kinds[id % _kinds.Count]);
         var shape = IslandShape.Of(seed, radius);
         float y = distant ? low + Between(_rules.Far!.Lowest, _rules.Far.Highest) : low - _rules.Below - shape.Site(SiteKind.Vault).At.Y;
         Vector2 start = outward * far + along * ((first - half + (last - first) * part) * step);

@@ -15,6 +15,9 @@ namespace Cloudwall.Shared.Sim;
 /// <param name="Top">How high its highest ground is.</param>
 public sealed record MovingFrame(ushort Id, Vector3 Origin, Vector3 Velocity, uint StartTick, float Radius, float Below, float Above, uint ShapeSeed = 0, Vector3 WindFrom = default, float Wind = 0f, uint LeavesAt = 0, bool Open = false, uint FallsAt = 0, float Top = float.MaxValue)
 {
+    /// <summary>Balls of stone that belong to its puzzle, each solid from some tick on. Not sent with the rest either.</summary>
+    public (Vector3 At, uint From)[] Balls { get; init; } = [];
+
     /// <summary>Whoever is further than this above the ground of a falling island is left behind in the air, or it would drag them down with it.</summary>
     private const float Leap = 4f;
 

@@ -44,5 +44,10 @@ public sealed record LootTable(int Picks, IReadOnlyList<Loot> Of, float Second)
 public sealed record TreasureRules(LootTable Ruins, LootTable Vault, LootTable Essences, LootTable FarRuins, LootTable FarVault)
 {
     public ItemStack[] ForRuin(bool far, ref Dice dice) => (far ? FarRuins : Ruins).Fill(ref dice);
-    public ItemStack[] ForVault(bool far, ref Dice dice) => [.. (far ? FarVault : Vault).Fill(ref dice), .. (far ? Essences with { Picks = Essences.Picks * 2 } : Essences).Fill(ref dice)];
+    /// <param name="together">Whether it takes more than one person to open it. Then there is more to share.</param>
+    public ItemStack[] ForVault(bool far, bool together, ref Dice dice)
+    {
+        var (vault, more) = (far ? FarVault : Vault, together ? 1 : 0);
+        return [.. (vault with { Picks = vault.Picks + more * 2 }).Fill(ref dice), .. (Essences with { Picks = Essences.Picks * (far ? 2 : 1) + more }).Fill(ref dice)];
+    }
 }

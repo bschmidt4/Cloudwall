@@ -34,10 +34,13 @@ public static partial class Locomotion
         return world.Hook(head, head + CannonRules.Way(yaw, pitch) * reach, out var at, out ushort frame) ? (at, frame) : null;
     }
 
+    /// <summary>Whether someone has enough breath left to throw it.</summary>
+    public static bool CanThrow(in MoveState s) => !s.Has(MoveFlags.Exhausted) && s.Stamina > ThrowCost;
+
     /// <summary>One press of the button throws the hook. Returns whether it flew, even if it held on to nothing.</summary>
     private static bool Throw(ref MoveState s, in PlayerInput input, bool clicked, Vector3 feet, ICollisionWorld world, FrameTable frames, double tick)
     {
-        if (!clicked || s.Grapple == 0 || s.Rope > 0f || s.Burden != Burden.None || s.Down > 0 || s.Stagger > 0 || s.Dodge > 0 || s.AttackCooldown > 0 || s.Has(MoveFlags.Exhausted))
+        if (!clicked || s.Grapple == 0 || s.Rope > 0f || s.Burden != Burden.None || s.Down > 0 || s.Stagger > 0 || s.Dodge > 0 || s.AttackCooldown > 0 || !CanThrow(s))
             return false;
         s.Spend(ThrowCost);
         s.AttackCooldown = AttackTicks;
@@ -45,7 +48,8 @@ public static partial class Locomotion
         if (HookFrom(feet, input.YawRadians, input.PitchRadians, s.Grapple, world) is not var (at, frame))
             return true;
         (s.HookFrame, s.Hook, s.Rope) = (frame, at - frames.PositionAt(frame, tick), MathF.Max(ShortestRope, Vector3.Distance(at, feet + Chest)));
-        s.Set(MoveFlags.Climbing | MoveFlags.Swimming | MoveFlags.Gliding, false);
+        // Whoever swims goes on doing so, or each throw would save them from drowning.
+        s.Set(MoveFlags.Climbing | MoveFlags.Gliding, false);
         return true;
     }
 
@@ -78,13 +82,16 @@ public static partial class Locomotion
                 s.Unhook();
             return false;
         }
-        s.Set(MoveFlags.Climbing | MoveFlags.Swimming | MoveFlags.Gliding, false);
+        s.Set(MoveFlags.Climbing | MoveFlags.Gliding, false);
+        if (!swims)
+            s.Set(MoveFlags.Swimming, false);
         Vector3 velocity = s.Velocity + direction * (SwingPush * dt) - new Vector3(0f, Gravity * dt, 0f);
         if (s.Rope > 0f)
         {
             s.Spend(pulls ? PullCost : SwingCost);
             if (pulls)
-                s.Rope = MathF.Max(ShortestRope, MathF.Min(s.Rope, far) - PullSpeed * dt);
+                // Something in the way holds them back, but doesn't tear the rope out of their hands.
+                s.Rope = MathF.Max(ShortestRope, MathF.Min(s.Rope, MathF.Max(MathF.Min(s.Rope, far) - PullSpeed * dt, far - 1f)));
             else if (down)
                 s.Rope = MathF.Min(s.Grapple, s.Rope + PayOutSpeed * dt);
             // Wherever they would get to, no further from the hook than the rope is long. What that takes away of their speed is what makes them swing.
@@ -99,7 +106,19 @@ public static partial class Locomotion
         s.Facing = input.YawRadians;
         Vector3 horizontal = velocity with { Y = 0f };
         float vertical = MathF.Max(velocity.Y, -MaxFallSpeed);
-        bool grounded = SlideThroughAir(ref feet, ref horizontal, ref vertical, world, out Vector3 wall);
+        bool grounded;
+        Vector3 wall = default;
+        // Pulled along the ground rather than up from it
+        if (s.Grounded && vertical < 1f)
+        {
+            SlideAlongGround(ref feet, ref horizontal, world);
+            grounded = world.Sweep(feet, new Vector3(0f, -StepHeight, 0f), out var floor) && floor.Normal.Y >= MinFloorY;
+            if (grounded)
+                feet += floor.Travel;
+            vertical = 0f;
+        }
+        else
+            grounded = SlideThroughAir(ref feet, ref horizontal, ref vertical, world, out wall);
         s.Velocity = horizontal with { Y = vertical };
         s.Set(MoveFlags.Grounded, grounded);
         s.AirTicks = grounded ? (byte)0 : byte.MaxValue;

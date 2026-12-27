@@ -652,7 +652,15 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>The stone or tablet of a puzzle that E would touch.</summary>
     private int? _stone;
     private string StonePrompt => _stone is not { } stone || _islands.Of(_session.Predicted.Frame)?.Shape is not { } shape ? ""
-        : stone >= ClientSession.FirstTablet ? "E: read the tablet" : shape.Puzzle == PuzzleKind.Wind ? "E: turn the pillar" : $"E: touch the rune of the {shape.Stones[stone].Rune}";
+        : stone >= ClientSession.FirstTablet ? "E: read the tablet" : shape.Puzzle switch
+        {
+            PuzzleKind.Wind => "E: turn the pillar",
+            PuzzleKind.Beams => "E: turn the mirror",
+            PuzzleKind.Balls => stone == shape.StateCount ? "E: put the balls back" : "E: push the ball",
+            PuzzleKind.Elements when shape.Gives(stone) is not Element.None and var gives => gives == Element.Fire ? "E: take fire" : "E: take water",
+            PuzzleKind.Elements => _session.Carries.What switch { Element.Fire => "E: put the fire in", Element.Water => "E: pour the water in", _ => "The bowl needs fire or water" },
+            _ => $"E: touch the rune of the {shape.Stones[stone].Rune}",
+        };
     /// <summary>Whether the player looks at a chest with nothing in it.</summary>
     private bool _emptied;
 
@@ -702,9 +710,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 for (int i = 0; i < shape.Stones.Count + shape.Tablets.Count; i++)
                 {
                     bool tablet = i >= shape.Stones.Count;
-                    var at = aboard + (tablet ? shape.Tablets[i - shape.Stones.Count] : shape.Stones[i]).At;
+                    var at = aboard + (tablet ? shape.Tablets[i - shape.Stones.Count].At : shape.PlaceOf(i, _session.PuzzleOn(island)?.Stones));
                     // The top must be in sight, just as the server has it.
-                    float high = shape.HeightOf(tablet);
+                    float high = (tablet ? IslandShape.TabletSize : shape.SizeOf(i)).Y;
                     if (NVector3.Distance(at + new NVector3(0f, high + 0.15f, 0f), chest) <= PickUpReach && InSight(at + new NVector3(0f, high - 0.15f, 0f))
                         && NVector3.Dot(NVector3.Normalize(at + new NVector3(0f, high * 0.7f, 0f) - eye), look) is var dot && dot > bestDot)
                         (_target, _find, _stone, _aim, bestDot) = (null, null, tablet ? i - shape.Stones.Count + ClientSession.FirstTablet : i, dot, dot);

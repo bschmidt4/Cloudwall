@@ -173,6 +173,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             Caves = !args.Has("no-caves"),
             Islands = !args.Has("no-islands"),
             IslandSeed = args.Get("island-seed", -1) is >= 0 and var islands ? islands : null,
+            Puzzles = args.Get("puzzles", "") is { Length: > 0 } kinds ? [.. kinds.Split(',').Select(k => Enum.Parse<PuzzleKind>(k, ignoreCase: true))] : null,
             BuildingsLoaded = builds => _buildings = new BuildingCollision(builds, GetWorld3D().Space),
             // Far below the clouds, so the fall lasts about 17 seconds.
             VoidHeight = -850f,

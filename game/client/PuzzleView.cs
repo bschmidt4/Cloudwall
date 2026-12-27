@@ -41,6 +41,13 @@ public partial class PuzzleView : Node3D
             Mesh = new BoxMesh { Size = door.Size.ToGodot() }, MaterialOverride = Look.Material("cloth", ("color", new Color(0.45f, 0.4f, 0.52f))), Position = door.Center.ToGodot(),
             Quaternion = new Quaternion(door.Turn.X, door.Turn.Y, door.Turn.Z, door.Turn.W),
         });
+        foreach (var plate in shape.Plates)
+            _pads.Add(Pad(plate, shape.Puzzle == PuzzleKind.Voices ? IslandShape.PlateRadius : 1f));
+        if (shape.Puzzle is PuzzleKind.Balls or PuzzleKind.Beams or PuzzleKind.Elements)
+        {
+            BuildOthers();
+            return;
+        }
         foreach (var stone in shape.Stones)
             if (shape.Puzzle == PuzzleKind.Wind)
             {
@@ -59,6 +66,142 @@ public partial class PuzzleView : Node3D
             var to = shape.CellAt(path[1]) - shape.CellAt(path[0]);
             arrow.Rotation = new Vector3(0, MathF.Atan2(to.X, to.Z), 0);
         }
+    }
+
+    private static readonly StandardMaterial3D Granite = Plain(new Color(0.55f, 0.52f, 0.5f)), Silver = Plain(new Color(0.85f, 0.92f, 1f), 0.25f), Crystal = Plain(new Color(0.5f, 0.45f, 0.75f)), Lit = Plain(new Color(1f, 0.9f, 0.5f), 2.5f),
+        Frozen = Plain(new Color(0.75f, 0.92f, 1f), 0.15f), Burning = Plain(new Color(1f, 0.5f, 0.12f), 3f), Watery = Plain(new Color(0.15f, 0.45f, 0.85f), 0.2f);
+    private static readonly StandardMaterial3D Ray = new()
+    {
+        AlbedoColor = new Color(1f, 0.93f, 0.55f, 0.75f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+    };
+    /// <summary>Balls, mirrors, or what each bowl holds.</summary>
+    private readonly List<Node3D> _things = [];
+    private readonly List<MeshInstance3D> _pads = [], _crystals = [];
+
+    /// <summary>A round plate, flat on the ground.</summary>
+    private MeshInstance3D Pad(PuzzleStone at, float radius)
+    {
+        var pad = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = radius, BottomRadius = radius + 0.1f, Height = 0.12f, RadialSegments = 24, Rings = 1 }, MaterialOverride = Dark, Position = at.At.ToGodot() + new Vector3(0, 0.05f, 0) };
+        AddChild(pad);
+        return pad;
+    }
+
+    private MeshInstance3D Part(Node3D to, Mesh mesh, Material material, float high = 0f)
+    {
+        var part = new MeshInstance3D { Mesh = mesh, MaterialOverride = material, Position = new Vector3(0, high, 0) };
+        to.AddChild(part);
+        return part;
+    }
+
+    private void BuildOthers()
+    {
+        for (int i = 0; i < _shape.Stones.Count; i++)
+        {
+            var stone = _shape.Stones[i];
+            var size = _shape.SizeOf(i);
+            if (_shape.Puzzle == PuzzleKind.Balls && i == _shape.StateCount)
+            {
+                Plate(stone, "Back", size);
+                continue;
+            }
+            var node = new Node3D { Position = stone.At.ToGodot(), Rotation = new Vector3(0, stone.Yaw, 0) };
+            AddChild(node);
+            if (_shape.Puzzle == PuzzleKind.Balls)
+            {
+                Part(node, new SphereMesh { Radius = IslandShape.BallRadius, Height = IslandShape.BallRadius * 2f, RadialSegments = 24, Rings = 12 }, Granite);
+                // Something on it that shows how it turns
+                Part(node, new TorusMesh { InnerRadius = IslandShape.BallRadius - 0.06f, OuterRadius = IslandShape.BallRadius + 0.03f, Rings = 24, RingSegments = 6 }, Gold);
+            }
+            else if (_shape.Puzzle == PuzzleKind.Beams)
+            {
+                Part(node, new BoxMesh { Size = new Vector3(1.1f, 0.75f, 0.06f) }, Silver, size.Y + 0.42f);
+                Part(node, new BoxMesh { Size = new Vector3(1.2f, 0.06f, 0.1f) }, Gold, size.Y + 0.82f);
+            }
+            else if (_shape.Gives(i) is not Element.None and var gives)
+            {
+                var light = gives == Element.Fire ? Part(node, new CylinderMesh { TopRadius = 0f, BottomRadius = 0.32f, Height = 0.9f, RadialSegments = 8 }, Burning, size.Y + 0.4f)
+                    : Part(node, new CylinderMesh { TopRadius = 0.4f, BottomRadius = 0.4f, Height = 0.1f, RadialSegments = 16 }, Watery, size.Y + 0.06f);
+                if (gives == Element.Water)
+                    Part(light, new CylinderMesh { TopRadius = 0.05f, BottomRadius = 0.12f, Height = 0.5f, RadialSegments = 8 }, Watery, 0.25f);
+                continue;
+            }
+            else
+            {
+                Plate(stone, _shape.Wanted(i) == Bowl.Fire ? "Fire" : "Water", size);
+                foreach (var plate in _plates[^1])
+                    plate.MaterialOverride = _shape.Wanted(i) == Bowl.Fire ? Burning : Watery;
+                _plates[^1][1].Visible = false;
+                var inside = new Node3D { Position = new Vector3(0, size.Y, 0) };
+                node.AddChild(inside);
+                // In the order of what a bowl can hold
+                Part(inside, new BoxMesh { Size = new Vector3(0.55f, 0.5f, 0.55f) }, Frozen, 0.25f);
+                Part(inside, new CylinderMesh { TopRadius = 0.35f, BottomRadius = 0.35f, Height = 0.04f, RadialSegments = 16 }, Dark, 0.02f);
+                Part(inside, new CylinderMesh { TopRadius = 0f, BottomRadius = 0.3f, Height = 0.8f, RadialSegments = 8 }, Burning, 0.4f);
+                Part(inside, new CylinderMesh { TopRadius = 0.38f, BottomRadius = 0.38f, Height = 0.12f, RadialSegments = 16 }, Watery, 0.06f);
+                node = inside;
+            }
+            _things.Add(node);
+        }
+        if (_shape.Puzzle != PuzzleKind.Beams)
+            return;
+        foreach (var mark in _shape.Marks)
+        {
+            var node = new Node3D { Position = mark.At.ToGodot(), Rotation = new Vector3(0, mark.Yaw + Mathf.Pi / 4f, 0) };
+            AddChild(node);
+            _crystals.Add(Part(node, new PrismMesh { Size = new Vector3(0.5f, 0.8f, 0.5f) }, Crystal, IslandShape.CrystalSize.Y + 0.1f));
+        }
+        Part(this, new SphereMesh { Radius = 0.3f, Height = 0.6f }, Lit).Position = _shape.Mouth!.Value.At.ToGodot() + new Vector3(0, IslandShape.MouthSize.Y + 0.2f, 0);
+    }
+
+    /// <summary>Draws the light from its lens to wherever it ends.</summary>
+    private void Beam(byte[] turned)
+    {
+        foreach (var old in _wind.GetChildren())
+            old.QueueFree();
+        List<(int X, int Z)> path = [], passed = [];
+        _shape.Shine(turned, path, passed);
+        foreach (var (from, to) in path.Zip(path.Skip(1)).Distinct())
+        {
+            Vector3 a = _shape.CellAt(from).ToGodot(), b = _shape.CellAt(to).ToGodot();
+            // The walls of the vault stop it.
+            if (to == (0, 0))
+                b = b.MoveToward(a, 1.9f);
+            if (a.DistanceTo(b) > 0.05f)
+                _wind.AddChild(new MeshInstance3D
+                {
+                    Mesh = new BoxMesh { Size = new Vector3(0.09f, 0.09f, a.DistanceTo(b)) }, MaterialOverride = Ray, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    Transform = new Transform3D(Basis.LookingAt((b - a).Normalized()), (a + b) / 2f + new Vector3(0, IslandShape.PillarSize.Y + 0.42f, 0)),
+                });
+        }
+        for (int i = 0; i < _crystals.Count; i++)
+            _crystals[i].MaterialOverride = passed.Contains(_shape.Marks[i].Cell) ? Lit : Crystal;
+    }
+
+    private void ShowOthers(ClientSession.PuzzleState state, double tick, float delta)
+    {
+        for (int i = 0; i < _things.Count; i++)
+        {
+            var thing = _things[i];
+            if (_shape.Puzzle == PuzzleKind.Balls && i < state.Moves.Length)
+            {
+                var (at, size) = _shape.BallAt(state.Stones[i], state.Moves[i], tick);
+                Vector3 to = at.ToGodot(), way = (to - thing.Position) with { Y = 0f };
+                if (IslandShape.Rolls(state.Stones[i], state.Moves[i]) && way.Length() is > 0.001f and < 1f)
+                    thing.Basis = new Basis(Vector3.Up.Cross(way.Normalized()), way.Length() / IslandShape.BallRadius) * thing.Basis.Orthonormalized();
+                thing.Position = to;
+                thing.Scale = Vector3.One * Mathf.Max(size, 0.01f);
+            }
+            else if (_shape.Puzzle == PuzzleKind.Beams)
+                thing.Rotation = new Vector3(0, Mathf.LerpAngle(thing.Rotation.Y, _shape.VaultYaw + (state.Stones[i] == 0 ? -1f : 1f) * Mathf.Pi / 4f, Mathf.Min(1f, delta * 10f)), 0);
+            else if (_shape.Puzzle == PuzzleKind.Elements)
+                for (int k = 0; k < thing.GetChildCount(); k++)
+                    thing.GetChild<Node3D>(k).Visible = k == state.Stones[i];
+        }
+        if (_shape.Puzzle == PuzzleKind.Balls)
+            for (int i = 0; i < _pads.Count; i++)
+                _pads[i].MaterialOverride = state.Stones.Select((s, k) => (s, k)).Any(b => IslandShape.CellOf(b.s) == _shape.Plates[i].Cell && tick >= state.Moves[b.k].Still) ? Glowing : Gold;
+        if (_shape.Puzzle == PuzzleKind.Beams && !_turned.AsSpan().SequenceEqual(state.Stones))
+            Beam(_turned = state.Stones);
     }
 
     private void Plate(PuzzleStone stone, string text, System.Numerics.Vector3 size)
@@ -103,16 +246,24 @@ public partial class PuzzleView : Node3D
         }
     }
 
-    public void Show(ClientSession.PuzzleState? state, bool open, float delta)
+    /// <param name="tick">The moment that everything is drawn at.</param>
+    public void Show(ClientSession.PuzzleState? state, bool open, double tick, float delta)
     {
         _open = Mathf.MoveToward(_open, open ? 1f : 0f, delta / 2.5f);
         _door.Position = _shape.Door.Center.ToGodot() - new Vector3(0, _open * (_shape.Door.Size.Y + 0.1f), 0);
         _door.Visible = _open < 1f;
-        if (state == null || state.Stones.Length != _shape.Stones.Count)
+        if (state == null || state.Stones.Length != _shape.StateCount || _shape.Puzzle == PuzzleKind.Balls && state.Moves.Length != state.Stones.Length)
             return;
+        if (_things.Count > 0)
+        {
+            ShowOthers(state, tick, delta);
+            return;
+        }
         if (_shape.Puzzle != PuzzleKind.Wind)
         {
-            for (int i = 0; i < state.Stones.Length; i++)
+            for (int i = 0; i < _pads.Count; i++)
+                _pads[i].MaterialOverride = open || state.Stones[_shape.Stones.Count + i] != 0 ? Glowing : Gold;
+            for (int i = 0; i < _shape.Stones.Count; i++)
                 foreach (var part in _plates[i])
                     part.MaterialOverride = state.Stones[i] == 0 ? Dark : state.Wrong ? Wrong : Glowing;
             return;
@@ -124,9 +275,18 @@ public partial class PuzzleView : Node3D
     }
 
     /// <summary>For checks: how the stones are drawn right now, as the server would say it.</summary>
-    public byte[] Drawn => _shape.Puzzle == PuzzleKind.Wind
-        ? [.. _arrows.Select(a => (byte)(Mathf.PosMod(Mathf.RoundToInt((a.Rotation.Y - _shape.VaultYaw) / (Mathf.Pi / 2f)), 4)))]
-        : [.. _plates.Take(_shape.Stones.Count).Select(p => (byte)(p[0].MaterialOverride == Dark ? 0 : 1))];
+    public byte[] Drawn => _shape.Puzzle switch
+    {
+        PuzzleKind.Wind => [.. _arrows.Select(a => (byte)(Mathf.PosMod(Mathf.RoundToInt((a.Rotation.Y - _shape.VaultYaw) / (Mathf.Pi / 2f)), 4)))],
+        PuzzleKind.Balls => [.. _things.Select(t => (byte)Enumerable.Range(0, 25).MinBy(n => t.Position.DistanceTo(_shape.CellAt(IslandShape.CellOf((byte)n)).ToGodot())))],
+        PuzzleKind.Beams => [.. _things.Select(t => (byte)(Mathf.Sin(t.Rotation.Y - _shape.VaultYaw) < 0f ? 0 : 1))],
+        PuzzleKind.Elements => [.. _things.Select(t => (byte)Enumerable.Range(0, t.GetChildCount()).First(k => t.GetChild<Node3D>(k).Visible))],
+        _ => [.. _plates.Take(_shape.Stones.Count).Select(p => (byte)(p[0].MaterialOverride == Dark ? 0 : 1))],
+    };
+    /// <summary>What <see cref="Drawn"/> should be.</summary>
+    public byte[] Expected(byte[] state) => _shape.Puzzle is PuzzleKind.Glow or PuzzleKind.Order or PuzzleKind.Voices ? [.. state.Take(_shape.Stones.Count).Select(s => Math.Min((byte)1, s))] : state;
+    /// <summary>For checks: whether every crystal is drawn with light in it.</summary>
+    public bool AllLit => _crystals.All(c => c.MaterialOverride == Lit);
     public bool DoorDrawn => _door.Visible;
 
     /// <summary>What opens the vault, for someone who stands near it.</summary>
@@ -134,7 +294,21 @@ public partial class PuzzleView : Node3D
     {
         PuzzleKind.Glow => "The vault opens once every rune glows. Touching one changes others too",
         PuzzleKind.Wind => "The vault opens once the wind reaches it. Turn the pillars to lead it there",
+        PuzzleKind.Balls => "The vault opens once a ball lies on every plate. A ball rolls until something stops it",
+        PuzzleKind.Beams => "The vault opens once the light goes through every crystal. Turn the mirrors to lead it there",
+        PuzzleKind.Elements => "The vault opens once every bowl holds what its sign shows. Carry fire and water to them; some change another one too",
+        PuzzleKind.Voices => shape.Plates.Count > 1 ? "The runes answer while people stand on the plates in the ruins. Only those there see which rune comes next. Shout!"
+            : "The runes answer while someone stands on the plate in the ruins. Only they see which rune comes next. Shout!",
         _ => $"The vault opens once {IslandShape.OrderLength} runes are touched in the right order. " + (clues == null ? "Tablets in the ruins of this island tell it" : Known(clues)),
+    };
+
+    /// <summary>What someone sees who stands on a plate.</summary>
+    public static string Told(Whisper says, Rune rune) => says switch
+    {
+        Whisper.Alone => "The plate hums. Someone must stand on the other plate too",
+        Whisper.Wait => "The plate is dark. Wait",
+        Whisper.Rune => $"The plate shows the rune of the {rune}. Tell whoever is at the vault",
+        _ => "",
     };
 
     public static string Known(IReadOnlyList<Rune?> clues) => "You know: " + string.Join(", ", clues.Select((c, i) => $"{i + 1}. {(c is { } rune ? rune : "?")}"));
