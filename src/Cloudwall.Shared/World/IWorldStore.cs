@@ -81,12 +81,14 @@ public sealed class WorldChanges
     /// <summary>All islands there are, or null if that was not saved this time.</summary>
     public List<SavedIsland>? Islands { get; set; }
     public ushort NextIsland { get; set; } = 1;
+    /// <summary>All ships there are, or null if that was not saved this time. Always saved together with their pieces, and with the islands they may be tied to.</summary>
+    public List<SavedShip>? Ships { get; set; }
     /// <summary>Whether nothing but the way of the islands and the time players were last there changed.</summary>
     public bool Empty => Tiles.Count == 0 && Cellars.Count == 0 && Players.Count == 0 && Meetings.Count == 0
         && Objects.Count == 0 && GoneObjects.Count == 0 && GoneProps.Count == 0 && Plants.Count == 0
         && Buildings.Count == 0 && Pieces.Count == 0 && GoneBuildings.Count == 0 && GonePieces.Count == 0 && Allowances.Count == 0 && Clans.Count == 0
         && Crops.Count == 0 && GoneCrops.Count == 0 && Trees.Count == 0
-        && CellarOwners.Count == 0 && IdleCellars.Count == 0 && Rock.Count == 0 && !CavesPlaced && Islands == null;
+        && CellarOwners.Count == 0 && IdleCellars.Count == 0 && Rock.Count == 0 && !CavesPlaced && Islands == null && Ships == null;
 }
 
 public interface IWorldStore : IDisposable

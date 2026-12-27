@@ -1137,8 +1137,18 @@ public sealed class ClientSession : IDisposable
                 ReadShip(ref r);
                 break;
             case MessageType.ShipLeave:
-                if (r.UInt16() is var sailed && !r.Failed)
+                if (r.UInt16() is var sailed && !r.Failed && Frames.Ship(sailed) != null)
+                {
+                    // Someone may have taken it apart under them.
+                    if (Predicted.Frame == sailed)
+                    {
+                        var last = Frames.At(sailed, FrameTick(_stepped));
+                        var world = last.ToWorld(Predicted.Position);
+                        Predicted.Velocity = last.Out(Predicted.Velocity) + last.VelocityAt(world);
+                        (Predicted.Frame, Predicted.Position, Predicted.Facing) = (0, world, last.FacingOut(Predicted.Facing));
+                    }
                     Frames.RemoveShip(sailed);
+                }
                 break;
             case MessageType.ShipLegs:
                 while (r.Remaining > 0)
@@ -1331,16 +1341,18 @@ public sealed class ClientSession : IDisposable
                 Builds?.Forget(r.VarUInt());
                 break;
             case MessageType.PieceBuilt:
-                if (Builds?.Buildings.GetValueOrDefault(r.VarUInt()) is { } building && Piece.Read(ref r, Data.Pieces) is { } built)
-                    Builds.Add(building, built);
+                uint house = r.VarUInt();
+                if (Built.FirstOrDefault(b => b.Map.Buildings.ContainsKey(house)).Map is { } into && Piece.Read(ref r, Data.Pieces) is { } built)
+                    into.Add(into.Buildings[house], built);
                 break;
             case MessageType.PiecesGone:
                 for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
-                    Builds?.Remove(r.VarUInt());
+                    if (r.VarUInt() is var gone)
+                        FindPiece(gone)?.Map.Remove(gone);
                 break;
             case MessageType.PieceOpen:
                 if (r.VarUInt() is var door && r.Bool() is var open && !r.Failed)
-                    Builds?.SetOpen(door, open);
+                    FindPiece(door)?.Map.SetOpen(door, open);
                 break;
             case MessageType.Condition:
             {
@@ -1741,6 +1753,19 @@ public sealed class ClientSession : IDisposable
 
     /// <summary>For checks: how far a ship was from where it should have been when news of it came too late.</summary>
     public float LargestShipJump { get; private set; }
+
+    /// <summary>Everything built that the player knows of: all houses, and the hull of each ship.</summary>
+    private IEnumerable<(BuildingMap Map, ShipFrame? Ship)> Built =>
+        (Builds is { } houses ? [(houses, (ShipFrame?)null)] : Enumerable.Empty<(BuildingMap, ShipFrame?)>()).Concat(Frames.Ships.Where(s => s.Hull != null).Select(s => (s.Hull!, (ShipFrame?)s)));
+
+    /// <summary>A built piece, and the ship it is a part of, if it is.</summary>
+    public (BuildingMap Map, Building.Building Building, Piece Piece, ShipFrame? Ship)? FindPiece(uint id)
+    {
+        foreach (var (map, ship) in Built)
+            if (map.Find(id) is var (building, piece))
+                return (map, building, piece, ship);
+        return null;
+    }
 
     private void ReadShip(ref PacketReader r)
     {

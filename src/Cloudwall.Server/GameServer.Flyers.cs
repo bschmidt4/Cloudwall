@@ -338,7 +338,7 @@ public sealed partial class GameServer
     /// <summary>Nothing is sent to wait on an island that leaves or falls sooner than this.</summary>
     private const uint StaysFor = 60 * SimConfig.TickRate;
 
-    private bool Stays(ushort frame) => frame == 0 || (Islands?.All.TryGetValue(frame, out var island) == true ? CurrentTick + StaysFor < island.LeavesAt : Frames.Get(frame) != null);
+    private bool Stays(ushort frame) => frame == 0 || (Islands?.All.TryGetValue(frame, out var island) == true ? CurrentTick + StaysFor < island.LeavesAt : Frames.Has(frame));
 
     /// <summary>What becomes of what someone flew on without them.</summary>
     private void LeaveSteed(ServerPlayer p)

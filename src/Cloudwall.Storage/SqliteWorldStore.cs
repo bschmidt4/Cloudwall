@@ -15,7 +15,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 24;
+    private const int Version = 25;
 
     /// <summary>By name, because worlds of different ages have them in different orders.</summary>
     private const string PlayerColumns = "name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known, health, food, water, exposure, wet, effect, effect_for, slept, fate, cause, fate_by, bed_ready, powers, clan_ready, jobs";
@@ -191,6 +191,12 @@ public sealed class SqliteWorldStore : IWorldStore
                 ALTER TABLE objects ADD COLUMN owner TEXT NOT NULL DEFAULT '';
                 ALTER TABLE objects ADD COLUMN health REAL NOT NULL DEFAULT 0;
                 """);
+        if (version < 25)
+            Run("""
+                CREATE TABLE ships (id INTEGER PRIMARY KEY, building INTEGER NOT NULL, owner TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL,
+                    yaw REAL NOT NULL, tied INTEGER NOT NULL, empty REAL NOT NULL);
+                ALTER TABLE pieces ADD COLUMN burns REAL NOT NULL DEFAULT 0;
+                """);
         // Some early worlds were opened while version 6 was still being made, and missed what was added to it last.
         command.CommandText = "SELECT count(*) FROM pragma_table_info('players') WHERE name = 'wet'";
         if (command.ExecuteScalar() is 0L)
@@ -308,12 +314,16 @@ public sealed class SqliteWorldStore : IWorldStore
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Buildings.Add(new SavedBuilding((uint)r.GetInt64(0), new Vector3(r.GetFloat(1), r.GetFloat(2), r.GetFloat(3)), r.GetFloat(4)));
-        command.CommandText = "SELECT id, building, item, x, level, z, turn, open, shallow, owner, placed, chest, worn, sleeper FROM pieces ORDER BY id";
+        command.CommandText = "SELECT id, building, item, x, level, z, turn, open, shallow, owner, placed, chest, worn, sleeper, burns FROM pieces ORDER BY id";
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Pieces.Add(new SavedPiece((uint)r.GetInt64(0), (uint)r.GetInt64(1), r.GetString(2),
                     new Place(r.GetInt32(3), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6)), r.GetBoolean(7), r.GetBoolean(8),
-                    r.GetString(9), r.GetInt64(10), ReadStacks(r.GetString(11)), r.GetDouble(12), r.GetString(13)));
+                    r.GetString(9), r.GetInt64(10), ReadStacks(r.GetString(11)), r.GetDouble(12), r.GetString(13), r.GetDouble(14)));
+        command.CommandText = "SELECT id, building, owner, x, y, z, yaw, tied, empty FROM ships ORDER BY id";
+        using (var r = command.ExecuteReader())
+            while (r.Read())
+                (world.Ships ??= []).Add(new SavedShip((ushort)r.GetInt32(0), (uint)r.GetInt64(1), r.GetString(2), new Vector3(r.GetFloat(3), r.GetFloat(4), r.GetFloat(5)), r.GetFloat(6), r.GetInt32(7), r.GetDouble(8)));
         command.CommandText = "SELECT owner, friend FROM allowed";
         using (var r = command.ExecuteReader())
             while (r.Read())
@@ -458,9 +468,16 @@ public sealed class SqliteWorldStore : IWorldStore
         foreach (var b in changes.Buildings)
             Run("INSERT OR REPLACE INTO buildings VALUES ($a, $x, $y, $z, $yaw)", ("$a", b.Id), ("$x", b.Origin.X), ("$y", b.Origin.Y), ("$z", b.Origin.Z), ("$yaw", b.Yaw));
         foreach (var p in changes.Pieces)
-            Run("INSERT OR REPLACE INTO pieces VALUES ($a, $b, $item, $x, $level, $z, $turn, $open, $shallow, $owner, $placed, $chest, $worn, $sleeper)",
+            Run("INSERT OR REPLACE INTO pieces VALUES ($a, $b, $item, $x, $level, $z, $turn, $open, $shallow, $owner, $placed, $chest, $worn, $sleeper, $burns)",
                 ("$a", p.Id), ("$b", p.Building), ("$item", p.Item), ("$x", p.At.X), ("$level", p.At.Level), ("$z", p.At.Z), ("$turn", p.At.Turn),
-                ("$open", p.Open), ("$shallow", p.Shallow), ("$owner", p.Owner), ("$placed", p.Placed), ("$chest", Write(p.Chest)), ("$worn", p.Worn), ("$sleeper", p.Sleeper));
+                ("$open", p.Open), ("$shallow", p.Shallow), ("$owner", p.Owner), ("$placed", p.Placed), ("$chest", Write(p.Chest)), ("$worn", p.Worn), ("$sleeper", p.Sleeper), ("$burns", p.Burns));
+        if (changes.Ships is { } ships)
+        {
+            Run("DELETE FROM ships");
+            foreach (var s in ships)
+                Run("INSERT INTO ships VALUES ($a, $b, $c, $x, $y, $z, $yaw, $tied, $empty)", ("$a", s.Id), ("$b", s.Building), ("$c", s.Owner), ("$x", s.At.X), ("$y", s.At.Y), ("$z", s.At.Z),
+                    ("$yaw", s.Yaw), ("$tied", s.Tied), ("$empty", s.Empty));
+        }
         foreach (var (owner, friend, allowed) in changes.Allowances)
             Run(allowed ? "INSERT OR IGNORE INTO allowed VALUES ($a, $b)" : "DELETE FROM allowed WHERE owner = $a AND friend = $b", ("$a", owner), ("$b", friend));
         if (changes.Islands is { } islands)

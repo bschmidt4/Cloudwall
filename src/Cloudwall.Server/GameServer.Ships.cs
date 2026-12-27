@@ -1,8 +1,10 @@
 using System.Numerics;
 using Cloudwall.Shared;
 using Cloudwall.Shared.Building;
+using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
 
 namespace Cloudwall.Server;
 
@@ -11,8 +13,15 @@ public sealed class Ship(ShipFrame frame, Building home, string owner)
 {
     public ShipFrame Frame { get; } = frame;
     public ushort Id => Frame.Id;
+    /// <summary>All of its pieces, along its own axes.</summary>
     public Building Home { get; } = home;
+    public BuildingMap Hull => Frame.Hull!;
+    /// <summary>The key of the player it belongs to.</summary>
     public string Owner { get; } = owner;
+    /// <summary>The island it is tied to, 0 for the land, or -1 for nothing.</summary>
+    public int Tied { get; set; } = -1;
+    /// <summary>For how many seconds nobody has been aboard.</summary>
+    public double Empty { get; set; }
     public ShipLimits Limits { get; set; } = new();
     /// <summary>What it is meant to do from a tick on. Without this it goes on as it is.</summary>
     public Func<uint, ShipWish>? Steered { get; set; }
@@ -40,18 +49,196 @@ public sealed partial class GameServer
     /// <summary>Puts a ship into the world, whatever anyone could build.</summary>
     public Ship Launch(IEnumerable<(PieceKind Kind, Place At)> pieces, Vector3 at, float yaw, string owner)
     {
-        while (_ships.ContainsKey(_nextShip) || _nextShip < ShipFrame.FirstId)
-            _nextShip++;
-        var hull = new BuildingMap(_options.Data.Hulls);
-        var home = hull.Open(_nextBuilding++, ShipFrame.Corner, 0f);
+        // Whoever left aboard one that is gone must not wake up on another. They come back to where people start.
+        var remembered = _book.All.Select(r => r.Value.State.Frame).ToHashSet();
+        while (_nextShip < ShipFrame.FirstId || _ships.ContainsKey(_nextShip) || remembered.Contains(_nextShip))
+            _nextShip = _nextShip == ushort.MaxValue ? ShipFrame.FirstId : (ushort)(_nextShip + 1);
+        var ship = Open(_nextShip, _nextBuilding++, owner, at, yaw);
+        // Not again at once, as news of the last one may still be on its way.
+        _nextShip = _nextShip == ushort.MaxValue ? ShipFrame.FirstId : (ushort)(_nextShip + 1);
         foreach (var (kind, place) in pieces)
-            hull.Add(home, new Piece(_nextPiece++, kind, place));
-        var ship = new Ship(new ShipFrame(_nextShip++) { Hull = hull }, home, owner);
-        ship.Frame.Add(new ShipLeg(CurrentTick, 0, at, yaw, default, 0f, default, 0f, 0));
-        _ships[ship.Id] = ship;
+            AddTo(ship, kind, place);
+        return ship;
+    }
+
+    private Ship Open(ushort id, uint building, string owner, Vector3 at, float yaw, ushort parent = 0)
+    {
+        var hull = new BuildingMap(_options.Data.Hulls);
+        var ship = new Ship(new ShipFrame(id) { Hull = hull }, hull.Open(building, ShipFrame.Corner, 0f), owner);
+        ship.Frame.Add(new ShipLeg(CurrentTick, parent, at, yaw, default, 0f, default, 0f, 0));
+        _ships[id] = ship;
         Frames.SetShip(ship.Frame);
         return ship;
     }
+
+    private Piece AddTo(Ship ship, PieceKind kind, Place place)
+    {
+        var piece = new Piece(_nextPiece++, kind, place);
+        AddInfo(piece.Id, new PieceInfo(ship.Owner, Clock()) { Chest = InsideOf(kind), OnShip = true });
+        ship.Hull.Add(ship.Home, piece);
+        _unsavedPieces.Add(piece.Id);
+        return piece;
+    }
+
+    // --- Saving ---------------------------------------------------------------------------------
+
+    /// <summary>The ships as they were last saved. While all of them lie still, there is nothing to save.</summary>
+    private List<(ushort Id, int Tied, Vector3 At, float Yaw)> _savedShips = [];
+
+    /// <summary>Where a ship is, measured from what it is tied to.</summary>
+    private (ushort, int, Vector3, float) Mooring(Ship ship)
+    {
+        var at = ship.Frame.PlacedAt(CurrentTick, Frames);
+        return (ship.Id, ship.Tied, ship.Tied > 0 ? at.Middle - Frames.At((ushort)ship.Tied, CurrentTick).Middle : at.Middle, at.Yaw);
+    }
+
+    private bool ShipsMoved() => !_ships.Values.Select(Mooring).SequenceEqual(_savedShips);
+
+    private void SaveShips(WorldChanges changes)
+    {
+        if (_ships.Count == 0 && _savedShips.Count == 0)
+            return;
+        _savedShips = [.. _ships.Values.Select(Mooring)];
+        changes.Ships = [.. _ships.Values.Select(s => (Ship: s, At: s.Frame.PlacedAt(CurrentTick, Frames)))
+            .Select(s => new SavedShip(s.Ship.Id, s.Ship.Home.Id, s.Ship.Owner, s.At.Middle, s.At.Yaw, s.Ship.Tied, s.Ship.Empty))];
+    }
+
+    /// <summary>Call once the islands are there, and before anything that may be aboard.</summary>
+    private void LoadShips(WorldChanges? saved)
+    {
+        if (saved?.Ships is not { } ships)
+            return;
+        var pieces = saved.Pieces.ToLookup(p => p.Building);
+        foreach (var s in ships)
+        {
+            // What it was tied to may have left just before the server stopped.
+            int tied = s.Tied > 0 && !Frames.Has((ushort)s.Tied) ? -1 : s.Tied;
+            ushort parent = (ushort)Math.Max(tied, 0);
+            var ship = Open(s.Id, s.Building, s.Owner, s.At - Frames.At(parent, CurrentTick).Middle, s.Yaw, parent);
+            (ship.Tied, ship.Empty) = (tied, s.Empty);
+            _nextBuilding = Math.Max(_nextBuilding, s.Building + 1);
+            foreach (var piece in pieces[s.Building])
+                LoadPiece(ship.Hull, piece, onShip: true);
+            DropWeak(ship.Hull, ship);
+            if (ship.Home.Pieces.Count > 0)
+                continue;
+            _ships.Remove(s.Id);
+            Frames.RemoveShip(s.Id);
+        }
+        _savedShips = [.. ships.Select(s => (s.Id, s.Tied, s.At, s.Yaw))];
+        // Whoever lies aboard needs a deck.
+        _collision.PlaceFrames(Frames, CurrentTick);
+    }
+
+    // --- When parts of one are gone -------------------------------------------------------------
+
+    /// <summary>Drops things. From a ship they fall on its deck, and what there is no deck under comes to lie on what is left of it.</summary>
+    /// <param name="at">Where in the world they are.</param>
+    private void LetFall(ushort ship, Vector3 at, ItemStack[] contents)
+    {
+        if (_ships.TryGetValue(ship, out var its) && DeckUnder(its, at) is { } deck)
+            Objects!.DropAboard(ship, new ObjectPose(Under(its).ToLocal(deck) + new Vector3(0f, DropShape.Height / 2f, 0f), Quaternion.CreateFromAxisAngle(Vector3.UnitY, Random.Shared.NextSingle() * MathF.Tau)), contents);
+        else
+            Objects!.Drop(at, contents, default);
+    }
+
+    /// <summary>The place on deck below a spot, or else the nearest floor. Null if there is none at all.</summary>
+    private Vector3? DeckUnder(Ship ship, Vector3 at)
+    {
+        if (_collision.Ray(at + new Vector3(0f, 0.1f, 0f), at - new Vector3(0f, PieceForm.Grid * Place.MaxLevel, 0f), out var ground, out ushort found) && found == ship.Id)
+            return ground;
+        var on = Under(ship);
+        Vector3 local = on.ToLocal(at);
+        return ship.Home.Pieces.Where(p => p.Shape is PieceShape.Keel or PieceShape.Floor).Select(p => ship.Home.MiddleOf(p.Shape, p.At)).OrderBy(m => Vector3.DistanceSquared(m, local))
+            .Select(m => (Vector3?)on.ToWorld(m)).FirstOrDefault();
+    }
+
+    /// <summary>Whoever and whatever lay on parts that are gone needs another place. Call once those are no longer solid.</summary>
+    private void PiecesAreGone(Ship ship, List<Piece> all)
+    {
+        if (ship.Home.Pieces.Count == 0)
+        {
+            LoseShip(ship, null);
+            return;
+        }
+        var on = Under(ship);
+        var middles = all.Select(p => on.ToWorld(ship.Home.MiddleOf(p.Shape, p.At))).ToList();
+        foreach (var middle in middles)
+            Unsettle(middle, 3f);
+        foreach (uint id in Objects?.Aboard(ship.Id) ?? [])
+        {
+            var pose = Objects!.PoseOf(id)!.Value;
+            // Some lie with their middle above the deck, and some with their feet on it.
+            float above = Objects.FormOf(id)!.Value.Kind == ObjectKind.Drop ? DropShape.Height / 2f : 0f;
+            if (!middles.Exists(m => Vector3.Distance(m, pose.Position) < PieceForm.Grid * 1.5f) || DeckUnder(ship, pose.Position + new Vector3(0f, 0.2f, 0f)) is not { } deck)
+                continue;
+            deck.Y += above;
+            if (Vector3.Distance(deck, pose.Position) > 0.3f)
+                Objects.Move(id, ship.Id, on.ToLocal(pose with { Position = deck }));
+        }
+    }
+
+    /// <summary>A ship is no more.</summary>
+    /// <param name="cause">What everyone aboard dies of, and then everything on it is lost too. If null, someone only took it apart.</param>
+    private void LoseShip(Ship ship, DeathCause? cause)
+    {
+        var aboard = People.Where(p => p.State.Frame == ship.Id).ToList();
+        if (cause is { } how)
+        {
+            foreach (var p in aboard)
+                Die(p, how);
+            Objects?.LoseAboard(ship.Id);
+            foreach (var piece in ship.Home.Pieces)
+                ForgetPiece(piece.Id);
+        }
+        else
+        {
+            var on = Under(ship);
+            foreach (var p in aboard)
+            {
+                p.State.Velocity = on.Out(p.State.Velocity) + on.VelocityAt(p.World);
+                PutOn(p, 0, p.World, FacingOf(p));
+                if (p.Asleep)
+                    _unsettled[p.Id] = new Falling(CurrentTick + 1);
+            }
+            foreach (uint id in Objects?.Aboard(ship.Id) ?? [])
+                Objects!.Move(id, 0, Objects.PoseOf(id)!.Value);
+        }
+        _ships.Remove(ship.Id);
+        Frames.RemoveShip(ship.Id);
+        _collision.PlaceFrames(Frames, CurrentTick);
+        foreach (var p in _players.Values)
+            ShowShips(p);
+    }
+
+    /// <summary>For tests: puts something into a chest or an engine.</summary>
+    internal void Fill(uint piece, ItemStack stack)
+    {
+        _pieceInfo[piece].Chest!.Add(stack);
+        _unsavedPieces.Add(piece);
+    }
+
+    /// <summary>For tests: what is in a chest or an engine.</summary>
+    internal IReadOnlyList<ItemStack> InsideOf(uint piece) => _pieceInfo.TryGetValue(piece, out var info) && info.Chest is { } chest ? [.. chest.Slots] : [];
+
+    /// <summary>For tests: a ship is lost with everything aboard.</summary>
+    internal void Lose(Ship ship) => LoseShip(ship, DeathCause.Void);
+
+    /// <summary>For tests: a piece breaks, and whatever it held up falls.</summary>
+    internal void BreakPiece(uint id)
+    {
+        if (FindPiece(id) is not var (map, building, piece, ship))
+            return;
+        var middle = Under(ship).ToWorld(building.MiddleOf(piece.Shape, piece.At));
+        var fallen = map.Remove(id);
+        _collision.PlaceFrames(Frames, CurrentTick);
+        var small = new Dictionary<ItemKind, int>();
+        Drop(FallenFrom(building, [piece, .. fallen]), small);
+        DropMaterials(small, middle, ship?.Id ?? 0);
+        PiecesAreGone(building, [piece, .. fallen]);
+    }
+
+    // --- Where they go --------------------------------------------------------------------------
 
     private void UpdateShips()
     {
@@ -132,7 +319,7 @@ public sealed partial class GameServer
     {
         _writer.Begin(MessageType.ShipEnter).UInt16(ship.Id);
         _writer.VarUInt(ship.Home.Id);
-        _writer.Bool(ship.Owner == p.Key);
+        _writer.Bool(Allowed(p, ship.Owner));
         uint since = CurrentTick > ShipPast ? CurrentTick - ShipPast : 0;
         var legs = ship.Frame.Legs;
         int first = legs.Count - 1;

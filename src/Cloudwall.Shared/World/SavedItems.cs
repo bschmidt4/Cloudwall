@@ -56,7 +56,16 @@ public sealed record SavedBuilding(uint Id, Vector3 Origin, float Yaw);
 /// <param name="Placed">In seconds since 1970.</param>
 /// <param name="Worn">From 0 when new to 1 when it crumbles.</param>
 /// <param name="Sleeper">For a bed, the key of whoever wakes up there, if anyone does.</param>
-public sealed record SavedPiece(uint Id, uint Building, string Item, Place At, bool Open, bool Shallow, string Owner, long Placed, SavedStack[] Chest, double Worn = 0.0, string Sleeper = "");
+/// <param name="Burns">For an engine, for how many more seconds what it was last given burns.</param>
+public sealed record SavedPiece(uint Id, uint Building, string Item, Place At, bool Open, bool Shallow, string Owner, long Placed, SavedStack[] Chest, double Worn = 0.0, string Sleeper = "", double Burns = 0.0);
+
+/// <summary>A ship. Its pieces are saved with all others, and this says to which building they belong.</summary>
+/// <param name="Id">Its number among all that carries people. Whoever and whatever is aboard is saved with that.</param>
+/// <param name="Owner">The key of the player it belongs to.</param>
+/// <param name="At">Where in the world it is.</param>
+/// <param name="Tied">The island it is tied to, 0 for the land, or -1 for nothing.</param>
+/// <param name="Empty">For how many seconds nobody has been aboard while the server was running.</param>
+public sealed record SavedShip(ushort Id, uint Building, string Owner, Vector3 At, float Yaw, int Tied = -1, double Empty = 0.0);
 
 /// <summary>A log, a felled tree, or things lying on the ground.</summary>
 /// <param name="Burns">Until when a fire has wood, in seconds since 1970. For logs, carts and benches, for how many seconds nobody touched them.</param>

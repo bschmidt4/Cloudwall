@@ -141,9 +141,10 @@ public sealed partial class GameServer
             builds.Protect(_terrain.Map);
             options.BuildingsLoaded?.Invoke(builds);
         }
-        else if (saved is { Pieces.Count: > 0 })
+        else if (saved != null && PiecesOfShips(saved) is var ofShips && saved.Pieces.Exists(p => !ofShips.Contains(p.Building)))
             throw new InvalidDataException("This saved world has buildings, which this kind of map can't hold.");
         StartIslands(saved);
+        LoadShips(saved);
         if (options.ObjectPhysics != null)
         {
             Objects = new WorldObjects(options.ObjectPhysics, options.VoidHeight, options.Data, saved, () => Clock(), Frames, CurrentTick);
@@ -724,8 +725,12 @@ public sealed partial class GameServer
         SaveCrops(changes);
         SaveForest(changes);
         // Islands move all the time, but in a world where nothing else happened nobody would miss a minute of that.
-        if (!changes.Empty || Islands?.Changed == true)
+        if (ShipsMoved() || !changes.Empty || Islands?.Changed == true)
+        {
+            // Always both together, or a ship that is tied to an island would no longer be beside it.
+            SaveShips(changes);
             Islands?.Collect(changes, CurrentTick);
+        }
         if (!changes.Empty)
         {
             changes.Watched = Watched();

@@ -33,12 +33,44 @@ public sealed partial class GameServer
         public string Sleeper = "";
         /// <summary>When someone last damaged it, or 0.</summary>
         public uint HitTick;
+        public bool OnShip { get; init; }
+        /// <summary>For an engine, for how many more seconds what it was last given burns.</summary>
+        public double Burns;
     }
 
     private readonly Dictionary<uint, PieceInfo> _pieceInfo = [];
     /// <summary>What nothing holds up any more since the rules changed, until it can be dropped.</summary>
     private List<Fallen> _fallenOnLoad = [];
-    private readonly record struct Fallen(Vector3 At, PieceKind Kind, PieceInfo Info);
+    /// <param name="At">Where in the world it was.</param>
+    /// <param name="Ship">The ship it was a part of, or 0.</param>
+    private readonly record struct Fallen(Vector3 At, PieceKind Kind, PieceInfo Info, ushort Ship = 0);
+
+    /// <summary>A built piece, wherever it is.</summary>
+    /// <param name="Map">Everything it could hold up, or be held up by.</param>
+    /// <param name="Ship">The ship it is a part of, or null.</param>
+    private readonly record struct Built(BuildingMap Map, Building Building, Piece Piece, Ship? Ship);
+
+    private Built? FindPiece(uint id)
+    {
+        if (Builds?.Find(id) is var (house, wall))
+            return new Built(Builds, house, wall, null);
+        foreach (var ship in _ships.Values)
+            if (ship.Hull.Find(id) is var (building, piece))
+                return new Built(ship.Hull, building, piece, ship);
+        return null;
+    }
+
+    private Ship? ShipOf(Building building) => _ships.Values.FirstOrDefault(s => s.Home == building);
+    /// <summary>Where the grid of a building is in the world.</summary>
+    private Placed Under(Ship? ship) => ship == null ? default : Frames.At(ship.Id, CurrentTick);
+
+    /// <summary>What fell from a building, and where.</summary>
+    private IEnumerable<Fallen> FallenFrom(Building building, IEnumerable<Piece> pieces)
+    {
+        var ship = ShipOf(building);
+        var on = Under(ship);
+        return pieces.Select(f => new Fallen(on.ToWorld(building.MiddleOf(f.Shape, f.At)), f.Kind, _pieceInfo[f.Id], ship?.Id ?? 0));
+    }
 
     /// <summary>How many pieces fell when this world was opened, because the rules are stricter than when they were built.</summary>
     public int FellOnLoad { get; private set; }
@@ -60,47 +92,59 @@ public sealed partial class GameServer
             map.Open(b.Id, b.Origin, b.Yaw);
             _nextBuilding = Math.Max(_nextBuilding, b.Id + 1);
         }
+        var ofShips = PiecesOfShips(saved);
         foreach (var s in saved?.Pieces ?? [])
-        {
-            var kind = _options.Data.PieceOf(_options.Data.Find(s.Item))
-                ?? throw new InvalidDataException($"This world contains a built \"{s.Item}\", which is not in pieces.json. Put it back to open this world.");
-            if (!map.Buildings.TryGetValue(s.Building, out var building) || !s.At.InRange
-                || !map.Add(building, new Piece(s.Id, kind, s.At) { Open = s.Open, Shallow = s.Shallow }))
-                throw new InvalidDataException($"Saved piece {s.Id} is damaged.");
-            var info = new PieceInfo(s.Owner, s.Placed) { Worn = s.Worn, SavedWorn = s.Worn, Sleeper = s.Sleeper };
-            if (s.Sleeper != "")
-                _beds[s.Sleeper] = s.Id;
-            AddInfo(s.Id, info);
-            if (kind.Shape == PieceShape.Chest)
-            {
-                info.Chest = NewChest(s.Chest.Select(c => c.Slot + 1).DefaultIfEmpty().Max());
-                foreach (var stack in s.Chest)
-                    info.Chest.Restore(stack.Slot, stack.ToStack(_options.Data));
-            }
-            _nextPiece = Math.Max(_nextPiece, s.Id + 1);
-        }
-        // Only now, because pieces can be held up by ones that were built later.
+            if (!ofShips.Contains(s.Building))
+                LoadPiece(map, s, onShip: false);
+        DropWeak(map, null);
+        return map;
+    }
+
+    /// <summary>Which saved buildings are ships.</summary>
+    private static HashSet<uint> PiecesOfShips(WorldChanges? saved) => [.. saved?.Ships?.Select(s => s.Building) ?? []];
+
+    private void LoadPiece(BuildingMap map, SavedPiece s, bool onShip)
+    {
+        var kind = _options.Data.PieceOf(_options.Data.Find(s.Item))
+            ?? throw new InvalidDataException($"This world contains a built \"{s.Item}\", which is not in pieces.json. Put it back to open this world.");
+        if (!map.Buildings.TryGetValue(s.Building, out var building) || !s.At.InRange
+            || !map.Add(building, new Piece(s.Id, kind, s.At) { Open = s.Open, Shallow = s.Shallow }))
+            throw new InvalidDataException($"Saved piece {s.Id} is damaged.");
+        var info = new PieceInfo(s.Owner, s.Placed) { Worn = s.Worn, SavedWorn = s.Worn, Sleeper = s.Sleeper, OnShip = onShip, Burns = s.Burns };
+        if (s.Sleeper != "")
+            _beds[s.Sleeper] = s.Id;
+        AddInfo(s.Id, info);
+        info.Chest = InsideOf(kind, s.Chest.Select(c => c.Slot + 1).DefaultIfEmpty().Max());
+        if (info.Chest != null)
+            foreach (var stack in s.Chest)
+                info.Chest.Restore(stack.Slot, stack.ToStack(_options.Data));
+        _nextPiece = Math.Max(_nextPiece, s.Id + 1);
+    }
+
+    /// <summary>Takes away what nothing holds up. Only once everything is there, because pieces can be held up by ones that were built later.</summary>
+    private void DropWeak(BuildingMap map, Ship? ship)
+    {
+        var on = Under(ship);
         foreach (var (building, weak) in map.Buildings.Values.SelectMany(b => b.Pieces.Where(p => p.Strength <= 0).Select(p => (b, p))).ToList())
         {
             if (map.Find(weak.Id) == null)
                 continue;
             foreach (var gone in map.Remove(weak.Id).Prepend(weak))
             {
-                _fallenOnLoad.Add(new Fallen(building.MiddleOf(gone.Shape, gone.At), gone.Kind, _pieceInfo[gone.Id]));
+                _fallenOnLoad.Add(new Fallen(on.ToWorld(building.MiddleOf(gone.Shape, gone.At)), gone.Kind, _pieceInfo[gone.Id], ship?.Id ?? 0));
                 ForgetPiece(gone.Id);
             }
-            if (building.Pieces.Count == 0)
+            if (building.Pieces.Count == 0 && ship == null)
                 _goneBuildings.Add(building.Id);
         }
         FellOnLoad = _fallenOnLoad.Count;
-        return map;
     }
 
     private void ForgetPiece(uint id)
     {
         if (_pieceInfo.Remove(id, out var info))
         {
-            if (--_owned[info.Owner] == 0)
+            if (!info.OnShip && --_owned[info.Owner] == 0)
                 _owned.Remove(info.Owner);
             ForgetBed(info);
         }
@@ -115,47 +159,57 @@ public sealed partial class GameServer
             return;
         var small = new Dictionary<ItemKind, int>();
         Drop(_fallenOnLoad, small);
-        DropMaterials(small, _fallenOnLoad[0].At);
+        DropMaterials(small, _fallenOnLoad[0].At, _fallenOnLoad[0].Ship);
         _fallenOnLoad = [];
     }
 
     /// <summary>Turns pieces that fell into things on the ground, and adds the materials of older ones to the rest.</summary>
     private void Drop(IEnumerable<Fallen> fallen, Dictionary<ItemKind, int> small)
     {
-        foreach (var (at, kind, info) in fallen)
+        foreach (var (at, kind, info, ship) in fallen)
         {
             if (info.Chest is { Empty: false } chest)
-                Objects!.Drop(at, chest.Clear(), default);
+                LetFall(ship, at, chest.Clear());
             // Nothing is lost if there is no room for more things, but it comes in one pile.
             if (IsFresh(info) && RoomFor(small.Count + 8))
-                Objects!.Drop(at, [new ItemStack(kind.Item.Index, 1)], default);
+                LetFall(ship, at, [new ItemStack(kind.Item.Index, 1)]);
             else
                 AddHalf(small, kind, info);
         }
     }
 
-    private void DropMaterials(Dictionary<ItemKind, int> small, Vector3 at)
+    private void DropMaterials(Dictionary<ItemKind, int> small, Vector3 at, ushort ship = 0)
     {
         foreach (var (kind, count) in small)
             for (int left = count; left > 0; left -= GameData.MaxStack)
-                Objects!.Drop(at, [new ItemStack(kind.Index, (ushort)Math.Min(left, GameData.MaxStack))], default);
+                LetFall(ship, at, [new ItemStack(kind.Index, (ushort)Math.Min(left, GameData.MaxStack))]);
     }
+
+    /// <summary>How many kinds of fuel fit into an engine.</summary>
+    private const int EngineSlots = 4;
+
+    /// <summary>What a piece can hold, or null if nothing.</summary>
+    /// <param name="atLeast">How many slots it needs for what is in it already.</param>
+    private Pack? InsideOf(PieceKind kind, int atLeast = 0) => kind.Shape switch
+    {
+        PieceShape.Chest => NewChest(atLeast),
+        PieceShape.Engine => new Pack(_options.Data, Math.Max(atLeast, EngineSlots), chest: true),
+        _ => null,
+    };
 
     private Pack NewChest(int atLeast = 0) => new(_options.Data, Math.Max(atLeast, _options.Data.Building.ChestSlots), chest: true);
 
     private void SaveBuildings(WorldChanges changes)
     {
-        if (Builds == null)
-            return;
         foreach (uint id in _unsavedBuildings)
-            if (Builds.Buildings.TryGetValue(id, out var b))
+            if (Builds?.Buildings.TryGetValue(id, out var b) == true)
                 changes.Buildings.Add(new SavedBuilding(id, b.Origin, b.Yaw));
         foreach (uint id in _unsavedPieces)
-            if (Builds.Find(id) is var (building, piece) && _pieceInfo[id] is var info)
+            if (FindPiece(id) is var (_, building, piece, _) && _pieceInfo[id] is var info)
             {
                 info.SavedWorn = info.Worn;
                 changes.Pieces.Add(new SavedPiece(id, building.Id, piece.Kind.Item.Id, piece.At, piece.Open, piece.Shallow, info.Owner, info.Placed,
-                    info.Chest == null ? [] : SavedStack.From(info.Chest.Slots, _options.Data), info.Worn, info.Sleeper));
+                    info.Chest == null ? [] : SavedStack.From(info.Chest.Slots, _options.Data), info.Worn, info.Sleeper, info.Burns));
             }
         changes.GonePieces.AddRange(_gonePieces);
         changes.GoneBuildings.AddRange(_goneBuildings);
@@ -257,7 +311,7 @@ public sealed partial class GameServer
             if (building.Fits(kind, at) != BuildProblem.None)
                 continue;
             var piece = new Piece(_nextPiece++, kind, at);
-            AddInfo(piece.Id, new PieceInfo(owner, Clock()) { Chest = kind.Shape == PieceShape.Chest ? NewChest() : null });
+            AddInfo(piece.Id, new PieceInfo(owner, Clock()) { Chest = InsideOf(kind) });
             Builds.Add(building, piece);
             _unsavedPieces.Add(piece.Id);
             ClearPlantsAround(building.MiddleOf(kind.Shape, at));
@@ -310,7 +364,7 @@ public sealed partial class GameServer
         if (kind.Shape == PieceShape.Bed && building.StrengthFor(kind, place).Support is { } floor)
             whose = _pieceInfo[floor.Id].Owner;
         var piece = new Piece(_nextPiece++, kind, place) { Shallow = shallow };
-        AddInfo(piece.Id, new PieceInfo(whose, Clock()) { Chest = kind.Shape == PieceShape.Chest ? NewChest() : null });
+        AddInfo(piece.Id, new PieceInfo(whose, Clock()) { Chest = InsideOf(kind) });
         Builds.Add(building, piece);
         _unsavedPieces.Add(piece.Id);
         if (kind.Shape == PieceShape.Bed && !_beds.ContainsKey(p.Key))
@@ -399,7 +453,7 @@ public sealed partial class GameServer
             Shoulder(p, new ItemStack(piece.Kind.Item.Index, 1), Objects!.NewId());
         else
             AddHalf(small, piece.Kind, _pieceInfo[piece.Id]);
-        Drop(fallen.Select(f => new Fallen(building.MiddleOf(f.Shape, f.At), f.Kind, _pieceInfo[f.Id])), small);
+        Drop(FallenFrom(building, fallen), small);
         DropMaterials(small, p.World + new Vector3(0f, 1f, 0f));
         PiecesAreGone(building, [piece, .. fallen]);
         return BuildProblem.None;
@@ -415,6 +469,11 @@ public sealed partial class GameServer
             ForgetPiece(gone.Id);
         }
         SendToViewers(building);
+        if (ShipOf(building) is { } ship)
+        {
+            PiecesAreGone(ship, all);
+            return;
+        }
         foreach (var gone in all)
         {
             Objects?.WakeNear(building.MiddleOf(gone.Shape, gone.At), 3f);
@@ -625,8 +684,9 @@ public sealed partial class GameServer
     /// <summary>Sends what was just written to everyone who knows a building.</summary>
     private void SendToViewers(Building building)
     {
+        var ship = ShipOf(building);
         foreach (var p in _players.Values)
-            if (p.Buildings.Contains(building.Id))
+            if (ship != null ? p.Ships.Contains(ship.Id) : p.Buildings.Contains(building.Id))
                 Send(p.Peer, Delivery.Reliable);
     }
 

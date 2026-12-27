@@ -140,7 +140,7 @@ public sealed class GatherTests : IDisposable
         {
             Map = new TerrainMap(land ?? Land);
             Net = new FakeNetwork(delay);
-            Server = new GameServer(Net.ServerEnd, _ground = new Ground(Map) { Hooks = () => Hooks }, new ServerOptions
+            Server = new GameServer(Net.ServerEnd, new FleetCollision(_ground = new Ground(Map) { Hooks = () => Hooks }), new ServerOptions
             {
                 Terrain = Map, Roads = roads, Store = store, Data = data ?? Data, ObjectPhysics = Physics, AllowShortcuts = true, VoidHeight = -850f,
                 SpawnPoint = (_, _) => spawn, Sky = SkyKind.Clear, Caves = caves, Clock = clock, Tame = tame, Islands = islands, IslandSeed = islandSeed,
@@ -154,7 +154,7 @@ public sealed class GatherTests : IDisposable
 
         public ClientSession Join(string name, params string[] tools)
         {
-            var c = new ClientSession(Net.AddClient(), name, Predicts ? new Ground(Map) { Hooks = () => Hooks } : null, Map.Land);
+            var c = new ClientSession(Net.AddClient(), name, Predicts ? new FleetCollision(new Ground(Map) { Hooks = () => Hooks }) : null, Map.Land);
             Clients.Add(c);
             Run(10);
             foreach (string tool in tools)

@@ -74,7 +74,7 @@ public sealed partial class GameServer
                 left = record.State;
                 _book.Update(key, record = record with { Sleep = new Sleep(Clock()) });
             }
-            if (record.State.Frame != 0 && Frames.Get(record.State.Frame) == null)
+            if (!Frames.Has(record.State.Frame))
                 continue;
             var body = new ServerPlayer(NoPeer, _nextId++, record.Name, key)
             {
@@ -216,7 +216,7 @@ public sealed partial class GameServer
         _underneath.Clear();
         _grid.Query(at, radius, _underneath);
         foreach (uint id in _underneath)
-            if (_sleepers.TryGetValue(id, out var s) && s.State.Frame == 0 && new Vector2(s.World.X - at.X, s.World.Z - at.Z).Length() <= radius)
+            if (_sleepers.TryGetValue(id, out var s) && (s.State.Frame == 0 || FrameTable.IsShip(s.State.Frame)) && new Vector2(s.World.X - at.X, s.World.Z - at.Z).Length() <= radius)
                 _unsettled[id] = _unsettled.GetValueOrDefault(id) with { When = CurrentTick + SettleTicks };
     }
 

@@ -80,7 +80,7 @@ public sealed class WorldIslands
             _ledges[i] = new Vector3(x * (far - 2f), _rimHeight[i], z * (far - 2f));
         }
         _usualCliff = _rimHeight.Average();
-        NextId = Math.Max((ushort)1, saved?.NextIsland ?? 1);
+        NextId = saved?.NextIsland is >= 1 and < ShipFrame.FirstId and var next ? next : (ushort)1;
         foreach (var s in saved?.Islands ?? [])
         {
             // One that was falling is as deep and as fast as it was, and goes on from there.
@@ -281,7 +281,8 @@ public sealed class WorldIslands
     {
         _islands[island.Id] = island;
         do
-            NextId = NextId == ushort.MaxValue ? (ushort)1 : (ushort)(NextId + 1);
+            // Ships have the numbers above these.
+            NextId = NextId >= ShipFrame.FirstId - 1 ? (ushort)1 : (ushort)(NextId + 1);
         while (_islands.ContainsKey(NextId));
     }
 

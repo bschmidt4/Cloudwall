@@ -33,7 +33,9 @@ public sealed partial class GameServer
     {
         _pieceInfo[piece] = info;
         info.Since = _wearTime;
-        _owned[info.Owner] = _owned.GetValueOrDefault(info.Owner) + 1;
+        // A ship doesn't make a house dearer to keep.
+        if (!info.OnShip)
+            _owned[info.Owner] = _owned.GetValueOrDefault(info.Owner) + 1;
     }
 
     /// <summary>Once a second.</summary>
@@ -115,7 +117,7 @@ public sealed partial class GameServer
             if (_pieceInfo[piece.Id].Chest is { Empty: false } chest)
                 Objects.Drop(middle, chest.Clear(), default);
             var small = new Dictionary<ItemKind, int>();
-            Drop(fallen.Select(f => new Fallen(building.MiddleOf(f.Shape, f.At), f.Kind, _pieceInfo[f.Id])), small);
+            Drop(FallenFrom(building, fallen), small);
             DropMaterials(small, middle);
         }
         PiecesAreGone(building, [piece, .. fallen]);

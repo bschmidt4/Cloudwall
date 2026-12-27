@@ -282,6 +282,21 @@ public sealed class WorldObjects
             Remove(id);
     }
 
+    /// <summary>Everything on an island or ship.</summary>
+    internal List<uint> Aboard(ushort frame) => [.. _aboard.Where(id => _items[id].Frame == frame)];
+
+    /// <summary>Puts something somewhere else, where it goes on as it is. Returns its new number.</summary>
+    /// <param name="frame">0 for the land, where it falls.</param>
+    internal uint Move(uint id, ushort frame, ObjectPose local)
+    {
+        var old = _items[id];
+        Remove(id);
+        uint next = frame != 0 ? AddAboard(frame, local, old.Form, old.Contents) : Add(local, resting: false, old.Form, old.Contents);
+        var item = _items[next];
+        (item.EndTick, item.Burns, item.Owner, item.Health, item.Idle) = (old.EndTick, old.Burns, old.Owner, old.Health, old.Idle);
+        return next;
+    }
+
     /// <summary>What is on an island moves along with it.</summary>
     private void Drift()
     {

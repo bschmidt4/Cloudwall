@@ -166,7 +166,7 @@ public sealed partial class GameServer
     /// <summary>Call once per tick. Everyone was told how long they stay, so nobody needs to hear of the end.</summary>
     private void FadeWards()
     {
-        _wards.RemoveAll(w => CurrentTick >= w.Ends || w.Frame != 0 && Frames.Get(w.Frame) == null);
+        _wards.RemoveAll(w => CurrentTick >= w.Ends || !Frames.Has(w.Frame));
         // Whoever comes closer or logs in sees those that already stand.
         if (CurrentTick % 10 == 0)
             foreach (var ward in _wards)
