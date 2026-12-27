@@ -49,8 +49,8 @@ public static class Garments
         string Name(int bind) => skin.Skin.GetBindName(bind) is var n && n != "" ? n : on.Bones.GetBoneName(skin.Skin.GetBindBone(bind));
 
         var tool = new SurfaceTool();
-        tool.Begin(Mesh.PrimitiveType.Triangles);
         tool.SetSkinWeightCount(per == 8 ? SurfaceTool.SkinWeightCount.Skin8Weights : SurfaceTool.SkinWeightCount.Skin4Weights);
+        tool.Begin(Mesh.PrimitiveType.Triangles);
         var down = up.AffineInverse();
         void Add(Vector3 at, Vector3 normal, Vector2 uv, int[] b, float[] w)
         {

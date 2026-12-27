@@ -69,16 +69,6 @@
     "status": "done",
     "credits": 5
   },
-  "man": {
-    "task": "01a2b6e2-dd5a-73f4-852c-0cf21341be12",
-    "status": "done",
-    "credits": 15
-  },
-  "woman": {
-    "task": "01a2b6e2-dd75-7358-9ea8-6dbb6cdeb294",
-    "status": "done",
-    "credits": 15
-  },
   "ground-volcanic": {
     "task": "01a2b6e3-2778-7664-97dc-6901b213702d",
     "status": "done",
@@ -248,16 +238,6 @@
     "task": "01a2b6e4-bc3b-7403-aa05-18e614b01fc9",
     "status": "done",
     "credits": 4
-  },
-  "man-rig": {
-    "task": "01a2b6e4-c69c-73ad-b0aa-54ed15897a8d",
-    "status": "done",
-    "credits": 5
-  },
-  "woman-rig": {
-    "task": "01a2b6e4-c727-7077-ad25-50542842ef70",
-    "status": "done",
-    "credits": 5
   },
   "card-flowers": {
     "task": "01a2b6e4-cdd8-7724-9045-230a0c49af51",
@@ -811,6 +791,36 @@
   },
   "cat-rig": {
     "task": "01a2b6fa-b84b-77c2-9805-af1ee92d183c",
+    "status": "done",
+    "credits": 5
+  },
+  "man-views": {
+    "task": "01a2b87d-019b-7738-bec6-ad2c552c644a",
+    "status": "done",
+    "credits": 4
+  },
+  "man": {
+    "task": "01a2b87d-ad86-76bc-b21a-a91757c458f6",
+    "status": "done",
+    "credits": 30
+  },
+  "man-rig": {
+    "task": "01a2b87f-100c-71ca-bdb4-e15a048954de",
+    "status": "done",
+    "credits": 5
+  },
+  "woman-views": {
+    "task": "01a2b882-23f8-739a-ac59-680f3b9ebb5a",
+    "status": "done",
+    "credits": 4
+  },
+  "woman": {
+    "task": "01a2b882-af10-7101-8e87-7e28c1ad025c",
+    "status": "done",
+    "credits": 30
+  },
+  "woman-rig": {
+    "task": "01a2b884-237d-75cc-bc2a-18a0d3a1c94e",
     "status": "done",
     "credits": 5
   }

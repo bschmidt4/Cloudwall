@@ -63,7 +63,7 @@ void Save() => File.WriteAllText(ledgerPath, ledger.ToJsonString(pretty) + "\n")
 int Cost(JsonObject a) => (string)a["make"]! switch
 {
     "image" => (string?)a["ai"] switch { "nano-banana-2" => 6, "nano-banana-pro" => 9, "nano-banana" => 3, "gpt-image-2" => 9, _ => 4 },
-    "model" => (string?)a["ai"] switch { "meshy-t3-preview" => 20, "latest" or "meshy-7.5" => 30, _ => 15 },
+    "model" => (bool?)a["views"] == true ? 30 : (string?)a["ai"] switch { "meshy-t3-preview" => 20, "latest" or "meshy-7.5" => 30, _ => 15 },
     "rig" => 5,
     "moves" => 3 * a["actions"]!.AsArray().Count,
     "texture" => 10,
@@ -85,7 +85,13 @@ int Cost(JsonObject a) => (string)a["make"]! switch
             var image = new JsonObject { ["prompt"] = Styled("image"), ["ai_model"] = (string?)a["ai"] ?? "nano-banana-2-1", ["background"] = (string?)a["background"] ?? "opaque" };
             if (a["pose"] != null)
                 image["pose_mode"] = (string)a["pose"]!;
-            else
+            // Drawn from the front, the side and behind, for models whose back would otherwise be guessed
+            if ((bool?)a["views"] == true)
+            {
+                image["generate_multi_view"] = true;
+                image.Remove("background");
+            }
+            else if (a["pose"] == null)
                 image["aspect_ratio"] = (string?)a["aspect"] ?? "1:1";
             return ("/openapi/v2/text-to-image", image);
         case "model":
@@ -98,6 +104,12 @@ int Cost(JsonObject a) => (string)a["make"]! switch
             if (a["from"] != null)
             {
                 model["input_task_id"] = From();
+                if ((bool?)a["views"] == true)
+                {
+                    model["ai_model"] = (string?)a["ai"] ?? "latest";
+                    model["should_remesh"] = true;
+                    return ("/openapi/v2/multi-image-to-3d", model);
+                }
                 if (a["prompt"] != null)
                     model["texture_prompt"] = Styled("model");
                 return ("/openapi/v2/image-to-3d", model);

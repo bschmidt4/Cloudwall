@@ -4,7 +4,7 @@ a '"id": "man", "kind": "person", "from": "man-rig", "size": 256, "tall": 1.8';
 a '"id": "woman", "kind": "person", "from": "woman-rig", "size": 256, "tall": 1.74';
 for (['bandit',1.8],['archer',1.78],['chief',1.9],['trader',1.78],['guard',1.82]) { a qq("id": "$_->[0]", "kind": "person", "from": "$_->[0]-rig", "size": 256, "tall": $_->[1]) }
 a '"id": "moves", "kind": "moves", "from": "man-rig-walking,man-rig-running,man-moves,man-moves-2",
-    "for": ["man-rig", "woman-rig", "bandit-rig", "archer-rig", "chief-rig", "trader-rig", "guard-rig"],
+    "for": ["man-rig", "woman-rig", "bandit-rig", "archer-rig", "chief-rig", "trader-rig", "guard-rig"], "palms": [-80, 0, 0, 0, 0, 0, 0],
     "names": ["Walking=walk", "Running=run", "Idle=idle", "Regular_Jump=jump", "Fall1=fall", "Swim_Forward=swim", "Swim_Idle=tread", "climbing_up_wall=climb", "Right_Hand_Sword_Slash=slash", "Charged_Axe_Chop=chop", "Archery_Aim_with_Lateral_Scan=aim", "Block1=block", "Roll_Dodge=roll", "Chair_Sit_Idle_M=sit", "Bar_Hang_Idle=hang", "Shot_and_Fall_Backward=die", "Sleep_Normally=sleep"],
     "loops": ["walk", "run", "idle", "fall", "swim", "tread", "climb", "sit", "hang", "sleep"]';
 a '"id": "wolf", "kind": "beast", "from": "wolf-rig", "size": 128, "long": 1.75';

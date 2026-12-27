@@ -24,6 +24,7 @@ public partial class ArtBaker(string art, string only) : Node
     /// <param name="Stretch">How much more to scale it along each axis.</param>
     /// <param name="Names">What the pictures of a sheet of icons are called, in order, or what each clip that is wanted is called there and here.</param>
     /// <param name="For">Whose skeletons the clips are made for as well.</param>
+    /// <param name="Palms">How many degrees the palms of each of those turn inward to rest like those of the one who moves.</param>
     /// <param name="Fill">Whether to close the holes inside of a picture. For a stack: whether it is made of cut-outs.</param>
     /// <param name="Erase">Two corners of a box, from 0 to 1 across its own, in which nothing is kept.</param>
     /// <param name="Rests">Whether to add a clip of standing still.</param>
@@ -31,7 +32,7 @@ public partial class ArtBaker(string art, string only) : Node
     /// <param name="Slim">How much of its width to keep, from the middle.</param>
     /// <param name="Tint">Multiplies the picture.</param>
     public sealed record Entry(string Id, string Kind, int Size = 128, float? Tall = null, float? Long = null, float? Wide = null, float[]? Turn = null, float[]? Pivot = null, float[]? Stretch = null,
-        string[]? Names = null, string[]? For = null, string? From = null, float[]? Cut = null, float[]? Tint = null, float Gray = 0f, float Contrast = 1f, string[]? Loops = null, float? Grip = null, float? Slim = null, float[]? Erase = null, bool Rests = false, bool Fill = false);
+        string[]? Names = null, string[]? For = null, string? From = null, float[]? Cut = null, float[]? Tint = null, float Gray = 0f, float Contrast = 1f, string[]? Loops = null, float? Grip = null, float? Slim = null, float[]? Erase = null, bool Rests = false, bool Fill = false, float[]? Palms = null);
 
     private static readonly JsonSerializerOptions Options = new() { PropertyNameCaseInsensitive = true, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
     private const string Textures = "res://assets/textures/", Models = "res://assets/models/";
@@ -533,13 +534,14 @@ public partial class ArtBaker(string art, string only) : Node
                     if (e.Names!.FirstOrDefault(m => m.Split('=')[0] == name) is { } match)
                         clips.Add((match.Split('=')[1], player.GetAnimation(name), bones, Under(bones, scene)));
         }
-        foreach (string rig in e.For!)
+        for (int r = 0; r < e.For!.Length; r++)
         {
+            string rig = e.For[r];
             var scene = Open(Path.Combine(art, "raw", rig + ".glb"));
             var to = All<Skeleton3D>(scene).First();
             var library = new AnimationLibrary();
             foreach (var (name, clip, from, above) in clips)
-                library.AddAnimation(name, Fitted(clip, from, above, to, Under(to, scene), e.Loops?.Contains(name) == true));
+                library.AddAnimation(name, Fitted(clip, from, above, to, Under(to, scene), e.Loops?.Contains(name) == true, e.Palms?[r] ?? 0f));
             if (e.Rests)
                 library.AddAnimation("idle", Resting(to));
             Save(library, Models + rig + "-moves.res");
@@ -581,11 +583,31 @@ public partial class ArtBaker(string art, string only) : Node
         return made;
     }
 
-    /// <summary>Every bone turns as far away from how it rests as the same one of the other body does, seen from outside.</summary>
-    private static Godot.Animation Fitted(Godot.Animation clip, Skeleton3D from, Transform3D aboveFrom, Skeleton3D to, Transform3D aboveTo, bool loops)
+    /// <summary>Every bone turns as far away from how it rests as the same one of the other body does, seen from outside. Arms do not all rest at the same angle,
+    /// so they are first put where the other body has them.</summary>
+    private static Godot.Animation Fitted(Godot.Animation clip, Skeleton3D from, Transform3D aboveFrom, Skeleton3D to, Transform3D aboveTo, bool loops, float palms)
     {
         var made = new Godot.Animation { Length = clip.Length, LoopMode = loops ? Godot.Animation.LoopModeEnum.Linear : Godot.Animation.LoopModeEnum.None };
         static Quaternion RestOf(Skeleton3D bones, Transform3D above, int bone) => (bone < 0 ? above : above * bones.GetBoneGlobalRest(bone)).Basis.GetRotationQuaternion();
+        static Vector3 Along(Skeleton3D bones, Transform3D above, int bone, int next) => (above * bones.GetBoneGlobalRest(next).Origin - above * bones.GetBoneGlobalRest(bone).Origin).Normalized();
+        Quaternion Rested(int bone)
+        {
+            var rest = RestOf(to, aboveTo, bone);
+            string name = bone < 0 ? "" : to.GetBoneName(bone);
+            var (end, share) = name.Split('_')[^1] switch
+            {
+                "LeftArm" or "RightArm" => ("ForeArm", 0.2f), "LeftForeArm" or "RightForeArm" => ("Hand", 0.7f), "LeftHand" or "RightHand" => ("HandMiddle4", 1f), _ => ("", 0f),
+            };
+            if (end == "")
+                return rest;
+            bool left = name.Contains("Left");
+            end = name[..(name.IndexOf('_') + 1)] + (left ? "Left" : "Right") + end;
+            int mine = to.FindBone(end), its = from.FindBone(end), other = from.FindBone(name);
+            if (mine < 0 || its < 0 || other < 0)
+                return rest;
+            var way = Along(from, aboveFrom, other, its);
+            return new Quaternion(way, Mathf.DegToRad(palms) * share * (left ? -1f : 1f)) * new Quaternion(Along(to, aboveTo, bone, mine), way) * rest;
+        }
         for (int t = 0; t < clip.GetTrackCount(); t++)
         {
             string bone = clip.TrackGetPath(t).GetConcatenatedSubNames();
@@ -595,7 +617,7 @@ public partial class ArtBaker(string art, string only) : Node
                 continue;
             int track = made.AddTrack(kind);
             made.TrackSetPath(track, "Skeleton3D:" + bone);
-            Quaternion before = RestOf(to, aboveTo, to.GetBoneParent(b)).Inverse() * RestOf(from, aboveFrom, from.GetBoneParent(a)), after = RestOf(from, aboveFrom, a).Inverse() * RestOf(to, aboveTo, b);
+            Quaternion before = Rested(to.GetBoneParent(b)).Inverse() * RestOf(from, aboveFrom, from.GetBoneParent(a)), after = RestOf(from, aboveFrom, a).Inverse() * Rested(b);
             Vector3 stood = aboveFrom * from.GetBoneGlobalRest(a).Origin, stands = aboveTo * to.GetBoneGlobalRest(b).Origin;
             for (int k = 0; k < clip.TrackGetKeyCount(t); k++)
             {
