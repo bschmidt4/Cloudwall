@@ -140,11 +140,14 @@ public sealed partial class IslandShape
             }
         }
         int find = Prop.FirstFind, plant = Prop.FirstPlant;
+        // There is only room for so many. On the largest islands there are fewer of all kinds, rather than none of the last ones.
+        float Room(float chances, int spots) => Far ? MathF.Min(1f, spots / MathF.Max(chances * squares + 4f, 1f)) : 1f;
         var (branches, stones) = Biome switch { Biome.Forest => (0.09f, 0.02f), Biome.Canyon => (0.04f, 0.05f), Biome.Mountains => (0.03f, 0.05f), _ => (0.04f, 0.03f) };
-        Grow(2, PropKind.Branch, branches, ref find, Prop.FirstPlant);
-        Grow(2, PropKind.Stone, stones, ref find, Prop.FirstPlant);
+        float finds = Room(branches + stones, Prop.FirstPlant - Prop.FirstFind), plants = Room(wild?.Plants.Sum(p => p.Grows.GetValueOrDefault(Biome)) ?? 0f, Prop.Spots - Prop.FirstPlant);
+        Grow(2, PropKind.Branch, branches * finds, ref find, Prop.FirstPlant);
+        Grow(2, PropKind.Stone, stones * finds, ref find, Prop.FirstPlant);
         foreach (var kind in wild?.Plants ?? [])
-            Grow(3, kind.Kind, kind.Grows.GetValueOrDefault(Biome), ref plant, Prop.Spots);
+            Grow(3, kind.Kind, kind.Grows.GetValueOrDefault(Biome) * plants, ref plant, Prop.Spots);
         return [.. all];
     }
 

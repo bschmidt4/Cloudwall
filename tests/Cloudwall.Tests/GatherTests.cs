@@ -38,6 +38,15 @@ public sealed class GatherTests : IDisposable
     {
         public Func<Vector3, Vector3, bool>? Wall;
         public bool Solid;
+        /// <summary>The only place where a hook holds on.</summary>
+        public Func<Vector3?>? Hooks;
+
+        public bool Hook(Vector3 from, Vector3 to, out Vector3 at, out ushort frame)
+        {
+            (at, frame) = (Hooks?.Invoke() ?? to, 0);
+            return Hooks?.Invoke() is { } h && Vector3.Distance(from + Vector3.Normalize(to - from) * Vector3.Distance(from, h), h) < 0.5f;
+        }
+
         public bool WallBetween(Vector3 from, Vector3 to) => Wall?.Invoke(from, to) == true;
 
         public bool Ray(Vector3 from, Vector3 to, out Vector3 at)
@@ -119,6 +128,8 @@ public sealed class GatherTests : IDisposable
         public Func<Vector3, Vector3, bool>? Wall { set => _ground.Wall = value; }
         public bool SolidWalls { set => _ground.Solid = value; }
         private readonly Ground _ground;
+        /// <summary>The only place where a hook holds on.</summary>
+        public Vector3? Hooks;
         /// <summary>Someone whose connection hangs, so that nothing arrives from them.</summary>
         public ClientSession? Silent;
         /// <summary>What everyone does, if they should do more than stand and swing.</summary>
@@ -129,7 +140,7 @@ public sealed class GatherTests : IDisposable
         {
             Map = new TerrainMap(land ?? Land);
             Net = new FakeNetwork(delay);
-            Server = new GameServer(Net.ServerEnd, _ground = new Ground(Map), new ServerOptions
+            Server = new GameServer(Net.ServerEnd, _ground = new Ground(Map) { Hooks = () => Hooks }, new ServerOptions
             {
                 Terrain = Map, Roads = roads, Store = store, Data = data ?? Data, ObjectPhysics = Physics, AllowShortcuts = true, VoidHeight = -850f,
                 SpawnPoint = (_, _) => spawn, Sky = SkyKind.Clear, Caves = caves, Clock = clock, Tame = tame, Islands = islands, IslandSeed = islandSeed,
@@ -143,7 +154,7 @@ public sealed class GatherTests : IDisposable
 
         public ClientSession Join(string name, params string[] tools)
         {
-            var c = new ClientSession(Net.AddClient(), name, Predicts ? new Ground(Map) : null, Map.Land);
+            var c = new ClientSession(Net.AddClient(), name, Predicts ? new Ground(Map) { Hooks = () => Hooks } : null, Map.Land);
             Clients.Add(c);
             Run(10);
             foreach (string tool in tools)

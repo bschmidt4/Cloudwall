@@ -19,6 +19,8 @@ public partial class IslandField : Node3D
     /// <summary>From how far beyond its edge someone hears and reads about an island.</summary>
     private const float Near = 150f;
     private const float SeenFrom = 2600f;
+    /// <summary>The large ones can be made out much further away.</summary>
+    private const float FarSeenFrom = 5000f;
     /// <summary>How close to the vault someone reads what opens it.</summary>
     private const float HintsWithin = 14f;
 
@@ -75,10 +77,10 @@ public partial class IslandField : Node3D
         foreach (var frame in _session.Frames.All.OrderBy(Away).ToList())
         {
             // Nobody sees the ones on the other side of the land, and each takes a moment to build.
-            float far = Away(frame);
+            float far = Away(frame), seen = frame.Radius > IslandShape.FarFrom ? FarSeenFrom : SeenFrom;
             if (!_views.TryGetValue(frame.Id, out var view))
             {
-                if (far > SeenFrom || built)
+                if (far > seen || built)
                     continue;
                 // Working out where everything stands takes longer than a frame.
                 if (!_shaping.TryGetValue(frame.Id, out var shaping))
@@ -98,7 +100,7 @@ public partial class IslandField : Node3D
                 AddChild(_views[frame.Id] = view = new IslandView(frame.ShapeSeed, frame.Radius, frame.Wind, _session.Data.Wild));
                 view.Update(_session.PickedOn(frame.Id));
             }
-            else if (far > SeenFrom + 300f)
+            else if (far > seen + 300f)
             {
                 view.QueueFree();
                 _views.Remove(frame.Id);

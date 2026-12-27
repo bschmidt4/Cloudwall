@@ -181,6 +181,7 @@
         { "item": "bear_fur", "least": 2, "most": 4, "chance": 2 },
         { "item": "water_flask", "chance": 1.5 },
         { "item": "glider", "chance": 1 },
+        { "item": "grapple", "chance": 1 },
         { "item": "scale_cap", "chance": 1 },
         { "item": "shell_shield", "chance": 1 },
         { "item": "fang_spear", "chance": 1 },

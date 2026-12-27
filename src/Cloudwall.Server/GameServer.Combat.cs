@@ -40,7 +40,8 @@ public sealed partial class GameServer
         (p.State.SwingTicks, p.State.DrawTicks) = (swing, draw);
         (p.State.Spell, p.State.SpellCost, p.State.SpellReach, p.State.SpellRest) = held?.Spell is { } spell
             ? (spell.Does, (ushort)(spell.Cost * Locomotion.MaxStamina / 100), (byte)MathF.Round(spell.Does == Spell.Blink ? spell.Reach * 10f : 0f), spell.RestTicks) : default;
-        bool shield = !p.Pack.Worn[(int)WornOn.Arm - 1].Empty && held is not ({ Weapon.TwoHanded: true } or { Bow: not null } or { Loads: not null } or { Tool: ToolKind.Shovel or ToolKind.Rod });
+        p.State.Grapple = (byte)(held?.Grapple ?? 0);
+        bool shield = !p.Pack.Worn[(int)WornOn.Arm - 1].Empty && held is not ({ Grapple: > 0 } or { Weapon.TwoHanded: true } or { Bow: not null } or { Loads: not null } or { Tool: ToolKind.Shovel or ToolKind.Rod });
         p.State.Guard = shield ? Guard.Shield : held?.Weapon != null ? Guard.Weapon : Guard.None;
     }
 

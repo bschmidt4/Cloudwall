@@ -262,6 +262,77 @@ public class IslandTests
     }
 
     [Fact]
+    public void A_falling_island_takes_only_those_along_who_stand_on_it()
+    {
+        var islands = Islands(3);
+        var island = islands.Drop(NearOnes(islands).First().Id, 1000);
+        var frames = new FrameTable();
+        frames.Set(island.Frame);
+        var ground = island.Shape.Site(SiteKind.Vault).At;
+        ushort On(Vector3 local, double tick) => frames.FrameFor(frames.PositionAt(island.Id, tick) + local, island.Id, tick);
+        Vector3 high = ground with { Y = island.Shape.Highest + 14f };
+        Assert.Equal(island.Id, On(high, 1000));
+        Assert.Equal(0, On(high, 1001));
+        Assert.Equal(island.Id, On(ground, 1300));
+        Assert.Equal(island.Id, On(ground + new Vector3(0f, 2f, 0f), 1300));
+    }
+
+    [Fact]
+    public void Nobody_who_falls_asleep_in_the_air_is_put_on_an_island_that_falls()
+    {
+        var islands = Islands(3);
+        var island = NearOnes(islands).First(i => i.Frame.FallsAt == 0);
+        Vector3 above = island.Frame.PositionAt(1) + new Vector3(0f, 90f, 0f);
+        Assert.Equal(island.Id, islands.LandingFrom(above, 5f, Locomotion.MaxStamina, 1)?.Frame);
+        islands.Drop(island.Id, 40);
+        Assert.NotEqual(island.Id, islands.LandingFrom(above, 5f, Locomotion.MaxStamina, 41)?.Frame);
+        // Nor on one that will by the time they get there.
+        islands.Drop(island.Id, 45);
+        Vector3 beside = above + new Vector3(island.Frame.Radius + 40f, 0f, 0f);
+        Assert.NotEqual(island.Id, islands.LandingFrom(beside, 5f, Locomotion.MaxStamina, 1)?.Frame);
+    }
+
+    [Fact]
+    public void An_island_goes_on_falling_after_a_restart_from_where_it_was()
+    {
+        var before = Islands(5);
+        ushort id = NearOnes(before).First().Id;
+        var fell = before.Drop(id, 1000);
+        // Twice, as the second time it doesn't begin at full height.
+        uint tick = 1000 + 600, start = 7;
+        for (int i = 0; i < 2; i++)
+        {
+            var changes = new WorldChanges();
+            before.Collect(changes, tick);
+            var after = Islands(6, changes, start);
+            var now = after.All[id];
+            foreach (uint later in new[] { 0u, 90u, 300u })
+            {
+                Assert.True(Vector3.Distance(fell.Frame.PositionAt(tick + later), now.Frame.PositionAt(start + later)) < 0.1f);
+                Assert.True(Vector3.Distance(fell.Frame.VelocityAt(tick + later), now.Frame.VelocityAt(start + later)) < 0.01f);
+            }
+            Assert.Equal(fell.LostAt - tick, now.LostAt - start);
+            (before, fell, tick, start) = (after, now, start + 200, 30);
+        }
+    }
+
+    [Fact]
+    public void The_largest_islands_have_some_of_everything_that_grows_there()
+    {
+        var wild = LivingTests.Real.Wild!;
+        for (uint seed = 1; seed < 40; seed++)
+        {
+            var shape = IslandShape.Of(seed, 200f);
+            var small = shape.Small(wild).Select(p => p.Kind).ToHashSet();
+            Assert.Contains(PropKind.Branch, small);
+            Assert.Contains(PropKind.Stone, small);
+            // Whatever is rare enough on the land may be missing.
+            foreach (var plant in wild.Plants.Where(p => p.Grows.GetValueOrDefault(shape.Biome) > 0.004f))
+                Assert.Contains(plant.Kind, small);
+        }
+    }
+
+    [Fact]
     public void Islands_go_on_where_they_were_after_a_restart()
     {
         string path = Path.Combine(Directory.CreateTempSubdirectory().FullName, "world.db");

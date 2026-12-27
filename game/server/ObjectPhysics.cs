@@ -11,7 +11,7 @@ namespace Cloudwall.Game.Server;
 public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPhysics
 {
     /// <summary>Bodies that are moving. Players don't collide with these.</summary>
-    internal const uint LooseLayer = 2;
+    internal const uint LooseLayer = GodotCollision.LooseLayer;
     private const float LogMass = 120f, DropMass = 10f;
     private static float MassOf(in ObjectForm form) => form.Kind == ObjectKind.Drop ? DropMass : LogMass * form.Length / LogShape.Length;
     private const float Gravity = 9.8f, GravityScale = 1.6f;

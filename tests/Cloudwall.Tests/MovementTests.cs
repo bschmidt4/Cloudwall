@@ -9,6 +9,17 @@ internal sealed class BoxCollision(params (Vector3 Min, Vector3 Max)[] boxes) : 
 {
     public float Water = float.NaN;
     public Vector3 Flow;
+    /// <summary>The only place where a hook holds on.</summary>
+    public Vector3? Hooks;
+    public ushort HookFrame;
+
+    public bool Hook(Vector3 from, Vector3 to, out Vector3 at, out ushort frame)
+    {
+        (at, frame) = (Hooks ?? to, HookFrame);
+        return Hooks is { } h && Vector3.Distance(from, h) <= Vector3.Distance(from, to) && Vector3.Distance(from + Vector3.Normalize(to - from) * Vector3.Distance(from, h), h) < 0.5f;
+    }
+
+    public bool HookHolds(Vector3 at) => Hooks != null;
 
     public float WaterAt(Vector3 feet, out Vector3 flow)
     {

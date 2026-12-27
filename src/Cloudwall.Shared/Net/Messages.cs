@@ -244,6 +244,8 @@ public enum MessageType : byte
     Happenings = 136,
     /// <summary>One of those is over, and how.</summary>
     HappeningOver = 137,
+    /// <summary>Where the hook of someone's rope holds on, or that it doesn't any more.</summary>
+    Rope = 138,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

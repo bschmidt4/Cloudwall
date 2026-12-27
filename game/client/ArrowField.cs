@@ -61,7 +61,8 @@ public partial class ArrowField(ClientSession session) : Node3D
     }
 
     /// <param name="tick">The moment that everyone else is shown at.</param>
-    public void Draw(double tick)
+    /// <param name="placed">The moment that islands are shown at.</param>
+    public void Draw(double tick, double placed)
     {
         foreach (var arrow in session.Arrows)
         {
@@ -71,7 +72,7 @@ public partial class ArrowField(ClientSession session) : Node3D
             if (!view.Visible)
                 continue;
             var way = arrow.Flight.VelocityAt(tick).ToGodot();
-            view.Position = arrow.Flight.At(tick).ToGodot();
+            view.Position = arrow.Shown(tick, placed, session.Frames).ToGodot();
             if (way.LengthSquared() > 0.01f)
                 view.Basis = Basis.LookingAt(way, Mathf.Abs(way.Normalized().Y) > 0.99f ? Vector3.Right : Vector3.Up);
         }

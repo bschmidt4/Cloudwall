@@ -80,8 +80,12 @@ public sealed class WorldIslands
         NextId = Math.Max((ushort)1, saved?.NextIsland ?? 1);
         foreach (var s in saved?.Islands ?? [])
         {
-            var frame = FrameOf(s.Id, s.Seed, s.At, s.Velocity, s.Radius, s.Wind, tick) with { Open = s.Open, FallsAt = s.FallsIn is { } left ? Math.Max(1u, tick + (uint)Math.Max(0, left)) : 0 };
-            var island = _islands[s.Id] = Timed(frame, s.Secret, tick, s.Puzzle);
+            // One that was falling is as deep and as fast as it was, and goes on from there.
+            int fell = Math.Clamp(-(s.FallsIn ?? 0), 0, (int)MovingFrame.FallTicks);
+            var (down, speed) = MovingFrame.Fallen(fell * SimConfig.TickDelta);
+            var frame = FrameOf(s.Id, s.Seed, s.At - new Vector3(0f, down, 0f), s.Velocity - new Vector3(0f, speed, 0f), s.Radius, s.Wind, tick)
+                with { Open = s.Open, FallsAt = s.FallsIn is { } left ? Math.Max(1u, tick + (uint)Math.Max(0, left)) : 0 };
+            var island = _islands[s.Id] = Timed(frame, s.Secret, tick, s.Puzzle, (uint)fell);
             (island.Gone, island.Stocked, island.Vaulted) = (s.Gone, s.Stocked, s.Puzzle != null);
             if (island.Puzzle.Solved && !s.Open)
                 Open(s.Id);
@@ -106,7 +110,7 @@ public sealed class WorldIslands
     {
         var shape = IslandShape.Of(seed, radius);
         var from = shape.Site(SiteKind.Wind).At;
-        return new MovingFrame(id, at, velocity, tick, radius, shape.Depth * 1.3f, MathF.Max(from.Y + wind, shape.Highest) + 15f, seed, from, wind);
+        return new MovingFrame(id, at, velocity, tick, radius, shape.Depth * 1.3f, MathF.Max(from.Y + wind, shape.Highest) + 15f, seed, from, wind, Top: shape.Highest);
     }
 
     /// <summary>Call once a second. Returns whether any came or went.</summary>
@@ -145,9 +149,16 @@ public sealed class WorldIslands
     {
         Changed = false;
         changes.NextIsland = NextId;
-        changes.Islands = [.. _islands.Values.Select(i => new SavedIsland(i.Id, i.Frame.ShapeSeed, i.Secret, (i.Frame with { FallsAt = 0 }).PositionAt(tick), i.Frame.Velocity, i.Frame.Radius, i.Frame.Wind, i.Gone, i.Stocked, 
-            // A copy, because it is written on the side while people go on touching stones
-            i.Vaulted ? [.. i.Puzzle.State] : null, i.Frame.Open, i.Frame.FallsAt == 0 ? null : (int)((long)i.Frame.FallsAt - tick)))];
+        changes.Islands = [.. _islands.Values.Select(i =>
+        {
+            // How long it has been falling, also before a restart
+            int? falls = i.Frame.FallsAt == 0 ? null : tick <= i.Frame.FallsAt ? (int)(i.Frame.FallsAt - tick) : (int)Math.Max((long)i.LostAt - tick, 0) - (int)MovingFrame.FallTicks;
+            Vector3 at = i.Frame.PositionAt(tick);
+            at.Y += MovingFrame.Fallen(Math.Max(0, -(falls ?? 0)) * SimConfig.TickDelta).Down;
+            return new SavedIsland(i.Id, i.Frame.ShapeSeed, i.Secret, at, i.Frame.Velocity with { Y = 0f }, i.Frame.Radius, i.Frame.Wind, i.Gone, i.Stocked,
+                // A copy, because it is written on the side while people go on touching stones
+                i.Vaulted ? [.. i.Puzzle.State] : null, i.Frame.Open, falls);
+        })];
     }
 
     /// <summary>For checks: makes an island fall, whatever its way was.</summary>
@@ -179,6 +190,9 @@ public sealed class WorldIslands
         {
             float far = new Vector2(at.X - from.X, at.Z - from.Z).Length();
             float sinks = (MathF.Min(far, fresh) + MathF.Max(0f, far - fresh) * Locomotion.GlideTired) / ratio;
+            // One that falls would take them with it, or be gone before they get there.
+            if (frame != 0 && _islands[frame].Frame.FallsAt is > 0 and var falls && tick + far / Locomotion.GlideSpeed * SimConfig.TickRate >= falls)
+                return;
             if (far < nearest && from.Y - sinks > at.Y)
                 (best, nearest) = ((frame, at), far);
         }
@@ -215,7 +229,8 @@ public sealed class WorldIslands
 
     /// <summary>Works out when an island is out of reach, for good.</summary>
     /// <param name="puzzle">How the stones of its puzzle stood, or null for a new one.</param>
-    private Island Timed(MovingFrame frame, ulong secret, uint tick, byte[]? puzzle = null)
+    /// <param name="fell">For how many ticks it has been falling already.</param>
+    private Island Timed(MovingFrame frame, ulong secret, uint tick, byte[]? puzzle = null, uint fell = 0)
     {
         uint leaves = tick, lost = tick, gone = tick;
         var (reach, lostAt, goneAt) = frame.Radius > IslandShape.FarFrom && _rules.Far is { } far ? (far.Reach, far.LostAt, far.GoneAt) : (_rules.Reach, _rules.LostAt, _rules.GoneAt);
@@ -224,7 +239,7 @@ public sealed class WorldIslands
             uint then = tick + (uint)(s * SimConfig.TickRate);
             if (frame.FallsAt != 0 && then >= frame.FallsAt)
             {
-                (leaves, lost) = (frame.FallsAt, frame.FallsAt + MovingFrame.FallTicks);
+                (leaves, lost) = (frame.FallsAt, frame.FallsAt + MovingFrame.FallTicks - fell);
                 gone = lost + 5 * SimConfig.TickRate;
                 break;
             }

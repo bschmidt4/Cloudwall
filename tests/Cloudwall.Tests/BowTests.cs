@@ -19,7 +19,7 @@ public partial class BowTests
     private static readonly LandMap Land = GatherTests.Land;
     private const int Away = 25;
     /// <summary>Where an archer can stand, with an open field in front of them towards -Z.</summary>
-    private static readonly Vector3 Field = FindField();
+    internal static readonly Vector3 Field = FindField();
 
     private static Vector3 FindField()
     {
@@ -113,6 +113,29 @@ public partial class BowTests
             seconds = far / ((speed > 0f ? speed : Bow.Speed) * MathF.Cos(pitch));
         }
         return (yaw, pitch);
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(4, 0)]
+    [InlineData(4, 2)]
+    public void Whoever_drifts_by_on_an_island_is_hit_where_the_archer_sees_them(int delay, int longer)
+    {
+        var r = new Range(delay: delay, predicts: true);
+        // It passes high above, and carries whoever is below it along.
+        Vector3 speed = new(4f, 0f, 0f), above = Field + new Vector3(-6f, 45f, -Away);
+        uint now = r.S.Server.CurrentTick;
+        r.S.Server.SetFrame(new MovingFrame(1, above, speed, now, 20f, 70f, 20f, ShapeSeed: 5));
+        r.S.Run(20);
+        Assert.Equal(1, r.S.Server.StateOf(r.Ben.LocalId)!.Value.Frame);
+        r.Target = () =>
+        {
+            var seen = r.Ann.Entities[r.Ben.LocalId].Sample(r.Ann.ViewTick(r.S.Now));
+            return r.Ann.Frames.PositionAt(seen.Frame, r.Ann.FrameTick(r.S.Now)) + seen.Position + new Vector3(0f, 1f, 0f) + speed * (Away / Bow.Speed);
+        };
+        r.AnnDoes = Draw(40 + longer);
+        r.Run(90);
+        Assert.Equal([BlowResult.Hit], r.Blows);
     }
 
     [Theory]

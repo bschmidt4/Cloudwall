@@ -36,13 +36,14 @@ namespace Cloudwall.Shared.Items;
 /// <param name="Filters">Keeps poison air out when worn.</param>
 /// <param name="Dry">Keeps the rain off when worn.</param>
 /// <param name="Metal">Draws lightning when worn or held.</param>
+/// <param name="Grapple">How long its rope is in meters, or 0 if it is no grapple.</param>
 /// <param name="Hides">By how much closer someone who wears it can come before animals notice, from 0 to 1.</param>
 /// <param name="Holds">How many drinks of water fit in. How many are missing is kept as its wear.</param>
 /// <param name="Value">What a trader asks for one, in coins. 0 if they don't deal in it.</param>
 public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, int Stack, int Uses, uint Color, ToolKind Tool, int Power, bool Large = false, ObjectKind? Stands = null,
     int Food = 0, int Water = 0, int BurnSeconds = 0, Effect Effect = Effect.None, bool Seasoning = false,
     WornOn Worn = WornOn.None, float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f, Power? Grants = null,
-    float Breaks = 0f, BlastKind? Blast = null, GunLoad? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false, float Value = 0f)
+    float Breaks = 0f, BlastKind? Blast = null, GunLoad? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false, float Value = 0f, int Grapple = 0)
 {
     /// <summary>Whether it can be eaten as it is, or cooked.</summary>
     public bool Edible => Food > 0 || Water > 0;
@@ -201,7 +202,7 @@ public sealed partial class GameData
         int Stack = 1, int Uses = 0, string Color = "ffffff", string Tool = "", int Power = 1, bool Large = false, string Stands = "",
         int Food = 0, int Water = 0, float BurnMinutes = 0f, string Effect = "", bool Seasoning = false,
         string Worn = "", float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f, string Grants = "",
-        float Breaks = 0f, BlastKind? Blast = null, GunLine? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false, float Value = 0f);
+        float Breaks = 0f, BlastKind? Blast = null, GunLine? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false, float Value = 0f, int Grapple = 0);
     private sealed record StockLineText([property: JsonRequired] string Item, int Least = 1, int Most = 1, float Chance = 1f);
     private sealed record BringLine([property: JsonRequired] string Item, [property: JsonRequired] int Count, [property: JsonRequired] int Pay);
     private sealed record HuntLine([property: JsonRequired] string Animal, [property: JsonRequired] int Count, [property: JsonRequired] int Pay);
@@ -401,6 +402,8 @@ public sealed partial class GameData
                 $"items.json: the blast of {line.Id} has a number that is too small or too large, or it is good for something else as well.");
             Check(line.Spell is null || line is { Large: false, Stack: 1, Uses: > 0, Holds: 0, Worn: "", Tool: "", Food: 0, Water: 0, Weapon: null, Bow: null, Arrow: null, Glide: 0f, Grants: "", Blast: null, Loads: null } && line.Spell.Fine,
                 $"items.json: the spell of {line.Id} has a number that is missing, too small or too large, or it is good for something else as well, or never wears out.");
+            Check(line.Grapple is 0 or >= 5 and <= 60 && (line.Grapple == 0 || line is { Large: false, Stack: 1, Uses: > 0, Holds: 0, Worn: "", Tool: "", Food: 0, Water: 0, Weapon: null, Bow: null, Arrow: null, Glide: 0f, Grants: "", Blast: null, Loads: null, Spell: null }),
+                $"items.json: the rope of {line.Id} must be 5 to 60 m long, and it must wear out and be good for nothing else.");
             Check(line.Warmth is >= 0f and <= 3f && line.Shade is >= 0f and <= 3f, $"items.json: the warmth and shade of {line.Id} must be 0 to 3.");
             Check(line.Worn != "" || line is { Warmth: 0f, Shade: 0f }, $"items.json: {line.Id} can only have warmth or shade if it is worn.");
             Check(line.Hides is >= 0f and <= 0.8f, $"items.json: {line.Id} must hide 0 to 0.8.");
@@ -417,7 +420,7 @@ public sealed partial class GameData
                 line.Stands switch { "" => null, "bench" => ObjectKind.Bench, "fire" => ObjectKind.Campfire, "cannon" => ObjectKind.Cannon, "boat" => ObjectKind.Boat, _ => ObjectKind.Cart },
                 line.Food, line.Water, (int)MathF.Round(line.BurnMinutes * 60f), EffectCalled(line.Effect, $"items.json: the effect of {line.Id}"), line.Seasoning,
                 line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, "arm" => WornOn.Arm, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds, line.Weapon, line.Armor, line.Bow, line.Arrow, line.Cures, line.Glide,
-                line.Grants == "" ? null : Enum.Parse<Power>(line.Grants, ignoreCase: true), line.Breaks, line.Blast, Spell: line.Spell, Filters: line.Filters, Dry: line.Dry, Hides: line.Hides, Metal: line.Metal, Value: line.Value);
+                line.Grants == "" ? null : Enum.Parse<Power>(line.Grants, ignoreCase: true), line.Breaks, line.Blast, Spell: line.Spell, Filters: line.Filters, Dry: line.Dry, Hides: line.Hides, Metal: line.Metal, Value: line.Value, Grapple: line.Grapple);
             Check(_byId.TryAdd(kind.Id, kind), $"items.json: {line.Id} is listed twice.");
             kinds.Add(kind);
         }

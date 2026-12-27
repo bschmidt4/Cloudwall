@@ -124,7 +124,7 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
 
     private void Explode(RemoteArrow arrow)
     {
-        Vector3 at = arrow.Flight.At(arrow.EndsAt ?? 0).ToGodot();
+        Vector3 at = arrow.Shown(arrow.EndsAt ?? 0, _tick, session.Frames).ToGodot();
         effects.Flash(at, 8f, 4f);
         effects.Burst(at, 24, 0.4, 1.5f, 5f, -4f, ChargeField.Glowing(0.09f, new Color(1f, 0.6f, 0.2f)));
         effects.Play(Flame.Value, at, 10f, 60f);

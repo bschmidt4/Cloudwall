@@ -294,8 +294,8 @@ public sealed class AboardTests : IDisposable
         for (int i = 0; i < 60 && causes.Count == 0; i++)
         {
             s.Run(30);
-            // Pushed over the edge, which some of them live close to
-            if (causes.Remove(DeathCause.Void))
+            // Pushed over the edge, which some of them live close to, or lost sight of
+            if (causes.Remove(DeathCause.Void) || i % 10 == 9)
                 s.Server.PutAboard(ann.LocalId, island.Id, Beside(island.Shape, herd.PositionOf(beast, s.Server.CurrentTick), 2f));
         }
         Assert.Contains(causes, c => c is DeathCause.Boar or DeathCause.Bear or DeathCause.Scorpion or DeathCause.Poison or DeathCause.Wolf);

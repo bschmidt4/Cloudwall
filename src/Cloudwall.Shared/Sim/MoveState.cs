@@ -104,6 +104,14 @@ public struct MoveState()
     /// <see cref="MoveFlags.AttackHeld"/> this stays set for someone who holds the button while they lie on the ground or change what they hold.
     /// </summary>
     public bool ClickHeld;
+    /// <summary>How long the rope of the grapple in hand is, in meters, or 0 without one. Set by the server.</summary>
+    public byte Grapple;
+    /// <summary>How far they can be from the hook that holds, or 0 if none does.</summary>
+    public float Rope;
+    /// <summary>What the hook holds on to moves with this island, or the land.</summary>
+    public ushort HookFrame;
+    /// <summary>Where the hook is, measured from there.</summary>
+    public Vector3 Hook;
     /// <summary>A full bar.</summary>
     public readonly ushort MostStamina => (ushort)(Locomotion.MaxStamina * (100 + Breath) / 100);
 
@@ -173,7 +181,11 @@ public struct MoveState()
         Flags &= MoveFlags.Grounded | MoveFlags.Climbing | MoveFlags.Swimming;
         Set(MoveFlags.Exhausted, Stamina < MostStamina / 3);
         (Down, Stagger, Windup, Guarded, GuardRest, Dodge) = (0, 0, 0, 0, 0, 0);
+        Unhook();
     }
+
+    /// <summary>Lets go of the rope.</summary>
+    public void Unhook() => (Rope, HookFrame, Hook) = (0f, 0, default);
 
     public void LetGo() => (Burden, Cart, Axle) = (Burden.None, 0, default);
 
@@ -242,6 +254,16 @@ public struct MoveState()
             w.Byte(SpellReach);
             w.Byte(SpellRest);
         }
+        w.Byte(Grapple);
+        if (Grapple > 0)
+        {
+            w.Single(Rope);
+            if (Rope > 0f)
+            {
+                w.UInt16(HookFrame);
+                w.Vector3(Hook);
+            }
+        }
         w.Byte((byte)Burden);
         if (!Burden.Pulls())
             return;
@@ -256,6 +278,13 @@ public struct MoveState()
         (s.Spell, s.ClickHeld) = ((Spell)(spell & 127), spell >= 128);
         if (s.Spell != Spell.None)
             (s.SpellCost, s.SpellReach, s.SpellRest) = (r.UInt16(), r.Byte(), r.Byte());
+        s.Grapple = r.Byte();
+        if (s.Grapple > 0)
+        {
+            s.Rope = r.Single();
+            if (s.Rope > 0f)
+                (s.HookFrame, s.Hook) = (r.UInt16(), r.Vector3());
+        }
         s.Burden = (Burden)r.Byte();
         if (s.Burden.Pulls())
             (s.Cart, s.Axle) = (r.VarUInt(), r.Vector3());

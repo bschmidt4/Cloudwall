@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
@@ -19,6 +20,10 @@ public sealed class GodotCollision : ICollisionWorld
     public const uint CartLayer = 4;
     /// <summary>Built pieces that nobody can reach through.</summary>
     public const uint WallLayer = 16;
+    /// <summary>Logs, carts and whatever else can be moved.</summary>
+    public const uint LooseLayer = 2;
+    /// <summary>Open ground, where a hook only holds on if it is steep.</summary>
+    public const uint SoilLayer = 64;
     /// <summary>Built of stone, which nobody can climb.</summary>
     public const uint SmoothLayer = 32;
     private const float Margin = 0.01f;
@@ -127,6 +132,85 @@ public sealed class GodotCollision : ICollisionWorld
         return true;
     }
 
+    /// <summary>The moment that the islands were placed at.</summary>
+    private double _placed;
+
+    public float? Meets(NVector3 from, NVector3 to, FrameTable frames, double before, double after)
+    {
+        float length = Mathf.Max(NVector3.Distance(from, to), 1e-3f);
+        float? Along(NVector3 start, NVector3 end) => Ray(start, end, out var at) ? Mathf.Clamp(NVector3.Distance(start, at) / Mathf.Max(NVector3.Distance(start, end), 1e-3f), 0f, 1f) : null;
+        foreach (var (id, island) in _islands)
+        {
+            if (frames.Get(id) is not { } frame)
+                continue;
+            NVector3 now = frame.PositionAt(_placed), first = now - frame.PositionAt(before), last = now - frame.PositionAt(after), away = from - frame.PositionAt(before);
+            if (away.X * away.X + away.Z * away.Z > (frame.Radius + length) * (frame.Radius + length) || Mathf.Max(first.LengthSquared(), last.LengthSquared()) < 0.02f * 0.02f)
+                continue;
+            // Seen from the island, with nothing else in the way, and then everything but the island.
+            Godot.Collections.Array<Rid> bodies = [island.Ground, island.Ruins, island.Door];
+            (_only.From, _only.To) = ((from + first).ToGodot(), (to + last).ToGodot());
+            float? met = null;
+            _only.Exclude = [];
+            for (int tries = 0; tries < 4 && PhysicsServer3D.SpaceGetDirectState(_space).IntersectRay(_only) is { Count: > 0 } hit; tries++)
+            {
+                if (bodies.Contains(hit["rid"].AsRid()))
+                {
+                    met = Mathf.Clamp(_only.From.DistanceTo(hit["position"].AsVector3()) / Mathf.Max(_only.From.DistanceTo(_only.To), 1e-3f), 0f, 1f);
+                    break;
+                }
+                _only.Exclude = [.. _only.Exclude, hit["rid"].AsRid()];
+            }
+            _flight.Exclude = bodies;
+            float? other = Along(from, to);
+            _flight.Exclude = [];
+            return met < other || other == null ? met : other;
+        }
+        return Along(from, to);
+    }
+
+    private readonly PhysicsRayQueryParameters3D _only = new() { CollisionMask = WorldLayer | WallLayer };
+
+    private readonly PhysicsRayQueryParameters3D _hook = new() { CollisionMask = WorldLayer | WallLayer };
+    /// <summary>Ground this level is covered in soil or snow.</summary>
+    private const float Soil = 0.75f;
+
+    public bool Hook(NVector3 from, NVector3 to, out NVector3 at, out ushort frame)
+    {
+        (at, frame) = (to, 0);
+        for (float t = 0f; t <= 1f; t += 0.1f)
+            Ground?.Prepare(NVector3.Lerp(from, to, t));
+        (_hook.From, _hook.To) = (from.ToGodot(), to.ToGodot());
+        var hit = PhysicsServer3D.SpaceGetDirectState(_space).IntersectRay(_hook);
+        if (hit.Count == 0)
+            return false;
+        at = hit["position"].AsVector3().ToShared();
+        Rid body = hit["rid"].AsRid();
+        uint layer = PhysicsServer3D.BodyGetCollisionLayer(body);
+        bool soil = (layer & SoilLayer) != 0;
+        foreach (var (id, island) in _islands)
+            if (body == island.Ground || body == island.Ruins || body == island.Door)
+                // The ground is its first shape, and trees and boulders are the others.
+                (frame, soil) = (id, body == island.Ground && hit["shape"].AsInt32() == 0);
+        // Nor on worked stone, or no wall would keep anyone out.
+        return (layer & (LooseLayer | SmoothLayer)) == 0 && !(soil && hit["normal"].AsVector3().Y > Soil);
+    }
+
+    private static readonly Vector3[] Sides = [Vector3.Down, Vector3.Left, Vector3.Right, Vector3.Forward, Vector3.Back, Vector3.Up];
+
+    public bool HookHolds(NVector3 at)
+    {
+        // Whoever swings may be far from it by now, where the ground isn't solid yet.
+        Ground?.Prepare(at);
+        // From all sides, because the ground of an island can only be felt from outside. The engine often misses it with anything but a line.
+        foreach (var way in Sides)
+        {
+            (_hook.From, _hook.To) = (at.ToGodot() - way * 0.4f, at.ToGodot() + way * 0.4f);
+            if (PhysicsServer3D.SpaceGetDirectState(_space).IntersectRay(_hook).Count > 0)
+                return true;
+        }
+        return false;
+    }
+
     /// <summary>The first solid thing on a long line, for looking only: ground that nobody has been near yet is not there.</summary>
     public bool FarRay(NVector3 from, NVector3 to, out NVector3 at)
     {
@@ -144,8 +228,39 @@ public sealed class GodotCollision : ICollisionWorld
         return Ground?.WaterAt(feet, out flow) ?? float.NaN;
     }
 
+    /// <summary>For players' computers: where the player is. Islands far from there are worked out on the side, and become solid once that is done.</summary>
+    public System.Func<NVector3>? Watching { get; set; }
+    private const float AtOnce = 250f;
+    private readonly Dictionary<ushort, Task<(IslandShape, Vector3[])>> _shaping = [];
+
+    /// <summary>What an island is made of, or null if that is still being worked out.</summary>
+    private (IslandShape Solid, Vector3[] Ground)? ShapeOf(MovingFrame frame, double tick)
+    {
+        static (IslandShape, Vector3[]) Shape(MovingFrame frame)
+        {
+            var solid = IslandShape.Of(frame.ShapeSeed, frame.Radius);
+            _ = solid.Rooted.Count + solid.Walls.Count;
+            return (solid, [.. solid.Indices.Select(i => solid.Vertices[i].ToGodot())]);
+        }
+        if (Watching == null)
+            return Shape(frame);
+        if (!_shaping.TryGetValue(frame.Id, out var shaping))
+            _shaping[frame.Id] = shaping = Task.Run(() => Shape(frame));
+        if (!shaping.IsCompleted && Distant(frame, tick))
+            return null;
+        _shaping.Remove(frame.Id);
+        return shaping.GetAwaiter().GetResult();
+    }
+
+    private bool Distant(MovingFrame frame, double tick) => Watching != null && ((frame.PositionAt(tick) - Watching()) with { Y = 0f }).Length() > frame.Radius + AtOnce;
+
     public void PlaceFrames(FrameTable frames, double tick)
     {
+        _placed = tick;
+        bool built = false;
+        if (_shaping.Count > 0)
+            foreach (ushort gone in _shaping.Keys.Where(id => frames.Get(id) == null).ToList())
+                _shaping.Remove(gone);
         if (_islands.Count > frames.All.Count || _islands.Keys.Any(id => frames.Get(id) == null))
             foreach (ushort gone in _islands.Keys.Where(id => frames.Get(id) == null).ToList())
             {
@@ -157,7 +272,13 @@ public sealed class GodotCollision : ICollisionWorld
         foreach (var frame in frames.All)
         {
             if (!_islands.TryGetValue(frame.Id, out var island))
-                _islands[frame.Id] = island = BuildIsland(frame);
+            {
+                // Players' computers make at most one of those far away solid in each tick.
+                if (built && Distant(frame, tick) || ShapeOf(frame, tick) is not var (solid, ground))
+                    continue;
+                _islands[frame.Id] = island = BuildIsland(solid, ground);
+                built = true;
+            }
             // Static bodies jump to a new place at once. Kinematic ones would wait for the next physics step.
             var at = new Transform3D(Basis.Identity, frame.PositionAt(tick).ToGodot());
             PhysicsServer3D.BodySetState(island.Ground, PhysicsServer3D.BodyState.Transform, at);
@@ -169,9 +290,8 @@ public sealed class GodotCollision : ICollisionWorld
         }
     }
 
-    private (Rid, Rid, Rid, Shape3D[]) BuildIsland(MovingFrame frame)
+    private (Rid, Rid, Rid, Shape3D[]) BuildIsland(IslandShape solid, Vector3[] triangles)
     {
-        var solid = IslandShape.Of(frame.ShapeSeed, frame.Radius);
         var shapes = new List<Shape3D>();
         Rid Body(uint layers, IEnumerable<(Shape3D Shape, Transform3D At)> parts)
         {
@@ -187,7 +307,7 @@ public sealed class GodotCollision : ICollisionWorld
             PhysicsServer3D.BodySetSpace(body, _space);
             return body;
         }
-        var ground = new ConcavePolygonShape3D { Data = [.. solid.Indices.Select(i => solid.Vertices[i].ToGodot())] };
+        var ground = new ConcavePolygonShape3D { Data = triangles };
         return (Body(WorldLayer, solid.Rooted.Select(GroundCollision.Solid).Prepend((ground, Transform3D.Identity))),
             Body(WorldLayer | WallLayer, solid.Walls.Select(Box)), Body(WorldLayer | WallLayer, [Box(solid.Door)]), [.. shapes]);
     }

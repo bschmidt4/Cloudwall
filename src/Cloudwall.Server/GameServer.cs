@@ -938,7 +938,31 @@ public sealed partial class GameServer
             Live(p);
         KeepMaking(p);
         UpdateLine(p);
+        ShowRope(p);
         _grid.Set(p.Id, p.World);
+    }
+
+    /// <summary>Tells everyone near whether someone hangs from a rope, if that changed.</summary>
+    private void ShowRope(ServerPlayer p)
+    {
+        (ushort, Vector3)? rope = p.State.Rope > 0f ? (p.State.HookFrame, p.State.Hook) : null;
+        if (rope == p.ShownRope)
+            return;
+        p.ShownRope = rope;
+        WriteRope(p);
+        foreach (var other in _players.Values)
+            if (other.Visible.ContainsKey(p.Id))
+                Send(other.Peer, Delivery.Reliable);
+    }
+
+    private void WriteRope(ServerPlayer p)
+    {
+        _writer.Begin(MessageType.Rope).VarUInt(p.Id);
+        _writer.Bool(p.ShownRope != null);
+        if (p.ShownRope is not var (frame, at))
+            return;
+        _writer.UInt16(frame);
+        _writer.Vector3(at);
     }
 
     /// <summary>How far the best glider someone carries takes them for each meter down, in tenths, or 0 without one.</summary>
@@ -970,7 +994,9 @@ public sealed partial class GameServer
             return;
         StopMaking(p);
         EndLine(p);
-        if (p.State.Spell != Spell.None)
+        if (p.State.Grapple > 0)
+            WearTool(p);
+        else if (p.State.Spell != Spell.None)
             Cast(p, input, Frames.PositionAt(before.Frame, CurrentTick) + before.Position);
         else if (p.State.DrawTicks > 0)
             Shoot(p, input, before.Windup);
@@ -995,12 +1021,12 @@ public sealed partial class GameServer
             if (!TryPerson(id, out var target) || !target.TryRewind(view, out ushort frame, out var position))
                 continue;
             // They died there, and are somewhere else by now.
-            if (Vector3.DistanceSquared(Frames.PositionAt(frame, view) + position, target.World) > ElsewhereDistance * ElsewhereDistance)
+            if (Vector3.DistanceSquared(Frames.PositionAt(frame, CurrentTick) + position, target.World) > ElsewhereDistance * ElsewhereDistance)
                 continue;
             // Within one frame, compare local positions: the island's own motion then can't affect the result.
             Vector3 to = frame == attacker.State.Frame
                 ? position - attacker.State.Position
-                : Frames.PositionAt(frame, view) + position - (Frames.PositionAt(attacker.State.Frame, view) + attacker.State.Position);
+                : Frames.PositionAt(frame, CurrentTick) + position - (Frames.PositionAt(attacker.State.Frame, CurrentTick) + attacker.State.Position);
             if (MathF.Abs(to.Y) > Locomotion.CapsuleHeight)
                 continue;
             to.Y = 0f;
@@ -1095,6 +1121,11 @@ public sealed partial class GameServer
             if (other.Line.State != LineState.None)
             {
                 WriteLine(other);
+                Send(viewer.Peer, Delivery.Reliable);
+            }
+            if (other.ShownRope != null)
+            {
+                WriteRope(other);
                 Send(viewer.Peer, Delivery.Reliable);
             }
             if (Muted(viewer, other))

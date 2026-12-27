@@ -44,6 +44,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private ChargeField _charges = null!;
     private GunField _guns = null!;
     private MagicField _magic = null!;
+    private RopeField _ropes = null!;
     private HappeningField _happenings = null!;
     private GardenView? _garden;
     private BuildingCollision? _buildings;
@@ -105,7 +106,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         AddChild(_atmosphere);
         AddChild(_downfall);
 
-        _collision = new GodotCollision(GetWorld3D().Space);
+        _collision = new GodotCollision(GetWorld3D().Space) { Watching = () => _session.Here };
         var net = LiteNetTransport.Connect(host, args.Get("port", SimConfig.DefaultPort));
         _session = new ClientSession(net, playerName, _collision, lands: Mainland.Find);
         _haul = new HaulView(_session);
@@ -181,6 +182,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         };
         AddChild(_charges = new ChargeField(_session, _collision));
         AddChild(_magic = new MagicField(_session, _charges));
+        AddChild(_ropes = new RopeField(_session, _charges, _collision));
         _session.SpellCast += (by, _, _, _, _) =>
         {
             if (by != _session.LocalId)
@@ -248,7 +250,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (_autopilot != null)
                 GD.Print($"[hurt] {cause} {amount} at {_session.Predicted.Position}");
             // None of the others ever jump off anything, so it would be the ground, stairs or a cave that count as a fall.
-            _fell |= cause == DeathCause.Fell && _autopilot is not (null or FightPilot or GlidePilot or FallPilot);
+            _fell |= cause == DeathCause.Fell && _autopilot is not (null or FightPilot or GlidePilot or FallPilot or RopePilot);
         };
         if (args.Has("autopilot"))
         {
@@ -296,6 +298,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "blessed" or "reborn" ? new RelicPilot(_session, role)
                     : role is "settler" or "islander" or "castaway" ? new AboardPilot(_session, role)
                     : role is "sinker" or "leaper" ? new FallPilot(_session, role)
+                    : role is "grappler" or "belayer" ? new RopePilot(_session, role, _collision, () => _ropes.Shown)
                     : role is "rower" or "passenger" or "stabler" ? new RidePilot(_session, role)
                     : role is "merchant" or "debtor" ? new TradePilot(_session, role, _trade, Prompt)
                     : role is "avenger" ? new BanditPilot(_session, Prompt, () => _hud.Jobs.Text)
@@ -406,7 +409,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>With a bow it lowers that again without a shot.</summary>
     private bool HasBow => _session.InHand?.Bow != null;
     /// <summary>Whether they aim with the middle of the screen.</summary>
-    private bool Aims => HasBow || _session.InHand?.Spell != null;
+    private bool Aims => HasBow || _session.InHand is { Spell: not null } or { Grapple: > 0 };
     private bool Guardable => (_session.Predicted.Guard != Guard.None || HasBow) && _garden?.Holding != true;
 
     private ushort? Worn(WornOn place) => _session.Pack.Worn[(int)place - 1] is { Empty: false } stack ? stack.Item : null;
@@ -865,7 +868,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             return Lines(garden.Prompt, BuildLine);
         if (_target == null)
             return _pack.Visible ? ""
-                : Robs ? Lines(BodyPrompt, BuildLine) : Lines(CanRob ? "" : BodyPrompt, _charges.Prompt, _guns.Prompt, _magic.Prompt, _garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : !_haul.CanAct && AtFire ? _fire.Prompt : "",
+                : Robs ? Lines(BodyPrompt, BuildLine) : Lines(CanRob ? "" : BodyPrompt, _charges.Prompt, _guns.Prompt, _magic.Prompt, _ropes.Prompt, _garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : !_haul.CanAct && AtFire ? _fire.Prompt : "",
                     !_haul.CanAct && !AtBench && _canDrink && !(AtFire && _fire.CanAct) ? _session.Vitals is not { Water: < Vitals.Enough } ? "E: fill your flask" : _session.Pack.Thirsty ? "E: drink and fill your flask" : "E: drink" : "",
                     AtFire && !_fire.Fire!.Belongs && !AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the fire apart" : "",
                     FoodInHand is { } food && _session.Vitals!.Value.Wants(food, _session.InHand!.Cures) ? $"Click: {(_session.InHand!.Holds > 0 ? "drink from" : "eat")} {_session.Data.NameOf(_session.Pack.Slots[_session.Hand]).ToLowerInvariant()} ({CookView.Describe(food)})" : "", EssenceInHand is { } power && _session.Gains(power) ? $"Click: take in the {_session.InHand!.Name.ToLowerInvariant()}" : "", _build?.Prompt,
@@ -877,7 +880,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     }
 
     /// <summary>What a click or X would do to a building or rock, which matters even with something to pick up in front of it.</summary>
-    private string? BuildLine => _pack.Visible ? "" : Lines(_charges.Prompt, _guns.Prompt, _magic.Prompt, WorkLine);
+    private string? BuildLine => _pack.Visible ? "" : Lines(_charges.Prompt, _guns.Prompt, _magic.Prompt, _ropes.Prompt, WorkLine);
     private string? WorkLine => _work is { AtRock: true } work ? work.Prompt : _work is { AtPiece: true } breaks ? Lines(breaks.Prompt, _build?.Prompt) : _build?.Prompt;
 
     /// <summary>The person closest to where the camera points, within talking distance.</summary>
@@ -982,7 +985,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             Input.MouseMode = Input.MouseModeEnum.Captured;
         _welcomed = true;
         if (_session.Tick(move.X, move.Y, yaw, buttons, _clock, _autopilot?.Pitch ?? _pitch) && !HasBow)
+        {
             _self.Swing();
+            if (_session.Predicted.Grapple > 0 && _session.Predicted.Rope == 0f)
+                _hud.Say("The hook only holds on to rock and wood within reach.", 2f);
+        }
         if (_autopilot == null && Controlling && !Lying && !_ignoreClick && AimPoint() is { } aim)
         {
             if ((Input.IsMouseButtonPressed(MouseButton.Right) && !Guards) || Input.IsPhysicalKeyPressed(Key.F))
@@ -1099,14 +1106,14 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         Cart = cart;
         _objects?.Draw(view, now, cart, (float)delta);
         _creatures?.Draw(view, now, (float)delta);
-        _arrows.Draw(view);
+        _arrows.Draw(view, now);
         foreach (var (id, entity) in _session.Entities)
         {
             var pose = entity.Sample(view);
             if (!_others.TryGetValue(id, out var other))
                 AddChild(_others[id] = other = new CharacterView(new Color(0.9f, 0.6f, 0.3f), entity.Name));
             // Drawn where they stood on the island then, but on the island where it is now.
-            other.Position = (_session.Frames.PositionAt(pose.Frame, now) + pose.Position).ToGodot();
+            other.Place((_session.Frames.PositionAt(pose.Frame, now) + pose.Position).ToGodot(), pose.Frame, (float)delta);
             other.Ride(entity.Rides);
             if (entity.Rides?.Driver is { } driver && driver == _session.LocalId && state.Burden == Burden.Boat)
                 other.Position = _self.Position + MountShape.SeatOf(state.Facing).ToGodot();
@@ -1148,7 +1155,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         // With a bow it looks along the way of the arrow.
         _cameraSide = Mathf.MoveToward(_cameraSide, Aims ? ArrowFlight.Side : state.SwingTicks > 0 || state.Guard != Guard.None ? 0.8f : 0f, (float)delta * 2.5f);
         float drawn = ArrowFlight.Strength(state.Windup, state.DrawTicks);
-        _crosshair.Show(Aims && state.Burden == Burden.None && !_pack.Visible ? HasBow ? drawn : state.SpellWait > 0 || state.Stamina < state.SpellCost ? 0f : 1f : _guns.Fires && !_pack.Visible ? 1f : null);
+        _crosshair.Show(Aims && state.Burden == Burden.None && !_pack.Visible ? HasBow ? drawn : state.Grapple > 0 ? _ropes.Holds ? 1f : 0f : state.SpellWait > 0 || state.Stamina < state.SpellCost ? 0f : 1f : _guns.Fires && !_pack.Visible ? 1f : null);
         _camera.Fov = Mathf.MoveToward(_camera.Fov, drawn > 0f ? 50f : 65f, (float)delta * 45f);
         if (_cameraSide > 0f)
         {
@@ -1167,6 +1174,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             FindTarget(_session.Here);
         _work?.Aim(state, _yaw, _autopilot?.Pitch ?? _pitch);
         _charges.Aim(_camera, _cameraDistance, state);
+        _ropes.Aim(state, _yaw, _autopilot?.Pitch ?? _pitch);
+        _ropes.Draw(now, id => id == _session.LocalId ? _self : _others.GetValueOrDefault(id), delta);
         _magic.Aim(state);
         _magic.Draw(now, view, delta);
         _guns.Aim(_camera, _cameraDistance, state, _yaw);

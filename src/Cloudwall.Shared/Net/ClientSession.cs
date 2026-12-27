@@ -25,6 +25,8 @@ public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null
     public Ridden? Rides { get; internal set; }
     /// <summary>Their fishing line.</summary>
     public FishingLine Line { get; internal set; }
+    /// <summary>Which island the hook of their rope holds on to and where on it, or null without one.</summary>
+    public (ushort Frame, Vector3 At)? Rope { get; internal set; }
     /// <summary>Whether the player doesn't want to hear them.</summary>
     public bool Muted { get; internal set; }
     /// <summary>Whether whoever this is has left, and only their body lies here.</summary>
@@ -388,7 +390,7 @@ public sealed class ClientSession : IDisposable
     private bool _stale;
 
     /// <summary>Whether they just took a staff in hand or put it away, and the server's answer is still on its way.</summary>
-    public bool Settling => (InHand?.Spell?.Does ?? Spell.None) != Predicted.Spell;
+    public bool Settling => (InHand?.Spell?.Does ?? Spell.None) != Predicted.Spell || (InHand?.Grapple ?? 0) != Predicted.Grapple;
 
     /// <summary>Sends this tick's input and, if predicting, applies it immediately. Returns true if an attack started.</summary>
     public bool Tick(float moveX, float moveY, float yaw, Buttons buttons, double now, float pitch = 0f)
@@ -402,7 +404,7 @@ public sealed class ClientSession : IDisposable
             (_pressedFor, _stale) = (null, false);
         else
             _stale |= InHand?.Index != (_pressedFor ??= InHand?.Index ?? -1) && !(InHand == null && _pressedFor == -1);
-        if (settling || _stale && InHand?.Spell != null)
+        if (settling || _stale && InHand is { Spell: not null } or { Grapple: > 0 })
             buttons &= ~Buttons.Attack;
         var input = PlayerInput.Create(++_sequence, moveX, moveY, yaw, buttons, pitch);
         _stepped = now;
@@ -415,11 +417,11 @@ public sealed class ClientSession : IDisposable
             Vector3 stood = Frames.PositionAt(Predicted.Frame, then) + Predicted.Position;
             attacked = Locomotion.Step(ref Predicted, input, _collision, Frames, then);
             if (attacked && Predicted.DrawTicks > 0 && InHand?.Bow is { } bow)
-                Loose(input, bow, drawn, ViewTick(now));
+                Loose(input, bow, drawn, ViewTick(now), then);
             if (attacked && Predicted.Spell != Spell.None)
             {
                 if (InHand?.Spell?.Bolt is { } bolt)
-                    Loose(input, bolt, bolt.Ticks, ViewTick(now), ShotLook.Fire);
+                    Loose(input, bolt, bolt.Ticks, ViewTick(now), then, ShotLook.Fire);
                 SpellCast?.Invoke(LocalId, Predicted.Spell, stood, input.YawRadians, input.PitchRadians);
             }
             VisualOffset *= 0.8f;
@@ -433,13 +435,13 @@ public sealed class ClientSession : IDisposable
     }
 
     /// <summary>Shows the player's own arrow at once. The server does exactly the same when it hears of it.</summary>
-    private void Loose(in PlayerInput input, BowKind bow, int drawn, double view, ShotLook look = ShotLook.Arrow)
+    private void Loose(in PlayerInput input, BowKind bow, int drawn, double view, double placed, ShotLook look = ShotLook.Arrow)
     {
-        Vector3 feet = Frames.PositionAt(Predicted.Frame, view) + Predicted.Position, from = ArrowFlight.Shoulder(feet, input.YawRadians);
+        Vector3 feet = Frames.PositionAt(Predicted.Frame, placed) + Predicted.Position, from = ArrowFlight.Shoulder(feet, input.YawRadians);
         if (_collision!.Ray(ArrowFlight.Head(feet), from, out _))
             from = ArrowFlight.Head(feet);
         _arrows.Add(new RemoteArrow(LocalId, input.Sequence, ArrowFlight.Loose(view, from, input.YawRadians, input.PitchRadians, bow,
-            bow.Gun ? 1f : ArrowFlight.Strength(drawn, bow.Ticks), Frames.VelocityOf(Predicted.Frame, view)), bow.Gun ? ShotLook.Ball : look));
+            bow.Gun ? 1f : ArrowFlight.Strength(drawn, bow.Ticks), Frames.VelocityOf(Predicted.Frame, placed)), bow.Gun ? ShotLook.Ball : look) { Lead = placed - view });
         if (bow.Gun)
             Shot?.Invoke(from, false);
     }
@@ -466,10 +468,10 @@ public sealed class ClientSession : IDisposable
             return;
         arrow.Checked = after;
         Vector3 from = arrow.Flight.At(before), to = arrow.Flight.At(after);
-        float? met = _collision!.Ray(from, to, out var at) ? Vector3.Distance(from, at) / MathF.Max(Vector3.Distance(from, to), 1e-3f) : null;
+        float? met = _collision!.Meets(from, to, Frames, before + arrow.Lead, after + arrow.Lead);
         foreach (var other in _entities.Values)
         {
-            Vector3 Feet(double tick) => other.Sample(tick) is var pose ? Frames.PositionAt(pose.Frame, tick) + pose.Position : default;
+            Vector3 Feet(double tick) => other.Sample(tick) is var pose ? Frames.PositionAt(pose.Frame, tick + arrow.Lead) + pose.Position : default;
             // Arrows fly over whoever lies on the ground.
             bool lies = other.Slumber != Slumber.Awake || (MoveState.FromSeen(other.Sample(after).Flags) & MoveFlags.Down) != 0;
             var (radius, height) = ArrowFlight.SizeOf(new MoveState { Down = lies ? (byte)1 : (byte)0, Burden = other.Rides is not { } ridden ? Burden.None : ridden.Form.Kind == ObjectKind.Horse ? Burden.Horse : Burden.Boat });
@@ -1174,6 +1176,14 @@ public sealed class ClientSession : IDisposable
                     (other.Held, other.Shoulder, other.Head, other.Body, other.Arm, other.Rides) = (hand, shoulder, head, body, arm, rides);
                 break;
             }
+            case MessageType.Rope:
+            {
+                uint roped = r.VarUInt();
+                (ushort, Vector3)? hook = r.Bool() ? (r.UInt16(), r.Vector3()) : null;
+                if (!r.Failed && _entities.TryGetValue(roped, out var climber))
+                    climber.Rope = hook;
+                break;
+            }
             case MessageType.Fed:
                 if ((r.VarUInt(), (int)r.Byte(), (int)r.Byte()) is var (fed, meals, takes) && !r.Failed)
                     Fed?.Invoke(fed, meals, takes);
@@ -1518,12 +1528,13 @@ public sealed class ClientSession : IDisposable
                 uint id = r.VarUInt(), owner = r.VarUInt(), sequence = r.VarUInt();
                 var flight = ArrowFlight.Read(ref r);
                 var look = (ShotLook)r.Byte();
+                float lead = r.Single();
                 if (r.Failed)
                     break;
                 var arrow = owner == LocalId ? _arrows.Find(a => a.Id == 0 && a.Sequence == sequence) : null;
                 if (arrow == null)
                     _arrows.Add(arrow = new RemoteArrow(owner, sequence, flight, look));
-                (arrow.Id, arrow.Flight) = (id, flight);
+                (arrow.Id, arrow.Flight, arrow.Lead) = (id, flight, lead);
                 break;
             }
             case MessageType.ArrowEnds:
@@ -1674,8 +1685,9 @@ public sealed class ClientSession : IDisposable
             && predictedThen.Stamina == self.Stamina && predictedThen.Flags == self.Flags && predictedThen.Slow == self.Slow && predictedThen.Load == self.Load
             && predictedThen.Burden == self.Burden && predictedThen.Cart == self.Cart && Vector3.Distance(predictedThen.Axle, self.Axle) <= CorrectionThreshold
             && predictedThen.AirTicks == self.AirTicks && predictedThen.JumpWait == self.JumpWait && predictedThen.Down == self.Down
-            && (predictedThen.SwingTicks, predictedThen.DrawTicks, predictedThen.Guard, predictedThen.Windup, predictedThen.Guarded, predictedThen.GuardRest, predictedThen.Dodge, predictedThen.Stagger, predictedThen.Glider, predictedThen.Breath, predictedThen.Fleet, predictedThen.Spell, predictedThen.SpellCost, predictedThen.SpellReach, predictedThen.SpellRest, predictedThen.SpellWait, predictedThen.ClickHeld)
-                == (self.SwingTicks, self.DrawTicks, self.Guard, self.Windup, self.Guarded, self.GuardRest, self.Dodge, self.Stagger, self.Glider, self.Breath, self.Fleet, self.Spell, self.SpellCost, self.SpellReach, self.SpellRest, self.SpellWait, self.ClickHeld))
+            && (predictedThen.SwingTicks, predictedThen.DrawTicks, predictedThen.Guard, predictedThen.Windup, predictedThen.Guarded, predictedThen.GuardRest, predictedThen.Dodge, predictedThen.Stagger, predictedThen.Glider, predictedThen.Breath, predictedThen.Fleet, predictedThen.Spell, predictedThen.SpellCost, predictedThen.SpellReach, predictedThen.SpellRest, predictedThen.SpellWait, predictedThen.ClickHeld, predictedThen.Grapple, predictedThen.HookFrame)
+                == (self.SwingTicks, self.DrawTicks, self.Guard, self.Windup, self.Guarded, self.GuardRest, self.Dodge, self.Stagger, self.Glider, self.Breath, self.Fleet, self.Spell, self.SpellCost, self.SpellReach, self.SpellRest, self.SpellWait, self.ClickHeld, self.Grapple, self.HookFrame)
+            && MathF.Abs(predictedThen.Rope - self.Rope) <= CorrectionThreshold && (predictedThen.Rope > 0f) == (self.Rope > 0f) && Vector3.Distance(predictedThen.Hook, self.Hook) <= CorrectionThreshold)
             return;
 
         LastCorrection = (predictedThen, self);

@@ -221,7 +221,8 @@ public sealed class PuzzleTests : IDisposable
         Touch(1);
         Assert.Equal(end, ben.PuzzleOn(id)!.Stones);
         var chest = again.Objects.Ids.Single(x => again.Objects.FrameOf(x) == id && Vector3.Distance(again.Objects.PoseOf(x)!.Value.Position - again.Server.Frames.PositionAt(id, again.Server.CurrentTick), shape.VaultChest.At) < 0.1f);
-        Assert.Equal(LivingTests.Real.Treasure!.Vault.Picks + 1, again.Objects.ContentsOf(chest)!.Count);
+        // Those far out hold more, and two essences.
+        Assert.Equal(shape.Far ? LivingTests.Real.Treasure!.FarVault!.Picks + 2 : LivingTests.Real.Treasure!.Vault.Picks + 1, again.Objects.ContentsOf(chest)!.Count);
         again.Server.SaveNow();
         var last = AboardTests.Start(store);
         var cat = last.Join("Cat");

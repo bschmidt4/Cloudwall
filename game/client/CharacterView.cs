@@ -128,6 +128,24 @@ public partial class CharacterView : Node3D
         return glider;
     }
 
+    private ushort _on;
+    private Vector3 _late;
+    private bool _placed;
+
+    /// <summary>
+    /// Puts someone else where they are. Islands are shown where they are now, but people where they stood a moment ago, so whoever steps
+    /// from one to the other would jump by how far the island came in the meantime. Instead that fades away.
+    /// </summary>
+    /// <param name="on">The island they are on.</param>
+    public void Place(Vector3 at, ushort on, float delta)
+    {
+        if (_placed && on != _on)
+            _late = Position - at is var gap && gap.Length() < 5f ? gap : default;
+        (_on, _placed) = (on, true);
+        _late *= Mathf.Exp(-6f * delta);
+        Position = at + _late;
+    }
+
     public void ShowAs(string name) => _name.Text = name;
 
     /// <summary>The names of people of the same clan are green.</summary>
@@ -230,6 +248,17 @@ public partial class CharacterView : Node3D
             _staff = true;
             Part(new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.028f, Height = 1.5f, RadialSegments = 8 }, Look.Material("cloth", ("color", new Color(0.36f, 0.25f, 0.17f))), new Vector3(0f, 0f, -0.35f), new Vector3(-90f, 0f, 0f));
             Part(new SphereMesh { Radius = 0.1f, Height = 0.2f, RadialSegments = 8, Rings = 4 }, new StandardMaterial3D { AlbedoColor = new Color(kind.Color << 8 | 0xFF), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded }, new Vector3(0f, 0f, -1.15f));
+            return;
+        }
+        if (kind.Grapple > 0)
+        {
+            // Thrown once for each press as well.
+            _staff = true;
+            Part(new TorusMesh { InnerRadius = 0.07f, OuterRadius = 0.12f, Rings = 14, RingSegments = 6 }, Look.Material("cloth", ("color", new Color(0.72f, 0.62f, 0.42f))), new Vector3(0f, -0.05f, 0.02f), new Vector3(0f, 0f, 90f));
+            Part(new CylinderMesh { TopRadius = 0.015f, BottomRadius = 0.015f, Height = 0.28f, RadialSegments = 6 }, color, new Vector3(0f, 0f, -0.24f), new Vector3(-90f, 0f, 0f));
+            for (int i = 0; i < 3; i++)
+                Part(new CylinderMesh { TopRadius = 0.004f, BottomRadius = 0.014f, Height = 0.16f, RadialSegments = 5 }, color,
+                    new Vector3(Mathf.Cos(i * Mathf.Tau / 3f) * 0.055f, Mathf.Sin(i * Mathf.Tau / 3f) * 0.055f, -0.33f), new Vector3(50f, 0f, i * 120f - 90f));
             return;
         }
         if (kind.Weapon is { } weapon)

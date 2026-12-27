@@ -72,7 +72,7 @@ public partial class ObjectField(ClientSession session) : Node3D
         {
             if (item.Resting)
                 PhysicsServer3D.BodySetState(log.Body, PhysicsServer3D.BodyState.Transform, item.Latest.ToGodot());
-            PhysicsServer3D.BodySetCollisionLayer(log.Body, !item.Resting || item.Id == _pulled ? 0 : item.Form.Wheeled ? GodotCollision.CartLayer : GodotCollision.WorldLayer);
+            PhysicsServer3D.BodySetCollisionLayer(log.Body, !item.Resting || item.Id == _pulled ? 0 : (item.Form.Wheeled ? GodotCollision.CartLayer : GodotCollision.WorldLayer) | GodotCollision.LooseLayer);
         }
         (item.Frame == 0 ? _lively : _aboard).Add(item.Id);
     }

@@ -46,6 +46,8 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public uint LastSequence;
     /// <summary>What they saw when they sent an input, and which one that was. Then which one is being played now.</summary>
     public double ViewTick;
+    /// <summary>The rope that others were told of.</summary>
+    public (ushort Frame, System.Numerics.Vector3 At)? ShownRope;
     public uint ViewSequence, Acting;
     public int TicksWithoutInput;
     public float InputBudget;

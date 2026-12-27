@@ -1,3 +1,4 @@
+using System.Numerics;
 using Cloudwall.Shared.Sim;
 
 namespace Cloudwall.Shared.Net;
@@ -14,6 +15,19 @@ public sealed class RemoteArrow(uint owner, uint sequence, ArrowFlight flight, S
     public ShotLook Look { get; } = look;
     internal uint Sequence { get; } = sequence;
     public ArrowFlight Flight { get; internal set; } = flight;
+    /// <summary>How much later it is for the islands it passes than for the people. See the server.</summary>
+    public double Lead { get; internal set; }
+
+    /// <summary>Where to draw it. Someone who sees islands at another moment than whoever shot it sees it beside the same things all the same.</summary>
+    /// <param name="tick">The moment that people are shown at.</param>
+    /// <param name="placed">The moment that islands are shown at.</param>
+    public Vector3 Shown(double tick, double placed, FrameTable frames)
+    {
+        Vector3 at = Flight.At(tick);
+        ushort by = frames.FrameFor(at, 0, tick + Lead);
+        return at + frames.PositionAt(by, placed) - frames.PositionAt(by, tick + Lead);
+    }
+
     /// <summary>When it ends, once that is known.</summary>
     public double? EndsAt { get; internal set; }
     public ArrowEnd End { get; internal set; }

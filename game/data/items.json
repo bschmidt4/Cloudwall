@@ -100,6 +100,8 @@
   // A "glide" is how many meters a glider flies for each one it sinks. Each flight wears it out by one.
   { "id": "glider", "name": "Glider", "kg": 4, "value": 15, "stack": 1, "uses": 40, "color": "d8b26a", "glide": 6 },
   { "id": "silk_glider", "name": "Silk glider", "kg": 2.5, "value": 90, "stack": 1, "uses": 100, "color": "bfe3f2", "glide": 8 },
+  // A "grapple" is how many meters of rope it has. Its hook holds on to rock and wood. Each throw wears it out by one.
+  { "id": "grapple", "name": "Grapple", "kg": 2, "value": 18, "stack": 1, "uses": 150, "color": "8a8f98", "grapple": 30 },
   // A "bow" adds its damage to that of the arrow. Drawn for less than "seconds", it does less and shoots less far. "speed" is in
   // meters a second. "keeps" is how often an arrow is still good after it hit something.
   { "id": "bow", "name": "Bow", "kg": 1, "value": 7, "stack": 1, "uses": 120, "color": "8f5f35", "bow": { "damage": 24, "speed": 55, "seconds": 1 } },

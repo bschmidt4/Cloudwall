@@ -66,6 +66,7 @@
   { "makes": "wood_gable", "needs": { "plank": 2 }, "seconds": 2, "at": "bench" },
   { "makes": "wood_pillar", "needs": { "plank": 2 }, "seconds": 2, "at": "bench" },
   { "makes": "glider", "needs": { "hide": 4, "branch": 6, "plank": 2 }, "seconds": 10, "at": "bench" },
+  { "makes": "grapple", "needs": { "iron": 2, "cloud_silk": 2, "hide": 2 }, "seconds": 10, "at": "bench" },
   { "makes": "silk_glider", "needs": { "cloud_silk": 6, "branch": 4, "plank": 2 }, "seconds": 12, "at": "bench" },
   { "makes": "chest", "needs": { "plank": 6, "branch": 2 }, "seconds": 4, "at": "bench" },
   { "makes": "bed", "needs": { "plank": 5, "hide": 2 }, "seconds": 5, "at": "bench" },

@@ -15,8 +15,10 @@ public sealed partial class GameServer
     private readonly record struct Shot(ItemKind Kind, float Damage, ShotLook Look, float Breaks = 0f, BowKind? Gun = null);
 
     /// <param name="by">Who shot it, or null if that wasn't a player.</param>
-    private sealed class Arrow(uint id, ServerPlayer? by, ArrowFlight flight, Shot shot, bool peaceful)
+    /// <param name="lead">How much later than <see cref="Now"/> it is for islands: people are seen a little in the past, but the ground they stand on isn't.</param>
+    private sealed class Arrow(uint id, ServerPlayer? by, ArrowFlight flight, Shot shot, bool peaceful, double lead)
     {
+        public readonly double Lead = lead;
         public readonly uint Id = id;
         public readonly ServerPlayer? By = by;
         public readonly ArrowFlight Flight = flight;
@@ -86,25 +88,26 @@ public sealed partial class GameServer
     private Vector3 Loose(ServerPlayer p, in PlayerInput input, BowKind bow, float strength, Shot shot)
     {
         double view = SeenBy(p);
-        Vector3 feet = Frames.PositionAt(p.State.Frame, view) + p.State.Position, from = ArrowFlight.Shoulder(feet, input.YawRadians);
+        Vector3 feet = Frames.PositionAt(p.State.Frame, CurrentTick) + p.State.Position, from = ArrowFlight.Shoulder(feet, input.YawRadians);
         // Beside a wall, the shoulder may be on its other side.
         if (_collision.Ray(ArrowFlight.Head(feet), from, out _))
             from = ArrowFlight.Head(feet);
-        Launch(p, input.Sequence, ArrowFlight.Loose(view, from, input.YawRadians, input.PitchRadians, bow, strength, Frames.VelocityOf(p.State.Frame, view)), shot);
+        Launch(p, input.Sequence, ArrowFlight.Loose(view, from, input.YawRadians, input.PitchRadians, bow, strength, Frames.VelocityOf(p.State.Frame, CurrentTick)), shot, CurrentTick - view);
         return from;
     }
 
     /// <param name="sequence">The input with which they shot it, or 0 if they can't know of it yet.</param>
     /// <param name="p">Who shot it, or null if that wasn't a player. Then everyone near sees it.</param>
-    private void Launch(ServerPlayer? p, uint sequence, ArrowFlight flight, Shot shot)
+    private void Launch(ServerPlayer? p, uint sequence, ArrowFlight flight, Shot shot, double lead = 0)
     {
-        var arrow = new Arrow(_nextArrow++, p, flight, shot, _options.Data.Combat is not { } rules || p != null && InPeace(p, rules));
+        var arrow = new Arrow(_nextArrow++, p, flight, shot, _options.Data.Combat is not { } rules || p != null && InPeace(p, rules), lead);
         _arrows.Add(arrow);
         _writer.Begin(MessageType.ArrowFlies).VarUInt(arrow.Id);
         _writer.VarUInt(p?.Id ?? 0);
         _writer.VarUInt(sequence);
         arrow.Flight.Write(_writer);
         _writer.Byte((byte)shot.Look);
+        _writer.Single((float)lead);
         foreach (var other in _players.Values)
             if (other == p || (p == null || other.Visible.ContainsKey(p.Id)) && Vector3.DistanceSquared(other.World, p?.World ?? flight.From) < ArrowRange * ArrowRange)
             {
@@ -131,12 +134,12 @@ public sealed partial class GameServer
     /// <summary>One tick of an arrow's way. Returns false once it has ended.</summary>
     private bool Fly(Arrow arrow)
     {
-        double before = arrow.Now, after = before + 1;
+        double before = arrow.Now, after = before + 1, placedBefore = before + arrow.Lead, placedAfter = after + arrow.Lead;
         Vector3 from = arrow.Flight.At(before), to = arrow.Flight.At(after);
         float met = 1f, length = Vector3.Distance(from, to);
         ArrowEnd? end = null;
-        if (_collision.Ray(from, to, out var at))
-            (met, end) = (Math.Clamp(Vector3.Distance(from, at) / MathF.Max(length, 1e-3f), 0f, 1f), ArrowEnd.Stuck);
+        if (_collision.Meets(from, to, Frames, placedBefore, placedAfter) is { } solid)
+            (met, end) = (solid, ArrowEnd.Stuck);
         if (_collision.WaterAt(to, out _) is var surface && to.Y < surface
             && (from.Y > surface ? (from.Y - surface) / (from.Y - to.Y) : 0f) is var wet && (end == null || wet < met))
             (met, end) = (wet, ArrowEnd.Lost);
@@ -150,8 +153,8 @@ public sealed partial class GameServer
                 || Vector3.DistanceSquared(target.World, to) > (length + ElsewhereDistance) * (length + ElsewhereDistance)
                 || !target.TryRewind(before, out ushort frame, out var then) || !target.TryRewind(after, out ushort nextFrame, out var next))
                 continue;
-            then += Frames.PositionAt(frame, before);
-            next += Frames.PositionAt(nextFrame, after);
+            then += Frames.PositionAt(frame, placedBefore);
+            next += Frames.PositionAt(nextFrame, placedAfter);
             if (Vector3.DistanceSquared(next, target.World) > ElsewhereDistance * ElsewhereDistance)
                 continue;
             if (Vector3.DistanceSquared(then, next) > FastestStep * FastestStep)
@@ -167,11 +170,11 @@ public sealed partial class GameServer
             {
                 if (CreatureOf(id) is not { } c)
                     continue;
-                Vector3 island = Frames.PositionAt(c.Frame, after);
+                Vector3 island = Frames.PositionAt(c.Frame, placedAfter);
                 if (Vector2.DistanceSquared(c.Trail.At(after), new Vector2(to.X - island.X, to.Z - island.Z)) > (length + 1f) * (length + 1f))
                     continue;
                 var (radius, height) = ArrowFlight.SizeOf(c.Rules.Kind, c.Strength);
-                if (ArrowFlight.Meets(from - PlaceOf(c, before, before), to - PlaceOf(c, after, after), radius, height) is not { } where || (end != null && where >= met))
+                if (ArrowFlight.Meets(from - PlaceOf(c, before, placedBefore), to - PlaceOf(c, after, placedAfter), radius, height) is not { } where || (end != null && where >= met))
                     continue;
                 (met, end, person, animal) = (where, ArrowEnd.Animal, null, c);
             }
@@ -202,7 +205,10 @@ public sealed partial class GameServer
         // Those of bandits break, or hiding from an archer would be a way to get as many as one wants.
         if (end != ArrowEnd.Lost && arrow.By != null && Random.Shared.NextSingle() < arrow.Shot.Kind.Arrow?.Keeps && RoomFor(1))
             // Back out of whatever it hit, or it would fall inside a wall.
-            Leave(Frames.FrameFor(place, 0, CurrentTick), place - Vector3.Normalize(flying) * 0.3f, [new ItemStack(arrow.Shot.Kind.Index, 1)], default);
+        {
+            ushort on = Frames.FrameFor(place, 0, when + arrow.Lead);
+            Leave(on, place - Vector3.Normalize(flying) * 0.3f + Frames.PositionAt(on, CurrentTick) - Frames.PositionAt(on, when + arrow.Lead), [new ItemStack(arrow.Shot.Kind.Index, 1)], default);
+        }
         return false;
     }
 

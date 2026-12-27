@@ -33,6 +33,22 @@ public interface ICollisionWorld
         return false;
     }
 
+    /// <summary>What a hook on a rope meets first on a straight line, if it holds on there: rock and wood, but not soil or anything that lies around loose.</summary>
+    /// <param name="frame">The island it is on, or 0.</param>
+    bool Hook(Vector3 from, Vector3 to, out Vector3 at, out ushort frame)
+    {
+        (at, frame) = (to, 0);
+        return false;
+    }
+
+    /// <summary>Whether what a hook holds on to is still there.</summary>
+    bool HookHolds(Vector3 at) => true;
+
+    /// <summary>What an arrow meets on a piece of its way, from 0 to 1, or null. Islands count as being where they are at the moments it is there, not where they are now.</summary>
+    /// <param name="before">When it is at the beginning, and <paramref name="after"/> at the end.</param>
+    float? Meets(Vector3 from, Vector3 to, FrameTable frames, double before, double after) =>
+        Ray(from, to, out var at) ? Math.Clamp(Vector3.Distance(from, at) / MathF.Max(Vector3.Distance(from, to), 1e-3f), 0f, 1f) : null;
+
     /// <summary>Whether a built wall is between two points.</summary>
     bool WallBetween(Vector3 from, Vector3 to) => false;
 
@@ -157,6 +173,17 @@ public static partial class Locomotion
             return false;
         }
 
+        bool thrown = Throw(ref s, input, clicked, feet, world, frames, tick);
+        if (s.Rope > 0f && Swing(ref s, input, direction, jump, depth > SwimDepth, ref feet, world, frames, tick))
+        {
+            s.Set(MoveFlags.Sprinting, false);
+            s.Position = feet - frameOrigin;
+            frames.Reframe(ref s, tick);
+            CoolDown(ref s, input);
+            s.Disarm();
+            return thrown;
+        }
+
         if (s.Climbing && depth > SwimDepth && move.Y < 0f)
             s.Set(MoveFlags.Climbing, false);
         if (!s.Climbing && !s.Swimming && depth > SwimDepth)
@@ -181,7 +208,7 @@ public static partial class Locomotion
             s.Position = feet - frameOrigin;
             frames.Reframe(ref s, tick);
             CoolDown(ref s, input);
-            return false;
+            return thrown;
         }
 
         bool dodgeHeld = (input.Buttons & Buttons.Dodge) != 0;
@@ -268,13 +295,13 @@ public static partial class Locomotion
 
         if (s.Frame != 0)
             s.LetGo();
-        if (s.Climbing || loaded || s.Gliding)
+        if (s.Climbing || loaded || s.Gliding || s.Grapple > 0)
         {
             CoolDown(ref s, input);
             s.Disarm();
             if (loaded)
                 s.Set(MoveFlags.AttackHeld, false);
-            return false;
+            return thrown;
         }
         if (clicked && fell && grounded && s.Spell == Spell.Blink)
         {
