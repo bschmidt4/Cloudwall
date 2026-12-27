@@ -136,11 +136,12 @@ public sealed class HaulPilot(ClientSession session, string role) : IPilot
             case 4:
                 if (waited == 30)
                     session.Teleport(Cart!.Latest.Position.X + 1.6f, Cart.Latest.Position.Z);
-                if (waited == 60)
-                    session.UnloadCart(Cart!.Id, session.Data.Find("log")!.Index);
-                if (waited == 90 && me.Burden != Burden.Shoulder)
-                    _problems.Add("could not take a log out");
+                // Leaves time for messages that get lost and are sent again.
                 if (waited == 90)
+                    session.UnloadCart(Cart!.Id, session.Data.Find("log")!.Index);
+                if (waited == 150 && me.Burden != Burden.Shoulder)
+                    _problems.Add("could not take a log out");
+                if (waited == 150)
                 {
                     session.PutDown();
                     Next("took one out");

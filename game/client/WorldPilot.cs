@@ -71,9 +71,11 @@ public sealed class WorldPilot : IPilot
     {
         _quiet = 2 * SimConfig.TickRate;
         _session.Teleport(x, z);
-        for (int i = 0; i < 90 && (i < 20 || !(Me.Grounded || Me.Swimming)); i++)
+        // The message may get lost and be sent again, so being on the ground isn't enough: it may still be the old place.
+        bool There() => new Vector2(Me.Position.X - x, Me.Position.Z - z).Length() < 6f;
+        for (int i = 0; i < 90 && (i < 20 || !There() || !(Me.Grounded || Me.Swimming)); i++)
             yield return default;
-        Check(new Vector2(Me.Position.X - x, Me.Position.Z - z).Length() < 6f, "did not arrive");
+        Check(There(), "did not arrive");
     }
 
     /// <summary>The nearest dry and level ground without a tree.</summary>

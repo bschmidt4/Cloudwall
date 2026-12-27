@@ -385,6 +385,11 @@ public partial class CharacterView : Node3D
         var kind = data.Items[index];
         _tool = new Node3D();
         _grip.AddChild(_tool);
+        if (Glows.Of(kind) is { } light)
+        {
+            light.Position = new Vector3(0, 0.6f, 0);
+            _tool.AddChild(light);
+        }
         // Used once for each press, so holding the button swings nothing.
         _staff = kind.Spell != null || kind.Grapple > 0;
         _bow = kind.Bow != null;
@@ -484,6 +489,12 @@ public partial class CharacterView : Node3D
             if (coat.Id is "ember_vest" or "sky_vest")
                 layer.SetInstanceShaderParameter("glow", 0.35f);
             _clothes.Add(layer);
+            if (Glows.Of(coat) is { } light)
+            {
+                light.Position = new Vector3(0, 1.2f, 0);
+                _lean.AddChild(light);
+                _clothes.Add(light);
+            }
         }
     }
 

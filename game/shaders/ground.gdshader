@@ -55,11 +55,15 @@ void fragment() {
 		c = mix(c, vec3(0.03, 0.16, 0.24), COLOR.g);
 		// Lava between the rocks where the ground is hot
 		if (marks.g > 0.05) {
-			float hot = smoothstep(0.70, 0.76, vnoise(world.xz * 0.021 + 3.0) + (n - 0.5) * 0.12) * smoothstep(0.55, 1.0, marks.g) * (1.0 - road) * (1.0 - cliff);
+			float seam = vnoise(world.xz * 0.021 + 3.0) + (n - 0.5) * 0.12, ashen = smoothstep(0.55, 1.0, marks.g);
+			float hot = smoothstep(0.70, 0.76, seam) * ashen * (1.0 - road) * (1.0 - cliff);
+			// What lies beside it is lit by it.
+			float beside = smoothstep(0.54, 0.73, seam) * ashen;
+			EMISSION = c * vec3(1.0, 0.34, 0.08) * beside * (1.0 - hot) * 2.4;
 			if (hot > 0.01) {
 				vec3 lava = laid(pictures, world.xz + TIME * vec2(0.05, 0.03), dx.xz, dy.xz, LAVA, 7.0, 0.0);
 				c = mix(c, lava, hot);
-				EMISSION = lava * lava * hot * (1.3 + 0.4 * sin(TIME * 0.8 + world.x * 0.1 + world.z * 0.13));
+				EMISSION += lava * lava * hot * (1.3 + 0.4 * sin(TIME * 0.8 + world.x * 0.1 + world.z * 0.13));
 			}
 		}
 	}

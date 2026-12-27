@@ -70,6 +70,7 @@ public partial class PuzzleView : Node3D
     private static readonly Material Granite = Arts.Stuff("ruin", new Color(1.15f, 1.05f, 0.95f), 2f), Silver = Arts.Shining("sky-billow", new Color(0.8f, 0.92f, 1f), 0.25f, 2f), Crystal = Arts.Shining("sky-billow", new Color(0.55f, 0.42f, 0.95f), 0.15f),
         Lit = Arts.Shining("sky-billow", new Color(1f, 0.85f, 0.4f), 2.5f), Frozen = Arts.Shining("ground-snow", new Color(0.75f, 0.92f, 1.1f), 0.15f, 1f), Burning = Arts.Shining("ground-lava", new Color(1.4f, 1.2f, 1f), 3f, 0.8f),
         Watery = Arts.Shining("water", Colors.White, 0.2f, 1f);
+    private static readonly Color Fire = new(1f, 0.6f, 0.28f);
     private static readonly StandardMaterial3D Ray = new()
     {
         AlbedoColor = new Color(1f, 0.93f, 0.55f, 0.75f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
@@ -86,9 +87,30 @@ public partial class PuzzleView : Node3D
         return pad;
     }
 
+    /// <summary>Gives it another material, and the light that comes from it if it shines.</summary>
+    private static void Paint(MeshInstance3D part, Material material)
+    {
+        if (part.MaterialOverride == material)
+            return;
+        part.MaterialOverride = material;
+        Color? color = material == Glowing ? new Color(0.45f, 1f, 1f) : material == Wrong ? new Color(1f, 0.3f, 0.2f) : material == Lit ? new Color(1f, 0.85f, 0.45f) : material == Burning ? Fire : null;
+        var light = part.GetChildren().OfType<OmniLight3D>().FirstOrDefault();
+        if (light == null && color != null)
+        {
+            // In front of plates, above pads
+            part.AddChild(light = Glows.Light(color.Value, 4.5f, 0.9f));
+            light.Position = new Vector3(0, 0.3f, 0.35f);
+        }
+        if (light == null)
+            return;
+        light.Visible = color != null;
+        light.LightColor = color ?? light.LightColor;
+    }
+
     private MeshInstance3D Part(Node3D to, Mesh mesh, Material material, float high = 0f)
     {
-        var part = new MeshInstance3D { Mesh = mesh, MaterialOverride = material, Position = new Vector3(0, high, 0) };
+        var part = new MeshInstance3D { Mesh = mesh, Position = new Vector3(0, high, 0) };
+        Paint(part, material);
         to.AddChild(part);
         return part;
     }
@@ -98,6 +120,9 @@ public partial class PuzzleView : Node3D
         var flame = FireModel.Painted("flame", tall, new Color(1.5f, 1.4f, 1.3f));
         flame.Position = new Vector3(0, high, 0);
         to.AddChild(flame);
+        var light = Glows.Light(Fire, 6f, 1.4f);
+        light.Position = new Vector3(0, 0.6f, 0);
+        flame.AddChild(light);
     }
 
     private void BuildOthers()
@@ -136,7 +161,7 @@ public partial class PuzzleView : Node3D
             {
                 Plate(stone, _shape.Wanted(i) == Bowl.Fire ? "Fire" : "Water", size);
                 foreach (var plate in _plates[^1])
-                    plate.MaterialOverride = _shape.Wanted(i) == Bowl.Fire ? Burning : Watery;
+                    Paint(plate, _shape.Wanted(i) == Bowl.Fire ? Burning : Watery);
                 _plates[^1][1].Visible = false;
                 var inside = new Node3D { Position = new Vector3(0, size.Y, 0) };
                 node.AddChild(inside);
@@ -181,7 +206,7 @@ public partial class PuzzleView : Node3D
                 });
         }
         for (int i = 0; i < _crystals.Count; i++)
-            _crystals[i].MaterialOverride = passed.Contains(_shape.Marks[i].Cell) ? Lit : Crystal;
+            Paint(_crystals[i], passed.Contains(_shape.Marks[i].Cell) ? Lit : Crystal);
     }
 
     private void ShowOthers(ClientSession.PuzzleState state, double tick, float delta)
@@ -206,7 +231,7 @@ public partial class PuzzleView : Node3D
         }
         if (_shape.Puzzle == PuzzleKind.Balls)
             for (int i = 0; i < _pads.Count; i++)
-                _pads[i].MaterialOverride = state.Stones.Select((s, k) => (s, k)).Any(b => IslandShape.CellOf(b.s) == _shape.Plates[i].Cell && tick >= state.Moves[b.k].Still) ? Glowing : Gold;
+                Paint(_pads[i], state.Stones.Select((s, k) => (s, k)).Any(b => IslandShape.CellOf(b.s) == _shape.Plates[i].Cell && tick >= state.Moves[b.k].Still) ? Glowing : Gold);
         if (_shape.Puzzle == PuzzleKind.Beams && !_turned.AsSpan().SequenceEqual(state.Stones))
             Beam(_turned = state.Stones);
     }
@@ -228,7 +253,8 @@ public partial class PuzzleView : Node3D
     {
         var node = new Node3D { Position = stone.At.ToGodot() + new Vector3(0, height + 0.08f, 0), Rotation = new Vector3(0, stone.Yaw, 0) };
         AddChild(node);
-        var mesh = new MeshInstance3D { Mesh = new PrismMesh { Size = new Vector3(0.6f, 0.9f, 0.14f) }, MaterialOverride = material, Rotation = new Vector3(Mathf.Pi / 2f, 0, 0) };
+        var mesh = new MeshInstance3D { Mesh = new PrismMesh { Size = new Vector3(0.6f, 0.9f, 0.14f) }, Rotation = new Vector3(Mathf.Pi / 2f, 0, 0) };
+        Paint(mesh, material);
         node.AddChild(mesh);
         return (node, mesh);
     }
@@ -269,10 +295,10 @@ public partial class PuzzleView : Node3D
         if (_shape.Puzzle != PuzzleKind.Wind)
         {
             for (int i = 0; i < _pads.Count; i++)
-                _pads[i].MaterialOverride = open || state.Stones[_shape.Stones.Count + i] != 0 ? Glowing : Gold;
+                Paint(_pads[i], open || state.Stones[_shape.Stones.Count + i] != 0 ? Glowing : Gold);
             for (int i = 0; i < _shape.Stones.Count; i++)
                 foreach (var part in _plates[i])
-                    part.MaterialOverride = state.Stones[i] == 0 ? Dark : state.Wrong ? Wrong : Glowing;
+                    Paint(part, state.Stones[i] == 0 ? Dark : state.Wrong ? Wrong : Glowing);
             return;
         }
         if (!_turned.AsSpan().SequenceEqual(state.Stones))

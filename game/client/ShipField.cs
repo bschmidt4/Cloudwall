@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Cloudwall.Game.Client.Scenery;
 using Cloudwall.Game.World;
 using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Net;
@@ -78,6 +79,7 @@ public partial class ShipField(ClientSession session) : Node3D
                         // It stays behind in the air while the ship flies on.
                         LocalCoords = false, Gravity = new Vector3(0f, 0.3f, 0f), ScaleAmountMin = 0.7f, ScaleAmountMax = 1.5f, Mesh = Puff,
                     };
+                    smoke.AddChild(Glows.Light(new Color(1f, 0.55f, 0.22f), 6f, 1.6f));
                     its.Moving.AddChild(smoke);
                     its.Smoke.Add(smoke);
                 }
@@ -135,7 +137,7 @@ public partial class ShipField(ClientSession session) : Node3D
             var state = session.StateOf(ship.Id);
             its.Hull!.Furled = state.Throttle <= 0;
             for (int i = 0; i < its.Smoke.Count; i++)
-                its.Smoke[i].Emitting = i < state.Burning;
+                its.Smoke[i].GetChild<Light3D>(0).Visible = its.Smoke[i].Emitting = i < state.Burning;
             if (its.Wheel is not { } wheel)
                 continue;
             bool mine = session.Predicted is { Burden: Burden.Helm } me && me.Frame == ship.Id;

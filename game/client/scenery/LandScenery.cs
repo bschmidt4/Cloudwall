@@ -26,6 +26,7 @@ public partial class LandScenery : Node3D
         AddChild(new Water(land));
         AddChild(new GrassField(map));
         AddChild(new PropField(map));
+        AddChild(new Glows(map));
         AddChild(_haze = new PoisonAir(map.Flora.Air));
 
         var random = new Random(4);

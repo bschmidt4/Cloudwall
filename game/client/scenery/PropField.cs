@@ -96,11 +96,21 @@ public partial class PropField : Node3D
             };
             for (int i = 0; i < props.Count; i++)
                 many.SetInstanceTransform(i, new Transform3D(new Basis(Vector3.Up, props[i].Yaw).Scaled(Vector3.One * props[i].Scale), props[i].Position.ToGodot()));
-            node.AddChild(new MultiMeshInstance3D
+            var drawn = new MultiMeshInstance3D
             {
                 Multimesh = many,
                 CastShadow = detailed ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
-            });
+            };
+            node.AddChild(drawn);
+            if (group.Key.Kind != PropKind.Lotus)
+                continue;
+            drawn.SetInstanceShaderParameter("glow", 0.45f);
+            foreach (var flower in props)
+            {
+                var light = Glows.Light(Glows.LotusLight, 3.5f, 0.8f, 30f);
+                light.Position = flower.Position.ToGodot() + new Vector3(0, 0.6f, 0);
+                node.AddChild(light);
+            }
         }
         return node;
     }

@@ -166,6 +166,8 @@ public partial class ObjectField(ClientSession session) : Node3D
         }
         var picture = CharacterView.Trinket(kind, 0.42f);
         _bobbing[id] = picture;
+        if (Glows.Of(kind) is { } light)
+            picture.AddChild(light);
         return Inside(picture);
     }
 

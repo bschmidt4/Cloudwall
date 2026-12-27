@@ -31,6 +31,8 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         AddChild(new Retro { Lines = lines });
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
         var map = new TerrainMap(picked);
+        static string Read(string name) => Godot.FileAccess.GetFileAsString("res://data/" + name);
+        map.Flora.Wild = Shared.Items.GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"), Read("pieces.json"), Read("dishes.json")).Wild;
         var land = map.Land;
         AddChild(_atmosphere);
         AddChild(new GroundView(map));
@@ -50,6 +52,19 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             var p = land.Starts.Concat(land.Places).First(m => m.Name == name);
             return new Vector3(p.X + x, land.SurfaceAt(p.X + x, p.Z + z) + y, p.Z + z);
         }
+        Vector3 lotus = default, lava = default;
+        if (land.Radius > 2000f)
+        {
+            var (bog, hot) = (Place("Swamp 1", 0, 0, 0), Place("Volcanic 1", 700, 0, 0));
+            var (bx, bz) = TerrainMap.TileOf((int)bog.X, (int)bog.Z);
+            lotus = (from x in Enumerable.Range(bx - 25, 51) from z in Enumerable.Range(bz - 25, 51) from p in map.Flora.PlantsIn((x, z))
+                     where p.Kind == PropKind.Lotus let at = p.Position.ToGodot() orderby at.DistanceTo(bog) select at).FirstOrDefault(bog);
+            // Someone at the edge of the lava, with ash all around on this side
+            lava = (from i in Enumerable.Range(0, 10000) let x = hot.X + i % 100 * 2f - 100f let z = hot.Z + i / 100 * 2f - 100f
+                    where Glows.Hot(map, x + 4f, z) && Glows.Hot(map, x + 9f, z) && Enumerable.Range(0, 6).All(k => !Glows.Hot(map, x - k * 2f, z))
+                    select new Vector3(x, map.HeightAt(x, z), z)).FirstOrDefault(hot);
+            AddChild(new CharacterView("woman", "") { Position = lava + new Vector3(1f, 0, 0), RotationDegrees = new Vector3(0, 60, 0) });
+        }
         _stops = land.Radius < 2000f ?
         [
             ("1-meadow-edge", Ground(20, 14.5f) + new Vector3(0, 2.4f, 0), Ground(20, -60) + new Vector3(0, 4, 0)),
@@ -68,6 +83,8 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
                 ("4-swamp", Place("Swamp 1", 0, 6, 0), Place("Swamp 1", 60, 0, 40)),
                 ("5-jungle", Place("Jungle 1", 0, 12, 0), Place("Jungle 1", 80, 0, 60)),
                 ("6-volcano", Place("Volcanic 1", 700, 30, 0), Place("Volcanic 1", 0, 20, 0)),
+                ("4a-lotus", lotus + new Vector3(2.4f, 1.5f, 0), lotus),
+                ("6a-lava", lava + new Vector3(-2.5f, 1.9f, 3.5f), lava + new Vector3(1.5f, 1f, 0)),
                 ("7-river-mouth", Place("River mouth 2", 60, 30, 130), Place("River mouth 2", 0, 0, 0)),
                 ("7a-forest", Place("Forest", 40, 3, 0), Place("Forest", 0, 3, 10)),
                 ("7b-highlands", Place("Highlands", 0, 8, 40), Place("Highlands", 60, 0, -60)),
