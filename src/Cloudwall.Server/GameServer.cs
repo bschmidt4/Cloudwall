@@ -75,7 +75,7 @@ public sealed partial class GameServer
     private const uint CellarCooldownTicks = 10 * SimConfig.TickRate;
     /// <summary>A slow computer connects first and only then loads the world, so be patient.</summary>
     private const int HelloTimeoutTicks = 15 * SimConfig.TickRate;
-    private const int MaxStrikes = 10;
+    private const int MaxStrikes = 10, StrikesToTell = 3;
     private const int SaveEveryTicks = 2 * SimConfig.TickRate;
     /// <summary>Changed ground is sent this many tiles out from the player.</summary>
     private const int GroundRange = 3;
@@ -161,9 +161,11 @@ public sealed partial class GameServer
         {
             Objects = new WorldObjects(options.ObjectPhysics, options.VoidHeight, options.Data, saved, () => Clock(), Frames, CurrentTick);
             Objects.LeftFrom += (at, reach) => Unsettle(at, reach + 0.5f);
+            Objects.Became += OnBecame;
         }
         else if (saved is { Objects.Count: > 0 })
             throw new InvalidDataException("This saved world has things lying around, which this kind of map can't hold.");
+        LoadReports(saved);
         StartKitchen(saved?.Kitchen ?? 0);
         LoadCrops(saved);
         LoadForest(saved);
@@ -277,6 +279,7 @@ public sealed partial class GameServer
         {
             ChangeWeather();
             WearDown();
+            WatchPace();
             LeaveCellars();
             RoastFood();
             foreach (var p in _byPeer.Values)
@@ -355,7 +358,7 @@ public sealed partial class GameServer
         // Whoever lies on the ground can only watch and tidy up.
         if (known && player!.State.Down > 0 && type is not (MessageType.Input or MessageType.Hold or MessageType.MoveItem or MessageType.Greet or MessageType.Allow
             or MessageType.Voice or MessageType.Mute or MessageType.StopMaking or MessageType.CloseChest or MessageType.Inspect or MessageType.Teleport or MessageType.DropLog or MessageType.GiveItem
-            or MessageType.ChangeSky or MessageType.SkipTime or MessageType.Admin))
+            or MessageType.ChangeSky or MessageType.SkipTime or MessageType.Admin or MessageType.Tell))
             return;
         // Whoever rides has no hand free for anything on the ground.
         if (known && (player!.State.Burden.Mounted() || player.State.Burden == Burden.Helm) && type is MessageType.Gather or MessageType.PickUp or MessageType.Rob or MessageType.MoveInChest or MessageType.Touch or MessageType.Harvest
@@ -425,6 +428,7 @@ public sealed partial class GameServer
             MessageType.ChangeSky when known && _options.AllowShortcuts => OnChangeSky(player!, ref r),
             MessageType.SkipTime when known && _options.AllowShortcuts => OnSkipTime(player!, ref r),
             MessageType.Admin when known => OnAdmin(player!, ref r),
+            MessageType.Tell when known => OnTell(player!, ref r),
             // Inputs can overtake the greeting being processed. Harmless.
             MessageType.Input => true,
             _ => false,
@@ -432,6 +436,8 @@ public sealed partial class GameServer
         if (ok)
             return;
         int strikes = _strikes[peer] = _strikes.GetValueOrDefault(peer) + 1;
+        if (known && strikes == StrikesToTell)
+            Suspect(player!, "messages", "Sent things that the game itself never sends. Theirs may have been changed.");
         if (strikes >= MaxStrikes)
             _net.Disconnect(peer, "Too many invalid messages.");
     }
@@ -461,6 +467,8 @@ public sealed partial class GameServer
         {
             Start = record != null && record.Start < _options.StartPoints ? record.Start : Random.Shared.Next(_options.StartPoints),
             JoinedTick = CurrentTick, BedReady = record?.BedReady ?? 0, Powers = record?.Powers ?? default, ClanReady = record?.ClanReady ?? 0, Figure = figure, Identity = identity,
+            // Whoever wakes up robbed can still say so.
+            HurtBy = record?.Sleep.By is { Length: > 0 } by ? (by, CurrentTick) : null,
         };
         if (record == null || record.Sleep.Fate == SleepFate.Killed || !TryReturn(p, record.State, record.Ground))
             Spawn(p);
@@ -586,6 +594,8 @@ public sealed partial class GameServer
     /// <param name="by">Who killed them, if anyone did.</param>
     private void Die(ServerPlayer p, DeathCause cause, ServerPlayer? by = null)
     {
+        if (by != null && by != p)
+            Happened(by, p, "killed");
         if (p.Asleep)
         {
             DieAsleep(p, cause, by);
@@ -594,7 +604,7 @@ public sealed partial class GameServer
         StopMaking(p);
         EndLine(p);
         LetGo(p);
-        LosePack(p, cause);
+        LosePack(p, cause, HowOf(cause, p, by));
         Spawn(p);
         ShowShips(p);
         if (_terrain != null)
@@ -788,6 +798,7 @@ public sealed partial class GameServer
         SaveCrops(changes);
         SaveForest(changes);
         SaveAdmins(changes);
+        SaveReports(changes);
         changes.Kitchen = KitchenToSave();
         // Islands move all the time, but in a world where nothing else happened nobody would miss a minute of that.
         if (ShipsMoved() || !changes.Empty || Islands?.Changed == true)
@@ -1015,6 +1026,7 @@ public sealed partial class GameServer
         {
             p.InputBudget -= 1f;
             p.Acting = input.Sequence;
+            WatchAim(p, input);
             StepPlayer(p, input);
             (p.LastSequence, p.LastButtons, p.LastMove, p.LooksAt) = (input.Sequence, input.Buttons, (input.MoveX, input.MoveY), input.YawRadians);
             ran++;

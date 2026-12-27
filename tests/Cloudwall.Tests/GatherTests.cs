@@ -136,12 +136,14 @@ public sealed class GatherTests : IDisposable
         public Func<ClientSession, (float X, float Y, float Yaw, Buttons Buttons)>? Control;
         public Func<ClientSession, float>? Pitch;
 
-        public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null, bool caves = false, int delay = 1, Func<long>? clock = null, bool tame = true, uint tick = 1, bool islands = false, int? islandSeed = null, LandMap? land = null, RoadMap? roads = null, bool? pirates = null)
+        public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null, bool caves = false, int delay = 1, Func<long>? clock = null, bool tame = true, uint tick = 1, bool islands = false, int? islandSeed = null, LandMap? land = null, RoadMap? roads = null, bool? pirates = null, bool keys = false)
         {
+            _keys = keys ? [] : null;
             Map = new TerrainMap(land ?? Land);
             Net = new FakeNetwork(delay);
             Server = new GameServer(Net.ServerEnd, new FleetCollision(_ground = new Ground(Map) { Hooks = () => Hooks }), new ServerOptions
             {
+                NamesNeedKeys = keys, Admins = keys ? ["everyone"] : [],
                 Terrain = Map, Roads = roads, Store = store, Data = data ?? Data, ObjectPhysics = Physics, AllowShortcuts = true, VoidHeight = -850f,
                 SpawnPoint = (_, _) => spawn, Sky = SkyKind.Clear, Caves = caves, Clock = clock, Tame = tame, Pirates = pirates, Islands = islands, IslandSeed = islandSeed,
                 // Or it would depend on when the tests run, and animals are bolder at night.
@@ -151,12 +153,17 @@ public sealed class GatherTests : IDisposable
 
         /// <summary>Whether whoever joins works out where they are, like the game does. Otherwise they wait for the server.</summary>
         public bool Predicts;
+        /// <summary>The key of everyone, if this is a server where names need them. All are admins there.</summary>
+        private readonly Dictionary<string, PlayerKey>? _keys;
 
         public ClientSession Join(string name, params string[] tools)
         {
-            var c = new ClientSession(Net.AddClient(), name, Predicts ? new FleetCollision(new Ground(Map) { Hooks = () => Hooks }) : null, Map.Land);
+            var c = new ClientSession(Net.AddClient(), name, Predicts ? new FleetCollision(new Ground(Map) { Hooks = () => Hooks }) : null, Map.Land)
+            {
+                Key = _keys == null ? null : _keys.TryGetValue(name, out var key) ? key : _keys[name] = PlayerKey.Create(),
+            };
             Clients.Add(c);
-            Run(10);
+            Run(_keys != null ? 20 : 10);
             foreach (string tool in tools)
                 c.GiveItem(Data.Find(tool)!.Index, 1);
             Run(10);

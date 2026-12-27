@@ -300,12 +300,12 @@ public sealed partial class GameServer
 
     /// <summary>Drops things. From a ship they fall on its deck, and what there is no deck under comes to lie on what is left of it.</summary>
     /// <param name="at">Where in the world they are.</param>
-    private void LetFall(ushort ship, Vector3 at, ItemStack[] contents)
+    /// <returns>The object they are in now.</returns>
+    private uint LetFall(ushort ship, Vector3 at, ItemStack[] contents)
     {
         if (_ships.TryGetValue(ship, out var its) && DeckUnder(its, at) is { } deck)
-            Objects!.DropAboard(ship, new ObjectPose(Under(its).ToLocal(deck) + new Vector3(0f, DropShape.Height / 2f, 0f), Quaternion.CreateFromAxisAngle(Vector3.UnitY, Random.Shared.NextSingle() * MathF.Tau)), contents);
-        else
-            Objects!.Drop(at, contents, default);
+            return Objects!.DropAboard(ship, new ObjectPose(Under(its).ToLocal(deck) + new Vector3(0f, DropShape.Height / 2f, 0f), Quaternion.CreateFromAxisAngle(Vector3.UnitY, Random.Shared.NextSingle() * MathF.Tau)), contents);
+        return Objects!.Drop(at, contents, default);
     }
 
     /// <summary>The place on deck below a spot, or else the nearest floor. Null if there is none at all.</summary>

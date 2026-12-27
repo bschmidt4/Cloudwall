@@ -10,7 +10,7 @@ namespace Cloudwall.Bots;
 /// <summary>
 /// Connects many simulated players. Scenario "spread" has each walk its own way,
 /// "crowd" keeps everyone packed around the spawn point. "battle" takes a crowd to where nobody is safe, and has everyone
-/// fight whoever is nearest with a bow, a spear, or a sword and shield. The server has to allow shortcuts for that.
+/// fight whoever is nearest with a bow, a spear, or a sword and shield. With "--perfect 2", two of the archers never miss their aim. The server has to allow shortcuts for that.
 /// "raid" takes them to the same place to break down the houses there with cannons, powder and axes, while some defend them with guns and staffs.
 /// "voices" is a crowd in which everyone talks all the time. "island" sends the first 60 of a crowd to one cloud island, which needs shortcuts too.
 /// </summary>
@@ -31,6 +31,13 @@ internal static class LoadTest
         public int Since;
         public int Deaths, Wounds, Bites, Heard;
         public float ToSay;
+        /// <summary>By how much its aim is off now, in radians. A hand is never still. Null for one that aims perfectly, as if with a program that cheats.</summary>
+        public float? Off = 0f;
+        /// <summary>Whom such a program holds on to for as long as it can.</summary>
+        public uint Prey;
+
+        /// <summary>Which way it looks if it wants to look there. Call once per tick.</summary>
+        public float Aims(float yaw) => Off == null ? yaw : yaw + (float)(Off = Off * 0.85f + (Random.NextSingle() - 0.5f) * 0.028f);
         /// <summary>What a raider attacks: the middle of a piece nearby.</summary>
         public System.Numerics.Vector3? Target;
     }
@@ -62,6 +69,9 @@ internal static class LoadTest
             if (bots.Count < count)
             {
                 var added = new Bot(new ClientSession(LiteNetTransport.Connect(host, port), $"Bot{bots.Count + 1}", null, land) { Key = o.Key, Password = o.Get("password", "") }, bots.Count);
+                // Each third one is an archer.
+                if (bots.Count % 3 == 0 && bots.Count / 3 < o.Get("perfect", 0))
+                    added.Off = null;
                 added.Session.Died += (_, _) => (added.Since, added.Deaths) = (tick, added.Deaths + 1);
                 added.Session.Hurt += (cause, _, _) => (added.Wounds, added.Bites) = (added.Wounds + 1, added.Bites + (cause >= DeathCause.Boar ? 1 : 0));
                 added.Session.Heard += (_, _, _, _) => added.Heard++;
@@ -322,7 +332,7 @@ internal static class LoadTest
             s.LoadGun();
         // Someone who loads stands still.
         bool still = role == 6 && turn is >= 55 and < 250;
-        s.Tick(still ? 0f : turn % 60 < 30 ? 0.4f : -0.4f, !still && to.Length() > 8f ? 1f : 0f, MathF.Atan2(-to.X, -to.Z),
+        s.Tick(still ? 0f : turn % 60 < 30 ? 0.4f : -0.4f, !still && to.Length() > 8f ? 1f : 0f, bot.Aims(MathF.Atan2(-to.X, -to.Z)),
             role == 6 ? turn is > 250 and < 285 ? Buttons.Attack : Buttons.None : turn % 100 < 2 ? Buttons.Attack : Buttons.None, now,
             MathF.Atan2(to.Y, MathF.Max(1f, to.Length())));
     }
@@ -341,7 +351,7 @@ internal static class LoadTest
             s.Wear(shield);
         if (waited == 70)
         {
-            float angle = bot.Random.NextSingle() * MathF.Tau, far = 15f * MathF.Sqrt(bot.Random.NextSingle());
+            float angle = bot.Random.NextSingle() * MathF.Tau, far = bot.Off == null ? 24f : 15f * MathF.Sqrt(bot.Random.NextSingle());
             s.Teleport(bot.Home.X + Away + far * MathF.Cos(angle), bot.Home.Z + far * MathF.Sin(angle));
         }
         if (waited < 90)
@@ -360,18 +370,29 @@ internal static class LoadTest
         foreach (var animal in s.Creatures.Values)
             if (animal.Frame == 0 && animal.Kind > CreatureKind.Fowl && animal.Trail.At(view) is var at && new System.Numerics.Vector3(at.X - me.X, 0f, at.Y - me.Z) is var way && way.Length() < nearest)
                 (to, nearest) = (way, way.Length());
+        if (bot.Off == null)
+        {
+            System.Numerics.Vector3 To(uint id) => s.Entities.GetValueOrDefault(id) is { Slumber: Slumber.Awake } them ? them.Sample(view).Position - me : default;
+            if (To(bot.Prey).Length() is < 7f or > 50f)
+                bot.Prey = s.Entities.Keys.Where(id => To(id).Length() is > 9f and < 40f).OrderBy(id => To(id).Length()).FirstOrDefault();
+            if (bot.Prey != 0)
+                (to, nearest) = (To(bot.Prey), To(bot.Prey).Length());
+        }
         if (nearest > 60f)
         {
             s.Tick(0f, 0f, 0f, Buttons.None, now);
             return;
         }
-        float yaw = MathF.Atan2(-to.X, -to.Z);
+        float yaw = bot.Aims(MathF.Atan2(-to.X, -to.Z));
         int turn = (tick + bot.Kind * 7 + (int)s.LocalId * 13) % 60;
         // Drawn for a second and let go, or a strike now and then with a guard in between. Every fourth one is heavy.
         bool heavy = (tick / 60 + s.LocalId) % 4 == 0;
         var buttons = bot.Kind == 0 ? turn < 34 ? Buttons.Attack : Buttons.None
             : turn < (heavy ? 26 : 1) || turn == 40 ? Buttons.Attack : turn is > 42 and < 55 ? Buttons.Guard : turn == 57 ? Buttons.Dodge : Buttons.None;
-        float ahead = bot.Kind == 0 ? nearest < 8f ? -1f : 0f : nearest > 1.6f ? 1f : 0f;
-        s.Tick(turn < 30 ? 0.4f : -0.4f, ahead, yaw, buttons, now, MathF.Atan2(to.Y, MathF.Max(1f, nearest)) + nearest * 0.006f);
+        // Standing still, it is off by nothing at all.
+        float ahead = bot.Off == null ? 0f : bot.Kind == 0 ? nearest < 8f ? -1f : 0f : nearest > 1.6f ? 1f : 0f;
+        // Archers run from side to side, two seconds each way.
+        float aside = bot.Off == null ? 0f : bot.Kind == 0 ? (tick / 60 + s.LocalId) % 2 == 0 ? 0.9f : -0.9f : turn < 30 ? 0.4f : -0.4f;
+        s.Tick(aside, ahead, yaw, buttons, now, MathF.Atan2(to.Y, MathF.Max(1f, nearest)) + nearest * 0.006f);
     }
 }

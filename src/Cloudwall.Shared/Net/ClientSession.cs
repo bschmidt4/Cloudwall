@@ -571,6 +571,20 @@ public sealed class ClientSession : IDisposable
     /// <summary>Takes what someone carries who is asleep.</summary>
     public void Rob(uint id) => Ask(MessageType.Rob, id);
 
+    /// <summary>Tells the admins about someone. The server answers with <see cref="Noticed"/>.</summary>
+    /// <param name="id">Who it is about, for <see cref="ReportOn.Someone"/>.</param>
+    /// <param name="name">The same for <see cref="ReportOn.Name"/>.</param>
+    public void Report(ReportOn on, ReportKind kind, string note, uint id = 0, string name = "")
+    {
+        _writer.Begin(MessageType.Tell).Byte((byte)TellKind.Report);
+        _writer.Byte((byte)on);
+        _writer.VarUInt(id);
+        _writer.String(name);
+        _writer.Byte((byte)kind);
+        _writer.String(note);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     public void Ask(AdminWish wish, string name = "", string text = "", uint hours = 0)
     {
         _writer.Begin(MessageType.Admin).Byte((byte)wish);

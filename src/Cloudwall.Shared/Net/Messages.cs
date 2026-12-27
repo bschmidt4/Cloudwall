@@ -120,6 +120,8 @@ public enum MessageType : byte
     Admin = 61,
     /// <summary>Fly freely through everything: whether to, and where they are. Refused unless the server allows test shortcuts.</summary>
     Soar = 62,
+    /// <summary>Something that is not part of playing: a <see cref="TellKind"/>, and what goes with that.</summary>
+    Tell = 63,
 
     // Server to client
     Welcome = 64,

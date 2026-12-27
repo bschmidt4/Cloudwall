@@ -150,6 +150,12 @@ public sealed partial class GameServer
         if (amount < p.Vitals.Most && _options.Data.Cooking is { } cooking)
             amount *= cooking.Suffers(p.Vitals.Effect, p.Vitals.Strength);
         p.Vitals.Hurt(amount, rules.HealDelay);
+        if (by != null && by != p)
+        {
+            p.HurtBy = (by.Key, CurrentTick);
+            if (!p.Vitals.Dead)
+                Happened(by, p, "hurt");
+        }
         // Both take calm.
         StopMaking(p);
         EndLine(p);

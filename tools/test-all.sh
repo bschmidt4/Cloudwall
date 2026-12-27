@@ -28,7 +28,8 @@ if [ "$1" != load-only ]; then
 dotnet tests/Cloudwall.Tests/bin/Debug/net10.0/Cloudwall.Tests.dll > "$D/unit.txt" 2>&1 & JOBS[unit]=$!
 for script in tools/test-*.sh; do
   t=$(basename "$script" .sh); t=${t#test-}
-  [ $t = all ] && continue
+  # Suspicion goes by how steady an aim is, which it is not on a computer that is behind.
+  [ $t = all ] || [ $t = suspicion ] && continue
   # Each starts three or more games. With all of them at once the computer falls behind, and they fail for no other reason.
   while [ "$(jobs -rp | wc -l)" -ge "${AT_ONCE:-12}" ]; do sleep 0.3; done
   P=$((P+10)); bash "$script" $P > "$D/$t.txt" 2>&1 & JOBS[$t]=$!
@@ -39,6 +40,7 @@ island $((P+10)) > "$D/island.txt" 2>&1
 # On a moving island rounding differs a little between computers, above all when sliding along walls. Nobody can see a correction of under 5 cm,
 # and there may be only a few.
 smooth() { [ "$(grep -cE 'corrections=(0 |[1-3] largest=0\.0[0-4][0-9]m)' "$D/island.txt")" = 2 ]; }
+P=$((P+20)); bash tools/test-suspicion.sh $P > "$D/suspicion.txt" 2>&1 && echo "PASS suspicion" || { echo "FAIL suspicion"; BAD=1; tail -5 "$D/suspicion.txt"; }
 smooth && echo "PASS island" || { echo "FAIL island"; BAD=1; grep RESULT "$D/island.txt"; }
 fi
 # The name of a scenario, and any other flags for its server, and where they start

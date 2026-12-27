@@ -12,7 +12,7 @@ namespace Cloudwall.Server;
 /// </summary>
 public sealed partial class GameServer
 {
-    private const int MostAway = 500, MostDeeds = 100;
+    private const int MostAway = 500, MostDeeds = 100, MostSaid = 400;
 
     /// <summary>The key of each admin, by their name.</summary>
     private readonly Dictionary<string, string> _admins = [];
@@ -56,6 +56,7 @@ public sealed partial class GameServer
     {
         var wish = (AdminWish)r.Byte();
         string name = r.String(SimConfig.MaxNameLength * 4), text = r.String(AdminSight.MaxNews * 4);
+        // Or which report or loss it is about
         uint hours = r.VarUInt();
         if (!r.Complete || !Enum.IsDefined(wish))
             return false;
@@ -65,6 +66,8 @@ public sealed partial class GameServer
         text = Clean(text, wish == AdminWish.Announce ? AdminSight.MaxNews : AdminSight.MaxReason);
         string key = PlayerRecord.KeyOf(name.Trim());
         var them = _byPeer.Values.FirstOrDefault(o => o.Key == key);
+        if (wish == AdminWish.Look)
+            p.AdminPage = text;
         string? problem = wish switch
         {
             AdminWish.Look => null,
@@ -76,12 +79,13 @@ public sealed partial class GameServer
             AdminWish.Ban => Ban(p, key, them, text, hours),
             AdminWish.Unban => Unban(p, key),
             AdminWish.FreeName => FreeName(p, key, them),
+            AdminWish.Settle => Settle(p, hours),
+            AdminWish.GiveBack => GiveBack(p, hours),
             _ => Announce(p, text),
         };
         if (problem != null)
         {
-            _writer.Begin(MessageType.Notice).String(problem);
-            Send(p.Peer, Delivery.Reliable);
+            Tell(p, problem);
         }
         SendSight(p);
         return true;
@@ -96,6 +100,8 @@ public sealed partial class GameServer
 
     private void Note(ServerPlayer by, string what)
     {
+        if (what.Length > MostSaid)
+            what = what[..MostSaid] + "...";
         var deed = new SavedDeed(Clock(), by.Name, what);
         _deeds.Add(deed);
         if (_deeds.Count > MostDeeds)
@@ -124,7 +130,8 @@ public sealed partial class GameServer
         var away = _book.All.Where(b => !playing.Contains(b.Key)).OrderByDescending(b => b.Value.Sleep.Since).Take(MostAway).Select(b => b.Value.Name).Order(StringComparer.OrdinalIgnoreCase).ToList();
         _writer.Begin(MessageType.AdminSight);
         new AdminSight(here, away, [.. _bans.Select(b => new SeenBan(b.Name, b.By, b.Reason, HoursLeft(b)))],
-            [.. Enumerable.Reverse(_deeds).Select(d => new SeenDeed((uint)Math.Clamp(now - d.At, 0, uint.MaxValue), d.By, d.What))]).Write(_writer);
+            [.. Enumerable.Reverse(_deeds).Select(d => new SeenDeed((uint)Math.Clamp(now - d.At, 0, uint.MaxValue), d.By, d.What))],
+            (uint)_reports.Count, p.AdminPage == AdminSight.ReportsPage ? SeenReports(now) : [], p.AdminPage == AdminSight.LossesPage ? SeenLosses(now) : []).Write(_writer);
         Send(p.Peer, Delivery.Reliable);
     }
 

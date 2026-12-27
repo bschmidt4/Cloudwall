@@ -10,13 +10,17 @@ namespace Cloudwall.Game.Client;
 
 /// <summary>
 /// Checks what admins can do through the window and the keys that people use. "warden" watches "culprit" unseen, goes there and back, tells everyone
-/// something, flies about, and in the end bans the culprit, who only walks in circles.
+/// something, flies about, settles what the culprit reported, gives back what they lost, and in the end bans them. The culprit walks in circles, and
+/// once everyone was told something reports the warden and falls off the land.
 /// </summary>
 public sealed class AdminPilot : IPilot
 {
     private readonly ClientSession _session;
     private readonly Action<Key> _type;
     private readonly Func<AdminView?> _view;
+    private readonly Func<ReportView?> _reports;
+    /// <summary>Which way the culprit runs, or null for in circles.</summary>
+    private float? _runs;
     private readonly Func<string> _prompt, _news;
     private readonly string _role;
     private readonly List<string> _problems = [];
@@ -24,9 +28,9 @@ public sealed class AdminPilot : IPilot
     private int _wait, _step;
     private bool _done;
 
-    public AdminPilot(ClientSession session, string role, Action<Key> type, Func<AdminView?> view, Func<string> prompt, Func<string> news)
+    public AdminPilot(ClientSession session, string role, Action<Key> type, Func<AdminView?> view, Func<ReportView?> reports, Func<string> prompt, Func<string> news)
     {
-        (_session, _role, _type, _view, _prompt, _news) = (session, role, type, view, prompt, news);
+        (_session, _role, _type, _view, _reports, _prompt, _news) = (session, role, type, view, reports, prompt, news);
         _work = (role == "warden" ? Keep() : Stroll()).GetEnumerator();
     }
 
@@ -36,7 +40,7 @@ public sealed class AdminPilot : IPilot
     public (Vector2 Move, float Yaw, Buttons Buttons) Decide(double clock)
     {
         Picture = null;
-        if (!_done && ++_step > 30 * 80)
+        if (!_done && ++_step > 30 * 100)
         {
             _problems.Add("took too long");
             _done = true;
@@ -48,7 +52,7 @@ public sealed class AdminPilot : IPilot
             else
                 _done = true;
         }
-        return _role == "culprit" ? (new Vector2(0f, 1f), _step * 0.02f, Buttons.None) : default;
+        return _role == "culprit" ? (new Vector2(0f, _reports()?.Visible == true ? 0f : 1f), _runs ?? _step * 0.02f, Buttons.None) : default;
     }
 
     private IEnumerable<int> Until(Func<bool> done, string what, int limit = 450)
@@ -156,6 +160,28 @@ public sealed class AdminPilot : IPilot
 
         _type(Key.Quoteleft);
         yield return 5;
+        _view()!.Open("Reports");
+        foreach (int w in Until(() => _session.Sight!.Reports.Any(r => r is { By: "culprit", About: "warden", Kind: ReportKind.Insults, Note: "Follows me around" }), "it sees what the culprit reported"))
+            yield return w;
+        _view()!.Open("Reports");
+        yield return 5;
+        Picture = "admin-reports";
+        yield return 5;
+        Press("This is settled");
+        foreach (int w in Until(() => _session.Sight!.Open == 0, "the report is settled"))
+            yield return w;
+        _view()!.Open("Losses");
+        foreach (int w in Until(() => _session.Sight!.Losses.Any(l => l.Name == "culprit"), "it sees what the culprit lost", 1200))
+            yield return w;
+        _view()!.Open("Losses");
+        yield return 5;
+        Picture = "admin-losses";
+        yield return 5;
+        Press("Give it back");
+        foreach (int w in Until(() => _session.Sight!.Losses.Any(l => l.Given), "the culprit has it back"))
+            yield return w;
+        yield return 30;
+        _view()!.Open("People");
         _view()!.Choose("culprit");
         yield return 5;
         Press("Ban");
@@ -171,6 +197,38 @@ public sealed class AdminPilot : IPilot
 
     private IEnumerable<int> Stroll()
     {
+        Expect(!_session.IsAdmin, "is an admin");
+        foreach (int w in Until(() => _news() != "", "it heard the news", 1500))
+            yield return w;
+        _type(Key.Quoteleft);
+        yield return 5;
+        Expect(_view() == null && _reports()?.Visible == true, "the window for reports is not open");
+        _reports()?.Choose(ReportOn.Name, ReportKind.Insults, "Follows me around", "warden");
+        yield return 5;
+        Picture = "report";
+        yield return 5;
+        _reports()?.Send();
+        yield return 30;
+        _type(Key.Escape);
+        Expect(_reports()?.Visible == false, "the window is still open");
+
+        ushort stone = _session.Data.Find("stone")!.Index;
+        _session.GiveItem(stone, 7);
+        foreach (int w in Until(() => _session.Pack.CountOf(stone) == 7, "it has stones"))
+            yield return w;
+        bool dead = false;
+        _session.Died += (_, _) => dead = true;
+        _type(Key.I);
+        yield return 60;
+        var outward = NVector3.Normalize(_session.Here with { Y = 0 });
+        _runs = Mathf.Atan2(-outward.X, -outward.Z);
+        foreach (int w in Until(() => dead, "it fell off the land", 1500))
+            yield return w;
+        _runs = null;
+        Expect(_session.Pack.CountOf(stone) == 0, "still has its stones");
+        foreach (int w in Until(() => _session.Pack.CountOf(stone) == 7, "its stones are back", 1500))
+            yield return w;
+        GD.Print("[admin] has its stones back");
         // Until it is sent away
         while (true)
             yield return 30;

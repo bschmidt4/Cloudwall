@@ -1,7 +1,7 @@
 namespace Cloudwall.Shared.Net;
 
 /// <summary>What an admin asks the server for.</summary>
-public enum AdminWish : byte { Look, GoTo, GoBack, Watch, StopWatching, Kick, Ban, Unban, FreeName, Announce }
+public enum AdminWish : byte { Look, GoTo, GoBack, Watch, StopWatching, Kick, Ban, Unban, FreeName, Announce, Settle, GiveBack }
 
 /// <summary>Someone who plays now, as an admin sees them.</summary>
 /// <param name="Ping">How long a message takes there and back, in milliseconds.</param>
@@ -17,8 +17,15 @@ public readonly record struct SeenDeed(uint Ago, string By, string What);
 /// <summary>What the window of an admin shows.</summary>
 /// <param name="Away">Others who have played before.</param>
 /// <param name="Deeds">What admins did, the last one first.</param>
-public sealed record AdminSight(IReadOnlyList<SeenPlayer> Here, IReadOnlyList<string> Away, IReadOnlyList<SeenBan> Bans, IReadOnlyList<SeenDeed> Deeds)
+/// <param name="Open">How many reports nobody has settled yet.</param>
+/// <param name="Reports">The last one first. Only if they look at <see cref="ReportsPage"/>.</param>
+/// <param name="Losses">What people lost, the last one first. Only if they look at <see cref="LossesPage"/>.</param>
+public sealed record AdminSight(IReadOnlyList<SeenPlayer> Here, IReadOnlyList<string> Away, IReadOnlyList<SeenBan> Bans, IReadOnlyList<SeenDeed> Deeds,
+    uint Open, IReadOnlyList<SeenReport> Reports, IReadOnlyList<SeenLoss> Losses)
 {
+    /// <summary>What to say with <see cref="AdminWish.Look"/> to see more than who is there.</summary>
+    public const string ReportsPage = "reports", LossesPage = "losses";
+
     /// <summary>How much of a reason and an announcement is kept, in letters.</summary>
     public const int MaxReason = 100, MaxNews = 200;
     /// <summary>A year. Anything longer should be for good.</summary>
@@ -54,6 +61,30 @@ public sealed record AdminSight(IReadOnlyList<SeenPlayer> Here, IReadOnlyList<st
             w.String(d.By);
             w.String(d.What);
         }
+        w.VarUInt(Open);
+        w.VarUInt((uint)Reports.Count);
+        foreach (var s in Reports)
+        {
+            w.VarUInt(s.Id);
+            w.VarUInt(s.Ago);
+            w.String(s.By);
+            w.String(s.About);
+            w.Byte((byte)s.Kind);
+            w.String(s.Note);
+            w.Vector3(s.At);
+            w.String(s.Happened);
+        }
+        w.VarUInt((uint)Losses.Count);
+        foreach (var l in Losses)
+        {
+            w.VarUInt(l.Id);
+            w.VarUInt(l.Ago);
+            w.String(l.Name);
+            w.String(l.How);
+            w.Vector3(l.At);
+            w.String(l.Items);
+            w.Bool(l.Given);
+        }
     }
 
     public static AdminSight Read(ref PacketReader r)
@@ -73,6 +104,13 @@ public sealed record AdminSight(IReadOnlyList<SeenPlayer> Here, IReadOnlyList<st
         var deeds = new List<SeenDeed>();
         for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
             deeds.Add(new SeenDeed(r.VarUInt(), r.String(MaxName), r.String(MaxDeed)));
-        return new AdminSight(here, away, bans, deeds);
+        uint open = r.VarUInt();
+        var reports = new List<SeenReport>();
+        for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+            reports.Add(new SeenReport(r.VarUInt(), r.VarUInt(), r.String(MaxName), r.String(MaxName), (ReportKind)r.Byte(), r.String(SeenReport.MaxNote * 4), r.Vector3(), r.String(SeenReport.MaxHappened)));
+        var losses = new List<SeenLoss>();
+        for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
+            losses.Add(new SeenLoss(r.VarUInt(), r.VarUInt(), r.String(MaxName), r.String(MaxName * 2), r.Vector3(), r.String(SeenLoss.MaxItems), r.Bool()));
+        return new AdminSight(here, away, bans, deeds, open, reports, losses);
     }
 }

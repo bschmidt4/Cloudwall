@@ -132,6 +132,7 @@ public sealed partial class WorldObjects
             return;
         ItemStack[] spilt = fire.Kind == ObjectKind.Campfire ? SpillOf(fire) : [];
         Remove(id);
+        Became?.Invoke(id, 0);
         if (spilt.Length == 0)
             return;
         if (fire.Frame != 0)

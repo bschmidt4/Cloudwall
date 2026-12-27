@@ -37,6 +37,13 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public (MoveState State, float Ground) WatchesFrom;
     /// <summary>Where they were before they went to someone as an admin.</summary>
     public (MoveState State, float Ground)? CameFrom;
+    /// <summary>Which page of their window they look at as an admin.</summary>
+    public string AdminPage = "";
+    /// <summary>From when on they can report someone again.</summary>
+    public uint NextReport;
+    /// <summary>Who last hurt them, by key, and when.</summary>
+    public (string Key, uint Tick)? HurtBy;
+    public readonly Suspicion Suspicion = new();
     /// <summary>Which start point they return to after dying.</summary>
     public int Start;
 

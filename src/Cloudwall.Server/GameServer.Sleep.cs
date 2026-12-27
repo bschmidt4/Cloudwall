@@ -307,7 +307,7 @@ public sealed partial class GameServer
     /// <summary>Someone was killed asleep. Until they are back, nothing of them is in the world, or they could be killed over and over.</summary>
     private void DieAsleep(ServerPlayer body, DeathCause cause, ServerPlayer? by)
     {
-        LosePack(body, cause);
+        LosePack(body, cause, HowOf(cause, body, by) + " while asleep");
         body.Vitals = Vitals.Fresh(MostHealth(body));
         body.Sleep = body.Sleep with { Fate = SleepFate.Killed, Cause = cause, By = by?.Key };
         ForgetSleeper(body);
@@ -329,7 +329,8 @@ public sealed partial class GameServer
             || Vector3.Distance(body.World, p.World) > SleepRules.RobReach + 0.5f || !Sees(p, body.World + new Vector3(0f, 0.4f, 0f))
             || _options.Data.Combat is not { } rules || InPeace(body, rules) || InPeace(p, rules))
             return true;
-        LosePack(body, DeathCause.Slain);
+        LosePack(body, DeathCause.Slain, $"robbed by {p.Name} while asleep");
+        Happened(p, body, "robbed");
         body.Sleep = body.Sleep with { Fate = SleepFate.Robbed, By = p.Key };
         p.LeftAMark = true;
         Changed(body);

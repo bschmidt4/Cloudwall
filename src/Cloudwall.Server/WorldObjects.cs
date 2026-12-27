@@ -142,6 +142,9 @@ public sealed partial class WorldObjects
     private readonly HashSet<uint> _loaded = [];
     private uint _nextId = 1, _tick;
 
+    /// <summary>Raised when something is given another number, as it moved or something was taken from it: the old one, and the new one or 0 if nothing is left.</summary>
+    internal event Action<uint, uint>? Became;
+
     public WorldObjects(IObjectPhysics physics, float voidHeight, GameData data, WorldChanges? saved, Func<long>? clock = null, FrameTable? frames = null, uint tick = 0)
     {
         _frames = frames ?? new FrameTable();
@@ -287,7 +290,8 @@ public sealed partial class WorldObjects
     }
 
     /// <summary>Leaves items on the ground of an island, on a pile of the same kind if there is one.</summary>
-    public void DropAboard(ushort island, ObjectPose local, ItemStack[] contents) => JoinPile(AddAboard(island, local, ObjectForm.Drop, contents));
+    /// <returns>Where they are now.</returns>
+    public uint DropAboard(ushort island, ObjectPose local, ItemStack[] contents) => JoinPile(AddAboard(island, local, ObjectForm.Drop, contents));
 
     /// <summary>The island something lies on, or 0.</summary>
     public ushort FrameOf(uint id) => _items.TryGetValue(id, out var item) ? item.Frame : (ushort)0;
@@ -313,6 +317,7 @@ public sealed partial class WorldObjects
         (item.EndTick, item.Burns, item.Owner, item.Health, item.Idle, item.Boiled, item.Shown) = (old.EndTick, old.Burns, old.Owner, old.Health, old.Idle, old.Boiled, old.Shown);
         if (item is { Kind: ObjectKind.Campfire, Contents.Length: > 0 })
             _pots.Add(next);
+        Became?.Invoke(id, next);
         return next;
     }
 
@@ -358,20 +363,21 @@ public sealed partial class WorldObjects
     private const float PileDistance = 1.5f;
 
     /// <summary>Lets items fall to the ground.</summary>
-    public void Drop(Vector3 at, ItemStack[] contents, Vector3 velocity)
+    public uint Drop(Vector3 at, ItemStack[] contents, Vector3 velocity)
     {
         uint id = Add(new ObjectPose(at, Quaternion.Identity), resting: false, ObjectForm.Drop, contents);
         Push(id, velocity, default);
+        return id;
     }
 
     /// <summary>
     /// Adds something that just landed to a pile of the same kind. The pile stays where it lies, so that nobody can
     /// move other people's things by throwing something at them.
     /// </summary>
-    private void JoinPile(uint id)
+    private uint JoinPile(uint id)
     {
         if (!_items.TryGetValue(id, out var landed) || landed.Contents is not [{ Wear: 0 } stack] || _data.Items[stack.Item] is not { Uses: 0, Large: false })
-            return;
+            return id;
         Item? pile = null;
         foreach (var other in Near(landed.Pose.Position, PileDistance))
             if (other != landed && !other.Moving && other.Kind == ObjectKind.Drop && other.Frame == landed.Frame && other.Contents is [var there] && there.Same(stack)
@@ -381,11 +387,14 @@ public sealed partial class WorldObjects
                 break;
             }
         if (pile == null)
-            return;
+            return id;
         Remove(id);
         Remove(pile.Id);
         uint both = Replace(pile, [stack with { Count = (ushort)(pile.Contents[0].Count + stack.Count) }]);
         _items[both].EndTick = Math.Max(landed.EndTick, pile.EndTick);
+        Became?.Invoke(id, both);
+        Became?.Invoke(pile.Id, both);
+        return both;
     }
 
     /// <summary>What is in a pile, a bag or the chest of a ruin, or null if there is no such thing.</summary>
@@ -398,9 +407,13 @@ public sealed partial class WorldObjects
         var old = _items[id];
         Remove(id);
         if (contents.Length == 0 && old.Kind != ObjectKind.Cache)
+        {
+            Became?.Invoke(id, 0);
             return 0;
+        }
         uint rest = Replace(old, contents);
         _items[rest].EndTick = old.EndTick;
+        Became?.Invoke(id, rest);
         return rest;
     }
 
@@ -807,7 +820,7 @@ public sealed partial class WorldObjects
             {
                 ItemStack[] contents = fallen.Contents;
                 Remove(id);
-                DropAboard(island, _frames.At(island, tick).ToLocal(at), contents);
+                Became?.Invoke(id, DropAboard(island, _frames.At(island, tick).ToLocal(at), contents));
             }
             else
                 JoinPile(id);

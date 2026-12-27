@@ -50,10 +50,10 @@ public partial class BowTests
         public int T;
         private readonly Queue<(double, Vector3)> _seen = [];
 
-        public Range(float away = Away, int arrows = 10, int delay = 1, string benHas = "", Vector3? at = null, uint tick = 1, string arrow = "arrow", bool predicts = false, params string[] benWears)
+        public Range(float away = Away, int arrows = 10, int delay = 1, string benHas = "", Vector3? at = null, uint tick = 1, string arrow = "arrow", bool predicts = false, bool keys = false, params string[] benWears)
         {
             var field = at ?? Field;
-            S = new Session(field, data: Data, delay: delay, tick: tick) { Predicts = predicts };
+            S = new Session(field, data: Data, delay: delay, tick: tick, keys: keys) { Predicts = predicts };
             (Ann, Ben) = (S.Join("Ann"), S.Join("Ben"));
             S.Run(20);
             Ann.GiveItem(Data.Find("bow")!.Index, 1);

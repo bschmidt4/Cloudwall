@@ -6,7 +6,7 @@ using Godot;
 
 namespace Cloudwall.Game.Client;
 
-/// <summary>The window in which an admin keeps order: who is there, bans, and what admins did.</summary>
+/// <summary>The window in which an admin keeps order: who is there, what was reported, what people lost, bans, and what admins did.</summary>
 public partial class AdminView : PanelContainer
 {
     private const double LookEvery = 2.0;
@@ -17,11 +17,16 @@ public partial class AdminView : PanelContainer
         _news = new() { PlaceholderText = "Tell everyone something", MaxLength = AdminSight.MaxNews, SizeFlagsHorizontal = SizeFlags.ExpandFill };
     private readonly ItemList _people = new() { CustomMinimumSize = new Vector2(320, 330), FocusMode = FocusModeEnum.None }, _bans = new() { FocusMode = FocusModeEnum.None };
     private readonly Label _about = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(330, 92) }, _head = new(),
-        _answer = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(330, 48), Modulate = new Color(1f, 0.85f, 0.4f) };
+        _answer = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(330, 24), Modulate = new Color(1f, 0.85f, 0.4f) };
     private readonly RichTextLabel _record = new() { SelectionEnabled = true, FocusMode = FocusModeEnum.None };
     private readonly OptionButton _howLong = new() { FocusMode = FocusModeEnum.None };
     private readonly List<(Button Button, Func<bool> Can)> _buttons = [];
     private Button _ban = null!, _lift = null!;
+    private readonly TabContainer _tabs = new() { CustomMinimumSize = new Vector2(690, 390) };
+    private readonly ItemList _reports = Long(), _losses = Long();
+    private readonly Label _report = About(), _loss = About();
+    /// <summary>Which ones are chosen, or 0.</summary>
+    private uint _reportId, _lossId;
     private string _chosen = "";
     private double _wait;
     /// <summary>A ban needs a second click.</summary>
@@ -46,7 +51,7 @@ public partial class AdminView : PanelContainer
         AddChild(all);
         Skin.Head(_head, 19);
         all.AddChild(_head);
-        var tabs = new TabContainer { CustomMinimumSize = new Vector2(690, 390) };
+        var tabs = _tabs;
         tabs.GetTabBar().FocusMode = FocusModeEnum.None;
         all.AddChild(tabs);
 
@@ -75,7 +80,15 @@ public partial class AdminView : PanelContainer
         _howLong.Select(1);
         away.AddChild(_howLong);
         right.AddChild(Button("Free the name for another computer", () => Ask(AdminWish.FreeName), () => _chosen != "" && Chosen is null));
-        right.AddChild(_answer);
+
+        var told = Page("Reports", _reports, _report);
+        told.AddChild(Button("Show them under People", () => { Choose(Report!.About); tabs.CurrentTab = 0; }, () => Report != null));
+        told.AddChild(Button("This is settled", () => Ask(AdminWish.Settle, _reportId), () => Report != null));
+        var lost = Page("Losses", _losses, _loss);
+        lost.AddChild(Button("Give it back", () => Ask(AdminWish.GiveBack, _lossId), () => Loss is { Given: false } && _session.Sight!.Here.Any(p => p.Name == Loss.Name)));
+        _reports.ItemSelected += i => { _reportId = (uint)_reports.GetItemMetadata((int)i).AsInt64(); Refresh(); };
+        _losses.ItemSelected += i => { _lossId = (uint)_losses.GetItemMetadata((int)i).AsInt64(); Refresh(); };
+        tabs.TabChanged += _ => _wait = 0.0;
 
         var barred = Box<VBoxContainer>(8);
         barred.Name = "Bans";
@@ -87,6 +100,7 @@ public partial class AdminView : PanelContainer
         _record.Name = "Record";
         tabs.AddChild(_record);
 
+        all.AddChild(_answer);
         var tell = Box<HBoxContainer>(8);
         all.AddChild(tell);
         tell.AddChild(_news);
@@ -129,8 +143,48 @@ public partial class AdminView : PanelContainer
         if (!Visible || (_wait -= delta) > 0.0)
             return;
         _wait = LookEvery;
-        _session.Ask(AdminWish.Look);
+        _session.Ask(AdminWish.Look, text: _tabs.GetCurrentTabControl() is { } page ? page == _reports.GetParent() ? AdminSight.ReportsPage : page == _losses.GetParent() ? AdminSight.LossesPage : "" : "");
     }
+
+    private SeenReport? Report => _session.Sight?.Reports.FirstOrDefault(r => r.Id == _reportId);
+    private SeenLoss? Loss => _session.Sight?.Losses.FirstOrDefault(l => l.Id == _lossId);
+
+    private static ItemList Long() => new() { CustomMinimumSize = new Vector2(320, 0), SizeFlagsVertical = SizeFlags.ExpandFill, FocusMode = FocusModeEnum.None };
+    private static Label About() => new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(330, 0) };
+
+    /// <summary>A tab with a list on the left, and what is chosen there on the right. Returns the box for its buttons.</summary>
+    private VBoxContainer Page(string name, ItemList list, Label about)
+    {
+        var both = Box<HBoxContainer>(16);
+        both.Name = name;
+        _tabs.AddChild(both);
+        both.AddChild(list);
+        var right = Box<VBoxContainer>(8);
+        both.AddChild(right);
+        var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(345, 0), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        scroll.AddChild(about);
+        right.AddChild(scroll);
+        return right;
+    }
+
+    /// <summary>Fills a list anew, without losing what is chosen or how far down it is.</summary>
+    private static void Fill<T>(ItemList list, IEnumerable<T> all, Func<T, (uint Id, string Text, Color Color)> of, uint chosen)
+    {
+        int down = (int)list.GetVScrollBar().Value;
+        list.Clear();
+        foreach (var one in all)
+        {
+            var (id, text, color) = of(one);
+            int i = list.AddItem(text);
+            list.SetItemMetadata(i, id);
+            list.SetItemCustomFgColor(i, color);
+            if (id == chosen)
+                list.Select(i);
+        }
+        list.GetVScrollBar().Value = down;
+    }
+
+    private string Place(System.Numerics.Vector3 at) => $"At {at.X:0}, {at.Z:0}, {System.Numerics.Vector3.Distance(at, _session.Here):0} m from you.";
 
     private static T Box<T>(int apart) where T : BoxContainer, new()
     {
@@ -158,6 +212,20 @@ public partial class AdminView : PanelContainer
         _session.Ask(wish, _chosen, _reason.Text);
         if (wish == AdminWish.Kick)
             _reason.Clear();
+    }
+
+    private void Ask(AdminWish wish, uint id)
+    {
+        _answer.Text = "";
+        _session.Ask(wish, hours: id);
+    }
+
+    /// <summary>As if the admin had gone to a tab, and chosen the first thing there. For automated checks.</summary>
+    public void Open(string tab)
+    {
+        _tabs.CurrentTab = _tabs.GetChildren().ToList().FindIndex(c => c.Name == tab);
+        (_reportId, _lossId) = (_session.Sight?.Reports.FirstOrDefault()?.Id ?? 0, _session.Sight?.Losses.FirstOrDefault()?.Id ?? 0);
+        Refresh();
     }
 
     private void Ban()
@@ -207,6 +275,17 @@ public partial class AdminView : PanelContainer
             return;
         }
         _head.Text = $"{sight.Here.Count} playing";
+        _tabs.SetTabTitle(1, sight.Open == 0 ? "Reports" : $"Reports ({sight.Open})");
+        Color plain = new(1f, 1f, 1f, 0.9f), faint = new(1f, 1f, 1f, 0.5f), suspect = new(1f, 0.75f, 0.45f);
+        Fill(_reports, sight.Reports, r => (r.Id, $"{r.About}: {(r.By == "" ? "suspicious" : r.Kind.ToString().ToLowerInvariant())}, {Ago(r.Ago)}", r.By == "" ? suspect : plain), _reportId);
+        _report.Text = Report is { } told
+            ? (told.By == "" ? $"The server itself suspects {told.About}, {Ago(told.Ago)}. It may be wrong." : $"{told.By} reported {told.About}, {Ago(told.Ago)}.")
+              + (told.Note == "" ? "" : $"\n\n{told.Note}") + $"\n\n{Place(told.At)}" + (told.Happened == "" ? "" : $"\n\nShortly before:\n{told.Happened}")
+            : sight.Open == 0 ? "Nobody has reported anyone." : "Choose a report on the left.";
+        Fill(_losses, sight.Losses, l => (l.Id, $"{l.Name}, {l.How}, {Ago(l.Ago)}", l.Given ? faint : plain), _lossId);
+        _loss.Text = Loss is { } lost
+            ? $"{lost.Name}: {lost.How}, {Ago(lost.Ago)}.\n\n{lost.Items}\n\n{Place(lost.At)}" + (lost.Given ? "\n\nThey have it back." : "\n\nWhat still lies there disappears if you give it back. What others took from it does not. What they took back themselves is not in this list any more.")
+            : "What people lost when they died or were robbed. Choose it on the left.";
         string find = _search.Text.Trim();
         bool Fits(string name) => name.Contains(find, StringComparison.OrdinalIgnoreCase);
         int down = (int)_people.GetVScrollBar().Value;

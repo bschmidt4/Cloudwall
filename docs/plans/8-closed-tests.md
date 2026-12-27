@@ -43,7 +43,7 @@ Each step ends with something you can try, passing tests, a review and a commit.
 |---|---|---|
 | 1 (done) | **Joining safely.** Password, names that belong to a computer | A wrong password and a stolen name are both refused, also by someone who listens in |
 | 2 (done) | **Admins.** The window, going to and watching people, kick, ban, free a name, announce, a record of what admins did | An admin finds and bans someone, who can't return, and sees it in the record |
-| 3 | **Reports and suspicion.** Players report others, the server flags, lost items can be given back | A bot with perfect aim is flagged, and 200 usual ones are not |
+| 3 (done) | **Reports and suspicion.** Players report others, the server flags, lost items can be given back | A bot with perfect aim is flagged, and 200 usual ones are not |
 | 4 | **Queue and backups** | The 201st waits and gets in, and a world comes back from a copy after its file is destroyed |
 | 5 | **Settings menu.** Volume, mouse, keys, graphics, window | Every setting works at once and is still there after a restart |
 | 6 | **Problem reports** | A note with a picture, and a crash, both reach the server |

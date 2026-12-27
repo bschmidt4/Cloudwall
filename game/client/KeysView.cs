@@ -33,7 +33,7 @@ public partial class KeysView : PanelContainer
         var both = new HBoxContainer();
         both.AddThemeConstantOverride("separation", 36);
         AddChild(both);
-        both.AddChild(Column("Keys", admin ? [.. Usual, ("Left of 1", "Keep order as an admin")] : Usual));
+        both.AddChild(Column("Keys", [.. Usual, ("Left of 1", admin ? "Keep order as an admin" : "Report someone to the admins")]));
         if (tests)
             both.AddChild(Column("For testing", Tests));
     }

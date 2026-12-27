@@ -1,4 +1,6 @@
+using System.Numerics;
 using Cloudwall.Shared.Items;
+using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 
 namespace Cloudwall.Shared.World;
@@ -50,6 +52,16 @@ public sealed record SavedBan(string Name, string Identity, string Address, stri
 /// <summary>Something that an admin did.</summary>
 public sealed record SavedDeed(long At, string By, string What);
 
+/// <summary>A report that no admin has settled yet.</summary>
+/// <param name="By">Who sent it, or "" for the server itself.</param>
+/// <param name="Happened">What went on around then, a line each.</param>
+public sealed record SavedReport(uint Id, long At, string By, string About, ReportKind Kind, string Note, Vector3 Place, string Happened);
+
+/// <summary>What someone lost when they died or were robbed.</summary>
+/// <param name="Bag">The object in which it lies, as long as it does, or 0.</param>
+/// <param name="Given">Whether an admin gave it back.</param>
+public sealed record SavedLoss(uint Id, long At, string Name, string How, Vector3 Place, SavedStack[] Items, uint Bag, bool Given);
+
 /// <summary>Everything that changed since the last save. Written all together or not at all.</summary>
 public sealed class WorldChanges
 {
@@ -96,6 +108,12 @@ public sealed class WorldChanges
     public List<SavedBan>? Bans { get; set; }
     /// <summary>What admins did since the last save. When loaded, the last hundred, oldest first.</summary>
     public List<SavedDeed> Deeds { get; } = [];
+    /// <summary>All reports there are, oldest first, or null if they did not change.</summary>
+    public List<SavedReport>? Reports { get; set; }
+    /// <summary>What people lost that is new or has changed. When loaded, all of it, oldest first.</summary>
+    public List<SavedLoss> Losses { get; } = [];
+    /// <summary>Losses before this one are forgotten.</summary>
+    public uint LossesFrom { get; set; }
     /// <summary>When players, by key, were last there or raided, in seconds since 1970, if that was recent. Null if it was not saved this time.</summary>
     public Dictionary<string, long>? Watched { get; set; }
     /// <summary>All islands there are, or null if that was not saved this time.</summary>
@@ -108,7 +126,7 @@ public sealed class WorldChanges
         && Objects.Count == 0 && GoneObjects.Count == 0 && GoneProps.Count == 0 && Plants.Count == 0
         && Buildings.Count == 0 && Pieces.Count == 0 && GoneBuildings.Count == 0 && GonePieces.Count == 0 && Allowances.Count == 0 && Clans.Count == 0
         && Crops.Count == 0 && GoneCrops.Count == 0 && Trees.Count == 0
-        && CellarOwners.Count == 0 && IdleCellars.Count == 0 && Rock.Count == 0 && !CavesPlaced && Kitchen == 0 && Bans == null && Deeds.Count == 0 && Islands == null && Ships == null;
+        && CellarOwners.Count == 0 && IdleCellars.Count == 0 && Rock.Count == 0 && !CavesPlaced && Kitchen == 0 && Bans == null && Deeds.Count == 0 && Reports == null && Losses.Count == 0 && Islands == null && Ships == null;
 }
 
 public interface IWorldStore : IDisposable

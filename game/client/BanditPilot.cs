@@ -165,6 +165,12 @@ public sealed class BanditPilot(ClientSession session, Func<string> prompt, Func
         foreach (var s in Walk(at, 1.7f, 20)) yield return s;
         Pitch = -0.5f;
         foreach (var s in Wait(25, at)) yield return s;
+        // Arrows that missed may lie before it.
+        for (int i = 0; i < 6 && prompt().Contains("pick up") && Things(ObjectKind.Drop, at).FirstOrDefault() is { } loose; i++)
+        {
+            session.PickUp(loose.Id);
+            foreach (var s in Wait(15, at)) yield return s;
+        }
         Check(prompt().Contains("open the chest"), $"{name}: the screen says \"{prompt()}\"");
         Shoot($"{name}-chest");
         foreach (var s in Wait(5, at)) yield return s;

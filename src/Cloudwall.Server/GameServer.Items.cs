@@ -140,6 +140,8 @@ public sealed partial class GameServer
         {
             int taken = p.Pack.Add(stack);
             any |= taken > 0;
+            if (taken > 0)
+                NoteTakenBack(p, id, stack, taken);
             if (taken < stack.Count)
                 left.Add(stack with { Count = (ushort)(stack.Count - taken) });
         }
@@ -172,13 +174,14 @@ public sealed partial class GameServer
     private static bool IsLost(DeathCause cause) => cause is DeathCause.Void or DeathCause.Lost;
 
     /// <summary>The void destroys everything a player carried. Anywhere else it is left behind for whoever comes.</summary>
-    private void LosePack(ServerPlayer p, DeathCause cause)
+    /// <param name="how">In words for admins, who can give it back.</param>
+    private void LosePack(ServerPlayer p, DeathCause cause, string how)
     {
         if (p.Pack.Empty || (!IsLost(cause) && Objects == null))
             return;
         var everything = p.Asleep && !IsLost(cause) ? TakeFrom(p) : p.Pack.Clear();
-        if (!IsLost(cause) && everything.Length > 0)
-            Leave(p.State.Frame, p.World + new Vector3(0f, 0.9f, 0f), everything, default);
+        uint bag = !IsLost(cause) && everything.Length > 0 ? Leave(p.State.Frame, p.World + new Vector3(0f, 0.9f, 0f), everything, default) : 0;
+        NoteLoss(p, how, everything, bag);
         PackChanged(p);
     }
 }

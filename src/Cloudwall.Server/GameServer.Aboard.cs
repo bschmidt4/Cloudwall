@@ -22,32 +22,26 @@ public sealed partial class GameServer
     /// Leaves things behind. On land they fall. On an island they lie on the ground below at once, because nothing rolls or slides there,
     /// or are lost to the void where there is none.
     /// </summary>
-    internal void Leave(ushort frame, Vector3 at, ItemStack[] contents, Vector3 velocity)
+    /// <returns>The object they are in now, or 0.</returns>
+    internal uint Leave(ushort frame, Vector3 at, ItemStack[] contents, Vector3 velocity)
     {
         if (frame == 0)
-        {
-            if (OntoShip(at, velocity) is { } meets)
-                LetFall(meets.Ship, meets.At, contents);
-            else
-                Objects!.Drop(at, contents, velocity);
-            return;
-        }
+            return OntoShip(at, velocity) is { } meets ? LetFall(meets.Ship, meets.At, contents) : Objects!.Drop(at, contents, velocity);
         if (!_collision.Ray(at, at - new Vector3(0f, LongestDrop, 0f), out var ground, out ushort ship))
-            return;
+            return 0;
         // Nothing falls there, so whether it lands in a pot has to be known beforehand.
         if (contents is [var one] && Objects!.PotAt(ground) is not 0 and var fire)
         {
             var left = IntoPot(fire, one);
             if (left.Count == 0)
-                return;
+                return 0;
             contents = [left];
         }
         // What misses the deck of a ship may still land on something below it.
         if ((frame = Frames.FrameOf(ground, ship, frame, CurrentTick)) == 0)
-            Objects!.Drop(ground + new Vector3(0f, DropShape.Height, 0f), contents, default);
-        else
-            Objects!.DropAboard(frame, new ObjectPose(Frames.At(frame, CurrentTick).ToLocal(ground + new Vector3(0f, DropShape.Height / 2f, 0f)),
-                Quaternion.CreateFromAxisAngle(Vector3.UnitY, Random.Shared.NextSingle() * MathF.Tau)), contents);
+            return Objects!.Drop(ground + new Vector3(0f, DropShape.Height, 0f), contents, default);
+        return Objects!.DropAboard(frame, new ObjectPose(Frames.At(frame, CurrentTick).ToLocal(ground + new Vector3(0f, DropShape.Height / 2f, 0f)),
+            Quaternion.CreateFromAxisAngle(Vector3.UnitY, Random.Shared.NextSingle() * MathF.Tau)), contents);
     }
 
     /// <summary>

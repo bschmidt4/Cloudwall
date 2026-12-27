@@ -316,7 +316,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role == "sailor" ? new GlidePilot(_session)
                     : role is "solver" or "guesser" or "late" ? new PuzzlePilot(_session, role, () => _stone, id => _islands.Of(id)?.Puzzle)
                     : role is "founder" or "recruit" or "defector" ? new ClanPilot(_session, role, _clan)
-                    : role is "warden" or "culprit" ? new AdminPilot(_session, role, OnKey, () => _admin, Prompt, () => _hud.News)
+                    : role is "warden" or "culprit" ? new AdminPilot(_session, role, OnKey, () => _admin, () => _report, Prompt, () => _hud.News)
                     : role is "owner" or "raider" ? new RaidPilot(_session, role, Prompt)
                     : role == "burner" ? new FlamePilot(_session)
                     : role is "gunner" or "mark" ? new GunPilot(_session, role, Prompt, _guns)
@@ -386,10 +386,13 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             OnKey(key.PhysicalKeycode);
         }
-        else if (e is InputEventMouseButton { Pressed: true } && _admin?.Visible == true && _autopilot == null)
+        else if (e is InputEventMouseButton { Pressed: true } && _autopilot == null && (_admin?.Visible == true || _report?.Visible == true))
         {
             // Beside the window
-            ShowAdmin(false);
+            if (_report?.Visible == true)
+                ShowReport(false);
+            else
+                ShowAdmin(false);
         }
         else if (e is InputEventMouseButton && Controlling && (Lying || Bodiless))
         {
@@ -486,6 +489,23 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             Input.MouseMode = on ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
     }
 
+    private ReportView? _report;
+
+    private void ShowReport(bool on)
+    {
+        // Whoever they look at has to be known before the mouse is free.
+        uint? ahead = on ? SomeoneAhead() : null;
+        if (_report == null)
+            _hud.AddChild(_report = new ReportView(_session));
+        if (on)
+            _report.Open(ahead);
+        else
+            _report.Close();
+        _ignoreClick = true;
+        if (_autopilot == null)
+            Input.MouseMode = on ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
+    }
+
     /// <summary>In meters per second. Over the whole land in half a minute.</summary>
     private const float SoarSpeed = 45f, SoarFast = 260f;
 
@@ -508,8 +528,15 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (key is Key.Escape or Key.Quoteleft or Key.Tab)
                 ShowAdmin(false);
         }
+        else if (_report?.Visible == true)
+        {
+            if (key is Key.Escape or Key.Quoteleft or Key.Tab)
+                ShowReport(false);
+        }
         else if (key == Key.Quoteleft && _session.IsAdmin && !_pack.Visible)
             ShowAdmin(true);
+        else if (key == Key.Quoteleft && _session.Joined && !_pack.Visible && Commanding)
+            ShowReport(true);
         else if (_session.Watching.Id != 0 && key is not (Key.Escape or Key.Slash))
         {
             if (key == Key.E)

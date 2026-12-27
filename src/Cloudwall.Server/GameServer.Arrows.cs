@@ -25,6 +25,8 @@ public sealed partial class GameServer
         public readonly ArrowFlight Flight = flight;
         /// <summary>It changes when the arrow catches fire on the way.</summary>
         public Shot Shot = shot;
+        /// <summary>Whether hardly anyone would hit with it.</summary>
+        public bool Hard;
         public int Poison => Shot.Kind.Arrow?.Poison ?? 0;
         public float DamageAt(Vector3 at) => Shot.Damage * (Shot.Gun?.ShareAt(Vector3.Distance(Flight.From, at)) ?? 1f);
         /// <summary>Shot from where nobody can hurt anyone.</summary>
@@ -83,6 +85,7 @@ public sealed partial class GameServer
         float strength = bow.Gun ? 1f : ArrowFlight.Strength(drawn, bow.Ticks);
         var shot = new Shot(kind, (bow.Damage + (kind.Arrow?.Damage ?? 0)) * strength, bow.Gun ? ShotLook.Ball : ShotLook.Arrow, Gun: bow);
         Vector3 from = Loose(p, input, bow, strength, !bow.Gun && LightsArrow(p) ? Lit(shot) : shot);
+        _arrows[^1].Hard = IsHardShot(p, input);
         if (bow.Gun)
             TellShot(from, GunHeard, cannon: false, except: p);
     }
@@ -215,7 +218,7 @@ public sealed partial class GameServer
         }
         if (person != null && arrow.By == null && arrow.Shot.OnlyShips)
             HitPrey(person.State.Frame, person.Id);
-        End(arrow, when, end.Value);
+        End(arrow, when, end.Value, person);
         // Before the animal is hurt, which may be gone then
         ushort? stood = person?.State.Frame ?? (waiting != 0 ? Objects?.FrameOf(waiting) : null);
         if (arrow.Shot.Look is ShotLook.Fire or ShotLook.FireArrow && end != ArrowEnd.Lost)
@@ -247,8 +250,11 @@ public sealed partial class GameServer
         return false;
     }
 
-    private void End(Arrow arrow, double when, ArrowEnd how)
+    private void End(Arrow arrow, double when, ArrowEnd how, ServerPlayer? hit = null)
     {
+        // Whoever got someone near instead was not aiming at those far away.
+        if (arrow is { Hard: true, By: { } by } && (hit == null || IsHard(hit, arrow.Flight.From)) && by.Suspicion.Shot(hit != null) is { } odd)
+            Suspect(by, "shots", odd);
         _writer.Begin(MessageType.ArrowEnds).VarUInt(arrow.Id);
         _writer.VarUInt((uint)Math.Max(0, (when - arrow.Flight.Birth) * RemoteArrow.EndSteps));
         _writer.Byte((byte)how);

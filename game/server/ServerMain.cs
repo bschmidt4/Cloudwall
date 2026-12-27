@@ -200,6 +200,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
                 return new NVector3(x, map.StandingHeightAt(x, z) + 1f, z);
             },
         });
+        server.Reported += what => GD.Print($"[report] {what}");
         server.AdminDid += (by, what) => GD.Print($"[admin] {by} {what}");
         foreach (string name in server.UnknownAdmins)
             GD.Print($"[server] {name} can't be an admin yet, because nobody has played with that name. Play as {name} for half a minute, then start the server again");

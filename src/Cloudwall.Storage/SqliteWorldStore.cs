@@ -15,7 +15,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 29;
+    private const int Version = 30;
 
     /// <summary>By name, because worlds of different ages have them in different orders.</summary>
     private const string PlayerColumns = "name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known, health, food, water, exposure, wet, effect, effect_for, effect_strength, slept, fate, cause, fate_by, bed_ready, powers, clan_ready, jobs, figure, identity";
@@ -212,6 +212,13 @@ public sealed class SqliteWorldStore : IWorldStore
                 """);
         if (version < 29)
             Run("ALTER TABLE players ADD COLUMN effect_strength INTEGER NOT NULL DEFAULT 0; UPDATE players SET effect_strength = 2 WHERE effect <> 0");
+        if (version < 30)
+            Run("""
+                CREATE TABLE reports (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, by TEXT NOT NULL, about TEXT NOT NULL, kind INTEGER NOT NULL, note TEXT NOT NULL,
+                    x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL, happened TEXT NOT NULL);
+                CREATE TABLE losses (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, name TEXT NOT NULL, how TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL,
+                    items TEXT NOT NULL, bag INTEGER NOT NULL, given INTEGER NOT NULL);
+                """);
         if (version != Version)
             Run("INSERT OR REPLACE INTO facts VALUES ('version', $a)", ("$a", Version.ToString(CultureInfo.InvariantCulture)));
         transaction.Commit();
@@ -357,6 +364,16 @@ public sealed class SqliteWorldStore : IWorldStore
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Deeds.Add(new SavedDeed(r.GetInt64(0), r.GetString(1), r.GetString(2)));
+        command.CommandText = "SELECT id, at, by, about, kind, note, x, y, z, happened FROM reports ORDER BY id";
+        using (var r = command.ExecuteReader())
+            while (r.Read())
+                (world.Reports ??= []).Add(new SavedReport((uint)r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3), (ReportKind)r.GetInt32(4), r.GetString(5),
+                    new Vector3(r.GetFloat(6), r.GetFloat(7), r.GetFloat(8)), r.GetString(9)));
+        command.CommandText = "SELECT id, at, name, how, x, y, z, items, bag, given FROM losses ORDER BY id";
+        using (var r = command.ExecuteReader())
+            while (r.Read())
+                world.Losses.Add(new SavedLoss((uint)r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3), new Vector3(r.GetFloat(4), r.GetFloat(5), r.GetFloat(6)),
+                    ReadStacks(r.GetString(7)), (uint)r.GetInt64(8), r.GetBoolean(9)));
         command.CommandText = "SELECT value FROM facts WHERE name = 'watched'";
         if (command.ExecuteScalar() is string watched)
             world.Watched = JsonSerializer.Deserialize<Dictionary<string, long>>(watched);
@@ -488,6 +505,18 @@ public sealed class SqliteWorldStore : IWorldStore
         }
         foreach (var d in changes.Deeds)
             Run("INSERT INTO deeds (at, by, what) VALUES ($a, $b, $c)", ("$a", d.At), ("$b", d.By), ("$c", d.What));
+        if (changes.Reports is { } reports)
+        {
+            Run("DELETE FROM reports");
+            foreach (var s in reports)
+                Run("INSERT INTO reports VALUES ($a, $b, $c, $d, $e, $f, $g, $h, $i, $j)", ("$a", s.Id), ("$b", s.At), ("$c", s.By), ("$d", s.About), ("$e", (int)s.Kind), ("$f", s.Note),
+                    ("$g", s.Place.X), ("$h", s.Place.Y), ("$i", s.Place.Z), ("$j", s.Happened));
+        }
+        foreach (var l in changes.Losses)
+            Run("INSERT OR REPLACE INTO losses VALUES ($a, $b, $c, $d, $e, $f, $g, $h, $i, $j)", ("$a", l.Id), ("$b", l.At), ("$c", l.Name), ("$d", l.How), ("$e", l.Place.X), ("$f", l.Place.Y),
+                ("$g", l.Place.Z), ("$h", Write(l.Items)), ("$i", l.Bag), ("$j", l.Given));
+        if (changes.Losses.Count > 0)
+            Run("DELETE FROM losses WHERE id < $a", ("$a", changes.LossesFrom));
         foreach (var c in changes.Clans)
             if (c.Members.Length == 0)
                 Run("DELETE FROM clans WHERE id = $a", ("$a", c.Id));
