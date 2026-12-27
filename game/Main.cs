@@ -15,11 +15,15 @@ public partial class Main : Node
     public override void _Ready()
     {
         _args = new LaunchArgs(OS.GetCmdlineUserArgs());
+        if (!_args.Has("server") && !OS.HasFeature("dedicated_server"))
+            Client.Skin.Use();
         if (_args.Get("photos", "") is { Length: > 0 } folder)
             AddChild(new PhotoTour(folder, _args.Get("map", "") == "testland" ? World.Mainland.TestLand : World.Mainland.Map, _args.Get("time", DayTime.Always),
                 System.Enum.TryParse<SkyKind>(_args.Get("weather", ""), true, out var sky) ? sky : SkyKind.Clear, _args.Get("stops", ""), _args.Get("lines", Client.Scenery.Retro.Classic)));
         else if (_args.Get("bake", "") is { Length: > 0 } art)
             AddChild(new Client.Art.ArtBaker(art, _args.Get("only", "")));
+        else if (_args.Has("icons"))
+            AddChild(new Client.Art.IconShot(_args.Get("only", "")));
         else if (_args.Get("show", "") is { Length: > 0 } shown)
             AddChild(new Client.Art.ArtShow(shown, _args.Get("ids", ""), _args.Get("across", 4), _args.Get("turn", 30f)) { Tilt = _args.Get("tilt", 0f) });
         else if (_args.Has("server") || OS.HasFeature("dedicated_server"))
@@ -28,6 +32,13 @@ public partial class Main : Node
             Join(name, _args.Get("host", "127.0.0.1"));
         else
             ShowMenu("");
+        // For looking at the menu without being there: a picture of it after three seconds
+        if (_args.Get("menu-photo", "") is { Length: > 0 } picture)
+            GetTree().CreateTimer(3).Timeout += () =>
+            {
+                GetViewport().GetTexture().GetImage().SavePng(picture);
+                GetTree().Quit();
+            };
     }
 
     private void Show(Node next)

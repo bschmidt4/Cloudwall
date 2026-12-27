@@ -341,6 +341,36 @@ public partial class CharacterView : Node3D
         };
     }
 
+    /// <summary>A tool or weapon as it lies in the hand, or null if a picture has to do. -Z is where a blade points.</summary>
+    public static Node3D? InHand(ItemKind kind, float cord = 0.004f)
+    {
+        if (ModelOf(kind) is not { } look)
+            return null;
+        var all = new Node3D();
+        var model = Arts.Model(look.Model);
+        all.AddChild(model);
+        model.SetInstanceShaderParameter("tint", look.Tint);
+        model.SetInstanceShaderParameter("glow", look.Glow);
+        bool large = kind.Loads != null || kind.Bow is { Gun: true };
+        if (large)
+            // Held along the arm once that points ahead, like a bow
+            model.RotationDegrees = new Vector3(-90, 0, 0);
+        else if (kind.Bow != null)
+            all.AddChild(new MeshInstance3D
+            {
+                Mesh = new CylinderMesh { TopRadius = cord, BottomRadius = cord, Height = 1.38f, RadialSegments = 3, Rings = 1 }, MaterialOverride = Arts.Stuff("canvas", new Color(1.3f, 1.25f, 1.15f), 0.2f),
+                Position = new Vector3(0, 0.16f, 0), RotationDegrees = new Vector3(90, 0, 0),
+            });
+        return all;
+    }
+
+    /// <summary>Which model is worn on the head or the arm, or null for clothes.</summary>
+    public static string? OnBody(ItemKind kind) => kind.Id switch
+    {
+        "shell_shield" => "shield-shell", "iron_shield" => "shield-iron", "wooden_shield" => "shield-wood",
+        "straw_hat" => "hat-straw", "reed_mask" => "mask-reed", "hide_cap" => "cap-hide", "scale_cap" => "cap-scale", "sky_cap" => "cap-sky", "iron_cap" => "cap-iron", _ => null,
+    };
+
     /// <summary>Puts something in the hand: a tool, or a small picture of anything else.</summary>
     public void Hold(ushort? item, GameData data)
     {
@@ -372,21 +402,9 @@ public partial class CharacterView : Node3D
             _tool.AddChild(_tip);
             return;
         }
-        if (ModelOf(kind) is { } look)
+        if (InHand(kind) is { } tool)
         {
-            var model = Arts.Model(look.Model);
-            _tool.AddChild(model);
-            model.SetInstanceShaderParameter("tint", look.Tint);
-            model.SetInstanceShaderParameter("glow", look.Glow);
-            if (_large)
-                // Held along the arm once that points ahead, like a bow
-                model.RotationDegrees = new Vector3(-90, 0, 0);
-            if (_bow && !_large)
-                _tool.AddChild(new MeshInstance3D
-                {
-                    Mesh = new CylinderMesh { TopRadius = 0.004f, BottomRadius = 0.004f, Height = 1.38f, RadialSegments = 3, Rings = 1 }, MaterialOverride = Arts.Stuff("canvas", new Color(1.3f, 1.25f, 1.15f), 0.2f),
-                    Position = new Vector3(0, 0.16f, 0), RotationDegrees = new Vector3(90, 0, 0),
-                });
+            _tool.AddChild(tool);
             return;
         }
         _tool.AddChild(Trinket(kind, 0.3f) is var trinket && trinket != null ? trinket : new Node3D());
@@ -439,7 +457,7 @@ public partial class CharacterView : Node3D
         ItemKind? Of(ushort? item) => item is { } i && i < data.Items.Count ? data.Items[i] : null;
         if (Of(arm) is { } shield)
         {
-            _shield = Arts.Model(shield.Id switch { "shell_shield" => "shield-shell", "iron_shield" => "shield-iron", _ => "shield-wood" }, new Vector3(-0.09f, 0.04f, 0), new Vector3(0, 90, 0));
+            _shield = Arts.Model(OnBody(shield) ?? "shield-wood", new Vector3(-0.09f, 0.04f, 0), new Vector3(0, 90, 0));
             _strap.AddChild(_shield);
         }
         foreach (var old in _clothes)
@@ -447,7 +465,7 @@ public partial class CharacterView : Node3D
         _clothes.Clear();
         if (Of(head) is { } hat)
         {
-            var cap = Arts.Model(hat.Id switch { "straw_hat" => "hat-straw", "reed_mask" => "mask-reed", "hide_cap" => "cap-hide", "scale_cap" => "cap-scale", "sky_cap" => "cap-sky", _ => "cap-iron" });
+            var cap = Arts.Model(OnBody(hat) ?? "cap-iron");
             // Women's heads sit a little lower.
             cap.Position = (hat.Id == "reed_mask" ? new Vector3(0, 1.585f, -0.075f) : hat.Id == "straw_hat" ? new Vector3(0, 1.7f, -0.005f) : new Vector3(0, 1.585f, 0f)) * (_figure == "woman" ? new Vector3(1f, 0.968f, 1f) : Vector3.One);
             _head.AddChild(cap);

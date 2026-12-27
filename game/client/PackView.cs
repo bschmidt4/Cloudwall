@@ -16,12 +16,12 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
 {
     private const int Columns = Pack.HandSlots, SlotSize = 92, Gap = 6;
 
-    private sealed record Slot(Panel Panel, ColorRect Color, Label Name, Label Count);
+    private sealed record Slot(Panel Panel, ItemPicture Picture, Label Name, Label Count);
 
     private readonly PanelContainer _window = new();
     private readonly GridContainer _grid = new() { Columns = Columns };
     private readonly ProgressBar _weight = new() { ShowPercentage = false, CustomMinimumSize = new Vector2(0, 10) };
-    private readonly StyleBoxFlat _weightFill = new() { BgColor = new Color(0.45f, 0.8f, 0.3f) };
+    private readonly StyleBoxTexture _weightFill = Skin.Fill();
     private readonly Label _weightText = new(), _powers = new(), _hint = new();
     public static readonly Color RelicColor = new(1f, 0.85f, 0.4f);
     private readonly Label _held = new() { Visible = false };
@@ -158,12 +158,9 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         both.AddChild(trade);
         craft.SwitchPressed += () => Show(cooking: true);
         cook.SwitchPressed += () => Show(cooking: false);
-        var back = new StyleBoxFlat { BgColor = new Color(0.1f, 0.12f, 0.14f, 0.92f) };
-        back.SetCornerRadiusAll(8);
-        _window.AddThemeStyleboxOverride("panel", back);
-        var chestBack = (StyleBoxFlat)back.Duplicate();
-        chestBack.SetContentMarginAll(16);
-        _chestWindow.AddThemeStyleboxOverride("panel", chestBack);
+        _window.AddThemeStyleboxOverride("panel", Skin.Window(0f));
+        _chestWindow.AddThemeStyleboxOverride("panel", Skin.Window());
+        Skin.Head(_chestTitle, 17);
         var chestBox = new VBoxContainer();
         chestBox.AddThemeConstantOverride("separation", 10);
         chestBox.AddChild(_chestTitle);
@@ -247,7 +244,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             Fill(_chestSlots, _chestGrid, chest.Slots);
         _weight.MaxValue = pack.MaxGrams;
         _weight.Value = pack.Grams;
-        _weightFill.BgColor = pack.Grams > pack.ComfortGrams ? new Color(0.9f, 0.55f, 0.2f) : new Color(0.45f, 0.8f, 0.3f);
+        _weightFill.ModulateColor = pack.Grams > pack.ComfortGrams ? new Color(0.9f, 0.55f, 0.2f) : new Color(0.45f, 0.8f, 0.3f);
         _weightText.Text = $"{pack.Grams / 1000f:0.0} of {pack.MaxGrams / 1000f:0} kg" +
             (pack.Slow > 0 ? $", {pack.Slow}% slower" : $", slows you above {pack.ComfortGrams / 1000f:0} kg");
         var powers = Enum.GetValues<Power>().Where(p => session.Powers[p] > 0).Select(p => $"{p.ToString().ToLowerInvariant()} +{Gain(session.Powers[p]):0.#}%").ToList();
@@ -268,7 +265,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             var slot = slots[i];
             slot.Panel.Visible = i < stacks.Count;
             var stack = i < stacks.Count ? stacks[i] : default;
-            slot.Color.Visible = !stack.Empty;
+            slot.Picture.Visible = !stack.Empty;
             if (stack.Empty)
             {
                 slot.Name.Text = slot.Count.Text = "";
@@ -277,10 +274,10 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             }
             var kind = session.Data.KindOf(stack);
             slot.Name.Modulate = stack.Traits == Trait.None ? Colors.White : RelicColor;
-            slot.Color.Color = new Color(session.Data.ColorOf(stack) << 8 | 0xFF);
+            slot.Picture.Show(kind, session.Data.ColorOf(stack));
             // The names of relics are longer.
-            slot.Name.AddThemeFontSizeOverride("font_size", stack.Traits == Trait.None ? 13 : 11);
-            slot.Name.AddThemeConstantOverride("line_spacing", stack.Traits == Trait.None ? 3 : -2);
+            slot.Name.AddThemeFontSizeOverride("font_size", stack.Traits == Trait.None ? 12 : 11);
+            slot.Name.AddThemeConstantOverride("line_spacing", stack.Traits == Trait.None ? -1 : -3);
             slot.Name.Text = session.Data.NameOf(stack);
             slot.Count.Text = Amount(kind, stack);
         }
@@ -289,18 +286,19 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     private Slot NewSlot(GridContainer grid)
     {
         var panel = new Panel { CustomMinimumSize = new Vector2(SlotSize, SlotSize), MouseFilter = Control.MouseFilterEnum.Ignore };
-        var color = new ColorRect { Position = new Vector2(20, 8), Size = new Vector2(SlotSize - 40, 36), MouseFilter = Control.MouseFilterEnum.Ignore };
+        panel.AddThemeStyleboxOverride("panel", Skin.Slot(false));
+        var picture = new ItemPicture { Position = new Vector2(21, 4), Size = new Vector2(SlotSize - 42, SlotSize - 42) };
         var name = new Label
         {
-            Position = new Vector2(2, 46), Size = new Vector2(SlotSize - 4, 40), HorizontalAlignment = HorizontalAlignment.Center,
+            Position = new Vector2(3, 52), Size = new Vector2(SlotSize - 6, 36), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         };
-        name.AddThemeFontSizeOverride("font_size", 13);
+        name.AddThemeFontSizeOverride("font_size", 12);
         var count = new Label { Position = new Vector2(4, 4), Size = new Vector2(SlotSize - 10, 20), HorizontalAlignment = HorizontalAlignment.Right };
-        foreach (var child in new Control[] { color, name, count })
+        foreach (var child in new Control[] { picture, name, count })
             panel.AddChild(child);
         grid.AddChild(panel);
-        return new Slot(panel, color, name, count);
+        return new Slot(panel, picture, name, count);
     }
 
     /// <summary>The slot at a place on the screen, in the window or in the bar below it, which shows the same top row.</summary>

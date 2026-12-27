@@ -61,7 +61,7 @@ Each step ends with something you can try, passing tests, a review and a commit.
 | 5 (done) | **Airships fly.** Building, balloons, sails, engines, steering | Four people walk about on a ship that turns and climbs, with 100 ms of lag |
 | 6 (done) | **Airships fight.** Damage, sinking, repair, mooring, cannons, capture | A ship can be shot down, saved, stolen and claimed back |
 | 7 (done) | **Sky pirates** | One pirate ship can be beaten by a small crew, or escaped from |
-| 8 | **Review and full checks**, and new builds | Everything below passes |
+| 8 (done) | **Review and full checks**, and new builds | Everything below passes |
 
 ## Checks
 

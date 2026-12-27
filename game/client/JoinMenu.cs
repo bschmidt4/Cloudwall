@@ -26,32 +26,51 @@ public partial class JoinMenu(string message, Action<string, string> join) : Can
         _name.Text = settings.GetValue("join", "name", "").AsString();
         _host.Text = settings.GetValue("join", "host", "127.0.0.1").AsString();
 
-        var back = new ColorRect { Color = new Color(0.55f, 0.72f, 0.86f) };
-        back.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        AddChild(back);
-        var center = new CenterContainer();
-        center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        AddChild(center);
+        Chosen = settings.GetValue("join", "figure", "").AsString() == "woman" ? Figure.Woman : Figure.Man;
+        var scene = new TitleScene();
+        AddChild(scene);
+        // On the left, so that whoever is about to play is seen on the right
+        var left = new MarginContainer { AnchorBottom = 1f, OffsetLeft = 70f };
+        AddChild(left);
+        var both = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        both.AddThemeConstantOverride("separation", 18);
+        left.AddChild(both);
+        var window = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
+        window.AddThemeStyleboxOverride("panel", Skin.Window(22f));
         var box = new VBoxContainer();
         box.AddThemeConstantOverride("separation", 12);
-        center.AddChild(box);
-        var title = new Label { Text = "Cloudwall", HorizontalAlignment = HorizontalAlignment.Center };
-        title.AddThemeFontSizeOverride("font_size", 56);
-        Chosen = settings.GetValue("join", "figure", "").AsString() == "woman" ? Figure.Woman : Figure.Man;
+        window.AddChild(box);
+        var title = new Label { Text = "CLOUDWALL" };
+        Skin.Head(title, 68);
+        title.AddThemeColorOverride("font_color", Colors.White);
+        title.AddThemeColorOverride("font_outline_color", new Color(0.06f, 0.22f, 0.62f));
+        title.AddThemeConstantOverride("outline_size", 18);
+        title.AddThemeColorOverride("font_shadow_color", new Color(0.02f, 0.05f, 0.2f, 0.55f));
+        title.AddThemeConstantOverride("shadow_offset_x", 5);
+        title.AddThemeConstantOverride("shadow_offset_y", 6);
+        both.AddChild(title);
+        both.AddChild(window);
         var figures = new HBoxContainer();
         figures.AddThemeConstantOverride("separation", 12);
         var either = new ButtonGroup();
         foreach (var figure in new[] { Figure.Man, Figure.Woman })
         {
             var choice = new Button { Text = figure.ToString(), ToggleMode = true, ButtonGroup = either, ButtonPressed = figure == Chosen, CustomMinimumSize = new Vector2(174, 44) };
-            choice.Pressed += () => Chosen = figure;
+            choice.Pressed += () =>
+            {
+                Chosen = figure;
+                scene.Show(figure);
+            };
             figures.AddChild(choice);
         }
         var button = new Button { Text = "Join", CustomMinimumSize = new Vector2(360, 48) };
+        button.AddThemeFontOverride("font", Skin.Title);
+        button.AddThemeFontSizeOverride("font_size", 20);
+        _message.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         button.Pressed += Join;
         _name.TextSubmitted += _ => Join();
         _host.TextSubmitted += _ => Join();
-        foreach (var child in new Control[] { title, _name, figures, _host, button, _message })
+        foreach (var child in new Control[] { _name, figures, _host, button, _message })
             box.AddChild(child);
         _name.GrabFocus();
     }

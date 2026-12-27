@@ -72,6 +72,9 @@ public partial class BoatModel : Node3D
     public BoatModel()
     {
         AddChild(Arts.Model("boat"));
+        // Its bottom lies below the surface of the water, which is drawn there too. Boards above that hide it.
+        foreach (var (wide, reach) in new[] { (1.02f, 1.5f), (0.78f, 2.3f), (0.5f, 2.9f) })
+            AddChild(new MeshInstance3D { Mesh = Handmade.Box(wide, 0.05f, reach), MaterialOverride = Arts.Stuff("planks", new Color(0.8f, 0.68f, 0.6f)), Position = new Vector3(0, Cloudwall.Shared.Sim.Locomotion.BoatDraft + 0.08f + wide * 0.01f, 0) });
         foreach (float side in new[] { -1f, 1f })
         {
             var oar = _oars[side < 0f ? 0 : 1] = new Node3D { Position = new Vector3(side * 0.62f, 0.62f, -0.3f) };
@@ -100,7 +103,7 @@ public partial class BoatModel : Node3D
         for (int i = 0; i < Mathf.Min(count, 12); i++)
         {
             var thing = make(i);
-            thing.Position = new Vector3(i % 2 == 0 ? -0.2f : 0.2f, 0.27f + i / 2 * 0.33f, -0.85f);
+            thing.Position = new Vector3(i % 2 == 0 ? -0.2f : 0.2f, 0.5f + i / 2 * 0.33f, -0.85f);
             thing.Scale = Vector3.One * 0.75f;
             _cargo.AddChild(thing);
         }

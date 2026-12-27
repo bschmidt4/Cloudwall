@@ -12,7 +12,7 @@ public partial class Hud : CanvasLayer
 {
     private readonly ColorRect _fade = new() { Color = Colors.Transparent, MouseFilter = Control.MouseFilterEnum.Ignore };
     private readonly ProgressBar _stamina = new() { MaxValue = Locomotion.MaxStamina, ShowPercentage = false };
-    private readonly StyleBoxFlat _fill = new();
+    private readonly StyleBoxTexture _fill = Skin.Fill();
     private readonly Label _message = new() { HorizontalAlignment = HorizontalAlignment.Center };
     private float _messageTime, _flash;
     private Color _flashColor;
@@ -36,15 +36,14 @@ public partial class Hud : CanvasLayer
     /// <summary>Someone's health and needs, from full to empty.</summary>
     private sealed partial class Meter : HBoxContainer
     {
-        private readonly ProgressBar _bar = new() { MaxValue = Vitals.Full, ShowPercentage = false, CustomMinimumSize = new Vector2(180, 12), SizeFlagsVertical = SizeFlags.ShrinkCenter };
-        private readonly StyleBoxFlat _fill = new();
+        private readonly ProgressBar _bar = new() { MaxValue = Vitals.Full, ShowPercentage = false, CustomMinimumSize = new Vector2(180, 14), SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        private readonly StyleBoxTexture _fill = Skin.Fill();
         private readonly Label _label = new() { CustomMinimumSize = new Vector2(76, 0) };
 
         public Meter() : this("") { }
 
         public Meter(string name)
         {
-            _fill.SetCornerRadiusAll(4);
             _bar.AddThemeStyleboxOverride("fill", _fill);
             _label.Text = name;
             AddChild(_label);
@@ -55,9 +54,9 @@ public partial class Hud : CanvasLayer
         public void Show(float value, Color color, bool warn, float clock, float most = Vitals.Full)
         {
             _bar.MaxValue = most;
-            _bar.CustomMinimumSize = new Vector2(180f * most / Vitals.Full, 12);
+            _bar.CustomMinimumSize = new Vector2(180f * most / Vitals.Full, 14);
             _bar.Value = value;
-            _fill.BgColor = color;
+            _fill.ModulateColor = color;
             // Pulses while something needs attention.
             Modulate = warn ? new Color(1f, 1f, 1f, 0.65f + 0.35f * Mathf.Sin(clock * 5f)) : Colors.White;
         }
@@ -172,12 +171,15 @@ public partial class Hud : CanvasLayer
         Place(_lean, 0.5f, 0.36f, new Rect2(-400, 0, 800, 90));
         _fade.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         AddChild(_fade);
+        _from.AddThemeFontOverride("font", Skin.Title);
         _from.AddThemeFontSizeOverride("font_size", 44);
         _from.AddThemeColorOverride("font_color", new Color(1f, 0.25f, 0.2f));
         AddChild(_from);
         // Long lines wrap instead of running off the screen.
         Status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         (Status.AnchorRight, Status.OffsetRight) = (1f, -16f);
+        Status.AddThemeFontSizeOverride("font_size", 13);
+        Status.Modulate = new Color(1f, 1f, 1f, 0.7f);
         AddChild(Status);
         foreach (var part in new Control[] { _trouble, _poison, _meal, _weather, _exposure, _health, _food, _water })
             _meters.AddChild(part);
@@ -187,19 +189,19 @@ public partial class Hud : CanvasLayer
         _meters.GrowVertical = Control.GrowDirection.Begin;
         _meters.Alignment = BoxContainer.AlignmentMode.End;
         Place(_meters, 0f, 1f, new Rect2(20, -160, 270, 140));
-        _fill.SetCornerRadiusAll(4);
         _stamina.AddThemeStyleboxOverride("fill", _fill);
-        Place(_stamina, 0.5f, 1f, new Rect2(-140, -112, 280, 12));
-        _message.AddThemeFontSizeOverride("font_size", 26);
+        Place(_stamina, 0.5f, 1f, new Rect2(-140, -112, 280, 14));
+        _message.AddThemeFontOverride("font", Skin.Title);
+        _message.AddThemeFontSizeOverride("font_size", 23);
         Place(_message, 0.5f, 0.72f, new Rect2(-500, 0, 1000, 40));
         _blow.AddThemeFontSizeOverride("font_size", 24);
         _blow.AddThemeColorOverride("font_color", new Color(1f, 0.92f, 0.65f));
         Place(_blow, 0.5f, 0.3f, new Rect2(-400, 0, 800, 36));
         Advice.AddThemeFontSizeOverride("font_size", 18);
         Advice.AddThemeColorOverride("font_color", new Color(1f, 0.92f, 0.65f));
-        Place(Advice, 0.5f, 0f, new Rect2(-700, 140, 1400, 30));
-        Island.AddThemeFontSizeOverride("font_size", 20);
-        Place(Island, 0.5f, 0f, new Rect2(-500, 176, 1000, 30));
+        Place(Advice, 0.5f, 0f, new Rect2(-700, 56, 1400, 30));
+        Skin.Head(Island, 20);
+        Place(Island, 0.5f, 0f, new Rect2(-500, 22, 1000, 30));
         Place(Voice, 1f, 1f, new Rect2(-640, -70, 620, 50));
         Jobs.AddThemeColorOverride("font_color", new Color(1f, 0.92f, 0.65f));
         Jobs.AddThemeConstantOverride("outline_size", 6);
@@ -321,7 +323,7 @@ public partial class Hud : CanvasLayer
         _stamina.MaxValue = state.MostStamina;
         _stamina.Value = state.Stamina;
         _stamina.Visible = state.Stamina < state.MostStamina;
-        _fill.BgColor = state.Has(MoveFlags.Exhausted) ? new Color(0.85f, 0.25f, 0.2f) : new Color(0.45f, 0.8f, 0.3f);
+        _fill.ModulateColor = state.Has(MoveFlags.Exhausted) ? new Color(0.85f, 0.25f, 0.2f) : new Color(0.45f, 0.8f, 0.3f);
 
         _messageTime -= delta;
         _message.Visible = _messageTime > 0f;

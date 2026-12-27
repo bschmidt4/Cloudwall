@@ -27,7 +27,7 @@ This file records what has been decided. Change it when a decision changes.
 | Mainland | 8 km, generated once then hand-polished, starting from a 2 km test area |
 | NPCs | Traders, quest givers, hostile factions, recruitable helpers |
 | Puzzles | Physics, elements and wind, runes and logic, group puzzles |
-| Look | Cel-shaded and painterly, using only original or licensed assets |
+| Look | Early 2000s, Y2K and PS2: plain models, small painted pictures, few colors, soft light, chrome-blue menus. Only original or licensed assets |
 | Voice | Proximity voice chat: whisper, talk and shout ranges (about 5, 25 and 60 m) |
 | Business | Buy once, Early Access on Steam |
 
@@ -271,8 +271,10 @@ Chosen by Claude to keep going, and to be confirmed by playing. The numbers are 
   - *Fog* hides everything further than a stone's throw, and makes the poison air in the swamp twice as wide.
   - *Ash* in volcanic land hurts whoever has neither mask nor roof. In an *eruption* glowing rocks fall as well. They can be stepped away from, and some leave black glass.
   - A roof keeps off lightning and rocks, and nobody asleep is ever struck. Walls, boulders and slopes against the wind keep off sand. Weather never harms what is built, and strikes never come down where new players arrive.
-- **Looks:** only the land and the light are improved for now.
-- **Land and light:** every region has its own ground, plants, rock, haze and color of light. All of it comes from one small picture painted when the game starts ([LandColors.cs](../game/client/scenery/LandColors.cs)), so ground, grass, trees, rock and water always agree. The shadows of clouds drift over the land. The haze of a region lies low: whoever climbs or flies high sees far. Ground within 150 m is drawn exactly as solid as it is, and only further away are edges smoothed. Measured at 1440p on an RX 6700 XT: 10 to 11.5 ms per frame in every region, where 60 frames a second allow 16.6. To take pictures: `--photos folder`, with `--time`, `--weather` and `--stops`.
+- **Looks:** as a very good game of the PlayStation 2 might have looked. People, animals, tools, buildings and plants are models and pictures made with Meshy, reduced to few triangles and small pictures of 32 steps for each color by our own baker (`--bake art`, from the list in [art/mkbake.pl](../art/mkbake.pl)). The world is drawn with 720 lines, whatever the screen, and shown in few colors with a fine pattern of dots ([Retro.cs](../game/client/scenery/Retro.cs), `--lines` for another number). Text and lists stay sharp.
+- **People** start with nothing, as a plain man or woman in underwear, chosen in the first menu. Hats, coats and shields are worn on top.
+- **Menus:** dark blue glass in chrome frames, drawn when the game starts ([Skin.cs](../game/client/Skin.cs)). Every item has a small picture. Those of tools, clothes and building pieces are taken from their models with `--icons`. The / key shows what every key does.
+- **Land and light:** every region has its own ground, plants, rock, haze and color of light. The ground is laid out in painted pictures for each region, blended by one small map painted when the game starts ([LandColors.cs](../game/client/scenery/LandColors.cs)). The shadows of clouds drift over the land. The haze of a region lies low: whoever climbs or flies high sees far. Ground within 150 m is drawn exactly as solid as it is, and only further away are edges smoothed. Measured on an RX 6700 XT with 720 lines: 5 to 7 ms per frame in every region, where 60 frames a second allow 16.6. To take pictures: `--photos folder`, with `--time`, `--weather` and `--stops`.
 
 ## The full sky (decided for Milestone 7)
 

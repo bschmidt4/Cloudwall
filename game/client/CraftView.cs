@@ -14,7 +14,7 @@ public partial class CraftView(ClientSession session) : PanelContainer
 {
     private static readonly Color Enough = new(1, 1, 1, 0.75f), Short = new(1f, 0.6f, 0.4f);
 
-    private sealed record Row(Control Box, ColorRect Color, Label Name, Label Needs, Button One, Button? Five);
+    private sealed record Row(Control Box, ItemPicture Picture, Label Name, Label Needs, Button One, Button? Five);
 
     private readonly Label _title = new(), _doing = new(), _hint = new();
     private readonly ProgressBar _progress = new() { ShowPercentage = false, MaxValue = 1, CustomMinimumSize = new Vector2(0, 10) };
@@ -39,15 +39,12 @@ public partial class CraftView(ClientSession session) : PanelContainer
 
     public override void _Ready()
     {
-        var back = new StyleBoxFlat { BgColor = new Color(0.1f, 0.12f, 0.14f, 0.92f) };
-        back.SetCornerRadiusAll(8);
-        back.SetContentMarginAll(16);
-        AddThemeStyleboxOverride("panel", back);
+        AddThemeStyleboxOverride("panel", Skin.Window());
         CustomMinimumSize = new Vector2(430, 0);
         var box = new VBoxContainer();
         box.AddThemeConstantOverride("separation", 10);
         AddChild(box);
-        _title.AddThemeFontSizeOverride("font_size", 20);
+        Skin.Head(_title, 19);
         var now = new HBoxContainer();
         _doing.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         now.AddChild(_doing);
@@ -149,7 +146,7 @@ public partial class CraftView(ClientSession session) : PanelContainer
                 continue;
             var tool = session.Pack.Slots[i];
             var kind = session.Data.KindOf(tool);
-            row.Color.Color = new Color(kind.Color << 8 | 0xFF);
+            row.Picture.Show(kind, kind.Color);
             row.Name.Text = $"{kind.Name}, {100 - 100 * tool.Wear / kind.Uses}% left";
             row.One.Disabled = !Fill(row.Needs, cost, Bench == null ? "At a workbench:   " : "") || Bench == null || making != null;
         }
@@ -181,8 +178,9 @@ public partial class CraftView(ClientSession session) : PanelContainer
     {
         var box = new HBoxContainer();
         box.AddThemeConstantOverride("separation", 10);
-        var color = new ColorRect { Color = new Color(kind.Color << 8 | 0xFF), CustomMinimumSize = new Vector2(34, 34), SizeFlagsVertical = SizeFlags.ShrinkCenter };
-        box.AddChild(color);
+        var picture = new ItemPicture { CustomMinimumSize = new Vector2(44, 44), SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        picture.Show(kind, kind.Color);
+        box.AddChild(picture);
         var text = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         Label name = new(), needs = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         needs.AddThemeFontSizeOverride("font_size", 13);
@@ -197,7 +195,7 @@ public partial class CraftView(ClientSession session) : PanelContainer
             box.AddChild(button);
             return button;
         }
-        var row = new Row(box, color, name, needs, Add(verb, one), five == null ? null : Add("x5", five));
+        var row = new Row(box, picture, name, needs, Add(verb, one), five == null ? null : Add("x5", five));
         _list.AddChild(box);
         return row;
     }

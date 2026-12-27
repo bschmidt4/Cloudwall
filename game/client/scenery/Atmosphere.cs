@@ -130,8 +130,9 @@ public partial class Atmosphere : Node3D
         foreach (var layer in _clouds)
             layer.SetShaderParameter("light", onClouds);
         // Between day and night, when neither the sun nor the moon shines, the sky must not leave it darker than at midnight.
-        _air.AmbientLightEnergy = 0.75f + 0.9f * (1f - (night ? moonUp : daylight)) + (night ? 0.55f * moonUp : 0f);
-        _air.AmbientLightColor = Times(Dull(Ambient.At(daylight, low), gray * 0.6f), mood.Shade);
+        _air.AmbientLightEnergy = 0.75f + 0.9f * (1f - (night ? moonUp : daylight)) + (night ? (0.55f + 0.22f * (mood.Thick - 1f)) * moonUp : 0f);
+        _air.AmbientLightColor = Times(Dull(Ambient.At(daylight, low), gray * 0.6f), night ? mood.Shade.Lerp(Vector3.One * 1.05f, 0.7f * moonUp) : mood.Shade);
+        // Dark ground under thick haze would be black at night, so there the sky helps more.
         // What fills the air takes over its color, and hides everything further away.
         float bright = 0.12f + 0.88f * (night ? 0.12f * moonUp : daylight);
         Color haze = Times(Dull(Fog.At(daylight, low), gray), mood.Haze), sand = new Color(0.82f, 0.62f, 0.40f) * bright, mist = new Color(0.78f, 0.82f, 0.84f) * bright,

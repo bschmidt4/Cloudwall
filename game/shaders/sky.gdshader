@@ -19,11 +19,13 @@ vec4 ring(vec3 way, float around, float low, float tall, float drift) {
 	float up = degrees(asin(clamp(way.y, -1.0, 1.0)));
 	vec2 uv = vec2(atan(way.z, way.x) / TAU * around + TIME * drift, 1.0 - (up - low) / tall);
 	vec3 c = textureLod(clouds, uv, 0.0).rgb;
-	// Some places stay empty, so that the picture isn't seen to repeat.
-	float some = smoothstep(0.62, 0.36, vnoise(vec2(uv.x * 2.3, uv.y * 3.0) + around * 3.7)) * (1.0 - overcast);
+	// Some places stay empty, so that the picture isn't seen to repeat. Taken along a circle, so that both ends of it meet.
+	float a = uv.x / around * TAU;
+	float some = smoothstep(0.62, 0.36, vnoise(vec2(cos(a), sin(a)) * around * 0.366 + vec2(around * 3.7, uv.y * 3.0))) * (1.0 - overcast);
 	// The clouds at the sides of the picture are cut off.
-	some = max(some, smoothstep(0.13, 0.03, 0.5 - abs(fract(uv.x) - 0.5)));
-	float there = smoothstep(low, low + 3.0, up) * (1.0 - smoothstep(low + tall - 9.0, low + tall, up));
+	float side = 0.5 - abs(fract(uv.x) - 0.5);
+	some = max(some, smoothstep(0.16, 0.04, side));
+	float there = smoothstep(0.02, 0.07, side) * smoothstep(low, low + 3.0, up) * (1.0 - smoothstep(low + tall - 9.0, low + tall, up));
 	return vec4(c, smoothstep(0.22 + some * 0.75, 0.5 + some * 0.75, c.g) * there);
 }
 

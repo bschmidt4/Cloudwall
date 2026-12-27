@@ -38,10 +38,7 @@ public partial class ClanView(ClientSession session) : PanelContainer
 
     public override void _Ready()
     {
-        var back = new StyleBoxFlat { BgColor = new Color(0.1f, 0.12f, 0.14f, 0.92f) };
-        back.SetCornerRadiusAll(8);
-        back.SetContentMarginAll(16);
-        AddThemeStyleboxOverride("panel", back);
+        AddThemeStyleboxOverride("panel", Skin.Window());
         var box = new VBoxContainer();
         box.AddThemeConstantOverride("separation", 8);
         AddChild(box);

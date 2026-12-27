@@ -53,16 +53,13 @@ public partial class CookView(ClientSession session, ICollisionWorld collision) 
     public override void _Ready()
     {
         Visible = false;
-        var back = new StyleBoxFlat { BgColor = new Color(0.1f, 0.12f, 0.14f, 0.92f) };
-        back.SetCornerRadiusAll(8);
-        back.SetContentMarginAll(16);
-        AddThemeStyleboxOverride("panel", back);
+        AddThemeStyleboxOverride("panel", Skin.Window());
         CustomMinimumSize = new Vector2(430, 0);
         var box = new VBoxContainer();
         box.AddThemeConstantOverride("separation", 10);
         AddChild(box);
-        _title.AddThemeFontSizeOverride("font_size", 20);
-        _known.AddThemeFontSizeOverride("font_size", 16);
+        Skin.Head(_title, 19);
+        Skin.Head(_known, 15);
         var now = new HBoxContainer();
         _doing.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         now.AddChild(_doing);
@@ -149,7 +146,7 @@ public partial class CookView(ClientSession session, ICollisionWorld collision) 
             {
                 if (have == 0)
                     continue;
-                _rows[kind] = row = NewRow(_list, kind.Color, () => Change(kind, -1), "+", () => Change(kind, 1));
+                _rows[kind] = row = NewRow(_list, kind, kind.Color, () => Change(kind, -1), "+", () => Change(kind, 1));
             }
             row.Box.Visible = have > 0;
             int used = _pot.GetValueOrDefault(kind);
@@ -174,7 +171,7 @@ public partial class CookView(ClientSession session, ICollisionWorld collision) 
         foreach (var known in rules.Dishes.Where(d => session.Dishes.Contains(d.Index)))
         {
             if (!_dishRows.TryGetValue(known, out var row))
-                _dishRows[known] = row = NewRow(_dishes, known.Color, null, "Put in", () => Choose(known));
+                _dishRows[known] = row = NewRow(_dishes, session.Data.Items.First(i => i.Id == "meal"), known.Color, null, "Put in", () => Choose(known));
             row.Name.Text = known.Name;
             row.About.Text = string.Join(" and ", known.Of.Select(i => i.Name.ToLowerInvariant()))
                 + (rules.Cook([.. known.Of]).Effect is not Effect.None and var effect ? $", {effect.ToString().ToLowerInvariant()}" : "");
@@ -207,11 +204,13 @@ public partial class CookView(ClientSession session, ICollisionWorld collision) 
     public Button? ButtonFor(string what) => what == "cook" ? _cook : _rows.FirstOrDefault(r => r.Key.Id == what).Value?.More
         ?? _dishRows.FirstOrDefault(r => r.Key.Id == what).Value?.More;
 
-    private static Row NewRow(VBoxContainer list, uint rgb, Action? less, string moreText, Action more)
+    private static Row NewRow(VBoxContainer list, ItemKind kind, uint rgb, Action? less, string moreText, Action more)
     {
         var box = new HBoxContainer();
         box.AddThemeConstantOverride("separation", 8);
-        box.AddChild(new ColorRect { Color = new Color(rgb << 8 | 0xFF), CustomMinimumSize = new Vector2(34, 34), SizeFlagsVertical = SizeFlags.ShrinkCenter });
+        var picture = new ItemPicture { CustomMinimumSize = new Vector2(44, 44), SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        picture.Show(kind, rgb);
+        box.AddChild(picture);
         var text = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         Label name = new(), about = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         about.AddThemeFontSizeOverride("font_size", 13);

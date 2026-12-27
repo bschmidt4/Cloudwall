@@ -25,7 +25,7 @@ public partial class TradeView(ClientSession session) : PanelContainer
     private sealed class Row
     {
         public readonly HBoxContainer Box = new();
-        public readonly ColorRect Color = new() { CustomMinimumSize = new Vector2(20, 20), SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        public readonly ItemPicture Picture = new() { CustomMinimumSize = new Vector2(32, 32), SizeFlagsVertical = SizeFlags.ShrinkCenter };
         public readonly Label Text = new() { SizeFlagsHorizontal = SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, SizeFlagsVertical = SizeFlags.ShrinkCenter };
         public readonly Button First = new() { FocusMode = FocusModeEnum.None }, Second = new() { FocusMode = FocusModeEnum.None };
         public Action? OnFirst, OnSecond;
@@ -33,7 +33,7 @@ public partial class TradeView(ClientSession session) : PanelContainer
         public Row()
         {
             Box.AddThemeConstantOverride("separation", 8);
-            foreach (var part in new Control[] { Color, Text, First, Second })
+            foreach (var part in new Control[] { Picture, Text, First, Second })
                 Box.AddChild(part);
             First.Pressed += () => OnFirst?.Invoke();
             Second.Pressed += () => OnSecond?.Invoke();
@@ -55,16 +55,13 @@ public partial class TradeView(ClientSession session) : PanelContainer
 
     public override void _Ready()
     {
-        var back = new StyleBoxFlat { BgColor = new Color(0.1f, 0.12f, 0.14f, 0.92f) };
-        back.SetCornerRadiusAll(8);
-        back.SetContentMarginAll(16);
-        AddThemeStyleboxOverride("panel", back);
+        AddThemeStyleboxOverride("panel", Skin.Window());
         CustomMinimumSize = new Vector2(500, 0);
         var box = new VBoxContainer();
         box.AddThemeConstantOverride("separation", 8);
         AddChild(box);
         _title.Text = "A wandering trader";
-        _title.AddThemeFontSizeOverride("font_size", 20);
+        Skin.Head(_title, 19);
         _says.AddThemeColorOverride("font_color", new Color(1f, 0.92f, 0.65f));
         var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(0, 290), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         _goods.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -74,7 +71,7 @@ public partial class TradeView(ClientSession session) : PanelContainer
         foreach (var text in new[] { _wants, _next })
             text.AddThemeColorOverride("font_color", Pale);
         foreach (var title in new[] { _offersTitle, _ownTitle })
-            title.AddThemeFontSizeOverride("font_size", 17);
+            Skin.Head(title, 15);
         foreach (var child in new Control[] { _title, _purse, _says, scroll, _wants, _offersTitle, _offers, _ownTitle, _own, _next })
             box.AddChild(child);
         Visible = false;
@@ -217,7 +214,7 @@ public partial class TradeView(ClientSession session) : PanelContainer
             var (item, count) = wares.Stock[i];
             var (kind, row) = (session.Data.Items[item], goods[i]);
             int many = Math.Min(count, Many);
-            row.Color.Color = new Color(kind.Color << 8 | 0xFF);
+            row.Picture.Show(kind, kind.Color);
             row.Text.Text = count > 1 ? $"{kind.Name} ({count})" : kind.Name;
             row.First.Text = $"1 for {TradeRules.Cost(kind, 1)}";
             row.Second.Text = $"{many} for {TradeRules.Cost(kind, many)}";
@@ -233,7 +230,7 @@ public partial class TradeView(ClientSession session) : PanelContainer
         for (int i = 0; i < wares.Jobs.Count; i++)
         {
             var (row, index) = (offers[i], i);
-            row.Color.Visible = row.Second.Visible = false;
+            row.Picture.Visible = row.Second.Visible = false;
             row.Text.Text = $"{Describe(wares.Jobs[i], yaw, own: false)}: {Coins(wares.Jobs[i].Pay)}";
             row.First.Text = "Take on";
             row.First.Disabled = session.Jobs.Count >= rules.Jobs.AtOnce;
@@ -244,7 +241,7 @@ public partial class TradeView(ClientSession session) : PanelContainer
         for (int i = 0; i < session.Jobs.Count; i++)
         {
             var (row, index, job) = (own[i], i, session.Jobs[i]);
-            row.Color.Visible = false;
+            row.Picture.Visible = false;
             row.Text.Text = $"{Describe(job, yaw, own: true)}: {Coins(job.Pay)}";
             row.First.Text = job.Kind == JobKind.Bring ? "Hand over" : "Get paid";
             row.First.Disabled = !CanBePaid(job);

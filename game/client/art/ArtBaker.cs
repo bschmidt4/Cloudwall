@@ -284,6 +284,25 @@ public partial class ArtBaker(string art, string only) : Node
         }
     }
 
+    /// <summary>Keeps a picture of an item that was taken from its model: small, in few colors, and with a dark line around it.</summary>
+    public static void SaveIcon(string id, Image image)
+    {
+        image.Resize(64, 64, Image.Interpolation.Lanczos);
+        Reduce(image, new Entry(id, "icon", Contrast: 1.12f), cut: true);
+        byte[] d = image.GetData(), from = (byte[])d.Clone();
+        for (int y = 0; y < 64; y++)
+            for (int x = 0; x < 64; x++)
+            {
+                bool Solid(int dx, int dy) => x + dx is >= 0 and < 64 && y + dy is >= 0 and < 64 && from[((y + dy) * 64 + x + dx) * 4 + 3] > 0;
+                if (Solid(0, 0) || !(Solid(1, 0) || Solid(-1, 0) || Solid(0, 1) || Solid(0, -1)))
+                    continue;
+                int at = (y * 64 + x) * 4;
+                (d[at], d[at + 1], d[at + 2], d[at + 3]) = (24, 22, 34, 255);
+            }
+        image.SetData(64, 64, false, Image.Format.Rgba8, d);
+        SaveTexture("icon-" + id, WithMipmaps(image));
+    }
+
     private static void SaveTexture(string id, Image image)
     {
         Save(ImageTexture.CreateFromImage(image), Textures + id + ".res");

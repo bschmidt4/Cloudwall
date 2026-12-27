@@ -103,6 +103,15 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
     public ClientMain() : this(new LaunchArgs([]), "", "", _ => { }) { }
 
+    private KeysView? _keys;
+
+    private KeysView AddKeys()
+    {
+        var keys = new KeysView(_session.ShortcutsAllowed) { Visible = args.Has("keys") };
+        _hud.AddChild(keys);
+        return keys;
+    }
+
     public override void _Ready()
     {
         AddChild(_camera);
@@ -491,6 +500,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             return;
         }
+        else if (key == Key.Slash && _keys != null)
+            _keys.Visible = !_keys.Visible;
         else if (key == Key.Tab)
         {
             TogglePack();
@@ -1271,10 +1282,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
         _hud.Advice.Text = _autopilot is null or CraftPilot ? FirstSteps.Next(_session, real, _collision) : "";
         _hud.Show(state, _self.Position.Y, (float)delta, _yaw);
-        _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Values.Count(e => e.Slumber == Slumber.Awake)}\n" +
-                       $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
-                       "WASD move, Shift sprint, Space jump, or open and fold a glider in the air, or climb on something that flies, Ctrl let go, or fly down, left click attack, use tool, eat, drink or fish, hold it with a weapon to strike harder or with a bow to draw it, right click lowers a bow, right click with a weapon or shield to guard, Q dodge, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, or load and fire a cannon, X take down with a hammer or pull up a plant, or lift a boat, E pick up, harvest, feed a fire or a horse, ride, drink or exchange names, T talk, Y whisper, talk or shout, O open the microphone, M mute whoever you look at, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
-                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 where people start, F6-F10 other places, F11 the next of the remaining ones, F12 the next island, L drop a log, K make a cart, U a cannon, H a horse, B a boat, P something that flies, C dig a cellar, G get items, N skip an eighth of the day, V change the weather, J call the next kind of wild animal, then an ambush, a camp and events" : "");
+        _keys ??= AddKeys();
+        _hud.Status.Text = _keys.Visible ? "" : _session.ShortcutsAllowed ? $"/ shows the keys   {Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   {_session.Entities.Values.Count(e => e.Slumber == Slumber.Awake)} nearby" : "/ shows the keys";
 
         if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album && DisplayServer.GetName() != "headless")
             GetViewport().GetTexture().GetImage().SavePng($"{album}/{photo}.png");

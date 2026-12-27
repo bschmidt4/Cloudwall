@@ -128,6 +128,12 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
                 spot.AddChild(new Label3D { Text = all[i], Position = new Vector3(0, -cell * 0.47f, 1f), PixelSize = 0.0035f, FontSize = 26 });
                 continue;
             }
+            if (words[0].StartsWith("icon-"))
+            {
+                var picture = Arts.Picture(words[0]);
+                spot.AddChild(new Sprite3D { Texture = picture, PixelSize = 1.7f / picture.GetWidth(), TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest });
+                continue;
+            }
             string scene = $"res://assets/models/{words[0]}.scn";
             if (ResourceLoader.Exists(scene))
             {
