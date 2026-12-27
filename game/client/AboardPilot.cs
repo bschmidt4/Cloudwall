@@ -101,7 +101,8 @@ public sealed class AboardPilot : IPilot
         foreach (var wall in _shape.Walls)
         {
             float ground = _shape.GroundAt(wall.Center.X, wall.Center.Z);
-            if (wall.Size == IslandShape.ChestSize || wall.Center.Y + wall.Size.Y / 2f < ground + 1.5f)
+            // Anyone who comes a little off the middle of a pillar slides round it.
+            if (wall.Size == IslandShape.ChestSize || wall.Center.Y + wall.Size.Y / 2f < ground + 1.5f || MathF.Max(wall.Size.X, wall.Size.Z) < 1.5f)
                 continue;
             foreach (float side in new[] { 1f, -1f })
             {
@@ -197,7 +198,7 @@ public sealed class AboardPilot : IPilot
                 && NVector2.Distance(new(me.X, me.Z), new(_shape.Rooted[which].Position.X, _shape.Rooted[which].Position.Z)) < _shape.Rooted[which].Radius * 0.7f)
                 Fail($"walked through a {_shape.Rooted[which].Kind}");
             if (waited > 30 && which == -2 && NVector3.Dot(me - _wall.At, _wall.Way) < 0.2f)
-                Fail("walked through a wall");
+                Fail($"walked through a wall: {me - _wall.At} from its foot, which faces {_wall.Way}, after {waited - 30} steps, climbing {_session.Predicted.Climbing}");
             if (waited == 80 && which == -2 && NVector3.Dot(me - _wall.At, _wall.Way) > 1.2f)
                 Fail("never reached the wall");
             if (waited == 90)

@@ -786,5 +786,7 @@ public sealed class TradeTests
     {
         foreach (var (name, value) in new[] { ("buysFor", "0.8"), ("wantedFor", "0.5"), ("parties", "5000"), ("haltMinutes", "0"), ("scoutFrom", "5"), ("atOnce", "0") })
             Assert.Contains("trade", Assert.Throws<InvalidDataException>(() => LivingTests.With((name, value))).Message);
+        // Goods that nobody could carry to a trader.
+        Assert.Contains("weigh more", Assert.Throws<InvalidDataException>(() => LivingTests.With(("item\": \"plank\", \"count", "40"))).Message);
     }
 }

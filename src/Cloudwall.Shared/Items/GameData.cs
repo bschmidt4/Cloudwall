@@ -702,6 +702,8 @@ public sealed partial class GameData
             Check(line?.Item != null && Find(line.Item) is { Large: false, Uses: 0, Holds: 0 }, $"{where}: jobs: \"{line?.Item}\" is not in items.json, or is large or wears out.");
             Check(line!.Count is >= 1 and <= MaxStack && line.Pay is >= 1 and <= 10_000, $"{where}: jobs: count of {line.Item} must be 1 to {MaxStack} and pay 1 to 10000.");
             Check(!stock.Exists(s => s.Item.Id == line.Item), $"{where}: jobs: {line.Item} can't be asked for, because traders sell it.");
+            // Nobody comes with an empty pack, so there has to be room for more than the goods.
+            Check((long)Find(line.Item)!.Grams * line.Count * 3 <= Pack.MaxGrams * 2L, $"{where}: jobs: {line.Count} {line.Item} weigh more than two thirds of what anyone can carry.");
             bring.Add((Find(line.Item)!, line.Count, line.Pay));
         }
         var hunt = new List<(CreatureKind, int, int)>();

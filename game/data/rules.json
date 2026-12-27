@@ -463,7 +463,7 @@
         { "item": "trout", "count": 6, "pay": 14 },
         { "item": "carp", "count": 6, "pay": 14 },
         { "item": "moonfin", "count": 4, "pay": 24 },
-        { "item": "plank", "count": 40, "pay": 25 },
+        { "item": "plank", "count": 20, "pay": 13 },
         { "item": "feather", "count": 25, "pay": 14 },
         { "item": "thick_hide", "count": 4, "pay": 25 },
         { "item": "fang", "count": 8, "pay": 34 },
