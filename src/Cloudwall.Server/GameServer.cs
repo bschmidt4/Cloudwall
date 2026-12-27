@@ -194,6 +194,7 @@ public sealed partial class GameServer
             p.Record(CurrentTick);
         FlyArrows();
         UpdateCreatures();
+        UpdateBands();
 
         foreach (var p in _players.Values)
         {

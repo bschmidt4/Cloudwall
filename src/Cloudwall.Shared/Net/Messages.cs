@@ -240,6 +240,10 @@ public enum MessageType : byte
     Jobs = 134,
     /// <summary>How a deal went, or why there was none, and for how many coins.</summary>
     Dealt = 135,
+    /// <summary>What goes on near someone. See <see cref="Items.Happening"/>.</summary>
+    Happenings = 136,
+    /// <summary>One of those is over, and how.</summary>
+    HappeningOver = 137,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>
@@ -279,4 +283,4 @@ public readonly record struct StruckInfo(uint By, PropId? Prop, uint Object, flo
     }
 }
 
-public enum DeathCause : byte { Void, Drowned, Starved, Thirst, Cold, Heat, Slain, Fell, Crushed, Poison, Boar, Wolf, Bear, Scorpion, Crawler, Lost, Blast, Cat, Toad, Lizard, Lightning, Rock, Sand, Ash, Guard }
+public enum DeathCause : byte { Void, Drowned, Starved, Thirst, Cold, Heat, Slain, Fell, Crushed, Poison, Boar, Wolf, Bear, Scorpion, Crawler, Lost, Blast, Cat, Toad, Lizard, Lightning, Rock, Sand, Ash, Guard, Bandit }

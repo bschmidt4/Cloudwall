@@ -45,7 +45,15 @@ public sealed class RoadWay(int from, int to, Vector2[] points)
     }
 }
 
-/// <summary>The old roads of a land as ways between places. Made by tools/Cloudwall.WorldGen from the map, for whoever travels by themselves.</summary>
+/// <summary>A place where hostile people live.</summary>
+/// <param name="Turn">Which way it opens, as the angle of <see cref="Sim.CampPlan.Of"/>.</param>
+/// <param name="Size">0 to 2.</param>
+public readonly record struct CampSite(Vector2 At, float Turn, int Size);
+
+/// <summary>
+/// The old roads of a land as ways between places, and where hostile people have their camps. Made by tools/Cloudwall.WorldGen from the map,
+/// for whoever lives there by themselves.
+/// </summary>
 public sealed class RoadMap
 {
     public ulong Land { get; private init; }
@@ -53,16 +61,19 @@ public sealed class RoadMap
     /// <summary>The first of the places are the start points of the land.</summary>
     public int Starts { get; private init; }
     public IReadOnlyList<RoadWay> Ways { get; private init; } = [];
+    public IReadOnlyList<CampSite> Camps { get; private init; } = [];
 
-    public static RoadMap Create(ulong land, IReadOnlyList<Landmark> places, int starts, IReadOnlyList<RoadWay> ways) => new() { Land = land, Places = places, Starts = starts, Ways = ways };
+    public static RoadMap Create(ulong land, IReadOnlyList<Landmark> places, int starts, IReadOnlyList<RoadWay> ways, IReadOnlyList<CampSite>? camps = null) => new() { Land = land, Places = places, Starts = starts, Ways = ways, Camps = camps ?? [] };
 
-    /// <summary>One line for the land, then one for each place and each way. Points are in tenths of a meter, each measured from the one before.</summary>
+    /// <summary>One line for the land, then one for each place, camp and way. Points are in tenths of a meter, each measured from the one before.</summary>
     public string Write()
     {
         var text = new System.Text.StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $"roads {Land:x16} {Starts}\n");
         foreach (var p in Places)
             text.Append(CultureInfo.InvariantCulture, $"place {p.X:0.#} {p.Z:0.#} {p.Name}\n");
+        foreach (var c in Camps)
+            text.Append(CultureInfo.InvariantCulture, $"camp {c.At.X:0.#} {c.At.Y:0.#} {c.Turn:0.##} {c.Size}\n");
         foreach (var w in Ways)
         {
             text.Append(CultureInfo.InvariantCulture, $"way {w.From} {w.To}");
@@ -84,6 +95,7 @@ public sealed class RoadMap
         int starts = 0;
         var places = new List<Landmark>();
         var ways = new List<RoadWay>();
+        var camps = new List<CampSite>();
         static float Number(string s) => float.Parse(s, CultureInfo.InvariantCulture);
         foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
@@ -96,6 +108,9 @@ public sealed class RoadMap
                 case "place":
                     places.Add(new Landmark(string.Join(' ', parts[3..]), Number(parts[1]), Number(parts[2])));
                     break;
+                case "camp":
+                    camps.Add(new CampSite(new Vector2(Number(parts[1]), Number(parts[2])), Number(parts[3]), Math.Clamp(int.Parse(parts[4], CultureInfo.InvariantCulture), 0, 2)));
+                    break;
                 case "way":
                     var points = new Vector2[(parts.Length - 3) / 2];
                     var at = Vector2.Zero;
@@ -107,6 +122,6 @@ public sealed class RoadMap
                     throw new InvalidDataException($"The roads can't be read: {line[..Math.Min(line.Length, 40)]}");
             }
         }
-        return new RoadMap { Land = land, Places = places, Starts = starts, Ways = ways };
+        return new RoadMap { Land = land, Places = places, Starts = starts, Ways = ways, Camps = camps };
     }
 }

@@ -446,6 +446,9 @@ public sealed partial class GameServer
         uint id = r.UInt32();
         if (!r.Complete)
             return false;
+        // Nobody can carry the camp of others away.
+        if (Objects?.IsProp(id) == true)
+            return true;
         if (Objects?.BurnsFor(id) != null)
         {
             TakeFireApart(p, id);

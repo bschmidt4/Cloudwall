@@ -29,6 +29,7 @@ public partial class ObjectField(ClientSession session) : Node3D
     private readonly BoxShape3D _bench = new() { Size = new Vector3(BenchShape.Width, BenchShape.Height, BenchShape.Depth) };
     private readonly BoxShape3D _cart = new() { Size = new Vector3(CartShape.Width, CartShape.Height, CartShape.Length) };
     private readonly BoxShape3D _fire = new() { Size = new Vector3(FireShape.Width, FireShape.Height, FireShape.Width) };
+    private readonly Dictionary<Vector3, BoxShape3D> _boxes = [];
     private Rid _space;
     /// <summary>The cart the local player pulls. Never solid to them, and drawn where they are predicted to have it.</summary>
     private uint _pulled;
@@ -54,10 +55,10 @@ public partial class ObjectField(ClientSession session) : Node3D
         {
             Rid body = default;
             // Nothing that lies on an island is solid, and the chests there belong to the ruins.
-            if (item.Kind is not (ObjectKind.Drop or ObjectKind.Cache or ObjectKind.Horse or ObjectKind.Boat) && item.Frame == 0)
+            if (item.Kind is not (ObjectKind.Drop or ObjectKind.Horse or ObjectKind.Boat) && item.Frame == 0)
                 body = NewBody(item.Form);
             _logs[item.Id] = log = (item.Kind == ObjectKind.Trunk ? Trunk(item.Form) : item.Kind == ObjectKind.Cart ? new CartModel() : item.Kind == ObjectKind.Horse ? new HorseModel(item.Form.Variant, saddle: true) : item.Kind == ObjectKind.Boat ? new BoatModel() : item.Kind == ObjectKind.Cannon ? new CannonModel() : item.Kind == ObjectKind.Bench ? new BenchModel()
-                : item.Kind == ObjectKind.Campfire ? new FireModel() : item.Kind == ObjectKind.Cache ? new ChestModel(item.Full)
+                : item.Kind == ObjectKind.Campfire ? new FireModel() : item.Kind == ObjectKind.Cache ? new ChestModel(item.State) : item.Kind == ObjectKind.Camp ? new CampModel((CampThing)item.Form.Variant)
                 : new MeshInstance3D { Mesh = item.Kind == ObjectKind.Log ? Log : DropMesh(item.Items) }, body);
             AddChild(log.View);
             if (item.Form.Rideable)
@@ -121,6 +122,13 @@ public partial class ObjectField(ClientSession session) : Node3D
             return NewBody(_bench, new Transform3D(Basis.Identity, new Vector3(0, BenchShape.Height / 2f, 0)));
         if (form.Kind == ObjectKind.Campfire)
             return NewBody(_fire, new Transform3D(Basis.Identity, new Vector3(0, FireShape.Height / 2f, 0)));
+        if (form.Kind is ObjectKind.Camp or ObjectKind.Cache)
+        {
+            var box = form.Box.ToGodot();
+            if (!_boxes.TryGetValue(box, out var solid))
+                _boxes[box] = solid = new BoxShape3D { Size = box };
+            return NewBody(solid, new Transform3D(Basis.Identity, new Vector3(0, box.Y / 2f, 0)));
+        }
         var size = (form.Radius, form.Length);
         if (!_capsules.TryGetValue(size, out var shape))
             _capsules[size] = shape = new CapsuleShape3D { Radius = form.Radius, Height = form.Length };

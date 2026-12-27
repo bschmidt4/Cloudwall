@@ -218,6 +218,11 @@ public sealed class ClientSession : IDisposable
     /// <summary>What traders promised the local player coins for.</summary>
     public IReadOnlyList<Job> Jobs { get; private set; } = [];
     public event Action? JobsChanged;
+    /// <summary>What goes on that this player has heard of.</summary>
+    public IReadOnlyList<Happening> Happenings => _happenings;
+    private readonly List<Happening> _happenings = [];
+    public event Action<Happening>? HappeningBegan;
+    public event Action<Happening, HappeningEnd>? HappeningEnded;
     /// <summary>How a deal went, and for how many coins.</summary>
     public event Action<TradeResult, int>? Dealt;
     /// <summary>How often the player left a trader without having heard back yet. Until then news about wares is old.</summary>
@@ -1375,10 +1380,10 @@ public sealed class ClientSession : IDisposable
                     var items = form.Kind == ObjectKind.Drop ? ItemStack.Read(ref r) : default;
                     var load = form.HasCargo ? ReadCargo(ref r) : [];
                     uint burns = form.Kind == ObjectKind.Campfire ? r.VarUInt() : 0;
-                    bool full = form.Kind == ObjectKind.Cache && r.Bool();
+                    var state = form.Kind == ObjectKind.Cache ? (CacheState)r.Byte() : CacheState.Empty;
                     if (r.Failed || load == null)
                         break;
-                    var item = _objects[id] = new RemoteObject(id, form, items, on, on == 0 ? null : () => Frames.PositionAt(on, ServerTick(_now))) { Full = full, Cargo = load, BurnsUntil = tick + burns * (double)SimConfig.TickRate };
+                    var item = _objects[id] = new RemoteObject(id, form, items, on, on == 0 ? null : () => Frames.PositionAt(on, ServerTick(_now))) { State = state, Cargo = load, BurnsUntil = tick + burns * (double)SimConfig.TickRate };
                     item.Add(tick, pose, resting);
                     ObjectChanged?.Invoke(item);
                 }
@@ -1457,6 +1462,32 @@ public sealed class ClientSession : IDisposable
             case MessageType.CreatureHurt:
                 CreatureHurt?.Invoke(r.VarUInt(), r.Bool());
                 break;
+            case MessageType.Happenings:
+            {
+                uint count = r.VarUInt();
+                var all = new List<Happening>();
+                for (uint i = 0; i < count && i < Happening.Most && !r.Failed; i++)
+                    all.Add(Happening.Read(ref r));
+                if (r.Failed)
+                    break;
+                var before = _happenings.Select(h => h.Id).ToHashSet();
+                _happenings.Clear();
+                _happenings.AddRange(all);
+                foreach (var one in all)
+                    if (!before.Contains(one.Id))
+                        HappeningBegan?.Invoke(one);
+                break;
+            }
+            case MessageType.HappeningOver:
+            {
+                uint id = r.VarUInt();
+                var end = (HappeningEnd)r.Byte();
+                if (r.Failed || _happenings.Find(h => h.Id == id) is not { } over)
+                    break;
+                _happenings.Remove(over);
+                HappeningEnded?.Invoke(over, end);
+                break;
+            }
             case MessageType.ArrowFlies:
             {
                 uint id = r.VarUInt(), owner = r.VarUInt(), sequence = r.VarUInt();

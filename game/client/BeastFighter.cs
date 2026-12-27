@@ -26,7 +26,7 @@ public sealed class BeastFighter(ClientSession session)
         double tick = session.ViewTick(now);
         var me = session.Predicted.Position;
         float Away(RemoteCreature c) => Vector2.Distance(c.Trail.At(tick), new Vector2(me.X, me.Z));
-        Foe = session.Creatures.Values.Where(c => Only != null ? c.Kind == Only : c.Kind is > CreatureKind.Fowl and < CreatureKind.Horse).MinBy(c =>
+        Foe = session.Creatures.Values.Where(c => Only != null ? c.Kind == Only : c.Kind is > CreatureKind.Fowl and < CreatureKind.Horse or >= CreatureKind.Bandit).MinBy(c =>
             Away(c) - (c.Trail.LegAt(tick).Stance is Stance.Readies || c.Trail.LegAt(tick) is { Stance: Stance.Strikes, Speed: > 0f } ? 6f : 0f));
         if (Foe is not { } foe || session.Terrain == null)
             return default;
@@ -49,6 +49,8 @@ public sealed class BeastFighter(ClientSession session)
             return distance < 4f ? (0f, -1f, yaw, Buttons.None) : (0f, 0f, yaw, Buttons.None);
         }
         _aside = 0;
+        // Nobody who keeps moving to the side is hit by arrows from further away.
+        float strafe = session.Creatures.Values.Any(c => c.Kind == CreatureKind.Archer && Away(c) > 6f && c.Trail.LegAt(tick).Stance is Stance.Readies or Stance.Strikes) ? _side : 0f;
         bool open = leg.Stance is Stance.Rests or Stance.Stunned or Stance.Strikes;
         // Its claws stop everything while they are up. One that has not noticed anyone yet is only woken by a blow.
         bool worth = open || leg.Stance != Stance.Guards && leg.Stance != Stance.Warns || foe.Kind != CreatureKind.Scorpion;
@@ -56,6 +58,6 @@ public sealed class BeastFighter(ClientSession session)
         float ahead = distance > reach ? 1f : distance < reach - 1f && !open ? -1f : 0f;
         // One press for each strike. Holding the button would be slower.
         _held = worth && distance < reach + 0.2f && session.Predicted.AttackCooldown == 0 ? (_held + 1) % 8 : 0;
-        return (0f, ahead, yaw, _held is 1 ? Buttons.Attack : Buttons.None);
+        return (strafe, ahead, yaw, _held is 1 ? Buttons.Attack : Buttons.None);
     }
 }

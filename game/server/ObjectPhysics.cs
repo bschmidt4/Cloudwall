@@ -33,8 +33,17 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
     private static readonly Transform3D BenchMiddle = new(Basis.Identity, new Vector3(0, BenchShape.Height / 2f, 0));
     private readonly BoxShape3D _fire = new() { Size = new Vector3(FireShape.Width, FireShape.Height, FireShape.Width) };
     private static readonly Transform3D FireMiddle = new(Basis.Identity, new Vector3(0, FireShape.Height / 2f, 0));
+    /// <summary>What stands in camps.</summary>
+    private readonly Dictionary<NVector3, BoxShape3D> _boxes = [];
     private readonly Dictionary<uint, (Rid Body, ObjectForm Form)> _bodies = [];
     private readonly Dictionary<uint, Motion> _moved = [];
+
+    private (BoxShape3D Shape, Transform3D Middle) BoxOf(NVector3 size)
+    {
+        if (!_boxes.TryGetValue(size, out var shape))
+            _boxes[size] = shape = new BoxShape3D { Size = size.ToGodot() };
+        return (shape, new Transform3D(Basis.Identity, new Vector3(0, size.Y / 2f, 0)));
+    }
 
     private Shape3D ShapeOf(in ObjectForm form)
     {
@@ -54,7 +63,7 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
         {
             // Never simulated. It only moves when someone pulls it, or when the ground below it changes.
             PhysicsServer3D.BodySetMode(body, PhysicsServer3D.BodyMode.Static);
-            var (shape, middle) = form.Kind switch { ObjectKind.Cart or ObjectKind.Cannon => (_cart, CartMiddle), ObjectKind.Campfire => (_fire, FireMiddle), ObjectKind.Horse or ObjectKind.Boat => (_drop, Transform3D.Identity), _ => (_bench, BenchMiddle) };
+            var (shape, middle) = form.Kind switch { ObjectKind.Cart or ObjectKind.Cannon => (_cart, CartMiddle), ObjectKind.Campfire => (_fire, FireMiddle), ObjectKind.Horse or ObjectKind.Boat => (_drop, Transform3D.Identity), ObjectKind.Camp or ObjectKind.Cache => BoxOf(form.Box), _ => (_bench, BenchMiddle) };
             PhysicsServer3D.BodyAddShape(body, shape.GetRid(), middle);
             PhysicsServer3D.BodySetSpace(body, space);
             if (resting)

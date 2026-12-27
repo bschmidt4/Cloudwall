@@ -149,7 +149,7 @@ public partial class TradeView(ClientSession session) : PanelContainer
     }
 
     /// <summary>How far a place is, with an arrow that shows the way from where the player looks.</summary>
-    private string Where(NVector2 place, float yaw)
+    public string Where(NVector2 place, float yaw)
     {
         var to = place - new NVector2(session.Here.X, session.Here.Z);
         int eighth = Mathf.PosMod(Mathf.RoundToInt((yaw - Mathf.Atan2(-to.X, -to.Y)) / (Mathf.Pi / 4f)), 8);

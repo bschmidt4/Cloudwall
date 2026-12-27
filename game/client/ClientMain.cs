@@ -44,6 +44,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private ChargeField _charges = null!;
     private GunField _guns = null!;
     private MagicField _magic = null!;
+    private HappeningField _happenings = null!;
     private GardenView? _garden;
     private BuildingCollision? _buildings;
     private BuildView? _build;
@@ -187,6 +188,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         };
         AddChild(_guns = new GunField(_session, _charges, _collision));
         AddChild(_strikes = new StrikeField(_session, _charges, _atmosphere));
+        AddChild(_happenings = new HappeningField(_session, _hud, _atmosphere));
         _session.Died += (cause, by) =>
         {
             // Or it would hide what happened.
@@ -295,6 +297,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "settler" or "islander" or "castaway" ? new AboardPilot(_session, role)
                     : role is "rower" or "passenger" or "stabler" ? new RidePilot(_session, role)
                     : role is "merchant" or "debtor" ? new TradePilot(_session, role, _trade, Prompt)
+                    : role is "avenger" ? new BanditPilot(_session, Prompt, () => _hud.Jobs.Text)
                     : role == "rafter" ? new RaftPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
                 : new Autopilot(_session, args.Get("seconds", 60));
@@ -576,8 +579,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         else if (key == Key.J && _session.ShortcutsAllowed)
         {
             // One kind after another
-            _session.Summon(_summons = _summons >= CreatureKind.Trader ? CreatureKind.Boar : _summons + 1);
-            _hud.Say($"{_summons}", 2f);
+            _summons = _summons switch { CreatureKind.Trader => CreatureKind.Bandit, >= CreatureKind.Chief => CreatureKind.Boar, _ => _summons + 1 };
+            _session.Summon(_summons);
+            _hud.Say(_summons switch { CreatureKind.Bandit => "Ambush", CreatureKind.Archer => "Camp", CreatureKind.Chief => "Event", _ => $"{_summons}" }, 2f);
         }
         else if (key == Key.K && _session.ShortcutsAllowed)
         {
@@ -627,6 +631,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
     private void PickUp(RemoteObject item)
     {
+        if (item.State == CacheState.Guarded)
+            return;
         // A bag's contents aren't known, so just try.
         if (!item.Items.Empty && _session.Pack.RoomFor(item.Items) == 0)
             SayNoRoom(_session.Data.KindOf(item.Items));
@@ -665,7 +671,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (!(dot > bestDot) || !InSight(lies))
                 continue;
             // An empty chest stays for good, and must not be in the way of anything beside it.
-            if (item is { Kind: ObjectKind.Cache, Full: false })
+            if (item is { Kind: ObjectKind.Cache, State: CacheState.Empty })
                 _emptied = true;
             else
                 (_target, bestDot) = (item, dot);
@@ -759,6 +765,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _atmosphere.SetTime(_session.DayTimeAt(tick) ?? DayTime.Always, _buried <= 0f ? _weather : SkyState.Lerp(_weather, _weather with { Falling = 0f, Frost = 0f, Sand = 0f, Mist = 0f, Ash = 0f, Fire = 0f }, _buried));
         _downfall.Show(_camera, _weather, _falls, Crown, _atmosphere.Brightness, delta);
         _strikes.Draw(tick, _weather, delta, 1f - _buried);
+        _happenings.Draw(tick, _camera.Position);
         _scenery?.Haze(_session.SkyOver(Biome.Swamp, tick).Swell);
         if (_session.SkyTurning(region) is { } sky && sky.IsComing(tick) && !_hud.Speaking && _warned != (region, sky.Since))
         {
@@ -862,7 +869,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     FoodInHand is { } food && _session.Vitals!.Value.Wants(food, _session.InHand!.Cures) ? $"Click: {(_session.InHand!.Holds > 0 ? "drink from" : "eat")} {_session.Data.NameOf(_session.Pack.Slots[_session.Hand]).ToLowerInvariant()} ({CookView.Describe(food)})" : "", EssenceInHand is { } power && _session.Gains(power) ? $"Click: take in the {_session.InHand!.Name.ToLowerInvariant()}" : "", _build?.Prompt,
                     AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the workbench with you" : "", FoodInHand == null && EssenceInHand == null && _session.InHand?.Blast == null && _fish.Prompt == "" ? _work?.Prompt : "", _craft.Doing(_clock));
         if (_target.Kind == ObjectKind.Cache)
-            return Lines("E: open the chest", BuildLine);
+            return Lines(_target.State == CacheState.Guarded ? "Locked. Beat those who guard it first" : "E: open the chest", BuildLine);
         var items = _target.Items;
         return Lines(items.Empty ? "E: take what is in the bag" : $"E: pick up {(items.Count > 1 ? items.Count + " " : "")}{_session.Data.NameOf(items)}", BuildLine);
     }
@@ -1175,7 +1182,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _canDrink = _session.Vitals is { } needs && (needs.Water < Vitals.Enough || _session.Pack.Thirsty) && _session.Terrain != null && Drinking.WaterNear(_session.Terrain, state, _collision) != null;
         ShowWeather(now, (float)delta);
         _hud.ShowVitals(_session.Vitals, _session.Weather, (float)_clock, BreathesPoison(now), _session.Trouble);
-        _hud.Jobs.Text = _pack.Visible ? "" : _trade.Reminder(_yaw);
+        _hud.Jobs.Text = _pack.Visible ? "" : Lines(_happenings.Reminder(at => _trade.Where(at, _yaw)), _trade.Reminder(_yaw));
         _hud.Prompt.Text = Prompt() is { Length: > 0 } prompt ? prompt : _emptied && !_pack.Visible ? "This chest is empty" : "";
         if (_tried.Id != 0 && _clock > _tried.Until)
         {
@@ -1188,7 +1195,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.Status.Text = $"{Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   players nearby: {_session.Entities.Values.Count(e => e.Slumber == Slumber.Awake)}\n" +
                        $"things nearby: {_session.Objects.Count}   corrections: {_session.Corrections}   largest: {_session.LargestCorrection:0.00} m\n" +
                        "WASD move, Shift sprint, Space jump, or open and fold a glider in the air, Ctrl let go, left click attack, use tool, eat, drink or fish, hold it with a weapon to strike harder or with a bow to draw it, right click lowers a bow, right click with a weapon or shield to guard, Q dodge, 1-8 choose what to hold, right click dig or plant, F raise, R turn a piece, or load and fire a cannon, X take down with a hammer or pull up a plant, or lift a boat, E pick up, harvest, feed a fire or a horse, ride, drink or exchange names, T talk, Y whisper, talk or shout, O open the microphone, M mute whoever you look at, Tab pack, or cooking beside a fire, wheel zoom, Esc free mouse, twice to leave" +
-                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 where people start, F6-F10 other places, F11 the next of the remaining ones, F12 the next island, L drop a log, K make a cart, U a cannon, H a horse, B a boat, C dig a cellar, G get items, N skip an eighth of the day, V change the weather, J call the next kind of wild animal" : "");
+                       (_session.ShortcutsAllowed ? "\nTest shortcuts: F1-F5 where people start, F6-F10 other places, F11 the next of the remaining ones, F12 the next island, L drop a log, K make a cart, U a cannon, H a horse, B a boat, C dig a cellar, G get items, N skip an eighth of the day, V change the weather, J call the next kind of wild animal, then an ambush, a camp and events" : "");
 
         if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album && DisplayServer.GetName() != "headless")
             GetViewport().GetTexture().GetImage().SavePng($"{album}/{photo}.png");

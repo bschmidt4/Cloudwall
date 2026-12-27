@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace Cloudwall.Shared.Sim;
 
-public enum CreatureKind : byte { Rabbit, Fowl, Boar, Wolf, Bear, Scorpion, Crawler, Cat, Toad, Lizard, Horse, Trader, Guard, Mule }
+public enum CreatureKind : byte { Rabbit, Fowl, Boar, Wolf, Bear, Scorpion, Crawler, Cat, Toad, Lizard, Horse, Trader, Guard, Mule, Bandit, Archer, Chief }
 
 /// <summary>What a creature is up to, which everyone near it can see.</summary>
 public enum Stance : byte
@@ -154,9 +154,10 @@ public sealed record TameRules(IReadOnlyList<ItemKind> Eats, int Meals, float Se
 /// <param name="PackLeast">How many live together, up to <paramref name="PackMost"/>.</param>
 /// <param name="OnlyAtNight">Which part of them only comes out at night.</param>
 /// <param name="InCaves">How many there are in each natural cave.</param>
+/// <param name="Range">How far it shoots arrows, or 0 if it strikes.</param>
 public sealed record FierceRules(
     [property: JsonRequired] int Damage, [property: JsonRequired] float Reach, [property: JsonRequired] float Ready, [property: JsonRequired] float Rest, [property: JsonRequired] float Chase,
-    float AtNight = 1f, int Poison = 0, bool Breaks = false, bool FearsFire = false, int PackLeast = 1, int PackMost = 1, float OnlyAtNight = 0f, int InCaves = 0);
+    float AtNight = 1f, int Poison = 0, bool Breaks = false, bool FearsFire = false, int PackLeast = 1, int PackMost = 1, float OnlyAtNight = 0f, int InCaves = 0, float Range = 0f);
 
 /// <summary>How much worse it gets toward the edge of the land.</summary>
 /// <param name="From">Up to this far from the middle of the land nothing changes.</param>

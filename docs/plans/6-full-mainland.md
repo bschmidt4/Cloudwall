@@ -49,6 +49,9 @@ The decisions behind this are in [DESIGN.md](../DESIGN.md).
 | Boats | Made of planks and branches at a workbench, for two people and a few large things. They go where the river goes, and slowly against it |
 | Traders | Walk the roads with a pack animal and a guard. They buy most things and sell a few, and what they have changes |
 | Camps | Several in every region, more and stronger toward the edge. Whoever clears one gets its chests, and others move in some hours later |
+| People in camps | 3 in a small camp, 6 in a middling one, and 10 with a chief in a large one. Their chest opens once all of them are dead. Others come after 3 hours, unless someone has built there |
+| Ambushes | 16 at a time beside the roads, 2 to 4 people each, none within 600 m of where new players arrive. One that was beaten is replaced elsewhere after an hour |
+| Events | A star falls, a huge animal appears, or robbers rest with what they stole. Each player hears of one about every 25 minutes, 250 to 700 m away, and has 15 minutes for it |
 
 ## Build order
 
@@ -61,7 +64,7 @@ Each step ends with something you can try, passing tests, a review and a commit.
 | 3 (done) | **Strong weather** | Every kind gives a warning, and can be survived by someone prepared |
 | 4 (done) | **Roads, horses and boats** | Riding is smooth with 100 ms of lag |
 | 5 (done) | **Coins, traders and jobs** | Someone can earn coins, spend them and lose them |
-| 6 | **Hostile people and events** | One careful player can clear a small camp, and a group a large one |
+| 6 (done) | **Hostile people and events** | One careful player can clear a small camp, and a group a large one |
 | 7 | **Land and light** | The regions can be told apart at a glance, at 60 frames a second |
 | 8 | **Review and full checks**, and new builds | Everything below passes |
 

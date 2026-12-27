@@ -5,7 +5,7 @@ using Cloudwall.WorldGen;
 
 // Makes the mainland and saves it. The result is committed, so this only runs when the land should change.
 // Usage: dotnet run -c Release --project tools/Cloudwall.WorldGen -- <output file> [seed] [radius] [preview.bmp]
-// Or: -- ways <map file> <output file> to find the ways along the roads of a finished map, for those who travel by themselves.
+// Or: -- ways <map file> <output file> to find the ways along the roads of a finished map, and places for camps.
 // The radius of the full mainland is 4000. With 1000 it makes the first test land, and with less a tiny one.
 if (args.Length == 0)
 {
@@ -15,9 +15,11 @@ if (args.Length == 0)
 var clock = Stopwatch.StartNew();
 if (args[0] == "ways")
 {
-    var roads = Ways.Find(LandMap.Load(args[1]));
+    var land = LandMap.Load(args[1]);
+    var roads = Ways.Find(land);
+    roads = RoadMap.Create(roads.Land, roads.Places, roads.Starts, roads.Ways, Camps.Find(land, roads));
     File.WriteAllText(args[2], roads.Write());
-    Console.WriteLine($"[ways] {roads.Places.Count} places, {roads.Ways.Count} ways, {roads.Ways.Sum(w => w.Length) / 1000f:0.0} km in {clock.Elapsed.TotalSeconds:0.0} s");
+    Console.WriteLine($"[ways] {roads.Places.Count} places, {roads.Ways.Count} ways, {roads.Camps.Count} camps, {roads.Ways.Sum(w => w.Length) / 1000f:0.0} km in {clock.Elapsed.TotalSeconds:0.0} s");
     return 0;
 }
 uint seed = args.Length > 1 ? uint.Parse(args[1], CultureInfo.InvariantCulture) : 4;

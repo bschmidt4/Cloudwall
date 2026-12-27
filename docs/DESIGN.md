@@ -254,6 +254,11 @@ Chosen by Claude to keep going, and to be confirmed by playing. The numbers are 
   - Whoever kills a trader gets the coins, and part of the goods from the mule. The guard fights back, and no trader deals with them for an hour. Another party sets out after 40 minutes.
   - Within 60 m of where new players arrive nobody can harm traders, and they don't deal there either.
   - Traders are not saved. After a restart they start somewhere else, with new goods, and have forgotten who hurt them.
+- **Hostile people** hold 40 camps, more and stronger ones toward the edge, and lie in wait beside the roads. They never attack bases, and don't follow anyone further than 60 m from their camp.
+  - Bandits go in one after another, so that someone alone has a chance. Archers keep their distance, and miss whoever moves sideways. A chief breaks a guard.
+  - The chest of a camp stays locked until all of them are dead. Whoever builds inside a cleared camp keeps others from moving in.
+- **Events** are heard of within 1.2 km: a falling star, a huge animal, or robbers with what they stole. A light shows where. The first to open the chest or kill the animal wins, and that counts for their clan.
+  - Camps, ambushes and events are not saved. After a restart every camp has people in it again. The old 2 km land has none of them.
 - **Hostile people** hold camps and ambush roads, but never attack bases. **Events** are announced to everyone nearby.
 - **Strong weather** is announced a minute ahead to whoever is in the region, and lasts 4 to 8 minutes. Whoever is prepared can stay outside.
   - *Lightning* strikes near people in the open during storms. Sparks and a ring show where, two seconds ahead. It goes into trees, and comes closer to whoever wears or holds iron. Armor doesn't help against it.

@@ -65,16 +65,19 @@ public partial class CreatureField(ClientSession session) : Node3D
     /// <summary>Those who walk the roads look like players, but dress alike.</summary>
     private CharacterView Person(CreatureKind kind)
     {
-        bool guard = kind == CreatureKind.Guard;
-        var person = new CharacterView(guard ? new Color(0.36f, 0.4f, 0.48f) : new Color(0.82f, 0.6f, 0.2f), "");
-        ushort? Of(string id) => session.Data.Find(id)?.Index;
-        if (guard)
+        // The clothes of hostile people are dark red, like their banners.
+        var person = new CharacterView(kind switch
         {
-            person.Hold(Of("iron_sword"), session.Data);
-            person.Wear(Of("iron_cap"), Of("hide_vest"), Of("wooden_shield"), session.Data);
-        }
-        else
-            person.Wear(Of("straw_hat"), Of("fur_cloak"), null, session.Data);
+            CreatureKind.Guard => new Color(0.36f, 0.4f, 0.48f), CreatureKind.Bandit or CreatureKind.Chief => CampModel.Red, CreatureKind.Archer => CampModel.Red.Lerp(new Color(0.2f, 0.17f, 0.12f), 0.45f), _ => new Color(0.82f, 0.6f, 0.2f),
+        }, "");
+        ushort? Of(string id) => session.Data.Find(id)?.Index;
+        var (held, head, body, arm) = kind switch
+        {
+            CreatureKind.Guard => ("iron_sword", "iron_cap", "hide_vest", "wooden_shield"), CreatureKind.Bandit => ("stone_sword", "", "hide_vest", ""), CreatureKind.Archer => ("bow", "", "", ""),
+            CreatureKind.Chief => ("iron_sword", "iron_cap", "iron_vest", "iron_shield"), _ => ("", "straw_hat", "fur_cloak", ""),
+        };
+        person.Hold(Of(held), session.Data);
+        person.Wear(Of(head), Of(body), Of(arm), session.Data);
         return person;
     }
 
@@ -167,11 +170,11 @@ public partial class CreatureField(ClientSession session) : Node3D
                 {
                     CreatureKind.Horse => (new HorseModel((int)(c.Id % MountShape.Coats), saddle: false), null),
                     CreatureKind.Mule => (Mule(), null),
-                    CreatureKind.Trader or CreatureKind.Guard => (Person(c.Kind), null),
+                    CreatureKind.Trader or CreatureKind.Guard or CreatureKind.Bandit or CreatureKind.Archer or CreatureKind.Chief => (Person(c.Kind), null),
                     _ => CreatureModel.Create(c.Kind),
                 };
                 // Strong ones can be told by their size.
-                var node = new Node3D { Scale = Vector3.One * ArrowFlight.Grown(c.Strength) * (c.Kind == CreatureKind.Mule ? 0.84f : 1f) };
+                var node = new Node3D { Scale = Vector3.One * ArrowFlight.Grown(c.Strength) * (c.Kind switch { CreatureKind.Mule => 0.84f, CreatureKind.Chief => 1.18f, _ => 1f }) };
                 node.AddChild(body);
                 AddChild(node);
                 _views[c.Id] = view = new View { Node = node, Body = body, Front = front, Over = c.Trail.LegAt(tick).Stance == Stance.Hangs ? 1f : 0f, Kind = c.Kind, Turn = c.Trail.LegAt(tick).Facing };
@@ -195,7 +198,8 @@ public partial class CreatureField(ClientSession session) : Node3D
             {
                 bool strikes = leg.Stance == Stance.Strikes;
                 person.Pose(0f, leg.Stance switch { Stance.Readies => MoveFlags.Winding, Stance.Stunned => MoveFlags.Staggered, _ when moving && runs => MoveFlags.Sprinting, _ => MoveFlags.None }, swings: false);
-                if (strikes && !view.Struck)
+                // An archer lets go of the string instead.
+                if (strikes && !view.Struck && view.Kind != CreatureKind.Archer)
                     person.Swing();
                 view.Struck = strikes;
                 if (view.Flash > 0f)

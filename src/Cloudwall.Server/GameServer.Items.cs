@@ -115,7 +115,7 @@ public sealed partial class GameServer
         if (!r.Complete)
             return false;
         // Someone else may have been quicker, or it rolled away.
-        if (Objects?.ContentsOf(id) is not { } contents
+        if (Objects?.ContentsOf(id) is not { } contents || Objects.IsGuarded(id)
             || Vector3.Distance(Objects.PoseOf(id)!.Value.Position, p.World + new Vector3(0f, 0.9f, 0f)) > PickUpReach || !SeesPart(p, id))
             return true;
         var left = new List<ItemStack>();
@@ -129,7 +129,7 @@ public sealed partial class GameServer
         }
         if (!any)
             return true;
-        Objects.SetContents(id, [.. left]);
+        Took(p, id, Objects.SetContents(id, [.. left]));
         PackChanged(p);
         return true;
     }

@@ -14,10 +14,11 @@ public sealed partial class GameServer
     /// <param name="Gun">Where it came from, if it gets weaker with distance.</param>
     private readonly record struct Shot(ItemKind Kind, float Damage, ShotLook Look, float Breaks = 0f, BowKind? Gun = null);
 
-    private sealed class Arrow(uint id, ServerPlayer by, ArrowFlight flight, Shot shot, bool peaceful)
+    /// <param name="by">Who shot it, or null if that wasn't a player.</param>
+    private sealed class Arrow(uint id, ServerPlayer? by, ArrowFlight flight, Shot shot, bool peaceful)
     {
         public readonly uint Id = id;
-        public readonly ServerPlayer By = by;
+        public readonly ServerPlayer? By = by;
         public readonly ArrowFlight Flight = flight;
         public readonly Shot Shot = shot;
         public int Poison => Shot.Kind.Arrow?.Poison ?? 0;
@@ -94,17 +95,18 @@ public sealed partial class GameServer
     }
 
     /// <param name="sequence">The input with which they shot it, or 0 if they can't know of it yet.</param>
-    private void Launch(ServerPlayer p, uint sequence, ArrowFlight flight, Shot shot)
+    /// <param name="p">Who shot it, or null if that wasn't a player. Then everyone near sees it.</param>
+    private void Launch(ServerPlayer? p, uint sequence, ArrowFlight flight, Shot shot)
     {
-        var arrow = new Arrow(_nextArrow++, p, flight, shot, _options.Data.Combat is not { } rules || InPeace(p, rules));
+        var arrow = new Arrow(_nextArrow++, p, flight, shot, _options.Data.Combat is not { } rules || p != null && InPeace(p, rules));
         _arrows.Add(arrow);
         _writer.Begin(MessageType.ArrowFlies).VarUInt(arrow.Id);
-        _writer.VarUInt(p.Id);
+        _writer.VarUInt(p?.Id ?? 0);
         _writer.VarUInt(sequence);
         arrow.Flight.Write(_writer);
         _writer.Byte((byte)shot.Look);
         foreach (var other in _players.Values)
-            if (other == p || other.Visible.ContainsKey(p.Id) && Vector3.DistanceSquared(other.World, p.World) < ArrowRange * ArrowRange)
+            if (other == p || (p == null || other.Visible.ContainsKey(p.Id)) && Vector3.DistanceSquared(other.World, p?.World ?? flight.From) < ArrowRange * ArrowRange)
             {
                 arrow.Told.Add(other.Id);
                 Send(other.Peer, Delivery.Reliable);
@@ -144,7 +146,7 @@ public sealed partial class GameServer
         _grid.Query(to, length + ElsewhereDistance, _inTheWay);
         foreach (uint id in _inTheWay)
         {
-            if (id == arrow.By.Id || arrow.Dodged.Contains(id) || !TryPerson(id, out var target)
+            if (id == arrow.By?.Id || arrow.Dodged.Contains(id) || !TryPerson(id, out var target)
                 || Vector3.DistanceSquared(target.World, to) > (length + ElsewhereDistance) * (length + ElsewhereDistance)
                 || !target.TryRewind(before, out ushort frame, out var then) || !target.TryRewind(after, out ushort nextFrame, out var next))
                 continue;
@@ -160,7 +162,8 @@ public sealed partial class GameServer
             (met, end, person) = (where, ArrowEnd.Person, target);
         }
         WorldCreatures.Creature? animal = null;
-        foreach (uint id in arrow.By.Creatures)
+        // People don't shoot their mates or animals by mistake unless they are players.
+        foreach (uint id in arrow.By?.Creatures ?? [])
             {
                 if (CreatureOf(id) is not { } c)
                     continue;
@@ -192,7 +195,7 @@ public sealed partial class GameServer
         }
         End(arrow, when, end.Value);
         if (animal != null)
-            Wound(arrow.By, animal, arrow.DamageAt(place) + arrow.Poison, peaceful: arrow.Peaceful);
+            Wound(arrow.By!, animal, arrow.DamageAt(place) + arrow.Poison, peaceful: arrow.Peaceful);
         // Nobody can be hurt where a peaceful one came from, so nobody could stop whoever burns a house down from there.
         if (end == ArrowEnd.Stuck && arrow.Shot.Breaks > 0f && !(arrow.Peaceful && _options.Data.Combat != null))
             Smash(place, arrow.Shot.Breaks, onlyWood: arrow.Shot.Look == ShotLook.Fire);
@@ -227,16 +230,16 @@ public sealed partial class GameServer
             Absorb(target, ref damage);
             if (damage > 0f && !target.Asleep && arrow.Poison > target.Vitals.Poison)
                 (target.Vitals.Poison, target.PoisonedBy) = (arrow.Poison, arrow.By);
-            HitLanded?.Invoke(arrow.By.Id, target.Id);
-            killed = Hurt(target, damage, DeathCause.Slain, source, arrow.By);
+            HitLanded?.Invoke(arrow.By?.Id ?? 0, target.Id);
+            killed = Hurt(target, damage, arrow.By == null ? DeathCause.Bandit : DeathCause.Slain, source, arrow.By);
             if (result == BlowResult.Hit && !killed)
                 target.State.Flinch();
         }
-        _writer.Begin(MessageType.Hit).UInt32(arrow.By.Id);
+        _writer.Begin(MessageType.Hit).UInt32(arrow.By?.Id ?? 0);
         _writer.UInt32(target.Id);
         _writer.Bool(killed);
         _writer.Byte((byte)result);
-        if (_players.ContainsKey(arrow.By.Id))
+        if (arrow.By != null && _players.ContainsKey(arrow.By.Id))
             Send(arrow.By.Peer, Delivery.Reliable);
         Send(target.Peer, Delivery.Reliable);
         return result != BlowResult.Dodged;

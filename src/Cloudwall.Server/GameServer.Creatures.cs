@@ -33,6 +33,7 @@ public sealed partial class GameServer
         Creatures = new WorldCreatures(_terrain.Map, rules, _collision.WallBetween, (at, reach) => Objects?.NearestFire(at, reach, _ => true) != null, _options.Tame, ids: () => _nextCreature++);
         Follow(Creatures);
         StartTraders();
+        StartBands();
     }
 
     private void SettleHerd(WorldIslands.Island island)
@@ -154,6 +155,11 @@ public sealed partial class GameServer
     {
         if (_options.Data.Combat is not { } rules || c.Rules.Attack is not { } attack)
             return;
+        if (attack.Range > 0f)
+        {
+            LooseAt(c, attack);
+            return;
+        }
         var leg = c.Trail.LegAt(CurrentTick);
         Vector3 at = PlaceOf(c, CurrentTick, CurrentTick);
         (float sin, float cos) = MathF.SinCos(leg.Facing);
@@ -198,7 +204,7 @@ public sealed partial class GameServer
     {
         CreatureKind.Boar => DeathCause.Boar, CreatureKind.Wolf => DeathCause.Wolf, CreatureKind.Bear => DeathCause.Bear,
         CreatureKind.Scorpion => DeathCause.Scorpion, CreatureKind.Cat => DeathCause.Cat, CreatureKind.Toad => DeathCause.Toad, CreatureKind.Lizard => DeathCause.Lizard,
-        CreatureKind.Guard => DeathCause.Guard, _ => DeathCause.Crawler,
+        CreatureKind.Guard => DeathCause.Guard, CreatureKind.Bandit or CreatureKind.Archer or CreatureKind.Chief => DeathCause.Bandit, _ => DeathCause.Crawler,
     };
 
     private bool OnSummon(ServerPlayer p, ref PacketReader r)
@@ -209,6 +215,11 @@ public sealed partial class GameServer
         if (kind == CreatureKind.Trader && p.State.Frame == 0 && Creatures?.Parties.Count > 0)
         {
             Creatures.Fetch(new Vector2(p.World.X, p.World.Z), 20f, CurrentTick);
+            return true;
+        }
+        if (kind is CreatureKind.Bandit or CreatureKind.Archer or CreatureKind.Chief)
+        {
+            SummonBandits(p, kind);
             return true;
         }
         if (Creatures == null || p.State.Frame != 0 && !_herds.ContainsKey(p.State.Frame) || _options.Data.Animals!.Kinds.FirstOrDefault(k => k.Kind == kind) is not { } rules)
@@ -345,6 +356,8 @@ public sealed partial class GameServer
         Hunted(p, target.Rules.Kind);
         if (target.Party != null)
             Robbed(p, target, killed: true, where);
+        if (target.Band != null)
+            Slew(p, target, where);
         int i = 0;
         foreach (var (item, count) in target.Rules.Gives)
             if (RoomFor(1))

@@ -79,6 +79,10 @@ public sealed class WorldObjects
         /// <summary>For how many seconds nobody has touched it while the server was running. Not for fires and dropped things.</summary>
         public int Idle;
         public bool Moving;
+        /// <summary>Someone who isn't a player put it there, and takes it away again. It is never saved, never moves and never falls apart.</summary>
+        public bool Prop;
+        /// <summary>A chest that stays shut for now.</summary>
+        public bool Guarded;
         /// <summary>A cart that someone is pulling. It goes where they do, and the physics leaves it alone.</summary>
         public bool Pulled;
         public uint LastReport;
@@ -192,9 +196,32 @@ public sealed class WorldObjects
         if (item.Kind == ObjectKind.Drop)
             item.EndTick = _tick + (item.Contents.Any(c => _data.Items[c.Item].Large) ? (uint)_data.LargeDropHours * 60 : (uint)_data.DropMinutes) * 60 * SimConfig.TickRate;
         _items[item.Id] = item;
-        _unsaved.Add(item.Id);
+        if (!item.Prop)
+            _unsaved.Add(item.Id);
         _added.Add(item.Id);
         _grid.Set(item.Id, item.Pose.Position);
+    }
+
+    /// <summary>Puts something there that only exists while it is needed.</summary>
+    /// <param name="guarded">Whether nobody can take anything out of it yet.</param>
+    public uint AddProp(ObjectPose pose, ObjectForm form, ItemStack[]? contents = null, bool guarded = false)
+    {
+        var item = new Item(_nextId++, form, pose, contents ?? []) { Prop = true, Guarded = guarded, LastReport = _tick };
+        item.Round();
+        Include(item);
+        _physics.Add(item.Id, form, item.Pose, resting: true);
+        return item.Id;
+    }
+
+    public bool IsProp(uint id) => _items.TryGetValue(id, out var item) && item.Prop;
+    public bool IsGuarded(uint id) => _items.TryGetValue(id, out var item) && item.Guarded;
+
+    /// <summary>Opens a chest for everyone. Returns its new number.</summary>
+    internal uint Unlock(uint id)
+    {
+        var old = _items[id];
+        Remove(id);
+        return AddProp(old.Pose, old.Form, old.Contents);
     }
 
     // --- On cloud islands -----------------------------------------------------------------------
@@ -236,7 +263,7 @@ public sealed class WorldObjects
 
     /// <summary>Something else in place of another. A new object, so that nobody can act on what used to be in it.</summary>
     private uint Replace(Item old, ItemStack[] contents) =>
-        old.Frame != 0 ? AddAboard(old.Frame, old.Local, old.Form, contents) : Add(old.Pose, !old.Moving, old.Form, contents);
+        old.Prop ? AddProp(old.Pose, old.Form, contents, old.Guarded) : old.Frame != 0 ? AddAboard(old.Frame, old.Local, old.Form, contents) : Add(old.Pose, !old.Moving, old.Form, contents);
 
     public void Remove(uint id)
     {
@@ -248,7 +275,8 @@ public sealed class WorldObjects
         _grid.Remove(id);
         _removed.Add(id);
         _unsaved.Remove(id);
-        _unsavedGone.Add(id);
+        if (!item.Prop)
+            _unsavedGone.Add(id);
         if (_aboard.Remove(id))
             return;
         _physics.Remove(id);
@@ -295,15 +323,16 @@ public sealed class WorldObjects
     public IReadOnlyList<ItemStack>? ContentsOf(uint id) =>
         _items.TryGetValue(id, out var item) && item.Kind is ObjectKind.Drop or ObjectKind.Cache ? item.Contents : null;
 
-    /// <summary>Changes what is left of a pile. An empty one disappears, but an empty chest stays.</summary>
-    public void SetContents(uint id, ItemStack[] contents)
+    /// <summary>Changes what is left of a pile. An empty one disappears, but an empty chest stays. Returns its new number, or 0 if it is gone.</summary>
+    public uint SetContents(uint id, ItemStack[] contents)
     {
         var old = _items[id];
         Remove(id);
         if (contents.Length == 0 && old.Kind != ObjectKind.Cache)
-            return;
+            return 0;
         uint rest = Replace(old, contents);
         _items[rest].EndTick = old.EndTick;
+        return rest;
     }
 
     /// <summary>Adds everything unsaved to the next save.</summary>
@@ -333,7 +362,8 @@ public sealed class WorldObjects
     internal void SetBurning(uint id, int seconds)
     {
         _items[id].Burns = _clock() + seconds;
-        _unsaved.Add(id);
+        if (!_items[id].Prop)
+            _unsaved.Add(id);
         _loaded.Add(id);
     }
 
@@ -434,7 +464,7 @@ public sealed class WorldObjects
             if (flat)
                 to.Y = 0f;
             // Logs that move are simulated anyway. A cart that was just let go is only set down once, so it must hear of this.
-            if (item.Frame != 0 || (item.Moving && (!item.Form.Stands || item.Pulled)) || to.Length() > radius + item.Form.Reach)
+            if (item.Prop || item.Frame != 0 || (item.Moving && (!item.Form.Stands || item.Pulled)) || to.Length() > radius + item.Form.Reach)
                 continue;
             item.SlowTicks = item.StillTicks = 0;
             _physics.Wake(item.Id);
@@ -674,7 +704,7 @@ public sealed class WorldObjects
         _ended.Clear();
         foreach (var item in _items.Values)
             // What is left of a fire disappears as long after it went out as dropped things do.
-            if ((item.EndTick != 0 && tick >= item.EndTick) || (item.Kind == ObjectKind.Campfire && _clock() - item.Burns >= _data.DropMinutes * 60L))
+            if ((item.EndTick != 0 && tick >= item.EndTick) || (item is { Kind: ObjectKind.Campfire, Prop: false } && _clock() - item.Burns >= _data.DropMinutes * 60L))
                 _ended.Add(item.Id);
         foreach (uint id in _ended)
             Remove(id);
@@ -699,7 +729,7 @@ public sealed class WorldObjects
     {
         foreach (var item in _items.Values)
         {
-            if (item.Moving || item.Frame != 0 || item.Kind is ObjectKind.Drop or ObjectKind.Campfire)
+            if (item.Moving || item.Prop || item.Frame != 0 || item.Kind is ObjectKind.Drop or ObjectKind.Campfire)
                 continue;
             item.Idle += RotSeconds;
             if (item.Idle >= (item.Form.IsWood ? _data.LogDays : _data.StandDays) * 86400L)
@@ -849,7 +879,7 @@ public sealed class WorldObjects
                 w.VarUInt((uint)SecondsLeft(item));
             // What is in it is a surprise.
             else if (item.Kind == ObjectKind.Cache)
-                w.Bool(item.Contents.Length > 0);
+                w.Byte((byte)(item.Contents.Length == 0 ? CacheState.Empty : item.Guarded ? CacheState.Guarded : CacheState.Full));
         }
         send(Delivery.Reliable);
     }

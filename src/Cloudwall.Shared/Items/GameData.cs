@@ -179,6 +179,8 @@ public sealed partial class GameData
     public VoiceRules? Voice { get; }
     /// <summary>Null if nobody can break what others built.</summary>
     public RaidRules? Raiding { get; }
+    /// <summary>Null if there are no hostile people, and nothing else goes on.</summary>
+    public BanditRules? Bandits { get; }
     /// <summary>Null if no traders wander around.</summary>
     public TradeRules? Trade { get; }
     /// <summary>Null if there are no cannons.</summary>
@@ -210,6 +212,14 @@ public sealed partial class GameData
         [property: JsonRequired] int Purse, [property: JsonRequired] float BuysFor, [property: JsonRequired] float WantedFor, [property: JsonRequired] float RelicFor, [property: JsonRequired] float GrudgeMinutes,
         [property: JsonRequired] int Wants, [property: JsonRequired] StockLineText[] Stock, [property: JsonRequired] TravellerLine Trader, [property: JsonRequired] TravellerLine Guard, [property: JsonRequired] TravellerLine Mule,
         [property: JsonRequired] JobsLine Jobs);
+    private sealed record BanditLine([property: JsonRequired] int Health, [property: JsonRequired] float Walk, [property: JsonRequired] float Flee, [property: JsonRequired] float Alarm,
+        [property: JsonRequired] Dictionary<string, int> Gives, [property: JsonRequired] FierceRules Attack);
+    private sealed record CampLine([property: JsonRequired] float ReturnMinutes, [property: JsonRequired] Crew[] Sizes, [property: JsonRequired] LootTableLine[] Loot);
+    private sealed record AmbushLine([property: JsonRequired] int Count, [property: JsonRequired] float ReturnMinutes, [property: JsonRequired] float FromStart, [property: JsonRequired] float Notice, [property: JsonRequired] Crew[] Crews);
+    private sealed record EventLine([property: JsonRequired] float EveryMinutes, [property: JsonRequired] float LastsMinutes, [property: JsonRequired] float From, [property: JsonRequired] float To, [property: JsonRequired] float Heard,
+        [property: JsonRequired] float FallSeconds, [property: JsonRequired] float BeastStrength, [property: JsonRequired] Crew Robbers, [property: JsonRequired] LootTableLine Star, [property: JsonRequired] LootTableLine Beast, [property: JsonRequired] LootTableLine Robbed);
+    private sealed record BanditsLine([property: JsonRequired] BanditLine Bandit, [property: JsonRequired] BanditLine Archer, [property: JsonRequired] BanditLine Chief,
+        [property: JsonRequired] CampLine Camps, [property: JsonRequired] AmbushLine Ambushes, [property: JsonRequired] EventLine Events);
     private sealed record GunLine([property: JsonRequired] string Into, [property: JsonRequired] string Powder, [property: JsonRequired] string Ball, [property: JsonRequired] float Seconds);
     private sealed record CannonLine([property: JsonRequired] string Powder, [property: JsonRequired] int PowderEach, [property: JsonRequired] string Ball, [property: JsonRequired] float LoadSeconds,
         [property: JsonRequired] float Damage, [property: JsonRequired] float Speed, [property: JsonRequired] float Turn, [property: JsonRequired] float Lowest, [property: JsonRequired] float Highest);
@@ -243,7 +253,7 @@ public sealed partial class GameData
     private sealed record DishLine([property: JsonRequired] string Id, [property: JsonRequired] string Name, [property: JsonRequired] string[] Of, string Effect = "", string Color = "c98a4b");
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
         int LargeDropHours = 24, int LogDays = 14, int StandDays = 30, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null,
-        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null, IslandRules? Islands = null, TreasureLine? Treasure = null, TraitRules? Traits = null, PowerRules? Powers = null, VoiceRules? Voice = null, ClanRules? Clans = null, RaidRules? Raiding = null, MineralLine? Minerals = null, CannonLine? Cannon = null, TradeLine? Trade = null);
+        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null, IslandRules? Islands = null, TreasureLine? Treasure = null, TraitRules? Traits = null, PowerRules? Powers = null, VoiceRules? Voice = null, ClanRules? Clans = null, RaidRules? Raiding = null, MineralLine? Minerals = null, CannonLine? Cannon = null, TradeLine? Trade = null, BanditsLine? Bandits = null);
     private sealed record CaveLine([property: JsonRequired] string Item, [property: JsonRequired] float Chance);
     private sealed record BoulderLine([property: JsonRequired] string Item, [property: JsonRequired] int Least, [property: JsonRequired] int Most, float Chance = 1f);
     private sealed record MineralLine([property: JsonRequired] CaveLine Cave, [property: JsonRequired] Dictionary<string, CaveLine> Caves, [property: JsonRequired] Dictionary<string, BoulderLine[]> Boulders);
@@ -317,9 +327,9 @@ public sealed partial class GameData
             Check(kind.Bow is not { Gun: true } || _emptied.ContainsKey(kind.Index), $"items.json: nothing loads into {kind.Id}.");
     }
 
-    private LootTable ReadLoot(LootTableLine? table, string name)
+    private LootTable ReadLoot(LootTableLine? table, string name, string section = "treasure")
     {
-        string where = $"rules.json: treasure: {name}";
+        string where = $"rules.json: {section}: {name}";
         Check(table is { Of.Length: > 0 } && table.Picks is >= 1 and <= 16, $"{where} needs picks of 1 to 16 and something to pick from.");
         var all = new List<Loot>();
         foreach (var line in table!.Of)
@@ -502,6 +512,7 @@ public sealed partial class GameData
         }
         Animals = file.Animals is { } animals ? ReadAnimals(animals) : null;
         Trade = file.Trade is { } trade ? ReadTrade(trade) : null;
+        Bandits = file.Bandits is { } bandits ? ReadBandits(bandits) : null;
         Fishing = file.Fishing is { } fishing ? ReadFishing(fishing) : null;
         Farming = file.Farming is { } farming ? ReadFarming(farming) : null;
         Forest = file.Forest is { } forest ? ReadForest(forest) : null;
@@ -603,19 +614,59 @@ public sealed partial class GameData
             Check(line.Health is >= 1 and <= 1000, $"rules.json: the health of {name} must be 1 to 1000.");
             Check(line.Walk is >= 0.1f and <= 20f && line.Flee is >= 0.1f and <= 20f, $"rules.json: {name} must walk and flee at 0.1 to 20 meters a second.");
             Check(line.Alarm is >= 0f and <= 40f, $"rules.json: the alarm of {name} must be 0 to 40.");
-            var gives = new List<(ItemKind, int)>();
-            foreach (var (id, count) in line.Gives)
-            {
-                var item = Find(id);
-                Check(item is { Large: false }, $"rules.json: there is no item called \"{id}\" that {name} could give.");
-                Check(count >= 1 && count <= item.Stack, $"rules.json: {name} must give 1 to {item.Stack} of {id}.");
-                gives.Add((item, count));
-            }
-            kinds.Add(new CreatureRules(kind, line.Health, line.Walk, line.Flee, line.Alarm, gives, PerRegion(line.Lives, $"{name} must live", 20f), line.Attack, line.Tame is { } tame ? new TameRules([.. eats.Select(e => e!)], tame.Meals, tame.Seconds) : null));
+            kinds.Add(new CreatureRules(kind, line.Health, line.Walk, line.Flee, line.Alarm, ReadGives(line.Gives, name), PerRegion(line.Lives, $"{name} must live", 20f), line.Attack, line.Tame is { } tame ? new TameRules([.. eats.Select(e => e!)], tame.Meals, tame.Seconds) : null));
         }
         Check(a.Danger is null or { From: >= 0f and <= 100_000f, More: >= 0f and <= 5f, Stronger: >= 0f and <= DangerRules.MostStronger } && !(a.Danger?.To <= a.Danger?.From),
             $"rules.json: danger needs from to be 0 to 100000, to to be more than that, more to be 0 to 5 and stronger 0 to {DangerRules.MostStronger}.");
         return new AnimalRules(a.ReturnMinutes, kinds, a.Danger);
+    }
+
+    private List<(ItemKind, int)> ReadGives(Dictionary<string, int> lines, string name)
+    {
+        var gives = new List<(ItemKind, int)>();
+        foreach (var (id, count) in lines)
+        {
+            var item = Find(id);
+            Check(item is { Large: false }, $"rules.json: there is no item called \"{id}\" that {name} could give.");
+            Check(count >= 1 && count <= item.Stack, $"rules.json: {name} must give 1 to {item.Stack} of {id}.");
+            gives.Add((item, count));
+        }
+        return gives;
+    }
+
+    private BanditRules ReadBandits(BanditsLine b)
+    {
+        const string section = "bandits", where = "rules.json: " + section;
+        Check(Animals != null, $"{where} need animals.");
+        Check(b is { Bandit: not null, Archer: not null, Chief: not null, Camps: { Sizes: not null, Loot: not null }, Ambushes.Crews: not null, Events.Robbers: not null }, $"{where}: something is empty.");
+        CreatureRules Who(CreatureKind kind, BanditLine line)
+        {
+            Check(line is { Attack: not null, Gives: not null }, $"{where}: {kind} needs gives and an attack.");
+            Check(line.Health is >= 1 and <= 1000 && line.Walk is >= 0.1f and <= 20f && line.Flee is >= 0.1f and <= 20f && line.Alarm is >= 0f and <= 60f,
+                $"{where}: {kind} needs a health of 1 to 1000 and an alarm of 0 to 60, and must walk and flee at 0.1 to 20 meters a second.");
+            Check(line.Attack is { Damage: >= 1 and <= 1000, Reach: >= 0.5f and <= 5f, Ready: >= 0.2f and <= 5f, Rest: >= 0.1f and <= 10f, Chase: >= 5f and <= 150f, AtNight: >= 0.1f and <= 5f, Poison: 0, PackLeast: 1, PackMost: 1, InCaves: 0, FearsFire: false },
+                $"{where}: something in the attack of {kind} is out of range.");
+            Check(kind == CreatureKind.Archer ? line.Attack.Range is >= 5f and <= 100f : line.Attack.Range == 0f, $"{where}: an archer needs a range of 5 to 100, and nobody else can have one.");
+            return new CreatureRules(kind, line.Health, line.Walk, line.Flee, line.Alarm, ReadGives(line.Gives, $"{kind}"), new Dictionary<Biome, float>(), line.Attack);
+        }
+        void Some(Crew? crew, string of) => Check(crew is { Bandits: >= 0, Archers: >= 0, Chiefs: >= 0 } && (long)crew.Bandits + crew.Archers + crew.Chiefs is >= 1 and <= BanditRules.MostTogether,
+            $"{where}: {of} must be 1 to {BanditRules.MostTogether} people.");
+        var (c, a, e) = (b.Camps, b.Ambushes, b.Events);
+        Check(c.ReturnMinutes is >= 0.01f and <= 100_000f && a.ReturnMinutes is >= 0.01f and <= 100_000f, $"{where}: returnMinutes must be 0.01 to 100000.");
+        Check(c.Sizes.Length == 3 && c.Loot.Length == 3, $"{where}: camps need 3 sizes and loot for each.");
+        foreach (var size in c.Sizes)
+            Some(size, "each size of a camp");
+        Check(a.Count is >= 0 and <= 200 && a.FromStart is >= 0f and <= 100_000f && a.Notice is >= 1f and <= 60f && a.Crews.Length >= 1, $"{where}: ambushes: count must be 0 to 200, fromStart 0 to 100000 and notice 1 to 60, and there must be crews.");
+        foreach (var crew in a.Crews)
+            Some(crew, "each ambush");
+        Some(e.Robbers, "the robbers");
+        Check(e.EveryMinutes is >= 0.01f and <= 100_000f && e.LastsMinutes is >= 0.01f and <= 1000f, $"{where}: events: everyMinutes must be 0.01 to 100000 and lastsMinutes 0.01 to 1000.");
+        Check(e.From is >= 60f && e.To >= e.From && e.To <= 5000f && e.Heard >= e.To && e.Heard <= 100_000f, $"{where}: events: from must be at least 60, to at least that and at most 5000, and heard at least to.");
+        Check(e.FallSeconds is >= 0f and <= 600f && e.BeastStrength is >= 1f and <= 1f + DangerRules.MostStronger, $"{where}: events: fallSeconds must be 0 to 600 and beastStrength 1 to {1f + DangerRules.MostStronger}.");
+        return new BanditRules(Who(CreatureKind.Bandit, b.Bandit), Who(CreatureKind.Archer, b.Archer), Who(CreatureKind.Chief, b.Chief),
+            new CampRules(c.ReturnMinutes, c.Sizes, [.. c.Loot.Select((l, i) => ReadLoot(l, $"camps: loot {i + 1}", section))]),
+            new AmbushRules(a.Count, a.ReturnMinutes, a.FromStart, a.Notice, a.Crews),
+            new HappeningRules(e.EveryMinutes, e.LastsMinutes, e.From, e.To, e.Heard, e.FallSeconds, e.BeastStrength, e.Robbers, ReadLoot(e.Star, "events: star", section), ReadLoot(e.Beast, "events: beast", section), ReadLoot(e.Robbed, "events: robbed", section)));
     }
 
     private TradeRules ReadTrade(TradeLine t)

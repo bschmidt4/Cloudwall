@@ -139,7 +139,7 @@ public sealed partial class WorldCreatures
         return mates;
     }
 
-    private static bool IsMate(Creature c, Creature other) => other != c && other.Rules == c.Rules && other.Tile == c.Tile
+    private static bool IsMate(Creature c, Creature other) => c.Band != null || other.Band != null ? other != c && other.Band == c.Band : other != c && other.Rules == c.Rules && other.Tile == c.Tile
         && Vector2.DistanceSquared(c.Trail.Latest.To, other.Trail.Latest.To) < PackReach * PackReach;
 
     /// <summary>A wolf that lost its pack runs from people like any other animal.</summary>
@@ -159,6 +159,11 @@ public sealed partial class WorldCreatures
                 CalmDown(c, tick, here);
             else if (tick - c.Trail.Latest.Start >= SimConfig.TickRate / 2 || c.Trail.Latest.Over(tick))
                 Flee(c, tick, here, here == c.Threat ? Vector2.UnitX : Vector2.Normalize(here - c.Threat));
+            return;
+        }
+        if (c.Mood == Mood.Calm && IsPerson(c))
+        {
+            Idle(c, c.Band!, tick, here, people, night);
             return;
         }
         if (c.Mood == Mood.Calm)
@@ -194,6 +199,8 @@ public sealed partial class WorldCreatures
             }
             return;
         }
+        if (c.Mood == Mood.Hunting && IsPerson(c))
+            Choose(c, here, people, tick);
         if (Find(people, c.Prey) is not { Safe: false } prey || prey.Cave != c.Cave || Vector2.Distance(prey.Flat, c.Home) > attack.Chase)
         {
             CalmDown(c, tick, here);
@@ -270,6 +277,12 @@ public sealed partial class WorldCreatures
             case CreatureKind.Wolf:
                 Circle(c, tick, here, prey, distance, level);
                 break;
+            case CreatureKind.Bandit or CreatureKind.Chief:
+                Brawl(c, tick, here, prey, distance, level);
+                break;
+            case CreatureKind.Archer:
+                Snipe(c, tick, here, prey, distance);
+                break;
             default:
                 if (level && distance < attack.Reach * 0.85f && !WallBetween(here, prey.Flat, c.Cave))
                     Ready(c, tick, here, prey);
@@ -282,13 +295,15 @@ public sealed partial class WorldCreatures
     private bool IsLevel(Creature c, Vector2 here, in Person p) => MathF.Abs(p.At.Y - OnGround(here, c.Cave).Y) < Tall;
 
     /// <summary>Whether someone is where it could stand as well, and not on a roof or on the stairs of a cave.</summary>
-    private bool Attainable(Creature c, in Person p) => p.Cave == c.Cave && MathF.Abs(p.At.Y - OnGround(p.Flat, c.Cave).Y) < Tall && (c.Cave == 0 || map.InTunnel(c.Cave, p.Flat, 0.1f));
+    private bool Attainable(Creature c, in Person p) => p.Cave == c.Cave && (c.Rules.Attack!.Range > 0f || MathF.Abs(p.At.Y - OnGround(p.Flat, c.Cave).Y) < Tall && (c.Cave == 0 || map.InTunnel(c.Cave, p.Flat, 0.1f)));
 
     /// <summary>Whether nothing keeps it from someone, as far as it can see: no wall, water, tree or height.</summary>
     private bool CanGetAt(Creature c, Vector2 here, in Person p)
     {
         if (!Attainable(c, p))
             return false;
+        if (c.Rules.Attack!.Range is > 0f and var range)
+            return Vector2.Distance(p.Flat, here) < range && SeesPerson(c, here, p);
         float distance = Vector2.Distance(p.Flat, here), but = c.Rules.Kind is CreatureKind.Boar or CreatureKind.Wolf or CreatureKind.Cat ? 1f : c.Rules.Attack!.Reach * 0.85f;
         if (distance <= but)
             return IsLevel(c, here, p) && !WallBetween(here, p.Flat, c.Cave);
@@ -326,7 +341,7 @@ public sealed partial class WorldCreatures
 
     private void CalmDown(Creature c, uint tick, Vector2 here)
     {
-        (c.Mood, c.Prey, c.CalmSince, c.NextStrike, c.RunsSince) = (Mood.Calm, 0, tick, tick + ShunTicks, 0);
+        (c.Mood, c.Prey, c.CalmSince, c.NextStrike, c.RunsSince, c.ClosesSince) = (Mood.Calm, 0, tick, tick + ShunTicks, 0, 0);
         c.Leaves = c.Angry = false;
         c.Until = tick + (uint)_random.Next(10, 40);
         // A crawler climbs up again wherever it is.
@@ -339,10 +354,12 @@ public sealed partial class WorldCreatures
     private void Rouse(Creature c, uint prey, uint tick, Vector2 here)
     {
         foreach (var other in _all.Values)
-            if (other == c || other.Mood is Mood.Calm or Mood.Warning && c.Rules.Attack!.PackMost > 1 && IsMate(c, other))
+            if (other == c || other.Mood is Mood.Calm or Mood.Warning && (c.Band != null || c.Rules.Attack!.PackMost > 1) && IsMate(c, other))
             {
                 (other.Mood, other.Prey, other.Reached, other.Nearest, other.FirePatience) = (Mood.Hunting, prey, tick, float.MaxValue, tick);
-                other.Home = other.Trail.At(tick);
+                // People go back to where they came from.
+                if (!IsPerson(other))
+                    other.Home = other.Trail.At(tick);
                 other.Busy = other == c ? 0 : tick + (uint)_random.Next(20);
                 other.NextStrike = tick + (uint)_random.Next(20, 60);
             }
@@ -410,6 +427,7 @@ public sealed partial class WorldCreatures
     private void Ready(Creature c, uint tick, Vector2 here, in Person prey)
     {
         (c.Lands, c.Reached) = (false, tick);
+        c.ClosesSince = 0;
         c.StrikeAt = tick + Math.Max(1, (uint)(c.Rules.Attack!.Ready * SimConfig.TickRate));
         c.Struck.Clear();
         _fighting.Add(c);
@@ -445,11 +463,15 @@ public sealed partial class WorldCreatures
                     Rush(c, tick, here, Find(people, c.Prey));
                 else
                 {
-                    Go(c, Leg.Standing(tick, here, c.Trail.Latest.Facing, Stance.Strikes));
+                    // Someone with a bow follows people with it.
+                    float facing = c.Rules.Attack!.Range > 0f && Find(people, c.Prey) is { } aimed ? Leg.FacingTo(here, aimed.Flat) : c.Trail.Latest.Facing;
+                    Go(c, Leg.Standing(tick, here, facing, Stance.Strikes));
                     Strikes?.Invoke(c);
                     // Unless that blow was turned back on it.
                     if (c.Trail.Latest.Stance == Stance.Strikes)
                         c.Busy = tick + RestTicks(c);
+                    if (IsPerson(c))
+                        c.NextStrike = c.Busy + (uint)_random.Next(15, 55);
                     _fighting.Remove(c);
                 }
             }

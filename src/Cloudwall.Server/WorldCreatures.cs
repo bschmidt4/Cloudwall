@@ -92,6 +92,8 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
                 Think(c, tick, scary ??= [.. people.Select(p => new Person(0, p))]);
         if (_parties.Count > 0)
             UpdateParties(tick, people);
+        if (_bands.Count > 0 && tick % SimConfig.TickRate == 0)
+            UpdateBands(tick, people);
         Fight(tick, prey ?? []);
     }
 
@@ -101,7 +103,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
     {
         _forgotten.Clear();
         foreach (var c in _all.Values)
-            if (people.Count > 0 && c.Party == null && NearestTo(c.Trail.At(tick), people).Distance is var distance && (distance > Forget || c.AtNight && !night && c.Mood == Mood.Calm && distance > Unseen))
+            if (people.Count > 0 && c.Party == null && c.Band == null && NearestTo(c.Trail.At(tick), people).Distance is var distance && (distance > Forget || c.AtNight && !night && c.Mood == Mood.Calm && distance > Unseen))
                 _forgotten.Add(c.Id);
         foreach (uint id in _forgotten)
             Remove(_all[id], killed: false, tick);
@@ -144,7 +146,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
                 var at = new Vector2(tile.X + _random.NextSingle(), tile.Z + _random.NextSingle()) * TerrainMap.TileSize;
                 if (mate != null)
                     at = mate.Trail.At(tick) + new Vector2(_random.NextSingle() - 0.5f, _random.NextSingle() - 0.5f) * 8f;
-                if (!CanStand(at, null, out _) || NearestTo(at, people).Distance < Unseen)
+                if (!CanStand(at, null, out _) || NearestTo(at, people).Distance < Unseen || NearCamp(at))
                     continue;
                 Add(missing[i].Kind, at, tick, tile).AtNight = missing[i].AtNight;
                 missing.RemoveAt(i);
@@ -189,6 +191,8 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         _fighting.Remove(c);
         if (c.Party is { } party)
             Lose(party, c, killed, tick);
+        else if (c.Band is { } band)
+            Lose(band, c, killed, tick);
         else if (island != null)
         {
         }
@@ -362,7 +366,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
     private float Clear(Creature c, Vector2 from, Vector2 direction, float length)
     {
         uint cave = c.Cave;
-        float wades = c.Party != null ? Wades : 0f;
+        float wades = c.Party != null || IsPerson(c) ? Wades : 0f;
         float height = OnGround(from, cave).Y;
         for (float done = 0f; done < length; done += Step)
         {
@@ -410,7 +414,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         height = map.StandingHeightAt(at.X, at.Y);
         int x = (int)MathF.Floor(at.X), z = (int)MathF.Floor(at.Y);
         return IsDry(at, wades) && !(MathF.Abs(height - (before ?? height)) > Step * 1.1f) && !map.Land.IsBedrock(x, z)
-            && !map.Flora.Covers(x, z) && !map.AtCave(x, z)
+            && !map.Flora.Covers(x, z) && !map.AtCave(x, z) && !InCamp(at)
             // They may wander through an open door, but nobody finds one that began its life indoors.
             && (before != null || (map.BuiltAbove?.Invoke(x, z) != true && map.BuiltOver?.Invoke(x, z) != true));
     }

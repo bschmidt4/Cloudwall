@@ -9,6 +9,10 @@ namespace Cloudwall.Server;
 
 internal sealed class ServerPlayer(int peer, uint id, string name, string key)
 {
+    /// <summary>What goes on that they have heard of, and until when nothing new begins because of them. See <see cref="Shared.Items.Happening"/>.</summary>
+    public readonly HashSet<uint> Heard = [];
+    public uint QuietUntil;
+
     private const int HistoryLength = 32;
     private const int MaxQueued = 12;
     /// <summary>For how long to watch the queue before saying that it is too long.</summary>
