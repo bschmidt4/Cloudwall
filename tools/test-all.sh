@@ -31,7 +31,7 @@ for script in tools/test-*.sh; do
   # Suspicion goes by how steady an aim is, which it is not on a computer that is behind.
   [ $t = all ] || [ $t = suspicion ] && continue
   # Each starts three or more games. With all of them at once the computer falls behind, and they fail for no other reason.
-  while [ "$(jobs -rp | wc -l)" -ge "${AT_ONCE:-12}" ]; do sleep 0.3; done
+  while [ "$(jobs -rp | wc -l)" -ge "${AT_ONCE:-8}" ]; do sleep 0.3; done
   P=$((P+10)); bash "$script" $P > "$D/$t.txt" 2>&1 & JOBS[$t]=$!
 done
 for t in "${!JOBS[@]}"; do wait ${JOBS[$t]} && echo "PASS $t" || { echo "FAIL $t"; BAD=1; grep -E -A6 'PROBLEM|FAIL|^failed ' "$D/$t.txt" | head -20; }; done

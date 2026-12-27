@@ -1252,11 +1252,16 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         return (new Vector2(Axis(Key.D, Key.A), Axis(Key.W, Key.S)), _yaw, buttons);
     }
 
+    /// <summary>What the player was last told about waiting.</summary>
+    private (int, int) _inLine;
+
     public override void _Process(double delta)
     {
         if (!_session.Joined)
         {
-            _hud.Status.Text = "Connecting... (Esc to cancel)";
+            if (_session.Queue != _inLine && (_inLine = _session.Queue) is (> 0 and var number, var all))
+                GD.Print($"[client] number {number} of {all} in line");
+            _hud.Status.Text = _session.Queue is (> 0 and var place, var of) ? $"The world is full. You are number {place} of {of} in line. (Esc to leave)" : "Connecting... (Esc to cancel)";
             return;
         }
         if (_clock - _joinedAt > 8 && _frameTimes != null)

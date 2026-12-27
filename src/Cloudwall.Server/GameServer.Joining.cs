@@ -54,7 +54,7 @@ public sealed partial class GameServer
         if (key.Length == 0 && !HasPassword)
         {
             if (NameIsFree(peer, name, ""))
-                Admit(peer, name, figure, "");
+                Enter(peer, name, figure, "");
             return true;
         }
         byte[] nonce = RandomNumberGenerator.GetBytes(PlayerKey.NonceSize);
@@ -100,7 +100,7 @@ public sealed partial class GameServer
         }
         string identity = Convert.ToBase64String(said.Key);
         if (NameIsFree(peer, said.Name, identity))
-            Admit(peer, said.Name, said.Figure, identity);
+            Enter(peer, said.Name, said.Figure, identity);
         return true;
     }
 

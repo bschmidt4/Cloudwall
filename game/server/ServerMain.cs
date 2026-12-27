@@ -49,8 +49,31 @@ public partial class ServerMain(LaunchArgs args) : Node3D
 
     private void Start()
     {
+        var copies = new WorldBackups(WorldPath);
+        if (args.Has("backups"))
+        {
+            foreach (var (name, _) in copies.All)
+                GD.Print($"[server] {name}");
+            GD.Print($"[server] {copies.All.Count} copies in {copies.Folder}. Times are in UTC");
+            GetTree().Quit();
+            SetPhysicsProcess(false);
+            return;
+        }
+        // Then ends, or a server that starts again by itself would go back each time.
+        if (args.Has("go-back"))
+        {
+            string which = args.Get("go-back", "");
+            if (which == "" || which.StartsWith('-'))
+                throw new ArgumentException("Say which copy to go back to: --go-back latest, or the beginning of a name. --backups lists them.");
+            GD.Print($"[server] the world is as it was at {copies.GoBackTo(which)} (UTC). What it was before is kept in {copies.Folder}. Now start the server as usual");
+            GetTree().Quit();
+            SetPhysicsProcess(false);
+            return;
+        }
         int port = args.Get("port", SimConfig.DefaultPort);
-        _net = LiteNetTransport.Listen(port, args.Get("max-players", 250), args.Get("max-per-address", 4));
+        // Some room beyond the line, so that admins and those who only lost their connection can still say who they are.
+        int most = args.Get("max-players", 200), waiting = new ServerOptions().MostWaiting;
+        _net = LiteNetTransport.Listen(port, most > 0 ? most + waiting + 20 : int.MaxValue, args.Get("max-per-address", 4));
         _collision = new GodotCollision(GetWorld3D().Space);
         string map = args.Get("map", "");
         _server = map switch
@@ -122,6 +145,7 @@ public partial class ServerMain(LaunchArgs args) : Node3D
     {
         try
         {
+            _store?.StopCopying();
             _server?.SaveNow();
         }
         catch (Exception e)
@@ -164,13 +188,14 @@ public partial class ServerMain(LaunchArgs args) : Node3D
         string path = WorldPath;
         if (Path.GetDirectoryName(Path.GetFullPath(path)) is { } folder)
             Directory.CreateDirectory(folder);
-        _store = new SqliteWorldStore(path);
+        _store = new SqliteWorldStore(path, backups: new WorldBackups(path), tell: what => GD.Print($"[server] {what}"));
         _collision.Ground = new GroundCollision(map, GetWorld3D().Space);
         int only = args.Get("start", -1);
         _objects = new ObjectPhysics(GetWorld3D().Space, _collision.Ground);
         var server = new GameServer(_net!, _collision, new ServerOptions
         {
             Password = Password,
+            MostPlayers = args.Get("max-players", 200),
             Admins = args.Get("admins", System.Environment.GetEnvironmentVariable("CLOUDWALL_ADMINS") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries),
             NamesNeedKeys = true,
             Terrain = map,

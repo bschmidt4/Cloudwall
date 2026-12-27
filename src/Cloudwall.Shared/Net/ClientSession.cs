@@ -327,6 +327,8 @@ public sealed class ClientSession : IDisposable
     public Figure Figure { get; init; }
     /// <summary>Shows the server that the name is theirs. Null for checks that need none.</summary>
     public PlayerKey? Key { get; init; }
+    /// <summary>Which place they have in line while the world is full, and how many wait. Both are 0 if it is not.</summary>
+    public (int Place, int Of) Queue { get; private set; }
     public string Password { get; init; } = "";
 
     /// <param name="collision">Leave null to skip prediction, as most bots do.</param>
@@ -1151,6 +1153,10 @@ public sealed class ClientSession : IDisposable
                 var (nonce, salt) = (r.Bytes(PlayerKey.NonceSize).ToArray(), r.Bytes(PlayerKey.SaltSize).ToArray());
                 if (r.Complete && !Joined)
                     Answer(nonce, salt);
+                break;
+            case MessageType.InQueue:
+                if (((int)r.VarUInt(), (int)r.VarUInt()) is var inLine && r.Complete)
+                    Queue = inLine;
                 break;
             case MessageType.Welcome:
                 LocalId = r.UInt32();

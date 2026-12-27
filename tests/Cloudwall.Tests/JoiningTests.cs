@@ -9,7 +9,7 @@ using Cloudwall.Storage;
 namespace Cloudwall.Tests;
 
 /// <summary>The password, and names that belong to a computer.</summary>
-public class JoiningTests
+public partial class JoiningTests
 {
     private sealed class Door(ServerOptions options)
     {

@@ -274,7 +274,7 @@ public partial class AdminView : PanelContainer
             _head.Text = "Asking the server...";
             return;
         }
-        _head.Text = $"{sight.Here.Count} playing";
+        _head.Text = $"{sight.Here.Count} playing" + (sight.Waiting > 0 ? $", {sight.Waiting} waiting" : "");
         _tabs.SetTabTitle(1, sight.Open == 0 ? "Reports" : $"Reports ({sight.Open})");
         Color plain = new(1f, 1f, 1f, 0.9f), faint = new(1f, 1f, 1f, 0.5f), suspect = new(1f, 0.75f, 0.45f);
         Fill(_reports, sight.Reports, r => (r.Id, $"{r.About}: {(r.By == "" ? "suspicious" : r.Kind.ToString().ToLowerInvariant())}, {Ago(r.Ago)}", r.By == "" ? suspect : plain), _reportId);

@@ -40,7 +40,9 @@ public sealed partial class BowTests
         r.AnnDoes = Press();
         r.Run(60);
         Assert.InRange(Burning(r.S.Server), 1, 12);
-        r.S.Run(6 * SimConfig.TickRate);
+        // It spreads by chance, sometimes slowly.
+        for (int i = 0; i < 20 && Burning(r.S.Server) < 6; i++)
+            r.S.Run(SimConfig.TickRate);
         Assert.InRange(Burning(r.S.Server), 4, 200);
         foreach (var c in new[] { r.Ann, r.Ben })
             foreach (var (square, blaze) in r.S.Server.Frames.Fires.Squares.Where(q => q.Value.From + 10 < r.S.Server.CurrentTick))

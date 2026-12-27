@@ -150,11 +150,13 @@ public sealed partial class BuildTests
             changes.Players.Add(new PlayerRecord("Ann", 2, new MoveState { Position = new(1, 2, 3), Stamina = 44 }, 5f, []) { Vitals = vitals, Figure = Figure.Woman });
             store.Save(changes);
         }
+        Assert.Equal(GatherTests.Land.Id, SqliteWorldStore.LandOf(path));
         using var again = new SqliteWorldStore(path);
         var ann = Assert.Single(again.Load().Players);
         Assert.Equal((vitals, Figure.Woman), (ann.Vitals, ann.Figure));
         Assert.Equal((2, 44, new Vector3(1, 2, 3)), (ann.Start, ann.State.Stamina, ann.State.Position));
-        Assert.Equal(GatherTests.Land.Id, SqliteWorldStore.LandOf(path));
+        // Not while another server has it open
+        Assert.Throws<InvalidOperationException>(() => SqliteWorldStore.LandOf(path));
     }
 
     [Fact]

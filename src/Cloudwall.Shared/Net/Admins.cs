@@ -17,11 +17,12 @@ public readonly record struct SeenDeed(uint Ago, string By, string What);
 /// <summary>What the window of an admin shows.</summary>
 /// <param name="Away">Others who have played before.</param>
 /// <param name="Deeds">What admins did, the last one first.</param>
+/// <param name="Waiting">How many wait because the world is full.</param>
 /// <param name="Open">How many reports nobody has settled yet.</param>
 /// <param name="Reports">The last one first. Only if they look at <see cref="ReportsPage"/>.</param>
 /// <param name="Losses">What people lost, the last one first. Only if they look at <see cref="LossesPage"/>.</param>
 public sealed record AdminSight(IReadOnlyList<SeenPlayer> Here, IReadOnlyList<string> Away, IReadOnlyList<SeenBan> Bans, IReadOnlyList<SeenDeed> Deeds,
-    uint Open, IReadOnlyList<SeenReport> Reports, IReadOnlyList<SeenLoss> Losses)
+    uint Waiting, uint Open, IReadOnlyList<SeenReport> Reports, IReadOnlyList<SeenLoss> Losses)
 {
     /// <summary>What to say with <see cref="AdminWish.Look"/> to see more than who is there.</summary>
     public const string ReportsPage = "reports", LossesPage = "losses";
@@ -61,6 +62,7 @@ public sealed record AdminSight(IReadOnlyList<SeenPlayer> Here, IReadOnlyList<st
             w.String(d.By);
             w.String(d.What);
         }
+        w.VarUInt(Waiting);
         w.VarUInt(Open);
         w.VarUInt((uint)Reports.Count);
         foreach (var s in Reports)
@@ -104,13 +106,13 @@ public sealed record AdminSight(IReadOnlyList<SeenPlayer> Here, IReadOnlyList<st
         var deeds = new List<SeenDeed>();
         for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
             deeds.Add(new SeenDeed(r.VarUInt(), r.String(MaxName), r.String(MaxDeed)));
-        uint open = r.VarUInt();
+        uint waiting = r.VarUInt(), open = r.VarUInt();
         var reports = new List<SeenReport>();
         for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
             reports.Add(new SeenReport(r.VarUInt(), r.VarUInt(), r.String(MaxName), r.String(MaxName), (ReportKind)r.Byte(), r.String(SeenReport.MaxNote * 4), r.Vector3(), r.String(SeenReport.MaxHappened)));
         var losses = new List<SeenLoss>();
         for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
             losses.Add(new SeenLoss(r.VarUInt(), r.VarUInt(), r.String(MaxName), r.String(MaxName * 2), r.Vector3(), r.String(SeenLoss.MaxItems), r.Bool()));
-        return new AdminSight(here, away, bans, deeds, open, reports, losses);
+        return new AdminSight(here, away, bans, deeds, waiting, open, reports, losses);
     }
 }

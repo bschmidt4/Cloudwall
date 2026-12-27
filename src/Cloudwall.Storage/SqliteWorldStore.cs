@@ -27,12 +27,18 @@ public sealed class SqliteWorldStore : IWorldStore
     private readonly TimeSpan _retryFor;
     private volatile Exception? _failure;
     private volatile bool _closing;
+    private volatile bool _noMoreCopies;
+    private readonly WorldBackups? _backups;
+    private readonly Action<string>? _tell;
+    /// <summary>When to look again whether a copy is due.</summary>
+    private long _copyAfter;
 
     /// <summary>The fingerprint of the land that a saved world is on, or null if there is no such world yet.</summary>
     public static ulong? LandOf(string path)
     {
         if (!File.Exists(path))
             return null;
+        using var held = WorldBackups.LockOf(path);
         using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
         db.Open();
         using var command = db.CreateCommand();
@@ -44,23 +50,21 @@ public sealed class SqliteWorldStore : IWorldStore
     }
 
     /// <param name="retryFor">How long to keep trying when the disk refuses a save. A minute if not given.</param>
-    public SqliteWorldStore(string path, TimeSpan? retryFor = null)
+    /// <param name="backups">Where to put copies of this world, at the start and then each hour in which something changed. Null for none.</param>
+    /// <param name="tell">Hears when a copy was made or could not be. Called from any thread.</param>
+    public SqliteWorldStore(string path, TimeSpan? retryFor = null, WorldBackups? backups = null, Action<string>? tell = null)
     {
+        (_backups, _tell) = (backups, tell);
         _retryFor = retryFor ?? TimeSpan.FromMinutes(1);
-        try
-        {
-            // Held until this store closes. The system releases it even if the server is killed.
-            _lock = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        }
-        catch (IOException e)
-        {
-            throw new InvalidOperationException($"The world {path} is already open in another server.", e);
-        }
+        _lock = WorldBackups.LockOf(path);
         _db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
-        _db.Open();
         try
         {
+            if (WorldIsGone())
+                throw new InvalidDataException($"The world {path} is gone, but there are copies of it. Start once with --go-back latest to bring it back. For a new world, move the folder {backups!.Folder} somewhere else first.");
+            _db.Open();
             Run("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;");
+            CopyAtStart();
             Upgrade();
         }
         catch
@@ -72,6 +76,67 @@ public sealed class SqliteWorldStore : IWorldStore
         _writer = new Thread(WriteLoop) { Name = "World saver", IsBackground = true };
         _writer.Start();
     }
+
+    /// <summary>Before anything in it is changed for a newer game.</summary>
+    private void CopyAtStart()
+    {
+        if (_backups == null)
+            return;
+        _backups.DropUnfinished();
+        using var command = _db.CreateCommand();
+        command.CommandText = "SELECT count(*) FROM sqlite_master WHERE name = 'facts'";
+        if (command.ExecuteScalar() is not > 0L)
+            return;
+        command.CommandText = "SELECT value FROM facts WHERE name = 'version'";
+        int version = command.ExecuteScalar() is string text ? int.Parse(text, CultureInfo.InvariantCulture) : 0;
+        // One from a newer game is not opened at all, so there is nothing to fear for it.
+        if (version > Version)
+            return;
+        if (Copy(b => b.DueAtStart(old: version < Version)) is { } problem && version < Version)
+            throw new IOException($"This world is from an older version of the game. It must be copied before it is changed, and that failed: {problem}");
+    }
+
+    /// <summary>Whether the world was there once. A folder that can't be read can't tell, and is no reason to stop.</summary>
+    private bool WorldIsGone()
+    {
+        try
+        {
+            return _backups is { WorldIsGone: true };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Makes a copy if one is due. A world that can't be copied goes on, but someone should hear of it.</summary>
+    /// <returns>What went wrong, or null.</returns>
+    private string? Copy(Func<WorldBackups, bool> due)
+    {
+        try
+        {
+            if (!due(_backups!))
+                return null;
+            _backups!.Make(_db);
+            _tell?.Invoke($"copied the world to {_backups.Folder}");
+            return null;
+        }
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            _copyAfter = Environment.TickCount64 + 10 * 60 * 1000;
+            _tell?.Invoke($"the world could not be copied: {e.Message}");
+            return e.Message;
+        }
+    }
+
+    private void CopyIfDue()
+    {
+        if (_backups != null && !_noMoreCopies && Environment.TickCount64 >= _copyAfter)
+            Copy(b => b.Due);
+    }
+
+    /// <summary>Call before the last save. Whoever stops a server should not have to wait for a copy, and the next start makes one.</summary>
+    public void StopCopying() => _noMoreCopies = true;
 
     /// <summary>Brings a world saved by an older version of the game up to date, all at once or not at all.</summary>
     private void Upgrade()
@@ -417,7 +482,10 @@ public sealed class SqliteWorldStore : IWorldStore
             try
             {
                 if (changes != null && _failure == null)
+                {
                     WriteWithRetries(changes);
+                    CopyIfDue();
+                }
             }
             catch (Exception e)
             {

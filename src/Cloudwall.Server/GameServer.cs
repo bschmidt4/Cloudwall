@@ -13,6 +13,10 @@ public sealed class ServerOptions
 {
     /// <summary>How many start points there are. New players are given one at random and keep it.</summary>
     public int StartPoints { get; init; } = 1;
+    /// <summary>How many can play at once. Others wait in line. 0 for any number.</summary>
+    public int MostPlayers { get; init; }
+    /// <summary>How many may wait when the world is full. Those who were only gone for a moment may always.</summary>
+    public int MostWaiting { get; init; } = 80;
     /// <summary>Where a player appears, in world space, given their id and start point.</summary>
     public Func<uint, int, Vector3> SpawnPoint { get; init; } = (_, _) => Vector3.Zero;
     public ushort SpawnFrame { get; init; }
@@ -195,6 +199,7 @@ public sealed partial class GameServer
         CurrentTick++;
         SendVoices();
         KickSilentPeers();
+        MoveUp();
         UpdateIslands();
         UpdatePuzzles();
         foreach (var p in _players.Values)
@@ -337,12 +342,17 @@ public sealed partial class GameServer
         _waiting.Remove(peer);
         _strikes.Remove(peer);
         _greetings.Remove(peer);
+        LeaveQueue(peer);
         if (!_byPeer.Remove(peer, out var player))
             return;
         Metrics.Disconnects++;
         StopWatching(player);
         TakeOut(player);
         _leftAt[player.Key] = CurrentTick;
+        if (player.SentAway)
+            _backSoon.Remove(player.Key);
+        else
+            _backSoon[player.Key] = CurrentTick;
         FallAsleep(player);
         TellClan(_book.ClanOf(player.Key));
     }
@@ -767,7 +777,7 @@ public sealed partial class GameServer
     /// <summary>Tells everyone goodbye.</summary>
     public void DisconnectAll(string reason)
     {
-        foreach (int peer in _byPeer.Keys.ToList())
+        foreach (int peer in _byPeer.Keys.Concat(_queue.Select(q => q.Peer)).ToList())
             _net.Disconnect(peer, reason);
     }
 

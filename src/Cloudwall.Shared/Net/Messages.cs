@@ -300,6 +300,8 @@ public enum MessageType : byte
     Fires = 157,
     /// <summary>An arrow flew through flames and burns from now on.</summary>
     ArrowLit = 158,
+    /// <summary>The world is full: which place in line they have, and how many wait.</summary>
+    InQueue = 159,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

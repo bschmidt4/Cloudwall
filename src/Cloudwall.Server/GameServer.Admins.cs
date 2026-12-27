@@ -131,7 +131,7 @@ public sealed partial class GameServer
         _writer.Begin(MessageType.AdminSight);
         new AdminSight(here, away, [.. _bans.Select(b => new SeenBan(b.Name, b.By, b.Reason, HoursLeft(b)))],
             [.. Enumerable.Reverse(_deeds).Select(d => new SeenDeed((uint)Math.Clamp(now - d.At, 0, uint.MaxValue), d.By, d.What))],
-            (uint)_reports.Count, p.AdminPage == AdminSight.ReportsPage ? SeenReports(now) : [], p.AdminPage == AdminSight.LossesPage ? SeenLosses(now) : []).Write(_writer);
+            (uint)_queue.Count, (uint)_reports.Count, p.AdminPage == AdminSight.ReportsPage ? SeenReports(now) : [], p.AdminPage == AdminSight.LossesPage ? SeenLosses(now) : []).Write(_writer);
         Send(p.Peer, Delivery.Reliable);
     }
 
@@ -349,6 +349,7 @@ public sealed partial class GameServer
             return "They are not here.";
         if (IsAdmin(them))
             return $"{them.Name} is an admin.";
+        them.SentAway = true;
         _net.Disconnect(them.Peer, "An admin sent you away" + (reason == "" ? "." : $": {reason}"));
         Note(p, $"kicked {them.Name}" + (reason == "" ? "" : $": {reason}"));
         return null;
@@ -372,7 +373,10 @@ public sealed partial class GameServer
         _bans.Add(ban);
         _bansChanged = true;
         if (them != null)
+        {
+            them.SentAway = true;
             _net.Disconnect(them.Peer, Tell(ban));
+        }
         Note(p, $"banned {name} {(hours == 0 ? "for good" : $"for {Lasts(hours)}")}" + (reason == "" ? "" : $": {reason}"));
         return null;
     }
