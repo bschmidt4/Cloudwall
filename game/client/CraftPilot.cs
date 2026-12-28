@@ -46,6 +46,8 @@ public sealed class CraftPilot : IPilot
 
     /// <summary>A recipe whose button should be clicked now, with the mouse.</summary>
     public Recipe? Click { get; private set; }
+    /// <summary>A slot of the pack with something to mend now, in the window as well.</summary>
+    public int? Mends { get; private set; }
 
     private int Count(string item) => _session.Pack.CountOf(_session.Data.Find(item)!.Index);
     private Recipe RecipeFor(string item) => _session.Data.RecipeFor(_session.Data.Find(item)!)!;
@@ -80,7 +82,7 @@ public sealed class CraftPilot : IPilot
     public (Vector2 Move, float Yaw, Buttons Buttons) Decide(double clock)
     {
         _step++;
-        (Picture, Click) = (null, null);
+        (Picture, Click, Mends) = (null, null, null);
         if (_step == 30)
         {
             Choose();
@@ -135,7 +137,8 @@ public sealed class CraftPilot : IPilot
                 // Without a screen there is nothing to click on.
                 if (waited == 45 && DisplayServer.GetName() == "headless")
                     _session.Craft(RecipeFor("stone_axe"), 1);
-                else if (waited == 45)
+                else if (waited is >= 45 and < 75)
+                    // For a while, as a picture can take longer than one step. It is clicked on only once.
                     Click = RecipeFor("stone_axe");
                 if (Count("stone_axe") == 0)
                     break;
@@ -208,8 +211,10 @@ public sealed class CraftPilot : IPilot
                 break;
             case 11:
                 int slot = Enumerable.Range(0, Pack.HandSlots).First(i => _session.Pack.KindIn(i)?.Tool == ToolKind.Axe);
-                if (waited == 10)
-                    _session.Repair(slot);
+                if (waited is >= 10 and < 40)
+                    Mends = slot;
+                if (waited == 45)
+                    Picture = "mending";
                 if (_session.Pack.Slots[slot].Wear > 0)
                     break;
                 Next("mended the axe");

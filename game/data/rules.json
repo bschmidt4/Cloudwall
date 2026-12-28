@@ -1,7 +1,7 @@
 {
   // The server sends this file to players when they join, so changes only need a server restart.
   "pack": {
-    "slots": 24,
+    "slots": 40,
     // Up to this weight there is no effect.
     "comfortKg": 40,
     // Nothing can be picked up beyond this weight.

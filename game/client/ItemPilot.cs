@@ -31,8 +31,8 @@ public sealed class ItemPilot(ClientSession session) : IPilot
     private NVector3? _afloat;
     private bool _wentOver;
 
-    /// <summary>One slot for each. The last ones are left out if there are more kinds than slots.</summary>
-    private IEnumerable<ItemKind> Kinds => session.Data.Items.Where(i => !i.Large).Take(session.Pack.Slots.Count);
+    /// <summary>One slot for each. Dropping more than this one after the other would take too long.</summary>
+    private IEnumerable<ItemKind> Kinds => session.Data.Items.Where(i => !i.Large).Take(24);
 
     private string Carried() => string.Join(", ", session.Pack.Slots.Where(s => !s.Empty).GroupBy(s => s.Item)
         .OrderBy(g => g.Key).Select(g => $"{g.Sum(s => s.Count)} {session.Data.Items[g.Key].Id}"));
