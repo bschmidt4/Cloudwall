@@ -53,6 +53,8 @@ public sealed partial class GameServer
         public bool Rival;
         /// <summary>When they may shoot the next bolt with a rope, and for how many seconds they have been beside someone.</summary>
         public uint NextHarpoon;
+        /// <summary>Until when nobody goes over any more, as the last time was for nothing.</summary>
+        public uint StaysHome;
         public int Beside;
         /// <summary>When they last hit it, or began to hunt it.</summary>
         public uint LastHit;
@@ -447,8 +449,9 @@ public sealed partial class GameServer
             GoAboard(raider, _ships[raider.PreyShip]);
         bool away = SentBy(raider).Any();
         if (second && !away && (raider.Flees || !raider.Hunts || raider.Crew.Members.Count < EnoughToBoard))
-            // Nothing keeps them here any more, or they want to get away, or are too few to go over and use their cannons instead.
-            foreach (uint rope in RopesOn(ship).Select(r => r.Gun.Id).ToList())
+            // Nothing keeps them here any more, or they want to get away, or are too few to go over and use their cannons instead. They let go of their
+            // own ropes at once, but have to hack through those of others, so whoever wants to come aboard has time for it.
+            foreach (uint rope in RopesOn(ship).Where(r => r.From == ship || !aboard && raider.Crew.Members.Count > 0 && CurrentTick - r.HeldSince > HacksFor).Select(r => r.Gun.Id).ToList())
                 Cut(rope);
         // Whoever is aboard keeps them busy, even if their own ship is empty now. That is not giving up.
         if (aboard || holds || away)
@@ -479,7 +482,7 @@ public sealed partial class GameServer
         if (prey is { } target && !boarded)
         {
             // Nobody fires a cannon at a ship that some of them are on, or that they want to take.
-            if (!holds && !away)
+            if ((!holds || CurrentTick < raider.StaysHome) && !away)
                 FireAt(raider, target.At, target.Speed, rules);
             if (raider.PreyShip != 0)
                 Harpoon(raider, _ships[raider.PreyShip]);

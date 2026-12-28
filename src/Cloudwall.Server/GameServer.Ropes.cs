@@ -37,6 +37,8 @@ public sealed partial class GameServer
         public ServerPlayer? Who;
         public Captive? Caught;
         public uint Since;
+        /// <summary>Since when it ties two ships together.</summary>
+        public uint HeldSince;
         public ShipRope Shown => new(Id, Cut ? 0 : Gun.Id, Cut ? (ushort)0 : From.Id, Arrow, To?.Id ?? 0, At, Way, Who?.Id ?? 0, (byte)(Caught == null ? 0 : (int)Caught.Kind.Kind + 1), Since);
         public Vector3 Tail => Shown.Tail;
         public Ship? Other(Ship ship) => ship == From ? To : ship == To ? From : null;
@@ -82,7 +84,7 @@ public sealed partial class GameServer
                 hit = (piece, far);
         if (hit is not var (its, _) || its.Shape == PieceShape.Balloon)
             return;
-        (rope.Arrow, rope.To, rope.In, rope.At, rope.Way) = (0, ship, its, local, Vector3.Normalize(way));
+        (rope.Arrow, rope.To, rope.In, rope.At, rope.Way, rope.HeldSince) = (0, ship, its, local, Vector3.Normalize(way), CurrentTick);
         Show(rope);
     }
 

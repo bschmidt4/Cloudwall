@@ -18,6 +18,8 @@ public sealed partial class GameServer
     private const int EnoughToBoard = 4, MostBoard = 5;
     /// <summary>How long they look around on a ship where nobody is left, and how long after everyone went away they are gone.</summary>
     private const uint LooksAround = 8 * SimConfig.TickRate, LeftAlone = 60 * SimConfig.TickRate;
+    /// <summary>How long it takes a crew to get rid of someone else's rope, and how long they leave their own alone after they went over for nothing.</summary>
+    private const uint HacksFor = 15 * SimConfig.TickRate, Foiled = 60 * SimConfig.TickRate;
     private const float BoltMiss = 0.6f;
 
     /// <summary>Some of a crew on someone else's ship.</summary>
@@ -92,7 +94,7 @@ public sealed partial class GameServer
     /// <summary>Call once a second for a crew that a rope holds to someone.</summary>
     private void GoAboard(Raider raider, Ship theirs)
     {
-        if (raider.Flees || SentBy(raider).Any() || raider.Crew.Members.Count < EnoughToBoard || GapBetween(raider.Ship, theirs) > Alongside)
+        if (raider.Flees || CurrentTick < raider.StaysHome || SentBy(raider).Any() || raider.Crew.Members.Count < EnoughToBoard || GapBetween(raider.Ship, theirs) > Alongside)
         {
             raider.Beside = 0;
             return;
@@ -149,7 +151,9 @@ public sealed partial class GameServer
             }
             var of = some.Of is { } home && _pirates.GetValueOrDefault(home.Ship.Id) == home ? home : null;
             bool near = of != null && RopesOn(of.Ship).Any(r => r.Other(of.Ship) == some.On) && GapBetween(of.Ship, some.On) < Alongside + 1f;
-            bool done = of?.Flees == true || !_players.Values.Any(p => p.State.Frame == some.On.Id && !p.Asleep);
+            var there = _players.Values.Where(p => p.State.Frame == some.On.Id && !p.Asleep).ToList();
+            // Someone may hide where none of them gets to. They don't stand around for that.
+            bool done = of?.Flees == true || there.All(p => some.Band.IsShunned(p.Id, CurrentTick));
             some.DoneSince = !done ? 0 : some.DoneSince == 0 ? CurrentTick : some.DoneSince;
             Vector3 at = Under(some.On).Middle;
             some.AloneSince = _players.Values.Any(p => Vector3.Distance(p.World, at) < 150f) ? 0 : some.AloneSince == 0 ? CurrentTick : some.AloneSince;
@@ -166,6 +170,12 @@ public sealed partial class GameServer
                 _herds[of!.Ship.Id].Recruit(of.Crew, c.Rules, places[0], 0f, CurrentTick, c.Strength, c.Health, Stance.Drops);
                 places.RemoveAt(0);
             }
+            if (!back || there.Count == 0)
+                continue;
+            // Then they shoot that one out of there.
+            foreach (uint rope in RopesOn(of!.Ship).Where(r => r.From == of.Ship).Select(r => r.Gun.Id).ToList())
+                Cut(rope);
+            of.NextHarpoon = of.StaysHome = CurrentTick + Foiled;
         }
     }
 }

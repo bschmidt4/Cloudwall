@@ -314,6 +314,71 @@ public sealed partial class FleetTests
     }
 
     [Fact]
+    public void Those_who_find_nobody_to_fight_go_home_and_shoot_instead()
+    {
+        var s = Wild();
+        var at = Beyond(s, 600f).At;
+        var prey = s.Server.Launch(Small.Append((Item: "wood_stairs", At: new Place(1, 0, 0))).Select(p => (Data.PieceOf(Data.Find(p.Item))!, p.At)), at, 0.4f, "ann");
+        (prey.Tied, prey.Afloat) = (-1, true);
+        s.Server.Fill(Part(prey, PieceShape.Chest), new ItemStack(Item("sky_iron"), 20));
+        var ann = Sailor(s, prey, "Ann", new(0f, 0.05f, 3f));
+        var ship = s.Server.AddPirates(at + new Vector3(70f, 0f, 0f), 0f, "brig")!;
+        // Below the stairs, where none of them gets to
+        Vector3 hides = new(3f, 0.05f, -1f);
+        int all = CrewOf(s, ship).Count, boarded = 0, home = 0, balls = 0;
+        for (int i = 0; i < 330 * 30 && balls == 0; i++)
+        {
+            s.Server.Refresh(ann.LocalId);
+            foreach (var piece in prey.Home.Pieces)
+                s.Server.MendPiece(piece.Id);
+            if (boarded > 0 && home == 0 && i % 10 == 0 || i % 30 == 0 && ann.Predicted.Frame != prey.Id)
+                s.Server.PutAboard(ann.LocalId, prey.Id, boarded > 0 ? hides : new(0f, 0.05f, 3f));
+            int flying = s.Server.ArrowsInTheAir;
+            s.Run(1);
+            int there = s.Server.HerdOn(prey.Id)?.All.Count ?? 0;
+            boarded = Math.Max(boarded, there);
+            if (home == 0 && boarded > 0 && there == 0)
+                home = i;
+            if (home > 0 && i - home > 60)
+                balls += Math.Max(0, s.Server.ArrowsInTheAir - flying);
+        }
+        Assert.True(boarded >= 2, "they never came");
+        Assert.True(home > 0, "they never left: " + s.Server.HowIs(ship));
+        Assert.Equal(all, CrewOf(s, ship).Count);
+        Assert.Empty(s.Server.Ropes);
+        Assert.True(balls > 0, "they left and did nothing: " + s.Server.HowIs(ship));
+    }
+
+    [Fact]
+    public void A_crew_that_is_too_small_takes_a_while_to_cut_someone_elses_rope()
+    {
+        var s = Wild();
+        var at = Beyond(s, 600f).At;
+        var hers = s.Server.Launch(Small.Append((Item: "ship_ballista", At: new Place(1, 0, 1, 3))).Select(p => (Data.PieceOf(Data.Find(p.Item))!, p.At)), at, 0f, "ann");
+        (hers.Tied, hers.Afloat) = (-1, true);
+        var ann = Sailor(s, hers, "Ann", AtCannon);
+        ann.GiveItem(Item("harpoon"), 1);
+        s.Run(6);
+        var ballista = hers.Home.Pieces.Single(p => p.Shape == PieceShape.Ballista);
+        ann.UseShipCannon(ballista.Id, fires: false, 0f, 0f);
+        s.Run(Harpoons.Aims.LoadTicks + 12);
+        var pirates = s.Server.AddPirates(at + new Vector3(32f, 0f, 0f), 0f, "sloop")!;
+        s.Run(15);
+        var herd = s.Server.HerdOn(pirates.Id)!;
+        foreach (var c in herd.All.Values.Skip(2).ToList())
+            herd.Dispatch(c, s.Server.CurrentTick);
+        Shoot(s, ann, hers, pirates, ballista);
+        int held = 0;
+        for (int i = 0; i < 40 * 30; i++)
+        {
+            s.Server.Refresh(ann.LocalId);
+            s.Run(1);
+            held += s.Server.Ropes.Any() ? 1 : 0;
+        }
+        Assert.InRange(held, 10 * 30, 25 * 30);
+    }
+
+    [Fact]
     public void Two_crews_that_meet_fight_each_other()
     {
         var s = Wild();
