@@ -86,7 +86,8 @@ public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null
 
 /// <summary>An animal nearby.</summary>
 /// <param name="island">The shape of the island it lives on, or null.</param>
-public sealed class RemoteCreature(uint id, CreatureKind kind, uint cave, Leg leg, ushort frame = 0, IslandShape? island = null, float strength = 1f)
+/// <param name="ships">Where to find the ship that it is on, if it is on one.</param>
+public sealed class RemoteCreature(uint id, CreatureKind kind, uint cave, Leg leg, ushort frame = 0, IslandShape? island = null, float strength = 1f, FrameTable? ships = null)
 {
     /// <summary>How many times as strong it is as others of its kind.</summary>
     public float Strength { get; } = strength;
@@ -102,9 +103,19 @@ public sealed class RemoteCreature(uint id, CreatureKind kind, uint cave, Leg le
     {
         var leg = Trail.LegAt(tick);
         var at = leg.At(tick);
-        return new Vector3(at.X, (FrameTable.IsShip(Frame) ? 0f : island != null ? island.GroundAt(at.X, at.Y) : Cave != 0 ? map.FloorOf(Cave) : map.StandingHeightAt(at.X, at.Y)) + leg.LiftAt(tick), at.Y);
+        return new Vector3(at.X, (FrameTable.IsShip(Frame) ? OnDeck(at) : island != null ? island.GroundAt(at.X, at.Y) : Cave != 0 ? map.FloorOf(Cave) : map.StandingHeightAt(at.X, at.Y)) + leg.LiftAt(tick), at.Y);
     }
     public Trail Trail { get; } = new(leg);
+
+    private float _deck;
+    /// <summary>How high the deck is. While a part of it is gone or not known yet, as high as it was.</summary>
+    private float OnDeck(Vector2 at)
+    {
+        foreach (var hull in ships?.Ship(Frame)?.Hull?.Buildings.Values ?? [])
+            if (Decks.TopAt(hull, at.X, at.Y) is var height && !float.IsNaN(height))
+                return _deck = height;
+        return _deck;
+    }
 }
 
 /// <summary>
@@ -1796,7 +1807,7 @@ public sealed class ClientSession : IDisposable
             case MessageType.CreaturesEnter:
                 for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
                     if ((r.VarUInt(), (CreatureKind)r.Byte(), r.VarUInt(), (ushort)r.VarUInt(), 1f + r.Byte() / 100f, Leg.Read(ref r)) is var (creature, kind, cave, of, strength, leg) && !r.Failed && Enum.IsDefined(kind))
-                        _creatures[creature] = new RemoteCreature(creature, kind, cave, leg, of, Frames.Get(of) is { } home ? IslandShape.Of(home.ShapeSeed, home.Radius) : null, strength);
+                        _creatures[creature] = new RemoteCreature(creature, kind, cave, leg, of, Frames.Get(of) is { } home ? IslandShape.Of(home.ShapeSeed, home.Radius) : null, strength, Frames);
                 break;
             case MessageType.CreatureGo:
                 if ((r.VarUInt(), Leg.Read(ref r)) is var (goes, next) && !r.Failed)

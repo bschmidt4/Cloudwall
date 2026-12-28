@@ -353,7 +353,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         }
         var leg = Leg.Between(tick, from, best.To, speed, stance);
         // Rounding may have moved the end just past a wall.
-        if (best.Length > 0.3f && !WallBetween(from, leg.To, c.Cave))
+        if (best.Length > 0.3f && !EndsBehindWall(from, leg.To, c.Cave))
             Go(c, leg);
         else if (!c.Trail.Latest.Over(tick))
             Go(c, Leg.Standing(tick, from, c.Trail.Latest.Facing, stance));
@@ -378,12 +378,15 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
             if (!CanStand(b, height, out float there, cave, wades) || WallBetween(a, b, cave))
                 return done;
             for (float between = done + FineStep; cave == 0 && between < next; between += FineStep)
-                if (!IsDry(from + direction * between, wades))
+                if (!IsDry(from + direction * between, wades) || _on != null && MathF.Abs(OnGround(from + direction * between).Y - height) > Step * 1.1f)
                     return done;
             height = there;
         }
         return length;
     }
+
+    /// <summary>Whether a way that was free ends just past a wall. On stairs a straight line from its start would go through the deck, so only its end counts there.</summary>
+    private bool EndsBehindWall(Vector2 from, Vector2 to, uint cave) => WallBetween(_on != null && Vector2.Distance(from, to) is > Step and var length ? to + (from - to) * (Step / length) : from, to, cave);
 
     private bool WallBetween(Vector2 a, Vector2 b, uint cave = 0) => wall(OnGround(a, cave) + new Vector3(0f, 0.3f, 0f), OnGround(b, cave) + new Vector3(0f, 0.3f, 0f));
 

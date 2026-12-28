@@ -16,6 +16,8 @@ internal static class Captain
     /// <summary>Slower than this counts as standing still.</summary>
     private const float Still = 1.5f;
     private const float FastEnough = 40f;
+    /// <summary>As slow as a ship can go that still turns as well as it can.</summary>
+    private const float SlowTurn = 3f;
 
     public static float HeadingTo(Vector2 way) => MathF.Atan2(-way.X, -way.Y);
     public static Vector2 Ahead(float heading) => new(-MathF.Sin(heading), -MathF.Cos(heading));
@@ -31,7 +33,8 @@ internal static class Captain
 
     /// <summary>Beside someone, with one side toward them, and as fast as they are.</summary>
     /// <param name="range">How far beside them.</param>
-    public static Course Beside(in Placed me, Vector3 prey, Vector3 moving, float range)
+    /// <param name="side">Which of its own sides, 1 for the right and -1 for the left, or 0 for whichever it is already.</param>
+    public static Course Beside(in Placed me, Vector3 prey, Vector3 moving, float range, int side = 0)
     {
         Vector2 off = Flat(me.Middle - prey), speed = Flat(moving);
         float fast = speed.Length();
@@ -47,13 +50,47 @@ internal static class Captain
             return new Course(heading + Closer(heading, gap, 0.4f), Math.Clamp(Vector2.Dot(gap, Ahead(heading)) * 0.15f, -1f, 2f), prey.Y);
         }
         Vector2 along = speed / fast, across = new(-along.Y, along.X);
-        across *= Vector2.Dot(off, across) < 0f ? -1f : 1f;
-        Vector2 to = Flat(prey) + across * range + speed * 2f - Flat(me.Middle);
+        float on = Vector2.Dot(off, across) < 0f ? -1f : 1f;
+        Vector2 to = Flat(prey) + across * on * range + speed * 2f - Flat(me.Middle);
+        if (side != 0 && on == side)
+            // They have to be on its other side, so it falls back and crosses behind them.
+            to = Flat(prey) - across * side * range * 0.8f - along * range * 0.9f + speed * 2f - Flat(me.Middle);
         if (to.Length() > InPlace + fast * 2f)
             return new Course(HeadingTo(to), FastEnough, prey.Y);
         float with = HeadingTo(along);
         return new Course(with + Closer(with, to, 0.35f), MathF.Max(0.5f, fast + Vector2.Dot(to, along) * 0.15f), prey.Y);
     }
+
+    /// <summary>In a circle around someone who hardly moves, so that one side always points at them and nobody can aim well at the ship itself.</summary>
+    /// <param name="side">The side that points at them: 1 for the right and -1 for the left.</param>
+    public static Course Orbit(in Placed me, Vector3 prey, Vector3 moving, float range, int side, float pace)
+    {
+        Vector2 to = Flat(prey - me.Middle);
+        float far = to.Length();
+        to = far > 1f ? to / far : Vector2.UnitX;
+        // Much too near, it gets away first, whichever side that shows them.
+        float inward = far < range * 0.85f ? -1.6f : Math.Clamp((far - range) * 0.03f, -0.6f, 2f);
+        Vector2 along = new(side * to.Y, -side * to.X), way = Vector2.Normalize(along + to * inward);
+        // To show them its other side it turns away from them, and never right across their bow.
+        float turn = Turn(me.Yaw, HeadingTo(way)), past = Turn(me.Yaw, HeadingTo(to));
+        if (far < range * 1.8f && MathF.Abs(turn) > 1f && MathF.Sign(past) == MathF.Sign(turn) && MathF.Abs(past) < MathF.Abs(turn))
+            way = Ahead(me.Yaw - MathF.Sign(turn) * 1.5f);
+        // The slower it goes, the less room that takes.
+        if (far < range * 1.8f && MathF.Abs(turn) > 1f)
+            pace = MathF.Min(pace, SlowTurn);
+        Vector2 speed = way * (far > range * 2f ? FastEnough : pace) + Flat(moving);
+        return new Course(HeadingTo(speed), speed.Length(), prey.Y);
+    }
+
+    /// <summary>Away from someone, as fast as it goes.</summary>
+    public static Course From(in Placed me, Vector3 threat, float height)
+    {
+        Vector2 way = Flat(me.Middle - threat);
+        return new Course(way.Length() > 1f ? HeadingTo(way) : me.Yaw, FastEnough, height);
+    }
+
+    /// <summary>On which side of a ship a place is: 1 for the right and -1 for the left.</summary>
+    public static int SideOf(in Placed me, Vector3 there) => me.ToLocal(there).X >= 0f ? 1 : -1;
 
     /// <summary>A little to the side that a place is on.</summary>
     private static float Closer(float heading, Vector2 to, float most)

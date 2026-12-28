@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Cloudwall.Game.Server;
+using Cloudwall.Server;
 using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Sim;
 using Godot;
@@ -115,7 +118,7 @@ public partial class DesignCheck(LaunchArgs args, Action<string, string, string>
 
         Session.SetGod(true);
         await Until("a god", () => Session.God);
-        await Whole("Small airship", "design");
+        await Whole("Small airship", TestShip.Small(Session.Data)!, "design");
         var shape = ShipShape.Of(Home!);
         Is("it flies", Session.Data.Ships!.Rise(shape) > 0.5f && shape.Helm);
         Client.ShowBuilder(true);
@@ -133,11 +136,13 @@ public partial class DesignCheck(LaunchArgs args, Action<string, string, string>
 
     private Button? FindButton(string design) => GetTree().Root.FindChildren("Design_" + design.ValidateNodeName(), "", true, false).OfType<Button>().LastOrDefault(b => !b.IsQueuedForDeletion());
 
-    /// <summary>Has a whole design built, and walks around it until it is done.</summary>
-    private async Task Whole(string name, string picture, float beside = 6.5f, float ahead = 6.5f)
+    /// <summary>Has a whole design built, as if they had saved it once, and walks around it until it is done.</summary>
+    private async Task Whole(string name, IReadOnlyList<(PieceKind Kind, Place At)> plan, string picture, float beside = 6.5f, float ahead = 6.5f)
     {
-        var design = Designs.Own(Session.Data).Concat(Designs.Ready(Session.Data)).Single(d => d.Name == name);
+        var design = ShipDesign.Of(name, plan, Session.Data.Hulls)!;
+        Designs.Keep(design);
         await Choose("Design_" + name.ValidateNodeName());
+        Designs.Forget(name);
         Is("there is room for it", await Aim());
         await Picture(picture + "-plan");
         Builds.Build();
@@ -172,7 +177,7 @@ public partial class DesignCheck(LaunchArgs args, Action<string, string, string>
     {
         Session.SetGod(true);
         await Until("a god", () => Session.God);
-        await Whole("Galleon", "large", 9f, 17f);
+        await Whole("Galleon", PirateFleet.PiecesOf("galleon", Session.Data), "large", 9f, 17f);
         if (Home is not { } home)
             return;
         Is("it flies", Session.Data.Ships!.Rise(ShipShape.Of(home)) > 0.3f);

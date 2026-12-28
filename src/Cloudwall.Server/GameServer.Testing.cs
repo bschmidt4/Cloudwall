@@ -70,6 +70,8 @@ public sealed partial class GameServer
         Tell(p, "This airship is yours. Take the helm with E.");
     }
 
+    private int _called;
+
     /// <summary>Pirates near them, or beyond the cliffs beside them if they are on the land, where pirates never go.</summary>
     private void CallPirates(ServerPlayer p)
     {
@@ -93,9 +95,12 @@ public sealed partial class GameServer
             var at = new Vector3(middle.X + sin * far, height, middle.Z + cos * far);
             if (FromLand(at) is < FromCliffs * 1.5f or > Furthest - FromEnd || IslandBeside(at, 45f, CurrentTick) != null || _ships.Values.Any(s => Vector3.Distance(Under(s).Middle, at) < 80f))
                 continue;
-            if (AddPirates(at, Captain.HeadingTo(new Vector2(here.X - at.X, here.Z - at.Z))) == null)
+            // One of each kind in turn
+            string kind = PirateFleet.Names.ElementAt(_called % PirateFleet.Names.Count);
+            if (AddPirates(at, Captain.HeadingTo(new Vector2(here.X - at.X, here.Z - at.Z)), kind) == null)
                 break;
-            Tell(p, $"A pirate ship is {Vector3.Distance(at, here):0} m from you." + (InTheSky(p) ? "" : " Pirates never come over the land. Press 0 for an airship, or I to go to the edge."));
+            _called++;
+            Tell(p, $"A pirate {kind} is {Vector3.Distance(at, here):0} m from you." + (InTheSky(p) ? "" : " Pirates never come over the land. Press 0 for an airship, or I to go to the edge."));
             return;
         }
         Tell(p, "There is no room for a pirate ship near you.");

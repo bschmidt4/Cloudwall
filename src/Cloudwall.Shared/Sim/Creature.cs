@@ -30,6 +30,8 @@ public enum Stance : byte
     Drops,
     /// <summary>Lies low and waits for someone to come by.</summary>
     Lurks,
+    /// <summary>Sits on the ground, such as at a fire.</summary>
+    Sits,
 }
 
 /// <summary>

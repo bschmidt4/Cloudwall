@@ -43,7 +43,7 @@ public partial class ShipShow(string folder, string only) : Node3D
         _name = name;
         static string Read(string file) => Godot.FileAccess.GetFileAsString("res://data/" + file);
         var data = GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"), Read("pieces.json"));
-        var pieces = name == "now" ? Cloudwall.Server.PirateShip.Plan(data)! : Cloudwall.Server.PirateFleet.PiecesOf(name, data);
+        var pieces = name == "plain" ? Cloudwall.Server.PirateShip.Plan(data)! : Cloudwall.Server.PirateFleet.PiecesOf(name, data);
         var map = new BuildingMap(data.Hulls);
         var hull = _hull = map.Open(1, ShipFrame.Corner, 0f);
         var left = pieces.OrderBy(p => p.At != default || p.Kind.Shape != PieceShape.Keel).ToList();

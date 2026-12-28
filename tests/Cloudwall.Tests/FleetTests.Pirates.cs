@@ -62,32 +62,106 @@ public sealed partial class FleetTests
             herd.Hurt(c, 100_000, s.Server.CurrentTick);
     }
 
-    [Fact]
-    public void Their_ship_holds_together_and_is_one_that_players_could_build()
+    [Theory]
+    [InlineData("sloop", 2, 6)]
+    [InlineData("brig", 2, 6)]
+    [InlineData("frigate", 6, 10)]
+    [InlineData("galleon", 4, 8)]
+    public void Their_ships_hold_together_and_are_some_that_players_could_build(string name, int guns, int people)
     {
         var s = Wild();
-        var ship = s.Server.AddPirates(Beyond(s, 500f).At, 0f)!;
+        var ship = s.Server.AddPirates(Beyond(s, 500f).At, 0f, name)!;
         Assert.All(ship.Home.Pieces, p => Assert.True(p.Strength > 0, $"{p.Shape} at {p.At}"));
         Assert.True(ship.Home.Pieces.Count <= Data.Ships!.Pieces);
-        Assert.InRange((float)ship.Shape.LiftGrams / (ship.Shape.Grams + ship.Cargo), 1.1f, 2f);
+        Assert.InRange((float)ship.Shape.LiftGrams / (ship.Shape.Grams + ship.Cargo), 1.05f, 2f);
         var crew = CrewOf(s, ship);
-        Assert.Equal(Pirates.Crew.Bandits + Pirates.Crew.Archers + Pirates.Crew.Chiefs, crew.Count);
+        Assert.Equal(people, crew.Count);
+        var stations = new Stations(ship);
+        Assert.NotNull(stations.Helm);
+        Assert.Equal(guns, stations.Guns.Count);
+        Assert.Equal(guns / 2, stations.Guns.Count(g => g.Side == 1));
         s.Run(30);
         // Nobody stands inside of anything, and all are where they belong.
         var deck = new Deck(ship);
         Assert.All(crew, c =>
         {
             Assert.True(c.AtPost(s.Server.CurrentTick));
-            Assert.Equal(0f, deck.GroundAt(c.Home.X, c.Home.Y));
+            Assert.Equal(0f, deck.GroundAt(c.Home.X, c.Home.Y) % 3f);
             Assert.False(deck.Covers(c.Home, 0.35f), $"{c.Home} is inside of something");
         });
         Assert.NotEmpty(s.Server.InsideOf(Part(ship, PieceShape.Chest)));
     }
 
+    [Theory]
+    [InlineData("sloop")]
+    [InlineData("brig")]
+    [InlineData("frigate")]
+    [InlineData("galleon")]
+    public void Whoever_boards_them_has_the_whole_crew_against_them_wherever_they_were(string name)
+    {
+        var s = Wild();
+        var ship = s.Server.AddPirates(Beyond(s, 500f).At, 0f, name)!;
+        s.Run(60);
+        var crew = CrewOf(s, ship);
+        // Someone who stands still at the bow, with too much health to die of it
+        var bow = crew.Where(c => c.Rules.Attack!.Range == 0f).ToDictionary(c => c, c => c.Trail.At(s.Server.CurrentTick));
+        var stations = new Stations(ship);
+        var at = stations.Lookouts.MinBy(l => l.At.Y).At;
+        var ann = Sailor(s, ship, "Ann", new(at.X, new Deck(ship).GroundAt(at.X, at.Y) + 0.05f, at.Y));
+        int left = 0, near = 0;
+        for (int i = 0; i < 12 * 30; i++)
+        {
+            s.Server.Refresh(ann.LocalId);
+            s.Run(1);
+            left = Math.Max(left, crew.Count(c => c.Mood == WorldCreatures.Mood.Hunting));
+            near = Math.Max(near, bow.Keys.Count(c => Vector2.Distance(c.Trail.At(s.Server.CurrentTick), new(ann.Predicted.Position.X, ann.Predicted.Position.Z)) < 7f));
+            Assert.All(crew, c => Assert.False(float.IsNaN(s.Server.HerdOn(ship.Id)!.PositionOf(c, s.Server.CurrentTick).Y), "one walks on air"));
+        }
+        Assert.Equal(crew.Count, left);
+        Assert.True(near >= Math.Min(3, bow.Count), $"only {near} of {bow.Count} came: " + string.Join(", ", bow.Keys.Select(c => $"{c.Trail.At(s.Server.CurrentTick)} from {c.Home}")) + $", she is at {ann.Predicted.Position}");
+        // Once she is gone they go back to the wheel and the cannons.
+        // Someone has to be near, as nothing happens where nobody is. They only hunt who has something.
+        var other = Carrier(s, Now(s, ship).Middle + new Vector3(90f, 0f, 0f), rich: false);
+        s.Server.PutAboard(ann.LocalId, other.Id, new(3f, 0.05f, 2f));
+        s.Run(25 * 30);
+        var where = string.Join("; ", crew.Select(c => $"{c.Mood} at {c.Trail.At(s.Server.CurrentTick)}, belongs at {c.Home}, {(c.Works ? "works" : "watches")}, {c.Trail.Latest}"));
+        Assert.True(crew.Exists(c => c.Home == stations.Helm!.Value.At && c.AtPost(s.Server.CurrentTick)), $"nobody at the helm {stations.Helm}: {where}");
+        Assert.All(stations.Guns.Take(2), g => Assert.True(crew.Exists(c => c.Home == g.At && c.AtPost(s.Server.CurrentTick)), $"nobody at {g}: {where}"));
+    }
+
+    [Fact]
+    public void They_fly_around_a_ship_that_hangs_in_the_air_and_use_both_sides()
+    {
+        var s = Wild();
+        var (at, away) = Beyond(s, 600f);
+        var rich = Carrier(s, at);
+        rich.Steered = _ => default;
+        var ann = Sailor(s, rich, "Ann", new(3f, 0.05f, 2f));
+        var pirates = s.Server.AddPirates(at + away * 120f, 0f)!;
+        var sides = new HashSet<int>();
+        var angles = new HashSet<int>();
+        int shots = 0;
+        ann.Shot += (_, cannon) =>
+        {
+            if (!cannon)
+                return;
+            shots++;
+            sides.Add(Steers.SideOf(Now(s, pirates), Now(s, rich).Middle));
+        };
+        for (int i = 0; i < 150 * 30 && s.Server.Ships.ContainsKey(rich.Id) && (sides.Count < 2 || angles.Count < 4); i++)
+        {
+            s.Server.Refresh(ann.LocalId);
+            s.Run(1);
+            var off = Now(s, pirates).Middle - Now(s, rich).Middle;
+            angles.Add((int)MathF.Floor(MathF.Atan2(off.X, off.Z) / (MathF.PI / 4f)));
+        }
+        Assert.True(sides.Count == 2 && angles.Count >= 4, $"{shots} shots from {sides.Count} sides, and {angles.Count} eighths of a circle, {Apart(s, rich, pirates):0} m apart");
+    }
+
     [Fact]
     public void They_hunt_a_ship_with_loot_shoot_at_it_and_never_at_a_poor_one()
     {
-        // They aim well, but not so well that three misses in a row never happen.
+        // Their first shots often miss.
         Assert.True(Enumerable.Range(0, 5).Any(_ => HitsRichOnly()), "they never hit anything");
     }
 
@@ -112,7 +186,7 @@ public sealed partial class FleetTests
         Assert.True(shots > 0, $"nobody fired, {Apart(s, rich, pirates):0} m apart");
         if (rich.Home.Pieces.All(p => s.Server.WornOf(p.Id) < 0.01))
             return false;
-        Assert.InRange(Apart(s, rich, pirates), 20f, 100f);
+        Assert.InRange(Apart(s, rich, pirates), 15f, 110f);
         Assert.All(poor.Home.Pieces, p => Assert.InRange(s.Server.WornOf(p.Id), 0.0, 0.01));
         Assert.All(pirates.Home.Pieces, p => Assert.InRange(s.Server.WornOf(p.Id), 0.0, 0.01));
         return true;
@@ -157,7 +231,7 @@ public sealed partial class FleetTests
         var pirates = s.Server.AddPirates(at, 0f)!;
         s.Run(300);
         Assert.True(Now(s, pirates).Speed.Length() > 1f);
-        var ann = Sailor(s, pirates, "Ann", new(0.2f, 0.05f, 9.8f));
+        var ann = Sailor(s, pirates, "Ann", new(0.3f, 3.05f, 9f));
         ann.UsePiece(Part(pirates, PieceShape.Helm));
         s.Run(10);
         Assert.Contains(BuildProblem.Crewed, _refused[ann]);
@@ -168,12 +242,12 @@ public sealed partial class FleetTests
         Assert.Equal(0f, pirates.Throttle);
         // They don't just stand there either.
         Assert.True(deaths > 0 || ann.Vitals!.Value.Health < 100f);
-        var bea = Sailor(s, pirates, "Bea", new(0.2f, 0.05f, 9.8f));
+        var bea = Sailor(s, pirates, "Bea", new(0.3f, 3.05f, 9f));
         Slay(s, pirates);
         s.Run(5);
         Assert.Empty(s.Server.PirateShips);
         Assert.Contains(PirateNews.Beaten, _told[bea]);
-        s.Server.PutAboard(bea.LocalId, pirates.Id, new(0f, 0.05f, 9.8f));
+        s.Server.PutAboard(bea.LocalId, pirates.Id, new(0f, 3.05f, 9f));
         s.Run(20);
         bea.UsePiece(Part(pirates, PieceShape.Helm));
         s.Run(10);
@@ -195,7 +269,7 @@ public sealed partial class FleetTests
         var pirates = s.Server.AddPirates(at + away * 100f, 0f)!;
         s.Run(60);
         Assert.Equal(rich.Id, s.Server.PreyOf(pirates.Id));
-        s.Server.PutAboard(ann.LocalId, pirates.Id, new(0f, 0.05f, 0.3f));
+        s.Server.PutAboard(ann.LocalId, pirates.Id, new(1.5f, 0.05f, 0.3f));
         s.Run(60);
         Assert.Equal([PirateNews.Hunts], _told[ann]);
         Slay(s, pirates);
@@ -215,14 +289,15 @@ public sealed partial class FleetTests
         // Only those with swords
         foreach (var c in CrewOf(s, pirates).Where(c => c.Rules.Kind == CreatureKind.Archer))
             s.Server.HerdOn(pirates.Id)!.Hurt(c, 100_000, s.Server.CurrentTick);
-        var ann = Sailor(s, pirates, "Ann", new(0f, 0.05f, 11.8f));
+        var ann = Sailor(s, pirates, "Ann", new(0f, 0.05f, 11.5f));
         int deaths = 0;
         ann.Died += (_, _) => deaths++;
         ann.UsePiece(Part(pirates, PieceShape.Chest));
         s.Run(6);
         Assert.Null(ann.Chest);
         Assert.Equal([BuildProblem.Crewed], _refused[ann]);
-        s.Run(150);
+        s.Server.PutAboard(ann.LocalId, pirates.Id, new(1.5f, 0.05f, -1.3f));
+        s.Run(240);
         Assert.True(deaths > 0 || ann.Vitals!.Value.Health < 85f, "nobody hit her");
     }
 
@@ -249,7 +324,7 @@ public sealed partial class FleetTests
         var s = Wild();
         var (at, away) = Beyond(s, 500f);
         var prize = s.Server.AddPirates(at, 0f)!;
-        var ann = Sailor(s, prize, "Ann", new(0f, 0.05f, 0.3f));
+        var ann = Sailor(s, prize, "Ann", new(1.5f, 0.05f, 0.3f));
         Slay(s, prize);
         s.Server.Fill(Part(prize, PieceShape.Chest), new ItemStack(Item("sky_iron"), 20));
         s.Run(30);

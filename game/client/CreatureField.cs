@@ -194,7 +194,8 @@ public partial class CreatureField(ClientSession session) : Node3D
             {
                 bool strikes = leg.Stance == Stance.Strikes;
                 person.Tread(place, leg.Facing, c.Frame, delta);
-                person.Pose(0f, MoveFlags.Grounded | leg.Stance switch { Stance.Readies => MoveFlags.Winding, Stance.Stunned => MoveFlags.Staggered, _ when moving && runs => MoveFlags.Sprinting, _ => MoveFlags.None }, swings: false);
+                person.Sits = leg.Stance == Stance.Sits;
+                person.Pose(0f, MoveFlags.Grounded | leg.Stance switch { Stance.Readies => MoveFlags.Winding, Stance.Stunned => MoveFlags.Staggered, Stance.Guards => MoveFlags.Guarding, _ when moving && runs => MoveFlags.Sprinting, _ => MoveFlags.None }, swings: false);
                 // An archer lets go of the string instead.
                 if (strikes && !view.Struck && view.Kind != CreatureKind.Archer)
                     person.Swing();

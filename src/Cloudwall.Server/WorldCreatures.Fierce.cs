@@ -20,7 +20,8 @@ public sealed partial class WorldCreatures
     /// <param name="Facing">Where they look, or null if that is not known.</param>
     /// <param name="Offers">What they hold out, unless they run.</param>
     /// <param name="Elsewhere">Whether they are near the ship of a crew, but not on it.</param>
-    public readonly record struct Person(uint Id, Vector3 At, bool Safe = false, uint Cave = 0, bool Glides = false, float Hidden = 0f, float? Facing = null, ItemKind? Offers = null, bool Elsewhere = false)
+    /// <param name="Does">What they are doing that others in a fight should know.</param>
+    public readonly record struct Person(uint Id, Vector3 At, bool Safe = false, uint Cave = 0, bool Glides = false, float Hidden = 0f, float? Facing = null, ItemKind? Offers = null, bool Elsewhere = false, Act Does = Act.None)
     {
         /// <summary>Whether they look roughly at a place.</summary>
         public bool Watches(Vector2 at)
@@ -157,7 +158,10 @@ public sealed partial class WorldCreatures
         if (c.Mood == Mood.Fleeing)
         {
             if (tick >= c.Until)
-                CalmDown(c, tick, here);
+            {
+                if (!Rallies(c, tick, here, people))
+                    CalmDown(c, tick, here);
+            }
             else if (tick - c.Trail.Latest.Start >= SimConfig.TickRate / 2 || c.Trail.Latest.Over(tick))
                 Flee(c, tick, here, here == c.Threat ? Vector2.UnitX : Vector2.Normalize(here - c.Threat));
             return;
@@ -182,7 +186,7 @@ public sealed partial class WorldCreatures
                     if (c.Rules.Kind == CreatureKind.Cat && !near.Watches(here))
                     {
                         // Nobody sees it coming, unless they turn around.
-                        Rouse(c, near.Id, tick, here);
+                        Rouse(c, near, tick, here);
                         return;
                     }
                     (c.Mood, c.Busy) = (Mood.Warning, tick + (night ? WarnTicksAtNight : WarnTicks));
@@ -212,7 +216,7 @@ public sealed partial class WorldCreatures
         {
             if (c.Rules.Kind == CreatureKind.Cat && Notices(c, here, people, c.Rules.Alarm * (night ? attack.AtNight : 1f)) is { } careless && !careless.Watches(here))
                 // Being watched by one doesn't keep it from another.
-                Rouse(c, careless.Id, tick, here);
+                Rouse(c, careless, tick, here);
             else if (distance > c.Rules.Alarm * (night ? attack.AtNight : 1f) * 1.1f)
                 CalmDown(c, tick, here);
             else if (c.Rules.Kind == CreatureKind.Cat && distance > Cornered && prey.Watches(here))
@@ -222,9 +226,16 @@ public sealed partial class WorldCreatures
                     Go(c, Leg.Standing(tick, here, Leg.FacingTo(here, prey.Flat), Stance.Warns));
             }
             else
-                Rouse(c, prey.Id, tick, here);
+                Rouse(c, prey, tick, here);
             return;
         }
+        _goalHeight = prey.At.Y;
+        // Nobody gives up someone who is on their own ship, wherever they hide.
+        bool aboard = c.Band?.Kind == BandKind.Crew && !prey.Elsewhere;
+        if (aboard)
+            c.Reached = tick;
+        else if (IsPerson(c) && LostThem(c, tick, here, prey))
+            return;
         bool level = IsLevel(c, here, prey);
         if (CanGetAt(c, here, prey) || distance < c.Nearest - 0.5f && Attainable(c, prey))
             (c.Reached, c.Nearest) = (tick, distance);
@@ -333,7 +344,8 @@ public sealed partial class WorldCreatures
                 && !(c.Rules.Kind == CreatureKind.Cat && wall(OnGround(here, c.Cave) + new Vector3(0f, 0.8f, 0f), p.At + new Vector3(0f, 1f, 0f)))
                 && (c.Rules.Kind == CreatureKind.Cat && best is { } other && p.Watches(here) != other.Watches(here) ? other.Watches(here) : distance < within))
                 (best, within) = (p, distance);
-        return best is { } near && !wall(OnGround(here, c.Cave) + new Vector3(0f, 0.8f, 0f), near.At + new Vector3(0f, 1f, 0f)) ? best : null;
+        // The entire crew looks out for other ships, and tells those with bows about them.
+        return best is { } near && (near.Elsewhere || !wall(OnGround(here, c.Cave) + new Vector3(0f, 0.8f, 0f), near.At + new Vector3(0f, 1f, 0f))) ? best : null;
     }
 
     /// <summary>Whether the way to someone is free, except for the last bit.</summary>
@@ -344,6 +356,7 @@ public sealed partial class WorldCreatures
     {
         (c.Mood, c.Prey, c.CalmSince, c.NextStrike, c.RunsSince, c.ClosesSince) = (Mood.Calm, 0, tick, tick + ShunTicks, 0, 0);
         c.Leaves = c.Angry = c.Enraged = false;
+        (c.Combo, c.Feints, c.Errand, c.Waits) = (0, false, 0, 0);
         c.Until = tick + (uint)_random.Next(10, 40);
         // A crawler climbs up again wherever it is.
         Go(c, Leg.Standing(tick, here, c.Trail.Latest.Facing, c.Cave != 0 ? Stance.Hangs : Stance.Free));
@@ -352,22 +365,28 @@ public sealed partial class WorldCreatures
     }
 
     /// <summary>It goes after someone, and so do its mates.</summary>
-    private void Rouse(Creature c, uint prey, uint tick, Vector2 here)
+    private void Rouse(Creature c, in Person prey, uint tick, Vector2 here)
     {
         foreach (var other in _all.Values)
-            if (other == c || other.Mood is Mood.Calm or Mood.Warning && (c.Band != null || c.Rules.Attack!.PackMost > 1) && IsMate(c, other))
+            if (other == c || other.Mood is Mood.Calm or Mood.Warning && (c.Band != null || c.Rules.Attack!.PackMost > 1) && IsMate(c, other) && Minds(other, prey))
             {
-                (other.Mood, other.Prey, other.Reached, other.Nearest, other.FirePatience) = (Mood.Hunting, prey, tick, float.MaxValue, tick);
+                (other.Mood, other.Prey, other.Reached, other.Nearest, other.FirePatience) = (Mood.Hunting, prey.Id, tick, float.MaxValue, tick);
                 // People go back to where they came from.
                 if (!IsPerson(other))
                     other.Home = other.Trail.At(tick);
-                other.Busy = other == c ? 0 : tick + (uint)_random.Next(20);
+                other.Busy = other == c ? 0 : tick + (uint)_random.Next(c.Band?.Kind is BandKind.Camp or BandKind.Crew ? 36 : 20);
+                (other.Errand, other.Waits) = (0, 0);
                 other.NextStrike = tick + (uint)_random.Next(20, 60);
             }
     }
 
+    /// <summary>How high the one is that whoever thinks now goes for. Only matters on ships.</summary>
+    private float _goalHeight;
+
     private void Follow(Creature c, uint tick, Vector2 here, Vector2 prey, float stop, float speed, Stance stance)
     {
+        if (GoAround(c, tick, here, prey, _goalHeight, speed, prey) || GoRound(c, tick, here, prey, stop, speed, stance))
+            return;
         float distance = Vector2.Distance(here, prey), length = MathF.Min(distance - stop, 8f);
         var latest = c.Trail.Latest;
         if (length < 0.4f)
@@ -417,6 +436,7 @@ public sealed partial class WorldCreatures
         // One that is dazed stays so, and runs afterwards.
         bool dazed = c.Trail.Latest.Stance == Stance.Stunned && tick < c.Busy;
         (c.Mood, c.Threat, c.Until, c.StrikeAt, c.RushesUntil) = (Mood.Fleeing, threat, (dazed ? c.Busy : tick) + FleeTicks, 0, 0);
+        (c.ClosesSince, c.Combo, c.Feints) = (0, 0, false);
         _fighting.Remove(c);
         if (dazed)
             return;
@@ -425,11 +445,12 @@ public sealed partial class WorldCreatures
         Flee(c, tick, here, here == threat ? Vector2.UnitX : Vector2.Normalize(here - threat));
     }
 
-    private void Ready(Creature c, uint tick, Vector2 here, in Person prey)
+    /// <param name="quick">For a blow right after another.</param>
+    private void Ready(Creature c, uint tick, Vector2 here, in Person prey, bool quick = false)
     {
         (c.Lands, c.Reached) = (false, tick);
         c.ClosesSince = 0;
-        c.StrikeAt = tick + Math.Max(1, (uint)(c.Rules.Attack!.Ready * SimConfig.TickRate));
+        c.StrikeAt = tick + Math.Max(1, (uint)(c.Rules.Attack!.Ready * (quick ? 0.7f : c.Feints ? 0.6f : 1f) * SimConfig.TickRate));
         c.Struck.Clear();
         _fighting.Add(c);
         Go(c, Leg.Standing(tick, here, Leg.FacingTo(here, prey.Flat), Stance.Readies));
@@ -460,6 +481,14 @@ public sealed partial class WorldCreatures
             if (c.StrikeAt != 0 && tick >= c.StrikeAt)
             {
                 c.StrikeAt = 0;
+                if (c.Feints)
+                {
+                    // It only wanted to see what they would do. The real one comes in a moment.
+                    (c.Feints, c.Busy, c.NextStrike, c.ClosesSince) = (false, tick + (uint)_random.Next(5, 14), 0, tick);
+                    _fighting.Remove(c);
+                    Go(c, Leg.Standing(tick, here, c.Trail.Latest.Facing));
+                    continue;
+                }
                 if (c.Rules.Kind is CreatureKind.Boar or CreatureKind.Wolf or CreatureKind.Cat)
                     Rush(c, tick, here, Find(people, c.Prey));
                 else
@@ -470,7 +499,7 @@ public sealed partial class WorldCreatures
                     Strikes?.Invoke(c);
                     // Unless that blow was turned back on it.
                     if (c.Trail.Latest.Stance == Stance.Strikes)
-                        c.Busy = tick + RestTicks(c);
+                        c.Busy = tick + (c.Combo > 0 ? ComboTicks : RestTicks(c));
                     if (IsPerson(c))
                         c.NextStrike = c.Busy + (uint)_random.Next(15, 55);
                     _fighting.Remove(c);
@@ -497,6 +526,8 @@ public sealed partial class WorldCreatures
         }
     }
 
+    /// <summary>How long a blow takes that another one follows.</summary>
+    private const uint ComboTicks = 11;
     private static uint RestTicks(Creature c) => Math.Max(1, (uint)(c.Rules.Attack!.Rest * SimConfig.TickRate));
 
     /// <summary>In a straight line at where someone is now. Whoever steps aside in time is missed.</summary>
@@ -525,7 +556,7 @@ public sealed partial class WorldCreatures
     {
         if (!_all.ContainsKey(c.Id))
             return;
-        (c.StrikeAt, c.RushesUntil, c.Busy) = (0, 0, tick + ticks);
+        (c.StrikeAt, c.RushesUntil, c.Busy, c.Combo, c.Feints) = (0, 0, tick + ticks, 0, false);
         _fighting.Remove(c);
         Go(c, Leg.Standing(tick, c.Trail.At(tick), c.Trail.Latest.Facing, Stance.Stunned));
     }
@@ -542,10 +573,10 @@ public sealed partial class WorldCreatures
             Go(c, Leg.Between(tick, here, here + way * clear, 12f, Stance.Stunned));
     }
 
-    /// <summary>Whether its claws are between it and someone.</summary>
+    /// <summary>Whether its claws, or its shield, are between it and someone.</summary>
     public static bool Guards(Creature c, Vector2 from, double tick)
     {
-        if (c.Rules.Kind != CreatureKind.Scorpion || c.Trail.LegAt(tick) is not { Stance: Stance.Guards or Stance.Warns or Stance.Readies } leg)
+        if (c.Rules.Kind is not (CreatureKind.Scorpion or CreatureKind.Chief) || c.Trail.LegAt(tick) is not { Stance: Stance.Guards or Stance.Warns or Stance.Readies } leg || c.Rules.Kind == CreatureKind.Chief && leg.Stance != Stance.Guards)
             return false;
         Vector2 to = from - leg.At(tick);
         (float sin, float cos) = MathF.SinCos(leg.Facing);
@@ -601,7 +632,7 @@ public sealed partial class WorldCreatures
         }
         else
         {
-            Rouse(c, by.Id, tick, here);
+            Rouse(c, by, tick, here);
             Enrage(c, by);
         }
     }

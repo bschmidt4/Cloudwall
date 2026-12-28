@@ -23,8 +23,8 @@ public sealed partial class GameServer
 
     private readonly Dictionary<WorldCreatures.Band, Camping> _campings = [];
     private const uint StokeEvery = 60 * SimConfig.TickRate;
-    /// <summary>How fast their arrows fly, and how far off they are at most, in radians.</summary>
-    private const float BanditArrow = 32f, BanditMiss = 0.018f;
+    /// <summary>How fast their arrows fly, and how far off they are at most, in radians, up to this distance. Further away it is more.</summary>
+    private const float BanditArrow = 32f, BanditMiss = 0.018f, SureShot = 20f;
 
     private BanditRules? Bandits => _options.Data.Bandits;
     /// <summary>Whether this land has roads, and so everything that is new since there are any.</summary>
@@ -149,12 +149,16 @@ public sealed partial class GameServer
     {
         if (!_players.TryGetValue(c.Prey, out var target) || _options.Data.Items.FirstOrDefault(i => i.Arrow != null) is not { } arrow)
             return;
-        Vector3 at = PlaceOf(c, CurrentTick, CurrentTick), chest = target.World + new Vector3(0f, ArrowFlight.SizeOf(target.State).Height * 0.6f, 0f), from = at + new Vector3(0f, 1.4f, 0f);
+        Vector3 at = PlaceOf(c, CurrentTick, CurrentTick), chest = target.World + new Vector3(0f, ArrowFlight.SizeOf(target.State).Height * 0.6f, 0f), from = at + new Vector3(0f, WorldCreatures.ShootsFrom(c), 0f);
         var (speed, seconds) = Lob(from, chest);
-        // They know how fast a ship is that someone stands on, but not which way that someone will run.
+        // They guess where someone who runs will be, some better than others.
+        chest += Under(_ships.GetValueOrDefault(target.State.Frame)).Out(target.State.Velocity with { Y = 0f }) * seconds * Random.Shared.NextSingle();
+        // How fast a ship is that someone stands on they know.
         if (FrameTable.IsShip(target.State.Frame))
             (speed, _) = Lob(from, chest + Under(_ships.GetValueOrDefault(target.State.Frame)).VelocityAt(target.World) * seconds);
-        float miss = (Random.Shared.NextSingle() * 2f - 1f) * BanditMiss, high = (Random.Shared.NextSingle() * 2f - 1f) * BanditMiss / 2f;
+        // From one ship to another most of them miss. The cannons are what to be afraid of there.
+        float far = BanditMiss * MathF.Max(1f, Vector3.Distance(from, chest) / SureShot);
+        float miss = (Random.Shared.NextSingle() * 2f - 1f) * far, high = (Random.Shared.NextSingle() * 2f - 1f) * far / 2f;
         speed = Vector3.Transform(speed, Quaternion.CreateFromAxisAngle(Vector3.UnitY, miss)) + new Vector3(0f, high * BanditArrow, 0f);
         Launch(null, 0, ArrowFlight.Launch(CurrentTick - 1, from, speed), new Shot(arrow, attack.Damage * c.Strength, ShotLook.Arrow));
     }

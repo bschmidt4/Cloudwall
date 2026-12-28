@@ -39,7 +39,7 @@ public sealed partial class WorldCreatures
 
     /// <param name="size">For a camp, 0 to 2.</param>
     /// <param name="strength">How many times as strong they are, or null if that goes by the place.</param>
-    public sealed class Band(BandKind kind, int size, IReadOnlyList<CreatureRules> crew, float? strength = null)
+    public sealed partial class Band(BandKind kind, int size, IReadOnlyList<CreatureRules> crew, float? strength = null)
     {
         public readonly BandKind Kind = kind;
         public readonly int Size = size;
@@ -300,6 +300,7 @@ public sealed partial class WorldCreatures
         float minutes = band.Kind == BandKind.Camp ? _bandits?.Camps.ReturnMinutes ?? 1f : _bandits?.Ambushes.ReturnMinutes ?? 1f;
         // Leaving one alive must not be a way to have the others back sooner.
         band.FullAt = tick + Math.Max(1, (uint)(minutes * 60f * SimConfig.TickRate));
+        Falter(band, c, tick);
         if (band.Members.Count + band.Waiting.Count > 0)
             return;
         band.BackAt = band.FullAt;
@@ -330,28 +331,40 @@ public sealed partial class WorldCreatures
         bool waits = band.Kind == BandKind.Ambush, mans = band.Kind == BandKind.Crew;
         if (tick - c.CalmSince > HealTicks)
             c.Health = c.Most;
+        if (mans)
+            foreach (var p in people)
+                if (p is { Elsewhere: false, Safe: false, Glides: false })
+                {
+                    // Someone is aboard. That is everyone's business, whatever they were doing.
+                    Rouse(c, p, tick, here);
+                    return;
+                }
         if (tick >= c.NextStrike && Notices(c, here, people, waits ? _bandits?.Ambushes.Notice ?? c.Rules.Alarm : c.Rules.Alarm * (night ? c.Rules.Attack!.AtNight : 1f)) is { } near)
         {
             if (waits)
             {
-                Rouse(c, near.Id, tick, here);
+                Rouse(c, near, tick, here);
                 return;
             }
             (c.Prey, c.Mood, c.Busy) = (near.Id, Mood.Warning, tick + WarnTicks);
             Go(c, Leg.Standing(tick, here, Leg.FacingTo(here, near.Flat), Stance.Warns));
             return;
         }
-        float far = Vector2.Distance(here, c.Home);
-        if (far > (waits ? 1f : mans ? 0.5f : 6f))
+        bool camps = band.Kind is BandKind.Camp or BandKind.Robbers;
+        float far = camps ? MathF.Max(0f, Vector2.Distance(here, band.At) - Grounds(band)) : Vector2.Distance(here, c.Home);
+        if (far > (waits ? 1f : mans ? 0.5f : camps ? 0f : 6f))
         {
+            far = Vector2.Distance(here, c.Home);
+            c.Errand = 0;
+            if (mans && GoAround(c, tick, here, c.Home, OnGround(c.Home).Y, c.Rules.Flee * 0.75f, c.Home))
+                return;
             if (c.Trail.Latest.Over(tick))
                 Head(c, tick, here, MathF.Atan2(c.Home.Y - here.Y, c.Home.X - here.X), c.Rules.Flee * 0.6f, MathF.Min(8f, far));
         }
         else if (mans)
-        {
-            if (c.Trail.Latest.Over(tick) && MathF.Abs(MathF.IEEERemainder(c.Faces - c.Trail.Latest.Facing, MathF.Tau)) > 0.1f)
-                Go(c, Leg.Standing(tick, here, c.Faces));
-        }
+            KeepWatch(c, tick, here);
+        else if (camps)
+            LiveInCamp(c, band, tick, here, people);
         else if (!waits)
             Wander(c, tick, here);
         else if (c.Trail.Latest.Over(tick) && c.Trail.Latest.Stance != Stance.Lurks)
@@ -363,68 +376,22 @@ public sealed partial class WorldCreatures
     {
         float chase = ChaseOf(c);
         bool Fits(in Person p) => !p.Safe && Minds(c, p) && p.Cave == c.Cave && Vector2.Distance(p.Flat, c.Home) <= chase;
-        float limit = Find(people, c.Prey) is { } prey && Fits(prey) ? Vector2.Distance(prey.Flat, here) * 0.5f : c.Rules.Alarm * 1.5f;
+        // Whoever is aboard comes before everyone on another ship.
+        float Far(in Person p) => Vector2.Distance(p.Flat, here) + (p.Elsewhere ? 1000f : 0f);
+        float limit = Find(people, c.Prey) is { } prey && Fits(prey) ? Far(prey) * 0.5f : c.Rules.Alarm * 1.5f + (c.Band?.Kind == BandKind.Crew ? 1000f : 0f);
         foreach (var p in people)
-            if (p.Id != c.Prey && !p.Glides && Fits(p) && Vector2.Distance(p.Flat, here) is var distance && distance < limit)
+            if (p.Id != c.Prey && !p.Glides && Fits(p) && Far(p) is var distance && distance < limit)
                 (c.Prey, c.Reached, c.Nearest, limit) = (p.Id, tick, distance, distance);
-    }
-
-    /// <summary>They stand around someone, and one after another goes in for a blow.</summary>
-    private void Brawl(Creature c, uint tick, Vector2 here, in Person prey, float distance, bool level)
-    {
-        if (c.ClosesSince != 0 && tick - c.ClosesSince > CloseTicks)
-            (c.ClosesSince, c.NextStrike) = (0, tick + (uint)_random.Next(20, 60));
-        if (c.ClosesSince == 0 && tick >= c.NextStrike)
-        {
-            int busy = 0;
-            foreach (var other in c.Band!.Members)
-                busy += other != c && other.Prey == c.Prey && (other.ClosesSince != 0 || other.StrikeAt != 0) && other.Rules.Attack!.Range == 0f ? 1 : 0;
-            if (busy < (c.Band.Members.Count > ManyFighters ? 2 : 1))
-                c.ClosesSince = tick;
-        }
-        if (c.ClosesSince != 0)
-        {
-            float reach = c.Rules.Attack!.Reach;
-            if (level && distance < reach * 0.85f && !WallBetween(here, prey.Flat, c.Cave))
-                Ready(c, tick, here, prey);
-            else
-                Follow(c, tick, here, prey.Flat, reach * 0.6f, c.Rules.Flee, Stance.Free);
-            return;
-        }
-        if (distance > BrawlRing + 2f)
-        {
-            Follow(c, tick, here, prey.Flat, BrawlRing, c.Rules.Flee, Stance.Free);
-            return;
-        }
-        if (!c.Trail.Latest.Over(tick))
-            return;
-        float around = MathF.Atan2(here.Y - prey.At.Z, here.X - prey.At.X) + ((c.Id & 1) == 0 ? 0.6f : -0.6f);
-        Vector2 to = prey.Flat + new Vector2(MathF.Cos(around), MathF.Sin(around)) * BrawlRing - here;
-        Head(c, tick, here, MathF.Atan2(to.Y, to.X), c.Rules.Walk * 1.6f, MathF.Max(0.8f, to.Length()));
-    }
-
-    /// <summary>One with a bow keeps away from people, and shoots whenever nothing is in between.</summary>
-    private void Snipe(Creature c, uint tick, Vector2 here, in Person prey, float distance)
-    {
-        bool sees = SeesPerson(c, here, prey);
-        if (!sees || distance > c.Rules.Attack!.Range * 0.85f)
-            Follow(c, tick, here, prey.Flat, sees ? c.Rules.Attack!.Range * 0.7f : 2f, c.Rules.Flee, Stance.Free);
-        else if (tick >= c.NextStrike)
-            Ready(c, tick, here, prey);
-        else if (distance < TooCloseToShoot && here != prey.Flat)
-        {
-            if (c.Trail.Latest.Over(tick))
-                Head(c, tick, here, MathF.Atan2(here.Y - prey.At.Z, here.X - prey.At.X), c.Rules.Flee * 0.75f, 5f);
-        }
-        else if (c.Trail.Latest.Over(tick) && MathF.Abs(MathF.IEEERemainder(Leg.FacingTo(here, prey.Flat) - c.Trail.Latest.Facing, MathF.Tau)) > 0.3f)
-            Go(c, Leg.Standing(tick, here, Leg.FacingTo(here, prey.Flat)));
     }
 
     /// <summary>Only those with a bow care about people who aren't on the same deck.</summary>
     private static bool Minds(Creature c, in Person p) => !p.Elsewhere || c.Rules.Attack!.Range > 0f && !c.Works;
 
     /// <summary>Whether an arrow would get to someone.</summary>
-    private bool SeesPerson(Creature c, Vector2 here, in Person p) => !(Shields ?? wall)(OnGround(here, c.Cave) + new Vector3(0f, 1.4f, 0f), p.At + new Vector3(0f, 1.1f, 0f));
+    /// <summary>From how high up someone shoots. On a ship they stretch, to get over the half walls.</summary>
+    public static float ShootsFrom(Creature c) => c.Band?.Kind == BandKind.Crew ? 1.75f : 1.4f;
+
+    private bool SeesPerson(Creature c, Vector2 here, in Person p) => !(Shields ?? wall)(OnGround(here, c.Cave) + new Vector3(0f, ShootsFrom(c), 0f), p.At + new Vector3(0f, 1.1f, 0f));
 
     private static float ChaseOf(Creature c) => c.Enraged ? RageChase : c.Rules.Attack!.Chase;
 

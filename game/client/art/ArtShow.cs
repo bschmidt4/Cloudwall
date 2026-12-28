@@ -84,6 +84,7 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         string does = w.Length > 1 ? w[1] : "";
         if (does == "ride")
             person.Ride(new Ridden(new ObjectForm(ObjectKind.Horse)));
+        person.Sits = does == "sit";
         bool struck = false;
         _acts.Add((age, delta) =>
         {

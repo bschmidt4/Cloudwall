@@ -33,15 +33,6 @@ public static class Designs
         }
     }
 
-    /// <summary>Everyone can start with these.</summary>
-    public static IEnumerable<ShipDesign> Ready(GameData data)
-    {
-        IEnumerable<(string, IReadOnlyList<(PieceKind Kind, Place At)>?)> all = [("Small airship", TestShip.Small(data)), ("Raider", PirateShip.Plan(data)), .. PirateFleet.Names.Select(n => (char.ToUpperInvariant(n[0]) + n[1..], (IReadOnlyList<(PieceKind Kind, Place At)>?)PirateFleet.PiecesOf(n, data)))];
-        foreach (var (name, plan) in all)
-            if (plan != null && plan.All(p => p.Kind != null) && ShipDesign.Of(name, plan, data.Hulls) is { } design)
-                yield return design;
-    }
-
     public static IEnumerable<ShipDesign> Own(GameData data) => !File.HasSection(Section) ? []
         : File.GetSectionKeys(Section).Order().Select(n => ShipDesign.Read(n, File.GetValue(Section, n, "").AsString(), data)).OfType<ShipDesign>();
 
@@ -202,7 +193,7 @@ public partial class BuildMenu(ClientSession session, BuildView build) : PanelCo
             cost.AddThemeColorOverride("font_color", build.Lacks([kind]).Count == 0 ? Enough : Short);
         }
         var ship = Ship;
-        _ship.Text = ship == null ? "None of your ships is near. Choose a keel to begin one, or build one of the designs below." : string.Join('\n', Describe(ship, session.Data));
+        _ship.Text = ship == null ? "None of your ships is near. Choose a keel to begin one." : string.Join('\n', Describe(ship, session.Data));
         _save.Disabled = ship == null;
     }
 
@@ -234,7 +225,7 @@ public partial class BuildMenu(ClientSession session, BuildView build) : PanelCo
     {
         string name = _name.Text.Trim();
         var ship = Ship;
-        bool good = name != "" && ship != null && !Designs.Ready(session.Data).Any(d => d.Name == name);
+        bool good = name != "" && ship != null;
         if (good && ShipDesign.Of(name, ship!, session.Data.Hulls) is { } design)
         {
             Designs.Keep(design);
@@ -255,7 +246,15 @@ public partial class BuildMenu(ClientSession session, BuildView build) : PanelCo
             _designs.RemoveChild(old);
             old.QueueFree();
         }
-        foreach (var (design, own) in Designs.Own(session.Data).Select(d => (d, true)).Concat(Designs.Ready(session.Data).Select(d => (d, false))))
+        var all = Designs.Own(session.Data).ToList();
+        if (all.Count == 0)
+        {
+            var none = Small("Ships that you built and saved here can be built again as a whole.", 13);
+            none.HorizontalAlignment = HorizontalAlignment.Left;
+            none.AddThemeColorOverride("font_color", Enough);
+            _designs.AddChild(none);
+        }
+        foreach (var design in all)
         {
             var row = new HBoxContainer();
             row.AddThemeConstantOverride("separation", 8);
@@ -274,22 +273,19 @@ public partial class BuildMenu(ClientSession session, BuildView build) : PanelCo
                 Closed?.Invoke();
             };
             row.AddChild(make);
-            if (own)
+            var away = new Button { Text = "X", TooltipText = "Forget this design", FocusMode = FocusModeEnum.None, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+            away.Pressed += () =>
             {
-                var away = new Button { Text = "X", TooltipText = "Forget this design", FocusMode = FocusModeEnum.None, SizeFlagsVertical = SizeFlags.ShrinkCenter };
-                away.Pressed += () =>
+                // Not by one careless click
+                if (away.Text == "X")
                 {
-                    // Not by one careless click
-                    if (away.Text == "X")
-                    {
-                        away.Text = "Sure?";
-                        return;
-                    }
-                    Designs.Forget(design.Name);
-                    ShowDesigns();
-                };
-                row.AddChild(away);
-            }
+                    away.Text = "Sure?";
+                    return;
+                }
+                Designs.Forget(design.Name);
+                ShowDesigns();
+            };
+            row.AddChild(away);
             _designs.AddChild(row);
         }
     }

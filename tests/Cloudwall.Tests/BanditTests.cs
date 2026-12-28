@@ -13,7 +13,7 @@ using Session = Cloudwall.Tests.GatherTests.Session;
 namespace Cloudwall.Tests;
 
 /// <summary>Camps and ambushes of hostile people, and things that go on for everyone nearby.</summary>
-public sealed class BanditTests
+public sealed partial class BanditTests
 {
     private static readonly GameData Data = LivingTests.Real;
     private static readonly BanditRules Rules = Data.Bandits!;
@@ -247,7 +247,7 @@ public sealed class BanditTests
         // Much too far away for them, so they give up and are as before.
         w.Run(60 * SimConfig.TickRate, At(190f), prey: true);
         Assert.All(camp.Members, c => Assert.Equal(WorldCreatures.Mood.Calm, c.Mood));
-        Assert.All(camp.Members, c => Assert.InRange(Vector2.Distance(c.Trail.At(w.Tick), c.Home), 0f, 12f));
+        Assert.All(camp.Members, c => Assert.InRange(Vector2.Distance(c.Trail.At(w.Tick), Middle), 0f, CampPlan.RadiusOf(1) + 7f));
     }
 
     [Fact]
@@ -279,7 +279,7 @@ public sealed class BanditTests
         }
         Assert.Contains(camp.Members, c => Vector2.Distance(c.Trail.At(w.Tick), c.Home) > 10f);
         w.Run(40 * SimConfig.TickRate, Near + new Vector3(0f, 0f, 60f));
-        Assert.All(camp.Members, c => Assert.InRange(Vector2.Distance(c.Trail.At(w.Tick), c.Home), 0f, 13f));
+        Assert.All(camp.Members, c => Assert.InRange(Vector2.Distance(c.Trail.At(w.Tick), Middle), 0f, CampPlan.RadiusOf(2) + 7f));
     }
 
     [Fact]
@@ -424,6 +424,56 @@ public sealed class BanditTests
         }
         Assert.Equal(1, most);
         Assert.InRange(blows, 3, 14);
+    }
+
+    [Fact]
+    public void In_a_camp_they_sit_at_the_fire_and_walk_around_while_nobody_is_there()
+    {
+        var w = new Wild(OnlyCamps, [new CampSite(Middle, 0f, 2)]);
+        var camp = Assert.Single(w.Creatures.Bands);
+        w.Run(60, Near);
+        var sat = new HashSet<uint>();
+        var far = camp.Members.ToDictionary(c => c.Id, _ => 0f);
+        for (int i = 0; i < 90 * 30; i += 10)
+        {
+            w.Run(10, Near);
+            foreach (var c in camp.Members)
+            {
+                far[c.Id] = Math.Max(far[c.Id], Vector2.Distance(c.Trail.At(w.Tick), c.Home));
+                if (c.Trail.LegAt(w.Tick).Stance == Stance.Sits)
+                    sat.Add(c.Id);
+            }
+        }
+        Assert.True(sat.Count >= 2, $"only {sat.Count} sat down");
+        Assert.True(far.Values.Count(f => f > 3f) >= camp.Members.Count / 2, string.Join(" ", far.Values));
+        Assert.DoesNotContain(camp.Members, c => c.Rules.Kind == CreatureKind.Chief && sat.Contains(c.Id));
+        // All of them get up once someone comes.
+        w.Run(150, Field + new Vector3(0f, 0f, 10f), prey: true);
+        Assert.All(camp.Members, c => Assert.NotEqual(Stance.Sits, c.Trail.LegAt(w.Tick).Stance));
+    }
+
+    [Fact]
+    public void They_look_for_someone_who_hides_and_then_go_home()
+    {
+        bool hidden = false;
+        var creatures = new WorldCreatures(new(GatherTests.Land), Data.Animals! with { Kinds = [] }, (_, _) => false) { Shields = (_, _) => hidden };
+        var band = creatures.Gather(WorldCreatures.BandKind.Camp, Middle, 0f, Rules.Of(new Crew(3)), 1, now: true);
+        uint tick = 1;
+        var at = Field + new Vector3(0f, 0f, 14f);
+        void Run(int ticks, Vector3 who)
+        {
+            for (int i = 0; i < ticks; i++)
+                creatures.Update(++tick, [who], [], [new(7, who)]);
+        }
+        Run(120, at);
+        Assert.All(band.Members, c => Assert.Equal(WorldCreatures.Mood.Hunting, c.Mood));
+        // Around a corner, and gone
+        hidden = true;
+        var gone = at + new Vector3(30f, 0f, 0f);
+        Run(120, gone);
+        Assert.All(band.Members, c => Assert.True(Vector2.Distance(c.Trail.At(tick), new(at.X, at.Z)) < 18f, $"one is at {c.Trail.At(tick)} {c.Mood} {c.Trail.Latest} now {tick} reached {c.Reached} angry {c.Angry} health {c.Health} strike {c.NextStrike}"));
+        Run(15 * SimConfig.TickRate, gone);
+        Assert.All(band.Members, c => Assert.Equal(WorldCreatures.Mood.Calm, c.Mood));
     }
 
     [Fact]

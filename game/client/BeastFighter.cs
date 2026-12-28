@@ -53,7 +53,7 @@ public sealed class BeastFighter(ClientSession session)
         float strafe = session.Creatures.Values.Any(c => c.Kind == CreatureKind.Archer && Away(c) > 6f && c.Trail.LegAt(tick).Stance is Stance.Readies or Stance.Strikes) ? _side : 0f;
         bool open = leg.Stance is Stance.Rests or Stance.Stunned or Stance.Strikes;
         // Its claws stop everything while they are up. One that has not noticed anyone yet is only woken by a blow.
-        bool worth = open || leg.Stance != Stance.Guards && leg.Stance != Stance.Warns || foe.Kind != CreatureKind.Scorpion;
+        bool worth = open || leg.Stance != Stance.Guards && leg.Stance != Stance.Warns || foe.Kind is not (CreatureKind.Scorpion or CreatureKind.Chief);
         float reach = SpearReach + radius - 0.5f;
         float ahead = distance > reach ? 1f : distance < reach - 1f && !open ? -1f : 0f;
         // One press for each strike. Holding the button would be slower.

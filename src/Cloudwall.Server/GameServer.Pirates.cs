@@ -10,8 +10,9 @@ namespace Cloudwall.Server;
 
 /// <summary>
 /// Sky pirates. Their ships are ships like any other, and obey the same rules: only what turns the wheel and fires the cannons is different. A crew
-/// has to be at its posts for that, so whoever boards one stops it. Once all of them are dead the ship is nobody's: anyone may loot it and fly
-/// it, until it is left alone.
+/// has to be at its posts for that. They circle whoever they hunt, fire a whole side at once, and turn the other one to them now and then. Whoever
+/// boards them has the whole crew against them, as nobody stays at the cannons then. Once all of them are dead the ship is nobody's: anyone may
+/// loot it and fly it, until it is left alone.
 /// </summary>
 public sealed partial class GameServer
 {
@@ -26,8 +27,14 @@ public sealed partial class GameServer
     /// <summary>How far they fire, and the least they must be able to turn a cannon to hit.</summary>
     private const float FiresAt = 120f, OnTarget = 0.01f;
     private const int ThinksEvery = 5;
-    /// <summary>The first of their posts are the helm and the two cannons.</summary>
-    private const int KeyPosts = 3;
+    /// <summary>For how long they turn one side to someone at least and at most, and how soon a cannon has to be loaded to wait for it.</summary>
+    private const uint SideTicks = 20 * SimConfig.TickRate, LongTicks = 50 * SimConfig.TickRate, SoonLoaded = 4 * SimConfig.TickRate;
+    /// <summary>How long those who are loaded wait for the others, and how long a whole side takes to fire, one cannon after another.</summary>
+    private const uint VolleyWaits = 4 * SimConfig.TickRate, VolleyTicks = 2 * SimConfig.TickRate;
+    /// <summary>How fast they go around someone.</summary>
+    private const float OrbitPace = 7f;
+    /// <summary>They give up a fight once their balloons lift hardly more than the ship weighs.</summary>
+    private const float BarelyFlies = 1.03f;
     private const float KeepsFuel = 5;
 
     private sealed class Raider(Ship ship, WorldCreatures.Band crew, uint now)
@@ -54,9 +61,28 @@ public sealed partial class GameServer
         public readonly Dictionary<uint, uint> Loaded = [];
         /// <summary>Which piece of the other ship they aim at, until they have fired.</summary>
         public uint AimsAt;
+        public readonly Stations Stations = new(ship);
+        /// <summary>How many they were at first.</summary>
+        public readonly int Full = crew.Members.Count;
+        /// <summary>Which side they turn to someone, 1 for the right and -1 for the left, and since when.</summary>
+        public int Side;
+        public uint SideSince;
+        /// <summary>From how far away they fire now, compared with what they like best, and when they think of another.</summary>
+        public float Reach = 1f;
+        public uint NextReach;
+        /// <summary>How much higher than the other they fly, to be hit less, and until when.</summary>
+        public float Dodge;
+        public uint DodgeUntil;
+        /// <summary>Since when some cannon could fire, or 0, and until when they fire one after another.</summary>
+        public uint ReadySince, VolleyUntil;
+        /// <summary>How far off they fire, compared with the most. They get better with every shot at the same ship.</summary>
+        public float Spread = FirstShots;
+        public bool Flees;
         /// <summary>When someone was last near.</summary>
         public uint LastSeen = now;
         public bool Hunts => PreyShip != 0 || PreyRider != 0;
+        public const float FirstShots = 1.5f, BestShots = 0.7f;
+        public WorldCreatures.Creature? Helmsman => Stations.Helm is { } helm ? Crew.Members.FirstOrDefault(c => c.Home == helm.At) : null;
     }
 
     private readonly SortedDictionary<ushort, Raider> _pirates = [];
@@ -158,22 +184,25 @@ public sealed partial class GameServer
             if (FromLand(at) is < FromCliffs * 1.5f or > Furthest - FromEnd || _options.Pirates != true && _players.Values.Any(p => Vector3.Distance(p.World, at) < ComesFrom)
                 || IslandBeside(at, 60f, CurrentTick) != null || _ships.Values.Any(s => Vector3.Distance(Under(s).Middle, at) < 80f))
                 continue;
-            if (AddPirates(at, Captain.HeadingTo(new Vector2(near.X - at.X, near.Z - at.Z))) != null)
+            if (AddPirates(at, Captain.HeadingTo(new Vector2(near.X - at.X, near.Z - at.Z)), _options.Pirates == true ? "brig" : PirateFleet.Pick(up.Count, Random.Shared)) != null)
                 return;
         }
     }
 
     /// <summary>Puts a pirate ship with its crew there. Null where there can be none.</summary>
-    public Ship? AddPirates(Vector3 at, float yaw)
+    /// <param name="name">One of <see cref="PirateFleet.Names"/>.</param>
+    public Ship? AddPirates(Vector3 at, float yaw, string name = "brig")
     {
-        if (PirateRules is not { } rules || PirateShip.Plan(_options.Data) is not { } plan)
+        if (PirateRules is not { } rules)
             return null;
-        var ship = Launch(plan, at, yaw, PirateOwner);
+        var ship = Launch(PirateFleet.PiecesOf(name, _options.Data), at, yaw, PirateOwner);
         ship.Afloat = true;
         var dice = new Dice((uint)Random.Shared.Next());
         if (ship.Home.Pieces.FirstOrDefault(p => p.Shape == PieceShape.Chest) is { } chest)
-            foreach (var stack in rules.Loot.Fill(ref dice))
-                _pieceInfo[chest.Id].Chest!.Add(stack);
+            // A larger ship has robbed more people.
+            for (int i = ship.Home.Pieces.Count(p => p.Shape == PieceShape.Cannon) > 2 ? 2 : 1; i > 0; i--)
+                foreach (var stack in rules.Loot.Fill(ref dice))
+                    _pieceInfo[chest.Id].Chest!.Add(stack);
         Man(ship, rules);
         return ship;
     }
@@ -183,15 +212,21 @@ public sealed partial class GameServer
         var herd = _herds[ship.Id] = new WorldCreatures(_terrain!.Map, _options.Data.Animals!, (a, b) => _collision.WallBetween(Under(ship).ToWorld(a), Under(ship).ToWorld(b)),
             ids: () => _nextCreature++, frame: ship.Id, deck: new Deck(ship)) { Shields = (a, b) => InTheWay(Under(ship).ToWorld(a), Under(ship).ToWorld(b)) };
         Follow(herd);
-        // The strongest has the helm, and those with bows stand where they see most.
         var bandits = Bandits!;
-        List<CreatureRules> crew = [.. Enumerable.Repeat(bandits.Chief, rules.Crew.Chiefs), .. Enumerable.Repeat(bandits.Bandit, rules.Crew.Bandits)];
+        var stations = new Stations(ship);
+        // A larger ship has more of them: two for every pair of cannons beyond the first.
+        int more = Math.Max(0, stations.Guns.Count / 2 - 1);
+        List<CreatureRules> crew = [.. Enumerable.Repeat(bandits.Chief, rules.Crew.Chiefs), .. Enumerable.Repeat(bandits.Bandit, rules.Crew.Bandits + more)];
         var archer = bandits.Archer with { Alarm = MathF.Max(bandits.Archer.Alarm, BowsReach), Attack = bandits.Archer.Attack! with { Range = MathF.Max(bandits.Archer.Attack!.Range, BowsReach) } };
-        crew.InsertRange(Math.Min(3, crew.Count), Enumerable.Repeat(archer, rules.Crew.Archers));
-        var band = herd.Man([.. crew.Zip(PirateShip.Posts, (kind, post) => (kind, post.At, post.Faces))], CurrentTick, rules.Strength);
-        for (int i = 0; i < Math.Min(KeyPosts, band.Members.Count); i++)
-            WorldCreatures.Post(band.Members[i], PirateShip.Posts[i].At, PirateShip.Posts[i].Faces, works: true);
+        // The strongest has the helm, the others the cannons, and those with bows stand where they see most.
+        List<(Vector2 At, float Faces)> posts = [.. stations.Guns.Where((_, i) => i < crew.Count - (stations.Helm != null ? 1 : 0)).Select(g => (g.At, g.Faces)), .. stations.Lookouts];
+        if (stations.Helm is { } helm)
+            posts.Insert(0, helm);
+        var lookouts = stations.Lookouts.Take(rules.Crew.Archers + more).ToList();
+        posts.RemoveAll(lookouts.Contains);
+        var band = herd.Man([.. crew.Zip(posts, (kind, post) => (kind, post.At, post.Faces)), .. lookouts.Select(post => (archer, post.At, post.Faces))], CurrentTick, rules.Strength);
         _pirates[ship.Id] = new Raider(ship, band, CurrentTick);
+        FillPosts(_pirates[ship.Id], 0);
         herd.Beaten += _ => Beaten(ship);
         Refuel(ship);
         // Some of the deck may have been shot away before a restart.
@@ -285,14 +320,18 @@ public sealed partial class GameServer
     /// <summary>Ships and players in one list.</summary>
     private static uint Shunned(uint player) => player + 0x10000;
 
-    private void Hunt(Raider raider, ushort ship, uint rider) => (raider.PreyShip, raider.PreyRider, raider.LastHit, raider.LostSince, raider.AimsAt) = (ship, rider, CurrentTick, 0, 0);
+    private void Hunt(Raider raider, ushort ship, uint rider)
+    {
+        (raider.PreyShip, raider.PreyRider, raider.LastHit, raider.LostSince, raider.AimsAt) = (ship, rider, CurrentTick, 0, 0);
+        (raider.Side, raider.Spread, raider.ReadySince, raider.VolleyUntil) = (0, Raider.FirstShots, 0, 0);
+    }
 
     /// <param name="shuns">For how long they leave them alone.</param>
     private void GiveUp(Raider raider, uint shuns)
     {
         if (shuns > 0)
             raider.Shuns[raider.PreyShip != 0 ? raider.PreyShip : Shunned(raider.PreyRider)] = CurrentTick + shuns;
-        (raider.PreyShip, raider.PreyRider, raider.Goal) = (0, 0, null);
+        (raider.PreyShip, raider.PreyRider, raider.Goal, raider.Flees) = (0, 0, null, false);
         Tell(raider, PirateNews.GaveUp);
     }
 
@@ -331,7 +370,6 @@ public sealed partial class GameServer
         bool second = CurrentTick / ThinksEvery % (SimConfig.TickRate / ThinksEvery) == 0;
         if (second)
         {
-            FillPosts(raider);
             Refuel(ship);
             if (!raider.Hunts)
                 Look(raider, rules);
@@ -360,16 +398,31 @@ public sealed partial class GameServer
             GiveUp(raider, ShunsLost);
         if (second)
             ForgetWhoLeft(raider);
-        if (prey is { } target)
+        if (boarded)
+            // Nobody loads anything while there is someone to fight aboard.
+            foreach (uint gun in raider.Loaded.Keys.ToList())
+                raider.Loaded[gun] += ThinksEvery;
+        var enemy = prey is null ? (Vector3?)null : raider.PreyShip != 0 ? Under(_ships[raider.PreyShip]).Middle : prey.Value.At;
+        if (enemy is { } there)
+            ChooseSide(raider, me, there);
+        if (second && !boarded)
+            FillPosts(raider, enemy is { } near && Vector3.Distance(near, me.Middle) < FiresAt * 1.7f ? raider.Side : 0);
+        if (prey is { } target && !boarded)
             FireAt(raider, target.At, target.Speed, rules);
 
-        bool steers = raider.Crew.Members.Any(c => c.Home == PirateShip.AtHelm && c.AtPost(CurrentTick));
-        if (boarded || !steers || ship.Helm == null)
+        if (boarded || raider.Helmsman?.AtPost(CurrentTick) != true || ship.Helm == null)
         {
             (raider.Rudder, raider.Height, raider.Throttle) = (0, 0, 0f);
             return;
         }
-        var course = prey is { } it ? Captain.Beside(me, raider.PreyShip != 0 ? Under(_ships[raider.PreyShip]).Middle : it.At, it.Speed, rules.Range) : Captain.To(me, Roam(raider, me));
+        if (second && enemy is { } winner && !raider.Flees && LosesFight(raider))
+            raider.Flees = true;
+        if (raider.Flees && enemy is { } hunter && Vector3.Distance(hunter, me.Middle) > FiresAt * 2.5f)
+        {
+            GiveUp(raider, Shuns);
+            (prey, enemy) = (null, null);
+        }
+        var course = enemy is not { } at2 ? Captain.To(me, Roam(raider, me)) : raider.Flees ? Captain.From(me, at2, at2.Y + 25f) : Attack(raider, me, at2, prey!.Value.Speed, rules);
         float heading = course.Heading;
         foreach (var island in Islands?.All.Values ?? [])
         {
@@ -391,12 +444,62 @@ public sealed partial class GameServer
             (raider.Height, raider.Throttle) = (1, (ship.Blocked & Ways.Level) != 0 ? -0.3f : raider.Throttle);
     }
 
-    /// <summary>They aim at what makes a ship fly: a balloon, a sail or an engine, and at the hull if none is left.</summary>
+    /// <summary>How they fly while they fight: around whoever hangs in the air, and beside whoever flies away.</summary>
+    private Course Attack(Raider raider, in Placed me, Vector3 enemy, Vector3 moving, PirateRules rules)
+    {
+        if (CurrentTick >= raider.NextReach)
+        {
+            // Now they come closer, and now they keep away.
+            raider.Reach = 0.7f + 0.5f * Random.Shared.NextSingle();
+            raider.NextReach = CurrentTick + (uint)Random.Shared.Next(12, 28) * SimConfig.TickRate;
+        }
+        if (raider.Ship.HitTick != 0 && CurrentTick - raider.Ship.HitTick < SimConfig.TickRate && CurrentTick >= raider.DodgeUntil)
+        {
+            // Hit, so they rise or sink out of the line of the next shot.
+            raider.Dodge = (Random.Shared.Next(2) == 0 ? 1f : -1f) * (6f + 8f * Random.Shared.NextSingle());
+            raider.DodgeUntil = CurrentTick + (uint)Random.Shared.Next(6, 12) * SimConfig.TickRate;
+        }
+        float range = rules.Range * raider.Reach;
+        var course = new Vector2(moving.X, moving.Z).Length() > 3f ? Captain.Beside(me, enemy, moving, range, raider.Side) : Captain.Orbit(me, enemy, moving, range, raider.Side, OrbitPace);
+        return course with { Height = course.Height + (CurrentTick < raider.DodgeUntil ? raider.Dodge : 0f) };
+    }
+
+    /// <summary>Which side they turn to someone.</summary>
+    private void ChooseSide(Raider raider, in Placed me, Vector3 enemy)
+    {
+        if (raider.Side == 0)
+        {
+            (raider.Side, raider.SideSince) = (Captain.SideOf(me, enemy), CurrentTick);
+            return;
+        }
+        uint since = CurrentTick - raider.SideSince;
+        if (since < SideTicks || CurrentTick < raider.VolleyUntil || Vector3.Distance(me.Middle, enemy) > FiresAt)
+            return;
+        // For how many ticks the first one on a side still loads
+        uint Waits(int side) => raider.Stations.Guns.Where(g => g.Side == side && raider.Ship.Hull.Find(g.Gun) != null)
+            .Select(g => raider.Loaded.TryGetValue(g.Gun, out uint ready) && ready > CurrentTick ? ready - CurrentTick : 0).DefaultIfEmpty(uint.MaxValue).Min();
+        // Turning around takes longer than loading. So they only do it if nothing is left on this side, if the enemy is on the other one anyway, or after a while.
+        uint here = Waits(raider.Side), other = Waits(-raider.Side);
+        if (other != uint.MaxValue && (here == uint.MaxValue || here > SoonLoaded && (since > LongTicks || other < SoonLoaded && Captain.SideOf(me, enemy) != raider.Side)))
+            (raider.Side, raider.SideSince, raider.ReadySince) = (-raider.Side, CurrentTick, 0);
+    }
+
+    /// <summary>Whether it is time to run: hardly anyone is left, or the ship will soon fall.</summary>
+    private static bool LosesFight(Raider raider)
+    {
+        var shape = raider.Ship.Shape;
+        return raider.Crew.Members.Count * 3 <= raider.Full || shape.LiftGrams < (shape.Grams + raider.Ship.Cargo) * BarelyFlies;
+    }
+
+    /// <summary>They aim at what makes a ship fly: a balloon, a sail or an engine, and at the hull if none is left. One that flies away has to be slowed down first, and now and then they go for cannons.</summary>
     private Vector3 TargetOn(Raider raider, Ship ship)
     {
         if (ship.Home.Pieces.FirstOrDefault(p => p.Id == raider.AimsAt) is not { } piece)
         {
-            var parts = ship.Home.Pieces.Where(p => p.Shape is PieceShape.Balloon or PieceShape.Sail or PieceShape.MastSail or PieceShape.Engine).ToList();
+            bool runs = Under(ship).Speed.Length() > 5f, guns = !runs && Random.Shared.Next(5) == 0;
+            var parts = ship.Home.Pieces.Where(p => runs ? p.Shape is PieceShape.Sail or PieceShape.MastSail or PieceShape.Engine : guns ? p.Shape == PieceShape.Cannon : p.Shape == PieceShape.Balloon).ToList();
+            if (parts.Count == 0)
+                parts = ship.Home.Pieces.Where(p => p.Shape is PieceShape.Balloon or PieceShape.Sail or PieceShape.MastSail or PieceShape.Engine).ToList();
             piece = parts.Count > 0 ? parts[Random.Shared.Next(parts.Count)] : ship.Home.Pieces.First();
             raider.AimsAt = piece.Id;
         }
@@ -449,57 +552,102 @@ public sealed partial class GameServer
         return goal;
     }
 
-    /// <summary>The helm and the cannons come first. If someone there is dead, one with less to do goes.</summary>
-    private static void FillPosts(Raider raider)
+    /// <summary>
+    /// Everyone goes where they are needed most: one to the helm, and the others to the cannons, those on the side of the enemy first. If someone falls,
+    /// another one takes over.
+    /// </summary>
+    /// <param name="side">The side that is turned to an enemy, or 0 if there is none.</param>
+    private static void FillPosts(Raider raider, int side)
     {
-        var all = raider.Crew.Members;
-        for (int i = 0; i < Math.Min(KeyPosts, all.Count); i++)
+        var free = raider.Crew.Members.Where(c => c.Mood == WorldCreatures.Mood.Calm).ToList();
+        void Send(Vector2 at, float faces, bool works, Func<WorldCreatures.Creature, float> cost)
         {
-            var (at, faces) = PirateShip.Posts[i];
-            if (all.Any(c => c.Home == at))
-                continue;
-            // From the least important post.
-            var spare = all.MaxBy(c => PirateShip.Posts.ToList().FindIndex(p => p.At == c.Home) is var post && post < 0 ? int.MaxValue : post);
-            WorldCreatures.Post(spare!, at, faces, works: true);
+            if (free.Count == 0)
+                return;
+            var goes = free.MinBy(c => c.Home == at ? -1f : cost(c))!;
+            free.Remove(goes);
+            WorldCreatures.Post(goes, at, faces, works);
+        }
+        static float Bow(WorldCreatures.Creature c) => c.Rules.Attack!.Range > 0f ? 100f : 0f;
+        float Way(WorldCreatures.Creature c, Vector2 at) => Vector2.Distance(c.Home, at) + Bow(c);
+
+        if (raider.Stations.Helm is { } helm && raider.Ship.Helm != null)
+            Send(helm.At, helm.Faces, true, c => Way(c, helm.At) + (c.Rules.Kind == CreatureKind.Chief ? 0f : 50f));
+        var guns = raider.Stations.Guns.Where(g => raider.Ship.Hull.Find(g.Gun) != null).ToList();
+        // Those who keep a bow in hand are only sent to a cannon if nobody else is left for the first two.
+        int hands = Math.Max(free.Count(c => Bow(c) == 0f), Math.Min(2, free.Count));
+        foreach (var gun in guns.OrderBy(g => side == 0 || g.Side == side ? 0 : 1).ThenBy(g => raider.Loaded.GetValueOrDefault(g.Gun)).Take(hands).OrderBy(g => free.Exists(c => c.Home == g.At) ? 0 : 1).ToList())
+            Send(gun.At, gun.Faces, true, c => Way(c, gun.At));
+        foreach (var c in free.Where(c => c.Works).ToList())
+        {
+            c.Works = false;
+            var places = raider.Stations.Lookouts.Where(l => !raider.Crew.Members.Any(o => o != c && o.Home == l.At)).ToList();
+            if (places.Count > 0 && places.MinBy(l => Vector2.Distance(l.At, c.Home)) is var place)
+                WorldCreatures.Post(c, place.At, place.Faces, works: false);
         }
     }
 
+    /// <summary>Fires what is loaded and points at them, one cannon after another. Those who are ready wait a little for the others.</summary>
     private void FireAt(Raider raider, Vector3 at, Vector3 moving, PirateRules rules)
     {
         var ship = raider.Ship;
         var on = Under(ship);
+        foreach (var (id, _, _, _) in raider.Stations.Guns)
+            if (!raider.Loaded.ContainsKey(id) && ship.Hull.Find(id) is { } known)
+                raider.Loaded[id] = CurrentTick + (known.Piece.Open ? 0 : (uint)(rules.LoadSeconds * SimConfig.TickRate));
         if (Vector3.Distance(at, on.Middle) > FiresAt + 30f)
             return;
         // As light as this, a ball goes as they mean it to.
         var cannon = _options.Data.ShipCannon!;
-        foreach (var gun in ship.Home.Pieces.Where(p => p.Shape == PieceShape.Cannon).ToList())
+        int side = Captain.SideOf(on, at), loads = 0;
+        var can = new List<(Piece Gun, Vector3 Middle, float Yaw, float Pitch)>();
+        foreach (var (id, post, _, its) in raider.Stations.Guns)
         {
-            var post = ship.Home.MiddleOf(gun).X > 0f ? PirateShip.RightGun : PirateShip.LeftGun;
-            if (!raider.Crew.Members.Any(c => c.Home == post.At && c.AtPost(CurrentTick)))
+            if (its == -side || ship.Hull.Find(id) is not { Piece: var gun } || !raider.Crew.Members.Any(c => c.Home == post && c.AtPost(CurrentTick)))
                 continue;
-            if (!raider.Loaded.TryGetValue(gun.Id, out uint ready))
-                raider.Loaded[gun.Id] = ready = CurrentTick + (gun.Open ? 0 : (uint)(rules.LoadSeconds * SimConfig.TickRate));
-            if (CurrentTick < ready)
+            if (CurrentTick < raider.Loaded[id])
+            {
+                loads += raider.Loaded[id] - CurrentTick < VolleyWaits ? 1 : 0;
                 continue;
+            }
             if (!gun.Open)
                 LoadBroadside(gun.Id, true);
             Vector3 middle = ShipCannon.Middle(ship.Home, gun), from = on.ToWorld(middle);
             if (Vector3.Distance(from, at) > FiresAt)
                 continue;
             var (yaw, pitch) = cannon.Towards(middle, on.ToLocal(at), on.In(on.VelocityAt(from) - moving));
-            var (can, up) = cannon.Aim(ShipCannon.Straight(gun), yaw, pitch);
-            if (MathF.Abs(MathF.IEEERemainder(can - yaw, MathF.Tau)) > OnTarget || MathF.Abs(up - pitch) > OnTarget)
-                continue;
-            float miss = rules.Miss * MathF.PI / 180f;
+            var (turned, up) = cannon.Aim(ShipCannon.Straight(gun), yaw, pitch);
+            if (MathF.Abs(MathF.IEEERemainder(turned - yaw, MathF.Tau)) <= OnTarget && MathF.Abs(up - pitch) <= OnTarget)
+                can.Add((gun, middle, yaw, pitch));
+        }
+        if (can.Count == 0)
+        {
+            raider.ReadySince = 0;
+            return;
+        }
+        if (raider.ReadySince == 0)
+            raider.ReadySince = CurrentTick;
+        if (CurrentTick >= raider.VolleyUntil)
+        {
+            if (loads > 0 && CurrentTick - raider.ReadySince < VolleyWaits)
+                return;
+            raider.VolleyUntil = CurrentTick + VolleyTicks;
+        }
+        float miss = rules.Miss * raider.Spread * MathF.PI / 180f;
+        foreach (var (gun, middle, yaw, pitch) in can)
+        {
             Vector3 way = CannonRules.Way(yaw + (Random.Shared.NextSingle() * 2f - 1f) * miss, pitch + (Random.Shared.NextSingle() * 2f - 1f) * miss / 2f);
             if (ShipCannon.Blocked(ship.Home, gun, way))
                 continue;
-            from = on.ToWorld(middle + way * ShipCannon.Muzzle);
+            Vector3 from = on.ToWorld(middle + way * ShipCannon.Muzzle);
             LoadBroadside(gun.Id, false);
             raider.AimsAt = 0;
+            raider.Spread = MathF.Max(Raider.BestShots, raider.Spread * 0.9f);
             raider.Loaded[gun.Id] = CurrentTick + (uint)(rules.LoadSeconds * SimConfig.TickRate);
             Launch(null, 0, ArrowFlight.Launch(CurrentTick, from, on.Out(way) * cannon.Speed + on.VelocityAt(from)), new Shot(cannon.Ball, cannon.Damage, ShotLook.Cannonball, Breaks: cannon.Damage, OnlyShips: true));
             TellShot(from, CannonHeard, cannon: true, except: null);
+            // The next one a moment later, along the whole side.
+            return;
         }
     }
 

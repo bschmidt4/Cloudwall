@@ -331,7 +331,10 @@ public sealed partial class GameServer
             return;
         }
         if (_herds.TryGetValue(ship.Id, out var crew))
+        {
+            crew.NewPlan();
             crew.DropOff(CurrentTick);
+        }
         var on = Under(ship);
         var middles = all.Select(p => on.ToWorld(ship.Home.MiddleOf(p))).ToList();
         foreach (var middle in middles)

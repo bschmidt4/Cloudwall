@@ -279,7 +279,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             // Only their own blows matter to them.
             if (guarded && _session.Creatures.GetValueOrDefault(id) is { } claws && NVector3.Distance(_session.Frames.At(claws.Frame, _session.FrameTick(_clock)).ToWorld(claws.PositionAt(_session.ViewTick(_clock), _session.Terrain!)), _session.Here) < 6f)
-                _hud.ShowBlow("Its claws stop nearly everything");
+                _hud.ShowBlow(claws.Kind == CreatureKind.Chief ? "The shield stops nearly everything but a heavy strike" : "Its claws stop nearly everything");
         };
         _session.Hurt += (cause, amount, from) =>
         {

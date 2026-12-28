@@ -157,7 +157,18 @@ public sealed partial class GameServer
 
     private WorldCreatures.Person PreyOf(ServerPlayer p, bool below) => new(p.Id, p.State.Position,
         p.State.Swimming || _options.Data.Combat is not { } rules || InPeace(p, rules), below ? _terrain!.Map.Inside(p.World)?.Cellar.Id ?? uint.MaxValue : 0, p.State.Gliding || p.State is { Burden: Burden.Flyer, Grounded: false },
-        p.Pack.Worn.Max(s => s.Empty ? 0f : _options.Data.KindOf(s).Hides), p.LooksAt, OfferedBy(p));
+        p.Pack.Worn.Max(s => s.Empty ? 0f : _options.Data.KindOf(s).Hides), p.LooksAt, OfferedBy(p), Does: DoingOf(p));
+
+    /// <summary>What whoever fights them can see them do.</summary>
+    private static WorldCreatures.Act DoingOf(ServerPlayer p)
+    {
+        var does = p.State.Has(MoveFlags.Guarding) ? WorldCreatures.Act.Guards : WorldCreatures.Act.None;
+        var held = p.Pack.KindIn(p.Hand);
+        bool shoots = held?.Bow != null || held?.Loads != null;
+        if (p.State.Has(MoveFlags.Winding))
+            does |= WorldCreatures.Act.Winds | (shoots ? WorldCreatures.Act.Aims : 0);
+        return p.State.Has(MoveFlags.Down) ? does | WorldCreatures.Act.Lies : does;
+    }
 
     /// <summary>An animal strikes at everyone in front of it. Sleepers are left alone.</summary>
     private void Maul(WorldCreatures.Creature c)
@@ -294,6 +305,7 @@ public sealed partial class GameServer
 
     /// <summary>How much of a blow gets past the claws of a scorpion.</summary>
     private const float PastClaws = 0.2f;
+    private const uint BrokenGuardTicks = 36;
 
     /// <summary>The animal in front that a blow reaches, where the attacker saw it: whichever they aim at, or else the nearest.</summary>
     private (WorldCreatures.Creature Animal, float Distance, bool Aimed)? CreatureInFront(ServerPlayer p, double view, Vector3 forward, float reach)
@@ -350,6 +362,12 @@ public sealed partial class GameServer
         var herd = HerdOf(target);
         Vector3 where = PlaceOf(target, CurrentTick, CurrentTick), island = Frames.At(target.Frame, CurrentTick).Middle, there = Frames.At(target.Frame, CurrentTick).ToLocal(p.World);
         bool guarded = WorldCreatures.Guards(target, new Vector2(there.X, there.Z), CurrentTick);
+        if (guarded && heavy && target.Rules.Kind == CreatureKind.Chief)
+        {
+            // No shield stops that.
+            herd.Stun(target, CurrentTick, BrokenGuardTicks);
+            guarded = false;
+        }
         if (guarded)
             damage *= PastClaws;
         _writer.Begin(MessageType.CreatureHurt).VarUInt(target.Id);

@@ -3,7 +3,7 @@ using Cloudwall.Shared.Items;
 
 namespace Cloudwall.Server;
 
-/// <summary>Ships that pirates could fly, all of pieces that players have too. Ahead is -Z, and the first keel is at 0, 0, 0.</summary>
+/// <summary>The ships that pirates fly, all of pieces that players have too. Ahead is -Z, and the first keel is at 0, 0, 0.</summary>
 public static class PirateFleet
 {
     private sealed class Yard
@@ -86,6 +86,8 @@ public static class PirateFleet
         y.Add("helm", 0, 1, 2);
         y.Guns(0, 0, 1, 0);
         y.Add("chest", 0, 0, 3, 2);
+        // Sails alone are too slow against the wind to catch anyone.
+        y.Add("engine", 1, 0, 3);
         y.Mast(1, -1, 0, 3, Four);
         y.Sails(1, -1, 1, 2);
         y.Mast(0, 4, 1, 2, (0, -1), (-1, -1), (-1, 0));
@@ -116,6 +118,8 @@ public static class PirateFleet
         y.Add("helm", 0, 1, 3);
         y.Guns(0, 0, 1, 0);
         y.Add("chest", 0, 0, 4, 2);
+        y.Add("engine", 1, 0, 4);
+        y.Add("engine", 1, 0, 3);
         y.Mast(1, -2, 1, 4, Four);
         y.Sails(1, -2, 2, 3);
         y.Mast(1, 1, 0, 4, Four);
@@ -126,18 +130,19 @@ public static class PirateFleet
         y.Mast(2, 5, 1, 3, (0, -1), (-1, -1));
     }
 
-    /// <summary>Broad and tall, with a gun deck below, an open deck above it and a castle at the stern.</summary>
+    /// <summary>Broad and tall, with cannons on an open deck, rooms below it and a castle at the stern.</summary>
     private static void Galleon(Yard y)
     {
         y.Deck(0, -1, 1, -3, 3);
         y.Add("hull_3", -1, 0, -4);
         y.Add("half_hull_3", -1, 1, -4);
-        y.Sides(0, -1, 1, -3, 3, -1, 1);
+        y.Sides(0, -1, 1, -3, 3, -2, 0, 2);
         y.Across(0, -1, 1, 4, "wood_window");
         y.Deck(1, -1, 1, -3, 3, (0, 1));
         y.Rails(1, -1, 1, -3, 1);
         y.Add("wood_stairs", 0, 0, 1);
-        y.Guns(0, -1, 1, -1, 1);
+        // On the open deck, as a crew only walks on the highest one
+        y.Guns(1, -1, 1, -2, 0);
         y.Across(1, -1, 1, 2, "wood_wall", door: 0);
         y.Sides(1, -1, 1, 2, 3, 3);
         y.Across(1, -1, 1, 4, "wood_window");
@@ -147,6 +152,7 @@ public static class PirateFleet
         y.Add("wood_stairs", 1, 1, 1, 2);
         y.Add("helm", 0, 2, 2);
         y.Add("chest", -1, 1, 3, 2);
+        y.Add("engine", 1, 1, 3);
         // Two masts beside each other, as its middle is not on a line of the grid
         foreach (int z in new[] { -2, 0 })
         {
@@ -159,21 +165,22 @@ public static class PirateFleet
         y.Mast(2, 4, 2, 4, Four);
     }
 
-    /// <summary>Long and slim, with a gun deck of six cannons and three masts in one line.</summary>
+    /// <summary>Long and slim, with six cannons on an open deck and three masts in one line.</summary>
     private static void Frigate(Yard y)
     {
         y.Deck(0, 0, 1, -3, 4);
         y.Add("hull_2", 0, 0, -4);
         y.Add("half_hull_2", 0, 1, -4);
-        y.Sides(0, 0, 1, -3, 4, -2, 0, 2);
+        y.Sides(0, 0, 1, -3, 4, -3, -1, 1, 3);
         y.Across(0, 0, 1, 5, "wood_window");
         y.Deck(1, 0, 1, -3, 4, (0, 3));
         y.Rails(1, 0, 1, -3, 4);
         y.Across(1, 0, 1, 5, "wood_half_wall");
         y.Add("wood_stairs", 0, 0, 3);
-        y.Guns(0, 0, 1, -2, 0, 2);
+        y.Guns(1, 0, 1, -3, -1, 1);
         y.Add("helm", 0, 1, 2);
         y.Add("chest", 0, 0, 4, 2);
+        y.Add("engine", 1, 0, 4);
         foreach (int z in new[] { -2, 1 })
         {
             y.Mast(1, z, 1, 4, Four);
@@ -187,6 +194,18 @@ public static class PirateFleet
 
     private static readonly Dictionary<string, Action<Yard>> Ships = new() { ["sloop"] = Sloop, ["brig"] = Brig, ["frigate"] = Frigate, ["galleon"] = Galleon };
     public static IReadOnlyCollection<string> Names => Ships.Keys;
+
+    /// <summary>Which one comes next. The more people are up there, the larger they are.</summary>
+    public static string Pick(int people, Random dice)
+    {
+        float more = Math.Min(people, 6);
+        (string Name, float Chance)[] all = [("sloop", 4f), ("brig", 3f), ("frigate", 0.8f + more * 0.5f), ("galleon", 0.3f + more * 0.4f)];
+        float roll = dice.NextSingle() * all.Sum(s => s.Chance);
+        foreach (var (name, chance) in all)
+            if ((roll -= chance) < 0f)
+                return name;
+        return all[0].Name;
+    }
 
     /// <summary>The pieces of one, in no order. Throws if there is no such ship or item.</summary>
     public static List<(PieceKind Kind, Place At)> PiecesOf(string name, GameData data)

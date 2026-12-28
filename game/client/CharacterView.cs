@@ -97,6 +97,8 @@ public partial class CharacterView : Node3D
     // --- Moving --------------------------------------------------------------------------------
 
     private bool _posed, _stands, _down;
+    /// <summary>Whether they sit on the ground with their legs stretched out.</summary>
+    public bool Sits;
     /// <summary>Whether what they hold on to tries to throw them off.</summary>
     public bool Bucks;
     private Node3D? _glider;
@@ -204,6 +206,8 @@ public partial class CharacterView : Node3D
         if (_down)
             // Whoever comes into view asleep was lying there already.
             _body.Play("sleep", 0.5f, blend: _posed ? 0.22f : 0f);
+        else if (Sits)
+            _body.Play("sit", 0.4f, blend: _posed ? 0.3f : 0f);
         else if (_rides != null)
             _body.Play(Upright ? "idle" : "sit", 0.6f, blend: _posed ? -1f : 0f);
         else if (Is(MoveFlags.Gliding))
@@ -243,11 +247,11 @@ public partial class CharacterView : Node3D
         _body.Step(delta);
         float tilt = Is(MoveFlags.Staggered) ? 0.3f : Astride && Is(MoveFlags.Sprinting) ? -0.3f : Is(MoveFlags.Gliding) ? -0.35f : 0f;
         // Stretched out they lie at the surface, not as deep as their feet were.
-        _afloat = Mathf.MoveToward(_afloat, Is(MoveFlags.Swimming) && _rides == null && _body.Clip == "swim" ? 0.8f : 0f, delta * 1.5f);
+        _afloat = Mathf.MoveToward(_afloat, Sits ? -0.38f : Is(MoveFlags.Swimming) && _rides == null && _body.Clip == "swim" ? 0.8f : 0f, delta * 1.5f);
         _tilt = Mathf.Lerp(_tilt, tilt, 1f - Mathf.Exp(-10f * delta));
         _lean.Rotation = new Vector3(_tilt, 0, 0);
         _lean.Position = new Vector3(0, _seat, _glider != null ? -_tilt * -1.6f : 0f) + Vector3.Up * _afloat;
-        if (_rides is { Form: { Kind: ObjectKind.Boat, Boat: BoatKind.Canoe } })
+        if (Sits || _rides is { Form: { Kind: ObjectKind.Boat, Boat: BoatKind.Canoe } })
         {
             // It is too shallow for anything but legs stretched out.
             foreach (var (hip, knee, foot, side) in new[] { (_leftHip, _leftKnee, _leftFoot, -1f), (_rightHip, _rightKnee, _rightFoot, 1f) })

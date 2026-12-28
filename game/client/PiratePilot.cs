@@ -113,6 +113,26 @@ public sealed class PiratePilot : IPilot
         Check(Off().Length() <= near, $"is still {Off().Length():0.0} m from {to}");
     }
 
+    /// <summary>The nearest stairs that lead to the deck that someone is on, or away from the own one.</summary>
+    private (Vector2, float, Buttons) Climb(ShipFrame ship, NVector3 to)
+    {
+        var me = _session.Predicted.Position;
+        var way = PiecesOf(ship).Where(p => p.Shape == PieceShape.Stairs).Select(p =>
+        {
+            (float sin, float cos) = MathF.SinCos(p.At.Turn * MathF.PI / 2f);
+            NVector3 middle = new(p.At.X * 3f, p.At.Level * 3f, p.At.Z * 3f), down = new(sin, 0f, cos);
+            return (Low: middle + down * 2.2f, High: middle - down * 2.2f + new NVector3(0f, 3f, 0f));
+        }).SelectMany(s => new[] { (From: s.Low, To: s.High), (From: s.High, To: s.Low) }).Where(s => MathF.Sign(s.To.Y - s.From.Y) == MathF.Sign(to.Y - me.Y))
+            .Append((From: to, To: to)).MinBy(s => NVector3.Distance(s.From, me) + NVector3.Distance(s.To, to));
+        bool on = NVector2.Distance(new(me.X, me.Z), new(way.From.X, way.From.Z)) < 0.7f || MathF.Abs(MathF.IEEERemainder(me.Y, 3f)) > 0.25f;
+        var off = (on ? way.To : way.From) - me;
+        return (new Vector2(_step / 30 % 5 == 4 ? 0.6f : 0f, 1f), At(ship).FacingOut(MathF.Atan2(-off.X, -off.Z)), Buttons.None);
+    }
+
+    /// <summary>The way to the chest and the way to the helm on a brig, from the deck between its raised ends.</summary>
+    private static IEnumerable<NVector2> Down(ShipFrame ship) => [new(1.5f, 2.5f), new(0f, 3.4f), new(0f, 6f), new(0f, 11.4f)];
+    private static IEnumerable<NVector2> Up(ShipFrame ship) => [new(0f, 6f), new(0f, 3.4f), new(0.4f, 1.9f), new(1.2f, 0.4f), new(2.3f, 0.8f), new(2.7f, 2.2f), new(2.7f, 6f), new(0f, 9.1f)];
+
     private IEnumerable<(Vector2, float, Buttons)> Visit()
     {
         MovingFrame? island = null;
@@ -185,8 +205,8 @@ public sealed class PiratePilot : IPilot
         _notes.Add($"{_shots} shots until the first hit after {_step / Second} s, {(Theirs is { } near ? NVector3.Distance(At(near).Middle, _session.Here) : 0f):0} m away");
         foreach (var s in Wait(5, watch)) yield return s;
 
-        // To the bow, where there is nobody at first.
-        foreach (var s in Board(() => Theirs, new NVector3(0f, 0f, -1f))) yield return s;
+        // Between the cannons, with everyone around.
+        foreach (var s in Board(() => Theirs, new NVector3(1.5f, 0f, -1.4f))) yield return s;
         if (Theirs is not { } prize || _session.Predicted.Frame != prize.Id)
             yield break;
         Picture = "pirates-aboard";
@@ -198,24 +218,30 @@ public sealed class PiratePilot : IPilot
             var play = _fighter.Decide(_clock);
             if (i == 3 * Second)
                 Picture = "pirates-fight";
+            if (_fighter.Foe is { } foe && foe.PositionAt(_session.ViewTick(_clock), _session.Terrain) is var there && MathF.Abs(there.Y - _session.Predicted.Position.Y) > 1f)
+            {
+                // Up or down the stairs to whoever stays on another deck
+                yield return Climb(prize, there);
+                continue;
+            }
             // It thinks as if the deck stood still and had no end.
             (float sin, float cos) = MathF.SinCos(play.Yaw);
             var next = _session.Predicted.Position + new NVector3(cos * play.X - sin * play.Y, 0f, -sin * play.X - cos * play.Y) * 1.2f;
-            bool falls = MathF.Abs(next.X) > 4f || next.Z is < -1f or > 13f;
+            bool falls = prize.Hull?.Buildings.Values.FirstOrDefault() is not { } hull || float.IsNaN(Decks.TopAt(hull, next.X, next.Z));
             yield return (falls ? default : new Vector2(play.X, play.Y), At(prize).FacingOut(play.Yaw), play.Buttons);
         }
         Check(_told.Contains(PirateNews.Beaten), $"they are not beaten, {_slain} are dead");
         Check(_session.HuntedBy == 0, "is still hunted");
         _notes.Add($"{_slain} slain, {_deaths} deaths, {_session.Vitals?.Health:0} health left");
 
-        // Their chest is on the right side at the stern, and the helm is in the middle.
+        // Their chest is below the deck at the stern, behind a door beside the stairs, and the helm above it.
         var chest = PiecesOf(prize).First(p => p.Shape == PieceShape.Chest);
-        foreach (var s in Walk(new NVector2(1.6f, 11f), 0.8f, 8)) yield return s;
+        foreach (var at in Down(prize)) foreach (var s in Walk(at, 0.7f, 8)) yield return s;
         _session.UsePiece(chest.Id);
         foreach (var s in Until(() => _session.Chest is { } open && open.Slots.Any(c => !c.Empty), "their chest opens and there is something in it", 5)) yield return s;
         _notes.Add($"{_session.Chest?.Slots.Count(c => !c.Empty)} stacks in the chest");
         _session.CloseChest();
-        foreach (var s in Walk(new NVector2(0f, 9.6f), 0.35f, 8)) yield return s;
+        foreach (var at in Up(prize)) foreach (var s in Walk(at, 0.45f, 8)) yield return s;
         // The server is a moment behind, and has to see it stand there.
         foreach (var s in Wait(15)) yield return s;
         _session.UsePiece(PiecesOf(prize).First(p => p.Shape == PieceShape.Helm).Id);

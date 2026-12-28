@@ -91,7 +91,7 @@ public sealed partial class FleetTests
         Assert.NotNull(s.Server.HerdOn(far.Id));
         var middle = Now(s, far).Middle;
         Assert.True(new Vector2(middle.X, middle.Z).Length() > s.Map.Land.EdgeRadius(middle.X, middle.Z));
-        Assert.Contains(told, t => t.Contains("pirate ship is"));
+        Assert.Contains(told, t => t.Contains("A pirate sloop is"));
     }
 
     [Fact]
