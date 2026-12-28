@@ -340,6 +340,7 @@
     { "Name": "falls", "Loud": -20, "Start": 60, "Most": 24, "Loop": 2, "Above": 60, "Pitch": 0.7, "From": ["ambient/stream.ogg"] },
     { "Name": "fire", "Loud": -22, "Most": 28, "Loop": 1.5, "Above": 80, "From": ["fireplace-sound-loop/*"] },
     { "Name": "boiling", "Loud": -24, "Start": 40, "Most": 14, "Loop": 1.5, "Above": 100, "From": ["general-household-sound-effects/*boilingwater01*"] },
+    { "Name": "lava", "Loud": -23, "Start": 40, "Most": 20, "Loop": 2, "Above": 40, "Below": 1600, "Pitch": 0.38, "From": ["general-household-sound-effects/*boilingwater01*"] },
     { "Name": "frying", "Loud": -24, "Start": 15, "Most": 14, "Loop": 1.5, "Above": 200, "From": ["general-household-sound-effects/*fryingpan01*"] },
     { "Name": "ui-over", "Loud": -30, "From": ["library/kenney-interface-sounds/*tick_002.wav"] },
     { "Name": "ui-click", "Loud": -22, "From": ["library/kenney-interface-sounds/*select_002.wav"] },

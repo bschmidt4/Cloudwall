@@ -159,7 +159,7 @@ Frog Croaks, by EZduzziteh
     frog-calls, toad-warns
 General Household Sound Effects, by bretbernhoft
     https://opengameart.org/content/general-household-sound-effects
-    boiling, frying
+    boiling, frying, lava
 Gorilla Sounds, by AntumDeluge
     https://opengameart.org/content/gorilla-sounds
     bear-strikes, cat-warns
