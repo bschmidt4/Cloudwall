@@ -547,10 +547,13 @@ public partial class CharacterView : Node3D
         }
         Cover(_body);
         Burn(deed == Spell.Thrust);
+        if (deed == Spell.Thrust && _engine == EngineDoes.Kick)
+            Sounds.At("engine-kick", _grip.GlobalPosition);
         static StandardMaterial3D Sheen(Color color) => new() { AlbedoColor = color, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
     }
 
     private Node3D? _burns;
+    private EngineDoes _engine;
 
     /// <summary>What comes out of the engine in their hand while it runs.</summary>
     private void Burn(bool runs)
@@ -577,6 +580,7 @@ public partial class CharacterView : Node3D
             return;
         (_held, _find) = (item, find);
         _weapon = _bow = _staff = _large = false;
+        _engine = EngineDoes.None;
         _tool?.QueueFree();
         _tool = _tip = null;
         if (item is not { } index || index >= data.Items.Count)
@@ -591,6 +595,7 @@ public partial class CharacterView : Node3D
         }
         // Used once for each press, so holding the button swings nothing.
         _staff = kind.Spell != null || kind.Grapple > 0 || kind.Engine != null;
+        _engine = kind.Engine?.Does ?? EngineDoes.None;
         _bow = kind.Bow != null;
         _large = kind.Loads != null || kind.Bow is { Gun: true };
         _weapon = kind.Weapon != null && !_bow && !_large && !_staff;
@@ -735,6 +740,8 @@ public partial class CharacterView : Node3D
         if (_mount is BoatModel boat)
             Row(boat);
         _body.Settle();
+        if (_burns != null && _engine is (EngineDoes.Jet or EngineDoes.Lift))
+            Sounds.Keep(this, _engine == EngineDoes.Jet ? "engine-jet" : "engine-lift", _burns.GlobalPosition, 1f);
         if (_flash <= 0f)
             return;
         _flash = Mathf.MoveToward(_flash, 0f, (float)delta * 3f);

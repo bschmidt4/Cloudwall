@@ -248,6 +248,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _objects?.Fired(at, way);
         };
         _arrows.Hit += _guns.Struck;
+        _arrows.Hit += _ships.Scar;
         _arrows.Splashed += _guns.Splash;
         AddChild(_strikes = new StrikeField(_session, _charges, _atmosphere));
         AddChild(_happenings = new HappeningField(_session, _hud, _atmosphere));
@@ -384,7 +385,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role == "deckhand" ? new ShipPilot(_session, args.Get("name", ""), args.Get("deckhands", 4), _ships)
                     : role is "captain" or "sailmate" or "docker" ? new CaptainPilot(_session, role, _ships, Prompt)
                     : role is "harpooner" or "harpooned" or "far-harpooner" or "far-harpooned" ? new HarpoonPilot(_session, role.EndsWith("harpooner"), role.StartsWith("far-"), Prompt, _guns, _tethers, _rocking)
-                    : role is "broadsider" or "carpenter" ? new BroadsidePilot(_session, role, Prompt, _guns, () => _hud.Jobs.Text)
+                    : role is "broadsider" or "carpenter" ? new BroadsidePilot(_session, role, Prompt, _guns, () => _hud.Jobs.Text, () => _ships.Holes)
                     : role is "smuggler" or "lodger" ? new PiratePilot(_session, role, Prompt, () => _hud.Jobs.Text)
                     : role == "rafter" ? new RaftPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)

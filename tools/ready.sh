@@ -11,3 +11,9 @@ ready() {
   echo "the server did not get ready:"; tail -n 8 "$1"
   return 1
 }
+# heard LOG NAME…: whether whoever played with --sounds heard all of these.
+heard() {
+  local log=$1 n bad=0; shift
+  for n in "$@"; do grep -a "\[sounds\]" "$log" | grep -q "[] ]$n=" || { echo "PROBLEM: $(basename "$log" .log) never heard $n"; bad=1; }; done
+  return $bad
+}

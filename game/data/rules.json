@@ -577,7 +577,11 @@
     // On a ship the same pieces take this many times as much, and can be repaired sooner, or nobody could save one that is under fire.
     // Not one that is tied up at a mooring post in its owner's base. That is like a house, and gets tougher while they are away.
     "ships": 3,
-    "shipMendWaitSeconds": 5
+    "shipMendWaitSeconds": 5,
+    // A cannonball does this many times its damage to a ship that flies, and one from pirates this many, who should leave time for repairs. Everything
+    // but balloons within "splinterReach" meters of the hole takes this part of it as well.
+    "cannonsOnShips": 3, "piratesOnShips": 1.8,
+    "splinters": 0.25, "splinterReach": 2.2
   },
   // What a shot with a cannon takes and does, to people and to what is built. It turns this many degrees to each side, and aims from
   // "lowest" to "highest". To turn it further, someone has to pull it around. One on a ship aims as "ship" says, and breaks nothing that is built

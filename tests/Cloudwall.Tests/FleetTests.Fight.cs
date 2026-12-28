@@ -95,6 +95,24 @@ public sealed partial class FleetTests
     }
 
     [Fact]
+    public void A_cannonball_makes_a_hole_in_a_ship_and_splinters_harm_what_is_around_it()
+    {
+        var s = Sky();
+        Ship ship = Armed(s, ("ship_cannon", new Place(1, 0, 1, 3))), other = Launch(s, High + new Vector3(45f, 0f, 0f), "ben");
+        var ann = Gunner(s, ship, "Ann", 1);
+        var cannon = ship.Home.Pieces.Single(p => p.Shape == PieceShape.Cannon);
+        var floor = other.Home.Pieces.First(p => p.Shape == PieceShape.Floor);
+        int before = other.Home.Pieces.Count;
+        Load(s, ann, cannon.Id);
+        var (yaw, pitch) = Towards(s, ship, cannon, Now(s, other).ToWorld(other.Home.MiddleOf(floor)));
+        ann.UseShipCannon(cannon.Id, fires: true, yaw, pitch);
+        s.Run(45);
+        Assert.True(other.Home.Pieces.Count < before);
+        Assert.Contains(other.Home.Pieces, p => s.Server.WornOf(p.Id) is > 0.1 and < 0.6);
+        Assert.All(other.Home.Pieces.Where(p => p.Shape == PieceShape.Balloon), p => Assert.Equal(0.0, s.Server.WornOf(p.Id)));
+    }
+
+    [Fact]
     public void A_cannon_on_deck_hits_another_ship_but_never_a_house()
     {
         var s = Sky();
@@ -115,7 +133,8 @@ public sealed partial class FleetTests
         s.Run(45);
         Assert.Single(shots);
         Assert.False(cannon.Open);
-        Assert.Equal(400.0 / 600.0, s.Server.WornOf(target), 0.01);
+        // One shot is enough for a balloon.
+        Assert.DoesNotContain(other.Home.Pieces, p => p.Id == target);
         Assert.All(ship.Home.Pieces, p => Assert.InRange(s.Server.WornOf(p.Id), 0.0, 0.001));
 
         // The same shot at a house up there, which can't be: it stays whole.

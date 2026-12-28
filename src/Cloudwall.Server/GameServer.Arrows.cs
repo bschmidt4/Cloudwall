@@ -267,7 +267,7 @@ public sealed partial class GameServer
         {
             if (arrow.Shot.Rope != 0)
                 Stick(arrow, struck, Frames.At(struck, when + arrow.Lead).ToLocal(place), Frames.At(struck, when + arrow.Lead).In(flying));
-            Smash(place, arrow.Shot.Breaks, onlyWood: arrow.Shot.Look == ShotLook.Fire, struck, when + arrow.Lead, arrow.Shot.OnlyShips);
+            Smash(place, arrow.Shot.Breaks, onlyWood: arrow.Shot.Look == ShotLook.Fire, struck, when + arrow.Lead, arrow.Shot.OnlyShips, ball: arrow.Shot.Look == ShotLook.Cannonball, pirates: arrow.By == null);
             if (arrow.By != null)
                 Provoke(struck, arrow.By);
             else

@@ -18,6 +18,7 @@ public partial class ShipField(ClientSession session) : Node3D
         public readonly Node3D Root = new();
         public BuildingField? Hull;
         public BalloonField? Balloons;
+        public readonly Scars Scars = new();
         /// <summary>What moves on it, for as long as this many pieces are there.</summary>
         public readonly Node3D Moving = new();
         public int Pieces = -1;
@@ -149,6 +150,35 @@ public partial class ShipField(ClientSession session) : Node3D
             _shots[which] = (on.Root.Basis.Inverse() * way, Time.GetTicksMsec());
     }
 
+    public override void _Ready() => session.ConditionTold += OnTold;
+    public override void _ExitTree() => session.ConditionTold -= OnTold;
+
+    private void OnTold(uint piece, float worn, bool mine)
+    {
+        if (worn < 0.01f)
+            foreach (var its in _drawn.Values)
+                its.Scars.Mended(piece);
+    }
+
+    /// <summary>For checks: how many holes can be seen.</summary>
+    public int Holes => _drawn.Values.Sum(d => d.Scars.Count);
+
+    /// <summary>A cannonball leaves a hole in whatever is still there where it hit.</summary>
+    public void Scar(Vector3 at, Vector3 way, ShotLook look)
+    {
+        if (look != ShotLook.Cannonball)
+            return;
+        foreach (var its in _drawn.Values)
+        {
+            var place = (its.Root.Transform.AffineInverse() * at).ToShared();
+            if (its.Frame.Hull?.PiecesNear(place, 1.6f).Where(p => p.Piece.Shape is not (PieceShape.Balloon or PieceShape.Sail or PieceShape.MastSail)).OrderBy(p => p.Distance).FirstOrDefault() is not { Piece: { } piece } hit)
+                continue;
+            var surface = hit.Building.BoxesOf(piece).Select(b => b.Nearest(place)).MinBy(p => System.Numerics.Vector3.DistanceSquared(p, place));
+            its.Scars.Add(piece.Id, surface.ToGodot(), its.Root.Basis.Inverse() * way);
+            return;
+        }
+    }
+
     public void Rock(Rocking rocking)
     {
         foreach (var (id, its) in _drawn)
@@ -198,6 +228,7 @@ public partial class ShipField(ClientSession session) : Node3D
                 {
                     its.Root.AddChild(its.Hull = new BuildingField(ship.Hull, ship: true));
                     its.Root.AddChild(its.Moving);
+                    its.Root.AddChild(its.Scars);
                     its.Root.AddChild(its.Balloons = new BalloonField(ship.Hull));
                 }
             }
@@ -205,7 +236,10 @@ public partial class ShipField(ClientSession session) : Node3D
             its.Root.Transform = new Transform3D(new Basis(Vector3.Up, at.Yaw), at.Middle.ToGodot());
             if (ship.Hull == null)
                 continue;
+            int pieces = its.Pieces;
             Rig(its, ship.Hull);
+            if (pieces != its.Pieces)
+                its.Scars.Keep(p => ship.Hull.Find(p) != null);
             its.Balloons!.Draw(at, passed, people, clock);
             var state = session.StateOf(ship.Id);
             its.Hull!.Furled = state.Throttle <= 0;

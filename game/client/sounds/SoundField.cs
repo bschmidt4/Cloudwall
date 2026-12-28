@@ -62,6 +62,7 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
         session.MakingChanged += OnMaking;
         session.ToolBroke += OnBroke;
         session.Strengthened += OnStrong;
+        session.Learned += OnLearned;
         session.Revealed += OnRevealed;
         session.ChestChanged += OnChest;
         session.WaresChanged += OnWares;
@@ -93,6 +94,7 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
         session.MakingChanged -= OnMaking;
         session.ToolBroke -= OnBroke;
         session.Strengthened -= OnStrong;
+        session.Learned -= OnLearned;
         session.Revealed -= OnRevealed;
         session.ChestChanged -= OnChest;
         session.WaresChanged -= OnWares;
@@ -306,6 +308,7 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
     private void OnDealt(TradeResult result, int coins) => Sounds.Flat(result is TradeResult.Bought or TradeResult.Sold or TradeResult.Paid or TradeResult.Thanks ? "coins" : result is TradeResult.TookJob ? "page" : result is TradeResult.GaveUp ? "ui-close" : "ui-no", 4f);
     private void OnRefused(BuildProblem problem) => Sounds.Flat("ui-no");
     private void OnStrong(Power power) => Sounds.Flat("ui-strong", 4f);
+    private void OnLearned(Gift gift) => Sounds.Flat("ui-strong", 4f, 0.8f);
     private void OnMet(uint id, string name) => Sounds.Flat("ui-learned");
     private void OnNews(string text) => Sounds.Flat("ui-news", 3f);
 
@@ -340,6 +343,11 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
                 Sounds.At("put-down", at, item.Kind == ObjectKind.Trunk ? -2f : 3f, item.Kind == ObjectKind.Trunk ? 0.7f : 0.8f);
             return;
         }
+        if (item.Kind == ObjectKind.Drop && !item.Resting)
+        {
+            _falling.TryAdd(item.Id, (_time, float.NaN, 0f));
+            return;
+        }
         if (first && near && New && item.Frame == 0 && item.Kind is ObjectKind.Drop or ObjectKind.Bench or ObjectKind.Campfire or ObjectKind.Cart)
             Sounds.At("put-down", at, item.Kind == ObjectKind.Drop ? -4f : 2f, item.Kind == ObjectKind.Drop ? 1.2f : 0.9f);
     }
@@ -347,10 +355,41 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
     private void OnGone(uint id)
     {
         _seen.Remove(id);
+        _falling.Remove(id);
         _rolling.Remove(id);
         _fallen.Remove(id);
         _burning.Remove(id);
     }
+
+    /// <summary>Dropped things in the air: when each was last looked at, how high it was then and how fast it rose.</summary>
+    private readonly Dictionary<uint, (double Since, float Height, float Rises)> _falling = [];
+
+    /// <summary>Lets what was dropped be heard each time it hits something, by what it is made of and how fast it was.</summary>
+    private void Land(double tick)
+    {
+        foreach (uint id in _falling.Keys.ToList())
+        {
+            if (!session.Objects.TryGetValue(id, out var item))
+            {
+                _falling.Remove(id);
+                continue;
+            }
+            var (since, height, rises) = _falling[id];
+            // Shorter than this, two pictures say little about how fast it is.
+            if (_time - since < 0.045)
+                continue;
+            float now = item.Lay(tick).Position.Y, speed = float.IsNaN(height) ? 0f : (now - height) / (float)(_time - since);
+            if (rises < -1.2f && speed > rises * 0.4f && New && item.Latest.Position.ToGodot() is var at && at.DistanceTo(_here) < 25f)
+                Sounds.At(LandOf(item.Items), at, Quieter(-rises, 6f), 0.85f);
+            if (item.Resting && tick >= item.LatestTick)
+                _falling.Remove(id);
+            else
+                _falling[id] = (_time, now, speed);
+        }
+    }
+
+    /// <summary>A bag of several things is soft too.</summary>
+    private string LandOf(ItemStack items) => items.Empty ? "land" : TakeOf(session.Data.KindOf(items)) is var taken && taken is "take-metal" or "take-stone" or "take-wood" or "coins" ? taken : "land";
 
     /// <summary>A felled tree crashes once it has tipped over, not when it lies still.</summary>
     private void Topple()
@@ -449,10 +488,20 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
 
     private void OnArrow(RemoteArrow arrow)
     {
-        if (arrow.Look is not (ShotLook.Arrow or ShotLook.FireArrow) || arrow.EndsAt is not { } ends || arrow.End == ArrowEnd.Lost)
+        if (arrow.Look is not (ShotLook.Arrow or ShotLook.FireArrow or ShotLook.Orb) || arrow.EndsAt is not { } ends || arrow.End == ArrowEnd.Lost)
             return;
-        Sounds.At(arrow.End == ArrowEnd.Stuck ? "arrow-hit" : "arrow-hit-body", arrow.Shown(ends, session.FrameNow, session.Frames).ToGodot());
+        Vector3 at = arrow.Shown(ends, session.FrameNow, session.Frames).ToGodot();
+        if (arrow.Look != ShotLook.Orb || arrow.End != ArrowEnd.Stuck)
+        {
+            Sounds.At(arrow.End == ArrowEnd.Stuck ? "arrow-hit" : arrow.Look == ShotLook.Orb ? "hit" : "arrow-hit-body", at);
+            return;
+        }
+        float fast = arrow.Flight.VelocityAt(ends).Length();
+        Sounds.At(arrow.Find.Form switch { BladeForm.Smooth => "ball-bounces", BladeForm.Hollow => "ball-hollow", BladeForm.Studded => "ball-sticks", _ => "ball-heavy" }, at, Quieter(fast, 16f));
     }
+
+    /// <summary>In decibels, for something that was slower than what it was recorded for.</summary>
+    private static float Quieter(float speed, float full) => Mathf.Clamp(20f * MathF.Log10(MathF.Max(speed, 0.1f) / full), -18f, 2f);
 
     // --- All the time --------------------------------------------------------------------------
 
@@ -477,6 +526,7 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
             me.Speak("hurt");
         _cries = false;
         Topple();
+        Land(tick);
         if (_ground != session.Terrain)
         {
             if (_ground != null)
