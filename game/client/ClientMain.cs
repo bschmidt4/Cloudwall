@@ -29,6 +29,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private GodotCollision _collision = null!;
     private IPilot? _autopilot;
     private bool _fell;
+    /// <summary>Where a robot was lately, to tell how it came to fall.</summary>
+    private readonly Queue<string> _trail = [];
     private readonly Camera3D _camera = new() { Fov = 65, Far = 6000 };
     private readonly Hud _hud = new();
     private CharacterView _self = null!;
@@ -134,6 +136,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         AddChild(_downfall);
 
         _collision = new GodotCollision(GetWorld3D().Space) { Watching = () => _session.Here };
+        CharacterView.LedgeOver = (feet, facing) => Locomotion.LedgeOver(feet.ToShared(), facing, 2.05f, _collision);
         var net = LiteNetTransport.Connect(host, args.Get("port", SimConfig.DefaultPort));
         _session = new ClientSession(net, playerName, _collision, lands: Mainland.Find) { Guise = guise, Key = key, Password = password };
         _flyers = new FlyerField(_session, _hud);
@@ -318,7 +321,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _self.Flash();
             _hud.ShowHurt(amount, from);
             if (_autopilot != null)
-                GD.Print($"[hurt] {cause} {amount} at {_session.Predicted.Position}");
+                GD.Print($"[hurt] {cause} {amount} at {_session.Predicted.Position}" + (cause == DeathCause.Fell ? $", came from {string.Join(", ", _trail.Where((_, i) => i % 4 == 0))}" : ""));
             // None of the others ever jump off anything, so it would be the ground, stairs or a cave that count as a fall.
             _fell |= cause == DeathCause.Fell && _autopilot is not (null or FightPilot or GlidePilot or FallPilot or RopePilot or FlyPilot or LootPilot);
         };
@@ -1452,6 +1455,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _joinedAt = Math.Min(_joinedAt, _clock);
         _previous = _session.Predicted;
         _previousOffset = _session.VisualOffset;
+        if (_autopilot != null)
+        {
+            if (_trail.Count == 80)
+                _trail.Dequeue();
+            _trail.Enqueue($"{_previous.Frame}:{_previous.Position.X:0.0}/{_previous.Position.Y:0.0}/{_previous.Position.Z:0.0} {_previous.Velocity.Y:0}{(_previous.Grounded ? "" : "~")}");
+        }
         var (move, yaw, buttons) = _autopilot?.Decide(_clock) ?? ReadControls();
         _ships.Rudder = Mathf.Abs(move.X) > 0.01f ? Mathf.Sign(move.X) : 0;
         _yaw = yaw;

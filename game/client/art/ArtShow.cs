@@ -170,15 +170,22 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         if (does == "ride")
             person.Ride(new Ridden(new ObjectForm(ObjectKind.Horse)));
         person.Sits = does == "sit";
+        // "vault+0.9" pulls themselves up over a ledge that is 0.9 m above their feet by now.
+        if (does.StartsWith("vault"))
+        {
+            person.Below = does.Split('+')[1].ToFloat();
+            does = "vault";
+            person.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.9f, 0.5f, 0.6f) }, Position = new Vector3(0, person.Below.Value - 0.25f, -Locomotion.CapsuleRadius - 0.3f) });
+        }
         bool struck = false;
         _acts.Add((age, delta) =>
         {
             var flags = does switch
             {
-                "wind" or "aim" => MoveFlags.Winding, "guard" => MoveFlags.Guarding, "swim" => MoveFlags.Swimming, "climb" => MoveFlags.Climbing, "glide" => MoveFlags.Gliding, "sleep" => MoveFlags.Down, "stun" => MoveFlags.Staggered,
+                "wind" or "aim" => MoveFlags.Winding, "guard" => MoveFlags.Guarding, "swim" => MoveFlags.Swimming, "climb" or "vault" => MoveFlags.Climbing, "glide" => MoveFlags.Gliding, "sleep" => MoveFlags.Down, "stun" => MoveFlags.Staggered,
                 _ => MoveFlags.None,
-            } | (does is "swim" or "climb" or "glide" or "jump" or "fall" ? 0 : MoveFlags.Grounded);
-            var way = does switch { "walk" => new Vector3(0, 0, -1.7f), "run" => new Vector3(0, 0, -5.5f), "swim" => new Vector3(0, 0, -2f), "climb" => new Vector3(0, 1.4f, 0), "fall" => new Vector3(0, -12f, 0), _ => default };
+            } | (does is "swim" or "climb" or "vault" or "glide" or "jump" or "fall" ? 0 : MoveFlags.Grounded);
+            var way = does switch { "walk" => new Vector3(0, 0, -1.7f), "run" => new Vector3(0, 0, -5.5f), "swim" => new Vector3(0, 0, -2f), "climb" or "vault" => new Vector3(0, 1.4f, 0), "fall" => new Vector3(0, -12f, 0), _ => default };
             person.Tread(way * age, 0f, 0, delta);
             person.Pose(0f, flags, swings: false);
             if (does == "swing" && !struck && _frame > 22)

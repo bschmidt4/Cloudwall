@@ -315,18 +315,19 @@ public partial class CharacterView : Node3D
                 _body.Play("tread");
         }
         else if (Is(MoveFlags.Climbing))
-            _body.Play("climb", Mathf.Clamp((_pace.Y + Mathf.Abs(_pace.X)) / 1.5f, -1.3f, 1.3f));
+            _body.Play("climb", Mathf.Clamp(_pace.Y + Mathf.Abs(_pace.X), -1.7f, 1.7f));
         else if (_rolls > 0f)
         {
             if (_body.Clip != "roll")
                 _body.Restart("roll", 1.83f / RollSeconds * 0.85f, 0.15f);
         }
-        else if (_airborne > 0.12f)
+        // Whoever jumps is off the ground at once. Those who only step off something small go on walking.
+        else if (_airborne > 0.12f || _airborne > 0f && _pace.Y > 1.5f)
         {
             if (_pace.Y < -9f)
                 _body.Play("fall");
             else if (_body.Clip != "jump")
-                _body.Play("jump", 0.9f, 0.55f, 0.1f);
+                _body.Play("jump", 0.75f, 0.52f, 0.06f);
         }
         else if (over < 0.35f)
             _body.Play("idle");
@@ -384,6 +385,52 @@ public partial class CharacterView : Node3D
         _body.Point(_rightHip, _rightKnee, new Vector3(0.72f, -0.55f, -0.42f));
         _body.Point(_leftKnee, _leftFoot, new Vector3(0.06f, -1f, 0.28f));
         _body.Point(_rightKnee, _rightFoot, new Vector3(-0.06f, -1f, 0.28f));
+    }
+
+    // --- Ledges --------------------------------------------------------------------------------
+
+    /// <summary>Tells how far above someone's feet the ledge is that they can get their hands onto, from where they are in the world and which way they look.</summary>
+    public static Func<Vector3, float, float?>? LedgeOver { get; set; }
+
+    /// <summary>For pictures: how far above their feet a ledge is, wherever they are.</summary>
+    public float? Below { get; set; }
+
+    /// <summary>How high the ledge is that they hold on to, where they are.</summary>
+    private float _ledge;
+    /// <summary>1 while their hands are on it.</summary>
+    private float _holds;
+
+    /// <summary>Climbers put their hands on the ledge once they reach it, and leave them there until they have pushed themselves up over it.</summary>
+    private void Vault(float delta)
+    {
+        bool climbs = (_flags & MoveFlags.Climbing) != 0;
+        if (climbs && IsInsideTree() && _was is { } at && (Below ?? LedgeOver?.Invoke(GlobalPosition, GlobalRotation.Y)) is { } found)
+            _ledge = at.Y + found;
+        else if (climbs)
+            _ledge = float.NegativeInfinity;
+        float over = _was is { } feet ? _ledge - feet.Y : float.NegativeInfinity;
+        bool holds = over is > 0.35f and < 3f && !_down && _rides == null && (climbs || !_stands);
+        _holds = Mathf.MoveToward(_holds, holds ? 1f : 0f, delta * (holds ? 9f : 6f));
+        if (_holds <= 0f || !float.IsFinite(over))
+            return;
+        // One knee comes up onto it, and the back bends over it.
+        float up = Mathf.SmoothStep(1.35f, 0.6f, over) * _holds;
+        if (up > 0f)
+        {
+            _body.Turn(_chest, new Quaternion(Vector3.Right, -0.8f * up));
+            // Not in a long robe, where the knee would come out at the front.
+            if (_binds)
+                up *= 0.35f;
+            _body.Point(_leftHip, _leftKnee, new Vector3(-0.12f, 0.25f, -1f), up);
+            _body.Point(_leftKnee, _leftFoot, new Vector3(0f, -1f, 0.35f), up);
+            _body.Point(_rightHip, _rightKnee, new Vector3(0.06f, -1f, 0.1f), up);
+            _body.Point(_rightKnee, _rightFoot, new Vector3(0f, -1f, 0.25f), up);
+        }
+        foreach (var (arm, elbow, hand, side) in new[] { (_leftArm, _leftElbow, _leftHand, -1f), (_rightArm, _rightElbow, _rightHand, 1f) })
+        {
+            var there = _body.ToLocal(ToGlobal(new Vector3(side * 0.24f, over - 0.04f, -Locomotion.CapsuleRadius - 0.12f)));
+            Grasp(arm, elbow, hand, _body.PoseOf(hand).Origin.Lerp(there, Mathf.SmoothStep(0f, 1f, _holds)), new Vector3(side * 0.8f, -0.3f, 0.5f));
+        }
     }
 
     // --- Arms ----------------------------------------------------------------------------------
@@ -852,6 +899,7 @@ public partial class CharacterView : Node3D
         Move((float)delta);
         _steps.Step(this, _pace, _flags, _rides, _rolls > 0f, _down || Sits, (float)delta);
         Reach((float)delta);
+        Vault((float)delta);
         if (_mount is BoatModel boat)
             Row(boat);
         _body.Settle();

@@ -27,6 +27,9 @@ public static partial class Locomotion
     /// <summary>Overhangs steeper than this can't be climbed.</summary>
     private const float MaxOverhang = -0.35f;
     private const float WallReach = 0.7f;
+    /// <summary>How far above their feet climbers get their hands onto a ledge. From there they pull themselves up at once.</summary>
+    public const float VaultReach = 1.75f;
+    private const float VaultPace = 2.3f;
 
     /// <summary>Wading slows a character down, to half speed when chest deep.</summary>
     private static float WadeFactor(float depth) => 1f - 0.5f * Math.Clamp((depth - 0.4f) / 1f, 0f, 1f);
@@ -57,6 +60,16 @@ public static partial class Locomotion
         return true;
     }
 
+    /// <summary>How far above their feet the top of the wall is that someone holds on to, or null if it is out of reach or there is no room on it.</summary>
+    public static float? LedgeOver(Vector3 feet, float facing, float reach, ICollisionWorld world)
+    {
+        Vector3 toward = Forward(facing), up = new(0f, reach, 0f);
+        if (world.Sweep(feet, up, out _) || !world.Sweep(feet, toward * WallReach, out var wall))
+            return null;
+        Vector3 over = toward * (wall.Travel.Length() + CapsuleRadius + 0.1f);
+        return !world.Sweep(feet + up, over, out _) && world.Sweep(feet + up + over, -up, out var top) && top.Normal.Y >= MinFloorY && reach + top.Travel.Y is > 0.05f and var rise ? rise : null;
+    }
+
     private static void Climb(ref MoveState s, ref Vector3 feet, Vector2 move, bool jump, bool drop, ICollisionWorld world)
     {
         Vector3 toward = Forward(s.Facing);
@@ -80,8 +93,8 @@ public static partial class Locomotion
 
         if (!world.Sweep(feet, toward * WallReach, out var wall))
         {
-            // Nothing in front: this is the top, so hop onto it. Otherwise the wall was taken away.
-            LetGo(ref s, move.Y > 0f ? toward * 3f + new Vector3(0f, 4f, 0f) : Vector3.Zero);
+            // Nothing in front: this is the top, so hop onto it, and not past it if it is only a mast. Otherwise the wall was taken away.
+            LetGo(ref s, move.Y > 0f ? toward * 2f + new Vector3(0f, 2.5f, 0f) : Vector3.Zero);
             return;
         }
         // Someone may climb from a cliff onto a wall that is too smooth. A ledge at the top can still be reached.
@@ -113,7 +126,8 @@ public static partial class Locomotion
         Vector3 right = Vector3.Normalize(Vector3.Cross(toward, up));
         Vector3 before = feet;
         feet += wall.Travel;
-        Vector3 motion = (up * move.Y + right * move.X) * (ClimbSpeed * s.Pace * SimConfig.TickDelta);
+        float pace = move.Y > 0f && LedgeOver(feet, s.Facing, VaultReach, world) != null ? VaultPace : 1f;
+        Vector3 motion = (up * move.Y * pace + right * move.X) * (ClimbSpeed * s.Pace * SimConfig.TickDelta);
         for (int i = 0; i < MaxSlides && motion.LengthSquared() > 1e-8f; i++)
         {
             if (!world.Sweep(feet, motion, out var hit))
