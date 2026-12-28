@@ -816,6 +816,8 @@ public sealed class ClientSession : IDisposable
     public event Action<PirateNews, ushort>? PiratesTold;
     /// <summary>The pirate ship that is after the player, or 0.</summary>
     public ushort HuntedBy => _hunters.Count > 0 ? _hunters[^1] : (ushort)0;
+    /// <summary>How many of their ships are after the player.</summary>
+    public int Hunters => _hunters.Count;
     private readonly List<ushort> _hunters = [];
     /// <summary>Gets into a boat that someone rows.</summary>
     public void Board(uint driver) => Ask(MessageType.Board, driver);

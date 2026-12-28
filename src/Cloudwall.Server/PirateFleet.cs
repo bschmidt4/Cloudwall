@@ -232,6 +232,17 @@ public static class PirateFleet
         return New(Math.Max(0, Array.FindIndex(PirateYard.Sizes, size => (at -= Chance(size)) < 0f)), dice);
     }
 
+    /// <summary>The same, but now and then it is a large one with some small ones around it. The more people there are, the more often, and the more of them.</summary>
+    public static string[] PickAll(int people, Random dice) => dice.NextSingle() < 0.12f + 0.06f * Math.Min(people, 6) ? Together(people, dice) : [Pick(people, dice)];
+
+    /// <summary>A large ship first, and then the small ones that fly with it.</summary>
+    public static string[] Together(int people, Random dice)
+    {
+        // For one or two people a corsair with one or two others is more than enough.
+        bool many = people > 2;
+        return [New(many && dice.Next(3) != 0 ? 3 : 2, dice), .. Enumerable.Range(0, dice.Next(1, many ? 4 : 3)).Select(_ => New(many ? dice.Next(2) : 0, dice))];
+    }
+
     /// <summary>The pieces of one, in no order. Throws if there is no such ship or item.</summary>
     public static List<(PieceKind Kind, Place At)> PiecesOf(string name, GameData data)
     {
