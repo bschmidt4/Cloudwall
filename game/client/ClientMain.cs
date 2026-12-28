@@ -136,6 +136,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         AddChild(_downfall);
 
         _collision = new GodotCollision(GetWorld3D().Space) { Watching = () => _session.Here };
+        CharacterView.Solid = (from, to) => _collision.Ray(from.ToShared(), to.ToShared(), out var at) ? at.ToGodot() : null;
         CharacterView.LedgeOver = (feet, facing) => Locomotion.LedgeOver(feet.ToShared(), facing, 2.05f, _collision);
         var net = LiteNetTransport.Connect(host, args.Get("port", SimConfig.DefaultPort));
         _session = new ClientSession(net, playerName, _collision, lands: Mainland.Find) { Guise = guise, Key = key, Password = password };

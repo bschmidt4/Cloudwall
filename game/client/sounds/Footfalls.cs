@@ -53,7 +53,7 @@ internal sealed class Footfalls(string figure)
         {
             (_air, _deepest, _stood, _screamed) = (0f, 0f, true, false);
             _way += (climbs ? pace.Length() : 0.35f + over) * delta;
-            if (_way < (climbs ? 0.75f : 1.7f))
+            if (_way < (climbs ? 0.7f : 1.7f))
                 return;
             _way = 0f;
             Sounds.At(climbs ? "climb" : "swim", at + Vector3.Up * (climbs ? 1.2f : 0.8f), swims && over < 0.6f ? -6f : 0f);

@@ -227,6 +227,7 @@ public partial class CharacterView : Node3D
         if (delta <= 0f)
             return;
         var moved = _was is { } was && on == _wasOn && at.DistanceSquaredTo(was) < 9f ? (at - was) / delta : default;
+        _went += moved.Rotated(Vector3.Up, -facing) * delta;
         (_was, _wasOn) = (at, on);
         // Whoever is twice as large takes half as many steps.
         _pace = _pace.Lerp(moved.Rotated(Vector3.Up, -facing) / Large, 1f - Mathf.Exp(-12f * delta));
@@ -315,7 +316,8 @@ public partial class CharacterView : Node3D
                 _body.Play("tread");
         }
         else if (Is(MoveFlags.Climbing))
-            _body.Play("climb", Mathf.Clamp(_pace.Y + Mathf.Abs(_pace.X), -1.7f, 1.7f));
+            // Only how they hang there. What their hands and feet do follows from how far they get.
+            _body.Play("climb", 0.0001f, 1f);
         else if (_rolls > 0f)
         {
             if (_body.Clip != "roll")
@@ -341,11 +343,13 @@ public partial class CharacterView : Node3D
         }
         _posed = true;
         _body.Step(delta);
-        float tilt = Is(MoveFlags.Staggered) ? 0.3f : Astride && Is(MoveFlags.Sprinting) ? -0.3f : Is(MoveFlags.Gliding) ? -0.35f : 0f;
+        float tilt = Is(MoveFlags.Staggered) ? 0.3f : Astride && Is(MoveFlags.Sprinting) ? -0.3f : Is(MoveFlags.Gliding) ? -0.35f : Is(MoveFlags.Climbing) ? -0.2f : 0f;
         // Stretched out they lie at the surface, not as deep as their feet were.
         _afloat = Mathf.MoveToward(_afloat, Sits ? -0.38f : Is(MoveFlags.Swimming) && _rides == null && _body.Clip == "swim" ? 0.8f : 0f, delta * 1.5f);
         _tilt = Mathf.Lerp(_tilt, tilt, 1f - Mathf.Exp(-10f * delta));
         _lean.Transform = new Transform3D(new Basis(Vector3.Right, _tilt).Scaled(Vector3.One * _size), new Vector3(0, _seat, _glider != null ? -_tilt * -1.6f : 0f) + Vector3.Up * _afloat);
+        // Close enough to the wall to reach it
+        _lean.Position += Vector3.Forward * 0.13f * _clings;
         // Those who sit are as far above the seat as their legs are long.
         if (_rides != null && !Upright || Sits)
             _lean.Position += Vector3.Up * 0.52f * (1f - _size);
@@ -385,6 +389,61 @@ public partial class CharacterView : Node3D
         _body.Point(_rightHip, _rightKnee, new Vector3(0.72f, -0.55f, -0.42f));
         _body.Point(_leftKnee, _leftFoot, new Vector3(0.06f, -1f, 0.28f));
         _body.Point(_rightKnee, _rightFoot, new Vector3(-0.06f, -1f, 0.28f));
+    }
+
+    // --- Walls ---------------------------------------------------------------------------------
+
+    /// <summary>Tells where a line first meets something solid.</summary>
+    public static Func<Vector3, Vector3, Vector3?>? Solid { get; set; }
+
+    /// <summary>How far someone gets while one hand holds on, reaches for the next hold and takes it, and which share of that way it holds on.</summary>
+    private const float Haul = 1.12f, Grips = 0.6f;
+    /// <summary>How far they got since the last frame, as seen from themselves.</summary>
+    private Vector3 _went;
+    /// <summary>How many times each hand and foot took hold, and 1 while they climb.</summary>
+    private float _hauls, _clings;
+    /// <summary>Which way along the wall they climb.</summary>
+    private Vector2 _wall = new(0f, 1f);
+    private readonly float[] _deep = [0.35f, 0.35f, 0.35f, 0.35f];
+
+    /// <summary>
+    /// Hands and feet take hold of the wall and stay there while the body moves past, whichever way it goes and however fast. A hand goes with the foot
+    /// of the other side.
+    /// </summary>
+    private void Cling(float delta)
+    {
+        var went = new Vector2(_went.X, _went.Y);
+        _went = default;
+        bool climbs = (_flags & MoveFlags.Climbing) != 0 && !_down && _rides == null;
+        _clings = Mathf.MoveToward(_clings, climbs ? 1f : 0f, delta * 7f);
+        if (_clings <= 0f)
+            return;
+        float size = _size * Large, way = went.Length();
+        if (climbs && way > 1e-4f)
+        {
+            _wall = _wall.Lerp(went / way, 1f - Mathf.Exp(-10f * delta));
+            _hauls = Mathf.PosMod(_hauls + way / (Haul * size), 1f);
+        }
+        // The shoulders follow the hand that reaches.
+        _body.Turn(_chest, new Quaternion(Vector3.Up, -0.3f * Mathf.Cos(_hauls * Mathf.Tau) * _clings));
+        for (int i = 0; i < 4; i++)
+        {
+            bool hand = i < 2;
+            float side = i % 2 == 0 ? -1f : 1f, part = Mathf.PosMod(_hauls + (i is 0 or 3 ? 0f : 0.5f), 1f);
+            // It moves back as fast as the body goes forward, so it stays where it is. Then it goes ahead, off the wall.
+            float reach = part / Grips, off = 0f;
+            float along = Haul * Grips * (part < Grips ? 0.5f - reach : Mathf.SmoothStep(0f, 1f, reach = (part - Grips) / (1f - Grips)) - 0.5f);
+            if (part >= Grips)
+                off = 0.13f * Mathf.Sin(reach * Mathf.Pi);
+            var at = new Vector3(side * (hand ? 0.25f : 0.17f) + _wall.X * along * 0.7f, (hand ? 1.36f : 0.45f) + _wall.Y * along, 0f) * size;
+            float deep = 0.35f;
+            if (Solid != null && IsInsideTree() && Solid(ToGlobal(at + new Vector3(0f, 0f, 0.1f)), ToGlobal(at + new Vector3(0f, 0f, -0.9f))) is { } found)
+                deep = Mathf.Clamp(-ToLocal(found).Z, 0.15f, 0.7f);
+            _deep[i] = Mathf.Lerp(_deep[i], deep, 1f - Mathf.Exp(-14f * delta));
+            var there = _body.ToLocal(ToGlobal(at with { Z = -_deep[i] + off + (hand ? 0.02f : 0.12f) }));
+            var (upper, middle, end) = i switch { 0 => (_leftArm, _leftElbow, _leftHand), 1 => (_rightArm, _rightElbow, _rightHand), 2 => (_leftHip, _leftKnee, _leftFoot), _ => (_rightHip, _rightKnee, _rightFoot) };
+            Grasp(upper, middle, end, _body.PoseOf(end).Origin.Lerp(there, _clings), hand ? new Vector3(side * 0.9f, -0.7f, 0.4f) : new Vector3(side * 0.7f, 0.5f, -0.6f), hand ? 0.08f : 0f);
+        }
     }
 
     // --- Ledges --------------------------------------------------------------------------------
@@ -512,13 +571,13 @@ public partial class CharacterView : Node3D
 
     /// <summary>Bends an arm so that its hand gets to a place, or as close as it can.</summary>
     /// <param name="bent">Where the elbow goes when the arm is not stretched.</param>
-    private void Grasp(int arm, int elbow, int hand, Vector3 to, Vector3 bent)
+    /// <param name="fingers">What the fingers hold is this much further than the wrist.</param>
+    private void Grasp(int arm, int elbow, int hand, Vector3 to, Vector3 bent, float fingers = 0.08f)
     {
         Vector3 shoulder = _body.PoseOf(arm).Origin, middle = _body.PoseOf(elbow).Origin, way = to - shoulder;
         float upper = shoulder.DistanceTo(middle), lower = middle.DistanceTo(_body.PoseOf(hand).Origin), far = Mathf.Clamp(way.Length(), Mathf.Abs(upper - lower) + 0.01f, (upper + lower) * 0.995f);
         way = way.Normalized();
-        // What the fingers hold is a little further than the wrist.
-        far = Mathf.Max(far - 0.08f, Mathf.Abs(upper - lower) + 0.01f);
+        far = Mathf.Max(far - fingers, Mathf.Abs(upper - lower) + 0.01f);
         float along = (upper * upper - lower * lower + far * far) / (2f * far), aside = Mathf.Sqrt(Mathf.Max(0f, upper * upper - along * along));
         Vector3 bends = shoulder + way * along + (bent - way * bent.Dot(way)).Normalized() * aside;
         _body.Point(arm, elbow, bends - shoulder);
@@ -901,6 +960,7 @@ public partial class CharacterView : Node3D
         Move((float)delta);
         _steps.Step(this, _pace, _flags, _rides, _rolls > 0f, _down || Sits, (float)delta);
         Reach((float)delta);
+        Cling((float)delta);
         Vault((float)delta);
         if (_mount is BoatModel boat)
             Row(boat);

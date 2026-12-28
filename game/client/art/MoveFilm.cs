@@ -12,7 +12,7 @@ namespace Cloudwall.Game.Client.Art;
 /// </summary>
 public partial class MoveFilm(string model) : Node3D
 {
-    private const float Ledge = 4.5f, Face = -12f;
+    private const float Ledge = 7.5f, Face = -12f;
     private readonly Atmosphere _air = new();
     private readonly Camera3D _camera = new() { Fov = 42f };
     private CharacterView _person = null!;
@@ -33,6 +33,7 @@ public partial class MoveFilm(string model) : Node3D
         Block(new Vector3(-7.4f, Ledge / 2f - 0.15f, Face - 10f), new Vector3(16f, Ledge - 0.3f, 20f), new Color("c9a27a"));
         Block(new Vector3(-7.4f, Ledge - 0.15f, Face - 10f), new Vector3(16f, 0.3f, 20f), new Color("8ed468"));
         _collision = new GodotCollision(GetWorld3D().Space);
+        CharacterView.Solid = (from, to) => _collision.Ray(from.ToShared(), to.ToShared(), out var at) ? at.ToGodot() : null;
         CharacterView.LedgeOver = (feet, facing) => Locomotion.LedgeOver(feet.ToShared(), facing, 2.05f, _collision);
         AddChild(_person = new CharacterView(model, ""));
         AddChild(_camera);
