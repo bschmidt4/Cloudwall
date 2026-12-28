@@ -41,7 +41,14 @@ public readonly record struct SavedStack(int Slot, string Item, int Count, int W
     {
         var pack = new Pack(data, saved.Where(s => s.Slot < FirstWorn).Select(s => s.Slot + 1).DefaultIfEmpty().Max());
         foreach (var s in saved)
-            pack.Restore(s.Slot < FirstWorn ? s.Slot : pack.Slots.Count + s.Slot - FirstWorn, s.ToStack(data));
+        {
+            var stack = s.ToStack(data);
+            int slot = s.Slot < FirstWorn ? s.Slot : pack.Slots.Count + s.Slot - FirstWorn;
+            // Cloaks were worn on the body once.
+            if (slot == pack.SlotFor(WornOn.Body) && data.Items[stack.Item].Worn == WornOn.Back)
+                slot = pack.SlotFor(WornOn.Back);
+            pack.Restore(slot, stack);
+        }
         return pack;
     }
 

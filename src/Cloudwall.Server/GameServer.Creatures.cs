@@ -164,9 +164,19 @@ public sealed partial class GameServer
                 ShowCreatures(p);
     }
 
+    /// <summary>How much closer clothes let someone come to animals. Each takes its share of what the others leave.</summary>
+    private float HiddenBy(Pack pack)
+    {
+        float seen = 1f;
+        foreach (var s in pack.Worn)
+            if (!s.Empty)
+                seen *= 1f - _options.Data.KindOf(s).Hides;
+        return MathF.Min(0.8f, 1f - seen);
+    }
+
     private WorldCreatures.Person PreyOf(ServerPlayer p, bool below) => new(p.Id, p.State.Position,
         p.State.Swimming || _options.Data.Combat is not { } rules || InPeace(p, rules), below ? _terrain!.Map.Inside(p.World)?.Cellar.Id ?? uint.MaxValue : 0, p.State.Gliding || p.State is { Burden: Burden.Flyer, Grounded: false },
-        1f - (1f - p.Pack.Worn.Max(s => s.Empty ? 0f : _options.Data.KindOf(s).Hides)) * Weakly(p, Flaw.Noise), p.LooksAt, OfferedBy(p), Does: DoingOf(p));
+        1f - (1f - HiddenBy(p.Pack)) * Weakly(p, Flaw.Noise), p.LooksAt, OfferedBy(p), Does: DoingOf(p));
 
     /// <summary>What whoever fights them can see them do.</summary>
     private static WorldCreatures.Act DoingOf(ServerPlayer p)

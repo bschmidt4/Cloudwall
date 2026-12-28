@@ -59,7 +59,9 @@ public partial class FindPictures : Node
             _shown = new MeshInstance3D { Mesh = mesh };
             // The shaders of the world ask how much sun there is at a place on the screen, which means nothing in here.
             for (int i = 0; i < mesh.GetSurfaceCount(); i++)
-                if (mesh.SurfaceGetMaterial(i) is ShaderMaterial of && !of.Shader.ResourcePath.EndsWith($"/{Fruits.Skin}.gdshader"))
+                if (mesh.SurfaceGetMaterial(i) == People.Cloth.Look)
+                    _shown.SetSurfaceOverrideMaterial(i, People.Cloth.Alone);
+                else if (mesh.SurfaceGetMaterial(i) is ShaderMaterial of && !of.Shader.ResourcePath.EndsWith($"/{Fruits.Skin}.gdshader"))
                 {
                     bool painted = of.GetShaderParameter("color").VariantType == Variant.Type.Nil;
                     // A fruit is painted all around, and everything else is of one color.
@@ -75,12 +77,12 @@ public partial class FindPictures : Node
             var ahead = new Vector3(1f, 1f, 0f).Normalized();
             var turn = new Basis(new Vector3(0, 0, 1), ahead.Cross(new Vector3(0, 0, 1)), -ahead).Orthonormalized() * new Basis(Vector3.Forward, 0.35f);
             // A fruit stands, seen a little from above
-            bool stands = _of.Family is FindSort.Fruit or FindSort.Charm or FindSort.Metal or FindSort.Orb or FindSort.Shield or FindSort.Engine or FindSort.Hat;
+            bool stands = _of.Family is FindSort.Fruit or FindSort.Charm or FindSort.Metal or FindSort.Orb or FindSort.Shield or FindSort.Engine || _of.Clothes;
             if (stands)
                 turn = _of.Family switch
                 {
                     FindSort.Charm => new Basis(Vector3.Up, 0.35f), FindSort.Shield => new Basis(Vector3.Up, Mathf.Pi - 0.4f), FindSort.Engine => new Basis(Vector3.Right, 0.3f) * new Basis(Vector3.Up, 1.1f),
-                    _ => new Basis(Vector3.Right, 0.35f) * new Basis(Vector3.Up, _of.Family == FindSort.Hat ? Mathf.Pi + 0.6f : 0.6f),
+                    _ => new Basis(Vector3.Right, 0.35f) * new Basis(Vector3.Up, _of.Family is FindSort.Top or FindSort.Bottom or FindSort.Gloves ? Mathf.Pi + 0.15f : _of.Clothes ? Mathf.Pi + 0.6f : 0.6f),
                 };
             var box = new Transform3D(turn, Vector3.Zero) * mesh.GetAabb();
             float scale = 1.95f / Mathf.Max(box.Size.X, box.Size.Y);

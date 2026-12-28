@@ -157,7 +157,7 @@ public sealed class LootTests
     {
         var low = One("found_charm", f => (Moment)f.Deed == Moment.Fall && (CharmDeed)f.Twist == CharmDeed.Haste && (Price)f.Cost == Price.Food);
         var (s, ann) = With("found_charm", low);
-        var others = Some("found_charm", FindGrade.Relic, 3).Where(f => (Moment)f.Deed != Moment.Fall).Take(3).ToList();
+        var others = Some("found_charm", FindGrade.Relic, 20).Where(f => (Moment)f.Deed != Moment.Fall).Take(3).ToList();
         foreach (var other in others)
             ann.GiveItem(Item("found_charm").Index, 1, find: other);
         s.Run(10);

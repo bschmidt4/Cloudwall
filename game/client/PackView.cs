@@ -30,8 +30,9 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     /// <summary>The slot under the mouse, which is brighter.</summary>
     private Panel? _over;
     private readonly List<Slot> _slots = [];
-    private readonly GridContainer _wornGrid = new() { Columns = Pack.WornSlots };
+    private readonly GridContainer _wornGrid = new() { Columns = Pack.WornSlots / 2 };
     private readonly List<Slot> _worn = [];
+    private readonly Label _guards = new();
     private int _from = -1, _count;
     private bool _letThrough;
     private ItemStack _dragged;
@@ -136,12 +137,12 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             { Orb: { } orb } => $"Click to throw it. Does up to {orb.Damage:0}{(orb.Bounces > 1 ? $", bounces up to {orb.Bounces} times" : orb.Bounces == 0 ? ", sticks to what it hits" : "")}{(orb.Weight < 0.6f ? ", floats far" : "")}{(orb.Lands is { } does ? $". Where it comes to rest it {Lands(does)}" : "")}. Pick it up again afterwards",
             { Spell: { } spell } => $"Click to {MagicField.Describe(spell)}{Way(kind.Way)}. Costs {spell.Cost}% of your breath, and rests for {spell.Rest:0.#} s. Never wears out",
             { Worn: WornOn.Arm } => $"Right-click to guard behind it, which takes {100f - 100f * kind.Steady:0}% less breath than with a plain one. Takes away {100f * kind.Armor:0.#}% of every blow even while you don't, and weighs {kind.Grams / 1000f:0.#} kg. Never wears out",
-            { Worn: WornOn.Head } => $"{Wearing(kind)}. {find.Of.Says}. Never wears out. Drag something that dyes onto it, such as berries, to change its color",
+            { Find.Clothes: true } => $"{Wearing(kind)}. {find.Of.Says}. Never wears out. Drag something that dyes onto it, such as berries, to change its color",
             _ => $"forge it at a workbench into a blade, spear, club, bow or shield as rare as itself. {find.Of.Says}",
         });
     }
 
-    /// <summary>What a hat is good for, in numbers that can be compared.</summary>
+    /// <summary>What clothes are good for, in numbers that can be compared.</summary>
     private static string Wearing(ItemKind hat)
     {
         var good = new List<string>();
@@ -261,7 +262,8 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         worn.AddChild(about);
         _powers.AddThemeColorOverride("font_color", RelicColor);
         _powers.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        foreach (var child in new Control[] { top, _weight, _grid, worn, _powers })
+        _guards.AddThemeFontSizeOverride("font_size", 14);
+        foreach (var child in new Control[] { top, _weight, _grid, worn, _guards, _powers })
             box.AddChild(child);
         AddChild(_held);
         session.PackChanged += Refresh;
@@ -314,15 +316,23 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             return;
         var pack = session.Pack;
         Fill(_slots, _grid, pack.Slots);
+        bool first = _worn.Count == 0;
         Fill(_worn, _wornGrid, pack.Worn);
+        if (first)
+            // From head to foot, and below that what is carried rather than worn
+            foreach (var place in new[] { WornOn.Head, WornOn.Body, WornOn.Legs, WornOn.Feet, WornOn.Hands, WornOn.Back })
+                _wornGrid.MoveChild(_worn[(int)place - 1].Panel, place switch { WornOn.Head => 0, WornOn.Body => 1, WornOn.Legs => 2, WornOn.Feet => 3, WornOn.Hands => 4, _ => 5 });
         for (int i = 0; i < _worn.Count; i++)
             if (pack.Worn[i].Empty)
-                _worn[i].Name.Text = $"{(WornOn)Math.Min(i + 1, (int)WornOn.Charm)}";
+                _worn[i].Name.Text = $"{(i + 1 is > (int)WornOn.Charm and < (int)WornOn.Legs ? WornOn.Charm : (WornOn)(i + 1))}";
         if (session.Chest is { } chest)
             Fill(_chestSlots, _chestGrid, chest.Slots);
         _weight.MaxValue = pack.MaxGrams;
         _weight.Value = pack.Grams;
         _weightFill.ModulateColor = pack.Grams > pack.ComfortGrams ? Skin.Bad : Skin.Good;
+        float stops = MathF.Min(0.8f, pack.Worn.Sum(s => s.Empty ? 0f : session.Data.KindOf(s).Armor));
+        _guards.Text = stops >= 0.005f ? $"What you wear takes away {100f * stops:0}% of every blow{(stops >= 0.8f ? ", the most there is" : "")}" : "";
+        _guards.Visible = stops >= 0.005f;
         _weightText.Text = $"{pack.Grams / 1000f:0.0} of {pack.MaxGrams / 1000f:0} kg" +
             (pack.Slow > 0 ? $", {pack.Slow}% slower" : $", slows you above {pack.ComfortGrams / 1000f:0} kg");
         var powers = Enum.GetValues<Power>().Where(p => session.Powers[p] > 0).Select(p => $"{p.ToString().ToLowerInvariant()} +{Gain(session.Powers[p]):0.#}%").ToList();

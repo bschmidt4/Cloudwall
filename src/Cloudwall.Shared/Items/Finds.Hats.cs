@@ -1,6 +1,6 @@
 namespace Cloudwall.Shared.Items;
 
-/// <summary>What is found to wear on the head: how large its parts are, and what it is good for. That follows from its shape and from what it is made of, and it never has a rule of its own.</summary>
+/// <summary>What is found to wear: how large its parts are, and what it is good for. That follows from its shape and from what it is made of, and it never has a rule of its own.</summary>
 public readonly partial record struct Find
 {
     /// <summary>What a cloth is good for: how much of the cold and heat it takes away, how much of every blow, and how well animals don't hear it.</summary>
@@ -14,14 +14,17 @@ public readonly partial record struct Find
 
     public static bool IsCloth(Stuff stuff) => stuff is >= Stuff.Straw and <= Stuff.StarVelvet;
 
-    /// <summary>Whether a hat is of metal, or something as hard.</summary>
-    public bool Hard => Form is >= BladeForm.OpenHelm and <= BladeForm.Crown;
+    /// <summary>Whether it is something to wear that was sewn or forged for one place on the body.</summary>
+    public bool Clothes => Family is FindSort.Hat or FindSort.Top or FindSort.Bottom or FindSort.Boots or FindSort.Gloves;
+
+    /// <summary>Whether something to wear is of metal, or something as hard.</summary>
+    public bool Hard => Form is >= BladeForm.OpenHelm and <= BladeForm.Crown or >= BladeForm.Breastplate and <= BladeForm.ShellPlate or BladeForm.PlateLegs or BladeForm.MailLegs or BladeForm.PlateBoots or BladeForm.ClawBoots or >= BladeForm.Gauntlets and <= BladeForm.ShellGauntlets;
     /// <summary>Whether hair can be seen under a hat, and whether beards can.</summary>
     public bool ShowsHair => Form is BladeForm.SoftCap or BladeForm.WideHat or BladeForm.PointedHat or BladeForm.TallHat or BladeForm.HeadWrap or BladeForm.PetalHat or BladeForm.KettleHelm or BladeForm.Crown;
     public bool ShowsBeard => Form != BladeForm.ClosedHelm;
 
     /// <summary>Whether it can be dyed, and whether that was done.</summary>
-    public bool Dyeable => Made && Family == FindSort.Hat;
+    public bool Dyeable => Made && Clothes;
     public bool Dyed => Dyeable && Deed == 1;
 
     /// <summary>The same in another color.</summary>
@@ -50,6 +53,36 @@ public readonly partial record struct Find
     {
         BladeForm.Hood => 0.17f, BladeForm.ClosedHelm => 0.155f, BladeForm.OpenHelm or BladeForm.HornedHelm or BladeForm.ShellHelm => 0.07f + 0.05f * Bend / 255f, _ => 0f,
     };
+
+    /// <summary>What a shape is good for, as shares of what its cloth can do: against cold, against heat, against blows, and for not being heard. For what is hard, only the third counts, and says how much of a blow it stops.</summary>
+    private (float Warm, float Cool, float Tough, float Quiet) Good => Form switch
+    {
+        BladeForm.Shirt => (1.5f, 0.38f, 1.7f, 0.5f), BladeForm.Tunic => (1.8f, 0.36f, 1.8f, 0.6f), BladeForm.Vest => (0.9f, 0.4f, 1.9f, 0.6f), BladeForm.WrapCoat => (2f, 0.34f, 1.8f, 0.7f),
+        BladeForm.Doublet => (1.8f, 0.26f, 2.3f, 0.4f), BladeForm.PetalTunic => (1.3f, 0.45f, 1.7f, 0.7f),
+        BladeForm.Breastplate => (0f, 0f, 0.39f, 0f), BladeForm.MailShirt => (0f, 0f, 0.36f, 0f), BladeForm.RibPlate => (0f, 0f, 0.37f, 0f), BladeForm.ShellPlate => (0f, 0f, 0.4f, 0f),
+        BladeForm.Trousers => (0.9f, 0.24f, 0.6f, 0.5f), BladeForm.Breeches => (0.5f, 0.32f, 0.5f, 0.6f), BladeForm.Baggy => (0.8f, 0.34f, 0.5f, 0.4f), BladeForm.LegWraps => (1f, 0.22f, 0.7f, 0.7f), BladeForm.Flared => (0.9f, 0.3f, 0.6f, 0.5f),
+        BladeForm.PlateLegs => (0f, 0f, 0.1f, 0f), BladeForm.MailLegs => (0f, 0f, 0.085f, 0f),
+        BladeForm.Shoes => (0.4f, 0.12f, 0.2f, 1.4f), BladeForm.AnkleBoots => (0.6f, 0.08f, 0.3f, 1.1f), BladeForm.TallBoots => (0.9f, 0.06f, 0.4f, 0.8f), BladeForm.FootWraps => (0.5f, 0.12f, 0.15f, 1.8f), BladeForm.CurledShoes => (0.5f, 0.14f, 0.2f, 1.6f),
+        BladeForm.PlateBoots => (0f, 0f, 0.055f, 0f), BladeForm.ClawBoots => (0f, 0f, 0.06f, 0f),
+        BladeForm.ShortGloves => (0.45f, 0.05f, 0.2f, 0.2f), BladeForm.LongGloves => (0.65f, 0.05f, 0.3f, 0.2f), BladeForm.Fingerless => (0.3f, 0.09f, 0.2f, 0.4f), BladeForm.ArmWraps => (0.4f, 0.08f, 0.2f, 0.5f),
+        BladeForm.Gauntlets => (0f, 0f, 0.05f, 0f), BladeForm.Bracers => (0f, 0f, 0.04f, 0f), _ => (0f, 0f, 0.052f, 0f),
+    };
+
+    private ItemKind ImproveClothes(ItemKind worn)
+    {
+        var (warm, cool, tough, quiet) = Good;
+        // How much there is of it, compared with a hat
+        float much = Family switch { FindSort.Top => 4.5f, FindSort.Bottom => 3.5f, FindSort.Boots => 2.2f, _ => 0.9f } * Shape.Heft * (0.85f + 0.3f * Width / 255f);
+        if (Hard)
+            return worn with { Grams = Math.Min(8900, (int)(1200f * much * Of.Heft)), Armor = MathF.Min(0.58f, tough * Beyond * (0.6f + 0.4f * Of.Damage)) };
+        var cloth = Cloths[Math.Clamp((int)Stuff - (int)Stuff.Straw, 0, Cloths.Length - 1)];
+        return worn with
+        {
+            Grams = Math.Max(60, (int)(cloth.Grams * much)), Metal = false, Armor = MathF.Min(0.5f, cloth.Tough * tough * Beyond), Warmth = cloth.Warm * warm * Beyond, Shade = MathF.Min(0.9f, cloth.Cool * cool * Beyond),
+            // Whoever walks on wraps is quiet whatever they are made of.
+            Hides = MathF.Min(0.5f, (cloth.Quiet * quiet + (Form == BladeForm.FootWraps ? 0.12f : 0f)) * Beyond),
+        };
+    }
 
     private ItemKind ImproveHat(ItemKind hat)
     {

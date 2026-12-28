@@ -118,7 +118,7 @@ public sealed class LootPilot : IPilot
             yield return w;
 
         // --- Everything there is to wear
-        foreach (var (id, find) in new[] { ("found_shield", One("found_shield", f => f.Form == BladeForm.Kite)), ("found_hat", One("found_hat", f => f.Form == BladeForm.ClosedHelm)), ("found_hat", One("found_hat", f => f.Form == BladeForm.WideHat)), ("found_charm", One("found_charm", f => (Moment)f.Deed == Moment.Fall && (CharmDeed)f.Twist == CharmDeed.Haste)), ("found_charm", One("found_charm", f => (Moment)f.Deed == Moment.Parry)), ("found_charm", One("found_charm", f => (Moment)f.Deed == Moment.Kill)) })
+        foreach (var (id, find) in new[] { ("found_shield", One("found_shield", f => f.Form == BladeForm.Kite)), ("found_hat", One("found_hat", f => f.Form == BladeForm.ClosedHelm)), ("found_hat", One("found_hat", f => f.Form == BladeForm.WideHat)), ("found_top", One("found_top", f => f.Form == BladeForm.WrapCoat)), ("found_legs", One("found_legs", f => f.Form == BladeForm.Baggy)), ("found_boots", One("found_boots", f => f.Form == BladeForm.TallBoots)), ("found_gloves", One("found_gloves", f => f.Form == BladeForm.LongGloves)), ("found_charm", One("found_charm", f => (Moment)f.Deed == Moment.Fall && (CharmDeed)f.Twist == CharmDeed.Haste)), ("found_charm", One("found_charm", f => (Moment)f.Deed == Moment.Parry)), ("found_charm", One("found_charm", f => (Moment)f.Deed == Moment.Kill)) })
         {
             foreach (int w in Get(id, find))
                 yield return w;
@@ -238,7 +238,7 @@ public sealed class LootPilot : IPilot
         var stand = BuildPilot.FindSpot(_session) + new NVector3(-Away, 0f, 0f);
         _yaw = -MathF.PI / 2f;
         _session.Teleport(stand.X, stand.Z);
-        bool shield = false, hat = false, thrust = false;
+        bool shield = false, hat = false, thrust = false, dressed = false;
         var held = new HashSet<FindSort>();
         foreach (int w in Until(() => _session.Entities.Count > 0, "someone is there", 900))
             yield return w;
@@ -251,6 +251,13 @@ public sealed class LootPilot : IPilot
             {
                 shield |= e.Shield is { Made: true, Family: FindSort.Shield };
                 hat |= e.Hat is { Made: true, Family: FindSort.Hat };
+                if (!dressed && e.Dress is { Body.Find.Family: FindSort.Top, Legs.Find.Family: FindSort.Bottom, Feet.Find.Family: FindSort.Boots, Hands.Find.Family: FindSort.Gloves })
+                {
+                    dressed = true;
+                    // It is sewn beside the game.
+                    yield return 15;
+                    Picture = "loot-sees-dressed";
+                }
                 if (e.Find.Made && held.Add(e.Find.Family) && e.Find.Family is FindSort.Bow or FindSort.Orb)
                     Picture = "loot-sees-" + e.Find.Family.ToString().ToLowerInvariant();
                 if (e.Under == Spell.Thrust && !thrust)
@@ -262,8 +269,8 @@ public sealed class LootPilot : IPilot
             }
             yield return 1;
         }
-        if (!shield || !hat || !thrust || held.Count < 7 || _balls.Count < 5)
-            _problems.Add($"it saw a shield: {shield}, a hat: {hat}, an engine run: {thrust}, {string.Join(", ", held)} in hand and {_balls.Count} flights of balls");
+        if (!shield || !hat || !dressed || !thrust || held.Count < 7 || _balls.Count < 5)
+            _problems.Add($"it saw a shield: {shield}, a hat: {hat}, clothes: {dressed}, an engine run: {thrust}, {string.Join(", ", held)} in hand and {_balls.Count} flights of balls");
         _notes.Add($"saw {held.Count} sorts and {_balls.Count} flights");
     }
 

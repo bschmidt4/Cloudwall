@@ -33,6 +33,7 @@ public sealed class BaseBody
     public readonly float[] Weights;
     public readonly BodyShape.Parts[] Parts;
     public readonly BodyShape.Joints Left, Right;
+    public readonly Measures Measures;
 
     // The head
     /// <summary>How large the plain head is here, and where its origin lies.</summary>
@@ -45,7 +46,7 @@ public sealed class BaseBody
     public readonly Vector3[] Joint;
     public readonly int[] HeadBones;
     public readonly float[] HeadWeights;
-    public readonly int HeadBind, NeckBind, BackBind;
+    public readonly int HeadBind, NeckBind, BackBind, HipBind, LeftLegBind, RightLegBind;
 
     /// <summary>How much lower the seam is in front than behind</summary>
     private const float Slope = 0.25f;
@@ -84,7 +85,9 @@ public sealed class BaseBody
         Vector3 Place(string bone) => toBones * bones.GetBoneGlobalRest(bones.FindBone("mixamorig_" + bone)).Origin;
         BodyShape.Joints On(string side) => new(Place(side + "Arm"), Place(side + "ForeArm"), Place(side + "Hand"), Place(side + "UpLeg"), Place(side + "Leg"), Place(side + "Foot"));
         (Left, Right) = (On("Left"), On("Right"));
+        Measures = new(Left, Neck, woman);
         (HeadBind, NeckBind, BackBind) = (Array.IndexOf(names, "Head"), Array.IndexOf(names, "Neck"), Array.IndexOf(names, "Spine2"));
+        (HipBind, LeftLegBind, RightLegBind) = (Array.IndexOf(names, "Hips"), Array.IndexOf(names, "LeftUpLeg"), Array.IndexOf(names, "RightUpLeg"));
 
         var arrays = skin.Mesh.SurfaceGetArrays(0);
         var points = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();

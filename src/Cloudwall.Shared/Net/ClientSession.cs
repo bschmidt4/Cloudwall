@@ -28,7 +28,8 @@ public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null
     public ushort? Shoulder { get; internal set; }
     /// <summary>What they wear, or null for nothing.</summary>
     public ushort? Head { get; internal set; }
-    public ushort? Body { get; internal set; }
+    /// <summary>What they wear below the head.</summary>
+    public Dress Dress { get; internal set; }
     public ushort? Arm { get; internal set; }
     /// <summary>The horse or boat they are on, or null.</summary>
     public Ridden? Rides { get; internal set; }
@@ -1590,13 +1591,13 @@ public sealed class ClientSession : IDisposable
             case MessageType.Held:
             {
                 uint holder = r.VarUInt();
-                var (hand, find, shoulder, head, body, arm, shield, hat) = (ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadFind(ref r), ReadFind(ref r));
+                var (hand, find, shoulder, head, dress, arm, shield, hat) = (ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), ReadHeld(ref r), Dress.Read(ref r, Data), ReadHeld(ref r), ReadFind(ref r), ReadFind(ref r));
                 var rides = Ridden.Read(ref r);
                 var under = (Spell)r.Byte();
                 if (holder == LocalId)
                     (Shoulder, Rides) = (shoulder, rides);
                 else if (_entities.TryGetValue(holder, out var other))
-                    (other.Held, other.Find, other.Shoulder, other.Head, other.Body, other.Arm, other.Shield, other.Hat, other.Rides, other.Under) = (hand, find, shoulder, head, body, arm, shield, hat, rides, under);
+                    (other.Held, other.Find, other.Shoulder, other.Head, other.Dress, other.Arm, other.Shield, other.Hat, other.Rides, other.Under) = (hand, find, shoulder, head, dress, arm, shield, hat, rides, under);
                 break;
             }
             case MessageType.Rope:
@@ -2075,7 +2076,7 @@ public sealed class ClientSession : IDisposable
             entity.Add(tick, new EntityPose(r.UInt16(), r.Vector3(), r.Single(), r.Byte()));
             entity.Slumber = (Slumber)r.Byte();
             entity.Guise = Guise.Read(ref r) ?? entity.Guise;
-            (entity.Held, entity.Find, entity.Shoulder, entity.Head, entity.Body, entity.Arm, entity.Shield, entity.Hat) = (ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadFind(ref r), ReadFind(ref r));
+            (entity.Held, entity.Find, entity.Shoulder, entity.Head, entity.Dress, entity.Arm, entity.Shield, entity.Hat) = (ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), ReadHeld(ref r), Dress.Read(ref r, Data), ReadHeld(ref r), ReadFind(ref r), ReadFind(ref r));
             entity.Rides = Ridden.Read(ref r);
             entity.Under = (Spell)r.Byte();
             if (!r.Failed)

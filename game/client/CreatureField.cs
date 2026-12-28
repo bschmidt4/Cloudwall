@@ -164,7 +164,7 @@ public partial class CreatureField(ClientSession session) : Node3D
             (CreatureKind.Villager, IslandFolk.Haughty) => ("", id % 3 == 0 ? "fur_cloak" : "spotted_cloak"), (CreatureKind.Villager, IslandFolk.Shy) => ("straw_hat", ""),
             (CreatureKind.Villager, _) => (id % 3 == 0 ? "straw_hat" : "", ""), _ => ("", ""),
         };
-        person.Wear(Of(head), Of(body), Of(arm), session.Data);
+        person.Wear(Of(head), new Shared.Items.Dress { Body = new(Of(body), default) }, Of(arm), session.Data);
         return person;
     }
 

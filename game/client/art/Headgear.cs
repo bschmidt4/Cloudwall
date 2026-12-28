@@ -26,7 +26,7 @@ public static class Headgear
     internal static Material Sewn(Stuff cloth, Color color, float glow) => Cloudwall.Game.Client.Scenery.Look.Material("stuff", ("picture", Cloth(cloth)), ("color", color), ("often", cloth == Stuff.Straw ? 11f : 8f), ("glow", glow));
 
     /// <summary>Nearly white, so that a cloth shows by its color, with what tells it apart: threads, plaits, grain or hair.</summary>
-    private static Texture2D Cloth(Stuff cloth)
+    internal static Texture2D Cloth(Stuff cloth)
     {
         if (Cloths.TryGetValue(cloth, out var known))
             return known;

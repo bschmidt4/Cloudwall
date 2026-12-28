@@ -69,7 +69,9 @@ public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, i
 /// <summary>Where something is worn. Each has a slot of its own.</summary>
 public enum WornOn : byte { None, Head, Body, Arm,
     /// <summary>On the belt. There is room for <see cref="Pack.CharmSlots"/>, unlike anywhere else.</summary>
-    Charm }
+    Charm,
+    // The other charms come first.
+    Legs = Charm + Pack.CharmSlots, Feet, Hands, Back }
 
 /// <param name="Damage">What a quick strike does. A heavy one does twice as much.</param>
 /// <param name="Reach">How far it strikes, in meters.</param>
@@ -432,7 +434,7 @@ public sealed partial class GameData
             Check(line.BurnMinutes is >= 0f and <= 1000f, $"items.json: the burnMinutes of {line.Id} must be 0 to 1000.");
             Check((line.Food == 0 && line.Water == 0 && line.BurnMinutes == 0f) || line is { Large: false, Uses: 0 }, $"items.json: {line.Id} is large or wears out, so it can't be eaten or burned.");
             Check(line.Effect == "" && !line.Seasoning || line.Food > 0 || line.Water > 0, $"items.json: {line.Id} can only have an effect or be a seasoning if it can be eaten.");
-            Check(line.Worn is "" or "head" or "body" or "arm" or "charm" && (line.Worn == "charm") == (line.Sort == "charm"), $"items.json: {line.Id} can only be worn on the head, body or arm, or as a charm if it is a find of that sort.");
+            Check(line.Worn is "" or "head" or "body" or "arm" or "legs" or "feet" or "hands" or "back" or "charm" && (line.Worn == "charm") == (line.Sort == "charm"), $"items.json: {line.Id} can only be worn on the head, body, arm, legs, feet, hands or back, or as a charm if it is a find of that sort.");
             Check(line.Worn == "" || line is { Large: false, Stack: 1, Holds: 0, Tool: "", Weapon: null }, $"items.json: {line.Id} is worn, so it can't be large, stack, hold water, or be a tool or weapon.");
             Check(line.Armor is >= 0f and <= 0.4f && (line.Armor == 0f || line.Worn != ""), $"items.json: the armor of {line.Id} must be 0 to 0.4, and needs a place where it is worn.");
             Check(line.Weapon is null || line is { Large: false, Stack: 1, Tool: "", Holds: 0 }, $"items.json: {line.Id} is a weapon, so it can't be large, stack, hold water or be a tool.");
@@ -465,10 +467,10 @@ public sealed partial class GameData
             Check(line.Cook is null or { Seconds: >= 1f and <= 600f, As.Length: >= 1 and <= 20 }, $"items.json: {line.Id} must cook for 1 to 600 seconds, and needs a word of up to 20 letters for what it is called in a dish.");
             Check(line.Vessel is null || line is { Large: false, Stack: 1, Uses: 0, Holds: 0, Worn: "", Tool: "", Food: 0, Water: 0, BurnMinutes: 0f, Weapon: null } && line.Vessel is { Most: >= 1 and <= PotView.Limit, Sips: >= 0 and <= 20 },
                 $"items.json: {line.Id} is something to cook in, so it must fit 1 to {PotView.Limit} ingredients and 0 to 20 drinks, and it can't be large, stack, wear out or be good for anything else.");
-            Check(line.Sort == "" || line.Found && !line.Fruit && Enum.TryParse<FindSort>(line.Sort, ignoreCase: true, out var called) && called is > FindSort.Fruit and <= FindSort.Hat && char.IsAsciiLetter(line.Sort[0]), $"items.json: {line.Id} must be found, and its sort spear, club, bow, shield, staff, charm, metal, engine, orb or hat.");
+            Check(line.Sort == "" || line.Found && !line.Fruit && Enum.TryParse<FindSort>(line.Sort, ignoreCase: true, out var called) && called is > FindSort.Fruit and <= FindSort.Gloves && char.IsAsciiLetter(line.Sort[0]), $"items.json: {line.Id} must be found, and its sort spear, club, bow, shield, staff, charm, metal, engine, orb, hat, top, bottom, boots or gloves.");
             var family = line.Fruit ? FindSort.Fruit : line.Sort == "" ? FindSort.Blade : Enum.Parse<FindSort>(line.Sort, ignoreCase: true);
-            Check(!line.Found || line is { Uses: 0, Stack: 1, Value: 0f, Large: false, Food: 0, Water: 0, Tool: "", Grants: "", Spell: null } && (line.Weapon != null) == (family is FindSort.Blade or FindSort.Spear or FindSort.Club) && (line.Bow != null) == (family == FindSort.Bow) && line.Worn == (family switch { FindSort.Shield => "arm", FindSort.Charm => "charm", FindSort.Hat => "head", _ => "" }),
-                $"items.json: {line.Id} is a find, so it must not wear out, stack or have a value, and it must be just what its sort says: a weapon, a bow, something for the arm or the head, a charm, or nothing else.");
+            Check(!line.Found || line is { Uses: 0, Stack: 1, Value: 0f, Large: false, Food: 0, Water: 0, Tool: "", Grants: "", Spell: null } && (line.Weapon != null) == (family is FindSort.Blade or FindSort.Spear or FindSort.Club) && (line.Bow != null) == (family == FindSort.Bow) && line.Worn == (family switch { FindSort.Shield => "arm", FindSort.Charm => "charm", FindSort.Hat => "head", FindSort.Top => "body", FindSort.Bottom => "legs", FindSort.Boots => "feet", FindSort.Gloves => "hands", _ => "" }),
+                $"items.json: {line.Id} is a find, so it must not wear out, stack or have a value, and it must be just what its sort says: a weapon, a bow, something to wear in the right place, a charm, or nothing else.");
             Check(!line.Fruit || line.Found, $"items.json: {line.Id} is a strange fruit, so it must be \"found\".");
             Check(line.Dyes == "" || Cloudwall.Shared.Items.Find.PaintNames.Contains(line.Dyes), $"items.json: {line.Id} must dye {string.Join(", ", Cloudwall.Shared.Items.Find.PaintNames)}.");
             Check(line.Value is >= 0f and <= 10_000f && (line.Value == 0f || !line.Large), $"items.json: the value of {line.Id} must be 0 to 10000, and nobody deals in large things.");
@@ -482,7 +484,7 @@ public sealed partial class GameData
                 line.Tool == "" ? ToolKind.None : Enum.Parse<ToolKind>(line.Tool, ignoreCase: true), line.Power, line.Large,
                 line.Stands switch { "" => null, "bench" => ObjectKind.Bench, "fire" => ObjectKind.Campfire, "cannon" => ObjectKind.Cannon, "boat" or "canoe" or "raft" => ObjectKind.Boat, _ => ObjectKind.Cart },
                 line.Food, line.Water, (int)MathF.Round(line.BurnMinutes * 60f), EffectCalled(line.Effect, $"items.json: the effect of {line.Id}"), line.Seasoning,
-                line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, "arm" => WornOn.Arm, "charm" => WornOn.Charm, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds, line.Weapon, line.Armor, line.Bow, line.Arrow, line.Cures, line.Glide,
+                line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, "arm" => WornOn.Arm, "charm" => WornOn.Charm, "legs" => WornOn.Legs, "feet" => WornOn.Feet, "hands" => WornOn.Hands, "back" => WornOn.Back, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds, line.Weapon, line.Armor, line.Bow, line.Arrow, line.Cures, line.Glide,
                 line.Grants == "" ? null : Enum.Parse<Power>(line.Grants, ignoreCase: true), line.Breaks, line.Blast, Spell: line.Spell, Filters: line.Filters, Dry: line.Dry, Hides: line.Hides, Metal: line.Metal, Value: line.Value, Grapple: line.Grapple, Cook: line.Cook, Vessel: line.Vessel,
                 Boat: line.Stands switch { "canoe" => BoatKind.Canoe, "raft" => BoatKind.Raft, _ => BoatKind.Longboat }, Found: line.Found, Fruit: line.Fruit, Family: family, Lies: line.Lies is [var wide, var high, var along] ? new(wide, high, along) : default, Rolls: line.Rolls || family == FindSort.Orb, Dyes: Cloudwall.Shared.Items.Find.PaintNames.IndexOf(line.Dyes));
             Check(_byId.TryAdd(kind.Id, kind), $"items.json: {line.Id} is listed twice.");

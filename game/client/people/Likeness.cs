@@ -20,7 +20,7 @@ public sealed class Likeness
         internal BaseBody Base = null!;
         internal Guise Guise = null!;
         public Figure For => Guise.Figure;
-        internal Vector3[] Face = [];
+        internal Vector3[] Face = [], Points = [];
         internal readonly List<object?> Layers = [];
     }
 
@@ -33,6 +33,7 @@ public sealed class Likeness
     private Likeness(Draft draft)
     {
         (Guise, _face) = (draft.Guise, draft.Face);
+        (Frame, _skin) = (new Tailor.Body(draft.Base, draft.Points), (Layer)draft.Layers[0]!);
         Body = Make((Layer)draft.Layers[0]!)!;
         Head = Make((Layer)draft.Layers[1]!)!;
         Hair = Make((Layer?)draft.Layers[2]);
@@ -110,6 +111,62 @@ public sealed class Likeness
         BodyLook.SetShaderParameter("touched", part is { Bone: not "" } ? at : default);
     }
 
+    // --- Clothes -------------------------------------------------------------------------------
+
+    /// <summary>What clothes are cut from.</summary>
+    public readonly Tailor.Body Frame;
+    private readonly Layer _skin;
+
+    /// <summary>What someone wears, and what is left of their body under it. Call this from the main thread.</summary>
+    public sealed record Clad(ArrayMesh Clothes, ArrayMesh? Body);
+
+    private readonly Dictionary<(Shared.Items.Find, Shared.Items.Find, Shared.Items.Find, Shared.Items.Find), Clad> _outfits = [];
+
+    public Clad? Wears((Shared.Items.Find, Shared.Items.Find, Shared.Items.Find, Shared.Items.Find) what) => _outfits.GetValueOrDefault(what);
+
+    /// <summary>Keeps what was sewn for them.</summary>
+    public Clad Keep((Shared.Items.Find, Shared.Items.Find, Shared.Items.Find, Shared.Items.Find) what, Tailor.Outfit sewn)
+    {
+        // Whoever tries on a lot of things does not need all of them later.
+        if (_outfits.Count >= 6)
+            _outfits.Clear();
+        return _outfits[what] = new(Sewn(sewn, Frame.Base.Up.AffineInverse()), sewn.Bare.Length == 0 ? null : Make(_skin with { Corners = sewn.Bare }));
+    }
+
+    /// <param name="down">From where it was sewn to the space of the mesh.</param>
+    internal static ArrayMesh Sewn(Tailor.Outfit sewn, Transform3D down, bool bones = true)
+    {
+        int count = sewn.Points.Count;
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = Turn(down, [.. sewn.Points]);
+        arrays[(int)Mesh.ArrayType.Normal] = TurnNormals(down, [.. sewn.Normals]);
+        arrays[(int)Mesh.ArrayType.TexUV] = sewn.Uv.ToArray();
+        var colors = new Color[count];
+        var others = new float[count * 3];
+        var made = new float[count * 4];
+        for (int i = 0; i < count; i++)
+        {
+            var paint = sewn.Paints[i];
+            colors[i] = paint.Color;
+            (others[i * 3], others[i * 3 + 1], others[i * 3 + 2]) = (paint.Other.R, paint.Other.G, paint.Other.B);
+            (made[i * 4], made[i * 4 + 1], made[i * 4 + 2], made[i * 4 + 3]) = (paint.Cloth, paint.Pattern, paint.Shine, paint.Glow);
+        }
+        arrays[(int)Mesh.ArrayType.Color] = colors;
+        arrays[(int)Mesh.ArrayType.Custom0] = others;
+        arrays[(int)Mesh.ArrayType.Custom1] = made;
+        if (bones)
+        {
+            arrays[(int)Mesh.ArrayType.Bones] = sewn.Bones.ToArray();
+            arrays[(int)Mesh.ArrayType.Weights] = sewn.Weights.ToArray();
+        }
+        arrays[(int)Mesh.ArrayType.Index] = sewn.Corners.ToArray();
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, flags: (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift | (long)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom1Shift));
+        mesh.SurfaceSetMaterial(0, Cloth.Look);
+        return mesh;
+    }
+
     // --- Shapes --------------------------------------------------------------------------------
 
     private static Draft Work(BaseBody body, Guise g)
@@ -122,6 +179,7 @@ public sealed class Likeness
         var points = new Vector3[body.Points.Length];
         for (int i = 0; i < points.Length; i++)
             points[i] = BodyShape.Move(body.Points[i], body.Parts[i], body.Left, body.Right, body.Neck, woman, g);
+        draft.Points = points;
         var normals = PlainHead.NormalsOf(points, body.Corners, body.Same);
         for (int i = 0; i < normals.Length; i++)
             normals[i] = body.Even(body.Points[i], normals[i]);

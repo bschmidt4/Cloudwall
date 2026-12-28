@@ -1309,7 +1309,7 @@ public sealed partial class GameServer
             WriteFind(other.ShownHeld.Find);
             _writer.VarUInt(other.ShownHeld.Shoulder);
             _writer.VarUInt(other.ShownHeld.Head);
-            _writer.VarUInt(other.ShownHeld.Body);
+            other.ShownHeld.Dress.Write(_writer);
             _writer.VarUInt(other.ShownHeld.Arm);
             WriteFind(other.ShownHeld.Shield);
             WriteFind(other.ShownHeld.Hat);

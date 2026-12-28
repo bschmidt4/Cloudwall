@@ -65,16 +65,16 @@
   { "id": "powder_charge", "name": "Powder charge", "kg": 2, "value": 20, "stack": 5, "color": "8c3b2a", "lies": [0.34, 0.41, 0.35],
     "blast": { "damage": 500, "reach": 2.5, "hurts": 130, "hurtReach": 4.5, "seconds": 8 } },
   { "id": "feather", "name": "Feather", "kg": 0.01, "value": 0.3, "stack": 50, "color": "c9553a", "lies": [0.1, 0.02, 0.34] },
-  // "worn" is head or body. "warmth" and "shade" are how much of the cold and heat it takes away, compared with "climate"
+  // "worn" is head, body, legs, feet, hands, back or arm. "warmth" and "shade" are how much of the cold and heat it takes away, compared with "climate"
   // in rules.json.
   // One of "metal" draws lightning. One that "filters" keeps poison air, sand and ash out, one that is "dry" keeps the rain off, and with one that "hides" people can come that part
   // closer to animals before they notice.
-  { "id": "fur_cloak", "name": "Fur cloak", "kg": 2, "value": 10, "stack": 1, "color": "7d5a3c", "lies": [0.48, 0.26, 0.58], "worn": "body", "warmth": 0.7 },
+  { "id": "fur_cloak", "name": "Fur cloak", "kg": 2, "value": 10, "stack": 1, "color": "7d5a3c", "lies": [0.48, 0.26, 0.58], "worn": "back", "warmth": 0.7 },
   { "id": "straw_hat", "name": "Straw hat", "kg": 0.3, "value": 3, "stack": 1, "color": "e0c068", "lies": [0.46, 0.12, 0.46], "worn": "head", "shade": 0.4 },
-  { "id": "bear_cloak", "name": "Bear cloak", "kg": 5, "value": 40, "stack": 1, "uses": 150, "color": "4a3526", "lies": [0.48, 0.26, 0.58], "worn": "body", "warmth": 1.1, "armor": 0.15 },
+  { "id": "bear_cloak", "name": "Bear cloak", "kg": 5, "value": 40, "stack": 1, "uses": 150, "color": "4a3526", "lies": [0.48, 0.26, 0.58], "worn": "back", "warmth": 1.1, "armor": 0.15 },
   { "id": "reed_mask", "name": "Reed mask", "kg": 0.4, "value": 6, "stack": 1, "color": "a9a65a", "lies": [0.19, 0.13, 0.27], "worn": "head", "filters": true },
-  { "id": "toad_cloak", "name": "Toad skin cloak", "kg": 1.5, "value": 30, "stack": 1, "uses": 120, "color": "7c8f3f", "lies": [0.49, 0.26, 0.58], "worn": "body", "armor": 0.1, "dry": true },
-  { "id": "spotted_cloak", "name": "Spotted cloak", "kg": 2, "value": 40, "stack": 1, "uses": 120, "color": "c98d3a", "lies": [0.48, 0.26, 0.58], "worn": "body", "armor": 0.12, "warmth": 0.2, "hides": 0.5 },
+  { "id": "toad_cloak", "name": "Toad skin cloak", "kg": 1.5, "value": 30, "stack": 1, "uses": 120, "color": "7c8f3f", "lies": [0.49, 0.26, 0.58], "worn": "back", "armor": 0.1, "dry": true },
+  { "id": "spotted_cloak", "name": "Spotted cloak", "kg": 2, "value": 40, "stack": 1, "uses": 120, "color": "c98d3a", "lies": [0.48, 0.26, 0.58], "worn": "back", "armor": 0.12, "warmth": 0.2, "hides": 0.5 },
   { "id": "ember_vest", "name": "Ember vest", "kg": 6, "value": 65, "stack": 1, "uses": 220, "color": "b5402a", "lies": [0.42, 0.22, 0.51], "worn": "body", "armor": 0.34, "shade": 0.8 },
   // "holds" is how many drinks of water fit in.
   { "id": "water_flask", "name": "Water flask", "kg": 0.5, "value": 6, "stack": 1, "color": "6f8f9a", "lies": [0.28, 0.13, 0.41], "holds": 4 },
@@ -110,6 +110,10 @@
   { "id": "found_bow", "name": "Found bow", "kg": 1, "stack": 1, "color": "8f5f35", "found": true, "sort": "bow", "bow": { "damage": 24, "speed": 55, "seconds": 1 } },
   { "id": "found_shield", "name": "Found shield", "kg": 3, "stack": 1, "color": "b0b4bc", "found": true, "sort": "shield", "worn": "arm" },
   { "id": "found_hat", "name": "Found hat or helmet", "kg": 0.5, "stack": 1, "color": "d9b48a", "found": true, "sort": "hat", "worn": "head" },
+  { "id": "found_top", "name": "Found shirt, coat or armor", "kg": 1, "stack": 1, "color": "d9b48a", "found": true, "sort": "top", "worn": "body" },
+  { "id": "found_legs", "name": "Found trousers", "kg": 1, "stack": 1, "color": "d9b48a", "found": true, "sort": "bottom", "worn": "legs" },
+  { "id": "found_boots", "name": "Found boots or shoes", "kg": 0.8, "stack": 1, "color": "d9b48a", "found": true, "sort": "boots", "worn": "feet" },
+  { "id": "found_gloves", "name": "Found gloves", "kg": 0.3, "stack": 1, "color": "d9b48a", "found": true, "sort": "gloves", "worn": "hands" },
   { "id": "found_staff", "name": "Found staff", "kg": 2, "stack": 1, "color": "a98be8", "found": true, "sort": "staff" },
   { "id": "found_charm", "name": "Charm", "kg": 0.1, "stack": 1, "color": "e8c04a", "found": true, "sort": "charm", "worn": "charm" },
   // Better than any metal in the ground. Whatever is forged from it takes on what is special about it.

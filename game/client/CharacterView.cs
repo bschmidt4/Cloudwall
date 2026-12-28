@@ -629,7 +629,7 @@ public partial class CharacterView : Node3D
         {
             _tool.AddChild(tool);
             // In the palm and not around the wrist
-            if (kind.Fruit || kind.Family is FindSort.Orb or FindSort.Metal or FindSort.Hat && kind.Find.Made)
+            if (kind.Fruit || kind.Family is FindSort.Orb or FindSort.Metal && kind.Find.Made || kind.Find is { Made: true, Clothes: true })
                 (tool.Position, tool.Scale) = (new Vector3(0, -0.03f, -0.13f), Vector3.One * (kind.Fruit ? 1.25f : 1f));
             if (kind.Family is FindSort.Charm or FindSort.Shield)
                 (tool.Position, tool.RotationDegrees) = (new Vector3(0, -0.05f, -0.12f), new Vector3(0, 90, 0));
@@ -673,17 +673,17 @@ public partial class CharacterView : Node3D
 
     // --- Clothes -------------------------------------------------------------------------------
 
-    private (ushort? Head, ushort? Body, ushort? Arm, Find Shield, Find Hat) _worn;
+    private (ushort? Head, Dress Dress, ushort? Arm, Find Shield, Find Hat) _worn;
     private readonly List<Node3D> _clothes = [];
     private bool _dressed;
 
     /// <param name="found">What makes their shield different.</param>
-    public void Wear(ushort? head, ushort? body, ushort? arm, GameData data, Find found = default, Find foundHat = default)
+    public void Wear(ushort? head, Dress dress, ushort? arm, GameData data, Find found = default, Find foundHat = default)
     {
         // Clothes are cut from the body, so it has to be there first.
-        if (_worn == (head, body, arm, found, foundHat) && _dressed || _coming != null)
+        if (_worn == (head, dress, arm, found, foundHat) && _dressed || _coming != null)
             return;
-        (_worn, _dressed) = ((head, body, arm, found, foundHat), true);
+        (_worn, _dressed) = ((head, dress, arm, found, foundHat), true);
         _shield?.QueueFree();
         _shield = null;
         ItemKind? Of(ushort? item) => item is { } i && i < data.Items.Count ? data.Items[i] : null;
@@ -715,8 +715,12 @@ public partial class CharacterView : Node3D
         }
         else
             PutUnder(null, null);
-        if (Of(body) is { } coat)
+        Sew(dress);
+        // What is made rather than found is cut one by one, first what is on the body and then what hangs over it.
+        foreach (var garb in new[] { dress.Body, dress.Back })
         {
+            if (garb.Find.Made || Of(garb.Item) is not { } coat)
+                continue;
             string cloth = coat.Id switch
             {
                 "fur_cloak" => "wear-fur", "bear_cloak" => "wear-bear", "toad_cloak" => "wear-toad", "spotted_cloak" => "wear-spotted", "ember_vest" => "wear-ember", "boar_vest" => "wear-bear",
@@ -736,6 +740,42 @@ public partial class CharacterView : Node3D
         }
     }
 
+    private MeshInstance3D? _sewn;
+    private Task<Tailor.Outfit>? _sewing;
+    private (Find, Find, Find, Find) _wants;
+
+    /// <summary>Puts on what was found, all of it in one piece. It is sewn beside the game the first time, and they keep on what they had until then.</summary>
+    private void Sew(in Dress dress)
+    {
+        _wants = (dress.Body.Find, dress.Legs.Find, dress.Feet.Find, dress.Hands.Find);
+        _sewing = null;
+        if (_like == null || _wants == default)
+        {
+            PutOn(null);
+            return;
+        }
+        if (_like.Wears(_wants) is { } known)
+        {
+            PutOn(known);
+            return;
+        }
+        var (shape, what) = (_like.Frame, _wants);
+        _sewing = Task.Run(() => Tailor.Sew(shape, Wardrobe.Of(shape.Base, what.Item1, what.Item2, what.Item3, what.Item4)));
+    }
+
+    private void PutOn(Likeness.Clad? clothes)
+    {
+        _sewn?.QueueFree();
+        _sewn = null;
+        if (_like != null)
+        {
+            _body.Skins[0].Mesh = clothes?.Body ?? _like.Body;
+            _body.Skins[0].Visible = clothes == null || clothes.Body != null;
+        }
+        if (clothes != null)
+            _sewn = _body.Dress(clothes.Clothes);
+    }
+
     public void Flash() => _flash = 1f;
 
     public override void _Process(double delta)
@@ -744,6 +784,14 @@ public partial class CharacterView : Node3D
         {
             _coming = null;
             Become(Likeness.Keep(done.Result));
+        }
+        if (_sewing is { IsCompleted: true } sewn && _like != null)
+        {
+            _sewing = null;
+            if (sewn.IsCompletedSuccessfully)
+                PutOn(_like.Keep(_wants, sewn.Result));
+            else
+                GD.PushError($"Nobody could sew these clothes: {sewn.Exception?.InnerException}");
         }
         (_mount as HorseModel)?.Step((float)delta, graze: false);
         (_mount as FlyerModel)?.Step((float)delta, _stands, Bucks);
