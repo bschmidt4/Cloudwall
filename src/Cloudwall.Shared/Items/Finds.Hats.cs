@@ -15,7 +15,7 @@ public readonly partial record struct Find
     public static bool IsCloth(Stuff stuff) => stuff is >= Stuff.Straw and <= Stuff.StarVelvet;
 
     /// <summary>Whether it is something to wear that was sewn or forged for one place on the body.</summary>
-    public bool Clothes => Family is FindSort.Hat or FindSort.Top or FindSort.Bottom or FindSort.Boots or FindSort.Gloves;
+    public bool Clothes => Family is FindSort.Hat or FindSort.Top or FindSort.Bottom or FindSort.Boots or FindSort.Gloves or FindSort.Back;
 
     /// <summary>Whether something to wear is of metal, or something as hard.</summary>
     public bool Hard => Form is >= BladeForm.OpenHelm and <= BladeForm.Crown or >= BladeForm.Breastplate and <= BladeForm.ShellPlate or BladeForm.PlateLegs or BladeForm.MailLegs or BladeForm.PlateBoots or BladeForm.ClawBoots or >= BladeForm.Gauntlets and <= BladeForm.ShellGauntlets;
@@ -58,6 +58,9 @@ public readonly partial record struct Find
     private (float Warm, float Cool, float Tough, float Quiet) Good => Form switch
     {
         BladeForm.Shirt => (1.5f, 0.38f, 1.7f, 0.5f), BladeForm.Tunic => (1.8f, 0.36f, 1.8f, 0.6f), BladeForm.Vest => (0.9f, 0.4f, 1.9f, 0.6f), BladeForm.WrapCoat => (2f, 0.34f, 1.8f, 0.7f),
+        BladeForm.LongCoat => (2.35f, 0.28f, 2.1f, 0.6f), BladeForm.Robe => (1.9f, 0.42f, 1.6f, 1.1f),
+        BladeForm.Skirt => (0.6f, 0.36f, 0.4f, 0.8f), BladeForm.Kilt => (0.65f, 0.3f, 0.6f, 0.6f), BladeForm.Layered => (0.8f, 0.36f, 0.5f, 0.9f),
+        BladeForm.Cape => (1.7f, 0.3f, 1.1f, 1.2f), BladeForm.ShortCape => (1.3f, 0.2f, 1.2f, 0.7f), BladeForm.HalfCape => (1f, 0.24f, 0.9f, 0.9f), BladeForm.Mantle => (2.3f, 0.2f, 1.6f, 0.9f), BladeForm.WingCape => (1.3f, 0.36f, 1.1f, 1.4f), BladeForm.LeafCape => (1.8f, 0.3f, 1.2f, 1.6f),
         BladeForm.Doublet => (1.8f, 0.26f, 2.3f, 0.4f), BladeForm.PetalTunic => (1.3f, 0.45f, 1.7f, 0.7f),
         BladeForm.Breastplate => (0f, 0f, 0.39f, 0f), BladeForm.MailShirt => (0f, 0f, 0.36f, 0f), BladeForm.RibPlate => (0f, 0f, 0.37f, 0f), BladeForm.ShellPlate => (0f, 0f, 0.4f, 0f),
         BladeForm.Trousers => (0.9f, 0.24f, 0.6f, 0.5f), BladeForm.Breeches => (0.5f, 0.32f, 0.5f, 0.6f), BladeForm.Baggy => (0.8f, 0.34f, 0.5f, 0.4f), BladeForm.LegWraps => (1f, 0.22f, 0.7f, 0.7f), BladeForm.Flared => (0.9f, 0.3f, 0.6f, 0.5f),
@@ -72,7 +75,7 @@ public readonly partial record struct Find
     {
         var (warm, cool, tough, quiet) = Good;
         // How much there is of it, compared with a hat
-        float much = Family switch { FindSort.Top => 4.5f, FindSort.Bottom => 3.5f, FindSort.Boots => 2.2f, _ => 0.9f } * Shape.Heft * (0.85f + 0.3f * Width / 255f);
+        float much = Family switch { FindSort.Top => 4.5f, FindSort.Bottom => 3.5f, FindSort.Boots => 2.2f, FindSort.Back => 4f, _ => 0.9f } * Shape.Heft * (0.85f + 0.3f * Width / 255f);
         if (Hard)
             return worn with { Grams = Math.Min(8900, (int)(1200f * much * Of.Heft)), Armor = MathF.Min(0.58f, tough * Beyond * (0.6f + 0.4f * Of.Damage)) };
         var cloth = Cloths[Math.Clamp((int)Stuff - (int)Stuff.Straw, 0, Cloths.Length - 1)];

@@ -76,7 +76,7 @@ public readonly partial record struct Find
             case FindSort.Orb:
                 // The plainest are only something to throw.
                 return find with { Deed = (byte)OrbDeeds[grade == FindGrade.Odd ? 0 : 1 + dice.Next(OrbDeeds.Length - 1)] };
-            case FindSort.Hat or FindSort.Top or FindSort.Bottom or FindSort.Boots or FindSort.Gloves:
+            case FindSort.Hat or FindSort.Top or FindSort.Bottom or FindSort.Boots or FindSort.Gloves or FindSort.Back:
                 if (dice.Next(3) > 0)
                     find = find with { Form = style.Usual(item.Family) };
                 return find.Hard ? find : find with { Stuff = dice.Next(3) > 0 ? style.Cloth : Craftwork.AnyCloth(style.Strange, ref dice) };
@@ -126,7 +126,7 @@ public readonly partial record struct Find
                 return better with { Grams = (int)(2000f * heft), Metal = false, Spell = Twisted(spell), Way = (Way)Twist };
             case FindSort.Hat:
                 return ImproveHat(better);
-            case FindSort.Top or FindSort.Bottom or FindSort.Boots or FindSort.Gloves:
+            case FindSort.Top or FindSort.Bottom or FindSort.Boots or FindSort.Gloves or FindSort.Back:
                 return ImproveClothes(better);
             case FindSort.Charm:
                 return better with { Grams = 100, Metal = false, Worn = WornOn.Charm, Charm = new CharmKind((Moment)Deed, (CharmDeed)Twist, (Price)Cost, Beyond) };

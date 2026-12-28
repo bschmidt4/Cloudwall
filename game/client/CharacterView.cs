@@ -758,12 +758,15 @@ public partial class CharacterView : Node3D
 
     private MeshInstance3D? _sewn;
     private Task<Tailor.Outfit>? _sewing;
-    private (Find, Find, Find, Find) _wants;
+    private Likeness.Set _wants;
+    /// <summary>Whether what they wear can be blown about, and how far it is blown now.</summary>
+    private bool _blows;
+    private Vector3 _blown;
 
     /// <summary>Puts on what was found, all of it in one piece. It is sewn beside the game the first time, and they keep on what they had until then.</summary>
     private void Sew(in Dress dress)
     {
-        _wants = (dress.Body.Find, dress.Legs.Find, dress.Feet.Find, dress.Hands.Find);
+        _wants = new(dress.Body.Find, dress.Legs.Find, dress.Feet.Find, dress.Hands.Find, dress.Back.Find);
         _sewing = null;
         if (_like == null || _wants == default)
         {
@@ -776,7 +779,7 @@ public partial class CharacterView : Node3D
             return;
         }
         var (shape, what) = (_like.Frame, _wants);
-        _sewing = Task.Run(() => Tailor.Sew(shape, Wardrobe.Of(shape.Base, what.Item1, what.Item2, what.Item3, what.Item4)));
+        _sewing = Task.Run(() => Tailor.Sew(shape, Wardrobe.Of(shape.Base, what)));
     }
 
     private void PutOn(Likeness.Clad? clothes)
@@ -790,6 +793,25 @@ public partial class CharacterView : Node3D
         }
         if (clothes != null)
             _sewn = _body.Dress(clothes.Clothes);
+        _blows = clothes is { Blows: true };
+        _blown = Vector3.Zero;
+    }
+
+    /// <summary>Capes stay behind whoever moves, and rise when they fall.</summary>
+    private void Blow(float delta)
+    {
+        if (!_blows || _sewn == null)
+            return;
+        var turn = GlobalBasis.Orthonormalized();
+        var past = _pace;
+        // Never forward, or it would go through whoever wears it.
+        float ahead = Mathf.Max(0f, -past.Z), falls = Mathf.Max(0f, -past.Y);
+        var wants = new Vector3(Mathf.Clamp(-past.X * 0.03f, -0.15f, 0.15f), Mathf.Min(0.6f, ahead * 0.05f + falls * 0.06f), Mathf.Min(0.75f, 0.1f + ahead * 0.11f + falls * 0.02f + MathF.Abs(past.X) * 0.02f));
+        // Whoever sits has it lying behind them.
+        if (Sits || _mount is not null)
+            wants = Sits ? new Vector3(0f, 0.22f, 0.4f) : new Vector3(wants.X, MathF.Max(wants.Y, 0.42f), MathF.Max(wants.Z, 0.5f));
+        _blown = _blown.Lerp(turn * wants, 1f - MathF.Exp(-delta * 6f));
+        _sewn.SetInstanceShaderParameter("blown", _blown);
     }
 
     public void Flash() => _flash = 1f;
@@ -819,6 +841,7 @@ public partial class CharacterView : Node3D
         if (_mount is BoatModel boat)
             Row(boat);
         _body.Settle();
+        Blow((float)delta);
         if (_burns != null && _engine is (EngineDoes.Jet or EngineDoes.Lift))
             Sounds.Keep(this, _engine == EngineDoes.Jet ? "engine-jet" : "engine-lift", _burns.GlobalPosition, 1f);
         if (_flash <= 0f)

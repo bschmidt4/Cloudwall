@@ -111,9 +111,10 @@
   { "id": "found_shield", "name": "Found shield", "kg": 3, "stack": 1, "color": "b0b4bc", "found": true, "sort": "shield", "worn": "arm" },
   { "id": "found_hat", "name": "Found hat or helmet", "kg": 0.5, "stack": 1, "color": "d9b48a", "found": true, "sort": "hat", "worn": "head" },
   { "id": "found_top", "name": "Found shirt, coat or armor", "kg": 1, "stack": 1, "color": "d9b48a", "found": true, "sort": "top", "worn": "body" },
-  { "id": "found_legs", "name": "Found trousers", "kg": 1, "stack": 1, "color": "d9b48a", "found": true, "sort": "bottom", "worn": "legs" },
+  { "id": "found_legs", "name": "Found trousers or skirt", "kg": 1, "stack": 1, "color": "d9b48a", "found": true, "sort": "bottom", "worn": "legs" },
   { "id": "found_boots", "name": "Found boots or shoes", "kg": 0.8, "stack": 1, "color": "d9b48a", "found": true, "sort": "boots", "worn": "feet" },
   { "id": "found_gloves", "name": "Found gloves", "kg": 0.3, "stack": 1, "color": "d9b48a", "found": true, "sort": "gloves", "worn": "hands" },
+  { "id": "found_back", "name": "Found cape", "kg": 1, "stack": 1, "color": "d9b48a", "found": true, "sort": "back", "worn": "back" },
   { "id": "found_staff", "name": "Found staff", "kg": 2, "stack": 1, "color": "a98be8", "found": true, "sort": "staff" },
   { "id": "found_charm", "name": "Charm", "kg": 0.1, "stack": 1, "color": "e8c04a", "found": true, "sort": "charm", "worn": "charm" },
   // Better than any metal in the ground. Whatever is forged from it takes on what is special about it.

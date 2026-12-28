@@ -65,7 +65,7 @@ public static class Cloth
         var body = Likeness.Of(Shared.World.Guise.Plain(Shared.World.Figure.Man)).Frame;
         var none = default(Shared.Items.Find);
         Shared.Items.Find On(Shared.Items.FindSort sort) => find.Family == sort ? find : none;
-        var sewn = Tailor.Sew(body, Wardrobe.Of(body.Base, On(Shared.Items.FindSort.Top), On(Shared.Items.FindSort.Bottom), On(Shared.Items.FindSort.Boots), On(Shared.Items.FindSort.Gloves)));
+        var sewn = Tailor.Sew(body, Wardrobe.Of(body.Base, new(On(Shared.Items.FindSort.Top), On(Shared.Items.FindSort.Bottom), On(Shared.Items.FindSort.Boots), On(Shared.Items.FindSort.Gloves), On(Shared.Items.FindSort.Back))));
         var shoulder = body.Base.Left.Shoulder;
         bool gloves = find.Family == Shared.Items.FindSort.Gloves;
         for (int i = 0; i < sewn.Points.Count; i++)

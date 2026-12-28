@@ -156,7 +156,7 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         }
         var body = Garment("top", 0);
         var dress = new Shared.Items.Dress(body.Item != null ? body : _data.Items.FirstOrDefault(k => w.Length > 3 && k.Id == w[3] && k.Worn == Shared.Items.WornOn.Body) is { } vest ? new(vest.Index, default) : default, Garment("bottom", 1), Garment("boots", 2), Garment("gloves", 3),
-            _data.Items.FirstOrDefault(k => w.Length > 3 && w[3].Split(';').Contains(k.Id) && k.Worn == Shared.Items.WornOn.Back) is { } cloak ? new(cloak.Index, default) : default);
+            _data.Items.FirstOrDefault(k => w.Length > 3 && w[3].Split(';').Contains(k.Id) && k.Worn == Shared.Items.WornOn.Back) is { } cloak ? new(cloak.Index, default) : Garment("back", 4));
         if (w.Length > 3 && w[3].Contains("+set") && w[2] == "")
             hat = [.. w[3].Split(';')[0].Split('+')[..3], "hat"];
         person.Wear(hat != null ? Kind(hat) : Of(2), dress, arm != null ? Kind(arm) : Of(4), _data, arm != null ? Made(arm) : default, hat != null ? Made(hat) : default);

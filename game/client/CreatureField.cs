@@ -171,7 +171,7 @@ public partial class CreatureField(ClientSession session) : Node3D
     public static void Clothe(CharacterView person, CreatureKind kind, in Outfit outfit, GameData data)
     {
         Garb Found(string item, Find find) => find.Made ? new(data.Find(item)?.Index, find) : default;
-        person.Wear(outfit.Hat.Made ? data.Find("found_hat")?.Index : null, new Dress(Found("found_top", outfit.Top), Found("found_legs", outfit.Legs), Found("found_boots", outfit.Feet), Found("found_gloves", outfit.Hands), default),
+        person.Wear(outfit.Hat.Made ? data.Find("found_hat")?.Index : null, new Dress(Found("found_top", outfit.Top), Found("found_legs", outfit.Legs), Found("found_boots", outfit.Feet), Found("found_gloves", outfit.Hands), Found("found_back", outfit.Back)),
             kind switch { CreatureKind.Guard => data.Find("wooden_shield")?.Index, CreatureKind.Chief => data.Find("iron_shield")?.Index, _ => null }, data, foundHat: outfit.Hat);
     }
 

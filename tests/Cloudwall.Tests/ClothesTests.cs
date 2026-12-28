@@ -12,7 +12,7 @@ public sealed class ClothesTests
 {
     private static readonly GameData Data = LivingTests.Real;
     private static ItemKind Item(string id) => Data.Find(id)!;
-    private static readonly (string Id, WornOn Place)[] All = [("found_top", WornOn.Body), ("found_legs", WornOn.Legs), ("found_boots", WornOn.Feet), ("found_gloves", WornOn.Hands)];
+    private static readonly (string Id, WornOn Place)[] All = [("found_top", WornOn.Body), ("found_legs", WornOn.Legs), ("found_boots", WornOn.Feet), ("found_gloves", WornOn.Hands), ("found_back", WornOn.Back)];
 
     private static List<Find> Some(string id, FindGrade grade, int count, bool strange)
     {
@@ -79,13 +79,10 @@ public sealed class ClothesTests
             s.Run(10);
             Assert.Equal(wants[^1], ann.Pack.Worn[(int)place - 1].Find);
         }
-        ann.GiveItem(Item("fur_cloak").Index, 1);
-        s.Run(10);
-        ann.Wear(0);
         s.Run(60);
         var seen = ben.Entities[ann.LocalId].Dress;
-        Assert.Equal(wants, [seen.Body.Find, seen.Legs.Find, seen.Feet.Find, seen.Hands.Find]);
-        Assert.Equal((Item("found_legs").Index, Item("fur_cloak").Index), (seen.Legs.Item!.Value, seen.Back.Item!.Value));
+        Assert.Equal(wants, [seen.Body.Find, seen.Legs.Find, seen.Feet.Find, seen.Hands.Find, seen.Back.Find]);
+        Assert.Equal((Item("found_legs").Index, Item("found_back").Index), (seen.Legs.Item!.Value, seen.Back.Item!.Value));
         // Whoever comes later sees it too.
         var cid = s.Join("Cid");
         s.Run(60);
@@ -96,6 +93,17 @@ public sealed class ClothesTests
         s.Run(20);
         Assert.Equal(wants[2], ann.Pack.Worn[(int)WornOn.Feet - 1].Find);
         Assert.True(ann.Pack.Worn[(int)WornOn.Charm].Empty);
+    }
+
+    [Fact]
+    public void Coats_and_capes_are_warmer_than_shirts_and_cloaks_that_can_be_made()
+    {
+        float Warm(string id, BladeForm form) => Some(id, FindGrade.Relic, 6000, false).Where(f => f.Form == form && f.Stuff == Stuff.Fur).Average(f => Kind(id, f).Warmth);
+        Assert.True(Warm("found_top", BladeForm.LongCoat) > Warm("found_top", BladeForm.Shirt) * 1.3f);
+        Assert.True(Warm("found_back", BladeForm.Mantle) > Item("bear_cloak").Warmth, $"{Warm("found_back", BladeForm.Mantle)}");
+        // Skirts let more air in than trousers.
+        float Cool(BladeForm form) => Some("found_legs", FindGrade.Relic, 6000, false).Where(f => f.Form == form && f.Stuff == Stuff.Linen).Average(f => Kind("found_legs", f).Shade);
+        Assert.True(Cool(BladeForm.Skirt) > Cool(BladeForm.Trousers));
     }
 
     [Fact]

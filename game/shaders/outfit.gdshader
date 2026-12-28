@@ -1,19 +1,28 @@
 shader_type spatial;
 render_mode cull_disabled;
-// Everything someone wears, in one mesh. Each corner knows what it is made of: COLOR and CUSTOM0 are its two colors, CUSTOM1 is which cloth, which pattern, how much it shines like metal and how much it glows.
+// Everything someone wears, in one mesh. Each corner knows what it is made of: COLOR and CUSTOM0 are its two colors, the last part of COLOR is how little it can be blown about, CUSTOM1 is which cloth, which pattern, how much it shines like metal and how much it glows.
 #include "common.gdshaderinc"
 uniform sampler2DArray cloths : source_color, filter_linear_mipmap, repeat_enable;
 // For a picture of it alone, where no rays go
 uniform bool studio = false;
 instance uniform float flash : instance_index(1) = 0.0;
 instance uniform vec3 tint : source_color, instance_index(0) = vec3(1.0);
+// How far capes are blown, in the world
+instance uniform vec3 blown : instance_index(2) = vec3(0.0);
 varying vec3 other;
+varying float loose;
 varying flat vec4 made;
 varying float seen;
 
 void vertex() {
 	other = CUSTOM0.xyz;
 	made = CUSTOM1;
+	loose = 1.0 - COLOR.a;
+	if (loose > 0.001) {
+		float wild = length(blown), wave = sin(TIME * (2.0 + 9.0 * min(wild, 0.6)) - UV.y * 0.7 + UV.x * 1.3);
+		vec3 push = blown * (1.0 + 0.12 * wave) + normalize(blown + vec3(0.0, 1e-4, 0.0)) * wave * 0.012;
+		VERTEX += inverse(mat3(MODEL_MATRIX)) * push * loose;
+	}
 }
 
 // How much of the second color is at a place, which is given in steps of 10 cm
@@ -50,8 +59,8 @@ void fragment() {
 	vec3 c = mix(COLOR.rgb, other, pattern(UV, made.y, blur)) * grain;
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
-		// Its inside
-		c *= 0.6;
+		// Its inside. That of a cape has the other color.
+		c = loose > 0.001 ? mix(COLOR.rgb, other, 0.8) * grain * 0.75 : c * 0.6;
 	}
 	if (made.z > 0.0) {
 		float up = NORMAL.y * 0.8 - NORMAL.x * 0.35;

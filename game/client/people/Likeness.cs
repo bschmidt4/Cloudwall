@@ -118,19 +118,23 @@ public sealed class Likeness
     private readonly Layer _skin;
 
     /// <summary>What someone wears, and what is left of their body under it. Call this from the main thread.</summary>
-    public sealed record Clad(ArrayMesh Clothes, ArrayMesh? Body);
+    /// <param name="Blows">Whether some of it can be blown about.</param>
+    public sealed record Clad(ArrayMesh Clothes, ArrayMesh? Body, bool Blows);
 
-    private readonly Dictionary<(Shared.Items.Find, Shared.Items.Find, Shared.Items.Find, Shared.Items.Find), Clad> _outfits = [];
+    /// <summary>All that is sewn together for someone. Any of it may be missing.</summary>
+    public readonly record struct Set(Shared.Items.Find Top, Shared.Items.Find Legs, Shared.Items.Find Feet, Shared.Items.Find Hands, Shared.Items.Find Back);
 
-    public Clad? Wears((Shared.Items.Find, Shared.Items.Find, Shared.Items.Find, Shared.Items.Find) what) => _outfits.GetValueOrDefault(what);
+    private readonly Dictionary<Set, Clad> _outfits = [];
+
+    public Clad? Wears(in Set what) => _outfits.GetValueOrDefault(what);
 
     /// <summary>Keeps what was sewn for them.</summary>
-    public Clad Keep((Shared.Items.Find, Shared.Items.Find, Shared.Items.Find, Shared.Items.Find) what, Tailor.Outfit sewn)
+    public Clad Keep(in Set what, Tailor.Outfit sewn)
     {
         // Whoever tries on a lot of things does not need all of them later.
         if (_outfits.Count >= 6)
             _outfits.Clear();
-        return _outfits[what] = new(Sewn(sewn, Frame.Base.Up.AffineInverse()), sewn.Bare.Length == 0 ? null : Make(_skin with { Corners = sewn.Bare }));
+        return _outfits[what] = new(Sewn(sewn, Frame.Base.Up.AffineInverse()), sewn.Bare.Length == 0 ? null : Make(_skin with { Corners = sewn.Bare }), sewn.Blows);
     }
 
     /// <param name="down">From where it was sewn to the space of the mesh.</param>
@@ -148,7 +152,8 @@ public sealed class Likeness
         for (int i = 0; i < count; i++)
         {
             var paint = sewn.Paints[i];
-            colors[i] = paint.Color;
+            // The last part of the color says how far it can be blown about.
+            colors[i] = new Color(paint.Color, 1f - sewn.Sways[i]);
             (others[i * 3], others[i * 3 + 1], others[i * 3 + 2]) = (paint.Other.R, paint.Other.G, paint.Other.B);
             (made[i * 4], made[i * 4 + 1], made[i * 4 + 2], made[i * 4 + 3]) = (paint.Cloth, paint.Pattern, paint.Shine, paint.Glow);
         }

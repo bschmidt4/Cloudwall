@@ -13,7 +13,7 @@ public class IslanderTests
     /// <summary>Many places with people, small ones and large ones.</summary>
     private static readonly List<IslandShape> Places = [.. Enumerable.Range(1, 420).Select(i => IslandShape.Of((uint)i * 7919u, (i % 3 == 0 ? 120 : 50) + IslandShape.Themed)).Where(s => s.Town is { Folk: not IslandFolk.Nobody })];
 
-    private static IEnumerable<Find> All(Outfit o) => new[] { o.Hat, o.Top, o.Legs, o.Feet, o.Hands }.Where(f => f.Made);
+    private static IEnumerable<Find> All(Outfit o) => new[] { o.Hat, o.Top, o.Legs, o.Feet, o.Hands, o.Back }.Where(f => f.Made);
 
     [Fact]
     public void Everyone_wears_what_there_is_and_is_covered()

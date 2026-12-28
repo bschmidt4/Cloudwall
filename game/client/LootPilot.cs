@@ -118,7 +118,7 @@ public sealed class LootPilot : IPilot
             yield return w;
 
         // --- Everything there is to wear
-        foreach (var (id, find) in new[] { ("found_shield", One("found_shield", f => f.Form == BladeForm.Kite)), ("found_hat", One("found_hat", f => f.Form == BladeForm.ClosedHelm)), ("found_hat", One("found_hat", f => f.Form == BladeForm.WideHat)), ("found_top", One("found_top", f => f.Form == BladeForm.WrapCoat)), ("found_legs", One("found_legs", f => f.Form == BladeForm.Baggy)), ("found_boots", One("found_boots", f => f.Form == BladeForm.TallBoots)), ("found_gloves", One("found_gloves", f => f.Form == BladeForm.LongGloves)), ("found_charm", One("found_charm", f => (Moment)f.Deed == Moment.Fall && (CharmDeed)f.Twist == CharmDeed.Haste)), ("found_charm", One("found_charm", f => (Moment)f.Deed == Moment.Parry)), ("found_charm", One("found_charm", f => (Moment)f.Deed == Moment.Kill)) })
+        foreach (var (id, find) in new[] { ("found_shield", One("found_shield", f => f.Form == BladeForm.Kite)), ("found_hat", One("found_hat", f => f.Form == BladeForm.ClosedHelm)), ("found_hat", One("found_hat", f => f.Form == BladeForm.WideHat)), ("found_top", One("found_top", f => f.Form == BladeForm.WrapCoat)), ("found_back", One("found_back", f => f.Form == BladeForm.Cape)), ("found_legs", One("found_legs", f => f.Form == BladeForm.Baggy)), ("found_boots", One("found_boots", f => f.Form == BladeForm.TallBoots)), ("found_gloves", One("found_gloves", f => f.Form == BladeForm.LongGloves)), ("found_charm", One("found_charm", f => (Moment)f.Deed == Moment.Fall && (CharmDeed)f.Twist == CharmDeed.Haste)), ("found_charm", One("found_charm", f => (Moment)f.Deed == Moment.Parry)), ("found_charm", One("found_charm", f => (Moment)f.Deed == Moment.Kill)) })
         {
             foreach (int w in Get(id, find))
                 yield return w;
@@ -251,7 +251,7 @@ public sealed class LootPilot : IPilot
             {
                 shield |= e.Shield is { Made: true, Family: FindSort.Shield };
                 hat |= e.Hat is { Made: true, Family: FindSort.Hat };
-                if (!dressed && e.Dress is { Body.Find.Family: FindSort.Top, Legs.Find.Family: FindSort.Bottom, Feet.Find.Family: FindSort.Boots, Hands.Find.Family: FindSort.Gloves })
+                if (!dressed && e.Dress is { Body.Find.Family: FindSort.Top, Legs.Find.Family: FindSort.Bottom, Feet.Find.Family: FindSort.Boots, Hands.Find.Family: FindSort.Gloves, Back.Find.Family: FindSort.Back })
                 {
                     dressed = true;
                     // It is sewn beside the game.

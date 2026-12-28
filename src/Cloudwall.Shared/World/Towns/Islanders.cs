@@ -8,7 +8,7 @@ namespace Cloudwall.Shared.World.Towns;
 public enum IslandBuild : byte { Usual, Dwarfs, Giants, Mixed }
 
 /// <summary>What one of them wears. Each part may be missing.</summary>
-public readonly record struct Outfit(Find Hat, Find Top, Find Legs, Find Feet, Find Hands);
+public readonly record struct Outfit(Find Hat, Find Top, Find Legs, Find Feet, Find Hands, Find Back = default);
 
 /// <summary>
 /// Who lives on one island: how large they are, how many, what they look like and what they wear. All of it follows from the seed of the island and the
@@ -102,7 +102,7 @@ public sealed class Islanders
             return all[d.Next(all.Length)];
         }
 
-        var (tops, legs, feet, hats, hatted, gloved) = DressIn(town?.Theme ?? IslandTheme.Wild, town?.Folk ?? IslandFolk.Friendly, far);
+        var (tops, legs, feet, hats, hatted, gloved, cloaked) = DressIn(town?.Theme ?? IslandTheme.Wild, town?.Folk ?? IslandFolk.Friendly, far);
         _villagers = new Outfit[2 + dice.Next(2)];
         var hat = One(hats, craft.Hat, ref dice);
         for (int i = 0; i < _villagers.Length; i++)
@@ -111,10 +111,11 @@ public sealed class Islanders
             var (up, low) = i switch { 0 => (Main, Second), 1 => (Second, Main), _ => (Main, Main) };
             _villagers[i] = new Outfit(dice.Next(100) < hatted ? Sewn(hat, i == 1 ? Main : Second, Trim, ref dice, plain: true) : default,
                 Sewn(One(tops, craft.Top, ref dice), up, Trim, ref dice), Sewn(One(legs, craft.Bottom, ref dice), low, Trim, ref dice, plain: true),
-                Sewn(One(feet, craft.Boots, ref dice), Trim, up, ref dice, plain: true, Items.Stuff.Leather), dice.Next(100) < gloved ? Sewn(BladeForm.ShortGloves, Trim, up, ref dice, plain: true) : default);
+                Sewn(One(feet, craft.Boots, ref dice), Trim, up, ref dice, plain: true, Items.Stuff.Leather), dice.Next(100) < gloved ? Sewn(BladeForm.ShortGloves, Trim, up, ref dice, plain: true) : default,
+                dice.Next(100) < cloaked ? Sewn(One(far ? [BladeForm.Cape, BladeForm.ShortCape, BladeForm.HalfCape, BladeForm.WingCape, BladeForm.LeafCape] : [BladeForm.Cape, BladeForm.ShortCape, BladeForm.HalfCape], craft.Back, ref dice), low, Trim, ref dice, plain: true) : default);
         }
         // Whoever sells things stands out by a large hat and a coat.
-        _trader = new Outfit(Sewn(One([BladeForm.WideHat, BladeForm.TallHat, BladeForm.HeadWrap], craft.Hat, ref dice), Trim, Main, ref dice, plain: true), Sewn(BladeForm.WrapCoat, Main, Trim, ref dice),
+        _trader = new Outfit(Sewn(One([BladeForm.WideHat, BladeForm.TallHat, BladeForm.HeadWrap], craft.Hat, ref dice), Trim, Main, ref dice, plain: true), Sewn(One([BladeForm.WrapCoat, BladeForm.LongCoat, BladeForm.Robe], craft.Top, ref dice), Main, Trim, ref dice),
             Sewn(BladeForm.Baggy, Second, Trim, ref dice, plain: true), Sewn(far ? BladeForm.CurledShoes : BladeForm.AnkleBoots, Trim, Main, ref dice, plain: true, Items.Stuff.Leather), Sewn(BladeForm.Fingerless, Second, Trim, ref dice, plain: true));
 
         // Guards wear metal over the colors of the place.
@@ -136,27 +137,27 @@ public sealed class Islanders
         _chief = _bandit with
         {
             Hat = Forged(far ? BladeForm.HornedHelm : BladeForm.ClosedHelm, dark, Red, ref dice), Top = Forged(BladeForm.Breastplate, dark, Red, ref dice), Legs = Forged(BladeForm.PlateLegs, dark, Red, ref dice),
-            Hands = Forged(BladeForm.Gauntlets, dark, Red, ref dice),
+            Hands = Forged(BladeForm.Gauntlets, dark, Red, ref dice), Back = Sewn(BladeForm.Mantle, Red, Black, ref dice, plain: true, of: rough) with { Ornament = (byte)(1 + dice.Next(Find.Ornaments - 1)) },
         };
     }
 
-    /// <summary>What people wear where they live like that, and how many of a hundred have a hat or gloves.</summary>
-    private static (BladeForm[] Tops, BladeForm[] Legs, BladeForm[] Feet, BladeForm[] Hats, int Hatted, int Gloved) DressIn(IslandTheme theme, IslandFolk folk, bool far)
+    /// <summary>What people wear where they live like that, and how many of a hundred have a hat, gloves or a cape.</summary>
+    private static (BladeForm[] Tops, BladeForm[] Legs, BladeForm[] Feet, BladeForm[] Hats, int Hatted, int Gloved, int Cloaked) DressIn(IslandTheme theme, IslandFolk folk, bool far)
     {
-        BladeForm[] shoes = [BladeForm.Shoes, BladeForm.AnkleBoots, BladeForm.TallBoots], plain = [BladeForm.Trousers, BladeForm.Breeches, BladeForm.LegWraps];
+        BladeForm[] shoes = [BladeForm.Shoes, BladeForm.AnkleBoots, BladeForm.TallBoots], plain = [BladeForm.Trousers, BladeForm.Breeches, BladeForm.LegWraps, BladeForm.Skirt];
         if (folk == IslandFolk.Haughty)
-            return ([BladeForm.Doublet, BladeForm.WrapCoat, .. far ? [BladeForm.PetalTunic] : Array.Empty<BladeForm>()], far ? [BladeForm.Flared, BladeForm.Breeches] : [BladeForm.Breeches, BladeForm.Trousers], far ? [BladeForm.CurledShoes, BladeForm.TallBoots] : [BladeForm.TallBoots, BladeForm.Shoes],
-                far ? [BladeForm.TallHat, BladeForm.PetalHat] : [BladeForm.TallHat, BladeForm.WideHat], 70, 80);
+            return ([BladeForm.Doublet, BladeForm.LongCoat, .. far ? [BladeForm.PetalTunic] : Array.Empty<BladeForm>()], far ? [BladeForm.Flared, BladeForm.Breeches, BladeForm.Layered] : [BladeForm.Breeches, BladeForm.Trousers], far ? [BladeForm.CurledShoes, BladeForm.TallBoots] : [BladeForm.TallBoots, BladeForm.Shoes],
+                far ? [BladeForm.TallHat, BladeForm.PetalHat] : [BladeForm.TallHat, BladeForm.WideHat], 70, 80, 60);
         if (folk == IslandFolk.Shy)
-            return ([BladeForm.Tunic, BladeForm.WrapCoat, BladeForm.Shirt], plain, [BladeForm.FootWraps, BladeForm.Shoes], [BladeForm.Hood, BladeForm.HeadWrap], 85, 10);
+            return ([BladeForm.Tunic, BladeForm.Robe, BladeForm.Shirt], plain, [BladeForm.FootWraps, BladeForm.Shoes], [BladeForm.Hood, BladeForm.HeadWrap], 85, 10, 45);
         return theme switch
         {
-            IslandTheme.Farm => ([BladeForm.Vest, BladeForm.Shirt, BladeForm.Tunic], [BladeForm.Breeches, BladeForm.Trousers], shoes, [BladeForm.WideHat], 75, 15),
-            IslandTheme.Camp => ([BladeForm.Vest, BladeForm.WrapCoat, BladeForm.Tunic], [BladeForm.Baggy, BladeForm.LegWraps], [BladeForm.AnkleBoots, BladeForm.FootWraps, BladeForm.Shoes], [BladeForm.HeadWrap, BladeForm.WideHat], 70, 10),
-            IslandTheme.Temple or IslandTheme.Garden => ([BladeForm.WrapCoat, BladeForm.Tunic], [BladeForm.Baggy, BladeForm.LegWraps], [BladeForm.FootWraps, BladeForm.Shoes], [BladeForm.Hood, BladeForm.HeadWrap, BladeForm.WideHat], 45, 0),
-            IslandTheme.Academy or IslandTheme.Graveyard => ([BladeForm.WrapCoat, BladeForm.Tunic, BladeForm.Doublet], plain, shoes, [BladeForm.PointedHat, BladeForm.SoftCap, BladeForm.Hood], 75, 25),
-            IslandTheme.City => ([BladeForm.Doublet, BladeForm.Shirt, BladeForm.Tunic, BladeForm.Vest], [BladeForm.Trousers, BladeForm.Breeches, BladeForm.Baggy], shoes, [BladeForm.SoftCap, BladeForm.TallHat, BladeForm.WideHat], 45, 25),
-            _ => ([BladeForm.Shirt, BladeForm.Tunic, BladeForm.Vest], [BladeForm.Trousers, BladeForm.Breeches, BladeForm.LegWraps, BladeForm.Baggy], shoes, [BladeForm.SoftCap, BladeForm.WideHat, BladeForm.PointedHat, BladeForm.HeadWrap], 45, 10),
+            IslandTheme.Farm => ([BladeForm.Vest, BladeForm.Shirt, BladeForm.Tunic], [BladeForm.Breeches, BladeForm.Trousers, BladeForm.Skirt], shoes, [BladeForm.WideHat], 75, 15, 0),
+            IslandTheme.Camp => ([BladeForm.Vest, BladeForm.WrapCoat, BladeForm.Tunic], [BladeForm.Baggy, BladeForm.LegWraps, BladeForm.Kilt], [BladeForm.AnkleBoots, BladeForm.FootWraps, BladeForm.Shoes], [BladeForm.HeadWrap, BladeForm.WideHat], 70, 10, 20),
+            IslandTheme.Temple or IslandTheme.Garden => ([BladeForm.WrapCoat, BladeForm.Robe], [BladeForm.Baggy, BladeForm.LegWraps], [BladeForm.FootWraps, BladeForm.Shoes], [BladeForm.Hood, BladeForm.HeadWrap, BladeForm.WideHat], 45, 0, 25),
+            IslandTheme.Academy or IslandTheme.Graveyard => ([BladeForm.Robe, BladeForm.LongCoat, BladeForm.Doublet], plain, shoes, [BladeForm.PointedHat, BladeForm.SoftCap, BladeForm.Hood], 75, 25, 40),
+            IslandTheme.City => ([BladeForm.Doublet, BladeForm.LongCoat, BladeForm.Shirt, BladeForm.Tunic, BladeForm.Vest], [BladeForm.Trousers, BladeForm.Breeches, BladeForm.Baggy, BladeForm.Skirt], shoes, [BladeForm.SoftCap, BladeForm.TallHat, BladeForm.WideHat], 45, 25, 20),
+            _ => ([BladeForm.Shirt, BladeForm.Tunic, BladeForm.Vest], [BladeForm.Trousers, BladeForm.Breeches, BladeForm.LegWraps, BladeForm.Baggy, BladeForm.Skirt, BladeForm.Kilt], shoes, [BladeForm.SoftCap, BladeForm.WideHat, BladeForm.PointedHat, BladeForm.HeadWrap], 45, 10, 12),
         };
     }
 

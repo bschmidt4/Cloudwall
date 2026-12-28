@@ -82,7 +82,7 @@ public partial class FindPictures : Node
                 turn = _of.Family switch
                 {
                     FindSort.Charm => new Basis(Vector3.Up, 0.35f), FindSort.Shield => new Basis(Vector3.Up, Mathf.Pi - 0.4f), FindSort.Engine => new Basis(Vector3.Right, 0.3f) * new Basis(Vector3.Up, 1.1f),
-                    _ => new Basis(Vector3.Right, 0.35f) * new Basis(Vector3.Up, _of.Family is FindSort.Top or FindSort.Bottom or FindSort.Gloves ? Mathf.Pi + 0.15f : _of.Clothes ? Mathf.Pi + 0.6f : 0.6f),
+                    _ => new Basis(Vector3.Right, 0.35f) * new Basis(Vector3.Up, _of.Family is FindSort.Top or FindSort.Bottom or FindSort.Gloves ? Mathf.Pi + 0.15f : _of.Family == FindSort.Back ? 0.35f : _of.Clothes ? Mathf.Pi + 0.6f : 0.6f),
                 };
             var box = new Transform3D(turn, Vector3.Zero) * mesh.GetAabb();
             float scale = 1.95f / Mathf.Max(box.Size.X, box.Size.Y);

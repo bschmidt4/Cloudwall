@@ -37,10 +37,14 @@ public enum BladeForm : byte { None, Straight, Leaf, Broad, Curved, Cleaver, Fla
     // For the feet
     Shoes, AnkleBoots, TallBoots, FootWraps, CurledShoes, PlateBoots, ClawBoots,
     // For the hands
-    ShortGloves, LongGloves, Fingerless, ArmWraps, Gauntlets, Bracers, ShellGauntlets }
+    ShortGloves, LongGloves, Fingerless, ArmWraps, Gauntlets, Bracers, ShellGauntlets,
+    // More for the upper body, and for the legs
+    LongCoat, Robe, Skirt, Kilt, Layered,
+    // What hangs down the back
+    Cape, ShortCape, HalfCape, Mantle, WingCape, LeafCape }
 
 /// <summary>What a find is good for. Which one it is follows from its form.</summary>
-public enum FindSort : byte { Blade, Fruit, Spear, Club, Bow, Shield, Staff, Charm, Metal, Engine, Orb, Hat, Top, Bottom, Boots, Gloves }
+public enum FindSort : byte { Blade, Fruit, Spear, Club, Bow, Shield, Staff, Charm, Metal, Engine, Orb, Hat, Top, Bottom, Boots, Gloves, Back }
 
 public enum Stuff : byte { None, Iron, Bronze, BlackIron, PaleSteel, Bone, SkyIron, StarGlass, Ember, Moonstone, StormCopper,
     // Only as metal to forge. Nothing that lies around is made of these.
@@ -123,6 +127,8 @@ public readonly partial record struct Find(FindGrade Grade, BladeForm Form, Stuf
         new("Plated boots", 0f, 1.1f, 1f, Family: FindSort.Boots), new("Clawed boots", 0f, 1f, 1f, true, FindSort.Boots),
         new("Gloves", 0f, 0.8f, 1f, Family: FindSort.Gloves), new("Long gloves", 0f, 1.2f, 1f, Family: FindSort.Gloves), new("Fingerless gloves", 0f, 0.7f, 1f, Family: FindSort.Gloves), new("Arm wraps", 0f, 0.8f, 1f, Family: FindSort.Gloves),
         new("Gauntlets", 0f, 1.1f, 1f, Family: FindSort.Gloves), new("Bracers", 0f, 0.8f, 1f, Family: FindSort.Gloves), new("Shell gauntlets", 0f, 1f, 1f, true, FindSort.Gloves),
+        new("Long coat", 0f, 1.6f, 1f, Family: FindSort.Top), new("Robe", 0f, 1.5f, 1f, Family: FindSort.Top), new("Skirt", 0f, 0.9f, 1f, Family: FindSort.Bottom), new("Kilt", 0f, 0.8f, 1f, Family: FindSort.Bottom), new("Layered skirt", 0f, 1.2f, 1f, true, FindSort.Bottom),
+        new("Cape", 0f, 1f, 1f, Family: FindSort.Back), new("Short cape", 0f, 0.6f, 1f, Family: FindSort.Back), new("Half cape", 0f, 0.7f, 1f, Family: FindSort.Back), new("Mantle", 0f, 1.6f, 1f, Family: FindSort.Back), new("Winged cape", 0f, 1f, 1f, true, FindSort.Back), new("Feathered cape", 0f, 1.3f, 1f, true, FindSort.Back),
     ];
 
     private static readonly StuffKind[] StuffKinds =
@@ -185,7 +191,7 @@ public readonly partial record struct Find(FindGrade Grade, BladeForm Form, Stuf
         FindSort.Charm => $"{Shape.Name} charm of {Of.Name}",
         FindSort.Metal => $"{Shape.Name} of {Of.Name}",
         FindSort.Engine => $"{Shape.Name} of {Of.Name}",
-        FindSort.Hat or FindSort.Top or FindSort.Bottom or FindSort.Boots or FindSort.Gloves => $"{Shape.Name} of {Of.Name}",
+        FindSort.Hat or FindSort.Top or FindSort.Bottom or FindSort.Boots or FindSort.Gloves or FindSort.Back => $"{Shape.Name} of {Of.Name}",
         FindSort.Orb => $"{Shape.Name} ball of {Of.Name}",
         var other => $"{Shape.Name} {Of.Name} {other.ToString().ToLowerInvariant()}",
     };
@@ -282,7 +288,7 @@ public readonly partial record struct Find(FindGrade Grade, BladeForm Form, Stuf
 /// </summary>
 /// <param name="Strange">Whether it is far out, where things look like nothing on land.</param>
 /// <param name="Hat">What people mostly wear on their heads there, and <paramref name="Cloth"/> what they sew. <paramref name="Top"/> and the rest are the same for elsewhere.</param>
-public sealed record Craftwork(bool Strange, BladeForm Form, Stuff Main, Stuff Other, byte Guard, byte Ornament, byte Trim, byte Wrap, BladeForm Hat, Stuff Cloth, BladeForm Top, BladeForm Bottom, BladeForm Boots, BladeForm Gloves)
+public sealed record Craftwork(bool Strange, BladeForm Form, Stuff Main, Stuff Other, byte Guard, byte Ornament, byte Trim, byte Wrap, BladeForm Hat, Stuff Cloth, BladeForm Top, BladeForm Bottom, BladeForm Boots, BladeForm Gloves, BladeForm Back)
 {
     public static Craftwork Of(uint seed, bool strange)
     {
@@ -299,11 +305,11 @@ public sealed record Craftwork(bool Strange, BladeForm Form, Stuff Main, Stuff O
             other = AnyStuff(strange && dice.Next(3) > 0, ref dice);
         while (other == main);
         return new Craftwork(strange, AnyForm(strange, ref dice), main, other, (byte)dice.Next(Find.Guards), (byte)(1 + dice.Next(Find.Ornaments - 1)), (byte)dice.Next(Find.Colors), (byte)dice.Next(Find.Colors), Find.FormOf(FindSort.Hat, strange, ref dice), AnyCloth(strange, ref dice),
-            Find.FormOf(FindSort.Top, strange, ref dice), Find.FormOf(FindSort.Bottom, strange, ref dice), Find.FormOf(FindSort.Boots, strange, ref dice), Find.FormOf(FindSort.Gloves, strange, ref dice));
+            Find.FormOf(FindSort.Top, strange, ref dice), Find.FormOf(FindSort.Bottom, strange, ref dice), Find.FormOf(FindSort.Boots, strange, ref dice), Find.FormOf(FindSort.Gloves, strange, ref dice), Find.FormOf(FindSort.Back, strange, ref dice));
     }
 
     /// <summary>What people there mostly wear in one place.</summary>
-    internal BladeForm Usual(FindSort sort) => sort switch { FindSort.Hat => Hat, FindSort.Top => Top, FindSort.Bottom => Bottom, FindSort.Boots => Boots, _ => Gloves };
+    internal BladeForm Usual(FindSort sort) => sort switch { FindSort.Hat => Hat, FindSort.Top => Top, FindSort.Bottom => Bottom, FindSort.Boots => Boots, FindSort.Back => Back, _ => Gloves };
 
     internal static Stuff AnyCloth(bool strange, ref Dice dice) => strange && dice.Next(3) > 0 ? (Stuff)((int)Stuff.CloudSilk + dice.Next(4)) : (Stuff)((int)Stuff.Straw + dice.Next(5));
     internal static BladeForm AnyForm(bool strange, ref Dice dice) => strange && dice.Next(4) > 0 ? (BladeForm)((int)BladeForm.Flame + dice.Next(4)) : (BladeForm)((int)BladeForm.Straight + dice.Next(5));

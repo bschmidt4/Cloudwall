@@ -46,7 +46,7 @@ public sealed class BaseBody
     public readonly Vector3[] Joint;
     public readonly int[] HeadBones;
     public readonly float[] HeadWeights;
-    public readonly int HeadBind, NeckBind, BackBind, HipBind, LeftLegBind, RightLegBind;
+    public readonly int HeadBind, NeckBind, BackBind, HipBind, LeftLegBind, RightLegBind, LeftShinBind, RightShinBind;
 
     /// <summary>How much lower the seam is in front than behind</summary>
     private const float Slope = 0.25f;
@@ -88,6 +88,7 @@ public sealed class BaseBody
         Measures = new(Left, Neck, woman);
         (HeadBind, NeckBind, BackBind) = (Array.IndexOf(names, "Head"), Array.IndexOf(names, "Neck"), Array.IndexOf(names, "Spine2"));
         (HipBind, LeftLegBind, RightLegBind) = (Array.IndexOf(names, "Hips"), Array.IndexOf(names, "LeftUpLeg"), Array.IndexOf(names, "RightUpLeg"));
+        (LeftShinBind, RightShinBind) = (Array.IndexOf(names, "LeftLeg"), Array.IndexOf(names, "RightLeg"));
 
         var arrays = skin.Mesh.SurfaceGetArrays(0);
         var points = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();

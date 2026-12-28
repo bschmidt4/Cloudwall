@@ -24,7 +24,16 @@ public static class Tailor
     /// <param name="Flares">How much further out it ends.</param>
     /// <param name="Folds">How deep its folds are at the end.</param>
     /// <param name="Legs">Whether it moves with the legs.</param>
-    public sealed record Flap(Func<Vector3, (Vector3 Way, Vector3 Out)> Goes, Func<float, float> Long, float Flares, float Folds, Paint Paint, bool Legs = false, float Hem = 0f, Paint HemPaint = default);
+    public sealed record Flap(Func<Vector3, (Vector3 Way, Vector3 Out)> Goes, Func<float, float> Long, float Flares, float Folds, Paint Paint, bool Legs = false, float Hem = 0f, Paint HemPaint = default, int Rows = 5);
+
+    /// <summary>A sheet that hangs down the back and is blown about, such as a cape. It starts on what is worn there.</summary>
+    /// <param name="From">Where it starts and <paramref name="To"/> where it ends across the shoulders, in meters from the middle.</param>
+    /// <param name="Long">In meters, by how far across it a place is, from 0 to 1.</param>
+    /// <param name="Low">How far below the shoulders it starts, and <paramref name="Lift"/> how far it is above whatever lies under it.</param>
+    /// <param name="Spreads">How much wider it is on each side at the end, and <paramref name="Back"/> how much further back.</param>
+    /// <param name="Hem">How broad its edge in another color is.</param>
+    /// <param name="Sign">What is painted on it, or nothing at 0.</param>
+    public sealed record Sheet(float From, float To, Func<float, float> Long, float Spreads, float Back, float Folds, Paint Paint, float Hem, Paint HemPaint, float Low = 0f, float Lift = 0f, int Columns = 12, int Sign = 0);
 
     /// <summary>Where a garment ends.</summary>
     /// <param name="In">How far inside of it a place of the plain body is, in meters.</param>
@@ -44,6 +53,7 @@ public static class Tailor
         public readonly List<Edge> Edges = [];
         public readonly List<Patch> Patches = [];
         public readonly List<Pin> Pins = [];
+        public readonly List<Sheet> Sheets = [];
         /// <summary>How thick it is, and how loosely it hangs.</summary>
         public float Thick = 0.006f;
         public Func<Vector3, float> Loose = _ => 0f;
@@ -60,8 +70,12 @@ public static class Tailor
         internal readonly List<Paint> Paints = [];
         internal readonly List<int> Bones = [], Corners = [];
         internal readonly List<float> Weights = [];
+        /// <summary>How far each point can be blown about, from 0 to 1.</summary>
+        internal readonly List<float> Sways = [];
         internal int[] Bare = [];
 
+        /// <summary>Whether any of it can be blown about.</summary>
+        public bool Blows { get; internal set; }
         public int Triangles => Corners.Count / 3;
         public int BareTriangles => Bare.Length / 3;
     }
@@ -170,7 +184,14 @@ public static class Tailor
             }
             for (int i = 0; i < count; i++)
                 if (inside[g][i] > -0.03f)
-                    before[i] = MathF.Max(before[i], off[g][i] + 0.003f);
+                {
+                    // Plates and all else that was laid onto it are in the way as well.
+                    float laid = 0f;
+                    foreach (var patch in garments[g].Patches)
+                        if (Array.TrueForAll(patch.In, cut => cut(b.Points[i]) > -0.012f))
+                            laid = MathF.Max(laid, patch.Thick(b.Points[i]));
+                    before[i] = MathF.Max(before[i], off[g][i] + laid + 0.003f);
+                }
         }
 
         bool Hidden(int t, int from)
@@ -186,10 +207,11 @@ public static class Tailor
                 bare.AddRange([corners[t], corners[t + 1], corners[t + 2]]);
         made.Bare = [.. bare];
 
-        // How far whatever is worn so far reaches out from the middle, all around and down to the knees. Skirts have to go around that.
+        var out_ = new Threads(made, b);
+        // How far whatever is worn so far reaches out from the middle, all around and down to the feet. Skirts have to go around that.
         float[,] Reaches(int g)
         {
-            var far = new float[Turns, Heights];
+            var far = (float[,])out_.Hung.Clone();
             for (int i = 0; i < count; i++)
             {
                 if (b.Measures.OnArm(b.Points[i]))
@@ -199,8 +221,8 @@ public static class Tailor
                     if (inside[h][i] > 0f)
                         deep = MathF.Max(deep, off[h][i]);
                 var p = pad[i] + ways[i] * deep;
-                int row = (int)((b.Measures.Hip + 0.06f - p.Y) / HeightStep);
-                if (row is < 0 or >= Heights)
+                int row = (int)((b.Measures.Arm + 0.1f - p.Y) / HeightStep);
+                if (p.Y > b.Measures.Arm + 0.1f || row >= Heights)
                     continue;
                 float radius = new Vector2(p.X, p.Z - b.Measures.Front).Length();
                 int turn = TurnOf(p, b);
@@ -211,17 +233,19 @@ public static class Tailor
             }
             return far;
         }
-        var out_ = new Threads(made, b);
         var shape = new List<Corner>(8);
         var next = new List<Corner>(8);
         for (int g = 0; g < many; g++)
         {
             var garment = garments[g];
-            out_.Reaches = garment.Edges.Exists(e => e.Flap is { Legs: true }) ? Reaches(g) : null;
+            bool long_ = garment.Edges.Exists(e => e.Flap is { Legs: true });
+            out_.Reaches = long_ || garment.Sheets.Count > 0 ? Reaches(g) : null;
             var seen = new List<int>();
             for (int t = 0; t < corners.Length; t += 3)
-                if ((inside[g][corners[t]] > 0f || inside[g][corners[t + 1]] > 0f || inside[g][corners[t + 2]] > 0f || Near(t)) && !Hidden(t, g + 1))
+                if ((inside[g][corners[t]] > 0f || inside[g][corners[t + 1]] > 0f || inside[g][corners[t + 2]] > 0f || Near(t)) && (!Hidden(t, g + 1) || long_ && Hangs(t)))
                     seen.Add(t);
+            // What hangs below something shorter is still seen, even where it begins under that.
+            bool Hangs(int t) => garment.Edges.Exists(e => e.Flap is { Legs: true } && MathF.Abs(e.In(b.Points[corners[t]])) < 0.05f);
             // One that lies across a corner of the outline may have no point inside.
             bool Near(int t) => MathF.Max(inside[g][corners[t]], MathF.Max(inside[g][corners[t + 1]], inside[g][corners[t + 2]])) > -0.02f;
 
@@ -285,6 +309,15 @@ public static class Tailor
             foreach (var pin in garment.Pins)
                 if (Find(pin.From, pin.Way, off[g]) is { } there)
                     out_.Fix(pin, there);
+            foreach (var sheet in garment.Sheets)
+                out_.Drape(sheet, x =>
+                {
+                    // From behind. Where nobody has shoulders that broad, a little further in.
+                    for (float k = 1f; k > 0.3f; k -= 0.1f)
+                        if (Find(new Vector3(x * k, b.Measures.Arm + 0.03f - sheet.Low, -2f), Vector3.Back, off[g]) is { } there)
+                            return there.Place;
+                    return new Vector3(x, b.Measures.Arm + 0.03f, b.Measures.Front - 0.12f);
+                });
         }
         out_.Finish();
         return made;
@@ -327,7 +360,7 @@ public static class Tailor
         }
     }
 
-    private const int Turns = 24, Heights = 14;
+    private const int Turns = 24, Heights = 40;
     private const float HeightStep = 0.04f;
     private static int TurnOf(Vector3 p, BaseBody b) => (int)(Mathf.PosMod(MathF.Atan2(p.X, p.Z - b.Measures.Front) / MathF.Tau, 1f) * Turns) % Turns;
 
@@ -393,6 +426,32 @@ public static class Tailor
         private readonly BodyShape.Joints _left = b.Left;
         private int _groups;
         public float[,]? Reaches;
+        /// <summary>How far everything reaches out that hangs down already.</summary>
+        public readonly float[,] Hung = new float[Turns, Heights];
+
+        private static int RowOf(float y, BaseBody b) => Math.Clamp((int)((b.Measures.Arm + 0.1f - y) / HeightStep), 0, Heights - 1);
+
+        /// <summary>Remembers a line of something that hangs, so that all that comes later goes around it.</summary>
+        private void Hangs(Vector3 from, Vector3 to)
+        {
+            for (int i = 0; i <= 4; i++)
+            {
+                var p = from.Lerp(to, i / 4f);
+                float radius = new Vector2(p.X, p.Z - b.Measures.Front).Length();
+                int turn = TurnOf(p, b), row = RowOf(p.Y, b);
+                for (int t = -1; t <= 1; t++)
+                    Hung[(turn + t + Turns) % Turns, row] = MathF.Max(Hung[(turn + t + Turns) % Turns, row], radius);
+            }
+        }
+
+        /// <summary>A place moved out of the way of whatever is worn below.</summary>
+        private Vector3 Clear(Vector3 at, float room)
+        {
+            var flat = new Vector2(at.X, at.Z - b.Measures.Front);
+            float needs = Reaches![TurnOf(at, b), RowOf(at.Y, b)] + room;
+            return flat.Length() < needs ? at + new Vector3(flat.X, 0f, flat.Y).Normalized() * (needs - flat.Length()) : at;
+        }
+
 
         /// <summary>Light goes smoothly over everything in one group. The next number is for its edges.</summary>
         public int Group() => (_groups += 2) - 2;
@@ -419,7 +478,7 @@ public static class Tailor
 
         private static float Turn(Vector2 uv, Limb limb) => uv.X * MathF.Tau / (limb switch { Limb.Arm => 3f, Limb.Leg => 5f, _ => 9f });
 
-        private int Put(int group, Vector3 at, Vector2 uv, in Paint paint, in Grip of)
+        private int Put(int group, Vector3 at, Vector2 uv, in Paint paint, in Grip of, float sways = 0f)
         {
             var place = (Vector3I)(at * 8000f).Round();
             var key = (group, place, (Vector2I)(uv * 200f).Round());
@@ -429,6 +488,7 @@ public static class Tailor
             made.Points.Add(at);
             made.Uv.Add(uv);
             made.Paints.Add(paint);
+            made.Sways.Add(sways);
             for (int k = 0; k < 4; k++)
             {
                 made.Bones.Add(of.Bones[k]);
@@ -475,8 +535,9 @@ public static class Tailor
 
         public void Hang(int group, Flap flap, in Corner p, in Corner q)
         {
-            const int rows = 5;
+            int rows = flap.Rows;
             Span<int> last = stackalloc int[2], now = stackalloc int[2];
+            Span<Vector3> before = stackalloc Vector3[2];
             bool arm = b.Measures.OnArm(p.Plain);
             float Around(Vector3 at) => arm ? OfArm(at) : MathF.Atan2(at.X, at.Z - _left.Hip.Z);
             float turnP = Around(p.Plain), turnQ = Around(q.Plain);
@@ -493,12 +554,10 @@ public static class Tailor
                     var (way, far) = flap.Goes(c.Plain);
                     var at = c.Place + way * (tall * share) + far * (flap.Flares * share + flap.Folds * share * MathF.Sin(turn * 11f));
                     if (Reaches != null && flap.Legs && row > 0)
-                    {
-                        var flat = new Vector2(at.X, at.Z - b.Measures.Front);
-                        float needs = Reaches[TurnOf(at, b), Math.Clamp((int)((b.Measures.Hip + 0.06f - at.Y) / HeightStep), 0, Heights - 1)] + 0.012f + 0.012f * share;
-                        if (flat.Length() < needs)
-                            at += new Vector3(flat.X, 0f, flat.Y).Normalized() * (needs - flat.Length());
-                    }
+                        at = Clear(at, 0.012f + 0.012f * share);
+                    if (!arm && row > 0)
+                        Hangs(before[side], at);
+                    before[side] = at;
                     var uv = new Vector2(turn / MathF.Tau * 9f, -c.Plain.Y * 10f + tall * share * 10f);
                     if (!flap.Legs || row == 0)
                     {
@@ -506,8 +565,12 @@ public static class Tailor
                         continue;
                     }
                     // The lower it hangs, the more the legs move it.
-                    float legs = MathF.Min(0.93f, 0.3f + 0.7f * MathF.Min(1f, tall * share / 0.12f)), left = HeadShape.Step(-0.07f, 0.07f, c.Plain.X * MathF.Sign(_left.Hip.X));
+                    float legs = MathF.Min(0.93f, 0.3f + 0.7f * MathF.Min(1f, tall * share / 0.12f)), left = HeadShape.Step(-0.045f, 0.045f, c.Plain.X * MathF.Sign(_left.Hip.X));
                     var grip = new Grip { Bones = new(b.HipBind, b.LeftLegBind, b.RightLegBind, 0), Weights = new(1f - legs, legs * left, legs * (1f - left), 0f) };
+                    // Below the knees it goes with the shins, or they would show behind it with every step.
+                    float shins = 0.55f * HeadShape.Step(b.Measures.Knee + 0.06f, b.Measures.Knee - 0.12f, at.Y);
+                    if (shins > 0f)
+                        grip = grip.To(new Grip { Bones = new(b.LeftShinBind, b.RightShinBind, 0, 0), Weights = new(left, 1f - left, 0f, 0f) }, shins);
                     now[side] = Put(group, at, uv, flap.Paint, c.Of.To(grip, MathF.Min(1f, share * 3f)));
                 }
                 if (row > 0)
@@ -516,6 +579,113 @@ public static class Tailor
                     Three(last[0], now[1], now[0], outward);
                 }
                 (last[0], last[1]) = (now[0], now[1]);
+            }
+        }
+
+        /// <param name="start">Where it lies on the shoulders, by how far from the middle.</param>
+        public void Drape(Sheet sheet, Func<float, Vector3> start)
+        {
+            const int rows = 10;
+            made.Blows = true;
+            float middle = (sheet.From + sheet.To) / 2f, half = (sheet.To - sheet.From) / 2f, longest = 0f;
+            // Its edge has columns and a row of its own, so that it is as broad everywhere.
+            var across = new List<float> { 0f };
+            float edge = sheet.Hem / (2f * (half + sheet.Spreads));
+            if (sheet.Hem > 0f)
+                across.Add(edge);
+            for (int i = 1; i < sheet.Columns; i++)
+                across.Add(Mathf.Lerp(edge, 1f - edge, i / (float)sheet.Columns));
+            if (sheet.Hem > 0f)
+                across.Add(1f - edge);
+            across.Add(1f);
+            foreach (float s in across)
+                longest = MathF.Max(longest, sheet.Long(s));
+            var at = new Vector3[across.Count, rows + 1];
+            for (int c = 0; c < across.Count; c++)
+            {
+                float s = across[c], side = s * 2f - 1f, tall = sheet.Long(s);
+                var from = start(middle + half * side) + new Vector3(0f, 0f, -0.004f - sheet.Lift);
+                for (int row = 0; row <= rows; row++)
+                {
+                    float share = Down(row, tall), far = tall * share / 0.9f;
+                    var p = from + new Vector3(side * sheet.Spreads * far, -tall * share, -sheet.Back * far - sheet.Folds * MathF.Min(1f, far * 1.6f) * (0.5f + 0.5f * MathF.Cos(side * half * 52f)));
+                    if (row > 0)
+                    {
+                        p = Clear(p, 0.016f + sheet.Lift);
+                        // Cloth hangs straight down from what stands out most, instead of going in again below.
+                        p.Z = MathF.Min(p.Z, at[c, row - 1].Z);
+                    }
+                    at[c, row] = p;
+                }
+            }
+            float Down(int row, float tall) => sheet.Hem <= 0f ? row / (float)rows : row == rows ? 1f : row / (float)(rows - 1) * (1f - sheet.Hem / MathF.Max(tall, sheet.Hem * 2f));
+
+            Grip Holds(Vector3 p)
+            {
+                // The shoulders carry it, then the hips, and far down the legs push it a little.
+                float hips = HeadShape.Step(b.Measures.Arm - 0.1f, b.Measures.Hip, p.Y), legs = 0.42f * HeadShape.Step(b.Measures.Hip, b.Measures.Knee, p.Y), left = HeadShape.Step(-0.2f, 0.2f, p.X * MathF.Sign(_left.Hip.X));
+                return new Grip { Bones = new(b.BackBind, b.HipBind, b.LeftLegBind, b.RightLegBind), Weights = new(1f - hips, hips * (1f - legs), hips * legs * left, hips * legs * (1f - left)) };
+            }
+            float Sways(float below) => MathF.Pow(Math.Clamp(below / 0.9f, 0f, 1f), 1.4f);
+            int plain = Group(), hem = Group();
+            for (int c = 0; c + 1 < across.Count; c++)
+                for (int row = 0; row < rows; row++)
+                {
+                    bool border = sheet.Hem > 0f && (c == 0 || c == across.Count - 2 || row == rows - 1);
+                    int Knot(int x, int y) => Put(border ? hem : plain, at[x, y], new Vector2(at[x, 0].X * 10f, (at[x, 0].Y - at[x, y].Y) * 10f), border ? sheet.HemPaint : sheet.Paint, Holds(at[x, y]), Sways(at[x, 0].Y - at[x, y].Y));
+                    int i = Knot(c, row), j = Knot(c + 1, row), k = Knot(c + 1, row + 1), l = Knot(c, row + 1);
+                    Three(i, j, k, Vector3.Forward);
+                    Three(i, k, l, Vector3.Forward);
+                }
+            for (int c = 0; c < across.Count; c++)
+                for (int row = 1; row <= rows; row++)
+                    Hangs(at[c, row - 1], at[c, row]);
+            if (sheet.Sign > 0)
+                Mark();
+
+            // A sign, laid onto it
+            void Mark()
+            {
+                int group = Group();
+                float size = MathF.Min(0.12f, half * 0.55f), high = MathF.Min(0.3f, longest * 0.42f);
+                float Edge(float turn) => size * sheet.Sign switch
+                {
+                    1 => 1f, 2 => 0.75f / (MathF.Abs(MathF.Cos(turn)) + MathF.Abs(MathF.Sin(turn))) * 1.33f, 3 => 0.68f + 0.42f * MathF.Pow(MathF.Abs(MathF.Cos(turn * 2.5f)), 3f), _ => 0.72f + 0.25f * MathF.Cos(turn * 4f),
+                };
+                const int turns = 30, rings = 5;
+                int Dot(int turn, int ring)
+                {
+                    float a = turn * MathF.Tau / turns, r = Edge(a) * (sheet.Sign == 1 ? 0.62f + 0.38f * ring / rings : ring / (float)rings);
+                    float x = MathF.Sin(a) * r, y = high - MathF.Cos(a) * r;
+                    var p = Spot(x, y) + new Vector3(0f, 0f, -0.004f);
+                    return Put(group, p, new Vector2(x, y) * 10f, sheet.HemPaint, Holds(p), Sways(y));
+                }
+                for (int t = 0; t < turns; t++)
+                    for (int ring = 0; ring < rings; ring++)
+                    {
+                        int i = Dot(t, ring), j = Dot((t + 1) % turns, ring), k = Dot((t + 1) % turns, ring + 1), l = Dot(t, ring + 1);
+                        Three(i, j, k, Vector3.Forward);
+                        Three(i, k, l, Vector3.Forward);
+                    }
+            }
+            // The place that far from its middle and below its start
+            Vector3 Spot(float x, float y)
+            {
+                var found = Vector3.Zero;
+                for (int c = 0; c + 1 < across.Count; c++)
+                {
+                    Vector3 p = Along(c, y), q = Along(c + 1, y);
+                    if (c == 0 || x + middle >= p.X)
+                        found = p.Lerp(q, Math.Clamp((x + middle - p.X) / MathF.Max(1e-4f, q.X - p.X), 0f, 1f));
+                }
+                return found;
+            }
+            Vector3 Along(int c, float y)
+            {
+                for (int row = 0; row < rows; row++)
+                    if (at[c, 0].Y - at[c, row + 1].Y >= y || row == rows - 1)
+                        return at[c, row].Lerp(at[c, row + 1], Math.Clamp((at[c, 0].Y - y - at[c, row].Y) / MathF.Min(-1e-4f, at[c, row + 1].Y - at[c, row].Y), 0f, 1f));
+                return at[c, 0];
             }
         }
 
