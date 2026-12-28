@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using Cloudwall.Game.Client.Art;
+using Cloudwall.Shared.Items;
 using Cloudwall.Shared.World;
 using Godot;
 
@@ -17,15 +19,17 @@ public static class Hats
     /// <param name="Top">How high the inside of the crown is.</param>
     /// <param name="Sits">Where the band lies on the plain head. See <see cref="HeadShape"/>.</param>
     /// <param name="Hair">Whether hair can be seen under it, and beards.</param>
-    public sealed record Kind(float Band, float Wide, float Deep, float Middle, float Top, float Sits, bool Hair, bool Beard = true);
+    public sealed record Kind(float Band, float Wide, float Deep, float Middle, float Top, float Sits, bool Hair, bool Beard = true, bool Mask = false);
 
-    public static Kind Of(string id) => id switch
+    public static Kind Of(ItemKind hat, in Find find) => find.Made ? Headgear.Fits(find) : Of(hat.Id);
+
+    private static Kind Of(string id) => id switch
     {
         "straw_hat" => new(0.022f, 0.098f, 0.099f, 0f, 0.119f, 0.225f, true),
         "hide_cap" => new(0.165f, 0.107f, 0.137f, 0.062f, 0.296f, 0.225f, true),
         "scale_cap" => new(0.140f, 0.093f, 0.102f, 0.002f, 0.268f, 0.20f, false),
         "sky_cap" => new(0.150f, 0.094f, 0.110f, 0.003f, 0.262f, 0.20f, false),
-        "reed_mask" => new(0f, 0.1f, 0.1f, 0f, 0.1f, 0.2f, true, false),
+        "reed_mask" => new(0f, 0.1f, 0.1f, 0f, 0.1f, 0.2f, true, false, true),
         _ => new(0.125f, 0.105f, 0.136f, -0.002f, 0.274f, 0.20f, false),
     };
 
@@ -70,7 +74,7 @@ public static class Hats
 
     private sealed record Room(float[] ForHair, float[] ForSkin);
 
-    private static readonly Dictionary<Mesh, Room> Rooms = [];
+    private static readonly ConditionalWeakTable<Mesh, Room> Rooms = [];
 
     private sealed class Made
     {
@@ -84,13 +88,16 @@ public static class Hats
     private static Transform3D UpOf(Figure figure) => BaseBody.Of(figure).Stand * BaseBody.Of(figure).Up;
 
     /// <summary>A hat for this head, already where it belongs on the model at rest.</summary>
-    public static ArrayMesh For(Likeness who, string id, Mesh hat)
+    public static ArrayMesh For(Likeness who, Kind kind, Mesh hat)
     {
         var made = Known.GetOrCreateValue(who.Head);
         if (made.Hats.TryGetValue(hat, out var known))
             return known.Hat;
-        var fit = Measure(who, Of(id));
-        if (id == "reed_mask")
+        var fit = Measure(who, kind);
+        // There is no end to what can be found.
+        if (made.Hats.Count >= 8)
+            made.Hats.Clear();
+        if (kind.Mask)
         {
             var mask = MaskFor(who);
             made.Hats[hat] = (fit, mask);
@@ -163,24 +170,25 @@ public static class Hats
 
     /// <summary>A head, hair or beard with a hat on it, or null if nothing of it can be seen.</summary>
     /// <param name="layer">One of the meshes of this likeness.</param>
-    public static Mesh? Under(Likeness who, Mesh layer, string id, Mesh hat)
+    public static Mesh? Under(Likeness who, Mesh layer, Kind kind, Mesh hat)
     {
-        var kind = Of(id);
         bool hair = layer != who.Head;
         if (layer == who.Hair && !kind.Hair || layer == who.Beard && !kind.Beard)
             return null;
         // A mask only covers what lies under it.
-        if (id == "reed_mask")
+        if (kind.Mask)
             return layer;
-        For(who, id, hat);
+        For(who, kind, hat);
         var fit = Known.GetOrCreateValue(who.Head).Hats[hat].Fit;
         var made = Known.GetOrCreateValue(layer);
         if (made.Under.TryGetValue(hat, out var known))
             return known;
+        if (made.Under.Count >= 8)
+            made.Under.Clear();
         // The middle of the skull
         var middle = new Vector3(0f, kind.Band - 0.02f, kind.Middle);
         if (!Rooms.TryGetValue(hat, out var room))
-            Rooms[hat] = room = Inside(hat, middle, kind);
+            Rooms.Add(hat, room = Inside(hat, middle, kind));
         var far = hair ? room.ForHair : room.ForSkin;
         // Hair is pressed together, so that its layers stay in order. Skin only gives way where it must.
         float free = hair ? 0.85f : 0.94f;

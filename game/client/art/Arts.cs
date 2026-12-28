@@ -33,7 +33,7 @@ public static class Arts
     }
 
     /// <summary>What an item looks like in a list, or null if nobody has painted it.</summary>
-    public static Texture2D? Icon(ItemKind kind) => Find("icon-" + (kind.Fruit ? "fruit" : kind.Found ? kind.Family switch { FindSort.Spear => "iron_spear", FindSort.Club => "iron_axe", FindSort.Bow => "bow", FindSort.Shield => "iron_shield", FindSort.Staff => "staff_ward", FindSort.Metal => "sky_iron", FindSort.Orb => "stone", FindSort.Blade => "iron_sword", _ => "iron" } : kind.Id));
+    public static Texture2D? Icon(ItemKind kind) => Find("icon-" + (kind.Fruit ? "fruit" : kind.Found ? kind.Family switch { FindSort.Spear => "iron_spear", FindSort.Club => "iron_axe", FindSort.Bow => "bow", FindSort.Shield => "iron_shield", FindSort.Staff => "staff_ward", FindSort.Metal => "sky_iron", FindSort.Hat => "hide_cap", FindSort.Orb => "stone", FindSort.Blade => "iron_sword", _ => "iron" } : kind.Id));
 
     /// <summary>One material for each picture and shader.</summary>
     public static Material Painted(string picture, string shader = "model") => Materials.TryGetValue((picture, shader), out var known) ? known

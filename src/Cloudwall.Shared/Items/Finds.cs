@@ -27,14 +27,18 @@ public enum BladeForm : byte { None, Straight, Leaf, Broad, Curved, Cleaver, Fla
     // What pushes whoever holds it
     Jet, Kicker, Lifter,
     // Things to throw
-    Smooth, Studded, Hollow, Faceted }
+    Smooth, Studded, Hollow, Faceted,
+    // For the head: soft ones, and then those of metal
+    SoftCap, WideHat, PointedHat, TallHat, HeadWrap, Hood, PetalHat, OpenHelm, ClosedHelm, KettleHelm, HornedHelm, ShellHelm, Crown }
 
 /// <summary>What a find is good for. Which one it is follows from its form.</summary>
-public enum FindSort : byte { Blade, Fruit, Spear, Club, Bow, Shield, Staff, Charm, Metal, Engine, Orb }
+public enum FindSort : byte { Blade, Fruit, Spear, Club, Bow, Shield, Staff, Charm, Metal, Engine, Orb, Hat }
 
 public enum Stuff : byte { None, Iron, Bronze, BlackIron, PaleSteel, Bone, SkyIron, StarGlass, Ember, Moonstone, StormCopper,
     // Only as metal to forge. Nothing that lies around is made of these.
-    SunGold, HeartIron, VoidSteel, KingGlass, DeepAmber }
+    SunGold, HeartIron, VoidSteel, KingGlass, DeepAmber,
+    // Only for soft things to wear, and from cloud silk on only far out
+    Straw, Linen, Felt, Leather, Fur, CloudSilk, MoonWool, StormHide, StarVelvet }
 
 /// <param name="Reach">How many meters further it reaches than others of that length.</param>
 /// <param name="Heft">How heavy it is, compared with a plain one. What is heavy is slow and hits hard.</param>
@@ -101,6 +105,8 @@ public readonly partial record struct Find(FindGrade Grade, BladeForm Form, Stuf
         new("Bar", 0f, 1f, 1f, Family: FindSort.Metal), new("Raw lump", 0f, 1f, 1f, Family: FindSort.Metal),
         new("Jet", 0f, 1f, 1f, Family: FindSort.Engine), new("Kicker", 0f, 1f, 1f, Family: FindSort.Engine), new("Lifter", 0f, 1f, 1f, Family: FindSort.Engine),
         new("Bouncing", 0f, 0.8f, 1f, Family: FindSort.Orb), new("Sticking", 0f, 1.1f, 1f, Family: FindSort.Orb), new("Floating", 0f, 0.4f, 1f, Family: FindSort.Orb), new("Heavy", 0f, 1.8f, 1f, Family: FindSort.Orb),
+        new("Cap", 0f, 0.8f, 1f, Family: FindSort.Hat), new("Wide hat", 0f, 1.2f, 1f, Family: FindSort.Hat), new("Pointed hat", 0f, 1.1f, 1f, Family: FindSort.Hat), new("Tall hat", 0f, 1.2f, 1f, Family: FindSort.Hat), new("Head wrap", 0f, 1.1f, 1f, Family: FindSort.Hat), new("Hood", 0f, 1.6f, 1f, Family: FindSort.Hat), new("Petal hat", 0f, 1f, 1f, true, FindSort.Hat),
+        new("Open helmet", 0f, 1f, 1f, Family: FindSort.Hat), new("Closed helmet", 0f, 1.5f, 1f, Family: FindSort.Hat), new("Kettle hat", 0f, 1.15f, 1f, Family: FindSort.Hat), new("Horned helmet", 0f, 1.25f, 1f, true, FindSort.Hat), new("Shell helmet", 0f, 1.3f, 1f, true, FindSort.Hat), new("Crown", 0f, 0.5f, 1f, true, FindSort.Hat),
     ];
 
     private static readonly StuffKind[] StuffKinds =
@@ -121,6 +127,15 @@ public readonly partial record struct Find(FindGrade Grade, BladeForm Form, Stuf
         new("void steel", 0x5A3CB8, 0.62f, 1.16f, 1f, false, 0.35f, "Void steel is the lightest metal there is, and draws no lightning", true, true),
         new("king's glass", 0x66F0FF, 0.9f, 1.26f, 0.8f, false, 0.7f, "King's glass has the keenest edge of all, but is easy to block", true, true),
         new("deep amber", 0xFF9A1E, 0.85f, 1.18f, 1.2f, false, 1f, "Deep amber glows like a fire and draws no lightning", true, true),
+        new("straw", 0xEBCB74, 0.35f, 1f, 1f, false, 0f, "Straw keeps the sun off and hardly weighs anything"),
+        new("linen", 0xF3EAD8, 0.4f, 1f, 1f, false, 0f, "Linen stays cool in the heat"),
+        new("felt", 0xC9A77C, 0.6f, 1f, 1f, false, 0f, "Felt is good against cold and heat alike"),
+        new("leather", 0xB87844, 1f, 1f, 1f, false, 0f, "Leather stops a little of every blow"),
+        new("fur", 0xD9B48A, 1f, 1f, 1f, false, 0f, "Fur is the warmest thing on land"),
+        new("cloud silk", 0xE6F4FF, 0.2f, 1f, 1f, false, 0.08f, "Cloud silk weighs nothing and stays cooler than linen", true),
+        new("moon wool", 0xCFFFEA, 0.5f, 1f, 1f, false, 0.2f, "Moon wool is warmer than any fur, and shines softly", true),
+        new("storm hide", 0x5E7FA6, 0.9f, 1f, 1f, false, 0f, "Storm hide is as tough as thin metal, and draws no lightning", true),
+        new("star velvet", 0x9A6CE0, 0.6f, 1f, 1f, false, 0.15f, "Star velvet swallows every sound", true),
     ];
 
     /// <summary>What guards, ornaments and grips are painted in.</summary>
@@ -140,7 +155,7 @@ public readonly partial record struct Find(FindGrade Grade, BladeForm Form, Stuf
     /// <summary>Whether it is made only of what there is.</summary>
     public bool Fine => Grade is > FindGrade.None and <= FindGrade.Wonder && Form > BladeForm.None && (int)Form < FormKinds.Length && Stuff > Stuff.None && (int)Stuff < StuffKinds.Length
         && Guard < Guards && Grip < Grips && Pommel < Pommels && Ornament < Ornaments && Trim < Colors && Wrap < Colors && First < Firsts.Length && Second < Seconds.Length
-        && (Form != BladeForm.Fruit || Might < Bodies) && (!Of.Rare || Family is FindSort.Metal or FindSort.Spear or FindSort.Club or FindSort.Bow or FindSort.Shield or FindSort.Blade) && SuitsDeeds;
+        && (Form != BladeForm.Fruit || Might < Bodies) && (!Of.Rare || Family is FindSort.Metal or FindSort.Spear or FindSort.Club or FindSort.Bow or FindSort.Shield or FindSort.Blade) && IsCloth(Stuff) == (Family == FindSort.Hat && !Hard) && SuitsDeeds;
 
     /// <summary>What it is, such as "Curved bronze blade".</summary>
     public string Sort => Family switch
@@ -151,6 +166,7 @@ public readonly partial record struct Find(FindGrade Grade, BladeForm Form, Stuf
         FindSort.Charm => $"{Shape.Name} charm of {Of.Name}",
         FindSort.Metal => $"{Shape.Name} of {Of.Name}",
         FindSort.Engine => $"{Shape.Name} of {Of.Name}",
+        FindSort.Hat => $"{Shape.Name} of {Of.Name}",
         FindSort.Orb => $"{Shape.Name} ball of {Of.Name}",
         var other => $"{Shape.Name} {Of.Name} {other.ToString().ToLowerInvariant()}",
     };
@@ -246,7 +262,8 @@ public readonly partial record struct Find(FindGrade Grade, BladeForm Form, Stuf
 /// found again. It is no secret, unlike what lies in which chest.
 /// </summary>
 /// <param name="Strange">Whether it is far out, where things look like nothing on land.</param>
-public sealed record Craftwork(bool Strange, BladeForm Form, Stuff Main, Stuff Other, byte Guard, byte Ornament, byte Trim, byte Wrap)
+/// <param name="Hat">What people mostly wear on their heads there, and <paramref name="Cloth"/> what they sew.</param>
+public sealed record Craftwork(bool Strange, BladeForm Form, Stuff Main, Stuff Other, byte Guard, byte Ornament, byte Trim, byte Wrap, BladeForm Hat, Stuff Cloth)
 {
     public static Craftwork Of(uint seed, bool strange)
     {
@@ -262,9 +279,10 @@ public sealed record Craftwork(bool Strange, BladeForm Form, Stuff Main, Stuff O
             // Even far out something of it may be ordinary.
             other = AnyStuff(strange && dice.Next(3) > 0, ref dice);
         while (other == main);
-        return new Craftwork(strange, AnyForm(strange, ref dice), main, other, (byte)dice.Next(Find.Guards), (byte)(1 + dice.Next(Find.Ornaments - 1)), (byte)dice.Next(Find.Colors), (byte)dice.Next(Find.Colors));
+        return new Craftwork(strange, AnyForm(strange, ref dice), main, other, (byte)dice.Next(Find.Guards), (byte)(1 + dice.Next(Find.Ornaments - 1)), (byte)dice.Next(Find.Colors), (byte)dice.Next(Find.Colors), Find.FormOf(FindSort.Hat, strange, ref dice), AnyCloth(strange, ref dice));
     }
 
+    internal static Stuff AnyCloth(bool strange, ref Dice dice) => strange && dice.Next(3) > 0 ? (Stuff)((int)Stuff.CloudSilk + dice.Next(4)) : (Stuff)((int)Stuff.Straw + dice.Next(5));
     internal static BladeForm AnyForm(bool strange, ref Dice dice) => strange && dice.Next(4) > 0 ? (BladeForm)((int)BladeForm.Flame + dice.Next(4)) : (BladeForm)((int)BladeForm.Straight + dice.Next(5));
     private static Stuff AnyStuff(bool strange, ref Dice dice) => (Stuff)((int)(strange ? Stuff.SkyIron : Stuff.Iron) + dice.Next(5));
 }

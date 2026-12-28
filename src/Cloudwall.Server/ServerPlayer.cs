@@ -185,7 +185,7 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>How far up they looked with their last input.</summary>
     public float Pitch;
     /// <summary>What others have been told is in hand, on the shoulder and worn: one more than the item, or 0 for nothing.</summary>
-    public (uint Hand, Find Find, uint Shoulder, uint Head, uint Body, uint Arm, Find Shield, Ridden? Rides, Spell Under) ShownHeld;
+    public (uint Hand, Find Find, uint Shoulder, uint Head, uint Body, uint Arm, Find Shield, Find Hat, Ridden? Rides, Spell Under) ShownHeld;
     /// <summary>When each of their charms can wake again.</summary>
     public readonly Dictionary<Find, uint> CharmRests = [];
     /// <summary>How many strikes in a row landed, and when the last one did.</summary>

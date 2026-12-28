@@ -1311,6 +1311,7 @@ public sealed partial class GameServer
             _writer.VarUInt(other.ShownHeld.Body);
             _writer.VarUInt(other.ShownHeld.Arm);
             WriteFind(other.ShownHeld.Shield);
+            WriteFind(other.ShownHeld.Hat);
             Ridden.Write(_writer, other.ShownHeld.Rides);
             _writer.Byte((byte)other.ShownHeld.Under);
         }

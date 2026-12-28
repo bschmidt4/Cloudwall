@@ -102,7 +102,14 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         var dice = new Shared.World.Dice((uint)seed.ToInt());
         if (grade == "Fruit")
             return Shared.Items.Find.RollFruit(ref dice);
-        return Shared.Items.Find.Roll(_data.Items.First(k => k.Found && k.Family == Enum.Parse<Shared.Items.FindSort>(sort, true)), Enum.Parse<Shared.Items.FindGrade>(grade), Shared.Items.Craftwork.Any(where == "far", ref dice), ref dice);
+        // "hat:Crown" is the next one of that form.
+        string[] what = sort.Split(':');
+        while (true)
+        {
+            var find = Shared.Items.Find.Roll(_data.Items.First(k => k.Found && k.Family == Enum.Parse<Shared.Items.FindSort>(what[0], true)), Enum.Parse<Shared.Items.FindGrade>(grade), Shared.Items.Craftwork.Any(where == "far", ref dice), ref dice);
+            if (what.Length < 2 || find.Form == Enum.Parse<Shared.Items.BladeForm>(what[1]))
+                return find;
+        }
     }
 
     /// <summary>Someone who does something, with what they wear and hold.</summary>
@@ -116,10 +123,8 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         static string[]? Parts(string[] w, int i) => w.Length > i && w[i].Split('+') is { Length: > 2 } parts ? parts : null;
         static Shared.Items.Find Made(string[] p) => Found(p[0], p[1], p[2], p.Length > 3 ? p[3] : "blade");
         static ushort Kind(string[] p) => _data.Items.First(k => k.Found && k.Family == Made(p).Family).Index;
-        if (Parts(w, 4) is { } arm)
-            person.Wear(Of(2), Of(3), Kind(arm), _data, Made(arm));
-        else
-            person.Wear(Of(2), Of(3), Of(4), _data);
+        string[]? arm = Parts(w, 4), hat = Parts(w, 2);
+        person.Wear(hat != null ? Kind(hat) : Of(2), Of(3), arm != null ? Kind(arm) : Of(4), _data, arm != null ? Made(arm) : default, hat != null ? Made(hat) : default);
         if (Parts(w, 5) is { } f)
             person.Hold(Kind(f), _data, Made(f));
         else

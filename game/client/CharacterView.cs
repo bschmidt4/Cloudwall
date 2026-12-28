@@ -108,7 +108,7 @@ public partial class CharacterView : Node3D
     }
 
     /// <summary>Presses hair and scalp in under a hat, or lets them be as they are again.</summary>
-    private void PutUnder(string? id, Mesh? hat)
+    private void PutUnder(Hats.Kind? kind, Mesh? hat)
     {
         if (_like == null)
             return;
@@ -119,7 +119,7 @@ public partial class CharacterView : Node3D
             layers.Add(_like.Beard);
         for (int i = 0; i < layers.Count; i++)
         {
-            var seen = hat == null || id == null ? layers[i] : Hats.Under(_like, layers[i], id, hat);
+            var seen = hat == null || kind == null ? layers[i] : Hats.Under(_like, layers[i], kind, hat);
             _body.Skins[i + 1].Visible = seen != null;
             _body.Skins[i + 1].Mesh = seen ?? layers[i];
         }
@@ -629,7 +629,7 @@ public partial class CharacterView : Node3D
         {
             _tool.AddChild(tool);
             // In the palm and not around the wrist
-            if (kind.Fruit || kind.Family is FindSort.Orb or FindSort.Metal)
+            if (kind.Fruit || kind.Family is FindSort.Orb or FindSort.Metal or FindSort.Hat && kind.Find.Made)
                 (tool.Position, tool.Scale) = (new Vector3(0, -0.03f, -0.13f), Vector3.One * (kind.Fruit ? 1.25f : 1f));
             if (kind.Family is FindSort.Charm or FindSort.Shield)
                 (tool.Position, tool.RotationDegrees) = (new Vector3(0, -0.05f, -0.12f), new Vector3(0, 90, 0));
@@ -673,17 +673,17 @@ public partial class CharacterView : Node3D
 
     // --- Clothes -------------------------------------------------------------------------------
 
-    private (ushort? Head, ushort? Body, ushort? Arm, Find Shield) _worn;
+    private (ushort? Head, ushort? Body, ushort? Arm, Find Shield, Find Hat) _worn;
     private readonly List<Node3D> _clothes = [];
     private bool _dressed;
 
     /// <param name="found">What makes their shield different.</param>
-    public void Wear(ushort? head, ushort? body, ushort? arm, GameData data, Find found = default)
+    public void Wear(ushort? head, ushort? body, ushort? arm, GameData data, Find found = default, Find foundHat = default)
     {
         // Clothes are cut from the body, so it has to be there first.
-        if (_worn == (head, body, arm, found) && _dressed || _coming != null)
+        if (_worn == (head, body, arm, found, foundHat) && _dressed || _coming != null)
             return;
-        (_worn, _dressed) = ((head, body, arm, found), true);
+        (_worn, _dressed) = ((head, body, arm, found, foundHat), true);
         _shield?.QueueFree();
         _shield = null;
         ItemKind? Of(ushort? item) => item is { } i && i < data.Items.Count ? data.Items[i] : null;
@@ -698,12 +698,20 @@ public partial class CharacterView : Node3D
         _clothes.Clear();
         if (Of(head) is { } hat)
         {
-            var plain = Arts.Mesh(OnBody(hat) ?? "cap-iron");
+            var plain = foundHat.Made ? Blades.Of(foundHat) : Arts.Mesh(OnBody(hat) ?? "cap-iron");
+            var kind = Hats.Of(hat, foundHat);
             // Those without a likeness of their own have heads like the first man.
-            var cap = new MeshInstance3D { Mesh = Hats.For(_like ?? Likeness.Of(Guise.Plain(Figure.Man)), hat.Id, plain) };
+            var cap = new MeshInstance3D { Mesh = Hats.For(_like ?? Likeness.Of(Guise.Plain(Figure.Man)), kind, plain) };
             _head.AddChild(cap);
             _clothes.Add(cap);
-            PutUnder(hat.Id, plain);
+            PutUnder(kind, plain);
+            // Those that shine light the way.
+            if (Glows.Of(data.KindOf(new ItemStack(hat.Index, 1, Find: foundHat))) is { } shine)
+            {
+                shine.Position = new Vector3(0, 0.1f, 0);
+                _head.AddChild(shine);
+                _clothes.Add(shine);
+            }
         }
         else
             PutUnder(null, null);

@@ -116,6 +116,7 @@ public static class Lying
         FindSort.Club => new(0.32f, 0.17f, find.Reach * 0.55f - 0.23f),
         FindSort.Bow => new(0.26f, 0.06f, 1.4f),
         FindSort.Shield => new(0.67f, 0.18f, 0.8f),
+        FindSort.Hat => new(0.23f + 2f * find.Brim, MathF.Max(0.1f, find.Tall + find.Drop), 0.27f + 2f * find.Brim),
         FindSort.Staff => new(0.29f, 0.11f, 2f),
         FindSort.Charm => new(0.19f, 0.09f, 0.31f),
         FindSort.Metal => new(0.16f, 0.16f, 0.25f),

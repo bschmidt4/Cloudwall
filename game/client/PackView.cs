@@ -136,8 +136,25 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             { Orb: { } orb } => $"Click to throw it. Does up to {orb.Damage:0}{(orb.Bounces > 1 ? $", bounces up to {orb.Bounces} times" : orb.Bounces == 0 ? ", sticks to what it hits" : "")}{(orb.Weight < 0.6f ? ", floats far" : "")}{(orb.Lands is { } does ? $". Where it comes to rest it {Lands(does)}" : "")}. Pick it up again afterwards",
             { Spell: { } spell } => $"Click to {MagicField.Describe(spell)}{Way(kind.Way)}. Costs {spell.Cost}% of your breath, and rests for {spell.Rest:0.#} s. Never wears out",
             { Worn: WornOn.Arm } => $"Right-click to guard behind it, which takes {100f - 100f * kind.Steady:0}% less breath than with a plain one. Takes away {100f * kind.Armor:0.#}% of every blow even while you don't, and weighs {kind.Grams / 1000f:0.#} kg. Never wears out",
+            { Worn: WornOn.Head } => $"{Wearing(kind)}. {find.Of.Says}. Never wears out",
             _ => $"forge it at a workbench into a blade, spear, club, bow or shield as rare as itself. {find.Of.Says}",
         });
+    }
+
+    /// <summary>What a hat is good for, in numbers that can be compared.</summary>
+    private static string Wearing(ItemKind hat)
+    {
+        var good = new List<string>();
+        if (hat.Armor >= 0.005f)
+            good.Add($"takes away {100f * hat.Armor:0}% of every blow");
+        if (hat.Shade >= 0.05f)
+            good.Add($"keeps {hat.Shade:0.0} of the heat away");
+        if (hat.Warmth >= 0.05f)
+            good.Add($"keeps {hat.Warmth:0.0} of the cold away");
+        if (hat.Hides >= 0.05f)
+            good.Add($"lets you come {100f * hat.Hides:0}% closer to animals");
+        string all = good.Count == 1 ? good[0] : $"{string.Join(", ", good.SkipLast(1))} and {good[^1]}";
+        return $"{char.ToUpperInvariant(all[0])}{all[1..]}, and weighs {hat.Grams / 1000f:0.0#} kg";
     }
 
     private static string Lands(Shared.Sim.SpellKind spell) => spell.Does switch

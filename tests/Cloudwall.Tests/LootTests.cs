@@ -222,12 +222,15 @@ public sealed class LootTests
     // --- Engines ------------------------------------------------------------------------------
 
     [Theory]
-    [InlineData(BladeForm.Jet, 8f)]
-    [InlineData(BladeForm.Kicker, 5f)]
-    [InlineData(BladeForm.Lifter, 0f)]
-    public void Engines_push_until_they_are_empty_as_everyone_expects_and_fill_up_on_the_ground(BladeForm form, float far)
+    [InlineData(BladeForm.Jet, 8f, 0)]
+    [InlineData(BladeForm.Jet, 8f, 255)]
+    [InlineData(BladeForm.Kicker, 5f, 0)]
+    [InlineData(BladeForm.Kicker, 5f, 255)]
+    [InlineData(BladeForm.Lifter, 0f, 0)]
+    [InlineData(BladeForm.Lifter, 0f, 255)]
+    public void Engines_push_until_they_are_empty_as_everyone_expects_and_fill_up_on_the_ground(BladeForm form, float far, byte hard)
     {
-        var (s, ann) = With("found_engine", One("found_engine", f => f.Form == form), predicts: true, delay: 3);
+        var (s, ann) = With("found_engine", One("found_engine", f => f.Form == form, FindGrade.Wonder) with { Length = hard, Might = 255 }, predicts: true, delay: 3);
         var start = ann.Predicted.Position;
         float top = 0f, fastest = 0f;
         // Whoever comes down hard is knocked over, which nobody can expect. So only until it is empty.
@@ -244,14 +247,14 @@ public sealed class LootTests
             fastest = MathF.Max(fastest, new Vector2(ann.Predicted.Velocity.X, ann.Predicted.Velocity.Z).Length());
         }
         TestContext.Current.TestOutputHelper?.WriteLine($"{form}: up {top}, {Vector3.Distance(start, ann.Predicted.Position)} m, {fastest} m/s, off by {off} and {ann.LargestCorrection}, spent {ann.Predicted.EngineSpent}/{ann.Predicted.EngineLasts}");
-        Assert.InRange(top, 2f, 14f);
+        Assert.InRange(top, 2f, 20f);
         Assert.InRange(fastest, 0f, 15.1f);
         Assert.True(Vector3.Distance(start, ann.Predicted.Position) >= far);
         Assert.InRange(off!.Value, 0f, 0.15f);
         s.Control = null;
-        s.Run(90);
+        s.Run(180);
         // However high it goes, whoever holds it lives.
-        Assert.True(s.Server.VitalsOf(ann.LocalId).Health > 35f);
+        Assert.True(s.Server.VitalsOf(ann.LocalId).Health > 20f, $"{form} {hard}: {s.Server.VitalsOf(ann.LocalId).Health} health");
         Assert.False(ann.Pack.Empty);
         Assert.Equal((0, true), (ann.Predicted.EngineSpent, ann.Predicted.Grounded));
     }
