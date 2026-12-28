@@ -14,7 +14,8 @@ public enum Top : byte { Gable, Gambrel, Stepped, Hip, Flat, Battlements }
 /// <param name="Blooms">How often there are flowers below a window.</param>
 /// <param name="Vines">How often something climbs up a wall.</param>
 /// <param name="Crown">What is on top of towers.</param>
-public sealed record Style(Stuff Wall, Vector3 WallTint, Stuff Roof, Vector3 RoofTint, bool Framed, Vector3 Wood, Vector3 Rock, Vector3 Accent, float Pitch, bool FlatRoofs, bool Smooth = false, bool Strict = false, bool Motley = false, float Blooms = 0.12f, float Vines = 0.08f, Kit Crown = Kit.Spire)
+/// <param name="Other">A second color for walls, which every third house or so has.</param>
+public sealed record Style(Stuff Wall, Vector3 WallTint, Stuff Roof, Vector3 RoofTint, bool Framed, Vector3 Wood, Vector3 Rock, Vector3 Accent, float Pitch, bool FlatRoofs, bool Smooth = false, bool Strict = false, bool Motley = false, float Blooms = 0.12f, float Vines = 0.08f, Kit Crown = Kit.Spire, Vector3? Other = null)
 {
     private static readonly Vector3[] Plasters = [new(1f, 0.96f, 0.86f), new(1f, 0.84f, 0.48f), new(1f, 0.64f, 0.46f), new(0.6f, 0.84f, 1f), new(0.66f, 0.94f, 0.64f), new(1f, 0.66f, 0.74f), new(0.8f, 0.72f, 1f)];
 
@@ -89,12 +90,18 @@ public sealed record Style(Stuff Wall, Vector3 WallTint, Stuff Roof, Vector3 Roo
         WallTint = Hue(dice.Between(0f, 1f), 0.5f, 1.15f), RoofTint = Hue(dice.Between(0f, 1f), 0.75f, 1.6f), Wood = Vary(ref dice, Wood, 0.1f), Accent = Hue(dice.Between(0f, 1f), 0.8f, 1f), Pitch = Pitch * dice.Between(0.85f, 1.12f), Framed = Framed && dice.Next(3) != 0,
     } : Strict ? this with
     {
-        WallTint = Vary(ref dice, WallTint, 0.05f), RoofTint = Vary(ref dice, RoofTint, 0.12f), Wood = Vary(ref dice, Wood, 0.1f), Accent = Vary(ref dice, Accent, 0.1f), Pitch = Pitch * dice.Between(0.85f, 1.12f), Framed = Framed && dice.Next(4) != 0,
+        WallTint = Vary(ref dice, Other is { } other && dice.Next(3) == 0 ? other : WallTint, 0.05f), RoofTint = Vary(ref dice, RoofTint, 0.12f), Wood = Vary(ref dice, Wood, 0.1f), Accent = Vary(ref dice, Accent, 0.1f), Pitch = Pitch * dice.Between(0.85f, 1.12f), Framed = Framed && dice.Next(4) != 0,
     } : this with
     {
         WallTint = Wall == Stuff.Plaster && dice.Next(2) == 0 ? Plasters[dice.Next(Plasters.Length)] : Vary(ref dice, WallTint, 0.1f),
         RoofTint = Vary(ref dice, Roof is Stuff.Thatch || dice.Next(4) != 0 ? RoofTint : Vector3.Lerp(RoofTint, Hue(dice.Between(0f, 1f), 0.6f, 1.1f), 0.7f), 0.14f), Wood = Vary(ref dice, Wood, 0.15f), Rock = Vary(ref dice, Rock, 0.06f),
         Accent = dice.Next(3) == 0 ? Hue(dice.Between(0f, 1f), 0.7f, 0.95f) : Vary(ref dice, Accent, 0.12f), Pitch = Pitch * dice.Between(0.85f, 1.12f), Framed = Framed && dice.Next(6) != 0,
+    };
+
+    /// <summary>The same with one roof, one accent and two colors for walls that go together, so that all houses of a place belong to each other. Where everyone paints as they like they still do.</summary>
+    public Style Settled(Dice dice) => Motley || Strict ? this : this with
+    {
+        Strict = true, Other = Wall == Stuff.Plaster ? Vector3.Lerp(WallTint, Plasters[dice.Next(Plasters.Length)], 0.5f) : null,
     };
 
     /// <summary>For castles and halls: the same in stone.</summary>

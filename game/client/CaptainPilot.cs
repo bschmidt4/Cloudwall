@@ -16,13 +16,15 @@ namespace Cloudwall.Game.Client;
 /// "docker": flies one against the side of an island, which must stop it, ties it up there, drifts along, and flies off again.
 /// "sailmate": walks up and down on deck meanwhile, and tries to take the helm away. Both say how often they were corrected.
 /// </summary>
-public sealed class CaptainPilot(ClientSession session, string role, ShipField drawn, Func<string> prompt) : IPilot
+public sealed class CaptainPilot(ClientSession session, string role, ShipField drawn, Func<string> prompt, Rocking rocking) : IPilot
 {
     private const int Second = SimConfig.TickRate;
     private readonly List<string> _problems = [];
     private int _step, _aboard, _at, _part, _corrections;
     private float _largest, _yaw, _high, _fastest;
     private bool _done, _refused, _forth;
+    /// <summary>How far the ship leaned at most, each way.</summary>
+    private float _right, _left, _bow;
     private ShipFrame? _ship;
 
     public string? Picture { get; private set; }
@@ -141,6 +143,8 @@ public sealed class CaptainPilot(ClientSession session, string role, ShipField d
         float ahead = -at.In(at.Speed).Z, view = at.FacingOut(0f);
         int since = _step - _at;
         _fastest = Mathf.Max(_fastest, ahead);
+        var bank = rocking.Banked(me.Frame);
+        (_right, _left, _bow) = (Mathf.Max(_right, bank.X), Mathf.Max(_left, -bank.X), Mathf.Max(_bow, bank.Y));
         (Vector2, float, Buttons) Hold(float x = 0f, float y = 0f, Buttons buttons = Buttons.None) => (new Vector2(x, y), view, buttons);
         switch (_part)
         {
@@ -168,6 +172,7 @@ public sealed class CaptainPilot(ClientSession session, string role, ShipField d
                     return Hold(x: 1f);
                 Check(Mathf.Wrap(at.Yaw - _yaw, -Mathf.Pi, Mathf.Pi) < -0.5f, "did not turn right");
                 Check(state.Rudder == ShipWheel.Most, $"the wheel did not stay to the right: {state}");
+                Check(_right > 1f && _left < 0.3f, $"leaned {_right:0.0} degrees into the turn and {_left:0.0} out of it");
                 _high = at.Middle.Y;
                 return Next();
             case 5: // Up, and to the left. The wheel stops in the middle once on its way.
@@ -183,6 +188,7 @@ public sealed class CaptainPilot(ClientSession session, string role, ShipField d
                 if (since < 8 * Second)
                     return Hold();
                 Check(at.Middle.Y > _high + 3f, "did not climb");
+                Check(_left > 1f, $"leaned only {_left:0.0} degrees into the turn to the left");
                 Check(Mathf.Abs(at.Speed.Y) < 0.05f, $"still rises by {at.Speed.Y:0.00} m/s");
                 _high = at.Middle.Y;
                 return Next();
@@ -250,7 +256,7 @@ public sealed class CaptainPilot(ClientSession session, string role, ShipField d
     {
         foreach (string p in _problems.Distinct())
             GD.Print($"[{role}] PROBLEM: {p}");
-        GD.Print(FormattableString.Invariant($"[{role}] RESULT problems={_problems.Count} corrections={session.Corrections - _corrections} largest={_largest:0.000} late={session.LargestShipJump:0.000} drawn={drawn.LargestJump:0.000} fastest={_fastest:0.0}"));
+        GD.Print(FormattableString.Invariant($"[{role}] RESULT problems={_problems.Count} corrections={session.Corrections - _corrections} largest={_largest:0.000} late={session.LargestShipJump:0.000} drawn={drawn.LargestJump:0.000} fastest={_fastest:0.0} leaned={_right:0.0}/{_left:0.0} bow={_bow:0.0}"));
         return _problems.Count == 0 ? 0 : 1;
     }
 }

@@ -1002,6 +1002,7 @@ public sealed partial class TownPlan
                 Hut(On(plot), reach, Hers(), chest: _houses % 2 == 1);
             return true;
         }
+        _hut = at => Build(at, _dice.Between(2.7f, 3.7f), false);
         for (int i = 0; i < 9 && !Build(Center + Toward(_start + MathF.PI + (i + 1) / 2 * (i % 2 == 0 ? 0.12f : -0.12f)) * (square + 5.4f), ice ? 4.2f : 3.8f, !ice); i++) { }
         Raise(_start);
         for (int i = 0, many = 5 + (int)(_room / 4.5f); i < many; i++)
@@ -1080,6 +1081,7 @@ public sealed partial class TownPlan
             Wall = Stuff.Plaster, WallTint = _dice.Next(3) == 0 ? new Vector3(0.5f, 0.27f, 0.14f) : new Vector3(0.95f, 0.58f, 0.3f), Roof = Stuff.Tiles, RoofTint = _dice.Next(3) switch { 0 => new Vector3(2f, 1.8f, 1.9f), 1 => new Vector3(1.9f, 0.7f, 1.2f), _ => new Vector3(0.7f, 1.6f, 1.3f) },
             Rock = new Vector3(1.6f, 1.35f, 1.4f), Wood = new Vector3(1.7f, 1.55f, 1.5f), Accent = Style.Hue(_dice.Between(0.8f, 1.1f), 0.7f, 1f), Framed = true, FlatRoofs = false, Vines = 0f,
         };
+        _theirs = Hers;
         Style Candy() => _style with { Accent = Style.Hue(_dice.Between(0f, 1f), 0.8f, 1f) };
         // A cake as high as a house
         float cake = Math.Clamp(_room * 0.1f, 2.8f, 4.4f);
@@ -1406,8 +1408,9 @@ public sealed partial class TownPlan
             Stack(s * block, 2f * block, 2);
         Prize(m, 0f, 0f, -block * 0.8f);
         Raise(_start);
+        _theirs = () => _style.Next(ref _dice) with { WallTint = Style.Hue(_dice.Between(0f, 1f), 0.6f, 1.15f), Wall = Stuff.Plaster, RoofTint = Style.Hue(_dice.Between(0f, 1f), 0.8f, 1.7f), Roof = Stuff.Tiles, Framed = false };
         for (int i = 0; i < 2 + (int)(_room / 13f); i++)
-            Homes(1, Center, _room * 0.45f, _style.Next(ref _dice) with { WallTint = Style.Hue(_dice.Between(0f, 1f), 0.6f, 1.15f), Wall = Stuff.Plaster, RoofTint = Style.Hue(_dice.Between(0f, 1f), 0.8f, 1.7f), Roof = Stuff.Tiles, Framed = false }, HouseRule.Cottage);
+            Homes(1, Center, _room * 0.45f, _theirs(), HouseRule.Cottage);
         Floor(Center, square, Stuff.Canvas, Style.Hue(_dice.Between(0f, 1f), 0.45f, 1f));
         Set(On(new Plot(Center, new Vector2(1.8f), _start + _dice.Between(-0.6f, 0.6f))), Kit.Duck, _style, 2.3f);
         Strew(Kit.Duck, 1 + (int)(_room / 14f), 0.25f, least: 1f, most: 3f, style: Bright);

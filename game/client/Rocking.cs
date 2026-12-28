@@ -17,6 +17,11 @@ public sealed class Rocking(ClientSession session)
     private sealed class Ship
     {
         public Vector2 Jolt, Swings, Leans;
+        /// <summary>How far it leans because it turns or changes its speed: to the side and to the front, in degrees, and how fast that changes.</summary>
+        public Vector2 Bank, Banks;
+        /// <summary>How fast it flew ahead a moment ago, and how fast that changes, evened out.</summary>
+        public float Pace, Gains;
+        public bool Seen;
         /// <summary>How far it may swing now, in degrees. A hard blow lets it go further for a while.</summary>
         public float Most = Usual;
         public float Free;
@@ -25,7 +30,11 @@ public sealed class Rocking(ClientSession session)
     }
 
     /// <summary>How far they tilt to the side, in degrees: always, how much more in a storm, and in the steepest turn.</summary>
-    private const float Always = 0.5f, InStorms = 1.35f, InTurns = 0.7f, SteepTurn = 0.16f;
+    private const float Always = 0.8f, InStorms = 1.35f, InTurns = 2.8f, SteepTurn = 0.16f;
+    /// <summary>How far the bow goes up for each meter a second that it gets faster in a second, and at most.</summary>
+    private const float Surges = 1.2f, Surge = 1.6f;
+    /// <summary>How fast a small ship starts to lean, and how soon it stops swinging afterwards. It swings past the middle once or twice, which shows how heavy it is.</summary>
+    private const float Weighs = 1.7f, Calms = 0.38f;
     /// <summary>How much less they tilt to the front and back, how far they go up and down, and how much of it is left while tied up.</summary>
     private const float Lengthwise = 0.45f, Heaves = 0.06f, Tied = 0.35f;
     /// <summary>How fast they come to rest after a hit, and how much of a tilt the eyes follow.</summary>
@@ -42,6 +51,9 @@ public sealed class Rocking(ClientSession session)
 
     /// <summary>In degrees, the most of all ships now. For checks.</summary>
     public float Most { get; private set; }
+
+    /// <summary>How far a ship leans to its right because it turns, and lifts its bow because it gets faster, in degrees. For checks.</summary>
+    public Vector2 Banked(ushort ship) => _ships.TryGetValue(ship, out var it) ? it.Bank : default;
 
     /// <summary>Puts everything straight again.</summary>
     public void Rest()
@@ -111,9 +123,17 @@ public sealed class Rocking(ClientSession session)
             // Gusts come and go.
             float gust = 0.7f + 0.3f * At(19, 0f) * At(31, 1f), most = (Always + InStorms * Mathf.Clamp(wind, 0f, 1f)) * size * gust;
             var from = on.In(new System.Numerics.Vector3(SkyState.WindWay.X, 0f, SkyState.WindWay.Y));
-            // It leans away from the wind and swings around that, and to the outside in turns.
-            float side = most * (0.35f * from.X + (0.5f + 0.5f * Mathf.Abs(from.X)) * (0.7f * At(6.3, 0f) + 0.3f * At(3.9, 2f))) + InTurns * size * Mathf.Clamp(on.Spin / SteepTurn, -1f, 1f);
-            float ahead = most * Lengthwise * (0.35f * from.Z + (0.5f + 0.5f * Mathf.Abs(from.Z)) * (0.7f * At(7.7, 3f) + 0.3f * At(4.7, 4f)));
+            // It leans into turns, and lifts its bow when it gets faster. Large ones take longer for that and for coming back.
+            float onward = -on.In(on.Speed).Z, step = Mathf.Min(passed, 0.05f), quick = Weighs * Mathf.Lerp(0.6f, 1.15f, Mathf.InverseLerp(0.6f, 1.15f, size));
+            if (it.Seen && passed > 0f)
+                it.Gains = Mathf.Lerp(it.Gains, (onward - it.Pace) / passed, 1f - Mathf.Exp(-passed * 3f));
+            (it.Pace, it.Seen) = (onward, true);
+            var bank = new Vector2(-InTurns * Mathf.Clamp(on.Spin / SteepTurn, -1f, 1f), Mathf.Clamp(it.Gains * Surges, -Surge, Surge)) * size;
+            it.Banks += ((bank - it.Bank) * quick * quick - it.Banks * 2f * Calms * quick) * step;
+            it.Bank += it.Banks * step;
+            // It leans away from the wind and swings around that.
+            float side = most * (0.35f * from.X + (0.5f + 0.5f * Mathf.Abs(from.X)) * (0.7f * At(6.3, 0f) + 0.3f * At(3.9, 2f))) + it.Bank.X;
+            float ahead = most * Lengthwise * (0.35f * from.Z + (0.5f + 0.5f * Mathf.Abs(from.Z)) * (0.7f * At(7.7, 3f) + 0.3f * At(4.7, 4f))) + it.Bank.Y;
             it.Most = Mathf.MoveToward(it.Most, Usual, passed * 0.8f);
             it.Swings += ((it.Leans - it.Jolt) * Stiff * Stiff - it.Swings * 2f * Tires) * Mathf.Min(passed, 0.05f);
             it.Jolt = (it.Jolt + it.Swings * Mathf.Min(passed, 0.05f)).LimitLength(Mathf.Max(it.Most, Pulled * 1.7f * (it.Leans == default ? 0f : 1f)));

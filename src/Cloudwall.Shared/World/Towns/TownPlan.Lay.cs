@@ -164,6 +164,8 @@ public sealed partial class TownPlan
     {
         if (_decay > 0.3f || rule.Use is Use.Stable or Use.Chapel or Use.Smithy)
             return rule;
+        if (_around.Low)
+            return rule.Tops == null && _lay!.Skyline is Skyline.Tall or Skyline.Towers && _dice.Next(3) == 0 ? rule with { Floors = (rule.Floors.Least, rule.Floors.Most + 1) } : rule;
         HouseRule More(int more) => rule with { Floors = (Math.Clamp(rule.Floors.Least + more, 1, 7), Math.Clamp(rule.Floors.Most + more, 1, 8)) };
         float near = 1f - Math.Clamp(Vector2.Distance(at, Center) / _full, 0f, 1f);
         switch (_lay!.Skyline)
@@ -501,70 +503,11 @@ public sealed partial class TownPlan
                         yaw = AngleOf(to - at) + _dice.Between(-0.8f, 0.8f);
                         break;
                 }
-                if (Vector2.Distance(at, to) < MathF.Min(from, _room * 0.45f) || !TryHouse(tries < 40 ? rules[i % rules.Length] : HouseRule.Cottage, style ?? _style, half => new Plot(at, half, yaw), 1.2f))
+                if (Vector2.Distance(at, to) < MathF.Min(from, _room * 0.45f) || !TryHouse(tries < 40 ? rules[i % rules.Length] : HouseRule.Cottage, style ?? Theirs(), half => new Plot(at, half, yaw), 1.2f))
                     continue;
                 if (_lay.Lanes)
                     Lane(_homes[^1].Plot);
                 break;
             }
-    }
-
-    /// <summary>What is farther out, where the town isn't in the middle of the land, and towers that can be seen from everywhere.</summary>
-    private void Outskirts(IslandTheme theme)
-    {
-        if (theme is IslandTheme.Labyrinth or IslandTheme.Lone)
-            return;
-        bool people = theme is not (IslandTheme.Ruins or IslandTheme.Graveyard or IslandTheme.Henge or IslandTheme.Boneyard or IslandTheme.Battlefield or IslandTheme.Nests or IslandTheme.Petrified);
-        var stone = _style.InStone;
-        if (_lay!.Skyline == Skyline.Towers || _dice.Next(6) == 0)
-            for (int i = 1 + _dice.Next(2 + (int)(_full / 22f)); i > 0; i--)
-            {
-                // Slim and much higher than anything else
-                float wide = _dice.Between(Tower.LeastForStairs, 3.8f);
-                int floors = 4 + _dice.Next(6);
-                bool pointed = _dice.Next(3) != 0;
-                _house = true;
-                Scatter(new Vector2(wide + 0.2f), 1f, m => Tower.Build(m, 8, wide, floors, [new(0, 0)], stone, stairs: true, pointed, chest: true), 40, 0.3f, faces: ToMiddle);
-                _house = false;
-            }
-        // Hardly any place is too steep for a house that looks uphill. What is below it is only a higher base.
-        int least = theme switch { IslandTheme.Ruins or IslandTheme.Camp => 0, IslandTheme.Village or IslandTheme.City => 5, _ => 2 };
-        for (int tries = 0; tries < 240 && _houses < least; tries++)
-        {
-            var at = Mid + _dice.InDisc(_full - 4.5f);
-            var up = new Vector2(_ground(at.X + 1f, at.Y) - _ground(at.X - 1f, at.Y), _ground(at.X, at.Y + 1f) - _ground(at.X, at.Y - 1f));
-            _steep = tries > 40;
-            TryHouse(HouseRule.Cottage, _style, half => new Plot(at, half, up.Length() > 0.1f ? AngleOf(up) : ToMiddle(at)), 1f);
-        }
-        _steep = false;
-        float free = 1f - _room * _room / (_full * _full);
-        for (int i = (int)(free * _full * 0.22f); i > 0; i--)
-        {
-            // Where there is most room left
-            var at = Enumerable.Range(0, 6).Select(_ => Mid + _dice.InDisc(_full - 5f)).MaxBy(p => MathF.Min(Vector2.Distance(p, Center), _plots.Count == 0 ? 99f : _plots.Min(o => o.DistanceTo(p)) * 2f));
-            switch (_dice.Next(people ? 6 : 3))
-            {
-                case 0:
-                    for (int k = 0; k < 7; k++)
-                        if (at + _dice.InDisc(8f) is var tree && new Vector2(MathF.Round(tree.X * 4f) / 4f, MathF.Round(tree.Y * 4f) / 4f) is var spot && Take(new Plot(spot, new Vector2(0.6f), 0f), 1f))
-                            _trees.Add(spot);
-                    break;
-                case 1 when Take(new Plot(at, new Vector2(4.5f, 1f), _dice.Between(0f, 3f)), 1f):
-                    Arcade(On(_plots[^1]), stone);
-                    break;
-                case 2 when Take(new Plot(at, new Vector2(1.2f), ToMiddle(at)), 1f):
-                    Goods.Statue(On(_plots[^1]), stone);
-                    break;
-                case 3 or 4:
-                    if (TryHouse(_dice.Next(3) == 0 ? HouseRule.House : HouseRule.Cottage, _style, half => new Plot(at, half, _dice.Between(0f, MathF.Tau)), 1.5f) && _lay.Lanes)
-                        Lane(_homes[^1].Plot);
-                    break;
-                default:
-                    var field = new Vector2(_dice.Between(3f, 5f), _dice.Between(2.5f, 4f));
-                    if (Take(new Plot(at, field, _lay.Grain), 1f))
-                        Goods.Field(On(_plots[^1]), field.X * 2f, field.Y * 2f, _style, _withered);
-                    break;
-            }
-        }
     }
 }
