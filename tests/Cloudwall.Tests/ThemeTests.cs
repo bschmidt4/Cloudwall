@@ -57,7 +57,9 @@ public sealed class ThemeTests
             for (uint seed = 1; seed <= 60; seed++)
             {
                 var shape = new IslandShape(seed, radius);
-                Mix(FormattableString.Invariant($"{shape.Theme} {shape.Name} {shape.About} {shape.Biome}"));
+                // How large people are was decided later. It changes nobody's ground.
+                string about = shape.People.About is { Length: > 0 } size ? shape.About.Replace(size, "") : shape.About;
+                Mix(FormattableString.Invariant($"{shape.Theme} {shape.Name} {about} {shape.Biome}"));
                 foreach (var v in shape.Vertices.Where((_, i) => i % 97 == 0))
                     Mix(FormattableString.Invariant($"{v.X:F3} {v.Y:F3} {v.Z:F3}"));
                 foreach (var chest in shape.Chests)
@@ -111,12 +113,12 @@ public sealed class ThemeTests
     }
 
     /// <summary>Someone on an island of a theme with certain people, in a world that has no other ones.</summary>
-    internal static (Session S, ClientSession Ann, WorldIslands.Island Island, WorldCreatures Herd) Visit(IslandTheme theme, IslandFolk folk, bool far = false, IslandEvent? what = null, IslandLandmark? mark = null)
+    internal static (Session S, ClientSession Ann, WorldIslands.Island Island, WorldCreatures Herd) Visit(IslandTheme theme, IslandFolk folk, bool far = false, IslandEvent? what = null, IslandLandmark? mark = null, IslandBuild? build = null)
     {
         for (int seed = 0; seed < 150; seed++)
         {
             var s = new Session(AboardStart, null, LivingTests.Real, islands: true, tame: false, islandSeed: seed, themes: [theme]);
-            if (s.Server.Islands!.All.Values.FirstOrDefault(i => i.Shape.Town?.Folk == folk && i.Shape.Far == far && (what == null || i.Shape.Town.Event == what) && (mark == null || i.Shape.Town.Landmark == mark)) is not { } island)
+            if (s.Server.Islands!.All.Values.FirstOrDefault(i => i.Shape.Town?.Folk == folk && i.Shape.Far == far && (what == null || i.Shape.Town.Event == what) && (mark == null || i.Shape.Town.Landmark == mark) && (build == null || i.Shape.People.Build == build)) is not { } island)
                 continue;
             return (s, s.Join("Ann"), island, s.Server.HerdOn(island.Id)!);
         }
@@ -165,6 +167,45 @@ public sealed class ThemeTests
             Assert.All(OnFoot(herd), c => Assert.False(InWall(island.Shape, herd.PositionOf(c, s.Server.CurrentTick) is var p ? new(p.X, p.Z) : default), $"the {c.Rules.Kind} walked into a wall"));
         }
         Assert.InRange(Vector2.Distance(party.Trader.Trail.At(s.Server.CurrentTick), party.At), 0f, 1f);
+    }
+
+    [Theory]
+    [InlineData(IslandBuild.Giants)]
+    [InlineData(IslandBuild.Dwarfs)]
+    [InlineData(IslandBuild.Mixed)]
+    public void Giants_and_dwarfs_walk_about_where_they_fit(IslandBuild build)
+    {
+        var (s, ann, island, herd) = Visit(IslandTheme.Village, IslandFolk.Friendly, what: IslandEvent.None, build: build);
+        var people = island.Shape.People;
+        var villagers = herd.All.Values.Where(c => c.Rules.Kind == CreatureKind.Villager).ToList();
+        // On a crowded island there may not be room for all.
+        Assert.InRange(villagers.Count, Math.Max(1, people.Villagers(island.Shape.Radius) * 2 / 3), people.Villagers(island.Shape.Radius));
+        Assert.All(villagers, c => Assert.Equal(people.SizeOf(CreatureKind.Villager, c.Id), c.Grown));
+        // Players see everyone as large as the server has them.
+        Put(s, ann, island, villagers[0].Home + new Vector2(1.5f, 0f));
+        s.Run(60);
+        Assert.All(ann.Creatures.Values.Where(c => herd.All.ContainsKey(c.Id)), c => Assert.Equal(herd.All[c.Id].Grown, c.Grown));
+        Assert.Contains(ann.Creatures.Values, c => c.Kind == CreatureKind.Villager);
+        for (int i = 0; i < 25; i++)
+        {
+            s.Run(30);
+            Assert.All(villagers, c =>
+            {
+                var at = herd.PositionOf(c, s.Server.CurrentTick);
+                // Nobody goes through a wall, and heads don't go through what is above a door.
+                Assert.False(island.Shape.CoversAt(new(at.X, at.Z), at.Y, 0.05f, c.Size), $"one {c.Size:F2} large is stuck");
+            });
+        }
+        // Someone large takes more to beat.
+        Assert.All(villagers, c => Assert.True(c.Size < 1f ? c.Most < c.Rules.Health : c.Most >= c.Rules.Health));
+    }
+
+    [Fact]
+    public void Dwarfs_fight_in_larger_numbers_than_giants()
+    {
+        int Many(IslandBuild build) => Visit(IslandTheme.Temple, IslandFolk.Warlike, build: build) is var v ? OnFoot(v.Herd).Count(c => c.Rules.Kind == CreatureKind.Bandit) is var many && many == v.Island.Shape.People.Fighters(3) ? many : -1 : 0;
+        Assert.InRange(Many(IslandBuild.Dwarfs), 3, 9);
+        Assert.InRange(Many(IslandBuild.Giants), 1, 5);
     }
 
     [Theory]

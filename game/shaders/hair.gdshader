@@ -8,22 +8,15 @@ uniform vec3 tips : source_color = vec3(0.3, 0.2, 0.12);
 instance uniform vec3 tint : source_color, instance_index(0) = vec3(1.0);
 instance uniform float flash : instance_index(1) = 0.0;
 instance uniform float glow : instance_index(2) = 0.0;
-// Below a hat only what is lower than this can be seen, in the space of the plain head.
-instance uniform float below : instance_index(3) = 100.0;
 
-varying vec3 plain;
 varying float seen;
-
-void vertex() {
-	plain = CUSTOM0.xyz;
-}
 
 void fragment() {
 	vec2 rays = rays_at(SCREEN_UV);
 	seen = rays.x;
 	float strands = vnoise(vec2(UV.x * 9.0, UV.y * 1.3)) * 0.6 + vnoise(vec2(UV.x * 23.0, UV.y * 2.1)) * 0.4;
 	// The edge of a layer frays.
-	if (COLOR.b + (strands - 0.5) * 0.36 < 0.42 || plain.y > below) discard;
+	if (COLOR.b + (strands - 0.5) * 0.36 < 0.42) discard;
 	float light = COLOR.r * mix(0.68, 1.28, strands);
 	// Even black hair is not quite black, or its strands could not be seen.
 	vec3 its = mix(color, tips, smoothstep(0.35, 0.75, COLOR.a + (strands - 0.5) * 0.25));

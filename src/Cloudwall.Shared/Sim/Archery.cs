@@ -110,7 +110,7 @@ public readonly record struct ArrowFlight(double Birth, Vector3 From, Vector3 Ve
     public static (float Radius, float Height) SizeOf(in MoveState s) => s.Burden is Burden.Horse or Burden.Team ? (0.5f, Locomotion.RiderHeight) : s.Burden.Rides() ? (0.5f, 1.4f) : s.Burden == Burden.Flyer ? (0.45f, Locomotion.CapsuleHeight) : (Locomotion.CapsuleRadius, s.Down > 0 ? 0.7f : Locomotion.CapsuleHeight);
     /// <summary>How many times as large a strong animal is as others of its kind.</summary>
     public static float Grown(float strength) => 1f + 0.3f * (strength - 1f);
-    public static (float Radius, float Height) SizeOf(CreatureKind kind, float strength) => SizeOf(kind) is var (radius, height) && Grown(strength) is var by ? (radius * by, height * by) : default;
+    public static (float Radius, float Height) SizeOf(CreatureKind kind, float grown) => SizeOf(kind) is var (radius, height) ? (radius * grown, height * grown) : default;
     /// <summary>For small ones a little more than what can be seen of them.</summary>
     private static (float Radius, float Height) SizeOf(CreatureKind kind) => kind switch
     {

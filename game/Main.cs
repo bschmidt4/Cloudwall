@@ -22,7 +22,7 @@ public partial class Main : Node
         {
             Client.Skin.Use();
             // Checks and pictures come out the same however someone likes to play.
-            bool alone = new[] { "autopilot", "photos", "bake", "icons", "show", "menu-photo", "settings-check", "creator-check", "faces", "selfie-show", "selfie-check", "design-check", "problem-check", "ui-show" }.Any(_args.Has);
+            bool alone = new[] { "autopilot", "photos", "bake", "icons", "show", "move-film", "boards", "house", "menu-photo", "settings-check", "creator-check", "faces", "selfie-show", "selfie-check", "design-check", "problem-check", "ui-show" }.Any(_args.Has);
             Settings.Load(_args.Get("settings", alone ? "" : Settings.Usual));
             Settings.Rays = _args.Get("rays", Settings.Rays ? 1f : 0f) > 0f;
             Settings.Grass = _args.Get("grass", Settings.Grass);
@@ -52,6 +52,7 @@ public partial class Main : Node
         else if (_args.Get("photos", "") is { Length: > 0 } folder)
         {
             PhotoTour.Like = _args.Get("like", "");
+            PhotoTour.People = _args.Get("people", "");
             AddChild(new PhotoTour(folder, _args.Get("map", "") == "testland" ? World.Mainland.TestLand : World.Mainland.Map, _args.Get("time", DayTime.Always),
                 System.Enum.TryParse<SkyKind>(_args.Get("weather", ""), true, out var sky) ? sky : SkyKind.Clear, _args.Get("stops", ""), _args.Get("lines", Client.Scenery.Retro.Classic), (uint)_args.Get("seed", 1)));
         }
@@ -61,8 +62,14 @@ public partial class Main : Node
             AddChild(new Client.Art.Measure());
         else if (_args.Has("icons"))
             AddChild(new Client.Art.IconShot(_args.Get("only", "")));
+        else if (_args.Get("boards", "") is { Length: > 0 } boards)
+            AddChild(new Client.Art.Boards(boards));
+        else if (_args.Get("house", "") is { Length: > 0 } house)
+            AddChild(new Client.Art.HouseShow(house, _args.Get("of", "wood")));
+        else if (_args.Get("move-film", "") is { Length: > 0 } who)
+            AddChild(new Client.Art.MoveFilm(who));
         else if (_args.Get("show", "") is { Length: > 0 } shown)
-            AddChild(new Client.Art.ArtShow(shown, _args.Get("ids", ""), _args.Get("across", 4), _args.Get("turn", 30f)) { Tilt = _args.Get("tilt", 0f) });
+            AddChild(new Client.Art.ArtShow(shown, _args.Get("ids", ""), _args.Get("across", 4), _args.Get("turn", 30f)) { Tilt = _args.Get("tilt", 0f), Close = _args.Has("close"), Whole = _args.Get("whole", 0) });
         else if (_args.Has("selfie-show"))
             AddChild(new Client.Selfie.SelfieShow(_args));
         else if (_args.Get("faces", "") is { Length: > 0 } faces)

@@ -434,7 +434,7 @@ public sealed class TemperTests
         var all = Herds(Temper.Stampeding, a => a.Herd.All.Values.Where(c => c.Rules.Attack == null).ToList() is var animals && animals.Any(c => animals.Any(o => o != c && Vector2.Distance(a.At(o), a.At(c)) < 14f)));
         var herd = all.Herd.All.Values.Where(c => c.Rules.Attack == null).ToList();
         // One that has others around it, some of them too far away to notice anyone
-        var one = herd.MaxBy(c => herd.Count(o => Vector2.Distance(all.At(o), all.At(c)) < 24f))!;
+        var one = herd.MaxBy(c => herd.Count(o => Vector2.Distance(all.At(o), all.At(c)) < 20f))!;
         var others = herd.Where(o => o != one && Vector2.Distance(all.At(o), all.At(one)) < 20f).ToList();
         Assert.NotEmpty(others);
         all.Put(1, Beside(all, one, one.Rules.Alarm * 0.5f));

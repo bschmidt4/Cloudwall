@@ -117,7 +117,7 @@ public sealed partial class WorldCreatures
     {
         int many = Math.Max(1, party.Villagers.Count), number = party.Villagers.IndexOf(c);
         uint into = tick % (ProcessionTicks + KneelTicks), round = tick / (ProcessionTicks + KneelTicks);
-        float ring = MathF.Max(3f, party.Round * 0.72f), pace = c.Rules.Walk * 0.6f;
+        float ring = MathF.Max(MathF.Max(3f, party.Round * 0.72f), many * 0.9f / MathF.Tau), pace = c.Rules.Walk * 0.6f;
         // Everyone kneels where they are just then.
         float walked = (round * (ulong)ProcessionTicks + Math.Min(into, ProcessionTicks)) * SimConfig.TickDelta * pace;
         var place = party.Middle + Toward(walked / ring % MathF.Tau + MathF.Min(MathF.Tau / many, 1.6f / ring) * number) * ring;
@@ -140,7 +140,7 @@ public sealed partial class WorldCreatures
         int number = party.Villagers.IndexOf(c), many = Math.Max(1, party.Villagers.Count);
         var guest = number % 2 == 0 ? Nearest(_seen, party.Middle, party.Round + 12f) : null;
         var middle = guest?.Flat ?? party.Middle;
-        float ring = guest != null ? 2.3f : MathF.Max(2.6f, party.Round * 0.55f);
+        float ring = guest != null ? MathF.Max(2.3f, many * 0.45f / MathF.Tau) : MathF.Max(2.6f, party.Round * 0.55f);
         float way = number % 4 < 2 ? 1f : -1f;
         if (MathF.Abs(Vector2.Distance(here, middle) - ring) > 3f)
         {
@@ -419,7 +419,8 @@ public sealed partial class WorldCreatures
             // Whoever keeps a stall is back at it, and someone else if need be.
             if (!lives && was == CreatureKind.Villager)
                 continue;
-            var c = new Creature(ids?.Invoke() ?? _nextId++, kind, (0, 0), Leg.Standing(tick, lives ? at : beast.Home, beast.Trail.Latest.Facing), 1f) { Party = party, Frame = frame, Home = beast.Home };
+            var (id, size) = Next(kind);
+            var c = new Creature(id, kind, (0, 0), Leg.Standing(tick, lives ? at : beast.Home, beast.Trail.Latest.Facing), Islanders.MightOf(size)) { Party = party, Frame = frame, Home = beast.Home, Size = size };
             _all[c.Id] = c;
             if (was == CreatureKind.Trader)
                 party.Trader = c;

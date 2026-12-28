@@ -5,7 +5,7 @@ using Godot;
 
 namespace Cloudwall.Game.Client;
 
-/// <summary>What a cannonball looks like: glowing hot, with a trail of smoke that hangs in the air behind it for a while.</summary>
+/// <summary>What a cannonball looks like: glowing hot, with a short, thin wisp of smoke behind it.</summary>
 public static partial class CannonShots
 {
     private static readonly GradientTexture2D Round = new()
@@ -43,7 +43,7 @@ public static partial class CannonShots
             Mesh = new SphereMesh { Radius = 0.26f, Height = 0.52f, RadialSegments = 14, Rings = 7 }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.16f, 0.13f, 0.13f), EmissionEnabled = true, Emission = new Color(1f, 0.35f, 0.08f), EmissionEnergyMultiplier = 0.5f, Roughness = 0.6f },
         });
-        ball.AddChild(Glow(2.4f, 0.95f));
+        ball.AddChild(Glow(1.5f, 0.9f));
         ball.AddChild(new OmniLight3D { LightColor = Scenery.Flames.Light, OmniRange = 9f, LightEnergy = 2.5f });
         return ball;
     }
@@ -64,7 +64,7 @@ public static partial class CannonShots
     /// <summary>The smoke behind a ball: a ribbon that always shows its broad side, gets wider and fades.</summary>
     public partial class Trail : MeshInstance3D
     {
-        private const float Lasts = 2f, Hot = 0.35f;
+        private const float Lasts = 0.45f, Hot = 0.12f;
         private readonly List<(Vector3 At, float Since)> _points = [];
         private readonly ImmediateMesh _strip = new();
         private float _time;
@@ -100,10 +100,10 @@ public static partial class CannonShots
                 var (at, since) = _points[i];
                 float age = _time - since, old = age / Lasts;
                 Vector3 along = _points[Mathf.Min(i + 1, _points.Count - 1)].At - _points[Mathf.Max(i - 1, 0)].At, side = along.Cross(eye - at).Normalized();
-                float wide = Mathf.Lerp(0.24f, 0.95f, Mathf.Sqrt(old)) * Grown(eye.DistanceTo(at), 35f)
+                float wide = Mathf.Lerp(0.1f, 0.2f, old) * Mathf.Min(2.5f, Grown(eye.DistanceTo(at), 45f))
                     // Narrow right beside whoever fired it
                     * Mathf.Clamp(eye.DistanceTo(at) / 16f, 0.12f, 1f);
-                var color = new Color(1f, 0.55f, 0.1f, 1f).Lerp(new Color(0.3f, 0.27f, 0.28f, 0.75f), Mathf.Min(1f, age / Hot));
+                var color = new Color(1f, 0.6f, 0.2f, 0.45f).Lerp(new Color(0.75f, 0.73f, 0.72f, 0.22f), Mathf.Min(1f, age / Hot));
                 color.A *= 1f - old;
                 foreach (int way in new[] { -1, 1 })
                 {

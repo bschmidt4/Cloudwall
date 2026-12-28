@@ -21,6 +21,7 @@ public sealed partial class IslandShape
     private const float Roofs = 38f;
 
     private readonly Lazy<Town?> _town;
+    private readonly Lazy<Islanders> _people;
     private readonly Lazy<Nearby<SolidBox>> _nearWalls;
     private readonly Lazy<Nearby<Plot>> _nearPlots;
 
@@ -28,6 +29,8 @@ public sealed partial class IslandShape
     public bool HasVault => Theme == IslandTheme.Vault;
     /// <summary>The buildings, or null where there are none.</summary>
     public Town? Town => _town.Value;
+    /// <summary>What those who live there look like.</summary>
+    public Islanders People => _people.Value;
 
     /// <summary>How the town lies in its land, or null where there is none or it comes from before that.</summary>
     public Lay? Lay { get; private set; }
@@ -93,7 +96,7 @@ public sealed partial class IslandShape
     }
 
     /// <summary>What an island is like, in a few words: what kind of place it is, how its people are, and what is going on, or what grows and lives there.</summary>
-    public string About => (Town is { } town ? $"{Towns.Town.PlaceNamed(town.Look, Theme)}. {Towns.Town.PeopleNamed(town.Folk)}.{(Arms.Named(town.Defense, town.Armament) is { Length: > 0 } guns ? $" {guns}." : "")}{(Towns.Town.EventNamed(town.Event) is { Length: > 0 } also ? $" {also}." : "")}{(Towns.Town.LandmarkNamed(town.Landmark) is { Length: > 0 } mark ? $" {mark}." : "")}"
+    public string About => (Town is { } town ? $"{Towns.Town.PlaceNamed(town.Look, Theme)}. {Towns.Town.PeopleNamed(town.Folk)}.{People.About}{(Arms.Named(town.Defense, town.Armament) is { Length: > 0 } guns ? $" {guns}." : "")}{(Towns.Town.EventNamed(town.Event) is { Length: > 0 } also ? $" {also}." : "")}{(Towns.Town.LandmarkNamed(town.Landmark) is { Length: > 0 } mark ? $" {mark}." : "")}"
         : HasVault ? "An old vault. Its puzzle has kept it shut." : Nature!.About) + Customs.About + Tempers.About(Temper) + Wonders.About;
 
     /// <summary>What its people are used to, where there are any.</summary>
@@ -118,7 +121,8 @@ public sealed partial class IslandShape
     public IEnumerable<SolidBox> WallsNear(Vector2 at, float reach) => _nearWalls.Value.At(at, reach).Select(i => _nearWalls.Value.All[i]);
 
     /// <summary>People and animals walk through doors, so for them it matters how high something is.</summary>
-    public bool CoversAt(Vector2 at, float height, float reach)
+    /// <param name="tall">How large they are compared with a player. Giants don't fit through doors.</param>
+    public bool CoversAt(Vector2 at, float height, float reach, float tall = 1f)
     {
         if (Town == null)
             return Covers(at, reach);
@@ -127,7 +131,7 @@ public sealed partial class IslandShape
         foreach (int i in _nearWalls.Value.At(at, reach))
         {
             var wall = _nearWalls.Value.All[i];
-            foreach (float up in (ReadOnlySpan<float>)[0.5f, 1f, 1.6f])
+            foreach (float up in (ReadOnlySpan<float>)[0.5f, 1f, 1.6f, MathF.Max(1.6f, 1.45f * tall)])
                 if (wall.DistanceTo(new Vector3(at.X, height + up, at.Y)) < reach)
                     return true;
         }

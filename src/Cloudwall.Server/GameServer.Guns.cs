@@ -81,7 +81,8 @@ public sealed partial class GameServer
     /// <summary>A cannonball breaks whatever is built where it hits, and a bolt of fire burns wood.</summary>
     /// <param name="ship">The ship that it hit, or 0.</param>
     /// <param name="when">The moment at which it did.</param>
-    private void Smash(Vector3 at, float damage, bool onlyWood, ushort ship, double when, bool onlyShips)
+    /// <param name="ball">A cannonball does more to a ship that is not moored, and lets splinters fly.</param>
+    private void Smash(Vector3 at, float damage, bool onlyWood, ushort ship, double when, bool onlyShips, bool ball, bool pirates)
     {
         if (_options.Data.Raiding is not { } rules || Builds == null)
             return;
@@ -92,7 +93,23 @@ public sealed partial class GameServer
         foreach (var near in its != null ? its.Hull.PiecesNear(Frames.At(ship, when).ToLocal(at), 0.4f) : Builds.PiecesNear(at, 0.4f))
             if (hit == null || near.Distance < hit.Value.Distance)
                 hit = near;
-        if (hit is var (building, piece, _) && !(onlyWood && piece.Kind.Material != PieceMaterial.Wood))
-            Damage(building, piece, damage, rules);
+        if (hit is not var (building, piece, _) || onlyWood && piece.Kind.Material != PieceMaterial.Wood)
+            return;
+        List<Piece> around = [];
+        float splinters = 0f;
+        if (ball && its is { Moored: false })
+        {
+            float much = damage * (pirates ? rules.PiratesOnShips : rules.CannonsOnShips);
+            splinters = much * rules.Splinters;
+            around.AddRange(its.Hull.PiecesNear(Frames.At(ship, when).ToLocal(at), rules.SplinterReach).Select(p => p.Piece).Where(p => p != piece && p.Shape != PieceShape.Balloon));
+            // Two shots of pirates for each balloon, or a ship would fall before anyone could mend one.
+            if (!(pirates && piece.Shape == PieceShape.Balloon))
+                damage = much;
+        }
+        Damage(building, piece, damage, rules);
+        foreach (var other in around)
+            // Some may have come down with the one that was hit.
+            if (its!.Hull.Find(other.Id) is { } still)
+                Damage(still.Building, other, splinters, rules);
     }
 }

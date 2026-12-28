@@ -174,9 +174,19 @@ public sealed partial class GameServer
                 ShowCreatures(p);
     }
 
+    /// <summary>How much closer clothes let someone come to animals. Each takes its share of what the others leave.</summary>
+    private float HiddenBy(Pack pack)
+    {
+        float seen = 1f;
+        foreach (var s in pack.Worn)
+            if (!s.Empty)
+                seen *= 1f - _options.Data.KindOf(s).Hides;
+        return MathF.Min(0.8f, 1f - seen);
+    }
+
     private WorldCreatures.Person PreyOf(ServerPlayer p, bool below) => new(p.Id, p.State.Position,
         p.State.Swimming || _options.Data.Combat is not { } rules || InPeace(p, rules), below ? _terrain!.Map.Inside(p.World)?.Cellar.Id ?? uint.MaxValue : 0, p.State.Gliding || p.State is { Burden: Burden.Flyer, Grounded: false },
-        1f - (1f - p.Pack.Worn.Max(s => s.Empty ? 0f : _options.Data.KindOf(s).Hides)) * Weakly(p, Flaw.Noise), p.LooksAt, OfferedBy(p), Does: DoingOf(p), Pace: new Vector2(p.State.Velocity.X, p.State.Velocity.Z).Length());
+        1f - (1f - HiddenBy(p.Pack)) * Weakly(p, Flaw.Noise), p.LooksAt, OfferedBy(p), Does: DoingOf(p), Pace: new Vector2(p.State.Velocity.X, p.State.Velocity.Z).Length());
 
     /// <summary>What whoever fights them can see them do.</summary>
     private static WorldCreatures.Act DoingOf(ServerPlayer p)
@@ -213,7 +223,7 @@ public sealed partial class GameServer
                 continue;
             to.Y = 0f;
             float distance = to.Length();
-            if (distance > attack.Reach + (c.Thrusts ? WorldCreatures.ThrustReach : 0f) || distance > 0.5f && !c.Lands && Vector3.Dot(to, forward) < AttackHalfAngleCos * distance
+            if (distance > c.Reach + (c.Thrusts ? WorldCreatures.ThrustReach : 0f) || distance > 0.5f && !c.Lands && Vector3.Dot(to, forward) < AttackHalfAngleCos * distance
                 || _collision.WallBetween(at + new Vector3(0f, 0.6f, 0f), p.World + new Vector3(0f, 1f, 0f)))
                 continue;
             c.Struck.Add(p.Id);
@@ -352,7 +362,7 @@ public sealed partial class GameServer
             if (MathF.Abs(to.Y) > MathF.Max(Locomotion.CapsuleHeight, Leg.Ceiling + 0.3f))
                 continue;
             to.Y = 0f;
-            var (radius, height) = ArrowFlight.SizeOf(c.Rules.Kind, c.Strength);
+            var (radius, height) = ArrowFlight.SizeOf(c.Rules.Kind, c.Grown);
             // Large ones are reached where they begin, and not in their middle.
             float middle = to.Length(), distance = MathF.Max(0f, middle - radius + 0.3f), ahead = middle > 0.3f ? Vector3.Dot(to / middle, forward) : 1f;
             bool aimed = ahead >= AimedCos;
@@ -438,7 +448,7 @@ public sealed partial class GameServer
                 if (ShapeOf(target.Frame)?.GroundAt(aside.X - island.X, aside.Z - island.Z) is { } soil && !float.IsNaN(soil) && !_collision.WallBetween(from, aside))
                     from = aside;
                 // Strong ones give more. A part of one more is a matter of luck.
-                int more = (int)(count * (target.Strength - 1f) + Random.Shared.NextSingle());
+                int more = (int)(count * MathF.Max(0f, target.Strength - 1f) + Random.Shared.NextSingle());
                 Leave(target.Frame, from, [new ItemStack(item.Index, (ushort)Math.Min(count + more, item.Stack))], new Vector3(sin * 1.2f, 2f, cos * 1.2f));
             }
         Stir(p, Moment.Kill, at: where);

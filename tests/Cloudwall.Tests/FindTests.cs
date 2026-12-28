@@ -175,8 +175,8 @@ public sealed class FindTests : IDisposable
 
     [Theory]
     [InlineData("\"odd\": 47", "\"odd\": 470", "finds")]
-    [InlineData("\"chance\": 1.2, \"find\": \"wonder\"", "\"chance\": 1.2, \"find\": \"3\"", "found_blade")]
-    [InlineData("\"chance\": 1.2, \"find\": \"wonder\"", "\"chance\": 1.2, \"relic\": true", "found_blade")]
+    [InlineData("\"chance\": 0.48, \"find\": \"wonder\"", "\"chance\": 0.48, \"find\": \"3\"", "found_blade")]
+    [InlineData("\"chance\": 0.48, \"find\": \"wonder\"", "\"chance\": 0.48, \"relic\": true", "found_blade")]
     [InlineData("\"least\": 5, \"most\": 9, \"chance\": 20", "\"least\": 5, \"most\": 9, \"chance\": 20, \"find\": \"odd\"", "cloud_silk")]
     public void Wrong_rules_are_refused(string find, string replace, string reason)
     {

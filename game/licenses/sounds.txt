@@ -9,7 +9,7 @@ https://creativecommons.org/publicdomain/zero/1.0/). Nobody asked for their name
     arrow-hit, build, chest-closes, chop, craft, craft-done, hammer, piece-hit, put-down, take-down, take-metal, tool-breaks
 100 CC0 SFX, by rubberduck
     https://opengameart.org/content/100-cc0-sfx
-    build, chest-opens, chop, door-opens, pan-drop, pot-drop, puzzle-solved, ui-strong
+    ball-bounces, ball-heavy, ball-hollow, ball-sticks, build, chest-opens, chop, door-opens, pan-drop, pot-drop, puzzle-solved, spell-fire-hits, ui-strong, ward-breaks
 100 CC0 SFX #2, by rubberduck
     https://opengameart.org/content/100-cc0-sfx-2
     fire-dies, take-stone, thunder, thunder-far
@@ -22,6 +22,9 @@ https://creativecommons.org/publicdomain/zero/1.0/). Nobody asked for their name
 202 More Sound Effects, by OwlishMedia
     https://opengameart.org/content/202-more-sound-effects
     drink
+25 CC0 bang / firework SFX, by rubberduck
+    https://opengameart.org/content/25-cc0-bang-firework-sfx
+    spell-fire-hits
 25 CC0 mud sfx, by rubberduck
     https://opengameart.org/content/25-cc0-mud-sfx
     step-mud
@@ -60,7 +63,7 @@ https://creativecommons.org/publicdomain/zero/1.0/). Nobody asked for their name
     bear-hurt, bear-strikes, bug-hurt, bug-strikes, cat-hurt, lizard-strikes, lizard-warns, toad-hurt, toad-strikes
 80 CC0 RPG SFX, by rubberduck
     https://opengameart.org/content/80-cc0-rpg-sfx
-    coins, fire-lights, lock, page, take, take-wood
+    ball-bounces, ball-hollow, coins, fire-lights, lock, page, take, take-wood
 Alien Sounds, by EZduzziteh
     https://opengameart.org/content/alien-sounds-0
     lizard-warns
@@ -82,9 +85,15 @@ Battle Sound Effects, by Ogrebane
 Bear Growls, by AntumDeluge
     https://opengameart.org/content/bear-growls
     bear-warns
+Bell dings/chimes, by PWL
+    https://opengameart.org/content/bell-dingschimes
+    ward-hit
 Boar, by fvcalderan
     https://opengameart.org/content/boar-0
     boar-warns
+Boost or Launch or Thruster Sound Effect, by EZduzziteh
+    https://opengameart.org/content/boost-or-launch-or-thruster-sound-effect
+    engine-kick
 Breaking Rock, by themightyglider
     https://opengameart.org/content/breaking-rock
     rock-breaks
@@ -103,6 +112,9 @@ Crow, by fvcalderan
 Crow caw, by zeroisnotnull
     https://opengameart.org/content/crow-caw
     crow-calls
+Cure Magic, by Someoneman
+    https://opengameart.org/content/cure-magic
+    spell-heal
 Digging Underground, by Almitory
     https://opengameart.org/content/digging-underground
     dig
@@ -124,6 +136,9 @@ Dragon Flap, by VishwaJai
 Dripping water loop, by qubodup
     https://opengameart.org/content/dripping-water-loop
     around-drips
+Earth Element Magic Spell, by qubodup
+    https://opengameart.org/content/earth-element-magic-spell
+    spell-quake
 Explosions, by EZduzziteh
     https://opengameart.org/content/explosions-4
     blast, cannon-hits-ground
@@ -145,6 +160,9 @@ Female RPG Voice Starter Pack, by cicifyre
 Female Scream 1, by Nocturnal_Vanguard
     https://opengameart.org/content/female-scream-1
     woman-falls
+Fireball, by diligentcircle
+    https://opengameart.org/content/fireball-1
+    spell-fire
 Fireplace Sound loop, by PagDev
     https://opengameart.org/content/fireplace-sound-loop
     fire
@@ -172,6 +190,9 @@ Hammer on Anvil, by themightyglider
 Horse Trotting, by EZduzziteh
     https://opengameart.org/content/horse-trotting
     hoof
+Ice spells, by bart
+    https://opengameart.org/content/ice-spells
+    spell-water
 Insect Sounds, by fvcalderan
     https://opengameart.org/content/insect-sounds
     bug-warns
@@ -184,6 +205,9 @@ Liquid Bottle Drink Set, by qubodup
 Loopable Dungeon Ambience, by JaggedStone
     https://opengameart.org/content/loopable-dungeon-ambience
     around-cave
+Magic Spell SFX, by JaggedStone
+    https://opengameart.org/content/magic-spell-sfx
+    charm-wakes, ward-rises
 Male Grunt/Yelling sounds, by HaelDB
     https://opengameart.org/content/male-gruntyelling-sounds
     man-effort, man-falls, rough-cheers, rough-strikes, rough-warns
@@ -226,6 +250,12 @@ RPG Sound Pack, by artisticdude
 rumble fx, by cinameng
     https://opengameart.org/content/rumble-fx
     around-depths
+Sand spell, by qubodup
+    https://opengameart.org/content/sand-spell
+    spell-stone
+Short wind sound, by remaxim
+    https://opengameart.org/content/short-wind-sound
+    spell-light
 Shovel Sound, by themightyglider
     https://opengameart.org/content/shovel-sound
     dig
@@ -256,9 +286,15 @@ Swish - bamboo stick weapon swhoshes, by qubodup
 Swishes Sound Pack, by artisticdude
     https://opengameart.org/content/swishes-sound-pack
     swing
+Teleport Spell, by Ogrebane
+    https://opengameart.org/content/teleport-spell
+    spell-jump
 The Free Firearm Sound Library, by bart
     https://opengameart.org/content/the-free-firearm-sound-library
     gun
+Thruster, by EZduzziteh
+    https://opengameart.org/content/thruster
+    engine-jet
 tree chop fall thud, by kheetor
     https://opengameart.org/content/tree-chop-fall-thud
     tree-falls
@@ -268,6 +304,12 @@ Tree Creaking, by AntumDeluge
 VSCO 2 Community Edition: harp, strings and flute, by Versilian Studios, Sam Gossner and others
     https://github.com/sgossner/VSCO-2-CE
     the music
+wind whoosh loop, by SketchMan3
+    https://opengameart.org/content/wind-whoosh-loop
+    engine-lift
+Wind, hit, time morph, by qubodup
+    https://opengameart.org/content/wind-hit-time-morph
+    spell-leap, spell-pull, spell-wind
 Woodcutting, by fvcalderan
     https://opengameart.org/content/woodcutting
     chop

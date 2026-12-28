@@ -23,7 +23,7 @@ public static class Blades
             return known;
         if (Known.Count >= Most)
             Known.Clear();
-        return Known[find] = find.Family switch { FindSort.Fruit => Fruits.Build(find), FindSort.Blade => Build(find), _ => Gear.Build(find) };
+        return Known[find] = find.Family switch { FindSort.Fruit => Fruits.Build(find), FindSort.Blade => Build(find), FindSort.Hat => Headgear.Build(find), _ when find.Clothes => People.Cloth.Loose(find), _ => Gear.Build(find) };
     }
 
     public static Color ColorOf(uint rgb) => new(rgb << 8 | 0xFF);
@@ -52,7 +52,7 @@ public static class Blades
     }
 
     internal static Material Metal(uint rgb, float glow) => Metals.TryGetValue((rgb, glow), out var known) ? known
-        : Metals[(rgb, glow)] = Look.Material("stuff", ("picture", Brushed()), ("color", ColorOf(rgb)), ("often", 5f), ("glow", glow));
+        : Metals[(rgb, glow)] = Look.Material("stuff", ("picture", Brushed()), ("color", ColorOf(rgb)), ("often", 5f), ("glow", glow), ("shine", 1f));
 
     private static Material Cloth(uint rgb) => Arts.Stuff("canvas", ColorOf(rgb), 0.3f);
 

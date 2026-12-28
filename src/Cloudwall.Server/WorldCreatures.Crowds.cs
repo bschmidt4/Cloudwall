@@ -58,7 +58,7 @@ public sealed partial class WorldCreatures
             return;
         }
         int number = party.Villagers.IndexOf(c);
-        float distance = Vector2.Distance(here, guest.Flat), stop = 2.2f + number * 0.7f;
+        float distance = Vector2.Distance(here, guest.Flat), stop = 2.2f + MathF.Sqrt(number) * 1.3f;
         if (distance > stop + (guest.Pace > Still ? 0.5f : 3f))
         {
             Follow(c, tick, here, guest.Flat, stop, Math.Clamp(guest.Pace * 1.1f, c.Rules.Walk * 1.8f, 5f), Stance.Free);
@@ -142,7 +142,7 @@ public sealed partial class WorldCreatures
             Dance(party, c, tick, here);
             return;
         }
-        int number = party.Villagers.IndexOf(c), row = (party.Villagers.Count + 1) / 2;
+        int number = party.Villagers.IndexOf(c), half = (party.Villagers.Count + 1) / 2, row = Math.Min(half, 7);
         var between = Nearest(_seen, party.Open, 2.2f);
         if (number == 0)
         {
@@ -164,7 +164,8 @@ public sealed partial class WorldCreatures
         float side = number % 2 == 0 ? 1f : -1f;
         uint phase = tick / (4 * SimConfig.TickRate) % 4;
         bool goes = phase == (side > 0f ? 1u : 3u), yields = phase == (side > 0f ? 3u : 1u);
-        var place = Footing(party.Open + new Vector2(side * (goes ? 1.7f : yields ? 4.4f : 3.2f), (number / 2 - (row - 1) / 2f) * 1.15f));
+        // Where there are many they stand behind each other.
+        var place = Footing(party.Open + new Vector2(side * ((goes ? 1.7f : yields ? 4.4f : 3.2f) + number / 2 / row * 1.2f), (number / 2 % row - (row - 1) / 2f) * 1.15f));
         bool there = Take(c, tick, here, 200 + (int)phase, place, here - new Vector2(side * 10f, 0f), goes && tick / 24 % 2 == 0 ? Stance.Strikes : yields ? Stance.Free : Stance.Dances, c.Rules.Walk * 1.8f, tries: 3 * SimConfig.TickRate);
         if (there && phase is 0 or 2)
             c.Until = tick + 10;
@@ -233,7 +234,8 @@ public sealed partial class WorldCreatures
         {
             var at = c.Trail.At(tick);
             Remove(c, killed: false, tick);
-            var foe = new Creature(ids?.Invoke() ?? _nextId++, kind, (0, 0), Leg.Standing(tick, at, Leg.FacingTo(at, prey.Flat), Stance.Warns), band.Strength ?? 1f) { Band = band, Frame = frame };
+            var (id, size) = Next(kind);
+            var foe = new Creature(id, kind, (0, 0), Leg.Standing(tick, at, Leg.FacingTo(at, prey.Flat), Stance.Warns), (band.Strength ?? 1f) * Islanders.MightOf(size)) { Band = band, Frame = frame, Size = size };
             _all[foe.Id] = foe;
             band.Living.Add(foe);
         }

@@ -29,7 +29,7 @@ public partial class Puppet : Node3D
         if (!Scenes.TryGetValue(model, out var scene))
             Scenes[model] = scene = GD.Load<PackedScene>($"res://assets/models/{model}.scn");
         if (!Libraries.TryGetValue(moves, out var library))
-            Libraries[moves] = library = GD.Load<AnimationLibrary>($"res://assets/models/{moves}-moves.res");
+            Libraries[moves] = library = Stay(GD.Load<AnimationLibrary>($"res://assets/models/{moves}-moves.res"));
         var root = scene.Instantiate<Node3D>();
         AddChild(root);
         _bones = (Skeleton3D)root.FindChild("Skeleton3D", true, false);
@@ -42,6 +42,31 @@ public partial class Puppet : Node3D
         foreach (var skin in _skins)
             // Whatever it does, its limbs stay within this.
             skin.CustomAabb = new Aabb(new Vector3(-1.5f, -1f, -1.5f), new Vector3(3f, 4f, 3f));
+    }
+
+    /// <summary>
+    /// Takes the way up out of clips that rise by themselves. The game moves whoever climbs or jumps already. With both, climbers would be more than
+    /// a meter above where they are and then snap back, over and over.
+    /// </summary>
+    private static AnimationLibrary Stay(AnimationLibrary library)
+    {
+        void Hips(string name, System.Func<float, float, float> height)
+        {
+            if (!library.HasAnimation(name))
+                return;
+            var clip = library.GetAnimation(name);
+            for (int t = 0; t < clip.GetTrackCount(); t++)
+                if (clip.TrackGetType(t) == Animation.TrackType.Position3D && clip.TrackGetPath(t).ToString().EndsWith("Hips"))
+                    for (int k = 0; k < clip.TrackGetKeyCount(t); k++)
+                    {
+                        var at = clip.TrackGetKeyValue(t, k).AsVector3();
+                        clip.TrackSetKeyValue(t, k, at with { Y = height(at.Y, (float)(clip.TrackGetKeyTime(t, k) / clip.Length)) });
+                    }
+        }
+        const float climbs = 1.17f, stands = 0.98f;
+        Hips("climb", (y, done) => y - climbs * done);
+        Hips("jump", (y, _) => Mathf.Min(y, stands));
+        return library;
     }
 
     public IReadOnlyList<MeshInstance3D> Skins => _skins;

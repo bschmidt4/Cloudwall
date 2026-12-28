@@ -13,13 +13,19 @@ namespace Cloudwall.Shared.Building;
 /// <param name="AwayTimes">How many times tougher it is then.</param>
 /// <param name="Ships">How many times tougher the same pieces are on a ship.</param>
 /// <param name="ShipMendWaitSeconds">For how long they can't be repaired there, or nobody could save a ship that is under fire.</param>
-public sealed record RaidRules(float Wood, float Stone, float Weak, float Foundation, float MendWaitSeconds, float AwayMinutes, float AwayTimes, float Ships = 3f, float ShipMendWaitSeconds = 5f)
+/// <param name="CannonsOnShips">How many times as much a cannonball does to a ship that flies, so that one hit is one hole.</param>
+/// <param name="PiratesOnShips">The same for those of pirates, which should leave time to repair.</param>
+/// <param name="Splinters">What part of that whatever is within <paramref name="SplinterReach"/> meters takes as well.</param>
+public sealed record RaidRules(float Wood, float Stone, float Weak, float Foundation, float MendWaitSeconds, float AwayMinutes, float AwayTimes, float Ships = 3f, float ShipMendWaitSeconds = 5f,
+    float CannonsOnShips = 3f, float PiratesOnShips = 1.8f, float Splinters = 0.25f, float SplinterReach = 2.2f)
 {
     [JsonIgnore]
     public string? Problem => Wood is not (>= 1f and <= 1e6f) || Stone is not (>= 1f and <= 1e6f) ? "wood and stone must be 1 to 1000000"
         : Weak is not (>= 0.01f and <= 100f) || Foundation is not (>= 0.01f and <= 100f) ? "weak and foundation must be 0.01 to 100"
         : MendWaitSeconds is not (>= 0f and <= 86400f) || ShipMendWaitSeconds is not (>= 0f and <= 86400f) ? "mendWaitSeconds and shipMendWaitSeconds must be 0 to 86400"
         : Ships is not (>= 0.01f and <= 100f) ? "ships must be 0.01 to 100"
+        : CannonsOnShips is not (>= 0f and <= 100f) || PiratesOnShips is not (>= 0f and <= 100f) || Splinters is not (>= 0f and <= 1f) || SplinterReach is not (>= 0f and <= 10f)
+            ? "cannonsOnShips and piratesOnShips must be 0 to 100, splinters 0 to 1 and splinterReach 0 to 10"
         : AwayMinutes is not (>= 0f and <= 10_000f) || AwayTimes is not (>= 1f and <= 1000f) ? "awayMinutes must be 0 to 10000 and awayTimes 1 to 1000" : null;
 
     [JsonIgnore]

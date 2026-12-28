@@ -89,7 +89,7 @@ public sealed partial class WorldCreatures
     private void Brawl(Creature c, uint tick, Vector2 here, in Person prey, float distance, bool level)
     {
         var band = c.Band!;
-        float reach = c.Rules.Attack!.Reach;
+        float reach = c.Reach;
         bool chief = c.Rules.Kind == CreatureKind.Chief, hurt = !chief && c.Health < c.Most * Hurt3 && band.Members.Count > 1;
         // The next blow of several, for as long as the other is still there.
         if (c.Combo > 0)

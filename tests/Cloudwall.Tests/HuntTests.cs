@@ -290,28 +290,28 @@ public sealed class HuntTests : IDisposable
         ann.Wear(Slot(ann, "fur_cloak"));
         ann.Wear(Slot(ann, "straw_hat"));
         w.Run(10);
-        Assert.Equal(("straw_hat", "fur_cloak"), (Wears(ann, WornOn.Head), Wears(ann, WornOn.Body)));
-        Assert.Equal((Item("straw_hat").Index, Item("fur_cloak").Index), (bob.Entities[ann.LocalId].Head, bob.Entities[ann.LocalId].Body));
+        Assert.Equal(("straw_hat", "fur_cloak"), (Wears(ann, WornOn.Head), Wears(ann, WornOn.Back)));
+        Assert.Equal((Item("straw_hat").Index, Item("fur_cloak").Index), (bob.Entities[ann.LocalId].Head, bob.Entities[ann.LocalId].Dress.Back.Item));
         // It still has a weight, but can't be used up.
         Assert.Equal(3 * 1500 + 2300, ann.Pack.Grams);
         Assert.Equal(0, ann.Pack.CountOf(Item("fur_cloak").Index));
         // Neither a stone nor a hat fits where a cloak goes, also not in exchange.
-        ann.MoveItem(0, ann.Pack.SlotFor(WornOn.Body), 1);
-        ann.MoveItem(ann.Pack.SlotFor(WornOn.Head), ann.Pack.SlotFor(WornOn.Body), 1);
-        ann.MoveItem(ann.Pack.SlotFor(WornOn.Body), 0, 1);
+        ann.MoveItem(0, ann.Pack.SlotFor(WornOn.Back), 1);
+        ann.MoveItem(ann.Pack.SlotFor(WornOn.Head), ann.Pack.SlotFor(WornOn.Back), 1);
+        ann.MoveItem(ann.Pack.SlotFor(WornOn.Back), 0, 1);
         w.Run(10);
-        Assert.Equal(("straw_hat", "fur_cloak"), (Wears(ann, WornOn.Head), Wears(ann, WornOn.Body)));
+        Assert.Equal(("straw_hat", "fur_cloak"), (Wears(ann, WornOn.Head), Wears(ann, WornOn.Back)));
         Assert.Equal(3, ann.Pack.Slots[0].Count);
         // One cloak takes the place of another.
         Give(w, ann, "fur_cloak");
         ann.Wear(Slot(ann, "fur_cloak"));
         w.Run(10);
-        Assert.Equal("fur_cloak", Wears(ann, WornOn.Body));
+        Assert.Equal("fur_cloak", Wears(ann, WornOn.Back));
         Assert.Equal(1, ann.Pack.CountOf(Item("fur_cloak").Index));
-        Assert.True(ann.TakeOff(WornOn.Body));
+        Assert.True(ann.TakeOff(WornOn.Back));
         w.Run(10);
-        Assert.Null(Wears(ann, WornOn.Body));
-        Assert.Null(bob.Entities[ann.LocalId].Body);
+        Assert.Null(Wears(ann, WornOn.Back));
+        Assert.Null(bob.Entities[ann.LocalId].Dress.Back.Item);
         Assert.Equal(2, ann.Pack.CountOf(Item("fur_cloak").Index));
         // Dropping it straight from the body
         ann.DropItem(ann.Pack.SlotFor(WornOn.Head), 1);
@@ -323,7 +323,7 @@ public sealed class HuntTests : IDisposable
         w.Run(10);
         var cid = w.Join("Cid");
         w.Run(20);
-        Assert.Equal(Item("fur_cloak").Index, cid.Entities[ann.LocalId].Body);
+        Assert.Equal(Item("fur_cloak").Index, cid.Entities[ann.LocalId].Dress.Back.Item);
     }
 
     [Fact]
@@ -332,7 +332,7 @@ public sealed class HuntTests : IDisposable
         var pack = new Pack(Data);
         for (int i = 0; i < pack.Slots.Count; i++)
             pack.Restore(i, new ItemStack(Item(i == 5 ? "fur_cloak" : "stone_hammer").Index, 1));
-        Assert.True(pack.Move(5, pack.SlotFor(WornOn.Body), 1));
+        Assert.True(pack.Move(5, pack.SlotFor(WornOn.Back), 1));
         Assert.True(pack.Slots[5].Empty);
         // Nothing that is picked up ends up on the body.
         Assert.Equal(1, pack.Add(new ItemStack(Item("fur_cloak").Index, 2)));
@@ -364,11 +364,11 @@ public sealed class HuntTests : IDisposable
         {
             var w = new LivingTests.World(Meadow, Data, store);
             var ann = w.Join("Ann");
-            Assert.Equal("fur_cloak", Wears(ann, WornOn.Body));
+            Assert.Equal("fur_cloak", Wears(ann, WornOn.Back));
             Assert.Equal(1, ann.Pack.Slots[Slot(ann, "water_flask")].Wear);
             w.Server.VitalsOf(ann.LocalId, new Vitals { Health = 0.001f, Food = 0f, Water = 0f });
             w.Run(40);
-            Assert.Null(Wears(ann, WornOn.Body));
+            Assert.Null(Wears(ann, WornOn.Back));
             Assert.True(ann.Pack.Empty);
             var bag = Assert.Single(ann.Objects.Values, o => o.Kind == ObjectKind.Drop);
             ann.PickUp(bag.Id);
@@ -383,13 +383,15 @@ public sealed class HuntTests : IDisposable
     {
         var pack = new Pack(Data);
         pack.Add(new ItemStack(Item("fur_cloak").Index, 1));
-        pack.Move(0, pack.SlotFor(WornOn.Body), 1);
+        pack.Move(0, pack.SlotFor(WornOn.Back), 1);
         var saved = SavedStack.From(pack, Data);
-        Assert.Equal(SavedStack.FirstWorn + 1, Assert.Single(saved).Slot);
+        Assert.Equal(SavedStack.FirstWorn + (int)WornOn.Back - 1, Assert.Single(saved).Slot);
+        // Cloaks were worn on the body before there was a place for them on the back.
+        Assert.False(SavedStack.ToPack([saved[0] with { Slot = SavedStack.FirstWorn + (int)WornOn.Body - 1 }], Data).Worn[(int)WornOn.Back - 1].Empty);
         // The rules may give more slots the next time.
         var larger = SavedStack.ToPack(saved, LivingTests.With(("slots", "40")));
         Assert.Equal(40, larger.Slots.Count);
-        Assert.False(larger.Worn[1].Empty);
+        Assert.False(larger.Worn[(int)WornOn.Back - 1].Empty);
         Assert.Throws<InvalidDataException>(() => new SavedStack(SavedStack.FirstWorn + Pack.WornSlots, "stone", 1, 0).ToStack(Data));
     }
 
@@ -398,7 +400,7 @@ public sealed class HuntTests : IDisposable
     {
         Pack pack = new(Data), chest = new(Data, 16, chest: true);
         pack.Add(new ItemStack(Item("fur_cloak").Index, 1));
-        int body = pack.SlotFor(WornOn.Body);
+        int body = pack.SlotFor(WornOn.Back);
         pack.Move(0, body, 1);
         chest.Add(new ItemStack(Item("stone").Index, 1));
         Assert.False(Pack.Transfer(pack, body, chest, 0, 1));
@@ -406,7 +408,7 @@ public sealed class HuntTests : IDisposable
         Assert.False(Pack.Transfer(chest, 0, pack, body, 1));
         Assert.True(Pack.Transfer(chest, 3, pack, body, 1));
         Assert.Equal((16, 16, 0), (chest.Slots.Count, chest.All.Count, chest.Worn.Count));
-        Assert.False(pack.Worn[1].Empty);
+        Assert.False(pack.Worn[(int)WornOn.Back - 1].Empty);
     }
 
     [Fact]
@@ -420,7 +422,7 @@ public sealed class HuntTests : IDisposable
         Give(w, ann, "fur_cloak");
         ann.Wear(0);
         w.Run(5);
-        int body = ann.Pack.SlotFor(WornOn.Body);
+        int body = ann.Pack.SlotFor(WornOn.Back);
         ushort cloak = Item("fur_cloak").Index;
         // Straight to the network, because an honest client would never ask for these.
         void Ask(MessageType type, int slot, params ushort[] more)
@@ -448,7 +450,7 @@ public sealed class HuntTests : IDisposable
             }
         }
         Assert.True(ann.Joined);
-        Assert.Equal("fur_cloak", Wears(ann, WornOn.Body));
+        Assert.Equal("fur_cloak", Wears(ann, WornOn.Back));
     }
 
     // --- Weather --------------------------------------------------------------------------------
@@ -540,7 +542,7 @@ public sealed class HuntTests : IDisposable
         Assert.Single(GameData.Parse($"[{stone}]", Animal("rabbit", "\"stone\": 1", "\"meadow\": 1")).Animals!.Kinds);
         foreach (string rules in new[] { Animal("dragon"), Animal("rabbit", "\"gold\": 1"), Animal("rabbit", "\"stone\": 2"), Animal("rabbit", "", "\"moon\": 1"), Animal("rabbit", "", "\"meadow\": -1"), Animal("rabbit", health: "0") })
             Assert.Throws<InvalidDataException>(() => GameData.Parse($"[{stone}]", rules));
-        foreach (string item in new[] { "\"worn\": \"feet\"", "\"warmth\": 1", "\"worn\": \"head\", \"stack\": 5", "\"holds\": 4, \"food\": 3", "\"holds\": 4, \"stack\": 2", "\"holds\": -1" })
+        foreach (string item in new[] { "\"worn\": \"nose\"", "\"warmth\": 1", "\"worn\": \"head\", \"stack\": 5", "\"holds\": 4, \"food\": 3", "\"holds\": 4, \"stack\": 2", "\"holds\": -1" })
             Assert.Throws<InvalidDataException>(() => GameData.Parse($$"""[{ "id": "thing", "name": "Thing", "kg": 1, {{item}} }]""", "{" + pack + "}"));
         Assert.Equal(WornOn.Head, GameData.Parse("""[{ "id": "cap", "name": "Cap", "kg": 1, "worn": "head", "warmth": 0.2, "shade": 0.1 }]""", "{" + pack + "}").Items[0].Worn);
     }

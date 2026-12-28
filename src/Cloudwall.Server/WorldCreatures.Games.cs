@@ -58,7 +58,7 @@ public sealed partial class WorldCreatures
         {
             // Watches how the others do
             int number = party.Villagers.IndexOf(c);
-            Take(c, tick, here, 400 + party.Rounds * 2, Footing(party.Open + Toward(number * 2.4f) * 2.4f), guest!.Value.Flat, Stance.Free, c.Rules.Walk * 1.8f);
+            Take(c, tick, here, 400 + party.Rounds * 2, Footing(party.Open + Toward(number * 2.4f) * (2.4f + number * 0.12f)), guest!.Value.Flat, Stance.Free, c.Rules.Walk * 1.8f);
             return;
         }
         Take(c, tick, here, 401 + party.Rounds * 2, c.Hideout, party.Middle, Stance.Sits, 3.8f);
@@ -164,7 +164,7 @@ public sealed partial class WorldCreatures
         if (number != 0)
         {
             var caller = party.Villagers[0].Trail.At(tick);
-            var line = Footing(middle + Toward(AngleFrom(default, back) + (number - party.Villagers.Count / 2f) * 0.22f) * far);
+            var line = Footing(middle + Toward(AngleFrom(default, back) + (number - party.Villagers.Count / 2f) * MathF.Min(0.22f, 4f / party.Villagers.Count)) * far);
             if (c.Out)
             {
                 if (Take(c, tick, here, 600 + party.Rounds, line, middle, Stance.Free, c.Rules.Walk * 1.8f) && !party.Looks)

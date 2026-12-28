@@ -22,6 +22,7 @@ public sealed class BroadsidePilot : IPilot
     private readonly string _role;
     private readonly Func<string> _prompt, _edge;
     private readonly GunField _guns;
+    private readonly Func<int> _holes;
     private readonly List<string> _problems = [], _struck = [];
     private readonly IEnumerator<int> _work;
     private int _wait, _step, _heard, _flown, _shown;
@@ -30,8 +31,9 @@ public sealed class BroadsidePilot : IPilot
     private bool _done;
     private double _clock;
 
-    public BroadsidePilot(ClientSession session, string role, Func<string> prompt, GunField guns, Func<string> edge)
+    public BroadsidePilot(ClientSession session, string role, Func<string> prompt, GunField guns, Func<string> edge, Func<int> holes)
     {
+        _holes = holes;
         (_session, _role, _prompt, _guns, _edge) = (session, role, prompt, guns, edge);
         session.Shot += (_, cannon) => _heard += cannon ? 1 : 0;
         session.PieceStruck += (_, piece, worn, _) => _struck.Add($"{session.FindPiece(piece)?.Piece.Shape} {worn:0.00}");
@@ -107,7 +109,7 @@ public sealed class BroadsidePilot : IPilot
     {
         foreach (int w in Board(armed: true))
             yield return w;
-        Give("fire_powder", 8);
+        Give("fire_powder", 12);
         yield return 5;
         _goal = new NVector3(2.1f, 0f, 3.2f);
         foreach (int w in Until(() => At(_goal.Value), "it stands beside the cannon"))
@@ -115,12 +117,13 @@ public sealed class BroadsidePilot : IPilot
         _yaw = -Mathf.Pi / 2f;
         foreach (int w in Until(() => _prompt().Contains("To load this cannon you need 1 cannonball"), "it says what is missing"))
             yield return w;
-        Give("cannonball", 2);
+        Give("cannonball", 3);
         foreach (int w in Until(() => _session.Frames.Ships.Any(s => s.Id != _session.Predicted.Frame && s.Hull != null) && _session.Entities.Count > 0, "someone is on the other ship", 30 * Second))
             yield return w;
         yield return 3 * Second;
         var other = _session.Frames.Ships.First(s => s.Id != _session.Predicted.Frame);
-        for (int i = 0; i < 2; i++)
+        // First at its side, then at two balloons
+        for (int i = -1; i < 2; i++)
         {
             foreach (int w in Until(() => _prompt().Contains("R: load the cannon (4 fire powder and 1 cannonball)"), "it can be loaded"))
                 yield return w;
@@ -128,7 +131,7 @@ public sealed class BroadsidePilot : IPilot
             foreach (int w in Until(() => _guns.Fires, "it is loaded"))
                 yield return w;
             int side = i;
-            NVector3 Target() => Placed(other).ToWorld(Balloon(other, side));
+            NVector3 Target() => Placed(other).ToWorld(side < 0 ? Side(other) : Balloon(other, side));
             for (int k = 0; k < 30; k++)
             {
                 // From the camera, which is behind them and to one side
@@ -138,19 +141,24 @@ public sealed class BroadsidePilot : IPilot
             }
             if (!_prompt().Contains("R: fire the cannon") || _prompt().Contains("can't"))
                 _problems.Add($"it can't be fired: \"{_prompt()}\"");
-            if (i == 0)
+            if (i <= 0)
             {
                 Picture = "broadside-aimed";
                 yield return 5;
             }
-            int before = _struck.Count(s => s.StartsWith("Balloon"));
+            int before = _struck.Count(s => s.StartsWith("Balloon")), all = _struck.Count;
             _guns.Use();
-            foreach (int w in Until(() => _heard > side, "the cannon fires"))
+            foreach (int w in Until(() => _heard > side + 1, "the cannon fires"))
                 yield return w;
             yield return 2;
-            Picture = $"broadside-fired-{i}";
-            foreach (int w in Until(() => _struck.Count(s => s.StartsWith("Balloon")) > before, "a balloon is hit", 3 * Second))
+            Picture = $"broadside-fired-{i + 1}";
+            foreach (int w in Until(() => side < 0 ? _struck.Count > all && _holes() > 0 : _struck.Count(s => s.StartsWith("Balloon")) > before, side < 0 ? "there is a hole in the ship" : "a balloon is hit", 3 * Second))
                 yield return w;
+            if (i < 0)
+            {
+                yield return 2 * Second;
+                Picture = "broadside-hole";
+            }
         }
         float high = Placed(other).Middle.Y;
         yield return 4 * Second;
@@ -165,6 +173,13 @@ public sealed class BroadsidePilot : IPilot
         yield return 20;
         Picture = "broadside-cannon";
         yield return 5;
+    }
+
+    /// <summary>The middle of a part of its left side.</summary>
+    private static NVector3 Side(ShipFrame ship)
+    {
+        var home = ship.Hull!.Buildings.Values.First();
+        return home.Pieces.Where(p => p.Shape is not (PieceShape.Balloon or PieceShape.Sail)).Select(home.MiddleOf).OrderBy(m => m.X + 0.1f * MathF.Abs(m.Z)).First();
     }
 
     /// <summary>The middle of one of the balloons on the left.</summary>
@@ -195,7 +210,21 @@ public sealed class BroadsidePilot : IPilot
             if (_session.Pack.KindIn(i)?.Tool == ToolKind.Hammer)
                 _session.Hold(i);
         float high = Placed(ship).Middle.Y;
-        foreach (int w in Until(() => _heard == 2 && _session.StateOf(aboard) is var s && s.Weight > s.Lift, "the ship is too heavy", 60 * Second))
+        foreach (int w in Until(() => _heard >= 1 && _holes() > 0, "there is a hole in the ship", 60 * Second))
+            yield return w;
+        // Goes there and looks at it.
+        _goal = Side(ship) with { Y = 0f } + new NVector3(1.9f, 0f, 1.6f);
+        for (int k = 0; k < 2 * Second; k++)
+        {
+            var to = Side(ship) - Placed(ship).ToLocal(_guns.GetViewport().GetCamera3D().GlobalPosition.ToShared());
+            if (At(_goal.Value))
+                (_yaw, Pitch) = (MathF.Atan2(-to.X, -to.Z), MathF.Atan2(to.Y, new Vector2(to.X, to.Z).Length()));
+            yield return 1;
+        }
+        Picture = "broadside-hole-near";
+        yield return 5;
+        _goal = new NVector3(0.6f, 0f, 1.6f);
+        foreach (int w in Until(() => _heard == 3 && _session.StateOf(aboard) is var s && s.Weight > s.Lift, "the ship is too heavy", 60 * Second))
             yield return w;
         yield return 6 * Second;
         Picture = "broadside-holes";

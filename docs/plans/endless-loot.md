@@ -194,4 +194,9 @@ This is close to what others do: Roblox moves hats as a [rigid piece that scales
 | 6 | **Spears, clubs, axes, shields and bows** | Built |
 | | **Grapples** | Not chosen for now |
 | 7 | **Plants, pots, furniture, ship parts, machines** | |
-| 8 | **Clothing and armor** | After the character creator |
+| 8 | **Clothing and armor**, in this order: | |
+| | Hats and helmets. 13 shapes, nine cloths | Built |
+| | Dyes, from berries, charcoal and other finds | Built |
+| | Shirts, vests, armor, trousers, boots and gloves. 31 shapes. New places to wear things: legs, feet, hands and back | Built |
+| | The people of islands wear them, in the colors of their island | Built |
+| | Long coats, robes, skirts, kilts and capes. 11 shapes, three of them only far out. Capes stream behind whoever runs. People of islands wear them too | Built |

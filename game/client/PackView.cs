@@ -30,8 +30,9 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     /// <summary>The slot under the mouse, which is brighter.</summary>
     private Panel? _over;
     private readonly List<Slot> _slots = [];
-    private readonly GridContainer _wornGrid = new() { Columns = Pack.WornSlots };
+    private readonly GridContainer _wornGrid = new() { Columns = Pack.WornSlots / 2 };
     private readonly List<Slot> _worn = [];
+    private readonly Label _guards = new();
     private int _from = -1, _count;
     private bool _letThrough;
     private ItemStack _dragged;
@@ -94,8 +95,8 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     private string About(in ItemStack stack)
     {
         string about = Use(stack);
-        if (!stack.Empty && session.Data.KindOf(stack) is { } kind)
-            foreach (var also in new[] { kind.Filters ? "keeps poison air out" : "", kind.Dry ? "keeps the rain off" : "", kind.Hides > 0f ? "hides you from animals" : "", kind.Armor > 0f && kind.Shade > 0f ? "keeps the heat away" : "" })
+        if (!stack.Empty && session.Data.KindOf(stack) is { } kind && !kind.Find.Made)
+            foreach (var also in new[] { kind.Filters ? "keeps poison air out" : "", kind.Dry ? "keeps the rain off" : "", kind.Hides > 0f ? "hides you from animals" : "", kind.Armor > 0f && kind.Shade > 0f ? "keeps the heat away" : "", kind.Dyes >= 0 ? $"dyes found clothes {Shared.Items.Find.PaintNames[kind.Dyes]}, if you drag it onto them" : "" })
                 about += also == "" ? "" : about == "" ? also : $", {also}";
         return about;
     }
@@ -136,8 +137,25 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             { Orb: { } orb } => $"Click to throw it. Does up to {orb.Damage:0}{(orb.Bounces > 1 ? $", bounces up to {orb.Bounces} times" : orb.Bounces == 0 ? ", sticks to what it hits" : "")}{(orb.Weight < 0.6f ? ", floats far" : "")}{(orb.Lands is { } does ? $". Where it comes to rest it {Lands(does)}" : "")}. Pick it up again afterwards",
             { Spell: { } spell } => $"Click to {MagicField.Describe(spell)}{Way(kind.Way)}. Costs {spell.Cost}% of your breath, and rests for {spell.Rest:0.#} s. Never wears out",
             { Worn: WornOn.Arm } => $"Right-click to guard behind it, which takes {100f - 100f * kind.Steady:0}% less breath than with a plain one. Takes away {100f * kind.Armor:0.#}% of every blow even while you don't, and weighs {kind.Grams / 1000f:0.#} kg. Never wears out",
+            { Find.Clothes: true } => $"{Wearing(kind)}. {find.Of.Says}. Never wears out. Drag something that dyes onto it, such as berries, to change its color",
             _ => $"forge it at a workbench into a blade, spear, club, bow or shield as rare as itself. {find.Of.Says}",
         });
+    }
+
+    /// <summary>What clothes are good for, in numbers that can be compared.</summary>
+    private static string Wearing(ItemKind hat)
+    {
+        var good = new List<string>();
+        if (hat.Armor >= 0.005f)
+            good.Add($"takes away {100f * hat.Armor:0}% of every blow");
+        if (hat.Shade >= 0.05f)
+            good.Add($"keeps {hat.Shade:0.0} of the heat away");
+        if (hat.Warmth >= 0.05f)
+            good.Add($"keeps {hat.Warmth:0.0} of the cold away");
+        if (hat.Hides >= 0.05f)
+            good.Add($"lets you come {100f * hat.Hides:0}% closer to animals");
+        string all = good.Count == 1 ? good[0] : $"{string.Join(", ", good.SkipLast(1))} and {good[^1]}";
+        return $"{char.ToUpperInvariant(all[0])}{all[1..]}, and weighs {hat.Grams / 1000f:0.0#} kg";
     }
 
     private static string Lands(Shared.Sim.SpellKind spell) => spell.Does switch
@@ -244,7 +262,8 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         worn.AddChild(about);
         _powers.AddThemeColorOverride("font_color", RelicColor);
         _powers.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        foreach (var child in new Control[] { top, _weight, _grid, worn, _powers })
+        _guards.AddThemeFontSizeOverride("font_size", 14);
+        foreach (var child in new Control[] { top, _weight, _grid, worn, _guards, _powers })
             box.AddChild(child);
         AddChild(_held);
         session.PackChanged += Refresh;
@@ -297,15 +316,23 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             return;
         var pack = session.Pack;
         Fill(_slots, _grid, pack.Slots);
+        bool first = _worn.Count == 0;
         Fill(_worn, _wornGrid, pack.Worn);
+        if (first)
+            // From head to foot, and below that what is carried rather than worn
+            foreach (var place in new[] { WornOn.Head, WornOn.Body, WornOn.Legs, WornOn.Feet, WornOn.Hands, WornOn.Back })
+                _wornGrid.MoveChild(_worn[(int)place - 1].Panel, place switch { WornOn.Head => 0, WornOn.Body => 1, WornOn.Legs => 2, WornOn.Feet => 3, WornOn.Hands => 4, _ => 5 });
         for (int i = 0; i < _worn.Count; i++)
             if (pack.Worn[i].Empty)
-                _worn[i].Name.Text = $"{(WornOn)Math.Min(i + 1, (int)WornOn.Charm)}";
+                _worn[i].Name.Text = $"{(i + 1 is > (int)WornOn.Charm and < (int)WornOn.Legs ? WornOn.Charm : (WornOn)(i + 1))}";
         if (session.Chest is { } chest)
             Fill(_chestSlots, _chestGrid, chest.Slots);
         _weight.MaxValue = pack.MaxGrams;
         _weight.Value = pack.Grams;
         _weightFill.ModulateColor = pack.Grams > pack.ComfortGrams ? Skin.Bad : Skin.Good;
+        float stops = MathF.Min(0.8f, pack.Worn.Sum(s => s.Empty ? 0f : session.Data.KindOf(s).Armor));
+        _guards.Text = stops >= 0.005f ? $"What you wear takes away {100f * stops:0}% of every blow{(stops >= 0.8f ? ", the most there is" : "")}" : "";
+        _guards.Visible = stops >= 0.005f;
         _weightText.Text = $"{pack.Grams / 1000f:0.0} of {pack.MaxGrams / 1000f:0} kg" +
             (pack.Slow > 0 ? $", {pack.Slow}% slower" : $", slows you above {pack.ComfortGrams / 1000f:0} kg");
         var powers = Enum.GetValues<Power>().Where(p => session.Powers[p] > 0).Select(p => $"{p.ToString().ToLowerInvariant()} +{Gain(session.Powers[p]):0.#}%").ToList();
@@ -374,7 +401,16 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         ? (true, _chestSlots.FindIndex(s => s.Panel.Visible && s.Panel.GetGlobalRect().HasPoint(at))) : (false, PackSlotAt(at));
 
     /// <summary>For testing: the middle of a slot on the screen.</summary>
-    public Vector2 CenterOf(int slot) => _slots[slot].Panel.GetGlobalRect().GetCenter();
+    public Vector2 CenterOf(int slot) => (slot < _slots.Count ? _slots[slot] : _worn[slot - _slots.Count]).Panel.GetGlobalRect().GetCenter();
+
+    /// <summary>Lets go of something from one slot of the pack over another. A dye colors clothes, and all else changes places.</summary>
+    public void Drag(int from, int to, int count, bool right)
+    {
+        if (session.Dyes(from, to, trim: right))
+            session.Dye(from, to, trim: right);
+        else if (!(session.Pack.All[to].Find.Dyeable && session.Data.Items[session.Pack.All[from].Item].Dyes >= 0))
+            session.MoveItem(from, to, count);
+    }
 
     /// <summary>Counts like <see cref="Pack.All"/>.</summary>
     private int PackSlotAt(Vector2 at) => _slots.FindIndex(s => s.Panel.Visible && s.Panel.GetGlobalRect().HasPoint(at)) is >= 0 and var slot ? slot
@@ -413,6 +449,15 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             var seen = over >= 0 && (chest ? session.Chest : session.Pack) is { } holds && over < holds.All.Count ? holds.All[over] : default;
             _what.Text = seen.Empty ? "" : session.Data.NameOf(seen);
             _what.Modulate = ColorOf(seen);
+            if (_from >= 0 && !_fromChest && !chest && over >= 0 && over != _from && seen.Find.Dyeable && session.Pack.All[_from] is { Empty: false } dye && session.Data.Items[dye.Item].Dyes is >= 0 and var color)
+            {
+                bool trims = Input.IsMouseButtonPressed(MouseButton.Right);
+                string paint = Shared.Items.Find.PaintNames[color], name = session.Data.NameOf(dye).ToLowerInvariant();
+                _hint.Text = session.Dyes(_from, over, trims) ? $"Let go to dye its {(trims ? "ribbon and ornaments" : "cloth")} {paint} with one {name}." + (trims ? "" : " Drag with the right button for its ribbon.")
+                    : seen.Find.Hard && !trims ? "Metal takes no dye. Drag with the right button for its bands and ornaments." : $"That is {paint} already.";
+                Light(over < _slots.Count ? _slots[over].Panel : _worn[over - session.Pack.Slots.Count].Panel);
+                return;
+            }
             Light(over < 0 ? null : chest ? _chestSlots[over].Panel : over < _slots.Count ? _slots[over].Panel : _worn[over - session.Pack.Slots.Count].Panel);
             if (session.Wares != null && !chest && over >= 0 && over < session.Pack.Slots.Count && session.Pack.Slots[over] is { Empty: false } goods)
                 _hint.Text = trade.Offer(goods, goods.Count) is { Count: > 0 } offer
@@ -473,7 +518,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             else if (to >= 0 && (_fromChest || toChest))
                 session.MoveInChest(_fromChest, _from, toChest, to, count);
             else if (to >= 0)
-                session.MoveItem(_from, to, count);
+                Drag(_from, to, count, right: button.ButtonIndex == MouseButton.Right);
             else if (!_fromChest && !toChest && !_window.GetGlobalRect().HasPoint(button.Position) && !HasButtons(button.Position) && !quickBar.GetGlobalRect().HasPoint(button.Position))
                 session.DropItem(_from, count);
             Release();

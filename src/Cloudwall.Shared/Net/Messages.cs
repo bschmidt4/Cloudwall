@@ -310,6 +310,10 @@ public enum MessageType : byte
     CharmWoke = 162,
     /// <summary>Where a gun of an island points: the island, which one, two angles, and whether it fires right now. See <see cref="World.Towns.GunSpot"/>.</summary>
     GunAims = 163,
+
+    // Client to server again
+    /// <summary>Colors something found with a dye: the slots of the dye and of the clothes, which dye it is, and whether it goes on the ribbon.</summary>
+    Dye = 171,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

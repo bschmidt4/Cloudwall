@@ -18,7 +18,6 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
         public double StruckAt { get; set; } = -10;
     }
 
-    private static readonly Lazy<AudioStreamWav> Whoosh = new(() => MakeWind(0.7f, 5f)), Flame = new(() => MakeWind(0.45f, 9f)), Chime = new(() => MakeChime(330f)), Pop = new(() => MakeChime(660f)), Thud = new(MakeThud);
     private readonly Dictionary<uint, Dome> _domes = [];
     private readonly List<RemoteArrow> _ended = [];
     private double _time;
@@ -105,7 +104,7 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
         if (session.Predicted.Frame != 0)
             belt = session.Frames.At(session.Predicted.Frame, _tick).ToWorld(session.Predicted.Position).ToGodot() + new Vector3(0f, 1f, 0f);
         effects.Burst(belt, 14, 0.6, 0.6f, 2.2f, 1f, ChargeField.Glowing(0.04f, new Color(1f, 0.88f, 0.45f)), Vector3.Up, 180f);
-        effects.Play(Chime.Value, belt, 4f, 20f);
+        Sounds.At("charm-wakes", belt);
     }
 
     /// <param name="at">Where their feet are, or were before a jump.</param>
@@ -119,11 +118,11 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
                 effects.Flash(by == 0 ? chest : chest + way * 0.6f, 6f, 3f);
                 if (by == 0)
                     effects.Burst(at.ToGodot(), 30, 0.5, 1.5f, 6f, -4f, ChargeField.Glowing(0.09f, new Color(1f, 0.6f, 0.2f)));
-                effects.Play(Flame.Value, chest, 12f, 80f);
+                Sounds.At(by == 0 ? "spell-fire-hits" : "spell-fire", chest);
                 break;
             case Spell.Gust:
                 effects.Burst(chest + way, 36, 0.5, 9f, 16f, 0f, ChargeField.Smoke(0.14f), way, 38f);
-                effects.Play(Whoosh.Value, chest, 14f, 90f);
+                Sounds.At("spell-wind", chest);
                 break;
             case Spell.Pull:
                 if (by == 0)
@@ -132,40 +131,40 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
                     for (int i = 0; i < 8; i++)
                         if (new Vector3(Mathf.Cos(i * Mathf.Tau / 8f), 0f, Mathf.Sin(i * Mathf.Tau / 8f)) is var from)
                             effects.Burst(at.ToGodot() + from * 7f + Vector3.Up * 0.6f, 8, 0.6, 7f, 12f, 0f, ChargeField.Smoke(0.12f), -from, 14f);
-                    effects.Play(Whoosh.Value, chest, 14f, 90f);
+                    Sounds.At("spell-pull", chest);
                     break;
                 }
                 // From far away towards them
                 effects.Burst(chest + way * 7f, 40, 0.6, 7f, 13f, 0f, ChargeField.Smoke(0.12f), -way, 30f);
-                effects.Play(Whoosh.Value, chest, 14f, 90f);
+                Sounds.At("spell-pull", chest);
                 break;
             case Spell.Quake:
                 effects.Burst(at.ToGodot() + new Vector3(0f, 0.15f, 0f), 70, 0.7, 6f, 11f, 0f, ChargeField.Smoke(0.2f), Vector3.Up, 90f);
                 effects.Burst(at.ToGodot() + new Vector3(0f, 0.2f, 0f), 24, 0.9, 3f, 7f, -16f, new BoxMesh { Size = new Vector3(0.12f, 0.09f, 0.1f), Material = Art.Arts.Stuff("rock-grey", new Color(1.2f, 1.2f, 1.25f), 0.4f) });
-                effects.Play(Thud.Value, chest, 18f, 110f);
+                Sounds.At("spell-quake", chest);
                 break;
             case Spell.Stone:
                 effects.Burst(chest, 26, 0.6, 1f, 3f, -10f, new BoxMesh { Size = Vector3.One * 0.07f, Material = Art.Arts.Stuff("rock-grey", new Color(1.3f, 1.3f, 1.35f), 0.4f) });
-                effects.Play(Thud.Value, chest, 9f, 50f);
+                Sounds.At("spell-stone", chest);
                 break;
             case Spell.Feather or Spell.Leap:
                 effects.Burst(at.ToGodot() + new Vector3(0f, 0.2f, 0f), 30, 0.7, 1.5f, 5f, 0f, ChargeField.Smoke(0.12f), Vector3.Up, spell == Spell.Leap ? 90f : 50f);
-                effects.Play(Whoosh.Value, chest, 10f, 60f);
+                Sounds.At(spell == Spell.Leap ? "spell-leap" : "spell-light", chest);
                 break;
             case Spell.Tread:
                 effects.Burst(at.ToGodot() + new Vector3(0f, 0.1f, 0f), 30, 0.7, 1f, 4f, -6f, ChargeField.Glowing(0.05f, new Color(0.45f, 0.85f, 1f)), Vector3.Up, 70f);
-                effects.Play(Chime.Value, chest, 8f, 50f);
+                Sounds.At("spell-water", chest);
                 break;
             case Spell.Toss:
-                effects.Play(Whoosh.Value, chest, 4f, 35f);
+                Sounds.At("swing-heavy", chest);
                 break;
             case Spell.Mend:
                 effects.Burst(chest, 40, 1.1, 0.6f, 3f, 1.2f, ChargeField.Glowing(0.06f, new Color(0.55f, 1f, 0.6f)), Vector3.Up, 180f);
-                effects.Play(Chime.Value, chest, 10f, 60f);
+                Sounds.At("spell-heal", chest);
                 break;
             case Spell.Blink:
                 effects.Burst(chest, 30, 0.5, 0.5f, 3f, 1f, ChargeField.Glowing(0.07f, new Color(0.6f, 0.75f, 1f)), Vector3.Up, 180f);
-                effects.Play(Pop.Value, chest, 8f, 50f);
+                Sounds.At("spell-jump", chest);
                 break;
         }
     }
@@ -183,7 +182,7 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
         Place(_domes[id], session.Frames.At(frame, _tick));
         view.Visible = false;
         if (!stood)
-            effects.Play(Chime.Value, session.Frames.At(frame, _tick).ToWorld(at).ToGodot(), 12f, 80f);
+            Sounds.At("ward-rises", session.Frames.At(frame, _tick).ToWorld(at).ToGodot());
     }
 
     private static void Place(Dome dome, in Placed on) => dome.View.Position = on.ToWorld(dome.At).ToGodot();
@@ -194,8 +193,11 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
             return;
         (dome.Share, dome.StruckAt) = (share, _time);
         if (share > 0f)
+        {
+            Sounds.At("ward-hit", dome.View.Position);
             return;
-        effects.Play(Pop.Value, dome.View.Position, 14f, 90f);
+        }
+        Sounds.At("ward-breaks", dome.View.Position);
         Remove(id);
     }
 
@@ -210,7 +212,7 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
         Vector3 at = arrow.Shown(arrow.EndsAt ?? 0, _tick, session.Frames).ToGodot();
         effects.Flash(at, 8f, 4f);
         effects.Burst(at, 24, 0.4, 1.5f, 5f, -4f, ChargeField.Glowing(0.09f, new Color(1f, 0.6f, 0.2f)));
-        effects.Play(Flame.Value, at, 10f, 60f);
+        Sounds.At("spell-fire-hits", at);
     }
 
     private double _tick;
@@ -249,31 +251,4 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
         if (_domes.Remove(id, out var dome))
             dome.View.QueueFree();
     }
-
-    // --- Sounds, until there are real ones ------------------------------------------------------
-
-    private static AudioStreamWav MakeWind(float seconds, float fades)
-    {
-        var random = new Random(4);
-        float low = 0f;
-        return ChargeField.Sound(seconds, false, t =>
-        {
-            low += (random.NextSingle() * 2f - 1f - low) * (0.12f + 0.25f * MathF.Exp(-t * 6f));
-            return low * 1.6f * MathF.Min(1f, t * 25f) * MathF.Exp(-t * fades);
-        });
-    }
-
-    private static AudioStreamWav MakeThud()
-    {
-        var random = new Random(9);
-        float low = 0f;
-        return ChargeField.Sound(0.6f, false, t =>
-        {
-            low += (random.NextSingle() * 2f - 1f - low) * 0.08f;
-            return (0.7f * MathF.Sin(MathF.Tau * (38f + 50f * MathF.Exp(-t * 18f)) * t) + low * 1.5f) * MathF.Min(1f, t * 200f) * MathF.Exp(-t * 8f);
-        });
-    }
-
-    private static AudioStreamWav MakeChime(float pitch) => ChargeField.Sound(0.9f, false, t =>
-        0.35f * (MathF.Sin(MathF.Tau * pitch * t) + 0.5f * MathF.Sin(MathF.Tau * pitch * 1.5f * t) + 0.3f * MathF.Sin(MathF.Tau * pitch * 2.02f * t)) * MathF.Min(1f, t * 60f) * MathF.Exp(-t * 5f));
 }

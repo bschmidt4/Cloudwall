@@ -83,6 +83,21 @@ public sealed partial class GameServer
         return true;
     }
 
+    private bool OnDye(ServerPlayer p, ref PacketReader r)
+    {
+        int from = r.Byte(), to = r.Byte();
+        ushort item = r.UInt16();
+        bool trim = r.Bool();
+        if (!r.Complete)
+            return false;
+        if (from == to || to >= p.Pack.All.Count || !Holds(p, from, item) || !p.Pack.All[to].Find.Takes(_options.Data.Items[item].Dyes, trim))
+            return true;
+        p.Pack.UseUp(from);
+        p.Pack.Restore(to, p.Pack.All[to] with { Find = p.Pack.All[to].Find.Dye(_options.Data.Items[item].Dyes, trim) });
+        PackChanged(p);
+        return true;
+    }
+
     /// <summary>The grapple someone hangs from only wears once they let go, so it can't be put anywhere else before that.</summary>
     private void LetGoOfRope(ServerPlayer p, int from, int to)
     {
