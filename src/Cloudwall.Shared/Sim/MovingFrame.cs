@@ -173,6 +173,9 @@ public sealed class FrameTable
                 Try(ship);
         if (found != 0)
             return found;
+        // Without a ship around them it makes no difference what they touch, and feeling for it takes time.
+        if (FrameFor(world, s.Frame, tick) is var around && !IsShip(around))
+            return around;
         // Whoever pulls themselves up over an edge touches nothing for a moment, and is as good as in the air above it.
         return collision.Sweep(from, way, out _) ? IslandFor(world, s.Frame, tick) : InAir(s, world, tick, collision);
     }

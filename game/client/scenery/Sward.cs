@@ -349,6 +349,8 @@ public abstract partial class Sward : Node3D
                 picks.Add(Bind(storage, 4 + i, RenderingServer.MultimeshGetBufferRdRid(lists[i])));
                 tells.Add(Bind(storage, 1 + i, RenderingServer.MultimeshGetCommandBufferRdRid(lists[i])));
             }
+            if (Rays.Marks)
+                device.CaptureTimestamp("Grass: choose");
             long list = device.ComputeListBegin();
             device.ComputeListBindComputePipeline(list, _pickPipe);
             device.ComputeListBindUniformSet(list, UniformSetCacheRD.GetCache(_pick, 0, picks), 0);

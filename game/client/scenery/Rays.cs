@@ -67,6 +67,9 @@ public partial class Rays : CompositorEffect
     private Projection _last = Projection.Identity;
     private bool _forget = true, _ended, _stood, _told;
 
+    /// <summary>For measuring: whether the engine's --gpu-profile tells about each step by itself.</summary>
+    public static bool Marks { get; set; }
+
     /// <summary>For measuring: how many things there are.</summary>
     public int Things { get; private set; }
 
@@ -145,7 +148,11 @@ public partial class Rays : CompositorEffect
         Start();
         if (all.Count > Most)
             all.Resize(Most);
+        if (Marks)
+            _device.CaptureTimestamp("Rays: what stands where");
         _device.TlasBuild(_ids["scene"], all);
+        if (Marks)
+            _device.CaptureTimestamp("After what stands where");
         (Things, _stood) = (all.Count, true);
         // Nothing refers to these any more.
         foreach (var shape in _going)
@@ -305,6 +312,8 @@ public partial class Rays : CompositorEffect
             from = next;
         }
         Pass("smooth", _size, turn, [1, 1, 0, 0], Read("light" + from, 1), Read("sun" + from, 2), Read("shape", 3), Seen(depth, 4), Seen(normals, 5), Write("light_out", 6), Write("sun_out", 7));
+        if (Marks)
+            _device.CaptureTimestamp("After rays");
         if (_told)
             return;
         // Now there is something to show.
@@ -325,6 +334,8 @@ public partial class Rays : CompositorEffect
     private void Pass(string name, Vector2I over, List<float>? turn, int[]? step, params RDUniform[] with)
     {
         var uniforms = new Godot.Collections.Array<RDUniform>(with.Prepend(Sward.Bind(RenderingDevice.UniformType.UniformBuffer, 0, _ids["frame"])));
+        if (Marks)
+            _device.CaptureTimestamp($"Rays: {name}");
         long list = _device.ComputeListBegin();
         _device.ComputeListBindComputePipeline(list, _ids[name + "_pipe"]);
         _device.ComputeListBindUniformSet(list, UniformSetCacheRD.GetCache(_ids[name], 0, uniforms), 0);

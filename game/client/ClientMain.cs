@@ -319,6 +319,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (args.Has("frame-times"))
             {
                 Engine.MaxFps = 0;
+                Scenery.Rays.Marks = true;
                 DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
                 RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
                 _frameTimes = [];
@@ -348,6 +349,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "cook" or "diner" ? new CookPilot(_session, role, OnKey, Prompt)
                     : role is "camper" or "neighbor" or "fireside" ? new FirePilot(_session, role)
                     : role == "looker" ? new LookPilot(args.Get("seconds", 20))
+                    : role == "flyover" ? new FlyOverPilot(_session, args.Get("seconds", 40), args.Get("speed", 30f))
                     : role == "sailor" ? new GlidePilot(_session)
                     : role is "solver" or "guesser" or "late" ? new PuzzlePilot(_session, role, () => _stone, id => _islands.Of(id)?.Puzzle)
                     : role is "founder" or "recruit" or "defector" ? new ClanPilot(_session, role, _clan)
@@ -380,6 +382,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
     /// <summary>With --frame-times: how long each frame took, in milliseconds, once everything has loaded.</summary>
     private List<double>? _frameTimes;
+    private readonly List<double> _scriptTimes = [], _cpuTimes = [];
     private readonly List<double> _realTimes = [];
 
     private void ReportFrameTimes()
@@ -387,12 +390,18 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (_frameTimes is not { Count: > 0 } times)
             return;
         // The screen may hold frames back, so the time that drawing alone takes is reported as well.
-        foreach (var (what, list) in new[] { ("drawing", times), ("whole frames", _realTimes) })
+        foreach (var (what, list) in new[] { ("drawing", times), ("whole frames", _realTimes), ("handing it to the card", _cpuTimes), ("all scripts", _scriptTimes) })
         {
             list.Sort();
             GD.Print(FormattableString.Invariant($"[frames] {what}: {list.Count} at {Settings.Lines:0} lines, {list.Average():0.0} ms on average, 99% within {list[(int)(list.Count * 0.99)]:0.0} ms, longest {list[^1]:0.0} ms, pieces nearby {_session.Builds?.Count ?? 0}"));
         }
+        GD.Print(FormattableString.Invariant($"[frames] longer than 25 ms: {_realTimes.Count(t => t > 25)}, than 40 ms: {_realTimes.Count(t => t > 40)}, than 80 ms: {_realTimes.Count(t => t > 80)}, of {_realTimes.Count}"));
+        foreach (var (step, took) in _steps.OrderByDescending(s => s.Value).Where(s => s.Value / times.Count >= 0.05))
+            GD.Print(FormattableString.Invariant($"[card] {took / times.Count:0.00} ms {step}"));
     }
+
+    /// <summary>With --gpu-profile as well: how long the graphics card took for each step in all, in milliseconds.</summary>
+    private readonly Dictionary<string, double> _steps = [];
 
     /// <summary>Where the local player's cart is drawn, if they pull one.</summary>
     public ObjectPose? Cart { get; private set; }
@@ -1538,6 +1547,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             double drawing = RenderingServer.ViewportGetMeasuredRenderTimeCpu(screen) + RenderingServer.GetFrameSetupTimeCpu();
             _frameTimes.Add(Math.Max(drawing, RenderingServer.ViewportGetMeasuredRenderTimeGpu(screen)));
             _realTimes.Add(delta * 1000);
+            _scriptTimes.Add(Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000);
+            _cpuTimes.Add(drawing);
+            // From each mark to the next one
+            if (RenderingServer.GetRenderingDevice() is { } card)
+                for (uint i = 0, all = card.GetCapturedTimestampsCount(); i + 1 < all; i++)
+                    System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_steps, card.GetCapturedTimestampName(i), out _) += (card.GetCapturedTimestampGpuTime(i + 1) - (double)card.GetCapturedTimestampGpuTime(i)) / 1e6;
         }
         // The simulation runs at 30 steps per second. Drawing blends between the last two steps.
         float blend = (float)Engine.GetPhysicsInterpolationFraction();

@@ -152,6 +152,11 @@ public sealed partial class GameServer
                     _prey.Add(PreyOf(p, below: p.State.Frame == 0 && Underground(p.World)) with { At = on.ToLocal(p.World), Elsewhere = true, Facing = null });
             herd.Update(CurrentTick, _people, _prey, _prey, night);
         }
+        // The same for everyone who is shown them now, so it is worked out only once.
+        _where.Clear();
+        foreach (var herd in Herds)
+            foreach (var c in herd.All.Values)
+                _where.Add((c, c.Frame, c.Trail.At(CurrentTick)));
         foreach (var p in _byPeer.Values)
             if ((p.Id + CurrentTick) % CreaturesEvery == 0)
                 ShowCreatures(p);
@@ -262,22 +267,32 @@ public sealed partial class GameServer
     private readonly List<WorldCreatures.Creature> _appeared = [];
     private readonly List<uint> _vanished = [];
 
+    /// <summary>Where every animal is on its frame at this tick.</summary>
+    private readonly List<(WorldCreatures.Creature Animal, ushort Frame, Vector2 At)> _where = [];
+
     private void ShowCreatures(ServerPlayer p)
     {
         _appeared.Clear();
         _vanished.Clear();
-        foreach (var herd in Herds)
-            foreach (var c in herd.All.Values)
-            {
-                bool known = p.Creatures.Contains(c.Id);
-                float limit = known ? LoseCreatures : SeeCreatures;
-                Vector3 there = Frames.At(c.Frame, CurrentTick).ToLocal(p.World);
-                bool near = Vector2.DistanceSquared(c.Trail.At(CurrentTick), new Vector2(there.X, there.Z)) < limit * limit;
-                if (near && !known)
-                    _appeared.Add(c);
-                else if (!near && known)
-                    _vanished.Add(c.Id);
-            }
+        // They stand here herd by herd, and each herd is on one frame.
+        ushort frame = 0;
+        Vector3 there = p.World;
+        foreach (var (c, on, at) in _where)
+        {
+            if (on != frame)
+                (frame, there) = (on, Frames.At(on, CurrentTick).ToLocal(p.World));
+            float distance = Vector2.DistanceSquared(at, new Vector2(there.X, there.Z));
+            // Most are far from everyone.
+            if (distance >= LoseCreatures * LoseCreatures && p.Creatures.Count == 0)
+                continue;
+            bool known = p.Creatures.Contains(c.Id);
+            float limit = known ? LoseCreatures : SeeCreatures;
+            bool near = distance < limit * limit;
+            if (near && !known)
+                _appeared.Add(c);
+            else if (!near && known)
+                _vanished.Add(c.Id);
+        }
         if (_vanished.Count > 0)
         {
             _writer.Begin(MessageType.CreaturesLeave).Bool(false);
