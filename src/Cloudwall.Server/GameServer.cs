@@ -454,8 +454,9 @@ public sealed partial class GameServer
             _net.Disconnect(peer, "Too many invalid messages.");
     }
 
+    /// <param name="look">What they want to look like. That only counts the first time, because nobody can become someone else here.</param>
     /// <param name="identity">The key that the name belongs to from now on, or "".</param>
-    private void Admit(int peer, string name, Figure figure, string identity)
+    private void Admit(int peer, string name, Guise? guise, string identity)
     {
         _waiting.Remove(peer);
         // Joining again replaces the old connection.
@@ -478,7 +479,7 @@ public sealed partial class GameServer
         var p = new ServerPlayer(peer, _nextId++, record?.Name ?? name, key)
         {
             Start = record != null && record.Start < _options.StartPoints ? record.Start : Random.Shared.Next(_options.StartPoints),
-            JoinedTick = CurrentTick, BedReady = record?.BedReady ?? 0, Powers = record?.Powers ?? default, ClanReady = record?.ClanReady ?? 0, Figure = figure, Identity = identity,
+            JoinedTick = CurrentTick, BedReady = record?.BedReady ?? 0, Powers = record?.Powers ?? default, ClanReady = record?.ClanReady ?? 0, Guise = record?.Guise ?? guise ?? Guise.Plain(record?.Figure ?? Figure.Man), Identity = identity,
             // Whoever wakes up robbed can still say so.
             HurtBy = record?.Sleep.By is { Length: > 0 } by ? (by, CurrentTick) : null,
         };
@@ -517,6 +518,7 @@ public sealed partial class GameServer
         _writer.UInt32((uint)(land >> 32));
         _writer.Bool(_options.AllowShortcuts);
         _writer.Bool(IsAdmin(p));
+        p.Guise.Write(_writer);
         Send(peer, Delivery.Reliable);
         SendPowers(p);
         SendPack(p);
@@ -834,7 +836,7 @@ public sealed partial class GameServer
         var state = Landing(p);
         float ground = state.Frame == 0 && _terrain != null
             ? _terrain.Map.StandingHeightAt(state.Position.X, state.Position.Z) : float.NaN;
-        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, state, ground, p.SavedPack, p.SavedKnown, p.Vitals, p.Sleep, p.BedReady, p.Powers, p.ClanReady, p.SavedJobs, p.Figure, p.Identity));
+        _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, state, ground, p.SavedPack, p.SavedKnown, p.Vitals, p.Sleep, p.BedReady, p.Powers, p.ClanReady, p.SavedJobs, p.Guise.Figure, p.Identity, p.Guise));
     }
 
     /// <summary>Changes the ground, lifting anyone standing on it so that they aren't buried.</summary>
@@ -1290,7 +1292,7 @@ public sealed partial class GameServer
             _writer.Single(other.State.Facing);
             _writer.Byte(other.State.Seen);
             _writer.Byte((byte)SlumberOf(other));
-            _writer.Byte((byte)other.Figure);
+            other.Guise.Write(_writer);
             _writer.VarUInt(other.ShownHeld.Hand);
             _writer.VarUInt(other.ShownHeld.Shoulder);
             _writer.VarUInt(other.ShownHeld.Head);

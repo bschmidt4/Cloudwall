@@ -97,6 +97,16 @@ public partial class Puppet : Node3D
         _bones.SetBonePoseRotation(bone, (seen.Inverse() * by * seen * _bones.GetBonePoseRotation(bone)).Normalized());
     }
 
+    /// <summary>Turns a bone back to how it rests, as seen from outside.</summary>
+    public void Straighten(int bone, float share)
+    {
+        if (bone < 0)
+            return;
+        var parent = _bones.GetBoneParent(bone) is >= 0 and var p ? _bones.GetBoneGlobalPose(p).Basis.GetRotationQuaternion() : Quaternion.Identity;
+        var wanted = (parent.Inverse() * _bones.GetBoneGlobalRest(bone).Basis.GetRotationQuaternion()).Normalized();
+        _bones.SetBonePoseRotation(bone, _bones.GetBonePoseRotation(bone).Slerp(wanted, share));
+    }
+
     /// <summary>Turns a bone so that the next one lies in some direction from it.</summary>
     /// <param name="share">0 leaves it as it is, and 1 turns it all the way.</param>
     public void Point(int bone, int next, Vector3 way, float share = 1f)
@@ -131,6 +141,29 @@ public partial class Puppet : Node3D
         foreach (var skin in _skins)
             skin.SetInstanceShaderParameter(parameter, value);
     }
+
+    /// <summary>Shows other skins on the same bones instead of its own. The first is the body, which clothes are cut from.</summary>
+    public void Become(IEnumerable<(Mesh Mesh, Material Look)> layers)
+    {
+        foreach (var old in _skins.Skip(1))
+            old.QueueFree();
+        _skins.RemoveRange(1, _skins.Count - 1);
+        foreach (var (mesh, look) in layers)
+        {
+            var skin = _skins[0];
+            if (_became)
+                _skins.Add(skin = Dress(mesh));
+            else
+                (skin.Mesh, _became) = (mesh, true);
+            skin.MaterialOverride = look;
+        }
+        _became = false;
+    }
+
+    private bool _became;
+
+    /// <summary>Moves a bone to another place on the one that it hangs on, as a share of how far it is.</summary>
+    public void Stretch(int bone, float by) => _bones.SetBonePosePosition(bone, _bones.GetBoneRest(bone).Origin * by);
 
     /// <summary>Draws one more layer on the same bones, such as clothes.</summary>
     public MeshInstance3D Dress(Mesh mesh)

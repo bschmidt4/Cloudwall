@@ -11,7 +11,7 @@ public sealed partial class GameServer
 
     /// <param name="First">Whether they were only gone for a moment, and come before the others.</param>
     /// <param name="Number">Lower ones came earlier.</param>
-    private sealed record Queued(int Peer, string Name, string Key, Figure Figure, string Identity, bool First, ulong Number)
+    private sealed record Queued(int Peer, string Name, string Key, Guise? Guise, string Identity, bool First, ulong Number)
     {
         /// <summary>What they were last told.</summary>
         public (int Place, int Of) Told;
@@ -32,7 +32,7 @@ public sealed partial class GameServer
     private bool Full => _options.MostPlayers > 0 && _byPeer.Count >= _options.MostPlayers;
 
     /// <summary>Lets someone in who proved who they are, or has them wait.</summary>
-    private void Enter(int peer, string name, Figure figure, string identity)
+    private void Enter(int peer, string name, Guise? guise, string identity)
     {
         string key = PlayerRecord.KeyOf(name);
         _waiting.Remove(peer);
@@ -44,7 +44,7 @@ public sealed partial class GameServer
             if (before >= 0)
                 SendAway(before);
             _lostPlaces.Remove(key);
-            Admit(peer, name, figure, identity);
+            Admit(peer, name, guise, identity);
             return;
         }
         // The book only knows who has played, so a name that waits for the first time is guarded here.
@@ -63,7 +63,7 @@ public sealed partial class GameServer
         }
         if (before >= 0)
             SendAway(before);
-        var queued = new Queued(peer, name, key, figure, identity, first || had is { First: true }, had?.Number ?? ++_lastNumber);
+        var queued = new Queued(peer, name, key, guise, identity, first || had is { First: true }, had?.Number ?? ++_lastNumber);
         _queue.Insert(_queue.TakeWhile(q => q.ComesBefore(queued)).Count(), queued);
         MoveUp();
     }
@@ -94,7 +94,7 @@ public sealed partial class GameServer
             var next = _queue[0];
             _queue.RemoveAt(0);
             if (NameIsFree(next.Peer, next.Name, next.Identity))
-                Admit(next.Peer, next.Name, next.Figure, next.Identity);
+                Admit(next.Peer, next.Name, next.Guise, next.Identity);
         }
         for (int i = 0; i < _queue.Count; i++)
         {

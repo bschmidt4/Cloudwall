@@ -13,7 +13,7 @@ public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null
     public uint Id { get; } = id;
     /// <summary>Empty for strangers. The server doesn't tell us who they are.</summary>
     public string Name { get; internal set; } = name;
-    public Figure Figure { get; internal set; }
+    public Guise Guise { get; internal set; } = Guise.Plain(Figure.Man);
     /// <summary>What they have in their hand, or null for nothing.</summary>
     public ushort? Held { get; internal set; }
     /// <summary>What they carry on their shoulder, or null for nothing.</summary>
@@ -334,8 +334,8 @@ public sealed class ClientSession : IDisposable
     public float? DayTimeAt(double tick) => _day is { } d && Data.Living is { } rules
         ? DayTime.At(Math.Max(0, d.Seconds + (tick - d.Tick) * SimConfig.TickDelta), rules.DayMinutes) : null;
 
-    /// <summary>The body that this player chose. The server hears of it when they join.</summary>
-    public Figure Figure { get; init; }
+    /// <summary>What this player wants to look like, and once they are in, what they look like in this world, which is what they first came as.</summary>
+    public Guise Guise { get; set; } = Guise.Plain(Figure.Man);
     /// <summary>Shows the server that the name is theirs. Null for checks that need none.</summary>
     public PlayerKey? Key { get; init; }
     /// <summary>Which place they have in line while the world is full, and how many wait. Both are 0 if it is not.</summary>
@@ -1215,7 +1215,7 @@ public sealed class ClientSession : IDisposable
     {
         _writer.Begin(MessageType.Hello).UInt16(SimConfig.ProtocolVersion);
         _writer.String(_name);
-        _writer.Byte((byte)Figure);
+        Guise.Write(_writer);
         _writer.Bytes(Key?.Public ?? []);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
@@ -1264,6 +1264,7 @@ public sealed class ClientSession : IDisposable
                 ulong landId = r.UInt32() | (ulong)r.UInt32() << 32;
                 ShortcutsAllowed = r.Bool();
                 IsAdmin = r.Bool();
+                Guise = Guise.Read(ref r) ?? Guise;
                 if (landId != 0 && _lands != null)
                 {
                     if (_lands(landId) is not { } land)
@@ -2024,7 +2025,7 @@ public sealed class ClientSession : IDisposable
             var entity = new RemoteEntity(id, r.String(SimConfig.MaxNameLength * 4), Frames);
             entity.Add(tick, new EntityPose(r.UInt16(), r.Vector3(), r.Single(), r.Byte()));
             entity.Slumber = (Slumber)r.Byte();
-            entity.Figure = (Figure)r.Byte();
+            entity.Guise = Guise.Read(ref r) ?? entity.Guise;
             (entity.Held, entity.Shoulder, entity.Head, entity.Body, entity.Arm) = (ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r));
             entity.Rides = Ridden.Read(ref r);
             if (!r.Failed)

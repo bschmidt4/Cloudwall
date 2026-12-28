@@ -26,7 +26,7 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>Identifies the player in saves, whatever capitals they typed.</summary>
     public readonly string Key = key;
     /// <summary>Which body they have.</summary>
-    public Cloudwall.Shared.World.Figure Figure;
+    public required Cloudwall.Shared.World.Guise Guise;
     /// <summary>The public half of the key that their name belongs to, or "".</summary>
     public required string Identity { get; set; }
     public uint JoinedTick;

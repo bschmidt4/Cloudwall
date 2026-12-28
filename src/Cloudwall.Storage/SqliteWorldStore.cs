@@ -15,10 +15,10 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 30;
+    private const int Version = 31;
 
     /// <summary>By name, because worlds of different ages have them in different orders.</summary>
-    private const string PlayerColumns = "name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known, health, food, water, exposure, wet, effect, effect_for, effect_strength, slept, fate, cause, fate_by, bed_ready, powers, clan_ready, jobs, figure, identity";
+    private const string PlayerColumns = "name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known, health, food, water, exposure, wet, effect, effect_for, effect_strength, slept, fate, cause, fate_by, bed_ready, powers, clan_ready, jobs, figure, identity, look";
 
     private readonly SqliteConnection _db;
     private readonly BlockingCollection<(WorldChanges? Changes, ManualResetEventSlim? Done)> _queue = [];
@@ -284,6 +284,9 @@ public sealed class SqliteWorldStore : IWorldStore
                 CREATE TABLE losses (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, name TEXT NOT NULL, how TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL,
                     items TEXT NOT NULL, bag INTEGER NOT NULL, given INTEGER NOT NULL);
                 """);
+        if (version < 31)
+            // Those from before choose once more when they come back.
+            Run("ALTER TABLE players ADD COLUMN look TEXT NOT NULL DEFAULT ''");
         if (version != Version)
             Run("INSERT OR REPLACE INTO facts VALUES ('version', $a)", ("$a", Version.ToString(CultureInfo.InvariantCulture)));
         transaction.Commit();
@@ -358,7 +361,7 @@ public sealed class SqliteWorldStore : IWorldStore
                 }, r.IsDBNull(12) ? float.NaN : r.GetFloat(12), ReadStacks(r.GetString(13)),
                     r.GetString(14).Split(' ', StringSplitOptions.RemoveEmptyEntries),
                     new Vitals { Health = r.GetFloat(15), Food = r.GetFloat(16), Water = r.GetFloat(17), Exposure = r.GetFloat(18), WetFor = r.GetFloat(19), Effect = (Effect)r.GetByte(20), EffectFor = r.GetFloat(21), Strength = r.GetByte(22) },
-                    new Sleep(r.GetInt64(23), (SleepFate)r.GetByte(24), (DeathCause)r.GetByte(25), r.GetString(26)), r.GetInt64(27), Powers.Parse(r.GetString(28)), r.GetInt64(29), Job.Load(r.GetString(30)), (Figure)r.GetByte(31), r.GetString(32)));
+                    new Sleep(r.GetInt64(23), (SleepFate)r.GetByte(24), (DeathCause)r.GetByte(25), r.GetString(26)), r.GetInt64(27), Powers.Parse(r.GetString(28)), r.GetInt64(29), Job.Load(r.GetString(30)), (Figure)r.GetByte(31), r.GetString(32), Guise.Parse(r.GetString(33))));
         command.CommandText = "SELECT id, kind, x, y, z, turn, resting, contents, details, burns, island, owner, health FROM objects ORDER BY id";
         using (var r = command.ExecuteReader())
             while (r.Read())
@@ -530,7 +533,7 @@ public sealed class SqliteWorldStore : IWorldStore
         {
             var s = p.State;
             var v = p.Vitals ?? new Vitals();
-            Run($"INSERT OR REPLACE INTO players (key, {PlayerColumns}) VALUES ($key, $name, $start, $frame, $x, $y, $z, $vx, $vy, $vz, $facing, $flags, $stamina, $ground, $pack, $known, $health, $food, $water, $exposure, $wet, $effect, $effectFor, $effectStrength, $slept, $fate, $cause, $by, $bed, $powers, $clan, $jobs, $figure, $identity)",
+            Run($"INSERT OR REPLACE INTO players (key, {PlayerColumns}) VALUES ($key, $name, $start, $frame, $x, $y, $z, $vx, $vy, $vz, $facing, $flags, $stamina, $ground, $pack, $known, $health, $food, $water, $exposure, $wet, $effect, $effectFor, $effectStrength, $slept, $fate, $cause, $by, $bed, $powers, $clan, $jobs, $figure, $identity, $look)",
                 ("$key", PlayerRecord.KeyOf(p.Name)), ("$name", p.Name), ("$start", p.Start), ("$frame", s.Frame),
                 ("$x", s.Position.X), ("$y", s.Position.Y), ("$z", s.Position.Z),
                 ("$vx", s.Velocity.X), ("$vy", s.Velocity.Y), ("$vz", s.Velocity.Z),
@@ -538,7 +541,7 @@ public sealed class SqliteWorldStore : IWorldStore
                 ("$ground", float.IsNaN(p.Ground) ? DBNull.Value : p.Ground), ("$pack", Write(p.Pack)),
                 ("$known", string.Join(' ', p.Known ?? [])), ("$health", v.Health), ("$food", v.Food), ("$water", v.Water), ("$exposure", v.Exposure), ("$wet", v.WetFor),
                 ("$effect", (int)v.Effect), ("$effectFor", v.EffectFor), ("$effectStrength", v.Strength),
-                ("$slept", p.Sleep.Since), ("$fate", (int)p.Sleep.Fate), ("$cause", (int)p.Sleep.Cause), ("$by", p.Sleep.By ?? ""), ("$bed", p.BedReady), ("$powers", p.Powers.ToString()), ("$clan", p.ClanReady), ("$jobs", Job.Save(p.Jobs ?? [])), ("$figure", (int)p.Figure), ("$identity", p.Identity));
+                ("$slept", p.Sleep.Since), ("$fate", (int)p.Sleep.Fate), ("$cause", (int)p.Sleep.Cause), ("$by", p.Sleep.By ?? ""), ("$bed", p.BedReady), ("$powers", p.Powers.ToString()), ("$clan", p.ClanReady), ("$jobs", Job.Save(p.Jobs ?? [])), ("$figure", (int)p.Figure), ("$identity", p.Identity), ("$look", p.Guise?.ToString() ?? ""));
         }
         foreach (uint id in changes.GoneObjects)
             Run("DELETE FROM objects WHERE id = $a", ("$a", id));

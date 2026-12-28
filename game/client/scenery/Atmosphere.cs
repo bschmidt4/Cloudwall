@@ -111,6 +111,9 @@ public partial class Atmosphere : Node3D
     /// <summary>The same color without most of its color, and darker.</summary>
     private static Color Dull(Color c, float how) => c.Lerp(new Color(c.Luminance * 0.96f, c.Luminance, c.Luminance * 1.05f) * 0.78f, how);
 
+    /// <summary>A share of how strong the sun is, for where colors have to be seen as they are.</summary>
+    public float Sun = 1f;
+
     /// <param name="time">See <see cref="DayTime"/>.</param>
     public void SetTime(float time, SkyState weather = default)
     {
@@ -130,7 +133,7 @@ public partial class Atmosphere : Node3D
         _light.LookAtFromPosition(Vector3.Zero, night ? -moon : -sun);
         _light.LightColor = Times(night ? MoonLight : DayLight.Lerp(LowLight, low), mood.Sun);
         _light.LightEnergy = night ? 0.42f * moonUp : 1.7f * daylight;
-        _light.LightEnergy *= 1f - 0.72f * gray;
+        _light.LightEnergy *= (1f - 0.72f * gray) * Sun;
         _light.Visible = _light.LightEnergy > 0.001f;
 
         _sky.SetShaderParameter("zenith", Dull(Zenith.At(daylight, low).Lerp(Horizon.At(daylight, low), 0.45f * gray), gray));

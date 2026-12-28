@@ -32,6 +32,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private readonly Camera3D _camera = new() { Fov = 65, Far = 6000 };
     private readonly Hud _hud = new();
     private CharacterView _self = null!;
+    /// <summary>What this player looks like in this world.</summary>
+    public Guise Guise => _session.Guise;
     private readonly Dictionary<uint, CharacterView> _others = [];
     private IslandField _islands = null!;
     private ShipField _ships = null!;
@@ -122,8 +124,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         Diary.Hide(password, host);
         Diary.Note("Going to a server");
         AddChild(_camera);
-        var figure = args.Get("figure", "") switch { "woman" => Figure.Woman, "man" => Figure.Man, _ => JoinMenu.Chosen };
-        AddChild(_self = new CharacterView(figure, "") { Visible = false });
+        var guise = args.Get("figure", "") switch { "woman" => Guise.Plain(Figure.Woman), "man" => Guise.Plain(Figure.Man), _ => JoinMenu.Chosen };
+        AddChild(_self = new CharacterView(guise, "") { Visible = false });
         AddChild(_hud);
         AddChild(_atmosphere);
         AddChild(new Retro());
@@ -131,7 +133,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
         _collision = new GodotCollision(GetWorld3D().Space) { Watching = () => _session.Here };
         var net = LiteNetTransport.Connect(host, args.Get("port", SimConfig.DefaultPort));
-        _session = new ClientSession(net, playerName, _collision, lands: Mainland.Find) { Figure = figure, Key = key, Password = password };
+        _session = new ClientSession(net, playerName, _collision, lands: Mainland.Find) { Guise = guise, Key = key, Password = password };
         _flyers = new FlyerField(_session, _hud);
         _haul = new HaulView(_session, _flyers);
         _fire = new FireView(_session, _collision);
@@ -1536,6 +1538,14 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (_deck.Frame == state.Frame)
             _yaw += Mathf.Wrap(deck.Yaw - _deck.Yaw, -Mathf.Pi, Mathf.Pi);
         _deck = (state.Frame, deck.Yaw);
+        // Whoever was here before still is who they were then, whatever they chose since.
+        if (_session.Joined && _self.Like?.Guise.Equals(_session.Guise) == false)
+        {
+            var (stood, shown) = (_self.Position, _self.Visible);
+            _self.QueueFree();
+            _hud.Say("You were in this world before, so you still look like you did then.", 8f);
+            AddChild(_self = new CharacterView(_session.Guise, "") { Position = stood, Visible = shown });
+        }
         _self.Ride(state.Burden == Burden.Flyer ? new Ridden(new FlyerKind(state.Flyer).Form) : state.Burden.Rides() ? _session.Rides : null);
         _self.Bucks = state.Buck > 0;
         _ships.Draw(now, renderClock, [.. _others.Values.Append(_self).Where(o => o.Visible).Select(o => o.Position.ToShared())]);
@@ -1563,7 +1573,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             var pose = entity.Sample(view);
             if (!_others.TryGetValue(id, out var other))
-                AddChild(_others[id] = other = new CharacterView(entity.Figure, entity.Name));
+                AddChild(_others[id] = other = new CharacterView(entity.Guise, entity.Name, wait: true));
             // Drawn where they stood on the island then, but on the island where it is now.
             Placed under = _session.Frames.At(pose.Frame, now);
             // News of the ship they are on may still be on its way.

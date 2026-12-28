@@ -90,7 +90,7 @@ public sealed class BackupTests : IDisposable
         {
             db.Open();
             using var command = db.CreateCommand();
-            command.CommandText = "DROP TABLE reports; DROP TABLE losses; UPDATE facts SET value = '29' WHERE name = 'version'";
+            command.CommandText = "DROP TABLE reports; DROP TABLE losses; ALTER TABLE players DROP COLUMN look; UPDATE facts SET value = '29' WHERE name = 'version'";
             command.ExecuteNonQuery();
         }
         Start();
@@ -190,7 +190,7 @@ public sealed class BackupTests : IDisposable
         Assert.Contains("newer version", Assert.Throws<InvalidDataException>(() => new SqliteWorldStore(World, backups: Copies)).Message);
         Assert.Single(Copies.All);
 
-        Set("DROP TABLE reports; DROP TABLE losses; UPDATE facts SET value = '29' WHERE name = 'version'");
+        Set("DROP TABLE reports; DROP TABLE losses; ALTER TABLE players DROP COLUMN look; UPDATE facts SET value = '29' WHERE name = 'version'");
         var full = new WorldBackups(World, () => _now, () => 1000);
         Assert.Contains("too little room", Assert.Throws<IOException>(() => new SqliteWorldStore(World, backups: full)).Message);
         Assert.Empty(Directory.GetFiles(Copies.Folder, "*.part"));

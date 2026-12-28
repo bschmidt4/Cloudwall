@@ -1,6 +1,7 @@
 [
-  { "id": "man", "kind": "person", "from": "man-rig", "size": 256, "tall": 1.8 },
-  { "id": "woman", "kind": "person", "from": "woman-rig", "size": 256, "tall": 1.74 },
+  { "id": "man", "kind": "person", "from": "man-rig", "size": 512, "tall": 1.8, "skin": true },
+  { "id": "woman", "kind": "person", "from": "woman-rig", "size": 512, "tall": 1.74, "skin": true },
+  { "id": "head", "kind": "head", "size": 1024 },
   { "id": "bandit", "kind": "person", "from": "bandit-rig", "size": 256, "tall": 1.8 },
   { "id": "archer", "kind": "person", "from": "archer-rig", "size": 256, "tall": 1.78 },
   { "id": "chief", "kind": "person", "from": "chief-rig", "size": 256, "tall": 1.9 },

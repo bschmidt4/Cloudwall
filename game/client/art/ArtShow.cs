@@ -78,7 +78,8 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         _data ??= Shared.Items.GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"), Read("pieces.json"));
         string[] w = words.Split('/');
         ushort? Of(int i) => w.Length > i && w[i] != "" ? _data.Find(w[i])!.Index : null;
-        var person = new CharacterView(w[0], "");
+        // "man+Fat=1+Hair=Bun" is someone in particular.
+        var person = w[0].Contains('+') ? new CharacterView(FaceShow.Read(w[0].Replace('+', '/')), "") : new CharacterView(w[0], "");
         person.Wear(Of(2), Of(3), Of(4), _data);
         person.Hold(Of(5), _data);
         string does = w.Length > 1 ? w[1] : "";
