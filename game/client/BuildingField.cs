@@ -87,7 +87,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
             AddChild(drawn.Root);
         }
         // The balloons of ships move by themselves.
-        var groups = building.Pieces.Where(p => !ship || p.Shape != PieceShape.Balloon).GroupBy(p => new Form(p.Shape, p.Kind.Material, LooksOpen(p), p.Shallow, pirates && (p.Shape == PieceShape.Balloon || PieceForm.IsSail(p.Shape)))).ToDictionary(g => g.Key, g => g.ToList());
+        var groups = building.Pieces.Where(p => !ship || p.Shape != PieceShape.Balloon).GroupBy(p => new Form(p.Shape, p.Kind.Material, LooksOpen(p), p.Shallow, pirates && p.Shape == PieceShape.Balloon)).ToDictionary(g => g.Key, g => g.ToList());
         foreach (var form in drawn.Parts.Keys.Where(f => !groups.ContainsKey(f)).ToList())
         {
             drawn.Parts.Remove(form, out var part);
@@ -150,8 +150,41 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
     /// <summary>Only the barrel of a cannon, around what it turns on.</summary>
     public static Mesh Barrel => MeshOf(PieceShape.Cannon, PieceMaterial.Wood, shallow: true);
 
-    /// <summary>Only the balloon, around its own middle.</summary>
-    public static Mesh Ball(bool pirates) => MeshOf(PieceShape.Balloon, PieceMaterial.Wood, shallow: true, pirates: pirates);
+    /// <summary>What balloons are sewn from. Any two of them go together.</summary>
+    private static readonly Color[] Dyes =
+    [
+        new(1.05f, 1.02f, 0.92f), new(0.95f, 0.16f, 0.14f), new(1.05f, 0.5f, 0.1f), new(1.1f, 0.85f, 0.15f), new(0.45f, 0.85f, 0.2f),
+        new(0.08f, 0.62f, 0.55f), new(0.3f, 0.75f, 1.1f), new(0.14f, 0.28f, 0.85f), new(0.5f, 0.2f, 0.8f), new(1.1f, 0.42f, 0.7f),
+    ];
+    private const int Patterns = 5;
+    private static readonly Mesh?[] Balls = new Mesh?[Patterns];
+
+    /// <summary>Puts on the balloon of a piece, around its own middle. Each has two colors and a pattern by chance, but always the same ones, and for everyone.</summary>
+    public static void Dress(MeshInstance3D ball, uint piece, bool pirates)
+    {
+        uint chance = piece * 2654435761u;
+        chance ^= chance >> 15;
+        int pattern = pirates ? 0 : (int)(chance % Patterns), first = (int)(chance / Patterns % (uint)Dyes.Length);
+        int second = (first + 1 + (int)(chance / (uint)(Patterns * Dyes.Length) % (uint)(Dyes.Length - 1))) % Dyes.Length;
+        if (Balls[pattern] is not { } mesh)
+        {
+            SurfaceTool cloth = new(), seam = new(), knot = new();
+            foreach (var tool in new[] { cloth, seam, knot })
+                tool.Begin(Mesh.PrimitiveType.Triangles);
+            AddBall(cloth, seam, Vector3.Zero, BallSize, pattern);
+            AddBox(knot, new Vector3(0, -Balloons.Below - 0.02f, 0), new Vector3(0.3f, 0.16f, 0.3f), Basis.Identity);
+            var whole = new ArrayMesh();
+            foreach (var tool in new[] { cloth, seam, knot })
+                tool.Commit(whole);
+            whole.SurfaceSetMaterial(2, Tone(PieceMaterial.Wood, 2));
+            Balls[pattern] = mesh = whole;
+        }
+        ball.Mesh = mesh;
+        ball.SetSurfaceOverrideMaterial(0, pirates ? Dark : Arts.Stuff("canvas", Dyes[first], 3f));
+        ball.SetSurfaceOverrideMaterial(1, pirates ? Black : Arts.Stuff("canvas", Dyes[second], 3f));
+    }
+
+    private static readonly Vector3 BallSize = new(1.32f, 1.25f, 1.32f);
 
     /// <param name="open">Doors stand open, sails are furled, helms have no wheel, and cannons no barrel.</param>
     public static Mesh MeshOf(PieceShape shape, PieceMaterial material, bool open = false, bool shallow = false, bool pirates = false)
@@ -202,7 +235,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
         else if (shape == PieceShape.Balloon)
         {
             Vector3 middle = new(0, shallow ? 0f : Balloons.Reach, 0);
-            AddBall(tones[Cloth], tones[Seam], middle, new Vector3(1.32f, 1.25f, 1.32f));
+            AddBall(tones[Cloth], tones[Seam], middle, BallSize);
             // The knot that the rope is tied to
             Box(2, middle + new Vector3(0, -Balloons.Below - 0.02f, 0), new Vector3(0.3f, 0.16f, 0.3f));
             if (!shallow)
@@ -220,7 +253,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
             for (int i = 0; i < strips && !open; i++)
             {
                 float share = (i + 0.5f) / strips, bulge = Mathf.Sin(share * Mathf.Pi) * 0.4f, slope = Mathf.Cos(share * Mathf.Pi) * 0.4f * Mathf.Pi / 2.05f;
-                Box(i == 2 ? Seam : Cloth, new Vector3(0, 0.75f + share * 2.05f, -0.18f - bulge), new Vector3(2.6f, 2.05f / strips * 1.12f, 0.04f), new Basis(Vector3.Right, -Mathf.Atan(slope)));
+                Box(Cloth, new Vector3(0, 0.75f + share * 2.05f, -0.18f - bulge), new Vector3(2.6f, 2.05f / strips * 1.12f, 0.04f), new Basis(Vector3.Right, -Mathf.Atan(slope)));
             }
         }
         else if (shape == PieceShape.MastSail)
@@ -238,7 +271,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
             for (int i = 0; i < strips && !open; i++)
             {
                 float share = (i + 0.5f) / strips, bulge = Mathf.Sin(share * Mathf.Pi) * 0.6f, slope = Mathf.Cos(share * Mathf.Pi) * 0.6f * Mathf.Pi / tall;
-                Box(i is 2 or 5 ? Seam : Cloth, new Vector3(0, 0.34f + share * tall, -0.36f - bulge), new Vector3(PieceForm.SailWidth - 0.3f, tall / strips * 1.15f, 0.04f), new Basis(Vector3.Right, -Mathf.Atan(slope)));
+                Box(Cloth, new Vector3(0, 0.34f + share * tall, -0.36f - bulge), new Vector3(PieceForm.SailWidth - 0.3f, tall / strips * 1.15f, 0.04f), new Basis(Vector3.Right, -Mathf.Atan(slope)));
             }
         }
         else if (shape == PieceShape.Engine)
@@ -340,8 +373,9 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
         return Meshes[form] = mesh;
     }
 
-    /// <summary>A ball of cloth in panels, with every third one in another color.</summary>
-    private static void AddBall(SurfaceTool cloth, SurfaceTool seam, Vector3 center, Vector3 radius)
+    /// <summary>A ball of cloth in two colors.</summary>
+    /// <param name="pattern">0 has every third panel in the other color, 1 every second one. 2 has a belt and a cap, 3 winds around, and 4 is a chessboard.</param>
+    private static void AddBall(SurfaceTool cloth, SurfaceTool seam, Vector3 center, Vector3 radius, int pattern = 0)
     {
         const int around = 12, up = 8;
         static Vector3 At(int i, int j)
@@ -354,7 +388,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
                 foreach (var (x, y) in new[] { (0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1) })
                 {
                     var on = At(i + x, j + y);
-                    var tool = i % 3 == 0 ? seam : cloth;
+                    var tool = pattern switch { 1 => i % 2 == 0, 2 => j is 0 or 3 or 4, 3 => (i + j) % 4 < 2, 4 => (i / 2 + j / 2) % 2 == 0, _ => i % 3 == 0 } ? seam : cloth;
                     tool.SetNormal((on / radius).Normalized());
                     tool.AddVertex(center + on * radius);
                 }

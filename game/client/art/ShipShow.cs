@@ -41,6 +41,9 @@ public partial class ShipShow(string folder, string only) : Node3D
         if (!_due.TryDequeue(out string? name))
             return false;
         _name = name;
+        // With the colors that the balloons of players have
+        bool own = name.StartsWith("own-");
+        name = own ? name[4..] : name;
         static string Read(string file) => Godot.FileAccess.GetFileAsString("res://data/" + file);
         var data = GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"), Read("pieces.json"));
         var pieces = name == "plain" ? Cloudwall.Server.PirateShip.Plan(data)! : Cloudwall.Server.PirateFleet.PiecesOf(name, data);
@@ -57,8 +60,8 @@ public partial class ShipShow(string folder, string only) : Node3D
         GD.Print($"[ships] {name}: {hull.Pieces.Count} pieces, {shape.Grams / 1000} kg, lifts {shape.LiftGrams / 1000} kg, climbs {data.Ships!.Rise(shape):0.0} m/s, {data.Ships.Speed(shape.Engines + shape.Sails * 0.6f, shape):0.0} m/s fast");
         _ship = new Node3D();
         AddChild(_ship);
-        _ship.AddChild(new BuildingField(map, ship: true, pirates: true));
-        var balloons = new BalloonField(map, pirates: true);
+        _ship.AddChild(new BuildingField(map, ship: true, pirates: !own));
+        var balloons = new BalloonField(map, pirates: !own);
         _ship.AddChild(balloons);
         _balloons.Add(balloons);
         Vector3 low = Vector3.One * 1000f, high = -low;

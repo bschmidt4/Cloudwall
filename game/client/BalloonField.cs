@@ -54,12 +54,13 @@ public partial class BalloonField(BuildingMap hull, bool pirates) : Node3D
                 _sway.Rig(home);
             while (_balls.Count < _sway.Count)
             {
-                var ball = new MeshInstance3D { Mesh = BuildingField.Ball(pirates) };
+                var ball = new MeshInstance3D();
                 AddChild(ball);
                 _balls.Add(ball);
             }
             for (int i = 0; i < _balls.Count; i++)
-                _balls[i].Visible = i < _sway.Count;
+                if (_balls[i].Visible = i < _sway.Count)
+                    BuildingField.Dress(_balls[i], _sway.Ids[i], pirates);
             _ropes.Multimesh.InstanceCount = _sway.Count * (SwayingBalloons.Points - 1);
         }
         if (_sway.Count == 0)
