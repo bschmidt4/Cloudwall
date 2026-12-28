@@ -43,7 +43,9 @@ public sealed class VoicePilot : IPilot
         if (_calls)
             voice.Instead = t => 0.35f * (float)(Math.Sin(Math.Tau * 220 * t) * 0.7 + Math.Sin(Math.Tau * 440 * t) * 0.3);
         else
-            AudioServer.AddBusEffect(0, _speakers);
+            // Before checks are made silent, and only voices
+            AudioServer.AddBusEffect(0, _speakers, 0);
+            AudioServer.SetBusMute(AudioServer.GetBusIndex(Sounds.All), true);
     }
 
     /// <summary>Where the hearer stands. The server must be started with "--start 0".</summary>
