@@ -91,6 +91,29 @@ public partial class BuildView
         return NVector3.Distance(at, NVector3.Clamp(at, least, most));
     }
 
+    /// <summary>Where on the line of sight the chosen piece fits best, if that ends in the air, as beside a deck or at the top of a mast.</summary>
+    private Vector3? Along(Vector3 from, Vector3 look, float far, float yaw)
+    {
+        if (Chosen is not { } kind || kind.Shape == PieceShape.Keel)
+            return null;
+        Vector3? best = null;
+        float least = float.MaxValue;
+        foreach (var (map, ship) in session.Built)
+        {
+            if (ship is not { Mine: true })
+                continue;
+            var on = Under(ship);
+            for (float t = 1.5f; t < far; t += 1f)
+            {
+                var at = from + look * t;
+                // Of two that are as close to the line, the nearer one is meant.
+                if (map.Nearest(kind, on.ToLocal(at.ToShared()), on.FacingIn(yaw), _turns, out _) is var (_, distance) && distance + t * 0.08f < least)
+                    (best, least) = (at, distance + t * 0.08f);
+            }
+        }
+        return best;
+    }
+
     /// <summary>Shows what was chosen, and goes on with a design that was begun.</summary>
     private void AimChosen(Vector3 at, bool hit, float yaw, NVector3 eyes, BuildingMap builds, TerrainMap ground)
     {
@@ -161,7 +184,7 @@ public partial class BuildView
         {
             bool room = !look && ghost.MaterialOverride != _wrong || look && Shipyard.Room(home, on, kind, at, ground) == BuildProblem.None;
             var middle = on.ToWorld(home.MiddleOf(kind.Shape, at));
-            bool can = room && NVector3.Distance(middle, eyes) <= BuildingMap.Reach && home.Fits(kind, at) == BuildProblem.None && !StandsIn(kind.Shape, Shipyard.BoxesOf(home, on, kind.Shape, at), middle);
+            bool can = room && NVector3.Distance(middle, eyes) <= BuildingMap.ShipReach && home.Fits(kind, at) == BuildProblem.None && !StandsIn(kind.Shape, Shipyard.BoxesOf(home, on, kind.Shape, at), middle);
             if (look)
             {
                 ghost.MaterialOverride = can ? _fits : room ? _later : _wrong;
@@ -238,7 +261,7 @@ public partial class BuildView
             var (place, turn) = home.PoseOfNew(kind.Shape, at);
             var ghost = new MeshInstance3D
             {
-                Mesh = BuildingField.MeshOf(kind.Shape, kind.Material, false, false), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = before.GetValueOrDefault(PieceForm.SlotOf(kind.Shape, at)) ?? _later,
+                Mesh = BuildingField.MeshOf(kind.Shape, kind.Material, false, Prow.Low(kind.Shape, at)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = before.GetValueOrDefault(PieceForm.SlotOf(kind.Shape, at)) ?? _later,
                 Transform = new Transform3D(new Basis(new Quaternion(turn.X, turn.Y, turn.Z, turn.W)).Scaled(Vector3.One * 1.005f), place.ToGodot()),
             };
             _plan.AddChild(ghost);

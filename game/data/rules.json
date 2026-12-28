@@ -450,7 +450,7 @@
   // How much damage it takes to break something new that others built. What is worn takes less. Tools and charges are in items.json.
   // Ships start with a keel, and everything on them has to be joined to it.
   "ships": {
-    "pieces": 60,
+    "pieces": 150,
     // How many cells of 3 m one has at most, along the way it flies, across, and up.
     "long": 9,
     "wide": 5,

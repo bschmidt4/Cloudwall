@@ -31,7 +31,7 @@ public sealed record RaidRules(float Wood, float Stone, float Weak, float Founda
 
     /// <summary>How much damage a new piece takes until it falls. One that is worn takes less.</summary>
     public float Toughness(PieceKind kind, bool onShip = false) => (onShip ? Ships : 1f) * (kind.Material == PieceMaterial.Stone ? Stone : Wood)
-        * (kind.Shape is PieceShape.Door or PieceShape.Chest or PieceShape.Bed or PieceShape.Helm or PieceShape.Balloon or PieceShape.Sail ? Weak
+        * (kind.Shape is PieceShape.Door or PieceShape.Chest or PieceShape.Bed or PieceShape.Helm or PieceShape.Balloon or PieceShape.Sail or PieceShape.MastSail ? Weak
             : kind.Shape is PieceShape.Foundation or PieceShape.Keel ? Foundation : 1f);
 
     /// <summary>What a swing with a tool does to a piece: an axe cuts wood, and a pick breaks stone.</summary>

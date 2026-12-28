@@ -6,8 +6,8 @@ namespace Cloudwall.Shared.Sim;
 /// <summary>A cannon that is built on a ship, against one side of its deck, and points out over that. Everything here is within the hull.</summary>
 public static class ShipCannon
 {
-    /// <summary>What the barrel turns around, high enough to fire through a window, from the middle of its cell.</summary>
-    public static readonly Vector3 Pivot = new(0f, 1.45f, -0.7f);
+    /// <summary>What the barrel turns around, high enough to fire through a window or over half a wall, from the middle of its cell.</summary>
+    public static readonly Vector3 Pivot = new(0f, 1.68f, -0.7f);
     /// <summary>How far the end of the barrel is from there.</summary>
     public const float Muzzle = 1.5f;
     /// <summary>How near its solid parts someone has to be to use it.</summary>

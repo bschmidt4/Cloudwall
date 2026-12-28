@@ -28,11 +28,13 @@ public static class HullColumns
         bool Fills(Piece p) => p.Shape != PieceShape.Balloon && PieceForm.SlotOf(p.Shape, p.At).Kind is SlotKind.Cell or SlotKind.Volume;
         foreach (var piece in hull.Pieces.Where(Fills))
         {
-            var cell = (piece.At.X, piece.At.Z);
-            var middle = hull.MiddleOf(PieceShape.Floor, piece.At with { Level = 0 });
-            columns.TryAdd(cell, (middle, float.MaxValue, float.MinValue));
-            // People climb onto roofs as well.
-            Reach(cell, piece, piece.Shape is PieceShape.Floor or PieceShape.Keel or PieceShape.Stairs or PieceShape.Roof ? Headroom : 0f);
+            foreach (var at in Prow.CellsOf(piece.Shape, piece.At))
+            {
+                var cell = (at.X, at.Z);
+                columns.TryAdd(cell, (hull.MiddleOf(PieceShape.Floor, at with { Level = 0, Turn = 0 }), float.MaxValue, float.MinValue));
+                // People climb onto roofs as well.
+                Reach(cell, piece, Prow.Is(piece.Shape) || piece.Shape is PieceShape.Floor or PieceShape.Keel or PieceShape.Stairs or PieceShape.Roof ? Headroom : 0f);
+            }
         }
         if (columns.Count == 0)
             return [];

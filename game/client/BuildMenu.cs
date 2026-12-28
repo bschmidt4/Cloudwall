@@ -36,7 +36,8 @@ public static class Designs
     /// <summary>Everyone can start with these.</summary>
     public static IEnumerable<ShipDesign> Ready(GameData data)
     {
-        foreach (var (name, plan) in new[] { ("Small airship", TestShip.Small(data)), ("Raider", PirateShip.Plan(data)) })
+        IEnumerable<(string, IReadOnlyList<(PieceKind Kind, Place At)>?)> all = [("Small airship", TestShip.Small(data)), ("Raider", PirateShip.Plan(data)), .. PirateFleet.Names.Select(n => (char.ToUpperInvariant(n[0]) + n[1..], (IReadOnlyList<(PieceKind Kind, Place At)>?)PirateFleet.PiecesOf(n, data)))];
+        foreach (var (name, plan) in all)
             if (plan != null && plan.All(p => p.Kind != null) && ShipDesign.Of(name, plan, data.Hulls) is { } design)
                 yield return design;
     }
@@ -113,15 +114,15 @@ public partial class BuildMenu(ClientSession session, BuildView build) : PanelCo
         left.AddThemeConstantOverride("separation", 10);
         both.AddChild(left);
         left.AddChild(Head("Build an airship"));
-        var grid = new GridContainer { Columns = 6 };
+        var grid = new GridContainer { Columns = 8 };
         grid.AddThemeConstantOverride("h_separation", 8);
         grid.AddThemeConstantOverride("v_separation", 8);
         left.AddChild(grid);
         // What only ships have comes first, in the order in which one is built.
         foreach (var kind in session.Data.Pieces.Where(k => k.OnShips && session.Data.RecipeFor(k.Item) != null).OrderBy(k => k.OnLand))
             grid.AddChild(Card(kind));
-        var hint = Small("Begin with a keel on open ground. Everything else holds on to it. Balloons lift 300 kg each and need something below them, such as a pillar.");
-        (hint.HorizontalAlignment, hint.CustomMinimumSize) = (HorizontalAlignment.Left, new Vector2(700f, 0f));
+        var hint = Small("Begin with a keel on open ground. Everything else holds on to it. Pillars make masts: sails hang on them, and balloons go on top. Each balloon lifts 300 kg.");
+        (hint.HorizontalAlignment, hint.CustomMinimumSize) = (HorizontalAlignment.Left, new Vector2(900f, 0f));
         hint.AddThemeColorOverride("font_color", new Color(1f, 1f, 1f, 0.65f));
         left.AddChild(hint);
 
@@ -148,7 +149,7 @@ public partial class BuildMenu(ClientSession session, BuildView build) : PanelCo
     private Button Card(PieceKind kind)
     {
         // Without focus, or the space bar would press the last one again.
-        var card = new Button { Name = "Piece_" + kind.Item.Id, CustomMinimumSize = new Vector2(136f, 136f), FocusMode = FocusModeEnum.None };
+        var card = new Button { Name = "Piece_" + kind.Item.Id, CustomMinimumSize = new Vector2(116f, 128f), FocusMode = FocusModeEnum.None };
         card.Pressed += () =>
         {
             build.Choose(kind);

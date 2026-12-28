@@ -42,6 +42,8 @@ public partial class Main : Node
             AddChild(new Client.Art.ArtShow(shown, _args.Get("ids", ""), _args.Get("across", 4), _args.Get("turn", 30f)) { Tilt = _args.Get("tilt", 0f) });
         else if (_args.Get("shots", "") is { Length: > 0 } shots)
             AddChild(new Client.Art.ShotShow(shots, _args.Get("from", "") == "behind", _args.Get("far", 60f)));
+        else if (_args.Get("ships", "") is { Length: > 0 } ships)
+            AddChild(new Client.Art.ShipShow(ships, _args.Get("only", "")));
         else if (_args.Has("server") || OS.HasFeature("dedicated_server"))
             AddChild(new ServerMain(_args) { Name = "Server" });
         else if (_args.Get("name", "") is { Length: > 0 } name)

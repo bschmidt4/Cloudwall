@@ -114,6 +114,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         BuildProblem.JustHit => "Someone just damaged it. Wait a moment",
         BuildProblem.NearArrivals => "Nobody can break into anything from here. This is where new players arrive",
         BuildProblem.NotHere => "Fire powder can't be set off here",
+        BuildProblem.NeedsMast => "It hangs on a mast. Build one of pillars first",
         BuildProblem.OnlyOnShips => "That is only for ships, which begin with a keel",
         BuildProblem.NotOnShips => "That can't be built on a ship",
         BuildProblem.ShipTooLarge => "A ship can't get any larger that way",
@@ -143,7 +144,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
             return;
         Vector3 look = -camera.Basis.Z, from = camera.Position + look * skip;
         _ray.From = from;
-        _ray.To = from + look * (BuildingMap.Reach + 1.5f);
+        _ray.To = from + look * ((Active ? BuildingMap.ShipReach : BuildingMap.Reach) + 1.5f);
         var hit = GetWorld3D().DirectSpaceState.IntersectRay(_ray);
         NVector3 eyes = session.Frames.At(me.Frame, tick).ToWorld(me.Position) + new NVector3(0, 1.5f, 0);
         Vector3? at = hit.Count > 0 ? hit["position"].AsVector3() : null;
@@ -154,7 +155,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         {
             var seen = Under(ship).ToLocal(eyes);
             float distance = building.BoxesOf(piece).Min(b => b.DistanceTo(seen));
-            _piece = distance <= BuildingMap.Reach ? id : 0;
+            _piece = distance <= (Active && ship is { Mine: true } ? BuildingMap.ShipReach : BuildingMap.Reach) ? id : 0;
             _near = distance <= UseReach;
         }
         ushort? carried = me.Burden == Burden.Shoulder ? session.Shoulder : null;
@@ -163,7 +164,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         if (carried is { } item && session.Data.PieceOf(session.Data.Items[item]) is { } kind)
             Preview(kind, at is { } spot ? spot - look * 0.3f : from + look * 4.5f, at != null, yaw, eyes, builds, ground);
         else if (Active && me.Burden == Burden.None)
-            AimChosen(at is { } where ? where - look * 0.3f : from + look * 4.5f, at != null, yaw, eyes, builds, ground);
+            AimChosen(at is { } where ? where - look * 0.3f : Along(from, look, BuildingMap.ShipReach, yaw) ?? from + look * 4.5f, at != null, yaw, eyes, builds, ground);
         else if (_piece != 0 && me.Burden == Burden.None)
             Prompt = (MyBed + Condition(session.FindPiece(_piece)!.Value.Piece.Kind.Item.Name.ToLowerInvariant(), session.InHand?.Tool == ToolKind.Hammer)).TrimEnd('\n');
     }
@@ -293,14 +294,14 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         if (Problem == BuildProblem.None && Shipyard.Meets(kind.Shape, boxes, session.Built.Where(b => b.Ship != ship || afloat && ship == null).Select(b => (b.Map, Under(b.Ship)))))
             Problem = BuildProblem.Taken;
         if (Problem == BuildProblem.None)
-            Problem = NVector3.Distance(middle, eyes) > BuildingMap.Reach ? BuildProblem.TooFar : NearStart(middle) is var not && ship != null && not != BuildProblem.NearStart ? BuildProblem.None : not;
+            Problem = NVector3.Distance(middle, eyes) > (ship != null ? BuildingMap.ShipReach : BuildingMap.Reach) ? BuildProblem.TooFar : NearStart(middle) is var not && ship != null && not != BuildProblem.NearStart ? BuildProblem.None : not;
         bool stoodOn = Problem == BuildProblem.None && StandsIn(kind.Shape, boxes, middle);
         if (stoodOn)
             Problem = BuildProblem.Blocked;
         var (place, turn) = building.PoseOfNew(kind.Shape, site.At);
         // Slightly larger, so that it isn't lost inside whatever it touches.
         var pose = new Transform3D(new Basis(Vector3.Up, on.Yaw) * new Basis(new Quaternion(turn.X, turn.Y, turn.Z, turn.W)).Scaled(Vector3.One * 1.01f), on.ToWorld(place).ToGodot());
-        Show(BuildingField.MeshOf(kind.Shape, kind.Material, false, shallow), pose, name, PieceForm.Turns(kind.Shape) || site is { Building: 0, AtCellar: false } ? "   R: turn it" : "");
+        Show(BuildingField.MeshOf(kind.Shape, kind.Material, false, shallow || Prow.Low(kind.Shape, site.At)), pose, name, PieceForm.Turns(kind.Shape) || site is { Building: 0, AtCellar: false } ? "   R: turn it" : "");
         if (stoodOn)
             Prompt = Prompt.Replace(Why(BuildProblem.Blocked), "You are standing in the way");
     }

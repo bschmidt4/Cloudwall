@@ -517,7 +517,7 @@ public sealed partial class GameServer
             return BuildProblem.HandsFull;
         if (!apart && !HoldsHammer(p))
             return BuildProblem.NeedsHammer;
-        if (AwayFrom(p, building, piece) > BuildingMap.Reach)
+        if (AwayFrom(p, building, piece) > (apart ? BuildingMap.ShipReach : BuildingMap.Reach))
             return BuildProblem.TooFar;
         if (!Allowed(p, _pieceInfo[piece.Id].Owner))
             return BuildProblem.Private;

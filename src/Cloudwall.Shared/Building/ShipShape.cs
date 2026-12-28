@@ -73,7 +73,7 @@ public readonly record struct ShipShape(long Grams, long LiftGrams, float Sails,
             grams += piece.Kind.Item.Grams;
             double whole = worn == null || piece.Kind is { Lift: 0, Push: 0f } ? 1.0 : 1.0 - Math.Clamp(worn(piece.Id), 0.0, 1.0);
             lift += (long)(piece.Kind.Lift * 1000L * whole);
-            sails += piece.Shape == PieceShape.Sail ? piece.Kind.Push * (float)whole : 0f;
+            sails += PieceForm.IsSail(piece.Shape) ? piece.Kind.Push * (float)whole : 0f;
             engines += piece.Shape == PieceShape.Engine ? piece.Kind.Push : 0f;
             helm |= piece.Shape == PieceShape.Helm;
         }

@@ -14,7 +14,7 @@ public sealed class Piece(uint id, PieceKind kind, Place at)
     /// <summary>For doors.</summary>
     public bool Open { get; set; }
     /// <summary>For foundations over a cellar, which mustn't reach into it.</summary>
-    public bool Shallow { get; init; }
+    public bool Shallow { get => field || Prow.Low(Shape, At); init; }
     /// <summary>How firmly it is held up, from 100 on the ground. Set by its building.</summary>
     public int Strength { get; internal set; }
     /// <summary>What holds it up best, or null if it stands on the ground.</summary>
@@ -53,6 +53,8 @@ public sealed partial class Building(uint id, Vector3 origin, float yaw, BuildRu
     private enum Part : byte { Bottom, Level, Top }
 
     private readonly Dictionary<Slot, Piece> _slots = [];
+    /// <summary>What fills more than one cell, in all of them but its first.</summary>
+    private readonly Dictionary<Slot, Piece> _wide = [];
     private readonly Dictionary<Joint, List<(Piece Piece, Part Part)>> _joints = [];
     private readonly Dictionary<(int X, int Z), List<Piece>> _columns = [];
 
@@ -71,7 +73,9 @@ public sealed partial class Building(uint id, Vector3 origin, float yaw, BuildRu
     public Vector3 ToLocal(Vector3 world) => Vector3.Transform(world - Origin, Quaternion.Conjugate(Turn));
     public static int CellOf(float local) => (int)MathF.Floor(local / PieceForm.Grid);
 
-    public Piece? At(in Slot slot) => _slots.GetValueOrDefault(slot);
+    public Piece? At(in Slot slot) => _slots.GetValueOrDefault(slot) ?? _wide.GetValueOrDefault(slot);
+    /// <summary>What someone can stand on there and build on.</summary>
+    private Piece? FloorAt(int x, int level, int z) => At(new Slot(SlotKind.Cell, x, level, z)) is { } floor && !Prow.Is(floor.Shape) ? floor : null;
 
     public (Vector3 At, Quaternion Turn) PoseOf(PieceShape shape, in Place place)
     {
@@ -90,7 +94,7 @@ public sealed partial class Building(uint id, Vector3 origin, float yaw, BuildRu
     public SolidBox[] BoxesOf(PieceShape shape, Place place, bool open = false, bool shallow = false)
     {
         var (at, turn) = PoseOf(shape, place);
-        return [.. PieceForm.Boxes(shape, open, shallow).Select(b => b.Within(at, turn))];
+        return [.. PieceForm.Boxes(shape, open, shallow || Prow.Low(shape, place)).Select(b => b.Within(at, turn))];
     }
 
     public SolidBox[] BoxesOf(Piece p)
@@ -122,14 +126,16 @@ public sealed partial class Building(uint id, Vector3 origin, float yaw, BuildRu
             for (int z = z0; z <= z1; z++)
                 if (_columns.TryGetValue((x, z), out var column))
                     foreach (var piece in column)
-                        yield return piece;
+                        // What fills several cells is in the columns of all of them.
+                        if (!Prow.Is(piece.Shape) || Prow.CellsOf(piece.Shape, piece.At).First(c => c.X >= x0 && c.X <= x1 && c.Z >= z0 && c.Z <= z1) is var first && first.X == x && first.Z == z)
+                            yield return piece;
     }
 
     /// <summary>Whether there is a floor or roof somewhere above a piece. For one on an edge or corner, over any side of it is enough.</summary>
     public bool Roofed(Piece piece)
     {
         var p = piece.At;
-        bool edge = PieceForm.OnEdge(piece.Shape), corner = piece.Shape == PieceShape.Pillar;
+        bool edge = PieceForm.OnEdge(piece.Shape), corner = PieceForm.OnCorner(piece.Shape);
         return Over(p.X, p.Z) || (corner || edge && (p.Turn & 1) == 1) && Over(p.X - 1, p.Z) || (corner || edge && (p.Turn & 1) == 0) && Over(p.X, p.Z - 1) || corner && Over(p.X - 1, p.Z - 1);
 
         bool Over(int x, int z)
@@ -199,7 +205,7 @@ public sealed partial class Building(uint id, Vector3 origin, float yaw, BuildRu
             return BuildProblem.OnlyOnShips;
         if (rules.Ship is { } ship && FitsShip(ship, kind, p) is not BuildProblem.None and var wrong)
             return wrong;
-        if (!p.InRange || (kind.Shape is PieceShape.Foundation or PieceShape.Keel && p.Level != 0) || (p.Level < 0 && kind.Shape != PieceShape.Stairs) || (!PieceForm.Turns(kind.Shape) && p.Turn != 0) || kind.Shape == PieceShape.Hatch)
+        if (!Prow.CellsOf(kind.Shape, p).All(c => c.InRange) || (kind.Shape is PieceShape.Foundation or PieceShape.Keel && p.Level != 0) || (p.Level < 0 && kind.Shape != PieceShape.Stairs) || (!PieceForm.Turns(kind.Shape) && p.Turn != 0) || kind.Shape == PieceShape.Hatch)
             return BuildProblem.Uneven;
         if (_slots.Count >= MaxPieces)
             return BuildProblem.Full;
@@ -209,13 +215,17 @@ public sealed partial class Building(uint id, Vector3 origin, float yaw, BuildRu
         bool floorAbove = kind.Shape == PieceShape.Stairs && At(new Slot(SlotKind.Cell, p.X, p.Level + 1, p.Z)) != null;
         bool balloonInTheWay = kind.Shape == PieceShape.Balloon && At(slot with { Level = p.Level - 1 })?.Shape == PieceShape.Stairs
             || kind.Shape == PieceShape.Stairs && At(slot with { Level = p.Level + 1 })?.Shape == PieceShape.Balloon;
-        if (_slots.ContainsKey(slot) || stairsBelow || floorAbove || balloonInTheWay)
+        if (Prow.Is(kind.Shape))
+            foreach (var cell in Prow.CellsOf(kind.Shape, p))
+                if (At(new Slot(SlotKind.Cell, cell.X, cell.Level, cell.Z)) != null || At(new Slot(SlotKind.Volume, cell.X, cell.Level - 1, cell.Z))?.Shape == PieceShape.Stairs)
+                    return BuildProblem.Taken;
+        if (At(slot) != null || stairsBelow || floorAbove || balloonInTheWay)
             return BuildProblem.Taken;
         if (PieceForm.MidFloor(kind.Shape))
             for (int side = 0; side < 4; side++)
                 if (At(new Slot(SlotKind.Against, p.X, p.Level, p.Z, side)) is { } beside && Meets(kind.Shape, p, beside))
                     return BuildProblem.Taken;
-        if (PieceForm.MidFloor(kind.Shape) && At(new Slot(SlotKind.Cell, p.X, p.Level, p.Z)) == null)
+        if (PieceForm.MidFloor(kind.Shape) && FloorAt(p.X, p.Level, p.Z) == null)
             return BuildProblem.NeedsFloor;
         if (kind.Shape == PieceShape.Stairs)
             for (int side = 0; side < 4; side++)
@@ -230,8 +240,11 @@ public sealed partial class Building(uint id, Vector3 origin, float yaw, BuildRu
             for (int side = 0; side < 4; side++)
                 if (At(new Slot(SlotKind.Against, p.X, p.Level, p.Z, side)) is { } beside && box.Overlaps(BoxesOf(beside)[0], 0.02f))
                     return BuildProblem.Taken;
-            return At(new Slot(SlotKind.Cell, p.X, p.Level, p.Z)) == null ? BuildProblem.NeedsFloor : BuildProblem.None;
+            return FloorAt(p.X, p.Level, p.Z) == null ? BuildProblem.NeedsFloor : BuildProblem.None;
         }
+        if (kind.Shape == PieceShape.MastSail)
+            // Those on masts beside each other make one wide sail.
+            return At(slot with { Kind = SlotKind.Corner }) == null ? BuildProblem.NeedsMast : BuildProblem.None;
         if (kind.Shape == PieceShape.Door)
             return At(slot with { Kind = SlotKind.Edge })?.Shape != PieceShape.Doorway ? BuildProblem.NeedsDoorway : BuildProblem.None;
         return StrengthFor(kind, p).Strength <= 0 ? BuildProblem.Unsupported : BuildProblem.None;
@@ -259,7 +272,9 @@ public sealed partial class Building(uint id, Vector3 origin, float yaw, BuildRu
             case PieceShape.Sail:
             case PieceShape.Engine:
             case PieceShape.Post:
-                return At(new Slot(SlotKind.Cell, p.X, p.Level, p.Z)) is { } floor ? (floor.Strength, floor) : (0, null);
+                return FloorAt(p.X, p.Level, p.Z) is { } floor ? (floor.Strength, floor) : (0, null);
+            case PieceShape.MastSail:
+                return At(new Slot(SlotKind.Corner, p.X, p.Level, p.Z)) is { } mast ? (mast.Strength, mast) : (0, null);
             case PieceShape.Door:
                 return At(new Slot(SlotKind.Edge, p.X, p.Level, p.Z, p.Turn & 1)) is { Shape: PieceShape.Doorway } frame ? (frame.Strength, frame) : (0, null);
         }
@@ -274,8 +289,8 @@ public sealed partial class Building(uint id, Vector3 origin, float yaw, BuildRu
 
     private static readonly (int X, int Z)[] Sides = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 
-    /// <summary>Stone is too heavy for anything but stone to carry, and nothing can be built on a balloon.</summary>
-    private static bool Carries(Piece holder, PieceKind kind) => holder.Shape != PieceShape.Balloon && (kind.Material != PieceMaterial.Stone || holder.Kind.Material == PieceMaterial.Stone);
+    /// <summary>Stone is too heavy for anything but stone to carry, and nothing can be built on a balloon or on the end of a ship.</summary>
+    private static bool Carries(Piece holder, PieceKind kind) => holder.Shape != PieceShape.Balloon && !Prow.Is(holder.Shape) && (kind.Material != PieceMaterial.Stone || holder.Kind.Material == PieceMaterial.Stone);
 
     private int Loss(PieceKind kind, Part mine, Part theirs)
     {
@@ -296,6 +311,9 @@ public sealed partial class Building(uint id, Vector3 origin, float yaw, BuildRu
         static IEnumerable<(Joint, Part)> Line(int x, int level, int z, int side, Part part) =>
             [(Edge(x, level, z, side), part), (Corner(x, level, z), part), (side == 0 ? Corner(x + 1, level, z) : Corner(x, level, z + 1), part)];
         int side = p.Turn & 1;
+        if (Prow.Is(shape))
+            // Only the edge behind it, and no corners
+            return Prow.CellsOf(shape, p).Select(c => (p.Turn switch { 0 => Edge(c.X, c.Level, c.Z + 1, 0), 1 => Edge(c.X + 1, c.Level, c.Z, 1), _ => Edge(c.X, c.Level, c.Z, side) }, Part.Level));
         switch (shape)
         {
             case PieceShape.Balloon:
@@ -326,6 +344,9 @@ public sealed partial class Building(uint id, Vector3 origin, float yaw, BuildRu
                 return p.Turn < 2
                     ? near.Concat(side == 0 ? Line(p.X, p.Level, p.Z + 1, 0, Part.Bottom) : Line(p.X + 1, p.Level, p.Z, 1, Part.Bottom))
                     : away.Concat(Line(p.X, p.Level, p.Z, side, Part.Bottom));
+            case PieceShape.HalfWall:
+                // It is too low to hold up anything.
+                return Line(p.X, p.Level, p.Z, side, Part.Bottom);
             case PieceShape.Pillar:
                 return [(Corner(p.X, p.Level, p.Z), Part.Bottom), (Corner(p.X, p.Level + 1, p.Z), Part.Top)];
             default:
@@ -338,21 +359,26 @@ public sealed partial class Building(uint id, Vector3 origin, float yaw, BuildRu
     /// <summary>Adds a piece, which may make others stronger. Pieces from saves and messages can come in any order.</summary>
     public bool Add(Piece piece)
     {
-        if (!_slots.TryAdd(PieceForm.SlotOf(piece.Shape, piece.At), piece))
+        if (Prow.CellsOf(piece.Shape, piece.At).Any(c => At(PieceForm.SlotOf(piece.Shape, c)) != null) || !_slots.TryAdd(PieceForm.SlotOf(piece.Shape, piece.At), piece))
             return false;
         _balloons = null;
-        var cell = (piece.At.X, piece.At.Z);
-        if (!_columns.TryGetValue(cell, out var column))
-            _columns[cell] = column = [];
-        column.Add(piece);
+        foreach (var at in Prow.CellsOf(piece.Shape, piece.At))
+        {
+            var cell = (at.X, at.Z);
+            if (!_columns.TryGetValue(cell, out var column))
+                _columns[cell] = column = [];
+            column.Add(piece);
+            if (at != piece.At)
+                _wide[new Slot(SlotKind.Cell, at.X, at.Level, at.Z)] = piece;
+            (_minX, _maxX) = (Math.Min(_minX, at.X), Math.Max(_maxX, at.X));
+            (_minZ, _maxZ) = (Math.Min(_minZ, at.Z), Math.Max(_maxZ, at.Z));
+        }
         foreach (var (joint, part) in JointsOf(piece.Shape, piece.At))
         {
             if (!_joints.TryGetValue(joint, out var there))
                 _joints[joint] = there = [];
             there.Add((piece, part));
         }
-        (_minX, _maxX) = (Math.Min(_minX, piece.At.X), Math.Max(_maxX, piece.At.X));
-        (_minZ, _maxZ) = (Math.Min(_minZ, piece.At.Z), Math.Max(_maxZ, piece.At.Z));
         Middle = ToWorld(new Vector3((_minX + _maxX + 1) / 2f, 0f, (_minZ + _maxZ + 1) / 2f) * PieceForm.Grid);
         _balloonsHere += piece.Shape == PieceShape.Balloon ? 1 : 0;
         Reach = new Vector2(_maxX - _minX + 1, _maxZ - _minZ + 1).Length() / 2f * PieceForm.Grid + (_balloonsHere > 0 ? PieceForm.Grid : 0f);
@@ -401,7 +427,12 @@ public sealed partial class Building(uint id, Vector3 origin, float yaw, BuildRu
         _balloons = null;
         _balloonsHere -= piece.Shape == PieceShape.Balloon ? 1 : 0;
         _slots.Remove(PieceForm.SlotOf(piece.Shape, piece.At));
-        _columns[(piece.At.X, piece.At.Z)].Remove(piece);
+        foreach (var at in Prow.CellsOf(piece.Shape, piece.At))
+        {
+            _columns[(at.X, at.Z)].Remove(piece);
+            if (at != piece.At)
+                _wide.Remove(new Slot(SlotKind.Cell, at.X, at.Level, at.Z));
+        }
         foreach (var (joint, _) in JointsOf(piece.Shape, piece.At))
             if (_joints.TryGetValue(joint, out var there))
             {
@@ -429,6 +460,8 @@ public sealed partial class Building(uint id, Vector3 origin, float yaw, BuildRu
         }
         if (piece.Shape == PieceShape.Doorway && At(new Slot(SlotKind.Door, p.X, p.Level, p.Z, p.Turn & 1)) is { } door)
             yield return door;
+        if (piece.Shape == PieceShape.Pillar && At(new Slot(SlotKind.Mast, p.X, p.Level, p.Z)) is { } sail)
+            yield return sail;
     }
 
     /// <summary>Passes strength on from these pieces, the strongest first, for as long as it helps anyone.</summary>

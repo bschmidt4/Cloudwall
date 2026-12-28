@@ -44,7 +44,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
         }
     }
     private bool _furled;
-    private bool LooksOpen(Piece p) => p.Open || ship && (p.Shape is PieceShape.Helm or PieceShape.Cannon || p.Shape == PieceShape.Sail && _furled);
+    private bool LooksOpen(Piece p) => p.Open || ship && (p.Shape is PieceShape.Helm or PieceShape.Cannon || PieceForm.IsSail(p.Shape) && _furled);
 
     public override void _Ready()
     {
@@ -87,7 +87,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
             AddChild(drawn.Root);
         }
         // The balloons of ships move by themselves.
-        var groups = building.Pieces.Where(p => !ship || p.Shape != PieceShape.Balloon).GroupBy(p => new Form(p.Shape, p.Kind.Material, LooksOpen(p), p.Shallow, pirates && p.Shape is (PieceShape.Balloon or PieceShape.Sail))).ToDictionary(g => g.Key, g => g.ToList());
+        var groups = building.Pieces.Where(p => !ship || p.Shape != PieceShape.Balloon).GroupBy(p => new Form(p.Shape, p.Kind.Material, LooksOpen(p), p.Shallow, pirates && (p.Shape == PieceShape.Balloon || PieceForm.IsSail(p.Shape)))).ToDictionary(g => g.Key, g => g.ToList());
         foreach (var form in drawn.Parts.Keys.Where(f => !groups.ContainsKey(f)).ToList())
         {
             drawn.Parts.Remove(form, out var part);
@@ -195,6 +195,10 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
                 Box(Hull, new Vector3(0, -0.3f, z), new Vector3(PieceForm.Grid, 0.2f, 0.25f));
             Box(2, new Vector3(0, -(PieceForm.KeelThick + PieceForm.KeelDepth) / 2f + 0.05f, 0), new Vector3(0.6f, PieceForm.KeelDepth - PieceForm.KeelThick + 0.1f, PieceForm.Grid));
         }
+        else if (Prow.Is(shape))
+        {
+            ProwMesh.Build(shape, shallow, tones[0], (at, size, turn) => Box(2, at, size, turn));
+        }
         else if (shape == PieceShape.Balloon)
         {
             Vector3 middle = new(0, shallow ? 0f : Balloons.Reach, 0);
@@ -219,6 +223,24 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
                 Box(i == 2 ? Seam : Cloth, new Vector3(0, 0.75f + share * 2.05f, -0.18f - bulge), new Vector3(2.6f, 2.05f / strips * 1.12f, 0.04f), new Basis(Vector3.Right, -Mathf.Atan(slope)));
             }
         }
+        else if (shape == PieceShape.MastSail)
+        {
+            // Both poles are tied to the front of the mast, and the wind has blown out the cloth between them.
+            foreach (float y in new[] { 0.3f, 2.8f })
+            {
+                Box(2, new Vector3(0, y, -0.3f), new Vector3(PieceForm.SailWidth, 0.13f, 0.13f));
+                Box(Linen, new Vector3(0, y, -0.12f), new Vector3(0.5f, 0.2f, 0.5f));
+            }
+            const int strips = 8;
+            const float tall = 2.42f;
+            if (open)
+                Box(Cloth, new Vector3(0, 2.6f, -0.36f), new Vector3(PieceForm.SailWidth - 0.3f, 0.3f, 0.28f));
+            for (int i = 0; i < strips && !open; i++)
+            {
+                float share = (i + 0.5f) / strips, bulge = Mathf.Sin(share * Mathf.Pi) * 0.6f, slope = Mathf.Cos(share * Mathf.Pi) * 0.6f * Mathf.Pi / tall;
+                Box(i is 2 or 5 ? Seam : Cloth, new Vector3(0, 0.34f + share * tall, -0.36f - bulge), new Vector3(PieceForm.SailWidth - 0.3f, tall / strips * 1.15f, 0.04f), new Basis(Vector3.Right, -Mathf.Atan(slope)));
+            }
+        }
         else if (shape == PieceShape.Engine)
         {
             Vector3 size = PieceForm.EngineSize.ToGodot();
@@ -233,8 +255,8 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
                 Box(2, new Vector3(0, 0.12f, at.Z), new Vector3(size.X, 0.24f, size.Z));
                 foreach (float x in new[] { -0.33f, 0.33f })
                 {
-                    Box(0, new Vector3(x, 0.7f, at.Z), new Vector3(0.14f, 0.95f, size.Z - 0.3f));
-                    Box(1, new Vector3(x, 1.27f, pivot.Z), new Vector3(0.12f, 0.36f, 0.4f));
+                    Box(0, new Vector3(x, 0.8f, at.Z), new Vector3(0.14f, 1.15f, size.Z - 0.3f));
+                    Box(1, new Vector3(x, pivot.Y - 0.18f, pivot.Z), new Vector3(0.12f, 0.36f, 0.4f));
                 }
             }
             const float muzzle = Cloudwall.Shared.Sim.ShipCannon.Muzzle;
@@ -291,8 +313,8 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
             foreach (var box in PieceForm.Boxes(shape, open, shallow))
                 Box(shape switch { PieceShape.Roof => Tiles, PieceShape.Door => 1, _ => 0 }, box.Center.ToGodot(), box.Size.ToGodot(), new Basis(new Quaternion(box.Turn.X, box.Turn.Y, box.Turn.Z, box.Turn.W)));
             // A dark frame shows where one piece ends and the next begins.
-            if (shape is PieceShape.Wall or PieceShape.Window or PieceShape.Doorway)
-                foreach (float y in new[] { 0.06f, PieceForm.Grid - 0.06f })
+            if (shape is PieceShape.Wall or PieceShape.HalfWall or PieceShape.Window or PieceShape.Doorway)
+                foreach (float y in new[] { 0.06f, (shape == PieceShape.HalfWall ? PieceForm.HalfHeight : PieceForm.Grid) - 0.06f })
                     if (shape != PieceShape.Doorway || y > 1f)
                         Box(2, new Vector3(0, y, 0), new Vector3(PieceForm.Grid, 0.12f, PieceForm.Thick + 0.04f));
             if (shape == PieceShape.Doorway)

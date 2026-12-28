@@ -161,10 +161,11 @@ public sealed class ShipBuildTests
         _ship.Remove(_ship.At(new Slot(SlotKind.Edge, 0, 0, 9))!);
         _ship.Remove(_ship.At(new Slot(SlotKind.Cell, 0, 0, 8))!);
         Assert.Equal(BuildProblem.None, Try("keel", 0, 0, -1));
+        for (int level = 0; level < 3; level++)
         for (int z = 0; z < 8; z++)
             foreach (var (item, x) in new[] { ("wood_floor", 1), ("wood_floor", -1), ("wood_wall", 0), ("wood_wall", 1), ("wood_wall", -1), ("wood_pillar", 0), ("wood_pillar", 1) })
-                if (_ship.Pieces.Count < Rules.Pieces && Try(item, x, 0, z) == BuildProblem.None)
-                    Put(item, x, 0, z);
+                if (_ship.Pieces.Count < Rules.Pieces && Try(item, x, level, z) == BuildProblem.None)
+                    Put(item, x, level, z);
         Assert.Equal(Rules.Pieces, _ship.Pieces.Count);
         Assert.Equal(BuildProblem.Full, Try("chest", 0, 0, 0));
     }

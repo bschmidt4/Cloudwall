@@ -16,6 +16,8 @@ public sealed class BuildingMap(BuildRules rules)
 {
     /// <summary>How far away someone can build, measured to the middle of the piece.</summary>
     public const float Reach = 7f;
+    /// <summary>The same for ships, whose masts are high.</summary>
+    public const float ShipReach = 20f;
     /// <summary>Foundations stick out of the ground at least this much, and at most as deep as they go.</summary>
     private const float LeastAbove = 0.02f;
     private const float FirstAbove = 0.15f;
@@ -197,7 +199,10 @@ public sealed class BuildingMap(BuildRules rules)
         Vector3 middle = default;
         foreach (var box in boxes)
             middle += box.Center / boxes.Length;
-        foreach (var (other, piece, _) in PiecesNear(middle, PieceForm.Grid + 0.5f))
+        float reach = PieceForm.Grid + 0.5f;
+        foreach (var box in boxes)
+            reach = MathF.Max(reach, Vector3.Distance(box.Center, middle) + box.Size.Length() / 2f);
+        foreach (var (other, piece, _) in PiecesNear(middle, reach))
             if (other.Id != except && piece.Shape != PieceShape.Door)
                 foreach (var theirs in other.BoxesOf(piece))
                     foreach (var box in boxes)
@@ -249,7 +254,7 @@ public sealed class BuildingMap(BuildRules rules)
 
     private static IEnumerable<int> TurnsFor(PieceShape shape, int ahead, int turns)
     {
-        if (shape is PieceShape.Stairs or PieceShape.Roof)
+        if (shape is PieceShape.Stairs or PieceShape.Roof or PieceShape.MastSail || Prow.Is(shape))
             return [((ahead % 4) + 4) % 4];
         if (PieceForm.OnFloor(shape))
             return [0, 1, 2, 3];

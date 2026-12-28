@@ -167,6 +167,8 @@ public sealed partial class BuildTests : IDisposable
             Assert.All(a.Pieces, p => Assert.True(p.Strength > 0));
             var there = b.Pieces.ToDictionary(p => p.Id);
             Assert.All(a.Pieces, p => Assert.Equal(p.Strength, there[p.Id].Strength));
+            if (a.Pieces.Count == 0)
+                continue;
             var gone = a.Pieces.ElementAt(random.Next(a.Pieces.Count));
             Assert.Equal(a.Remove(gone).Select(p => p.Id), b.Remove(there[gone.Id]).Select(p => p.Id));
         }

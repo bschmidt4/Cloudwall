@@ -9,7 +9,7 @@ namespace Cloudwall.Game.Client;
 
 /// <summary>
 /// An automated check of the build menu, with its real buttons. "--design-check build" builds a ship piece by piece, saves it as a design, takes it apart,
-/// and has a larger one built. "--design-check again" is for the next start, and looks whether the design is still there.
+/// and has a larger one built. "--design-check large" has the largest one built, and puts things at the top of its mast by hand. "--design-check again" is for the next start, and looks whether the design is still there.
 /// </summary>
 public partial class DesignCheck(LaunchArgs args, Action<string, string, string> join) : WindowCheck(args, "design")
 {
@@ -68,6 +68,8 @@ public partial class DesignCheck(LaunchArgs args, Action<string, string, string>
         Session.Teleport(_spot.X, _spot.Z);
         if (Args.Get("design-check", "") == "again")
             await Again();
+        else if (Args.Get("design-check", "") == "large")
+            await Large();
         else
             await Build();
     }
@@ -132,7 +134,7 @@ public partial class DesignCheck(LaunchArgs args, Action<string, string, string>
     private Button? FindButton(string design) => GetTree().Root.FindChildren("Design_" + design.ValidateNodeName(), "", true, false).OfType<Button>().LastOrDefault(b => !b.IsQueuedForDeletion());
 
     /// <summary>Has a whole design built, and walks around it until it is done.</summary>
-    private async Task Whole(string name, string picture)
+    private async Task Whole(string name, string picture, float beside = 6.5f, float ahead = 6.5f)
     {
         var design = Designs.Own(Session.Data).Concat(Designs.Ready(Session.Data)).Single(d => d.Name == name);
         await Choose("Design_" + name.ValidateNodeName());
@@ -146,11 +148,51 @@ public partial class DesignCheck(LaunchArgs args, Action<string, string, string>
             if (i == 2)
                 await Picture(picture + "-half");
             var middle = Session.Frames.Ships.First().PlacedAt(Session.FrameNow, Session.Frames).ToWorld(new System.Numerics.Vector3(0f, 0f, 3f));
-            Session.Teleport(middle.X + MathF.Sin(around) * 6.5f, middle.Z + MathF.Cos(around) * 6.5f);
+            Session.Teleport(middle.X + MathF.Sin(around) * beside, middle.Z + MathF.Cos(around) * ahead);
             await Wait(2);
         }
         Is($"all of {name} is built", !Builds.Active && Home != null && !design.Missing(Home).Any(), $"{Home?.Pieces.Count} of {design.Pieces.Count} are, {Builds.Prompt}");
         await Picture(picture + "-done");
+    }
+
+    /// <summary>Turns the camera until it looks at a spot on the ship.</summary>
+    private async Task LookAt(System.Numerics.Vector3 local)
+    {
+        for (int i = 0; i < 12; i++)
+        {
+            var at = Session.Frames.Ships.First().PlacedAt(Session.FrameNow, Session.Frames).ToWorld(local);
+            var way = new Vector3(at.X, at.Y, at.Z) - GetViewport().GetCamera3D().GlobalPosition;
+            Client.Look(MathF.Atan2(-way.X, -way.Z), MathF.Atan2(way.Y, new Vector2(way.X, way.Z).Length()));
+            for (int frame = 0; frame < 3; frame++)
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+    }
+
+    private async Task Large()
+    {
+        Session.SetGod(true);
+        await Until("a god", () => Session.God);
+        await Whole("Galleon", "large", 9f, 17f);
+        if (Home is not { } home)
+            return;
+        Is("it flies", Session.Data.Ships!.Rise(ShipShape.Of(home)) > 0.3f);
+        var middle = Session.Frames.Ships.First().PlacedAt(Session.FrameNow, Session.Frames).ToWorld(new System.Numerics.Vector3(-9f, 0f, -6f));
+        Session.Teleport(middle.X, middle.Z);
+        await Wait(1.5);
+        foreach (var (shape, level) in new[] { (PieceShape.MastSail, 3), (PieceShape.Balloon, 4), (PieceShape.HalfWall, 1) })
+        {
+            var piece = Home!.Pieces.Where(p => p.Shape == shape && p.At.Level == level).MinBy(p => System.Numerics.Vector3.Distance(Home.MiddleOf(p), new System.Numerics.Vector3(-9f, 0f, -6f)))!;
+            int all = Home.Pieces.Count;
+            var spot = Home.MiddleOf(piece.Shape, piece.At);
+            Session.TakeDown(piece.Id, apart: true);
+            await Until($"the {piece.Kind.Item.Id} is gone", () => Home.Pieces.Count == all - 1);
+            await Choose("Piece_" + piece.Kind.Item.Id);
+            await LookAt(spot);
+            Is($"there is room for a new {piece.Kind.Item.Id}", Builds.Placing);
+            await Picture("large-" + piece.Kind.Item.Id);
+            Builds.Build();
+            await Until($"the {piece.Kind.Item.Id} is back", () => Home.Pieces.Count == all && Home.At(PieceForm.SlotOf(shape, piece.At)) != null);
+        }
     }
 
     private async Task Again()

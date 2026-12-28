@@ -66,7 +66,7 @@ public static class Shipyard
     {
         if (PieceForm.SlotOf(kind.Shape, place).Kind == SlotKind.Cell)
         {
-            foreach (var point in PointsOf(place))
+            foreach (var point in Prow.CellsOf(kind.Shape, place).SelectMany(PointsOf))
                 if (on.ToWorld(point) is var at && ground.HeightAt(at.X, at.Z) > at.Y - Buried)
                     return BuildProblem.Uneven;
         }

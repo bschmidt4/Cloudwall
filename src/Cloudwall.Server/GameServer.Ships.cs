@@ -178,7 +178,7 @@ public sealed partial class GameServer
     {
         var on = Under(ship);
         Vector3 middle = on.ToWorld(ship.Home.MiddleOf(kind.Shape, place));
-        if (Vector3.Distance(middle, Eyes(p)) > BuildingMap.Reach + 1f)
+        if (Vector3.Distance(middle, Eyes(p)) > BuildingMap.ShipReach + 1f)
             return BuildProblem.TooFar;
         if (!Allowed(p, ship.Owner))
             return BuildProblem.Private;

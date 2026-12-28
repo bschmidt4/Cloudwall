@@ -1014,9 +1014,9 @@ public sealed partial class GameData
             Check(!ships || shape is not (PieceShape.Foundation or PieceShape.Hatch) && line.Material == "wood", $"pieces.json: {line.Item} can't be on ships. Only wood can, and no foundations.");
             Check(shape != PieceShape.Cannon || ShipCannon != null, $"pieces.json: {line.Item} is a cannon on ships, so rules.json needs \"ship\" in \"cannon\".");
             Check(!ships || shape != PieceShape.Post, $"pieces.json: {line.Item} is what ships are moored to, so it can't be on one.");
-            Check(land == shape is not (PieceShape.Keel or PieceShape.Balloon or PieceShape.Sail or PieceShape.Engine or PieceShape.Helm or PieceShape.Cannon), $"pieces.json: a {line.Shape} must be on {(land ? "ships" : "land")}.");
+            Check(land == !(shape is PieceShape.Keel or PieceShape.Balloon or PieceShape.Sail or PieceShape.Engine or PieceShape.Helm or PieceShape.Cannon or PieceShape.MastSail || Prow.Is(shape)), $"pieces.json: a {line.Shape} must be on {(land ? "ships" : "land")}.");
             Check(shape == PieceShape.Balloon ? line.Lift is >= 1 and <= 10_000 : line.Lift == 0, $"pieces.json: only balloons lift anything, 1 to 10000 kg, not {line.Item}.");
-            Check(shape is PieceShape.Sail or PieceShape.Engine ? line.Push is >= 0.01f and <= 100f : line.Push == 0f, $"pieces.json: only sails and engines push, 0.01 to 100, not {line.Item}.");
+            Check(PieceForm.IsSail(shape) || shape == PieceShape.Engine ? line.Push is >= 0.01f and <= 100f : line.Push == 0f, $"pieces.json: only sails and engines push, 0.01 to 100, not {line.Item}.");
             var kind = new PieceKind((byte)all.Count, item, shape, line.Material == "stone" ? PieceMaterial.Stone : PieceMaterial.Wood, land, ships, line.Lift, line.Push);
             Check(_pieceOf.TryAdd(item, kind), $"pieces.json: {line.Item} is listed twice.");
             all.Add(kind);

@@ -396,7 +396,7 @@ public sealed partial class GameServer
     {
         if (ship.Home.Pieces.FirstOrDefault(p => p.Id == raider.AimsAt) is not { } piece)
         {
-            var parts = ship.Home.Pieces.Where(p => p.Shape is PieceShape.Balloon or PieceShape.Sail or PieceShape.Engine).ToList();
+            var parts = ship.Home.Pieces.Where(p => p.Shape is PieceShape.Balloon or PieceShape.Sail or PieceShape.MastSail or PieceShape.Engine).ToList();
             piece = parts.Count > 0 ? parts[Random.Shared.Next(parts.Count)] : ship.Home.Pieces.First();
             raider.AimsAt = piece.Id;
         }
