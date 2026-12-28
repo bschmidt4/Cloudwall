@@ -51,12 +51,12 @@ public partial class Boards(string folder) : Node
     private static Image Draw()
     {
         var dice = new Dice(2207);
-        var knots = new Vector3[5];
+        var knots = new Vector3[3];
         for (int i = 0; i < knots.Length; i++)
             knots[i] = new Vector3(dice.Between(0f, Meters), dice.Between(0f, Meters), dice.Between(0.009f, 0.02f));
-        var cracks = new Vector4[34];
+        var cracks = new Vector4[7];
         for (int i = 0; i < cracks.Length; i++)
-            cracks[i] = new Vector4(dice.Between(0f, 1f), dice.Between(0f, 1f), dice.Between(0.03f, 0.17f), dice.Between(1f, 2.6f));
+            cracks[i] = new Vector4(dice.Between(0f, 1f), dice.Between(0f, 1f), dice.Between(0.05f, 0.16f), dice.Between(1.6f, 3f));
         var image = Image.CreateEmpty(Size, Size, false, Image.Format.Rgba8);
         for (int py = 0; py < Size; py++)
             for (int px = 0; px < Size; px++)
@@ -74,7 +74,8 @@ public partial class Boards(string folder) : Node
                     rim = MathF.Max(rim, 1f - Mathf.SmoothStep(0.001f, 0.004f, MathF.Abs(far - k.Z)));
                 }
                 float at = u + (Noise(1, u, v, 5, 2) - 0.5f) * 0.012f + (Noise(2, u, v, 20, 4) - 0.5f) * 0.003f - bend / Meters;
-                float ring = Noise(3, at, v, 110, 1), fine = Noise(4, at, v, 330, 3), hair = Noise(5, at, v, 512, 9), weather = Noise(6, u, v, 9, 5), stain = Noise(10, at, v, 26, 3);
+                // Few and broad bands with soft edges, so that whole boards show and not every fiber
+                float ring = Noise(3, at, v, 44, 1), fine = Noise(4, at, v, 120, 2), weather = Noise(6, u, v, 7, 3), stain = Noise(10, at, v, 16, 2);
                 // The sun splits it along the grain: narrow, and closed at both ends.
                 float crack = 0f;
                 foreach (var c in cracks)
@@ -85,11 +86,9 @@ public partial class Boards(string folder) : Node
                     float away = MathF.Abs(Mathf.PosMod(at + (Noise(7, 0.5f, v, 1, 40) - 0.5f) * 0.0016f - c.X + 0.5f, 1f) - 0.5f) * Size, wide = c.W * MathF.Sqrt(open1);
                     crack = MathF.Max(crack, 1f - Mathf.SmoothStep(wide * 0.5f, wide + 0.7f, away));
                 }
-                float open = Mathf.SmoothStep(0.55f, 0.85f, fine);
-                float light = 1f + (ring - 0.5f) * 0.2f + (fine - 0.5f) * 0.12f + (hair - 0.5f) * 0.26f + (weather - 0.5f) * 0.14f - Mathf.SmoothStep(0.55f, 0.9f, stain) * 0.16f - open * 0.14f - crack * 0.6f - rim * 0.25f;
-                light += 0.03f * MathF.Sin(v * Mathf.Tau * 150f) * Mathf.SmoothStep(0.55f, 0.75f, Noise(8, u, v, 5, 4));
-                var color = new Color(0.86f, 0.845f, 0.83f).Lerp(new Color(0.82f, 0.755f, 0.69f), Mathf.Clamp((ring - 0.45f) * 1.6f, 0f, 1f)).Lerp(new Color(0.4f, 0.27f, 0.2f), knot * 0.6f);
-                float high = 0.9f + (hair - 0.5f) * 0.2f - open * 0.32f - (1f - ring) * 0.12f - crack * 0.85f - rim * 0.3f + knot * 0.08f;
+                float light = 1f + (ring - 0.5f) * 0.13f + (fine - 0.5f) * 0.05f + (weather - 0.5f) * 0.1f - Mathf.SmoothStep(0.5f, 0.95f, stain) * 0.1f - crack * 0.5f - rim * 0.12f;
+                var color = new Color(0.86f, 0.845f, 0.83f).Lerp(new Color(0.82f, 0.755f, 0.69f), Mathf.Clamp((ring - 0.35f) * 1.2f, 0f, 1f)).Lerp(new Color(0.4f, 0.27f, 0.2f), knot * 0.42f);
+                float high = 0.95f - (1f - ring) * 0.22f - (1f - fine) * 0.05f - crack * 0.8f - rim * 0.12f;
                 high = Mathf.Clamp(high, 0.03f, 1f);
                 image.SetPixel(px, py, new Color(Mathf.Clamp(color.R * light, 0f, 1f), Mathf.Clamp(color.G * light, 0f, 1f), Mathf.Clamp(color.B * light, 0f, 1f), high * high));
             }
