@@ -62,8 +62,10 @@ public sealed partial class FleetTests
         Assert.True(crew.Exists(c => c.Home == stations.Helm!.Value.At && c.AtPost(s.Server.CurrentTick)), $"nobody at the helm {stations.Helm}: {where}");
     }
 
-    [Fact]
-    public void They_fly_on_while_someone_sits_in_a_cabin_without_a_door()
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(1f)]
+    public void They_fly_on_while_someone_sits_in_a_cabin_without_a_door(float toTheWall)
     {
         var s = Wild();
         var ship = s.Server.AddPirates(Beyond(s, 500f).At, 0f, "sloop")!;
@@ -75,7 +77,7 @@ public sealed partial class FleetTests
         Assert.Empty(left);
         s.Run(60);
         var at = Cabin(ship);
-        var ann = Sailor(s, ship, "Ann", new(at.X, 0.05f, at.Y));
+        var ann = Sailor(s, ship, "Ann", new(at.X, 0.05f, at.Y - toTheWall));
         int steers = 0;
         for (int i = 0; i < 60 * 30; i++)
         {

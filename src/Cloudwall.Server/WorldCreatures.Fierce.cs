@@ -232,7 +232,8 @@ public sealed partial class WorldCreatures
                 Rouse(c, prey, tick, here);
             return;
         }
-        _goalHeight = prey.At.Y;
+        // Those on other ships are looked for from the deck that one is on.
+        _goalHeight = prey.Elsewhere ? c.High : prey.At.Y;
         // Nobody gives up someone who is on their own ship, wherever they hide.
         bool aboard = c.Band?.Kind == BandKind.Crew && !prey.Elsewhere;
         if (aboard)
@@ -377,7 +378,7 @@ public sealed partial class WorldCreatures
         if (c.Band != null)
             c.Band.Seen[prey.Id] = (prey.Flat, tick);
         foreach (var other in _all.Values)
-            if (other == c || other.Mood is Mood.Calm or Mood.Warning && (c.Band != null || c.Rules.Attack!.PackMost > 1) && IsMate(c, other) && Minds(other, prey))
+            if (other == c || other.Mood is Mood.Calm or Mood.Warning && (c.Band != null || c.Rules.Attack!.PackMost > 1) && IsMate(c, other) && Minds(other, prey) && Cares(other, prey, tick))
             {
                 (other.Mood, other.Prey, other.Reached, other.Nearest, other.FirePatience) = (Mood.Hunting, prey.Id, tick, float.MaxValue, tick);
                 // People go back to where they came from.
@@ -603,6 +604,9 @@ public sealed partial class WorldCreatures
         c.Angry = true;
         c.High = HeightOf(c, tick);
         var here = c.Trail.At(tick);
+        // Whoever hits them can be got at.
+        if (!by.Elsewhere)
+            c.Band?.Shuns.Remove(by.Id);
         if (attack.PackLeast > 1 && Mates(c) == 0)
         {
             RunFrom(c, tick, by.Flat);

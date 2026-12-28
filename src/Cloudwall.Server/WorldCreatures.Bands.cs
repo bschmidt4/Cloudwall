@@ -335,13 +335,13 @@ public sealed partial class WorldCreatures
             c.Health = c.Most;
         if (mans)
             foreach (var p in people)
-                if (p is { Elsewhere: false, Safe: false, Glides: false } && !(tick < band.Shuns.GetValueOrDefault(p.Id)))
+                if (p is { Elsewhere: false, Safe: false, Glides: false } && !band.IsShunned(p.Id, tick))
                 {
                     // Someone is aboard. That is everyone's business, whatever they were doing.
                     Rouse(c, p, tick, here);
                     return;
                 }
-        if (tick >= c.NextStrike && Notices(c, here, people, waits ? _bandits?.Ambushes.Notice ?? c.Rules.Alarm : c.Rules.Alarm * (night ? c.Rules.Attack!.AtNight : 1f)) is { } near)
+        if (tick >= c.NextStrike && Notices(c, here, people, waits ? _bandits?.Ambushes.Notice ?? c.Rules.Alarm : c.Rules.Alarm * (night ? c.Rules.Attack!.AtNight : 1f)) is { } near && Cares(c, near, tick))
         {
             if (waits)
             {
@@ -380,7 +380,7 @@ public sealed partial class WorldCreatures
     private void Choose(Creature c, Vector2 here, IReadOnlyList<Person> people, uint tick)
     {
         float chase = ChaseOf(c);
-        bool Fits(in Person p) => !p.Safe && Minds(c, p) && p.Cave == c.Cave && Vector2.Distance(p.Flat, c.Home) <= chase;
+        bool Fits(in Person p) => !p.Safe && Minds(c, p) && Cares(c, p, tick) && p.Cave == c.Cave && Vector2.Distance(p.Flat, c.Home) <= chase;
         // Whoever is aboard comes before everyone on another ship.
         float Far(in Person p) => Vector2.Distance(p.Flat, here) + (p.Elsewhere ? 1000f : 0f);
         float limit = Find(people, c.Prey) is { } prey && Fits(prey) ? Vector2.Distance(prey.Flat, here) * 0.5f + (prey.Elsewhere ? 1000f : 0f) : c.Rules.Alarm * 1.5f + (c.Band?.Kind == BandKind.Crew ? 1000f : 0f);
@@ -388,6 +388,9 @@ public sealed partial class WorldCreatures
             if (p.Id != c.Prey && !p.Glides && Fits(p) && Far(p) is var distance && distance < limit)
                 (c.Prey, c.Reached, c.Nearest, limit) = (p.Id, tick, distance, distance);
     }
+
+    /// <summary>Whether they go for someone aboard. Whom nobody could get at only matters to those with a bow who see them.</summary>
+    private bool Cares(Creature c, in Person p, uint tick) => p.Elsewhere || c.Band?.IsShunned(p.Id, tick) != true || Shoots(c) && SeesPerson(c, c.Trail.At(tick), p);
 
     /// <summary>Only those with a bow care about people who aren't on the same deck.</summary>
     private static bool Minds(Creature c, in Person p) => !p.Elsewhere || c.Rules.Attack!.Range > 0f && !c.Works;

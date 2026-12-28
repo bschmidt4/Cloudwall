@@ -13,6 +13,9 @@ public sealed record Problem(string Note, bool Crash, string Version, string Gra
     /// <summary>In bytes.</summary>
     public const int MostPicture = 600_000, PictureStep = 4000;
 
+    /// <summary>What the server answers once it has all of it.</summary>
+    public const string Arrived = "Thank you. It has arrived.";
+
     /// <summary>The same, but no longer than the server takes. Of the events, the last ones stay.</summary>
     public Problem Fitting() => new(Cut(Note, MaxNote), Crash, Cut(Version, MaxLine), Cut(Graphics, MaxLine), Cut(System, MaxLine), Events.Length > MaxEvents ? Events[^MaxEvents..] : Events);
 

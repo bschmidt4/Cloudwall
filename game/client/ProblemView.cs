@@ -60,7 +60,18 @@ public partial class ProblemView : PanelContainer
 
     public override void _ExitTree() => _session.Noticed -= OnNotice;
 
-    private void OnNotice(string text) => _answer.Text = text;
+    private void OnNotice(string text)
+    {
+        _answer.Text = text;
+        // Otherwise it stays, to be sent again.
+        if (_sent && text == Problem.Arrived)
+            _note.Clear();
+        _sent = false;
+        Refresh();
+    }
+
+    /// <summary>One is on its way.</summary>
+    private bool _sent;
 
     /// <param name="picture">What they saw before this window opened, or null if there is none.</param>
     public void Open(Image? picture)
@@ -75,6 +86,7 @@ public partial class ProblemView : PanelContainer
         _with.Visible = _shows.Visible = picture != null;
         _with.SetPressedNoSignal(picture != null);
         _answer.Text = "";
+        _sent = false;
         Visible = true;
         Refresh();
         _note.GrabFocus();
@@ -88,7 +100,7 @@ public partial class ProblemView : PanelContainer
         (_picture, _shows.Texture) = (null, null);
     }
 
-    private void Refresh() => _send.Disabled = _note.Text.Trim() == "";
+    private void Refresh() => _send.Disabled = _sent || _note.Text.Trim() == "";
 
     private void Send()
     {
@@ -96,7 +108,7 @@ public partial class ProblemView : PanelContainer
             return;
         _answer.Text = "On its way...";
         _session.Send(Diary.Tell(_note.Text.Trim(), crash: false), _with.ButtonPressed && _picture is { } picture ? Pack(picture) : []);
-        _note.Clear();
+        _sent = true;
         _note.ReleaseFocus();
         Refresh();
     }

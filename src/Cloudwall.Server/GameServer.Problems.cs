@@ -8,6 +8,9 @@ public sealed partial class GameServer
 {
     private const uint ProblemEveryTicks = 60 * SimConfig.TickRate;
 
+    /// <summary>When each person may send another one, by their key, and the same for what the game sends after a crash. Joining again doesn't help.</summary>
+    private readonly Dictionary<(string Key, bool Crash), uint> _nextProblem = [];
+
     /// <summary>Raised with each one that arrived.</summary>
     public event Action<SentProblem>? ProblemSent;
 
@@ -17,14 +20,16 @@ public sealed partial class GameServer
         uint picture = r.VarUInt();
         if (!r.Complete || picture > Problem.MostPicture)
             return false;
-        // The rest of its picture is then left alone as well.
-        p.Problem = null;
-        if (CurrentTick < p.NextProblem)
+        // The rest of the picture of an earlier one won't come any more.
+        FinishProblem(p, left: true);
+        foreach (var old in _nextProblem.Where(n => CurrentTick >= n.Value).Select(n => n.Key).ToList())
+            _nextProblem.Remove(old);
+        if (_nextProblem.ContainsKey((p.Key, what.Crash)))
         {
             Tell(p, "Wait a minute before you send another one.");
             return true;
         }
-        p.NextProblem = CurrentTick + ProblemEveryTicks;
+        _nextProblem[(p.Key, what.Crash)] = CurrentTick + ProblemEveryTicks;
         p.Problem = new SentProblem(p.Name, what, p.World, new byte[picture]);
         p.PictureHas = 0;
         if (picture == 0)
@@ -57,7 +62,7 @@ public sealed partial class GameServer
         bool whole = !left && problem.Picture is [0xFF, 0xD8, 0xFF, ..];
         ProblemSent?.Invoke(whole ? problem : problem with { Picture = [] });
         if (!left)
-            Tell(p, "Thank you. It has arrived.");
+            Tell(p, Problem.Arrived);
         foreach (var o in _byPeer.Values)
             if (o != p && IsAdmin(o))
                 Tell(o, $"{p.Name} sent a note about a problem with the game.");

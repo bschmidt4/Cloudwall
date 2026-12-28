@@ -46,7 +46,6 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>From when on they can report someone again.</summary>
     public uint NextReport;
     /// <summary>The same for problems with the game, the one whose picture is still on its way, and how much of that is here.</summary>
-    public uint NextProblem;
     public Shared.Net.SentProblem? Problem;
     public int PictureHas;
     /// <summary>Who last hurt them, by key, and when.</summary>

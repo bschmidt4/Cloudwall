@@ -105,4 +105,36 @@ public sealed class ProblemTests : IDisposable
         Assert.Equal(["2026-12-01_12-00-00_AB_2.txt", "2026-12-01_12-01-00_Ben.txt", "2026-12-01_12-02-00_Ben.txt", "mine.txt"], Directory.GetFiles(problems.Folder).Select(Path.GetFileName).Order(StringComparer.Ordinal));
         Assert.Contains("stopped by itself", File.ReadAllText(Path.Combine(problems.Folder, "2026-12-01_12-02-00_Ben.txt")));
     }
+
+    [Fact]
+    public void Nobody_can_push_out_what_others_sent()
+    {
+        var now = new DateTime(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc);
+        var problems = new ProblemFolder(Path.Combine(_folder, "world.db"), () => now, most: 10, each: 3);
+        problems.Keep(new SentProblem("Ann", Of("Mine"), default, []));
+        problems.Keep(new SentProblem("Annie", Of("Mine too"), default, []));
+        for (int i = 0; i < 20; i++)
+            problems.Keep(new SentProblem("Ben", Of($"Nothing {i}"), default, []));
+        Assert.Equal((1, 1, 3), (Of2("Ann"), Of2("Annie"), Of2("Ben")));
+        int Of2(string name) => Directory.GetFiles(problems.Folder).Count(f => Path.GetFileNameWithoutExtension(f).Split('_')[2] == name);
+    }
+
+    [Fact]
+    public void One_that_is_still_on_its_way_is_kept_and_joining_again_is_no_way_around_the_wait()
+    {
+        var (s, ann, came, told) = Begin();
+        ann.Send(Of("One"), Jpeg(200_000));
+        s.Run(10);
+        ann.Send(Of("Two"), []);
+        s.Run(20);
+        Assert.Equal(("One", 0), (Assert.Single(came).What.Note, came[0].Picture.Length));
+        Assert.StartsWith("Wait", told[^1]);
+        ann.Dispose();
+        s.Run(60);
+        var again = s.Join("Ann");
+        s.Run(10);
+        again.Send(Of("Three"), []);
+        s.Run(20);
+        Assert.Single(came);
+    }
 }

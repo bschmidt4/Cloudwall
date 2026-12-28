@@ -45,6 +45,8 @@ public sealed partial class WorldCreatures
         internal int Full => Crew.Count;
         /// <summary>For a crew: whom nobody aboard could get at, and until when they leave them alone.</summary>
         internal readonly Dictionary<uint, uint> Shuns = [];
+        /// <summary>Whether they leave someone on their own ship alone for now.</summary>
+        public bool IsShunned(uint id, uint tick) => tick < Shuns.GetValueOrDefault(id);
     }
 
     private const float Hurt3 = 0.3f, StepBack = 2.2f;

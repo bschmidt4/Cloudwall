@@ -7,7 +7,7 @@ G="${GODOT:?Set GODOT to the Godot console executable}"
 PORT="${1:-8611}"
 T=$(mktemp -d); W=$(cygpath -m "$T" 2>/dev/null || echo "$T")
 trap 'kill $(jobs -p) 2>/dev/null; wait 2>/dev/null; rm -rf "$T"' EXIT
-BAD=0
+BAD=0; mkdir "$T/a" "$T/b" # Designs lie beside the settings
 SEE=(--headless); [ -n "$PICTURES" ] && SEE=(--position 2000,50)
 # Two servers, as both would build on the same spot
 for i in 0 1; do
@@ -15,7 +15,7 @@ for i in 0 1; do
 done
 ready "$T/server0.log"; ready "$T/server1.log"
 play() { # part key port
-  timeout 120 "$G" "${SEE[@]}" --path game -- --settings "$W/$2.cfg" --design-check $1 --pictures "$PICTURES" --key "$W/$2.key" --port $3 > "$T/$1.log" 2>&1
+  timeout 120 "$G" "${SEE[@]}" --path game -- --settings "$W/$2/own.cfg" --design-check $1 --pictures "$PICTURES" --key "$W/$2.key" --port $3 > "$T/$1.log" 2>&1
 }
 play large b $((PORT + 200)) & LARGE=$!
 play build a $PORT; play again a $PORT; wait $LARGE

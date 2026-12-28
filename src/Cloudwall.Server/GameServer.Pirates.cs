@@ -376,7 +376,7 @@ public sealed partial class GameServer
         }
         var me = ship.Frame.Last.PlacedAt(CurrentTick + ShipHelm.Lead, Frames);
         // Someone they can't get at, or haven't noticed yet, doesn't keep them from flying their ship.
-        bool aboard = _players.Values.Any(p => p.State.Frame == ship.Id), boarded = aboard && raider.Crew.Members.Any(c => c.Mood != WorldCreatures.Mood.Calm && _players.GetValueOrDefault(c.Prey)?.State.Frame == ship.Id);
+        bool aboard = _players.Values.Any(p => p.State.Frame == ship.Id), boarded = aboard && raider.Crew.Members.Any(c => c.Mood != WorldCreatures.Mood.Calm && !raider.Crew.IsShunned(c.Prey, CurrentTick) && _players.GetValueOrDefault(c.Prey)?.State.Frame == ship.Id);
         (Vector3 At, Vector3 Speed)? prey = null;
         if (raider.PreyShip != 0 && _ships.TryGetValue(raider.PreyShip, out var theirs) && Huntable(raider, theirs, rules.Sees * 1.3f))
             (prey, _) = ((TargetOn(raider, theirs), Under(theirs).Speed), second && Warn(raider, p => p.State.Frame == theirs.Id));

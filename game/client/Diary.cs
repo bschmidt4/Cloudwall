@@ -49,7 +49,7 @@ public static partial class Diary
         {
             Directory.CreateDirectory(folder);
             LookBack();
-            _file = new StreamWriter(new FileStream(Mine, FileMode.Create, System.IO.FileAccess.Write, FileShare.Read)) { AutoFlush = true };
+            _file = Open();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -65,13 +65,10 @@ public static partial class Diary
         if (_listener is { } listener)
             OS.RemoveLogger(listener);
         _listener = null;
+        if (_folder == "")
+            return;
         lock (Gate)
-        {
-            if (_file == null)
-                return;
-            _file.Dispose();
-            _file = null;
-        }
+            Shut();
         Try(() => File.Delete(Mine));
     }
 
@@ -166,15 +163,41 @@ public static partial class Diary
         try
         {
             _file?.WriteLine(line);
+            if ((_length += line.Length) < MostInFile || _file == null)
+                return;
+            // Only what matters is kept, or an error that comes again and again would fill the disk.
+            Shut();
+            _file = Open();
+            _length = 0;
+            foreach (string last in Lines)
+                _file.WriteLine(last);
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // Such as a full disk
-            _file = null;
+            Shut();
         }
     }
 
-    [GeneratedRegex(@"\b\d{1,3}(\.\d{1,3}){3}\b")]
+    private const int MostInFile = 100_000;
+    private static int _length;
+
+    private static StreamWriter Open() => new(new FileStream(Mine, FileMode.Create, System.IO.FileAccess.Write, FileShare.Read)) { AutoFlush = true };
+
+    private static void Shut()
+    {
+        try
+        {
+            _file?.Dispose();
+        }
+        catch (IOException)
+        {
+            // It is closed all the same.
+        }
+        _file = null;
+    }
+
+    [GeneratedRegex(@"\b\d{1,3}(\.\d{1,3}){3}\b|(?<![\w:])(?:(?:[0-9A-Fa-f]{1,4}:){4,7}[0-9A-Fa-f]{0,4}|(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)?::[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{0,4})*)(?!\w)")]
     private static partial Regex Address();
 
     /// <summary>Without the name of whoever uses this computer, and without addresses.</summary>

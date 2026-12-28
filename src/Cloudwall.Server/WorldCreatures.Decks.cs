@@ -119,7 +119,9 @@ public sealed partial class WorldCreatures
                     queue.Enqueue(next);
                 }
         }
-        found = nearest < 1.5f;
+        // Being on the other side of a wall doesn't count.
+        Vector2 end = At(best);
+        found = nearest < 1.5f && (nearest < Tile || !wall(new Vector3(end.X, HeightAt(best) + Knee, end.Y), new Vector3(goal.X, height + Knee, goal.Y)));
         var way = new List<int>();
         for (int spot = best; spot != start; spot = _from[spot])
             way.Add(spot);
@@ -127,7 +129,8 @@ public sealed partial class WorldCreatures
         for (int i = Math.Max(0, way.Count - 12); i < way.Count; i += i < way.Count - 3 ? 2 : 1)
             if (Vector2.Distance(At(way[i]), here) is > 0.2f and var length && Clear(c, here, (At(way[i]) - here) / length, length) >= length - 0.05f && MathF.Abs(_ends - HeightAt(way[i])) < 0.6f)
                 return At(way[i]);
-        return way.Count > 0 ? At(way[^1]) : found ? goal : At(start);
+        // From a little too close to something nothing is. Then it first goes to the middle of its own place.
+        return way.Count == 0 ? found ? goal : At(start) : Vector2.Distance(At(start), here) > 0.12f ? At(start) : At(way[^1]);
     }
 
     /// <summary>How many places are tried for a shot at once.</summary>
@@ -186,7 +189,7 @@ public sealed partial class WorldCreatures
             c.Reached = tick;
         else
             c.NoWayUntil = tick + SimConfig.TickRate;
-        if (Vector2.Distance(next, here) < 0.35f)
+        if (Vector2.Distance(next, here) < (found && Vector2.Distance(next, goal) > Tile ? 0.05f : 0.35f))
             Eye(c, tick, here, eyes);
         else if (Vector2.Distance(latest.To, next) > 0.2f || latest.Over(tick))
             Head(c, tick, here, MathF.Atan2(next.Y - here.Y, next.X - here.X), speed, Vector2.Distance(next, here));
