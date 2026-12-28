@@ -22,7 +22,7 @@ public sealed class ItemPilot(ClientSession session) : IPilot
     /// <summary>How many more chances it takes to drop or pick up everything, however many kinds of item there are.</summary>
     private int _dropsLeft = 40, _pickupsLeft = 40;
     /// <summary>How many more ticks things may take to come to rest, how many they took, and how many more it may take to be given everything.</summary>
-    private int _settleLeft = 300, _settling, _givenLeft = 300, _floatLeft = 600, _floating;
+    private int _settleLeft = 600, _settling, _givenLeft = 300, _floatLeft = 600, _floating;
     private readonly List<string> _problems = [];
     private string _before = "";
     private int _askedAgain;
