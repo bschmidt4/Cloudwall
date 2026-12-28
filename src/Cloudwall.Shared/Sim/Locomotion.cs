@@ -194,7 +194,8 @@ public static partial class Locomotion
         // Whoever lies on the ground can't do anything, but still falls and slides.
         bool down = s.Down > 0;
         bool dazed = !down && s.Stagger > 0;
-        var input = down || s.Burden == Burden.Helm ? given with { MoveX = 0, MoveY = 0, Buttons = Buttons.None } : dazed ? given with { Buttons = Buttons.None } : given;
+        bool called = CallGift(ref s, given), stone = s.Under(Spell.Stone);
+        var input = down || stone || s.Burden == Burden.Helm ? given with { MoveX = 0, MoveY = 0, Buttons = Buttons.None } : dazed ? given with { Buttons = Buttons.None } : given;
         if (down)
             s.Down--;
         if (s.Stagger > 0)
@@ -224,6 +225,8 @@ public static partial class Locomotion
 
         float surface = world.WaterAt(feet, out Vector3 flow);
         float depth = float.IsNaN(surface) ? 0f : surface - feet.Y;
+        if (Treads(s, depth))
+            depth = 0f;
 
         Vector2 move = new(input.MoveX / 127f, input.MoveY / 127f);
         if (move.LengthSquared() > 1f)
@@ -387,11 +390,13 @@ public static partial class Locomotion
             if (s.Gliding)
                 (horizontal, vertical) = Glide(ref s, feet, vertical, move, direction, input.YawRadians, frames, tick);
             else
-                vertical = MathF.Max(vertical - Gravity * dt, -MaxFallSpeed);
+                vertical = s.Under(Spell.Feather) ? FallLikeAFeather(vertical) : MathF.Max(vertical - Gravity * dt, -MaxFallSpeed);
             grounded = SlideThroughAir(ref feet, ref horizontal, ref vertical, world, out Vector3 wall);
             if (!grounded && vertical is < 1f and > -MaxGrabSpeed && (input.Buttons & Buttons.Drop) == 0 && !loaded && TryGrab(ref s, feet, wall, direction, world))
                 horizontal = new Vector3(vertical = 0f);
         }
+
+        StandOnWater(s, ref feet, ref vertical, ref grounded, !fell && !jumped, world);
 
         if (s.Burden.Pulls())
             Haul(ref s, start, ref feet, ref horizontal, grounded, world, frames, tick);
@@ -420,7 +425,10 @@ public static partial class Locomotion
             // They have to feel the ground first, or a jump in this very moment would save them from any fall. It comes one tick later.
             s.ClickHeld = clicked = false;
         }
-        return UpdateAttack(ref s, input, clicked, world, frames, tick) || thrown;
+        bool attacked = UpdateAttack(ref s, input, clicked, world, frames, tick) || thrown;
+        if (called && !stone)
+            UseGift(ref s, input, fell, world, frames, tick);
+        return attacked;
     }
 
     public const float DodgeSpeed = 9f;

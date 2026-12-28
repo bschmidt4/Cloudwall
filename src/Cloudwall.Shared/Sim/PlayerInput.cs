@@ -15,6 +15,8 @@ public enum Buttons : ushort
     Guard = 16,
     /// <summary>A roll the way they move.</summary>
     Dodge = 32,
+    /// <summary>The power from a strange fruit.</summary>
+    Gift = 64,
 }
 
 /// <summary>One tick of what a player is pressing. This is the only way a client can influence movement.</summary>

@@ -16,7 +16,7 @@ public sealed partial class WorldCreatures
     /// <param name="Safe">Out of reach for every animal: swimming, or where new players arrive.</param>
     /// <param name="Cave">The cellar or cave they are in, or 0.</param>
     /// <param name="Glides">No animal starts to care about someone who glides past. One that hunts them already goes on for as long as it can reach them.</param>
-    /// <param name="Hidden">Which part closer they can come before they are noticed.</param>
+    /// <param name="Hidden">Which part closer they can come before they are noticed. Below 0 if they are noticed from further away than others.</param>
     /// <param name="Facing">Where they look, or null if that is not known.</param>
     /// <param name="Offers">What they hold out, unless they run.</param>
     /// <param name="Elsewhere">Whether they are near the ship of a crew, but not on it.</param>

@@ -19,7 +19,7 @@ public sealed record TraitRules(float Sharp, float Taut, float Tough, float Soar
     /// <summary>The traits that would do something for an item.</summary>
     public static IReadOnlyList<Trait> For(ItemKind kind)
     {
-        if (kind.Stack != 1 || kind.Large)
+        if (kind.Stack != 1 || kind.Large || kind.Found)
             return [];
         var all = new List<Trait>();
         void If(bool suits, Trait trait)

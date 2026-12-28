@@ -101,6 +101,10 @@
   // Of metal that only the large islands far out hold.
   { "id": "sky_sword", "name": "Sky sword", "kg": 1.4, "value": 240, "stack": 1, "uses": 500, "color": "8fc6e8", "weapon": { "damage": 34, "reach": 2.4, "seconds": 0.65 } },
   { "id": "glass_blade", "name": "Black glass blade", "kg": 1.2, "value": 32, "stack": 1, "uses": 50, "color": "26222e", "weapon": { "damage": 36, "reach": 2.2, "seconds": 0.65 } },
+  // Only found, never made, and no two are alike. This is only what they start from. See "finds" in rules.json.
+  { "id": "found_blade", "name": "Found blade", "kg": 1.8, "stack": 1, "color": "b0b4bc", "found": true, "weapon": { "damage": 30, "reach": 2.4, "seconds": 0.7 } },
+  // Teaches whoever eats it something nobody else can do. See "gifts" in rules.json. Nobody can tell beforehand what.
+  { "id": "strange_fruit", "name": "Strange fruit", "kg": 0.4, "stack": 1, "color": "e86aa6", "found": true, "fruit": true },
   // A "glide" is how many meters a glider flies for each one it sinks. Each flight wears it out by one.
   { "id": "glider", "name": "Glider", "kg": 4, "value": 15, "stack": 1, "uses": 40, "color": "d8b26a", "glide": 6 },
   { "id": "silk_glider", "name": "Silk glider", "kg": 2.5, "value": 90, "stack": 1, "uses": 100, "color": "bfe3f2", "glide": 8 },

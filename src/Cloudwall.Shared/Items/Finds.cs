@@ -1,0 +1,208 @@
+using System.Globalization;
+using Cloudwall.Shared.Net;
+using Cloudwall.Shared.World;
+
+namespace Cloudwall.Shared.Items;
+
+/// <summary>How rare a find is. Saved as a number, so only ever add to the end. The same goes for everything else that finds are made of.</summary>
+public enum FindGrade : byte { None, Odd, Relic, Wonder }
+
+public enum BladeForm : byte { None, Straight, Leaf, Broad, Curved, Cleaver, Flame, Hook, Split, Tooth,
+    /// <summary>No blade at all, but something to eat. See <see cref="Find.RollFruit"/>.</summary>
+    Fruit }
+
+public enum Stuff : byte { None, Iron, Bronze, BlackIron, PaleSteel, Bone, SkyIron, StarGlass, Ember, Moonstone, StormCopper }
+
+/// <param name="Reach">How many meters further it reaches than others of that length.</param>
+/// <param name="Heft">How heavy it is, compared with a plain one. What is heavy is slow and hits hard.</param>
+/// <param name="Crush">How much more stamina it costs to stop its blows.</param>
+/// <param name="Strange">Only found far out.</param>
+public sealed record FormKind(string Name, float Reach, float Heft, float Crush, bool Strange = false);
+
+/// <param name="Damage">How much more or less its blows do.</param>
+/// <param name="Metal">Whether it draws lightning.</param>
+/// <param name="Glow">How strongly it shines, from 0 to 1.</param>
+/// <param name="Says">What players are told about it.</param>
+public sealed record StuffKind(string Name, uint Color, float Heft, float Damage, float Crush, bool Metal, float Glow, string Says, bool Strange = false);
+
+/// <summary>How strong finds are, in damage a second, and what traders ask for them. From rules.json, under "finds".</summary>
+/// <param name="Spread">How much better or worse than that one can be, as a part of it.</param>
+/// <param name="MostDamage">What no blow of them goes beyond. A heavy strike does twice as much.</param>
+public sealed record FindRules(float Odd, float Relic, float Wonder, float Spread, int MostDamage, float OddValue, float RelicValue, float WonderValue)
+{
+    public string? Problem => !(Odd > 0f && Odd <= Relic && Relic <= Wonder && Wonder <= 200f) ? "odd, relic and wonder must be above 0, at most 200, and each at least as much as the one before"
+        : Spread is not (>= 0f and <= 0.5f) ? "spread must be 0 to 0.5" : MostDamage is not (>= 10 and <= 100) ? "mostDamage must be 10 to 100"
+        : OddValue is not (>= 0f and <= 10_000f) || RelicValue is not (>= 0f and <= 10_000f) || WonderValue is not (>= 0f and <= 10_000f) ? "the values must be 0 to 10000" : null;
+
+    public float RateOf(FindGrade grade) => grade switch { FindGrade.Wonder => Wonder, FindGrade.Relic => Relic, _ => Odd };
+    public float ValueOf(FindGrade grade) => grade switch { FindGrade.Wonder => WonderValue, FindGrade.Relic => RelicValue, _ => OddValue };
+}
+
+/// <summary>
+/// What makes one find different from all others: which parts it is made of and their measurements. The parts are saved rather than a single
+/// number they could be worked out from, so that old finds stay the same when new ways to make them are added.
+/// </summary>
+/// <param name="Trim">Which color its guard and ornament have, and <paramref name="Wrap"/> that of its grip.</param>
+/// <param name="Length">From 0 to 255, like the other measurements.</param>
+/// <param name="Bend">How far it bends back.</param>
+/// <param name="Might">How strong it is among those of its grade.</param>
+/// <param name="First">The beginning of its name, and <paramref name="Second"/> the end.</param>
+public readonly record struct Find(FindGrade Grade, BladeForm Form, Stuff Stuff, byte Guard, byte Grip, byte Pommel, byte Ornament, byte Trim, byte Wrap,
+    byte Length, byte Width, byte Bend, byte Might, byte First, byte Second)
+{
+    public const int Bytes = 15;
+    public const int Guards = 6, Grips = 4, Pommels = 5, Ornaments = 5, Colors = 12;
+    /// <summary>How many kinds of body strange fruits have. Only ever add to them.</summary>
+    public const int Bodies = 20;
+    /// <summary>From here on a blade takes both hands.</summary>
+    private const float Long = 2.85f;
+
+    private static readonly FormKind[] FormKinds =
+    [
+        new("Plain", 0f, 1f, 1f), new("Straight", 0f, 1f, 1f), new("Leaf-shaped", -0.05f, 0.95f, 1f), new("Broad", -0.1f, 1.25f, 1.25f), new("Curved", 0f, 0.85f, 1f), new("Cleaving", -0.15f, 1.3f, 1.4f),
+        new("Flame-shaped", 0.1f, 1.1f, 1.15f, true), new("Hooked", 0f, 1f, 1.35f, true), new("Split", 0.05f, 1.15f, 1.1f, true), new("Toothed", -0.1f, 0.9f, 1.2f, true), new("Strange", 0f, 1f, 1f, true),
+    ];
+
+    private static readonly StuffKind[] StuffKinds =
+    [
+        new("plain", 0xB0B4BC, 1f, 1f, 1f, false, 0f, ""),
+        new("iron", 0x8C98AC, 1f, 1.04f, 1f, true, 0f, "Iron bites a little deeper, but draws lightning"),
+        new("bronze", 0xE8A848, 1.05f, 1f, 1.35f, true, 0f, "Bronze is hard to block, but draws lightning"),
+        new("black iron", 0x474C63, 1.35f, 1.02f, 1.6f, true, 0f, "Black iron is heavy and breaks guards, but draws lightning"),
+        new("pale steel", 0xDCEBFF, 0.85f, 1f, 1f, true, 0f, "Pale steel is light and quick, but draws lightning"),
+        new("bone", 0xF4E6C0, 0.8f, 0.98f, 1f, false, 0f, "Bone is light and draws no lightning"),
+        new("sky iron", 0x86CCF4, 0.72f, 1f, 1f, false, 0.25f, "Sky iron weighs next to nothing and draws no lightning", true),
+        new("star glass", 0xC49CFF, 0.95f, 1.08f, 0.75f, false, 0.55f, "Star glass cuts deepest of all, but is easy to block", true),
+        new("ember stone", 0xFF7A3C, 1.15f, 1.02f, 1.2f, false, 0.9f, "Ember stone never stops glowing and lights the way", true),
+        new("moonstone", 0xB4FFE4, 0.9f, 1.03f, 1f, false, 0.7f, "Moonstone shines softly in the dark", true),
+        new("storm copper", 0x4CE0B0, 1.1f, 1.06f, 1.5f, true, 0.35f, "Storm copper hits like thunder, and draws lightning", true),
+    ];
+
+    /// <summary>What guards, ornaments and grips are painted in.</summary>
+    private static readonly uint[] Paints = [0xE8C04A, 0xD8DDE6, 0xD9713C, 0xC93A3A, 0x2F9E7A, 0x3A7BD5, 0x8A4FD0, 0xE86AA6, 0x3B3F4C, 0xF2EAD6, 0x64C8E8, 0x8FBF3F];
+
+    // Only ever add to the end of these, or old finds change their names.
+    private static readonly string[] Firsts = ["Ash", "Brim", "Cinder", "Dusk", "Elder", "Frost", "Gale", "Hollow", "Iron", "Jade", "Kestrel", "Lantern", "Mourn", "Night", "Oath", "Pale", "Quiet", "Raven", "Storm", "Thorn", "Umber", "Vesper", "Widow", "Yearn",
+        "Cloud", "Ember", "Grave", "Hush", "Moon", "Rift", "Salt", "Sun"];
+    private static readonly string[] Seconds = ["bite", "song", "fall", "tongue", "mark", "wake", "call", "reach", "tooth", "vow", "light", "end", "whisper", "splitter", "spite", "mercy", "dance", "hand", "feather", "sorrow", "gleam", "keeper", "thirst", "wing"];
+
+    public bool Made => Grade != FindGrade.None;
+    public FormKind Shape => FormKinds[(int)Form < FormKinds.Length ? (int)Form : 0];
+    public StuffKind Of => StuffKinds[(int)Stuff < StuffKinds.Length ? (int)Stuff : 0];
+    public uint TrimColor => Paints[Trim % Paints.Length];
+    public uint WrapColor => Paints[Wrap % Paints.Length];
+
+    /// <summary>Whether it is made only of what there is.</summary>
+    public bool Fine => Grade is > FindGrade.None and <= FindGrade.Wonder && Form > BladeForm.None && (int)Form < FormKinds.Length && Stuff > Stuff.None && (int)Stuff < StuffKinds.Length
+        && Guard < Guards && Grip < Grips && Pommel < Pommels && Ornament < Ornaments && Trim < Colors && Wrap < Colors && First < Firsts.Length && Second < Seconds.Length
+        && (Form != BladeForm.Fruit || Might < Bodies);
+
+    /// <summary>What it is, such as "Curved bronze blade".</summary>
+    public string Sort => Form == BladeForm.Fruit ? "Strange fruit" : $"{Shape.Name} {Of.Name} blade";
+    /// <summary>Only what is rare has a name of its own.</summary>
+    public string Name => Grade < FindGrade.Relic || Form == BladeForm.Fruit ? Sort : Firsts[First % Firsts.Length] + Seconds[Second % Seconds.Length];
+
+    /// <summary>How far it strikes, in meters. The longer it is, the further.</summary>
+    public float Reach => Math.Clamp(2.05f + 0.9f * Length / 255f + Shape.Reach, 1.95f, 3.05f);
+    private float Heft => Shape.Heft * Of.Heft * (0.75f + 0.5f * Width / 255f) * (0.8f + 0.5f * Length / 255f);
+
+    /// <summary>What such a thing is like. All of a grade are about as strong: what reaches far or breaks guards hits less hard for it.</summary>
+    public ItemKind Improve(ItemKind kind, FindRules rules)
+    {
+        if (Form == BladeForm.Fruit)
+            return kind with { Find = this, Color = WrapColor, Value = rules.ValueOf(Grade) };
+        if (!Made || kind.Weapon is not { } weapon)
+            return kind;
+        float reach = Reach, crush = Shape.Crush * Of.Crush;
+        bool both = reach >= Long;
+        float rate = rules.RateOf(Grade) * (1f + rules.Spread * (Might / 127.5f - 1f)) * Of.Damage * (1.08f - 0.24f * (reach - 2.05f)) * (both ? 1.08f : 1f) / (1f + 0.15f * MathF.Max(0f, crush - 1f));
+        // A heavy one that would hit too hard is quicker instead, or nobody would want it.
+        float seconds = Math.Clamp(0.36f + 0.27f * Heft, 0.45f, 0.8f);
+        seconds = MathF.Max(0.3f, MathF.Min(seconds, rules.MostDamage / rate));
+        // The game goes by whole ticks, so damage has to go by them too.
+        seconds = MathF.Round(seconds * SimConfig.TickRate) / SimConfig.TickRate;
+        return kind with
+        {
+            Name = Name, Find = this, Uses = 0, Color = Of.Color, Metal = Of.Metal, Grams = (int)MathF.Round(1800f * Heft), Value = rules.ValueOf(Grade),
+            Weapon = weapon with { Damage = Math.Min(rules.MostDamage, (int)MathF.Round(rate * seconds)), Reach = reach, Seconds = seconds, Crush = crush, TwoHanded = both },
+        };
+    }
+
+    /// <summary>One that nobody has ever seen, in the style of where it is found.</summary>
+    /// <param name="dice">Must come from something only the server knows.</param>
+    public static Find Roll(FindGrade grade, Craftwork style, ref Dice dice)
+    {
+        // Near the land they look like something a smith could have made. Far out anything goes.
+        byte Size(ref Dice d) => (byte)(style.Strange ? d.Next(256) : 60 + d.Next(136));
+        var form = dice.Next(3) > 0 ? style.Form : Craftwork.AnyForm(style.Strange, ref dice);
+        return new Find(grade, form, dice.Next(3) > 0 ? style.Main : style.Other, style.Guard, (byte)dice.Next(Grips), (byte)dice.Next(Pommels),
+            // The plainest have none.
+            grade == FindGrade.Odd ? (byte)0 : style.Ornament, style.Trim, dice.Next(2) == 0 ? style.Wrap : (byte)dice.Next(Colors),
+            Size(ref dice), Size(ref dice), Size(ref dice), (byte)dice.Next(256), (byte)dice.Next(Firsts.Length), (byte)dice.Next(Seconds.Length));
+    }
+
+    /// <summary>A strange fruit. Its parts only make its looks: might is its body, guard what grows on that, first and second the details, and grip and pommel are its pattern and stem. They have nothing to do with what it teaches,
+    /// which is decided when someone eats it, or people would soon know which to look for.</summary>
+    public static Find RollFruit(ref Dice dice) => new(FindGrade.Wonder, BladeForm.Fruit, (Stuff)((int)Stuff.SkyIron + dice.Next(5)), (byte)dice.Next(Guards), (byte)dice.Next(Grips), (byte)dice.Next(Pommels), 0,
+        (byte)dice.Next(Colors), (byte)dice.Next(Colors), (byte)dice.Next(256), (byte)dice.Next(256), (byte)dice.Next(256),
+        (byte)dice.Next(Bodies), (byte)dice.Next(Firsts.Length), (byte)dice.Next(Seconds.Length));
+
+    public void Write(PacketWriter w)
+    {
+        foreach (byte b in ToBytes())
+            w.Byte(b);
+    }
+
+    public static Find Read(ref PacketReader r)
+    {
+        Span<byte> all = stackalloc byte[Bytes];
+        for (int i = 0; i < Bytes; i++)
+            all[i] = r.Byte();
+        return From(all);
+    }
+
+    private byte[] ToBytes() => [(byte)Grade, (byte)Form, (byte)Stuff, Guard, Grip, Pommel, Ornament, Trim, Wrap, Length, Width, Bend, Might, First, Second];
+    private static Find From(ReadOnlySpan<byte> b) => new((FindGrade)b[0], (BladeForm)b[1], (Stuff)b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14]);
+
+    /// <summary>As saved.</summary>
+    public string ToText() => Convert.ToHexString(ToBytes());
+
+    public static Find Parse(string text)
+    {
+        // Once there is more to a find, older ones are shorter and have none of it.
+        if (text.Length is 0 or > 2 * Bytes || text.Length % 2 != 0)
+            throw new FormatException();
+        Span<byte> all = stackalloc byte[Bytes];
+        for (int i = 0; i < text.Length / 2; i++)
+            all[i] = byte.Parse(text.AsSpan(2 * i, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+        return From(all) is { Fine: true } find ? find : throw new FormatException();
+    }
+}
+
+/// <summary>
+/// How things are made in one place. Everything found on an island has the same look, and once the island is gone nothing like it is ever
+/// found again. It is no secret, unlike what lies in which chest.
+/// </summary>
+/// <param name="Strange">Whether it is far out, where things look like nothing on land.</param>
+public sealed record Craftwork(bool Strange, BladeForm Form, Stuff Main, Stuff Other, byte Guard, byte Ornament, byte Trim, byte Wrap)
+{
+    public static Craftwork Of(uint seed, bool strange)
+    {
+        var dice = new Dice(seed ^ 0x5F1D3C27u);
+        return Any(strange, ref dice);
+    }
+
+    public static Craftwork Any(bool strange, ref Dice dice)
+    {
+        var main = AnyStuff(strange, ref dice);
+        Stuff other;
+        do
+            // Even far out something of it may be ordinary.
+            other = AnyStuff(strange && dice.Next(3) > 0, ref dice);
+        while (other == main);
+        return new Craftwork(strange, AnyForm(strange, ref dice), main, other, (byte)dice.Next(Find.Guards), (byte)(1 + dice.Next(Find.Ornaments - 1)), (byte)dice.Next(Find.Colors), (byte)dice.Next(Find.Colors));
+    }
+
+    internal static BladeForm AnyForm(bool strange, ref Dice dice) => strange && dice.Next(4) > 0 ? (BladeForm)((int)BladeForm.Flame + dice.Next(4)) : (BladeForm)((int)BladeForm.Straight + dice.Next(5));
+    private static Stuff AnyStuff(bool strange, ref Dice dice) => (Stuff)((int)(strange ? Stuff.SkyIron : Stuff.Iron) + dice.Next(5));
+}

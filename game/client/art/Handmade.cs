@@ -34,9 +34,10 @@ public static class Handmade
             return this;
         }
 
-        public ArrayMesh Done()
+        /// <param name="mesh">Where to put it, if that is there already.</param>
+        public ArrayMesh Done(ArrayMesh? mesh = null)
         {
-            var mesh = new ArrayMesh();
+            mesh ??= new ArrayMesh();
             foreach (var (material, tool) in _tools)
             {
                 tool.Commit(mesh);

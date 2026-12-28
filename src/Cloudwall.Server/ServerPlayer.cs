@@ -115,6 +115,9 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public Vitals Vitals = new();
     /// <summary>The essences they took in.</summary>
     public Powers Powers;
+    /// <summary>What the power in there does, worked out for <see cref="GiftKnown"/>.</summary>
+    public SpellKind? GiftKind;
+    public Gift GiftKnown;
     /// <summary>What the player was last told about them.</summary>
     public (byte Most, byte Health, byte Food, byte Water, sbyte Exposure, sbyte Feels, byte Flags, byte Effect, byte Tens, byte Poison)? ShownVitals;
     public uint NextDrinkTick, NextEatTick, NextMendTick, NextInspectTick;
@@ -182,7 +185,7 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>How far up they looked with their last input.</summary>
     public float Pitch;
     /// <summary>What others have been told is in hand, on the shoulder and worn: one more than the item, or 0 for nothing.</summary>
-    public (uint Hand, uint Shoulder, uint Head, uint Body, uint Arm, Ridden? Rides) ShownHeld;
+    public (uint Hand, Find Find, uint Shoulder, uint Head, uint Body, uint Arm, Ridden? Rides, Spell Under) ShownHeld;
     /// <summary>What is on the shoulder, and the id it has in saves.</summary>
     public ItemStack Shoulder;
     public uint ShoulderId;

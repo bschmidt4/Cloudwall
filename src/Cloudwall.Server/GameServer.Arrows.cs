@@ -317,6 +317,8 @@ public sealed partial class GameServer
         if (!arrow.Peaceful && _options.Data.Combat is { } rules && !InPeace(target, rules))
         {
             float damage = arrow.DamageAt(place);
+            if (arrow.Shot.Look is ShotLook.Fire or ShotLook.FireArrow)
+                damage *= Weakly(target, Flaw.Fire);
             Vector3 source = target.World - flying;
             result = DefendShot(target, source, ref damage, arrow.Shot.Look is ShotLook.Arrow or ShotLook.FireArrow ? 0f : 0.5f);
             if (Warded(target, ref damage))

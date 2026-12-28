@@ -18,7 +18,7 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
         public double StruckAt { get; set; } = -10;
     }
 
-    private static readonly Lazy<AudioStreamWav> Whoosh = new(() => MakeWind(0.7f, 5f)), Flame = new(() => MakeWind(0.45f, 9f)), Chime = new(() => MakeChime(330f)), Pop = new(() => MakeChime(660f));
+    private static readonly Lazy<AudioStreamWav> Whoosh = new(() => MakeWind(0.7f, 5f)), Flame = new(() => MakeWind(0.45f, 9f)), Chime = new(() => MakeChime(330f)), Pop = new(() => MakeChime(660f)), Thud = new(MakeThud);
     private readonly Dictionary<uint, Dome> _domes = [];
     private readonly List<RemoteArrow> _ended = [];
     private double _time;
@@ -63,6 +63,23 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
 
     private const int SimTicks = Shared.SimConfig.TickRate;
 
+    private static string Called(Spell deed) => deed switch
+    {
+        Spell.Bolt => "throw fire", Spell.Gust => "push everyone back", Spell.Ward => "raise a dome", Spell.Blink => "jump through the air", Spell.Pull => "pull everyone closer", Spell.Quake => "stamp",
+        Spell.Stone => "turn to stone", Spell.Feather => "become light", Spell.Tread => "walk on water", Spell.Leap => "leap", _ => "heal",
+    };
+
+    /// <summary>What someone's own power does and when they can use it again, or "" without one.</summary>
+    public static string Line(in MoveState me) => me.Gift == Spell.None ? ""
+        : $"C: {Called(me.Gift)}{(me.GiftFor > 0 ? $", {(me.GiftFor + SimTicks - 1) / SimTicks} s left" : me.GiftWait > 0 ? $", again in {(me.GiftWait + SimTicks - 1) / SimTicks} s" : "")}";
+
+    /// <summary>Why someone can't use their power right now, or null if they can or already see it.</summary>
+    public string? WhyNot(in MoveState me, Shared.Items.Gift gift) => me.GiftWait > 0 ? null
+        : me.GiftCost == MoveState.NoPrice ? gift.Price switch { Shared.Items.Price.Food => "You are too hungry for that.", Shared.Items.Price.Water => "You are too thirsty for that.", _ => "You are too weak for that." }
+        : me.GiftCost > 0 && (me.Has(MoveFlags.Exhausted) || me.Stamina < me.GiftCost) ? "You are too short of breath for that."
+        : me.Swimming || me.Climbing || me.Gliding || me.Burden != Burden.None || me.Rope > 0f ? "You need to stand on your own feet for that."
+        : me.Gift == Spell.Leap && !me.Grounded ? "You can only leap from the ground." : null;
+
     /// <param name="at">Where their feet are, or were before a jump.</param>
     private void OnCast(uint by, Spell spell, NVector3 at, float yaw, float pitch)
     {
@@ -76,6 +93,32 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
             case Spell.Gust:
                 effects.Burst(chest + way, 36, 0.5, 9f, 16f, 0f, ChargeField.Smoke(0.14f), way, 38f);
                 effects.Play(Whoosh.Value, chest, 14f, 90f);
+                break;
+            case Spell.Pull:
+                // From far away towards them
+                effects.Burst(chest + way * 7f, 40, 0.6, 7f, 13f, 0f, ChargeField.Smoke(0.12f), -way, 30f);
+                effects.Play(Whoosh.Value, chest, 14f, 90f);
+                break;
+            case Spell.Quake:
+                effects.Burst(at.ToGodot() + new Vector3(0f, 0.15f, 0f), 70, 0.7, 6f, 11f, 0f, ChargeField.Smoke(0.2f), Vector3.Up, 90f);
+                effects.Burst(at.ToGodot() + new Vector3(0f, 0.2f, 0f), 24, 0.9, 3f, 7f, -16f, new BoxMesh { Size = new Vector3(0.12f, 0.09f, 0.1f), Material = Art.Arts.Stuff("rock-grey", new Color(1.2f, 1.2f, 1.25f), 0.4f) });
+                effects.Play(Thud.Value, chest, 18f, 110f);
+                break;
+            case Spell.Stone:
+                effects.Burst(chest, 26, 0.6, 1f, 3f, -10f, new BoxMesh { Size = Vector3.One * 0.07f, Material = Art.Arts.Stuff("rock-grey", new Color(1.3f, 1.3f, 1.35f), 0.4f) });
+                effects.Play(Thud.Value, chest, 9f, 50f);
+                break;
+            case Spell.Feather or Spell.Leap:
+                effects.Burst(at.ToGodot() + new Vector3(0f, 0.2f, 0f), 30, 0.7, 1.5f, 5f, 0f, ChargeField.Smoke(0.12f), Vector3.Up, spell == Spell.Leap ? 90f : 50f);
+                effects.Play(Whoosh.Value, chest, 10f, 60f);
+                break;
+            case Spell.Tread:
+                effects.Burst(at.ToGodot() + new Vector3(0f, 0.1f, 0f), 30, 0.7, 1f, 4f, -6f, ChargeField.Glowing(0.05f, new Color(0.45f, 0.85f, 1f)), Vector3.Up, 70f);
+                effects.Play(Chime.Value, chest, 8f, 50f);
+                break;
+            case Spell.Mend:
+                effects.Burst(chest, 40, 1.1, 0.6f, 3f, 1.2f, ChargeField.Glowing(0.06f, new Color(0.55f, 1f, 0.6f)), Vector3.Up, 180f);
+                effects.Play(Chime.Value, chest, 10f, 60f);
                 break;
             case Spell.Blink:
                 effects.Burst(chest, 30, 0.5, 0.5f, 3f, 1f, ChargeField.Glowing(0.07f, new Color(0.6f, 0.75f, 1f)), Vector3.Up, 180f);
@@ -174,6 +217,17 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
         {
             low += (random.NextSingle() * 2f - 1f - low) * (0.12f + 0.25f * MathF.Exp(-t * 6f));
             return low * 1.6f * MathF.Min(1f, t * 25f) * MathF.Exp(-t * fades);
+        });
+    }
+
+    private static AudioStreamWav MakeThud()
+    {
+        var random = new Random(9);
+        float low = 0f;
+        return ChargeField.Sound(0.6f, false, t =>
+        {
+            low += (random.NextSingle() * 2f - 1f - low) * 0.08f;
+            return (0.7f * MathF.Sin(MathF.Tau * (38f + 50f * MathF.Exp(-t * 18f)) * t) + low * 1.5f) * MathF.Min(1f, t * 200f) * MathF.Exp(-t * 8f);
         });
     }
 

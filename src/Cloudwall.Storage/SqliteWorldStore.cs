@@ -15,7 +15,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 30;
+    private const int Version = 31;
 
     /// <summary>By name, because worlds of different ages have them in different orders.</summary>
     private const string PlayerColumns = "name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known, health, food, water, exposure, wet, effect, effect_for, effect_strength, slept, fate, cause, fate_by, bed_ready, powers, clan_ready, jobs, figure, identity";
@@ -284,6 +284,7 @@ public sealed class SqliteWorldStore : IWorldStore
                 CREATE TABLE losses (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, name TEXT NOT NULL, how TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL,
                     items TEXT NOT NULL, bag INTEGER NOT NULL, given INTEGER NOT NULL);
                 """);
+        // Version 31 changed no tables, but older ones could not read what makes finds different, nor what strange fruits taught someone.
         if (version != Version)
             Run("INSERT OR REPLACE INTO facts VALUES ('version', $a)", ("$a", Version.ToString(CultureInfo.InvariantCulture)));
         transaction.Commit();
@@ -292,9 +293,10 @@ public sealed class SqliteWorldStore : IWorldStore
     /// <summary>
     /// Items as text, such as "0 stone 5 0;3 plank 2 0": slot, item, count and wear. Meals are followed by what they are mostly made of,
     /// food, water, effect, minutes, strength, grade, style and what comes second, such as "4 meal 1 0 trout,26,6,Warming,9,2,Good,Fried,root". Old ones end after the minutes. Relics have a - there, and then their traits: "5 bow 1 0 - Taut,Quick".
+    /// Finds have what they are made of after that: "5 found_blade 1 0 - None 0204030102000105078A40207F0C11".
     /// </summary>
     private static string Write(SavedStack[] stacks) =>
-        string.Join(';', stacks.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.Slot} {s.Item} {s.Count} {s.Wear}{(s.Meal is { } m ? $" {m.Main},{m.Food},{m.Water},{m.Effect},{m.Minutes},{m.Strength},{m.Grade},{m.Style},{m.Side}" : "")}{(s.Traits == Trait.None ? "" : (s.Meal == null ? " - " : " ") + s.Traits.ToString().Replace(", ", ","))}")));
+        string.Join(';', stacks.Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.Slot} {s.Item} {s.Count} {s.Wear}{(s.Meal is { } m ? $" {m.Main},{m.Food},{m.Water},{m.Effect},{m.Minutes},{m.Strength},{m.Grade},{m.Style},{m.Side}" : "")}{(s.Traits == Trait.None && !s.Find.Made ? "" : (s.Meal == null ? " - " : " ") + s.Traits.ToString().Replace(", ", ","))}{(s.Find.Made ? " " + s.Find.ToText() : "")}")));
 
     private static SavedMeal ReadMeal(string text)
     {
@@ -313,7 +315,7 @@ public sealed class SqliteWorldStore : IWorldStore
         try
         {
             return [.. text.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(part => part.Split(' ')).Select(f =>
-                new SavedStack(int.Parse(f[0], CultureInfo.InvariantCulture), f[1], int.Parse(f[2], CultureInfo.InvariantCulture), int.Parse(f[3], CultureInfo.InvariantCulture), f.Length > 4 && f[4] != "-" ? ReadMeal(f[4]) : null, f.Length > 5 ? ReadTraits(f[5]) : Trait.None))];
+                new SavedStack(int.Parse(f[0], CultureInfo.InvariantCulture), f[1], int.Parse(f[2], CultureInfo.InvariantCulture), int.Parse(f[3], CultureInfo.InvariantCulture), f.Length > 4 && f[4] != "-" ? ReadMeal(f[4]) : null, f.Length > 5 ? ReadTraits(f[5]) : Trait.None, f.Length > 6 ? Find.Parse(f[6]) : default))];
         }
         catch (Exception e) when (e is FormatException or OverflowException or IndexOutOfRangeException)
         {

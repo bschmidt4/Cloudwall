@@ -37,6 +37,12 @@ public sealed partial class GameServer
             return;
         WearTool(p);
         p.World = PlaceOf(p);
+        Do(p, input, before, spell, staff);
+    }
+
+    /// <param name="by">What did it, if it was a staff.</param>
+    private void Do(ServerPlayer p, in PlayerInput input, Vector3 before, SpellKind spell, ItemKind by)
+    {
         _writer.Begin(MessageType.SpellCast).VarUInt(p.Id);
         _writer.Byte((byte)spell.Does);
         _writer.Vector3(spell.Does == Spell.Blink ? before : p.World);
@@ -48,18 +54,21 @@ public sealed partial class GameServer
         switch (spell.Does)
         {
             case Spell.Bolt:
-                Loose(p, input, spell.Bolt!, 1f, new Shot(staff, spell.Strength, ShotLook.Fire, Breaks: spell.Burns));
+                Loose(p, input, spell.Bolt!, 1f, new Shot(by, spell.Strength, ShotLook.Fire, Breaks: spell.Burns));
                 break;
-            case Spell.Gust:
+            case Spell.Gust or Spell.Pull or Spell.Quake:
                 Blow(p, input, spell);
                 break;
             case Spell.Ward:
                 Protect(p, spell);
                 break;
+            case Spell.Mend:
+                Mend(p, spell);
+                break;
         }
     }
 
-    /// <summary>Throws back everyone in front, and turns whatever flies there.</summary>
+    /// <summary>Throws back everyone in front, and turns whatever flies there. Or drags them closer, or throws back everyone around.</summary>
     private void Blow(ServerPlayer p, in PlayerInput input, SpellKind gust)
     {
         Vector3 eyes = Eyes(p), way = CannonRules.Way(input.YawRadians, input.PitchRadians), flat = CannonRules.Way(input.YawRadians, 0f);
@@ -68,7 +77,18 @@ public sealed partial class GameServer
         {
             Vector3 to = at - eyes;
             float distance = to.Length();
+            if (gust.Does == Spell.Quake)
+                return distance > gust.Reach ? 0f : 1f - 0.5f * distance / gust.Reach;
             return distance > gust.Reach || distance > 1f && Vector3.Dot(to, way) < SpellKind.GustCos * distance && Vector3.Dot(to, flat) < SpellKind.GustCos * distance ? 0f : 1f - 0.5f * distance / gust.Reach;
+        }
+        // Where something there is thrown, and how fast
+        Vector3 Thrown(Vector3 at, float share)
+        {
+            Vector3 away = (at - eyes) with { Y = 0f };
+            float distance = away.Length();
+            away = distance > 0.1f ? away / distance : flat;
+            // About so fast that they come to lie in front of them
+            return gust.Does switch { Spell.Pull => away * -MathF.Min(gust.Strength, MathF.Sqrt(MathF.Max(0f, distance - 1.5f) * 11f)), Spell.Quake => away * (gust.Strength * share), _ => flat * (gust.Strength * share) };
         }
         if (_options.Data.Combat is { } rules && !InPeace(p, rules))
         {
@@ -80,7 +100,8 @@ public sealed partial class GameServer
                 {
                     StopMaking(target);
                     EndLine(target);
-                    KnockDown(target, flat * (gust.Strength * share) + new Vector3(0f, gust.Strength * 0.4f * share, 0f));
+                    Vector3 thrown = Thrown(chest, share);
+                    KnockDown(target, thrown + new Vector3(0f, thrown.Length() * 0.4f, 0f));
                 }
         }
         foreach (uint id in p.Creatures.ToList())
@@ -93,9 +114,12 @@ public sealed partial class GameServer
                 Provoke(c.Frame, p);
                 if (c.Party != null)
                     Robbed(p, c, killed: false, place);
-                Vector3 along = Frames.At(c.Frame, CurrentTick).In(flat);
-                herd.Shove(c, CurrentTick, new Vector2(along.X, along.Z), gust.Reach * 0.6f * share);
+                Vector3 thrown = Thrown(place, share), along = Frames.At(c.Frame, CurrentTick).In(Vector3.Normalize(thrown + flat * 1e-3f));
+                float far = gust.Does == Spell.Pull ? MathF.Max(0f, Vector2.Distance(new(place.X, place.Z), new(eyes.X, eyes.Z)) - 1.5f) : gust.Reach * 0.6f * share;
+                herd.Shove(c, CurrentTick, new Vector2(along.X, along.Z), far);
             }
+        if (gust.Does != Spell.Gust)
+            return;
         foreach (var arrow in _arrows.ToList())
         {
             // Balls of stone are too heavy and too fast.

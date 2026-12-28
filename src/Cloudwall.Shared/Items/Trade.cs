@@ -86,7 +86,7 @@ public sealed record TradeRules(ItemKind Coin, int Parties, float ReturnMinutes,
     {
         if (stack.Empty)
             return 0;
-        var kind = data.Items[stack.Item];
+        var kind = data.KindOf(stack);
         float worn = kind.Uses > 0 ? 1f - (float)stack.Wear / kind.Uses : 1f;
         return (int)MathF.Floor(kind.Value * stack.Count * BuysFor * (wanted ? WantedFor : 1f) * (stack.Traits != Trait.None ? RelicFor : 1f) * worn + 0.001f);
     }

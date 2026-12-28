@@ -224,6 +224,7 @@ public sealed partial class GameServer
         ListenToPlates();
         BurnCharges();
         FadeWards();
+        Echo();
         foreach (var p in _players.Values)
             p.Record(CurrentTick);
         SpreadFires();
@@ -616,6 +617,7 @@ public sealed partial class GameServer
         StopMaking(p);
         EndLine(p);
         LetGo(p);
+        _echoes.RemoveAll(e => e.By == p.Id);
         if (!p.God)
             LosePack(p, cause, HowOf(cause, p, by));
         Spawn(p);
@@ -1057,9 +1059,9 @@ public sealed partial class GameServer
             p.InputBudget = MathF.Max(0f, p.InputBudget - 1f);
             // Nobody let go of any button, so nothing may strike, no glider folds, and they keep looking where they looked.
             p.State.Windup = 0;
-            bool click = p.State.ClickHeld;
+            (bool click, bool gift) = (p.State.ClickHeld, p.State.GiftHeld);
             StepPlayer(p, new PlayerInput(p.LastSequence, 0, 0, (ushort)(int)MathF.Round(FacingOf(p) / PlayerInput.YawToRadians), p.LastButtons & Buttons.Jump));
-            p.State.ClickHeld = click;
+            (p.State.ClickHeld, p.State.GiftHeld) = (click, gift);
         }
         p.World = PlaceOf(p);
         EndBurden(p);
@@ -1151,6 +1153,11 @@ public sealed partial class GameServer
             p.GuardTick = CurrentTick;
         p.Tired = before.Has(MoveFlags.Exhausted);
         p.Pitch = input.PitchRadians;
+        if (p.State.Gifted)
+        {
+            p.World = PlaceOf(p);
+            Give(p, input, Frames.At(before.Frame, CurrentTick).ToWorld(before.Position));
+        }
         if (!attacks)
             return;
         StopMaking(p);
@@ -1292,11 +1299,13 @@ public sealed partial class GameServer
             _writer.Byte((byte)SlumberOf(other));
             _writer.Byte((byte)other.Figure);
             _writer.VarUInt(other.ShownHeld.Hand);
+            WriteFind(other.ShownHeld.Find);
             _writer.VarUInt(other.ShownHeld.Shoulder);
             _writer.VarUInt(other.ShownHeld.Head);
             _writer.VarUInt(other.ShownHeld.Body);
             _writer.VarUInt(other.ShownHeld.Arm);
             Ridden.Write(_writer, other.ShownHeld.Rides);
+            _writer.Byte((byte)other.ShownHeld.Under);
         }
         Send(viewer.Peer, Delivery.Reliable);
         foreach (var other in _entered)

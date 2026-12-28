@@ -312,6 +312,29 @@ Chosen by Claude to keep going, and to be confirmed by playing. The numbers are 
 - **Names** belong to the computer that used them first. A secret key in the player's own folder (`player.key`) signs each greeting, and the server only knows its public half. Names from older worlds go to whoever joins with them first. Someone who stays for less than 10 seconds and changes nothing keeps no name.
 - **Not covered yet:** what is sent after joining is not encrypted, so someone in between could read or disturb it. Steam's network takes care of that in Milestone 9.
 
+## Finds (endless loot)
+
+Decided by the user: finds are stronger than anything that can be made, the game explains them, they can't be taken apart, they never wear out, and they look believable near the land and stranger further out. The plan is in [plans/endless-loot.md](plans/endless-loot.md). So far there are blades and strange fruits. Numbers are under "finds" in `rules.json`, and parts and materials in `Finds.cs`.
+
+- **Made of parts.** Nine shapes, ten materials, guard, grip, pommel, ornament, colors and measurements. They decide both the look and what it does: a longer blade reaches further, a heavy one is slow and hits hard, and each material has one property.
+- **Three grades.** Odd ones do about 47 damage a second, relics 60 and wonders 70. The best sword that can be made does 52. No blow does more than 48, so a heavy strike never kills someone who is well. Wonders are only found far out.
+- **Island styles.** The seed of an island decides which shape, two materials, guard, ornament and colors things found there have. What is in which chest stays a secret of the server.
+- **Saved as parts**, never as a seed, so that new kinds don't change old finds. Only add to the end of the lists in `Finds.cs`.
+- **They replace** the relic swords with traits in all chests. Those that people already have stay as they are, and so do all other relics for now.
+- Pirates hunt whoever carries a relic or a wonder, as they are worth more than 120 coins.
+
+### Strange fruits
+
+Decided by the user: a fruit nobody knows beforehand, which gives a power for good. One power per person, kept through death, each with a weakness, and no two people have the same one, though similar ones are fine. Their skin is made of moving signs, to look confusing and strange.
+
+- **A power is a deed, a way, a price and a weakness**, such as a leap that leaves fire behind, costs food, and makes falls hurt more. Lists are in `Gifts.cs`, numbers under "gifts" in `rules.json`. Only add to the end of the lists.
+- **Rolled when eaten**, by the server, so that looks tell nothing and nobody gets what someone else has.
+- **Used with C.** The deeds run in the same code as spells of staffs, and movement is predicted (`Locomotion.Gift.cs`).
+- **What lasts, such as walking on water, only starts to rest once it is over**, or it would never end.
+- **Another fruit replaces the power.** In the hand it refuses. In the pack it warns first.
+- **Any shape**, decided by the user, as long as the stem comes out at the top. `FruitBody.cs` has 20 kinds of body (balls, stars, rings, knots, coils, clusters, hands, cages, corals and so on), with horns, warts, dents or sprouts on them, wound up, bent or leaning. They grow on another thread, as one takes up to half a second.
+- **Looks:** `Fruits.cs` and `fruit.gdshader`. Signs stream in columns over a painted pattern and stay the same size on the screen until they would be too small to read.
+
 ## The full sky (decided for Milestone 7)
 
 Decided by the user: islands are never permanent, near or far. They always move, their size decides how long they stay, and in the end they fall away or travel so far that they are gone for good. The rest is Claude's, to be confirmed by playing. The numbers are in `game/data/rules.json` under "islands" and "treasure".

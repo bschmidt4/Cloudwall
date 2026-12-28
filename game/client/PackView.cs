@@ -24,6 +24,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     private readonly StyleBoxTexture _weightFill = Skin.Fill();
     private readonly Label _weightText = new(), _powers = new(), _hint = new();
     public static readonly Color RelicColor = new(1f, 0.85f, 0.4f);
+    public static readonly Color WonderColor = new(1f, 0.55f, 0.9f);
     private readonly Label _held = new() { Visible = false };
     private readonly List<Slot> _slots = [];
     private readonly GridContainer _wornGrid = new() { Columns = Pack.WornSlots };
@@ -58,6 +59,12 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
                 session.Wear(slot);
             return "wear it";
         }
+        if (kind.Fruit)
+        {
+            if (really)
+                session.Absorb(slot);
+            return session.Powers.Gift.Made ? "eat it, and lose the power you have" : "eat it";
+        }
         if (kind.Grants is { } power)
         {
             if (!session.Gains(power))
@@ -72,6 +79,10 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             session.Eat(slot);
         return kind.Holds > 0 ? "drink" : "eat it";
     }
+
+    private static bool Plain(in ItemStack stack) => stack.Traits == Trait.None && !stack.Find.Made;
+    /// <summary>What color its name has: that of relics if it is as rare as one.</summary>
+    public static Color ColorOf(in ItemStack stack) => stack.Traits != Trait.None || stack.Find.Grade == FindGrade.Relic ? RelicColor : stack.Find.Grade == FindGrade.Wonder ? WonderColor : Colors.White;
 
     /// <summary>What there is to know about something, or "".</summary>
     private string About(in ItemStack stack)
@@ -89,8 +100,10 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             return "";
         var kind = session.Data.KindOf(stack);
         return kind.Vessel is { } vessel ? $"take it in hand and press E at a campfire to cook. Holds {vessel.Most} ingredients{(vessel.Sips > 0 ? " and water" : ". Quick, but things burn easily in it")}"
+            : kind.Fruit ? session.Powers.Gift.Made ? "teaches you something else than you can do now, which you would lose for good" : "teaches whoever eats it something that nobody else in the world can do, for good. Nobody can tell beforehand what"
             : kind.Grants is { } power ? session.Gains(power) ? $"{Doing(power)} {Gain(session.Powers[power] + 1) - Gain(session.Powers[power]):0.#}% more, for good" : "you have taken in all that can help you"
             : kind.Holds > 0 ? stack.Wear >= kind.Holds ? "empty. Press E beside water to fill it" : $"water for {kind.Holds - stack.Wear} {(kind.Holds - stack.Wear == 1 ? "drink" : "drinks")}"
+            : kind is { Find: { Made: true } find, Weapon: { } f } ? $"{(find.Grade >= FindGrade.Relic ? $"{find.Sort}. " : "")}Does {f.Damage}, or {f.Damage / f.Seconds:0} a second, and reaches {f.Reach:0.0} m{(f.TwoHanded ? " with both hands" : "")}. {find.Of.Says}. {(find.Shape.Crush >= 1.2f ? "Its shape makes it hard to block. " : "")}Never wears out"
             : kind.Weapon is { } w ? $"does {w.Damage}, reaches {w.Reach:0.#} m{(w.TwoHanded ? ", takes both hands" : "")}. Click to strike, hold for a heavy one, right-click to guard"
             : kind.Bow is { Gun: true } g ? $"does {g.Damage} up to {g.Range:0} meters away, and less beyond. Hold to aim, let go to fire, right-click to lower it"
             : kind.Spell is { } spell ? $"click to {MagicField.Describe(spell)}. Costs {spell.Cost}% of your breath"
@@ -179,6 +192,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         worn.AddChild(_wornGrid);
         worn.AddChild(new Label { Text = "What you wear", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter });
         _powers.AddThemeColorOverride("font_color", RelicColor);
+        _powers.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         foreach (var child in new Control[] { _grid, worn, _weight, _weightText, _powers, _hint })
             box.AddChild(child);
         AddChild(_held);
@@ -236,8 +250,10 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         _weightText.Text = $"{pack.Grams / 1000f:0.0} of {pack.MaxGrams / 1000f:0} kg" +
             (pack.Slow > 0 ? $", {pack.Slow}% slower" : $", slows you above {pack.ComfortGrams / 1000f:0} kg");
         var powers = Enum.GetValues<Power>().Where(p => session.Powers[p] > 0).Select(p => $"{p.ToString().ToLowerInvariant()} +{Gain(session.Powers[p]):0.#}%").ToList();
-        _powers.Visible = powers.Count > 0;
-        _powers.Text = $"From essences: {string.Join(", ", powers)}";
+        var gift = session.Powers.Gift;
+        _powers.Visible = powers.Count > 0 || gift.Made;
+        _powers.Text = (powers.Count > 0 ? $"From essences: {string.Join(", ", powers)}" : "") + (powers.Count > 0 && gift.Made ? "\n" : "")
+            + (gift.Made && session.Data.Gifts is { } rules ? Controls.Say($"{gift.Name}: {gift.Tells(rules)}. Press C") : "");
         // What was being dragged may be gone, or something else may have taken its place.
         var source = _fromChest ? session.Chest : pack;
         if (_from >= 0 && (source == null || _from >= source.All.Count || source.All[_from] is var now && (now.Empty || !now.Same(_dragged))))
@@ -261,11 +277,11 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
                 continue;
             }
             var kind = session.Data.KindOf(stack);
-            slot.Name.Modulate = stack.Traits == Trait.None ? Colors.White : RelicColor;
+            slot.Name.Modulate = ColorOf(stack);
             slot.Picture.Show(kind, session.Data.ColorOf(stack));
             // The names of relics are longer.
-            slot.Name.AddThemeFontSizeOverride("font_size", stack.Traits == Trait.None ? 12 : 11);
-            slot.Name.AddThemeConstantOverride("line_spacing", stack.Traits == Trait.None ? -1 : -3);
+            slot.Name.AddThemeFontSizeOverride("font_size", Plain(stack) ? 12 : 11);
+            slot.Name.AddThemeConstantOverride("line_spacing", Plain(stack) ? -1 : -3);
             slot.Name.Text = session.Data.NameOf(stack);
             slot.Count.Text = Amount(kind, stack);
         }

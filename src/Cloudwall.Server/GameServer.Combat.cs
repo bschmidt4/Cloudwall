@@ -149,6 +149,10 @@ public sealed partial class GameServer
         // Nothing saves anyone from a deep fall or what else kills at once.
         if (amount < p.Vitals.Most && _options.Data.Cooking is { } cooking)
             amount *= cooking.Suffers(p.Vitals.Effect, p.Vitals.Strength);
+        if (cause == DeathCause.Burnt)
+            amount *= Weakly(p, Flaw.Fire);
+        if (p.State.Under(Spell.Stone) && !GetsThroughStone(cause))
+            amount *= Gift.StoneFeels;
         p.Vitals.Hurt(amount, rules.HealDelay);
         if (by != null && by != p)
         {
@@ -183,7 +187,11 @@ public sealed partial class GameServer
         if (_options.Data.Combat is not { } rules || before.Grounded || before.Climbing || before.Swimming || !p.State.Grounded || !(before.Velocity.Y < 0f))
             return false;
         p.World = PlaceOf(p);
-        float harm = rules.FallHarm(MathF.Min(Locomotion.MaxFallSpeed, Locomotion.Gravity * SimConfig.TickDelta - before.Velocity.Y));
+        float speed = MathF.Min(Locomotion.MaxFallSpeed, Locomotion.Gravity * SimConfig.TickDelta - before.Velocity.Y);
+        // Legs that leap that high can take as much when they come down.
+        if (p.State.Gift == Spell.Leap)
+            speed = MathF.Sqrt(MathF.Max(0f, speed * speed - p.State.GiftReach * p.State.GiftReach / 100f));
+        float harm = rules.FallHarm(speed) * Weakly(p, Flaw.Falls);
         // Someone fast can reach the bottom of a river within one step, before they count as swimming.
         if (_collision.WaterAt(p.World, out _) - p.World.Y is > 0f and var depth)
             harm *= MathF.Max(0f, 1f - depth / CombatRules.SoftWater);
@@ -203,7 +211,8 @@ public sealed partial class GameServer
     /// <param name="velocity">What throws them, along the axes of the world.</param>
     private void KnockDown(ServerPlayer p, Vector3 velocity)
     {
-        if (p.Asleep)
+        // Nothing moves stone.
+        if (p.Asleep || p.State.Under(Spell.Stone))
             return;
         LetGo(p);
         p.State.Knock(Frames.At(p.State.Frame, CurrentTick).In(velocity), CombatRules.DownTicks);

@@ -222,7 +222,7 @@ public sealed partial class GameServer
         if (ship.Home.Pieces.FirstOrDefault(p => p.Shape == PieceShape.Chest) is { } chest)
             // A larger ship has robbed more people.
             for (int i = ship.Home.Pieces.Count(p => p.Shape == PieceShape.Cannon) > 2 ? 2 : 1; i > 0; i--)
-                foreach (var stack in rules.Loot.Fill(ref dice))
+                foreach (var stack in rules.Loot.Fill(ref dice, strange: true))
                     _pieceInfo[chest.Id].Chest!.Add(stack);
         Man(ship, rules);
         return ship;
@@ -754,7 +754,7 @@ public sealed partial class GameServer
         foreach (var (form, pose) in island.Shape.CampThings())
         {
             bool chest = form.Kind == ObjectKind.Cache;
-            uint id = Objects.AddProp(pose, form, chest ? rules.HideoutLoot.Fill(ref dice) : null, guarded: chest, frame: island.Id);
+            uint id = Objects.AddProp(pose, form, chest ? rules.HideoutLoot.Fill(ref dice, Craftwork.Of(island.Frame.ShapeSeed, strange: true)) : null, guarded: chest, frame: island.Id);
             its.Things.Add(id);
             if (chest)
                 its.Chest = id;

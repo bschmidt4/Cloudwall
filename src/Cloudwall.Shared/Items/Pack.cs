@@ -5,24 +5,27 @@ namespace Cloudwall.Shared.Items;
 /// <param name="Wear">How many uses are gone, for things that wear out.</param>
 /// <param name="Meal">What each of them gives, for cooked meals.</param>
 /// <param name="Traits">What is better about it than about others, for relics.</param>
-public readonly record struct ItemStack(ushort Item, ushort Count, ushort Wear = 0, Meal Meal = default, Trait Traits = Trait.None)
+/// <param name="Find">What makes it different from all others, for finds.</param>
+public readonly record struct ItemStack(ushort Item, ushort Count, ushort Wear = 0, Meal Meal = default, Trait Traits = Trait.None, Find Find = default)
 {
     public bool Empty => Count == 0;
 
     /// <summary>Whether these can be told apart from others in no way but their number.</summary>
-    public bool Same(in ItemStack other) => Item == other.Item && Wear == other.Wear && Meal == other.Meal && Traits == other.Traits;
+    public bool Same(in ItemStack other) => Item == other.Item && Wear == other.Wear && Meal == other.Meal && Traits == other.Traits && Find == other.Find;
 
     public void Write(PacketWriter w)
     {
         // Nearly nothing is a meal or a relic, so that costs no more than a bit each.
-        bool meal = !Empty && Meal != default, relic = !Empty && Traits != Trait.None;
-        w.VarUInt(Count * 4u + (meal ? 1u : 0u) + (relic ? 2u : 0u));
+        bool meal = !Empty && Meal != default, relic = !Empty && Traits != Trait.None, find = !Empty && Find.Made;
+        w.VarUInt(Count * 8u + (meal ? 1u : 0u) + (relic ? 2u : 0u) + (find ? 4u : 0u));
         if (Empty)
             return;
         w.VarUInt(Item);
         w.VarUInt(Wear);
         if (relic)
             w.Byte((byte)Traits);
+        if (find)
+            Find.Write(w);
         if (!meal)
             return;
         w.Byte(Meal.Food);
@@ -37,11 +40,13 @@ public readonly record struct ItemStack(ushort Item, ushort Count, ushort Wear =
     public static ItemStack Read(ref PacketReader r)
     {
         uint code = r.VarUInt();
-        if ((ushort)(code / 4) is not (> 0 and var count))
+        if ((ushort)(code / 8) is not (> 0 and var count))
             return default;
         var stack = new ItemStack((ushort)r.VarUInt(), count, (ushort)r.VarUInt());
         if ((code & 2) != 0)
             stack = stack with { Traits = (Trait)r.Byte() };
+        if ((code & 4) != 0)
+            stack = stack with { Find = Find.Read(ref r) };
         if (code % 2 == 0)
             return stack;
         byte food = r.Byte(), water = r.Byte(), effect = r.Byte(), minutes = r.Byte(), how = r.Byte();
@@ -192,7 +197,7 @@ public sealed class Pack
             return Plenty;
         int count = 0;
         foreach (var s in Slots)
-            count += !s.Empty && s.Item == item && s.Traits == Trait.None ? s.Count : 0;
+            count += !s.Empty && s.Item == item && s.Traits == Trait.None && !s.Find.Made ? s.Count : 0;
         return count;
     }
 
@@ -202,7 +207,7 @@ public sealed class Pack
         if (Endless)
             return;
         for (int i = Slots.Count - 1; i >= 0 && count > 0; i--)
-            if (!_slots[i].Empty && _slots[i].Item == item && _slots[i].Traits == Trait.None)
+            if (!_slots[i].Empty && _slots[i].Item == item && _slots[i].Traits == Trait.None && !_slots[i].Find.Made)
                 count -= Take(i, count).Count;
     }
 

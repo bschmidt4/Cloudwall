@@ -1,5 +1,6 @@
 using System.Numerics;
 using Cloudwall.Shared;
+using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
@@ -62,7 +63,8 @@ public sealed partial class GameServer
         var trouble = TroubleOf(p);
         if (trouble != Trouble.None && _options.Data.Combat is { } combat && _options.Data.Weather is { } weather)
             p.Vitals.Hurt(trouble == Trouble.Sand ? weather.Strong.SandHarm : weather.Strong.AshHarm, combat.HealDelay);
-        p.Vitals.Pass(1f, FeelsTo(p, rules), rules, _options.Data.Cooking?.Hastens(p.Vitals.Effect, p.Vitals.Strength) ?? 1f, _options.Data.Cooking?.Hungers(p.Vitals.Effect, p.Vitals.Strength) ?? 1f);
+        p.Vitals.Pass(1f, FeelsTo(p, rules), rules, (_options.Data.Cooking?.Hastens(p.Vitals.Effect, p.Vitals.Strength) ?? 1f) / Weakly(p, Flaw.Healing),
+            (_options.Data.Cooking?.Hungers(p.Vitals.Effect, p.Vitals.Strength) ?? 1f) * Weakly(p, Flaw.Hunger), Weakly(p, Flaw.Thirst));
         if (p.God)
             KeepWhole(p);
         if (p.Vitals.Dead)
@@ -113,8 +115,13 @@ public sealed partial class GameServer
 
     internal string NameOf(uint id) => _players[id].Name;
 
+    /// <summary>For testing: uses up a little of what they hold.</summary>
+    internal void WearHandOf(uint id) => WearTool(_players[id]);
+
     /// <summary>For tests: puts a player in some state.</summary>
     internal void VitalsOf(uint id, Vitals vitals) => _players[id].Vitals = vitals with { Most = MostHealth(_players[id]) };
+
+    internal Vitals VitalsOf(uint id) => _players[id].Vitals;
 
     private static DeathCause CauseOf(in Vitals v) =>
         v.Exposure <= -Vitals.Full ? DeathCause.Cold : v.Exposure >= Vitals.Full ? DeathCause.Heat : v.Water <= 0f ? DeathCause.Thirst : DeathCause.Starved;
@@ -134,8 +141,9 @@ public sealed partial class GameServer
         float wind = calm || _options.Data.Weather is not { } weather ? 0f : sky.Wind * weather.WindChill + sky.Frost * weather.Strong.FrostChill;
         float eases = _options.Data.Cooking?.Eases(p.Vitals.Effect, p.Vitals.Strength) ?? 0f;
         var clothes = p.Pack.Worn.Where(s => !s.Empty).Select(s => _options.Data.KindOf(s));
-        return Vitals.Feels(new Surroundings(biome, DayTime.Daylight(DayTime.At(DaySeconds, rules.DayMinutes)), p.Vitals.Wet, roof, indoors, FireFor(p),
+        float feels = Vitals.Feels(new Surroundings(biome, DayTime.Daylight(DayTime.At(DaySeconds, rules.DayMinutes)), p.Vitals.Wet, roof, indoors, FireFor(p),
             Warmer: MathF.Max(0f, eases) + clothes.Sum(k => k.Warmth), Cooler: MathF.Max(0f, -eases) + clothes.Sum(k => k.Shade), Wind: wind), rules);
+        return feels * Weakly(p, feels < 0f ? Flaw.Cold : Flaw.Heat);
     }
 
     /// <summary>

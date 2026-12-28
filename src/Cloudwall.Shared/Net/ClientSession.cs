@@ -16,6 +16,10 @@ public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null
     public Figure Figure { get; internal set; }
     /// <summary>What they have in their hand, or null for nothing.</summary>
     public ushort? Held { get; internal set; }
+    /// <summary>What makes that different from others of its kind, for finds.</summary>
+    public Find Find { get; internal set; }
+    /// <summary>What a power of their own does to them right now, such as being stone, or none.</summary>
+    public Spell Under { get; internal set; }
     /// <summary>What they carry on their shoulder, or null for nothing.</summary>
     public ushort? Shoulder { get; internal set; }
     /// <summary>What they wear, or null for nothing.</summary>
@@ -234,6 +238,10 @@ public sealed class ClientSession : IDisposable
     public event Action? PowersChanged;
     /// <summary>The player just became better at something for good.</summary>
     public event Action<Power>? Strengthened;
+    /// <summary>A strange fruit just taught them something.</summary>
+    public event Action<Gift>? Learned;
+    /// <summary>What their own power does, or null without one.</summary>
+    public SpellKind? GiftKind => Data.Gifts is { } rules && Powers.Gift.Made ? Powers.Gift.KindBy(rules) : null;
     /// <summary>The slot of the pack that is in hand.</summary>
     public int Hand { get; private set; }
     public ItemKind? InHand => Pack.KindIn(Hand);
@@ -504,6 +512,12 @@ public sealed class ClientSession : IDisposable
                 if (InHand?.Spell?.Bolt is { } bolt)
                     Loose(input, bolt, bolt.Ticks, ViewTick(now), then, ShotLook.Fire);
                 SpellCast?.Invoke(LocalId, Predicted.Spell, stood, input.YawRadians, input.PitchRadians);
+            }
+            if (Predicted.Gifted)
+            {
+                if (GiftKind?.Bolt is { } own)
+                    Loose(input, own, own.Ticks, ViewTick(now), then, ShotLook.Fire);
+                SpellCast?.Invoke(LocalId, Predicted.Gift, stood, input.YawRadians, input.PitchRadians);
             }
             VisualOffset *= 0.8f;
         }
@@ -1088,7 +1102,7 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
-    /// <summary>Takes in an essence from a slot of the pack, for good.</summary>
+    /// <summary>Takes in an essence or eats a strange fruit from a slot of the pack, for good.</summary>
     public void Absorb(int slot)
     {
         _writer.Begin(MessageType.Absorb).Byte((byte)slot);
@@ -1191,11 +1205,14 @@ public sealed class ClientSession : IDisposable
     }
 
     /// <summary>For testing: creates items.</summary>
-    public void GiveItem(ushort item, int count, Trait traits = Trait.None)
+    public void GiveItem(ushort item, int count, Trait traits = Trait.None, Find find = default)
     {
         _writer.Begin(MessageType.GiveItem).UInt16(item);
         _writer.UInt16((ushort)count);
         _writer.Byte((byte)traits);
+        _writer.Bool(find.Made);
+        if (find.Made)
+            find.Write(_writer);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
@@ -1363,9 +1380,12 @@ public sealed class ClientSession : IDisposable
                 {
                     // The first one only tells what was so before.
                     var gained = _powersKnown ? Enum.GetValues<Power>().Where(p => powers[p] > Powers[p]).ToList() : [];
+                    bool learned = _powersKnown && powers.Gift != Powers.Gift;
                     (Powers, _powersKnown) = (powers, true);
                     PowersChanged?.Invoke();
                     gained.ForEach(p => Strengthened?.Invoke(p));
+                    if (learned)
+                        Learned?.Invoke(powers.Gift);
                 }
                 break;
             case MessageType.Pack:
@@ -1534,12 +1554,13 @@ public sealed class ClientSession : IDisposable
             case MessageType.Held:
             {
                 uint holder = r.VarUInt();
-                var (hand, shoulder, head, body, arm) = (ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r));
+                var (hand, find, shoulder, head, body, arm) = (ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r));
                 var rides = Ridden.Read(ref r);
+                var under = (Spell)r.Byte();
                 if (holder == LocalId)
                     (Shoulder, Rides) = (shoulder, rides);
                 else if (_entities.TryGetValue(holder, out var other))
-                    (other.Held, other.Shoulder, other.Head, other.Body, other.Arm, other.Rides) = (hand, shoulder, head, body, arm, rides);
+                    (other.Held, other.Find, other.Shoulder, other.Head, other.Body, other.Arm, other.Rides, other.Under) = (hand, find, shoulder, head, body, arm, rides, under);
                 break;
             }
             case MessageType.Rope:
@@ -2009,8 +2030,9 @@ public sealed class ClientSession : IDisposable
             entity.Add(tick, new EntityPose(r.UInt16(), r.Vector3(), r.Single(), r.Byte()));
             entity.Slumber = (Slumber)r.Byte();
             entity.Figure = (Figure)r.Byte();
-            (entity.Held, entity.Shoulder, entity.Head, entity.Body, entity.Arm) = (ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r));
+            (entity.Held, entity.Find, entity.Shoulder, entity.Head, entity.Body, entity.Arm) = (ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r));
             entity.Rides = Ridden.Read(ref r);
+            entity.Under = (Spell)r.Byte();
             if (!r.Failed)
                 _entities[id] = entity;
         }
@@ -2028,6 +2050,8 @@ public sealed class ClientSession : IDisposable
         _makingSince = _now - passed * (double)SimConfig.TickDelta;
         MakingChanged?.Invoke(problem);
     }
+
+    private static Find ReadFind(ref PacketReader r) => r.Bool() ? Find.Read(ref r) : default;
 
     /// <summary>One more than the item, so that 0 can mean an empty hand.</summary>
     private ushort? ReadHeld(ref PacketReader r) => r.VarUInt() is > 0 and var item && item <= Data.Items.Count ? (ushort)(item - 1) : null;
@@ -2164,6 +2188,8 @@ public sealed class ClientSession : IDisposable
             && predictedThen.AirTicks == self.AirTicks && predictedThen.JumpWait == self.JumpWait && predictedThen.Down == self.Down
             && (predictedThen.SwingTicks, predictedThen.DrawTicks, predictedThen.Guard, predictedThen.Windup, predictedThen.Guarded, predictedThen.GuardRest, predictedThen.Dodge, predictedThen.Stagger, predictedThen.Glider, predictedThen.Breath, predictedThen.Fleet, predictedThen.Spell, predictedThen.SpellCost, predictedThen.SpellReach, predictedThen.SpellRest, predictedThen.SpellWait, predictedThen.ClickHeld, predictedThen.Grapple, predictedThen.HookFrame, predictedThen.Speared)
                 == (self.SwingTicks, self.DrawTicks, self.Guard, self.Windup, self.Guarded, self.GuardRest, self.Dodge, self.Stagger, self.Glider, self.Breath, self.Fleet, self.Spell, self.SpellCost, self.SpellReach, self.SpellRest, self.SpellWait, self.ClickHeld, self.Grapple, self.HookFrame, self.Speared)
+            && (predictedThen.Gift, predictedThen.GiftCost, predictedThen.GiftReach, predictedThen.GiftRest, predictedThen.GiftTicks, predictedThen.GiftWait, predictedThen.GiftFor, predictedThen.GiftHeld)
+                == (self.Gift, self.GiftCost, self.GiftReach, self.GiftRest, self.GiftTicks, self.GiftWait, self.GiftFor, self.GiftHeld)
             && MathF.Abs(predictedThen.Rope - self.Rope) <= CorrectionThreshold && (predictedThen.Rope > 0f) == (self.Rope > 0f) && Vector3.Distance(predictedThen.Hook, self.Hook) <= CorrectionThreshold)
             return;
 

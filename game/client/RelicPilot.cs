@@ -62,9 +62,15 @@ public sealed class RelicPilot : IPilot
         _session.GiveItem(Item("stone_sword"), 1, Trait.Sharp | Trait.Quick);
         _session.GiveItem(Item("scale_vest"), 1, Trait.Tough | Trait.Light);
         _session.GiveItem(Item("silk_glider"), 1, Trait.Soaring | Trait.Lasting);
+        // One that nobody has seen before. It must be the same after the restart.
+        _session.GiveItem(Item("found_blade"), 1);
         foreach (var kind in _session.Data.Items.Where(i => i.Grants != null))
             _session.GiveItem(kind.Index, Each + 1);
+        _session.GiveItem(Item("strange_fruit"), 1);
         yield return 30;
+        _session.Absorb(Slot(Item("strange_fruit")));
+        foreach (int w in Until(() => _session.Powers.Gift.Fine, "the fruit teaches it something"))
+            yield return w;
         foreach (int w in Run())
             yield return w;
         float before = _speed;
@@ -117,7 +123,7 @@ public sealed class RelicPilot : IPilot
     }
 
     /// <summary>One line that must be the same after a restart.</summary>
-    private void Tell() => GD.Print($"[same] {_session.Powers} {string.Join(", ", _session.Pack.All.Where(s => !s.Empty).Select(s => $"{s.Count} {_session.Data.NameOf(s)}"))}");
+    private void Tell() => GD.Print($"[same] {_session.Powers} {string.Join(", ", _session.Pack.All.Where(s => !s.Empty).Select(s => $"{s.Count} {_session.Data.NameOf(s)}{(s.Find.Made ? " " + s.Find.ToText() : "")}"))}");
 
     private void Check()
     {

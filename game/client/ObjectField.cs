@@ -212,12 +212,24 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
     {
         if (items.Empty || items.Item >= session.Data.Items.Count)
             return Inside(Arts.Model("sack", new Vector3(0, -DropShape.Height / 2f, 0)));
-        var kind = session.Data.Items[items.Item];
+        var kind = session.Data.KindOf(items);
         if (kind.Large)
         {
             var large = CartModel.Large(kind, session.Data);
             large.RotationDegrees += new Vector3(0, 90, 0);
             return Inside(large);
+        }
+        if (kind.Find.Made && CharacterView.InHand(kind) is { } blade)
+        {
+            // It sticks in the ground, where everyone can see what it is.
+            blade.RotationDegrees = new Vector3(-83, 25, 0);
+            blade.Position = new Vector3(0, 0.42f, 0);
+            if (kind.Fruit)
+                // This lies on top of the grass, larger than it is.
+                (blade.RotationDegrees, blade.Position, blade.Scale) = (new Vector3(0, 25, 20), new Vector3(0, 0.1f, 0), Vector3.One * 2f);
+            if (Glows.Of(kind) is { } shine)
+                blade.AddChild(shine);
+            return Inside(blade);
         }
         var picture = CharacterView.Trinket(kind, 0.42f);
         _bobbing[id] = picture;

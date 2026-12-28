@@ -21,8 +21,8 @@ public sealed record PowerRules(float Ceiling, float Closes)
     public bool Helps(int count) => count < byte.MaxValue && After(count + 1) - After(count) >= Noticeable;
 }
 
-/// <summary>How many essences of each kind someone has taken in.</summary>
-public readonly record struct Powers(byte Health, byte Stamina, byte Running, byte Gliding, byte Carrying)
+/// <summary>How many essences of each kind someone has taken in, and what a strange fruit taught them.</summary>
+public readonly record struct Powers(byte Health, byte Stamina, byte Running, byte Gliding, byte Carrying, Gift Gift = default)
 {
     public byte this[Power power] => power switch
     {
@@ -42,22 +42,23 @@ public readonly record struct Powers(byte Health, byte Stamina, byte Running, by
     {
         foreach (var power in Enum.GetValues<Power>())
             w.Byte(this[power]);
+        Gift.Write(w);
     }
 
-    public static Powers Read(ref PacketReader r) => new(r.Byte(), r.Byte(), r.Byte(), r.Byte(), r.Byte());
+    public static Powers Read(ref PacketReader r) => new(r.Byte(), r.Byte(), r.Byte(), r.Byte(), r.Byte(), Gift.Read(ref r));
 
-    /// <summary>As saved: "Health=2 Running=1".</summary>
+    /// <summary>As saved: "Health=2 Running=1 Gift=0101010180800000".</summary>
     public override string ToString()
     {
         var all = this;
-        return string.Join(' ', Enum.GetValues<Power>().Where(p => all[p] > 0).Select(p => $"{p}={all[p]}"));
+        return string.Join(' ', Enum.GetValues<Power>().Where(p => all[p] > 0).Select(p => $"{p}={all[p]}").Concat(all.Gift.Made ? [$"Gift={all.Gift.ToText()}"] : []));
     }
 
     public static Powers Parse(string text)
     {
         var all = default(Powers);
         foreach (string part in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-            all = part.Split('=') is [var name, var count] && Enum.TryParse<Power>(name, out var power) && Enum.IsDefined(power) && byte.TryParse(count, out byte number)
+            all = part.StartsWith("Gift=") && Gift.Parse(part[5..]) is { } gift ? all with { Gift = gift } : part.Split('=') is [var name, var count] && Enum.TryParse<Power>(name, out var power) && Enum.IsDefined(power) && byte.TryParse(count, out byte number)
                 ? all.With(power, number) : throw new InvalidDataException($"Saved powers are damaged: \"{text}\"");
         return all;
     }
