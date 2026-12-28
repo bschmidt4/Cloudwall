@@ -1,6 +1,6 @@
 # Milestone 9: sound and music
 
-**Status:** started 2026-12-27. The user decided what is marked as decided below. The other rules were chosen by Claude.
+**Status:** built and checked 2026-12-28. Still open: new builds, and nobody has judged the sounds and music by ear yet. The user decided what is marked as decided below. The other rules were chosen by Claude.
 
 **Goal:** the world can be heard. With eyes closed, a player can tell what they walk on, where a wolf is, that rain has begun and that a cannon
 went off behind them. Now and then there is quiet music, and most of the time there is none.
@@ -32,12 +32,12 @@ went off behind them. Now and then there is quiet music, and most of the time th
 
 | # | Step | Finished when |
 |---|---|---|
-| 1 | **Recordings.** A tool that fetches, cuts and evens them out, and writes the list of sources | One command makes every sound again from its source |
-| 2 | **Steps, bodies, work, fights** | Everything a player does can be heard, also when others do it |
-| 3 | **Animals, bandits, pirates, ships and guns** | Every warning can be heard |
-| 4 | **Surroundings and weather** | Each region, night, cave and storm sounds different |
-| 5 | **Menus and windows** | Every click answers |
-| 6 | **Music** | Seven pieces, in the menu and now and then while exploring |
+| 1 (done) | **Recordings.** A tool that fetches, cuts and evens them out, and writes the list of sources | One command makes every sound again from its source |
+| 2 (done) | **Steps, bodies, work, fights** | Everything a player does can be heard, also when others do it |
+| 3 (done) | **Animals, bandits, pirates, ships and guns** | Every warning can be heard |
+| 4 (done) | **Surroundings and weather** | Each region, night, cave and storm sounds different |
+| 5 (done) | **Menus and windows** | Every click answers |
+| 6 (done) | **Music** | Seven pieces, in the menu and now and then while exploring |
 | 7 | **Review and full checks**, new builds | Everything passes, and it costs next to nothing in frame time |
 
 ## Not part of it

@@ -195,6 +195,8 @@ public sealed class CookPilot(ClientSession session, string role, Action<Key> pr
         }
     }
 
+    private List<ItemStack> _old = [];
+
     private void Dine(int waited)
     {
         switch (_stage)
@@ -215,10 +217,12 @@ public sealed class CookPilot(ClientSession session, string role, Action<Key> pr
                     Picture = "after-restart";
                 if (Pot!.In[2].Stage is not (Stage.Done or Stage.Dark))
                     break;
+                // Who was too full earlier still has the first one.
+                _old = [.. Meals];
                 press(Key.X);
                 Next();
                 break;
-            case 3 when Meals.FirstOrDefault() is { Empty: false } meal:
+            case 3 when Meals.Except(_old).FirstOrDefault() is { Empty: false } meal:
                 if (meal.Meal.Style is not (Style.Stew or Style.Soup) || Pot is not { Bare: true })
                     _problems.Add($"served {meal.Meal}, with {Pot} left");
                 Next($"served {session.Data.NameOf(meal)}");
