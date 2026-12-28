@@ -30,7 +30,7 @@ public partial class SailField(BuildingMap hull) : Node3D
     private const int Rows = 48;
     private const float Near = 110f;
     private static readonly NVector4[] Points = new NVector4[Rows * SailCloth.Count];
-    private static readonly Stack<int> Free = new(Enumerable.Range(0, Rows).Reverse());
+    private static readonly Stack<int> Idle = new(Enumerable.Range(0, Rows).Reverse());
     private static readonly Dictionary<PieceShape, Mesh> Meshes = [];
     private static readonly List<(Sheet Sheet, NVector3 Wind, NVector3 Hurries)> Due = [];
     private static ImageTexture? _picture;
@@ -61,7 +61,7 @@ public partial class SailField(BuildingMap hull) : Node3D
     private static void Rest(Sheet sheet)
     {
         if (sheet.Row >= 0)
-            Free.Push(sheet.Row);
+            Idle.Push(sheet.Row);
         (sheet.Row, sheet.Cloth) = (-1, null);
         if (IsInstanceValid(sheet.Node))
             sheet.Node.SetInstanceShaderParameter("row", -1);
@@ -167,7 +167,7 @@ public partial class SailField(BuildingMap hull) : Node3D
             }
             if (sheet.Cloth == null)
             {
-                if (!Free.TryPop(out sheet.Row))
+                if (!Idle.TryPop(out sheet.Row))
                 {
                     sheet.Row = -1;
                     continue;

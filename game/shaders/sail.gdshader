@@ -27,7 +27,7 @@ void vertex() {
 void fragment() {
 	vec2 rays = rays_at(SCREEN_UV);
 	seen = rays.x;
-	ALBEDO = mix(vec3(0.97) * tint, vec3(0.9, 0.1, 0.05), flash);
+	ALBEDO = mix(vec3(0.88) * tint, vec3(0.9, 0.1, 0.05), flash);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	AO = open_to(rays);
@@ -37,6 +37,6 @@ void fragment() {
 void light() {
 	// Folds show more than on other things, and some of the sun comes through from behind.
 	float d = dot(NORMAL, LIGHT);
-	float falls = mix(soft(d), clamp(d, 0.0, 1.0), 0.45) + 0.42 * clamp(-d, 0.0, 1.0);
+	float falls = mix(soft(d), pow(clamp(d, 0.0, 1.0), 1.4), 0.7) + 0.42 * clamp(-d, 0.0, 1.0);
 	DIFFUSE_LIGHT += falls * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? seen : 1.0) * LIGHT_COLOR / PI;
 }

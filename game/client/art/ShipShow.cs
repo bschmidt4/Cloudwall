@@ -27,6 +27,8 @@ public partial class ShipShow(string folder, string only) : Node3D
     private readonly List<BalloonField> _balloons = [];
     private Building _hull = null!;
     private SailField? _sails;
+    private BuildingField? _built;
+    private bool _film;
 
     public ShipShow() : this("", "") { }
 
@@ -67,6 +69,8 @@ public partial class ShipShow(string folder, string only) : Node3D
         if (!_due.TryDequeue(out string? name))
             return false;
         _name = name;
+        if (_film = name.StartsWith("film-"))
+            name = name[5..];
         // With the colors that the balloons of players have
         bool own = name.StartsWith("own-");
         name = own ? name[4..] : name;
@@ -86,7 +90,7 @@ public partial class ShipShow(string folder, string only) : Node3D
         GD.Print($"[ships] {name}: {hull.Pieces.Count} pieces, {shape.Grams / 1000} kg, lifts {shape.LiftGrams / 1000} kg, climbs {data.Ships!.Rise(shape):0.0} m/s, {data.Ships.Speed(shape.Engines + shape.Sails * 0.6f, shape):0.0} m/s fast");
         _ship = new Node3D();
         AddChild(_ship);
-        _ship.AddChild(new BuildingField(map, ship: true));
+        _ship.AddChild(_built = new BuildingField(map, ship: true));
         var balloons = new BalloonField(map);
         _ship.AddChild(balloons);
         _balloons.Add(balloons);
@@ -117,9 +121,30 @@ public partial class ShipShow(string folder, string only) : Node3D
         return true;
     }
 
+    /// <summary>For a film of eleven seconds, with --write-movie: the sails are let go, the ship turns and stops, and someone looks at them from all around.</summary>
+    private void Film()
+    {
+        float t = _frame++ / 30f, turns = 1.5f * Mathf.SmoothStep(4.5f, 8f, t);
+        var on = new Placed(default, _yaw + turns, new System.Numerics.Vector3(-6f, 0f, -3f) * Mathf.SmoothStep(1f, 3f, t), 0f);
+        float around = -2.3f + t * 0.16f;
+        _camera.LookAtFromPosition(_middle + new Vector3(Mathf.Sin(around), 0.24f, Mathf.Cos(around)) * _size * 0.62f, _middle + Vector3.Up * _size * 0.03f);
+        foreach (var balloons in _balloons)
+            balloons.Draw(on, 1f / 30f, [], t);
+        _built!.Furled = t < 0.8f;
+        _sails!.Draw(on, 1f / 30f, 0.6f, t < 0.8f, _middle);
+        SailField.Finish();
+        if (t > 11f)
+            GetTree().Quit();
+    }
+
     public override void _Process(double delta)
     {
         const int each = 24;
+        if (_ship != null && _film)
+        {
+            Film();
+            return;
+        }
         if (_ship == null && !Next())
         {
             GetTree().Quit();

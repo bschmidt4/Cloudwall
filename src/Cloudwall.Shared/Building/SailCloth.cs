@@ -166,9 +166,10 @@ public sealed class SailCloth
     /// <summary>The mast is in the way.</summary>
     private Vector3 PastMast(Vector3 at)
     {
-        const float thick = PieceForm.Thick + 0.03f;
+        // Wider than it is, as only the points are kept out and not the threads between them
+        const float off = PieceForm.Thick + 0.04f, wide = PieceForm.Thick + 0.25f;
         if (_cut.Square)
-            return at.Z > -thick && MathF.Abs(at.X) < thick ? at with { Z = -thick } : at;
-        return _cut.Beside && at.X > -thick && MathF.Abs(at.Z) < thick ? at with { X = -thick } : at;
+            return at.Z > -off && MathF.Abs(at.X) < wide ? at with { Z = -off } : at;
+        return _cut.Beside && at.X > -off && MathF.Abs(at.Z) < wide ? at with { X = -off } : at;
     }
 }

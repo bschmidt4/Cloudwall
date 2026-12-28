@@ -1664,7 +1664,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
         _self.Ride(state.Burden == Burden.Flyer ? new Ridden(new FlyerKind(state.Flyer).Form) : state.Burden.Rides() ? _session.Rides : null);
         _self.Bucks = state.Buck > 0;
-        _ships.Draw(now, renderClock, [.. _others.Values.Append(_self).Where(o => o.Visible).Select(o => o.Position.ToShared())], ShipRules.WindOver(_weather.Wind), _camera.GlobalPosition);
+        _ships.Draw(now, renderClock, [.. _others.Values.Append(_self).Where(o => o.Visible).Select(o => o.Position.ToShared())], Cloudwall.Shared.Building.ShipRules.WindOver(_weather.Wind), _camera.GlobalPosition);
         _islands.Draw(now, _self.Position);
         _hud.Island.Text = _islands.Text;
         _self.Hold(state.Burden is Burden.None or Burden.Flyer && state.Buck == 0 ? _session.InHand?.Index : null, _session.Data, _session.InHand?.Find ?? default);
