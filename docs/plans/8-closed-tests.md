@@ -46,7 +46,7 @@ Each step ends with something you can try, passing tests, a review and a commit.
 | 3 (done) | **Reports and suspicion.** Players report others, the server flags, lost items can be given back | A bot with perfect aim is flagged, and 200 usual ones are not |
 | 4 (done) | **Queue and backups** | The 201st waits and gets in, and a world comes back from a copy after its file is destroyed |
 | 5 (done) | **Settings menu.** Volume, mouse, keys, graphics, window | Every setting works at once and is still there after a restart |
-| 6 | **Problem reports** | A note with a picture, and a crash, both reach the server |
+| 6 (done) | **Problem reports** | A note with a picture, and a crash, both reach the server |
 | 7 | **Any Linux server.** One folder, one settings file, starts by itself again, instructions | It runs from the instructions alone |
 | 8 | **Review and full checks**, new builds and a page for your friends | Everything passes |
 

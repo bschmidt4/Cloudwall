@@ -233,7 +233,12 @@ public partial class Hud : CanvasLayer
     private float _newsTime;
 
     /// <summary>What an admin tells everyone. It has a place of its own and stays for a while.</summary>
-    public void Announce(string text) => (_news.Text, _newsTime) = (text, 15f);
+    public void Announce(string text)
+    {
+        (_news.Text, _newsTime) = (text, 15f);
+        Diary.Note(text);
+    }
+
     public string News => _newsTime > 0f ? _news.Text : "";
 
     /// <summary>Whether there is still something to read that <see cref="Say"/> would replace.</summary>
@@ -243,6 +248,7 @@ public partial class Hud : CanvasLayer
     {
         _message.Text = Controls.Say(text);
         _messageTime = seconds;
+        Diary.Note(text);
     }
 
     /// <summary>Points at whatever just hurt the player.</summary>

@@ -42,7 +42,9 @@ public sealed partial class WorldCreatures
         /// <summary>Where they last saw each of those they are after, and when.</summary>
         internal readonly Dictionary<uint, (Vector2 At, uint Tick)> Seen = [];
         /// <summary>How many there were at first.</summary>
-        internal readonly int Full = crew.Count;
+        internal int Full => Crew.Count;
+        /// <summary>For a crew: whom nobody aboard could get at, and until when they leave them alone.</summary>
+        internal readonly Dictionary<uint, uint> Shuns = [];
     }
 
     private const float Hurt3 = 0.3f, StepBack = 2.2f;
@@ -66,8 +68,9 @@ public sealed partial class WorldCreatures
         float clear = Clear(c, here, (to - here) / length, length);
         if (clear < 0.4f)
             return false;
-        var leg = Leg.Between(tick, here, here + (to - here) / length * clear, speed, stance);
-        if (EndsBehindWall(here, leg.To, c.Cave))
+        Vector2 free = here + (to - here) / length * clear;
+        var leg = Leg.Between(tick, here, free, speed, stance);
+        if (EndsBehindWall(c, here, free, leg.To, _ends))
             return false;
         Go(c, leg with { Facing = Leg.FacingTo((here + leg.To) / 2f, eyes) });
         return true;
@@ -90,7 +93,7 @@ public sealed partial class WorldCreatures
         if (c.Combo > 0)
         {
             c.Combo--;
-            if (level && distance < reach * 0.95f && !WallBetween(here, prey.Flat, c.Cave))
+            if (level && distance < reach * 0.95f && !WallBetween(here, prey.Flat, c))
             {
                 Ready(c, tick, here, prey, quick: true);
                 return;
@@ -120,7 +123,7 @@ public sealed partial class WorldCreatures
         }
         if (c.ClosesSince != 0)
         {
-            if (level && distance < reach * 0.85f && !WallBetween(here, prey.Flat, c.Cave))
+            if (level && distance < reach * 0.85f && !WallBetween(here, prey.Flat, c))
             {
                 c.Combo = chief ? _random.Next(3) : _random.Next(5) == 0 ? 1 : 0;
                 c.Feints = prey.Does.HasFlag(Act.Guards) && _random.Next(5) < 2;
@@ -289,6 +292,8 @@ public sealed partial class WorldCreatures
             CalmDown(c, tick, here);
             return true;
         }
+        // Once someone sees them again, it has as much patience as at first.
+        c.Reached = tick;
         if (!c.Trail.Latest.Over(tick))
             return true;
         c.ClosesSince = 0;

@@ -226,6 +226,19 @@ public partial class ServerMain(LaunchArgs args) : Node3D
             },
         });
         server.Reported += what => GD.Print($"[report] {what}");
+        var problems = new ProblemFolder(path);
+        // Writing takes a while, and the world doesn't wait for it.
+        server.ProblemSent += problem => System.Threading.Tasks.Task.Run(() =>
+        {
+            try
+            {
+                GD.Print($"[problem] {problem.By} sent {Path.Combine(problems.Folder, problems.Keep(problem))}");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                GD.PrintErr($"[server] what {problem.By} sent about a problem could not be kept: {e.Message}");
+            }
+        });
         server.AdminDid += (by, what) => GD.Print($"[admin] {by} {what}");
         foreach (string name in server.UnknownAdmins)
             GD.Print($"[server] {name} can't be an admin yet, because nobody has played with that name. Play as {name} for half a minute, then start the server again");

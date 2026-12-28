@@ -60,6 +60,9 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     /// <summary>The moment that ships are drawn at, which is not where they are solid.</summary>
     private double _tick;
     /// <summary>Where the grid of a building is, as drawn.</summary>
+    /// <summary>Whether it shows where something would go.</summary>
+    public bool Plans => _ghost.Visible || _plan.Visible;
+
     private Placed Under(ShipFrame? ship) => ship?.PlacedAt(_tick, session.Frames) ?? default;
     public BuildProblem Problem { get; private set; }
     public bool Placing { get; private set; }

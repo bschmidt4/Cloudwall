@@ -25,7 +25,9 @@ public sealed partial class WorldCreatures
         /// <summary>For one of a crew: at the helm or a cannon. They leave those on other ships to the rest.</summary>
         internal bool Works;
         /// <summary>Whether they are at their post and have nothing else to do.</summary>
-        public bool AtPost(uint tick) => Mood == Mood.Calm && tick >= Busy && Vector2.Distance(Trail.At(tick), Home) < 0.8f;
+        public bool AtPost(uint tick) => Mood == Mood.Calm && tick >= Busy && Vector2.Distance(Trail.At(tick), Home) < 0.8f && !(MathF.Abs(High - HomeHigh) > 1f);
+        /// <summary>How high the deck is at its post, which is always the highest there.</summary>
+        internal float HomeHigh = float.NaN;
     }
 
     public enum BandKind : byte
@@ -148,7 +150,7 @@ public sealed partial class WorldCreatures
     /// <summary>Kills those who have nothing left to stand on.</summary>
     internal void DropOff(uint tick)
     {
-        foreach (var c in _all.Values.Where(c => float.IsNaN(OnGround(c.Trail.At(tick)).Y)).ToList())
+        foreach (var c in _all.Values.Where(c => float.IsNaN(PositionOf(c, tick).Y)).ToList())
             Remove(c, killed: true, tick);
     }
 
@@ -333,7 +335,7 @@ public sealed partial class WorldCreatures
             c.Health = c.Most;
         if (mans)
             foreach (var p in people)
-                if (p is { Elsewhere: false, Safe: false, Glides: false })
+                if (p is { Elsewhere: false, Safe: false, Glides: false } && !(tick < band.Shuns.GetValueOrDefault(p.Id)))
                 {
                     // Someone is aboard. That is everyone's business, whatever they were doing.
                     Rouse(c, p, tick, here);
@@ -352,11 +354,14 @@ public sealed partial class WorldCreatures
         }
         bool camps = band.Kind is BandKind.Camp or BandKind.Robbers;
         float far = camps ? MathF.Max(0f, Vector2.Distance(here, band.At) - Grounds(band)) : Vector2.Distance(here, c.Home);
+        // On another deck, right below its post for example
+        if (mans && (c.HomeHigh = OnGround(c.Home).Y) is var post && MathF.Abs(c.High - post) > 1f)
+            far += 1f;
         if (far > (waits ? 1f : mans ? 0.5f : camps ? 0f : 6f))
         {
             far = Vector2.Distance(here, c.Home);
             c.Errand = 0;
-            if (mans && GoAround(c, tick, here, c.Home, OnGround(c.Home).Y, c.Rules.Flee * 0.75f, c.Home))
+            if (mans && GoAround(c, tick, here, c.Home, c.HomeHigh, c.Rules.Flee * 0.75f, c.Home))
                 return;
             if (c.Trail.Latest.Over(tick))
                 Head(c, tick, here, MathF.Atan2(c.Home.Y - here.Y, c.Home.X - here.X), c.Rules.Flee * 0.6f, MathF.Min(8f, far));
@@ -378,7 +383,7 @@ public sealed partial class WorldCreatures
         bool Fits(in Person p) => !p.Safe && Minds(c, p) && p.Cave == c.Cave && Vector2.Distance(p.Flat, c.Home) <= chase;
         // Whoever is aboard comes before everyone on another ship.
         float Far(in Person p) => Vector2.Distance(p.Flat, here) + (p.Elsewhere ? 1000f : 0f);
-        float limit = Find(people, c.Prey) is { } prey && Fits(prey) ? Far(prey) * 0.5f : c.Rules.Alarm * 1.5f + (c.Band?.Kind == BandKind.Crew ? 1000f : 0f);
+        float limit = Find(people, c.Prey) is { } prey && Fits(prey) ? Vector2.Distance(prey.Flat, here) * 0.5f + (prey.Elsewhere ? 1000f : 0f) : c.Rules.Alarm * 1.5f + (c.Band?.Kind == BandKind.Crew ? 1000f : 0f);
         foreach (var p in people)
             if (p.Id != c.Prey && !p.Glides && Fits(p) && Far(p) is var distance && distance < limit)
                 (c.Prey, c.Reached, c.Nearest, limit) = (p.Id, tick, distance, distance);
@@ -387,11 +392,11 @@ public sealed partial class WorldCreatures
     /// <summary>Only those with a bow care about people who aren't on the same deck.</summary>
     private static bool Minds(Creature c, in Person p) => !p.Elsewhere || c.Rules.Attack!.Range > 0f && !c.Works;
 
-    /// <summary>Whether an arrow would get to someone.</summary>
     /// <summary>From how high up someone shoots. On a ship they stretch, to get over the half walls.</summary>
     public static float ShootsFrom(Creature c) => c.Band?.Kind == BandKind.Crew ? 1.75f : 1.4f;
 
-    private bool SeesPerson(Creature c, Vector2 here, in Person p) => !(Shields ?? wall)(OnGround(here, c.Cave) + new Vector3(0f, ShootsFrom(c), 0f), p.At + new Vector3(0f, 1.1f, 0f));
+    /// <summary>Whether an arrow would get to someone.</summary>
+    private bool SeesPerson(Creature c, Vector2 here, in Person p) => !(Shields ?? wall)(OnGround(here, c) + new Vector3(0f, ShootsFrom(c), 0f), p.At + new Vector3(0f, 1.1f, 0f));
 
     private static float ChaseOf(Creature c) => c.Enraged ? RageChase : c.Rules.Attack!.Chase;
 

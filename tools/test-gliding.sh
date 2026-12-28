@@ -16,7 +16,7 @@ sleep 3; kill -9 $SERVER; sleep 0.5
 serve 2; play ben; B=$?
 kill $SERVER 2>/dev/null
 grep -hE 'RESULT|PROBLEM|\[glide\]|ERROR:|Exception|^ +at Cloudwall|\[server\] st' "$T"/*.log | grep -vE 'BUG: Unref|RID alloc|Pages in use'
-# At least 4 of the 6 are still there, and none is further along than it can have drifted meanwhile.
+# At least 4 of the 6 are still there, and none is further along than it can have drifted meanwhile, at 3 m/s at most.
 awk '!/^\[island\]/ {next} FNR == NR || FILENAME == ARGV[1] {x[$2 " " $3] = $4; z[$2 " " $3] = $5; next}
-  ($2 " " $3) in x {n++; if (($4 - x[$2 " " $3]) ^ 2 + ($5 - z[$2 " " $3]) ^ 2 > 160 ^ 2) far = 1} END {print "islands still there:", n + 0; exit n < 4 || far}' "$T/ann.log" "$T/ben.log" || B=islands
+  ($2 " " $3) in x {n++; if (($4 - x[$2 " " $3]) ^ 2 + ($5 - z[$2 " " $3]) ^ 2 > 370 ^ 2) far = 1} END {print "islands still there:", n + 0; exit n < 4 || far}' "$T/ann.log" "$T/ben.log" || B=islands
 [ "$A$B" = 00 ] && echo "PASS: glided to an island and home again, also after a restart" || { echo "FAIL (ann=$A ben=$B)"; exit 1; }

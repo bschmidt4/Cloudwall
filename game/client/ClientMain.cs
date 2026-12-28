@@ -35,6 +35,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private readonly Dictionary<uint, CharacterView> _others = [];
     private IslandField _islands = null!;
     private ShipField _ships = null!;
+    private Rocking _rocking = null!;
     private ObjectField? _objects;
     private CreatureField? _creatures;
     private ArrowField _arrows = null!;
@@ -117,6 +118,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     public override void _Ready()
     {
         Settings.Changed += OnSettings;
+        Diary.Hide(password, host);
+        Diary.Note("Going to a server");
         AddChild(_camera);
         var figure = args.Get("figure", "") switch { "woman" => Figure.Woman, "man" => Figure.Man, _ => JoinMenu.Chosen };
         AddChild(_self = new CharacterView(figure, "") { Visible = false });
@@ -142,6 +145,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         AddChild(_fires = new FireField(_session.Frames.Fires));
         AddChild(_islands = new IslandField(_session));
         AddChild(_ships = new ShipField(_session));
+        _rocking = new Rocking(_session);
         _islands.News += text => _hud.Say(text, 6f);
         _session.TabletRead += island => _hud.Say(PuzzleView.Known(_session.CluesFor(island)!), 8f);
         AddChild(_pack = new PackView(_session, quickBar, _craft = new CraftView(_session), new PeopleView(_session), _clan = new ClanView(_session), _trade = new TradeView(_session)));
@@ -199,7 +203,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         };
         _session.PieceStruck += (by, piece, _, _) =>
         {
-            _ships.Hit(piece, by == _session.LocalId ? _self.Position : _others.GetValueOrDefault(by)?.Position);
+            Vector3? hitter = by == _session.LocalId ? _self.Position : _others.GetValueOrDefault(by)?.Position;
+            _ships.Hit(piece, hitter);
+            // Blows from close by are only those of axes.
+            if (_session.FindPiece(piece) is { Ship: { } struckShip } struck && struckShip.PlacedAt(_session.FrameNow, _session.Frames).ToWorld(struck.Building.MiddleOf(struck.Piece)).ToGodot() is var hole
+                && (hitter == null || hole.DistanceTo(hitter.Value) > 8f))
+                _rocking.Hit(struckShip.Id, (hitter is { } from ? hole - from : struckShip.PlacedAt(_session.FrameNow, _session.Frames).Middle.ToGodot() - hole).Normalized());
             if (by != 0 && by != _session.LocalId)
                 _others.GetValueOrDefault(by)?.Swing();
         };
@@ -226,6 +235,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         AddChild(_pirates = new PirateField(_session, _hud));
         _session.Died += (cause, by) =>
         {
+            Diary.Note($"Died: {cause}");
             // Or it would hide what happened.
             if (_pack.Visible && _autopilot == null)
             {
@@ -400,13 +410,15 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             OnKey(Controls.Meaning(key.PhysicalKeycode));
         }
-        else if (e is InputEventMouseButton { Pressed: true } && _autopilot == null && (_admin?.Visible == true || _report?.Visible == true || _menu?.Visible == true || _builder?.Visible == true))
+        else if (e is InputEventMouseButton { Pressed: true } && _autopilot == null && (_admin?.Visible == true || _report?.Visible == true || _problem?.Visible == true || _menu?.Visible == true || _builder?.Visible == true))
         {
             // Beside the window
             if (_menu?.Visible == true)
                 ShowMenu(false);
             else if (_report?.Visible == true)
                 ShowReport(false);
+            else if (_problem?.Visible == true)
+                ShowProblem(false);
             else if (_builder?.Visible == true)
                 ShowBuilder(false);
             else
@@ -484,6 +496,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private void Leave(string reason)
     {
         _over = true;
+        Diary.Note($"Left the server. {reason}");
         left(reason);
     }
 
@@ -548,6 +561,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _hud.AddChild(_menu = new GameMenu());
             _menu.GoOn += () => ShowMenu(false);
             _menu.Leave += () => Leave("");
+            _menu.TellProblem += () =>
+            {
+                ShowMenu(false);
+                ShowProblem(true);
+            };
             _menu.ShowKeys += () =>
             {
                 ShowMenu(false);
@@ -592,6 +610,34 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             Input.MouseMode = on ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
     }
 
+    private ProblemView? _problem;
+    private bool _picturing;
+
+    /// <summary>The window to tell about something that is wrong with the game.</summary>
+    private async void ShowProblem(bool on)
+    {
+        if (_picturing)
+            return;
+        _ignoreClick = true;
+        if (on)
+        {
+            // Not of the menu that this may have been chosen from, which is gone from the picture after the next one.
+            _picturing = true;
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            _picturing = false;
+            if (!IsInsideTree() || _over)
+                return;
+            if (_problem == null)
+                _hud.AddChild(_problem = new ProblemView(_session));
+            _problem.Open(DisplayServer.GetName() == "headless" ? null : GetViewport().GetTexture().GetImage());
+        }
+        else
+            _problem?.Close();
+        if (_autopilot == null)
+            Input.MouseMode = on ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
+    }
+
     /// <summary>In meters per second. Over the whole land in half a minute.</summary>
     private const float SoarSpeed = 45f, SoarFast = 260f;
 
@@ -624,11 +670,18 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (key is Key.Escape or Key.Quoteleft or Key.Tab)
                 ShowReport(false);
         }
+        else if (_problem?.Visible == true)
+        {
+            if (key is Key.Escape or Key.Tab)
+                ShowProblem(false);
+        }
         else if (_builder?.Visible == true)
         {
             if (key is Key.Escape or Key.B or Key.Tab)
                 ShowBuilder(false);
         }
+        else if (key == Key.Minus && _session.Joined && !_pack.Visible)
+            ShowProblem(true);
         else if (key == Key.Quoteleft && _session.IsAdmin && !_pack.Visible)
             ShowAdmin(true);
         else if (key == Key.Quoteleft && _session.Joined && !_pack.Visible && Commanding)
@@ -1236,6 +1289,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
     public override void _PhysicsProcess(double delta)
     {
+        _rocking?.Rest();
         _clock += delta;
         _session.Poll(_clock);
         if (_session.DisconnectReason is { } reason && !_over)
@@ -1282,6 +1336,15 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _yaw = yaw;
         if (_autopilot == null && Input.MouseMode == Input.MouseModeEnum.Visible && !_welcomed)
             Input.MouseMode = Input.MouseModeEnum.Captured;
+        if (!_welcomed)
+        {
+            Diary.Note("In the world");
+            if (Diary.SendCrash)
+            {
+                _session.Send(Diary.Tell("", crash: true), []);
+                Diary.ForgetCrash();
+            }
+        }
         _welcomed = true;
         if (_session.Tick(move.X, move.Y, yaw, buttons, _clock, _autopilot?.Pitch ?? _pitch) && !HasBow)
         {
@@ -1368,8 +1431,25 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>What the player was last told about waiting.</summary>
     private (int, int) _inLine;
 
+    /// <summary>The last thing before all of it is drawn.</summary>
+    private void Rock(double now, double real, double view, ushort mine, float passed)
+    {
+        _rocking.Move(now, real, _weather.Wind, _build?.Plans == true ? mine : (ushort)0, passed);
+        _ships.Rock(_rocking);
+        _creatures?.Rock(_rocking);
+        _objects?.Rock(_rocking);
+        foreach (var (id, other) in _others)
+            if (_session.Entities.GetValueOrDefault(id)?.Sample(view).Frame is { } on)
+                _rocking.Tilt(other, on);
+        if (!FrameTable.IsShip(mine))
+            return;
+        _rocking.Tilt(_self, mine);
+        _rocking.Carry(_camera, mine);
+    }
+
     public override void _Process(double delta)
     {
+        _rocking.Rest();
         if (!_session.Joined)
         {
             if (_session.Queue != _inLine && (_inLine = _session.Queue) is (> 0 and var number, var all))
@@ -1554,6 +1634,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _keys ??= AddKeys();
         _hud.Status.Text = _keys.Visible ? "" : _session.ShortcutsAllowed ? $"{Controls.Say("/ shows the keys")}   {Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   {_session.Entities.Values.Count(e => e.Slumber == Slumber.Awake)} nearby{(_session.God ? "   God mode" : "")}" : Controls.Say("/ shows the keys");
 
+        Rock(now, real, view, state.Frame, (float)delta);
         if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album && DisplayServer.GetName() != "headless")
             GetViewport().GetTexture().GetImage().SavePng($"{album}/{photo}.png");
         if (_autopilot?.WantsPack is { } open && open != _pack.Visible)

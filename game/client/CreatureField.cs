@@ -44,6 +44,13 @@ public partial class CreatureField(ClientSession session) : Node3D
         session.CreatureHurt -= OnHurt;
     }
 
+    public void Rock(Rocking rocking)
+    {
+        foreach (var (id, view) in _views)
+            if (session.Creatures.GetValueOrDefault(id) is { } c && FrameTable.IsShip(c.Frame))
+                rocking.Tilt(view.Node, c.Frame);
+    }
+
     private void OnHurt(uint id, bool guarded)
     {
         // Whatever its claws stop doesn't make it flinch.

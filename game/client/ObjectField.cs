@@ -240,6 +240,12 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
             PhysicsServer3D.FreeRid(log.Body);
     }
 
+    public void Rock(Rocking rocking)
+    {
+        foreach (uint id in _aboard)
+            rocking.Tilt(_logs[id].View, session.Objects[id].Frame);
+    }
+
     /// <param name="view">The moment being drawn, slightly in the past.</param>
     /// <param name="now">The moment that islands are drawn at.</param>
     /// <param name="pulled">Where the local player has their cart.</param>

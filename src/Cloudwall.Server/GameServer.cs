@@ -347,6 +347,7 @@ public sealed partial class GameServer
         if (!_byPeer.Remove(peer, out var player))
             return;
         Metrics.Disconnects++;
+        FinishProblem(player, left: true);
         StopWatching(player);
         TakeOut(player);
         _leftAt[player.Key] = CurrentTick;

@@ -77,6 +77,8 @@ public sealed partial class WorldCreatures
     private const float FireReach = 7f;
     /// <summary>For how long it tries to reach someone, runs from someone it can't reach, and leaves everyone alone after that.</summary>
     private const uint PatienceTicks = 8 * SimConfig.TickRate, FleeTicks = 5 * SimConfig.TickRate, ShunTicks = 8 * SimConfig.TickRate;
+    /// <summary>For how long a crew leaves someone alone whom nobody could get at.</summary>
+    private const uint CrewShuns = 40 * SimConfig.TickRate;
     private const uint WarnTicks = 45, WarnTicksAtNight = 20, HealTicks = 20 * SimConfig.TickRate;
     /// <summary>How far mates hear each other.</summary>
     private const float PackReach = 60f;
@@ -149,6 +151,7 @@ public sealed partial class WorldCreatures
 
     private void ThinkFierce(Creature c, uint tick, IReadOnlyList<Person> people, bool night)
     {
+        c.High = HeightOf(c, tick);
         if (c.StrikeAt != 0 || c.RushesUntil != 0 || tick < c.Busy)
             return;
         var here = c.Trail.At(tick);
@@ -233,7 +236,7 @@ public sealed partial class WorldCreatures
         // Nobody gives up someone who is on their own ship, wherever they hide.
         bool aboard = c.Band?.Kind == BandKind.Crew && !prey.Elsewhere;
         if (aboard)
-            c.Reached = tick;
+            c.Band!.Seen[prey.Id] = (prey.Flat, tick);
         else if (IsPerson(c) && LostThem(c, tick, here, prey))
             return;
         bool level = IsLevel(c, here, prey);
@@ -241,6 +244,9 @@ public sealed partial class WorldCreatures
             (c.Reached, c.Nearest) = (tick, distance);
         if (tick - c.Reached > PatienceTicks)
         {
+            // Someone who shut themselves in, or sits on a mast. The ship needs its crew.
+            if (aboard)
+                c.Band!.Shuns[prey.Id] = tick + CrewShuns;
             CalmDown(c, tick, here);
             return;
         }
@@ -279,7 +285,7 @@ public sealed partial class WorldCreatures
             case CreatureKind.Boar:
                 if (level && distance is > 1f and < 13f && Clears(c, here, prey.Flat, distance, 1f))
                     Ready(c, tick, here, prey);
-                else if (distance <= 1f || level && distance < attack.Reach + ThrustReach * 0.95f && !WallBetween(here, prey.Flat, c.Cave))
+                else if (distance <= 1f || level && distance < attack.Reach + ThrustReach * 0.95f && !WallBetween(here, prey.Flat, c))
                     // Too close to charge, or they stand where it can't, such as beside a tree or an edge. So it turns its tusks on them.
                     Ready(c, tick, here, prey);
                 else
@@ -296,7 +302,7 @@ public sealed partial class WorldCreatures
                 Snipe(c, tick, here, prey, distance);
                 break;
             default:
-                if (level && distance < attack.Reach * 0.85f && !WallBetween(here, prey.Flat, c.Cave))
+                if (level && distance < attack.Reach * 0.85f && !WallBetween(here, prey.Flat, c))
                     Ready(c, tick, here, prey);
                 else
                     Follow(c, tick, here, prey.Flat, attack.Reach * 0.6f, c.Rules.Flee, c.Rules.Kind == CreatureKind.Scorpion ? Stance.Guards : Stance.Free);
@@ -304,10 +310,10 @@ public sealed partial class WorldCreatures
         }
     }
 
-    private bool IsLevel(Creature c, Vector2 here, in Person p) => MathF.Abs(p.At.Y - OnGround(here, c.Cave).Y) < Tall;
+    private bool IsLevel(Creature c, Vector2 here, in Person p) => MathF.Abs(p.At.Y - OnGround(here, c).Y) < Tall;
 
     /// <summary>Whether someone is where it could stand as well, and not on a roof or on the stairs of a cave.</summary>
-    private bool Attainable(Creature c, in Person p) => p.Cave == c.Cave && (c.Rules.Attack!.Range > 0f || MathF.Abs(p.At.Y - OnGround(p.Flat, c.Cave).Y) < Tall && (c.Cave == 0 || map.InTunnel(c.Cave, p.Flat, 0.1f)));
+    private bool Attainable(Creature c, in Person p) => p.Cave == c.Cave && (c.Rules.Attack!.Range > 0f || MathF.Abs(p.At.Y - OnGround(p.Flat, c.Cave, p.At.Y).Y) < Tall && (c.Cave == 0 || map.InTunnel(c.Cave, p.Flat, 0.1f)));
 
     /// <summary>Whether nothing keeps it from someone, as far as it can see: no wall, water, tree or height.</summary>
     private bool CanGetAt(Creature c, Vector2 here, in Person p)
@@ -318,13 +324,13 @@ public sealed partial class WorldCreatures
             return Vector2.Distance(p.Flat, here) < range && SeesPerson(c, here, p);
         float distance = Vector2.Distance(p.Flat, here), but = c.Rules.Kind is CreatureKind.Boar or CreatureKind.Wolf or CreatureKind.Cat ? 1f : c.Rules.Attack!.Reach * 0.85f;
         if (distance <= but)
-            return IsLevel(c, here, p) && !WallBetween(here, p.Flat, c.Cave);
+            return IsLevel(c, here, p) && !WallBetween(here, p.Flat, c);
         float length = MathF.Min(distance - but, 8f);
-        return Clear(c, here, (p.Flat - here) / distance, length) >= length - 0.05f && (distance > but + 1f || IsLevel(c, here, p) && !WallBetween(here, p.Flat, c.Cave));
+        return Clear(c, here, (p.Flat - here) / distance, length) >= length - 0.05f && (distance > but + 1f || IsLevel(c, here, p) && !WallBetween(here, p.Flat, c));
     }
 
     /// <summary>Whether something was put in its way since it set off, such as a door that was closed.</summary>
-    private bool ShutOut(Creature c, uint tick, Vector2 here, int ahead) => c.Trail.Latest is { Speed: > 0f } leg && !leg.Over(tick) && WallBetween(here, leg.At(tick + ahead), c.Cave);
+    private bool ShutOut(Creature c, uint tick, Vector2 here, int ahead) => c.Trail.Latest is { Speed: > 0f } leg && !leg.Over(tick) && WallBetween(here, leg.At(tick + ahead), c);
 
     private static Person? Find(IReadOnlyList<Person> people, uint id)
     {
@@ -341,11 +347,11 @@ public sealed partial class WorldCreatures
         foreach (var p in people)
             if (!p.Safe && (!p.Glides || p.Elsewhere) && Minds(c, p) && p.Cave == c.Cave && Vector2.Distance(p.Flat, here) / (1f - p.Hidden) is var distance && distance < limit
                 // A cat goes for whoever isn't looking first. Someone behind a wall must not hide the others from it.
-                && !(c.Rules.Kind == CreatureKind.Cat && wall(OnGround(here, c.Cave) + new Vector3(0f, 0.8f, 0f), p.At + new Vector3(0f, 1f, 0f)))
+                && !(c.Rules.Kind == CreatureKind.Cat && wall(OnGround(here, c) + new Vector3(0f, 0.8f, 0f), p.At + new Vector3(0f, 1f, 0f)))
                 && (c.Rules.Kind == CreatureKind.Cat && best is { } other && p.Watches(here) != other.Watches(here) ? other.Watches(here) : distance < within))
                 (best, within) = (p, distance);
         // The entire crew looks out for other ships, and tells those with bows about them.
-        return best is { } near && (near.Elsewhere || !wall(OnGround(here, c.Cave) + new Vector3(0f, 0.8f, 0f), near.At + new Vector3(0f, 1f, 0f))) ? best : null;
+        return best is { } near && (near.Elsewhere || !wall(OnGround(here, c) + new Vector3(0f, 0.8f, 0f), near.At + new Vector3(0f, 1f, 0f))) ? best : null;
     }
 
     /// <summary>Whether the way to someone is free, except for the last bit.</summary>
@@ -367,6 +373,9 @@ public sealed partial class WorldCreatures
     /// <summary>It goes after someone, and so do its mates.</summary>
     private void Rouse(Creature c, in Person prey, uint tick, Vector2 here)
     {
+        // Whatever they knew about them from before is long out of date.
+        if (c.Band != null)
+            c.Band.Seen[prey.Id] = (prey.Flat, tick);
         foreach (var other in _all.Values)
             if (other == c || other.Mood is Mood.Calm or Mood.Warning && (c.Band != null || c.Rules.Attack!.PackMost > 1) && IsMate(c, other) && Minds(other, prey))
             {
@@ -440,7 +449,7 @@ public sealed partial class WorldCreatures
         _fighting.Remove(c);
         if (dazed)
             return;
-        c.Busy = 0;
+        (c.Busy, c.High) = (0, HeightOf(c, tick));
         var here = c.Trail.At(tick);
         Flee(c, tick, here, here == threat ? Vector2.UnitX : Vector2.Normalize(here - threat));
     }
@@ -478,6 +487,7 @@ public sealed partial class WorldCreatures
         foreach (var c in _fighting.ToList())
         {
             var here = c.Trail.At(tick);
+            c.High = HeightOf(c, tick);
             if (c.StrikeAt != 0 && tick >= c.StrikeAt)
             {
                 c.StrikeAt = 0;
@@ -556,6 +566,7 @@ public sealed partial class WorldCreatures
     {
         if (!_all.ContainsKey(c.Id))
             return;
+        c.High = HeightOf(c, tick);
         (c.StrikeAt, c.RushesUntil, c.Busy, c.Combo, c.Feints) = (0, 0, tick + ticks, 0, false);
         _fighting.Remove(c);
         Go(c, Leg.Standing(tick, c.Trail.At(tick), c.Trail.Latest.Facing, Stance.Stunned));
@@ -590,6 +601,7 @@ public sealed partial class WorldCreatures
         if (c.Rules.Attack is not { } attack || !_all.ContainsKey(c.Id))
             return;
         c.Angry = true;
+        c.High = HeightOf(c, tick);
         var here = c.Trail.At(tick);
         if (attack.PackLeast > 1 && Mates(c) == 0)
         {
@@ -622,6 +634,8 @@ public sealed partial class WorldCreatures
         }
         if (c.Mood is Mood.Hunting or Mood.Fleeing)
         {
+            if (c.Band != null)
+                c.Band.Seen[by.Id] = (by.Flat, tick);
             Enrage(c, by);
             return;
         }

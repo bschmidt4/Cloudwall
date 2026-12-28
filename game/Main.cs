@@ -20,14 +20,18 @@ public partial class Main : Node
         {
             Client.Skin.Use();
             // Checks and pictures come out the same however someone likes to play.
-            bool alone = new[] { "autopilot", "photos", "bake", "icons", "show", "menu-photo", "settings-check", "design-check" }.Any(_args.Has);
+            bool alone = new[] { "autopilot", "photos", "bake", "icons", "show", "menu-photo", "settings-check", "design-check", "problem-check" }.Any(_args.Has);
             Settings.Load(_args.Get("settings", alone ? "" : Settings.Usual));
             Settings.Rays = _args.Get("rays", Settings.Rays ? 1f : 0f) > 0f;
             Settings.Grass = _args.Get("grass", Settings.Grass);
             Settings.Lines = _args.Get("lines", Settings.Lines);
             Settings.Apply(GetWindow());
+            if (_args.Get("diary", alone ? "" : ProjectSettings.GlobalizePath("user://")) is { Length: > 0 } diary)
+                Diary.Begin(diary);
         }
-        if (_args.Has("settings-check"))
+        if (_args.Has("problem-check"))
+            AddChild(new ProblemCheck(_args, Show, Join));
+        else if (_args.Has("settings-check"))
             AddChild(new SettingsCheck(_args, Show, Join));
         else if (_args.Has("design-check"))
             AddChild(new DesignCheck(_args, Join));
@@ -58,6 +62,8 @@ public partial class Main : Node
                 GetTree().Quit();
             };
     }
+
+    public override void _ExitTree() => Diary.End();
 
     private void Show(Node next)
     {

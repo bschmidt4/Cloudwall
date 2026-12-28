@@ -283,7 +283,7 @@ public partial class GameMenu : Control
     private readonly PanelContainer _choices = new();
     private readonly SettingsView _settings = new() { Visible = false };
 
-    public event Action? GoOn, ShowKeys, Leave;
+    public event Action? GoOn, ShowKeys, TellProblem, Leave;
 
     public GameMenu()
     {
@@ -312,6 +312,7 @@ public partial class GameMenu : Control
         Add("GoOn", "Go on playing", () => GoOn?.Invoke());
         Add("Settings", "Settings", () => (_choices.Visible, _settings.Visible) = (false, true));
         Add("ShowKeys", "Show the keys", () => ShowKeys?.Invoke());
+        Add("TellProblem", "Something is wrong", () => TellProblem?.Invoke());
         Add("Leave", "Leave", () => Leave?.Invoke());
         box.AddChild(new Label { Text = "The world goes on meanwhile. If you leave,\nyour body sleeps where it is.", HorizontalAlignment = HorizontalAlignment.Center, Modulate = new Color(1f, 1f, 1f, 0.65f) });
         AddChild(_choices);

@@ -19,7 +19,7 @@ public static class Controls
         new(Key.W, "Forward"), new(Key.S, "Back"), new(Key.A, "Left"), new(Key.D, "Right"), new(Key.Space, "Jump, glide, climb higher"), new(Key.Shift, "Sprint"), new(Key.Ctrl, "Roll, let go, go lower"),
         new(Key.E, "Use, pick up, open"), new(Key.X, "Take down, take out, the other choice"), new(Key.R, "Turn a piece, fire a cannon"), new(Key.F, "Raise the ground"), new(Key.B, "Build airships"),
         new(Key.Tab, "Pack and making things"), new(Key.T, "Talk"), new(Key.O, "Microphone open or closed"), new(Key.Y, "Whisper, talk or shout"), new(Key.M, "Mute someone"),
-        new(Key.Quoteleft, "Report someone, or keep order as an admin"), new(Key.Slash, "Show the keys"),
+        new(Key.Quoteleft, "Report someone, or keep order as an admin"), new(Key.Minus, "Tell about a problem with the game"), new(Key.Slash, "Show the keys"),
     ];
 
     /// <summary>Only those that were moved: where from and where to, and the other way around.</summary>
@@ -93,7 +93,7 @@ public static class Controls
         Know();
     }
 
-    private static string UsualName(Key key) => key switch { Key.Slash => "/", Key.Quoteleft => "Left of 1", _ => OS.GetKeycodeString(key) };
+    private static string UsualName(Key key) => key switch { Key.Slash => "/", Key.Quoteleft => "Left of 1", Key.Minus => "-", _ => OS.GetKeycodeString(key) };
 
     /// <summary>What is written on the key that does this, which depends on the keyboard: where one has a W, another has a Z.</summary>
     public static string NameOf(Key usual)

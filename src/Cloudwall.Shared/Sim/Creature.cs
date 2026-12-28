@@ -41,9 +41,12 @@ public enum Stance : byte
 /// <param name="Start">The tick at which it begins.</param>
 /// <param name="Speed">In meters per second.</param>
 /// <param name="Facing">The way it looks, like that of a player.</param>
-public readonly record struct Leg(uint Start, Vector2 From, Vector2 To, float Speed, float Facing, Stance Stance = Stance.Free)
+/// <param name="Height">For one on a ship: how high the deck is where it begins, as there may be several. Otherwise NaN.</param>
+public readonly record struct Leg(uint Start, Vector2 From, Vector2 To, float Speed, float Facing, Stance Stance = Stance.Free, float Height = float.NaN)
 {
-    private const float Step = 100f, SpeedStep = 10f;
+    private const float Step = 100f, SpeedStep = 10f, HeightStep = 8f;
+    /// <summary>Marks one that also says how high it begins.</summary>
+    private const byte Aloft = 0x80;
     /// <summary>How long a crawler falls, and from how high above the floor.</summary>
     public const int DropTicks = 18;
     public const float Ceiling = 1.9f;
@@ -58,6 +61,9 @@ public readonly record struct Leg(uint Start, Vector2 From, Vector2 To, float Sp
     public static Leg Standing(uint start, Vector2 at, float facing, Stance stance = Stance.Free) => new(start, at, at, 0f, facing, stance);
 
     public static float FacingTo(Vector2 from, Vector2 to) => MathF.Atan2(from.X - to.X, from.Y - to.Y);
+
+    /// <summary>The same way, from a deck this high.</summary>
+    public Leg OnDeck(float height) => this with { Height = MathF.Round(Math.Clamp(height, 0f, 255f / HeightStep) * HeightStep) / HeightStep };
 
     /// <summary>How high above the ground it is.</summary>
     public float LiftAt(double tick) => Stance switch
@@ -82,7 +88,9 @@ public readonly record struct Leg(uint Start, Vector2 From, Vector2 To, float Sp
         w.Int16((short)Math.Clamp(MathF.Round((To.Y - From.Y) * Step), short.MinValue, short.MaxValue));
         w.Byte((byte)Math.Clamp(MathF.Round(Speed * SpeedStep), 0f, 255f));
         w.Byte((byte)(int)MathF.Round(Facing / MathF.Tau * 256f));
-        w.Byte((byte)Stance);
+        w.Byte((byte)((byte)Stance | (float.IsNaN(Height) ? 0 : Aloft)));
+        if (!float.IsNaN(Height))
+            w.Byte((byte)MathF.Round(Height * HeightStep));
     }
 
     public static Leg Read(ref PacketReader r)
@@ -90,7 +98,9 @@ public readonly record struct Leg(uint Start, Vector2 From, Vector2 To, float Sp
         uint start = r.UInt32();
         var from = new Vector2(r.Single(), r.Single());
         var to = from + new Vector2(r.Int16(), r.Int16()) / Step;
-        return new Leg(start, from, to, r.Byte() / SpeedStep, r.Byte() / 256f * MathF.Tau, (Stance)r.Byte());
+        float speed = r.Byte() / SpeedStep, facing = r.Byte() / 256f * MathF.Tau;
+        byte stance = r.Byte();
+        return new Leg(start, from, to, speed, facing, (Stance)(stance & ~Aloft), (stance & Aloft) != 0 ? r.Byte() / HeightStep : float.NaN);
     }
 }
 

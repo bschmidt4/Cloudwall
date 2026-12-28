@@ -35,7 +35,7 @@ public partial class KeysView : PanelContainer
         var both = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         both.AddThemeConstantOverride("separation", 36);
         AddChild(both);
-        both.AddChild(Column("Keys", [.. Usual, (Controls.NameOf(Key.Quoteleft), admin ? "Keep order as an admin" : "Report someone to the admins")]));
+        both.AddChild(Column("Keys", [.. Usual, (Controls.NameOf(Key.Quoteleft), admin ? "Keep order as an admin" : "Report someone to the admins"), (Controls.NameOf(Key.Minus), "Tell about a problem with the game")]));
         if (tests)
             both.AddChild(Column("For testing", Tests));
     }

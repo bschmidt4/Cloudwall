@@ -42,11 +42,15 @@ public static class PirateShip
     }
 }
 
-/// <summary>What creatures can walk on aboard: the highest deck in each place, as far as it is still there.</summary>
+/// <summary>What creatures can walk on aboard: all decks and stairs, as far as they are still there.</summary>
 internal sealed class Deck(Ship ship) : IFooting
 {
     public float GroundAt(float x, float z) => Decks.TopAt(ship.Home, x, z);
-    public bool Covers(Vector2 at, float reach) => Decks.Covers(ship.Home, at, reach);
+    public bool Covers(Vector2 at, float reach) => Decks.Covers(ship.Home, at, GroundAt(at.X, at.Y), reach);
+    public float GroundNear(float x, float z, float near) => Decks.NearAt(ship.Home, x, z, near);
+    public float GroundOn(float x, float z, int level) => Decks.OnLevel(ship.Home, x, z, level);
+    public float Follow(in Leg leg, double tick) => Decks.Follow(ship.Home, leg, tick);
+    public bool CoversAt(Vector2 at, float height, float reach) => Decks.Covers(ship.Home, at, height, reach);
 }
 
 /// <summary>Where a crew works on a ship, whatever it is built like. All along its own axes.</summary>

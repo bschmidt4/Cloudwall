@@ -121,6 +121,12 @@ public partial class ShipField(ClientSession session) : Node3D
             _shots[which] = (on.Root.Basis.Inverse() * way, Time.GetTicksMsec());
     }
 
+    public void Rock(Rocking rocking)
+    {
+        foreach (var (id, its) in _drawn)
+            rocking.Tilt(its.Root, id);
+    }
+
     /// <summary>Lets a balloon swing that was hit.</summary>
     /// <param name="from">Where whoever hit it is.</param>
     public void Hit(uint piece, Vector3? from)

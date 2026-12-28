@@ -375,21 +375,22 @@ public sealed partial class GameServer
                 Look(raider, rules);
         }
         var me = ship.Frame.Last.PlacedAt(CurrentTick + ShipHelm.Lead, Frames);
-        bool boarded = _players.Values.Any(p => p.State.Frame == ship.Id);
+        // Someone they can't get at, or haven't noticed yet, doesn't keep them from flying their ship.
+        bool aboard = _players.Values.Any(p => p.State.Frame == ship.Id), boarded = aboard && raider.Crew.Members.Any(c => c.Mood != WorldCreatures.Mood.Calm && _players.GetValueOrDefault(c.Prey)?.State.Frame == ship.Id);
         (Vector3 At, Vector3 Speed)? prey = null;
         if (raider.PreyShip != 0 && _ships.TryGetValue(raider.PreyShip, out var theirs) && Huntable(raider, theirs, rules.Sees * 1.3f))
             (prey, _) = ((TargetOn(raider, theirs), Under(theirs).Speed), second && Warn(raider, p => p.State.Frame == theirs.Id));
         else if (raider.PreyRider != 0 && _players.TryGetValue(raider.PreyRider, out var rider) && Huntable(raider, rider, rules.Sees * 1.3f))
             (prey, _) = ((rider.World, rider.State.Velocity), second && Warn(raider, p => p == rider));
         // Whoever is aboard keeps them busy, even if their own ship is empty now. That is not giving up.
-        if (boarded)
+        if (aboard)
             raider.LastHit = CurrentTick;
         else if (raider.Hunts && prey != null && CurrentTick - raider.LastHit > (uint)(rules.ChaseMinutes * 60f * SimConfig.TickRate))
         {
             GiveUp(raider, Shuns);
             prey = null;
         }
-        if (prey != null || boarded || !raider.Hunts)
+        if (prey != null || aboard || !raider.Hunts)
             raider.LostSince = 0;
         else if (raider.LostSince == 0)
             // Someone who only touches down for a moment doesn't get away with it.
@@ -559,7 +560,9 @@ public sealed partial class GameServer
     /// <param name="side">The side that is turned to an enemy, or 0 if there is none.</param>
     private static void FillPosts(Raider raider, int side)
     {
-        var free = raider.Crew.Members.Where(c => c.Mood == WorldCreatures.Mood.Calm).ToList();
+        // With nobody else left, those with bows stop shooting for that.
+        bool bowsOnly = raider.Crew.Members.All(c => Bow(c) > 0f);
+        var free = raider.Crew.Members.Where(c => c.Mood == WorldCreatures.Mood.Calm || bowsOnly && c.Mood == WorldCreatures.Mood.Hunting).ToList();
         void Send(Vector2 at, float faces, bool works, Func<WorldCreatures.Creature, float> cost)
         {
             if (free.Count == 0)

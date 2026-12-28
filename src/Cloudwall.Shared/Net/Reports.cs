@@ -3,8 +3,8 @@ using System.Numerics;
 namespace Cloudwall.Shared.Net;
 
 /// <summary>What people send that is not part of playing.</summary>
-/// <remarks>The last three only on a server for testing.</remarks>
-public enum TellKind : byte { Report, God, CallShip, CallPirates }
+/// <remarks>God, CallShip and CallPirates only on a server for testing. A picture comes in parts, after the problem it belongs to.</remarks>
+public enum TellKind : byte { Report, God, CallShip, CallPirates, Problem, Picture }
 
 /// <summary>Who a report is about. Players often don't know the name.</summary>
 public enum ReportOn : byte { Someone, WhoeverHurtMe, Name }

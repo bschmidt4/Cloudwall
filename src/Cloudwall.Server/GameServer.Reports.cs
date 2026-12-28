@@ -111,6 +111,10 @@ public sealed partial class GameServer
         var kind = (TellKind)r.Byte();
         if (kind == TellKind.Report)
             return OnReport(p, ref r);
+        if (kind == TellKind.Problem)
+            return OnProblem(p, ref r);
+        if (kind == TellKind.Picture)
+            return OnPicture(p, ref r);
         bool on = kind == TellKind.God && r.Bool();
         if (!r.Complete || !_options.AllowShortcuts || kind > TellKind.CallPirates)
             return false;

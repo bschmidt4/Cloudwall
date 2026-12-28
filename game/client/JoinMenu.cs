@@ -50,6 +50,8 @@ public partial class JoinMenu(string message, Action<string, string, string> joi
         title.AddThemeConstantOverride("shadow_offset_y", 6);
         both.AddChild(title);
         both.AddChild(window);
+        if (Diary.Crash is { } crash && !Diary.SendCrash)
+            both.AddChild(AboutCrash(crash));
         var figures = new HBoxContainer();
         figures.AddThemeConstantOverride("separation", 12);
         var either = new ButtonGroup();
@@ -79,6 +81,42 @@ public partial class JoinMenu(string message, Action<string, string, string> joi
         foreach (var child in new Control[] { _name, figures, _host, _password, button, set, _message })
             box.AddChild(child);
         _name.GrabFocus();
+    }
+
+    /// <summary>Asks whether to send what happened before the game stopped by itself.</summary>
+    private static PanelContainer AboutCrash(string crash)
+    {
+        var window = new PanelContainer { Name = "Crash", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
+        window.AddThemeStyleboxOverride("panel", Skin.Window(16f));
+        var box = new VBoxContainer();
+        box.AddThemeConstantOverride("separation", 8);
+        window.AddChild(box);
+        var says = new Label { Text = "The game stopped by itself the last time. Send what happened to whoever runs the server that you join next?", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(360, 0) };
+        var text = new TextEdit { Text = crash, Editable = false, Visible = false, CustomMinimumSize = new Vector2(360, 170), WrapMode = TextEdit.LineWrappingMode.Boundary };
+        text.AddThemeFontSizeOverride("font_size", 12);
+        box.AddChild(says);
+        box.AddChild(text);
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 8);
+        box.AddChild(row);
+        void Add(string name, string label, Action does)
+        {
+            var button = new Button { Name = name, Text = label, FocusMode = Control.FocusModeEnum.None, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 38) };
+            button.Pressed += does;
+            row.AddChild(button);
+        }
+        Add("CrashSend", "Send", () =>
+        {
+            Diary.SendCrash = true;
+            (says.Text, row.Visible, text.Visible) = ("Thank you. It goes along as soon as you join.", false, false);
+        });
+        Add("CrashNot", "Don't send", () =>
+        {
+            Diary.ForgetCrash();
+            window.QueueFree();
+        });
+        Add("CrashShow", "Show", () => text.Visible = !text.Visible);
+        return window;
     }
 
     private void Join()

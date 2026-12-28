@@ -103,16 +103,16 @@ public sealed class RemoteCreature(uint id, CreatureKind kind, uint cave, Leg le
     {
         var leg = Trail.LegAt(tick);
         var at = leg.At(tick);
-        return new Vector3(at.X, (FrameTable.IsShip(Frame) ? OnDeck(at) : island != null ? island.GroundAt(at.X, at.Y) : Cave != 0 ? map.FloorOf(Cave) : map.StandingHeightAt(at.X, at.Y)) + leg.LiftAt(tick), at.Y);
+        return new Vector3(at.X, (FrameTable.IsShip(Frame) ? OnDeck(leg, tick) : island != null ? island.GroundAt(at.X, at.Y) : Cave != 0 ? map.FloorOf(Cave) : map.StandingHeightAt(at.X, at.Y)) + leg.LiftAt(tick), at.Y);
     }
     public Trail Trail { get; } = new(leg);
 
     private float _deck;
     /// <summary>How high the deck is. While a part of it is gone or not known yet, as high as it was.</summary>
-    private float OnDeck(Vector2 at)
+    private float OnDeck(in Leg leg, double tick)
     {
         foreach (var hull in ships?.Ship(Frame)?.Hull?.Buildings.Values ?? [])
-            if (Decks.TopAt(hull, at.X, at.Y) is var height && !float.IsNaN(height))
+            if (Decks.Follow(hull, leg, tick) is var height && !float.IsNaN(height))
                 return _deck = height;
         return _deck;
     }
@@ -464,6 +464,7 @@ public sealed class ClientSession : IDisposable
     {
         if (!Joined)
             return false;
+        SendPicture();
         if (Watching.Id != 0 || Soaring)
         {
             _stepped = now;
@@ -599,6 +600,33 @@ public sealed class ClientSession : IDisposable
         _writer.Byte((byte)kind);
         _writer.String(note);
         _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    private byte[] _picture = [];
+    private int _pictureSent;
+
+    /// <summary>Tells whoever runs the server about a problem with the game. The server answers with <see cref="Noticed"/> once all of it is there.</summary>
+    /// <param name="picture">A JPEG picture, or nothing. It is sent a bit at a time, so that playing goes on as before.</param>
+    public void Send(Problem problem, byte[] picture)
+    {
+        (_picture, _pictureSent) = (picture, 0);
+        _writer.Begin(MessageType.Tell).Byte((byte)TellKind.Problem);
+        problem.Write(_writer);
+        _writer.VarUInt((uint)picture.Length);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    private void SendPicture()
+    {
+        if (_pictureSent >= _picture.Length)
+            return;
+        var part = _picture.AsSpan(_pictureSent, Math.Min(Problem.PictureStep, _picture.Length - _pictureSent));
+        _writer.Begin(MessageType.Tell).Byte((byte)TellKind.Picture);
+        _writer.Bytes(part);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+        _pictureSent += part.Length;
+        if (_pictureSent == _picture.Length)
+            _picture = [];
     }
 
     public void Ask(AdminWish wish, string name = "", string text = "", uint hours = 0)

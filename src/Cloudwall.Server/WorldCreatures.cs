@@ -56,6 +56,8 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         /// <summary>How often it ate out of someone's hand since it last ran away, and until when it chews.</summary>
         public int Meals { get; internal set; }
         internal uint Chews;
+        /// <summary>For one on a ship: how high the deck is where it is now.</summary>
+        internal float High = float.NaN;
     }
 
     private readonly Dictionary<uint, Creature> _all = [];
@@ -74,10 +76,16 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
     public Vector3 PositionOf(Creature c, double tick)
     {
         var leg = c.Trail.LegAt(tick);
-        return OnGround(leg.At(tick), c.Cave) + new Vector3(0f, leg.LiftAt(tick), 0f);
+        return OnGround(leg.At(tick), c.Cave, HeightOf(c, tick)) + new Vector3(0f, leg.LiftAt(tick), 0f);
     }
 
-    private Vector3 OnGround(Vector2 at, uint cave = 0) => new(at.X, _on != null ? _on.GroundAt(at.X, at.Y) : cave != 0 ? map.FloorOf(cave) : map.StandingHeightAt(at.X, at.Y), at.Y);
+    /// <summary>For one on a ship: how high the deck is where it was at a moment. Otherwise NaN.</summary>
+    private float HeightOf(Creature c, double tick) => deck?.Follow(c.Trail.LegAt(tick), tick) ?? float.NaN;
+
+    private Vector3 OnGround(Vector2 at, Creature c) => OnGround(at, c.Cave, c.High);
+
+    /// <param name="near">Of several decks above each other the one closest to this height, or the highest if left out.</param>
+    private Vector3 OnGround(Vector2 at, uint cave = 0, float near = float.NaN) => new(at.X, _on != null ? _on.GroundNear(at.X, at.Y, near) : cave != 0 ? map.FloorOf(cave) : map.StandingHeightAt(at.X, at.Y), at.Y);
 
     /// <param name="people">Where everyone is who could see animals here, and those in cellars too.</param>
     /// <param name="scary">Which of those an animal would run from. Everyone if left out.</param>
@@ -86,6 +94,9 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
     {
         if (tick % SimConfig.TickRate == 0 && _on == null)
             Populate(tick, people, night);
+        // Another ship may have touched this one while someone looked for a way.
+        if (deck != null && tick % LooksAgain == 0)
+            NewPlan();
         foreach (var c in _all.Values)
             if ((c.Id + tick) % ThinkEvery != 0 || c.Party != null && c.Mood == Mood.Calm)
                 continue;
@@ -214,6 +225,8 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
     public bool Hurt(Creature c, int damage, uint tick)
     {
         c.Health -= damage;
+        // It takes a while without any blows to get well again.
+        c.CalmSince = tick;
         if (c.Health > 0)
             return false;
         Remove(c, killed: true, tick);
@@ -340,20 +353,20 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
     /// <summary>Sets off in a direction, or as close to it as there is a way.</summary>
     private void Head(Creature c, uint tick, Vector2 from, float angle, float speed, float length, Stance stance = Stance.Free)
     {
-        (Vector2 To, float Length) best = (from, 0f);
+        (Vector2 To, float Length, float High) best = (from, 0f, c.High);
         foreach (float aside in (ReadOnlySpan<float>)[0f, 0.6f, -0.6f, 1.2f, -1.2f, 1.9f, -1.9f])
         {
             (float sin, float cos) = MathF.SinCos(angle + aside);
             var direction = new Vector2(cos, sin);
             float clear = Clear(c, from, direction, length);
             if (clear > best.Length + 0.1f)
-                best = (from + direction * clear, clear);
+                best = (from + direction * clear, clear, _ends);
             if (clear > length * 0.8f)
                 break;
         }
         var leg = Leg.Between(tick, from, best.To, speed, stance);
         // Rounding may have moved the end just past a wall.
-        if (best.Length > 0.3f && !EndsBehindWall(from, leg.To, c.Cave))
+        if (best.Length > 0.3f && !EndsBehindWall(c, from, best.To, leg.To, best.High))
             Go(c, leg);
         else if (!c.Trail.Latest.Over(tick))
             Go(c, Leg.Standing(tick, from, c.Trail.Latest.Facing, stance));
@@ -361,34 +374,44 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
 
     private void Go(Creature c, in Leg leg)
     {
-        c.Trail.Add(leg);
+        c.Trail.Add(HeightOf(c, leg.Start) is var high && float.IsNaN(high) ? leg : leg.OnDeck(high));
         Turned?.Invoke(c);
     }
+
+    /// <summary>How high the ground is at the end of the way that was looked at last.</summary>
+    private float _ends;
 
     /// <summary>How far the way is free, up to a length.</summary>
     private float Clear(Creature c, Vector2 from, Vector2 direction, float length)
     {
         uint cave = c.Cave;
         float wades = c.Party != null || IsPerson(c) ? Wades : 0f;
-        float height = OnGround(from, cave).Y;
+        float height = _ends = OnGround(from, c).Y;
         for (float done = 0f; done < length; done += Step)
         {
             float next = MathF.Min(length, done + Step);
             var (a, b) = (from + direction * done, from + direction * next);
-            if (!CanStand(b, height, out float there, cave, wades) || WallBetween(a, b, cave))
+            if (!CanStand(b, height, out float there, cave, wades) || wall(new Vector3(a.X, height + Knee, a.Y), new Vector3(b.X, there + Knee, b.Y)))
                 return done;
             for (float between = done + FineStep; cave == 0 && between < next; between += FineStep)
-                if (!IsDry(from + direction * between, wades) || _on != null && MathF.Abs(OnGround(from + direction * between).Y - height) > Step * 1.1f)
+                if (!IsDry(from + direction * between, wades) || _on != null && MathF.Abs(OnGround(from + direction * between, cave, height).Y - height) > Step * 1.1f)
                     return done;
-            height = there;
+            height = _ends = there;
         }
         return length;
     }
 
-    /// <summary>Whether a way that was free ends just past a wall. On stairs a straight line from its start would go through the deck, so only its end counts there.</summary>
-    private bool EndsBehindWall(Vector2 from, Vector2 to, uint cave) => WallBetween(_on != null && Vector2.Distance(from, to) is > Step and var length ? to + (from - to) * (Step / length) : from, to, cave);
+    /// <summary>Whether a way that was free ends just past a wall. On stairs a straight line from its start would go through the deck, so only the last bit counts there.</summary>
+    /// <param name="free">As far as it was free.</param>
+    /// <param name="to">The same after rounding.</param>
+    /// <param name="high">How high the ground is at its end.</param>
+    private bool EndsBehindWall(Creature c, Vector2 from, Vector2 free, Vector2 to, float high) => _on != null ? WallBetween(free, to, near: high) : WallBetween(from, to, c);
 
-    private bool WallBetween(Vector2 a, Vector2 b, uint cave = 0) => wall(OnGround(a, cave) + new Vector3(0f, 0.3f, 0f), OnGround(b, cave) + new Vector3(0f, 0.3f, 0f));
+    private const float Knee = 0.3f;
+    private bool WallBetween(Vector2 a, Vector2 b, Creature c) => WallBetween(a, b, c.Cave, c.High);
+    /// <param name="near">How high the deck is at the first of them, if there may be several.</param>
+    private bool WallBetween(Vector2 a, Vector2 b, uint cave = 0, float near = float.NaN) =>
+        OnGround(a, cave, near) is var from && wall(from + new Vector3(0f, Knee, 0f), OnGround(b, cave, float.IsNaN(near) ? near : from.Y) + new Vector3(0f, Knee, 0f));
 
     /// <summary>How deep people go into the water.</summary>
     private const float Wades = 0.85f;
@@ -404,7 +427,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         return true;
     }
 
-    /// <param name="before">The height a step away, or null to only look at the place itself.</param>
+    /// <param name="before">The height a step away, or null to only look at the place itself. NaN if someone already is there, whatever its height.</param>
     private bool CanStand(Vector2 at, float? before, out float height, uint cave = 0, float wades = 0f)
     {
         if (cave != 0)
@@ -414,8 +437,8 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         }
         if (_on != null)
         {
-            height = _on.GroundAt(at.X, at.Y);
-            return IsDryAboard(at) && !(MathF.Abs(height - (before ?? height)) > Step * 1.1f) && !_on.Covers(at, 0.4f) && !InCamp(at);
+            height = _on.GroundNear(at.X, at.Y, before ?? float.NaN);
+            return IsDryAboard(at) && !(MathF.Abs(height - (before ?? height)) > Step * 1.1f) && !_on.CoversAt(at, height, 0.4f) && !InCamp(at);
         }
         height = map.StandingHeightAt(at.X, at.Y);
         int x = (int)MathF.Floor(at.X), z = (int)MathF.Floor(at.Y);
