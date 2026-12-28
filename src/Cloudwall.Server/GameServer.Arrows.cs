@@ -15,7 +15,11 @@ public sealed partial class GameServer
     /// <param name="OnlyShips">Whether it breaks ships, but nothing that is built on land. Nobody can bomb a base from the air.</param>
     /// <param name="Rope">The ballista that the rope behind it comes from, or 0.</param>
     /// <param name="Gun">Where it came from, if it gets weaker with distance.</param>
-    private readonly record struct Shot(ItemKind Kind, float Damage, ShotLook Look, float Breaks = 0f, BowKind? Gun = null, bool OnlyShips = false, uint Rope = 0);
+    /// <param name="Orb">How it flies, if it is a ball that someone threw.</param>
+    /// <param name="Ball">Which one, so that it lies there afterwards.</param>
+    /// <param name="Left">How often it still bounces.</param>
+    private readonly record struct Shot(ItemKind Kind, float Damage, ShotLook Look, float Breaks = 0f, BowKind? Gun = null, bool OnlyShips = false, uint Rope = 0,
+        OrbKind? Orb = null, ItemStack Ball = default, int Left = 0);
 
     /// <param name="by">Who shot it, or null if that wasn't a player.</param>
     /// <param name="lead">How much later than <see cref="Now"/> it is for islands: people are seen a little in the past, but the ground they stand on isn't.</param>
@@ -30,7 +34,7 @@ public sealed partial class GameServer
         /// <summary>Whether hardly anyone would hit with it.</summary>
         public bool Hard;
         public int Poison => Shot.Kind.Arrow?.Poison ?? 0;
-        public float DamageAt(Vector3 at) => Shot.Damage * (Shot.Gun?.ShareAt(Vector3.Distance(Flight.From, at)) ?? 1f);
+        public float DamageAt(Vector3 at) => Shot.Damage * (Shot.Gun?.ShareAt(Vector3.Distance(Flight.From, at)) ?? 1f) * (Shot.Orb is { } orb ? MathF.Min(1.2f, Flight.VelocityAt(Now).Length() / orb.Speed) : 1f);
         /// <summary>Shot from where nobody can hurt anyone.</summary>
         public readonly bool Peaceful = peaceful;
         /// <summary>
@@ -116,6 +120,8 @@ public sealed partial class GameServer
         _writer.VarUInt(sequence);
         arrow.Flight.Write(_writer);
         _writer.Byte((byte)shot.Look);
+        if (shot.Look == ShotLook.Orb)
+            shot.Kind.Find.Write(_writer);
         _writer.Single((float)lead);
         foreach (var other in _byPeer.Values)
             if (other == p || (p == null || other.Visible.ContainsKey(p.Id)) && Vector3.DistanceSquared(other.World, p?.World ?? flight.From) < ArrowRange * ArrowRange)
@@ -209,6 +215,8 @@ public sealed partial class GameServer
                 return true;
             Trailed(arrow.Shot.Rope, arrow.Id);
             End(arrow, after, ArrowEnd.Lost);
+            if (arrow.Shot.Orb != null)
+                Bounce(arrow, ArrowEnd.Lost, 0, to, arrow.Flight.VelocityAt(after), after, soft: true);
             return false;
         }
         double when = before + met;
@@ -249,6 +257,8 @@ public sealed partial class GameServer
         if (animal != null)
         {
             Wound(arrow.By!, animal, arrow.DamageAt(place) + arrow.Poison, peaceful: arrow.Peaceful);
+            if (!arrow.Peaceful && arrow.Shot.Look != ShotLook.Fire && CreatureOf(animal.Id) != null)
+                Stir(arrow.By!, Moment.Shot, null, animal);
             if (arrow.Shot.Rope != 0 && !arrow.Peaceful)
                 Spear(arrow, animal, flying);
         }
@@ -264,6 +274,8 @@ public sealed partial class GameServer
                 HitPrey(struck);
         }
         Trailed(arrow.Shot.Rope, arrow.Id);
+        if (arrow.Shot.Orb != null)
+            Bounce(arrow, end.Value, struck, place, flying, when, soft: end != ArrowEnd.Stuck);
         // Burning ones are gone. Those of bandits break, or hiding from an archer would be a way to get as many as one wants.
         if (end != ArrowEnd.Lost && arrow.By != null && arrow.Shot.Look != ShotLook.FireArrow && Random.Shared.NextSingle() < arrow.Shot.Kind.Arrow?.Keeps && RoomFor(1))
             // Back out of whatever it hit, or it would fall inside a wall.
@@ -330,6 +342,11 @@ public sealed partial class GameServer
             killed = Hurt(target, damage, arrow.By == null ? DeathCause.Bandit : DeathCause.Slain, source, arrow.By);
             if (result == BlowResult.Hit && !killed)
                 target.State.Flinch();
+            Stopped(target, result, arrow.By, null);
+            if (arrow.By != null && killed)
+                Stir(arrow.By, Moment.Kill, at: target.World);
+            else if (arrow.By != null && result == BlowResult.Hit && arrow.Shot.Look != ShotLook.Fire)
+                Stir(arrow.By, Moment.Shot, target);
         }
         _writer.Begin(MessageType.Hit).UInt32(arrow.By?.Id ?? 0);
         _writer.UInt32(target.Id);
@@ -356,7 +373,7 @@ public sealed partial class GameServer
             return BlowResult.Hit;
         damage *= through;
         WearOut(target, target.Pack.SlotFor(WornOn.Arm));
-        state.Spend(CombatRules.ShieldGuardCost);
+        state.Spend((int)(CombatRules.ShieldGuardCost * SteadyOf(target)));
         if (!state.Has(MoveFlags.Exhausted))
             return BlowResult.Blocked;
         state.Daze(CombatRules.BrokenTicks);

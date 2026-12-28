@@ -9,30 +9,58 @@ public enum FindGrade : byte { None, Odd, Relic, Wonder }
 
 public enum BladeForm : byte { None, Straight, Leaf, Broad, Curved, Cleaver, Flame, Hook, Split, Tooth,
     /// <summary>No blade at all, but something to eat. See <see cref="Find.RollFruit"/>.</summary>
-    Fruit }
+    Fruit,
+    // Spears
+    Pike, Trident, Glaive, Barbed,
+    // What hits rather than cuts
+    Mace, Maul, Axe, TwinAxe, Spiked,
+    // Bows
+    Longbow, Recurve, Hornbow, Winged,
+    // Shields
+    Round, Kite, Tower, Moon,
+    // Staffs
+    Crook, Fork, Ringed, Caged,
+    // Charms
+    Fang, Coin, Bottle, Gear, Knot,
+    // Metal to forge
+    Ingot, Geode,
+    // What pushes whoever holds it
+    Jet, Kicker, Lifter,
+    // Things to throw
+    Smooth, Studded, Hollow, Faceted }
 
-public enum Stuff : byte { None, Iron, Bronze, BlackIron, PaleSteel, Bone, SkyIron, StarGlass, Ember, Moonstone, StormCopper }
+/// <summary>What a find is good for. Which one it is follows from its form.</summary>
+public enum FindSort : byte { Blade, Fruit, Spear, Club, Bow, Shield, Staff, Charm, Metal, Engine, Orb }
+
+public enum Stuff : byte { None, Iron, Bronze, BlackIron, PaleSteel, Bone, SkyIron, StarGlass, Ember, Moonstone, StormCopper,
+    // Only as metal to forge. Nothing that lies around is made of these.
+    SunGold, HeartIron, VoidSteel, KingGlass, DeepAmber }
 
 /// <param name="Reach">How many meters further it reaches than others of that length.</param>
 /// <param name="Heft">How heavy it is, compared with a plain one. What is heavy is slow and hits hard.</param>
 /// <param name="Crush">How much more stamina it costs to stop its blows.</param>
 /// <param name="Strange">Only found far out.</param>
-public sealed record FormKind(string Name, float Reach, float Heft, float Crush, bool Strange = false);
+/// <param name="Both">Always takes both hands.</param>
+public sealed record FormKind(string Name, float Reach, float Heft, float Crush, bool Strange = false, FindSort Family = FindSort.Blade, bool Both = false);
 
 /// <param name="Damage">How much more or less its blows do.</param>
 /// <param name="Metal">Whether it draws lightning.</param>
 /// <param name="Glow">How strongly it shines, from 0 to 1.</param>
 /// <param name="Says">What players are told about it.</param>
-public sealed record StuffKind(string Name, uint Color, float Heft, float Damage, float Crush, bool Metal, float Glow, string Says, bool Strange = false);
+/// <param name="Rare">Only as metal to forge, and better than anything else.</param>
+public sealed record StuffKind(string Name, uint Color, float Heft, float Damage, float Crush, bool Metal, float Glow, string Says, bool Strange = false, bool Rare = false);
 
 /// <summary>How strong finds are, in damage a second, and what traders ask for them. From rules.json, under "finds".</summary>
 /// <param name="Spread">How much better or worse than that one can be, as a part of it.</param>
 /// <param name="MostDamage">What no blow of them goes beyond. A heavy strike does twice as much.</param>
-public sealed record FindRules(float Odd, float Relic, float Wonder, float Spread, int MostDamage, float OddValue, float RelicValue, float WonderValue)
+/// <param name="Staffs">What found staffs start from.</param>
+public sealed record FindRules(float Odd, float Relic, float Wonder, float Spread, int MostDamage, float OddValue, float RelicValue, float WonderValue, Sim.SpellKind[]? Staffs = null)
 {
     public string? Problem => !(Odd > 0f && Odd <= Relic && Relic <= Wonder && Wonder <= 200f) ? "odd, relic and wonder must be above 0, at most 200, and each at least as much as the one before"
         : Spread is not (>= 0f and <= 0.5f) ? "spread must be 0 to 0.5" : MostDamage is not (>= 10 and <= 100) ? "mostDamage must be 10 to 100"
-        : OddValue is not (>= 0f and <= 10_000f) || RelicValue is not (>= 0f and <= 10_000f) || WonderValue is not (>= 0f and <= 10_000f) ? "the values must be 0 to 10000" : null;
+        : OddValue is not (>= 0f and <= 10_000f) || RelicValue is not (>= 0f and <= 10_000f) || WonderValue is not (>= 0f and <= 10_000f) ? "the values must be 0 to 10000" : Staffs == null ? null : Staffs.Select(s => s.Does).Distinct().Count() < Staffs.Length ? "staffs must not name anything twice"
+        : Array.Find(Staffs, s => !(s.Cost is >= 5 and <= 100 && s.Rest is >= 0.5f and <= 8f && s.Strength is >= 0f and <= 1000f && s.Reach is >= 0f and <= 16f && s.Speed is >= 0f and <= 200f && s.Seconds is >= 0f and <= 60f && s.Burns is >= 0f and <= 1000f
+            && Find.StaffDeeds.Contains(s.Does))) is { } odd ? $"the numbers of the staff of {odd.Does.ToString().ToLowerInvariant()} make no sense" : null;
 
     public float RateOf(FindGrade grade) => grade switch { FindGrade.Wonder => Wonder, FindGrade.Relic => Relic, _ => Odd };
     public float ValueOf(FindGrade grade) => grade switch { FindGrade.Wonder => WonderValue, FindGrade.Relic => RelicValue, _ => OddValue };
@@ -46,11 +74,14 @@ public sealed record FindRules(float Odd, float Relic, float Wonder, float Sprea
 /// <param name="Length">From 0 to 255, like the other measurements.</param>
 /// <param name="Bend">How far it bends back.</param>
 /// <param name="Might">How strong it is among those of its grade.</param>
+/// <param name="Deed">What a staff does, what wakes a charm, or what a thing to throw does where it lands. 0 for all else.</param>
+/// <param name="Twist">How a staff does it, or what a charm does.</param>
+/// <param name="Cost">What that takes, for charms.</param>
 /// <param name="First">The beginning of its name, and <paramref name="Second"/> the end.</param>
-public readonly record struct Find(FindGrade Grade, BladeForm Form, Stuff Stuff, byte Guard, byte Grip, byte Pommel, byte Ornament, byte Trim, byte Wrap,
-    byte Length, byte Width, byte Bend, byte Might, byte First, byte Second)
+public readonly partial record struct Find(FindGrade Grade, BladeForm Form, Stuff Stuff, byte Guard, byte Grip, byte Pommel, byte Ornament, byte Trim, byte Wrap,
+    byte Length, byte Width, byte Bend, byte Might, byte First, byte Second, byte Deed = 0, byte Twist = 0, byte Cost = 0)
 {
-    public const int Bytes = 15;
+    public const int Bytes = 18;
     public const int Guards = 6, Grips = 4, Pommels = 5, Ornaments = 5, Colors = 12;
     /// <summary>How many kinds of body strange fruits have. Only ever add to them.</summary>
     public const int Bodies = 20;
@@ -60,7 +91,16 @@ public readonly record struct Find(FindGrade Grade, BladeForm Form, Stuff Stuff,
     private static readonly FormKind[] FormKinds =
     [
         new("Plain", 0f, 1f, 1f), new("Straight", 0f, 1f, 1f), new("Leaf-shaped", -0.05f, 0.95f, 1f), new("Broad", -0.1f, 1.25f, 1.25f), new("Curved", 0f, 0.85f, 1f), new("Cleaving", -0.15f, 1.3f, 1.4f),
-        new("Flame-shaped", 0.1f, 1.1f, 1.15f, true), new("Hooked", 0f, 1f, 1.35f, true), new("Split", 0.05f, 1.15f, 1.1f, true), new("Toothed", -0.1f, 0.9f, 1.2f, true), new("Strange", 0f, 1f, 1f, true),
+        new("Flame-shaped", 0.1f, 1.1f, 1.15f, true), new("Hooked", 0f, 1f, 1.35f, true), new("Split", 0.05f, 1.15f, 1.1f, true), new("Toothed", -0.1f, 0.9f, 1.2f, true), new("Strange", 0f, 1f, 1f, true, FindSort.Fruit),
+        new("Pointed", 0f, 0.9f, 1f, Family: FindSort.Spear, Both: true), new("Three-pronged", -0.1f, 1.1f, 1.4f, Family: FindSort.Spear, Both: true), new("Sword-headed", -0.05f, 1.25f, 1.2f, Family: FindSort.Spear, Both: true), new("Barbed", 0.1f, 1f, 1.1f, true, FindSort.Spear, true),
+        new("Round-headed", 0f, 1.1f, 1.8f, Family: FindSort.Club), new("Two-handed", 0.35f, 1.5f, 2.4f, Family: FindSort.Club, Both: true), new("Single-edged", 0.05f, 1.05f, 1.4f, Family: FindSort.Club), new("Double-edged", 0.1f, 1.3f, 1.6f, Family: FindSort.Club), new("Spiked", 0f, 1.2f, 2f, true, FindSort.Club),
+        new("Long", 0f, 1.15f, 1f, Family: FindSort.Bow), new("Recurved", 0f, 0.85f, 1f, Family: FindSort.Bow), new("Horned", 0f, 1f, 1f, Family: FindSort.Bow), new("Winged", 0f, 1.3f, 1f, true, FindSort.Bow),
+        new("Round", 0f, 0.85f, 1f, Family: FindSort.Shield), new("Pointed", 0f, 1f, 1f, Family: FindSort.Shield), new("Tall", 0f, 1.35f, 1f, Family: FindSort.Shield), new("Crescent", 0f, 0.95f, 1f, true, FindSort.Shield),
+        new("Crooked", 0f, 1f, 1f, Family: FindSort.Staff), new("Forked", 0f, 1f, 1f, Family: FindSort.Staff), new("Ringed", 0f, 1f, 1f, Family: FindSort.Staff), new("Caged", 0f, 1f, 1f, true, FindSort.Staff),
+        new("Fang", 0f, 1f, 1f, Family: FindSort.Charm), new("Coin", 0f, 1f, 1f, Family: FindSort.Charm), new("Bottle", 0f, 1f, 1f, Family: FindSort.Charm), new("Gear", 0f, 1f, 1f, Family: FindSort.Charm), new("Knot", 0f, 1f, 1f, Family: FindSort.Charm),
+        new("Bar", 0f, 1f, 1f, Family: FindSort.Metal), new("Raw lump", 0f, 1f, 1f, Family: FindSort.Metal),
+        new("Jet", 0f, 1f, 1f, Family: FindSort.Engine), new("Kicker", 0f, 1f, 1f, Family: FindSort.Engine), new("Lifter", 0f, 1f, 1f, Family: FindSort.Engine),
+        new("Bouncing", 0f, 0.8f, 1f, Family: FindSort.Orb), new("Sticking", 0f, 1.1f, 1f, Family: FindSort.Orb), new("Floating", 0f, 0.4f, 1f, Family: FindSort.Orb), new("Heavy", 0f, 1.8f, 1f, Family: FindSort.Orb),
     ];
 
     private static readonly StuffKind[] StuffKinds =
@@ -76,6 +116,11 @@ public readonly record struct Find(FindGrade Grade, BladeForm Form, Stuff Stuff,
         new("ember stone", 0xFF7A3C, 1.15f, 1.02f, 1.2f, false, 0.9f, "Ember stone never stops glowing and lights the way", true),
         new("moonstone", 0xB4FFE4, 0.9f, 1.03f, 1f, false, 0.7f, "Moonstone shines softly in the dark", true),
         new("storm copper", 0x4CE0B0, 1.1f, 1.06f, 1.5f, true, 0.35f, "Storm copper hits like thunder, and draws lightning", true),
+        new("sun gold", 0xFFD23C, 1.2f, 1.2f, 1.3f, true, 0.6f, "Sun gold cuts deeper than anything you could dig up, but draws lightning", true, true),
+        new("heart iron", 0xE8446A, 1f, 1.18f, 1.8f, true, 0.3f, "Heart iron breaks guards like nothing else, but draws lightning", true, true),
+        new("void steel", 0x5A3CB8, 0.62f, 1.16f, 1f, false, 0.35f, "Void steel is the lightest metal there is, and draws no lightning", true, true),
+        new("king's glass", 0x66F0FF, 0.9f, 1.26f, 0.8f, false, 0.7f, "King's glass has the keenest edge of all, but is easy to block", true, true),
+        new("deep amber", 0xFF9A1E, 0.85f, 1.18f, 1.2f, false, 1f, "Deep amber glows like a fire and draws no lightning", true, true),
     ];
 
     /// <summary>What guards, ornaments and grips are painted in.</summary>
@@ -95,15 +140,30 @@ public readonly record struct Find(FindGrade Grade, BladeForm Form, Stuff Stuff,
     /// <summary>Whether it is made only of what there is.</summary>
     public bool Fine => Grade is > FindGrade.None and <= FindGrade.Wonder && Form > BladeForm.None && (int)Form < FormKinds.Length && Stuff > Stuff.None && (int)Stuff < StuffKinds.Length
         && Guard < Guards && Grip < Grips && Pommel < Pommels && Ornament < Ornaments && Trim < Colors && Wrap < Colors && First < Firsts.Length && Second < Seconds.Length
-        && (Form != BladeForm.Fruit || Might < Bodies);
+        && (Form != BladeForm.Fruit || Might < Bodies) && (!Of.Rare || Family is FindSort.Metal or FindSort.Spear or FindSort.Club or FindSort.Bow or FindSort.Shield or FindSort.Blade) && SuitsDeeds;
 
     /// <summary>What it is, such as "Curved bronze blade".</summary>
-    public string Sort => Form == BladeForm.Fruit ? "Strange fruit" : $"{Shape.Name} {Of.Name} blade";
+    public string Sort => Family switch
+    {
+        FindSort.Fruit => "Strange fruit",
+        FindSort.Blade => $"{Shape.Name} {Of.Name} blade",
+        FindSort.Club => $"{Shape.Name} {Of.Name} {(Form is BladeForm.Axe or BladeForm.TwinAxe ? "axe" : "club")}",
+        FindSort.Charm => $"{Shape.Name} charm of {Of.Name}",
+        FindSort.Metal => $"{Shape.Name} of {Of.Name}",
+        FindSort.Engine => $"{Shape.Name} of {Of.Name}",
+        FindSort.Orb => $"{Shape.Name} ball of {Of.Name}",
+        var other => $"{Shape.Name} {Of.Name} {other.ToString().ToLowerInvariant()}",
+    };
     /// <summary>Only what is rare has a name of its own.</summary>
-    public string Name => Grade < FindGrade.Relic || Form == BladeForm.Fruit ? Sort : Firsts[First % Firsts.Length] + Seconds[Second % Seconds.Length];
+    public string Name => Grade < FindGrade.Relic || Family is FindSort.Fruit or FindSort.Metal ? Sort : Firsts[First % Firsts.Length] + Seconds[Second % Seconds.Length];
 
     /// <summary>How far it strikes, in meters. The longer it is, the further.</summary>
-    public float Reach => Math.Clamp(2.05f + 0.9f * Length / 255f + Shape.Reach, 1.95f, 3.05f);
+    public float Reach => Family switch
+    {
+        FindSort.Spear => Math.Clamp(2.95f + 0.55f * Length / 255f + Shape.Reach, 2.9f, 3.6f),
+        FindSort.Club => Math.Clamp(1.95f + 0.5f * Length / 255f + Shape.Reach, 1.95f, 2.8f),
+        _ => Math.Clamp(2.05f + 0.9f * Length / 255f + Shape.Reach, 1.95f, 3.05f),
+    };
     private float Heft => Shape.Heft * Of.Heft * (0.75f + 0.5f * Width / 255f) * (0.8f + 0.5f * Length / 255f);
 
     /// <summary>What such a thing is like. All of a grade are about as strong: what reaches far or breaks guards hits less hard for it.</summary>
@@ -111,11 +171,13 @@ public readonly record struct Find(FindGrade Grade, BladeForm Form, Stuff Stuff,
     {
         if (Form == BladeForm.Fruit)
             return kind with { Find = this, Color = WrapColor, Value = rules.ValueOf(Grade) };
-        if (!Made || kind.Weapon is not { } weapon)
+        if (!Made)
             return kind;
+        if (Family is not (FindSort.Blade or FindSort.Spear or FindSort.Club) || kind.Weapon is not { } weapon)
+            return ImproveOther(kind, rules);
         float reach = Reach, crush = Shape.Crush * Of.Crush;
-        bool both = reach >= Long;
-        float rate = rules.RateOf(Grade) * (1f + rules.Spread * (Might / 127.5f - 1f)) * Of.Damage * (1.08f - 0.24f * (reach - 2.05f)) * (both ? 1.08f : 1f) / (1f + 0.15f * MathF.Max(0f, crush - 1f));
+        bool both = Shape.Both || reach >= Long;
+        float rate = rules.RateOf(Grade) * (1f + rules.Spread * (Might / 127.5f - 1f)) * Of.Damage * (Family == FindSort.Spear ? 0.86f - 0.15f * (reach - 2.9f) : 1.08f - 0.24f * (reach - 2.05f)) * (both ? 1.08f : 1f) / (1f + 0.15f * MathF.Max(0f, crush - 1f));
         // A heavy one that would hit too hard is quicker instead, or nobody would want it.
         float seconds = Math.Clamp(0.36f + 0.27f * Heft, 0.45f, 0.8f);
         seconds = MathF.Max(0.3f, MathF.Min(seconds, rules.MostDamage / rate));
@@ -161,8 +223,8 @@ public readonly record struct Find(FindGrade Grade, BladeForm Form, Stuff Stuff,
         return From(all);
     }
 
-    private byte[] ToBytes() => [(byte)Grade, (byte)Form, (byte)Stuff, Guard, Grip, Pommel, Ornament, Trim, Wrap, Length, Width, Bend, Might, First, Second];
-    private static Find From(ReadOnlySpan<byte> b) => new((FindGrade)b[0], (BladeForm)b[1], (Stuff)b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14]);
+    private byte[] ToBytes() => [(byte)Grade, (byte)Form, (byte)Stuff, Guard, Grip, Pommel, Ornament, Trim, Wrap, Length, Width, Bend, Might, First, Second, Deed, Twist, Cost];
+    private static Find From(ReadOnlySpan<byte> b) => new((FindGrade)b[0], (BladeForm)b[1], (Stuff)b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15], b[16], b[17]);
 
     /// <summary>As saved.</summary>
     public string ToText() => Convert.ToHexString(ToBytes());

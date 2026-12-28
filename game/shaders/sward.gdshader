@@ -63,7 +63,8 @@ void vertex() {
 	float sway = gust * 0.66 + sin(TIME * 2.1 - dot(root.xz, vec2(154.0, 90.0)) * 6.28318 / 1024.0 + luck.x) * (0.02 + gust * 0.10) + sin(TIME * (1.3 + luck.x) + luck.y * 6.28) * (0.03 + gust * 0.04);
 	bend += vec2(0.86, 0.5) * sway * (0.55 + 0.45 * luck.y);
 	vec3 trod = trodden(root, luck.z);
-	bend = mix(bend, trod.xy, trod.z);
+	bend = mix(bend, trod.xy, min(trod.z, 1.0));
+	tall *= 1.0 - 0.9 * clamp(trod.z - 1.0, 0.0, 1.0); // something lies on it
 	bend *= min(1.0, 1.5 / max(length(bend), 0.01));
 	float droop = 1.0 / sqrt(1.0 + dot(bend, bend)); // bent, not stretched
 

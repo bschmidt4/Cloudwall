@@ -194,6 +194,7 @@ public static partial class Locomotion
         // Whoever lies on the ground can't do anything, but still falls and slides.
         bool down = s.Down > 0;
         bool dazed = !down && s.Stagger > 0;
+        s.Thrusting = false;
         bool called = CallGift(ref s, given), stone = s.Under(Spell.Stone);
         var input = down || stone || s.Burden == Burden.Helm ? given with { MoveX = 0, MoveY = 0, Buttons = Buttons.None } : dazed ? given with { Buttons = Buttons.None } : given;
         if (down)
@@ -208,6 +209,7 @@ public static partial class Locomotion
         s.ClickHeld = (given.Buttons & Buttons.Attack) != 0;
         s.Set(MoveFlags.Down, down);
         s.Set(MoveFlags.Staggered, dazed);
+        bool pushed = StartEngine(ref s, input, clicked, !down && !dazed && !stone && s is { Burden: Burden.None, Climbing: false, Swimming: false, Speared: 0, Rope: 0f, Guarded: 0, Dodge: 0 });
 
         // Everything below happens relative to the frame, which stands still for the length of a step.
         // That's why walking on a moving island needs no special handling.
@@ -364,6 +366,13 @@ public static partial class Locomotion
             s.JumpWait = 0;
         }
 
+        if (pushed && grounded)
+        {
+            // Off the ground first
+            (grounded, vertical) = (false, 2f);
+            s.AirTicks = byte.MaxValue;
+        }
+
         if (grounded)
         {
             if (!sprinting && s.Guarded == 0 && s.Windup == 0 && s.Dodge == 0)
@@ -391,6 +400,8 @@ public static partial class Locomotion
                 (horizontal, vertical) = Glide(ref s, feet, vertical, move, direction, input.YawRadians, frames, tick);
             else
                 vertical = s.Under(Spell.Feather) ? FallLikeAFeather(vertical) : MathF.Max(vertical - Gravity * dt, -MaxFallSpeed);
+            if (pushed)
+                Push(ref s, input, ref horizontal, ref vertical);
             grounded = SlideThroughAir(ref feet, ref horizontal, ref vertical, world, out Vector3 wall);
             if (!grounded && vertical is < 1f and > -MaxGrabSpeed && (input.Buttons & Buttons.Drop) == 0 && !loaded && TryGrab(ref s, feet, wall, direction, world))
                 horizontal = new Vector3(vertical = 0f);
@@ -401,7 +412,7 @@ public static partial class Locomotion
         if (s.Burden.Pulls())
             Haul(ref s, start, ref feet, ref horizontal, grounded, world, frames, tick);
 
-        s.AirTicks = grounded ? (byte)0 : jumped || s.AirTicks == byte.MaxValue || s.Climbing ? byte.MaxValue : (byte)(s.AirTicks + 1);
+        s.AirTicks = grounded ? (byte)0 : jumped || pushed || s.AirTicks == byte.MaxValue || s.Climbing ? byte.MaxValue : (byte)(s.AirTicks + 1);
         s.Set(MoveFlags.Grounded, grounded);
         if (grounded || s.Climbing)
             s.Set(MoveFlags.Gliding, false);
@@ -461,7 +472,7 @@ public static partial class Locomotion
         if (s.Spell != Spell.None)
             return UpdateSpell(ref s, input, free && clicked, world, frames, tick);
         // A grapple is thrown before anyone moves.
-        if (!free || s.Guarded > 0 || s.Grapple > 0)
+        if (!free || s.Guarded > 0 || s.Grapple > 0 || s.Engine != EngineDoes.None)
         {
             CoolDown(ref s, input);
             s.Set(MoveFlags.AttackHeld, false);

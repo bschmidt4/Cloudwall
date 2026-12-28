@@ -12,11 +12,13 @@ public static partial class Locomotion
     private static bool UpdateSpell(ref MoveState s, in PlayerInput input, bool wanted, ICollisionWorld world, FrameTable frames, double tick)
     {
         CoolDown(ref s, input);
-        if (!wanted || s.Guarded > 0 || s.AttackCooldown > 0 || s.SpellWait > 0 || s.Has(MoveFlags.Exhausted) || s.Stamina < s.SpellCost)
+        if (!wanted || s.Guarded > 0 || s.AttackCooldown > 0 || s.SpellWait > 0 || s.Has(MoveFlags.Exhausted) || s.Stamina < s.SpellCost || s.Spell == Spell.Leap && !s.Grounded)
             return false;
         s.Spend(s.SpellCost);
         (s.SpellWait, s.AttackCooldown) = (s.SpellRest, CastTicks);
         s.Facing = input.YawRadians;
+        if (s.Spell == Spell.Leap)
+            JumpFar(ref s, input.YawRadians, s.SpellReach / 10f);
         if (s.Spell == Spell.Blink)
             {
             Blink(ref s, input, s.SpellReach / 10f, world, frames, tick);

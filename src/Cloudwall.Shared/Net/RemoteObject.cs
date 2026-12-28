@@ -13,7 +13,7 @@ public sealed class RemoteObject(uint id, ObjectForm form, ItemStack items = def
     public uint Id { get; } = id;
     public ObjectForm Form { get; } = form;
     public ObjectKind Kind => Form.Kind;
-    /// <summary>The cloud island it lies on, or 0. It never moves there, and isn't solid.</summary>
+    /// <summary>The cloud island or ship it lies on, or 0. Only dropped things move there, until they have come to rest, and nothing is solid.</summary>
     public ushort Frame { get; } = frame;
     /// <summary>Its place, measured from the island it lies on.</summary>
     public ObjectPose Placed => _samples[^1].Pose;
@@ -82,7 +82,10 @@ public sealed class RemoteObject(uint id, ObjectForm form, ItemStack items = def
         return new(Form, new ObjectPose(b.Position + speed * ahead, rotation), speed, turning);
     }
 
-    public ObjectPose Sample(double tick)
+    public ObjectPose Sample(double tick) => InWorld(Lay(tick));
+
+    /// <summary>The same, measured from the island it is on.</summary>
+    public ObjectPose Lay(double tick)
     {
         for (int i = _samples.Count - 1; i >= 0; i--)
         {
@@ -90,10 +93,10 @@ public sealed class RemoteObject(uint id, ObjectForm form, ItemStack items = def
             if (t0 > tick)
                 continue;
             if (i == _samples.Count - 1)
-                return InWorld(a);
+                return a;
             var (t1, b) = _samples[i + 1];
-            return InWorld(ObjectPose.Blend(a, b, (float)((tick - t0) / (t1 - t0))));
+            return ObjectPose.Blend(a, b, (float)((tick - t0) / (t1 - t0)));
         }
-        return InWorld(_samples[0].Pose);
+        return _samples[0].Pose;
     }
 }

@@ -44,11 +44,20 @@ namespace Cloudwall.Shared.Items;
 /// <param name="Vessel">What fits in, if it is something to cook in.</param>
 /// <param name="Found">Whether nobody can make it, and each one is different. See <see cref="Items.Find"/>.</param>
 /// <param name="Find">What makes this one different.</param>
+/// <param name="Family">What kind of find it is, for those.</param>
+/// <param name="Steady">How much of the usual stamina it costs to stop a blow with it, for shields.</param>
+/// <param name="Way">How a found staff does what it does.</param>
+/// <param name="Engine">How it pushes whoever holds it.</param>
+/// <param name="Orb">How it flies when it is thrown.</param>
+/// <param name="Charm">What rule it has, for charms.</param>
+/// <param name="Lies">How large it is while it lies on the ground, in meters: across, high and along. Nothing if nobody said. See <see cref="Lying"/>.</param>
+/// <param name="Rolls">Whether it is round.</param>
 /// <param name="Fruit">Whether it teaches whoever eats it something that nobody else can do. See <see cref="Gift"/>.</param>
 public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, int Stack, int Uses, uint Color, ToolKind Tool, int Power, bool Large = false, ObjectKind? Stands = null,
     int Food = 0, int Water = 0, int BurnSeconds = 0, Effect Effect = Effect.None, bool Seasoning = false,
     WornOn Worn = WornOn.None, float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f, Power? Grants = null,
-    float Breaks = 0f, BlastKind? Blast = null, GunLoad? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false, float Value = 0f, int Grapple = 0, CookKind? Cook = null, VesselKind? Vessel = null, BoatKind Boat = default, bool Found = false, Find Find = default, bool Fruit = false)
+    float Breaks = 0f, BlastKind? Blast = null, GunLoad? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false, float Value = 0f, int Grapple = 0, CookKind? Cook = null, VesselKind? Vessel = null, BoatKind Boat = default, bool Found = false, Find Find = default, bool Fruit = false,
+    FindSort Family = FindSort.Blade, float Steady = 1f, Way Way = Way.None, EngineKind? Engine = null, OrbKind? Orb = null, CharmKind? Charm = null, System.Numerics.Vector3 Lies = default, bool Rolls = false)
 {
     /// <summary>What stands there once it is made or put down.</summary>
     public ObjectForm? Form => Stands is not { } kind ? null : kind == ObjectKind.Boat ? ObjectForm.BoatOf(Boat) : new ObjectForm(kind);
@@ -57,7 +66,9 @@ public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, i
 }
 
 /// <summary>Where something is worn. Each has a slot of its own.</summary>
-public enum WornOn : byte { None, Head, Body, Arm }
+public enum WornOn : byte { None, Head, Body, Arm,
+    /// <summary>On the belt. There is room for <see cref="Pack.CharmSlots"/>, unlike anywhere else.</summary>
+    Charm }
 
 /// <param name="Damage">What a quick strike does. A heavy one does twice as much.</param>
 /// <param name="Reach">How far it strikes, in meters.</param>
@@ -232,7 +243,7 @@ public sealed partial class GameData
         int Stack = 1, int Uses = 0, string Color = "ffffff", string Tool = "", int Power = 1, bool Large = false, string Stands = "",
         int Food = 0, int Water = 0, float BurnMinutes = 0f, string Effect = "", bool Seasoning = false,
         string Worn = "", float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f, string Grants = "",
-        float Breaks = 0f, BlastKind? Blast = null, GunLine? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false, float Value = 0f, int Grapple = 0, CookKind? Cook = null, VesselKind? Vessel = null, bool Found = false, bool Fruit = false);
+        float Breaks = 0f, BlastKind? Blast = null, GunLine? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false, float Value = 0f, int Grapple = 0, CookKind? Cook = null, VesselKind? Vessel = null, bool Found = false, bool Fruit = false, string Sort = "", float[]? Lies = null, bool Rolls = false);
     private sealed record StockLineText([property: JsonRequired] string Item, int Least = 1, int Most = 1, float Chance = 1f);
     private sealed record BringLine([property: JsonRequired] string Item, [property: JsonRequired] int Count, [property: JsonRequired] int Pay);
     private sealed record HuntLine([property: JsonRequired] string Animal, [property: JsonRequired] int Count, [property: JsonRequired] int Pay);
@@ -380,6 +391,7 @@ public sealed partial class GameData
             var grade = FindGrade.None;
             Check(item.Found == (line.Find != "") && (!item.Found || Finds != null && Enum.TryParse(line.Find, ignoreCase: true, out grade) && grade is > FindGrade.None and <= FindGrade.Wonder && char.IsAsciiLetter(line.Find[0])),
                 $"{where}: {item.Id} needs a \"find\" of odd, relic or wonder if it is one, and none otherwise. That needs finds.");
+            Check(item is not { Found: true, Family: FindSort.Staff } || Finds?.Staffs is { } staffs && Cloudwall.Shared.Items.Find.StaffDeeds.All(d => Array.Exists(staffs, s => s.Does == d)), $"{where}: {item.Id} needs one of each kind under staffs in finds.");
             all.Add(new Loot(item, line.Least, line.Most, line.Chance, line.Relic ? TraitRules.For(item) : [], grade));
         }
         Check(table.Second is null or >= 0f and <= 1f, $"{where}: second must be 0 to 1.");
@@ -419,7 +431,7 @@ public sealed partial class GameData
             Check(line.BurnMinutes is >= 0f and <= 1000f, $"items.json: the burnMinutes of {line.Id} must be 0 to 1000.");
             Check((line.Food == 0 && line.Water == 0 && line.BurnMinutes == 0f) || line is { Large: false, Uses: 0 }, $"items.json: {line.Id} is large or wears out, so it can't be eaten or burned.");
             Check(line.Effect == "" && !line.Seasoning || line.Food > 0 || line.Water > 0, $"items.json: {line.Id} can only have an effect or be a seasoning if it can be eaten.");
-            Check(line.Worn is "" or "head" or "body" or "arm", $"items.json: {line.Id} can only be worn on the head, body or arm.");
+            Check(line.Worn is "" or "head" or "body" or "arm" or "charm" && (line.Worn == "charm") == (line.Sort == "charm"), $"items.json: {line.Id} can only be worn on the head, body or arm, or as a charm if it is a find of that sort.");
             Check(line.Worn == "" || line is { Large: false, Stack: 1, Holds: 0, Tool: "", Weapon: null }, $"items.json: {line.Id} is worn, so it can't be large, stack, hold water, or be a tool or weapon.");
             Check(line.Armor is >= 0f and <= 0.4f && (line.Armor == 0f || line.Worn != ""), $"items.json: the armor of {line.Id} must be 0 to 0.4, and needs a place where it is worn.");
             Check(line.Weapon is null || line is { Large: false, Stack: 1, Tool: "", Holds: 0 }, $"items.json: {line.Id} is a weapon, so it can't be large, stack, hold water or be a tool.");
@@ -452,20 +464,25 @@ public sealed partial class GameData
             Check(line.Cook is null or { Seconds: >= 1f and <= 600f, As.Length: >= 1 and <= 20 }, $"items.json: {line.Id} must cook for 1 to 600 seconds, and needs a word of up to 20 letters for what it is called in a dish.");
             Check(line.Vessel is null || line is { Large: false, Stack: 1, Uses: 0, Holds: 0, Worn: "", Tool: "", Food: 0, Water: 0, BurnMinutes: 0f, Weapon: null } && line.Vessel is { Most: >= 1 and <= PotView.Limit, Sips: >= 0 and <= 20 },
                 $"items.json: {line.Id} is something to cook in, so it must fit 1 to {PotView.Limit} ingredients and 0 to 20 drinks, and it can't be large, stack, wear out or be good for anything else.");
-            Check(!line.Found || line is { Uses: 0, Stack: 1, Value: 0f } && line.Weapon != null != line.Fruit, $"items.json: {line.Id} is a find, so it must be either a weapon or a fruit that does not wear out, stack or have a value.");
-            Check(!line.Fruit || line is { Found: true, Large: false, Food: 0, Water: 0, Worn: "", Tool: "", Grants: "", Spell: null, Bow: null }, $"items.json: {line.Id} is a strange fruit, so it must be \"found\" and good for nothing else.");
+            Check(line.Sort == "" || line.Found && !line.Fruit && Enum.TryParse<FindSort>(line.Sort, ignoreCase: true, out var called) && called is > FindSort.Fruit and <= FindSort.Orb && char.IsAsciiLetter(line.Sort[0]), $"items.json: {line.Id} must be found, and its sort spear, club, bow, shield, staff, charm, metal, engine or orb.");
+            var family = line.Fruit ? FindSort.Fruit : line.Sort == "" ? FindSort.Blade : Enum.Parse<FindSort>(line.Sort, ignoreCase: true);
+            Check(!line.Found || line is { Uses: 0, Stack: 1, Value: 0f, Large: false, Food: 0, Water: 0, Tool: "", Grants: "", Spell: null } && (line.Weapon != null) == (family is FindSort.Blade or FindSort.Spear or FindSort.Club) && (line.Bow != null) == (family == FindSort.Bow) && line.Worn == (family switch { FindSort.Shield => "arm", FindSort.Charm => "charm", _ => "" }),
+                $"items.json: {line.Id} is a find, so it must not wear out, stack or have a value, and it must be just what its sort says: a weapon, a bow, something for the arm, a charm, or nothing else.");
+            Check(!line.Fruit || line.Found, $"items.json: {line.Id} is a strange fruit, so it must be \"found\".");
             Check(line.Value is >= 0f and <= 10_000f && (line.Value == 0f || !line.Large), $"items.json: the value of {line.Id} must be 0 to 10000, and nobody deals in large things.");
             Check(line.Stands == "" || line.Large, $"items.json: {line.Id} stands, so it must be large.");
             Check(line.Power is >= 1 and <= 100, $"items.json: the power of {line.Id} must be 1 to 100.");
             Check(uint.TryParse(line.Color, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint color) && line.Color.Length == 6,
                 $"items.json: the color of {line.Id} must look like 8a6240.");
+            Check(line.Lies is null || line.Lies.Length == 3 && line.Lies.All(m => m is >= 0.02f and <= 4f), $"items.json: {line.Id} must say with three numbers of 0.02 to 4 m how it lies: across, high and along.");
+            Check(!line.Rolls || line.Lies is [var x, var y, var z] && x == y && y == z, $"items.json: {line.Id} rolls, so it must be as wide as it is high and long.");
             var kind = new ItemKind((ushort)kinds.Count, line.Id, line.Name, Grams(line.Kg), line.Stack, line.Uses, color,
                 line.Tool == "" ? ToolKind.None : Enum.Parse<ToolKind>(line.Tool, ignoreCase: true), line.Power, line.Large,
                 line.Stands switch { "" => null, "bench" => ObjectKind.Bench, "fire" => ObjectKind.Campfire, "cannon" => ObjectKind.Cannon, "boat" or "canoe" or "raft" => ObjectKind.Boat, _ => ObjectKind.Cart },
                 line.Food, line.Water, (int)MathF.Round(line.BurnMinutes * 60f), EffectCalled(line.Effect, $"items.json: the effect of {line.Id}"), line.Seasoning,
-                line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, "arm" => WornOn.Arm, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds, line.Weapon, line.Armor, line.Bow, line.Arrow, line.Cures, line.Glide,
+                line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, "arm" => WornOn.Arm, "charm" => WornOn.Charm, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds, line.Weapon, line.Armor, line.Bow, line.Arrow, line.Cures, line.Glide,
                 line.Grants == "" ? null : Enum.Parse<Power>(line.Grants, ignoreCase: true), line.Breaks, line.Blast, Spell: line.Spell, Filters: line.Filters, Dry: line.Dry, Hides: line.Hides, Metal: line.Metal, Value: line.Value, Grapple: line.Grapple, Cook: line.Cook, Vessel: line.Vessel,
-                Boat: line.Stands switch { "canoe" => BoatKind.Canoe, "raft" => BoatKind.Raft, _ => BoatKind.Longboat }, Found: line.Found, Fruit: line.Fruit);
+                Boat: line.Stands switch { "canoe" => BoatKind.Canoe, "raft" => BoatKind.Raft, _ => BoatKind.Longboat }, Found: line.Found, Fruit: line.Fruit, Family: family, Lies: line.Lies is [var wide, var high, var along] ? new(wide, high, along) : default, Rolls: line.Rolls || family == FindSort.Orb);
             Check(_byId.TryAdd(kind.Id, kind), $"items.json: {line.Id} is listed twice.");
             kinds.Add(kind);
         }

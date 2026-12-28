@@ -75,7 +75,12 @@ This file records what has been decided. Change it when a decision changes.
 - **Carts** hold 8 large things, and each slows the puller by 5%. They are pulled by the end of the shafts, and can't go up slopes steeper than about 24 degrees, off drops, or into water deeper than 0.8 m. Anyone can take or empty any cart, but only one person can pull it.
 - **Half-done work** is forgotten after 10 minutes without a hit, or when the server restarts.
 - **Logs and dropped things float**, and rivers carry them along, over the edge if nobody catches them.
-- **Dropped things join a pile** of the same kind within 1.5 m once they land. The pile stays where it lies.
+- **Dropped things join a pile** of the same kind within 1 m once they land. The pile stays where it lies.
+- **Dropped things are things**, decided by the user: each has its own model, size and weight, falls, turns over, bounces, and rolls if it is round. Of a pile, up to five pieces are seen.
+  - Sizes are under `"lies"` in `items.json` (across, high, along, in meters), and `"rolls"` for what is round. Server and client use the same table. After changing a model or size, `--headless --path game -- --measure` tells which don't fit together.
+  - On land the physics engine moves them. Islands and ships move, which it can't handle, so there our own steps do it (`WorldObjects.Tumbling.cs`). There things meet the ground and walls, but not each other. Ground steeper than 60 degrees holds nothing, and what goes over the edge falls on through the open air.
+  - Grass is pressed flat under them, so that nothing gets lost in it.
+  - Check: `tools/test-dropping.sh`.
 - **Rolling logs** and falling trunks are solid to people: they push whoever is in the way aside, can be stood on, and fast ones hurt and knock down. A roll gets past them.
 - **Trees** spread seedlings nearby until an area is full. A fully cleared area stays bare unless seeds spread in or someone plants there. They never grow inside bases.
 - **Surface stone** runs out for good. **Underground nodes** last a long time and slowly refill. They are reached through private shafts dug from hatches, or through natural caves with richer nodes that everyone fights over.
@@ -314,10 +319,15 @@ Chosen by Claude to keep going, and to be confirmed by playing. The numbers are 
 
 ## Finds (endless loot)
 
-Decided by the user: finds are stronger than anything that can be made, the game explains them, they can't be taken apart, they never wear out, and they look believable near the land and stranger further out. The plan is in [plans/endless-loot.md](plans/endless-loot.md). So far there are blades and strange fruits. Numbers are under "finds" in `rules.json`, and parts and materials in `Finds.cs`.
+Decided by the user: finds are stronger than anything that can be made, the game explains them, they can't be taken apart, they never wear out, and they look believable near the land and stranger further out. The plan is in [plans/endless-loot.md](plans/endless-loot.md). Numbers are under "finds" in `rules.json`, parts and materials in `Finds.cs`, and what each kind does in `Finds.Sorts.cs`.
 
 - **Made of parts.** Nine shapes, ten materials, guard, grip, pommel, ornament, colors and measurements. They decide both the look and what it does: a longer blade reaches further, a heavy one is slow and hits hard, and each material has one property.
 - **Three grades.** Odd ones do about 47 damage a second, relics 60 and wonders 70. The best sword that can be made does 52. No blow does more than 48, so a heavy strike never kills someone who is well. Wonders are only found far out.
+- **Weapons and shields:** blades, spears, clubs, axes, bows, shields and staffs. They only differ in looks and numbers, never by a strange rule. A found staff has one deed, done in one way.
+- **Charms** carry the strange rules: when something happens, it does something, and that takes something. Up to three are worn. Lists are in `Charms.cs`.
+- **Found metals** are stronger than any that can be smelted. Whatever is forged from one takes on its color and property.
+- **Engines** move whoever holds them, and fill up again on the ground: a jet pushes, a kicker throws and a lifter carries up. Movement is predicted (`Locomotion.Engine.cs`), and never faster than 15 m/s.
+- **Things to throw** bounce, stick, drift or fall heavily, and better ones do something where they come to rest.
 - **Island styles.** The seed of an island decides which shape, two materials, guard, ornament and colors things found there have. What is in which chest stays a secret of the server.
 - **Saved as parts**, never as a seed, so that new kinds don't change old finds. Only add to the end of the lists in `Finds.cs`.
 - **They replace** the relic swords with traits in all chests. Those that people already have stay as they are, and so do all other relics for now.

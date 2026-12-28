@@ -21,7 +21,7 @@ public sealed partial class GameServer
 
     private void Strengthen(ServerPlayer p, ref MoveState state)
     {
-        (state.Breath, state.Fleet) = (Percent(p, Power.Stamina), Percent(p, Power.Running));
+        (state.Breath, state.Fleet) = (Percent(p, Power.Stamina), (byte)(Percent(p, Power.Running) + (CurrentTick < p.HasteUntil ? p.HasteBy : 0)));
         Enable(p, ref state);
     }
 

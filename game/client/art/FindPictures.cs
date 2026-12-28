@@ -75,12 +75,17 @@ public partial class FindPictures : Node
             var ahead = new Vector3(1f, 1f, 0f).Normalized();
             var turn = new Basis(new Vector3(0, 0, 1), ahead.Cross(new Vector3(0, 0, 1)), -ahead).Orthonormalized() * new Basis(Vector3.Forward, 0.35f);
             // A fruit stands, seen a little from above
-            if (_of.Form == BladeForm.Fruit)
-                turn = new Basis(Vector3.Right, 0.35f) * new Basis(Vector3.Up, 0.6f);
+            bool stands = _of.Family is FindSort.Fruit or FindSort.Charm or FindSort.Metal or FindSort.Orb or FindSort.Shield or FindSort.Engine;
+            if (stands)
+                turn = _of.Family switch
+                {
+                    FindSort.Charm => new Basis(Vector3.Up, 0.35f), FindSort.Shield => new Basis(Vector3.Up, Mathf.Pi - 0.4f), FindSort.Engine => new Basis(Vector3.Right, 0.3f) * new Basis(Vector3.Up, 1.1f),
+                    _ => new Basis(Vector3.Right, 0.35f) * new Basis(Vector3.Up, 0.6f),
+                };
             var box = new Transform3D(turn, Vector3.Zero) * mesh.GetAabb();
             float scale = 1.95f / Mathf.Max(box.Size.X, box.Size.Y);
             // Thicker than it is, or a thin one could hardly be seen that small.
-            _shown.Transform = new Transform3D(turn * Basis.FromScale(new Vector3(1f, _of.Form == BladeForm.Fruit ? 1f : 1.5f, 1f) * scale), -box.GetCenter() * scale);
+            _shown.Transform = new Transform3D(turn * Basis.FromScale(new Vector3(1f, stands ? 1f : 1.5f, 1f) * scale), -box.GetCenter() * scale);
             _studio.AddChild(_shown);
             _studio.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
             _frame = 0;

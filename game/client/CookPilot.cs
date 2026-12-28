@@ -218,7 +218,8 @@ public sealed class CookPilot(ClientSession session, string role, Action<Key> pr
                 press(Key.X);
                 Next();
                 break;
-            case 3 when Meals.FirstOrDefault() is { Empty: false } meal:
+            // The fried meat is still there if the cook was too full to eat it.
+            case 3 when Meals.FirstOrDefault(s => s.Meal.Style != Style.Fried) is { Empty: false } meal:
                 if (meal.Meal.Style is not (Style.Stew or Style.Soup) || Pot is not { Bare: true })
                     _problems.Add($"served {meal.Meal}, with {Pot} left");
                 Next($"served {session.Data.NameOf(meal)}");

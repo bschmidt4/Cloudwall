@@ -134,6 +134,14 @@ public struct MoveState()
     public readonly bool Under(Spell deed) => GiftFor > 0 && Gift == deed;
     /// <summary>Whether they have rested and have what it takes.</summary>
     public readonly bool GiftReady => Gift != Spell.None && GiftWait == 0 && (GiftCost == 0 || !Has(MoveFlags.Exhausted) && Stamina >= GiftCost);
+    /// <summary>How the engine in hand moves them. Set by the server, like the next two.</summary>
+    public EngineDoes Engine;
+    /// <summary>How hard, in tenths, and for how many ticks at most.</summary>
+    public ushort EnginePush, EngineLasts;
+    /// <summary>How many of those are used up. It comes back on the ground.</summary>
+    public ushort EngineSpent;
+    /// <summary>Whether it moved them in the very last step. Not sent.</summary>
+    public bool Thrusting;
     /// <summary>How long the rope of the grapple in hand is, in meters, or 0 without one. Set by the server.</summary>
     public byte Grapple;
     /// <summary>How far they can be from the hook that holds, or 0 if none does.</summary>
@@ -316,6 +324,13 @@ public struct MoveState()
             w.UInt16(GiftTicks);
             w.UInt16(GiftFor);
         }
+        w.Byte((byte)Engine);
+        w.UInt16(EngineSpent);
+        if (Engine != EngineDoes.None)
+        {
+            w.UInt16(EnginePush);
+            w.UInt16(EngineLasts);
+        }
         w.Byte(Speared);
         if (Speared > 0)
         {
@@ -360,6 +375,9 @@ public struct MoveState()
         (s.Gift, s.GiftHeld, s.GiftWait) = ((Spell)(gift & 127), gift >= 128, r.UInt16());
         if (s.Gift != Spell.None)
             (s.GiftCost, s.GiftReach, s.GiftRest, s.GiftTicks, s.GiftFor) = (r.UInt16(), r.Byte(), r.UInt16(), r.UInt16(), r.UInt16());
+        (s.Engine, s.EngineSpent) = ((EngineDoes)r.Byte(), r.UInt16());
+        if (s.Engine != EngineDoes.None)
+            (s.EnginePush, s.EngineLasts) = (r.UInt16(), r.UInt16());
         s.Speared = r.Byte();
         if (s.Speared > 0)
             (s.Rope, s.HookFrame, s.Hook) = (r.Single(), r.UInt16(), r.Vector3());

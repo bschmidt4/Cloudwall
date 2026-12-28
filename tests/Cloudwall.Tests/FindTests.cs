@@ -117,7 +117,7 @@ public sealed class FindTests : IDisposable
     {
         var find = Some(FindGrade.Relic, false, 1)[0];
         Assert.Equal(find, Find.Parse(find.ToText()));
-        Assert.Equal(find with { First = 0, Second = 0 }, Find.Parse(find.ToText()[..^4]));
+        Assert.Equal(find with { First = 0, Second = 0 }, Find.Parse(find.ToText()[..^10]));
         foreach (string bad in new[] { "", "0", "zz", find.ToText() + "00", "FF" + find.ToText()[2..], "00" + find.ToText()[2..], find.ToText()[..2] })
             Assert.Throws<FormatException>(() => Find.Parse(bad));
         // Nothing that comes over the net may break the game.
@@ -167,16 +167,16 @@ public sealed class FindTests : IDisposable
                 far[(int)f.Find.Grade]++;
         }
         Assert.Equal(0, near[(int)FindGrade.Wonder]);
-        Assert.InRange(near[(int)FindGrade.Odd] / 4000f, 0.15f, 0.5f);
-        Assert.InRange(near[(int)FindGrade.Relic] / 4000f, 0.25f, 0.7f);
-        Assert.InRange(far[(int)FindGrade.Relic] / 4000f, 0.2f, 0.7f);
-        Assert.InRange(far[(int)FindGrade.Wonder] / 4000f, 0.05f, 0.25f);
+        Assert.InRange(near[(int)FindGrade.Odd] / 4000f, 0.4f, 1f);
+        Assert.InRange(near[(int)FindGrade.Relic] / 4000f, 0.5f, 1.5f);
+        Assert.InRange(far[(int)FindGrade.Relic] / 4000f, 0.4f, 1.5f);
+        Assert.InRange(far[(int)FindGrade.Wonder] / 4000f, 0.1f, 0.5f);
     }
 
     [Theory]
     [InlineData("\"odd\": 47", "\"odd\": 470", "finds")]
-    [InlineData("\"chance\": 2, \"find\": \"wonder\"", "\"chance\": 2, \"find\": \"3\"", "found_blade")]
-    [InlineData("\"chance\": 2, \"find\": \"wonder\"", "\"chance\": 2, \"relic\": true", "found_blade")]
+    [InlineData("\"chance\": 1.2, \"find\": \"wonder\"", "\"chance\": 1.2, \"find\": \"3\"", "found_blade")]
+    [InlineData("\"chance\": 1.2, \"find\": \"wonder\"", "\"chance\": 1.2, \"relic\": true", "found_blade")]
     [InlineData("\"least\": 5, \"most\": 9, \"chance\": 20", "\"least\": 5, \"most\": 9, \"chance\": 20, \"find\": \"odd\"", "cloud_silk")]
     public void Wrong_rules_are_refused(string find, string replace, string reason)
     {

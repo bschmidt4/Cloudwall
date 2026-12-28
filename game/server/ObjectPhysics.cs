@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Cloudwall.Game.World;
 using Cloudwall.Server;
+using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Sim;
 using Godot;
 using NVector3 = System.Numerics.Vector3;
@@ -12,8 +13,12 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
 {
     /// <summary>Bodies that are moving. Players don't collide with these.</summary>
     internal const uint LooseLayer = GodotCollision.LooseLayer;
-    private const float LogMass = 120f, DropMass = 10f;
-    private static float MassOf(in ObjectForm form) => form.Kind == ObjectKind.Drop ? DropMass : LogMass * form.Length / LogShape.Length;
+    private const float LogMass = 120f;
+    /// <summary>What is thinner than this could slip through the ground, and would be thrown about by it.</summary>
+    private const float Thinnest = 0.04f;
+    /// <summary>Things in water are held up as if they were at least this thick, or they would never come to rest on it.</summary>
+    private const float Floats = 0.12f;
+    private static float MassOf(in ObjectForm form, in Lump lump) => form.Kind == ObjectKind.Drop ? lump.Kg : LogMass * form.Length / LogShape.Length;
     private const float Gravity = 9.8f, GravityScale = 1.6f;
     /// <summary>Upward push when fully under water, compared with gravity. Above 1 floats.</summary>
     private const float Buoyancy = 1.6f;
@@ -33,9 +38,11 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
     private static readonly Transform3D BenchMiddle = new(Basis.Identity, new Vector3(0, BenchShape.Height / 2f, 0));
     private readonly BoxShape3D _fire = new() { Size = new Vector3(FireShape.Width, FireShape.Height, FireShape.Width) };
     private static readonly Transform3D FireMiddle = new(Basis.Identity, new Vector3(0, FireShape.Height / 2f, 0));
+    private readonly Dictionary<float, SphereShape3D> _balls = [];
+    private readonly Dictionary<NVector3, BoxShape3D> _lumps = [];
     /// <summary>What stands in camps.</summary>
     private readonly Dictionary<NVector3, BoxShape3D> _boxes = [];
-    private readonly Dictionary<uint, (Rid Body, ObjectForm Form)> _bodies = [];
+    private readonly Dictionary<uint, (Rid Body, ObjectForm Form, Lump Lump)> _bodies = [];
     private readonly Dictionary<uint, Motion> _moved = [];
 
     private (BoxShape3D Shape, Transform3D Middle) BoxOf(NVector3 size)
@@ -45,20 +52,30 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
         return (shape, new Transform3D(Basis.Identity, new Vector3(0, size.Y / 2f, 0)));
     }
 
-    private Shape3D ShapeOf(in ObjectForm form)
+    private Shape3D ShapeOf(in ObjectForm form, in Lump lump)
     {
+        if (form.Kind == ObjectKind.Drop && lump.Round)
+        {
+            if (!_balls.TryGetValue(lump.Size.X, out var ball))
+                _balls[lump.Size.X] = ball = new SphereShape3D { Radius = lump.Size.X / 2f };
+            return ball;
+        }
         if (form.Kind == ObjectKind.Drop)
-            return _drop;
+        {
+            if (!_lumps.TryGetValue(lump.Size, out var box))
+                _lumps[lump.Size] = box = new BoxShape3D { Size = lump.Size.ToGodot().Max(Vector3.One * Thinnest) };
+            return box;
+        }
         var size = (form.Radius, form.Length);
         if (!_capsules.TryGetValue(size, out var shape))
             _capsules[size] = shape = new CapsuleShape3D { Radius = form.Radius, Height = form.Length };
         return shape;
     }
 
-    public void Add(uint id, ObjectForm form, in ObjectPose pose, bool resting)
+    public void Add(uint id, ObjectForm form, in Lump lump, in ObjectPose pose, bool resting)
     {
         Rid body = PhysicsServer3D.BodyCreate();
-        _bodies[id] = (body, form);
+        _bodies[id] = (body, form, lump);
         if (form.Stands)
         {
             // Never simulated. It only moves when someone pulls it, or when the ground below it changes.
@@ -73,15 +90,15 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
             return;
         }
         PhysicsServer3D.BodySetMode(body, PhysicsServer3D.BodyMode.Rigid);
-        PhysicsServer3D.BodyAddShape(body, ShapeOf(form).GetRid());
+        PhysicsServer3D.BodyAddShape(body, ShapeOf(form, lump).GetRid());
         PhysicsServer3D.BodySetCollisionMask(body, GodotCollision.WorldLayer | LooseLayer);
-        PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.Mass, MassOf(form));
+        PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.Mass, MassOf(form, lump));
         PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.Friction, 0.8f);
-        PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.Bounce, 0.05f);
+        PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.Bounce, form.Kind != ObjectKind.Drop ? 0.05f : lump.Round ? 0.45f : 0.25f);
         PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.GravityScale, GravityScale);
         // Grass and bark slow a rolling log. Without this it would roll on for ever.
         PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.LinearDamp, 0.1f);
-        PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.AngularDamp, 0.8f);
+        PhysicsServer3D.BodySetParam(body, PhysicsServer3D.BodyParameter.AngularDamp, lump.Round ? 1.8f : 0.8f);
         // The ground has no thickness, so a fast log could otherwise pass through it between two steps.
         PhysicsServer3D.BodySetEnableContinuousCollisionDetection(body, true);
         PhysicsServer3D.BodySetStateSyncCallback(body, Callable.From<PhysicsDirectBodyState3D>(state => OnMoved(id, state)));
@@ -90,7 +107,7 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
             SetResting(id, pose);
         else
         {
-            ground.Prepare(pose.Position, form.Reach + 1.5f);
+            ground.Prepare(pose.Position, ReachOf(form, lump) + 1.5f);
             Place(body, pose);
         }
     }
@@ -104,19 +121,19 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
 
     public void Wake(uint id)
     {
-        var (body, form) = _bodies[id];
+        var (body, form, lump) = _bodies[id];
         if (form.Stands)
         {
             Park(id, PoseOf(body));
             return;
         }
-        ground.Prepare(PoseOf(body).Position, form.Reach + 1.5f);
+        ground.Prepare(PoseOf(body).Position, ReachOf(form, lump) + 1.5f);
         PhysicsServer3D.BodySetState(body, PhysicsServer3D.BodyState.Sleeping, false);
     }
 
     public void Park(uint id, in ObjectPose pose)
     {
-        var (body, form) = _bodies[id];
+        var (body, form, _) = _bodies[id];
         ground.Prepare(pose.Position, CartShape.Longest + 1.5f);
         if (form.Rideable)
         {
@@ -197,7 +214,7 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
     {
         foreach (var (id, seen) in _moved)
         {
-            var (body, form) = _bodies[id];
+            var (body, form, lump) = _bodies[id];
             var pose = seen.Pose;
             if (form.Stands)
             {
@@ -205,10 +222,10 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
                 continue;
             }
             NVector3 at = pose.Position;
-            ground.Prepare(at, form.Reach + 1.5f);
+            ground.Prepare(at, ReachOf(form, lump) + 1.5f);
             // Logs can get stuck partly in the ground, or raised ground can swallow them. Lift them out, unless
             // they are far below it, such as past the cliffs. In cellars there is no ground height to compare with.
-            float sunk = SunkBy(form, pose);
+            float sunk = SunkBy(form, lump, pose);
             if (sunk is > SinkSlack and < 4f)
             {
                 at.Y += sunk;
@@ -216,20 +233,23 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
                 Place(body, pose);
                 PhysicsServer3D.BodySetState(body, PhysicsServer3D.BodyState.LinearVelocity, seen.Velocity with { Y = Mathf.Max(0f, seen.Velocity.Y) });
             }
-            bool carried = Float(body, form, seen with { Pose = pose });
-            reports.Add(new ObjectReport(id, pose, seen.Velocity.Length(), seen.Spin.Length(), carried, seen.Velocity.ToShared(), seen.Spin.ToShared()));
+            // Something small and round turns quickly even when it hardly gets anywhere, so what counts is how fast its outside goes.
+            bool carried = Float(body, form, lump, seen with { Pose = pose });
+            reports.Add(new ObjectReport(id, pose, seen.Velocity.Length(), seen.Spin.Length() * (lump.Round ? lump.Size.X : 1f), carried, seen.Velocity.ToShared(), seen.Spin.ToShared()));
         }
         _moved.Clear();
     }
 
-    /// <summary>From the middle of an object to the middle of its rounded end. Dropped things are treated as a ball.</summary>
-    private static (NVector3 Half, float Radius) Extent(in ObjectForm form, in ObjectPose pose) =>
-        (NVector3.Transform(NVector3.UnitY, pose.Rotation) * form.HalfAxis, form.Radius);
+    /// <summary>From the middle of an object to the middle of its rounded end. Dropped things are treated as a rod as thick as their thinnest side.</summary>
+    private static (NVector3 Half, float Radius) Extent(in ObjectForm form, in Lump lump, in ObjectPose pose) =>
+        form.Kind == ObjectKind.Drop ? (lump.Half(pose.Rotation), lump.Thin) : (NVector3.Transform(NVector3.UnitY, pose.Rotation) * form.HalfAxis, form.Radius);
+
+    private static float ReachOf(in ObjectForm form, in Lump lump) => form.Kind == ObjectKind.Drop ? lump.Reach : form.Reach;
 
     /// <summary>How far the most buried part is below where it would just touch the ground.</summary>
-    private float SunkBy(in ObjectForm form, in ObjectPose pose)
+    private float SunkBy(in ObjectForm form, in Lump lump, in ObjectPose pose)
     {
-        var (half, radius) = Extent(form, pose);
+        var (half, radius) = Extent(form, lump, pose);
         float sunk = float.NegativeInfinity;
         for (int i = -1; i <= 1; i++)
         {
@@ -242,10 +262,11 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
 
     /// <summary>Holds up whatever is under water and carries it along with the current. Lasts for one step.</summary>
     /// <returns>Whether there was a current.</returns>
-    private bool Float(Rid body, in ObjectForm form, in Motion motion)
+    private bool Float(Rid body, in ObjectForm form, in Lump lump, in Motion motion)
     {
-        var (half, radius) = Extent(form, motion.Pose);
-        float mass = MassOf(form) / 3f;
+        var (half, radius) = Extent(form, lump, motion.Pose);
+        radius = Mathf.Max(radius, Floats);
+        float mass = MassOf(form, lump) / 3f;
         bool carried = false;
         for (int i = -1; i <= 1; i++)
         {
@@ -277,7 +298,7 @@ public sealed class ObjectPhysics(Rid space, GroundCollision ground) : IObjectPh
 
     public void Free()
     {
-        foreach (var (body, _) in _bodies.Values)
+        foreach (var (body, _, _) in _bodies.Values)
             PhysicsServer3D.FreeRid(body);
         _bodies.Clear();
     }

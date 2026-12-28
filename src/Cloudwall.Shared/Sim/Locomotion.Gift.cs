@@ -56,13 +56,15 @@ public static partial class Locomotion
             s.SpellWait = Math.Max(s.SpellWait, BetweenBlinks);
         }
         else if (s.Gift == Spell.Leap)
-        {
-            float speed = s.GiftReach / 10f;
-            (float sin, float cos) = MathF.SinCos(input.YawRadians);
-            s.Velocity = new Vector3(-sin * speed * 0.7f, speed, -cos * speed * 0.7f);
-            s.Set(MoveFlags.Grounded, false);
-            (s.AirTicks, s.JumpWait) = (byte.MaxValue, 0);
-        }
+            JumpFar(ref s, input.YawRadians, s.GiftReach / 10f);
+    }
+
+    private static void JumpFar(ref MoveState s, float yaw, float speed)
+    {
+        (float sin, float cos) = MathF.SinCos(yaw);
+        s.Velocity = new Vector3(-sin * speed * 0.7f, speed, -cos * speed * 0.7f);
+        s.Set(MoveFlags.Grounded, false);
+        (s.AirTicks, s.JumpWait) = (byte.MaxValue, 0);
     }
 
     private static float FallLikeAFeather(float vertical) =>

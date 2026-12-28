@@ -136,7 +136,7 @@ public sealed partial class WorldObjects
         if (spilt.Length == 0)
             return;
         if (fire.Frame != 0)
-            DropAboard(fire.Frame, fire.Local with { Position = fire.Local.Position + new Vector3(0f, DropShape.Height / 2f, 0f) }, spilt);
+            DropAboard(fire.Frame, fire.Local, spilt);
         else
             Drop(fire.Pose.Position + new Vector3(0f, 0.5f, 0f), spilt, default);
     }
@@ -159,7 +159,7 @@ public sealed partial class WorldObjects
         var all = new List<(uint, uint)>();
         if (_pots.Count == 0)
             return all;
-        foreach (uint id in _moving)
+        foreach (uint id in _moving.Concat(_tumbling))
             if (_items[id] is { Kind: ObjectKind.Drop, Contents.Length: 1 } thrown)
                 foreach (uint fire in _pots)
                     if (thrown.Pose.Position - _items[fire].Pose.Position is var off && new Vector2(off.X, off.Z).Length() < CatchReach && off.Y is > 0f and < CatchHeight)

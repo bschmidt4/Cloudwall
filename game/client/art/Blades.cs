@@ -23,7 +23,7 @@ public static class Blades
             return known;
         if (Known.Count >= Most)
             Known.Clear();
-        return Known[find] = find.Form == BladeForm.Fruit ? Fruits.Build(find) : Build(find);
+        return Known[find] = find.Family switch { FindSort.Fruit => Fruits.Build(find), FindSort.Blade => Build(find), _ => Gear.Build(find) };
     }
 
     public static Color ColorOf(uint rgb) => new(rgb << 8 | 0xFF);
@@ -171,7 +171,7 @@ public static class Blades
 
     /// <summary>A blade that is thickest in the middle, out of flat pieces between points along it.</summary>
     /// <param name="at">For 0 to 1: how far along it is, how far its back and its edge are from its middle in half widths, and how far up that lies.</param>
-    private static ArrayMesh Strip(int steps, Func<float, (float Far, float Back, float Edge, float Up)> at, float length, float half, float thick)
+    internal static ArrayMesh Strip(int steps, Func<float, (float Far, float Back, float Edge, float Up)> at, float length, float half, float thick)
     {
         var tool = new SurfaceTool();
         tool.Begin(Mesh.PrimitiveType.Triangles);

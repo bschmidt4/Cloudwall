@@ -282,6 +282,7 @@ public sealed partial class GameServer
     {
         // Found before anything is used up, because it must not fail afterwards.
         var spot = m.Recipe?.Makes.Form is { } stands ? SpotFor(p, stands) : null;
+        var forged = Forged(p, m.Recipe);
         foreach (var (kind, count) in CostOf(m))
             if (p.God)
                 break;
@@ -307,14 +308,14 @@ public sealed partial class GameServer
         else if (m.Recipe is not { } recipe)
             p.Pack.Mend(m.Slot);
         else
-            Hand(p, recipe, spot, m.Bench);
+            Hand(p, recipe, spot, m.Bench, forged);
         Objects?.Touch(m.Bench);
         PackChanged(p);
     }
 
-    private void Hand(ServerPlayer p, Recipe recipe, ObjectPose? spot, uint bench)
+    private void Hand(ServerPlayer p, Recipe recipe, ObjectPose? spot, uint bench, Find forged)
     {
-        var made = GameData.New(recipe.Makes, recipe.Count);
+        var made = GameData.New(recipe.Makes, recipe.Count) with { Find = forged };
         Learn(p, made.Item);
         if (recipe.Makes.Form is { } stands)
         {

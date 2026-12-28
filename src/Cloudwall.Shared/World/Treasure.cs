@@ -26,7 +26,7 @@ public sealed record LootTable(int Picks, IReadOnlyList<Loot> Of, float Second)
             left.RemoveAll(l => l.Item == pick.Item);
             stacks.Add(GameData.New(pick.Item, pick.Least + dice.Next(pick.Most - pick.Least + 1)) with
             {
-                Traits = TraitsFor(pick, ref dice), Find = pick.Find == FindGrade.None ? default : pick.Item.Fruit ? Find.RollFruit(ref dice) : Find.Roll(pick.Find, style ?? Craftwork.Any(strange, ref dice), ref dice),
+                Traits = TraitsFor(pick, ref dice), Find = pick.Find == FindGrade.None ? default : Find.Roll(pick.Item, pick.Find, style ?? Craftwork.Any(strange, ref dice), ref dice),
             });
         }
         return [.. stacks];

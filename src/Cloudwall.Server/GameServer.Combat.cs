@@ -39,7 +39,8 @@ public sealed partial class GameServer
             p.State.Windup = 0;
         (p.State.SwingTicks, p.State.DrawTicks) = (swing, draw);
         (p.State.Spell, p.State.SpellCost, p.State.SpellReach, p.State.SpellRest) = held?.Spell is { } spell
-            ? (spell.Does, (ushort)(spell.Cost * Locomotion.MaxStamina / 100), (byte)MathF.Round(spell.Does == Spell.Blink ? spell.Reach * 10f : 0f), spell.RestTicks) : default;
+            ? (spell.Does, (ushort)(spell.Cost * Locomotion.MaxStamina / 100), (byte)MathF.Round(10f * (spell.Does == Spell.Blink ? spell.Reach : spell.Does == Spell.Leap ? spell.Strength : 0f)), spell.RestTicks) : default;
+        (p.State.Engine, p.State.EnginePush, p.State.EngineLasts) = held?.Engine is { } engine ? (engine.Does, (ushort)MathF.Round(engine.Push * 10f), (ushort)engine.Lasts) : default;
         p.State.Grapple = (byte)(held?.Grapple ?? 0);
         bool shield = !p.Pack.Worn[(int)WornOn.Arm - 1].Empty && held is not ({ Grapple: > 0 } or { Weapon.TwoHanded: true } or { Bow: not null } or { Loads: not null } or { Tool: ToolKind.Shovel or ToolKind.Rod });
         p.State.Guard = shield ? Guard.Shield : held?.Weapon != null ? Guard.Weapon : Guard.None;
@@ -80,13 +81,16 @@ public sealed partial class GameServer
         }
         bool shield = state.Guard == Guard.Shield;
         WearOut(target, shield ? target.Pack.SlotFor(WornOn.Arm) : target.Hand);
-        state.Spend((int)((shield ? CombatRules.ShieldGuardCost : CombatRules.WeaponGuardCost) * crush));
+        state.Spend((int)((shield ? CombatRules.ShieldGuardCost * SteadyOf(target) : CombatRules.WeaponGuardCost) * crush));
         damage *= heavy ? 0.5f : shield ? 0f : CombatRules.WeaponGuardLeak;
         if (!heavy && !state.Has(MoveFlags.Exhausted))
             return BlowResult.Blocked;
         state.Daze(CombatRules.BrokenTicks);
         return BlowResult.Broken;
     }
+
+    /// <summary>How much of the usual breath it takes to stop something with the shield that they wear.</summary>
+    private float SteadyOf(ServerPlayer p) => p.Pack.Worn[(int)WornOn.Arm - 1] is { Empty: false } shield ? _options.Data.KindOf(shield).Steady : 1f;
 
     /// <summary>Takes away what the armor someone wears stops, and wears it out.</summary>
     private void Absorb(ServerPlayer p, ref float damage)
@@ -124,6 +128,11 @@ public sealed partial class GameServer
             }
             WearTool(attacker);
             Tire(attacker);
+            Stopped(target, result, attacker, null);
+            if (killed)
+                Stir(attacker, Moment.Kill, at: target.World);
+            else if (result is BlowResult.Hit or BlowResult.Broken)
+                Landed(attacker, WeaponOf(attacker) != null && attacker.State.Has(MoveFlags.Heavy), target, null);
         }
         _writer.Begin(MessageType.Hit).UInt32(attacker.Id);
         _writer.UInt32(target.Id);
@@ -153,6 +162,7 @@ public sealed partial class GameServer
             amount *= Weakly(p, Flaw.Fire);
         if (p.State.Under(Spell.Stone) && !GetsThroughStone(cause))
             amount *= Gift.StoneFeels;
+        bool well = p.Vitals.Health >= p.Vitals.Most / 4f;
         p.Vitals.Hurt(amount, rules.HealDelay);
         if (by != null && by != p)
         {
@@ -175,6 +185,8 @@ public sealed partial class GameServer
             return true;
         }
         SendVitals(p);
+        if (well && p.Vitals.Health < p.Vitals.Most / 4f)
+            Stir(p, Moment.Low, by);
         if (p.Asleep)
             Remember(p);
         return false;
@@ -189,8 +201,10 @@ public sealed partial class GameServer
         p.World = PlaceOf(p);
         float speed = MathF.Min(Locomotion.MaxFallSpeed, Locomotion.Gravity * SimConfig.TickDelta - before.Velocity.Y);
         // Legs that leap that high can take as much when they come down.
-        if (p.State.Gift == Spell.Leap)
-            speed = MathF.Sqrt(MathF.Max(0f, speed * speed - p.State.GiftReach * p.State.GiftReach / 100f));
+        if (Math.Max(p.State.Gift == Spell.Leap ? p.State.GiftReach : 0, p.State.Spell == Spell.Leap ? p.State.SpellReach : 0) is > 0 and var leap)
+            speed = MathF.Sqrt(MathF.Max(0f, speed * speed - leap * leap / 100f));
+        if (p.State.Engine != EngineDoes.None)
+            speed = MathF.Sqrt(MathF.Max(0f, speed * speed - EngineKind.Catches * EngineKind.Catches));
         float harm = rules.FallHarm(speed) * Weakly(p, Flaw.Falls);
         // Someone fast can reach the bottom of a river within one step, before they count as swimming.
         if (_collision.WaterAt(p.World, out _) - p.World.Y is > 0f and var depth)
@@ -205,6 +219,8 @@ public sealed partial class GameServer
         // However much health they have, the same falls throw everyone down.
         if (harm >= CombatRules.Heavy)
             KnockDown(p, default);
+        if (harm > 0f)
+            Stir(p, Moment.Fall);
         return false;
     }
 

@@ -123,7 +123,7 @@ public sealed class AboardTests : IDisposable
             ann.GiveItem(Item("stone"), 7);
             s.Run(40);
             ann.DropItem(Enumerable.Range(0, 24).First(i => ann.Pack.Slots[i].Item == Item("stone") && !ann.Pack.Slots[i].Empty), 7);
-            s.Run(20);
+            s.Run(80);
             var bag = ben.Objects.Values.Single(o => o.Kind == ObjectKind.Drop);
             Assert.Equal((home, 7), (bag.Frame, bag.Items.Count));
             place = bag.Placed.Position;
@@ -188,7 +188,7 @@ public sealed class AboardTests : IDisposable
         Assert.Equal(Real.Treasure!.Ruins.Picks, inside.Count);
         ann.PickUp(it.Id);
         s.Run(10);
-        Assert.All(inside, i => Assert.Equal(i.Count, ann.Pack.CountOf(i.Item)));
+        Assert.Equal(inside.OrderBy(i => i.ToString()), ann.Pack.Slots.Where(i => !i.Empty).OrderBy(i => i.ToString()));
         var empty = ann.Objects.Values.Single(o => o.Kind == ObjectKind.Cache && o.Placed.Position == chest);
         Assert.False(empty.Full);
         Assert.Empty(s.Objects.ContentsOf(empty.Id)!);

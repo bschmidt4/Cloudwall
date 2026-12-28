@@ -310,7 +310,7 @@ public sealed partial class GameServer
     private uint LetFall(ushort ship, Vector3 at, ItemStack[] contents)
     {
         if (_ships.TryGetValue(ship, out var its) && DeckUnder(its, at) is { } deck)
-            return Objects!.DropAboard(ship, new ObjectPose(Under(its).ToLocal(deck) + new Vector3(0f, DropShape.Height / 2f, 0f), Quaternion.CreateFromAxisAngle(Vector3.UnitY, Random.Shared.NextSingle() * MathF.Tau)), contents);
+            return Objects!.ThrowAboard(ship, Under(its).ToLocal(deck + new Vector3(0f, Math.Clamp(at.Y - deck.Y, 0.3f, 3f), 0f)), contents, new Vector3(Random.Shared.NextSingle() - 0.5f, 0.6f, Random.Shared.NextSingle() - 0.5f));
         return Objects!.Drop(at, contents, default);
     }
 
@@ -345,13 +345,14 @@ public sealed partial class GameServer
         foreach (uint id in Objects?.Aboard(ship.Id) ?? [])
         {
             var pose = Objects!.PoseOf(id)!.Value;
-            // Some lie with their middle above the deck, and some with their feet on it.
-            float above = Objects.FormOf(id)!.Value.Kind == ObjectKind.Drop ? DropShape.Height / 2f : 0f;
+            bool dropped = Objects.FormOf(id)!.Value.Kind == ObjectKind.Drop;
             if (!middles.Exists(m => Vector3.Distance(m, pose.Position) < PieceForm.Grid * 1.5f) || DeckUnder(ship, pose.Position + new Vector3(0f, 0.2f, 0f)) is not { } deck)
                 continue;
-            deck.Y += above;
-            if (Vector3.Distance(deck, pose.Position) > 0.3f)
-                Objects.Move(id, ship.Id, on.ToLocal(pose with { Position = deck }));
+            // Still above a deck, so it falls onto that by itself.
+            if (dropped && new Vector2(deck.X - pose.Position.X, deck.Z - pose.Position.Z).Length() < 0.05f)
+                Objects.Loosen(id);
+            else if (Vector3.Distance(deck, pose.Position) > 0.3f)
+                Objects.Move(id, ship.Id, on.ToLocal(pose with { Position = deck + new Vector3(0f, dropped ? Objects.LumpOf(id).Size.Y / 2f : 0f, 0f) }));
         }
     }
 

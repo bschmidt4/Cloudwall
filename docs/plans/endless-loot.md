@@ -1,6 +1,6 @@
 # Endless loot
 
-**Status:** blades (step 1) and the mystery fruit (step 3) are built. The user decided what is marked as decided. The rest are ideas by Claude.
+**Status:** steps 1 to 6 of the order below are built, except gliders and grapples. The user decided what is marked as decided. The rest are ideas by Claude.
 
 **Goal:** no two finds are alike, and people can both see and feel the difference.
 
@@ -14,6 +14,11 @@
 | Wear | Finds never wear out |
 | Look | Believable near the land, stranger the further out |
 | Mystery fruit | Something to eat that nobody knows beforehand, and that gives a power for good. See below |
+| Strange rules | Only on charms. Weapons and gear differ in looks and numbers alone |
+| Charms | Up to three worn at a time |
+| Next kinds | Spears, clubs, axes, bows, shields and staffs, then stronger materials, things that push people through the air, and things that bounce and roll |
+| How wild | Mostly believable, also far out: nothing that couldn't be forged. Fruits are the exception |
+| On the ground | Everything that is dropped is a thing of its own shape that falls, turns and rolls |
 | Clothing | Must fit every body and still look right, such as a hat on a very wide head. Comes last, once the character creator is finished |
 
 ## Where we were before this
@@ -24,6 +29,8 @@
 - Flying animals already work the way loot should: one number makes the colors, size, strengths and name.
 
 ## The main idea: a find is made of four layers
+
+This and the tables below are the first ideas. Where they give weapons a quirk, the decision above holds instead.
 
 | Layer | What it decides | What people see | What it does |
 |---|---|---|---|
@@ -179,10 +186,12 @@ This is close to what others do: Roblox moves hats as a [rigid piece that scales
 | # | Step | State |
 |---|---|---|
 | 1 | **The base, with blades.** Saved parts, island styles, shape and stuff, seen by everyone | Built |
-| 2 | **Quirks, with charms and blades.** About 8 x 8 x 6 to start, and duels by programs to check them | Next |
+| 2 | **Strange rules, on charms only.** 9 moments, 10 deeds and what they take | Built |
 | 3 | **The mystery fruit.** Uses the same deeds as quirks | Built |
-| 4 | **Staffs and gliders** | |
-| 5 | **Island materials for crafting** | |
-| 6 | **Shields, bows, grapples** | |
+| 4 | **Staffs, engines and things to throw** | Built |
+| | **Gliders** | Not chosen for now |
+| 5 | **Found metals for crafting** | Built |
+| 6 | **Spears, clubs, axes, shields and bows** | Built |
+| | **Grapples** | Not chosen for now |
 | 7 | **Plants, pots, furniture, ship parts, machines** | |
 | 8 | **Clothing and armor** | After the character creator |

@@ -35,22 +35,40 @@ public sealed partial class GameServer
     {
         if (p.Pack.KindIn(p.Hand) is not { Spell: { } spell } staff)
             return;
+        if (spell.Does == Spell.Toss)
+        {
+            p.World = PlaceOf(p);
+            ShowCast(p, input, before, Spell.Toss);
+            Toss(p, input);
+            return;
+        }
         WearTool(p);
         p.World = PlaceOf(p);
         Do(p, input, before, spell, staff);
+        if (staff.Way != Way.None)
+        {
+            Adorn(p, input, before, staff.Way, spell, staff);
+            SendVitals(p);
+        }
     }
 
-    /// <param name="by">What did it, if it was a staff.</param>
-    private void Do(ServerPlayer p, in PlayerInput input, Vector3 before, SpellKind spell, ItemKind by)
+    /// <summary>Lets the others see what someone does.</summary>
+    private void ShowCast(ServerPlayer p, in PlayerInput input, Vector3 before, Spell deed)
     {
         _writer.Begin(MessageType.SpellCast).VarUInt(p.Id);
-        _writer.Byte((byte)spell.Does);
-        _writer.Vector3(spell.Does == Spell.Blink ? before : p.World);
+        _writer.Byte((byte)deed);
+        _writer.Vector3(deed == Spell.Blink ? before : p.World);
         _writer.Single(input.YawRadians);
         _writer.Single(input.PitchRadians);
         foreach (var other in _byPeer.Values)
             if (other != p && other.Visible.ContainsKey(p.Id) && Vector3.DistanceSquared(other.World, p.World) < CastSeen * CastSeen)
                 Send(other.Peer, Delivery.Reliable);
+    }
+
+    /// <param name="by">What did it, if it was a staff.</param>
+    private void Do(ServerPlayer p, in PlayerInput input, Vector3 before, SpellKind spell, ItemKind by)
+    {
+        ShowCast(p, input, before, spell.Does);
         switch (spell.Does)
         {
             case Spell.Bolt:
@@ -69,15 +87,16 @@ public sealed partial class GameServer
     }
 
     /// <summary>Throws back everyone in front, and turns whatever flies there. Or drags them closer, or throws back everyone around.</summary>
-    private void Blow(ServerPlayer p, in PlayerInput input, SpellKind gust)
+    /// <param name="middle">Where it comes from if not from them. Then it goes all around.</param>
+    private void Blow(ServerPlayer p, in PlayerInput input, SpellKind gust, Vector3? middle = null)
     {
-        Vector3 eyes = Eyes(p), way = CannonRules.Way(input.YawRadians, input.PitchRadians), flat = CannonRules.Way(input.YawRadians, 0f);
+        Vector3 eyes = middle ?? Eyes(p), way = CannonRules.Way(input.YawRadians, input.PitchRadians), flat = CannonRules.Way(input.YawRadians, 0f);
         // How much of it gets somewhere, or 0.
         float Share(Vector3 at)
         {
             Vector3 to = at - eyes;
             float distance = to.Length();
-            if (gust.Does == Spell.Quake)
+            if (gust.Does == Spell.Quake || middle != null)
                 return distance > gust.Reach ? 0f : 1f - 0.5f * distance / gust.Reach;
             return distance > gust.Reach || distance > 1f && Vector3.Dot(to, way) < SpellKind.GustCos * distance && Vector3.Dot(to, flat) < SpellKind.GustCos * distance ? 0f : 1f - 0.5f * distance / gust.Reach;
         }
@@ -93,9 +112,9 @@ public sealed partial class GameServer
         if (_options.Data.Combat is { } rules && !InPeace(p, rules))
         {
             _inTheWay.Clear();
-            _grid.Query(p.World, gust.Reach + 2f, _inTheWay);
+            _grid.Query(eyes, gust.Reach + 2f, _inTheWay);
             foreach (uint id in _inTheWay.ToList())
-                if (id != p.Id && _players.TryGetValue(id, out var target) && !InPeace(target, rules) && !DodgesNow(target)
+                if ((id != p.Id || middle != null && middle != p.World + new Vector3(0f, 1f, 0f)) && _players.TryGetValue(id, out var target) && !InPeace(target, rules) && !DodgesNow(target)
                     && target.World + new Vector3(0f, 1f, 0f) is var chest && Share(chest) is > 0f and var share && !_collision.WallBetween(eyes, chest))
                 {
                     StopMaking(target);
@@ -135,12 +154,14 @@ public sealed partial class GameServer
         }
     }
 
-    private void Protect(ServerPlayer p, SpellKind spell)
+    private void Protect(ServerPlayer p, SpellKind spell) => Protect(p, spell, p.State.Frame, p.State.Position);
+
+    private void Protect(ServerPlayer p, SpellKind spell, ushort frame, Vector3 at)
     {
         // Everyone has one at a time.
         if (_wards.Find(w => w.By == p.Key) is { } old)
             EndWard(old);
-        var ward = new Ward(_nextWard++, p.Key, p.State.Frame, p.State.Position, spell, CurrentTick + (uint)(spell.Seconds * SimConfig.TickRate));
+        var ward = new Ward(_nextWard++, p.Key, frame, at, spell, CurrentTick + (uint)(spell.Seconds * SimConfig.TickRate));
         _wards.Add(ward);
         ShowWard(ward, stood: false);
     }

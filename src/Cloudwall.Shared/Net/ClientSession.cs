@@ -18,6 +18,8 @@ public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null
     public ushort? Held { get; internal set; }
     /// <summary>What makes that different from others of its kind, for finds.</summary>
     public Find Find { get; internal set; }
+    /// <summary>What makes the shield on their arm different.</summary>
+    public Find Shield { get; internal set; }
     /// <summary>What a power of their own does to them right now, such as being stone, or none.</summary>
     public Spell Under { get; internal set; }
     /// <summary>What they carry on their shoulder, or null for nothing.</summary>
@@ -465,7 +467,7 @@ public sealed class ClientSession : IDisposable
     private bool _stale;
 
     /// <summary>Whether they just took a staff in hand or put it away, and the server's answer is still on its way.</summary>
-    public bool Settling => (InHand?.Spell?.Does ?? Spell.None) != Predicted.Spell || (InHand?.Grapple ?? 0) != Predicted.Grapple;
+    public bool Settling => (InHand?.Spell?.Does ?? Spell.None) != Predicted.Spell || (InHand?.Grapple ?? 0) != Predicted.Grapple || (InHand?.Engine?.Does ?? EngineDoes.None) != Predicted.Engine;
 
     /// <summary>Sends this tick's input and, if predicting, applies it immediately. Returns true if an attack started.</summary>
     public bool Tick(float moveX, float moveY, float yaw, Buttons buttons, double now, float pitch = 0f)
@@ -488,7 +490,7 @@ public sealed class ClientSession : IDisposable
             (_pressedFor, _stale) = (null, false);
         else
             _stale |= InHand?.Index != (_pressedFor ??= InHand?.Index ?? -1) && !(InHand == null && _pressedFor == -1);
-        if (settling || _stale && InHand is { Spell: not null } or { Grapple: > 0 })
+        if (settling || _stale && InHand is { Spell: not null } or { Grapple: > 0 } or { Engine: not null })
             buttons &= ~Buttons.Attack;
         var input = PlayerInput.Create(++_sequence, moveX, moveY, yaw, buttons, pitch);
         _stepped = now;
@@ -1001,6 +1003,8 @@ public sealed class ClientSession : IDisposable
 
     /// <summary>Someone used a staff, the player too: who, what for, where their feet were, and which way they looked.</summary>
     public event Action<uint, Spell, Vector3, float, float>? SpellCast;
+    /// <summary>One of the player's own charms did something: which place on the belt.</summary>
+    public event Action<int>? CharmWoke;
     /// <summary>A ward: its number, the island it is on, where on that, its radius, and for how many seconds it stays.</summary>
     public event Action<uint, ushort, Vector3, float, float, bool>? WardRaised;
     /// <summary>What part of a ward is left. At 0 it is gone.</summary>
@@ -1083,14 +1087,17 @@ public sealed class ClientSession : IDisposable
     }
 
     /// <summary>Puts on what is in a slot of the pack. Whatever was worn there goes where that was.</summary>
-    public void Wear(int slot) => MoveItem(slot, Pack.SlotFor(Data.Items[Pack.Slots[slot].Item].Worn), 1);
+    public void Wear(int slot) => MoveItem(slot, PlaceFor(Data.Items[Pack.Slots[slot].Item].Worn), 1);
+
+    /// <summary>Where something would go that is worn there. A charm takes the first free place, or else that of the first one.</summary>
+    private int PlaceFor(WornOn place) => Pack.SlotFor(place) + (place == WornOn.Charm ? Math.Max(0, Enumerable.Range(0, Pack.CharmSlots).FirstOrDefault(i => Pack.All[Pack.SlotFor(place) + i].Empty)) : 0);
 
     /// <summary>Takes off what is worn. Returns false if there is no room for it.</summary>
-    public bool TakeOff(WornOn place)
+    public bool TakeOff(WornOn place, int which = 0)
     {
         int free = Pack.Slots.ToList().FindIndex(s => s.Empty);
         if (free >= 0)
-            MoveItem(Pack.SlotFor(place), free, 1);
+            MoveItem(Pack.SlotFor(place) + which, free, 1);
         return free >= 0;
     }
 
@@ -1554,13 +1561,13 @@ public sealed class ClientSession : IDisposable
             case MessageType.Held:
             {
                 uint holder = r.VarUInt();
-                var (hand, find, shoulder, head, body, arm) = (ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r));
+                var (hand, find, shoulder, head, body, arm, shield) = (ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadFind(ref r));
                 var rides = Ridden.Read(ref r);
                 var under = (Spell)r.Byte();
                 if (holder == LocalId)
                     (Shoulder, Rides) = (shoulder, rides);
                 else if (_entities.TryGetValue(holder, out var other))
-                    (other.Held, other.Find, other.Shoulder, other.Head, other.Body, other.Arm, other.Rides, other.Under) = (hand, find, shoulder, head, body, arm, rides, under);
+                    (other.Held, other.Find, other.Shoulder, other.Head, other.Body, other.Arm, other.Shield, other.Rides, other.Under) = (hand, find, shoulder, head, body, arm, shield, rides, under);
                 break;
             }
             case MessageType.Rope:
@@ -1726,6 +1733,10 @@ public sealed class ClientSession : IDisposable
             case MessageType.SpellCast:
                 if ((r.VarUInt(), (Spell)r.Byte(), r.Vector3(), r.Single(), r.Single()) is var (caster, spell, castAt, castYaw, castPitch) && !r.Failed)
                     SpellCast?.Invoke(caster, spell, castAt, castYaw, castPitch);
+                break;
+            case MessageType.CharmWoke:
+                if (r.Byte() is < Pack.CharmSlots and var woke && !r.Failed)
+                    CharmWoke?.Invoke(woke);
                 break;
             case MessageType.WardRaised:
                 if ((r.VarUInt(), (ushort)r.VarUInt(), r.Vector3(), r.Single(), r.Single(), r.Bool()) is var (ward, wardOn, wardAt, wide, lasts, stood) && !r.Failed)
@@ -1958,12 +1969,13 @@ public sealed class ClientSession : IDisposable
                 uint id = r.VarUInt(), owner = r.VarUInt(), sequence = r.VarUInt();
                 var flight = ArrowFlight.Read(ref r);
                 var look = (ShotLook)r.Byte();
+                var ball = look == ShotLook.Orb ? Find.Read(ref r) : default;
                 float lead = r.Single();
                 if (r.Failed)
                     break;
                 var arrow = owner == LocalId ? _arrows.Find(a => a.Id == 0 && a.Sequence == sequence) : null;
                 if (arrow == null)
-                    _arrows.Add(arrow = new RemoteArrow(owner, sequence, flight, look));
+                    _arrows.Add(arrow = new RemoteArrow(owner, sequence, flight, look) { Find = ball });
                 // Their own may have been lit as it was let go, which only the server knows.
                 (arrow.Id, arrow.Flight, arrow.Lead, arrow.Look) = (id, flight, lead, look);
                 break;
@@ -2030,7 +2042,7 @@ public sealed class ClientSession : IDisposable
             entity.Add(tick, new EntityPose(r.UInt16(), r.Vector3(), r.Single(), r.Byte()));
             entity.Slumber = (Slumber)r.Byte();
             entity.Figure = (Figure)r.Byte();
-            (entity.Held, entity.Find, entity.Shoulder, entity.Head, entity.Body, entity.Arm) = (ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r));
+            (entity.Held, entity.Find, entity.Shoulder, entity.Head, entity.Body, entity.Arm, entity.Shield) = (ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadHeld(ref r), ReadFind(ref r));
             entity.Rides = Ridden.Read(ref r);
             entity.Under = (Spell)r.Byte();
             if (!r.Failed)
@@ -2076,6 +2088,9 @@ public sealed class ClientSession : IDisposable
             var pose = new ObjectPose(origin + SnapshotCodec.ReadOffset(ref r), PackedRotation.Unpack(r.UInt32()));
             if (r.Failed || !_objects.TryGetValue(id, out var item))
                 continue;
+            // Everyone hears where things are in the world, but what is on an island is kept by its place there.
+            if (item.Frame != 0)
+                pose = Frames.At(item.Frame, tick).ToLocal(pose);
             bool rested = item.Resting;
             if (item.Add(tick, pose, resting: false) && rested)
                 ObjectChanged?.Invoke(item);
@@ -2188,6 +2203,7 @@ public sealed class ClientSession : IDisposable
             && predictedThen.AirTicks == self.AirTicks && predictedThen.JumpWait == self.JumpWait && predictedThen.Down == self.Down
             && (predictedThen.SwingTicks, predictedThen.DrawTicks, predictedThen.Guard, predictedThen.Windup, predictedThen.Guarded, predictedThen.GuardRest, predictedThen.Dodge, predictedThen.Stagger, predictedThen.Glider, predictedThen.Breath, predictedThen.Fleet, predictedThen.Spell, predictedThen.SpellCost, predictedThen.SpellReach, predictedThen.SpellRest, predictedThen.SpellWait, predictedThen.ClickHeld, predictedThen.Grapple, predictedThen.HookFrame, predictedThen.Speared)
                 == (self.SwingTicks, self.DrawTicks, self.Guard, self.Windup, self.Guarded, self.GuardRest, self.Dodge, self.Stagger, self.Glider, self.Breath, self.Fleet, self.Spell, self.SpellCost, self.SpellReach, self.SpellRest, self.SpellWait, self.ClickHeld, self.Grapple, self.HookFrame, self.Speared)
+            && (predictedThen.Engine, predictedThen.EnginePush, predictedThen.EngineLasts, predictedThen.EngineSpent) == (self.Engine, self.EnginePush, self.EngineLasts, self.EngineSpent)
             && (predictedThen.Gift, predictedThen.GiftCost, predictedThen.GiftReach, predictedThen.GiftRest, predictedThen.GiftTicks, predictedThen.GiftWait, predictedThen.GiftFor, predictedThen.GiftHeld)
                 == (self.Gift, self.GiftCost, self.GiftReach, self.GiftRest, self.GiftTicks, self.GiftWait, self.GiftFor, self.GiftHeld)
             && MathF.Abs(predictedThen.Rope - self.Rope) <= CorrectionThreshold && (predictedThen.Rope > 0f) == (self.Rope > 0f) && Vector3.Distance(predictedThen.Hook, self.Hook) <= CorrectionThreshold)

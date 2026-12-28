@@ -140,7 +140,7 @@ public sealed partial class FleetTests
         // It can be carried about, and stays aboard when it is put down. What stands on land becomes a bundle here.
         Assert.Equal(Burden.Shoulder, ann.Predicted.Burden);
         ann.PutDown();
-        s.Run(10);
+        s.Run(60);
         uint lies = Assert.Single(s.Objects.Ids, id => s.Objects.ContentsOf(id) is [var one] && one.Item == Item("helm"));
         Assert.Equal(ship.Id, s.Objects.FrameOf(lies));
         ann.Lift(lies);

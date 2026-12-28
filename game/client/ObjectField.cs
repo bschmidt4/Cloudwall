@@ -23,8 +23,12 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
         return node;
     }
 
-    /// <summary>Small things that lie around. They bob a little, so that one sees them in the grass.</summary>
-    private readonly Dictionary<uint, Node3D> _bobbing = [];
+    /// <summary>Things that lie around. The grass bends away from them, so that one sees them.</summary>
+    private readonly HashSet<uint> _drops = [];
+    private readonly List<(float Far, uint Id)> _nearest = [];
+    /// <summary>For how many of them the grass bends, and how far away.</summary>
+    private const int MostBent = 8;
+    private const float BentWithin = 14f;
     private readonly Dictionary<uint, FireModel> _fires = [];
     private readonly Dictionary<(float Radius, float Length), CapsuleShape3D> _capsules = [];
     private readonly Dictionary<uint, (Node3D View, Rid Body)> _logs = [];
@@ -207,35 +211,17 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
         return body;
     }
 
-    /// <summary>A picture of the item, or a sack for a bag of several things. What is too large to carry along lies there itself.</summary>
+    /// <summary>The things themselves, or a sack for a bag of several kinds.</summary>
     private Node3D Drop(uint id, ItemStack items)
     {
-        if (items.Empty || items.Item >= session.Data.Items.Count)
-            return Inside(Arts.Model("sack", new Vector3(0, -DropShape.Height / 2f, 0)));
-        var kind = session.Data.KindOf(items);
-        if (kind.Large)
+        var pile = Things.Pile(items, session.Data, id);
+        if (!items.Empty && items.Item < session.Data.Items.Count && Glows.Of(session.Data.KindOf(items)) is { } light)
         {
-            var large = CartModel.Large(kind, session.Data);
-            large.RotationDegrees += new Vector3(0, 90, 0);
-            return Inside(large);
+            light.Position = new Vector3(0, 0.25f, 0);
+            pile.AddChild(light);
         }
-        if (kind.Find.Made && CharacterView.InHand(kind) is { } blade)
-        {
-            // It sticks in the ground, where everyone can see what it is.
-            blade.RotationDegrees = new Vector3(-83, 25, 0);
-            blade.Position = new Vector3(0, 0.42f, 0);
-            if (kind.Fruit)
-                // This lies on top of the grass, larger than it is.
-                (blade.RotationDegrees, blade.Position, blade.Scale) = (new Vector3(0, 25, 20), new Vector3(0, 0.1f, 0), Vector3.One * 2f);
-            if (Glows.Of(kind) is { } shine)
-                blade.AddChild(shine);
-            return Inside(blade);
-        }
-        var picture = CharacterView.Trinket(kind, 0.42f);
-        _bobbing[id] = picture;
-        if (Glows.Of(kind) is { } light)
-            picture.AddChild(light);
-        return Inside(picture);
+        _drops.Add(id);
+        return pile;
     }
 
     private void OnGone(uint id)
@@ -246,7 +232,7 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
         _aboard.Remove(id);
         _fires.Remove(id);
         _mounts.Remove(id);
-        _bobbing.Remove(id);
+        _drops.Remove(id);
         log.View.QueueFree();
         if (log.Body.IsValid)
             PhysicsServer3D.FreeRid(log.Body);
@@ -273,14 +259,11 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
                 boat.Step(delta, rowed: false);
                 BoatModel.Stir(boat.GetInstanceId(), boat.Kind, boat.Position, boat.Basis.Z, delta);
             }
-        float time = Time.GetTicksMsec() / 1000f;
-        foreach (var (id, picture) in _bobbing)
-            picture.Position = new Vector3(0, 0.14f + 0.05f * Mathf.Sin(time * 2.4f + id), 0);
         foreach (uint id in _aboard)
         {
             var item = session.Objects[id];
             _logs[id].View.Visible = session.Frames.Has(item.Frame);
-            _logs[id].View.Transform = session.Frames.At(item.Frame, now).ToWorld(item.Placed).ToGodot();
+            _logs[id].View.Transform = session.Frames.At(item.Frame, now).ToWorld(item.Lay(view)).ToGodot();
         }
         foreach (var (id, fire) in _fires)
             fire.Burn(session.Objects[id].SecondsLeft(view));
@@ -314,11 +297,35 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
         _lively.Add(_pulled);
     }
 
+    /// <summary>Presses the grass flat under what lies nearest to the camera.</summary>
+    public void Bend(Vector3 eye)
+    {
+        if (!Wake.On)
+            return;
+        _nearest.Clear();
+        foreach (uint id in _drops)
+            if (_logs[id].View.Position.DistanceTo(eye) is var far && far < BentWithin)
+                _nearest.Add((far, id));
+        _nearest.Sort();
+        for (int i = 0; i < Math.Min(_nearest.Count, MostBent); i++)
+        {
+            uint id = _nearest[i].Id;
+            var lump = Lying.Of(session.Objects[id].Items is { Empty: false } items ? [items] : [], session.Data);
+            var pose = _logs[id].View.Transform;
+            Vector3 along = pose.Basis * lump.Half(System.Numerics.Quaternion.Identity).ToGodot();
+            float wide = lump.Round ? lump.Size.X : Mathf.Min(lump.Size.X, lump.Size.Z);
+            Wake.Press(Dropped + id, pose.Origin - along, pose.Origin + along, 0.95f + 1.5f * wide);
+        }
+    }
+
+    /// <summary>Added to their numbers in <see cref="Wake"/>, which knows people and animals by others.</summary>
+    private const ulong Dropped = 1UL << 61;
+
     /// <summary>Makes waves where it moves in water. Something long does so at both ends too.</summary>
     private static void Stir(in ObjectForm form, Node3D what, float delta)
     {
         bool round = form.Kind is ObjectKind.Log or ObjectKind.Trunk;
-        float thick = round ? form.Radius : form.Kind == ObjectKind.Drop ? 0.15f : 0.5f, along = round ? form.Length / 2f - form.Radius : 0f;
+        float thick = round ? form.Radius : form.Kind == ObjectKind.Drop ? 0.12f : 0.5f, along = round ? form.Length / 2f - form.Radius : 0f;
         ulong who = what.GetInstanceId() * 3 + (1UL << 62);
         for (int i = along > 0.6f ? -1 : 0; i <= (along > 0.6f ? 1 : 0); i++)
             Ripples.Touch(who + (ulong)(i + 1), what.Position + what.Basis.Y * along * i + Vector3.Down * (round ? thick : 0f), thick * 2f, MathF.Max(thick, 0.15f), delta);

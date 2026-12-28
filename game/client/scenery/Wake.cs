@@ -31,6 +31,8 @@ public static class Wake
         public Vector3 Was;
         public float Size;
         public bool Seen;
+        /// <summary>It is a thing that lies there. If there isn't room for all, feet come first.</summary>
+        public bool Lies;
     }
 
     private static readonly Dictionary<ulong, Path> Paths = [];
@@ -75,6 +77,20 @@ public static class Wake
             path.Spots.Insert(0, here);
     }
 
+    /// <summary>Something lies here in this picture, from one end to the other. The grass under it is pressed flat until it is gone.</summary>
+    /// <param name="size">Twice as many meters as it reaches to its sides.</param>
+    public static void Press(ulong who, Vector3 from, Vector3 to, float size)
+    {
+        if (!On)
+            return;
+        if (!Paths.TryGetValue(who, out var path))
+            Paths[who] = path = new Path { Lies = true };
+        (path.Was, path.Seen, path.Size) = (from, true, size);
+        path.Spots.Clear();
+        path.Spots.Add(new Spot { At = from });
+        path.Spots.Add(new Spot { At = to });
+    }
+
     /// <summary>Takes the paths on an island along with it.</summary>
     public static void Carry(Vector3 middle, float radius, Vector3 by)
     {
@@ -94,7 +110,7 @@ public static class Wake
         foreach (var (who, path) in Paths.ToList())
         {
             // Whoever has gone leaves a path that fades where it ended.
-            for (int i = path.Seen ? 1 : 0; i < path.Spots.Count; i++)
+            for (int i = path.Seen ? path.Lies ? path.Spots.Count : 1 : 0; i < path.Spots.Count; i++)
                 path.Spots[i] = path.Spots[i] with { Age = path.Spots[i].Age + delta };
             path.Seen = false;
             while (path.Spots.Count > 0 && path.Spots[^1].Age > Life && (path.Spots.Count == 1 || path.Spots[^2].Age > Life))
@@ -104,7 +120,7 @@ public static class Wake
         }
         int at = 1;
         var box = new Rect2(eye.X, eye.Z, 0f, 0f);
-        foreach (var path in Paths.Values.Where(p => p.Was.DistanceTo(eye) < Far).OrderBy(p => p.Was.DistanceSquaredTo(eye)))
+        foreach (var path in Paths.Values.Where(p => p.Was.DistanceTo(eye) < Far).OrderBy(p => p.Lies).ThenBy(p => p.Was.DistanceSquaredTo(eye)))
         {
             int room = Math.Min(at == 1 ? Long : Short, Wide - 1 - at);
             if (room < 2)
@@ -118,7 +134,7 @@ public static class Wake
                 // A path longer than there is room for ends sooner, not all at once.
                 float age = MathF.Max(spot.Age, path.Spots.Count > room - 2 ? Life * along / (Apart * (room - 1)) : 0f);
                 _image!.SetPixel(at, 0, new Color(spot.At.X, spot.At.Y, spot.At.Z, age));
-                _image.SetPixel(at, 1, new Color(spot.Way.X, spot.Way.Y, path.Size, 0f));
+                _image.SetPixel(at, 1, new Color(spot.Way.X, spot.Way.Y, path.Size, path.Lies ? 1f : 0f));
                 box = box.Expand(new Vector2(spot.At.X, spot.At.Z));
             }
             // The line breaks here.

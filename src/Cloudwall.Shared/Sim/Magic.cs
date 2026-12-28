@@ -30,6 +30,10 @@ public enum Spell : byte
     Leap,
     /// <summary>Heals everyone around.</summary>
     Mend,
+    /// <summary>Throws what is in hand, see <see cref="Items.OrbKind"/>.</summary>
+    Toss,
+    /// <summary>Only for showing that an engine pushes someone.</summary>
+    Thrust,
 }
 
 /// <param name="Cost">How much stamina it takes, in percent of what everyone has.</param>

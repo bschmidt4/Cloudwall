@@ -14,7 +14,7 @@ namespace Cloudwall.Server;
 public sealed partial class GameServer
 {
     /// <summary>Powers that are about to happen a second time.</summary>
-    private readonly List<(uint By, uint At, PlayerInput Input, SpellKind Does)> _echoes = [];
+    private readonly List<(uint By, uint At, PlayerInput Input, SpellKind Does, ItemKind With)> _echoes = [];
 
     /// <summary>What their power does, or null without one.</summary>
     private SpellKind? GiftKindOf(ServerPlayer p)
@@ -52,7 +52,7 @@ public sealed partial class GameServer
     }
 
     /// <summary>What others should see on them.</summary>
-    private static Spell UnderOf(ServerPlayer p) => p.State.GiftFor > 0 ? p.State.Gift : Spell.None;
+    private static Spell UnderOf(ServerPlayer p) => p.State.GiftFor > 0 ? p.State.Gift : p.State.Thrusting ? Spell.Thrust : Spell.None;
 
     /// <summary>Eats a strange fruit. Whoever had a power has another one afterwards.</summary>
     /// <returns>Whether there was anything left to learn.</returns>
@@ -99,7 +99,14 @@ public sealed partial class GameServer
                 case Price.Health: p.Vitals.Health = MathF.Max(1f, p.Vitals.Health - kind.Cost); break;
             }
         Do(p, input, before, kind, _options.Data.Items[0]);
-        switch (gift.Way)
+        Adorn(p, input, before, gift.Way, kind, _options.Data.Items[0]);
+        SendVitals(p);
+    }
+
+    /// <summary>What the way does in which someone uses a power or a found staff, besides that itself.</summary>
+    private void Adorn(ServerPlayer p, in PlayerInput input, Vector3 before, Way way, SpellKind kind, ItemKind by)
+    {
+        switch (way)
         {
             case Way.Windy:
                 Blow(p, input, new SpellKind(Spell.Quake, 0, 0f, Gift.WindSpeed, Gift.WindReach));
@@ -112,10 +119,14 @@ public sealed partial class GameServer
                 Ignite(kind.Does is Spell.Blink or Spell.Leap ? before : p.World + CannonRules.Way(input.YawRadians, 0f) * 2.5f, p);
                 break;
             case Way.Echoing:
-                _echoes.Add((p.Id, CurrentTick + Gift.EchoTicks, input, kind));
+                _echoes.Add((p.Id, CurrentTick + Gift.EchoTicks, input, kind, by));
+                break;
+            case Way.Splitting:
+                // One to each side of the first
+                foreach (float side in (ReadOnlySpan<float>)[-0.12f, 0.12f])
+                    Loose(p, input with { Yaw = (ushort)(int)MathF.Round((input.YawRadians + side) / PlayerInput.YawToRadians), Sequence = 0 }, kind.Bolt!, 1f, new Shot(by, kind.Strength, ShotLook.Fire, Breaks: kind.Burns));
                 break;
         }
-        SendVitals(p);
     }
 
     /// <summary>Call once per tick.</summary>
@@ -123,21 +134,23 @@ public sealed partial class GameServer
     {
         for (int i = _echoes.Count - 1; i >= 0; i--)
         {
-            var (by, at, input, does) = _echoes[i];
+            var (by, at, input, does, with) = _echoes[i];
             if (CurrentTick < at)
                 continue;
             _echoes.RemoveAt(i);
-            if (_players.TryGetValue(by, out var p) && !p.Asleep && p.State.Gift == does.Does)
-                Do(p, input with { Yaw = (ushort)(int)MathF.Round(p.LooksAt / PlayerInput.YawToRadians), Pitch = (short)MathF.Round(p.Pitch / PlayerInput.YawToRadians) }, p.World, does, _options.Data.Items[0]);
+            if (_players.TryGetValue(by, out var p) && !p.Asleep && (p.State.Gift == does.Does || p.State.Spell == does.Does))
+                Do(p, input with { Yaw = (ushort)(int)MathF.Round(p.LooksAt / PlayerInput.YawToRadians), Pitch = (short)MathF.Round(p.Pitch / PlayerInput.YawToRadians) }, p.World, does, with);
         }
     }
 
     /// <summary>Heals everyone around, and whoever does it.</summary>
-    private void Mend(ServerPlayer p, SpellKind mend)
+    /// <param name="at">Where, if not where they are.</param>
+    private void Mend(ServerPlayer p, SpellKind mend, Vector3? at = null)
     {
+        Vector3 middle = at ?? p.World;
         foreach (var other in _byPeer.Values)
-            if (Vector3.DistanceSquared(other.World, p.World) <= mend.Reach * mend.Reach && other.Vitals.Health < other.Vitals.Most && !other.Vitals.Dead
-                && (other == p || !_collision.WallBetween(Eyes(p), Eyes(other))))
+            if (Vector3.DistanceSquared(other.World, middle) <= mend.Reach * mend.Reach && other.Vitals.Health < other.Vitals.Most && !other.Vitals.Dead
+                && (other == p && at == null || !_collision.WallBetween(at + new Vector3(0f, 0.6f, 0f) ?? Eyes(p), Eyes(other))))
             {
                 other.Vitals.Health = MathF.Min(other.Vitals.Most, other.Vitals.Health + mend.Strength);
                 SendVitals(other);

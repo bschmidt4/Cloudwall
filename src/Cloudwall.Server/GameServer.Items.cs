@@ -157,7 +157,7 @@ public sealed partial class GameServer
         ushort item = r.UInt16(), count = r.UInt16();
         var traits = (Trait)r.Byte();
         var find = r.Bool() ? Find.Read(ref r) : default;
-        if (find.Made && (!find.Fine || item >= _options.Data.Items.Count || find.Form == BladeForm.Fruit != _options.Data.Items[item].Fruit))
+        if (find.Made && (!find.Fine || item >= _options.Data.Items.Count || !_options.Data.Items[item].Found || find.Family != _options.Data.Items[item].Family))
             return false;
         if (!r.Complete)
             return false;
@@ -177,7 +177,7 @@ public sealed partial class GameServer
     private static Find AnyFind(ItemKind kind)
     {
         var dice = new Dice((uint)Random.Shared.Next());
-        return kind.Fruit ? Find.RollFruit(ref dice) : Find.Roll((FindGrade)(1 + dice.Next(3)), Craftwork.Any(dice.Next(2) == 0, ref dice), ref dice);
+        return Find.Roll(kind, (FindGrade)(1 + dice.Next(3)), Craftwork.Any(dice.Next(2) == 0, ref dice), ref dice);
     }
 
     private static bool IsLost(DeathCause cause) => cause is DeathCause.Void or DeathCause.Lost;

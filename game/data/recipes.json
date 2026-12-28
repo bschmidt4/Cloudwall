@@ -101,5 +101,11 @@
   { "makes": "ship_cannon", "needs": { "iron": 12, "plank": 6 }, "seconds": 25, "at": "bench" },
   { "makes": "ship_ballista", "needs": { "plank": 10, "iron": 4, "hide": 3 }, "seconds": 20, "at": "bench" },
   { "makes": "harpoon", "needs": { "iron": 1, "branch": 2, "hide": 1 }, "seconds": 5, "at": "bench" },
-  { "makes": "mooring_post", "needs": { "plank": 6, "iron": 1 }, "seconds": 6, "at": "bench" }
+  { "makes": "mooring_post", "needs": { "plank": 6, "iron": 1 }, "seconds": 6, "at": "bench" },
+  // Found metal is all that something found can be made of. The rest is only what holds it together.
+  { "makes": "found_blade", "needs": { "found_metal": 1, "iron": 4, "hide": 1 }, "seconds": 30, "at": "bench" },
+  { "makes": "found_spear", "needs": { "found_metal": 1, "plank": 2, "hide": 1 }, "seconds": 30, "at": "bench" },
+  { "makes": "found_club", "needs": { "found_metal": 1, "iron": 4, "plank": 1 }, "seconds": 30, "at": "bench" },
+  { "makes": "found_bow", "needs": { "found_metal": 1, "plank": 1, "cloud_silk": 3 }, "seconds": 30, "at": "bench" },
+  { "makes": "found_shield", "needs": { "found_metal": 1, "iron": 4, "plank": 2 }, "seconds": 30, "at": "bench" }
 ]

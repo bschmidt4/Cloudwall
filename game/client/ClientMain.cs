@@ -196,6 +196,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : $"You could make: {string.Join(", ", recipes.Select(r => r.Makes.Name.ToLowerInvariant()))}. Press Tab");
         };
         _session.Strengthened += power => _hud.Say($"Your {power.ToString().ToLowerInvariant()} is now {_pack.Gain(_session.Powers[power]):0.#}% better, for good.", 5f);
+        _session.CharmWoke += which =>
+        {
+            if (_session.Pack.All[_session.Pack.SlotFor(WornOn.Charm) + which] is { Empty: false } charm && _session.Data.KindOf(charm) is { Charm: { } rule } kind)
+                _hud.Say($"{kind.Name}: {rule.Gives}", 2f);
+        };
         _session.Learned += gift => _hud.Say(Controls.Say($"{gift.Name}: {gift.Tells(_session.Data.Gifts!)}. Press C").Replace(". ", ".\n"), 14f);
         _session.ToolBroke += tool => _hud.Say($"Your {tool.Name.ToLowerInvariant()} broke.");
         _session.Struck += struck =>
@@ -307,7 +312,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (_autopilot != null)
                 GD.Print($"[hurt] {cause} {amount} at {_session.Predicted.Position}");
             // None of the others ever jump off anything, so it would be the ground, stairs or a cave that count as a fall.
-            _fell |= cause == DeathCause.Fell && _autopilot is not (null or FightPilot or GlidePilot or FallPilot or RopePilot or FlyPilot);
+            _fell |= cause == DeathCause.Fell && _autopilot is not (null or FightPilot or GlidePilot or FallPilot or RopePilot or FlyPilot or LootPilot);
         };
         if (args.Has("autopilot"))
         {
@@ -354,6 +359,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "mage" or "foil" ? new MagicPilot(_session, role, Prompt, _magic)
                     : role is "caller" or "hearer" ? new VoicePilot(_session, role, _voice)
                     : role is "eater" or "fruitwatcher" ? new GiftPilot(_session, role)
+                    : role == "dropper" ? new DropPilot(_session, _collision)
+                    : role is "looter" or "lootwatcher" ? new LootPilot(_session, role)
                     : role is "blessed" or "reborn" ? new RelicPilot(_session, role)
                     : role is "settler" or "islander" or "castaway" ? new AboardPilot(_session, role)
                     : role is "sinker" or "leaper" ? new FallPilot(_session, role)
@@ -510,7 +517,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>With a bow it lowers that again without a shot.</summary>
     private bool HasBow => _session.InHand?.Bow != null;
     /// <summary>Whether they aim with the middle of the screen.</summary>
-    private bool Aims => HasBow || _session.InHand is { Spell: not null } or { Grapple: > 0 };
+    private bool Aims => HasBow || _session.InHand is { Spell: not null } or { Grapple: > 0 } or { Engine: not null };
     private bool Guardable => (_session.Predicted.Guard != Guard.None || HasBow) && _garden?.Holding != true;
 
     private ushort? Worn(WornOn place) => _session.Pack.Worn[(int)place - 1] is { Empty: false } stack ? stack.Item : null;
@@ -1536,8 +1543,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.Island.Text = _islands.Text;
         _self.Hold(state.Burden is Burden.None or Burden.Flyer && state.Buck == 0 ? _session.InHand?.Index : null, _session.Data, _session.InHand?.Find ?? default);
         _self.Carry(state.Burden == Burden.Shoulder ? _session.Shoulder : null, _session.Data);
-        _self.Wear(Worn(WornOn.Head), Worn(WornOn.Body), Worn(WornOn.Arm), _session.Data);
-        _self.Under(state.GiftFor > 0 ? state.Gift : Spell.None);
+        _self.Wear(Worn(WornOn.Head), Worn(WornOn.Body), Worn(WornOn.Arm), _session.Data, _session.Pack.Worn[(int)WornOn.Arm - 1].Find);
+        _self.Under(state.GiftFor > 0 ? state.Gift : state.Thrusting ? Spell.Thrust : Spell.None);
         _self.Tread(local.ToGodot(), state.Facing, state.Frame, (float)delta);
         _self.Pose(facing, state.Flags, swings: false);
 
@@ -1549,6 +1556,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
         Cart = cart;
         _objects?.Draw(view, now, cart, (float)delta);
+        _objects?.Bend(_camera.GlobalPosition);
         _creatures?.Draw(view, now, (float)delta);
         _arrows.Draw(view, now, (float)delta);
         _fires.Draw(now, _camera.GlobalPosition, _weather.Wind);
@@ -1574,7 +1582,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             }
             other.Hold(entity.Shoulder == null ? entity.Held : null, _session.Data, entity.Find);
             other.Carry(entity.Shoulder, _session.Data);
-            other.Wear(entity.Head, entity.Body, entity.Arm, _session.Data);
+            other.Wear(entity.Head, entity.Body, entity.Arm, _session.Data, entity.Shield);
             other.Under(entity.Under);
             other.Tread(pose.Position.ToGodot(), pose.Facing, pose.Frame, (float)delta);
             other.Pose(under.FacingOut(pose.Facing), MoveState.FromSeen(pose.Flags), swings: true);

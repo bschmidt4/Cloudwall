@@ -22,6 +22,11 @@ public enum Way : byte
     Blazing,
     /// <summary>Happens once more a second later.</summary>
     Echoing,
+    // From here on only found staffs.
+    /// <summary>Three at once, side by side.</summary>
+    Splitting,
+    /// <summary>Weaker, but reaches much further around.</summary>
+    Wide,
 }
 
 /// <summary>What each use takes.</summary>

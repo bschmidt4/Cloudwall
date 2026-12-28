@@ -210,6 +210,7 @@ public sealed partial class GameServer
             _writer.Bool(false);
             _writer.Byte((byte)result);
             Send(p.Peer, Delivery.Reliable);
+            Stopped(p, result, null, c);
             // What a guard lets through is a scratch, and no sting.
             if (damage > 0f && attack.Poison > p.Vitals.Poison && result is BlowResult.Hit or BlowResult.Broken)
                 (p.Vitals.Poison, p.PoisonedBy) = (attack.Poison, null);
@@ -339,7 +340,10 @@ public sealed partial class GameServer
         if (WeaponOf(p) != null)
             WearTool(p);
         Tire(p);
-        Wound(p, target, DamageOf(p, _options.Data.Combat ?? Harmless), WeaponOf(p) != null && p.State.Has(MoveFlags.Heavy));
+        bool heavy = WeaponOf(p) != null && p.State.Has(MoveFlags.Heavy);
+        Wound(p, target, DamageOf(p, _options.Data.Combat ?? Harmless), heavy);
+        if (CreatureOf(target.Id) != null)
+            Landed(p, heavy, null, target);
     }
 
     /// <summary>Someone as an animal sees them. Whoever shoots from outside its island is out of its reach.</summary>
@@ -401,5 +405,6 @@ public sealed partial class GameServer
                 int more = (int)(count * (target.Strength - 1f) + Random.Shared.NextSingle());
                 Leave(target.Frame, from, [new ItemStack(item.Index, (ushort)Math.Min(count + more, item.Stack))], new Vector3(sin * 1.2f, 2f, cos * 1.2f));
             }
+        Stir(p, Moment.Kill, at: where);
     }
 }

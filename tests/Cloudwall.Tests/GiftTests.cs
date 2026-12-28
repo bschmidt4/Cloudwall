@@ -88,7 +88,7 @@ public sealed class GiftTests : IDisposable
     {
         Assert.InRange(Gift.All.Count, 1000, 5000);
         Assert.Equal(Gift.All.Count, Gift.All.Select(g => g.Same).Distinct().Count());
-        Assert.Equal(Enum.GetValues<Spell>().Where(d => d != Spell.None), Gift.All.Select(g => g.Deed).Distinct().Order());
+        Assert.Equal(Enum.GetValues<Spell>().Where(d => d is not (Spell.None or Spell.Toss or Spell.Thrust)), Gift.All.Select(g => g.Deed).Distinct().Order());
         foreach (var some in Gift.All)
             foreach (byte size in (byte[])[0, 255])
             {

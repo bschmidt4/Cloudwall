@@ -163,7 +163,7 @@ public sealed partial class GameServer
         LoadShips(saved);
         if (options.ObjectPhysics != null)
         {
-            Objects = new WorldObjects(options.ObjectPhysics, options.VoidHeight, options.Data, saved, () => Clock(), Frames, CurrentTick);
+            Objects = new WorldObjects(options.ObjectPhysics, options.VoidHeight, options.Data, saved, () => Clock(), Frames, CurrentTick) { Ground = _collision };
             Objects.LeftFrom += (at, reach) => Unsettle(at, reach + 0.5f);
             Objects.Became += OnBecame;
         }
@@ -789,6 +789,7 @@ public sealed partial class GameServer
     /// <summary>Saves anything outstanding and waits for it to reach the disk.</summary>
     public void SaveNow()
     {
+        LayBalls();
         FinishWear();
         _terrain?.SaveIdle();
         Objects?.SavePots();
@@ -1304,6 +1305,7 @@ public sealed partial class GameServer
             _writer.VarUInt(other.ShownHeld.Head);
             _writer.VarUInt(other.ShownHeld.Body);
             _writer.VarUInt(other.ShownHeld.Arm);
+            WriteFind(other.ShownHeld.Shield);
             Ridden.Write(_writer, other.ShownHeld.Rides);
             _writer.Byte((byte)other.ShownHeld.Under);
         }

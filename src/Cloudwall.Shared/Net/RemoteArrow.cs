@@ -13,6 +13,8 @@ public sealed class RemoteArrow(uint owner, uint sequence, ArrowFlight flight, S
     public uint Id { get; internal set; }
     public uint Owner { get; } = owner;
     public ShotLook Look { get; internal set; } = look;
+    /// <summary>Which ball it is, if it is one.</summary>
+    public Items.Find Find { get; init; }
     internal uint Sequence { get; } = sequence;
     public ArrowFlight Flight { get; internal set; } = flight;
     /// <summary>How much later it is for the islands it passes than for the people. See the server.</summary>
