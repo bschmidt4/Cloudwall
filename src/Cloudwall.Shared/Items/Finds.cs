@@ -27,10 +27,12 @@ public enum BladeForm : byte { None, Straight, Leaf, Broad, Curved, Cleaver, Fla
     // What pushes whoever holds it
     Jet, Kicker, Lifter,
     // Things to throw
-    Smooth, Studded, Hollow, Faceted }
+    Smooth, Studded, Hollow, Faceted,
+    // What decides by luck
+    Dice, TwoFates, Deck, MusicBox, Jar }
 
 /// <summary>What a find is good for. Which one it is follows from its form.</summary>
-public enum FindSort : byte { Blade, Fruit, Spear, Club, Bow, Shield, Staff, Charm, Metal, Engine, Orb }
+public enum FindSort : byte { Blade, Fruit, Spear, Club, Bow, Shield, Staff, Charm, Metal, Engine, Orb, Luck }
 
 public enum Stuff : byte { None, Iron, Bronze, BlackIron, PaleSteel, Bone, SkyIron, StarGlass, Ember, Moonstone, StormCopper,
     // Only as metal to forge. Nothing that lies around is made of these.
@@ -101,6 +103,7 @@ public readonly partial record struct Find(FindGrade Grade, BladeForm Form, Stuf
         new("Bar", 0f, 1f, 1f, Family: FindSort.Metal), new("Raw lump", 0f, 1f, 1f, Family: FindSort.Metal),
         new("Jet", 0f, 1f, 1f, Family: FindSort.Engine), new("Kicker", 0f, 1f, 1f, Family: FindSort.Engine), new("Lifter", 0f, 1f, 1f, Family: FindSort.Engine),
         new("Bouncing", 0f, 0.8f, 1f, Family: FindSort.Orb), new("Sticking", 0f, 1.1f, 1f, Family: FindSort.Orb), new("Floating", 0f, 0.4f, 1f, Family: FindSort.Orb), new("Heavy", 0f, 1.8f, 1f, Family: FindSort.Orb),
+        new("dice", 0f, 1f, 1f, Family: FindSort.Luck), new("coin of two fates", 0f, 1f, 1f, Family: FindSort.Luck), new("Deck of cards", 0f, 1f, 1f, Family: FindSort.Luck), new("music box", 0f, 1f, 1f, Family: FindSort.Luck), new("jar", 0f, 1f, 1f, Family: FindSort.Luck),
     ];
 
     private static readonly StuffKind[] StuffKinds =
@@ -152,6 +155,7 @@ public readonly partial record struct Find(FindGrade Grade, BladeForm Form, Stuf
         FindSort.Metal => $"{Shape.Name} of {Of.Name}",
         FindSort.Engine => $"{Shape.Name} of {Of.Name}",
         FindSort.Orb => $"{Shape.Name} ball of {Of.Name}",
+        FindSort.Luck => Form == BladeForm.Deck ? Shape.Name : Form == BladeForm.Jar ? $"Sealed {Of.Name} jar" : $"{char.ToUpperInvariant(Of.Name[0])}{Of.Name[1..]} {Shape.Name}",
         var other => $"{Shape.Name} {Of.Name} {other.ToString().ToLowerInvariant()}",
     };
     /// <summary>Only what is rare has a name of its own.</summary>

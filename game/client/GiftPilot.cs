@@ -11,8 +11,9 @@ using NVector3 = System.Numerics.Vector3;
 namespace Cloudwall.Game.Client;
 
 /// <summary>
-/// Checks strange fruits. "eater" eats one after the other until it has had every power there is, and uses each of them once, which must need no
-/// corrections. "fruitwatcher" stands in front of it, must be thrown around, and must see it turn to stone.
+/// Checks strange fruits. "eater" eats a few, and then uses every power once that changes or moves whoever has it, which must need no corrections.
+/// "fruitwatcher" stands in front of it, must be thrown around, and must see it turn to stone. "doer" does the same with everything that happens to
+/// others or at a place, and "sufferer" must feel it.
 /// </summary>
 public sealed class GiftPilot : IPilot
 {
@@ -22,6 +23,8 @@ public sealed class GiftPilot : IPilot
     private readonly List<string> _problems = [], _notes = [];
     private readonly IEnumerator<int> _work;
     private readonly HashSet<Spell> _seen = [];
+    private readonly Dictionary<Spell, DeedInfo> _acts = [];
+    private DeedInfo _lastAct;
     private int _wait = 60, _step;
     private float _yaw, _off;
     private bool _done, _uses;
@@ -32,7 +35,8 @@ public sealed class GiftPilot : IPilot
     {
         (_session, _role) = (session, role);
         session.SpellCast += (_, spell, _, _, _) => _seen.Add(spell);
-        _work = (role == "eater" ? Eat() : Watch()).GetEnumerator();
+        session.DeedSeen += info => (_acts[info.Deed.Does], _lastAct) = (info, info);
+        _work = (role is "eater" or "doer" ? Eat() : Watch()).GetEnumerator();
     }
 
     public string? Picture { get; private set; }
@@ -67,7 +71,9 @@ public sealed class GiftPilot : IPilot
         var fruit = _session.Data.Items.First(i => i.Fruit);
         var stand = BuildPilot.FindSpot(_session);
         var had = new HashSet<Spell>();
-        var every = _session.Data.Gifts!.Deeds.Select(d => d.Does).ToHashSet();
+        bool others = _role == "doer";
+        // Those that there were first are the only ones that no act tells of.
+        var every = _session.Data.Gifts!.Deeds.Select(d => Deed.Of(d.Does)!).Where(d => (d.Tells != "" && d.Shape is not (DeedShape.Self or DeedShape.Move)) == others).Select(d => d.Does).ToList();
         int eaten = 0;
         GoTo(stand);
         foreach (int w in Until(() => _session.Entities.Values.Any(e => NVector3.Distance(e.Sample(double.MaxValue).Position, stand) < Away + 2f), "the witness is there", 600))
@@ -90,7 +96,7 @@ public sealed class GiftPilot : IPilot
             yield return 10;
             Pitch = -0.1f;
         }
-        while (had.Count < every.Count && eaten < 150)
+        for (; !others && eaten < 3; eaten++)
         {
             var before = _session.Powers.Gift;
             _session.GiveItem(fruit.Index, 1);
@@ -99,14 +105,20 @@ public sealed class GiftPilot : IPilot
             _session.Absorb(_session.Pack.Slots.ToList().FindIndex(s => !s.Empty && s.Item == fruit.Index));
             foreach (int w in Until(() => _session.Powers.Gift != before && _session.Predicted.Gift == _session.Powers.Gift.Deed, "it learns something"))
                 yield return w;
-            eaten++;
             if (_session.Powers.Gift.Same == before.Same)
                 _problems.Add("it learned the same again");
             // The next one can be eaten half a second later.
             yield return 12;
-            var deed = _session.Powers.Gift.Deed;
-            if (!had.Add(deed))
-                continue;
+        }
+        // Or most of the time would go by getting its breath back.
+        _session.SetGod(true);
+        foreach (var deed in every)
+        {
+            var kind = Deed.Of(deed)!;
+            _session.LearnGift(new Gift(deed, Way.Quick, Price.Breath, Flaw.Noise, 128, 128, 0, 0));
+            foreach (int w in Until(() => _session.Predicted.Gift == deed && _session.Powers.Gift.Deed == deed, $"it knows how to {deed}"))
+                yield return w;
+            had.Add(deed);
             // Walking on water means nothing on land.
             var lake = deed == Spell.Tread ? Lake() : null;
             var begin = stand;
@@ -117,38 +129,60 @@ public sealed class GiftPilot : IPilot
                 for (begin = wet; land.WaterAt(begin.X, begin.Z, out _) > land.SurfaceAt(begin.X, begin.Z) - 0.3f; begin.X += 0.5f) { }
                 _yaw = MathF.PI / 2f;
             }
-            GoTo(begin);
-            yield return 25;
+            Pitch = kind.Shape is DeedShape.Aimed or DeedShape.Far ? -0.42f : -0.1f;
+            if (NVector3.Distance(_session.Predicted.Position, begin) > 0.4f)
+            {
+                GoTo(begin);
+                yield return 25;
+            }
+            if (others)
+                foreach (int w in Until(() => _session.Entities.Values.Any(e => NVector3.Distance(e.Sample(double.MaxValue).Position, stand + new NVector3(0f, 0f, -Away)) < 0.8f), "the sufferer is back", 150))
+                    yield return w;
             foreach (int w in Until(() => _session.Predicted is { GiftReady: true, Grounded: true }, $"it can {deed}", 200))
                 yield return w;
             if (deed == Spell.Stone)
                 Pitch = -0.25f;
             var from = _session.Predicted.Position;
-            GD.Print($"[gifts] {_step / 30} s: {_session.Powers.Gift} at {from}");
+            GD.Print($"[gifts] {_step / 30} s: {deed}");
+            _acts.Remove(deed);
+            if (deed is Spell.Airstep or Spell.Slam)
+            {
+                _buttons = Buttons.Jump;
+                yield return 4;
+                _buttons = Buttons.None;
+                yield return 7;
+            }
             _seen.Remove(deed);
-            (_uses, _off) = (true, 0f);
+            (_uses, _off) = (!others, 0f);
             _buttons = Buttons.Gift;
             yield return 3;
             _buttons = Buttons.None;
             if (!_seen.Contains(deed))
                 _problems.Add($"{_session.Powers.Gift} did nothing");
-            Picture = "gift-" + deed.ToString().ToLowerInvariant();
+            if (deed is Spell.Stone or Spell.Blink or Spell.Gust)
+                Picture = "gift-" + deed.ToString().ToLowerInvariant();
             float highest = 0f;
-            for (int i = 0; i < 45; i++)
+            int shows = 11 + (int)(30f * (_session.GiftKind?.Warns ?? 0f)), lasts = Math.Max(others ? 26 : deed is Spell.Leap or Spell.Slam or Spell.Zip or Spell.Backflip or Spell.Airstep ? 45 : 30, shows + 4);
+            for (int i = 0; i < lasts; i++)
             {
-                _move = deed is Spell.Stone && i < 30 ? new Vector2(0, 1) : Vector2.Zero;
+                if (i == shows && deed > Spell.Mend)
+                    Picture = "power-" + deed.ToString().ToLowerInvariant();
+                _move = !others && deed is not (Spell.Blink or Spell.Leap or Spell.Mend or Spell.Ward) && i < 25 ? new Vector2(0, 1) : Vector2.Zero;
                 highest = MathF.Max(highest, _session.Predicted.Position.Y - from.Y);
-                if (deed == Spell.Stone && i == 29 && NVector3.Distance(from, _session.Predicted.Position) > 0.3f)
+                if (deed == Spell.Stone && i == 24 && NVector3.Distance(from, _session.Predicted.Position) > 0.3f)
                     _problems.Add("stone walks");
                 yield return 1;
             }
             _uses = false;
+            _move = Vector2.Zero;
+            if (others && kind.Shape != DeedShape.Trick && !_acts.ContainsKey(deed))
+                _problems.Add($"nothing was seen of {deed}");
             float far = (_session.Predicted.Position - from) is var moved ? new Vector2(moved.X, moved.Z).Length() : 0f;
             // The way may be blocked, but not that much on an open field.
             if (deed == Spell.Blink && far < 3f || deed == Spell.Leap && highest < 2f)
                 _problems.Add($"{deed} went {far:0.0} m far and {highest:0.0} m high");
             // A leap goes half a meter each tick, and a busy computer may cost it two of them, or more while it draws two windows. See GiftTests for how exact it is otherwise.
-            if (_off > (deed != Spell.Leap ? 0.35f : DisplayServer.GetName() == "headless" ? 1.2f : 3f))
+            if (!others && _off > (kind.Shape != DeedShape.Move ? 0.35f : DisplayServer.GetName() == "headless" ? 1.2f : 3f))
                 _problems.Add($"{deed} was corrected by {_off:0.00} m");
             if (lake is { } deep)
             {
@@ -165,16 +199,16 @@ public sealed class GiftPilot : IPilot
                 yield return 10;
             }
         }
-        if (had.Count < every.Count)
-            _problems.Add($"never learned to {string.Join(", ", every.Except(had))}");
-        _notes.Add($"learned {had.Count} things from {eaten} fruits");
+        _notes.Add($"did {had.Count} things, ate {eaten} fruits in {_step / 30} s");
     }
 
     private IEnumerable<int> Watch()
     {
         var stand = BuildPilot.FindSpot(_session) + new NVector3(0f, 0f, -Away);
         _yaw = MathF.PI;
-        bool stone = false;
+        bool stone = false, felt = _role == "sufferer";
+        var hexes = new HashSet<Hex>();
+        float lost = 0f, health = 0f;
         float thrown = 0f;
         GoTo(stand);
         foreach (int w in Until(() => _session.Entities.Count > 0, "someone eats", 900))
@@ -191,9 +225,14 @@ public sealed class GiftPilot : IPilot
             Pitch = -0.1f;
         }
         // Until it has seen everything, or the other is gone for longer than a walk to the lake takes
-        for (int gone = 0, lies = 0; gone < 900 && !(stone && thrown >= 1.5f);)
+        for (int gone = 0, lies = 0; gone < (felt ? 60 : 900) && (felt || !(stone && thrown >= 1.5f));)
         {
-            gone = _session.Entities.Count == 0 ? gone + 1 : 0;
+            if (_session.Predicted.HexFor > 0)
+                hexes.Add(_session.Predicted.Hex);
+            lost += MathF.Max(0f, health - (_session.Vitals?.Health ?? 0f));
+            health = _session.Vitals?.Health ?? 0f;
+            // The other stays there asleep, but this is the last one.
+            gone = _session.Entities.Count == 0 || _acts.ContainsKey(Spell.Moonwell) ? gone + 1 : 0;
             if (_session.Entities.Values.Any(e => e.Under == Spell.Stone) && !stone)
             {
                 stone = true;
@@ -211,7 +250,16 @@ public sealed class GiftPilot : IPilot
             }
             yield return 1;
         }
-        if (!stone)
+        if (felt)
+        {
+            _notes.Add($"felt {string.Join(", ", hexes.Order())}, lost {lost:0} health");
+            // Nothing holds someone twice in a row, so some of them come to nothing.
+            if (hexes.Count < 8)
+                _problems.Add("it felt too few hexes");
+            if (lost < 100f)
+                _problems.Add("hardly anything hurt it");
+        }
+        else if (!stone)
             _problems.Add("it never saw stone");
         if (thrown < 1.5f)
             _problems.Add($"it was thrown only {thrown:0.0} m");

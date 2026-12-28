@@ -195,8 +195,10 @@ public static partial class Locomotion
         bool down = s.Down > 0;
         bool dazed = !down && s.Stagger > 0;
         s.Thrusting = false;
-        bool called = CallGift(ref s, given), stone = s.Under(Spell.Stone);
-        var input = down || stone || s.Burden == Burden.Helm ? given with { MoveX = 0, MoveY = 0, Buttons = Buttons.None } : dazed ? given with { Buttons = Buttons.None } : given;
+        bool called = CallGift(ref s, given), stone = s.Under(Spell.Stone) || s.Under(Hex.Frozen);
+        var input = down || stone || s.Burden == Burden.Helm ? given with { MoveX = 0, MoveY = 0, Buttons = Buttons.None } : Bewitch(s, dazed ? given with { Buttons = Buttons.None } : given);
+        if (s.Burden == Burden.None)
+            Lift(ref s);
         if (down)
             s.Down--;
         if (s.Stagger > 0)
@@ -321,6 +323,8 @@ public static partial class Locomotion
             s.Position = feet - frameOrigin;
             frames.Reframe(ref s, tick, world);
             CoolDown(ref s, input);
+            if (called && Items.Deed.Anywhere(s.Gift, s.Swimming))
+                UseGift(ref s, input, fell, world, frames, tick);
             return thrown;
         }
 
@@ -330,9 +334,12 @@ public static partial class Locomotion
             StartDodge(ref s, move != Vector2.Zero ? Vector3.Normalize(direction) : new Vector3(s.Velocity.X, 0f, s.Velocity.Z) is var goes && goes.LengthSquared() > 1f ? Vector3.Normalize(goes)
                 : new Vector3(-MathF.Sin(s.Facing), 0f, -MathF.Cos(s.Facing)));
         s.Set(MoveFlags.DodgeHeld, dodgeHeld);
-        float speed = sprinting ? SprintSpeed * (1f + s.Fleet / 100f) : dazed ? WalkSpeed * 0.3f : s.Guarded > 0 ? WalkSpeed * 0.55f : s.Windup > 0 ? WalkSpeed * (s.DrawTicks > 0 ? 0.5f : 0.75f) : WalkSpeed;
+        float speed = sprinting ? SprintSpeed * (1f + s.Fleet / 100f) * Quicker(s) : dazed ? WalkSpeed * 0.3f : s.Guarded > 0 ? WalkSpeed * 0.55f : s.Windup > 0 ? WalkSpeed * (s.DrawTicks > 0 ? 0.5f : 0.75f) : WalkSpeed * Quicker(s);
         bool road = s.Grounded && world.OnRoad(feet);
         Vector3 wish = direction * (speed * WadeFactor(depth) * s.PaceOn(road) * (road ? RoadSpeed : 1f));
+        if (s.Under(Hex.Slowed) || s.Under(Hex.Heavy))
+            wish *= 0.5f;
+        bool rushes = s.Under(Spell.Dash) || s.Under(Spell.Ram);
         bool fast = s.Dodge > CombatRules.DodgeEndTicks;
         if (fast)
             // Straight on, wherever they look or walk by now.
@@ -349,8 +356,10 @@ public static partial class Locomotion
 
         bool grounded = s.Grounded;
         Vector3 horizontal = Approach(new Vector3(s.Velocity.X, 0f, s.Velocity.Z), wish,
-            (down ? SlideAcceleration : grounded ? GroundAcceleration : AirAcceleration) * dt);
+            (down ? SlideAcceleration : Slips(s) ? SlipAcceleration : grounded ? GroundAcceleration : AirAcceleration) * dt);
         float vertical = s.Velocity.Y;
+        if (rushes)
+            horizontal = Forward(s.Facing) * RushSpeed;
 
         if (!grounded && TurnGlider(ref s, feet, jump, world, frames, tick))
             s.JumpWait = 0;
@@ -361,9 +370,15 @@ public static partial class Locomotion
             s.JumpWait--;
         if (jumped)
         {
-            vertical = JumpSpeed;
+            vertical = JumpSpeed * (s.Under(Spell.Hare) ? 1.6f : 1f);
             grounded = false;
             s.JumpWait = 0;
+        }
+
+        if (s.Under(Spell.Soar) && !down)
+        {
+            (horizontal, vertical, grounded) = (Soar(s, input, move), SoarUp(s, input, move, jumpHeld), false);
+            s.AirTicks = byte.MaxValue;
         }
 
         if (pushed && grounded)
@@ -398,16 +413,25 @@ public static partial class Locomotion
         {
             if (s.Gliding)
                 (horizontal, vertical) = Glide(ref s, feet, vertical, move, direction, input.YawRadians, frames, tick);
-            else
-                vertical = s.Under(Spell.Feather) ? FallLikeAFeather(vertical) : MathF.Max(vertical - Gravity * frames.PullAt(s.Frame) * dt, -MaxFallSpeed);
+            else if (!s.Under(Spell.Soar) || down)
+                vertical = rushes ? 0f : s.Under(Hex.Adrift) ? Approach(new Vector3(0f, vertical, 0f), new Vector3(0f, 0.6f, 0f), 20f * dt).Y : s.Under(Spell.Feather) ? FallLikeAFeather(vertical) : MathF.Max(vertical - Gravity * frames.PullAt(s.Frame) * dt, -MaxFallSpeed);
             if (pushed)
                 Push(ref s, input, ref horizontal, ref vertical);
+            float falls = vertical;
             grounded = SlideThroughAir(ref feet, ref horizontal, ref vertical, world, out Vector3 wall);
+            if (grounded && s.Under(Spell.Bounce) && falls < -6f)
+                // Back up, a little less high each time
+                (grounded, vertical) = (false, MathF.Min(22f, -falls * 0.8f));
             if (!grounded && vertical is < 1f and > -MaxGrabSpeed && (input.Buttons & Buttons.Drop) == 0 && !loaded && TryGrab(ref s, feet, wall, direction, world))
                 horizontal = new Vector3(vertical = 0f);
         }
 
         StandOnWater(s, ref feet, ref vertical, ref grounded, !fell && !jumped, world);
+        if (s.Under(Spell.Skywalk) && !grounded && !jumped && !s.Climbing && vertical <= 0f && !down)
+            (grounded, vertical) = (true, 0f);
+        if (grounded && s.Under(Spell.Slam))
+            // Down there. The server sees to it what that does to others.
+            s.GiftFor = 0;
 
         if (s.Burden.Pulls())
             Haul(ref s, start, ref feet, ref horizontal, grounded, world, frames, tick);

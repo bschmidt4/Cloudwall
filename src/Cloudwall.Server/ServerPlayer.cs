@@ -118,6 +118,10 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>What the power in there does, worked out for <see cref="GiftKnown"/>.</summary>
     public SpellKind? GiftKind;
     public Gift GiftKnown;
+    /// <summary>Until when nothing holds them again, as something just did. See GameServer.Deeds.cs.</summary>
+    public uint HexFree;
+    /// <summary>Where they were lately and how well, if their power can take them back there.</summary>
+    public readonly Queue<(uint Tick, ushort Frame, Vector3 At, float Health)> Trail = [];
     /// <summary>What the player was last told about them.</summary>
     public (byte Most, byte Health, byte Food, byte Water, sbyte Exposure, sbyte Feels, byte Flags, byte Effect, byte Tens, byte Poison)? ShownVitals;
     public uint NextDrinkTick, NextEatTick, NextMendTick, NextInspectTick;

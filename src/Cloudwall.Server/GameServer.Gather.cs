@@ -86,7 +86,11 @@ public sealed partial class GameServer
                 Send(other.Peer, Delivery.Reliable);
     }
 
-    private void WearTool(ServerPlayer p) => WearOut(p, p.Hand);
+    private void WearTool(ServerPlayer p)
+    {
+        if (!Deed.Handless(p.State.Now))
+            WearOut(p, p.Hand);
+    }
 
     /// <summary>Uses something up a little that someone holds or wears.</summary>
     private void WearOut(ServerPlayer p, int slot)

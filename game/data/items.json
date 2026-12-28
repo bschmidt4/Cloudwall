@@ -116,6 +116,9 @@
   { "id": "found_engine", "name": "Found engine", "kg": 2.5, "stack": 1, "color": "64c8e8", "found": true, "sort": "engine" },
   // Something to throw that bounces, sticks or floats. It has to be fetched again.
   { "id": "found_ball", "name": "Found ball", "kg": 1.2, "stack": 1, "color": "d9713c", "found": true, "sort": "orb" },
+  // Decides by luck: dice, a coin, cards, a music box or a jar. See "luck" in rules.json. A "toy" is what falls out of the hand then.
+  { "id": "found_luck", "name": "Something of luck", "kg": 0.2, "stack": 1, "color": "d8463c", "found": true, "sort": "luck" },
+  { "id": "tossed_luck", "name": "Tossed luck", "kg": 0.1, "stack": 1, "color": "d8463c", "found": true, "sort": "luck", "toy": true },
   // Teaches whoever eats it something nobody else can do. See "gifts" in rules.json. Nobody can tell beforehand what.
   { "id": "strange_fruit", "name": "Strange fruit", "kg": 0.4, "stack": 1, "color": "e86aa6", "found": true, "fruit": true },
   // A "glide" is how many meters a glider flies for each one it sinks. Each flight wears it out by one.

@@ -407,7 +407,7 @@ public sealed partial class WorldObjects
     /// </summary>
     private uint JoinPile(uint id)
     {
-        if (!_items.TryGetValue(id, out var landed) || landed.Contents is not [{ Wear: 0 } stack] || _data.Items[stack.Item] is not { Uses: 0, Large: false })
+        if (!_items.TryGetValue(id, out var landed) || landed.Contents is not [{ Wear: 0 } stack] || _data.Items[stack.Item] is not { Uses: 0, Large: false, Toy: false })
             return id;
         Item? pile = null;
         foreach (var other in Near(landed.Pose.Position, PileDistance))
@@ -430,7 +430,30 @@ public sealed partial class WorldObjects
 
     /// <summary>What is in a pile, a bag or the chest of a ruin, or null if there is no such thing.</summary>
     public IReadOnlyList<ItemStack>? ContentsOf(uint id) =>
-        _items.TryGetValue(id, out var item) && item.Kind is ObjectKind.Drop or ObjectKind.Cache ? item.Contents : null;
+        _items.TryGetValue(id, out var item) && item.Kind is ObjectKind.Drop or ObjectKind.Cache && !IsToy(item) ? item.Contents : null;
+
+    /// <summary>Whether it only falls to see how it comes to lie. Such things are nobody's, and not worth saving.</summary>
+    private bool IsToy(Item item) => item is { Kind: ObjectKind.Drop, Contents: [var only] } && _data.Items[only.Item].Toy;
+
+    /// <summary>How something moves, as it is seen from what it is on.</summary>
+    internal Vector3 VelocityOf(uint id) => _items.TryGetValue(id, out var item) ? item.Velocity : default;
+
+    /// <summary>Throws something with a turn and a spin of its own.</summary>
+    /// <param name="velocity">In the world, like <paramref name="at"/> and <paramref name="spin"/>.</param>
+    internal uint Cast(ushort frame, Vector3 at, ItemStack[] contents, Vector3 velocity, Quaternion turn, Vector3 spin)
+    {
+        if (frame == 0)
+        {
+            uint thrown = Add(new ObjectPose(at, turn), resting: false, ObjectForm.Drop, contents);
+            Push(thrown, velocity, spin);
+            return thrown;
+        }
+        var on = _frames.At(frame, _tick);
+        uint id = AddAboard(frame, new ObjectPose(on.ToLocal(at), turn), ObjectForm.Drop, contents);
+        Loosen(id);
+        (_items[id].Velocity, _items[id].Turning) = (on.In(velocity - on.VelocityAt(at)), on.In(spin));
+        return id;
+    }
 
     /// <summary>Changes what is left of a pile. An empty one disappears, but an empty chest stays. Returns its new number, or 0 if it is gone.</summary>
     public uint SetContents(uint id, ItemStack[] contents)
@@ -457,6 +480,8 @@ public sealed partial class WorldObjects
         foreach (uint id in _unsaved)
         {
             var item = _items[id];
+            if (IsToy(item))
+                continue;
             changes.Objects.Add(new SavedObject(id, item.Form, item.Frame != 0 ? item.Local : item.Pose, !item.Moving, SavedStack.From(item.Contents, _data),
                 item.Kind == ObjectKind.Campfire ? item.Burns : item.Idle, item.Frame, item.Owner, item.Health));
         }
@@ -581,6 +606,17 @@ public sealed partial class WorldObjects
         cart.Pulled = false;
         cart.LastReport = _tick;
         _physics.Park(id, cart.Pose);
+    }
+
+    /// <summary>Lets everything that was dropped around a place fly there.</summary>
+    internal void Draw(ushort frame, Vector3 at, float reach)
+    {
+        if (frame != 0)
+            return;
+        foreach (var item in Near(at, reach).Where(i => i.Kind == ObjectKind.Drop && i.Frame == 0 && !i.Prop).ToList())
+            if ((at - item.Pose.Position) is var to && to.Length() > 1.2f)
+                // So fast that they fall down about there
+                Push(item.Id, new Vector3(to.X * 1.4f, 5f + MathF.Max(0f, to.Y) * 1.2f, to.Z * 1.4f), new Vector3(to.Z, 0f, -to.X) * 0.5f);
     }
 
     public void Push(uint id, Vector3 velocity, Vector3 spin)

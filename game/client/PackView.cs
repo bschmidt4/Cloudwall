@@ -110,6 +110,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             : kind.Grants is { } power ? session.Gains(power) ? $"{Doing(power)} {Gain(session.Powers[power] + 1) - Gain(session.Powers[power]):0.#}% more, for good" : "you have taken in all that can help you"
             : kind.Holds > 0 ? stack.Wear >= kind.Holds ? "empty. Press E beside water to fill it" : $"water for {kind.Holds - stack.Wear} {(kind.Holds - stack.Wear == 1 ? "drink" : "drinks")}"
             : kind is { Find: { Made: true } find, Weapon: { } f } ? $"{(find.Grade >= FindGrade.Relic ? $"{find.Sort}. " : "")}Does {f.Damage}, or {f.Damage / f.Seconds:0} a second, and reaches {f.Reach:0.0} m{(f.TwoHanded ? " with both hands" : "")}. {find.Of.Says}. {(find.Shape.Crush >= 1.2f ? "Its shape makes it hard to block. " : "")}Never wears out"
+            : kind.Family == FindSort.Luck && stack.Find.Made && session.Data.Luck is { } luck ? LuckField.About(stack, luck)
             : kind.Find is { Made: true } made ? About(kind, made)
             : kind.Weapon is { } w ? $"does {w.Damage}, reaches {w.Reach:0.#} m{(w.TwoHanded ? ", takes both hands" : "")}. Click to strike, hold for a heavy one, right-click to guard"
             : kind.Bow is { Gun: true } g ? $"does {g.Damage} up to {g.Range:0} meters away, and less beyond. Hold to aim, let go to fire, right-click to lower it"

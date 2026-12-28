@@ -23,7 +23,7 @@ public static class Blades
             return known;
         if (Known.Count >= Most)
             Known.Clear();
-        return Known[find] = find.Family switch { FindSort.Fruit => Fruits.Build(find), FindSort.Blade => Build(find), _ => Gear.Build(find) };
+        return Known[find] = find.Family switch { FindSort.Fruit => Fruits.Build(find), FindSort.Blade => Build(find), FindSort.Luck => Trinkets.Build(find), _ => Gear.Build(find) };
     }
 
     public static Color ColorOf(uint rgb) => new(rgb << 8 | 0xFF);

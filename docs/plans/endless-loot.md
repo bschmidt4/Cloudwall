@@ -164,6 +164,7 @@ How it can be endless: a power is a *deed* with a *way* it is done and a *price*
 **Built:** 11 deeds (bolt, gust, ward, blink, pull, quake, stone, feather, tread, leap, mend), 7 ways, 4 prices and 9 weaknesses. The table above is the first idea, and what isn't among the deeds can still be added.
 
 - The power is rolled when the fruit is eaten and not when it is found, by the server, leaving out whatever anyone already has, also those who are away.
+- Since then the user asked for at least 1000 more. There are now 78 deeds and about 1300 powers that differ in play. See "Strange fruits" in `docs/DESIGN.md`.
 - Eating another fruit replaces the power, and the old one is free again for others. This and the key C are choices by Claude.
 - Fruits lie in ruins far out and, more often, in far vaults.
 
@@ -193,5 +194,6 @@ This is close to what others do: Roblox moves hats as a [rigid piece that scales
 | 5 | **Found metals for crafting** | Built |
 | 6 | **Spears, clubs, axes, shields and bows** | Built |
 | | **Grapples** | Not chosen for now |
+| | **Things that decide by luck:** dice, coins, cards, music boxes, jars | Built |
 | 7 | **Plants, pots, furniture, ship parts, machines** | |
 | 8 | **Clothing and armor** | After the character creator |

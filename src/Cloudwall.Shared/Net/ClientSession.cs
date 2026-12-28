@@ -1017,6 +1017,14 @@ public sealed class ClientSession : IDisposable
     public event Action<uint, Spell, Vector3, float, float>? SpellCast;
     /// <summary>One of the player's own charms did something: which place on the belt.</summary>
     public event Action<int>? CharmWoke;
+    /// <summary>A power does something at a place, now or for a while.</summary>
+    public event Action<DeedInfo>? DeedSeen;
+    /// <summary>Someone near tried their luck, or a music box plays.</summary>
+    public event Action<LuckInfo>? LuckSeen;
+    /// <summary>For how many seconds the luck of the player still rests, or 0 if nobody tempts it here.</summary>
+    public event Action<int>? LuckRests;
+    /// <summary>One of those ended early.</summary>
+    public event Action<uint>? DeedOver;
     /// <summary>A ward: its number, the island it is on, where on that, its radius, and for how many seconds it stays.</summary>
     public event Action<uint, ushort, Vector3, float, float, bool>? WardRaised;
     /// <summary>What part of a ward is left. At 0 it is gone.</summary>
@@ -1122,6 +1130,13 @@ public sealed class ClientSession : IDisposable
     }
 
     /// <summary>Takes in an essence or eats a strange fruit from a slot of the pack, for good.</summary>
+    public void TryLuck(int slot)
+    {
+        _writer.Begin(MessageType.TryLuck).Byte((byte)slot);
+        _writer.UInt16(Pack.All[slot].Item);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     public void Absorb(int slot)
     {
         _writer.Begin(MessageType.Absorb).Byte((byte)slot);
@@ -1232,6 +1247,14 @@ public sealed class ClientSession : IDisposable
         _writer.Bool(find.Made);
         if (find.Made)
             find.Write(_writer);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>For tests, like <see cref="GiveItem"/>.</summary>
+    public void LearnGift(Gift gift)
+    {
+        _writer.Begin(MessageType.LearnGift);
+        gift.Write(_writer);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
@@ -1751,6 +1774,23 @@ public sealed class ClientSession : IDisposable
                 if ((r.VarUInt(), (Spell)r.Byte(), r.Vector3(), r.Single(), r.Single()) is var (caster, spell, castAt, castYaw, castPitch) && !r.Failed)
                     SpellCast?.Invoke(caster, spell, castAt, castYaw, castPitch);
                 break;
+            case MessageType.DeedSeen:
+                if ((r.VarUInt(), (Spell)r.Byte(), r.VarUInt(), (ushort)r.VarUInt(), r.Vector3(), r.Single()) is var (actId, deedDone, doneBy, doneOn, doneAt, doneYaw)
+                    && (r.Single(), r.Single(), r.Single(), r.Single(), r.Bool()) is var (deedReach, deedFar, deedWarns, deedLasts, deedStood) && !r.Failed && Items.Deed.Of(deedDone) is { } known)
+                    DeedSeen?.Invoke(new DeedInfo(actId, known, doneBy, doneOn, doneAt, doneYaw, deedReach, deedFar, deedWarns, deedLasts, deedStood));
+                break;
+            case MessageType.DeedOver:
+                if (r.VarUInt() is var overId && !r.Failed)
+                    DeedOver?.Invoke(overId);
+                break;
+            case MessageType.LuckSeen:
+                if ((r.VarUInt(), Find.Read(ref r), (ushort)r.VarUInt(), r.Vector3(), r.Single(), r.Byte(), (Fate)r.Byte(), r.Single()) is var (luckBy, luckFind, luckOn, luckAt, luckYaw, luckRoll, luckFate, luckSeconds) && !r.Failed && luckFind is { Fine: true, Family: FindSort.Luck })
+                    LuckSeen?.Invoke(new LuckInfo(luckBy, luckFind, luckOn, luckAt, luckYaw, luckRoll, luckFate, luckSeconds));
+                break;
+            case MessageType.LuckRests:
+                if (r.UInt16() is var luckRests && !r.Failed)
+                    LuckRests?.Invoke(luckRests);
+                break;
             case MessageType.CharmWoke:
                 if (r.Byte() is < Pack.CharmSlots and var woke && !r.Failed)
                     CharmWoke?.Invoke(woke);
@@ -2221,8 +2261,8 @@ public sealed class ClientSession : IDisposable
             && (predictedThen.SwingTicks, predictedThen.DrawTicks, predictedThen.Guard, predictedThen.Windup, predictedThen.Guarded, predictedThen.GuardRest, predictedThen.Dodge, predictedThen.Stagger, predictedThen.Glider, predictedThen.Breath, predictedThen.Fleet, predictedThen.Spell, predictedThen.SpellCost, predictedThen.SpellReach, predictedThen.SpellRest, predictedThen.SpellWait, predictedThen.ClickHeld, predictedThen.Grapple, predictedThen.HookFrame, predictedThen.Speared)
                 == (self.SwingTicks, self.DrawTicks, self.Guard, self.Windup, self.Guarded, self.GuardRest, self.Dodge, self.Stagger, self.Glider, self.Breath, self.Fleet, self.Spell, self.SpellCost, self.SpellReach, self.SpellRest, self.SpellWait, self.ClickHeld, self.Grapple, self.HookFrame, self.Speared)
             && (predictedThen.Engine, predictedThen.EnginePush, predictedThen.EngineLasts, predictedThen.EngineSpent) == (self.Engine, self.EnginePush, self.EngineLasts, self.EngineSpent)
-            && (predictedThen.Gift, predictedThen.GiftCost, predictedThen.GiftReach, predictedThen.GiftRest, predictedThen.GiftTicks, predictedThen.GiftWait, predictedThen.GiftFor, predictedThen.GiftHeld)
-                == (self.Gift, self.GiftCost, self.GiftReach, self.GiftRest, self.GiftTicks, self.GiftWait, self.GiftFor, self.GiftHeld)
+            && (predictedThen.Gift, predictedThen.GiftCost, predictedThen.GiftReach, predictedThen.GiftRest, predictedThen.GiftTicks, predictedThen.GiftWait, predictedThen.GiftFor, predictedThen.GiftHeld, predictedThen.GiftCharges, predictedThen.GiftSpent, predictedThen.HexFor, predictedThen.Hex)
+                == (self.Gift, self.GiftCost, self.GiftReach, self.GiftRest, self.GiftTicks, self.GiftWait, self.GiftFor, self.GiftHeld, self.GiftCharges, self.GiftSpent, self.HexFor, self.Hex)
             && MathF.Abs(predictedThen.Rope - self.Rope) <= CorrectionThreshold && (predictedThen.Rope > 0f) == (self.Rope > 0f) && Vector3.Distance(predictedThen.Hook, self.Hook) <= CorrectionThreshold)
             return;
 

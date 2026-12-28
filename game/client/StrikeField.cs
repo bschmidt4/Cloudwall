@@ -53,9 +53,15 @@ public partial class StrikeField(ClientSession session, ChargeField effects, Atm
     private void OnStrike(StrikeKind kind, ushort island, NVector3 at, uint lands)
     {
         Seen++;
+        Show(kind, island, at, session.Data.Weather?.Strong is { } rules ? kind == StrikeKind.Rock ? rules.RockReach : rules.BoltReach : 3f, lands);
+    }
+
+    /// <summary>Lets one come down, from the weather or because someone called it.</summary>
+    /// <param name="lands">At which tick.</param>
+    public void Show(StrikeKind kind, ushort island, NVector3 at, float reach, double lands)
+    {
         bool rock = kind == StrikeKind.Rock;
         var color = rock ? Orange : Blue;
-        float reach = session.Data.Weather?.Strong is { } rules ? rock ? rules.RockReach : rules.BoltReach : 3f;
         var mark = new Node3D { Position = at.ToGodot() + new Vector3(0f, 0.12f, 0f) };
         var ring = new MeshInstance3D
         {

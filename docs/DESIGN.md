@@ -361,13 +361,31 @@ Decided by the user: finds are stronger than anything that can be made, the game
 - **They replace** the relic swords with traits in all chests. Those that people already have stay as they are, and so do all other relics for now.
 - Pirates hunt whoever carries a relic or a wonder, as they are worth more than 120 coins.
 
+### Luck
+
+Decided by the user (2026-12-28): bad luck is a real danger, but it never takes anything away, and by itself it never kills someone who is well. The code is in `Luck.cs`, `GameServer.Luck.cs`, `LuckField.cs` and `Trinkets.cs`, and the numbers are in `rules.json` under "luck".
+
+- **Dice** roll out of the hand as two real things. What they show when they lie still counts. What each number from 2 to 12 brings differs for each pair and stands in the pack. 12 is best, 2 and 3 are worst.
+- **Coins of two fates** are flipped in a fight. The sun helps whoever flipped it, and the moon helps their enemy.
+- **Decks** have 7 to 12 cards. Each works once, and the deck is gone after the last.
+- **Music boxes** play for 24 seconds. Everyone within 16 m hops, runs faster, heals, weakens or floats, or animals stand still.
+- **Jars** break where they hit, and nobody knows beforehand what is in them.
+- **Luck has to rest** after each use, separately for each sort, also after logging in again. Nobody can use it in the peaceful place where everyone arrives.
+- What was thrown over an edge brings nothing. Dice and coins come back, jars don't.
+- `tools/test-luck.sh` compares the dice that players see with what the server counted.
+
 ### Strange fruits
 
 Decided by the user: a fruit nobody knows beforehand, which gives a power for good. One power per person, kept through death, each with a weakness, and no two people have the same one, though similar ones are fine. Their skin is made of moving signs, to look confusing and strange.
 
-- **A power is a deed, a way, a price and a weakness**, such as a leap that leaves fire behind, costs food, and makes falls hurt more. Lists are in `Gifts.cs`, numbers under "gifts" in `rules.json`. Only add to the end of the lists.
+- **A power is a deed, a way, a cue, a price and a weakness**, such as a leap that leaves fire behind, costs food, and makes falls hurt more. The deeds are in `Deeds.cs`, the rest in `Gifts.cs`, and the numbers under "gifts" in `rules.json`. Only add to the end of the lists.
+- **There are 78 deeds and about 1300 powers that differ in play**, decided by the user (at least 1000 new ones, not counting price and weakness). `DeedTests.cs` counts them.
+- **The cue is what sets a power off**: its button; its button three times before it rests; a blow that is about to land, which then misses, three times; a roll out of the way of a blow; three blows in a row; less than a quarter of health left; or a kill. All but the first two go off by themselves, and no button does them.
+- **Four natures, the rarer the stronger**, decided by the user for the first two: Elements are rarest (7%), then Force (15%), then Mind (30%), and Body is most common (48%).
+- **Strong but beatable**, decided by the user: nothing kills someone unhurt with one use. What stays hurts one person four times at most. The strongest show a ring on the ground first. What runs along the ground can be jumped over, what is aimed at one person can be stopped with a shield, and nothing that takes away all someone can do happens to them again within six seconds.
+- **On the server:** `GameServer.Deeds.cs` has one list of everything that powers do at a place. Whoever is under a hex has it in their `MoveState`, so that their own computer knows what they can't do. `DeedField.cs` shows it.
 - **Rolled when eaten**, by the server, so that looks tell nothing and nobody gets what someone else has.
-- **Used with C.** The deeds run in the same code as spells of staffs, and movement is predicted (`Locomotion.Gift.cs`).
+- **Used with C**, unless it goes off by itself. The deeds run in the same code as spells of staffs, and movement is predicted (`Locomotion.Gift.cs`, `Locomotion.Deeds.cs`).
 - **What lasts, such as walking on water, only starts to rest once it is over**, or it would never end.
 - **Another fruit replaces the power.** In the hand it refuses. In the pack it warns first.
 - **Any shape**, decided by the user, as long as the stem comes out at the top. `FruitBody.cs` has 20 kinds of body (balls, stars, rings, knots, coils, clusters, hands, cages, corals and so on), with horns, warts, dents or sprouts on them, wound up, bent or leaning. They grow on another thread, as one takes up to half a second.

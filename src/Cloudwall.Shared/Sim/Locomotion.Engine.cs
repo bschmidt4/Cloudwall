@@ -47,6 +47,9 @@ public static partial class Locomotion
         return s.Thrusting = true;
     }
 
+    /// <summary>A kick is over in one step, which others would not be told of every time. So it shows for a few more.</summary>
+    internal static bool JustKicked(in MoveState s) => s.Engine == EngineDoes.Kick && s.EngineSpent > 0 && !s.Grounded && s.AttackCooldown is > BetweenKicks - 4 and <= BetweenKicks;
+
     /// <summary>Changes how fast someone moves by their engine.</summary>
     private static void Push(ref MoveState s, in PlayerInput input, ref Vector3 horizontal, ref float vertical)
     {

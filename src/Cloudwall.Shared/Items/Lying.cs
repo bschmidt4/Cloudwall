@@ -73,7 +73,7 @@ public static class Lying
     public static Vector3 One(ItemKind kind)
     {
         if (kind.Find.Made)
-            return Found(kind.Find);
+            return kind.Toy ? Toy(kind.Find.Form) : Found(kind.Find);
         if (kind.Lies != default)
             return kind.Lies;
         // Nobody said, so about as large as something of that weight
@@ -108,6 +108,9 @@ public static class Lying
         return new Lump(one + 2f * new Vector3(places.Max(p => p.X), places.Max(p => p.Y), 0f), false, kg);
     }
 
+    /// <summary>What was thrown to see how it falls. A die has to be as long as it is wide, or it would not be fair.</summary>
+    private static Vector3 Toy(BladeForm form) => form switch { BladeForm.Dice => new(0.13f, 0.13f, 0.13f), BladeForm.TwoFates => new(0.17f, 0.045f, 0.17f), _ => new(0.24f, 0.3f, 0.24f) };
+
     /// <summary>What was found is as large as it was made.</summary>
     private static Vector3 Found(in Find find) => find.Family switch
     {
@@ -121,6 +124,7 @@ public static class Lying
         FindSort.Metal => new(0.16f, 0.16f, 0.25f),
         FindSort.Engine => new(0.35f, 0.32f, 0.45f),
         FindSort.Orb => new(0.26f, 0.26f, 0.26f),
+        FindSort.Luck => find.Form switch { BladeForm.Dice => new(0.3f, 0.13f, 0.17f), BladeForm.TwoFates => new(0.17f, 0.045f, 0.17f), BladeForm.Deck => new(0.16f, 0.07f, 0.23f), BladeForm.MusicBox => new(0.3f, 0.2f, 0.22f), _ => new(0.24f, 0.3f, 0.24f) },
         _ => new(0.21f, 0.08f, find.Reach * 0.78f - 0.9f),
     };
 }

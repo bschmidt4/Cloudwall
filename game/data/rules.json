@@ -197,6 +197,7 @@
         { "item": "found_metal", "chance": 0.16, "find": "odd" },
         { "item": "found_engine", "chance": 0.23, "find": "odd" },
         { "item": "found_ball", "chance": 0.45, "find": "odd" },
+        { "item": "found_luck", "chance": 0.45, "find": "odd" },
         { "item": "grapple", "chance": 1 },
         { "item": "scale_cap", "chance": 1 },
         { "item": "shell_shield", "chance": 1 },
@@ -230,6 +231,7 @@
         { "item": "found_metal", "chance": 0.9, "find": "relic" },
         { "item": "found_engine", "chance": 0.9, "find": "relic" },
         { "item": "found_ball", "chance": 0.72, "find": "relic" },
+        { "item": "found_luck", "chance": 0.72, "find": "relic" },
         { "item": "bow", "chance": 3, "relic": true },
         { "item": "staff_fire", "chance": 2.5, "relic": true },
         { "item": "staff_wind", "chance": 2.5, "relic": true },
@@ -262,6 +264,7 @@
         { "item": "found_metal", "chance": 0.21, "find": "odd" },
         { "item": "found_engine", "chance": 0.3, "find": "odd" },
         { "item": "found_ball", "chance": 0.6, "find": "odd" },
+        { "item": "found_luck", "chance": 0.6, "find": "odd" },
         { "item": "found_blade", "chance": 0.42, "find": "relic" },
         { "item": "found_spear", "chance": 0.13, "find": "relic" },
         { "item": "found_club", "chance": 0.13, "find": "relic" },
@@ -272,6 +275,7 @@
         { "item": "found_metal", "chance": 0.1, "find": "relic" },
         { "item": "found_engine", "chance": 0.1, "find": "relic" },
         { "item": "found_ball", "chance": 0.08, "find": "relic" },
+        { "item": "found_luck", "chance": 0.08, "find": "relic" },
         { "item": "strange_fruit", "chance": 0.3, "find": "wonder" },
         { "item": "iron_vest", "chance": 1 },
         { "item": "silk_glider", "chance": 1 },
@@ -297,6 +301,7 @@
         { "item": "found_metal", "chance": 0.72, "find": "relic" },
         { "item": "found_engine", "chance": 0.72, "find": "relic" },
         { "item": "found_ball", "chance": 0.6, "find": "relic" },
+        { "item": "found_luck", "chance": 0.6, "find": "relic" },
         { "item": "found_blade", "chance": 1.2, "find": "wonder" },
         { "item": "found_spear", "chance": 0.3, "find": "wonder" },
         { "item": "found_club", "chance": 0.3, "find": "wonder" },
@@ -307,6 +312,7 @@
         { "item": "found_metal", "chance": 0.3, "find": "wonder" },
         { "item": "found_engine", "chance": 0.3, "find": "wonder" },
         { "item": "found_ball", "chance": 0.18, "find": "wonder" },
+        { "item": "found_luck", "chance": 0.18, "find": "wonder" },
         { "item": "strange_fruit", "chance": 2, "find": "wonder" },
         { "item": "sky_vest", "chance": 3, "relic": true },
         { "item": "sky_cap", "chance": 3, "relic": true },
@@ -333,6 +339,9 @@
       ]
     }
   },
+  // What decides by luck. Every "rest" is how many seconds it takes until the luck of someone is back, and "gold" and "riches" how many coins it
+  // brings at most. A music box plays for "boxSeconds", and is heard "boxReach" meters away.
+  "luck": { "diceRest": 150, "coinRest": 45, "deckRest": 3, "boxRest": 180, "gold": 14, "riches": 60, "boxSeconds": 24, "boxReach": 16 },
   // How strong the things are that are only found: what they do in a second. The best sword that can be made does 52. "spread" is how much
   // better or worse one can be, as a part of it. No blow does more than "mostDamage", and a heavy strike twice that, so that nobody who is
   // well dies of a single one. The values are what traders ask, and from 120 on pirates hunt whoever carries one.
@@ -353,6 +362,8 @@
   // What strange fruits teach. Each person has one at most, and no two have the same, as it also differs in how it is done, what it takes and
   // which weakness comes with it. "cost" is in percent of all breath, or five times what it takes of food, water or health. "rest" and "seconds"
   // are in seconds, and "reach" in meters. "strength" is damage, how fast it throws or leaps, or how much health it gives.
+  // "far" is from how far away it can be done or how far something runs, "hurts" what each hit does, "holds" for how many seconds someone else is
+  // under a hex, and "warns" for how many seconds everyone sees that it will happen. What each deed is like stands in Deeds.cs.
   "gifts": {
     "deeds": [
       { "does": "bolt", "cost": 30, "rest": 4, "strength": 40, "speed": 45, "burns": 8 },
@@ -365,7 +376,78 @@
       { "does": "feather", "cost": 25, "rest": 9, "seconds": 6 },
       { "does": "tread", "cost": 25, "rest": 20, "seconds": 25 },
       { "does": "leap", "cost": 30, "rest": 5, "strength": 15 },
-      { "does": "mend", "cost": 50, "rest": 30, "strength": 25, "reach": 5 }
+      { "does": "mend", "cost": 50, "rest": 30, "strength": 25, "reach": 5 },
+
+      { "does": "giant", "cost": 35, "rest": 25, "seconds": 8 },
+      { "does": "tiny", "cost": 25, "rest": 20, "seconds": 10 },
+      { "does": "swift", "cost": 25, "rest": 18, "seconds": 6 },
+      { "does": "soar", "cost": 45, "rest": 35, "seconds": 5 },
+      { "does": "skywalk", "cost": 35, "rest": 25, "seconds": 8 },
+      { "does": "spider", "cost": 25, "rest": 15, "seconds": 15 },
+      { "does": "skate", "cost": 20, "rest": 12, "seconds": 8 },
+      { "does": "wolf", "cost": 30, "rest": 20, "seconds": 15 },
+      { "does": "bear", "cost": 35, "rest": 28, "seconds": 12 },
+      { "does": "hare", "cost": 25, "rest": 15, "seconds": 8 },
+      { "does": "fish", "cost": 20, "rest": 15, "seconds": 25 },
+      { "does": "bounce", "cost": 25, "rest": 15, "seconds": 10 },
+      { "does": "dash", "cost": 20, "rest": 5, "reach": 7 },
+      { "does": "sidestep", "cost": 20, "rest": 4, "reach": 4 },
+      { "does": "backflip", "cost": 20, "rest": 5, "strength": 9 },
+      { "does": "airstep", "cost": 20, "rest": 2, "strength": 9 },
+      { "does": "slam", "cost": 30, "rest": 9, "strength": 8, "reach": 4.5, "hurts": 26 },
+      { "does": "zip", "cost": 25, "rest": 7, "far": 18 },
+
+      { "does": "vanish", "cost": 35, "rest": 25, "seconds": 6 },
+      { "does": "fury", "cost": 30, "rest": 25, "seconds": 8 },
+      { "does": "keen", "cost": 20, "rest": 20, "reach": 40, "seconds": 10 },
+      { "does": "shade", "cost": 40, "rest": 30, "seconds": 2.5 },
+      { "does": "leech", "cost": 30, "rest": 22, "strength": 6, "seconds": 8 },
+      { "does": "swap", "cost": 35, "rest": 14, "far": 16 },
+      { "does": "rewind", "cost": 45, "rest": 30, "strength": 35, "seconds": 4 },
+      { "does": "recall", "cost": 35, "rest": 25, "far": 60 },
+      { "does": "shadow", "cost": 35, "rest": 14, "far": 14 },
+      { "does": "decoy", "cost": 35, "rest": 25, "seconds": 5 },
+      { "does": "confuse", "cost": 35, "rest": 18, "reach": 10, "holds": 3 },
+      { "does": "silence", "cost": 30, "rest": 20, "reach": 10, "holds": 5 },
+      { "does": "weaken", "cost": 25, "rest": 14, "far": 18, "holds": 6 },
+      { "does": "mark", "cost": 20, "rest": 15, "reach": 45, "holds": 12 },
+      { "does": "siphon", "cost": 35, "rest": 14, "far": 12, "hurts": 20 },
+      { "does": "sap", "cost": 30, "rest": 14, "far": 16 },
+      { "does": "darken", "cost": 30, "rest": 18, "far": 16, "holds": 3 },
+      { "does": "bind", "cost": 30, "rest": 15, "far": 16, "holds": 3 },
+      { "does": "dread", "cost": 30, "rest": 18, "reach": 9, "holds": 4 },
+      { "does": "rally", "cost": 35, "rest": 25, "reach": 12, "seconds": 6 },
+
+      { "does": "repel", "cost": 35, "rest": 24, "strength": 9, "reach": 4, "seconds": 4 },
+      { "does": "shockwave", "cost": 35, "rest": 12, "strength": 8, "reach": 1.8, "seconds": 1.4, "far": 16, "hurts": 22 },
+      { "does": "uplift", "cost": 35, "rest": 14, "strength": 10, "reach": 3, "far": 18, "warns": 0.6 },
+      { "does": "crush", "cost": 40, "rest": 20, "reach": 5, "seconds": 5, "far": 18, "holds": 1 },
+      { "does": "drift", "cost": 40, "rest": 18, "reach": 4, "far": 18, "holds": 3, "warns": 0.5 },
+      { "does": "vortex", "cost": 45, "rest": 25, "strength": 6, "reach": 7, "seconds": 3, "far": 16 },
+      { "does": "fling", "cost": 35, "rest": 14, "strength": 9, "far": 10, "hurts": 14 },
+      { "does": "halt", "cost": 30, "rest": 20, "reach": 8, "seconds": 6 },
+      { "does": "magnet", "cost": 15, "rest": 8, "reach": 15 },
+      { "does": "airshot", "cost": 30, "rest": 7, "strength": 8, "far": 16, "hurts": 28 },
+      { "does": "ram", "cost": 30, "rest": 9, "strength": 8, "reach": 8, "hurts": 24 },
+      { "does": "whirl", "cost": 40, "rest": 18, "strength": 5, "reach": 4.5, "seconds": 3, "hurts": 8 },
+
+      { "does": "thunder", "cost": 45, "rest": 16, "reach": 3, "far": 25, "hurts": 48, "warns": 1 },
+      { "does": "chain", "cost": 40, "rest": 12, "reach": 11, "hurts": 24 },
+      { "does": "frost", "cost": 35, "rest": 12, "reach": 9, "hurts": 16, "holds": 4 },
+      { "does": "freeze", "cost": 45, "rest": 22, "far": 14, "holds": 2.5 },
+      { "does": "icefield", "cost": 35, "rest": 18, "reach": 6, "seconds": 8, "far": 16, "holds": 1 },
+      { "does": "hail", "cost": 45, "rest": 22, "reach": 5, "seconds": 5, "far": 20, "hurts": 8 },
+      { "does": "firering", "cost": 40, "rest": 22, "reach": 5, "seconds": 6, "hurts": 7 },
+      { "does": "firewall", "cost": 40, "rest": 22, "reach": 5, "seconds": 7, "far": 14, "hurts": 7 },
+      { "does": "meteor", "cost": 60, "rest": 45, "strength": 10, "reach": 5, "far": 30, "hurts": 62, "warns": 2 },
+      { "does": "spikes", "cost": 40, "rest": 14, "strength": 8, "reach": 1.5, "far": 12, "hurts": 38, "warns": 0.5 },
+      { "does": "mire", "cost": 35, "rest": 18, "reach": 5, "seconds": 8, "far": 16, "holds": 1 },
+      { "does": "sandstorm", "cost": 40, "rest": 25, "reach": 8, "seconds": 6, "holds": 1 },
+      { "does": "flood", "cost": 40, "rest": 18, "strength": 10, "reach": 3, "seconds": 1.6, "far": 16, "hurts": 14 },
+      { "does": "tornado", "cost": 45, "rest": 22, "strength": 11, "reach": 2.5, "seconds": 4, "far": 18, "hurts": 18 },
+      { "does": "miasma", "cost": 40, "rest": 22, "reach": 5, "seconds": 6, "far": 16, "hurts": 6 },
+      { "does": "flare", "cost": 35, "rest": 20, "reach": 14, "holds": 3.5 },
+      { "does": "moonwell", "cost": 50, "rest": 40, "strength": 4, "reach": 5, "seconds": 6 }
     ]
   },
   // What is better about relics, as a part of what the thing is like without. 0.25 is a quarter more damage, armor or distance,
@@ -709,6 +791,7 @@
           { "item": "found_metal", "chance": 0.05, "find": "odd" },
           { "item": "found_engine", "chance": 0.07, "find": "odd" },
           { "item": "found_ball", "chance": 0.15, "find": "odd" },
+          { "item": "found_luck", "chance": 0.15, "find": "odd" },
           { "item": "wooden_shield", "chance": 1 }
         ] },
         { "picks": 4, "of": [
@@ -743,6 +826,7 @@
           { "item": "found_metal", "chance": 0.45, "find": "relic" },
           { "item": "found_engine", "chance": 0.45, "find": "relic" },
           { "item": "found_ball", "chance": 0.36, "find": "relic" },
+          { "item": "found_luck", "chance": 0.36, "find": "relic" },
           { "item": "iron_spear", "chance": 2, "relic": true },
           { "item": "iron_vest", "chance": 2, "relic": true },
           { "item": "iron_shield", "chance": 2, "relic": true },
@@ -819,6 +903,7 @@
         { "item": "found_metal", "chance": 0.45, "find": "relic" },
         { "item": "found_engine", "chance": 0.45, "find": "relic" },
         { "item": "found_ball", "chance": 0.36, "find": "relic" },
+        { "item": "found_luck", "chance": 0.36, "find": "relic" },
         { "item": "iron_vest", "chance": 2, "relic": true },
         { "item": "grapple", "chance": 1.5 },
         { "item": "silk_glider", "chance": 1 }
@@ -839,6 +924,7 @@
         { "item": "found_metal", "chance": 0.45, "find": "relic" },
         { "item": "found_engine", "chance": 0.45, "find": "relic" },
         { "item": "found_ball", "chance": 0.36, "find": "relic" },
+        { "item": "found_luck", "chance": 0.36, "find": "relic" },
         { "item": "found_blade", "chance": 0.42, "find": "wonder" },
         { "item": "found_spear", "chance": 0.1, "find": "wonder" },
         { "item": "found_club", "chance": 0.1, "find": "wonder" },
@@ -849,6 +935,7 @@
         { "item": "found_metal", "chance": 0.1, "find": "wonder" },
         { "item": "found_engine", "chance": 0.1, "find": "wonder" },
         { "item": "found_ball", "chance": 0.06, "find": "wonder" },
+        { "item": "found_luck", "chance": 0.06, "find": "wonder" },
         { "item": "iron_spear", "chance": 3, "relic": true },
         { "item": "iron_vest", "chance": 3, "relic": true },
         { "item": "iron_shield", "chance": 3, "relic": true },

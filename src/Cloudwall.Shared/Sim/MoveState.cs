@@ -127,11 +127,24 @@ public struct MoveState()
     public ushort GiftWait, GiftFor;
     /// <summary>Whether its button was down in the last tick. Each time needs a new press.</summary>
     public bool GiftHeld;
+    /// <summary>How often it can be done before it has to rest, plus <see cref="Alone"/> if it goes off by itself and no button does it. Set by the server.</summary>
+    public byte GiftCharges;
+    public const byte Alone = 8;
+    public readonly int GiftTimes => Math.Max(1, GiftCharges & 7);
+    public readonly bool GiftAlone => (GiftCharges & Alone) != 0;
+    /// <summary>How many of those are used up.</summary>
+    public byte GiftSpent;
+    /// <summary>What someone else's power does to them, and for how many more ticks. Only the server decides when that begins.</summary>
+    public Hex Hex;
+    public ushort HexFor;
     /// <summary>Whether they did it in the very last step. Not sent.</summary>
     public bool Gifted;
     public const ushort NoPrice = ushort.MaxValue;
     /// <summary>Whether what they did stays on them.</summary>
     public readonly bool Under(Spell deed) => GiftFor > 0 && Gift == deed;
+    public readonly bool Under(Hex hex) => HexFor > 0 && Hex == hex;
+    /// <summary>The deed that is on them now, or none.</summary>
+    public readonly Spell Now => GiftFor > 0 ? Gift : Spell.None;
     /// <summary>Whether they have rested and have what it takes.</summary>
     public readonly bool GiftReady => Gift != Spell.None && GiftWait == 0 && (GiftCost == 0 || !Has(MoveFlags.Exhausted) && Stamina >= GiftCost);
     /// <summary>How the engine in hand moves them. Set by the server, like the next two.</summary>
@@ -203,6 +216,14 @@ public struct MoveState()
         Daze(CombatRules.SpoiledTicks);
     }
 
+    /// <summary>Drags someone along, who stays on their feet.</summary>
+    public void Tug(Vector3 velocity)
+    {
+        Velocity = velocity;
+        Set(MoveFlags.Climbing | MoveFlags.Gliding | MoveFlags.Grounded, false);
+        AirTicks = byte.MaxValue;
+    }
+
     /// <summary>Throws someone off their feet.</summary>
     public void Knock(Vector3 velocity, byte ticks)
     {
@@ -223,7 +244,7 @@ public struct MoveState()
     {
         Flags &= MoveFlags.Grounded | MoveFlags.Climbing | MoveFlags.Swimming;
         Set(MoveFlags.Exhausted, Stamina < MostStamina / 3);
-        (Down, Stagger, Windup, Guarded, GuardRest, Dodge, GiftFor) = (0, 0, 0, 0, 0, 0, 0);
+        (Down, Stagger, Windup, Guarded, GuardRest, Dodge, GiftFor, HexFor, Hex) = (0, 0, 0, 0, 0, 0, 0, 0, Hex.None);
         Unhook();
     }
 
@@ -323,7 +344,11 @@ public struct MoveState()
             w.UInt16(GiftRest);
             w.UInt16(GiftTicks);
             w.UInt16(GiftFor);
+            w.Byte((byte)(GiftCharges | GiftSpent << 4));
         }
+        w.UInt16(HexFor);
+        if (HexFor > 0)
+            w.Byte((byte)Hex);
         w.Byte((byte)Engine);
         w.UInt16(EngineSpent);
         if (Engine != EngineDoes.None)
@@ -374,7 +399,14 @@ public struct MoveState()
         byte gift = r.Byte();
         (s.Gift, s.GiftHeld, s.GiftWait) = ((Spell)(gift & 127), gift >= 128, r.UInt16());
         if (s.Gift != Spell.None)
+        {
             (s.GiftCost, s.GiftReach, s.GiftRest, s.GiftTicks, s.GiftFor) = (r.UInt16(), r.Byte(), r.UInt16(), r.UInt16(), r.UInt16());
+            byte charges = r.Byte();
+            (s.GiftCharges, s.GiftSpent) = ((byte)(charges & 15), (byte)(charges >> 4));
+        }
+        s.HexFor = r.UInt16();
+        if (s.HexFor > 0)
+            s.Hex = (Hex)r.Byte();
         (s.Engine, s.EngineSpent) = ((EngineDoes)r.Byte(), r.UInt16());
         if (s.Engine != EngineDoes.None)
             (s.EnginePush, s.EngineLasts) = (r.UInt16(), r.UInt16());

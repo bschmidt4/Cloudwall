@@ -81,20 +81,29 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
 
     private const int SimTicks = Shared.SimConfig.TickRate;
 
-    private static string Called(Spell deed) => deed switch
-    {
-        Spell.Bolt => "throw fire", Spell.Gust => "push everyone back", Spell.Ward => "raise a dome", Spell.Blink => "jump through the air", Spell.Pull => "pull everyone closer", Spell.Quake => "stamp",
-        Spell.Stone => "turn to stone", Spell.Feather => "become light", Spell.Tread => "walk on water", Spell.Leap => "leap", _ => "heal",
-    };
+    private static string Called(Spell deed) => Shared.Items.Deed.Of(deed)?.Call ?? "";
 
     /// <summary>What someone's own power does and when they can use it again, or "" without one.</summary>
-    public static string Line(in MoveState me) => me.Gift == Spell.None ? ""
-        : $"C: {Called(me.Gift)}{(me.GiftFor > 0 ? $", {(me.GiftFor + SimTicks - 1) / SimTicks} s left" : me.GiftWait > 0 ? $", again in {(me.GiftWait + SimTicks - 1) / SimTicks} s" : "")}";
+    public static string Line(in MoveState me)
+    {
+        static int Seconds(int ticks) => (ticks + SimTicks - 1) / SimTicks;
+        string own = me.Gift == Spell.None ? "" : $"{(me.GiftAlone ? "By itself" : "C")}: {Called(me.Gift)}{(me.GiftFor > 0 ? $", {Seconds(me.GiftFor)} s left" : me.GiftSpent == 0 && me.GiftWait > 0 ? $", again in {Seconds(me.GiftWait)} s" : me.GiftTimes > 1 ? $", {me.GiftTimes - me.GiftSpent} left" : "")}";
+        string hex = me.HexFor == 0 ? "" : $"You {me.Hex switch
+        {
+            Hex.Slowed => "are slow", Hex.Frozen => "are frozen", Hex.Rooted => "are bound to the ground", Hex.Heavy => "are too heavy to jump", Hex.Adrift => "have lost your weight", Hex.Confused => "are confused", Hex.Silenced => "can use no powers",
+            Hex.Blind => "are blinded", Hex.Weak => "are weak", Hex.Marked => "are marked", _ => "are slipping",
+        }}, {Seconds(me.HexFor)} s";
+        return own != "" && hex != "" ? $"{hex}\n{own}" : own + hex;
+    }
 
     /// <summary>Why someone can't use their power right now, or null if they can or already see it.</summary>
-    public string? WhyNot(in MoveState me, Shared.Items.Gift gift) => me.GiftWait > 0 ? null
+    public string? WhyNot(in MoveState me, Shared.Items.Gift gift) => me.GiftAlone ? "Your power goes off by itself."
+        : me.Under(Hex.Silenced) ? "Someone silenced your power."
+        : me.GiftWait > 0 ? null
         : me.GiftCost == MoveState.NoPrice ? gift.Price switch { Shared.Items.Price.Food => "You are too hungry for that.", Shared.Items.Price.Water => "You are too thirsty for that.", _ => "You are too weak for that." }
         : me.GiftCost > 0 && (me.Has(MoveFlags.Exhausted) || me.Stamina < me.GiftCost) ? "You are too short of breath for that."
+        : (me.Swimming || me.Climbing) && Shared.Items.Deed.Anywhere(me.Gift, me.Swimming) ? null
+        : me.Gift is Spell.Airstep or Spell.Slam && me.Grounded ? "You have to be in the air for that."
         : me.Swimming || me.Climbing || me.Gliding || me.Burden != Burden.None || me.Rope > 0f ? "You need to stand on your own feet for that."
         : me.Gift == Spell.Leap && !me.Grounded ? "You can only leap from the ground." : null;
 
@@ -161,6 +170,17 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
             case Spell.Mend:
                 effects.Burst(chest, 40, 1.1, 0.6f, 3f, 1.2f, ChargeField.Glowing(0.06f, new Color(0.55f, 1f, 0.6f)), Vector3.Up, 180f);
                 Sounds.At("spell-heal", chest);
+                break;
+            default:
+                if (Shared.Items.Deed.Of(spell) is not { } deed)
+                    break;
+                var shine = Color.Color8((byte)(deed.Color >> 16), (byte)(deed.Color >> 8), (byte)deed.Color);
+                effects.Burst(chest, 26, 0.6, 1f, 3.5f, 0.5f, ChargeField.Glowing(0.06f, shine), Vector3.Up, 180f);
+                if (deed.Shape == Shared.Items.DeedShape.Move)
+                    effects.Burst(at.ToGodot() + new Vector3(0f, 0.2f, 0f), 24, 0.6, 1.5f, 5f, 0f, ChargeField.Smoke(0.14f), Vector3.Up, 80f);
+                // What happens at a place is heard there.
+                if (deed.Shape is Shared.Items.DeedShape.Self or Shared.Items.DeedShape.Move or Shared.Items.DeedShape.Trick)
+                    Sounds.At(deed.Nature == Shared.Items.Nature.Mind ? "spell-light" : deed.Shape == Shared.Items.DeedShape.Move ? "spell-leap" : deed.Nature == Shared.Items.Nature.Body ? "spell-heal" : "spell-pull", chest);
                 break;
             case Spell.Blink:
                 effects.Burst(chest, 30, 0.5, 0.5f, 3f, 1f, ChargeField.Glowing(0.07f, new Color(0.6f, 0.75f, 1f)), Vector3.Up, 180f);

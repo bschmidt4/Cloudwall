@@ -308,6 +308,18 @@ public enum MessageType : byte
     TameFlight = 161,
     /// <summary>One of the player's charms did something: its place on the belt.</summary>
     CharmWoke = 162,
+    /// <summary>What someone's power does at a place: which deed, whose, where, how far it reaches, when it begins and how long it stays.</summary>
+    DeedSeen = 163,
+    /// <summary>One of those ended early.</summary>
+    DeedOver = 164,
+    /// <summary>Learn what a strange fruit teaches, without eating one. Refused unless the server allows test shortcuts.</summary>
+    LearnGift = 170,
+    /// <summary>Use the thing in this slot that decides by luck.</summary>
+    TryLuck = 172,
+    /// <summary>What luck did: whose, with what, where, which number came, what that brings, and how long it takes until it shows.</summary>
+    LuckSeen = 173,
+    /// <summary>For how many seconds the luck of the player still rests. 0 if nobody tempts it here.</summary>
+    LuckRests = 174,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

@@ -168,6 +168,7 @@ public sealed partial class GameServer
             Objects = new WorldObjects(options.ObjectPhysics, options.VoidHeight, options.Data, saved, () => Clock(), Frames, CurrentTick) { Ground = _collision };
             Objects.LeftFrom += (at, reach) => Unsettle(at, reach + 0.5f);
             Objects.Became += OnBecame;
+            Objects.Became += FollowThrown;
         }
         else if (saved is { Objects.Count: > 0 })
             throw new InvalidDataException("This saved world has things lying around, which this kind of map can't hold.");
@@ -226,6 +227,8 @@ public sealed partial class GameServer
         ListenToPlates();
         BurnCharges();
         FadeWards();
+        UpdateActs();
+        UpdateLuck();
         Echo();
         foreach (var p in _players.Values)
             p.Record(CurrentTick);
@@ -407,6 +410,7 @@ public sealed partial class GameServer
             MessageType.DropItem when known => OnDropItem(player!, ref r),
             MessageType.PickUp when known => OnPickUp(player!, ref r),
             MessageType.GiveItem when known && _options.AllowShortcuts => OnGiveItem(player!, ref r),
+            MessageType.LearnGift when known && _options.AllowShortcuts => OnLearnGift(player!, ref r),
             MessageType.Hold when known => OnHold(player!, ref r),
             MessageType.Gather when known => OnGather(player!, ref r),
             MessageType.Lift when known => OnLift(player!, ref r),
@@ -428,6 +432,7 @@ public sealed partial class GameServer
             MessageType.MakeCart when known && _options.AllowShortcuts => OnMakeCart(player!, ref r),
             MessageType.Drink when known => OnDrink(player!, ref r),
             MessageType.Eat when known => OnEat(player!, ref r),
+            MessageType.TryLuck when known => OnTryLuck(player!, ref r),
             MessageType.Absorb when known => OnAbsorb(player!, ref r),
             MessageType.Voice when known => OnVoice(player!, ref r),
             MessageType.Mute when known => OnMute(player!, ref r),
@@ -623,6 +628,7 @@ public sealed partial class GameServer
         EndLine(p);
         LetGo(p);
         _echoes.RemoveAll(e => e.By == p.Id);
+        EndActs(p);
         if (!p.God)
             LosePack(p, cause, HowOf(cause, p, by));
         Spawn(p);
@@ -1153,6 +1159,8 @@ public sealed partial class GameServer
         }
         if (Landed(p, before))
             return;
+        if (before.Under(Spell.Slam) && p.State.Grounded)
+            SlamDown(p);
         if (before.Dodge == 0 && p.State.Dodge > 0)
             p.DodgeTick = CurrentTick;
         if (before.Guarded == 0 && p.State.Guarded > 0)
@@ -1166,6 +1174,7 @@ public sealed partial class GameServer
         }
         if (!attacks)
             return;
+        Reveal(p);
         StopMaking(p);
         EndLine(p);
         if (p.State.Rope > 0f)
@@ -1223,8 +1232,8 @@ public sealed partial class GameServer
             HitCreature(attacker, creature);
             return;
         }
-        // Nobody cuts trees from the back of an animal.
-        bool rides = attacker.State.Burden == Burden.Flyer;
+        // Nobody cuts trees from the back of an animal, or as one.
+        bool rides = attacker.State.Burden == Burden.Flyer || Deed.Beast(attacker.State.Now) != null;
         if (victim == null && WaitingInFront(attacker, forward, reach) is > 0 and var waiting)
         {
             StrikeWaiting(waiting, DamageOf(attacker, _options.Data.Combat ?? Harmless), attacker);

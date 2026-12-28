@@ -22,6 +22,8 @@ public static partial class Locomotion
             s.GiftWait--;
         if (s.GiftFor > 0)
             s.GiftFor--;
+        if (s.HexFor > 0 && --s.HexFor == 0)
+            s.Hex = Hex.None;
         bool called = (given.Buttons & Buttons.Gift) != 0 && !s.GiftHeld;
         s.GiftHeld = (given.Buttons & Buttons.Gift) != 0;
         return called;
@@ -31,9 +33,9 @@ public static partial class Locomotion
     /// <param name="fell">Whether they were in the air until now.</param>
     private static void UseGift(ref MoveState s, in PlayerInput input, bool fell, ICollisionWorld world, FrameTable frames, double tick)
     {
-        if (!s.GiftReady || s.Down > 0 || s.Stagger > 0 || s.Dodge > 0 || s.Gift == Spell.Leap && !s.Grounded)
+        if (!s.GiftReady || s.GiftAlone || s.Down > 0 || s.Stagger > 0 || s.Dodge > 0 || s.Gift == Spell.Leap && !s.Grounded || s.Gift is Spell.Airstep or Spell.Slam && s.Grounded || s.Under(Hex.Silenced) || Holds(s))
             return;
-        if (s.Gift == Spell.Blink)
+        if (s.Gift is Spell.Blink or Spell.Sidestep)
         {
             if (s.SpellWait > 0)
                 return;
@@ -44,10 +46,8 @@ public static partial class Locomotion
                 return;
             }
         }
-        s.Disarm();
-        if (s.GiftCost > 0)
-            s.Spend(s.GiftCost);
-        (s.GiftWait, s.GiftFor, s.Gifted) = (s.GiftRest, s.GiftTicks, true);
+        PayGift(ref s);
+        s.Gifted = true;
         s.AttackCooldown = Math.Max(s.AttackCooldown, CastTicks);
         s.Facing = input.YawRadians;
         if (s.Gift == Spell.Blink)
@@ -57,6 +57,8 @@ public static partial class Locomotion
         }
         else if (s.Gift == Spell.Leap)
             JumpFar(ref s, input.YawRadians, s.GiftReach / 10f);
+        else
+            MoveBy(ref s, input, world, frames, tick);
     }
 
     private static void JumpFar(ref MoveState s, float yaw, float speed)
