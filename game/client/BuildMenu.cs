@@ -60,7 +60,7 @@ public static class Designs
 /// <summary>Where players choose what to build an airship of, see what their ship is like so far, and keep whole ships as designs.</summary>
 public partial class BuildMenu(ClientSession session, BuildView build) : PanelContainer
 {
-    private static readonly Color Enough = new(1f, 1f, 1f, 0.75f), Short = new(1f, 0.6f, 0.4f), Good = new(0.55f, 1f, 0.6f);
+    private static readonly Color Enough = Skin.Bright with { A = 0.7f }, Short = new(1f, 0.45f, 0.36f), Good = Skin.Good;
     /// <summary>How close to a ship of theirs someone has to be for it to be the one that is meant.</summary>
     private const float Near = 30f;
 
@@ -80,6 +80,7 @@ public partial class BuildMenu(ClientSession session, BuildView build) : PanelCo
     {
         var label = new Label { Text = text, MouseFilter = MouseFilterEnum.Ignore, HorizontalAlignment = HorizontalAlignment.Center, AutowrapMode = TextServer.AutowrapMode.WordSmart };
         label.AddThemeFontSizeOverride("font_size", size);
+        label.AddThemeConstantOverride("line_spacing", -5);
         return label;
     }
 
@@ -94,7 +95,7 @@ public partial class BuildMenu(ClientSession session, BuildView build) : PanelCo
     {
         Name = "BuildMenu";
         Visible = false;
-        AddThemeStyleboxOverride("panel", Skin.Window(18f));
+        Skin.Glass(this, 24f);
         (GrowHorizontal, GrowVertical) = (GrowDirection.Both, GrowDirection.Both);
         SetAnchorsAndOffsetsPreset(LayoutPreset.Center);
         var both = new HBoxContainer();
@@ -140,7 +141,7 @@ public partial class BuildMenu(ClientSession session, BuildView build) : PanelCo
     private Button Card(PieceKind kind)
     {
         // Without focus, or the space bar would press the last one again.
-        var card = new Button { Name = "Piece_" + kind.Item.Id, CustomMinimumSize = new Vector2(116f, 128f), FocusMode = FocusModeEnum.None };
+        var card = new Button { ThemeTypeVariation = "Card", Name = "Piece_" + kind.Item.Id, CustomMinimumSize = new Vector2(116f, 128f), FocusMode = FocusModeEnum.None };
         card.Pressed += () =>
         {
             build.Choose(kind);
@@ -148,11 +149,11 @@ public partial class BuildMenu(ClientSession session, BuildView build) : PanelCo
         };
         var box = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.Center };
         box.SetAnchorsPreset(LayoutPreset.FullRect);
-        box.AddThemeConstantOverride("separation", 0);
-        var picture = new ItemPicture { CustomMinimumSize = new Vector2(52f, 52f), SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+        box.AddThemeConstantOverride("separation", -2);
+        var picture = new ItemPicture { CustomMinimumSize = new Vector2(46f, 46f), SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
         picture.Show(kind.Item, kind.Item.Color);
         box.AddChild(picture);
-        box.AddChild(Small(kind.Item.Name, 14));
+        box.AddChild(Small(kind.Item.Name, 13));
         box.AddChild(Small(kind.Lift > 0 ? $"{kind.Item.Grams / 1000} kg, lifts {kind.Lift}" : $"{kind.Item.Grams / 1000} kg", 12));
         var cost = Small("", 12);
         box.AddChild(cost);

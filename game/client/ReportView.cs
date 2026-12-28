@@ -15,7 +15,7 @@ public partial class ReportView : PanelContainer
     private readonly OptionButton _who = new() { FocusMode = FocusModeEnum.None }, _what = new() { FocusMode = FocusModeEnum.None };
     private readonly LineEdit _name = new() { PlaceholderText = "Their name", MaxLength = SimConfig.MaxNameLength }, _note = new() { PlaceholderText = "What happened", MaxLength = SeenReport.MaxNote };
     private readonly Label _answer = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 48), Modulate = new Color(1f, 0.85f, 0.4f) };
-    private readonly Button _send = new() { Text = "Send", FocusMode = FocusModeEnum.None };
+    private readonly Button _send = new() { ThemeTypeVariation = "Main", Text = "Send", FocusMode = FocusModeEnum.None };
     private readonly List<ReportOn> _choices = [];
     private uint _ahead;
 
@@ -31,7 +31,7 @@ public partial class ReportView : PanelContainer
 
     public override void _Ready()
     {
-        AddThemeStyleboxOverride("panel", Skin.Window(20f));
+        Skin.Glass(this, 24f);
         var all = new VBoxContainer();
         all.AddThemeConstantOverride("separation", 10);
         AddChild(all);

@@ -22,10 +22,13 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     private readonly GridContainer _grid = new() { Columns = Columns };
     private readonly ProgressBar _weight = new() { ShowPercentage = false, CustomMinimumSize = new Vector2(0, 10) };
     private readonly StyleBoxTexture _weightFill = Skin.Fill();
-    private readonly Label _weightText = new(), _powers = new(), _hint = new();
+    private readonly Label _weightText = new(), _powers = new(), _hint = new(), _what = new();
     public static readonly Color RelicColor = new(1f, 0.85f, 0.4f);
     public static readonly Color WonderColor = new(1f, 0.55f, 0.9f);
     private readonly Label _held = new() { Visible = false };
+    private readonly ItemPicture _heldPicture = new() { Position = new Vector2(-52, -14), Size = new Vector2(56, 56) };
+    /// <summary>The slot under the mouse, which is brighter.</summary>
+    private Panel? _over;
     private readonly List<Slot> _slots = [];
     private readonly GridContainer _wornGrid = new() { Columns = Pack.WornSlots };
     private readonly List<Slot> _worn = [];
@@ -38,7 +41,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
 
     /// <summary>What to write in the corner of a slot: how many there are, how good a tool still is, or how full a flask.</summary>
     public static string Amount(ItemKind kind, in ItemStack stack) => kind.Uses > 0 ? $"{100 - 100 * stack.Wear / kind.Uses}%"
-        : kind.Holds > 0 ? $"{kind.Holds - stack.Wear}/{kind.Holds}" : stack.Count > 1 ? $"{stack.Count}" : "";
+        : kind.Holds > 0 ? $"{kind.Holds - stack.Wear}/{kind.Holds}" : stack.Count > 1 ? $"x{stack.Count}" : "";
 
     /// <summary>What a right-click on something in the pack does, or "" for nothing.</summary>
     public string Use(int slot, bool really)
@@ -194,8 +197,8 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         both.AddChild(left);
         both.AddChild(craft);
         both.AddChild(trade);
-        _window.AddThemeStyleboxOverride("panel", Skin.Window(0f));
-        _chestWindow.AddThemeStyleboxOverride("panel", Skin.Window());
+        Skin.Glass(_window, 4f);
+        Skin.Glass(_chestWindow);
         Skin.Head(_chestTitle, 17);
         var chestBox = new VBoxContainer();
         chestBox.AddThemeConstantOverride("separation", 10);
@@ -215,17 +218,33 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         _grid.AddThemeConstantOverride("v_separation", Gap);
         _weight.AddThemeStyleboxOverride("fill", _weightFill);
         _hint.Text = Help;
-        _hint.CustomMinimumSize = new Vector2(0, 52);
         _hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        _hint.AddThemeColorOverride("font_color", new Color(1, 1, 1, 0.6f));
+        _hint.AddThemeColorOverride("font_color", Skin.Bright with { A = 0.75f });
+        _hint.AddThemeFontSizeOverride("font_size", 14);
+        _hint.AddThemeConstantOverride("line_spacing", -2);
+        // As in a book: what one points at has its name on a line, and below it what there is to know.
+        Skin.Head(_what, 17);
+        _what.CustomMinimumSize = new Vector2(0, 32);
+        var top = new HBoxContainer();
+        var title = new Label { Text = "Pack", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        Skin.Head(title, 19);
+        title.RemoveThemeStyleboxOverride("normal");
+        top.AddChild(title);
+        top.AddChild(_weightText);
+        _weight.CustomMinimumSize = new Vector2(0, 6);
+        Skin.Chip(_held, Colors.White);
+        _held.AddChild(_heldPicture);
         _wornGrid.AddThemeConstantOverride("h_separation", Gap);
         var worn = new HBoxContainer();
         worn.AddThemeConstantOverride("separation", 14);
         worn.AddChild(_wornGrid);
-        worn.AddChild(new Label { Text = "What you wear", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter });
+        var about = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        about.AddChild(_what);
+        about.AddChild(_hint);
+        worn.AddChild(about);
         _powers.AddThemeColorOverride("font_color", RelicColor);
         _powers.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        foreach (var child in new Control[] { _grid, worn, _weight, _weightText, _powers, _hint })
+        foreach (var child in new Control[] { top, _weight, _grid, worn, _powers })
             box.AddChild(child);
         AddChild(_held);
         session.PackChanged += Refresh;
@@ -253,6 +272,14 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         Refresh();
     }
 
+    private void Light(Panel? now)
+    {
+        if (now == _over)
+            return;
+        _over?.AddThemeStyleboxOverride("panel", Skin.Slot(false));
+        (_over = now)?.AddThemeStyleboxOverride("panel", Skin.Slot(true));
+    }
+
     private void Release()
     {
         _from = -1;
@@ -278,7 +305,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             Fill(_chestSlots, _chestGrid, chest.Slots);
         _weight.MaxValue = pack.MaxGrams;
         _weight.Value = pack.Grams;
-        _weightFill.ModulateColor = pack.Grams > pack.ComfortGrams ? new Color(0.9f, 0.55f, 0.2f) : new Color(0.45f, 0.8f, 0.3f);
+        _weightFill.ModulateColor = pack.Grams > pack.ComfortGrams ? Skin.Bad : Skin.Good;
         _weightText.Text = $"{pack.Grams / 1000f:0.0} of {pack.MaxGrams / 1000f:0} kg" +
             (pack.Slow > 0 ? $", {pack.Slow}% slower" : $", slows you above {pack.ComfortGrams / 1000f:0} kg");
         var powers = Enum.GetValues<Power>().Where(p => session.Powers[p] > 0).Select(p => $"{p.ToString().ToLowerInvariant()} +{Gain(session.Powers[p]):0.#}%").ToList();
@@ -305,6 +332,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             if (stack.Empty)
             {
                 slot.Name.Text = slot.Count.Text = "";
+                slot.Name.Visible = true;
                 slot.Name.Modulate = Colors.White;
                 continue;
             }
@@ -315,6 +343,8 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             slot.Name.AddThemeFontSizeOverride("font_size", Plain(stack) ? 12 : 11);
             slot.Name.AddThemeConstantOverride("line_spacing", Plain(stack) ? -1 : -3);
             slot.Name.Text = session.Data.NameOf(stack);
+            // Its picture is enough in the grid. The name is shown below when someone points at it.
+            slot.Name.Visible = Art.Arts.Icon(kind) == null;
             slot.Count.Text = Amount(kind, stack);
         }
     }
@@ -323,14 +353,16 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     {
         var panel = new Panel { CustomMinimumSize = new Vector2(SlotSize, SlotSize), MouseFilter = Control.MouseFilterEnum.Ignore };
         panel.AddThemeStyleboxOverride("panel", Skin.Slot(false));
-        var picture = new ItemPicture { Position = new Vector2(21, 4), Size = new Vector2(SlotSize - 42, SlotSize - 42) };
+        var picture = new ItemPicture { Position = new Vector2(12, 10), Size = new Vector2(SlotSize - 24, SlotSize - 24) };
         var name = new Label
         {
-            Position = new Vector2(3, 52), Size = new Vector2(SlotSize - 6, 36), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+            Position = new Vector2(3, 57), Size = new Vector2(SlotSize - 6, 33), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         };
         name.AddThemeFontSizeOverride("font_size", 12);
-        var count = new Label { Position = new Vector2(4, 4), Size = new Vector2(SlotSize - 10, 20), HorizontalAlignment = HorizontalAlignment.Right };
+        var count = new Label { Position = new Vector2(4, SlotSize - 26), Size = new Vector2(SlotSize - 11, 20), HorizontalAlignment = HorizontalAlignment.Right };
+        count.AddThemeFontSizeOverride("font_size", 14);
+        Skin.Float(count);
         foreach (var child in new Control[] { picture, name, count })
             panel.AddChild(child);
         grid.AddChild(panel);
@@ -375,15 +407,19 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             return;
         if (e is InputEventMouseMotion motion)
         {
-            _held.Position = motion.Position + new Vector2(14, 10);
+            _held.Position = motion.Position + new Vector2(34, 6);
             var (chest, over) = SlotAt(motion.Position);
             _hint.Text = Help;
+            var seen = over >= 0 && (chest ? session.Chest : session.Pack) is { } holds && over < holds.All.Count ? holds.All[over] : default;
+            _what.Text = seen.Empty ? "" : session.Data.NameOf(seen);
+            _what.Modulate = ColorOf(seen);
+            Light(over < 0 ? null : chest ? _chestSlots[over].Panel : over < _slots.Count ? _slots[over].Panel : _worn[over - session.Pack.Slots.Count].Panel);
             if (session.Wares != null && !chest && over >= 0 && over < session.Pack.Slots.Count && session.Pack.Slots[over] is { Empty: false } goods)
                 _hint.Text = trade.Offer(goods, goods.Count) is { Count: > 0 } offer
                     ? $"{session.Data.NameOf(goods)}: the trader gives {offer.Coins} for {(offer.Count == 1 ? "it" : offer.Count == goods.Count ? $"all {offer.Count}" : $"{offer.Count} of them")}. Shift-click to sell, shift-right-click for half."
                     : $"{session.Data.NameOf(goods)}: the trader gives nothing for {(goods.Count == 1 ? "it" : "so few")}.";
             else if (over >= 0 && (chest ? session.Chest : session.Pack) is { } shown && over < shown.All.Count && About(shown.All[over]) is { Length: > 0 } about)
-                _hint.Text = $"{session.Data.NameOf(shown.All[over])}: {Controls.Say(about)}." + (chest ? " Shift-click to take it." : over >= session.Pack.Slots.Count && session.Pack.Slots.All(s => !s.Empty) ? " " + NoRoom : Use(over, really: false) is { Length: > 0 } use ? $" Right-click to {use}." : "");
+                _hint.Text = $"{char.ToUpperInvariant(about[0])}{Controls.Say(about)[1..]}." + (chest ? " Shift-click to take it." : over >= session.Pack.Slots.Count && session.Pack.Slots.All(s => !s.Empty) ? " " + NoRoom : Use(over, really: false) is { Length: > 0 } use ? $" Right-click to {use}." : "");
             return;
         }
         if (e is not InputEventMouseButton button)
@@ -423,7 +459,9 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             _dragged = stack;
             _count = button.ButtonIndex == MouseButton.Left ? stack.Count : (stack.Count + 1) / 2;
             _held.Text = $"{_count} {session.Data.NameOf(stack)}";
-            _held.Position = button.Position + new Vector2(14, 10);
+            _heldPicture.Show(session.Data.KindOf(stack), session.Data.ColorOf(stack));
+            _held.ResetSize();
+            _held.Position = button.Position + new Vector2(34, 6);
             _held.Visible = true;
         }
         else if (_from >= 0)

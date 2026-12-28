@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://dsp286858aynr"
-path="res://.godot/imported/audiowide-Audiowide-Regular.ttf-a528fd4c13c539371545153fe558910c.fontdata"
+uid="uid://qhdfq88gtfpu"
+path="res://.godot/imported/murecho-Murecho.ttf-ae6d90dd6003c33a39dc7ccf1d96e024.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/audiowide-Audiowide-Regular.ttf"
-dest_files=["res://.godot/imported/audiowide-Audiowide-Regular.ttf-a528fd4c13c539371545153fe558910c.fontdata"]
+source_file="res://assets/fonts/murecho-Murecho.ttf"
+dest_files=["res://.godot/imported/murecho-Murecho.ttf-ae6d90dd6003c33a39dc7ccf1d96e024.fontdata"]
 
 [params]
 

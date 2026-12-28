@@ -1761,7 +1761,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.Gift.Text = Controls.Say(MagicField.Line(state));
         _hud.Gift.Visible = _hud.Gift.Text != "";
         _hud.Gift.Modulate = state.GiftFor > 0 ? new Color(0.6f, 1f, 0.9f) : state.GiftReady ? Colors.White : new Color(1f, 1f, 1f, 0.6f);
-        _hud.ShowShip(_session.Frames.Ship(state.Frame) != null ? _session.StateOf(state.Frame) : null, state.Burden == Burden.Helm, new NVector3(deck.Speed.X, 0f, deck.Speed.Z).Length(), deck.Speed.Y, (float)_clock);
+        _hud.ShowShip(_session.Frames.Ship(state.Frame) != null ? _session.StateOf(state.Frame) : null, state.Burden == Burden.Helm);
         _fire.Aim(state, _yaw, real);
         // Nobody plants the food that they are about to cook.
         _garden?.Aim(_pack.Visible || AtFire && _fire.Fire!.Pot != null ? null : AimPoint(), _clock);

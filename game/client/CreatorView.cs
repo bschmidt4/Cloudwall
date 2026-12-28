@@ -42,7 +42,7 @@ public partial class CreatorView(TitleScene scene, Guise start) : Control
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _window = new PanelContainer { AnchorBottom = 1f, OffsetLeft = 24f, OffsetTop = 24f, OffsetBottom = -24f, CustomMinimumSize = new Vector2(500, 0) };
-        _window.AddThemeStyleboxOverride("panel", Skin.Window(18f));
+        Skin.Glass(_window, 18f, window: false);
         AddChild(_window);
         var all = Column(10);
         _window.AddChild(all);

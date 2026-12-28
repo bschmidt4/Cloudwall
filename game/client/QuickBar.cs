@@ -25,17 +25,20 @@ public partial class QuickBar(ClientSession session) : HBoxContainer
         for (int i = 0; i < Pack.HandSlots; i++)
         {
             var panel = new Panel { CustomMinimumSize = new Vector2(SlotSize, SlotSize), MouseFilter = MouseFilterEnum.Ignore };
-            panel.AddThemeStyleboxOverride("panel", Skin.Slot(false));
-            var picture = new ItemPicture { Position = new Vector2(17, 3), Size = new Vector2(SlotSize - 34, SlotSize - 34) };
-            var key = new Label { Text = $"{i + 1}", Position = new Vector2(5, 1) };
-            var count = new Label { Position = new Vector2(4, 1), Size = new Vector2(SlotSize - 9, 18), HorizontalAlignment = HorizontalAlignment.Right };
-            var name = new Label
+            Skin.Slot(panel, false);
+            var picture = new ItemPicture { Position = new Vector2(11, 11), Size = new Vector2(SlotSize - 22, SlotSize - 22) };
+            var key = new Label { Text = $"{i + 1}", Position = new Vector2(8, 3) };
+            var count = new Label { Position = new Vector2(4, SlotSize - 22), Size = new Vector2(SlotSize - 12, 18), HorizontalAlignment = HorizontalAlignment.Right };
+            // Pictures tell the rest. Only what is in hand has its name above it.
+            var name = new Label { Position = new Vector2(-120, -34), Size = new Vector2(SlotSize + 240, 26), HorizontalAlignment = HorizontalAlignment.Center, Visible = false };
+            foreach (var (label, size) in new[] { (key, 12), (count, 14), (name, 16) })
             {
-                Position = new Vector2(3, 41), Size = new Vector2(SlotSize - 6, 28), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, AutowrapMode = TextServer.AutowrapMode.WordSmart,
-            };
-            foreach (var (label, size) in new[] { (key, 12), (count, 12), (name, 11) })
                 label.AddThemeFontSizeOverride("font_size", size);
-            name.AddThemeConstantOverride("line_spacing", -3);
+                Skin.Float(label);
+            }
+            name.AddThemeFontOverride("font", Skin.Title);
+            name.AddThemeFontSizeOverride("font_size", 20);
+            key.AddThemeColorOverride("font_color", Skin.Bright with { A = 0.75f });
             foreach (var child in new Control[] { picture, key, count, name })
                 panel.AddChild(child);
             AddChild(panel);
@@ -53,7 +56,10 @@ public partial class QuickBar(ClientSession session) : HBoxContainer
             return;
         _shown = session.Hand;
         for (int i = 0; i < _slots.Count; i++)
-            _slots[i].Panel.AddThemeStyleboxOverride("panel", Skin.Slot(i == _shown));
+        {
+            Skin.Slot(_slots[i].Panel, i == _shown);
+            _slots[i].Name.Visible = i == _shown;
+        }
     }
 
     /// <summary>The slot at a place on the screen, or -1.</summary>

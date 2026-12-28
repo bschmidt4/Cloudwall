@@ -49,7 +49,7 @@ public partial class SelfieView(Guise start) : PanelContainer
 
     public override void _Ready()
     {
-        AddThemeStyleboxOverride("panel", Skin.Window(18f));
+        Skin.Glass(this, 18f, window: false);
         var all = new VBoxContainer();
         all.AddThemeConstantOverride("separation", 10);
         AddChild(all);
@@ -65,7 +65,7 @@ public partial class SelfieView(Guise start) : PanelContainer
         {
             var one = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
             var frame = new PanelContainer { CustomMinimumSize = new Vector2(108, 128) };
-            frame.AddThemeStyleboxOverride("panel", Skin.Window(4f));
+            frame.AddThemeStyleboxOverride("panel", Skin.Plate());
             frame.AddChild(_shown[angle] = new TextureRect { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered, MouseFilter = MouseFilterEnum.Ignore });
             var away = _away[angle] = new Button { Name = "Away" + angle, Text = "×", TooltipText = "Leave this one out", FocusMode = FocusModeEnum.None, Visible = false, SizeFlagsHorizontal = SizeFlags.ShrinkEnd, SizeFlagsVertical = SizeFlags.ShrinkBegin, CustomMinimumSize = new Vector2(28, 28) };
             away.Pressed += () =>

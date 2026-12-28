@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://bylxgnftmka3i"
-path="res://.godot/imported/exo2-Exo2.ttf-b0c7b36645ab316388cdf2a611559e13.fontdata"
+uid="uid://da8ha40annbwd"
+path="res://.godot/imported/marcellus-Marcellus-Regular.ttf-a86cb73b8d4763c836646e03ead4bd9a.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/exo2-Exo2.ttf"
-dest_files=["res://.godot/imported/exo2-Exo2.ttf-b0c7b36645ab316388cdf2a611559e13.fontdata"]
+source_file="res://assets/fonts/marcellus-Marcellus-Regular.ttf"
+dest_files=["res://.godot/imported/marcellus-Marcellus-Regular.ttf-a86cb73b8d4763c836646e03ead4bd9a.fontdata"]
 
 [params]
 

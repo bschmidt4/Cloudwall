@@ -14,7 +14,7 @@ public partial class ProblemView : PanelContainer
     private readonly CheckBox _with = new() { Name = "ProblemPicture", Text = "Send this picture along", FocusMode = FocusModeEnum.None };
     private readonly TextureRect _shows = new() { CustomMinimumSize = new Vector2(520, 270), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered };
     private readonly Label _answer = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(520, 28), Modulate = new Color(1f, 0.85f, 0.4f) };
-    private readonly Button _send = new() { Name = "ProblemSend", Text = "Send", FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(0, 42) };
+    private readonly Button _send = new() { ThemeTypeVariation = "Main", Name = "ProblemSend", Text = "Send", FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(0, 42) };
     private Image? _picture;
 
     public ProblemView() : this(null!) { }
@@ -31,7 +31,7 @@ public partial class ProblemView : PanelContainer
 
     public override void _Ready()
     {
-        AddThemeStyleboxOverride("panel", Skin.Window(20f));
+        Skin.Glass(this, 24f);
         var all = new VBoxContainer();
         all.AddThemeConstantOverride("separation", 10);
         AddChild(all);

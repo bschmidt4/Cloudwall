@@ -14,7 +14,7 @@ public partial class PeopleView(ClientSession session) : PanelContainer
 
     public override void _Ready()
     {
-        AddThemeStyleboxOverride("panel", Skin.Window());
+        Skin.Glass(this);
         var box = new VBoxContainer();
         box.AddThemeConstantOverride("separation", 8);
         AddChild(box);
