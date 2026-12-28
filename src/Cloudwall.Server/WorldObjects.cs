@@ -275,6 +275,17 @@ public sealed partial class WorldObjects
         return AddProp(old.Frame != 0 ? old.Local : old.Pose, old.Form, old.Contents, frame: old.Frame);
     }
 
+    /// <summary>Lets nobody take anything out of a chest on an island, or lets them again.</summary>
+    /// <returns>Its new number.</returns>
+    internal uint Lock(uint id, bool guarded)
+    {
+        var old = _items[id];
+        Remove(id);
+        uint now = AddAboard(old.Frame, old.Local, old.Form, old.Contents);
+        _items[now].Guarded = guarded;
+        return now;
+    }
+
     // --- On cloud islands -----------------------------------------------------------------------
 
     /// <summary>Puts something on an island, where it stays until someone takes it or the island leaves.</summary>

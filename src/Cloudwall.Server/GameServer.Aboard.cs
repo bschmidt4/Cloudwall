@@ -87,8 +87,10 @@ public sealed partial class GameServer
             {
                 island.Vaulted = true;
                 var dice = Dice.Secret(island.Secret, 3);
-                Put(island.Shape.VaultChest, _options.Data.Treasure?.ForVault(island.Shape.Far, island.Shape.Puzzle == PuzzleKind.Voices, ref dice) ?? []);
+                if (island.Shape.HasVault)
+                    Put(island.Shape.VaultChest, _options.Data.Treasure?.ForVault(island.Shape.Far, island.Shape.Puzzle == PuzzleKind.Voices, ref dice) ?? []);
             }
+            LockChests(island);
         }
     }
 

@@ -4,9 +4,11 @@ using System.Numerics;
 namespace Cloudwall.Shared.World;
 
 /// <summary>What the top of an island looks like.</summary>
-public enum IslandStyle : byte { Rolling, Bowl, Terraces, Ridge, Spires }
+/// <remarks>Those after Spires are only found where nobody ever built.</remarks>
+public enum IslandStyle : byte { Rolling, Bowl, Terraces, Ridge, Spires, Level, Dunes, Crater, Mesas, Peak }
 
-public enum SiteKind : byte { Wind, Vault, Ruin }
+/// <summary>Town: a large one, for all buildings of an island. Chest: where one stands by itself in the open.</summary>
+public enum SiteKind : byte { Wind, Vault, Ruin, Town, Chest }
 
 /// <summary>A level place on an island where something stands.</summary>
 public readonly record struct IslandSite(SiteKind Kind, Vector3 At, float Radius);
@@ -34,6 +36,8 @@ public sealed partial class IslandShape : IFooting
     public IslandStyle Style { get; }
     /// <summary>What grows there.</summary>
     public Biome Biome { get; }
+    /// <summary>What an island without buildings is about, or null on all others.</summary>
+    public Nature? Nature { get; }
     public string Name { get; }
     public IReadOnlyList<IslandSite> Sites { get; }
     public Vector3[] Vertices { get; }
@@ -43,6 +47,7 @@ public sealed partial class IslandShape : IFooting
 
     private readonly Noise _noise;
     private readonly uint _seed;
+    public uint Seed => _seed;
     private readonly float _ridge;
     private readonly (Vector2 At, float Height, float Width)[] _spires = [];
 
@@ -67,10 +72,16 @@ public sealed partial class IslandShape : IFooting
         _rooted = new(GrowRooted);
         _ruins = new(Build);
         _vault = new(PlanVault);
-        _walls = new(() => [.. _ruins.Value.Walls, .. _vault.Value.Walls]);
+        _town = new(PlanTown);
+        _walls = new(() => [.. _ruins.Value.Walls, .. _vault.Value.Walls, .. Town?.Solids ?? []]);
+        _nearWalls = new(() => new Nearby<Building.SolidBox>(Walls, radius, w => (Flat(w.Center), w.Size.Length() / 2f)));
+        _nearPlots = new(() => new Nearby<Towns.Plot>(Town?.Plots ?? [], radius, p => (p.At, p.Half.Length())));
         _hideout = new(PlanHideout);
         _camp = new(BuildCamp);
         Radius = radius;
+        Theme = ThemeOf(seed, radius);
+        Wonders = Wonders.On(seed, radius);
+        _embers = new(LayFires);
         if (Far)
             (Segments, Rings, Under) = (128, 40, 14);
         Depth = radius * 0.7f;
@@ -79,6 +90,11 @@ public sealed partial class IslandShape : IFooting
         Style = (IslandStyle)dice.Next(5);
         Biome = (Biome)(1 + dice.Next(5));
         Name = NameFrom(ref dice, Style);
+        if (Theme == Towns.IslandTheme.Wild)
+        {
+            Nature = new Nature(seed, Wonders.Snows);
+            (Style, Biome) = (Nature.Style, Nature.Ground);
+        }
         _ridge = dice.Between(0f, MathF.PI);
         if (Style == IslandStyle.Spires)
         {
@@ -87,8 +103,18 @@ public sealed partial class IslandShape : IFooting
             for (int i = 0; i < _spires.Length; i++)
                 _spires[i] = (dice.InDisc(radius * 0.7f), dice.Between(9f, 18f) * larger, dice.Between(9f, 13f) * larger);
         }
-        Sites = PlaceSites(ref dice);
+        Sites = Theme switch { Towns.IslandTheme.Vault => PlaceSites(ref dice), Towns.IslandTheme.Wild => PlaceWild(), _ => PlaceTown() };
+        if (!HasVault)
+            Name = TitleOf();
+        if (Wonders.Stream != StreamKind.None && (_stream = PlanStream()).Length == 0)
+            Wonders = Wonders with { Stream = StreamKind.None };
+        // A bed that is only a few meters wide would fall through between larger triangles.
+        if (_stream.Length > 0)
+            (Segments, Rings) = Far ? (240, 80) : (168, 56);
 
+        var rims = new float[Segments];
+        for (int s = 0; s < Segments; s++)
+            rims[s] = MathF.SinCos(MathF.Tau * s / Segments) is var (sin, cos) && EdgeAt(cos, sin) is var far ? TopAt(cos * far, sin * far) : 0f;
         var vertices = new List<Vector3>();
         for (int side = 0; side < 2; side++)
         {
@@ -99,7 +125,7 @@ public sealed partial class IslandShape : IFooting
                 {
                     float angle = MathF.Tau * s / Segments, t = ring / (float)rings;
                     float x = MathF.Cos(angle), z = MathF.Sin(angle), edge = EdgeAt(x, z), r = edge * t;
-                    float rim = TopAt(x * edge, z * edge);
+                    float rim = rims[s];
                     float y = side == 0
                         ? TopAt(x * r, z * r)
                         : rim - (Depth + rim) * MathF.Sqrt(1f - t * t) * (1f + 0.25f * _noise.At(x * r * 0.12f + 50f, z * r * 0.12f));
@@ -114,9 +140,11 @@ public sealed partial class IslandShape : IFooting
         AddSide(indices, 1 + Rings * Segments, Under, flip: true);
         Indices = [.. indices];
         Highest = Vertices.Max(v => v.Y);
+        if (Sites[0].Kind == SiteKind.Town)
+            Highest = MathF.Max(Highest, Sites[0].At.Y + Roofs);
     }
 
-    /// <summary>The highest point above the island's origin.</summary>
+    /// <summary>The highest point above the island's origin. With buildings, a little above the highest of them.</summary>
     public float Highest { get; }
 
     public IslandSite Site(SiteKind kind) => Sites.First(s => s.Kind == kind);
@@ -131,14 +159,16 @@ public sealed partial class IslandShape : IFooting
             float away = Vector2.Distance(new(x, z), new(site.At.X, site.At.Z)) - site.Radius - SiteRoom;
             if (away <= 0f)
                 return site.At.Y;
-            if (away < SiteBlend)
-                height += (site.At.Y - height) * (1f - Smooth(away / SiteBlend));
+            if (BlendOf(site) is var blend && away < blend)
+                height += (site.At.Y - height) * (1f - Smooth(away / blend));
         }
-        return height;
+        return Cut(x, z, height);
     }
 
     /// <summary>The ground without any sites.</summary>
-    private float Wild(float x, float z)
+    private float Wild(float x, float z) => Nature is { } nature ? Bare(x, z) * nature.Relief : Bare(x, z);
+
+    private float Bare(float x, float z)
     {
         float wide = 0.03f * MathF.Min(1f, Usual / Radius), hills = _noise.Fractal(x * wide, z * wide, 3), out2 = (x * x + z * z) / (Radius * Radius);
         switch (Style)
@@ -163,6 +193,25 @@ public sealed partial class IslandShape : IFooting
                     height += tall * Smooth(1f - Vector2.Distance(at, new(x, z)) / width);
                 return height;
             }
+            case IslandStyle.Level:
+                return hills * Radius * 0.035f;
+            case IslandStyle.Dunes:
+            {
+                // Long waves of sand that lean over a little
+                float along = (x * MathF.Cos(_ridge) + z * MathF.Sin(_ridge)) / (34f * MathF.Max(1f, Radius / Usual)) + _noise.At(x * 0.012f, z * 0.012f) * 0.9f, part = along - MathF.Floor(along);
+                float wave = part < 0.68f ? Smooth(part / 0.68f) : Smooth((1f - part) / 0.32f);
+                return (wave * (0.6f + 0.4f * _noise.At(x * 0.02f + 9f, z * 0.02f)) * 4.6f + hills * 2f) * MathF.Max(1f, Radius / Usual);
+            }
+            case IslandStyle.Crater:
+            {
+                float rim = (MathF.Sqrt(out2) - 0.6f) / 0.27f;
+                return Radius * (0.17f * Smooth(1f - MathF.Abs(rim)) + 0.05f * hills);
+            }
+            case IslandStyle.Mesas:
+                // Level on top and below, with a way up where the slope is long
+                return Radius * (0.13f * Smooth((hills - 0.02f) / 0.16f) + 0.03f * hills);
+            case IslandStyle.Peak:
+                return Radius * (0.34f * Smooth(1f - MathF.Sqrt(out2) / 0.72f) - 0.03f + 0.06f * hills);
             default:
                 return hills * Radius * 0.13f;
         }

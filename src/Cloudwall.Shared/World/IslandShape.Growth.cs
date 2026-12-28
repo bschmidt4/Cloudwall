@@ -1,5 +1,6 @@
 using System.Numerics;
 using Cloudwall.Shared.Building;
+using Cloudwall.Shared.Sim;
 
 namespace Cloudwall.Shared.World;
 
@@ -24,10 +25,10 @@ public sealed partial class IslandShape
 
     /// <summary>Every tree and boulder. They stand for as long as the island does.</summary>
     public IReadOnlyList<Prop> Rooted => _rooted.Value;
-    /// <summary>What is left of the ruins, the vault, everything that belongs to its puzzle, and the chests. Not the door of the vault. Solid, and nobody can see or strike through.</summary>
+    /// <summary>What is left of the ruins, all buildings, the vault, everything that belongs to its puzzle, and the chests. Not the door of the vault. Solid, and nobody can see or strike through.</summary>
     public IReadOnlyList<SolidBox> Walls => _walls.Value;
-    /// <summary>One in each ruin. That in the vault is not among them.</summary>
-    public IReadOnlyList<ChestSpot> Chests => _ruins.Value.Chests;
+    /// <summary>One in each ruin, and some in buildings. That in the vault is not among them.</summary>
+    public IReadOnlyList<ChestSpot> Chests => Town?.Chests ?? _ruins.Value.Chests;
 
     /// <summary>Branches, stones and plants to pick, picked or not.</summary>
     public IReadOnlyList<Prop> Small(WildRules? wild)
@@ -59,11 +60,21 @@ public sealed partial class IslandShape
     /// <summary>Whether something solid is this close to a place on the ground.</summary>
     public bool Covers(Vector2 at, float reach)
     {
+        if (RootedNear(at, reach))
+            return true;
+        foreach (int i in _nearWalls.Value.At(at, reach))
+            if (_nearWalls.Value.All[i] is var wall && (Vector3.Distance(wall.Center, new Vector3(at.X, wall.Center.Y, at.Y)) < wall.Size.Length() / 2f + reach && wall.DistanceTo(new Vector3(at.X, wall.Center.Y, at.Y)) < reach))
+                return true;
+        return false;
+    }
+
+    /// <summary>Whether something could grow there: nothing was built, no water runs, and neither fire nor lava is close.</summary>
+    public bool Fertile(Vector2 at, float away) => Unbuilt(at, away) && (_stream.Length == 0 || (Wonders.Stream == StreamKind.Lava ? !ByStream(at, 2.5f) : float.IsNaN(StreamAt(at.X, at.Y, out _)))) && Embers?.Squares.ContainsKey(Wildfire.SquareAt(at.X, at.Y)) != true;
+
+    private bool RootedNear(Vector2 at, float reach)
+    {
         foreach (var p in Rooted)
             if (Vector2.Distance(Flat(p.Position), at) < p.Radius + reach)
-                return true;
-        foreach (var wall in Walls)
-            if (Vector3.Distance(wall.Center, new Vector3(at.X, wall.Center.Y, at.Y)) < wall.Size.Length() / 2f + reach && wall.DistanceTo(new Vector3(at.X, wall.Center.Y, at.Y)) < reach)
                 return true;
         return false;
     }
@@ -76,20 +87,29 @@ public sealed partial class IslandShape
     /// <summary>A place in fairly level ground away from the edge and from everything that was built, or null.</summary>
     private Vector3? Place(ref Dice dice, float slope, float clear)
     {
-        var at = dice.InDisc(Radius * 0.88f);
+        return Stand(dice.InDisc(Radius * 0.88f), slope, clear);
+    }
+
+    /// <summary>The same for about this place.</summary>
+    private Vector3? Stand(Vector2 at, float slope, float clear)
+    {
         at = new Vector2(MathF.Round(at.X * 4f) / 4f, MathF.Round(at.Y * 4f) / 4f);
         float y = GroundAt(at.X, at.Y);
         foreach (var (dx, dz) in (ReadOnlySpan<(float, float)>)[(2f, 0f), (-2f, 0f), (0f, 2f), (0f, -2f)])
             if (!(MathF.Abs(GroundAt(at.X + dx, at.Y + dz) - y) < slope))
                 return null;
+        if (!Unbuilt(at, clear) || ByStream(at, clear))
+            return null;
         foreach (var site in Sites)
-            if (Vector2.Distance(at, Flat(site.At)) < (site.Kind == SiteKind.Vault ? GridHalf * GridStep * 1.42f : site.Radius) + clear)
+            if (site.Kind != SiteKind.Town && Vector2.Distance(at, Flat(site.At)) < (site.Kind == SiteKind.Vault ? GridHalf * GridStep * 1.42f : site.Radius) + clear)
                 return null;
         return new Vector3(at.X, MathF.Round(y * 256f) / 256f, at.Y);
     }
 
     private Prop[] GrowRooted()
     {
+        if (Nature is { } nature)
+            return GrowWild(nature);
         // How many trees and boulders there are on an island of 70 m.
         var (kind, trees, rocks) = Biome switch
         {
@@ -103,13 +123,16 @@ public sealed partial class IslandShape
         else if (trees + rocks > Prop.FirstFind)
             (trees, rocks) = (Prop.FirstFind - Math.Min(rocks, 16), Math.Min(rocks, 16));
         var all = new List<Prop>();
-        for (int i = 0; i < trees + rocks; i++)
+        // Those that people planted between their houses
+        foreach (var at in (Town?.Trees ?? []).Take(trees))
+            all.Add(new Prop(kind, new Vector3(at.X, Heart.Y, at.Y), Prop.SmallestTree + 0.3f, at.X, (byte)all.Count));
+        for (int i = all.Count; i < trees + rocks; i++)
         {
             var dice = DiceFor(1, i);
             for (int tries = 0; tries < 8; tries++)
             {
                 // Nothing may stand in the wind, or gliders would hit it.
-                if (Place(ref dice, 1.6f, 4f) is not { } at || all.Any(p => Vector2.Distance(Flat(p.Position), Flat(at)) < 4f))
+                if (Place(ref dice, 1.6f, 4f) is not { } at || !Fertile(Flat(at), 0f) || all.Any(p => Vector2.Distance(Flat(p.Position), Flat(at)) < 4f))
                     continue;
                 float size = dice.Between(0f, 1f), yaw = dice.Between(0f, MathF.Tau);
                 all.Add(i < trees ? new Prop(Biome == Biome.Forest && dice.Next(3) == 0 ? PropKind.Pine : kind, at, Prop.SmallestTree + size * 0.6f, yaw, (byte)i)
@@ -131,7 +154,7 @@ public sealed partial class IslandShape
             {
                 var dice = DiceFor(what, spot);
                 for (int tries = 0; tries < 4; tries++)
-                    if (Place(ref dice, 1.8f, 0.5f) is { } at && !Covers(Flat(at), 0.5f) && all.TrueForAll(p => Vector2.Distance(Flat(p.Position), Flat(at)) > 1f))
+                    if (Place(ref dice, 1.8f, 0.5f) is { } at && Fertile(Flat(at), 0f) && !Covers(Flat(at), 0.5f) && all.TrueForAll(p => Vector2.Distance(Flat(p.Position), Flat(at)) > 1f))
                     {
                         all.Add(new Prop(kind, at, 0.85f + dice.Between(0f, 0.35f), dice.Between(0f, MathF.Tau), (byte)spot));
                         break;
@@ -141,13 +164,15 @@ public sealed partial class IslandShape
         }
         int find = Prop.FirstFind, plant = Prop.FirstPlant;
         // There is only room for so many. On the largest islands there are fewer of all kinds, rather than none of the last ones.
-        float Room(float chances, int spots) => Far ? MathF.Min(1f, spots / MathF.Max(chances * squares + 4f, 1f)) : 1f;
+        float Room(float chances, int spots) => Far || Nature != null ? MathF.Min(1f, spots / MathF.Max(chances * squares + 4f, 1f)) : 1f;
         var (branches, stones) = Biome switch { Biome.Forest => (0.09f, 0.02f), Biome.Canyon => (0.04f, 0.05f), Biome.Mountains => (0.03f, 0.05f), _ => (0.04f, 0.03f) };
-        float finds = Room(branches + stones, Prop.FirstPlant - Prop.FirstFind), plants = Room(wild?.Plants.Sum(p => p.Grows.GetValueOrDefault(Biome)) ?? 0f, Prop.Spots - Prop.FirstPlant);
+        if (Nature is { } nature)
+            (branches, stones) = nature.Full switch { Fullness.Bare => (0f, 0f), Fullness.Sparse => (nature.Trees.Count > 0 ? 0.015f : 0f, 0.01f), _ => (nature.Trees.Count > 0 ? branches : 0f, stones) };
+        float finds = Room(branches + stones, Prop.FirstPlant - Prop.FirstFind), plants = Room(wild?.Plants.Sum(ChanceOf) ?? 0f, Prop.Spots - Prop.FirstPlant);
         Grow(2, PropKind.Branch, branches * finds, ref find, Prop.FirstPlant);
         Grow(2, PropKind.Stone, stones * finds, ref find, Prop.FirstPlant);
         foreach (var kind in wild?.Plants ?? [])
-            Grow(3, kind.Kind, kind.Grows.GetValueOrDefault(Biome) * plants, ref plant, Prop.Spots);
+            Grow(3, kind.Kind, ChanceOf(kind) * plants, ref plant, Prop.Spots);
         return [.. all];
     }
 
@@ -161,6 +186,13 @@ public sealed partial class IslandShape
         int number = 0;
         foreach (var site in Sites)
         {
+            if (site.Kind == SiteKind.Chest)
+            {
+                float facing = DiceFor(14, number++).Between(0f, MathF.Tau);
+                chests.Add(new ChestSpot(site.At, facing));
+                walls.Add(new SolidBox(site.At + new Vector3(0f, ChestSize.Y / 2f, 0f), ChestSize, Quaternion.CreateFromAxisAngle(Vector3.UnitY, facing)));
+                continue;
+            }
             if (site.Kind != SiteKind.Ruin)
                 continue;
             var dice = DiceFor(4, number++);

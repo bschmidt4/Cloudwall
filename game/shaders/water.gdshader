@@ -6,13 +6,19 @@ render_mode cull_disabled, shadows_disabled;
 global uniform vec3 sky_shine;
 uniform sampler2D picture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float falling = 0.0;
+// On an island, which carries its rivers along, and whether it is lava
+uniform bool rides = false;
+uniform bool molten = false;
 varying vec3 world;
 varying float mud;
+// Measured from the middle of the island, if it is on one
+varying vec3 lies_at;
 
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	mud = land_at(land_uv(world.xz), MARKS).b;
-	float stirs = falling > 0.5 ? 0.0 : rippled(world.xz);
+	lies_at = rides ? VERTEX : world;
+	mud = rides ? 0.0 : land_at(land_uv(world.xz), MARKS).b;
+	float stirs = rides || falling > 0.5 ? 0.0 : rippled(world.xz);
 	if (stirs > 0.0) {
 		// Waves shorter than two corners apart only show in the light.
 		float lift = ripple(world.xz).x * 0.4 + (ripple(world.xz + vec2(0.25, 0.0)).x + ripple(world.xz - vec2(0.25, 0.0)).x + ripple(world.xz + vec2(0.0, 0.25)).x + ripple(world.xz - vec2(0.0, 0.25)).x) * 0.15;
@@ -34,7 +40,7 @@ void fragment() {
 	vec2 waves = vec2(TIME * 0.18, TIME * 0.11);
 	// Whatever moves in it: which way the surface leans, and foam
 	vec2 leans = vec2(0.0);
-	float foam = 0.0, stirs = falling > 0.5 ? 0.0 : rippled(world.xz);
+	float foam = 0.0, stirs = rides || falling > 0.5 ? 0.0 : rippled(world.xz);
 	if (stirs > 0.0) {
 		const float e = 0.125;
 		leans = vec2(ripple(world.xz + vec2(e, 0.0)).x - ripple(world.xz - vec2(e, 0.0)).x, ripple(world.xz + vec2(0.0, e)).x - ripple(world.xz - vec2(0.0, e)).x) / (2.0 * e) * stirs;
@@ -45,7 +51,7 @@ void fragment() {
 		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(-leans.x, 1.0, -leans.y)), 0.0)).xyz);
 	}
 	// The painted lines are seen through the waves.
-	vec2 lies = world.xz + leans * 1.5;
+	vec2 lies = lies_at.xz + leans * 1.5;
 	vec3 near = carried(lies + waves, flow, 5.0), wide = carried(lies.yx - waves * 1.7, flow.yx, 17.0);
 	vec3 lines = mix(near * 0.6 + wide * 0.4, wide, far);
 	vec3 c = lines * mix(vec3(1.0, 1.05, 1.0), vec3(0.42, 0.52, 0.72), depth);
@@ -60,10 +66,10 @@ void fragment() {
 	float froth = smoothstep(0.72 - foam * 0.75, 0.86 - foam * 0.62, near.g * 0.55 + wide.g * 0.35 + foam * 0.2) * smoothstep(0.02, 0.2, foam);
 	c = mix(c, vec3(0.90, 0.97, 0.99), froth * 0.85 * (1.0 - mud * 0.6));
 	// Foam comes and goes along the shore.
-	float shore = smoothstep(0.075, 0.02, depth - 0.03 * sin(TIME * 0.9 + vnoise(world.xz * 0.3) * 9.0)) * smoothstep(0.3, 0.55, near.r + near.g * 0.6);
+	float shore = smoothstep(0.075, 0.02, depth - 0.03 * sin(TIME * 0.9 + vnoise(lies_at.xz * 0.3) * 9.0)) * smoothstep(0.3, 0.55, near.r + near.g * 0.6);
 	c = mix(c, vec3(0.88, 0.96, 0.98), shore * 0.85 * (1.0 - mud * 0.85));
 	if (falling > 0.5) {
-		float s = texture(picture, vec2((world.x + world.z) * 0.07, -world.y * 0.02 - TIME * 0.45)).g * 0.6 + texture(picture, vec2((world.x - world.z) * 0.16, -world.y * 0.035 - TIME * 0.7)).g * 0.4;
+		float s = texture(picture, vec2((lies_at.x + lies_at.z) * 0.07, -lies_at.y * 0.02 - TIME * 0.45)).g * 0.6 + texture(picture, vec2((lies_at.x - lies_at.z) * 0.16, -lies_at.y * 0.035 - TIME * 0.7)).g * 0.4;
 		c = mix(vec3(0.20, 0.50, 0.66), vec3(0.95, 0.99, 1.0), smoothstep(0.28, 0.62, s));
 		depth = 0.5;
 	}
@@ -75,7 +81,14 @@ void fragment() {
 		EMISSION = shows.rgb * much;
 	}
 	ALBEDO = c;
-	ALPHA = falling > 0.5 ? 0.95 : max(mix(mix(0.6, 0.8, mud), 0.94, clamp(depth * 2.0, 0.0, 1.0)), max(shore * 0.9, low * 0.9));
+	ALPHA = falling > 0.5 ? 0.95 * COLOR.a : max(mix(mix(0.6, 0.8, mud), 0.94, clamp(depth * 2.0, 0.0, 1.0)), max(shore * 0.9, low * 0.9));
+	if (molten) {
+		vec3 lava = falling > 0.5 ? texture(picture, vec2((lies_at.x + lies_at.z) * 0.13, -lies_at.y * 0.05 - TIME * 0.22)).rgb : carried(lies_at.xz, flow * 0.4, 6.0);
+		// A crust forms along its banks.
+		ALBEDO = lava * mix(0.35, 1.0, smoothstep(0.02, 0.12, depth));
+		EMISSION = lava * lava * mix(0.4, 2.2, smoothstep(0.02, 0.14, depth)) * (1.0 + 0.2 * sin(TIME * 0.8 + lies_at.x * 0.1));
+		ALPHA = falling > 0.5 ? COLOR.a : 1.0;
+	}
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }

@@ -156,7 +156,7 @@ public sealed class GlidePilot : IPilot
                 {
                     _session.GiveItem(_session.Data.Items.First(i => i.Glide > 0f).Index, 1);
                     foreach (var f in _session.Frames.All)
-                        GD.Print($"[island] {f.Id} {f.ShapeSeed} {f.PositionAt(tick).X:0} {f.PositionAt(tick).Z:0}");
+                        GD.Print($"[island] {f.Id} {f.ShapeSeed} {f.PositionAt(tick).X:0} {f.PositionAt(tick).Z:0} {Time.GetUnixTimeFromSystem():0}");
                 }
                 _island = _session.Frames.All.Where(f => (f.LeavesAt - tick) * SimConfig.TickDelta > 150)
                     .Select(f => (Frame: f, At: f.PositionAt(tick + 300))).Select(f => (f.Frame, Gap: NVector2.Distance(RimBy(new(f.At.X, f.At.Z)), new(f.At.X, f.At.Z)) - f.Frame.Radius))

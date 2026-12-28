@@ -157,7 +157,7 @@ public sealed partial class GameServer
         {
             Placed lies = Frames.At(p.State.Frame, CurrentTick);
             foreach (var prop in island.Rooted)
-                if (lies.ToWorld(prop.Perch(island.Biome)) is var top && Flat(top, middle) < PerchWithin)
+                if (lies.ToWorld(island.PerchOf(prop)) is var top && Flat(top, middle) < PerchWithin)
                     tops.Add((top, 0, prop.Kind == PropKind.Rock));
         }
         if (Builds != null)

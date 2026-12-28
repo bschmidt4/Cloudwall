@@ -114,7 +114,7 @@ public sealed partial class GameServer
             if (dice.Between(0f, 1f) >= rules.AtIslands && !island.Shape.Far)
                 continue;
             float around = island.Frame.Radius + AroundIsland;
-            NewFlyer(island.Id, new Vector3(0f, island.Shape.Site(SiteKind.Vault).At.Y - LowerBy, 0f), seed % 2 == 0 ? around : -around, phase, seed);
+            NewFlyer(island.Id, new Vector3(0f, island.Shape.Heart.Y - LowerBy, 0f), seed % 2 == 0 ? around : -around, phase, seed);
             any = true;
         }
         if (any)

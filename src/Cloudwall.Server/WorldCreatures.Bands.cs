@@ -37,9 +37,13 @@ public sealed partial class WorldCreatures
         Beast,
         /// <summary>Those who fly a ship. Each has a post.</summary>
         Crew,
+        /// <summary>Those who took over the buildings of an island. They stay near its square.</summary>
+        Garrison,
+        /// <summary>Warriors who fight strangers one after the other, while the others watch. Their chief comes last.</summary>
+        Order,
     }
 
-    /// <param name="size">For a camp, 0 to 2.</param>
+    /// <param name="size">For a camp, 0 to 2. For a garrison, how many meters around its middle they stand.</param>
     /// <param name="strength">How many times as strong they are, or null if that goes by the place.</param>
     public sealed partial class Band(BandKind kind, int size, IReadOnlyList<CreatureRules> crew, float? strength = null)
     {
@@ -76,7 +80,7 @@ public sealed partial class WorldCreatures
 
         /// <summary>What belongs there, measured from its middle.</summary>
         public List<(ObjectForm Form, Vector2 At, float Yaw)> Things => Kind switch { BandKind.Camp => CampPlan.Of(Size, Turn), BandKind.Robbers => CampPlan.Halt(Turn), _ => [] };
-        internal float Radius => Kind switch { BandKind.Camp => CampPlan.RadiusOf(Size), BandKind.Robbers => 5f, _ => 0f };
+        internal float Radius => Kind switch { BandKind.Camp => CampPlan.RadiusOf(Size), BandKind.Robbers => 5f, BandKind.Garrison or BandKind.Order => Size, _ => 0f };
     }
 
     /// <summary>How far from their camp they go after whoever shot at them from out of reach. People have to stay near enough that nobody vanishes meanwhile.</summary>
@@ -289,7 +293,7 @@ public sealed partial class WorldCreatures
             if (band.Kind == BandKind.Ambush)
                 at = band.Members.Count < band.Hideouts.Length && band.Hideouts[band.Members.Count] is var hideout && CanStand(hideout, null, out _) ? hideout : Hideout(band, band.Members.Count) ?? at;
             else if (band.Kind != BandKind.Beast)
-                for (int tries = 0; tries < 40; tries++)
+                for (int tries = 0; tries < 120; tries++)
                 {
                     (float sin, float cos) = MathF.SinCos(_random.NextSingle() * MathF.Tau);
                     at = band.At + new Vector2(sin, cos) * (2.4f + _random.NextSingle() * (band.Radius - 3.6f));
@@ -357,7 +361,9 @@ public sealed partial class WorldCreatures
                     Rouse(c, p, tick, here);
                     return;
                 }
-        if (tick >= c.NextStrike && Notices(c, here, people, waits ? _bandits?.Ambushes.Notice ?? c.Rules.Alarm : c.Rules.Alarm * (night ? c.Rules.Attack!.AtNight : 1f)) is { } near && Cares(c, near, tick))
+        if (band.Kind == BandKind.Order && Stands(c, band, tick, here))
+            return;
+        if (tick >= c.NextStrike && Notices(c, here, people, waits ? _bandits?.Ambushes.Notice ?? c.Rules.Alarm : c.Rules.Alarm * (band.Kind == BandKind.Order ? Challenge : night ? c.Rules.Attack!.AtNight : 1f)) is { } near && Cares(c, near, tick))
         {
             if (waits)
             {
@@ -368,7 +374,7 @@ public sealed partial class WorldCreatures
             Go(c, Leg.Standing(tick, here, Leg.FacingTo(here, near.Flat), Stance.Warns));
             return;
         }
-        bool camps = band.Kind is BandKind.Camp or BandKind.Robbers;
+        bool camps = band.Kind is BandKind.Camp or BandKind.Robbers or BandKind.Garrison or BandKind.Order;
         float far = camps ? MathF.Max(0f, Vector2.Distance(here, band.At) - Grounds(band)) : Vector2.Distance(here, c.Home);
         // On another deck, right below its post for example
         if (mans && (c.HomeHigh = OnGround(c.Home).Y) is var post && MathF.Abs(c.High - post) > 1f)
@@ -390,6 +396,30 @@ public sealed partial class WorldCreatures
             Wander(c, tick, here);
         else if (c.Trail.Latest.Over(tick) && c.Trail.Latest.Stance != Stance.Lurks)
             Go(c, Leg.Standing(tick, here, Leg.FacingTo(here, band.At), Stance.Lurks));
+    }
+
+    /// <summary>From how many times as far as usual warriors come toward someone.</summary>
+    private const float Challenge = 2f;
+
+    /// <summary>Whether it is not the turn of one of the warriors, who then watches the one who fights.</summary>
+    private bool Stands(Creature c, Band band, uint tick, Vector2 here)
+    {
+        var fights = band.Members.FirstOrDefault(o => o != c && o.Mood != Mood.Calm);
+        if (fights == null)
+            return c.Rules.Kind == CreatureKind.Chief && band.Members.Any(o => o.Rules.Kind != CreatureKind.Chief) && KeepsOut(c, tick, here);
+        var there = fights.Trail.At(tick);
+        if (Vector2.Distance(here, there) < 4f)
+            Head(c, tick, here, MathF.Atan2(here.Y - there.Y, here.X - there.X), c.Rules.Walk, 2.5f);
+        else if (c.Trail.Latest.Over(tick))
+            Eye(c, tick, here, there);
+        c.Errand = 0;
+        return true;
+    }
+
+    private bool KeepsOut(Creature c, uint tick, Vector2 here)
+    {
+        Wander(c, tick, here);
+        return true;
     }
 
     /// <summary>Whom one of a band goes for: still the same, unless they are gone or someone else is much closer.</summary>

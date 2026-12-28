@@ -10,12 +10,14 @@ namespace Cloudwall.Game.Client;
 /// Grass that burns: flames, embers, smoke and light over it. The black ground and the missing blades are drawn by ground.gdshader and
 /// sward.gdshader, which look it up in a picture of the squares around the viewer that is kept here.
 /// </summary>
-public partial class FireField(Wildfire fires) : Node3D
+public partial class FireField(Wildfire fires, bool paints = true) : Node3D
 {
     /// <summary>How many squares the picture is wide. It repeats itself, so that it never has to be moved.</summary>
     private const int Wide = 128;
     private const float FlamesSeen = 150f, SmokeSeen = 220f, EmbersSeen = 45f;
     private const int Lights = 8;
+    /// <summary>Fires that never go out have had time to grow.</summary>
+    private float Large => paints ? 1f : 2.3f;
     private const double PaintEvery = 0.1;
 
     private readonly MultiMeshInstance3D _flames = Flames.Many(Flames.Kind.Flame), _embers = Flames.Many(Flames.Kind.Ember), _smoke = Flames.Many(Flames.Kind.Smoke);
@@ -29,6 +31,15 @@ public partial class FireField(Wildfire fires) : Node3D
 
     public FireField() : this(null!) { }
 
+    /// <summary>For fires on an island, which has no black ground and moves: the number of the tick, and how hard the wind blows.</summary>
+    public static Func<(double Tick, float Wind)> Now { get; set; } = () => (0.0, 0.2f);
+
+    public override void _Process(double delta)
+    {
+        if (!paints && GetViewport().GetCamera3D() is { } camera && ToLocal(camera.GlobalPosition) is var eye && Now() is var (tick, wind))
+            Draw(tick, eye, wind);
+    }
+
     public override void _Ready()
     {
         foreach (var many in new[] { _smoke, _flames, _embers })
@@ -38,13 +49,19 @@ public partial class FireField(Wildfire fires) : Node3D
         }
         for (int i = 0; i < Lights; i++)
             AddChild(_lights[i] = new OmniLight3D { LightColor = Flames.Light, OmniRange = 13f, OmniAttenuation = 1f, LightSpecular = 0f, Visible = false });
+        if (!paints)
+            return;
         _image = Image.CreateFromData(Wide, Wide, false, Image.Format.Rg8, _dots);
         _picture = ImageTexture.CreateFromImage(_image);
         RenderingServer.GlobalShaderParameterSet("burnt", _picture);
         RenderingServer.GlobalShaderParameterSet("burnt_from", new Vector4(0f, 0f, 0f, 0f));
     }
 
-    public override void _ExitTree() => RenderingServer.GlobalShaderParameterSet("burnt_from", new Vector4(0f, 0f, 0f, 0f));
+    public override void _ExitTree()
+    {
+        if (paints)
+            RenderingServer.GlobalShaderParameterSet("burnt_from", new Vector4(0f, 0f, 0f, 0f));
+    }
 
     private static float Chance(int x, int z, int which)
     {
@@ -61,7 +78,7 @@ public partial class FireField(Wildfire fires) : Node3D
         if (squares.Count == 0 && _clean)
             return;
         // A moment goes by between two pictures of the ground, but the flames grow with each.
-        bool paint = (_wait -= GetProcessDeltaTime()) <= 0.0;
+        bool paint = paints && (_wait -= GetProcessDeltaTime()) <= 0.0;
         if (paint)
         {
             _wait = PaintEvery;
@@ -92,7 +109,7 @@ public partial class FireField(Wildfire fires) : Node3D
             for (int i = 0; i < many && away < FlamesSeen; i++)
             {
                 // Mostly low ones, and a tall one here and there
-                float luck = Chance(x, z, i), tall = (0.3f + 0.75f * luck * luck) * (many switch { 12 => 1f, 7 => 1.15f, 4 => 1.4f, _ => 1.8f });
+                float luck = Chance(x, z, i), tall = (0.3f + 0.75f * luck * luck) * Large * (many switch { 12 => 1f, 7 => 1.15f, 4 => 1.4f, _ => 1.8f });
                 // They huddle in threes, the way tufts burn, with the largest in the middle.
                 int tuft = i / 3;
                 float huddle = i % 3 == 0 ? 0f : 0.34f;

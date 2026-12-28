@@ -387,7 +387,7 @@ public static partial class Locomotion
             if (s.Gliding)
                 (horizontal, vertical) = Glide(ref s, feet, vertical, move, direction, input.YawRadians, frames, tick);
             else
-                vertical = MathF.Max(vertical - Gravity * dt, -MaxFallSpeed);
+                vertical = MathF.Max(vertical - Gravity * frames.PullAt(s.Frame) * dt, -MaxFallSpeed);
             grounded = SlideThroughAir(ref feet, ref horizontal, ref vertical, world, out Vector3 wall);
             if (!grounded && vertical is < 1f and > -MaxGrabSpeed && (input.Buttons & Buttons.Drop) == 0 && !loaded && TryGrab(ref s, feet, wall, direction, world))
                 horizontal = new Vector3(vertical = 0f);

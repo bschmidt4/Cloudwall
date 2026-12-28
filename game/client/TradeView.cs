@@ -101,9 +101,9 @@ public partial class TradeView(ClientSession session) : PanelContainer
         Refresh();
     }
 
-    private void OnDealt(TradeResult result, int coins) => _says.Text = Says(result, coins);
+    private void OnDealt(TradeResult result, int coins) => _says.Text = Says(result, coins, session.Data);
 
-    public static string Says(TradeResult result, int coins) => result switch
+    public static string Says(TradeResult result, int coins, GameData data) => result switch
     {
         TradeResult.Bought => $"You paid {Coins(coins)}.",
         TradeResult.Sold => $"You got {Coins(coins)}.",
@@ -120,6 +120,11 @@ public partial class TradeView(ClientSession session) : PanelContainer
         TradeResult.Grudge => "The trader has heard what you did to one of them, and won't deal with you for a while.",
         TradeResult.NotHere => "Traders don't deal this close to where people arrive. Wait until they have walked on.",
         TradeResult.Scared => "The trader is too scared to talk.",
+        TradeResult.Beneath => "They look right past you. Someone like you is beneath them.",
+        TradeResult.Thanks => $"The people here thank you for your help, and give you {Coins(coins)}.",
+        TradeResult.Gift => $"A present for a guest: {(coins < data.Items.Count ? data.Items[coins].Name.ToLowerInvariant() : "something")}.",
+        TradeResult.Robbed => $"Someone took {Coins(coins)} out of your pocket and runs!",
+        TradeResult.GotBack => $"You have your {Coins(coins)} back.",
         _ => "",
     };
 

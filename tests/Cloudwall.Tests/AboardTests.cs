@@ -5,6 +5,7 @@ using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
+using Cloudwall.Shared.World.Towns;
 using Cloudwall.Storage;
 using Xunit;
 
@@ -19,10 +20,11 @@ public sealed class AboardTests : IDisposable
     private static GameData Real => LivingTests.Real;
     private static ushort Item(string id) => Real.Find(id)!.Index;
 
-    internal static GatherTests.Session Start(IWorldStore? store = null, bool tame = true, int? seed = null)
+    /// <param name="any">Whether there are islands of all themes. Otherwise each has a vault.</param>
+    internal static GatherTests.Session Start(IWorldStore? store = null, bool tame = true, int? seed = null, bool any = false)
     {
         var land = GatherTests.Land.Starts[0];
-        return new GatherTests.Session(new Vector3(land.X, GatherTests.Land.HeightAt((int)land.X, (int)land.Z) + 0.1f, land.Z), store, Real, islands: true, tame: tame, islandSeed: seed);
+        return new GatherTests.Session(new Vector3(land.X, GatherTests.Land.HeightAt((int)land.X, (int)land.Z) + 0.1f, land.Z), store, Real, islands: true, tame: tame, islandSeed: seed, themes: any ? null : [IslandTheme.Vault]);
     }
 
     private static WorldIslands.Island First(GatherTests.Session s) => s.Server.Islands!.All.Values.MinBy(i => i.Id)!;
@@ -46,10 +48,10 @@ public sealed class AboardTests : IDisposable
         var stared = new System.Collections.Concurrent.ConcurrentBag<string>();
         Parallel.For(0, 80, seed =>
         {
-            var s = Start(tame: false, seed: seed);
+            var s = Start(tame: false, seed: seed, any: seed % 2 == 0);
             var ann = s.Join("Ann");
             foreach (var (island, herd) in s.Server.Islands!.All.Values.Select(i => (i, s.Server.HerdOn(i.Id)!)).ToList())
-                if (herd.All.Values.FirstOrDefault(c => c.Rules.Attack is { PackMost: 1 }) is { } beast)
+                if (herd.All.Values.FirstOrDefault(c => c.Party == null && c.Rules.Attack is { PackMost: 1 }) is { } beast)
                 {
                     int hurt = 0;
                     ann.Died += (_, _) => hurt++;
@@ -284,7 +286,7 @@ public sealed class AboardTests : IDisposable
     {
         var s = Start(tame: false);
         var ann = s.Join("Ann");
-        var (island, herd) = s.Server.Islands!.All.Values.Select(i => (i, s.Server.HerdOn(i.Id)!)).First(h => h.Item2.All.Values.Any(c => c.Rules.Attack is { PackMost: 1 }));
+        var (island, herd) = s.Server.Islands!.All.Values.Select(i => (i, s.Server.HerdOn(i.Id)!)).First(h => h.Item2.All.Values.Any(c => c.Party == null && c.Rules.Attack is { PackMost: 1 }));
         foreach (var (id, of) in s.Server.Islands.All.Keys.Select(i => (i, s.Server.HerdOn(i)!)))
             foreach (var c in of.All.Values)
             {
@@ -292,7 +294,7 @@ public sealed class AboardTests : IDisposable
                 Assert.False(float.IsNaN(of.PositionOf(c, 1).Y));
             }
         Assert.Equal(s.Server.Islands.All.Keys.Sum(i => s.Server.HerdOn(i)!.All.Count), s.Server.Islands.All.Keys.SelectMany(i => s.Server.HerdOn(i)!.All.Keys).Distinct().Count());
-        var beast = herd.All.Values.First(c => c.Rules.Attack is { PackMost: 1 });
+        var beast = herd.All.Values.First(c => c.Party == null && c.Rules.Attack is { PackMost: 1 });
         Vector3 at = herd.PositionOf(beast, s.Server.CurrentTick);
         s.Server.PutAboard(ann.LocalId, island.Id, Beside(island.Shape, at, 2f));
         s.Run(30);
@@ -411,7 +413,7 @@ public sealed class AboardTests : IDisposable
         {
             using var store = new SqliteWorldStore(path);
             var land = GatherTests.Land.Starts[0];
-            var s = new GatherTests.Session(new Vector3(land.X, GatherTests.Land.HeightAt((int)land.X, (int)land.Z) + 0.1f, land.Z), store, Real, islands: islands);
+            var s = new GatherTests.Session(new Vector3(land.X, GatherTests.Land.HeightAt((int)land.X, (int)land.Z) + 0.1f, land.Z), store, Real, islands: islands, themes: [IslandTheme.Vault]);
             s.Run(5);
             if (things == 0)
                 things = s.Objects.Count;

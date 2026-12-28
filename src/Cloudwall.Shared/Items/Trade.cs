@@ -91,7 +91,10 @@ public sealed record TradeRules(ItemKind Coin, int Parties, float ReturnMinutes,
         return (int)MathF.Floor(kind.Value * stack.Count * BuysFor * (wanted ? WantedFor : 1f) * (stack.Traits != Trait.None ? RelicFor : 1f) * worn + 0.001f);
     }
 
-    public CreatureRules? Of(CreatureKind kind) => kind switch { CreatureKind.Trader => Trader, CreatureKind.Guard => Guard, CreatureKind.Mule => Mule, _ => null };
+    /// <summary>Those who live where traders have their stalls. They are like traders, but have nothing on them.</summary>
+    public CreatureRules Villager { get; } = Trader with { Kind = CreatureKind.Villager, Gives = [] };
+
+    public CreatureRules? Of(CreatureKind kind) => kind switch { CreatureKind.Trader => Trader, CreatureKind.Villager => Villager, CreatureKind.Guard => Guard, CreatureKind.Mule => Mule, _ => null };
 }
 
 /// <summary>What a trader shows someone who talks to them.</summary>
@@ -162,4 +165,12 @@ public enum TradeResult : byte
     NotHere,
     /// <summary>Someone attacks them.</summary>
     Scared,
+    /// <summary>They think someone like that is beneath them.</summary>
+    Beneath,
+    /// <summary>Someone beat the bandits or beasts before their home, and gets coins.</summary>
+    Thanks,
+    /// <summary>They give everyone a present, once. Tells which item instead of how many coins.</summary>
+    Gift,
+    /// <summary>One of them took coins out of someone's pocket, and that person hit them and has the coins back.</summary>
+    Robbed, GotBack,
 }

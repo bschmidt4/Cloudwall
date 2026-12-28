@@ -116,6 +116,8 @@ public sealed partial class GameServer
     /// <summary>Lets fires go on, and forgets those of which nothing can be seen any more. Call once per tick.</summary>
     private void SpreadFires()
     {
+        if (CurrentTick % ScorchEvery == 0)
+            ScorchAboard();
         if (Frames.Fires.Squares.Count == 0)
             return;
         if (CurrentTick % (30 * SimConfig.TickRate) == 0)
@@ -168,6 +170,26 @@ public sealed partial class GameServer
         // A little later than now, so that everyone hears of it before hot air rises there. Otherwise gliders would jump.
         if (CanBurn(next, by, out float ground) && MathF.Abs(ground - blaze.Ground) < 2.5f)
             Catch(next, ground, steps - 1, by, CurrentTick + NewsTicks);
+    }
+
+    private const float LavaHarm = 12f;
+
+    /// <summary>The same on islands whose fires never go out, and for whoever wades through lava.</summary>
+    private void ScorchAboard()
+    {
+        if (_options.Data.Combat is not { } combat)
+            return;
+        foreach (var p in _players.Values.ToList())
+        {
+            if (IslandOf(p) is not { Wonders: { } its } shape || !its.Burns && its.Stream != StreamKind.Lava || p.Soars != null || InPeace(p, combat))
+                continue;
+            Vector3 at = p.State.Position;
+            bool lava = its.Stream == StreamKind.Lava && shape.StreamAt(at.X, at.Z, out _) > at.Y - 0.1f;
+            if (!lava && (shape.Embers?.Squares.TryGetValue(Wildfire.SquareAt(at.X, at.Z), out var blaze) != true || at.Y - blaze.Ground is < -1f or > FlameHeight || DodgesNow(p)
+                || _wards.Any(w => Vector3.Distance(PlaceOf(w), p.World + new Vector3(0f, 1f, 0f)) <= w.Kind.Reach)))
+                continue;
+            Hurt(p, lava ? LavaHarm : ScorchHarm, DeathCause.Burnt);
+        }
     }
 
     /// <summary>Burns whoever stands in the flames.</summary>

@@ -6,6 +6,8 @@ using Cloudwall.Game.World;
 using Cloudwall.Shared;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
+using Cloudwall.Shared.World.Towns;
 using Godot;
 
 namespace Cloudwall.Game.Client;
@@ -69,17 +71,24 @@ public partial class CreatureField(ClientSession session) : Node3D
     }
 
     /// <summary>Those who walk the roads look like players, but dress alike.</summary>
-    public CharacterView Person(CreatureKind kind)
+    public CharacterView Person(CreatureKind kind, uint id = 0, IslandFolk? folk = null)
     {
+        bool warrior = folk == IslandFolk.Warlike && kind == CreatureKind.Bandit;
         // Their clothes are part of them. Those of hostile people are dark red, like their banners.
-        var person = new CharacterView(kind.ToString().ToLowerInvariant(), "");
+        var person = new CharacterView(kind == CreatureKind.Villager ? id % 2 == 0 ? "man" : "woman" : warrior ? "guard" : kind.ToString().ToLowerInvariant(), "");
         ushort? Of(string id) => session.Data.Find(id)?.Index;
         var (held, arm) = kind switch
         {
-            CreatureKind.Guard => ("iron_sword", "wooden_shield"), CreatureKind.Bandit => ("stone_sword", ""), CreatureKind.Archer => ("bow", ""), CreatureKind.Chief => ("iron_sword", "iron_shield"), _ => ("", ""),
+            CreatureKind.Guard => ("iron_sword", "wooden_shield"), CreatureKind.Bandit when warrior => ("iron_sword", ""), CreatureKind.Bandit => ("stone_sword", ""), CreatureKind.Archer => ("bow", ""), CreatureKind.Chief => ("iron_sword", "iron_shield"), _ => ("", ""),
         };
         person.Hold(Of(held), session.Data);
-        person.Wear(null, null, Of(arm), session.Data);
+        // Nobles have fine cloaks, and those who work in the fields a hat.
+        var (head, body) = (kind, folk) switch
+        {
+            (CreatureKind.Villager, IslandFolk.Haughty) => ("", id % 3 == 0 ? "fur_cloak" : "spotted_cloak"), (CreatureKind.Villager, IslandFolk.Shy) => ("straw_hat", ""),
+            (CreatureKind.Villager, _) => (id % 3 == 0 ? "straw_hat" : "", ""), _ => ("", ""),
+        };
+        person.Wear(Of(head), Of(body), Of(arm), session.Data);
         return person;
     }
 
@@ -166,7 +175,7 @@ public partial class CreatureField(ClientSession session) : Node3D
                 {
                     CreatureKind.Horse => new HorseModel((int)(c.Id % MountShape.Coats), saddle: false),
                     CreatureKind.Mule => new HorseModel(0, saddle: false, mule: true),
-                    CreatureKind.Trader or CreatureKind.Guard or CreatureKind.Bandit or CreatureKind.Archer or CreatureKind.Chief => Person(c.Kind),
+                    CreatureKind.Trader or CreatureKind.Villager or CreatureKind.Guard or CreatureKind.Bandit or CreatureKind.Archer or CreatureKind.Chief => Person(c.Kind, c.Id, session.Frames.Get(c.Frame) is { } on1 && !FrameTable.IsShip(c.Frame) ? IslandShape.Of(on1.ShapeSeed, on1.Radius).Town?.Folk : null),
                     _ => new BeastModel(c.Kind),
                 };
                 // Strong ones can be told by their size.

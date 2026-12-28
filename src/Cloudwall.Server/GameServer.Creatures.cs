@@ -46,6 +46,7 @@ public sealed partial class GameServer
         Follow(herd);
         herd.Settle(CurrentTick);
         SettleHideout(island, herd);
+        SettleTown(island, herd);
     }
 
     private void LoseHerd(ushort island)
@@ -55,6 +56,9 @@ public sealed partial class GameServer
             _campings.Remove(hideout);
             _welcomed.RemoveWhere(w => w.Island == island);
         }
+        _orders.Remove(island);
+        _beasts.Remove(island);
+        _presents.RemoveWhere(p => p.Island == island);
         if (!_herds.Remove(island, out var herd))
             return;
         foreach (var c in herd.All.Values)
@@ -213,7 +217,7 @@ public sealed partial class GameServer
             // What a guard lets through is a scratch, and no sting.
             if (damage > 0f && attack.Poison > p.Vitals.Poison && result is BlowResult.Hit or BlowResult.Broken)
                 (p.Vitals.Poison, p.PoisonedBy) = (attack.Poison, null);
-            if (Hurt(p, damage, CauseOf(c.Rules.Kind), at) || result != BlowResult.Hit)
+            if (Hurt(p, damage, c.Band?.Kind == WorldCreatures.BandKind.Order ? DeathCause.Warrior : CauseOf(c.Rules.Kind), at) || result != BlowResult.Hit)
                 continue;
             p.State.Flinch();
             if (c.Rules.Kind == CreatureKind.Boar)
@@ -350,7 +354,7 @@ public sealed partial class GameServer
     }
 
     /// <summary>Not even traders can be harmed where new players arrive, nor from there, as nobody could fight back.</summary>
-    private bool Protected(WorldCreatures.Creature c, bool peaceful) => c.Party != null && (peaceful || AtPeace(c.Trail.At(CurrentTick)));
+    private bool Protected(WorldCreatures.Creature c, bool peaceful) => c.Party != null && (peaceful || c.Frame == 0 && AtPeace(c.Trail.At(CurrentTick)));
 
     /// <summary>Hurts an animal, and leaves behind what it gives if that kills it.</summary>
     /// <param name="heavy">Whether it was a heavy strike.</param>
@@ -370,6 +374,7 @@ public sealed partial class GameServer
         }
         if (guarded)
             damage *= PastClaws;
+        bool caught = TakeBack(p, target);
         _writer.Begin(MessageType.CreatureHurt).VarUInt(target.Id);
         _writer.Bool(guarded);
         SendToWatchers(target.Id);
@@ -377,7 +382,8 @@ public sealed partial class GameServer
         {
             Provoke(target.Frame, p);
             herd.Provoke(target, SeenFrom(target, p), heavy && !guarded, CurrentTick);
-            if (target.Party != null)
+            // Nobody holds it against someone that they caught a thief, nor another blow while it still runs.
+            if (target.Party != null && !caught && CurrentTick >= target.RunsUntil)
                 Robbed(p, target, killed: false, where);
             return;
         }

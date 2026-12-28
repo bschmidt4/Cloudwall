@@ -4,6 +4,7 @@ using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
+using Cloudwall.Shared.World.Towns;
 
 namespace Cloudwall.Server;
 
@@ -37,19 +38,28 @@ public sealed partial class GameServer
     {
         var trade = Trade!;
         var random = Random.Shared;
-        party.Purse = Math.Max(party.Purse, (int)(trade.Purse * (0.7f + 0.6f * random.NextSingle())));
+        bool feast = party.Event is IslandEvent.Feast or IslandEvent.Market;
+        party.Purse = Math.Max(party.Purse, (int)(trade.Purse * (feast ? 2f : 1f) * (0.7f + 0.6f * random.NextSingle())));
         party.Stock.Clear();
         foreach (var line in trade.Stock)
-            if (random.NextSingle() < line.Chance)
+            if (feast || random.NextSingle() < line.Chance)
                 party.Stock.Add((line.Item, random.Next(line.Least, line.Most + 1)));
         party.Wants.Clear();
         var sold = trade.Stock.Select(s => s.Item.Index).ToHashSet();
         var others = _options.Data.Items.Where(i => i.Value >= 1f && i.Uses == 0 && i.Holds == 0 && !sold.Contains(i.Index)).ToArray();
         random.Shuffle(others);
         party.Wants.AddRange(others.Take(trade.Wants));
+        // Whoever has nothing to eat wants all of it.
+        if (party.Event == IslandEvent.Hungry)
+            party.Wants.AddRange(_options.Data.Items.Where(i => i.Food > 0 && i.Value > 0f && !party.Wants.Contains(i)));
         party.Offers.Clear();
-        for (int tries = 0; tries < 20 && party.Offers.Count < trade.Jobs.Offers; tries++)
-            if (NewJob(party.At, random) is { } job && !party.Offers.Exists(o => o.Kind == job.Kind && o.What == job.What))
+        // Whoever builds needs more than one person can carry at once.
+        if (party.Event == IslandEvent.Building)
+            foreach (var (id, count, pay) in Needed)
+                if (_options.Data.Find(id) != null)
+                    party.Offers.Add(new Job(JobKind.Bring, id, count, pay));
+        for (int tries = 0; tries < 20 && party.Offers.Count < trade.Jobs.Offers + (party.Event == IslandEvent.Building ? 1 : 0); tries++)
+            if (NewJob(PlaceOf(party), random) is { } job && !party.Offers.Exists(o => o.Kind == job.Kind && o.What == job.What))
                 party.Offers.Add(job);
     }
 
@@ -64,8 +74,8 @@ public sealed partial class GameServer
             case JobKind.Hunt when jobs.Hunt.Count > 0:
                 var hunt = jobs.Hunt[random.Next(jobs.Hunt.Count)];
                 return new Job(JobKind.Hunt, $"{hunt.Kind}", hunt.Count, hunt.Pay);
-            case JobKind.Scout:
-                var places = _options.Roads!.Places.Skip(_options.Roads.Starts).Where(p => Vector2.Distance(new Vector2(p.X, p.Z), from) > jobs.ScoutFrom).ToList();
+            case JobKind.Scout when _options.Roads is { } roads:
+                var places = roads.Places.Skip(roads.Starts).Where(p => Vector2.Distance(new Vector2(p.X, p.Z), from) > jobs.ScoutFrom).ToList();
                 if (places.Count == 0)
                     return null;
                 var place = places[random.Next(places.Count)];
@@ -83,8 +93,8 @@ public sealed partial class GameServer
         uint id = r.VarUInt();
         if (!r.Complete)
             return false;
-        if (p.State is not { Frame: 0, Climbing: false } || p.State.Burden.Mounted() || !p.Creatures.Contains(id) || Creatures?.All.GetValueOrDefault(id) is not { Party: { GoneUntil: 0 } party } c || c != party.Trader
-            || Creatures.PositionOf(c, CurrentTick) is var at && Vector3.Distance(at, p.World) > TradeRules.Reach || !Sees(p, at + new Vector3(0f, 1.4f, 0f)))
+        if (p.State.Climbing || p.State.Burden.Mounted() || !p.Creatures.Contains(id) || CreatureOf(id) is not { Party: { GoneUntil: 0 } party } c || c != party.Trader || c.Frame != p.State.Frame
+            || PlaceOf(c, CurrentTick, CurrentTick) is var at && Vector3.Distance(at, p.World) > TradeRules.Reach || !Sees(p, at + new Vector3(0f, 1.4f, 0f)))
             return true;
         if (WontDeal(p, party) is { } why)
         {
@@ -92,18 +102,25 @@ public sealed partial class GameServer
             return true;
         }
         // Nobody is paid for finding a place that they are nearly at.
-        if (party.Offers.RemoveAll(o => o.Kind == JobKind.Scout && Vector2.Distance(o.Place, party.At) < Trade!.Jobs.ScoutFrom) > 0)
+        if (party.Offers.RemoveAll(o => o.Kind == JobKind.Scout && Vector2.Distance(o.Place, PlaceOf(party)) < Trade!.Jobs.ScoutFrom) > 0)
             foreach (var other in _players.Values)
                 other.WaresToSend |= other.Trader == id;
         (p.Trader, p.WaresToSend, p.SpokeTick) = (id, true, CurrentTick);
-        Creatures.Listen(party, new Vector2(p.World.X, p.World.Z), CurrentTick);
+        HerdOf(c).Listen(party, new Vector2(p.State.Position.X, p.State.Position.Z), CurrentTick);
+        if (party.Folk == IslandFolk.Generous)
+            Present(p, party);
         return true;
     }
 
     private TradeResult? WontDeal(ServerPlayer p, WorldCreatures.Party party) =>
+        party.Folk is IslandFolk.Haughty ? TradeResult.Beneath :
         CurrentTick < party.ScaredUntil || party.Guard is { Mood: not WorldCreatures.Mood.Calm } ? TradeResult.Scared
         : _grudges.GetValueOrDefault(p.Key) > CurrentTick ? TradeResult.Grudge
-        : AtPeace(party.At) ? TradeResult.NotHere : null;
+        : party.Frame == 0 && AtPeace(party.At) ? TradeResult.NotHere : null;
+
+    /// <summary>Where they are in the world, also if they live on an island.</summary>
+    private Vector2 PlaceOf(WorldCreatures.Party party) =>
+        party.Frame == 0 ? party.At : Frames.At(party.Frame, CurrentTick).ToWorld(new Vector3(party.At.X, 0f, party.At.Y)) is var at ? new Vector2(at.X, at.Z) : default;
 
     /// <summary>Whether a place is where new players arrive and nobody can be harmed.</summary>
     private bool AtPeace(Vector2 at) => _options.Data.Combat is { } rules && _terrain?.Map.Land.Starts.Any(s => Vector2.Distance(new Vector2(s.X, s.Z), at) < rules.Peace) == true;
@@ -117,8 +134,8 @@ public sealed partial class GameServer
 
     /// <summary>The trader someone talks to, or null once that is over.</summary>
     private WorldCreatures.Party? TraderOf(ServerPlayer p) =>
-        p.Trader != 0 && Creatures?.All.GetValueOrDefault(p.Trader) is { Party: { GoneUntil: 0 } party } c && p.State.Frame == 0 && !p.State.Burden.Mounted()
-            && Vector3.Distance(Creatures.PositionOf(c, CurrentTick), p.World) < TradeRules.Leaves && CurrentTick - p.SpokeTick < SilenceTicks && WontDeal(p, party) == null ? party : null;
+        p.Trader != 0 && CreatureOf(p.Trader) is { Party: { GoneUntil: 0 } party } c && p.State.Frame == c.Frame && !p.State.Burden.Mounted()
+            && Vector3.Distance(PlaceOf(c, CurrentTick, CurrentTick), p.World) < TradeRules.Leaves && CurrentTick - p.SpokeTick < SilenceTicks && WontDeal(p, party) == null ? party : null;
 
     private void UpdateTrade(ServerPlayer p)
     {
@@ -136,14 +153,15 @@ public sealed partial class GameServer
             Send(p.Peer, Delivery.Reliable);
             return;
         }
-        Creatures!.Listen(party, new Vector2(p.World.X, p.World.Z), CurrentTick);
+        HerdOf(party.Trader!).Listen(party, new Vector2(p.State.Position.X, p.State.Position.Z), CurrentTick);
         if (!p.WaresToSend)
             return;
         p.WaresToSend = false;
         Vector2? next = null;
-        foreach (var other in Creatures.Parties)
-            if (other != party && other.GoneUntil == 0 && (next == null || Vector2.DistanceSquared(other.At, party.At) < Vector2.DistanceSquared(next.Value + party.At, party.At)))
-                next = other.At - party.At;
+        var here = PlaceOf(party);
+        foreach (var other in Creatures!.Parties)
+            if (other != party && other.GoneUntil == 0 && (next == null || Vector2.DistanceSquared(other.At, here) < next.Value.LengthSquared()))
+                next = other.At - here;
         _writer.Begin(MessageType.Wares);
         // They only know roughly.
         new Wares(p.Trader, party.Purse, [.. party.Stock.Select(s => (s.Item.Index, s.Count))], [.. party.Wants.Select(w => w.Index)], party.Offers,
@@ -351,7 +369,7 @@ public sealed partial class GameServer
         var (party, trade) = (c.Party!, Trade!);
         uint until = CurrentTick + (uint)(trade.GrudgeMinutes * (killed ? 1f : HurtGrudge) * 60f * SimConfig.TickRate);
         _grudges[p.Key] = Math.Max(_grudges.GetValueOrDefault(p.Key), until);
-        Creatures!.Alarm(party, SeenFrom(c, p), CurrentTick);
+        HerdOf(c).Alarm(party, SeenFrom(c, p), CurrentTick);
         if (!killed)
             return;
         var loot = new List<ItemStack>();
@@ -373,6 +391,6 @@ public sealed partial class GameServer
             party.Stock.Clear();
         }
         if (loot.Count > 0 && RoomFor(1))
-            Leave(0, where + new Vector3(0f, 0.6f, 0f), [.. loot.Take(GameData.MaxSlots)], new Vector3(0f, 1.5f, 0f));
+            Leave(c.Frame, where + new Vector3(0f, 0.6f, 0f), [.. loot.Take(GameData.MaxSlots)], new Vector3(0f, 1.5f, 0f));
     }
 }

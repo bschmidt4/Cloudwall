@@ -25,7 +25,8 @@ public sealed partial class GameServer
     /// <summary>Whoever is this much lower than where it strikes is safe, such as beside a house.</summary>
     private const float StrikeBelow = 4f;
 
-    private readonly record struct SkyStrike(StrikeKind Kind, Vector3 At, uint Lands);
+    /// <param name="At">Measured from the middle of the island, if it comes down on one.</param>
+    private readonly record struct SkyStrike(StrikeKind Kind, Vector3 At, uint Lands, ushort Island = 0);
 
     private readonly List<SkyStrike> _fromSky = [];
     /// <summary>For tests.</summary>
@@ -39,21 +40,24 @@ public sealed partial class GameServer
         var rules = weather.Strong;
         foreach (var p in _players.Values)
         {
-            // Islands float above the storm.
-            if (p.State.Frame != 0 || RegionOf(p) is not { } biome)
+            // Islands float above the storm, except those that have one of their own.
+            if (p.State.Frame != 0 && StrangeAt(p).Sky == null || RegionOf(p) == null)
                 continue;
-            var sky = SkyOver(biome);
+            var sky = SkyOver(p);
             StrikeKind kind;
             if (sky.Fire >= 1f)
                 kind = StrikeKind.Rock;
-            else if (sky.Bolts >= 1f && !weather.Regions[biome].Snow)
+            else if (sky.Bolts >= 1f && !SnowsOn(p))
                 kind = StrikeKind.Lightning;
             else
                 continue;
             if (Random.Shared.NextSingle() * (kind == StrikeKind.Rock ? rules.RockSeconds : rules.BoltSeconds) >= 1f || Underground(p.World))
                 continue;
             float turn = Random.Shared.NextSingle() * MathF.Tau, away = Random.Shared.NextSingle() * (kind == StrikeKind.Lightning && BearsMetal(p) ? MetalAround : StrikeAround);
-            Aim(kind, p.World.X + MathF.Cos(turn) * away, p.World.Z + MathF.Sin(turn) * away);
+            if (p.State.Frame != 0)
+                AimAboard(kind, p.State.Frame, p.State.Position.X + MathF.Cos(turn) * away, p.State.Position.Z + MathF.Sin(turn) * away);
+            else
+                Aim(kind, p.World.X + MathF.Cos(turn) * away, p.World.Z + MathF.Sin(turn) * away);
         }
     }
 
@@ -71,14 +75,36 @@ public sealed partial class GameServer
             ground = top.Y;
         // Not a number where there is no water
         var at = new Vector3(x, _terrain.Map.Land.WaterAt(x, z, out _) is var water && water > ground ? water : ground, z);
-        if (_fromSky.Any(s => Vector2.Distance(new(s.At.X, s.At.Z), new(x, z)) < StrikeApart))
+        Announce(kind, 0, at);
+    }
+
+    /// <summary>The same on an island. Its trees draw lightning too, and roofs take the blow.</summary>
+    internal void AimAboard(StrikeKind kind, ushort island, float x, float z)
+    {
+        if (ShapeOf(island) is not { } shape)
             return;
-        var strike = new SkyStrike(kind, at, CurrentTick + (kind == StrikeKind.Rock ? RockWarnTicks : BoltWarnTicks));
+        if (kind == StrikeKind.Lightning && shape.Rooted.Where(t => t.IsTree && Vector2.Distance(new(t.Position.X, t.Position.Z), new(x, z)) < TreeDraws).OrderBy(t => Vector2.Distance(new(t.Position.X, t.Position.Z), new(x, z))).Select(t => (Prop?)t).FirstOrDefault() is { } tree)
+            (x, z) = (tree.Position.X, tree.Position.Z);
+        float ground = shape.GroundAt(x, z);
+        if (float.IsNaN(ground))
+            return;
+        Vector3 middle = Frames.At(island, CurrentTick).Middle, at = new(x, ground, z);
+        if (shape.Town != null && _collision.Ray(middle + at + new Vector3(0f, HighestRoof, 0f), middle + at + new Vector3(0f, 0.1f, 0f), out var top))
+            at.Y = top.Y - middle.Y;
+        Announce(kind, island, at);
+    }
+
+    private void Announce(StrikeKind kind, ushort island, Vector3 at)
+    {
+        if (_fromSky.Any(s => s.Island == island && Vector2.Distance(new(s.At.X, s.At.Z), new(at.X, at.Z)) < StrikeApart))
+            return;
+        var strike = new SkyStrike(kind, at, CurrentTick + (kind == StrikeKind.Rock ? RockWarnTicks : BoltWarnTicks), island);
         _fromSky.Add(strike);
         _writer.Begin(MessageType.Strike).Byte((byte)kind);
+        _writer.UInt16(island);
         _writer.Vector3(at);
         _writer.UInt32(strike.Lands);
-        SendAround(at, StrikeSeen);
+        SendAround(Frames.At(island, CurrentTick).ToWorld(at), StrikeSeen);
     }
 
     /// <summary>Once a tick.</summary>
@@ -93,8 +119,12 @@ public sealed partial class GameServer
             }
     }
 
-    private void Land(in SkyStrike strike)
+    private void Land(SkyStrike strike)
     {
+        // The island may have left in the meantime.
+        if (!Frames.Has(strike.Island))
+            return;
+        strike = strike with { At = Frames.At(strike.Island, CurrentTick).ToWorld(strike.At) };
         if (_options.Data is not { Weather.Strong: { } rules, Combat: { } combat })
             return;
         bool rock = strike.Kind == StrikeKind.Rock;
@@ -104,7 +134,7 @@ public sealed partial class GameServer
         foreach (uint id in _inTheWay.ToList())
         {
             // A roof takes the blow for whoever is below it. Bases are never harmed by the weather, and neither is anyone asleep, who can't step aside.
-            if (!_players.TryGetValue(id, out var p) || p.State.Frame != 0 || InPeace(p, combat) || Vector2.Distance(new(p.World.X, p.World.Z), new(strike.At.X, strike.At.Z)) >= reach
+            if (!_players.TryGetValue(id, out var p) || p.State.Frame != strike.Island || InPeace(p, combat) || Vector2.Distance(new(p.World.X, p.World.Z), new(strike.At.X, strike.At.Z)) >= reach
                 || p.World.Y > strike.At.Y + Prop.TrunkHeight || p.World.Y < strike.At.Y - StrikeBelow || Underground(p.World) || Roofed(p))
                 continue;
             float harm = rock ? rules.RockHarm : rules.BoltHarm;
@@ -119,10 +149,11 @@ public sealed partial class GameServer
             KnockDown(p, (away.Length() > 0.1f ? Vector3.Normalize(away) : Vector3.UnitX) * 4f + new Vector3(0f, 2f, 0f));
         }
         // Lightning comes with rain, which soon puts it out.
-        Ignite(strike.At, null, wet: true);
+        if (strike.Island == 0)
+            Ignite(strike.At, null, wet: true);
         if (rock && _options.Data.Find("black_glass") is { } glass && Random.Shared.NextSingle() < rules.RockGlass && Objects != null && RoomFor(1)
-            && _terrain!.Map.StandingHeightAt(strike.At.X, strike.At.Z) >= strike.At.Y - 0.05f && !_collision.WallBetween(strike.At + new Vector3(0f, 0.3f, 0f), strike.At + new Vector3(0f, SkyState.RoofReach, 0f)))
-            Leave(0, strike.At + new Vector3(0f, 0.4f, 0f), [new ItemStack(glass.Index, 1)], new Vector3(0f, 1.5f, 0f));
+            && (strike.Island != 0 || _terrain!.Map.StandingHeightAt(strike.At.X, strike.At.Z) >= strike.At.Y - 0.05f) && !_collision.WallBetween(strike.At + new Vector3(0f, 0.3f, 0f), strike.At + new Vector3(0f, SkyState.RoofReach, 0f)))
+            Leave(strike.Island, strike.At + new Vector3(0f, 0.4f, 0f), [new ItemStack(glass.Index, 1)], new Vector3(0f, 1.5f, 0f));
     }
 
     // --- Sand and ash ----------------------------------------------------------------------------
@@ -130,9 +161,7 @@ public sealed partial class GameServer
     /// <summary>Whether sand or ash gets at someone. A mask helps against both. Otherwise a wall against the wind keeps off sand, and a roof ash.</summary>
     private Trouble TroubleOf(ServerPlayer p)
     {
-        if (RegionOf(p) is not { } biome)
-            return Trouble.None;
-        var sky = SkyOver(biome);
+        var sky = SkyOver(p);
         if (sky.Sand < SkyState.Harms && sky.Ash < SkyState.Harms || BreathesClean(p) || Underground(p.World))
             return Trouble.None;
         if (sky.Sand >= SkyState.Harms)

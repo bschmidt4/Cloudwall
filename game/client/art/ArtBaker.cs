@@ -15,7 +15,7 @@ namespace Cloudwall.Game.Client.Art;
 public partial class ArtBaker(string art, string only) : Node
 {
     /// <summary>How to bake one thing. Sizes are in meters.</summary>
-    /// <param name="Kind">ground, card, icons, stack, prop, person, head, moves or beast.</param>
+    /// <param name="Kind">ground, card, icons, stack, prop, person, head, moves, beast, or kit for all models from Blender at once.</param>
     /// <param name="Size">How many pixels wide the picture is.</param>
     /// <param name="Tall">How tall it gets, or how long, or how wide. Only one of these.</param>
     /// <param name="Turn">Degrees around X, then around Y and then around Z, before it is measured.</param>
@@ -50,7 +50,7 @@ public partial class ArtBaker(string art, string only) : Node
         {
             if (wanted.Count > 0 && !wanted.Contains(e.Id))
                 continue;
-            if ((e.Kind == "stack" ? e.Names! : (e.From ?? e.Id).Split(',')).Concat(e.For ?? []).Any(id => !File.Exists(Path.Combine(art, "raw", id + ".png")) && !File.Exists(Path.Combine(art, "raw", id + ".glb"))))
+            if (e.Kind != "kit" && (e.Kind == "stack" ? e.Names! : (e.From ?? e.Id).Split(',')).Concat(e.For ?? []).Any(id => !File.Exists(Path.Combine(art, "raw", id + ".png")) && !File.Exists(Path.Combine(art, "raw", id + ".glb"))))
             {
                 GD.Print($"[bake] {e.Id}: not there yet");
                 continue;
@@ -64,6 +64,7 @@ public partial class ArtBaker(string art, string only) : Node
                     case "stack": Stack(e); break;
                     case "icons": Icons(e); break;
                     case "prop": Prop(e); break;
+                    case "kit": Kit(e); break;
                     case "person" or "beast": Rigged(e); break;
                     case "head": Head(e); break;
                     case "moves": Moves(e); break;
@@ -404,6 +405,27 @@ public partial class ArtBaker(string art, string only) : Node
         image.Convert(Image.Format.Rgb8);
         image.GenerateMipmaps();
         return Look.Material("model", ("picture", ImageTexture.CreateFromImage(image)));
+    }
+
+    /// <summary>All of art/kit in one mesh. What each surface is called says which model it belongs to, what it is made of and which color it gets.</summary>
+    private void Kit(Entry e)
+    {
+        var scene = Open(Path.Combine(art, "kit", "kit.glb"));
+        var all = new ArrayMesh();
+        foreach (var part in All<MeshInstance3D>(scene).OrderBy(p => (string)p.Name, StringComparer.Ordinal))
+            for (int s = 0; s < part.Mesh.GetSurfaceCount(); s++)
+            {
+                var was = part.Mesh.SurfaceGetArrays(s);
+                var arrays = new Godot.Collections.Array();
+                arrays.Resize((int)Mesh.ArrayType.Max);
+                foreach (var kind in new[] { Mesh.ArrayType.Vertex, Mesh.ArrayType.Normal, Mesh.ArrayType.TexUV, Mesh.ArrayType.Color, Mesh.ArrayType.Index })
+                    arrays[(int)kind] = was[(int)kind];
+                all.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+                all.SurfaceSetName(all.GetSurfaceCount() - 1, $"{part.Name}/{part.Mesh.SurfaceGetMaterial(s).ResourceName}");
+            }
+        Save(all, Models + e.Id + ".res");
+        GD.Print($"[bake] {e.Id}: {all.GetSurfaceCount()} surfaces");
+        scene.Free();
     }
 
     private void Prop(Entry e)

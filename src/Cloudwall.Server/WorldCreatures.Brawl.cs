@@ -317,7 +317,7 @@ public sealed partial class WorldCreatures
     private void Falter(Band band, Creature fallen, uint tick)
     {
         bool chief = fallen.Rules.Kind == CreatureKind.Chief;
-        if (band.Kind == BandKind.Beast || band.Full < 3 || !chief && band.Members.Count * 2 > band.Full)
+        if (band.Kind is BandKind.Beast or BandKind.Order || band.Full < 3 || !chief && band.Members.Count * 2 > band.Full)
             return;
         foreach (var c in band.Members.ToList())
         {

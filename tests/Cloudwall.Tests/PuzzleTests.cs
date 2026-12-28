@@ -70,7 +70,7 @@ public sealed class PuzzleTests : IDisposable
         return i => clues[i];
     }
 
-    public static TheoryData<PuzzleKind> Kinds => [.. Enum.GetValues<PuzzleKind>()];
+    public static TheoryData<PuzzleKind> Kinds => [.. Enum.GetValues<PuzzleKind>().Where(k => k != PuzzleKind.None)];
 
     [Theory, MemberData(nameof(Kinds))]
     public void Ten_thousand_puzzles_of_each_kind_can_be_solved(PuzzleKind kind)
@@ -165,7 +165,7 @@ public sealed class PuzzleTests : IDisposable
             Assert.All(shape.Walls, w => Assert.True(w.DistanceTo(shape.Door.Center) > 0.5f));
             Assert.Equal(1f, Vector3.Dot(Vector3.Normalize((shape.Door.Center - shape.VaultChest.At) with { Y = 0f }), Vector3.Transform(Vector3.UnitZ, shape.Door.Turn)), 0.01f);
         });
-        Assert.Equal(Enum.GetValues<PuzzleKind>().Length, kinds.Count);
+        Assert.Equal(Kinds.Count, kinds.Count);
     }
 
     private static void At(GatherTests.Session s, ClientSession who, WorldIslands.Island island, PuzzleStone stone) =>
@@ -546,7 +546,7 @@ public sealed class PuzzleTests : IDisposable
     [Fact]
     public void Saved_puzzles_of_another_kind_or_with_nonsense_in_them_start_anew()
     {
-        foreach (var kind in Enum.GetValues<PuzzleKind>())
+        foreach (var kind in Enum.GetValues<PuzzleKind>().Where(k => k != PuzzleKind.None))
         {
             var shape = Shape(kind);
             byte[] fresh = IslandPuzzle.For(shape, 9).State;

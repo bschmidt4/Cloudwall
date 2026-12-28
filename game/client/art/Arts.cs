@@ -51,7 +51,12 @@ public static class Arts
     }
 
     /// <summary>How deep the dark parts of a picture lie when it covers a meter and a half.</summary>
-    private static float DepthOf(string picture) => picture switch { "blocks" or "ruin" => 0.05f, "rock-grey" => 0.06f, "beam" => 0.015f, "planks" or "shingles" => 0.012f, _ => 0f };
+    private static float DepthOf(string picture) => picture switch { "blocks" or "ruin" => 0.05f, "rock-grey" => 0.06f, "cobbles" => 0.03f, "beam" => 0.015f, "roof-tiles" => 0.03f, "planks" or "shingles" => 0.012f, _ => 0f };
+
+    /// <summary>What whole buildings are made of, whose corners say themselves where the picture goes.</summary>
+    /// <param name="fine">Whether it is only for small things, which rays pass by.</param>
+    public static Material Built(string picture, float meters, float glow, bool fine) =>
+        Look.Material("built", ("picture", Picture(picture)), ("often", 1f / meters), ("glow", glow), ("deep", DepthOf(picture) * meters / 1.5f), ("fine", fine));
 
     /// <summary>The same, but shining by itself.</summary>
     public static Material Shining(string picture, Color tint, float glow, float meters = 1.5f) => Look.Material("stuff", ("picture", Picture(picture)), ("color", tint), ("often", 1f / meters), ("glow", glow));

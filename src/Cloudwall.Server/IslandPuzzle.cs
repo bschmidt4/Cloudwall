@@ -31,6 +31,7 @@ public abstract class IslandPuzzle
         {
             PuzzleKind.Balls => new BallPuzzle(shape, saved, solved),
             PuzzleKind.Voices => new VoicePuzzle(shape, secret, saved, solved),
+            PuzzleKind.None => new NoPuzzle(shape),
             PuzzleKind.Elements => new ElementPuzzle(shape, secret, saved, solved),
             _ => new StonePuzzle(shape, secret, saved, solved),
         };
@@ -260,4 +261,10 @@ public sealed class ElementPuzzle : IslandPuzzle
         Solved = Done(State);
         return true;
     }
+}
+
+/// <summary>For islands without a vault. There is nothing to touch, and nothing ever changes.</summary>
+public sealed class NoPuzzle(IslandShape shape) : IslandPuzzle(shape, solved: false)
+{
+    public override bool Touch(int stone, uint tick, Vector3 feet = default, Element with = Element.None) => false;
 }

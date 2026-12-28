@@ -189,9 +189,19 @@ public partial class RayScene : Node3D
             case "stuff.gdshader":
                 float glow = look.GetShaderParameter("glow") is { VariantType: Variant.Type.Float } shines ? shines.AsSingle() : 0f;
                 return (glow > 0.3f ? Rays.Kind.Glow : Rays.Kind.Plain, Times(Mean(), Tint()) with { A = 1f + glow }, 0, Rays.Solid);
+            case "built.gdshader":
+                // Its corners have colors of their own, but light that comes back from it is close enough without them.
+                if (look.GetShaderParameter("fine").AsBool())
+                    return null;
+                float lit = look.GetShaderParameter("glow").AsSingle();
+                return (lit > 0.3f ? Rays.Kind.Glow : Rays.Kind.Plain, Mean() with { A = 1f + lit }, 0, Rays.Solid);
             case "leaves.gdshader" or "card.gdshader":
                 var leaves = look.GetShaderParameter("picture").As<Texture2D>();
-                return (Rays.Kind.Leaf, Times(MeanOf(leaves), Tint()), _rays.LeafOf(leaves.GetInstanceId(), leaves.GetImage), Rays.Solid);
+                var mean = MeanOf(leaves);
+                // Some islands have leaves of other colors.
+                if (look.GetShaderParameter("dyed") is { VariantType: Variant.Type.Float } dyed && dyed.AsSingle() > 0.5f && look.GetShaderParameter("dye").AsVector3() is var dye)
+                    mean = new Color(dye.X, dye.Y, dye.Z) * Mathf.Min(1f, (mean.R * 0.3f + mean.G * 0.6f + mean.B * 0.1f) * 4f);
+                return (Rays.Kind.Leaf, Times(mean, Tint()), _rays.LeafOf(leaves.GetInstanceId(), leaves.GetImage), Rays.Solid);
             case "water.gdshader":
                 return look.GetShaderParameter("falling").AsSingle() > 0.5f ? null : (Rays.Kind.Plain, Colors.Black, 0, Rays.Water);
             default:

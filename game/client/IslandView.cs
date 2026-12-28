@@ -101,12 +101,12 @@ public partial class IslandView : Node3D
         }
     }
 
-    private MeshInstance3D Grow(Prop p, Biome region)
+    private MeshInstance3D Grow(Prop p, Biome region, TreeSort? sort = null)
     {
-        var view = new MeshInstance3D { Mesh = Props.Detailed(p.Kind, p.Variant, region), Position = p.Position.ToGodot(), Rotation = new Vector3(0, p.Yaw, 0), Scale = Vector3.One * p.Scale };
+        var view = new MeshInstance3D { Mesh = sort != null ? Props.Grown(sort, p.Variant) : Props.Detailed(p.Kind, p.Variant, region), Position = p.Position.ToGodot(), Rotation = new Vector3(0, p.Yaw, 0), Scale = Vector3.One * p.Scale };
         view.SetInstanceShaderParameter("rides", true);
         if (p.Kind == PropKind.Rock)
-            view.SetInstanceShaderParameter("tint", region switch { Biome.Canyon => new Vector3(1.8f, 0.95f, 0.6f), Biome.Volcanic => new Vector3(0.4f, 0.38f, 0.4f), _ => new Vector3(1.05f, 1f, 0.95f) });
+            view.SetInstanceShaderParameter("tint", Shape!.Nature is { } nature ? nature.Rock.ToGodot() : region switch { Biome.Canyon => new Vector3(1.8f, 0.95f, 0.6f), Biome.Volcanic => new Vector3(0.4f, 0.38f, 0.4f), _ => new Vector3(1.05f, 1f, 0.95f) });
         AddChild(view);
         return view;
     }
@@ -116,23 +116,38 @@ public partial class IslandView : Node3D
         var shape = Shape = IslandShape.Of(seed, radius);
         int region = Math.Max(0, (int)shape.Biome - 1);
         AddToGroup(RayScene.Carries);
-        AddChild(Side(shape, 0, shape.TopIndexCount, Look.Material("ground", ("rides", true), ("region", region), ("turf", Turf(shape.Biome)))));
+        var top = Look.Material("ground", ("rides", true), ("region", region), ("turf", Turf(shape)), ("patches", shape.Nature?.Among is { } among ? (int)among - 1 : -1), ("earth", shape.Nature is { } own ? new Vector4(own.Soil.X, own.Soil.Y, own.Soil.Z, own.Soil.W) : new Vector4(1, 1, 1, 0)));
+        if (StreamView.Scorched(shape) is var (scorch, span))
+        {
+            top.SetShaderParameter("scorch", scorch);
+            top.SetShaderParameter("scorch_span", span);
+        }
+        AddChild(Side(shape, 0, shape.TopIndexCount, top));
         AddChild(Side(shape, shape.TopIndexCount, shape.Indices.Length - shape.TopIndexCount, Look.Material("rock", ("rides", true), ("region", region))));
 
         var random = new Random((int)seed);
-        AddChild(Props.CloudBank(random, radius));
+        AddChild(Props.CloudBank(random, radius, shape.Stream.Count > 0 ? new Vector2(shape.Stream[^1].At.X, shape.Stream[^1].At.Y).Normalized() : null));
         AddChild(Wind(shape.Site(SiteKind.Wind).At, wind));
-        AddChild(Puzzle = new PuzzleView(shape));
+        if (shape.HasVault)
+            AddChild(Puzzle = new PuzzleView(shape));
+        if (shape.Town is { } town)
+            AddChild(new TownView(town));
         AddChild(new IslandGrass(shape));
+        if (shape.Stream.Count > 0)
+            AddChild(new StreamView(shape));
+        if (shape.Embers is { } embers)
+            AddChild(new FireField(embers, paints: false));
+        if (shape.Nature is { Drift: not Drift.None })
+            AddChild(new Drifting(shape.Nature, radius));
         foreach (var p in shape.Rooted)
-            Grow(p, shape.Biome);
+            Grow(p, shape.Biome, shape.SortOf(p));
         foreach (var p in shape.Small(wild))
         {
             var view = Grow(p, shape.Biome);
             view.VisibilityRangeEnd = 90f;
             _small[p.Index] = view;
         }
-        foreach (var wall in shape.Walls)
+        foreach (var wall in shape.Town != null ? [] : shape.Walls)
             // The chests are drawn on their own, as they open.
             if ((wall.Size.X, wall.Size.Z) is var (wide, deep) && ((wide, deep) == (IslandShape.StoneSize.X, IslandShape.StoneSize.Z) || (wide, deep) == (IslandShape.TabletSize.X, IslandShape.TabletSize.Z)))
             {
@@ -152,9 +167,11 @@ public partial class IslandView : Node3D
     }
 
     /// <summary>The color of the grass in a region, and how thickly it grows there.</summary>
-    private static Vector4 Turf(Biome biome)
+    private static Vector4 Turf(IslandShape shape)
     {
-        var (tint, blades, _) = LandColors.GrassOf(biome);
+        if (shape.Nature is { } nature)
+            return new Vector4(nature.Grass.X, nature.Grass.Y, nature.Grass.Z, nature.Blades.Grows);
+        var (tint, blades, _) = LandColors.GrassOf(shape.Biome);
         return new Vector4(tint.R, tint.G, tint.B, blades.Grows);
     }
 

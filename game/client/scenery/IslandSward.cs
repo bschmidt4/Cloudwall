@@ -32,6 +32,8 @@ public partial class IslandSward(IslandShape shape) : Sward
     {
         soil.Begin(key, (x, z) => shape.GroundAt(x, z));
         var (tint, blades, snowy) = LandColors.GrassOf(shape.Biome);
+        if (shape.Nature is { } nature)
+            (tint, blades) = (new Color(nature.Grass.X, nature.Grass.Y, nature.Grass.Z), new LandColors.Blades(nature.Blades.Grows, nature.Blades.Tall, nature.Blades.Dry));
         for (int z = 0; z < Soil.Row; z++)
             for (int x = 0; x < Soil.Row; x++)
             {
@@ -44,13 +46,20 @@ public partial class IslandSward(IslandShape shape) : Sward
                 // Islands in the mountains lie under snow.
                 soil.Sow(x, z, blades.Grows * (1f - 0.95f * snowy) * (1f - Mathf.SmoothStep(0.13f, 0.24f, 1f - level)), tall, blades.Dry, tint);
             }
-        foreach (var wall in shape.Walls)
+        // Around buildings all of their plot is trodden down.
+        foreach (var plot in shape.Town?.Plots ?? [])
+            soil.Clear(new Vector2(plot.At.X, plot.At.Y), new Vector2(plot.Half.X, plot.Half.Y), plot.Yaw);
+        foreach (var wall in shape.Town != null ? [] : shape.Walls)
         {
             if (wall.Center.Y - wall.Size.Y / 2f is var foot && shape.GroundAt(wall.Center.X, wall.Center.Z) is var ground && foot > ground + 0.5f)
                 continue;
             var along = System.Numerics.Vector3.Transform(System.Numerics.Vector3.UnitX, wall.Turn);
             soil.Clear(new Vector2(wall.Center.X, wall.Center.Z), new Vector2(wall.Size.X / 2f + 0.3f, wall.Size.Z / 2f + 0.3f), MathF.Atan2(-along.Z, along.X));
         }
+        foreach (var step in shape.Stream)
+            soil.Clear(new Vector2(step.At.X, step.At.Y), step.Half + 0.1f);
+        foreach (var square in shape.Embers?.Squares.Keys ?? [])
+            soil.Clear(Shared.Sim.Wildfire.MiddleOf(square) is var burnt ? new Vector2(burnt.X, burnt.Y) : default, 1.35f);
         foreach (var p in shape.Rooted)
             soil.Clear(new Vector2(p.Position.X, p.Position.Z), p.Radius);
     }

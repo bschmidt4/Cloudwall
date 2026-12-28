@@ -5,6 +5,7 @@ using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
+using Cloudwall.Shared.World.Towns;
 using Cloudwall.Storage;
 using Xunit;
 
@@ -72,6 +73,9 @@ public sealed class GatherTests : IDisposable
 
         public float WaterAt(Vector3 feet, out Vector3 flow)
         {
+            foreach (var (shape, place) in _islands)
+                if (shape.WaterAt(feet.X - place.X, feet.Z - place.Z, out flow) + place.Y is var river && MathF.Abs(river - feet.Y) < 4f)
+                    return river;
             flow = default;
             return map.Inside(feet) == null ? map.Land.WaterAt(feet.X, feet.Z, out _) : float.NaN;
         }
@@ -136,7 +140,7 @@ public sealed class GatherTests : IDisposable
         public Func<ClientSession, (float X, float Y, float Yaw, Buttons Buttons)>? Control;
         public Func<ClientSession, float>? Pitch;
 
-        public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null, bool caves = false, int delay = 1, Func<long>? clock = null, bool tame = true, uint tick = 1, bool islands = false, int? islandSeed = null, LandMap? land = null, RoadMap? roads = null, bool? pirates = null, bool keys = false)
+        public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null, bool caves = false, int delay = 1, Func<long>? clock = null, bool tame = true, uint tick = 1, bool islands = false, int? islandSeed = null, LandMap? land = null, RoadMap? roads = null, bool? pirates = null, bool keys = false, IslandTheme[]? themes = null)
         {
             _keys = keys ? [] : null;
             Map = new TerrainMap(land ?? Land);
@@ -145,7 +149,7 @@ public sealed class GatherTests : IDisposable
             {
                 NamesNeedKeys = keys, Admins = keys ? ["everyone"] : [],
                 Terrain = Map, Roads = roads, Store = store, Data = data ?? Data, ObjectPhysics = Physics, AllowShortcuts = true, VoidHeight = -850f,
-                SpawnPoint = (_, _) => spawn, Sky = SkyKind.Clear, Caves = caves, Clock = clock, Tame = tame, Pirates = pirates, Islands = islands, IslandSeed = islandSeed,
+                SpawnPoint = (_, _) => spawn, Sky = SkyKind.Clear, Caves = caves, Clock = clock, Tame = tame, Pirates = pirates, Islands = islands, IslandSeed = islandSeed, Themes = themes,
                 // Or it would depend on when the tests run, and animals are bolder at night.
                 TimeOfDay = 0.5f,
             }) { CurrentTick = tick };

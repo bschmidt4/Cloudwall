@@ -38,9 +38,13 @@ public sealed partial class IslandShape
         }
     }
 
+    /// <summary>Whether an island with a theme is one where pirates would hide: nobody lives there, and there is something to hide behind.</summary>
+    public static bool CouldHide(uint seed) => Towns.Town.ThemeOf(seed) == Towns.IslandTheme.Wild && Nature.FullnessOf(seed) >= Fullness.Usual;
+
     private (Vector3, float)? PlanHideout()
     {
-        if (!Far || !WantsHideout(_seed))
+        // Where others live or a vault is they would only be in the way. On islands from before there were themes they are beside it.
+        if (!Far || !WantsHideout(_seed) || Radius % 1f == Themed && !CouldHide(_seed))
             return null;
         float room = CampPlan.RoomOf(HideoutSize) + 1f;
         for (int i = 0; i < 300; i++)
@@ -50,7 +54,8 @@ public sealed partial class IslandShape
             at = new Vector2(MathF.Round(at.X * 4f) / 4f, MathF.Round(at.Y * 4f) / 4f);
             float turn = MathF.Round(dice.Between(0f, MathF.Tau) * 16f) / 16f, y = GroundAt(at.X, at.Y);
             if (float.IsNaN(y) || Sites.Any(s => Vector2.Distance(at, Flat(s.At)) < (s.Kind == SiteKind.Vault ? GridHalf * GridStep * 1.42f : s.Radius) + room)
-                || Rooted.Any(p => Vector2.Distance(at, Flat(p.Position)) < p.Radius + room) || !IsLevel(at, y, room))
+                || Rooted.Any(p => Vector2.Distance(at, Flat(p.Position)) < p.Radius + room) || !IsLevel(at, y, room)
+                || ByStream(at, room + 1f) || Embers?.Squares.Keys.Any(s => Vector2.Distance(Sim.Wildfire.MiddleOf(s), at) < room + 2f) == true)
                 continue;
             return (new Vector3(at.X, MathF.Round(y * 256f) / 256f, at.Y), turn);
         }

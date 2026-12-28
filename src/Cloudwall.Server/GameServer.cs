@@ -54,6 +54,8 @@ public sealed class ServerOptions
     public int? IslandSeed { get; init; }
     /// <summary>For checks: the puzzles that new islands get, by turns.</summary>
     public IReadOnlyList<PuzzleKind>? Puzzles { get; init; }
+    /// <summary>For checks: what new islands are about, by turns.</summary>
+    public IReadOnlyList<Shared.World.Towns.IslandTheme>? Themes { get; init; }
     /// <summary>What time of day it is when the server starts, from 0 to 1. Null to follow the real clock.</summary>
     public float? TimeOfDay { get; init; }
     /// <summary>The weather everywhere, for good. Null to let it change.</summary>
@@ -247,6 +249,7 @@ public sealed partial class GameServer
                 SendBed(p);
             UpdateChest(p);
             UpdateTrade(p);
+            Soothe(p);
             Objects?.SendChanges(p.Objects, p.World, _writer, _sendToViewer);
             // Spread this work out so it doesn't all land on the same tick.
             if ((CurrentTick + p.Id) % InterestEveryTicks == 0)

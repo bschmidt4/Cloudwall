@@ -246,7 +246,7 @@ public sealed class HaulView(ClientSession session, FlyerField? flyers = null)
             return false;
         float nearest = TradeRules.Reach - 0.3f;
         foreach (var c in session.Creatures.Values)
-            if (c.Kind == CreatureKind.Trader && c.Frame == 0 && c.PositionAt(tick, ground) - me.Position is var to && to.Length() < nearest && NVector3.Dot(to, forward) > 0.4f * to.Length())
+            if (c.Kind == CreatureKind.Trader && c.Frame == me.Frame && c.PositionAt(tick, ground) - me.Position is var to && to.Length() < nearest && NVector3.Dot(to, forward) > 0.4f * to.Length())
                 (nearest, Prompt, _act) = (to.Length(), "E: talk to the trader", () => session.Talk(c.Id));
         return _act != null;
     }

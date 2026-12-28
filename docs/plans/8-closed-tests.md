@@ -1,6 +1,6 @@
 # Milestone 8: closed tests with friends
 
-**Status:** started 2026-12-27. The user decided what is marked as decided below. The other rules were chosen by Claude.
+**Status:** done 2026-12-27, except for a try on a real Linux server. The user decided what is marked as decided below. The other rules were chosen by Claude.
 
 **Goal:** friends can join a server over the internet, nobody can play as somebody else, the admin can keep order from inside the game,
 and nothing is lost when something breaks. The first plan had Steam in this milestone. That moved to Milestone 9.
@@ -48,7 +48,7 @@ Each step ends with something you can try, passing tests, a review and a commit.
 | 5 (done) | **Settings menu.** Volume, mouse, keys, graphics, window | Every setting works at once and is still there after a restart |
 | 6 (done) | **Problem reports** | A note with a picture, and a crash, both reach the server |
 | 7 (done) | **Any Linux server.** One folder, one settings file, starts by itself again, instructions | It runs from the instructions alone. Tried on this computer with the game for Windows only, never yet on a real Linux server |
-| 8 | **Review and full checks**, new builds and a page for your friends | Everything passes |
+| 8 (done) | **Review and full checks**, new builds and a page for your friends | Everything passes. The checks that measure smoothness only do so while the computer is not busy with something else. The guide is in `docs/friends` |
 
 ## Not part of it
 

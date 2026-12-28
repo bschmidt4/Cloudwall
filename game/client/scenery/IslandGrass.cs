@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Cloudwall.Game.World;
 using Cloudwall.Shared.World;
 using Godot;
 
@@ -15,6 +16,10 @@ public partial class IslandGrass(IslandShape shape) : Node3D
     private static readonly Mesh Tuft = GrassField.Tuft(1f);
     private static readonly Material Look1 = Look.Material("grass", ("pictures", Art.Arts.Stack("tufts")), ("far_fade", Range), ("rides", true));
     private readonly Dictionary<(int X, int Z), MultiMeshInstance3D> _patches = [];
+    /// <summary>What grows on an island that is like no land, and in which colors.</summary>
+    private readonly (float Grows, (GrassField.Growth What, float Size, float Bright, float Share)[] Kinds)? _own = shape?.Nature is { } nature
+        ? (nature.Below.Grows, [.. nature.Below.Kinds.Select(k => ((GrassField.Growth)k.What, k.Size, 1f, k.Share)), .. Sward.On || nature.Blades.Grows < 0.3f ? [] : new[] { (GrassField.Growth.Grass, 0.85f, 1f, 1f) }]) : null;
+    private readonly Material _look = shape?.Nature is { } its ? Look.Material("grass", ("pictures", Art.Arts.Stack("tufts")), ("far_fade", Range), ("rides", true), ("dye", its.Grass.ToGodot() * 4f), ("petals", its.Petals.ToGodot()), ("dyed", its.Strange ? 0.85f : 0.01f)) : Look1;
 
     public IslandGrass() : this(null!) { }
 
@@ -61,7 +66,7 @@ public partial class IslandGrass(IslandShape shape) : Node3D
                    select (x, z)).Take(3).ToList();
         foreach (var key in due)
         {
-            var view = new MultiMeshInstance3D { MaterialOverride = Look1, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Multimesh = Fill(key) };
+            var view = new MultiMeshInstance3D { MaterialOverride = _look, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Multimesh = Fill(key) };
             AddChild(view);
             _patches[key] = view;
         }
@@ -79,8 +84,13 @@ public partial class IslandGrass(IslandShape shape) : Node3D
             // Written this way it also leaves out where there is no ground.
             if (!(MathF.Abs(east - y) < 0.3f && MathF.Abs(south - y) < 0.3f))
                 continue;
-            if (shape.Walls.Any(w => new System.Numerics.Vector2(w.Center.X - x, w.Center.Z - z).Length() < MathF.Max(w.Size.X, w.Size.Z) * 0.5f + 0.4f && w.Center.Y - w.Size.Y / 2f < y + 0.5f))
+            if (!shape.Fertile(new(x, z), 0.25f) || shape.Town == null && shape.Walls.Any(w => new System.Numerics.Vector2(w.Center.X - x, w.Center.Z - z).Length() < MathF.Max(w.Size.X, w.Size.Z) * 0.5f + 0.4f && w.Center.Y - w.Size.Y / 2f < y + 0.5f))
                 continue;
+            if (_own is { } own)
+            {
+                GrassField.Grow(buffer, own, random, new Vector3(x, y, z), new Vector3(y - east, 0.5f, y - south).Normalized(), shape.Biome == Biome.Mountains ? 0.4f : 1f, shape.Nature!.Full >= Fullness.Rich ? 2.2f : 1.3f);
+                continue;
+            }
             GrassField.Grow(buffer, shape.Biome, random, new Vector3(x, y, z), new Vector3(y - east, 0.5f, y - south).Normalized(), shape.Biome == Biome.Mountains ? 0.12f : 1f);
         }
         return GrassField.Many(Tuft, buffer);
