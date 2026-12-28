@@ -60,4 +60,30 @@ public sealed class LayTests
             Assert.Equal(village.Town!.Solids, again.Town!.Solids);
         }
     }
+
+    private static IEnumerable<IslandShape> Of(IslandTheme theme, int many) =>
+        Enumerable.Range(1, 60_000).Select(i => (uint)i).Where(s => IslandShape.ThemeOf(s, ThemeTests.Near) == theme).Take(many).Select(s => new IslandShape(s, ThemeTests.Near));
+
+    [Theory]
+    [InlineData(IslandTheme.Mushrooms, Kit.ChimneyTop)]
+    [InlineData(IslandTheme.Igloos, Kit.ChimneyTop)]
+    [InlineData(IslandTheme.Vineyard, Kit.Watchtower)]
+    [InlineData(IslandTheme.Orchard, Kit.Ore)]
+    [InlineData(IslandTheme.Chess, Kit.Tombstone)]
+    public void Nothing_stands_around_a_place_that_belongs_to_another_kind(IslandTheme theme, Kit stranger) =>
+        Assert.All(Of(theme, 12), shape => Assert.DoesNotContain(shape.Town!.Parts, p => p.Kit == stranger));
+
+    [Fact]
+    public void Houses_of_one_island_share_a_roof_and_two_colors_for_walls()
+    {
+        foreach (var biome in Enum.GetValues<Biome>())
+            for (uint seed = 0; seed < 20; seed++)
+            {
+                var dice = new Dice(seed);
+                var style = Style.Of(IslandLook.Plain, biome, ref dice).Settled(new Dice(seed));
+                var houses = Enumerable.Range(0, 30).Select(_ => style.Next(ref dice)).ToList();
+                Assert.All(houses, h => Assert.True(Vector3.Distance(h.RoofTint, style.RoofTint) < 0.5f && Vector3.Distance(h.Accent, style.Accent) < 0.4f));
+                Assert.All(houses, h => Assert.True(Vector3.Distance(h.WallTint, style.WallTint) < 0.2f || style.Other is { } other && Vector3.Distance(h.WallTint, other) < 0.2f));
+            }
+    }
 }

@@ -22,7 +22,7 @@ public sealed partial class TownPlan
     /// <summary>Where people arrive: in the rising wind, at the edge of everything.</summary>
     private readonly Vector2 _landing;
     private readonly bool _far;
-    private readonly Style _style;
+    private Style _style;
     private Dice _dice;
     private float _decay;
     private int _houses;
@@ -51,6 +51,11 @@ public sealed partial class TownPlan
         var folk = Town.FolkOf(theme, seed, early);
         var what = Town.EventOf(theme, seed, early);
         var defense = early ? Defense.None : Arms.DefenseOf(theme, folk, seed);
+        if (lay != null)
+        {
+            (plan._around, plan._hue) = (Around(theme), new Dice(seed ^ 0xF10E5u).Between(0f, 1f));
+            plan._style = plan._style.Settled(new Dice(seed ^ 0x5E771Eu));
+        }
         plan._armament = Arms.ArmamentOf(seed);
         plan._landmark = Town.LandmarkOf(theme, seed);
         plan._beset = what is IslandEvent.Overrun or IslandEvent.Besieged;
@@ -729,6 +734,9 @@ public sealed partial class TownPlan
     {
         var half = new Vector2(_dice.Between(1f, 2.4f), _dice.Between(0.5f, 1.1f));
         float hue = _dice.Between(0f, 1f);
+        // Two kinds of flowers for one island, and not all there are
+        if (_lay != null)
+            hue = _hue + (hue < 0.7f ? 0f : 0.13f);
         Scatter(half, 0.7f, m => Goods.Flowers(m, half.X * 2f, half.Y * 2f, _style, hue), 12);
     }
 

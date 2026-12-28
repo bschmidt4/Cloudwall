@@ -121,8 +121,11 @@ public sealed class CrowdTests
             Assert.True(all.Until(() => told.Count > 0, 5400, () =>
             {
                 bool goes = !careful || !party.Looks;
+                // Whoever is quick and lucky could be there before anyone turns around. At this pace nobody is.
+                float pace = careful ? 1.3f : 0.4f;
                 if (goes)
-                    at += Vector2.Normalize(all.At(caller) - at) * 1.3f * SimConfig.TickDelta;
+                    at += Vector2.Normalize(all.At(caller) - at) * pace * SimConfig.TickDelta;
+                // How fast it looks is what counts, so that slow steps are still seen.
                 all.Put(1, at, pace: goes ? 1.3f : 0f);
             }));
             Assert.Equal(careful ? TradeResult.CreptUp : TradeResult.SeenMoving, told[0].What);
