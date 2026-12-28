@@ -19,7 +19,6 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
     /// <summary>How far away something they look at can be to be aimed at.</summary>
     private const float Furthest = 250f;
 
-    private static readonly Lazy<AudioStreamWav> Crack = new(MakeCrack), Thunder = new(ChargeField.MakeBoom), Impact = new(MakeImpact);
 
     public GunField() : this(null!, null!, null!) { }
 
@@ -326,19 +325,6 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
         Sounds.At(built ? "cannon-hits-wood" : "cannon-hits-ground", at);
     }
 
-    private static readonly Lazy<AudioStreamWav> Bang = new(() =>
-    {
-        var random = new Random(12);
-        float low = 0f;
-        return ChargeField.Sound(1.3f, false, t =>
-        {
-            float noise = random.NextSingle() * 2f - 1f;
-            low += (noise - low) * (0.12f + 0.8f * MathF.Exp(-t * 70f));
-            // A clap, then the air that rushes out of it and the cloth that flaps
-            return low * 2.2f * MathF.Exp(-t * 16f) + 0.7f * MathF.Sin(MathF.Tau * (95f - 40f * t) * t) * MathF.Exp(-t * 12f) + noise * 0.16f * MathF.Exp(-t * 4f) * (0.5f + 0.5f * MathF.Sin(t * 95f));
-        });
-    });
-
     /// <summary>A balloon bursts: its cloth flies in shreds of its own colors.</summary>
     public void Pop(Vector3 at, Color one, Color other)
     {
@@ -372,32 +358,4 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
                 + noise * 0.8f * MathF.Exp(-t * 55f) + noise * 0.14f * MathF.Exp(-t * 3f) * (0.6f + 0.4f * MathF.Sin(t * 170f));
         });
     });
-
-    /// <summary>A crash of splinters over a dull thump.</summary>
-    private static AudioStreamWav MakeImpact()
-    {
-        var random = new Random(5);
-        float low = 0f;
-        return ChargeField.Sound(1.4f, false, t =>
-        {
-            float noise = random.NextSingle() * 2f - 1f;
-            low += (noise - low) * (0.05f + 0.5f * MathF.Exp(-t * 14f));
-            // Pieces that fall one after another
-            float bits = random.NextSingle() < 0.004f * MathF.Exp(-t * 2f) ? noise : 0f;
-            return low * 2.4f * MathF.Exp(-t * 4f) + 0.9f * MathF.Sin(MathF.Tau * 48f * t) * MathF.Exp(-t * 9f) + bits;
-        });
-    }
-
-    /// <summary>A sharp crack and a short rumble.</summary>
-    private static AudioStreamWav MakeCrack()
-    {
-        var random = new Random(3);
-        float low = 0f;
-        return ChargeField.Sound(1.1f, false, t =>
-        {
-            float noise = random.NextSingle() * 2f - 1f;
-            low += (noise - low) * (0.08f + 0.6f * MathF.Exp(-t * 30f));
-            return noise * 0.7f * MathF.Exp(-t * 45f) + low * 1.6f * MathF.Exp(-t * 6f);
-        });
-    }
 }

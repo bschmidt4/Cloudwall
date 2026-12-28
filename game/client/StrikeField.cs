@@ -20,7 +20,7 @@ public partial class StrikeField(ClientSession session, ChargeField effects, Atm
     private static readonly Vector3 From = new(-55f, 170f, -30f);
     private const float BoltSeconds = 0.28f, BoltHeight = 140f;
 
-    private static readonly Lazy<AudioStreamWav> Thunder = new(MakeThunder), Thud = new(ChargeField.MakeBoom), Hum = new(MakeHum);
+    private static readonly Lazy<AudioStreamWav> Hum = new(MakeHum);
     private static readonly Color Blue = new(0.65f, 0.82f, 1f), Orange = new(1f, 0.45f, 0.12f);
 
     private readonly List<Coming> _coming = [];
@@ -155,7 +155,7 @@ public partial class StrikeField(ClientSession session, ChargeField effects, Atm
             effects.Flash(c.At + Vector3.Up, 20f, 10f);
             effects.Burst(c.At, 40, 1.2, 4f, 10f, -12f, ChargeField.Glowing(0.2f, new Color(1f, 0.5f, 0.15f)));
             effects.Burst(c.At, 30, 2.4, 0.6f, 3f, 0.6f, ChargeField.Smoke(0.5f));
-            effects.Play(Thud.Value, c.At, 40f, 300f);
+            Sounds.At("blast", c.At, -4f, 0.85f);
             return;
         }
         float away = GetViewport().GetCamera3D() is { } camera ? camera.GlobalPosition.DistanceTo(c.At) : 0f;
@@ -222,22 +222,7 @@ public partial class StrikeField(ClientSession session, ChargeField effects, Atm
         return mesh;
     }
 
-    // --- Sounds, until there are real ones ------------------------------------------------------
-
-    private static AudioStreamWav MakeThunder()
-    {
-        var random = new Random(5);
-        float low = 0f, lower = 0f;
-        return ChargeField.Sound(4.5f, false, t =>
-        {
-            float noise = random.NextSingle() * 2f - 1f;
-            low += (noise - low) * (0.02f + 0.5f * MathF.Exp(-t * 12f));
-            lower += (low - lower) * 0.12f;
-            // It rolls: several claps after each other.
-            float roll = 0.55f + 0.45f * MathF.Sin(t * 5.1f + MathF.Sin(t * 2.3f) * 2f);
-            return low * 1.6f * MathF.Exp(-t * 5f) + lower * 5f * roll * MathF.Exp(-t * 0.9f);
-        });
-    }
+    // --- Sounds ---------------------------------------------------------------------
 
     private static AudioStreamWav MakeHum()
     {

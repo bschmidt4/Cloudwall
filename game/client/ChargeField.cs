@@ -29,7 +29,7 @@ public partial class ChargeField(ClientSession session, GodotCollision solid) : 
             AlbedoColor = new Color(0.35f, 0.9f, 0.45f, 0.45f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = true,
         },
     };
-    private static readonly Lazy<AudioStreamWav> Fuse = new(MakeFuse), Boom = new(MakeBoom);
+    private static readonly Lazy<AudioStreamWav> Fuse = new(MakeFuse);
     private NVector3? _at;
     private double _time;
 
@@ -203,7 +203,7 @@ public partial class ChargeField(ClientSession session, GodotCollision solid) : 
         }
     }
 
-    // --- Sounds, until there are real ones ------------------------------------------------------
+    // --- Sounds that nobody has a recording of ----------------------------------------
 
     internal static AudioStreamWav Sound(float seconds, bool loops, Func<float, float> at)
     {
@@ -230,18 +230,6 @@ public partial class ChargeField(ClientSession session, GodotCollision solid) : 
             float noise = random.NextSingle() * 2f - 1f, high = noise - last;
             last = noise;
             return high * 0.22f;
-        });
-    }
-
-    internal static AudioStreamWav MakeBoom()
-    {
-        var random = new Random(2);
-        float low = 0f;
-        return Sound(2.5f, false, t =>
-        {
-            // Noise that gets duller as it fades, over a falling thump.
-            low += (random.NextSingle() * 2f - 1f - low) * (0.03f + 0.4f * MathF.Exp(-t * 9f));
-            return low * 2.2f * MathF.Exp(-t * 2.2f) + 0.8f * MathF.Sin(MathF.Tau * (32f * t + 6f * (1f - MathF.Exp(-t * 8f)))) * MathF.Exp(-t * 4f);
         });
     }
 }
