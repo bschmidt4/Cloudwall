@@ -343,13 +343,13 @@ public partial class CharacterView : Node3D
         }
         _posed = true;
         _body.Step(delta);
-        float tilt = Is(MoveFlags.Staggered) ? 0.3f : Astride && Is(MoveFlags.Sprinting) ? -0.3f : Is(MoveFlags.Gliding) ? -0.35f : Is(MoveFlags.Climbing) ? -0.2f : 0f;
+        float tilt = Is(MoveFlags.Staggered) ? 0.3f : Astride && Is(MoveFlags.Sprinting) ? -0.3f : Is(MoveFlags.Gliding) ? -0.35f : Is(MoveFlags.Climbing) ? -0.07f : 0f;
         // Stretched out they lie at the surface, not as deep as their feet were.
         _afloat = Mathf.MoveToward(_afloat, Sits ? -0.38f : Is(MoveFlags.Swimming) && _rides == null && _body.Clip == "swim" ? 0.8f : 0f, delta * 1.5f);
         _tilt = Mathf.Lerp(_tilt, tilt, 1f - Mathf.Exp(-10f * delta));
         _lean.Transform = new Transform3D(new Basis(Vector3.Right, _tilt).Scaled(Vector3.One * _size), new Vector3(0, _seat, _glider != null ? -_tilt * -1.6f : 0f) + Vector3.Up * _afloat);
         // Close enough to the wall to reach it
-        _lean.Position += Vector3.Forward * 0.13f * _clings;
+        _lean.Position += Vector3.Forward * 0.04f * _clings;
         // Those who sit are as far above the seat as their legs are long.
         if (_rides != null && !Upright || Sits)
             _lean.Position += Vector3.Up * 0.52f * (1f - _size);
@@ -435,7 +435,7 @@ public partial class CharacterView : Node3D
             float along = Haul * Grips * (part < Grips ? 0.5f - reach : Mathf.SmoothStep(0f, 1f, reach = (part - Grips) / (1f - Grips)) - 0.5f);
             if (part >= Grips)
                 off = 0.13f * Mathf.Sin(reach * Mathf.Pi);
-            var at = new Vector3(side * (hand ? 0.25f : 0.17f) + _wall.X * along * 0.7f, (hand ? 1.36f : 0.45f) + _wall.Y * along, 0f) * size;
+            var at = new Vector3(side * (hand ? 0.25f : 0.17f) + _wall.X * along * 0.7f, (hand ? 1.33f : 0.45f) + _wall.Y * along, 0f) * size;
             float deep = 0.35f;
             if (Solid != null && IsInsideTree() && Solid(ToGlobal(at + new Vector3(0f, 0f, 0.1f)), ToGlobal(at + new Vector3(0f, 0f, -0.9f))) is { } found)
                 deep = Mathf.Clamp(-ToLocal(found).Z, 0.15f, 0.7f);
