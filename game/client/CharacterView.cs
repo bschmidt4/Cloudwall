@@ -151,7 +151,7 @@ public partial class CharacterView : Node3D
         (_rightHip, _rightKnee, _rightFoot) = (Of("RightUpLeg"), Of("RightLeg"), Of("RightFoot"));
         _chest = Of("Spine1");
         _head = _body.Attach(Of("Head"));
-        _straight = [Of("Hips"), Of("Spine"), Of("Spine1"), Of("Spine2"), Of("Neck"), Of("Head")];
+        _straight = [Of("Hips"), Of("Spine"), Of("Spine1"), Of("Spine2"), Of("Neck"), Of("Head"), _leftHip, _leftKnee, _leftFoot, _rightHip, _rightKnee, _rightFoot];
         _lean.AddChild(_grip);
         _lean.AddChild(_strap);
     }

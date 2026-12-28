@@ -32,8 +32,13 @@ global uniform sampler2D ray_light : repeat_disable, filter_nearest;
 global uniform sampler2D ray_mirror : repeat_disable, filter_linear;
 global uniform float rays_on;
 
-vec2 rays_at(vec2 screen) {
-	return rays_on > 0.5 ? textureLod(ray_sun, screen, 0.0).rg : vec2(1.0);
+// Only the view of the world has them. Cameras in a studio don't see the last layer. See Rays.Studio.
+bool rays_reach(uint layers) {
+	return rays_on > 0.5 && (layers & (1u << 19u)) != 0u;
+}
+
+vec2 rays_seen(vec2 screen, uint layers) {
+	return rays_reach(layers) ? textureLod(ray_sun, screen, 0.0).rg : vec2(1.0);
 }
 
 // Light from the sky that is left in a place this open
@@ -41,6 +46,10 @@ float open_to(vec2 rays) {
 	return mix(0.58, 1.0, rays.y);
 }
 
-vec3 back_from(vec2 screen) {
-	return rays_on > 0.5 ? textureLod(ray_light, screen, 0.0).rgb : vec3(0.0);
+vec3 back_seen(vec2 screen, uint layers) {
+	return rays_reach(layers) ? textureLod(ray_light, screen, 0.0).rgb : vec3(0.0);
 }
+
+// The camera is only known in the shader itself.
+#define rays_at(screen) rays_seen(screen, CAMERA_VISIBLE_LAYERS)
+#define back_from(screen) back_seen(screen, CAMERA_VISIBLE_LAYERS)

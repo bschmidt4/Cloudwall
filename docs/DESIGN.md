@@ -62,7 +62,7 @@ This file records what has been decided. Change it when a decision changes.
 
 **Gathering and carrying**
 - Trees fall and split into physical logs, and boulders into stones. Large things are carried on the shoulder (slower, unable to fight) or hauled in carts, which can be ambushed. Logs can also be cut into planks on the spot, and planks go in the pack.
-- The pack has limited slots and limited weight. Starting numbers: 24 slots, no effect up to 40 kg, half speed at the most, 60 kg.
+- The pack has limited slots and limited weight. Starting numbers: 40 slots, no effect up to 40 kg, half speed at the most, 60 kg.
 - **Hands:** the first 8 pack slots are chosen with the keys 1-8. Others see what someone holds. Working needs the right tool in hand: an axe for trees, trunks and logs, a pick for boulders, a shovel for digging. On test servers, C digs a cellar for free.
 - **Cuts are real.** An axe takes a wedge out of a tree, trunk or log just where it hits, and a pick breaks flat pieces off boulders, which get smaller with each, and off cave walls. What flies off is small, and gone as soon as it lands. Everyone sees the same cuts, a felled trunk keeps its own, and boulders give their stones in three parts as they shrink. The server sends only where a tool went in (at most 24 per thing), and each client cuts the model itself. Hollows in cave walls are only for show, and are kept by whoever saw them being made.
 - Bark, cliffs, caves, ruins and building materials have real depth up close (parallax mapping), which costs next to nothing.
@@ -87,6 +87,8 @@ This file records what has been decided. Change it when a decision changes.
 - **Surface stone** runs out for good. **Underground nodes** last a long time and slowly refill. They are reached through private shafts dug from hatches, or through natural caves with richer nodes that everyone fights over.
 - **Making things:** with Tab, by hand anywhere or at a workbench within 2.5 m. It takes a few seconds, during which one can walk but not fight, swim or haul. Materials are only used up at the end, so stopping costs nothing.
 - **A recipe is revealed** once a player has held everything it needs, and is never forgotten. Cutting a trunk counts as holding a log.
+- **The window for crafting** never has to be scrolled. It shows pictures like the pack, on shelves for tools, weapons, armor, camp, building, ships and repairs, and one with only what can be made right now. What can't be made stays in its place, but darker. There is a search by name or material, favorites (right-click), and what was made last.
+- **What is worn** lies in the pack window, left of what is carried. A model of the player stands free at the left of the screen, looks just like they do in the world, and turns with the mouse. Clothes can be dropped right on them. Their clan is below them. Windows without room for that, under about 1520 pixels wide, have no model, and the clan is below the pack. It is lit like the world is at noon, with the same colors and with shadows.
 - **Workbenches** are made by hand from 8 planks and 4 branches, and stand where they were made. Anyone can use any bench. Sawing a log there takes 3 seconds, and logs come from the shoulder, or from the ground and carts within 5 m.
 - **Carts** are made at a workbench from 12 planks and 6 branches.
 - **Repairs** need a workbench and cost up to half of what the tool took to make, by how worn it is.

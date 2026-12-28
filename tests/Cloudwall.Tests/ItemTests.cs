@@ -33,7 +33,7 @@ public class PackTests
         Assert.NotNull(data.Find("stone"));
         Assert.NotNull(data.Gathering);
         Assert.True(data.HasShovels);
-        Assert.Equal(24, data.Pack.Slots);
+        Assert.Equal(40, data.Pack.Slots);
         Assert.True(data.ItemsText.Length < GameData.MaxText);
     }
 

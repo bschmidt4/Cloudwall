@@ -68,6 +68,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private VoiceChat _voice = null!;
     private ClanView _clan = null!;
     private Recipe? _clicked;
+    private int? _mended;
     private readonly Atmosphere _atmosphere = new();
     private readonly Downfall _downfall = new();
     /// <summary>The weather as it is drawn. Someone who walks into another region sees it change little by little.</summary>
@@ -1665,6 +1666,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _self.Hold(state.Burden is Burden.None or Burden.Flyer && state.Buck == 0 ? _session.InHand?.Index : null, _session.Data, _session.InHand?.Find ?? default);
         _self.Carry(state.Burden == Burden.Shoulder ? _session.Shoulder : null, _session.Data);
         _self.Wear(Worn(WornOn.Head), Dress.Of(_session.Pack), Worn(WornOn.Arm), _session.Data, _session.Pack.Worn[(int)WornOn.Arm - 1].Find, _session.Pack.Worn[(int)WornOn.Head - 1].Find);
+        // The one in the pack looks the same.
+        if (_pack.Person is { } mirrored)
+        {
+            mirrored.Hold(_session.InHand?.Index, _session.Data, _session.InHand?.Find ?? default);
+            mirrored.Wear(Worn(WornOn.Head), Dress.Of(_session.Pack), Worn(WornOn.Arm), _session.Data, _session.Pack.Worn[(int)WornOn.Arm - 1].Find, _session.Pack.Worn[(int)WornOn.Head - 1].Find);
+        }
         _self.Under(state.GiftFor > 0 ? state.Gift : state.Thrusting ? Spell.Thrust : Spell.None);
         _self.Tread(local.ToGodot(), state.Facing, state.Frame, (float)delta);
         _self.Pose(facing, state.Flags, swings: false);
@@ -1813,7 +1820,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at });
         }
         if (_autopilot is CraftPilot { Click: { } wanted } && wanted != _clicked)
-            Press(_craft.ButtonFor(wanted));
+        {
+            Press(_craft.PlaceOf(wanted) ?? Vector2.Zero);
+            Press(_craft.MakeButton);
+        }
+        if (_autopilot is CraftPilot { Mends: { } worn } && worn != _mended)
+            _craft.Mend(worn);
         if (_autopilot is HuntPilot { RightClick: { } } or RelicPilot { RightClick: { } })
         {
             int thing = (_autopilot as HuntPilot)?.RightClick ?? ((RelicPilot)_autopilot).RightClick!.Value;
@@ -1834,6 +1846,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (_autopilot is BuildPilot { Click: true } or ShipwrightPilot { Click: true })
             _build?.Build();
         _clicked = (_autopilot as CraftPilot)?.Click;
+        _mended = (_autopilot as CraftPilot)?.Mends;
         if (_autopilot?.Observe(real, local, state.Frame) == true)
         {
             if (args.Get("snapshot", "") is { Length: > 0 } picture)

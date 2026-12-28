@@ -51,6 +51,9 @@ public partial class Rays : CompositorEffect
     private static bool _wanted = Can;
 
     /// <summary>Whether to do any of this.</summary>
+    /// <summary>What a camera sees that films something apart from the world, on which the rays of the world must not leave their shadows.</summary>
+    public const uint Studio = 0xFFFFF & ~(1u << 19);
+
     public static bool On
     {
         get => _wanted && Can;

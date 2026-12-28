@@ -331,7 +331,7 @@ public sealed class HuntTests : IDisposable
     {
         var pack = new Pack(Data);
         for (int i = 0; i < pack.Slots.Count; i++)
-            pack.Restore(i, new ItemStack(Item(i == 5 ? "fur_cloak" : "stone_hammer").Index, 1));
+            pack.Restore(i, new ItemStack(Item(i == 5 ? "fur_cloak" : "berries").Index, 1));
         Assert.True(pack.Move(5, pack.SlotFor(WornOn.Back), 1));
         Assert.True(pack.Slots[5].Empty);
         // Nothing that is picked up ends up on the body.
