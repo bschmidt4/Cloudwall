@@ -128,6 +128,7 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         if (does == "ride")
             person.Ride(new Ridden(new ObjectForm(ObjectKind.Horse)));
         person.Sits = does == "sit";
+        person.Does = does switch { "dance" => Shared.Sim.Stance.Dances, "work" => Shared.Sim.Stance.Works, "kneel" => Shared.Sim.Stance.Kneels, "stone" => Shared.Sim.Stance.Stone, _ => Shared.Sim.Stance.Free };
         bool struck = false;
         _acts.Add((age, delta) =>
         {

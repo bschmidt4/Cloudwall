@@ -12,11 +12,12 @@ public abstract class TownTests(IslandTheme theme, ITestOutputHelper output)
 
     private static readonly float[] Sizes = [45.25f, 62.25f, 90.25f, 120.25f, 170.25f, 200.25f];
 
-    internal (Town Town, Vector2 Landing, float Room) Draw(uint seed)
+    internal (Town Town, Vector2 Landing, float Room, Lay Lay) Draw(uint seed)
     {
         float radius = Sizes[seed % (uint)Sizes.Length], room = Town.RoomFor(theme, radius);
         var landing = new Vector2(MathF.Sin(seed), MathF.Cos(seed)) * (room - 5f);
-        return (TownPlan.Build(theme, seed, (Biome)(1 + seed % 5), Vector3.Zero, room, landing, radius > IslandShape.FarFrom), landing, room);
+        var lay = new Lay(theme, seed, room, landing);
+        return (TownPlan.Build(theme, seed, (Biome)(1 + seed % 5), Vector3.Zero, room, landing, radius > IslandShape.FarFrom, lay: lay), landing, room, lay);
     }
 
     [Fact]
@@ -27,17 +28,17 @@ public abstract class TownTests(IslandTheme theme, ITestOutputHelper output)
         Parallel.For(0, 24, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 4) }, i =>
         {
             uint seed = (uint)i * 7919u + 3u;
-            var (town, landing, room) = Draw(seed);
-            var walker = new Walker(town.Solids, room + 4f, landing);
+            var (town, landing, room, lay) = Draw(seed);
+            var walker = new Walker(town.Solids, room + 4f, landing, at => lay.Above(at));
             foreach (var chest in town.Chests)
                 if (!walker.Reached(chest.At, 1.4f, 0.9f))
-                    problems.Add($"{theme} {i}: no way to the chest at {chest.At}");
+                    problems.Add($"{theme} {i}: no way to the chest at {chest.At} ({lay.Web}, {lay.Relief})");
             foreach (var (at, reach) in town.Levels)
                 if (!walker.Reached(at, reach, 0.15f))
-                    problems.Add($"{theme} {i}: no way up to the floor at {at}");
+                    problems.Add($"{theme} {i}: no way up to the floor at {at} ({lay.Web}, {lay.Relief})");
             foreach (var (at, _) in town.Stands)
-                if (!walker.Reached(new Vector3(at.X, 0f, at.Y), 0.8f, 0.5f))
-                    problems.Add($"{theme} {i}: no way to the stand at {at}");
+                if (!walker.Reached(new Vector3(at.X, lay.Above(at), at.Y), 0.8f, 0.5f))
+                    problems.Add($"{theme} {i}: no way to the stand at {at} ({lay.Web}, {lay.Relief})");
             Interlocked.Add(ref chests, town.Chests.Count);
             Interlocked.Add(ref levels, town.Levels.Count);
             lock (problems)
@@ -55,7 +56,7 @@ public abstract class TownTests(IslandTheme theme, ITestOutputHelper output)
     {
         for (uint seed = 0; seed < 60; seed++)
         {
-            var (town, landing, room) = Draw(seed);
+            var (town, landing, room, _) = Draw(seed);
             foreach (var solid in town.Solids)
             {
                 Assert.True(solid.DistanceTo(new Vector3(landing.X, solid.Center.Y, landing.Y)) > 3.5f, $"{theme} {seed}: {solid} stands in the wind");
@@ -73,7 +74,7 @@ public abstract class TownTests(IslandTheme theme, ITestOutputHelper output)
             Assert.Equal(once.Parts, again.Parts);
             Assert.Equal(once.Solids, again.Solids);
             Assert.Equal(once.Chests, again.Chests);
-            Assert.NotEqual(once.Parts.Count, other.Parts.Count);
+            Assert.NotEqual(once.Parts, other.Parts);
         }
     }
 
@@ -105,16 +106,31 @@ public abstract class TownTests(IslandTheme theme, ITestOutputHelper output)
         private readonly float _half;
         private readonly List<(float Low, float High)>?[] _solid;
         private readonly List<float>?[] _been;
+        private readonly float[] _ground;
         private static readonly (int X, int Z)[] Body = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)];
 
-        public Walker(IReadOnlyList<SolidBox> solids, float half, Vector2 from)
+        public Walker(IReadOnlyList<SolidBox> solids, float half, Vector2 from, Func<Vector2, float>? ground = null)
         {
             (_half, _wide) = (half, (int)(half * 2f / Cell) + 1);
             (_solid, _been) = (new List<(float, float)>?[_wide * _wide], new List<float>?[_wide * _wide]);
+            _ground = new float[_wide * _wide];
+            if (ground != null)
+            {
+                // Worked out for every third square, which is plenty for hills
+                const int each = 3;
+                int many = _wide / each + 2;
+                var known = new float[many, many];
+                for (int x = 0; x < many; x++)
+                    for (int z = 0; z < many; z++)
+                        known[x, z] = new Vector2(x, z) * each * Cell - new Vector2(half) is var at && at.Length() < half + 1f ? ground(at) : 0f;
+                for (int i = 0; i < _ground.Length; i++)
+                    if (i / _wide is var x && i % _wide is var z && x % each / (float)each is var u && z % each / (float)each is var v)
+                        _ground[i] = float.Lerp(float.Lerp(known[x / each, z / each], known[x / each + 1, z / each], u), float.Lerp(known[x / each, z / each + 1], known[x / each + 1, z / each + 1], u), v);
+            }
             foreach (var box in solids)
                 Fill(box);
             var open = new Queue<(int X, int Z, float Y)>();
-            Go(Index(from.X), Index(from.Y), 0f, open);
+            Go(Index(from.X), Index(from.Y), _ground[Index(from.X) * _wide + Index(from.Y)], open);
             while (open.TryDequeue(out var at))
                 foreach (var (dx, dz) in Body.AsSpan(1, 4))
                     if (at.X + dx >= 1 && at.Z + dz >= 1 && at.X + dx < _wide - 1 && at.Z + dz < _wide - 1)
@@ -147,7 +163,10 @@ public abstract class TownTests(IslandTheme theme, ITestOutputHelper output)
         /// <summary>Steps onto a square from a height, if there is something to stand on and room for a body.</summary>
         private void Go(int x, int z, float from, Queue<(int, int, float)> open)
         {
-            float y = 0f;
+            // Nobody walks up a slope that is too steep.
+            float y = _ground[x * _wide + z];
+            if (y > from + Step)
+                return;
             foreach (var (_, high) in _solid[x * _wide + z] ?? [])
                 if (high <= from + Step && high > y)
                     y = high;
@@ -186,3 +205,38 @@ public sealed class ArenaTownTests(ITestOutputHelper output) : TownTests(IslandT
 public sealed class AcademyTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Academy, output);
 public sealed class LoneTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Lone, output);
 public sealed class LabyrinthTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Labyrinth, output);
+public sealed class HarborTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Harbor, output);
+public sealed class MineTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Mine, output);
+public sealed class SawmillTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Sawmill, output);
+public sealed class VineyardTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Vineyard, output);
+public sealed class OrchardTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Orchard, output);
+public sealed class FoundryTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Foundry, output);
+public sealed class MonasteryTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Monastery, output);
+public sealed class FairTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Fair, output);
+public sealed class MenagerieTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Menagerie, output);
+public sealed class PrisonTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Prison, output);
+public sealed class StockadeTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Stockade, output);
+public sealed class BathsTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Baths, output);
+public sealed class MushroomsTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Mushrooms, output);
+public sealed class IgloosTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Igloos, output);
+public sealed class PyramidTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Pyramid, output);
+public sealed class HengeTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Henge, output);
+public sealed class BoneyardTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Boneyard, output);
+public sealed class GiantsTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Giants, output);
+public sealed class ChessTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Chess, output);
+public sealed class ToysTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Toys, output);
+public sealed class WreckTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Wreck, output);
+public sealed class BattlefieldTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Battlefield, output);
+public sealed class ArchiveTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Archive, output);
+public sealed class TheatreTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Theatre, output);
+public sealed class ShrineTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Shrine, output);
+public sealed class NestsTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Nests, output);
+public sealed class SweetsTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Sweets, output);
+public sealed class SpiralTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Spiral, output);
+public sealed class RanchTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Ranch, output);
+public sealed class AlchemyTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Alchemy, output);
+public sealed class ClockworkTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Clockwork, output);
+public sealed class PetrifiedTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Petrified, output);
+public sealed class BazaarTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Bazaar, output);
+public sealed class QuarryTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Quarry, output);
+public sealed class FortressTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Fortress, output);

@@ -97,6 +97,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         // Another ship may have touched this one while someone looked for a way.
         if (deck != null && tick % LooksAgain == 0)
             NewPlan();
+        _now = tick;
         foreach (var c in _all.Values)
             if ((c.Id + tick) % ThinkEvery != 0 || c.Party != null && c.Mood == Mood.Calm)
                 continue;
@@ -104,6 +105,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
                 ThinkFierce(c, tick, prey ?? [], night);
             else
                 Think(c, tick, scary ??= [.. people.Select(p => new Person(0, p))]);
+        (_night, _seen) = (night, scary ?? []);
         if (_parties.Count > 0)
             UpdateParties(tick, people);
         if (_bands.Count > 0 && tick % SimConfig.TickRate == 0 && _on == null)
@@ -171,12 +173,12 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
 
     /// <param name="cave">The cave it hangs in, or 0 if it lives above ground.</param>
     /// <param name="site">On an island, the ruin it guards. Mates guard the same one.</param>
-    public Creature Add(CreatureRules kind, Vector2 at, uint tick, (int, int)? tile = null, uint cave = 0, int? site = null)
+    public Creature Add(CreatureRules kind, Vector2 at, uint tick, (int, int)? tile = null, uint cave = 0, int? site = null, float times = 1f)
     {
         if (island != null)
             tile = (site ?? -1, 0);
         var c = new Creature(ids?.Invoke() ?? _nextId++, kind, tile ?? TerrainMap.TileOf((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y)), Leg.Standing(tick, at, _random.NextSingle() * MathF.Tau, cave != 0 ? Stance.Hangs : Stance.Free),
-            kind.Attack == null ? 1f : 1f + (rules.Danger?.Stronger ?? 0f) * DangerAt(at)) { Cave = cave, Frame = frame };
+            kind.Attack == null ? 1f : MathF.Min(DangerRules.MostStronger, (1f + (rules.Danger?.Stronger ?? 0f) * DangerAt(at)) * times)) { Cave = cave, Frame = frame };
         c.Until = tick + (uint)_random.Next(30, 200);
         return _all[c.Id] = c;
     }
@@ -218,6 +220,8 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
                 _missing[c.Tile] = missing = [];
             missing.Add((c.Rules, killed || taken ? tick + rules.ReturnTicks : 0, c.AtNight));
         }
+        if (killed && _temper == Temper.Vengeful && c is { Party: null, Band: null })
+            _avengesUntil = tick + RevengeTicks;
         Left?.Invoke(c, killed);
     }
 
@@ -226,7 +230,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
     {
         c.Health -= damage;
         // It takes a while without any blows to get well again.
-        c.CalmSince = tick;
+        (c.CalmSince, c.HurtAt) = (tick, tick);
         if (c.Health > 0)
             return false;
         Remove(c, killed: true, tick);
@@ -260,11 +264,30 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
             return;
         var here = c.Trail.At(tick);
         var (threat, distance) = c.Rules.Tame is { } tame ? NearestTo(here, c, tame, scary) : NearestTo(here, scary);
-        // Once it runs it wants to get further away than what made it run.
-        if (distance < c.Rules.Alarm * (c.RunsSince != 0 ? 2f : 1f))
+        if (c.Penned > 0f)
         {
+            Amble(c, tick, here, distance < c.Rules.Alarm * 0.6f ? threat : null);
+            return;
+        }
+        if (Stampede(c, tick, here) || Marvel(c, tick, here, scary) || TagAlong(c, tick, here, scary))
+            return;
+        if (Hunted(c, tick, here) is var hunter && hunter.Distance < distance)
+            (threat, distance) = hunter;
+        // Once it runs it wants to get further away than what made it run.
+        if (distance < c.Rules.Alarm * (_temper == Temper.Skittish ? 2f : 1f) * (c.RunsSince != 0 ? 2f : 1f))
+        {
+            if (Feign(c, tick, here, distance))
+                return;
             if (c.RunsSince == 0)
+            {
+                CallOut(c, tick, here);
                 (c.RunsSince, c.Until, c.Meals) = (tick, 0, 0);
+                if (_temper == Temper.Stampeding && c.Rules.Attack == null)
+                {
+                    Spook(c, tick, here, distance > 0.01f ? Vector2.Normalize(here - threat) : Vector2.UnitX);
+                    return;
+                }
+            }
             if (tick < c.Until)
                 return;
             if (tick - c.RunsSince > RunTicks)
@@ -287,7 +310,11 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
             if (Vector2.Distance(c.Home, here) > Roam)
                 c.Home = here;
         }
+        if (c.Trail.Latest.Stance == Stance.Sleeps && tick < c.Until)
+            return;
         if (c.Rules.Tame is { } eats && Waits(c, tick, here, eats, scary))
+            return;
+        if (Migrate(c, tick, here))
             return;
         Wander(c, tick, here);
     }
@@ -365,6 +392,8 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
                 break;
         }
         var leg = Leg.Between(tick, from, best.To, speed, stance);
+        if (c.Party?.Folk == Cloudwall.Shared.World.Towns.IslandFolk.Backward && c != c.Party.Guard)
+            leg = leg with { Facing = leg.Facing + MathF.PI };
         // Rounding may have moved the end just past a wall.
         if (best.Length > 0.3f && !EndsBehindWall(c, from, best.To, leg.To, best.High))
             Go(c, leg);

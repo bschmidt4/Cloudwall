@@ -70,6 +70,12 @@ public static class Tower
                 m.Yard.Fires.Add((m.Place(new Vector3(0f, top + 3f, 0f)), 45f));
                 return;
             }
+            if (style.Crown is Kit.Cap or Kit.IceDome)
+            {
+                float broad = (last + 0.45f) / 4f;
+                m.Show(style.Crown, style, 0f, top - 0.1f, 0f, size: new Vector3(broad)).Drum(0f, top, 0f, (last + 0.4f) * 2f, last * 0.95f, style.Roof, style.RoofTint, cone: true);
+                return;
+            }
             m.Show(style.Crown, style, 0f, top, 0f, size: new Vector3((last + 0.55f) / 4f, last * (1.1f + style.Pitch) / 8f, (last + 0.55f) / 4f)).Drum(0f, top, 0f, (last + 0.55f) * 2f, last * (1.1f + style.Pitch), style.Roof, style.RoofTint, cone: true);
             Goods.Flag(m, 0f, top + last * (1.1f + style.Pitch), 0f, style);
             return;

@@ -89,6 +89,11 @@ public sealed partial class IslandShape : IFooting
         var dice = new Dice(seed);
         Style = (IslandStyle)dice.Next(5);
         Biome = (Biome)(1 + dice.Next(5));
+        // Snow huts stand in the snow, and what is grown in rows needs green land.
+        if (Theme == Towns.IslandTheme.Igloos)
+            Biome = Biome.Mountains;
+        else if (Theme is Towns.IslandTheme.Vineyard or Towns.IslandTheme.Orchard && Biome is Biome.Canyon or Biome.Mountains)
+            Biome = Biome.Meadow;
         Name = NameFrom(ref dice, Style);
         if (Theme == Towns.IslandTheme.Wild)
         {
@@ -109,7 +114,7 @@ public sealed partial class IslandShape : IFooting
         if (Wonders.Stream != StreamKind.None && (_stream = PlanStream()).Length == 0)
             Wonders = Wonders with { Stream = StreamKind.None };
         // A bed that is only a few meters wide would fall through between larger triangles.
-        if (_stream.Length > 0)
+        if (_stream.Length > 0 || Lay is { Relief: not Towns.Relief.Flat })
             (Segments, Rings) = Far ? (240, 80) : (168, 56);
 
         var rims = new float[Segments];
@@ -141,7 +146,7 @@ public sealed partial class IslandShape : IFooting
         Indices = [.. indices];
         Highest = Vertices.Max(v => v.Y);
         if (Sites[0].Kind == SiteKind.Town)
-            Highest = MathF.Max(Highest, Sites[0].At.Y + Roofs);
+            Highest = MathF.Max(Highest, Sites[0].At.Y + (Lay?.Highest ?? 0f) + Roofs);
     }
 
     /// <summary>The highest point above the island's origin. With buildings, a little above the highest of them.</summary>
@@ -157,10 +162,13 @@ public sealed partial class IslandShape : IFooting
         foreach (var site in Sites ?? [])
         {
             float away = Vector2.Distance(new(x, z), new(site.At.X, site.At.Z)) - site.Radius - SiteRoom;
+            float level = site.At.Y;
+            if (site.Kind == SiteKind.Town && Lay is { } lay && away < BlendOf(site))
+                level += lay.Above(new Vector2(x - site.At.X, z - site.At.Z));
             if (away <= 0f)
-                return site.At.Y;
+                return level;
             if (BlendOf(site) is var blend && away < blend)
-                height += (site.At.Y - height) * (1f - Smooth(away / blend));
+                height += (level - height) * (1f - Smooth(away / blend));
         }
         return Cut(x, z, height);
     }
@@ -243,8 +251,20 @@ public sealed partial class IslandShape : IFooting
         return [.. sites];
     }
 
+    internal static Nature NatureOf(uint seed, float radius) => new(seed, Wonders.On(seed, radius).Snows);
+
     /// <summary>Height of the solid ground above the island's origin, or NaN past its edge.</summary>
     public float GroundAt(float x, float z) => SurfaceAt(x, z, 0, Rings);
+
+    /// <summary>The same for people and animals that live there, who also stand on what guns are on.</summary>
+    public float GroundNear(float x, float z, float near)
+    {
+        if (Theme is not (Towns.IslandTheme.Vault or Towns.IslandTheme.Wild) && Town is { Guns: { Count: > 0 } guns })
+            foreach (var gun in guns)
+                if (Vector2.DistanceSquared(new Vector2(x, z), new Vector2(gun.At.X, gun.At.Z)) < gun.Room * gun.Room)
+                    return gun.At.Y;
+        return GroundAt(x, z);
+    }
 
     /// <summary>Whether a box that stands upright reaches into its rock or soil. Trees and walls don't count.</summary>
     public bool Meets(in Building.SolidBox box)

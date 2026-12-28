@@ -30,14 +30,13 @@ public partial class IslandField : Node3D
     private readonly Dictionary<ushort, Task<IslandShape>> _shaping = [];
     private readonly HashSet<(ushort Id, int Seconds)> _sounded = [];
     private readonly AudioStreamPlayer3D _horn = new() { Stream = Horn(), UnitSize = 120f, MaxDistance = 1200f, VolumeDb = 4f, Bus = Sounds.World };
-    private ushort _landedOn;
     /// <summary>Islands whose vault was still closed when they were last drawn.</summary>
     private readonly HashSet<ushort> _shut = [];
 
     public IslandField() { }
     public IslandField(ClientSession session) => _session = session;
 
-    /// <summary>Which island the player is on or near, and how long it stays, or nothing.</summary>
+    /// <summary>What someone on or beside an island has to know about it right now, or nothing. Neither its name nor how long it stays.</summary>
     public string Text { get; private set; } = "";
     /// <summary>Raised with something the player should hear about right away.</summary>
     public event Action<string>? News;
@@ -47,9 +46,16 @@ public partial class IslandField : Node3D
         Scenery.KitModels.Prepare();
         AddChild(_horn);
         _session.IslandPicked += OnPicked;
+        _session.GunAimed += OnAimed;
     }
 
-    public override void _ExitTree() => _session.IslandPicked -= OnPicked;
+    public override void _ExitTree()
+    {
+        _session.IslandPicked -= OnPicked;
+        _session.GunAimed -= OnAimed;
+    }
+
+    private void OnAimed(ushort island, int gun, float yaw, float pitch, bool fires) => Of(island)?.Town?.Aim(gun, yaw, pitch, fires);
 
     private void OnPicked(ushort island) => Of(island)?.Update(_session.PickedOn(island));
 
@@ -129,12 +135,10 @@ public partial class IslandField : Node3D
         Text = "";
         if (nearest is not var (island, distance))
             return;
-        string name = _views[island.Id].Shape!.Name;
         double left2 = (island.LeavesAt - tick) * SimConfig.TickDelta;
         bool falls = island.FallsAt != 0, big = island.Radius > IslandShape.FarFrom;
-        string time = left2 >= 3600 ? $"{(int)left2 / 3600}:{(int)left2 / 60 % 60:00}:{(int)left2 % 60:00}" : $"{(int)left2 / 60}:{(int)left2 % 60:00}";
-        Text = left2 > 0 ? $"{name}, {(falls ? "breaks loose and falls" : "leaves")} in {time}" : distance > 0f ? "" : falls ? $"{name} is falling. Get off it!"
-            : $"{name} {(big ? "drifts away for good" : "is out of reach of the land")}. Whoever stays is lost";
+        // Nobody is told for how long an island stays. Only once it is too late do they read why.
+        Text = left2 > 0 || distance > 0f ? "" : falls ? "The island is falling. Get off it!" : $"The island {(big ? "drifts away for good" : "is out of reach of the land")}. Whoever stays is lost";
         if (aboard == island.Id && _views[aboard].Shape is { HasVault: true } shape && _session.Predicted.Position is var me
             && (me - shape.Site(SiteKind.Vault).At with { Y = me.Y }).Length() < HintsWithin)
             Text += "\n" + PuzzleView.Hint(shape, _session.CluesFor(aboard), island.Open);
@@ -142,13 +146,7 @@ public partial class IslandField : Node3D
             Text += "\n" + PuzzleView.Told(heeds.Says, heeds.Rune);
         if (_session.Carries is var carries && carries.What != Element.None && carries.Until > tick)
             Text += $"\nYou carry {(carries.What == Element.Fire ? "fire" : "water")} in your hands for {(carries.Until - tick) * SimConfig.TickDelta:0} more seconds";
-        if (aboard == island.Id && aboard != _landedOn && _session.Predicted.Grounded)
-        {
-            _landedOn = aboard;
-            News?.Invoke(name);
-        }
-        else if (aboard == 0 && _session.Predicted.Grounded)
-            _landedOn = 0;
+        Text = Text.TrimStart('\n');
         foreach (int seconds in Warnings)
             // Not for someone who only comes near long after.
             if (left2 <= seconds && left2 > seconds - 20 && (big || seconds != 600) && _sounded.Add((island.Id, seconds)))
@@ -156,7 +154,7 @@ public partial class IslandField : Node3D
                 _horn.Position = _views[island.Id].Position;
                 _horn.Play();
                 if (distance == 0f)
-                    News?.Invoke(seconds == 60 ? "The horn sounds again. One minute left to get off this island!" : $"A horn sounds. This island {(falls ? "falls" : "leaves")} in {seconds / 60} minutes.");
+                    News?.Invoke(seconds == 60 ? "The horn sounds again. Get off this island, now!" : $"A horn sounds. This island won't {(falls ? "hold" : "be here")} much longer.");
             }
         if (falls && left2 <= 0 && left2 > -20 && distance == 0f && _sounded.Add((island.Id, 0)))
             News?.Invoke("The island breaks loose and falls!");

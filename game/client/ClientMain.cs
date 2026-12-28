@@ -995,7 +995,6 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 var shape = IslandShape.Of(island.ShapeSeed, island.Radius);
                 var at = shape.Site(SiteKind.Wind).At + island.PositionAt(_session.FrameTick(_clock));
                 _session.Teleport(at.X, at.Z);
-                _hud.Say($"{shape.Name}\n{shape.About}");
                 return;
             }
             if (key == Key.I)
@@ -1015,10 +1014,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (key == Key.F11 && places.Count > n)
                 n += _further++ % (places.Count - n);
             if (n >= 0 && n < places.Count)
-            {
                 _session.Teleport(places[n].X, places[n].Z);
-                _hud.Say(places[n].Name);
-            }
         }
     }
 
@@ -1261,8 +1257,6 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private float _bodyAim;
     /// <summary>What the test shortcut called last.</summary>
     private TradeView _trade = null!;
-    /// <summary>The island or ship they are on, or 0.</summary>
-    private ushort _arrived;
     private CreatureKind _summons = CreatureKind.Fowl;
     private BoatKind _nextBoat;
     private int _further;
@@ -1644,13 +1638,6 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _ships.Draw(now, renderClock, [.. _others.Values.Append(_self).Where(o => o.Visible).Select(o => o.Position.ToShared())]);
         _islands.Draw(now, _self.Position);
         _hud.Island.Text = _islands.Text;
-        // Whoever comes to an island sees at a glance what it is about.
-        if (state.Frame != _arrived)
-        {
-            _arrived = state.Frame;
-            if (_islands.Of(_arrived)?.Shape is { } reached)
-                _hud.Say($"{reached.Name}\n{reached.About}", 8f);
-        }
         _self.Hold(state.Burden is Burden.None or Burden.Flyer && state.Buck == 0 ? _session.InHand?.Index : null, _session.Data, _session.InHand?.Find ?? default);
         _self.Carry(state.Burden == Burden.Shoulder ? _session.Shoulder : null, _session.Data);
         _self.Wear(Worn(WornOn.Head), Worn(WornOn.Body), Worn(WornOn.Arm), _session.Data, _session.Pack.Worn[(int)WornOn.Arm - 1].Find);

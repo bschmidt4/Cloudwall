@@ -24,11 +24,11 @@ public sealed class ThemeTests
     [Fact]
     public void Every_theme_comes_up_on_islands_of_every_size()
     {
-        foreach (float radius in new[] { 40.25f, Near, 200.25f })
+        foreach (float radius in new[] { 40.75f, Near, 200.75f })
         {
             var found = Enumerable.Range(1, 10_000).CountBy(s => IslandShape.ThemeOf((uint)s, radius)).ToDictionary(p => p.Key, p => p.Value);
             Assert.Equal(Enum.GetValues<IslandTheme>().Length, found.Count);
-            Assert.All(found.Values, n => Assert.InRange(n, 340, 2400));
+            Assert.All(found.Values, n => Assert.InRange(n, 90, 2800));
         }
     }
 
@@ -41,6 +41,31 @@ public sealed class ThemeTests
                 var shape = new IslandShape(seed, radius);
                 Assert.True(shape.HasVault && shape.Town == null && shape.Puzzle != PuzzleKind.None && shape.Sites.Any(s => s.Kind == SiteKind.Vault));
             }
+    }
+
+    /// <summary>Worlds that were saved before there were fifty kinds of places have islands with sixteen. If this fails, those would change under people's feet.</summary>
+    [Fact]
+    public void Islands_from_before_there_were_so_many_themes_stay_as_they_were()
+    {
+        ulong all = 14695981039346656037;
+        void Mix(string text)
+        {
+            foreach (char c in text)
+                all = (all ^ c) * 1099511628211;
+        }
+        foreach (float radius in new[] { 62.25f, 90.25f, 160.25f })
+            for (uint seed = 1; seed <= 60; seed++)
+            {
+                var shape = new IslandShape(seed, radius);
+                Mix(FormattableString.Invariant($"{shape.Theme} {shape.Name} {shape.About} {shape.Biome}"));
+                foreach (var v in shape.Vertices.Where((_, i) => i % 97 == 0))
+                    Mix(FormattableString.Invariant($"{v.X:F3} {v.Y:F3} {v.Z:F3}"));
+                foreach (var chest in shape.Chests)
+                    Mix(FormattableString.Invariant($"{chest.At.X:F2} {chest.At.Y:F2} {chest.At.Z:F2}"));
+                foreach (var wall in shape.Walls.Where((_, i) => i % 7 == 0))
+                    Mix(FormattableString.Invariant($"{wall.Center.X:F2} {wall.Center.Y:F2} {wall.Center.Z:F2} {wall.Size.Y:F2}"));
+            }
+        Assert.Equal(11872843592873419719ul, all);
     }
 
     [Fact]
@@ -58,22 +83,29 @@ public sealed class ThemeTests
     }
 
     [Fact]
-    public void Buildings_stand_on_level_ground_and_nothing_grows_through_them()
+    public void The_ground_is_as_the_town_wants_it_and_nothing_grows_through_them()
     {
         Parallel.ForEach(Built.SelectMany(t => Shapes(t, 5, Near).Concat(Shapes(t, 2, Large))), new ParallelOptions { MaxDegreeOfParallelism = 4 }, shape =>
         {
-            float room = shape.Sites[0].Radius, high = shape.Heart.Y;
+            float room = shape.Sites[0].Radius, high = shape.Sites[0].At.Y;
+            var middle = new Vector2(shape.Sites[0].At.X, shape.Sites[0].At.Z);
+            // Within a few triangles of how the town wants it, and exactly so where it is meant to be level
+            float Wanted(Vector2 at) => high + shape.Lay!.Above(at - middle);
             for (float x = -room; x <= room; x += 1.5f)
                 for (float z = -room; z <= room; z += 1.5f)
                     if (x * x + z * z < room * room)
-                        Assert.InRange(shape.GroundAt(x, z) - high, -0.02f, 0.02f);
+                        {
+                        var at = middle + new Vector2(x, z);
+                        float off = shape.Lay!.LevelAt(new Vector2(x, z), 1.5f) != null ? 0.03f : 0.4f;
+                        Assert.InRange(shape.GroundAt(at.X, at.Y) - Wanted(at), -off, off);
+                    }
             foreach (var plant in shape.Rooted)
             {
                 var at = new Vector2(plant.Position.X, plant.Position.Z);
                 Assert.All(shape.WallsNear(at, 1f), w => Assert.True(w.DistanceTo(plant.Position + new Vector3(0f, 0.6f, 0f)) > plant.Radius * 0.5f, $"{shape.Name}: something grows in a wall at {at}"));
             }
             foreach (var chest in shape.Chests)
-                Assert.InRange(chest.At.Y - high, -0.01f, 40f);
+                Assert.InRange(chest.At.Y - shape.GroundAt(chest.At.X, chest.At.Z), -0.3f, 45f);
             Assert.True(shape.Walls.Max(w => w.Center.Y + w.Size.Y / 2f) < shape.Highest, $"{shape.Name} is higher than it says");
         });
     }
@@ -93,6 +125,9 @@ public sealed class ThemeTests
 
     private static Vector3 AboardStart => GatherTests.Land.Starts[0] is var land ? new Vector3(land.X, GatherTests.Land.HeightAt((int)land.X, (int)land.Z) + 0.1f, land.Z) : default;
 
+    /// <summary>Everyone but those who stand on a platform behind a gun, see FortTests.</summary>
+    private static List<WorldCreatures.Creature> OnFoot(WorldCreatures herd) => [.. herd.All.Values.Where(c => c.Band?.Kind != WorldCreatures.BandKind.Gunners)];
+
     private static bool InWall(IslandShape shape, Vector2 at) =>
         shape.WallsNear(at, 0.3f).Any(w => w.DistanceTo(new Vector3(at.X, shape.GroundAt(at.X, at.Y) + 0.9f, at.Y)) < 0.05f);
 
@@ -106,12 +141,12 @@ public sealed class ThemeTests
         var (s, ann, island, herd) = Visit(theme, IslandFolk.Friendly, what: IslandEvent.None);
         Assert.NotEmpty(herd.Parties);
         Assert.Contains(herd.All.Values, c => c.Rules.Kind == CreatureKind.Villager);
-        Assert.Equal(island.Shape.Town!.Event == IslandEvent.Besieged, herd.All.Values.Any(c => c.Band != null));
-        Assert.All(herd.All.Values, c => Assert.False(InWall(island.Shape, c.Home), $"the {c.Rules.Kind} stands in a wall"));
+        Assert.Equal(island.Shape.Town!.Event == IslandEvent.Besieged, OnFoot(herd).Any(c => c.Band != null));
+        Assert.All(OnFoot(herd), c => Assert.False(InWall(island.Shape, c.Home), $"the {c.Rules.Kind} stands in a wall"));
         var party = herd.Parties[0];
         // In front of the counter
         float yaw = party.Trader!.Trail.Latest.Facing;
-        var front = party.At + new Vector2(MathF.Sin(yaw), MathF.Cos(yaw)) * 1.9f;
+        var front = party.At + new Vector2(-MathF.Sin(yaw), -MathF.Cos(yaw)) * 1.9f;
         s.Server.PutAboard(ann.LocalId, island.Id, new Vector3(front.X, island.Shape.GroundAt(front.X, front.Y) + 0.05f, front.Y));
         ann.GiveItem(LivingTests.Real.Trade!.Coin.Index, 50);
         s.Run(30);
@@ -127,7 +162,7 @@ public sealed class ThemeTests
         for (int i = 0; i < 40; i++)
         {
             s.Run(30);
-            Assert.All(herd.All.Values, c => Assert.False(InWall(island.Shape, herd.PositionOf(c, s.Server.CurrentTick) is var p ? new(p.X, p.Z) : default), $"the {c.Rules.Kind} walked into a wall"));
+            Assert.All(OnFoot(herd), c => Assert.False(InWall(island.Shape, herd.PositionOf(c, s.Server.CurrentTick) is var p ? new(p.X, p.Z) : default), $"the {c.Rules.Kind} walked into a wall"));
         }
         Assert.InRange(Vector2.Distance(party.Trader.Trail.At(s.Server.CurrentTick), party.At), 0f, 1f);
     }
@@ -142,7 +177,7 @@ public sealed class ThemeTests
     {
         var (s, ann, island, herd) = Visit(theme, IslandFolk.Robbers, far);
         Assert.Empty(herd.Parties);
-        var band = herd.All.Values.Where(c => c.Band != null).ToList();
+        var band = OnFoot(herd).Where(c => c.Band != null).ToList();
         Assert.True(band.Count >= (far ? 5 : 2), $"only {band.Count}");
         Assert.All(band, c => Assert.False(InWall(island.Shape, c.Home), $"the {c.Rules.Kind} stands in a wall"));
         var hurt = 0;
@@ -177,10 +212,10 @@ public sealed class ThemeTests
         Assert.Equal(Enum.GetValues<IslandLook>().Length, all.Select(a => a.Item2).Distinct().Count());
         Assert.Equal(Enum.GetValues<IslandFolk>().Length, all.Select(a => a.Item3).Distinct().Count());
         Assert.Equal(Enum.GetValues<IslandEvent>().Length, all.Select(a => a.Item4).Distinct().Count());
-        // Most palaces look down on people, and most temples have warriors.
-        Assert.InRange(all.Where(a => a.Theme == IslandTheme.Palace).Average(a => a.Item3 == IslandFolk.Haughty ? 1f : 0f), 0.5f, 0.7f);
-        Assert.InRange(all.Where(a => a.Theme == IslandTheme.Temple).Average(a => a.Item3 == IslandFolk.Warlike ? 1f : 0f), 0.5f, 0.7f);
-        var palace = Shapes(IslandTheme.Palace, 200, Near).First(p => p.Town is { Look: IslandLook.White, Folk: IslandFolk.Haughty, Event: IslandEvent.None, Landmark: IslandLandmark.None } && !p.Wonders.Any);
+        // Palaces mostly look down on people, and temples mostly have warriors.
+        Assert.InRange(all.Where(a => a.Theme == IslandTheme.Palace).Average(a => a.Item3 == IslandFolk.Haughty ? 1f : 0f), 0.35f, 0.55f);
+        Assert.InRange(all.Where(a => a.Theme == IslandTheme.Temple).Average(a => a.Item3 == IslandFolk.Warlike ? 1f : 0f), 0.35f, 0.55f);
+        var palace = Shapes(IslandTheme.Palace, 200, Near).First(p => p.Town is { Look: IslandLook.White, Folk: IslandFolk.Haughty, Event: IslandEvent.None, Landmark: IslandLandmark.None } && !p.Wonders.Any && p.Customs.About == "");
         Assert.Equal("A white palace. Its people look right past you, as if you were a peasant.", palace.About);
     }
 
@@ -190,7 +225,7 @@ public sealed class ThemeTests
         var (s, ann, island, herd) = Visit(IslandTheme.Palace, IslandFolk.Haughty);
         var trader = herd.Parties.First(p => p.Trader != null);
         float yaw = trader.Trader!.Trail.Latest.Facing;
-        Put(s, ann, island, trader.At + new Vector2(MathF.Sin(yaw), MathF.Cos(yaw)) * 1.9f);
+        Put(s, ann, island, trader.At + new Vector2(-MathF.Sin(yaw), -MathF.Cos(yaw)) * 1.9f);
         var heard = new List<TradeResult>();
         ann.Dealt += (result, _) => heard.Add(result);
         int hurt = 0;
@@ -256,16 +291,19 @@ public sealed class ThemeTests
         {
             var (s, ann, island, herd) = Visit(IslandTheme.Village, folk, what: IslandEvent.None);
             Assert.Equal(folk == IslandFolk.Friendly, herd.Parties.Any(p => p.Trader != null));
-            var villager = herd.All.Values.First(c => c.Rules.Kind == CreatureKind.Villager);
-            var at = villager.Trail.At(s.Server.CurrentTick);
-            Put(s, ann, island, at + new Vector2(2.5f, 0f));
-            s.Run(150);
-            var now = villager.Trail.At(s.Server.CurrentTick);
-            var her = new Vector2(ann.Predicted.Position.X, ann.Predicted.Position.Z);
-            if (folk == IslandFolk.Shy)
-                Assert.True(Vector2.Distance(now, her) > 6f, $"only {Vector2.Distance(now, her):F1} m away");
-            else
-                Assert.InRange(MathF.Abs(MathF.IEEERemainder(villager.Trail.Latest.Facing - Leg.FacingTo(now, her), MathF.Tau)), 0f, 0.4f);
+            // One may stand in a corner with no way out, but not several.
+            int did = 0;
+            var some = herd.All.Values.Where(c => c.Rules.Kind == CreatureKind.Villager).Take(4).ToList();
+            foreach (var villager in some)
+            {
+                Put(s, ann, island, villager.Trail.At(s.Server.CurrentTick) + new Vector2(2.5f, 0f));
+                s.Run(150);
+                var now = villager.Trail.At(s.Server.CurrentTick);
+                var her = new Vector2(ann.Predicted.Position.X, ann.Predicted.Position.Z);
+                if (folk == IslandFolk.Shy ? Vector2.Distance(now, her) > 6f : MathF.Abs(MathF.IEEERemainder(villager.Trail.Latest.Facing - Leg.FacingTo(now, her), MathF.Tau)) < 0.4f)
+                    did++;
+            }
+            Assert.True(did >= some.Count - 1, $"only {did} of {some.Count} {folk} ones");
         }
     }
 

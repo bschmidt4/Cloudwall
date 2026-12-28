@@ -22,6 +22,8 @@ public partial class CreatureField(ClientSession session) : Node3D
         public float Pitch, Nod, Over;
         /// <summary>How far it has crouched, in meters.</summary>
         public float Low;
+        /// <summary>How far it lies on its side, for one that plays dead.</summary>
+        public float Dead;
         public required CreatureKind Kind;
         public float Walked, Flash, Turn;
         public Vector3 Last;
@@ -155,13 +157,14 @@ public partial class CreatureField(ClientSession session) : Node3D
         ushort? Of(string id) => session.Data.Find(id)?.Index;
         var (held, arm) = kind switch
         {
-            CreatureKind.Guard => ("iron_sword", "wooden_shield"), CreatureKind.Bandit when warrior => ("iron_sword", ""), CreatureKind.Bandit => ("stone_sword", ""), CreatureKind.Archer => ("bow", ""), CreatureKind.Chief => ("iron_sword", "iron_shield"), _ => ("", ""),
+            CreatureKind.Guard => ("iron_sword", "wooden_shield"), CreatureKind.Bandit when warrior => ("iron_sword", ""), CreatureKind.Bandit => ("stone_sword", ""), CreatureKind.Archer => ("bow", ""), CreatureKind.Chief => ("iron_sword", "iron_shield"), CreatureKind.Villager when folk == IslandFolk.Marching => ("stone_spear", "wooden_shield"), _ => ("", ""),
         };
         person.Hold(Of(held), session.Data);
         // Nobles have fine cloaks, and those who work in the fields a hat.
         var (head, body) = (kind, folk) switch
         {
             (CreatureKind.Villager, IslandFolk.Haughty) => ("", id % 3 == 0 ? "fur_cloak" : "spotted_cloak"), (CreatureKind.Villager, IslandFolk.Shy) => ("straw_hat", ""),
+            (CreatureKind.Villager, IslandFolk.Marching) => ("iron_cap", ""), (CreatureKind.Villager, IslandFolk.Quarreling) => id % 2 == 0 ? ("hide_cap", "") : ("straw_hat", ""), (CreatureKind.Villager, IslandFolk.Adoring) => ("", "toad_cloak"),
             (CreatureKind.Villager, _) => (id % 3 == 0 ? "straw_hat" : "", ""), _ => ("", ""),
         };
         person.Wear(Of(head), Of(body), Of(arm), session.Data);
@@ -201,6 +204,7 @@ public partial class CreatureField(ClientSession session) : Node3D
             (CreatureKind.Lizard, Stance.Strikes) => (-0.12f, -0.45f),
             (CreatureKind.Crawler, Stance.Readies) => (0.7f, 0.3f),
             (CreatureKind.Crawler, Stance.Strikes) => (-0.15f, -0.4f),
+            (_, Stance.Sleeps) => (0f, -0.9f),
             (_, Stance.Warns) => (0f, 0.3f),
             (_, Stance.Stunned) => (0f, -0.8f),
             (_, Stance.Rests) => (0f, -0.4f),
@@ -227,7 +231,7 @@ public partial class CreatureField(ClientSession session) : Node3D
         // Whatever has clips for running needs no other bouncing.
         float step = moving && !beast.Bones ? Mathf.Sin(view.Walked / (view.Kind == CreatureKind.Bear ? 1.3f : 0.8f) * Mathf.Pi) : 0f;
         bool gallops = runs && view.Kind is CreatureKind.Boar or CreatureKind.Wolf or CreatureKind.Bear or CreatureKind.Cat or CreatureKind.Toad;
-        view.Low = Mathf.MoveToward(view.Low, view.Kind == CreatureKind.Cat ? leg.Stance switch { Stance.Lurks => 0.36f, Stance.Readies => 0.26f, _ => 0f } : 0f, delta * 1.5f);
+        view.Low = Mathf.MoveToward(view.Low, leg.Stance == Stance.Sleeps ? 0.3f : view.Kind == CreatureKind.Cat ? leg.Stance switch { Stance.Lurks => 0.36f, Stance.Readies => 0.26f, _ => 0f } : leg.Stance == Stance.Lurks ? 0.24f : 0f, delta * 1.5f);
         view.Flash = Mathf.MoveToward(view.Flash, 0f, delta * 4f);
         // One that leans back stands on its hind legs, so the turning point is behind the middle.
         float hind = view.Pitch > 0f ? 0.5f : 0f;
@@ -268,7 +272,9 @@ public partial class CreatureField(ClientSession session) : Node3D
             view.Turn = Mathf.LerpAngle(view.Turn, leg.Facing, Mathf.Min(1f, delta * 12f));
             var on = session.Frames.At(c.Frame, now);
             view.Node.Position = on.ToWorld(place.ToShared()).ToGodot();
-            view.Node.Rotation = new Vector3(0, on.FacingOut(view.Turn), 0);
+            view.Node.Rotation = new Vector3(0, on.FacingOut(view.Turn), view.Dead);
+            // Whatever plays dead lies on its side. Those with teeth only sleep.
+            view.Dead = Mathf.MoveToward(view.Dead, leg.Stance == Stance.Sleeps && c.Kind is CreatureKind.Rabbit or CreatureKind.Fowl or CreatureKind.Horse ? 1.45f : 0f, delta * 5f);
             Sound(view, leg, tick, moving ? leg.Speed : 0f, delta);
             if (view.Body is not CharacterView)
             {
@@ -288,7 +294,8 @@ public partial class CreatureField(ClientSession session) : Node3D
                 bool strikes = leg.Stance == Stance.Strikes;
                 person.Tread(place, leg.Facing, c.Frame, delta);
                 person.Sits = leg.Stance == Stance.Sits;
-                person.Pose(0f, MoveFlags.Grounded | leg.Stance switch { Stance.Readies => MoveFlags.Winding, Stance.Stunned => MoveFlags.Staggered, Stance.Guards => MoveFlags.Guarding, _ when moving && runs => MoveFlags.Sprinting, _ => MoveFlags.None }, swings: false);
+                person.Does = leg.Stance is Stance.Dances or Stance.Works or Stance.Kneels or Stance.Stone ? leg.Stance : Stance.Free;
+                person.Pose(0f, MoveFlags.Grounded | leg.Stance switch { Stance.Readies => MoveFlags.Winding, Stance.Stunned => MoveFlags.Staggered, Stance.Guards => MoveFlags.Guarding, Stance.Sleeps => MoveFlags.Down, _ when moving && runs => MoveFlags.Sprinting, _ => MoveFlags.None }, swings: false);
                 // An archer lets go of the string instead.
                 if (strikes && !view.Struck && view.Kind != CreatureKind.Archer)
                     person.Swing();

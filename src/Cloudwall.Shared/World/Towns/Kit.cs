@@ -14,6 +14,9 @@ public enum Kit : byte
     Bed, Table, Shelf, Anvil, Bale, Altar, Pew, Rug, Hearth, Vane,
     TentTop, Campfire, Log, Wagon, Tombstone, Grave, Obelisk, Topiary, Topiary2, Gazebo, Telescope, Orrery, Globe, Dome, Onion, Dormer, FlowerBox, Balcony, Ivy, Oven, Wardrobe,
     Scaffold, Blocks, Spring, Menhir, Beacon, Pumpkin, Snowman, Crystal,
+    Skiff, Crane, Headframe, Minecart, Track, Ore, Logs, Sawbench, Stump, Vines, Vat, Hive, Furnace, Smokestack, Bell, Carousel, Wheel, Cage, Watchtower, Palisade, Catapult, Swords, Cap, Toadstool, IceDome,
+    Ribs, Skull, Bone, Mug, Book, Candle, Pawn, Rook, Knight, Bishop, Queen, King, Block, Ball, Duck, Hull, Mast, Bookcase, Torii, StoneLamp, Nest, Egg, CandyCane, Lollipop, Gumdrop, Cauldron, Flask, Gear, Clock, Figure,
+    GunMount, GunBarrel, BolterMount, BolterArm, Shot, Quiver, Gabion,
 }
 
 /// <summary>Which color of a <see cref="Style"/> a part of a model gets. In Blender, a material is called by what it is made of and by one of these, such as "Planks.Wood".</summary>
