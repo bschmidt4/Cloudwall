@@ -162,16 +162,25 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         float cell = Close ? 0.6f : 2f;
         for (int i = 0; i < all.Length; i++)
         {
-            string[] words = all[i].Split(':');
-            var spot = new Node3D { Position = new Vector3((i % across - (across - 1) / 2f) * cell, ((rows - 1) / 2f - i / across) * cell, 0) };
+            // Whatever comes after "~" is only written below it.
+            string said = all[i][(all[i].IndexOf('~') + 1)..], id = all[i].Split('~')[0];
+            string[] words = id.Split(':');
+            var spot = new Node3D { Position = new Vector3((i % across - (across - 1) / 2f) * cell, ((rows - 1) / 2f - i / across) * cell, Close ? i / across * 2f : 0f) };
             AddChild(spot);
             Node3D model;
             if (words[0][0] is '@' or '#')
             {
                 var stand = new Node3D { RotationDegrees = new Vector3(Tilt, 180 + turn, 0), Scale = Vector3.One * 0.85f, Position = new Vector3(0, Close ? -1.42f : -0.8f, 0) };
                 spot.AddChild(stand);
-                stand.AddChild(words[0][0] == '@' ? Person(all[i][1..]) : Thing(words[0][1..]));
-                spot.AddChild(new Label3D { Text = all[i], Position = new Vector3(0, -cell * 0.47f, 1f), PixelSize = 0.00175f * cell, FontSize = 26 });
+                var shown = words[0][0] == '@' ? Person(id[1..]) : Thing(words[0][1..]);
+                stand.AddChild(shown);
+                // Every head at the same height
+                if (Close && shown is CharacterView { Like: { } like })
+                    stand.Position = new Vector3(0, -1.5f * like.Guise.Tall / 1.8f, 0);
+                // Hides the legs of whoever is in the row above.
+                if (Close)
+                    spot.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = Vector2.One * cell }, Position = new Vector3(0, 0, -1f), MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("9fd0f5") } });
+                spot.AddChild(new Label3D { Text = said, Position = new Vector3(0, -cell * 0.47f, 1f), PixelSize = 0.00175f * cell, FontSize = 26 });
                 continue;
             }
             if (words[0].StartsWith("icon-"))
