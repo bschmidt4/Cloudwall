@@ -322,7 +322,7 @@ public partial class CharacterView : Node3D
                 _body.Restart("roll", 1.83f / RollSeconds * 0.85f, 0.15f);
         }
         // Whoever jumps is off the ground at once. Those who only step off something small go on walking.
-        else if (_airborne > 0.12f || _airborne > 0f && _pace.Y > 1.5f)
+        else if (_topped <= 0f && (_airborne > 0.12f || _airborne > 0f && _pace.Y > 1.5f))
         {
             if (_pace.Y < -9f)
                 _body.Play("fall");
@@ -397,8 +397,8 @@ public partial class CharacterView : Node3D
 
     /// <summary>How high the ledge is that they hold on to, where they are.</summary>
     private float _ledge;
-    /// <summary>1 while their hands are on it.</summary>
-    private float _holds;
+    /// <summary>1 while their hands are on it, and for how much longer whoever let go of it counts as getting onto it.</summary>
+    private float _holds, _topped;
 
     /// <summary>Climbers put their hands on the ledge once they reach it, and leave them there until they have pushed themselves up over it.</summary>
     private void Vault(float delta)
@@ -411,6 +411,8 @@ public partial class CharacterView : Node3D
         float over = _was is { } feet ? _ledge - feet.Y : float.NegativeInfinity;
         bool holds = over is > 0.35f and < 3f && !_down && _rides == null && (climbs || !_stands);
         _holds = Mathf.MoveToward(_holds, holds ? 1f : 0f, delta * (holds ? 9f : 6f));
+        // Getting onto it is a step, not a jump.
+        _topped = holds ? 0.4f : Mathf.MoveToward(_topped, 0f, delta);
         if (_holds <= 0f || !float.IsFinite(over))
             return;
         // One knee comes up onto it, and the back bends over it.
