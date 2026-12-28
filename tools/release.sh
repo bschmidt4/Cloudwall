@@ -3,6 +3,8 @@
 cd "$(dirname "$0")/.." || exit 1
 G="${GODOT:?Set GODOT to the Godot console executable}"
 set -e
+# The one with a console waits for helpers of the compiler, which stay for a quarter of an hour.
+[ -f "${G/_console.exe/.exe}" ] && G="${G/_console.exe/.exe}"
 rm -rf build/linux-server build/windows-game build/cloudwall-server build/Cloudwall
 mkdir -p build/linux-server build/windows-game
 "$G" --headless --path game --export-release "Linux Server" ../build/linux-server/cloudwall-server.x86_64 > build/linux.log 2>&1
