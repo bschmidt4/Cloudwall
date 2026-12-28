@@ -38,7 +38,7 @@ went off behind them. Now and then there is quiet music, and most of the time th
 | 4 (done) | **Surroundings and weather** | Each region, night, cave and storm sounds different |
 | 5 (done) | **Menus and windows** | Every click answers |
 | 6 (done) | **Music** | Seven pieces, in the menu and now and then while exploring |
-| 7 | **Review and full checks**, new builds | Everything passes, and it costs next to nothing in frame time |
+| 7 (done) | **Review and full checks**, new builds | Everything passes, and it costs next to nothing in frame time |
 
 ## Not part of it
 

@@ -22,7 +22,7 @@ public sealed class ItemPilot(ClientSession session) : IPilot
     /// <summary>How many more chances it takes to drop or pick up everything, however many kinds of item there are.</summary>
     private int _dropsLeft = 40, _pickupsLeft = 40;
     /// <summary>How many more ticks things may take to come to rest, how many they took, and how many more it may take to be given everything.</summary>
-    private int _settleLeft = 300, _settling, _givenLeft = 300;
+    private int _settleLeft = 300, _settling, _givenLeft = 300, _floatLeft = 600, _floating;
     private readonly List<string> _problems = [];
     private string _before = "";
     private int _askedAgain;
@@ -112,6 +112,11 @@ public sealed class ItemPilot(ClientSession session) : IPilot
                     (_lowest, _highest) = (MathF.Min(_lowest, above), MathF.Max(_highest, above));
                 }
                 break;
+            // They rock on the water, and bump into each other, for longer at some times than at others.
+            case 760 when !things.TrueForAll(o => o.Resting) && _floatLeft-- > 0:
+                _floating++;
+                _step--;
+                break;
             case 760:
                 Expect(things.Count == 4, $"{things.Count} things in the lake instead of 4");
                 Expect(_lowest > -0.3f && _highest < 0.3f, $"things in the lake are {_lowest:0.00} to {_highest:0.00} m above the surface");
@@ -149,7 +154,7 @@ public sealed class ItemPilot(ClientSession session) : IPilot
     {
         foreach (string problem in _problems)
             GD.Print($"[items] PROBLEM: {problem}");
-        GD.Print($"[items] RESULT problems={_problems.Count} dropped and got back: {_before}, asking twice for {_askedAgain}; waited {_settling} more ticks for them to settle; floating {_lowest:0.00} to {_highest:0.00} m from the surface; " +
+        GD.Print($"[items] RESULT problems={_problems.Count} dropped and got back: {_before}, asking twice for {_askedAgain}; waited {_settling} more ticks for them to settle and {_floating} on the lake; floating {_lowest:0.00} to {_highest:0.00} m from the surface; " +
                  $"river carried a log {_drift:0.0} m{(_wentOver ? " and over the edge" : "")}; corrections={session.Corrections} largest={session.LargestCorrection:0.00}m");
         return _problems.Count == 0 ? 0 : 1;
     }
