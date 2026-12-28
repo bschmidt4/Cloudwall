@@ -121,7 +121,7 @@ public static class Lying
         FindSort.Bottom => new(0.46f, 0.19f, find.Form is BladeForm.Breeches or BladeForm.Skirt or BladeForm.Kilt or BladeForm.Layered ? 0.6f : 0.88f),
         FindSort.Boots => new(0.5f, find.Form switch { BladeForm.Shoes or BladeForm.CurledShoes => 0.18f, BladeForm.TallBoots => 0.45f, BladeForm.PlateBoots or BladeForm.ClawBoots => 0.34f, _ => 0.25f }, 0.36f),
         FindSort.Gloves => new(0.34f, 0.13f, find.Form is BladeForm.LongGloves ? 0.38f : find.Form == BladeForm.Bracers ? 0.18f : 0.28f),
-        FindSort.Back => new(0.6f, 0.2f, find.Form == BladeForm.ShortCape ? 0.45f : 0.9f),
+        FindSort.Back => new(0.68f, 0.24f, find.Form == BladeForm.ShortCape ? 0.45f : 0.97f),
         FindSort.Staff => new(0.29f, 0.11f, 2f),
         FindSort.Charm => new(0.19f, 0.09f, 0.31f),
         FindSort.Metal => new(0.16f, 0.16f, 0.25f),

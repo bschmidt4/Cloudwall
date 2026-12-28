@@ -119,7 +119,8 @@ public sealed class Likeness
 
     /// <summary>What someone wears, and what is left of their body under it. Call this from the main thread.</summary>
     /// <param name="Blows">Whether some of it can be blown about.</param>
-    public sealed record Clad(ArrayMesh Clothes, ArrayMesh? Body, bool Blows);
+    /// <param name="Binds">Whether the legs can not swing freely in it.</param>
+    public sealed record Clad(ArrayMesh Clothes, ArrayMesh? Body, bool Blows, bool Binds);
 
     /// <summary>All that is sewn together for someone. Any of it may be missing.</summary>
     public readonly record struct Set(Shared.Items.Find Top, Shared.Items.Find Legs, Shared.Items.Find Feet, Shared.Items.Find Hands, Shared.Items.Find Back);
@@ -134,7 +135,7 @@ public sealed class Likeness
         // Whoever tries on a lot of things does not need all of them later.
         if (_outfits.Count >= 6)
             _outfits.Clear();
-        return _outfits[what] = new(Sewn(sewn, Frame.Base.Up.AffineInverse()), sewn.Bare.Length == 0 ? null : Make(_skin with { Corners = sewn.Bare }), sewn.Blows);
+        return _outfits[what] = new(Sewn(sewn, Frame.Base.Up.AffineInverse()), sewn.Bare.Length == 0 ? null : Make(_skin with { Corners = sewn.Bare }), sewn.Blows, sewn.Binds);
     }
 
     /// <param name="down">From where it was sewn to the space of the mesh.</param>

@@ -76,6 +76,8 @@ public static class Tailor
 
         /// <summary>Whether any of it can be blown about.</summary>
         public bool Blows { get; internal set; }
+        /// <summary>Whether something goes around the legs so far down that they can not swing freely.</summary>
+        public bool Binds { get; internal set; }
         public int Triangles => Corners.Count / 3;
         public int BareTriangles => Bare.Length / 3;
     }
@@ -194,8 +196,29 @@ public static class Tailor
                 }
         }
 
+        // Between which heights a long robe that is closed all around hides the legs. Left out, they can not come through it with any step.
+        var veils = new (float Top, float Hem)[many];
+        for (int g = 0; g < many; g++)
+            foreach (var edge in garments[g].Edges)
+            {
+                if (edge.Flap is not { Legs: true } flap)
+                    continue;
+                float top = 0f, tall = float.MaxValue;
+                int found = 0;
+                for (int i = 0; i < count; i++)
+                    if (MathF.Abs(edge.In(b.Points[i])) < 0.03f && !b.Measures.OnArm(b.Points[i]))
+                        (top, found) = (top + b.Points[i].Y, found + 1);
+                for (int i = 0; i < 48; i++)
+                    tall = MathF.Min(tall, flap.Long(i * MathF.Tau / 48f - MathF.PI));
+                if (found > 0 && top / found - tall < b.Measures.Knee - 0.08f)
+                    veils[g] = (top / found, top / found - tall + 0.07f);
+            }
         bool Hidden(int t, int from)
         {
+            bool Veiled(int h, int i) => b.Points[i].Y < veils[h].Top && b.Points[i].Y > veils[h].Hem && !b.Measures.OnArm(b.Points[i]);
+            for (int h = from; h < many; h++)
+                if (Veiled(h, corners[t]) && Veiled(h, corners[t + 1]) && Veiled(h, corners[t + 2]))
+                    return true;
             for (int h = from; h < many; h++)
                 if (hides[h][corners[t]] && hides[h][corners[t + 1]] && hides[h][corners[t + 2]])
                     return true;
@@ -555,6 +578,7 @@ public static class Tailor
                     var at = c.Place + way * (tall * share) + far * (flap.Flares * share + flap.Folds * share * MathF.Sin(turn * 11f));
                     if (Reaches != null && flap.Legs && row > 0)
                         at = Clear(at, 0.012f + 0.012f * share);
+                    made.Binds |= flap.Legs && at.Y < b.Measures.Knee - 0.08f;
                     if (!arm && row > 0)
                         Hangs(before[side], at);
                     before[side] = at;
@@ -568,7 +592,7 @@ public static class Tailor
                     float legs = MathF.Min(0.93f, 0.3f + 0.7f * MathF.Min(1f, tall * share / 0.12f)), left = HeadShape.Step(-0.045f, 0.045f, c.Plain.X * MathF.Sign(_left.Hip.X));
                     var grip = new Grip { Bones = new(b.HipBind, b.LeftLegBind, b.RightLegBind, 0), Weights = new(1f - legs, legs * left, legs * (1f - left), 0f) };
                     // Below the knees it goes with the shins, or they would show behind it with every step.
-                    float shins = 0.55f * HeadShape.Step(b.Measures.Knee + 0.06f, b.Measures.Knee - 0.12f, at.Y);
+                    float shins = 0.85f * HeadShape.Step(b.Measures.Knee + 0.06f, b.Measures.Knee - 0.12f, at.Y);
                     if (shins > 0f)
                         grip = grip.To(new Grip { Bones = new(b.LeftShinBind, b.RightShinBind, 0, 0), Weights = new(left, 1f - left, 0f, 0f) }, shins);
                     now[side] = Put(group, at, uv, flap.Paint, c.Of.To(grip, MathF.Min(1f, share * 3f)));

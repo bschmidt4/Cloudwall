@@ -353,6 +353,18 @@ public partial class CharacterView : Node3D
             _body.Turn(_leftArm, new Quaternion(Vector3.Forward, _armsAway));
             _body.Turn(_rightArm, new Quaternion(Vector3.Forward, -_armsAway));
         }
+        // Nobody can throw their heels up in a long robe. They would come out at its back.
+        _reined = Mathf.MoveToward(_reined, _binds && _body.Clip is ("walk" or "run" or "jump") ? 1f : 0f, delta * 6f);
+        if (_reined > 0f && _binds)
+            foreach (var (hip, knee, foot) in new[] { (_leftHip, _leftKnee, _leftFoot), (_rightHip, _rightKnee, _rightFoot) })
+            {
+                // Shorter steps as well
+                _body.Point(hip, knee, Vector3.Down, _reined * 0.35f);
+                Vector3 at = _body.PoseOf(knee).Origin, thigh = at - _body.PoseOf(hip).Origin, shin = _body.PoseOf(foot).Origin - at;
+                float bent = thigh.AngleTo(shin);
+                if (bent > 0.35f)
+                    _body.Point(knee, foot, thigh, _reined * (1f - (0.35f + (bent - 0.35f) * 0.2f) / bent));
+            }
         if (Still)
             foreach (int bone in _straight)
                 _body.Straighten(bone, 0.93f);
@@ -760,7 +772,9 @@ public partial class CharacterView : Node3D
     private Task<Tailor.Outfit>? _sewing;
     private Likeness.Set _wants;
     /// <summary>Whether what they wear can be blown about, and how far it is blown now.</summary>
-    private bool _blows;
+    private bool _blows, _binds;
+    /// <summary>How much a long robe holds their legs back now.</summary>
+    private float _reined;
     private Vector3 _blown;
 
     /// <summary>Puts on what was found, all of it in one piece. It is sewn beside the game the first time, and they keep on what they had until then.</summary>
@@ -793,7 +807,7 @@ public partial class CharacterView : Node3D
         }
         if (clothes != null)
             _sewn = _body.Dress(clothes.Clothes);
-        _blows = clothes is { Blows: true };
+        (_blows, _binds) = (clothes is { Blows: true }, clothes is { Binds: true });
         _blown = Vector3.Zero;
     }
 
