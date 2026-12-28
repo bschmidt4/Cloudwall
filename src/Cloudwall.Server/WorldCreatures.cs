@@ -2,6 +2,7 @@ using System.Numerics;
 using Cloudwall.Shared;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
+using Cloudwall.Shared.World.Towns;
 
 namespace Cloudwall.Server;
 
@@ -45,6 +46,12 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         /// <summary>The cloud island it lives on, or 0.</summary>
         public ushort Frame { get; internal init; }
         public readonly Trail Trail = new(leg);
+        /// <summary>How large someone from an island is compared with a player. See <see cref="Islanders"/>.</summary>
+        public float Size { get; internal init; } = 1f;
+        /// <summary>How many times as large it is as others of its kind.</summary>
+        public float Grown => Frame != 0 && !FrameTable.IsShip(Frame) && Islanders.IsPerson(Rules.Kind) ? Size : ArrowFlight.Grown(Strength);
+        /// <summary>How far it strikes.</summary>
+        public float Reach => (Rules.Attack?.Reach ?? 0f) * Islanders.ReachOf(Size);
         /// <summary>In steps of 0.01, as it is told to players.</summary>
         public readonly float Strength = MathF.Round(strength * 100f) / 100f;
         public readonly int Most = (int)MathF.Round(rules.Health * strength);
@@ -391,7 +398,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         {
             float next = MathF.Min(length, done + Step);
             var (a, b) = (from + direction * done, from + direction * next);
-            if (!CanStand(b, height, out float there, cave, wades) || wall(new Vector3(a.X, height + Knee, a.Y), new Vector3(b.X, there + Knee, b.Y)))
+            if (!CanStand(b, height, out float there, cave, wades, c.Size) || wall(new Vector3(a.X, height + Knee, a.Y), new Vector3(b.X, there + Knee, b.Y)))
                 return done;
             for (float between = done + FineStep; cave == 0 && between < next; between += FineStep)
                 if (!IsDry(from + direction * between, wades) || _on != null && MathF.Abs(OnGround(from + direction * between, cave, height).Y - height) > Step * 1.1f)
@@ -428,7 +435,8 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
     }
 
     /// <param name="before">The height a step away, or null to only look at the place itself. NaN if someone already is there, whatever its height.</param>
-    private bool CanStand(Vector2 at, float? before, out float height, uint cave = 0, float wades = 0f)
+    /// <param name="tall">How large it is compared with a player.</param>
+    private bool CanStand(Vector2 at, float? before, out float height, uint cave = 0, float wades = 0f, float tall = 1f)
     {
         if (cave != 0)
         {
@@ -438,7 +446,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         if (_on != null)
         {
             height = _on.GroundNear(at.X, at.Y, before ?? float.NaN);
-            return IsDryAboard(at) && !(MathF.Abs(height - (before ?? height)) > Step * 1.1f) && !_on.CoversAt(at, height, 0.4f) && !InCamp(at)
+            return IsDryAboard(at) && !(MathF.Abs(height - (before ?? height)) > Step * 1.1f) && !(island != null ? island.CoversAt(at, height, 0.4f * Math.Clamp(tall, 1f, 1.5f), tall) : _on.CoversAt(at, height, 0.4f)) && !InCamp(at)
                 && (island == null || !island.Scorches(at) && (before != null || float.IsNaN(island.WaterAt(at.X, at.Y, out _))));
         }
         height = map.StandingHeightAt(at.X, at.Y);

@@ -51,19 +51,21 @@ public sealed partial class GameServer
         // Everyone gathers at the square, with a chief on large islands.
         var (middle, radius) = town.Squares.Count > 0 ? town.Squares[0] : (new Vector2(island.Shape.Heart.X, island.Shape.Heart.Z), 8f);
         int size = (int)Math.Clamp(radius, 6f, 14f);
+        var people = island.Shape.People;
+        Crew Many(Crew crew) => crew with { Bandits = people.Fighters(crew.Bandits), Archers = people.Fighters(crew.Archers) };
         switch (town.Folk)
         {
             case IslandFolk.Robbers:
-                herd.Gather(WorldCreatures.BandKind.Garrison, middle, 0f, bandits.Of(sizes[Math.Min(far ? 2 : 1, sizes.Count - 1)]), CurrentTick, strength, size, now: true);
+                herd.Gather(WorldCreatures.BandKind.Garrison, middle, 0f, bandits.Of(Many(sizes[Math.Min(far ? 2 : 1, sizes.Count - 1)])), CurrentTick, strength, size, now: true);
                 if (!far)
                     return;
                 // And a few where the road from the rising wind comes in, but not where people land
                 var wind = island.Shape.Site(SiteKind.Wind).At;
-                herd.Gather(WorldCreatures.BandKind.Garrison, Vector2.Lerp(new Vector2(wind.X, wind.Z), middle, 0.5f), 0f, bandits.Of(sizes[0]), CurrentTick, strength, Outpost, now: true);
+                herd.Gather(WorldCreatures.BandKind.Garrison, Vector2.Lerp(new Vector2(wind.X, wind.Z), middle, 0.5f), 0f, bandits.Of(Many(sizes[0])), CurrentTick, strength, Outpost, now: true);
                 return;
             case IslandFolk.Warlike:
                 // Nobody who fights with honor shoots from afar.
-                List<CreatureRules> warriors = [.. Enumerable.Repeat(bandits.Bandit, far ? 6 : 3), bandits.Chief];
+                List<CreatureRules> warriors = [.. Enumerable.Repeat(bandits.Bandit, people.Fighters(far ? 6 : 3)), bandits.Chief];
                 herd.Beaten += band =>
                 {
                     if (OrderOn(island.Id) == band)

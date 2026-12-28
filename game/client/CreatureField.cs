@@ -4,6 +4,7 @@ using System.Linq;
 using Cloudwall.Game.Client.Scenery;
 using Cloudwall.Game.World;
 using Cloudwall.Shared;
+using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
@@ -27,6 +28,8 @@ public partial class CreatureField(ClientSession session) : Node3D
         public Vector3 Last;
         /// <summary>Whether someone with a weapon has swung it already.</summary>
         public bool Struck;
+        /// <summary>Whether someone from an island has their clothes on.</summary>
+        public bool Dressed;
         public Stance Was;
         /// <summary>It was hurt, and cries out with the next picture unless it died of it.</summary>
         public bool Cries;
@@ -102,7 +105,7 @@ public partial class CreatureField(ClientSession session) : Node3D
         if (what is "hurt" or "dies" && name is "" or "chief")
         {
             if (view.Body is CharacterView person && view.Kind != CreatureKind.Chief)
-                person.Speak(what, louder);
+                person.Speak(what, louder, pitch);
             else
                 Sounds.At(view.Kind == CreatureKind.Chief ? "rough-" + what : view.Kind is CreatureKind.Horse or CreatureKind.Mule ? "horse-calls" : "small-hurt", at, louder, view.Kind == CreatureKind.Chief ? 0.8f : pitch);
         }
@@ -146,27 +149,39 @@ public partial class CreatureField(ClientSession session) : Node3D
             Sounds.At(call, view.Node.Position + Vector3.Up);
     }
 
-    /// <summary>Those who walk the roads look like players, but dress alike.</summary>
-    public CharacterView Person(CreatureKind kind, uint id = 0, IslandFolk? folk = null)
+    /// <summary>Those who walk the roads of the land or fly with pirates look like players, but dress alike. Their clothes are part of them.</summary>
+    public CharacterView Person(CreatureKind kind)
     {
-        bool warrior = folk == IslandFolk.Warlike && kind == CreatureKind.Bandit;
-        // Their clothes are part of them. Those of hostile people are dark red, like their banners.
-        var person = new CharacterView(kind == CreatureKind.Villager ? id % 2 == 0 ? "man" : "woman" : warrior ? "guard" : kind.ToString().ToLowerInvariant(), "");
-        ushort? Of(string id) => session.Data.Find(id)?.Index;
-        var (held, arm) = kind switch
-        {
-            CreatureKind.Guard => ("iron_sword", "wooden_shield"), CreatureKind.Bandit when warrior => ("iron_sword", ""), CreatureKind.Bandit => ("stone_sword", ""), CreatureKind.Archer => ("bow", ""), CreatureKind.Chief => ("iron_sword", "iron_shield"), _ => ("", ""),
-        };
-        person.Hold(Of(held), session.Data);
-        // Nobles have fine cloaks, and those who work in the fields a hat.
-        var (head, body) = (kind, folk) switch
-        {
-            (CreatureKind.Villager, IslandFolk.Haughty) => ("", id % 3 == 0 ? "fur_cloak" : "spotted_cloak"), (CreatureKind.Villager, IslandFolk.Shy) => ("straw_hat", ""),
-            (CreatureKind.Villager, _) => (id % 3 == 0 ? "straw_hat" : "", ""), _ => ("", ""),
-        };
-        person.Wear(Of(head), new Shared.Items.Dress { Body = new(Of(body), default) }, Of(arm), session.Data);
+        var person = new CharacterView(kind == CreatureKind.Villager ? "man" : kind.ToString().ToLowerInvariant(), "");
+        person.Hold(Holds(kind, false), session.Data);
+        person.Wear(null, default, Guards(kind), session.Data);
         return person;
     }
+
+    /// <summary>Someone who lives on an island: nobody else looks like them, but all of them wear the colors of the place.</summary>
+    public CharacterView Islander(Islanders people, CreatureKind kind, uint id)
+    {
+        var person = new CharacterView(people.GuiseOf(kind, id), "", wait: true) { Large = people.SizeOf(kind, id) };
+        person.Hold(Holds(kind, people.Honest), session.Data);
+        Clothe(person, kind, people.OutfitOf(kind, id), session.Data);
+        return person;
+    }
+
+    /// <summary>Puts on what they wear. Nothing happens until their looks are worked out, so it has to be asked for again.</summary>
+    public static void Clothe(CharacterView person, CreatureKind kind, in Outfit outfit, GameData data)
+    {
+        Garb Found(string item, Find find) => find.Made ? new(data.Find(item)?.Index, find) : default;
+        person.Wear(outfit.Hat.Made ? data.Find("found_hat")?.Index : null, new Dress(Found("found_top", outfit.Top), Found("found_legs", outfit.Legs), Found("found_boots", outfit.Feet), Found("found_gloves", outfit.Hands), default),
+            kind switch { CreatureKind.Guard => data.Find("wooden_shield")?.Index, CreatureKind.Chief => data.Find("iron_shield")?.Index, _ => null }, data, foundHat: outfit.Hat);
+    }
+
+    /// <param name="honest">Whether they are warriors rather than robbers.</param>
+    private ushort? Holds(CreatureKind kind, bool honest) => (kind switch
+    {
+        CreatureKind.Guard or CreatureKind.Chief => session.Data.Find("iron_sword"), CreatureKind.Bandit => session.Data.Find(honest ? "iron_sword" : "stone_sword"), CreatureKind.Archer => session.Data.Find("bow"), _ => null,
+    })?.Index;
+
+    private ushort? Guards(CreatureKind kind) => (kind switch { CreatureKind.Guard => session.Data.Find("wooden_shield"), CreatureKind.Chief => session.Data.Find("iron_shield"), _ => null })?.Index;
 
     /// <summary>What it is about to do has to be clear at a glance, since that is all a player has to go by.</summary>
     private static void Pose(View view, BeastModel beast, in Leg leg, double tick, bool moving, bool runs, float delta)
@@ -251,11 +266,11 @@ public partial class CreatureField(ClientSession session) : Node3D
                 {
                     CreatureKind.Horse => new HorseModel((int)(c.Id % MountShape.Coats), saddle: false),
                     CreatureKind.Mule => new HorseModel(0, saddle: false, mule: true),
-                    CreatureKind.Trader or CreatureKind.Villager or CreatureKind.Guard or CreatureKind.Bandit or CreatureKind.Archer or CreatureKind.Chief => Person(c.Kind, c.Id, session.Frames.Get(c.Frame) is { } on1 && !FrameTable.IsShip(c.Frame) ? IslandShape.Of(on1.ShapeSeed, on1.Radius).Town?.Folk : null),
+                    CreatureKind.Trader or CreatureKind.Villager or CreatureKind.Guard or CreatureKind.Bandit or CreatureKind.Archer or CreatureKind.Chief => c.Home?.People is { } people ? Islander(people, c.Kind, c.Id) : Person(c.Kind),
                     _ => new BeastModel(c.Kind),
                 };
                 // Strong ones can be told by their size.
-                var node = new Node3D { Scale = Vector3.One * ArrowFlight.Grown(c.Strength) * (c.Kind switch { CreatureKind.Chief => 1.12f, _ => 1f }) };
+                var node = new Node3D { Scale = Vector3.One * c.Grown * (c.Home == null && c.Kind == CreatureKind.Chief ? 1.12f : 1f) };
                 node.AddChild(body);
                 AddChild(node);
                 _views[c.Id] = view = new View { Node = node, Body = body, Over = c.Trail.LegAt(tick).Stance == Stance.Hangs ? 1f : 0f, Kind = c.Kind, Turn = c.Trail.LegAt(tick).Facing };
@@ -285,6 +300,11 @@ public partial class CreatureField(ClientSession session) : Node3D
             }
             if (view.Body is CharacterView person)
             {
+                if (!view.Dressed && person.Known && c.Home?.People is { } home)
+                {
+                    view.Dressed = true;
+                    Clothe(person, c.Kind, home.OutfitOf(c.Kind, c.Id), session.Data);
+                }
                 bool strikes = leg.Stance == Stance.Strikes;
                 person.Tread(place, leg.Facing, c.Frame, delta);
                 person.Sits = leg.Stance == Stance.Sits;

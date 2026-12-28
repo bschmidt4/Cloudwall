@@ -47,7 +47,8 @@ public sealed partial class WorldCreatures
         }
         Creature Join(Party party, CreatureRules kind, Vector2 at)
         {
-            var c = new Creature(ids?.Invoke() ?? _nextId++, kind, (0, 0), Leg.Standing(tick, at, party.Post!.Value.Yaw), 1f) { Party = party, Frame = frame };
+            var (id, size) = Next(kind);
+            var c = new Creature(id, kind, (0, 0), Leg.Standing(tick, at, party.Post!.Value.Yaw), Islanders.MightOf(size)) { Party = party, Frame = frame, Size = size };
             return _all[c.Id] = c;
         }
         var stands = town.Stands.ToList();
@@ -61,18 +62,18 @@ public sealed partial class WorldCreatures
                 stands.RemoveAt(pick);
                 party.Trader = Join(party, trade.Trader, party.At);
                 for (int tries = 0; tries < 12 && party.Guard == null; tries++)
-                    if (GuardPost(party, tries) is var at && CanStand(at, null, out _))
+                    if (GuardPost(party, tries) is var at && CanStand(at, null, out _, tall: Tallest))
                         party.Guard = Join(party, trade.Guard, at);
                 Stocked?.Invoke(party);
             }
         if (town.Folk == IslandFolk.Haughty)
             // Around the square, looking at whoever crosses it
-            for (int i = 0, many = island!.Far ? 6 : 3; i < many; i++)
+            for (int i = 0, many = island!.People.Fighters(island.Far ? 6 : 3); i < many; i++)
                 for (int tries = 0; tries < 8; tries++)
                 {
                     float angle = (i + tries * 0.11f) * MathF.Tau / many;
                     var at = middle + new Vector2(MathF.Sin(angle), MathF.Cos(angle)) * radius * 0.9f;
-                    if (!CanStand(at, null, out _))
+                    if (!CanStand(at, null, out _, tall: Tallest))
                         continue;
                     var party = Settle((at, angle + MathF.PI));
                     party.Guard = Join(party, trade.Guard, at);
@@ -82,13 +83,23 @@ public sealed partial class WorldCreatures
             return;
         // Everyone else belongs to the first of them. For a feast they all come to the square.
         bool feast = town.Event == IslandEvent.Feast;
-        for (int folk = (town.Theme == IslandTheme.Lone ? 1 : Math.Clamp(town.Houses / 2, 3, 14)) + (feast ? 4 : 0), tries = 300; folk > 0 && tries > 0; tries--)
-            if ((town.Squares.Count > 0 && (feast || tries % 2 == 0) ? middle + Around(0f, radius) : Around(0f, MathF.Min(island!.Radius * 0.5f, 60f))) is var spot && CanStand(spot, null, out _))
+        for (int folk = island!.People.Villagers(island.Radius) + (feast ? 4 : 0), tries = folk * 25; folk > 0 && tries > 0; tries--)
+            if ((town.Squares.Count > 0 && (feast || tries % 2 == 0) ? middle + Around(0f, radius) : Around(0f, MathF.Min(island.Radius * 0.5f, 60f))) is var spot && CanStand(spot, null, out _, tall: Tallest))
             {
                 _parties[0].Villagers.Add(Join(_parties[0], trade.Villager, spot));
                 folk--;
             }
     }
+
+    /// <summary>The number of someone new, and how large they are because of that.</summary>
+    private (uint Id, float Size) Next(CreatureRules kind)
+    {
+        uint id = ids?.Invoke() ?? _nextId++;
+        return (id, island?.People.SizeOf(kind.Kind, id) ?? 1f);
+    }
+
+    /// <summary>How much room those who live here need.</summary>
+    private float Tallest => island?.People is not { } people ? 1f : people.Build == IslandBuild.Mixed ? 1.6f : MathF.Max(1f, people.Size);
 
     private static Vector2 GuardPost(Party party, int number)
     {

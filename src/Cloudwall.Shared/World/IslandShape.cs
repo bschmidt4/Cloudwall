@@ -73,6 +73,7 @@ public sealed partial class IslandShape : IFooting
         _ruins = new(Build);
         _vault = new(PlanVault);
         _town = new(PlanTown);
+        _people = new(() => new Towns.Islanders(seed, radius, Town));
         _walls = new(() => [.. _ruins.Value.Walls, .. _vault.Value.Walls, .. Town?.Solids ?? []]);
         _nearWalls = new(() => new Nearby<Building.SolidBox>(Walls, radius, w => (Flat(w.Center), w.Size.Length() / 2f)));
         _nearPlots = new(() => new Nearby<Towns.Plot>(Town?.Plots ?? [], radius, p => (p.At, p.Half.Length())));

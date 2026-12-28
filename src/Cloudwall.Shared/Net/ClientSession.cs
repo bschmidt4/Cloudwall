@@ -100,6 +100,10 @@ public sealed class RemoteCreature(uint id, CreatureKind kind, uint cave, Leg le
 {
     /// <summary>How many times as strong it is as others of its kind.</summary>
     public float Strength { get; } = strength;
+    /// <summary>How many times as large it is as others of its kind. People of an island are as large as is usual there.</summary>
+    public float Grown { get; } = island != null && World.Towns.Islanders.IsPerson(kind) ? island.People.SizeOf(kind, id) : ArrowFlight.Grown(strength);
+    /// <summary>The island it lives on, if any.</summary>
+    public IslandShape? Home => island;
     public uint Id { get; } = id;
     public CreatureKind Kind { get; } = kind;
     /// <summary>The cave it lives in, or 0.</summary>

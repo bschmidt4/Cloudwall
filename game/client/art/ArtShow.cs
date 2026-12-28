@@ -66,6 +66,17 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
                 pile.Position = new Vector3(0, 0.75f, 0);
                 node.AddChild(pile);
                 break;
+            case "folk":
+                // Someone from an island, such as folk/123/60/Villager/5, all of them to the same scale
+                var island = Shared.World.IslandShape.Of((uint)Of(1).ToInt(), Of(2).ToInt() + Shared.World.IslandShape.Themed);
+                var (who, number) = (Enum.Parse<CreatureKind>(Of(3)), (uint)Of(4).ToInt());
+                if (number <= 1)
+                    GD.Print($"[folk] {island.Name}: {island.About} {island.People.Size:0.00} large, {island.People.Villagers(island.Radius)} villagers, {string.Join(", ", island.People.Worn.Select(o => $"{o.Top.Form} {o.Legs.Form} {o.Hat.Form}"))}");
+                var one = new CharacterView(island.People.GuiseOf(who, number), "") { Scale = Vector3.One * island.People.SizeOf(who, number) * 0.56f };
+                CreatureField.Clothe(one, who, island.People.OutfitOf(who, number), _data);
+                node.AddChild(one);
+                _acts.Add((_, delta) => one.Pose(0f, MoveFlags.Grounded, swings: false));
+                break;
             case "bench": node.AddChild(new BenchModel()); break;
             case "cart": node.AddChild(new CartModel()); break;
             case "cannon": node.AddChild(new CannonModel()); break;

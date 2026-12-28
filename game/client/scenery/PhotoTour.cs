@@ -14,6 +14,10 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
 {
     /// <summary>What the pictured islands have to be like, such as "Frosty,Beacon". Any, if empty.</summary>
     public static string Like { get; set; } = "";
+    /// <summary>What the people of islands should be like: how large, and Packed for very many. None shows nobody.</summary>
+    public static string People { get; set; } = "";
+    private readonly System.Collections.Generic.List<CharacterView> _people = [];
+    private double _took;
     /// <summary>The sky of each island that has one of its own.</summary>
     private readonly System.Collections.Generic.Dictionary<string, SkyKind> _skies = [];
     private readonly Downfall _downfall = new();
@@ -174,6 +178,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
     {
         KitModels.Prepare();
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+        Engine.MaxFps = 0;
         AddChild(new Retro { Lines = lines });
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
         var map = new TerrainMap(picked);
@@ -310,7 +315,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
                 continue;
             float radius = (i < themes.Length ? 90f : 160f) + IslandShape.Themed;
             uint seed = pick;
-            while (IslandShape.ThemeOf(seed, radius) != themes[i % themes.Length] || !(Like != "" && Like.Split(',').All(l => Strange(seed, radius, l)) || Fits(themes[i % themes.Length], seed)))
+            while (IslandShape.ThemeOf(seed, radius) != themes[i % themes.Length] || !(Like != "" && Like.Split(',').All(l => Strange(seed, radius, l)) || Fits(themes[i % themes.Length], seed)) || People != "" && !People.Split(',').All(l => l == "None" || IslandShape.Of(seed, radius).People is var folk && (l == $"{folk.Build}" || l == "Packed" && folk.Crowd > 3f)))
                 seed++;
             ulong start = Time.GetTicksMsec();
             var shape = IslandShape.Of(seed, radius);
@@ -321,6 +326,8 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             var at = new Vector3(i * 500f - 3000f, 60f, -land.Radius - 1500f);
             AddChild(new IslandView(seed, radius, 40f) { Position = at });
             GD.Print($"[photos] {code}: {shape.Name}, {shape.About} {shape.Biome}, {shape.Walls.Count} walls, {shape.Town?.Parts.Count} parts, took {drawn - start} ms on the side and {Time.GetTicksMsec() - drawn} ms to draw");
+            if (!People.Contains("None"))
+                Populate(shape, at);
             Vector3 heart = at + shape.Heart.ToGodot(), wind = at + shape.Site(SiteKind.Wind).At.ToGodot();
             Vector3 inward = ((heart - wind) with { Y = 0f }).Normalized(), aside = inward.Cross(Vector3.Up);
             float room = shape.Town != null ? shape.Sites[0].Radius : radius * 0.6f;
@@ -378,8 +385,42 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         Directory.CreateDirectory(folder);
     }
 
+    /// <summary>About as the server would do it: they stand around at the square, and walk about on the spot.</summary>
+    private void Populate(IslandShape shape, Vector3 at)
+    {
+        if (shape.Town is not { Folk: not Shared.World.Towns.IslandFolk.Nobody } town)
+            return;
+        var data = Shared.Items.GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"), Read("pieces.json"));
+        var (middle, room) = town.Squares.Count > 0 ? town.Squares[0] : (System.Numerics.Vector2.Zero, 8f);
+        bool fights = town.Folk is Shared.World.Towns.IslandFolk.Warlike or Shared.World.Towns.IslandFolk.Robbers;
+        var dice = new Dice(7);
+        int many = fights ? shape.People.Fighters(shape.Far ? 6 : 3) : shape.People.Villagers(shape.Radius);
+        for (uint id = 1; id < 400 && _people.Count < many; id++)
+        {
+            var kind = fights ? id == 1 ? Shared.Sim.CreatureKind.Chief : Shared.Sim.CreatureKind.Bandit : id == 1 ? Shared.Sim.CreatureKind.Trader : id == 2 ? Shared.Sim.CreatureKind.Guard : Shared.Sim.CreatureKind.Villager;
+            var spot = middle + dice.InDisc(id % 2 == 0 ? room : System.MathF.Min(shape.Radius * 0.5f, 60f));
+            float size = shape.People.SizeOf(kind, id), ground = shape.GroundAt(spot.X, spot.Y);
+            if (float.IsNaN(ground) || shape.CoversAt(spot, ground, 0.4f, size))
+                continue;
+            var one = new CharacterView(shape.People.GuiseOf(kind, id), "") { Large = size };
+            CreatureField.Clothe(one, kind, shape.People.OutfitOf(kind, id), data);
+            var stand = new Node3D { Position = at + new Vector3(spot.X, ground, spot.Y), Rotation = new Vector3(0f, dice.Between(0f, Mathf.Tau), 0f), Scale = Vector3.One * size };
+            stand.AddChild(one);
+            AddChild(stand);
+            _people.Add(one);
+        }
+        GD.Print($"[photos] {_people.Count} people, {shape.People.Size:0.00} large");
+    }
+
+    private static string Read(string name) => Godot.FileAccess.GetFileAsString("res://data/" + name);
+
     public override void _Process(double delta)
     {
+        foreach (var one in _people)
+        {
+            one.Tread(new Vector3(0f, 0f, one.GetInstanceId() % 8 < 2 ? -1.4f * _frame * (float)delta : 0f), 0f, 0, (float)delta);
+            one.Pose(0f, Shared.Sim.MoveFlags.Grounded, swings: false);
+        }
         if (_stop == _stops.Length)
         {
             GetTree().Quit();
@@ -417,6 +458,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         _frame++;
         if (_frame > SettleFrames)
         {
+            _took += delta;
             _gpuMs += RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid());
             _cpuMs += RenderingServer.ViewportGetMeasuredRenderTimeCpu(GetViewport().GetViewportRid());
         }
@@ -430,11 +472,11 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         if (Rays.On)
             GD.Print($"[photos] rays: {_atmosphere.RayThings} things");
         GD.Print($"[photos] {name}: gpu {_gpuMs / MeasureFrames:0.0} ms, cpu {_cpuMs / MeasureFrames:0.0} ms per frame at {image.GetWidth() * scale:0}x{image.GetHeight() * scale:0}, " +
-                 $"{Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame) / 1e6:0.0}M triangles, " +
+                 $"{Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame) / 1e6:0.0}M triangles, {_took * 1000 / MeasureFrames:0.0} ms per frame in all, {Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame)} draws, " +
                  $"{System.Environment.WorkingSet / 1e6:0} MB, slowest frame {_slowest * 1000:0} ms");
         _slowest = 0;
         _stop++;
         _frame = 0;
-        _gpuMs = _cpuMs = 0;
+        _gpuMs = _cpuMs = _took = 0;
     }
 }

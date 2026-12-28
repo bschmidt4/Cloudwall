@@ -122,11 +122,11 @@ internal sealed class Footfalls(string figure)
     }
 
     /// <param name="chance">How likely they make any sound at all, as nobody groans at every step.</param>
-    public void Speak(string what, Node3D who, float chance = 1f, float louder = 0f)
+    public void Speak(string what, Node3D who, float chance = 1f, float louder = 0f, float pitch = 1f)
     {
         if (_voice != "" && who.IsInsideTree() && GD.Randf() < chance)
-            Sounds.At($"{_voice}-{what}", who.GlobalPosition + Vector3.Up * 1.55f, louder);
+            Sounds.At($"{_voice}-{what}", who.GlobalPosition + Vector3.Up * 1.55f, louder, pitch);
         else if (_voice == "" && what is "hurt" or "dies" && who.IsInsideTree())
-            Sounds.At("rough-" + what, who.GlobalPosition + Vector3.Up * 1.55f, louder);
+            Sounds.At("rough-" + what, who.GlobalPosition + Vector3.Up * 1.55f, louder, pitch);
     }
 }

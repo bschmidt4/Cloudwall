@@ -323,7 +323,7 @@ public sealed partial class WorldCreatures
             return false;
         if (c.Rules.Attack!.Range is > 0f and var range)
             return Vector2.Distance(p.Flat, here) < range && SeesPerson(c, here, p);
-        float distance = Vector2.Distance(p.Flat, here), but = c.Rules.Kind is CreatureKind.Boar or CreatureKind.Wolf or CreatureKind.Cat ? 1f : c.Rules.Attack!.Reach * 0.85f;
+        float distance = Vector2.Distance(p.Flat, here), but = c.Rules.Kind is CreatureKind.Boar or CreatureKind.Wolf or CreatureKind.Cat ? 1f : c.Reach * 0.85f;
         if (distance <= but)
             return IsLevel(c, here, p) && !WallBetween(here, p.Flat, c);
         float length = MathF.Min(distance - but, 8f);

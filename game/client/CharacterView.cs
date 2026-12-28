@@ -51,7 +51,7 @@ public partial class CharacterView : Node3D
 
     /// <summary>Lets them groan, cry out or the like.</summary>
     /// <param name="what">As the recordings are called.</param>
-    public void Speak(string what, float louder = 0f) => _steps.Speak(what, this, louder: louder);
+    public void Speak(string what, float louder = 0f, float pitch = 1f) => _steps.Speak(what, this, louder: louder, pitch: pitch);
 
     public CharacterView() : this(Guise.Plain(Figure.Man), "") { }
 
@@ -71,6 +71,8 @@ public partial class CharacterView : Node3D
     // --- Looks ---------------------------------------------------------------------------------
 
     private Task<Likeness.Draft>? _coming;
+    /// <summary>Whether it is known what they look like, so that they can be dressed.</summary>
+    public bool Known => _coming == null;
     private Likeness? _like;
     /// <summary>How large they are compared to the model they are made from.</summary>
     private float _size = 1f, _armsAway;
@@ -195,6 +197,8 @@ public partial class CharacterView : Node3D
     private ushort _wasOn;
     /// <summary>How they move over whatever they stand on, as seen from themselves.</summary>
     private Vector3 _pace;
+    /// <summary>How large what they hang on makes them.</summary>
+    public float Large { get; init; } = 1f;
     private float _rolls, _airborne;
 
     private ushort _on;
@@ -224,7 +228,8 @@ public partial class CharacterView : Node3D
             return;
         var moved = _was is { } was && on == _wasOn && at.DistanceSquaredTo(was) < 9f ? (at - was) / delta : default;
         (_was, _wasOn) = (at, on);
-        _pace = _pace.Lerp(moved.Rotated(Vector3.Up, -facing), 1f - Mathf.Exp(-12f * delta));
+        // Whoever is twice as large takes half as many steps.
+        _pace = _pace.Lerp(moved.Rotated(Vector3.Up, -facing) / Large, 1f - Mathf.Exp(-12f * delta));
         if (IsInsideTree())
         {
             Wake.Tread(GetInstanceId(), GlobalPosition, delta, _rides != null ? 1.6f : 1f);
@@ -740,6 +745,17 @@ public partial class CharacterView : Node3D
         }
     }
 
+    private static ulong _uploaded;
+    /// <summary>Whether nobody else gave new meshes to the graphics card for this picture.</summary>
+    private static bool MayUpload()
+    {
+        ulong now = Engine.GetProcessFrames() + 1;
+        if (_uploaded == now)
+            return false;
+        _uploaded = now;
+        return true;
+    }
+
     private MeshInstance3D? _sewn;
     private Task<Tailor.Outfit>? _sewing;
     private (Find, Find, Find, Find) _wants;
@@ -780,12 +796,13 @@ public partial class CharacterView : Node3D
 
     public override void _Process(double delta)
     {
-        if (_coming is { IsCompleted: true } done)
+        // Where many come into view at once, one after the other gets their looks, or all would stand still for a moment.
+        if (_coming is { IsCompleted: true } done && MayUpload())
         {
             _coming = null;
             Become(Likeness.Keep(done.Result));
         }
-        if (_sewing is { IsCompleted: true } sewn && _like != null)
+        if (_sewing is { IsCompleted: true } sewn && _like != null && MayUpload())
         {
             _sewing = null;
             if (sewn.IsCompletedSuccessfully)

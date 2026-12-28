@@ -52,6 +52,7 @@ public partial class Main : Node
         else if (_args.Get("photos", "") is { Length: > 0 } folder)
         {
             PhotoTour.Like = _args.Get("like", "");
+            PhotoTour.People = _args.Get("people", "");
             AddChild(new PhotoTour(folder, _args.Get("map", "") == "testland" ? World.Mainland.TestLand : World.Mainland.Map, _args.Get("time", DayTime.Always),
                 System.Enum.TryParse<SkyKind>(_args.Get("weather", ""), true, out var sky) ? sky : SkyKind.Clear, _args.Get("stops", ""), _args.Get("lines", Client.Scenery.Retro.Classic), (uint)_args.Get("seed", 1)));
         }

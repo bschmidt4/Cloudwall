@@ -3,6 +3,7 @@ using Cloudwall.Shared;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
+using Cloudwall.Shared.World.Towns;
 
 namespace Cloudwall.Server;
 
@@ -297,11 +298,12 @@ public sealed partial class WorldCreatures
                 {
                     (float sin, float cos) = MathF.SinCos(_random.NextSingle() * MathF.Tau);
                     at = band.At + new Vector2(sin, cos) * (2.4f + _random.NextSingle() * (band.Radius - 3.6f));
-                    if (CanStand(at, null, out float height) && MathF.Abs(height - ground) < 2.5f)
+                    if (CanStand(at, null, out float height, tall: Tallest) && MathF.Abs(height - ground) < 2.5f)
                         break;
                 }
             float strength = band.Strength ?? 1f + (rules.Danger?.Stronger ?? 0f) * DangerAt(at);
-            var c = new Creature(ids?.Invoke() ?? _nextId++, kind, (0, 0), Leg.Standing(tick, at, Leg.FacingTo(at, band.At), band.Kind == BandKind.Ambush ? Stance.Lurks : Stance.Free), strength) { Band = band, Frame = frame };
+            var (id, size) = Next(kind);
+            var c = new Creature(id, kind, (0, 0), Leg.Standing(tick, at, Leg.FacingTo(at, band.At), band.Kind == BandKind.Ambush ? Stance.Lurks : Stance.Free), strength * Islanders.MightOf(size)) { Band = band, Frame = frame, Size = size };
             c.Until = tick + (uint)_random.Next(30, 200);
             _all[c.Id] = c;
             band.Living.Add(c);
@@ -442,7 +444,7 @@ public sealed partial class WorldCreatures
     private static bool Minds(Creature c, in Person p) => !p.Elsewhere || c.Rules.Attack!.Range > 0f && !c.Works;
 
     /// <summary>From how high up someone shoots. On a ship they stretch, to get over the half walls.</summary>
-    public static float ShootsFrom(Creature c) => c.Band?.Kind == BandKind.Crew ? 1.75f : 1.4f;
+    public static float ShootsFrom(Creature c) => c.Band?.Kind == BandKind.Crew ? 1.75f : 1.4f * c.Size;
 
     /// <summary>Whether an arrow would get to someone.</summary>
     private bool SeesPerson(Creature c, Vector2 here, in Person p) => !(Shields ?? wall)(OnGround(here, c) + new Vector3(0f, ShootsFrom(c), 0f), p.At + new Vector3(0f, 1.1f, 0f));
