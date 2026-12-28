@@ -91,7 +91,7 @@ public partial class IslandField : Node3D
                     {
                         var shape = IslandShape.Of(frame.ShapeSeed, frame.Radius);
                         _ = shape.Rooted.Count + shape.Walls.Count + shape.Small(wild).Count;
-                        IslandView.SidesOf(shape);
+                        IslandShell.SidesOf(shape);
                         if (shape.Town is { } town)
                             Scenery.TownView.PlanOf(town);
                         return shape;

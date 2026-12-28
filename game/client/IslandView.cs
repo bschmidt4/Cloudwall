@@ -116,7 +116,7 @@ public partial class IslandView : Node3D
         var shape = Shape = IslandShape.Of(seed, radius);
         int region = Math.Max(0, (int)shape.Biome - 1);
         AddToGroup(RayScene.Carries);
-        var (top, below) = SidesOf(shape);
+        var (top, below) = IslandShell.SidesOf(shape);
         AddChild(Side(top, Look.Material("ground", ("rides", true), ("region", region), ("turf", Turf(shape.Biome)))));
         AddChild(Side(below, Look.Material("rock", ("rides", true), ("region", region))));
 
@@ -162,38 +162,5 @@ public partial class IslandView : Node3D
         return new Vector4(tint.R, tint.G, tint.B, blades.Grows);
     }
 
-    /// <summary>What one side of the ground is made of.</summary>
-    internal sealed record Shell(Vector3[] Points, Vector3[] Normals, int[] Corners);
-
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IslandShape, Tuple<Shell, Shell>> Shells = new();
-
-    /// <summary>The ground of an island from above and from below. Takes a while, so it is best worked out on the side.</summary>
-    internal static Tuple<Shell, Shell> SidesOf(IslandShape shape) => Shells.GetValue(shape, static s =>
-        Tuple.Create(ShellOf(s, 0, s.TopIndexCount), ShellOf(s, s.TopIndexCount, s.Indices.Length - s.TopIndexCount)));
-
-    private static Shell ShellOf(IslandShape shape, int first, int count)
-    {
-        // Rounded over every edge, as if all corners at the same place were one
-        var (points, sums, corners, seen) = (new List<Vector3>(), new List<Vector3>(), new int[count], new Dictionary<Vector3, int>());
-        for (int i = 0; i < count; i++)
-        {
-            var at = shape.Vertices[shape.Indices[first + i]].ToGodot();
-            if (!seen.TryGetValue(at, out corners[i]))
-            {
-                seen[at] = corners[i] = points.Count;
-                points.Add(at);
-                sums.Add(Vector3.Zero);
-            }
-        }
-        for (int i = 0; i + 2 < count; i += 3)
-        {
-            Vector3 a = points[corners[i]], b = points[corners[i + 1]], c = points[corners[i + 2]];
-            var facing = (a - c).Cross(a - b).Normalized();
-            for (int k = 0; k < 3; k++)
-                sums[corners[i + k]] += facing;
-        }
-        return new Shell([.. points], [.. sums.Select(n => n.Normalized())], corners);
-    }
-
-    private static MeshInstance3D Side(Shell shell, Material material) => new() { Mesh = Look.Mesh(shell.Points, shell.Normals, shell.Corners), MaterialOverride = material };
+    private static MeshInstance3D Side(IslandShell.Shell shell, Material material) => new() { Mesh = Look.Mesh(shell.Points, shell.Normals, shell.Corners), MaterialOverride = material };
 }

@@ -165,6 +165,7 @@ public sealed class AboardPilot : IPilot
             if (which == -1)
             {
                 _bumps++;
+                _since = _step;
                 return false;
             }
             if (waited == 1)
