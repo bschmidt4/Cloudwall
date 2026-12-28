@@ -489,8 +489,8 @@
   // on land.
   "cannon": {
     "powder": "fire_powder", "powderEach": 4, "ball": "cannonball", "loadSeconds": 12,
-    "damage": 400, "speed": 80, "turn": 15, "lowest": -10, "highest": 30,
-    "ship": { "turn": 20, "lowest": -20, "highest": 30 }
+    "damage": 400, "speed": 80, "turn": 30, "lowest": -15, "highest": 30,
+    "ship": { "turn": 35, "lowest": -25, "highest": 30 }
   },
   // What else than stone is in rock: with this chance beside each stone from a vein in any natural cave, more in the "caves" of some
   // regions, and what is in their boulders.

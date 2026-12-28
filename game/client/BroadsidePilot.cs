@@ -24,7 +24,7 @@ public sealed class BroadsidePilot : IPilot
     private readonly GunField _guns;
     private readonly List<string> _problems = [], _struck = [];
     private readonly IEnumerator<int> _work;
-    private int _wait, _step, _heard;
+    private int _wait, _step, _heard, _flown, _shown;
     private float _yaw, _sank;
     private NVector3? _goal;
     private bool _done;
@@ -45,6 +45,10 @@ public sealed class BroadsidePilot : IPilot
     public (Vector2 Move, float Yaw, Buttons Buttons) Decide(double clock)
     {
         (Picture, _clock) = (null, clock);
+        // All the way of a ball, and what it does at the end
+        _flown = _session.Arrows.Any(a => a.Look == ShotLook.Cannonball) ? 12 : _flown - 1;
+        if (_flown > 0 && _shown < 40)
+            Picture = $"broadside-{_role}-{_shown++:00}";
         if (!_done && ++_step > 95 * Second)
         {
             _problems.Add("took too long");

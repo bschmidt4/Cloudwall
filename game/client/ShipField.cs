@@ -23,7 +23,7 @@ public partial class ShipField(ClientSession session) : Node3D
         public int Pieces = -1;
         public MeshInstance3D? Wheel;
         public readonly List<CpuParticles3D> Smoke = [];
-        public readonly Dictionary<uint, (MeshInstance3D Barrel, Basis Straight)> Cannons = [];
+        public readonly Dictionary<uint, (MeshInstance3D Barrel, Transform3D Straight)> Cannons = [];
         public float Turned;
     }
 
@@ -70,7 +70,7 @@ public partial class ShipField(ClientSession session) : Node3D
                 {
                     var barrel = new MeshInstance3D { Mesh = BuildingField.Barrel, Transform = at.TranslatedLocal(ShipCannon.Pivot.ToGodot()) };
                     its.Moving.AddChild(barrel);
-                    its.Cannons[piece.Id] = (barrel, barrel.Basis);
+                    its.Cannons[piece.Id] = (barrel, barrel.Transform);
                 }
                 else if (piece.Shape == PieceShape.Engine)
                 {
@@ -95,9 +95,30 @@ public partial class ShipField(ClientSession session) : Node3D
     /// <param name="aimed">Its number, and which way it points as seen from its deck.</param>
     public void Aim((uint Id, System.Numerics.Vector3 Way)? aimed)
     {
+        ulong now = Time.GetTicksMsec();
         foreach (var its in _drawn.Values)
             foreach (var (id, (barrel, straight)) in its.Cannons)
-                barrel.Basis = aimed is var (which, way) && which == id ? Basis.LookingAt(way.ToGodot(), Vector3.Up) : straight;
+            {
+                float since = _shots.TryGetValue(id, out var shot) ? (now - shot.At) / 1000f : 10f;
+                barrel.Basis = since < Kick.Holds ? Basis.LookingAt(shot.Way, Vector3.Up) : aimed is var (which, way) && which == id ? Basis.LookingAt(way.ToGodot(), Vector3.Up) : straight.Basis;
+                barrel.Position = straight.Origin + barrel.Basis.Z * Kick.Back(since);
+            }
+    }
+
+    /// <summary>When and which way cannons were fired, as seen from their decks.</summary>
+    private readonly Dictionary<uint, (Vector3 Way, ulong At)> _shots = [];
+
+    /// <summary>Turns the barrel that a ball just came out of to where that went, and kicks it back.</summary>
+    public void Fired(Vector3 mouth, Vector3 way)
+    {
+        (Drawn Its, uint Id)? nearest = null;
+        float best = ShipCannon.Muzzle + 1.5f;
+        foreach (var its in _drawn.Values)
+            foreach (var (id, (barrel, _)) in its.Cannons)
+                if (barrel.GlobalPosition.DistanceTo(mouth) is var far && far < best)
+                    (nearest, best) = ((its, id), far);
+        if (nearest is var (on, which))
+            _shots[which] = (on.Root.Basis.Inverse() * way, Time.GetTicksMsec());
     }
 
     /// <summary>Lets a balloon swing that was hit.</summary>

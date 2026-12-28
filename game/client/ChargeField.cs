@@ -42,12 +42,17 @@ public partial class ChargeField(ClientSession session, GodotCollision solid) : 
     public override void _Ready()
     {
         AddChild(_ghost);
+        // Only shown, for pictures
+        if (session == null)
+            return;
         session.ChargeSet += OnSet;
         session.Blast += OnBlast;
     }
 
     public override void _ExitTree()
     {
+        if (session == null)
+            return;
         session.ChargeSet -= OnSet;
         session.Blast -= OnBlast;
     }
@@ -159,13 +164,17 @@ public partial class ChargeField(ClientSession session, GodotCollision solid) : 
         player.Play();
     }
 
-    internal void Burst(Vector3 at, int count, double seconds, float slow, float fast, float pull, Mesh mesh, Vector3? way = null, float spread = 85f)
+    private static readonly Gradient Fading = new() { Offsets = [0f, 0.4f, 1f], Colors = [Colors.White, Colors.White, new Color(1f, 1f, 1f, 0f)] };
+
+    internal void Burst(Vector3 at, int count, double seconds, float slow, float fast, float pull, Mesh mesh, Vector3? way = null, float spread = 85f, bool fades = false)
     {
         var burst = new CpuParticles3D
         {
             Position = at, OneShot = true, Emitting = true, Explosiveness = 1f, Amount = count, Lifetime = seconds, Direction = way ?? Vector3.Up, Spread = spread,
             InitialVelocityMin = slow, InitialVelocityMax = fast, Gravity = new Vector3(0f, pull, 0f), ScaleAmountMin = 0.4f, ScaleAmountMax = 1.4f, Mesh = mesh,
         };
+        if (fades)
+            burst.ColorRamp = Fading;
         AddChild(burst);
         burst.Finished += burst.QueueFree;
     }

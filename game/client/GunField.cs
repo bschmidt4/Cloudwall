@@ -19,7 +19,7 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
     /// <summary>How far away something they look at can be to be aimed at.</summary>
     private const float Furthest = 250f;
 
-    private static readonly Lazy<AudioStreamWav> Crack = new(MakeCrack), Thunder = new(ChargeField.MakeBoom);
+    private static readonly Lazy<AudioStreamWav> Crack = new(MakeCrack), Thunder = new(ChargeField.MakeBoom), Impact = new(MakeImpact);
 
     public GunField() : this(null!, null!, null!) { }
 
@@ -37,6 +37,9 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
 
     /// <summary>Whether R would fire a cannon.</summary>
     public bool Fires => (Aimed ?? OnShip) != null && _loaded;
+    /// <summary>The same, and for a moment after a shot, so that they see where it goes.</summary>
+    public bool Aims => Fires || (Aimed ?? OnShip) != null && Time.GetTicksMsec() < _until;
+    private ulong _until;
 
     /// <param name="skip">How far from the camera to begin, which is where the player's head is.</param>
     /// <param name="tick">The moment that ships are drawn at.</param>
@@ -146,7 +149,27 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
                     far = d;
                     break;
                 }
-        return far > begin && solid.FarRay(from + look * begin, from + look * far, out var at) ? at : from + look * far;
+        if (far > begin && solid.FarRay(from + look * begin, from + look * far, out var at))
+            return at;
+        // With nothing but sky there, the ball goes through the middle of the screen at the distance of whatever flies beside that.
+        return from + look * (far < Furthest ? far : MathF.Max(begin, Beside(from, look)));
+    }
+
+    /// <summary>How far away the ship is that someone aims just past, or a usual distance.</summary>
+    private float Beside(NVector3 from, NVector3 look)
+    {
+        const float usual = 80f;
+        (float best, float far) = (0.2f, usual);
+        foreach (var ship in session.Frames.Ships)
+        {
+            if (ship.Id == session.Predicted.Frame)
+                continue;
+            NVector3 to = ship.PlacedAt(session.FrameNow, session.Frames).Middle - from;
+            float along = NVector3.Dot(to, look), aside = MathF.Sqrt(MathF.Max(0f, to.LengthSquared() - along * along));
+            if (along > 15f && along < Furthest && aside / along is var off && off < best)
+                (best, far) = (off, along);
+        }
+        return far;
     }
 
     private static string List(IEnumerable<(ItemKind Kind, int Count)> needs) => string.Join(" and ", needs.Select(n => $"{n.Count} {n.Kind.Name.ToLowerInvariant()}"));
@@ -167,24 +190,73 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
     {
         if (OnShip is { } mounted)
         {
+            Follow();
             if (_loaded || session.Making == null)
                 session.UseShipCannon(mounted.Id, _loaded, _look.Yaw, _look.Pitch);
             return true;
         }
         if (Aimed is not { } aimed)
             return false;
+        Follow();
         if (_loaded || session.Making == null)
             session.UseCannon(aimed.Id, _loaded, _look.Yaw, _look.Pitch);
         return true;
     }
 
+    private void Follow()
+    {
+        if (_loaded)
+            _until = Time.GetTicksMsec() + 1800;
+    }
+
     private void OnShot(NVector3 at, bool cannon)
     {
         var place = at.ToGodot();
-        effects.Flash(place, cannon ? 18f : 9f, cannon ? 10f : 5f);
-        effects.Burst(place, cannon ? 40 : 14, cannon ? 2.4 : 1.4, 0.4f, cannon ? 2.6f : 1.3f, 0.6f, ChargeField.Smoke(cannon ? 0.4f : 0.18f));
-        effects.Burst(place, cannon ? 24 : 10, 0.25, 2f, cannon ? 7f : 4f, -2f, ChargeField.Glowing(cannon ? 0.16f : 0.06f, new Color(1f, 0.7f, 0.3f)));
-        effects.Play(cannon ? Thunder.Value : Crack.Value, place, cannon ? 60f : 30f, cannon ? 400f : 200f);
+        if (cannon)
+        {
+            // The ball is seen a little later than this is heard of, and the barrel flashes when it is.
+            if (!session.Arrows.Any(a => a.Look == ShotLook.Cannonball && a.Flight.From == at))
+                Blast(place, Vector3.Up);
+            return;
+        }
+        effects.Flash(place, 9f, 5f);
+        effects.Burst(place, 14, 1.4, 0.4f, 1.3f, 0.6f, ChargeField.Smoke(0.18f));
+        effects.Burst(place, 10, 0.25, 2f, 4f, -2f, ChargeField.Glowing(0.06f, new Color(1f, 0.7f, 0.3f)));
+        effects.Play(Crack.Value, place, 30f, 200f);
+    }
+
+    /// <summary>A cannon goes off.</summary>
+    public void Blast(Vector3 mouth, Vector3 way)
+    {
+        CannonShots.Fire(effects, mouth, way);
+        effects.Play(Thunder.Value, mouth, 60f, 400f);
+    }
+
+    /// <summary>A cannonball hits something.</summary>
+    public void Struck(Vector3 at, Vector3 way)
+    {
+        var place = at.ToShared();
+        bool built = session.Frames.FrameFor(place, 0, session.FrameNow) is var frame && session.Frames.Ship(frame) != null || session.Builds?.PiecesNear(place, 0.6f).Any() == true;
+        CannonShots.Hit(effects, at, way, Away(at), built);
+        effects.Play(Impact.Value, at, 45f, 400f);
+    }
+
+    public void Splash(Vector3 at) => CannonShots.Splash(effects, at, Away(at));
+    private float Away(Vector3 at) => GetViewport().GetCamera3D()?.GlobalPosition.DistanceTo(at) ?? 0f;
+
+    /// <summary>A crash of splinters over a dull thump.</summary>
+    private static AudioStreamWav MakeImpact()
+    {
+        var random = new Random(5);
+        float low = 0f;
+        return ChargeField.Sound(1.4f, false, t =>
+        {
+            float noise = random.NextSingle() * 2f - 1f;
+            low += (noise - low) * (0.05f + 0.5f * MathF.Exp(-t * 14f));
+            // Pieces that fall one after another
+            float bits = random.NextSingle() < 0.004f * MathF.Exp(-t * 2f) ? noise : 0f;
+            return low * 2.4f * MathF.Exp(-t * 4f) + 0.9f * MathF.Sin(MathF.Tau * 48f * t) * MathF.Exp(-t * 9f) + bits;
+        });
     }
 
     /// <summary>A sharp crack and a short rumble.</summary>

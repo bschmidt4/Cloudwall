@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cloudwall.Game.Client.Art;
 using Cloudwall.Game.Client.Scenery;
@@ -18,6 +19,24 @@ public partial class ArrowField(ClientSession session) : Node3D
     /// <summary>Those that have gone through the surface of water already.</summary>
     private readonly HashSet<RemoteArrow> _wet = [];
 
+    private sealed class Heavy
+    {
+        public readonly CannonShots.Trail Trail = new();
+        /// <summary>How far from its own way it is drawn, as ships are shown at a later moment than whatever flies.</summary>
+        public System.Numerics.Vector3 Off;
+        public ushort From;
+        public bool Fired;
+    }
+
+    private readonly Dictionary<RemoteArrow, Heavy> _heavy = [];
+    /// <summary>A cannonball leaves the barrel in what is seen, there and that way.</summary>
+    public event Action<Vector3, Vector3>? Fired;
+    /// <summary>One hits something solid.</summary>
+    public event Action<Vector3, Vector3>? Hit;
+    /// <summary>One falls into water.</summary>
+    public event Action<Vector3>? Splashed;
+    private float _passed;
+
     /// <summary>A faint line behind it, or nobody would see something so thin and fast.</summary>
     private static readonly StandardMaterial3D Trail = new()
     {
@@ -30,6 +49,8 @@ public partial class ArrowField(ClientSession session) : Node3D
 
     private static Node3D Create(ShotLook look)
     {
+        if (look == ShotLook.Cannonball)
+            return CannonShots.Ball();
         var node = new Node3D();
         if (look == ShotLook.Fire)
         {
@@ -41,9 +62,8 @@ public partial class ArrowField(ClientSession session) : Node3D
         }
         if (look != ShotLook.Arrow)
         {
-            float size = look == ShotLook.Cannonball ? 0.14f : 0.03f;
+            const float size = 0.03f, tail = 9f;
             node.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = size, Height = size * 2f, RadialSegments = 12, Rings = 6 }, MaterialOverride = Stone, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-            float tail = look == ShotLook.Cannonball ? 5f : 9f;
             node.AddChild(new MeshInstance3D
             {
                 Mesh = new CylinderMesh { TopRadius = size * 0.9f, BottomRadius = 0f, Height = tail, RadialSegments = 6 }, MaterialOverride = Trail, Position = new Vector3(0f, 0f, tail / 2f),
@@ -79,8 +99,9 @@ public partial class ArrowField(ClientSession session) : Node3D
 
     /// <param name="tick">The moment that everyone else is shown at.</param>
     /// <param name="placed">The moment that islands are shown at.</param>
-    public void Draw(double tick, double placed)
+    public void Draw(double tick, double placed, float delta)
     {
+        _passed = delta;
         foreach (var arrow in session.Arrows)
         {
             if (!_views.TryGetValue(arrow, out var view) || _looks[arrow] != arrow.Look)
@@ -93,7 +114,7 @@ public partial class ArrowField(ClientSession session) : Node3D
             if (!view.Visible)
                 continue;
             var way = arrow.Flight.VelocityAt(tick).ToGodot();
-            view.Position = arrow.Shown(tick, placed, session.Frames).ToGodot();
+            view.Position = arrow.Look == ShotLook.Cannonball ? Roll(arrow, view, tick, placed) : arrow.Shown(tick, placed, session.Frames).ToGodot();
             // The server ends its flight there, maybe before it has been drawn below the surface.
             if (!_wet.Contains(arrow) && Ripples.Pierce(view.Position - way * 0.03f, view.Position + way * 0.05f, arrow.Look == ShotLook.Cannonball ? 11f : 2f, arrow.Look == ShotLook.Cannonball ? 0.7f : 0.15f))
                 _wet.Add(arrow);
@@ -106,11 +127,71 @@ public partial class ArrowField(ClientSession session) : Node3D
                 _gone.Add(arrow);
         foreach (var arrow in _gone)
         {
-            _wet.Remove(arrow);
             _looks.Remove(arrow);
             _views.Remove(arrow, out var view);
+            if (arrow.Look == ShotLook.Cannonball)
+                Finish(arrow, placed);
+            _wet.Remove(arrow);
             view!.QueueFree();
         }
+    }
+
+    private Heavy Load(RemoteArrow arrow, double placed)
+    {
+        if (_heavy.TryGetValue(arrow, out var its))
+            return its;
+        _heavy[arrow] = its = new Heavy { From = session.Frames.FrameFor(arrow.Flight.From, 0, arrow.Flight.Birth) };
+        its.Off = session.Frames.Carry(its.From, arrow.Flight.From, arrow.Flight.Birth, placed) - arrow.Flight.From;
+        AddChild(its.Trail);
+        return its;
+    }
+
+    /// <summary>Lets the barrel flash, unless the ball was on its way long before it came near.</summary>
+    private void Leave(RemoteArrow arrow, Heavy its, double tick)
+    {
+        if (its.Fired)
+            return;
+        its.Fired = true;
+        if (tick - arrow.Flight.Birth > 12)
+            return;
+        Vector3 mouth = (arrow.Flight.From + its.Off).ToGodot();
+        its.Trail.Add(mouth);
+        var carried = session.Frames.Ship(its.From) is { } ship ? ship.PlacedAt(arrow.Flight.Birth, session.Frames).VelocityAt(arrow.Flight.From) : default;
+        Fired?.Invoke(mouth, (arrow.Flight.Velocity - carried).ToGodot().Normalized());
+    }
+
+    /// <summary>Where to draw a cannonball: out of the barrel at first, as that is seen now, and on to where whatever it hits is seen.</summary>
+    private Vector3 Roll(RemoteArrow arrow, Node3D view, double tick, double placed)
+    {
+        bool first = !_heavy.ContainsKey(arrow);
+        var its = Load(arrow, placed);
+        var way = arrow.Flight.At(tick);
+        Leave(arrow, its, tick);
+        if (!first)
+            its.Off = System.Numerics.Vector3.Lerp(its.Off, arrow.Shown(tick, placed, session.Frames) - way, 1f - Mathf.Exp(-_passed * 5f));
+        var at = (way + its.Off).ToGodot();
+        its.Trail.Add(at);
+        view.Position = at;
+        CannonShots.Size(view, GetViewport().GetCamera3D()?.GlobalPosition ?? at);
+        return at;
+    }
+
+    private void Finish(RemoteArrow arrow, double placed)
+    {
+        if (arrow.EndsAt is { } ends && IsInsideTree())
+        {
+            // From right in front of something it may never have been seen in the air.
+            var its = Load(arrow, placed);
+            Leave(arrow, its, ends);
+            Vector3 at = arrow.Shown(ends, placed, session.Frames).ToGodot();
+            its.Trail.Add(at);
+            if (arrow.End != ArrowEnd.Lost)
+                Hit?.Invoke(at, arrow.Flight.VelocityAt(ends).ToGodot());
+            else if (_wet.Contains(arrow))
+                Splashed?.Invoke(at);
+        }
+        if (_heavy.Remove(arrow, out var old))
+            old.Trail.Ended = true;
     }
 
     private bool Known(RemoteArrow arrow)

@@ -39,7 +39,6 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private CreatureField? _creatures;
     private ArrowField _arrows = null!;
     private FireField _fires = null!;
-    private readonly Crosshair _crosshair = new();
     private WorkView? _work;
     private HaulView _haul = null!;
     private FireView _fire = null!;
@@ -139,7 +138,6 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _session.Caught += kind => _hud.Say($"You pulled out a {kind.Name.ToLowerInvariant()}!", 3f);
         var quickBar = new QuickBar(_session);
         _hud.AddChild(quickBar);
-        _hud.AddChild(_crosshair);
         AddChild(_arrows = new ArrowField(_session));
         AddChild(_fires = new FireField(_session.Frames.Fires));
         AddChild(_islands = new IslandField(_session));
@@ -215,6 +213,14 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 _others.GetValueOrDefault(by)?.Swing();
         };
         AddChild(_guns = new GunField(_session, _charges, _collision));
+        _arrows.Fired += (at, way) =>
+        {
+            _guns.Blast(at, way);
+            _ships.Fired(at, way);
+            _objects?.Fired(at, way);
+        };
+        _arrows.Hit += _guns.Struck;
+        _arrows.Splashed += _guns.Splash;
         AddChild(_strikes = new StrikeField(_session, _charges, _atmosphere));
         AddChild(_happenings = new HappeningField(_session, _hud, _atmosphere));
         AddChild(_pirates = new PirateField(_session, _hud));
@@ -1431,7 +1437,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         Cart = cart;
         _objects?.Draw(view, now, cart, (float)delta);
         _creatures?.Draw(view, now, (float)delta);
-        _arrows.Draw(view, now);
+        _arrows.Draw(view, now, (float)delta);
         _fires.Draw(now, _camera.GlobalPosition, _weather.Wind);
         _flyers.Draw(now, _camera.Position, (float)delta);
         foreach (var (id, entity) in _session.Entities)
@@ -1491,9 +1497,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         head += Vector3.Up * 0.25f * _cameraCook * FreeWay(head, Vector3.Up * 0.25f);
         Vector3 middle = head;
         // With a bow it looks along the way of the arrow.
-        _cameraSide = Mathf.MoveToward(_cameraSide, Aims ? ArrowFlight.Side : _guns.Fires || state.SwingTicks > 0 || state.Guard != Guard.None ? 0.8f : _cameraCook > 0f ? 0.95f : 0f, (float)delta * 2.5f);
+        _cameraSide = Mathf.MoveToward(_cameraSide, Aims ? ArrowFlight.Side : _guns.Aims || state.SwingTicks > 0 || state.Guard != Guard.None ? 0.8f : _cameraCook > 0f ? 0.95f : 0f, (float)delta * 2.5f);
         float drawn = ArrowFlight.Strength(state.Windup, state.DrawTicks);
-        _crosshair.Show(Aims && (state.Burden == Burden.None || state is { Burden: Burden.Flyer, Buck: 0, Grapple: 0 }) && !_pack.Visible ? HasBow ? drawn : state.Grapple > 0 ? _ropes.Holds ? 1f : 0f : state.SpellWait > 0 || state.Stamina < state.SpellCost ? 0f : 1f : _guns.Fires && !_pack.Visible ? 1f : null);
         _camera.Fov = Mathf.MoveToward(_camera.Fov, drawn > 0f ? 50f : 65f, (float)delta * 45f);
         if (_cameraSide > 0f)
         {
@@ -1502,7 +1507,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _camera.Position = head + _camera.Basis.Z * RoomBehind(head, _camera.Basis.Z);
         // Turned in a little, so that the middle of the screen is where a blow goes at the usual distance.
         const float reach = 2f;
-        _cameraTurn = Mathf.MoveToward(_cameraTurn, Aims || _guns.Fires ? 0f : 1f, (float)delta * 4f);
+        _cameraTurn = Mathf.MoveToward(_cameraTurn, Aims || _guns.Aims ? 0f : 1f, (float)delta * 4f);
         _camera.Rotation = new Vector3(_pitch, _yaw + _cameraTurn * Mathf.Atan2((head - middle).Dot(_camera.Basis.X), _cameraDistance + reach), 0);
         if (_pack.Visible)
             (_target, _find, _stone) = (null, null, null);

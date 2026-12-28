@@ -179,9 +179,9 @@ public sealed partial class BowTests : IDisposable
         var flight = ArrowFlight.Launch(0, CannonRules.Middle(pose), CannonRules.Way(yaw, pitch) * Rules.Speed);
         Assert.True(Enumerable.Range(0, 900).Min(i => Vector3.Distance(flight.At(i / 10.0), target)) < 0.4f);
         (yaw, pitch) = Rules.Aim(pose, 2f, 1.5f);
-        Assert.Equal((15f, 30f), (MathF.Round(yaw * 180f / MathF.PI, 2), MathF.Round(pitch * 180f / MathF.PI, 2)));
+        Assert.Equal((30f, 30f), (MathF.Round(yaw * 180f / MathF.PI, 2), MathF.Round(pitch * 180f / MathF.PI, 2)));
         (yaw, pitch) = Rules.Aim(pose, -2f + MathF.Tau, -1f);
-        Assert.Equal((-15f, -10f), (MathF.Round(yaw * 180f / MathF.PI, 2), MathF.Round(pitch * 180f / MathF.PI, 2)));
+        Assert.Equal((-30f, -15f), (MathF.Round(yaw * 180f / MathF.PI, 2), MathF.Round(pitch * 180f / MathF.PI, 2)));
     }
 
     [Fact]

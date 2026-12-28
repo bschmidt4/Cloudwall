@@ -145,6 +145,14 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
             (log.View as CannonModel)?.Aim(aimed.Way.ToGodot());
     }
 
+    /// <summary>Kicks the cannon back that a ball just came out of.</summary>
+    public void Fired(Vector3 mouth, Vector3 way)
+    {
+        foreach (var log in _logs.Values)
+            if (log.View is CannonModel cannon && cannon.GlobalPosition.DistanceTo(mouth) < 3.5f)
+                cannon.Fired(way);
+    }
+
     private void OnPull(uint cart)
     {
         uint before = _pulled;

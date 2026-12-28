@@ -5,6 +5,15 @@ using Godot;
 
 namespace Cloudwall.Game.Client.Scenery;
 
+/// <summary>How a barrel jumps when it is fired.</summary>
+public static class Kick
+{
+    /// <summary>For how many seconds it goes on pointing to where the ball went.</summary>
+    public const float Holds = 0.7f;
+    /// <summary>How far back it is, this many seconds after the shot.</summary>
+    public static float Back(float since) => since > 1f ? 0f : 0.45f * Mathf.Min(1f, since / 0.04f) * (1f - Mathf.SmoothStep(0.08f, 1f, since));
+}
+
 /// <summary>A cannon on two wheels, with shafts to pull it by. The barrel points away from those.</summary>
 public partial class CannonModel : Node3D
 {
@@ -32,8 +41,30 @@ public partial class CannonModel : Node3D
         AddChild(_barrel);
     }
 
+    private Vector3? _aimed;
+    private Vector3 _shot;
+    private ulong _fired;
+
     /// <summary>Turns the barrel, or back to straight ahead.</summary>
-    public void Aim(Vector3? way)
+    public void Aim(Vector3? way) => Turn(_aimed = way);
+
+    /// <summary>Points it to where a ball just went, and kicks it back.</summary>
+    public void Fired(Vector3 way)
+    {
+        (_shot, _fired) = (way, Time.GetTicksMsec());
+        SetProcess(true);
+    }
+
+    public override void _Process(double delta)
+    {
+        float since = _fired == 0 ? 10f : (Time.GetTicksMsec() - _fired) / 1000f;
+        Turn(since < Kick.Holds ? _shot : _aimed);
+        _barrel.Position = new Vector3(0f, CannonRules.Pivot, 0f) - _barrel.Basis.Z * Kick.Back(since);
+        if (since > 2f)
+            SetProcess(false);
+    }
+
+    private void Turn(Vector3? way)
     {
         if (way is not { } to)
             _barrel.Rotation = Vector3.Zero;

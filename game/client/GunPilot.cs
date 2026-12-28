@@ -216,6 +216,9 @@ public sealed class GunPilot : IPilot
         Picture = "cannon-fired";
         foreach (int w in Until(() => Wall == null, "the wall falls"))
             yield return w;
+        yield return 4;
+        Picture = "cannon-hits";
+        yield return 2;
         if (_heard.Count != 2)
             _problems.Add($"heard {_heard.Count} shots");
         foreach (int w in Until(() => _prompt().Contains("To load this cannon you need"), "it is empty again"))
