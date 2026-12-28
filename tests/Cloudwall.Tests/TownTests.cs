@@ -90,7 +90,7 @@ public abstract class TownTests(IslandTheme theme, ITestOutputHelper output)
             parts = Math.Max(parts, town.Parts.Count);
         }
         output.WriteLine($"at least {least} houses, at most {solids} solid and {parts} drawn parts, {clock.Elapsed.TotalMilliseconds / 60:F1} ms each");
-        Assert.True(least >= theme switch { IslandTheme.Ruins => 0, IslandTheme.Farm => 2, IslandTheme.Castle => 1, IslandTheme.Village => 4, IslandTheme.City => 4, _ => 1 }, $"only {least} houses");
+        Assert.True(least >= theme switch { IslandTheme.Ruins or IslandTheme.Labyrinth => 0, IslandTheme.Farm => 2, IslandTheme.Castle => 1, IslandTheme.Village => 4, IslandTheme.City => 4, _ => 1 }, $"only {least} houses");
         Assert.True(solids < 9000, $"{solids} solid parts");
     }
 
@@ -179,3 +179,10 @@ public sealed class FarmTownTests(ITestOutputHelper output) : TownTests(IslandTh
 public sealed class RuinsTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Ruins, output);
 public sealed class TempleTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Temple, output);
 public sealed class PalaceTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Palace, output);
+public sealed class CampTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Camp, output);
+public sealed class GraveyardTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Graveyard, output);
+public sealed class GardenTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Garden, output);
+public sealed class ArenaTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Arena, output);
+public sealed class AcademyTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Academy, output);
+public sealed class LoneTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Lone, output);
+public sealed class LabyrinthTownTests(ITestOutputHelper output) : TownTests(IslandTheme.Labyrinth, output);

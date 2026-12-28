@@ -36,7 +36,10 @@ public static class House
         float Round(float v) => MathF.Round(v * 4f) / 4f;
         float wide = Round(dice.Between(rule.Wide.Least, rule.Wide.Most)), deep = Round(dice.Between(rule.Deep.Least, rule.Deep.Most));
         int floors = rule.Floors.Least + dice.Next(rule.Floors.Most - rule.Floors.Least + 1);
-        var top = rule.Tops is { } tops ? tops[dice.Next(tops.Length)] : style.FlatRoofs && dice.Next(4) != 0 && rule.Use != Use.Chapel ? Top.Flat : dice.Next(5) == 0 && rule.Use is not (Use.Chapel or Use.Stable) ? Top.Hip : Top.Gable;
+        var top = rule.Tops is { } tops ? tops[dice.Next(tops.Length)] : style.FlatRoofs && dice.Next(4) != 0 && rule.Use != Use.Chapel ? Top.Flat : dice.Next(5) == 0 && rule.Use is not (Use.Chapel or Use.Stable) ? Top.Hip : (rule.Use, dice.Next(6)) switch
+        {
+            (Use.Stable, < 3) or (Use.Home or Use.Tavern or Use.Bakery, 0) => Top.Gambrel, (Use.Home or Use.Tavern or Use.Store or Use.Hall or Use.Study, 1 or 2) when style.Wall is Stuff.Stone or Stuff.Plaster && !style.Framed || rule.Stone => Top.Stepped, _ => Top.Gable,
+        };
         bool across = Often(rule.Across, ref dice), wing = Often(rule.Wing, ref dice) && !across;
         bool chimney = Often(rule.Chimney, ref dice), jetty = Often(rule.Jetty, ref dice), porch = Often(rule.Porch, ref dice);
         return new Plan(rule, MathF.Max(wide, floors > 1 || top >= Top.Flat ? 6.2f : 0f), deep, floors, top, wing ? Round(dice.Between(3.2f, 4.6f)) : 0f, Round(MathF.Min(deep - 0.8f, dice.Between(3.6f, 5f))),
@@ -62,7 +65,7 @@ public static class House
         // From here on the long side is always along X, and the street is at +Z or, if it stands across, at +X.
         var m = plan.Across ? site.Within(0f, 0f, 0f, -MathF.PI / 2f) : site;
         var its = site.Its;
-        its.Tall = Tall(plan) + (plan.Top == Top.Gable ? 1.5f : 0.5f);
+        its.Tall = Tall(plan) + (plan.Top <= Top.Stepped ? 1.5f : 0.5f);
         its.Half = plan.Half;
         float w = plan.Wide / 2f, d = plan.Deep / 2f;
         // The wing is where the stairs don't end, and the chimney on the other side.
@@ -101,7 +104,7 @@ public static class House
         }
 
         // Floors, with stairs that take turns between the back and the front, so that none ends where the next begins.
-        bool roofed = plan.Top is Top.Gable or Top.Hip;
+        bool roofed = plan.Top <= Top.Hip;
         for (int floor = 0; floor < plan.Floors; floor++)
         {
             bool top = floor == plan.Floors - 1;
@@ -132,6 +135,16 @@ public static class House
             Chimney(m, plan, style, side, eaves, rooms[0]);
         if (plan.Porch)
             Porch(m, plan, style);
+        if (!m.Decays && plan is { Floors: > 1, Jetty: false, Porch: false, Rule.Use: not (Use.Stable or Use.Store or Use.Barracks or Use.Chapel) } && its.Dice.Next(3) == 0)
+            m.Show(Kit.Balcony, style, 0f, Sill + Storey, d).Box(0f, Sill + Storey - 0.16f, d + 0.45f, 2.4f, 0.16f, 0.9f, Stuff.Planks, style.Wood);
+        if (!m.Decays && plan.Top is Top.Gable or Top.Stepped && w > 2.9f && style.Pitch > 0.7f && plan.Rule.Use is not (Use.Stable or Use.Chapel) && its.Dice.Next(5) < 2)
+        {
+            // Windows in the roof, as large as fits below its ridge
+            float size = MathF.Min(1f, (d + reach) / 3.3f), out1 = (d + reach) * 0.68f;
+            for (int s = -1; s <= 1; s += 2)
+                for (int back = 0; back < 2; back++)
+                    m.Show(Kit.Dormer, style, s * w * 0.48f, eaves + ((d + reach) - out1) * style.Pitch - 0.05f, back == 0 ? out1 : -out1, back * MathF.PI, new Vector3(size, size, size * 1.3f));
+        }
         for (int floor = 0; floor < plan.Floors; floor++)
             Furnish(m, rooms[floor], plan.Rule.Use, floor, style, its, chest: floor == plan.Floors - 1);
         if (plan.Rule.Use == Use.Chapel)
@@ -206,10 +219,16 @@ public static class House
                 continue;
             trim.Box(gap.At, bottom, 0f, 0.05f, gap.To - gap.From, 0.05f, Stuff.Timber, style.Wood, solid: false, fine: true);
             trim.Box(gap.At, bottom + 0.5f, 0f, gap.Wide, 0.05f, 0.05f, Stuff.Timber, style.Wood, solid: false, fine: true);
+            if (!wall.Decays && rule.Use is not (Use.Chapel or Use.Stable) && its.Dice.Between(0f, 1f) < style.Blooms)
+                wall.Show(Kit.FlowerBox, style, gap.At, bottom - 0.32f, face, size: new Vector3(1.05f, 1f, 1f));
             if (rule.Use != Use.Chapel && its.Dice.Next(4) != 0 && !wall.Decays && !stony)
                 for (int s = -1; s <= 1; s += 2)
                     wall.Show(Kit.Shutter, style, gap.At + s * (half + 0.29f), bottom, face + 0.03f, size: new Vector3(0.82f, (gap.To - gap.From) / 1.05f, 1f)).Box(gap.At + s * (half + 0.33f), bottom, face + 0.04f, 0.42f, gap.To - gap.From, 0.06f, Stuff.Planks, style.Accent, solid: false);
         }
+        if (y < 1f && !wall.Decays)
+            foreach (float x in plain)
+                if (its.Dice.Between(0f, 1f) < style.Vines)
+                    wall.Show(Kit.Ivy, style, x, 0f, face + 0.02f, size: new Vector3(its.Dice.Between(0.8f, 1.2f), its.Dice.Between(0.8f, 1.35f), 1f));
         if (!style.Framed)
             return;
         // Timber shows at the corners, along both edges and between the bays, with a brace where nothing else is.
@@ -250,10 +269,55 @@ public static class House
         ramp.Slope(new Vector3(0f, Storey / 2f, 0f) - new Vector3(0f, MathF.Cos(angle), MathF.Sin(angle)) * 0.1f, StairWide, 0.2f, length, angle, Stuff.Planks, style.Wood, drawn: false);
     }
 
+    /// <summary>How high the ridge is above the eaves.</summary>
+    private static float Rise(Top top, float d, float pitch) => top switch { Top.Gambrel => d * 1.16f * pitch, Top.Flat or Top.Battlements => 0f, _ => d * pitch };
+
     private static void Roof(Mason m, Top top, float w, float d, float y, Style style, Mason.Job its, float left = 0.35f, float right = 0.35f)
     {
         switch (top)
         {
+            case Top.Stepped:
+            {
+                const int steps = 4;
+                Roof(m, Top.Gable, w, d, y, style, its, -0.1f, -0.1f);
+                float rise = d * style.Pitch, each = (rise + 0.15f) / steps;
+                for (int s = -1; s <= 1; s += 2)
+                    for (int i = 0; i < steps; i++)
+                    {
+                        float wide = 2f * d * (1f - (float)i / steps) + 0.25f;
+                        m.Box(s * (w - Thick / 2f), y + i * each, 0f, Thick + 0.08f, each + 0.35f, wide, style.Wall, style.WallTint);
+                        for (int q = -1; q <= 1; q += 2)
+                            m.Box(s * (w - Thick / 2f), y + (i + 1) * each + 0.35f, q * (wide / 2f - d / steps / 2f), Thick + 0.2f, 0.09f, MathF.Min(wide, d / steps + 0.2f), Stuff.Carved, style.Rock, solid: false);
+                    }
+                break;
+            }
+            case Top.Gambrel:
+            {
+                // From the eaves up to the bend, and from there to the ridge
+                const float over = 0.35f, thick = 0.18f, bend = 0.62f;
+                float high = d * 0.85f * style.Pitch, rise = Rise(top, d, style.Pitch), wide = 2f * w + left + right, middle = (right - left) / 2f;
+                foreach (var (z1, y1, z0, y0) in (ReadOnlySpan<(float, float, float, float)>)[(d * bend, high, d, 0f), (0f, rise, d * bend, high)])
+                {
+                    float angle = MathF.Atan2(y1 - y0, z0 - z1), sin = MathF.Sin(angle), cos = MathF.Cos(angle), length = MathF.Sqrt((y1 - y0) * (y1 - y0) + (z0 - z1) * (z0 - z1)) + over;
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        // It reaches past its lower end.
+                        Vector3 at = new(middle, y + y1 - sin * length / 2f + cos * thick / 2f, s * (z1 + cos * length / 2f + sin * thick / 2f));
+                        m.Slope(at, wide, thick, length, s * angle, style.Roof, style.RoofTint);
+                        for (int e = -1; e <= 1; e += 2)
+                            m.Slope(at with { X = e * w } - new Vector3(0f, cos, s * sin) * 0.24f, 0.14f, 0.34f, length, s * angle, Stuff.Timber, style.Wood, solid: false);
+                    }
+                }
+                m.Box(middle, y + rise, 0f, wide + 0.04f, 0.24f, 0.36f, Stuff.Timber, style.Wood, solid: false);
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    const int steps = 5;
+                    for (int i = 0; i < steps; i++)
+                        m.Box(s * (w - Thick / 2f), y + high * i / steps, 0f, Thick, high / steps, 2f * d * (1f - (1f - bend) * (i + 1f) / steps), style.Wall, style.WallTint);
+                    m.Gable(s * (w - Thick / 2f), y + high, 0f, 2f * d * bend, rise - high, Thick, style.Wall, style.WallTint, s * MathF.PI / 2f);
+                }
+                break;
+            }
             case Top.Gable:
             {
                 const float over = 0.45f;
@@ -334,7 +398,7 @@ public static class House
     private static void Chimney(Mason m, Plan plan, Style style, float side, float eaves, Room room)
     {
         float w = plan.Wide / 2f, x = -side * (w + 0.28f + (plan.Jetty ? 0.35f : 0f));
-        float top = eaves + (plan.Top == Top.Gable ? plan.Deep / 2f * style.Pitch : plan.Top == Top.Hip ? plan.Deep / 2f * style.Pitch : 0f) + 0.9f;
+        float top = eaves + Rise(plan.Top, plan.Deep / 2f, style.Pitch) + 0.9f;
         m.Box(x, -Deep, 0f, 0.7f, Deep + eaves - 0.6f, 1.5f, Stuff.Stone, style.Rock);
         m.Box(x, eaves - 0.6f, 0f, 0.65f, top - eaves + 0.6f, 0.9f, Stuff.Stone, style.Rock);
         m.Show(Kit.ChimneyTop, style, x, top).Box(x, top, 0f, 0.8f, 0.18f, 1.05f, Stuff.Stone, style.Rock * 0.85f, solid: false);
@@ -428,8 +492,32 @@ public static class House
             float wide = MathF.Min(2.6f, room.X1 - room.X0 - 1f), deep = MathF.Min(1.6f, room.Z1 - room.Z0 - 1f);
             m.Show(Kit.Rug, style, x, room.Y, z, size: new Vector3(wide / 2.6f, 1f, deep / 1.6f), fine: true).Box(x, room.Y, z, wide, 0.03f, deep, Stuff.Canvas, accent, solid: false, fine: true);
         }
+        void Globe() => Against(0.7f, 0.7f, at => at.Show(Kit.Globe, style, fine: true).Box(0f, 0f, 0f, 0.55f, 1.2f, 0.55f, Stuff.Planks, wood, fine: true));
+        void Wardrobe() => Against(1.3f, 0.6f, at => at.Show(Kit.Wardrobe, style, fine: true).Box(0f, 0f, 0f, 1.2f, 2f, 0.52f, Stuff.Planks, wood, fine: true), 0.7f);
         switch (use)
         {
+            case Use.Library:
+                Rug();
+                Table();
+                Globe();
+                for (int i = 0; i < 7; i++)
+                    Shelf();
+                break;
+            case Use.Bakery when floor == 0:
+                Against(1.9f, 1.2f, at => at.Within(0f, 0f, -0.6f).Show(Kit.Oven, style, fine: true).Box(0f, 0f, 0.55f, 1.8f, 1.7f, 1.1f, Stuff.Stone, style.Rock, fine: true), 0.8f);
+                Table();
+                Barrels(2);
+                Shelf();
+                break;
+            case Use.Study:
+                Rug();
+                Table();
+                Shelf();
+                Shelf();
+                Globe();
+                if (floor > 0)
+                    Bed();
+                break;
             case Use.Tavern when floor == 0:
                 Barrels(3);
                 for (int i = 0; i < 3; i++)
@@ -498,6 +586,8 @@ public static class House
                 Bed();
                 if (floor > 0)
                     Bed();
+                if (its.Dice.Next(2) == 0)
+                    Wardrobe();
                 break;
         }
     }

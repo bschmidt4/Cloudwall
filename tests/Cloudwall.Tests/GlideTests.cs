@@ -314,10 +314,19 @@ public sealed class GlideTests
         }
     }
 
-    /// <summary>Someone in flight above an island, this far beyond its edge and above its middle.</summary>
-    /// <summary>Where no other island is within reach of the first one.</summary>
-    private const int OpenSky = 1;
+    /// <summary>Where no other island is within reach of whoever flies beyond the first one.</summary>
+    private static readonly int OpenSky = Enumerable.Range(1, 100).First(seed =>
+    {
+        var all = AboardTests.Start(null, seed: seed).Server.Islands!.All.Values;
+        var first = all.MinBy(i => i.Id)!;
+        Vector3 middle = first.Frame.PositionAt(0), at = middle + Vector3.Normalize(middle with { Y = 0f }) * (first.Frame.Radius + 90f);
+        // Low enough beyond its edge that a full pack can't get there, and high enough for a light one. A glider flies 6 m for each one it sinks, or 4.5 m with a full pack.
+        bool Within(float ratio) => Enumerable.Range(0, 48).Any(k => Enumerable.Range(1, 15).Any(n => (MathF.Tau * k / 48f, n * 0.05f * first.Frame.Radius) is var (angle, far)
+            && new Vector3(MathF.Cos(angle) * far, 0f, MathF.Sin(angle) * far) is var spot && first.Shape.GroundAt(spot.X, spot.Z) < 20f - ((middle + spot - at) with { Y = 0f }).Length() / ratio));
+        return !Within(4.8f) && Within(5.6f) && all.All(i => i == first || ((i.Frame.PositionAt(0) - at) with { Y = 0f }).Length() > i.Frame.Radius + 300f);
+    });
 
+    /// <summary>Someone in flight above an island, this far beyond its edge and above its middle.</summary>
     private static (Session S, ClientSession Ann, WorldIslands.Island Island) OverTheVoid(IWorldStore? store, float beyond, float above, int stones = 0)
     {
         var s = AboardTests.Start(store, seed: OpenSky);

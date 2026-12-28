@@ -21,7 +21,7 @@ public partial class TownView : Node3D
     /// <summary>How far away things of each size are drawn. 0 for always.</summary>
     private static readonly float[] SeenFrom = [0f, 190f, 75f];
     /// <summary>Models that belong to a wall, which is still there when they are too small to be seen.</summary>
-    private static readonly HashSet<Kit> Trims = [Kit.Leaf, Kit.DoorWood, Kit.DoorStone, Kit.WindowWood, Kit.WindowStone, Kit.Slit, Kit.Shutter, Kit.Portcullis, Kit.ChimneyTop, Kit.Sign, Kit.Post, Kit.Rail];
+    private static readonly HashSet<Kit> Trims = [Kit.Leaf, Kit.DoorWood, Kit.DoorStone, Kit.WindowWood, Kit.WindowStone, Kit.Slit, Kit.Shutter, Kit.Portcullis, Kit.ChimneyTop, Kit.Sign, Kit.Post, Kit.Rail, Kit.Dormer, Kit.FlowerBox, Kit.Balcony, Kit.Ivy];
 
     /// <summary>What one mesh is made of. All of it can be worked out on the side.</summary>
     internal sealed class Heap
@@ -72,6 +72,8 @@ public partial class TownView : Node3D
                 view.AddToGroup(RayScene.Bends);
             AddChild(view);
         }
+        foreach (var (at, reach) in town.Fires)
+            AddChild(new OmniLight3D { Position = at.ToGodot(), LightColor = Flames.Light, OmniRange = reach, LightEnergy = reach / 9f, DistanceFadeEnabled = true, DistanceFadeBegin = 180f });
         foreach (var (at, yaw, reach, tint) in town.Sails)
             AddChild(Sails(at, yaw, reach, tint));
     }
@@ -116,7 +118,7 @@ public partial class TownView : Node3D
             Stuff.Stone => ("blocks", 2f, 0f), Stuff.Carved => ("ruin", 2.4f, 0f), Stuff.Plaster => ("plaster", 2.5f, 0f), Stuff.Adobe => ("adobe", 2.5f, 0f), Stuff.Timber => ("beam", 1f, 0f),
             Stuff.Planks => ("planks", 1.5f, 0f), Stuff.Thatch or Stuff.Straw => ("thatch", 1.8f, 0f), Stuff.Shingles => ("shingles", 1.5f, 0f), Stuff.Slate => ("slate", 2f, 0f), Stuff.Tiles => ("roof-tiles", 1.8f, 0f),
             Stuff.Canvas => ("canvas", 1.5f, 0f), Stuff.Iron => ("iron", 1f, 0f), Stuff.Cobbles => ("cobbles", 2.2f, 0f), Stuff.Soil => ("ground-soil", 2.5f, 0f), Stuff.Water => ("water", 2f, 0.1f),
-            Stuff.Glass => ("canvas", 1f, 0.18f), Stuff.Glow => ("canvas", 1f, 2.4f), _ => ("planks", 1.5f, 0f),
+            Stuff.Glass => ("canvas", 1f, 0.18f), Stuff.Glow => ("canvas", 1f, 2.4f), Stuff.Gem => ("canvas", 1f, 0.55f), Stuff.Hedge => ("ground-meadow", 1.6f, 0f), _ => ("planks", 1.5f, 0f),
         };
         return Materials[(stuff, fine)] = stuff == Stuff.Crop ? Look.Material("card", ("picture", Arts.Picture("card-grain"))) : Arts.Built(picture, meters, glow, fine);
     }
@@ -128,6 +130,8 @@ public partial class TownView : Node3D
     {
         if (stuff == Stuff.Glow)
             tint = new NVector3(1f, 0.72f, 0.35f);
+        if (stuff == Stuff.Hedge)
+            tint *= new NVector3(0.75f, 1.1f, 0.7f);
         // Some pictures are so bright that all color would be lost in the sun.
         tint *= stuff switch { Stuff.Cobbles => 0.52f, Stuff.Tiles or Stuff.Slate or Stuff.Shingles => 0.72f, Stuff.Straw => 0.62f, Stuff.Thatch => 0.75f, Stuff.Plaster or Stuff.Canvas => 0.82f, Stuff.Timber => 1.7f, _ => 1f };
         return new Color(Mathf.Min(1f, tint.X / 2f), Mathf.Min(1f, tint.Y / 2f), Mathf.Min(1f, tint.Z / 2f));

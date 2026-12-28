@@ -6,8 +6,14 @@ uniform sampler2DArray pictures : source_color, filter_linear_mipmap_anisotropic
 // Islands are of one region, and the pattern moves along with them.
 uniform bool rides = false;
 uniform int region = 0;
+// Another one that lies among it in patches, if it isn't below 0, and a color that the bare ground takes on, with how much in w
+uniform int patches = -1;
+uniform vec4 earth = vec4(1.0, 1.0, 1.0, 0.0);
 // The color of the grass there, and how thickly it grows
 uniform vec4 turf = vec4(0.085, 0.165, 0.029, 1.0);
+// Where fires burn there for good in red, and how close lava is in green, with how many meters the picture is wide
+uniform sampler2D scorch : filter_linear, repeat_disable, hint_default_black;
+uniform float scorch_span = 0.0;
 // The vertices of the land say where a road is in red, and where water is that is too far away to be drawn in green.
 varying vec3 world;
 varying vec3 up;
@@ -35,6 +41,12 @@ void fragment() {
 	vec4 some = vec4(0.0), more = vec4(0.0), marks = vec4(0.0);
 	if (rides) {
 		if (region < 4) some[region] = 1.0; else more[region - 4] = 1.0;
+		if (patches >= 0) {
+			float part = smoothstep(0.45, 0.55, vnoise(world.xz * 0.028 + 11.0) * 0.75 + vnoise(world.xz * 0.13) * 0.25);
+			some *= 1.0 - part;
+			more *= 1.0 - part;
+			if (patches < 4) some[patches] += part; else more[patches - 4] += part;
+		}
 		marks.a = some.w;
 	} else {
 		some = land_at(uv, REGIONS);
@@ -55,6 +67,8 @@ void fragment() {
 		vec2 px = vec2(sideways ? dx.z : dx.x, -dx.y), py = vec2(sideways ? dy.z : dy.x, -dy.y);
 		c = mix(c, rides ? laid(pictures, p, px, py, ISLAND_ROCK, 7.0, far) : rock_of(pictures, p, px, py, some, more, far), cliff);
 	}
+	if (rides && earth.a > 0.0)
+		c = mix(c, min(dot(c, vec3(0.3, 0.6, 0.1)) * 2.5, 0.62) * earth.rgb, earth.a);
 	float snow = (rides ? marks.a : snow_at(world.y, n, marks.a)) * (1.0 - smoothstep(0.36, 0.5, steep));
 	if (snow > 0.01)
 		c = mix(c, laid(pictures, world.xz, dx.xz, dy.xz, SNOW, 6.0, far), smoothstep(0.35, 0.65, snow));
@@ -65,7 +79,7 @@ void fragment() {
 	meadow = 0.0;
 	if (blades_reach > 0.0) {
 		vec4 grass = rides ? turf : land_at(uv, GRASS);
-		float lawn = smoothstep(0.05, 0.75, grass.a) * (1.0 - smoothstep(0.13, 0.24, 1.0 - up.y)) * (1.0 - cliff) * (1.0 - smoothstep(0.05, 0.6, snow)) * (1.0 - road) * (1.0 - COLOR.g);
+		float lawn = smoothstep(0.05, 0.75, grass.a) * (1.0 - smoothstep(0.13, 0.24, 1.0 - up.y)) * (1.0 - cliff) * (1.0 - smoothstep(0.05, 0.6, snow)) * (1.0 - road) * (rides ? 1.0 : 1.0 - COLOR.g);
 		if (lawn > 0.01) {
 			float away = length(VERTEX), down = smoothstep(0.2, 0.7, (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).y);
 			float among = 1.0 - smoothstep(5.0, mix(55.0, 130.0, down), away);
@@ -106,6 +120,13 @@ void fragment() {
 				EMISSION += lava * lava * hot * (1.3 + 0.4 * sin(TIME * 0.8 + world.x * 0.1 + world.z * 0.13));
 			}
 		}
+	}
+	if (rides && scorch_span > 0.0) {
+		vec2 hot = texture(scorch, world.xz / scorch_span + 0.5).rg;
+		float black = smoothstep(0.15, 0.6, max(hot.r, hot.g * 0.8) + (n - 0.5) * 0.35);
+		c = mix(c, vec3(0.022, 0.02, 0.019) * (0.6 + 0.8 * vnoise(world.xz * 9.0)), black * 0.92);
+		meadow *= 1.0 - black;
+		EMISSION += vec3(1.0, 0.24, 0.03) * max(hot.r, hot.g * 0.7) * black * smoothstep(0.78, 1.02, vnoise(world.xz * 9.0) * 0.8 + vnoise(world.xz * 2.1 + TIME * 0.25) * 0.4) * 0.9;
 	}
 	ALBEDO = c;
 	ROUGHNESS = 1.0;

@@ -14,9 +14,9 @@ namespace Cloudwall.Tests;
 /// <summary>What islands are about, how buildings and everything else on them get along, and who lives there.</summary>
 public sealed class ThemeTests
 {
-    private static readonly float Near = 90f + IslandShape.Themed, Large = 160f + IslandShape.Themed;
+    internal static readonly float Near = 90f + IslandShape.Themed, Large = 160f + IslandShape.Themed;
 
-    private static IEnumerable<IslandShape> Shapes(IslandTheme theme, int count, float radius, IslandFolk? folk = null) =>
+    internal static IEnumerable<IslandShape> Shapes(IslandTheme theme, int count, float radius, IslandFolk? folk = null) =>
         Enumerable.Range(1, 100_000).Select(i => (uint)i).Where(s => IslandShape.ThemeOf(s, radius) == theme && (folk == null || Town.FolkOf(theme, s) == folk)).Take(count).Select(s => new IslandShape(s, radius));
 
     private static IEnumerable<IslandTheme> Built => Enum.GetValues<IslandTheme>().Where(t => t is not (IslandTheme.Vault or IslandTheme.Wild));
@@ -28,7 +28,7 @@ public sealed class ThemeTests
         {
             var found = Enumerable.Range(1, 10_000).CountBy(s => IslandShape.ThemeOf((uint)s, radius)).ToDictionary(p => p.Key, p => p.Value);
             Assert.Equal(Enum.GetValues<IslandTheme>().Length, found.Count);
-            Assert.All(found.Values, n => Assert.InRange(n, 500, 1900));
+            Assert.All(found.Values, n => Assert.InRange(n, 340, 2400));
         }
     }
 
@@ -79,12 +79,12 @@ public sealed class ThemeTests
     }
 
     /// <summary>Someone on an island of a theme with certain people, in a world that has no other ones.</summary>
-    private static (Session S, ClientSession Ann, WorldIslands.Island Island, WorldCreatures Herd) Visit(IslandTheme theme, IslandFolk folk, bool far = false, IslandEvent? what = null)
+    internal static (Session S, ClientSession Ann, WorldIslands.Island Island, WorldCreatures Herd) Visit(IslandTheme theme, IslandFolk folk, bool far = false, IslandEvent? what = null, IslandLandmark? mark = null)
     {
         for (int seed = 0; seed < 150; seed++)
         {
             var s = new Session(AboardStart, null, LivingTests.Real, islands: true, tame: false, islandSeed: seed, themes: [theme]);
-            if (s.Server.Islands!.All.Values.FirstOrDefault(i => i.Shape.Town?.Folk == folk && i.Shape.Far == far && (what == null || i.Shape.Town.Event == what)) is not { } island)
+            if (s.Server.Islands!.All.Values.FirstOrDefault(i => i.Shape.Town?.Folk == folk && i.Shape.Far == far && (what == null || i.Shape.Town.Event == what) && (mark == null || i.Shape.Town.Landmark == mark)) is not { } island)
                 continue;
             return (s, s.Join("Ann"), island, s.Server.HerdOn(island.Id)!);
         }
@@ -165,7 +165,7 @@ public sealed class ThemeTests
 
     // --- What people are like -------------------------------------------------------------------
 
-    private static void Put(Session s, ClientSession c, WorldIslands.Island island, Vector2 at) =>
+    internal static void Put(Session s, ClientSession c, WorldIslands.Island island, Vector2 at) =>
         s.Server.PutAboard(c.LocalId, island.Id, new Vector3(at.X, island.Shape.GroundAt(at.X, at.Y) + 0.05f, at.Y));
 
     [Fact]
@@ -173,14 +173,14 @@ public sealed class ThemeTests
     {
         var all = Enumerable.Range(1, 20_000).Select(s => ((uint)s, Theme: Town.ThemeOf((uint)s))).Where(s => s.Theme is not (IslandTheme.Vault or IslandTheme.Wild))
             .Select(s => (s.Theme, Town.LookOf(s.Theme, s.Item1), Town.FolkOf(s.Theme, s.Item1), Town.EventOf(s.Theme, s.Item1))).ToList();
-        Assert.True(all.Distinct().Count() > 250, $"only {all.Distinct().Count()}");
+        Assert.True(all.Distinct().Count() > 1200, $"only {all.Distinct().Count()}");
         Assert.Equal(Enum.GetValues<IslandLook>().Length, all.Select(a => a.Item2).Distinct().Count());
         Assert.Equal(Enum.GetValues<IslandFolk>().Length, all.Select(a => a.Item3).Distinct().Count());
         Assert.Equal(Enum.GetValues<IslandEvent>().Length, all.Select(a => a.Item4).Distinct().Count());
         // Most palaces look down on people, and most temples have warriors.
         Assert.InRange(all.Where(a => a.Theme == IslandTheme.Palace).Average(a => a.Item3 == IslandFolk.Haughty ? 1f : 0f), 0.5f, 0.7f);
         Assert.InRange(all.Where(a => a.Theme == IslandTheme.Temple).Average(a => a.Item3 == IslandFolk.Warlike ? 1f : 0f), 0.5f, 0.7f);
-        var palace = Shapes(IslandTheme.Palace, 200, Near).First(p => p.Town is { Look: IslandLook.White, Folk: IslandFolk.Haughty, Event: IslandEvent.None });
+        var palace = Shapes(IslandTheme.Palace, 200, Near).First(p => p.Town is { Look: IslandLook.White, Folk: IslandFolk.Haughty, Event: IslandEvent.None, Landmark: IslandLandmark.None } && !p.Wonders.Any);
         Assert.Equal("A white palace. Its people look right past you, as if you were a peasant.", palace.About);
     }
 

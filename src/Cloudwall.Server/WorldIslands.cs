@@ -368,7 +368,7 @@ public sealed class WorldIslands
                 seed = unchecked(seed + each) is var next && next != 0 ? next : each;
             while (!CouldHide());
         }
-        bool CouldHide() => radius % 1f != IslandShape.Themed || IslandShape.ThemeOf(seed, radius) == IslandTheme.Wild;
+        bool CouldHide() => radius % 1f != IslandShape.Themed || IslandShape.CouldHide(seed);
         if (!CouldHide())
             Next();
         // Not each has room for one.

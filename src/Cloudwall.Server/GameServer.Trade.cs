@@ -38,7 +38,7 @@ public sealed partial class GameServer
     {
         var trade = Trade!;
         var random = Random.Shared;
-        bool feast = party.Event == IslandEvent.Feast;
+        bool feast = party.Event is IslandEvent.Feast or IslandEvent.Market;
         party.Purse = Math.Max(party.Purse, (int)(trade.Purse * (feast ? 2f : 1f) * (0.7f + 0.6f * random.NextSingle())));
         party.Stock.Clear();
         foreach (var line in trade.Stock)
@@ -53,7 +53,12 @@ public sealed partial class GameServer
         if (party.Event == IslandEvent.Hungry)
             party.Wants.AddRange(_options.Data.Items.Where(i => i.Food > 0 && i.Value > 0f && !party.Wants.Contains(i)));
         party.Offers.Clear();
-        for (int tries = 0; tries < 20 && party.Offers.Count < trade.Jobs.Offers; tries++)
+        // Whoever builds needs more than one person can carry at once.
+        if (party.Event == IslandEvent.Building)
+            foreach (var (id, count, pay) in Needed)
+                if (_options.Data.Find(id) != null)
+                    party.Offers.Add(new Job(JobKind.Bring, id, count, pay));
+        for (int tries = 0; tries < 20 && party.Offers.Count < trade.Jobs.Offers + (party.Event == IslandEvent.Building ? 1 : 0); tries++)
             if (NewJob(PlaceOf(party), random) is { } job && !party.Offers.Exists(o => o.Kind == job.Kind && o.What == job.What))
                 party.Offers.Add(job);
     }
@@ -102,6 +107,8 @@ public sealed partial class GameServer
                 other.WaresToSend |= other.Trader == id;
         (p.Trader, p.WaresToSend, p.SpokeTick) = (id, true, CurrentTick);
         HerdOf(c).Listen(party, new Vector2(p.State.Position.X, p.State.Position.Z), CurrentTick);
+        if (party.Folk == IslandFolk.Generous)
+            Present(p, party);
         return true;
     }
 

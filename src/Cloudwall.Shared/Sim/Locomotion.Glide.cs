@@ -36,7 +36,7 @@ public static partial class Locomotion
             if (local.X * local.X + local.Z * local.Z < WindRadius * WindRadius && local.Y > -2f && left > 0f)
                 return WindLift * MathF.Min(1f, left / WindFade);
         }
-        return frames.Fires.LiftAt(at, tick);
+        return frames.HotAirAt(at, tick);
     }
 
     /// <summary>Opens a glider in the air, or folds it again.</summary>
@@ -47,7 +47,7 @@ public static partial class Locomotion
         if (!jump || s.Glider == 0 || s.Down > 0 || s.Stagger > 0 || !s.Gliding && s.Has(MoveFlags.Exhausted) || s.AirTicks <= JumpGraceTicks)
             return false;
         // A jump above burning grass is enough, as the air there carries them up at once.
-        if (!s.Gliding && world.Sweep(feet, new Vector3(0f, -LeastGlideHeight, 0f), out _) && frames.Fires.LiftAt(feet, tick) <= 0f)
+        if (!s.Gliding && world.Sweep(feet, new Vector3(0f, -LeastGlideHeight, 0f), out _) && frames.HotAirAt(feet, tick) <= 0f)
             return false;
         s.Set(MoveFlags.Gliding, !s.Gliding);
         return true;

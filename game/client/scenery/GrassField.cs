@@ -45,7 +45,7 @@ public partial class GrassField : Node3D
     }
 
     /// <summary>The pictures in the stack, in order. See art/bake.json.</summary>
-    private enum Growth { Grass, Flowers, Fern, Heather, Dry, Sedge, Jungle }
+    internal enum Growth { Grass, Flowers, Fern, Heather, Dry, Sedge, Jungle }
 
     /// <summary>What grows in a region: how much there is altogether, and what it is, how large, how bright and how much of it.</summary>
     private static (float Grows, (Growth What, float Size, float Bright, float Share)[] Kinds) GrowthOf(Biome region) => region switch
@@ -170,9 +170,15 @@ public partial class GrassField : Node3D
 
     /// <summary>Adds what grows at a place in a region, if anything.</summary>
     internal static void Grow(List<float> buffer, Biome region, Random random, Vector3 at, Vector3 normal, float share)
+        => Grow(buffer, GrowthOf(region), random, at, normal, share, 1f);
+
+    /// <param name="thick">How many times as much of it there is among blades of grass.</param>
+    internal static void Grow(List<float> buffer, (float Grows, (Growth What, float Size, float Bright, float Share)[] Kinds) growth, Random random, Vector3 at, Vector3 normal, float share, float thick)
     {
+            var (grows, kinds) = growth;
+            if (kinds.Length == 0)
+                return;
             float turn = random.NextSingle() * MathF.Tau, vary = random.NextSingle();
-            var (grows, kinds) = GrowthOf(region);
             bool some = random.NextSingle() < grows * share;
             // The same kinds stand together.
             float pick = Mathf.Clamp((random.NextSingle() - 0.5f) * (Sward.On ? 0.9f : 0.5f) + Patches.GetNoise2D(at.X, at.Z) * 1.1f + 0.5f, 0f, 0.999f);
@@ -193,7 +199,7 @@ public partial class GrassField : Node3D
                     Growth.Sedge => (0.22f, 1.25f),
                     _ => (0.40f, 0.80f),
                 };
-                some &= random.NextSingle() < part;
+                some &= random.NextSingle() < part * thick;
                 bright *= dim;
             }
             if (!some)

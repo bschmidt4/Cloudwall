@@ -294,7 +294,7 @@ public sealed class WeatherTests
         w.Ground.Wall = wall;
         var seen = new List<(StrikeKind, Vector3, uint)>();
         var hurt = new List<DeathCause>();
-        a.Strike += (k, p, t) => seen.Add((k, p, t));
+        a.Strike += (k, _, p, t) => seen.Add((k, p, t));
         a.Hurt += (cause, _, _) => hurt.Add(cause);
         if (wears != null)
         {
@@ -415,7 +415,7 @@ public sealed class WeatherTests
             var w = World(at, sky, LivingTests.With(("boltSeconds", "2"), ("boltHarm", "0")));
             var a = w.Join("a");
             var seen = new List<float>();
-            a.Strike += (_, p, _) => seen.Add(Vector2.Distance(new(p.X, p.Z), new(a.Here.X, a.Here.Z)));
+            a.Strike += (_, _, p, _) => seen.Add(Vector2.Distance(new(p.X, p.Z), new(a.Here.X, a.Here.Z)));
             if (wears != null)
             {
                 a.GiveItem(Real.Find(wears)!.Index, 1);

@@ -12,9 +12,15 @@ namespace Cloudwall.Game.Client.Scenery;
 /// </summary>
 public partial class PhotoTour(string folder, LandMap picked, float time, SkyKind sky = SkyKind.Clear, string only = "", float lines = Retro.Classic, uint pick = 1) : Node3D
 {
+    /// <summary>What the pictured islands have to be like, such as "Frosty,Beacon". Any, if empty.</summary>
+    public static string Like { get; set; } = "";
+    /// <summary>The sky of each island that has one of its own.</summary>
+    private readonly System.Collections.Generic.Dictionary<string, SkyKind> _skies = [];
+    private readonly Downfall _downfall = new();
+
     private const int MeasureFrames = 120;
     /// <summary>For how many frames everything gets ready. Islands on their own have no land that must be loaded first.</summary>
-    private int SettleFrames => _stop < _stops.Length && _stops[_stop].Name[0] == 't' ? 60 : 240;
+    private int SettleFrames => _stop < _stops.Length && _stops[_stop].Name[0] is 't' or 'w' ? 60 : 240;
 
     private readonly Camera3D _camera = new() { Fov = 65, Far = 5000 };
     private (string Name, Vector3 At, Vector3 Toward)[] _stops = [];
@@ -175,6 +181,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         _data = Shared.Items.GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"), Read("pieces.json"));
         map.Flora.Wild = _data.Wild;
         var land = map.Land;
+        AddChild(_downfall);
         AddChild(_atmosphere);
         AddChild(new GroundView(map));
         AddChild(new LandScenery(map, cuts: new Cuts((prop, _) => prop is { } id && _worked.TryGetValue(id, out var scars) ? scars : [])));
@@ -291,6 +298,9 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             return Isle(i) + (shape.Door.Center + out1 * away).ToGodot() + new Vector3(0, up, 0);
         }
         static Vector3 On(int i, float x, float z) => new(x, IslandShape.Of((uint)(i + 11), Radii[i]).GroundAt(x, z), z);
+        static bool Fits(Shared.World.Towns.IslandTheme theme, uint seed) =>
+            Like.Split(',', System.StringSplitOptions.RemoveEmptyEntries).All(l => l == $"{Shared.World.Towns.Town.LookOf(theme, seed)}" || l == $"{Shared.World.Towns.Town.EventOf(theme, seed)}" || l == $"{Shared.World.Towns.Town.LandmarkOf(theme, seed)}" || l == $"{Shared.World.Towns.Town.FolkOf(theme, seed)}");
+        bool Strange(uint seed, float radius, string l) => IslandShape.Of(seed, radius).Wonders is var its && (l == $"{its.Sky}" || l == $"{its.Stream}" && l != "None" || l == "Burns" && its.Burns || l == "Light" && its.Light);
         // One island of each theme, far out at sea, from the air, from where people land and from the square
         var themes = System.Enum.GetValues<Shared.World.Towns.IslandTheme>();
         for (int i = 0; i < themes.Length * 2; i++)
@@ -300,7 +310,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
                 continue;
             float radius = (i < themes.Length ? 90f : 160f) + IslandShape.Themed;
             uint seed = pick;
-            while (IslandShape.ThemeOf(seed, radius) != themes[i % themes.Length])
+            while (IslandShape.ThemeOf(seed, radius) != themes[i % themes.Length] || !(Like != "" && Like.Split(',').All(l => Strange(seed, radius, l)) || Fits(themes[i % themes.Length], seed)))
                 seed++;
             ulong start = Time.GetTicksMsec();
             var shape = IslandShape.Of(seed, radius);
@@ -320,6 +330,49 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             if (shape.Town is { Levels.Count: > 0 } lived && lived.Levels.MaxBy(l => l.Reach) is var hall)
                 _stops = [.. _stops, ($"{code}-inside", at + hall.At.ToGodot() + new Vector3(hall.Reach * 0.36f, 1.9f, hall.Reach * 0.36f), at + hall.At.ToGodot() + new Vector3(-hall.Reach, 0.5f, -hall.Reach))];
         }
+        // Wild islands, each unlike the last: from the air, and from the ground
+        uint wild = pick;
+        for (int i = 0; i < 40 && only.Contains('w'); i++, wild++)
+        {
+            float radius = (i % 5 == 4 ? 160f : 90f) + IslandShape.Themed;
+            string[] Marvels = ["Rain", "Storm", "Fog", "Blizzard", "Sandstorm", "Eruption", "Water", "Lava", "Burns", "Light"];
+            bool Wanted() => IslandShape.ThemeOf(wild, radius) == Shared.World.Towns.IslandTheme.Wild && (Like == "" || new Nature(wild) is var its && Like.Split(',').All(l => Marvels.Contains(l) ? Strange(wild, radius, l) : l == $"{its.Full}" || l == $"{its.Spread}" || l == $"{its.Ground}" || l == $"{its.Drift}" || its.Trees.Any(t => l == $"{t.Form}")));
+            while (!Wanted())
+                wild++;
+            if (!only.Split(',').Contains($"w{i}"))
+                continue;
+            ulong start = Time.GetTicksMsec();
+            var shape = IslandShape.Of(wild, radius);
+            _ = shape.Rooted.Count + shape.Walls.Count;
+            ulong drawn = Time.GetTicksMsec();
+            var at = new Vector3(i * 500f - 3000f, 60f, -land.Radius - 2300f);
+            AddChild(new IslandView(wild, radius, 40f) { Position = at });
+            GD.Print($"[photos] w{i}: seed {wild}, {shape.Name}, {shape.About} {shape.Biome}, {shape.Style}, {shape.Nature!.Full}, {shape.Rooted.Count} trees and boulders, took {drawn - start} ms on the side and {Time.GetTicksMsec() - drawn} ms to draw");
+            Vector3 wind = at + shape.Site(SiteKind.Wind).At.ToGodot(), heart = at + (shape.Chests.Count > 0 ? shape.Chests[0].At : shape.Heart).ToGodot();
+            Vector3 inward = ((heart - wind) with { Y = 0f }).Normalized(), feet = heart - inward * 13f;
+            feet.Y = at.Y + shape.GroundAt(feet.X - at.X, feet.Z - at.Z) + 2f;
+            foreach (var chest in shape.Chests)
+                AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = IslandShape.ChestSize.ToGodot() }, MaterialOverride = Art.Arts.Stuff("planks"), Position = at + chest.At.ToGodot() + new Vector3(0f, 0.35f, 0f), Rotation = new Vector3(0f, chest.Yaw, 0f) });
+            _stops = [.. _stops, ($"w{i}-air", at - inward * radius * 0.95f + Vector3.Up * radius * 0.6f, at), ($"w{i}-ground", feet, heart + Vector3.Up * 2.5f)];
+            if (shape.Wonders.Sky is { } own)
+                _skies[$"w{i}"] = own;
+            if (shape.Embers is { Squares.Count: > 0 } burning)
+            {
+                // The square with the most fire around it
+                var (square, blaze) = burning.Squares.MaxBy(s => burning.Squares.Keys.Count(o => System.Math.Abs(o.Item1 - s.Key.Item1) + System.Math.Abs(o.Item2 - s.Key.Item2) < 5));
+                var core = Shared.Sim.Wildfire.MiddleOf(square);
+                var fire = at + new Vector3(core.X, blaze.Ground, core.Y);
+                Vector3 back = ((at - fire) with { Y = 0f }).Normalized() * 11f, seen = fire + back;
+                seen.Y = at.Y + shape.GroundAt(seen.X - at.X, seen.Z - at.Z) + 2.4f;
+                _stops = [.. _stops, ($"w{i}-fire", seen, fire + Vector3.Up)];
+            }
+            if (shape.Stream.Count > 0)
+            {
+                var (end, before, spring) = (shape.Stream[^1], shape.Stream[^4], shape.Stream[shape.Stream.Count / 2]);
+                Vector3 lip = at + new Vector3(end.At.X, end.Level, end.At.Y), off = (lip - at - new Vector3(before.At.X, end.Level, before.At.Y)).Normalized();
+                _stops = [.. _stops, ($"w{i}-fall", lip + off * 34f + off.Cross(Vector3.Up) * 22f + Vector3.Up * 6f, lip + Vector3.Down * 9f), ($"w{i}-river", at + new Vector3(spring.At.X, spring.Level + 2.4f, spring.At.Y), lip)];
+            }
+        }
         if (only != "")
             _stops = [.. _stops.Where(s => only.Split(',').Contains(s.Name.Split('-')[0]))];
         Directory.CreateDirectory(folder);
@@ -335,8 +388,11 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         var (name, at, toward) = _stops[_stop];
         _camera.LookAtFromPosition(at, toward);
         _atmosphere.Enter(picked.BiomeAt((int)at.X, (int)at.Z), 100f);
-        _atmosphere.SetTime(time, SkyState.Of(sky));
-        Ripples.Rain = SkyState.Of(sky).Falling;
+        var above = SkyState.Of(_skies.GetValueOrDefault(name.Split('-')[0], sky));
+        _atmosphere.SetTime(time, above);
+        _downfall.Show(_camera, above, above.Sand > 0f ? FallKind.Sand : above.Ash > 0f ? FallKind.Ash : above.Frost > 0f ? FallKind.Snow : FallKind.Rain, null, _atmosphere.Brightness, (float)delta);
+        FireField.Now = () => (100000.0 + Time.GetTicksMsec() * 0.03, above.Wind);
+        Ripples.Rain = above.Falling;
         if (_runner != null)
         {
             bool swims = name.StartsWith("1d"), falls = name.StartsWith("1e");

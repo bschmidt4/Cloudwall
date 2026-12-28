@@ -187,7 +187,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             // While they talk, the trader's own window says it.
             if (_session.Wares == null && result != TradeResult.GaveUp)
-                _hud.Say(TradeView.Says(result, coins));
+                _hud.Say(TradeView.Says(result, coins, _session.Data));
         };
         _session.Revealed += recipes =>
         {
@@ -1095,11 +1095,13 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private void ShowWeather(double tick, float delta)
     {
         var region = Region;
-        var there = _session.SkyOver(region, tick);
+        // Some islands have a weather of their own that never ends.
+        var strange = _islands.Of(_session.Predicted.Frame)?.Shape?.Wonders ?? default;
+        var there = strange.Sky is { } own ? SkyState.Of(own) : _session.SkyOver(region, tick);
         // One must stop before the other begins, or rain would turn into snow in the air. There is neither over the void.
-        bool snows = _session.Data.Weather?.Regions.GetValueOrDefault(region)?.Snow ?? false;
+        bool snows = strange.Sky != null ? strange.Snows : _session.Data.Weather?.Regions.GetValueOrDefault(region)?.Snow ?? false;
         // There is only thunder where lightning can strike.
-        if (snows || _session.Predicted.Frame != 0)
+        if (snows || _session.Predicted.Frame != 0 && strange.Sky == null)
             there = there with { Bolts = 0f };
         // Whatever there is most of
         float most = MathF.Max(there.Falling, MathF.Max(there.Sand, there.Ash));
@@ -1118,7 +1120,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _strikes.Draw(tick, _weather, delta, 1f - _buried);
         _happenings.Draw(tick, _camera.Position);
         _scenery?.Haze(_session.SkyOver(Biome.Swamp, tick).Swell);
-        if (_session.SkyTurning(region) is { } sky && sky.IsComing(tick) && !_hud.Speaking && _warned != (region, sky.Since))
+        if (strange.Sky == null && _session.SkyTurning(region) is { } sky && sky.IsComing(tick) && !_hud.Speaking && _warned != (region, sky.Since))
         {
             _warned = (region, sky.Since);
             _hud.Say(sky.To switch
@@ -1567,6 +1569,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _creatures?.Draw(view, now, (float)delta);
         _arrows.Draw(view, now, (float)delta);
         _fires.Draw(now, _camera.GlobalPosition, _weather.Wind);
+        FireField.Now = () => (now, _weather.Wind);
         _flyers.Draw(now, _camera.Position, (float)delta);
         foreach (var (id, entity) in _session.Entities)
         {
@@ -1666,7 +1669,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _craft.Update(_clock, delta);
         _craft.AtFire = _fire.Burns(real);
         _build?.Aim(_camera, _cameraDistance, state, _yaw, now);
-        _canDrink = _session.Vitals is { } needs && (needs.Water < Vitals.Enough || _session.Pack.Thirsty) && _session.Terrain != null && Drinking.WaterNear(_session.Terrain, state, _collision) != null;
+        _canDrink = _session.Vitals is { } needs && (needs.Water < Vitals.Enough || _session.Pack.Thirsty) && _session.Terrain != null && Drinking.WaterNear(_session.Terrain, state, _collision, _islands.Of(state.Frame)?.Shape) != null;
         ShowWeather(real, (float)delta);
         _hud.ShowVitals(_session.Vitals, _session.Weather, (float)_clock, BreathesPoison(real), _session.Trouble);
         _hud.Jobs.Text = _pack.Visible ? "" : Lines(_pirates.Reminder(_session.ServerTick(_clock), at => _trade.Where(at, _yaw)), _happenings.Reminder(at => _trade.Where(at, _yaw)), _trade.Reminder(_yaw), _clock < _spots.Until ? ShipField.Tell(_spots.All, at => _trade.Where(at, _yaw)) : "");

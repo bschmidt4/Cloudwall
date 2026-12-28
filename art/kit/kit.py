@@ -204,7 +204,7 @@ class Model:
 
 # What the materials look like in Blender only. The game has its own pictures.
 LOOKS = {"Planks": (.45, .28, .15), "Timber": (.3, .19, .11), "Stone": (.55, .55, .55), "Carved": (.65, .63, .6), "Plaster": (.85, .82, .75), "Iron": (.2, .21, .24), "Canvas": (.9, .88, .82),
-         "Straw": (.85, .65, .25), "Glow": (1, .6, .2), "Glass": (.5, .75, 1), "Water": (.2, .5, .8), "Tiles": (.7, .32, .2)}
+         "Straw": (.85, .65, .25), "Glow": (1, .6, .2), "Glass": (.5, .75, 1), "Water": (.2, .5, .8), "Tiles": (.7, .32, .2), "Soil": (.35, .22, .13), "Hedge": (.2, .5, .15), "Gem": (.7, .5, 1)}
 
 
 def paint(name):
@@ -1068,6 +1068,475 @@ def Vane(m):
     m.cloth(place, 4, 8, "Canvas.Accent", size=(1.1, 4.4))
 
 
+# --- Camps ---
+
+@model(ground=False, dark=.4, reach=1.2)
+def TentTop(m):
+    """The striped roof of a round tent with eight sides, 8 meters wide and 4 tall."""
+    far, n = 1 / math.cos(math.pi / 8), 16
+    line = [(4.1, 0), (3.1, .75), (2.0, 1.75), (1.0, 2.9), (.16, 3.9)]
+    def edge(k):
+        # Straight between the corners, which are every second one
+        a = (k - 1) * TAU / n
+        return math.sin(a), math.cos(a), (far if k % 2 == 0 else 1.0)
+    for k in range(n):
+        mat = "Canvas.Accent" if k // 2 % 2 == 0 else "Canvas.White"
+        (s0, c0, f0), (s1, c1, f1) = edge(k), edge(k + 1)
+        points = [p for r, h in line for p in ((s0 * r * f0, h, c0 * r * f0), (s1 * r * f1, h, c1 * r * f1))]
+        faces = [([2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2], [(0, i), (.8, i), (.7, i + 1), (.1, i + 1)]) for i in range(len(line) - 1)]
+        m.add(points, faces, mat)
+        m.add(points, [(c[::-1], uv[::-1]) for c, uv in faces], mat, .7)
+        # A scalloped edge that hangs down
+        r = 4.1
+        a, b = Vector((s0 * r * f0, 0, c0 * r * f0)), Vector((s1 * r * f1, 0, c1 * r * f1))
+        hem = [a, b] + [b.lerp(a, i / 4) + Vector((0, -.18 - .16 * math.sin(i / 4 * math.pi), 0)) for i in range(5)]
+        uv = [(p.x, p.y) for p in hem]
+        m.add(hem, [(list(range(7))[::-1], uv[::-1]), (list(range(7)), uv)], mat, .92, smooth=False)
+    m.lathe([(.2, 3.8), (.1, 4.0), (.07, 4.4)], "Timber.Wood", 8)
+    m.ball(0, 4.5, 0, .15, "Canvas.White", GOLD, 8, 5)
+
+
+@model(reach=.9)
+def Campfire(m):
+    for k in range(9):
+        a = k * TAU / 9
+        with m.at(math.sin(a) * .8, -.06, math.cos(a) * .8, yaw=a * 2):
+            m.lathe([(.2, 0), (.24, .1), (.17, .24), (0, .3)], "Stone.Rock", 6, rnd.uniform(.8, 1), rough=.06)
+    m.lathe([(.68, .03), (0, .06)], "Stone.White", 9, .3, lid=False)
+    for k in range(6):
+        a = k * TAU / 6 + .2
+        m.tube([(math.sin(a) * .6, .06, math.cos(a) * .6), (math.sin(a) * .05, .75, math.cos(a) * .05)], .075, "Timber.White", 6, .6)
+    for x, z, s in ((0, 0, 3.4), (.2, .1, 2.2), (-.2, .05, 2.4), (.05, -.2, 2.0), (-.05, .24, 1.8)):
+        flame(m, x, .1, z, s)
+
+
+@model()
+def Log(m):
+    """To sit on, 1.8 meters along X."""
+    m.tube([(-.9, .22, 0), (.9, .24, 0)], .23, "Timber.Wood", 9, ends=False)
+    for s in (-1, 1):
+        with m.at(s * .9, .22 if s < 0 else .24, 0, roll=-s * TAU / 4):
+            m.lathe([(.23, 0), (0, .004)], "Planks.White", 9, (1, .85, .6), lid=False)
+
+
+@model(reach=.9)
+def Wagon(m):
+    """A home on wheels, 2.2 meters wide and 4 long. Its door is at +Z."""
+    m.box(0, .8, 0, 1.8, .16, 3.7, "Timber.Dark", bevel=.02)
+    for i in range(12):
+        z = (i - 5.5) * .3
+        for s in (-1, 1):
+            with m.at(s * .92, .94, z, roll=-s * .1):
+                m.box(0, 0, 0, .07, 1.5, .29, "Planks.Accent", .85 + .15 * (i % 2), bevel=.008, grain=1)
+    for z in (-1.78, 1.78):
+        m.slab([(-.9, .94), (.9, .94), (1.05, 2.42), (.7, 2.85), (0, 3.0), (-.7, 2.85), (-1.05, 2.42)], .07, "Planks.Accent", .92, z=z)
+    m.box(0, .96, 1.83, .74, 1.6, .05, "Planks.Wood", bevel=.02)
+    m.ball(.27, 1.7, 1.88, .04, "Canvas.White", GOLD, 6, 4)
+    for s in (-1, 1):
+        with m.at(s * 1.03, 1.35, 0, yaw=s * TAU / 4, pitch=-.1):
+            m.box(0, 0, 0, .8, .62, .05, "Glass.White", (.6, .85, 1), bevel=0)
+            m.box(0, -.08, .03, 1.0, .1, .16, "Planks.White", bevel=.015)
+            m.box(0, .6, .02, 1.0, .1, .12, "Planks.White", bevel=.015)
+            for q in (-1, 1):
+                m.box(q * .62, -.04, .03, .32, .7, .05, "Planks.Roof", bevel=.012)
+            m.box(0, 0, .03, .04, .62, .03, "Planks.White", bevel=0)
+    # A round roof that reaches over both ends
+    curve = [(math.sin(a) * 1.3, 2.38 + math.cos(a) * .85) for a in [(-1.45 + 2.9 * i / 8) for i in range(9)]]
+    for (x0, y0), (x1, y1) in zip(curve, curve[1:]):
+        m.slab([(x0, y0), (x0 * .95, y0 - .07), (x1 * .95, y1 - .07), (x1, y1)], 4.3, "Tiles.Roof", smooth=True)
+    for z in (-2.16, 2.16):
+        m.tube([(x, y, z) for x, y in curve], .05, "Canvas.White", 5, GOLD)
+    m.tube([(.55, 2.9, -.9), (.55, 3.65, -.9)], .08, "Iron.White", 7)
+    m.lathe([(.16, 0), (0, .14)], "Iron.White", 7, x=.55, y=3.68, z=-.9)
+    for i in range(3):
+        m.box(0, .18 + i * .24, 2.5 - i * .24, .8, .05, .24, "Planks.Wood", bevel=.01)
+    for s in (-1, 1):
+        m.tube([(s * .38, 0, 2.62), (s * .38, .86, 1.85)], .035, "Timber.Wood", 5)
+        for z in (-1.2, 1.2):
+            with m.at(s * 1.0, .58, z):
+                wheel(m, .58)
+    for z in (-1.2, 1.2):
+        m.tube([(-1, .58, z), (1, .58, z)], .05, "Timber.Dark", 6)
+    lantern(m, .62, 2.5, 2.05, .8)
+
+
+# --- Graves ---
+
+@model(reach=.6)
+def Tombstone(m):
+    m.box(0, -.3, 0, .95, .42, .42, "Carved.Rock", .85, bevel=.03)
+    with m.at(0, .1, 0, roll=.03):
+        m.slab([(-.36, 0), (.36, 0), (.36, .72)] + [(math.cos(a) * .36, .72 + math.sin(a) * .34) for a in [math.pi * i / 6 for i in range(1, 6)]] + [(-.36, .72)], .17, "Carved.Rock")
+        m.slab([(-.2, .5), (.2, .5), (.2, .56), (-.2, .56)], .2, "Carved.Rock", .6)
+        m.slab([(-.24, .36), (.24, .36), (.24, .42), (-.24, .42)], .2, "Carved.Rock", .6)
+        m.slab([(0, .7), (.1, .8), (0, .9), (-.1, .8)], .21, "Carved.Rock", .65)
+
+
+@model(reach=.6)
+def Grave(m):
+    """A stone and the mound before it, 2 meters toward +Z."""
+    with m.at(0, 0, -.85):
+        m.box(0, -.3, 0, .8, .4, .36, "Stone.Rock", .85, bevel=.03)
+        with m.at(0, .08, 0, pitch=-.07):
+            m.box(0, 0, 0, .66, .9, .15, "Carved.Rock", bevel=.03, taper=.9)
+            m.box(0, .9, 0, .74, .1, .22, "Carved.Rock", bevel=.03)
+            m.box(0, .5, .075, .4, .05, .02, "Carved.Rock", .6, bevel=0)
+            m.box(0, .38, .08, .3, .05, .02, "Carved.Rock", .6, bevel=0)
+    m.lathe([(.48, 0), (.42, .1), (.25, .19), (0, .22)], "Soil.White", 10, squash=2.1, z=.3, rough=.05)
+    for k in range(5):
+        a = k * 1.3
+        m.ball(math.sin(a) * .2, .24, .1 + math.cos(a) * .3, .06, "Canvas.Accent", 1, 5, 3)
+
+
+@model(reach=.7)
+def Obelisk(m):
+    m.box(0, -.4, 0, 1.5, .6, 1.5, "Carved.Rock", .9, bevel=.05)
+    m.box(0, .2, 0, 1.1, .3, 1.1, "Carved.Rock", .96, bevel=.04)
+    m.box(0, .5, 0, .74, 3.1, .74, "Plaster.Rock", bevel=.03, taper=.66)
+    m.box(0, 3.6, 0, .5, .5, .5, "Canvas.White", GOLD, bevel=0, taper=.04)
+    for k in range(4):
+        with m.at(yaw=k * TAU / 4):
+            for i in range(4):
+                m.box(0, 1 + i * .5, .35 - i * .021, .22 - .03 * i, .2, .04, "Plaster.Rock", .7, bevel=0)
+
+
+# --- Gardens ---
+
+@model(reach=.7)
+def Topiary(m):
+    """A bush cut into balls, in a pot."""
+    m.lathe([(.3, 0), (.42, .45), (.47, .47), (.47, .58), (.38, .58), (.36, .5), (0, .5)], "Plaster.Rock", 10)
+    m.tube([(0, .5, 0), (0, 2.3, 0)], .05, "Timber.Wood", 6)
+    for y, r in ((1.1, .52), (1.86, .38), (2.42, .25)):
+        m.lathe([(math.sin(math.pi * i / 6) * r, -math.cos(math.pi * i / 6) * r) for i in range(7)], "Hedge.White", 11, y=y, rough=.05)
+
+
+@model(reach=.7)
+def Topiary2(m):
+    """A bush cut into a spiral."""
+    m.box(0, 0, 0, .82, .5, .82, "Plaster.Rock", bevel=.05, taper=1.1)
+    m.lathe([(0, .5), (.42, .55), (.5, .7), (.06, 2.75), (0, 2.8)], "Hedge.White", 12, .85, rough=.03)
+    path, radii = [], []
+    for i in range(33):
+        t = i / 32
+        r = .5 * (1 - t) + .04
+        path.append((math.sin(t * 20) * r, .72 + 2.0 * t, math.cos(t * 20) * r))
+        radii.append(.15 * (1 - t) + .045)
+    m.tube(path, radii, "Hedge.White", 6)
+
+
+@model(reach=1.2)
+def Gazebo(m):
+    """Eight columns with a dome, 6 meters wide. Open toward +Z."""
+    m.lathe([(3.0, -.4), (3.0, .14), (2.9, .2), (0, .2)], "Plaster.Rock", 8, flat=True, smooth=False)
+    m.lathe([(3.25, -.4), (3.25, .04), (2.9, .05)], "Plaster.Rock", 8, .92, flat=True, smooth=False, lid=False)
+    for k in range(8):
+        a = (k + .5) * TAU / 8
+        x, z = math.sin(a) * 2.85, math.cos(a) * 2.85
+        m.lathe([(.2, .2), (.2, .32), (.13, .4), (.115, 2.5), (.2, 2.65), (.2, 2.75)], "Plaster.Rock", 9, x=x, z=z)
+        b = k * TAU / 8
+        with m.at(math.sin(b) * 2.64, 0, math.cos(b) * 2.64, yaw=b):
+            m.box(0, 2.72, 0, 2.42, .3, .32, "Plaster.Rock", bevel=.03)
+            if k != 0:
+                m.box(0, .85, 0, 1.95, .1, .14, "Plaster.Rock", bevel=.02)
+                for i in range(6):
+                    m.lathe([(.06, .2), (.035, .4), (.06, .6), (.04, .85)], "Plaster.Rock", 5, x=(i - 2.5) * .33, lid=False)
+    line = [(2.95, 3.02), (2.85, 3.5), (2.35, 4.2), (1.5, 4.75), (.5, 5.02), (0, 5.05)]
+    m.lathe([(0, 3.0), (2.95, 3.0)], "Plaster.Pale", 8, .8, flat=True, lid=False)
+    m.lathe(line, "Tiles.Roof", 16)
+    m.lathe([(.2, 5.0), (.12, 5.15), (.25, 5.35), (.12, 5.55), (0, 6.0)], "Canvas.White", 8, GOLD, lid=False)
+
+
+# --- Those who study ---
+
+@model(reach=1.0)
+def Telescope(m):
+    m.lathe([(1.15, -.3), (1.15, .2), (.95, .3), (0, .3)], "Plaster.Rock", 12)
+    for k in range(3):
+        a = k * TAU / 3
+        m.tube([(math.sin(a) * .85, .3, math.cos(a) * .85), (0, 1.7, 0)], .07, "Timber.Wood", 6)
+    m.ball(0, 1.78, 0, .2, "Canvas.White", GOLD, 10, 6)
+    with m.at(0, 1.95, 0, pitch=-math.radians(42)):
+        for z0, z1, r, mat, tint in ((-1.25, -.3, .15, "Canvas.White", GOLD), (-.3, .8, .2, "Planks.Accent", 1), (.8, 2.0, .26, "Planks.Accent", .9)):
+            m.tube([(0, 0, z0), (0, 0, z1)], r, mat, 12, tint)
+        for z, r in ((-1.25, .1), (-.3, .23), (.8, .29), (2.0, .3)):
+            m.tube([(0, 0, z - .06), (0, 0, z + .06)], r, "Canvas.White", 12, GOLD)
+        m.tube([(0, 0, 2.05), (0, 0, 2.08)], .25, "Glass.White", 12, (.55, .85, 1))
+
+
+@model(reach=1.0)
+def Orrery(m):
+    """The sun and the worlds around it, on rings of gold. 4 meters wide."""
+    m.lathe([(1.5, -.3), (1.5, .18), (1.35, .26), (.7, .3), (.5, .6), (.28, 1.0), (.2, 1.6), (.3, 1.8), (0, 1.85)], "Plaster.Rock", 14)
+    m.ball(0, 2.6, 0, .46, "Glow.White", 1, 12, 8)
+    m.tube([(0, 1.8, 0), (0, 2.2, 0)], .05, "Canvas.White", 6, GOLD)
+    for i, (r, tilt, turn, size, tint) in enumerate(((.85, .25, .4, .12, ORANGE), (1.25, -.35, 2.1, .19, BLUE), (1.65, .5, 4.0, .16, GREEN), (2.0, -.15, 5.2, .26, VIOLET))):
+        with m.at(0, 2.6, 0, pitch=tilt, roll=tilt * .6 * (-1) ** i):
+            m.tube([(math.sin(k * TAU / 28) * r, 0, math.cos(k * TAU / 28) * r) for k in range(29)], .03, "Canvas.White", 5, GOLD, ends=False)
+            m.ball(math.sin(turn) * r, 0, math.cos(turn) * r, size, "Plaster.White", tint, 9, 6)
+            if i == 3:
+                m.lathe([(.3, 0), (.44, .015), (.3, .03)], "Canvas.White", 14, YELLOW, math.sin(turn) * r, 0, math.cos(turn) * r, lid=False)
+
+
+@model()
+def Globe(m):
+    m.lathe([(.3, 0), (.28, .05), (.07, .12), (.05, .55), (.09, .62), (0, .64)], "Planks.Wood", 9)
+    with m.at(0, .98, 0, roll=.4):
+        m.ball(0, 0, 0, .3, "Plaster.White", (.3, .6, .95), 12, 8)
+        for a, y, s in ((.4, .1, .15), (1.9, -.05, .18), (3.4, .12, .16), (4.9, -.12, .14)):
+            r = math.sqrt(max(0, .295 ** 2 - y * y)) - .08
+            m.ball(math.sin(a) * r, y, math.cos(a) * r, s * .8, "Plaster.White", GREEN, 6, 4)
+        m.tube([(math.sin(a) * .35, math.cos(a) * .35, 0) for a in [i * math.pi / 10 for i in range(11)]], .016, "Canvas.White", 5, GOLD)
+
+
+# --- Roofs and what is on walls ---
+
+def crown(m, line):
+    m.lathe([(0, .05), (3.5, .05), (3.98, -.1), (4.02, 0)], "Timber.Wood", 8, .8, flat=True, smooth=False, lid=False)
+    m.lathe([(3.9, 0)] + line, "Tiles.Roof", 16)
+    for k in range(8):
+        a = (k + .5) * TAU / 8
+        m.tube([(math.sin(a) * (r + .03), h, math.cos(a) * (r + .03)) for r, h in line if r > .3], .08, "Canvas.White", 4, GOLD, ends=False)
+
+
+@model(ground=False, dark=.45, reach=1.2)
+def Dome(m):
+    """Half a ball with a lantern on top, as wide and tall as Spire."""
+    crown(m, [(3.9, .25), (3.85, 1.2), (3.5, 2.7), (2.8, 4.0), (1.8, 4.95), (.75, 5.4)])
+    m.lathe([(.85, 5.3), (.85, 5.55), (.6, 5.6)], "Plaster.Pale", 8, lid=False)
+    m.lathe([(.5, 5.55), (.5, 6.5)], "Glow.White", 8, lid=False)
+    for k in range(8):
+        a = k * TAU / 8
+        m.tube([(math.sin(a) * .55, 5.55, math.cos(a) * .55), (math.sin(a) * .55, 6.5, math.cos(a) * .55)], .07, "Plaster.Pale", 5, ends=False)
+    m.lathe([(0, 6.45), (.85, 6.5), (.8, 6.65), (.5, 7.1), (0, 7.3)], "Tiles.Roof", 10)
+    m.lathe([(.12, 7.2), (.2, 7.45), (.08, 7.65), (0, 8.3)], "Canvas.White", 7, GOLD, lid=False)
+
+
+@model(ground=False, dark=.45, reach=1.2)
+def Onion(m):
+    crown(m, [(3.45, .5), (3.55, 1.0), (4.0, 1.9), (4.05, 2.7), (3.6, 3.7), (2.6, 4.6), (1.4, 5.4), (.6, 6.2), (.2, 7.0)])
+    m.lathe([(.18, 6.9), (.34, 7.15), (.34, 7.35), (.12, 7.6), (.1, 7.8), (0, 8.7)], "Canvas.White", 8, GOLD, lid=False)
+
+
+@model(ground=False, dark=.5)
+def Dormer(m):
+    """A small window that stands in a roof. Its front is at +Z, and the roof goes up behind it."""
+    for s in (-1, 1):
+        m.box(s * .55, 0, -.75, .12, 1.05, 1.6, "Plaster.Wall", bevel=.01)
+    m.slab([(-.61, 0), (.61, 0), (.61, 1.05), (0, 1.62), (-.61, 1.05)], .1, "Plaster.Wall", z=0)
+    m.box(0, .22, .06, .62, .72, .03, "Glass.White", (.55, .8, 1), bevel=0)
+    for s in (-1, 1):
+        m.box(s * .35, .16, .07, .09, .84, .1, "Timber.Wood", bevel=.012)
+    m.box(0, .98, .07, .84, .09, .12, "Timber.Wood", bevel=.012)
+    m.box(0, .1, .1, .9, .09, .18, "Timber.Wood", bevel=.012)
+    m.box(0, .22, .075, .04, .74, .04, "Timber.Wood", bevel=0)
+    m.box(0, .56, .075, .62, .035, .04, "Timber.Wood", bevel=0)
+    for s in (-1, 1):
+        with m.at(s * .4, 1.36, -.75, roll=-s * .75):
+            m.box(0, -.04, 0, 1.12, .08, 1.95, "Tiles.Roof", bevel=.015, grain=2)
+    m.tube([(0, 1.72, .26), (0, 1.72, -1.7)], .055, "Timber.Wood", 5)
+
+
+@model(ground=False, dark=.5)
+def FlowerBox(m):
+    """Below a window. Its back is at -Z."""
+    m.box(0, 0, .13, 1.0, .2, .24, "Planks.Wood", bevel=.02)
+    for i in range(11):
+        x, z = (i - 5) * .09, .13 + rnd.uniform(-.07, .1)
+        m.ball(x, .22 + rnd.uniform(0, .05), z, .075, "Canvas.White", (.24, .62, .18), 5, 3)
+        m.ball(x + .02, .3 + rnd.uniform(0, .07), z + .03, .055, "Canvas.Accent" if i % 3 else "Canvas.White", 1 if i % 3 else YELLOW, 5, 3)
+    for i in range(4):
+        x = (i - 1.5) * .26
+        m.tube([(x, .2, .24), (x + .03, .02, .3), (x - .02, -.18, .28)], [.05, .045, .01], "Canvas.White", 4, (.28, .66, .2))
+
+
+@model(ground=False, dark=.5)
+def Balcony(m):
+    """2.4 meters wide, 0.9 deep. Its back is at -Z and its floor at its origin."""
+    m.box(0, -.16, .45, 2.4, .16, .9, "Planks.Wood", bevel=.02)
+    for s in (-1, 1):
+        m.tube([(s * .9, -.16, .75), (s * .9, -.5, .3), (s * .9, -.8, .03)], .06, "Timber.Wood", 5)
+        m.box(s * 1.13, 0, .83, .1, 1.0, .1, "Timber.Wood", bevel=.02)
+        m.box(s * 1.13, .86, .42, .08, .08, .82, "Timber.Wood", bevel=.015)
+        for i in range(3):
+            m.box(s * 1.13, 0, .16 + i * .22, .05, .88, .05, "Timber.Wood", bevel=0)
+    m.box(0, .86, .83, 2.3, .09, .11, "Timber.Wood", bevel=.02)
+    for i in range(9):
+        m.box((i - 4) * .25, 0, .83, .11, .88, .04, "Planks.Accent", bevel=0)
+    for i in range(7):
+        m.ball((i - 3) * .3, .98, .87, .09, "Canvas.White" if i % 2 else "Canvas.Accent", (.26, .64, .2) if i % 2 else 1, 5, 3)
+
+
+@model(ground=False, dark=.4)
+def Ivy(m):
+    """Grows up a wall that is at -Z, 2 meters wide and 2.6 tall."""
+    for i in range(70):
+        t = rnd.random() ** 1.4
+        y, w = t * 2.6, 1.0 * (1 - t) ** .55
+        x, a, s = rnd.uniform(-w, w), rnd.random() * 6.3, rnd.uniform(.1, .18)
+        g = rnd.uniform(.75, 1.1)
+        with m.at(x, y, rnd.uniform(.03, .1), roll=a, pitch=rnd.uniform(-.4, .1)):
+            m.add([(0, -s, 0), (s * .8, 0, .02), (0, s, 0), (-s * .8, 0, .02)], [([0, 1, 2, 3], [(0, 0), (.2, 0), (.2, .2), (0, .2)])], "Canvas.White", (.2 * g, .58 * g, .17 * g))
+    for x in (-.4, .1, .5):
+        m.tube([(x, 0, .03), (x * .8 + .1, 1.0, .03), (x * .4, 1.9, .03)], [.03, .025, .008], "Timber.White", 4, ends=False)
+
+
+# --- More inside ---
+
+@model()
+def Oven(m):
+    """1.8 meters wide, with its back at -Z."""
+    m.box(0, 0, .55, 1.8, .8, 1.1, "Stone.Rock", .95, bevel=.04)
+    m.lathe([(.88, .8), (.84, 1.25), (.6, 1.65), (.25, 1.85), (0, 1.88)], "Plaster.White", 12, (.95, .8, .65), z=.55, squash=.62)
+    m.box(0, .82, 1.02, .8, .5, .12, "Stone.Rock", .9, bevel=.03)
+    m.box(0, .84, 1.07, .54, .36, .04, "Stone.White", .15, bevel=0)
+    m.box(0, .86, 1.09, .44, .16, .02, "Glow.White", bevel=0)
+    m.box(0, 1.7, .3, .4, 1.0, .36, "Stone.Rock", bevel=.03)
+    for i in range(3):
+        m.ball((i - 1) * .32 + .02, .86, 1.0 + .06 * (i % 2), .1, "Plaster.White", BREAD, 7, 4, .6)
+    m.box(0, .8, .98, 1.7, .05, .34, "Carved.Rock", bevel=.02)
+
+
+@model()
+def Wardrobe(m):
+    """1.2 meters wide."""
+    m.box(0, .1, 0, 1.14, 1.85, .5, "Planks.Wood", bevel=.02)
+    for s in (-1, 1):
+        for z in (-.2, .2):
+            m.box(s * .5, 0, z, .1, .12, .1, "Timber.Wood", bevel=.02)
+        m.box(s * .28, .2, .26, .5, 1.65, .04, "Planks.Accent", bevel=.015)
+        m.box(s * .28, .35, .285, .34, .55, .03, "Planks.Accent", .82, bevel=.012)
+        m.box(s * .28, 1.05, .285, .34, .65, .03, "Planks.Accent", .82, bevel=.012)
+        m.ball(s * .06, 1.0, .3, .03, "Canvas.White", GOLD, 6, 4)
+    m.box(0, 1.95, 0, 1.28, .1, .6, "Planks.Wood", bevel=.03)
+    m.box(-.2, 2.05, 0, .5, .2, .34, "Planks.Dark", bevel=.02)
+
+
+# --- What goes on ---
+
+@model(reach=.8)
+def Scaffold(m):
+    """Stands 0.9 meters before a wall that is at -Z. 3 meters wide and 5 tall."""
+    for x in (-1.5, 0, 1.5):
+        for z in (.15, 1.05):
+            m.tube([(x, -.2, z), (x, 5.0, z)], .05, "Timber.White", 6, (.95, .8, .6))
+    for y in (2.1, 4.1):
+        for z in (.15, 1.05):
+            m.tube([(-1.7, y - .06, z), (1.7, y - .06, z)], .045, "Timber.White", 5, (.95, .8, .6))
+        for i in range(3):
+            m.box(rnd.uniform(-.05, .05), y, .32 + i * .28, 3.2, .05, .26, "Planks.White", (.95, .82, .62), bevel=0)
+    m.tube([(-1.5, .1, 1.08), (1.5, 2.0, 1.08)], .035, "Timber.White", 5, (.9, .75, .55))
+    m.tube([(1.5, 2.2, 1.08), (-1.5, 4.0, 1.08)], .035, "Timber.White", 5, (.9, .75, .55))
+    for x in (.5, .95):
+        m.tube([(x, 0, 1.6), (x, 2.5, 1.12)], .035, "Timber.White", 5)
+    for i in range(7):
+        m.tube([(.5, .25 + i * .31, 1.555 - i * .059), (.95, .25 + i * .31, 1.555 - i * .059)], .025, "Timber.White", 4)
+    m.lathe([(.12, 0), (.16, .26), (.13, .26), (0, .2)], "Planks.Wood", 8, x=-.9, y=2.15, z=.6)
+
+
+@model()
+def Blocks(m):
+    """Stones for a building, 1.8 by 1.2 meters."""
+    for y, many in ((0, 6), (.38, 4), (.76, 1)):
+        for i in range(many):
+            x, z = ((i % 3 - 1) * .6, (i // 3 - .5) * .58) if many == 6 else ((i % 2 - .5) * .62, (i // 2 - .5) * .56) if many == 4 else (.1, 0)
+            with m.at(x, y, z, yaw=rnd.uniform(-.07, .07)):
+                m.box(0, 0, 0, .56, .37, .52, "Carved.Rock", rnd.uniform(.86, 1.05), bevel=.03)
+
+
+# --- What one sees from afar ---
+
+@model(reach=1.0)
+def Spring(m):
+    """Rocks around water that glows, 6 meters wide."""
+    for k in range(18):
+        a = (k + rnd.uniform(-.2, .2)) * TAU / 18
+        r = 2.65 + rnd.uniform(-.1, .12)
+        s = rnd.uniform(.4, .56)
+        with m.at(math.sin(a) * r, -.2, math.cos(a) * r, yaw=a):
+            m.lathe([(s, 0), (s * 1.05, .22), (s * .75, .44), (0, .52)], "Stone.Rock", 7, rnd.uniform(.85, 1.05), rough=.08)
+    m.lathe([(2.6, .16), (0, .16)], "Water.White", 18, (.7, 1.25, 1.2), lid=False)
+    for x, z, h, s in ((0, -.3, 2.3, .8), (-.7, .1, 1.3, .6), (.7, .2, 1.0, .6)):
+        m.lathe([(s, -.2), (s * .95, h * .3), (s * .65, h * .7), (s * .3, h * .95), (0, h)], "Stone.Rock", 8, rough=.14, x=x, z=z)
+    def fall(u, v):
+        return ((u - .5) * (.4 + .5 * v), 2.05 - 1.9 * v, .2 + .75 * math.sqrt(v))
+    m.cloth(fall, 2, 6, "Water.White", (.85, 1.3, 1.25), size=(.8, 2))
+    for k in range(7):
+        a = k * TAU / 7 + .3
+        with m.at(math.sin(a) * 1.75, .17, math.cos(a) * 1.75, yaw=a):
+            m.lathe([(.26, 0), (0, .01)], "Canvas.White", 8, (.25, .65, .25), lid=False)
+            for i in range(6):
+                b = i * TAU / 6
+                m.tube([(0, .02, 0), (math.sin(b) * .14, .16, math.cos(b) * .14)], [.05, .008], "Gem.White", 4, (1, .6, .85))
+
+
+@model(reach=1.0)
+def Menhir(m):
+    """A stone that someone raised long ago, 4 meters tall."""
+    m.lathe([(.72, -.4), (.75, .5), (.68, 1.7), (.6, 2.8), (.42, 3.7), (.12, 4.05), (0, 4.05)], "Stone.Rock", 7, squash=.6, rough=.16, smooth=False)
+    for i, (x, y) in enumerate(((0, 2.75), (0, 2.2), (0, 1.65))):
+        with m.at(x, y, .44 - .03 * i, pitch=-.08):
+            r = .15
+            if i == 1:
+                m.slab([(0, -r), (r, 0), (0, r), (-r, 0)], .1, "Gem.Accent")
+            else:
+                # Two arrows that point at it
+                q = 1 if i else -1
+                m.slab([(-r, -.07 * q), (0, .07 * q), (r, -.07 * q), (r, .02 * q), (0, .16 * q), (-r, .02 * q)][::q], .1, "Gem.Accent")
+
+
+@model(ground=False, dark=.5, reach=1.0)
+def Beacon(m):
+    """The light on top of a tower, 4 meters wide and 5 tall."""
+    m.lathe([(1.5, 0), (1.5, .35), (1.3, .4), (0, .4)], "Plaster.Rock", 8, flat=True, smooth=False)
+    m.lathe([(.35, .4), (.9, .9), (1.0, 1.1), (.85, 1.1), (0, .95)], "Iron.White", 12)
+    for x, z, s in ((0, 0, 6.5), (.35, .1, 4), (-.35, .05, 4.4), (.05, -.35, 3.8), (0, .35, 4)):
+        flame(m, x, .9, z, s)
+    for k in range(8):
+        a = (k + .5) * TAU / 8
+        m.tube([(math.sin(a) * 1.45, .3, math.cos(a) * 1.45), (math.sin(a) * 1.45, 3.4, math.cos(a) * 1.45)], .08, "Canvas.White", 6, GOLD)
+    m.lathe([(0, 3.3), (1.75, 3.35), (1.8, 3.5), (1.5, 4.0), (.8, 4.5), (0, 4.7)], "Tiles.Roof", 16)
+    m.lathe([(.12, 4.6), (.22, 4.85), (.08, 5.05), (0, 5.6)], "Canvas.White", 8, GOLD, lid=False)
+
+
+# --- How a place looks ---
+
+@model()
+def Pumpkin(m):
+    for x, z, r, tint in ((0, 0, .38, ORANGE), (.62, .25, .26, (1, .6, .1)), (-.45, .4, .2, (.95, .75, .3))):
+        m.lathe([(0, 0), (r * .7, r * .08), (r, r * .65), (r * .8, r * 1.25), (r * .25, r * 1.42), (0, r * 1.32)], "Plaster.White", 18, tint, x, 0, z, wave=lambda a, h: 1 - .09 * (1 if round(a * 18 / TAU) % 3 == 0 else 0))
+        m.tube([(x, r * 1.3, z), (x + .02, r * 1.6, z), (x + .1, r * 1.8, z)], [.05, .035, .03], "Canvas.White", 5, (.4, .6, .2))
+
+
+@model()
+def Snowman(m):
+    for y, r in ((.5, .6), (1.3, .43), (1.9, .3)):
+        m.ball(0, y, 0, r, "Plaster.White", (1.25, 1.28, 1.35), 14, 8)
+    for s in (-1, 1):
+        m.ball(s * .1, 1.98, .27, .04, "Iron.White", 1, 6, 4)
+        m.tube([(s * .36, 1.4, 0), (s * .75, 1.65, .05), (s * .95, 1.9, .1)], [.03, .025, .01], "Timber.White", 4)
+        m.tube([(s * .75, 1.65, .05), (s * .98, 1.68, .1)], [.02, .008], "Timber.White", 4)
+    m.tube([(0, 1.88, .27), (0, 1.86, .56)], [.05, .006], "Canvas.White", 6, ORANGE)
+    for y in (1.15, 1.35, 1.52):
+        m.ball(0, y, .41 - abs(y - 1.3) * .2, .035, "Iron.White", 1, 6, 4)
+    m.lathe([(.27, 1.6), (.35, 1.66), (.33, 1.74), (.24, 1.76)], "Canvas.Accent", 12, lid=False)
+    m.tube([(.2, 1.68, .25), (.26, 1.3, .42), (.24, 1.12, .45)], [.07, .07, .06], "Canvas.Accent", 5)
+    m.lathe([(.36, 2.12), (.36, 2.16), (.23, 2.17), (.22, 2.5), (0, 2.5)], "Planks.Dark", 12)
+
+
+@model()
+def Crystal(m):
+    """A bunch of them, 2 meters tall."""
+    for k, (lean, r, h) in enumerate(((0, .3, 2.0), (.45, .22, 1.35), (.5, .2, 1.15), (.4, .24, 1.5), (.62, .15, .85), (.7, .14, .7))):
+        with m.at(0, -.1, 0, yaw=k * 1.9):
+            with m.at(0, 0, .16 if k else 0, pitch=lean):
+                m.lathe([(r * .7, 0), (r, h * .7), (0, h)], "Gem.Accent", 6, 1 - .07 * k, smooth=False)
+    for k in range(5):
+        a = k * TAU / 5
+        with m.at(math.sin(a) * .5, -.06, math.cos(a) * .5):
+            m.lathe([(.24, 0), (.18, .16), (0, .22)], "Stone.Rock", 6, rough=.06)
+
+
 # --- How much light reaches each corner -----------------------------------------------------------
 
 def shade(thing, mesh):
@@ -1080,7 +1549,7 @@ def shade(thing, mesh):
         a, r = i * 2.39996, math.sqrt(1 - z * z)
         rays.append(Vector((math.cos(a) * r, math.sin(a) * r, z)))
     known, colors = {}, mesh.color_attributes.active_color.data
-    bright = [m.name.startswith(("Glow", "Glass", "Water")) for m in mesh.materials]
+    bright = [m.name.startswith(("Glow", "Glass", "Water", "Gem")) for m in mesh.materials]
     for poly in mesh.polygons:
         if bright[poly.material_index]:
             continue

@@ -249,6 +249,7 @@ public sealed partial class GameServer
                 SendBed(p);
             UpdateChest(p);
             UpdateTrade(p);
+            Soothe(p);
             Objects?.SendChanges(p.Objects, p.World, _writer, _sendToViewer);
             // Spread this work out so it doesn't all land on the same tick.
             if ((CurrentTick + p.Id) % InterestEveryTicks == 0)

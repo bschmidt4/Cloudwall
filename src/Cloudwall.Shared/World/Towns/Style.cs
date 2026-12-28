@@ -2,14 +2,19 @@ using System.Numerics;
 
 namespace Cloudwall.Shared.World.Towns;
 
-public enum Top : byte { Gable, Hip, Flat, Battlements }
+/// <summary>Gambrel: each side is steep below and flat above, as on barns. Stepped: the walls at both ends rise above the roof like stairs.</summary>
+public enum Top : byte { Gable, Gambrel, Stepped, Hip, Flat, Battlements }
 
 /// <summary>What the people of one island build with. Every house varies it a little.</summary>
 /// <param name="Framed">Whether timber shows between the plaster.</param>
 /// <param name="Smooth">Whether castles and halls are plastered, instead of showing their stones.</param>
 /// <param name="Strict">Whether all houses keep to the same colors, so that the whole place has one look.</param>
 /// <param name="Accent">Shutters, doors, awnings and banners.</param>
-public sealed record Style(Stuff Wall, Vector3 WallTint, Stuff Roof, Vector3 RoofTint, bool Framed, Vector3 Wood, Vector3 Rock, Vector3 Accent, float Pitch, bool FlatRoofs, bool Smooth = false, bool Strict = false)
+/// <param name="Motley">Whether every house has a bright color of its own.</param>
+/// <param name="Blooms">How often there are flowers below a window.</param>
+/// <param name="Vines">How often something climbs up a wall.</param>
+/// <param name="Crown">What is on top of towers.</param>
+public sealed record Style(Stuff Wall, Vector3 WallTint, Stuff Roof, Vector3 RoofTint, bool Framed, Vector3 Wood, Vector3 Rock, Vector3 Accent, float Pitch, bool FlatRoofs, bool Smooth = false, bool Strict = false, bool Motley = false, float Blooms = 0.12f, float Vines = 0.08f, Kit Crown = Kit.Spire)
 {
     private static readonly Vector3[] Plasters = [new(1f, 0.96f, 0.86f), new(1f, 0.84f, 0.48f), new(1f, 0.64f, 0.46f), new(0.6f, 0.84f, 1f), new(0.66f, 0.94f, 0.64f), new(1f, 0.66f, 0.74f), new(0.8f, 0.72f, 1f)];
 
@@ -54,7 +59,7 @@ public sealed record Style(Stuff Wall, Vector3 WallTint, Stuff Roof, Vector3 Roo
     /// <summary>How they build in a region, in the colors that the place is known for.</summary>
     public static Style Of(IslandLook look, Biome biome, ref Dice dice)
     {
-        var local = Of(biome, ref dice);
+        var local = Of(biome, ref dice) with { Crown = dice.Next(3) switch { 0 => Kit.Dome, 1 => Kit.Onion, _ => Kit.Spire } };
         float other = dice.Between(0f, 1f);
         Vector3 gold = new(1.45f, 1.05f, 0.3f), light = new(1.3f);
         Style In(Stuff wall, Vector3 tint, Stuff roof, Vector3 top, Vector3 rock, Vector3 accent, bool smooth = false) =>
@@ -68,13 +73,21 @@ public sealed record Style(Stuff Wall, Vector3 WallTint, Stuff Roof, Vector3 Roo
             IslandLook.Rosy => In(Stuff.Plaster, new(1.12f, 0.56f, 0.7f), Stuff.Slate, other < 0.5f ? new(1.5f, 0.45f, 0.95f) : new(1f, 0.55f, 1.6f), new(1.5f, 1.15f, 1.25f), new(1f, 0.35f, 0.65f), true),
             IslandLook.Jade => In(Stuff.Plaster, new(0.62f, 1.06f, 0.74f), Stuff.Slate, new(0.2f, 1.3f, 0.75f), new(1.05f, 1.4f, 1.15f), gold * 0.75f, true),
             IslandLook.Dark => In(Stuff.Stone, new(0.62f, 0.58f, 0.8f), Stuff.Slate, new(0.8f, 0.35f, 1.5f), new(0.62f, 0.58f, 0.8f), new(0.65f, 0.2f, 1f)),
-            IslandLook.Overgrown => local with { RoofTint = local.Roof == Stuff.Tiles ? new(0.75f, 1.05f, 0.45f) : new(0.6f, 1.15f, 0.4f), Rock = local.Rock * new Vector3(0.85f, 1.12f, 0.75f), WallTint = local.WallTint * new Vector3(0.9f, 1.05f, 0.8f), Strict = true },
+            IslandLook.Rainbow => In(Stuff.Plaster, new(1.12f, 1.05f, 0.9f), Stuff.Tiles, new(1.7f, 0.6f, 0.4f), new(1.35f), Hue(other, 0.8f, 1f), true) with { Motley = true, Strict = false, Blooms = 0.3f, Framed = local.Framed },
+            IslandLook.Autumn => In(Stuff.Plaster, new(1.12f, 0.88f, 0.6f), Stuff.Shingles, other < 0.5f ? new(1.7f, 0.62f, 0.2f) : new(1.6f, 0.9f, 0.25f), new(1.2f, 1f, 0.82f), new(0.9f, 0.32f, 0.05f)) with { Framed = true, Vines = 0.3f },
+            IslandLook.Frosty => In(Stuff.Plaster, new(0.68f, 0.9f, 1.15f), Stuff.Slate, new(1.9f, 1.95f, 2f), new(1.15f, 1.32f, 1.5f), new(0.15f, 0.55f, 1f), true) with { Blooms = 0f, Vines = 0f },
+            IslandLook.Crystal => In(Stuff.Plaster, new(0.92f, 0.8f, 1.18f), Stuff.Slate, other < 0.5f ? new(0.8f, 0.45f, 1.8f) : new(0.3f, 1.2f, 1.5f), new(1.12f, 1.05f, 1.45f), other < 0.5f ? new(0.4f, 0.95f, 1.3f) : new(1.1f, 0.4f, 1.2f), true),
+            IslandLook.Flowery => local with { Blooms = 0.75f, Vines = 0.35f },
+            IslandLook.Overgrown => local with { Vines = 0.85f, RoofTint = local.Roof == Stuff.Tiles ? new(0.75f, 1.05f, 0.45f) : new(0.6f, 1.15f, 0.4f), Rock = local.Rock * new Vector3(0.85f, 1.12f, 0.75f), WallTint = local.WallTint * new Vector3(0.9f, 1.05f, 0.8f), Strict = true },
             _ => local,
         };
     }
 
     /// <summary>The same for one house.</summary>
-    public Style Next(ref Dice dice) => Strict ? this with
+    public Style Next(ref Dice dice) => Motley ? this with
+    {
+        WallTint = Hue(dice.Between(0f, 1f), 0.5f, 1.15f), RoofTint = Hue(dice.Between(0f, 1f), 0.75f, 1.6f), Wood = Vary(ref dice, Wood, 0.1f), Accent = Hue(dice.Between(0f, 1f), 0.8f, 1f), Pitch = Pitch * dice.Between(0.85f, 1.12f), Framed = Framed && dice.Next(3) != 0,
+    } : Strict ? this with
     {
         WallTint = Vary(ref dice, WallTint, 0.05f), RoofTint = Vary(ref dice, RoofTint, 0.12f), Wood = Vary(ref dice, Wood, 0.1f), Accent = Vary(ref dice, Accent, 0.1f), Pitch = Pitch * dice.Between(0.85f, 1.12f), Framed = Framed && dice.Next(4) != 0,
     } : this with
@@ -89,7 +102,7 @@ public sealed record Style(Stuff Wall, Vector3 WallTint, Stuff Roof, Vector3 Roo
 }
 
 /// <summary>What a building is for, which decides what is inside.</summary>
-public enum Use : byte { Home, Tavern, Store, Barracks, Hall, Stable, Chapel, Smithy }
+public enum Use : byte { Home, Tavern, Store, Barracks, Hall, Stable, Chapel, Smithy, Library, Bakery, Study }
 
 /// <summary>The rules for one type of building. Everything between two numbers is up to the seed. To add a type, add a line and name it in a <see cref="TownPlan"/>.</summary>
 /// <param name="Wide">Along the street, in meters.</param>
@@ -106,6 +119,9 @@ public sealed record HouseRule(Use Use, (float Least, float Most) Wide, (float L
         Tenement = new(Use.Home, (7f, 10f), (6.5f, 8f), (3, 4), Chimney: 0.7f, Jetty: 0.3f, Windows: 0.9f, Across: 0.3f),
         Tavern = new(Use.Tavern, (9f, 12f), (6.5f, 8.5f), (2, 2), Wing: 0.6f, Chimney: 1f, Jetty: 0.5f, Porch: 0.6f, Windows: 0.9f),
         Storehouse = new(Use.Store, (7f, 10f), (6f, 7.5f), (1, 2), Windows: 0.3f, Across: 0.6f),
+        Bakery = new(Use.Bakery, (6.5f, 8.5f), (5.6f, 7f), (1, 2), Porch: 0.6f, Windows: 0.8f, Across: 0.2f),
+        Library = new(Use.Library, (10f, 14f), (7.5f, 9f), (2, 3), Windows: 0.8f, Stone: true, Tops: [Top.Hip, Top.Stepped, Top.Gable]),
+        Study = new(Use.Study, (6.2f, 8.5f), (5.6f, 7f), (2, 3), Chimney: 0.6f, Windows: 0.8f, Stone: true),
         Smithy = new(Use.Smithy, (6f, 8f), (5f, 6f), (1, 1), Chimney: 1f, Porch: 1f, Windows: 0.4f, Stone: true),
         Barn = new(Use.Stable, (8f, 12f), (6f, 8f), (1, 1), Windows: 0.15f, Across: 0.7f),
         Barracks = new(Use.Barracks, (9f, 13f), (5.4f, 6.4f), (1, 2), Chimney: 0.5f, Windows: 0.6f, Stone: true),

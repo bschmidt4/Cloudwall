@@ -167,6 +167,10 @@ public enum TradeResult : byte
     Scared,
     /// <summary>They think someone like that is beneath them.</summary>
     Beneath,
-    /// <summary>Someone beat the bandits before their home, and gets coins.</summary>
+    /// <summary>Someone beat the bandits or beasts before their home, and gets coins.</summary>
     Thanks,
+    /// <summary>They give everyone a present, once. Tells which item instead of how many coins.</summary>
+    Gift,
+    /// <summary>One of them took coins out of someone's pocket, and that person hit them and has the coins back.</summary>
+    Robbed, GotBack,
 }

@@ -1,5 +1,6 @@
 using System.Numerics;
 using Cloudwall.Shared.Net;
+using Cloudwall.Shared.World;
 
 namespace Cloudwall.Shared.Sim;
 
@@ -87,6 +88,19 @@ public sealed class FrameTable
 
     /// <summary>The grass that burns on the land. Hot air rises there, just as wind does on some islands.</summary>
     public Wildfire Fires { get; } = new();
+
+    /// <summary>How hard the ground pulls on whoever is on this frame, as a part of the usual.</summary>
+    public float PullAt(ushort frame) => Get(frame) is { } on ? Wonders.On(on.ShapeSeed, on.Radius).Pull : 1f;
+
+    /// <summary>How fast the air above a fire lifts a glider, on the land or on an island where it never goes out.</summary>
+    public float HotAirAt(Vector3 at, double tick)
+    {
+        foreach (var frame in _frames.Values)
+            if (Wonders.On(frame.ShapeSeed, frame.Radius).Burns && at - frame.PositionAt(tick) is var local && new Vector2(local.X, local.Z).Length() < frame.Radius
+                && IslandShape.Of(frame.ShapeSeed, frame.Radius).Embers?.LiftAt(local, tick) is > 0f and var lift)
+                return lift;
+        return Fires.LiftAt(at, tick);
+    }
 
     /// <summary>The islands.</summary>
     public IReadOnlyCollection<MovingFrame> All => _frames.Values;

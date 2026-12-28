@@ -6,6 +6,10 @@ render_mode cull_disabled, shadows_disabled;
 uniform sampler2DArray pictures : source_color, filter_linear_mipmap, repeat_disable;
 // On an island, which knows nothing of fires on the land below
 uniform bool rides = false;
+// On islands of colors that no land has: that of all leaves, as light, and that of all petals.
+uniform vec3 dye = vec3(1.0);
+uniform vec3 petals = vec3(1.0);
+uniform float dyed = 0.0;
 uniform float near_fade = 0.0;
 uniform float far_fade = 60.0;
 // Tufts say how the ground lies below them in x and y, which picture they have in z, and how bright they are in w.
@@ -44,6 +48,15 @@ void fragment() {
 	seen = mix(0.3, 1.0, rays.x);
 	vec4 c = texture(pictures, vec3(UV, looks.x));
 	if (c.a < 0.5) discard;
+	// The picture of flowers fills its card up to the edges, which would look like a box where they stand alone.
+	if (looks.x > 0.5 && looks.x < 1.5) {
+		float off = abs(UV.x * 2.0 - 1.0), jag = fract(sin(floor(UV.x * 23.0) * 12.9898) * 43758.5453);
+		if (tip > sqrt(max(0.0, 1.0 - off * off)) * 1.05 - jag * 0.25 * off) discard;
+	}
+	if (dyed > 0.0) {
+		float petal = smoothstep(1.02, 1.25, max(c.r, c.b) / max(c.g, 0.001)) * smoothstep(0.05, 0.2, max(c.r, c.b)) * step(0.5, looks.x) * step(looks.x, 1.5);
+		c.rgb = mix(c.rgb, mix(dot(c.rgb, vec3(0.3, 0.6, 0.1)) * 3.0 * dye, max(max(c.r, c.g), c.b) * petals * 1.2, petal), max(dyed, petal));
+	}
 	ALBEDO = c.rgb * looks.y * mix(0.7, 1.12, tip) * (1.0 - black * 0.95);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;

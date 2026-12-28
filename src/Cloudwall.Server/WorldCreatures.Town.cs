@@ -16,6 +16,21 @@ public sealed partial class WorldCreatures
     /// <summary>How near someone must come before villagers greet them, and how near before shy ones run.</summary>
     private const float Greets = 4.5f, Fears = 11f;
 
+    /// <summary>From how far away a thief comes for someone, how near they must be, and how long they run with what they took or leave someone alone who has nothing.</summary>
+    private const float Follows = 9f, Snatches = 1.6f;
+    private const uint EscapeTicks = 20 * SimConfig.TickRate, LurkTicks = 40 * SimConfig.TickRate;
+
+    public sealed partial class Creature
+    {
+        /// <summary>How many coins it took from someone.</summary>
+        public int Loot { get; internal set; }
+        /// <summary>Until when it runs from everyone, and when it tries again.</summary>
+        internal uint RunsUntil, TriesAt;
+    }
+
+    /// <summary>A thief is beside someone at a place. Returns how many coins it got.</summary>
+    internal Func<Creature, Vector2, int>? Picks { get; set; }
+
     /// <summary>
     /// Puts people where they belong: friendly ones have traders with a guard at some of the stalls, haughty ones have guards everywhere,
     /// and shy ones have neither.
@@ -39,7 +54,7 @@ public sealed partial class WorldCreatures
         if (town.Folk == IslandFolk.Shy)
             Settle((middle, 0f));
         else
-            for (int left = Math.Clamp(stands.Count / 2, 1, MostTraders); left > 0 && stands.Count > 0; left--)
+            for (int left = town.Event == IslandEvent.Market ? Math.Clamp(stands.Count * 3 / 4, 1, MostTraders * 2) : Math.Clamp(stands.Count / 2, 1, MostTraders); left > 0 && stands.Count > 0; left--)
             {
                 int pick = _random.Next(stands.Count);
                 var party = Settle(stands[pick]);
@@ -67,7 +82,7 @@ public sealed partial class WorldCreatures
             return;
         // Everyone else belongs to the first of them. For a feast they all come to the square.
         bool feast = town.Event == IslandEvent.Feast;
-        for (int folk = Math.Clamp(town.Houses / 2, 3, 14) + (feast ? 4 : 0), tries = 300; folk > 0 && tries > 0; tries--)
+        for (int folk = (town.Theme == IslandTheme.Lone ? 1 : Math.Clamp(town.Houses / 2, 3, 14)) + (feast ? 4 : 0), tries = 300; folk > 0 && tries > 0; tries--)
             if ((town.Squares.Count > 0 && (feast || tries % 2 == 0) ? middle + Around(0f, radius) : Around(0f, MathF.Min(island!.Radius * 0.5f, 60f))) is var spot && CanStand(spot, null, out _))
             {
                 _parties[0].Villagers.Add(Join(_parties[0], trade.Villager, spot));
@@ -124,10 +139,57 @@ public sealed partial class WorldCreatures
                 Flee(c, tick, here, distance > 0.01f ? Vector2.Normalize(here - near) : Vector2.UnitX);
             }
         }
-        else if (party.Folk == IslandFolk.Friendly && distance < Greets)
+        else if (party.Folk == IslandFolk.Thievish && c.Id % 2 == 0 && (distance < Follows || tick < c.RunsUntil))
+            Steal(c, tick, here, near, distance);
+        else if (party.Folk is IslandFolk.Friendly or IslandFolk.Generous or IslandFolk.Thievish && distance < Greets)
             Eye(c, tick, here, near);
         else
             Wander(c, tick, here);
+    }
+
+    /// <summary>Comes closer as if by chance, puts a hand into a pocket and runs.</summary>
+    private void Steal(Creature c, uint tick, Vector2 here, Vector2 near, float distance)
+    {
+        if (tick >= c.RunsUntil && tick < c.TriesAt)
+        {
+            Wander(c, tick, here);
+            return;
+        }
+        if (tick >= c.RunsUntil && distance < Snatches)
+        {
+            c.Loot = Picks?.Invoke(c, near) ?? 0;
+            c.TriesAt = tick + EscapeTicks + LurkTicks;
+            if (c.Loot > 0)
+                c.RunsUntil = tick + EscapeTicks;
+            c.Until = 0;
+            return;
+        }
+        if (tick < c.Until && !c.Trail.Latest.Over(tick))
+            return;
+        c.Until = tick + SimConfig.TickRate / 2;
+        var way = near - here;
+        if (tick >= c.RunsUntil)
+            Head(c, tick, here, MathF.Atan2(way.Y, way.X), c.Rules.Walk * 1.7f, MathF.Min(MathF.Max(0.3f, distance - 0.9f), 3f));
+        else if (distance < Follows * 2f)
+            Flee(c, tick, here, distance > 0.01f ? -way / distance : Vector2.UnitX);
+    }
+
+    /// <summary>Wild animals that lie before a place where people live. Returns all of them.</summary>
+    internal List<Creature> Beset(Vector2 camp, uint tick)
+    {
+        var fierce = Kinds.Where(k => k.Attack is { InCaves: 0 }).ToList();
+        var here = fierce.Where(k => k.Lives.GetValueOrDefault(island!.Biome) > 0f).ToList();
+        var all = new List<Creature>();
+        if (fierce.Count == 0)
+            return all;
+        var kind = here.Count > 0 ? Pick(here) : fierce[_random.Next(fierce.Count)];
+        for (int left = Math.Max(island!.Far ? 4 : 2, _random.Next(kind.Attack!.PackLeast, kind.Attack.PackMost + 1)), tries = 200; left > 0 && tries > 0; tries--)
+            if (camp + Around(0f, 5f) is var at && CanStand(at, null, out _))
+            {
+                all.Add(Add(kind, at, tick, site: 200));
+                left--;
+            }
+        return all;
     }
 
     /// <summary>Animals that moved in where nobody lives any more: some that defend what is there, near the buildings.</summary>
