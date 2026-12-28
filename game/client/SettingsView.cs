@@ -35,7 +35,7 @@ public partial class SettingsView : PanelContainer
 
     public override void _Ready()
     {
-        AddThemeStyleboxOverride("panel", Skin.Window(20f));
+        Skin.Glass(this, 28f);
         var all = new VBoxContainer();
         all.AddThemeConstantOverride("separation", 12);
         AddChild(all);
@@ -74,7 +74,7 @@ public partial class SettingsView : PanelContainer
             ShowAll();
             _says.Text = "Everything is as it was at first.";
         };
-        var done = new Button { Name = "Done", Text = "Done", FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(160, 44) };
+        var done = new Button { Name = "Done", Text = "Done", ThemeTypeVariation = "Main", FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(160, 44) };
         done.Pressed += () => Done?.Invoke();
         last.AddChild(reset);
         last.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
@@ -294,7 +294,7 @@ public partial class GameMenu : Control
 
     public override void _Ready()
     {
-        _choices.AddThemeStyleboxOverride("panel", Skin.Window(24f));
+        Skin.Glass(_choices, 28f);
         _choices.SetAnchorsPreset(LayoutPreset.Center);
         (_choices.GrowHorizontal, _choices.GrowVertical) = (GrowDirection.Both, GrowDirection.Both);
         var box = new VBoxContainer();
@@ -310,6 +310,7 @@ public partial class GameMenu : Control
             box.AddChild(button);
         }
         Add("GoOn", "Go on playing", () => GoOn?.Invoke());
+        box.GetNode<Button>("GoOn").ThemeTypeVariation = "Main";
         Add("Settings", "Settings", () => (_choices.Visible, _settings.Visible) = (false, true));
         Add("ShowKeys", "Show the keys", () => ShowKeys?.Invoke());
         Add("TellProblem", "Something is wrong", () => TellProblem?.Invoke());

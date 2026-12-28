@@ -46,7 +46,7 @@ public partial class AdminView : PanelContainer
 
     public override void _Ready()
     {
-        AddThemeStyleboxOverride("panel", Skin.Window(20f));
+        Skin.Glass(this, 24f);
         var all = Box<VBoxContainer>(10);
         AddChild(all);
         Skin.Head(_head, 19);

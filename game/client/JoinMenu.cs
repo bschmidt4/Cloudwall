@@ -13,7 +13,7 @@ public partial class JoinMenu(string message, Action<string, string, string> joi
     public static Figure Chosen { get; private set; }
     private readonly LineEdit _name = new() { PlaceholderText = "Your name", MaxLength = SimConfig.MaxNameLength, CustomMinimumSize = new Vector2(360, 44) };
     private readonly LineEdit _host = new() { PlaceholderText = "Server address", CustomMinimumSize = new Vector2(360, 44) };
-    private readonly LineEdit _password = new() { PlaceholderText = "Password, if the server has one", Secret = true, MaxLength = 100, CustomMinimumSize = new Vector2(360, 44) };
+    private readonly LineEdit _password = new() { PlaceholderText = "Only if the server has one", Secret = true, MaxLength = 100, CustomMinimumSize = new Vector2(360, 44) };
     private readonly Label _message = new() { Text = message, HorizontalAlignment = HorizontalAlignment.Center };
 
     public JoinMenu() : this("", (_, _, _) => { }) { }
@@ -29,27 +29,25 @@ public partial class JoinMenu(string message, Action<string, string, string> joi
         Chosen = settings.GetValue("join", "figure", "").AsString() == "woman" ? Figure.Woman : Figure.Man;
         var scene = new TitleScene();
         AddChild(scene);
-        // On the left, so that whoever is about to play is seen on the right
-        var left = new MarginContainer { AnchorBottom = 1f, OffsetLeft = 70f };
+        // Dark on the left and clear on the right, where whoever is about to play is seen
+        var left = new PanelContainer { AnchorBottom = 1f };
+        left.AddThemeStyleboxOverride("panel", new StyleBoxTexture
+        {
+            Texture = new GradientTexture2D { Width = 256, Height = 4, Gradient = new Gradient { Offsets = [0f, 0.45f, 0.7f, 0.88f, 1f], Colors = [new Color(0f, 0f, 0f, 0.80f), new Color(0f, 0f, 0f, 0.66f), new Color(0f, 0f, 0f, 0.30f), new Color(0f, 0f, 0f, 0.07f), new Color(0f, 0f, 0f, 0f)] } },
+            ContentMarginLeft = 80f, ContentMarginRight = 320f,
+        });
         AddChild(left);
         var both = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        both.AddThemeConstantOverride("separation", 18);
+        both.AddThemeConstantOverride("separation", 28);
         left.AddChild(both);
-        var window = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
-        window.AddThemeStyleboxOverride("panel", Skin.Window(22f));
         var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 12);
-        window.AddChild(box);
+        box.AddThemeConstantOverride("separation", 10);
         var title = new Label { Text = "CLOUDWALL" };
-        Skin.Head(title, 68);
+        Skin.Head(title, 56);
+        title.RemoveThemeStyleboxOverride("normal");
         title.AddThemeColorOverride("font_color", Colors.White);
-        title.AddThemeColorOverride("font_outline_color", new Color(0.06f, 0.22f, 0.62f));
-        title.AddThemeConstantOverride("outline_size", 18);
-        title.AddThemeColorOverride("font_shadow_color", new Color(0.02f, 0.05f, 0.2f, 0.55f));
-        title.AddThemeConstantOverride("shadow_offset_x", 5);
-        title.AddThemeConstantOverride("shadow_offset_y", 6);
         both.AddChild(title);
-        both.AddChild(window);
+        both.AddChild(box);
         if (Diary.Crash is { } crash && !Diary.SendCrash)
             both.AddChild(AboutCrash(crash));
         var figures = new HBoxContainer();
@@ -57,7 +55,7 @@ public partial class JoinMenu(string message, Action<string, string, string> joi
         var either = new ButtonGroup();
         foreach (var figure in new[] { Figure.Man, Figure.Woman })
         {
-            var choice = new Button { Text = figure.ToString(), ToggleMode = true, ButtonGroup = either, ButtonPressed = figure == Chosen, CustomMinimumSize = new Vector2(174, 44) };
+            var choice = new Button { Text = figure.ToString(), ToggleMode = true, ButtonGroup = either, ButtonPressed = figure == Chosen, CustomMinimumSize = new Vector2(0, 44), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             choice.Pressed += () =>
             {
                 Chosen = figure;
@@ -65,8 +63,7 @@ public partial class JoinMenu(string message, Action<string, string, string> joi
             };
             figures.AddChild(choice);
         }
-        var button = new Button { Text = "Join", CustomMinimumSize = new Vector2(360, 48) };
-        button.AddThemeFontOverride("font", Skin.Title);
+        var button = new Button { Text = "Join", ThemeTypeVariation = "Main", CustomMinimumSize = new Vector2(360, 56) };
         button.AddThemeFontSizeOverride("font_size", 20);
         _message.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         button.Pressed += Join;
@@ -78,7 +75,7 @@ public partial class JoinMenu(string message, Action<string, string, string> joi
         var set = new Button { Name = "Settings", Text = "Settings", CustomMinimumSize = new Vector2(360, 40) };
         set.Pressed += () => (view.Visible, left.Visible) = (true, false);
         view.Done += () => (view.Visible, left.Visible) = (false, true);
-        foreach (var child in new Control[] { _name, figures, _host, _password, button, set, _message })
+        foreach (var child in new Control[] { Skin.Caption("Name"), _name, Skin.Caption("Body"), figures, Skin.Caption("Server"), _host, Skin.Caption("Password"), _password, new Control { CustomMinimumSize = new Vector2(0, 10) }, button, set, _message })
             box.AddChild(child);
         _name.GrabFocus();
     }
@@ -87,7 +84,7 @@ public partial class JoinMenu(string message, Action<string, string, string> joi
     private static PanelContainer AboutCrash(string crash)
     {
         var window = new PanelContainer { Name = "Crash", SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
-        window.AddThemeStyleboxOverride("panel", Skin.Window(16f));
+        window.AddThemeStyleboxOverride("panel", Skin.Box(new Color(0f, 0f, 0f, 0.4f), 4f, 16f, 16f, 1f, Skin.Bright with { A = 0.26f }));
         var box = new VBoxContainer();
         box.AddThemeConstantOverride("separation", 8);
         window.AddChild(box);

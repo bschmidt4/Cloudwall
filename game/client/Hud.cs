@@ -7,68 +7,40 @@ using Godot;
 
 namespace Cloudwall.Game.Client;
 
-/// <summary>Stamina bar, messages, and the screen fades around dying.</summary>
+/// <summary>Health and needs, stamina, messages, and the screen fades around dying.</summary>
 public partial class Hud : CanvasLayer
 {
     private readonly ColorRect _fade = new() { Color = Colors.Transparent, MouseFilter = Control.MouseFilterEnum.Ignore };
-    private readonly ProgressBar _stamina = new() { MaxValue = Locomotion.MaxStamina, ShowPercentage = false };
-    private readonly StyleBoxTexture _fill = Skin.Fill();
-    private readonly Label _message = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly Wheel _stamina = new("stamina", 16f, 4f);
+    /// <summary>Behind windows.</summary>
+    private readonly ColorRect _scrim = new() { Color = new Color(0f, 0f, 0f, 0.55f), MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
+    private readonly Sign _message = new() { FontSize = 19, Widest = 820f, Up = true };
     private float _messageTime, _flash;
     private Color _flashColor;
 
     public Label Status { get; } = new() { Position = new Vector2(16, 12) };
     /// <summary>What a key would do right now.</summary>
-    public Label Prompt { get; } = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    public Sign Prompt { get; } = new() { FontSize = 15, Plate = null, Side = 0f, Widest = 330f, Brief = true };
     /// <summary>Further down than usual, where it doesn't hide what one looks at.</summary>
-    public bool PromptLow { set => Prompt.AnchorTop = Prompt.AnchorBottom = value ? 0.74f : 0.6f; }
+    public bool PromptLow { set => Prompt.AnchorTop = Prompt.AnchorBottom = value ? 0.66f : 0.56f; }
 
     /// <summary>How the player's own voice is set.</summary>
     public Label Voice { get; } = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
 
     /// <summary>What a new player could do next.</summary>
-    public Label Advice { get; } = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    public Sign Advice { get; } = new() { FontSize = 17, Color = Skin.Sun, Widest = 720f };
 
     /// <summary>The island someone is on or near.</summary>
     public Label Island { get; } = new() { HorizontalAlignment = HorizontalAlignment.Center };
 
     /// <summary>What the player has taken on for coins.</summary>
-    public Label Jobs { get; } = new() { HorizontalAlignment = HorizontalAlignment.Right };
-
-    /// <summary>Someone's health and needs, from full to empty.</summary>
-    private sealed partial class Meter : HBoxContainer
-    {
-        private readonly ProgressBar _bar = new() { MaxValue = Vitals.Full, ShowPercentage = false, CustomMinimumSize = new Vector2(180, 14), SizeFlagsVertical = SizeFlags.ShrinkCenter };
-        private readonly StyleBoxTexture _fill = Skin.Fill();
-        private readonly Label _label = new() { CustomMinimumSize = new Vector2(76, 0) };
-
-        public Meter() : this("") { }
-
-        public Meter(string name)
-        {
-            _bar.AddThemeStyleboxOverride("fill", _fill);
-            _label.Text = name;
-            AddChild(_label);
-            AddChild(_bar);
-        }
-
-        /// <param name="most">More than usual makes the bar longer.</param>
-        public void Show(float value, Color color, bool warn, float clock, float most = Vitals.Full)
-        {
-            _bar.MaxValue = most;
-            _bar.CustomMinimumSize = new Vector2(180f * most / Vitals.Full, 14);
-            _bar.Value = value;
-            _fill.ModulateColor = color;
-            // Pulses while something needs attention.
-            Modulate = warn ? new Color(1f, 1f, 1f, 0.65f + 0.35f * Mathf.Sin(clock * 5f)) : Colors.White;
-        }
-
-        public string Title { set => _label.Text = value; }
-    }
+    public Sign Jobs { get; } = new() { FontSize = 16, Color = Skin.Sun, Side = 1f, Widest = 440f };
 
     private const float Low = 20f;
     private readonly VBoxContainer _meters = new() { Visible = false };
-    private readonly Meter _health = new("Health"), _food = new("Food"), _water = new("Water"), _exposure = new();
+    private readonly Hearts _health = new();
+    private readonly Wheel _food = new("food", 16f, 4f), _water = new("water", 16f, 4f), _cold = new("cold", 16f, 4f), _heat = new("heat", 16f, 4f);
+    private readonly WarmthDial _warmth = new() { Visible = false };
     private readonly Label _weather = new();
     /// <summary>What the last good meal does.</summary>
     private readonly Label _meal = new();
@@ -77,16 +49,17 @@ public partial class Hud : CanvasLayer
     /// <param name="vitals">Null on worlds without needs.</param>
     public void ShowVitals(Vitals? vitals, (float Feels, bool Wet) weather, float clock, bool badAir = false, Trouble trouble = Trouble.None)
     {
-        _meters.Visible = vitals != null;
+        _meters.Visible = _warmth.Visible = vitals != null;
+        _warmth.Feels = weather.Feels;
         if (vitals is not { } v)
             return;
         bool exposed = Mathf.Abs(v.Exposure) >= Vitals.Full - 1f;
-        _health.Show(v.Health, new Color(0.85f, 0.28f, 0.25f), v.Food == 0f || v.Water == 0f || exposed || v.Poison > 0f, clock, v.Most);
-        _food.Show(v.Food, new Color(0.86f, 0.62f, 0.25f), v.Food < Low, clock);
-        _water.Show(v.Water, new Color(0.3f, 0.6f, 0.9f), v.Water < Low, clock);
-        _exposure.Visible = v.Exposure != 0f;
-        _exposure.Title = v.Exposure < 0f ? "Cold" : "Heat";
-        _exposure.Show(Mathf.Abs(v.Exposure), v.Exposure < 0f ? new Color(0.62f, 0.85f, 1f) : new Color(1f, 0.5f, 0.15f), Mathf.Abs(v.Exposure) > 60f, clock);
+        _health.Show(v.Health, v.Most, v.Food == 0f || v.Water == 0f || exposed || v.Poison > 0f || v.Health < Low);
+        _food.Show(v.Food / Vitals.Full, 1f, new Color(1f, 0.66f, 0.26f), v.Food < Low);
+        _water.Show(v.Water / Vitals.Full, 1f, new Color(0.25f, 0.68f, 1f), v.Water < Low);
+        (_cold.Visible, _heat.Visible) = (v.Exposure < 0f, v.Exposure > 0f);
+        _cold.Show(Mathf.Max(0f, -v.Exposure) / Vitals.Full, 1f, new Color(0.68f, 0.90f, 1f), v.Exposure < -60f);
+        _heat.Show(Mathf.Max(0f, v.Exposure) / Vitals.Full, 1f, new Color(1f, 0.42f, 0.16f), v.Exposure > 60f);
         string feels = weather.Feels switch
         {
             < -0.7f => "Freezing", < -Vitals.Pleasant => "Cold", > 0.7f => "Scorching", > Vitals.Pleasant => "Hot", _ => "",
@@ -98,11 +71,12 @@ public partial class Hud : CanvasLayer
         _trouble.Visible = trouble != Trouble.None;
         _meal.Visible = _meal.Text != "";
         _weather.Text = weather.Wet ? feels == "" ? "Wet" : feels + ", wet" : feels;
+        _weather.Visible = _weather.Text != "";
     }
 
-    private readonly VBoxContainer _steed = new() { Visible = false };
+    private readonly PanelContainer _steed = new() { Visible = false };
     private readonly Label _steedName = new(), _lean = new() { HorizontalAlignment = HorizontalAlignment.Center };
-    private readonly Meter _steedBreath = new("Breath"), _steedHealth = new("Health");
+    private readonly Gauge _steedBreath = new("breath", 200f, 10f), _steedHealth = new("heart", 200f, 10f);
 
     /// <summary>How whatever someone flies on is doing, and which way to lean while it tries to throw them off.</summary>
     public void ShowSteed(in MoveState me, float clock)
@@ -123,97 +97,98 @@ public partial class Hud : CanvasLayer
         }
         _steedName.Text = kind.Name;
         float breath = 100f * me.FlyerBreath / kind.Breath;
-        _steedBreath.Show(breath, new Color(0.75f, 0.85f, 0.95f), breath < 25f, clock);
-        _steedHealth.Show(me.FlyerHealth, new Color(0.85f, 0.28f, 0.25f), me.FlyerHealth < 30, clock);
+        _steedBreath.Show(breath / 100f, new Color(0.68f, 0.90f, 1f), breath < 25f);
+        _steedHealth.Show(me.FlyerHealth / Vitals.Full, new Color(0.96f, 0.27f, 0.30f), me.FlyerHealth < 30);
     }
 
-    private readonly VBoxContainer _ship = new() { Visible = false };
-    private readonly Label _shipSpeed = new(), _shipDrive = new(), _shipKeys = new() { Modulate = new Color(1f, 1f, 1f, 0.7f) };
-    private readonly Label _tooHeavy = new() { HorizontalAlignment = HorizontalAlignment.Center, Visible = false };
-    private readonly Meter _throttle = new("Throttle"), _load = new("Weight");
+    private readonly Sign _tooHeavy = new() { FontSize = 19, Plate = Skin.Plate(new Color(0.62f, 0.10f, 0.08f, 0.85f)), Widest = 720f };
+    /// <summary>For how many minutes there was fuel when it was last told, or many.</summary>
+    private int _fuelTold = int.MaxValue;
 
-    /// <summary>How the ship is doing that someone is on. Only whoever steers sees all of it.</summary>
-    /// <param name="speed">In meters per second, ahead and up.</param>
-    public void ShowShip(ShipState? on, bool steers, float ahead, float up, float clock)
+    /// <summary>What someone has to know about the ship they are on: that it sinks, and to whoever steers, that the fuel runs out.</summary>
+    public void ShowShip(ShipState? on, bool steers)
     {
-        _ship.Visible = on != null && steers;
-        _tooHeavy.Visible = on is { Tied: false } && on.Value.Weight > on.Value.Lift;
+        bool sinks = on is { Tied: false } && on.Value.Weight > on.Value.Lift;
+        if (!sinks)
+            _tooHeavy.Text = "";
         if (on is not { } s)
             return;
-        _tooHeavy.Text = $"Too heavy: the ship sinks. It weighs {s.Weight} kg, but its balloons only carry {s.Lift} kg. Repair them, throw something off, or land";
-        if (!steers)
-            return;
-        _shipSpeed.Text = s.Moored ? "Moored. Here it is as safe as your base" : s.Tied ? "Tied up. Away from a mooring post in your base, anyone can take it" : $"{ahead * 3.6f:0} km/h{(s.Throttle < 0 ? ", backwards" : "")}{(up > 0.2f ? ", rising" : up < -0.2f ? ", sinking" : "")}";
-        _throttle.Show(Mathf.Abs(s.Throttle), s.Throttle < 0 ? new Color(0.85f, 0.55f, 0.3f) : new Color(0.45f, 0.75f, 0.9f), false, clock);
-        bool full = s.Weight * 1.05f > s.Lift;
-        _load.Show(s.Lift == 0 ? 100f : Mathf.Min(100f, 100f * s.Weight / s.Lift), full ? new Color(0.85f, 0.28f, 0.25f) : new Color(0.7f, 0.65f, 0.5f), full, clock);
-        string engines = s.Engines == 0 ? "" : s.Minutes == 0 ? "The engines have no fuel. " : $"Fuel for {s.Minutes} min. ";
-        if (s.Engines == 1)
-            engines = engines.Replace("engines have", "engine has");
-        else if (s.Burning > 0 && s.Burning < s.Engines)
-            engines = $"Only {s.Burning} of {s.Engines} engines {(s.Burning == 1 ? "has" : "have")} fuel, for {s.Minutes} min. ";
-        _shipDrive.Text = $"{s.Weight} of {s.Lift} kg. {engines}{(s.Throttle > 0 && s.Wind > 0 ? $"The sails catch {s.Wind}% of the wind" : "")}";
-        _shipKeys.Text = Controls.Say("W and S: throttle, A and D: turn, Space and Ctrl: up and down");
+        if (sinks)
+            _tooHeavy.Text = $"Too heavy: the ship sinks. It weighs {s.Weight} kg, but its balloons only carry {s.Lift} kg. Repair them, throw something off, or land";
+        int fuel = !steers || s.Engines == 0 ? int.MaxValue : s.Minutes;
+        if (fuel <= 1 && fuel < _fuelTold)
+            Say(fuel == 0 ? "No fuel" : "Fuel for 1 more minute", 4f);
+        _fuelTold = fuel;
     }
 
     public override void _Ready()
     {
-        foreach (var part in new Control[] { _shipSpeed, _throttle, _load, _shipDrive, _shipKeys })
-            _ship.AddChild(part);
-        Place(_ship, 0.5f, 1f, new Rect2(-240, -270, 480, 130));
-        _tooHeavy.AddThemeFontSizeOverride("font_size", 20);
-        _tooHeavy.AddThemeColorOverride("font_color", new Color(1f, 0.6f, 0.4f));
-        Place(_tooHeavy, 0.5f, 0.2f, new Rect2(-400, 0, 800, 30));
-        foreach (var part in new Control[] { _steedName, _steedBreath, _steedHealth })
-            _steed.AddChild(part);
-        Place(_steed, 0.5f, 1f, new Rect2(-135, -210, 270, 84));
-        _lean.AddThemeFontSizeOverride("font_size", 34);
-        _lean.AddThemeConstantOverride("outline_size", 8);
-        _lean.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 0.6f));
-        Place(_lean, 0.5f, 0.36f, new Rect2(-400, 0, 800, 90));
+        // What one rides has its instruments at the lower right, so that the way ahead stays free.
+        void Panel(PanelContainer panel, params Control[] parts)
+        {
+            Skin.Glass(panel, 16f, window: false);
+            var box = new VBoxContainer();
+            box.AddThemeConstantOverride("separation", 6);
+            foreach (var part in parts)
+                box.AddChild(part);
+            panel.AddChild(box);
+            (panel.GrowHorizontal, panel.GrowVertical) = (Control.GrowDirection.Begin, Control.GrowDirection.Begin);
+            Place(panel, 1f, 1f, new Rect2(-24, -158, 0, 0));
+        }
+        Place(_tooHeavy, 0.5f, 0.2f, new Rect2(0, 0, 0, 0));
+        Skin.Head(_steedName, 17);
+        Panel(_steed, _steedName, _steedBreath, _steedHealth);
+        _lean.AddThemeFontOverride("font", Skin.Title);
+        _lean.AddThemeFontSizeOverride("font_size", 32);
+        Skin.Float(_lean);
+        Place(_lean, 0.5f, 0.27f, new Rect2(-400, 0, 800, 90));
+        _scrim.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        _scrim.Material = Skin.Blur;
+        AddChild(_scrim);
         _fade.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         AddChild(_fade);
-        _from.AddThemeFontOverride("font", Skin.Title);
-        _from.AddThemeFontSizeOverride("font_size", 44);
-        _from.AddThemeColorOverride("font_color", new Color(1f, 0.25f, 0.2f));
-        AddChild(_from);
+        _hurt.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        _hurt.Material = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/vignette.gdshader") };
+        AddChild(_hurt);
+        Place(_from, 0.5f, 0.5f, new Rect2(0, 0, 0, 0));
         // Long lines wrap instead of running off the screen.
         Status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         (Status.AnchorRight, Status.OffsetRight) = (1f, -16f);
+        // Out of the way below, where nobody looks who doesn't want to know
+        (Status.AnchorTop, Status.AnchorBottom, Status.OffsetTop, Status.OffsetBottom) = (1f, 1f, -34f, -12f);
+        Status.VerticalAlignment = VerticalAlignment.Bottom;
+        Status.GrowVertical = Control.GrowDirection.Begin;
         Status.AddThemeFontSizeOverride("font_size", 13);
-        Status.Modulate = new Color(1f, 1f, 1f, 0.7f);
+        Skin.Float(Status);
+        Status.Modulate = new Color(1f, 1f, 1f, 0.8f);
         AddChild(Status);
-        foreach (var part in new Control[] { _trouble, _poison, _meal, _weather, _exposure, _health, _food, _water })
+        var needs = new HBoxContainer();
+        needs.AddThemeConstantOverride("separation", 8);
+        foreach (var part in new Control[] { _food, _water, _stamina, _cold, _heat })
+            needs.AddChild(part);
+        _meters.AddThemeConstantOverride("separation", 8);
+        foreach (var part in new Control[] { _health, needs, _meal, _weather, _poison, _trouble })
             _meters.AddChild(part);
-        _trouble.AddThemeColorOverride("font_color", new Color(1f, 0.75f, 0.45f));
-        _poison.AddThemeColorOverride("font_color", new Color(0.6f, 0.9f, 0.35f));
-        _meal.AddThemeColorOverride("font_color", new Color(1f, 0.85f, 0.5f));
-        _meters.GrowVertical = Control.GrowDirection.Begin;
-        _meters.Alignment = BoxContainer.AlignmentMode.End;
-        Place(_meters, 0f, 1f, new Rect2(20, -160, 270, 140));
-        _stamina.AddThemeStyleboxOverride("fill", _fill);
-        Place(_stamina, 0.5f, 1f, new Rect2(-140, -112, 280, 14));
-        _message.AddThemeFontOverride("font", Skin.Title);
-        _message.AddThemeFontSizeOverride("font_size", 23);
-        Place(_message, 0.5f, 0.72f, new Rect2(-500, 0, 1000, 40));
-        Skin.Head(_news, 24);
-        _news.AddThemeColorOverride("font_color", new Color(1f, 0.85f, 0.4f));
-        Place(_news, 0.5f, 0f, new Rect2(-450, 92, 900, 70));
-        _blow.AddThemeFontSizeOverride("font_size", 24);
-        _blow.AddThemeColorOverride("font_color", new Color(1f, 0.92f, 0.65f));
-        Place(_blow, 0.5f, 0.3f, new Rect2(-400, 0, 800, 36));
-        Advice.AddThemeFontSizeOverride("font_size", 18);
-        Advice.AddThemeColorOverride("font_color", new Color(1f, 0.92f, 0.65f));
-        Place(Advice, 0.5f, 0f, new Rect2(-700, 56, 1400, 30));
-        Skin.Head(Island, 20);
-        Place(Island, 0.5f, 0f, new Rect2(-500, 22, 1000, 30));
-        Place(Voice, 1f, 1f, new Rect2(-640, -70, 620, 50));
-        Jobs.AddThemeColorOverride("font_color", new Color(1f, 0.92f, 0.65f));
-        Jobs.AddThemeConstantOverride("outline_size", 6);
-        Jobs.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 0.6f));
-        Place(Jobs, 1f, 0.25f, new Rect2(-520, 0, 500, 120));
-        Prompt.AddThemeFontSizeOverride("font_size", 20);
-        Place(Prompt, 0.5f, 0.6f, new Rect2(-400, 0, 800, 30));
+        Skin.Chip(_trouble, new Color(1f, 0.75f, 0.45f));
+        Skin.Chip(_poison, new Color(0.72f, 1f, 0.45f));
+        Skin.Chip(_meal, Skin.Sun);
+        Skin.Chip(_weather, Colors.White);
+        Place(_meters, 0f, 0f, new Rect2(26, 22, 300, 140));
+        Place(_warmth, 1f, 1f, new Rect2(-100, -150, 76, 76));
+        Place(_message, 0.5f, 1f, new Rect2(0, -152, 0, 0));
+        Place(_news, 0.5f, 0f, new Rect2(0, 102, 0, 0));
+        Place(_blow, 0.5f, 0.3f, new Rect2(0, 0, 0, 0));
+        Place(Advice, 0.5f, 0f, new Rect2(0, 54, 0, 0));
+        Skin.Head(Island, 22);
+        Island.RemoveThemeStyleboxOverride("normal");
+        Skin.Float(Island);
+        Place(Island, 0.5f, 0f, new Rect2(-500, 18, 1000, 30));
+        Skin.Float(Voice);
+        Voice.AddThemeFontSizeOverride("font_size", 15);
+        Place(Voice, 1f, 1f, new Rect2(-660, -70, 636, 50));
+        Place(Jobs, 1f, 0.25f, new Rect2(-20, 0, 0, 0));
+        // Beside the player and not over them
+        Place(Prompt, 0.5f, 0.56f, new Rect2(96, 0, 0, 0));
     }
 
     private void Place(Control c, float x, float y, Rect2 at)
@@ -223,13 +198,13 @@ public partial class Hud : CanvasLayer
         AddChild(c);
     }
 
-    private readonly Label _blow = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly Sign _blow = new() { FontSize = 22, Color = Skin.Sun, Plate = null };
     private float _blowTime;
 
     /// <summary>How a blow ended. It has a line of its own, so that it never hides anything more important.</summary>
     public void ShowBlow(string text) => (_blow.Text, _blowTime) = (text, 1.2f);
 
-    private readonly Label _news = new() { HorizontalAlignment = HorizontalAlignment.Center, AutowrapMode = TextServer.AutowrapMode.WordSmart };
+    private readonly Sign _news = new() { Font = Skin.Title, FontSize = 20, Color = Skin.Sun, Widest = 860f };
     private float _newsTime;
 
     /// <summary>What an admin tells everyone. It has a place of its own and stays for a while.</summary>
@@ -252,16 +227,17 @@ public partial class Hud : CanvasLayer
     }
 
     /// <summary>Points at whatever just hurt the player.</summary>
-    private readonly Label _from = new() { Text = "▲", HorizontalAlignment = HorizontalAlignment.Center, Visible = false };
+    private readonly HurtArc _from = new() { Visible = false };
+    private readonly ColorRect _hurt = new() { Color = Colors.Transparent, MouseFilter = Control.MouseFilterEnum.Ignore };
     private float _hurtTime, _hurtAlpha;
     private float? _hurtFrom;
 
-    /// <summary>The screen turns red for a moment, more so for a heavy blow.</summary>
+    /// <summary>The edges of the screen turn red for a moment, more so for a heavy blow.</summary>
     /// <param name="from">The direction it came from, as a yaw.</param>
     public void ShowHurt(int amount, float? from)
     {
         (_hurtTime, _hurtFrom) = (1f, from);
-        _hurtAlpha = Mathf.Clamp(0.15f + amount / 100f, 0.15f, 0.6f);
+        _hurtAlpha = Mathf.Clamp(0.35f + amount / 60f, 0.35f, 0.95f);
     }
 
     public static string HowTheyWoke(Waking woke) => woke switch
@@ -339,28 +315,32 @@ public partial class Hud : CanvasLayer
     /// <param name="height">The character's height in the world. Far below the clouds, all light fades.</param>
     public void Show(in MoveState state, float height, float delta, float yaw)
     {
-        _stamina.MaxValue = state.MostStamina;
-        _stamina.Value = state.Stamina;
-        _stamina.Visible = state.Stamina < state.MostStamina;
-        _fill.ModulateColor = state.Has(MoveFlags.Exhausted) ? new Color(0.85f, 0.25f, 0.2f) : new Color(0.45f, 0.8f, 0.3f);
+        bool tired = state.Has(MoveFlags.Exhausted);
+        _stamina.Show(state.Stamina / (float)Locomotion.MaxStamina, state.MostStamina / (float)Locomotion.MaxStamina, tired ? Skin.Bad : Skin.Good, tired);
+        _scrim.Modulate = Colors.White with { A = Mathf.MoveToward(_scrim.Modulate.A, Skin.Reading ? 1f : 0f, delta * 6f) };
+        // One thing to read at a time
+        Advice.Visible = Prompt.Visible = Jobs.Visible = !Skin.Reading;
+        _scrim.Visible = _scrim.Modulate.A > 0f;
 
         _messageTime -= delta;
-        _message.Visible = _messageTime > 0f;
+        if (_messageTime <= 0f)
+            _message.Text = "";
         _newsTime -= delta;
-        _news.Visible = _newsTime > 0f;
+        if (_newsTime <= 0f)
+            _news.Text = "";
         _blowTime -= delta;
-        _blow.Visible = _blowTime > 0f;
+        if (_blowTime <= 0f)
+            _blow.Text = "";
         _flash = Mathf.MoveToward(_flash, 0f, delta * 0.5f);
         float dark = Mathf.SmoothStep(-250f, -800f, height);
         _hurtTime = Mathf.MoveToward(_hurtTime, 0f, delta * 1.5f);
-        _fade.Color = _flash > 0f ? _flashColor with { A = _flash } : _hurtTime > 0f ? new Color(0.6f, 0.02f, 0.02f, _hurtAlpha * _hurtTime) : Colors.Black with { A = dark };
+        _fade.Color = _flash > 0f ? _flashColor with { A = _flash } : Colors.Black with { A = dark };
+        _hurt.Color = new Color(0.85f, 0.04f, 0.08f, _hurtAlpha * _hurtTime);
         _from.Visible = _hurtTime > 0f && _hurtFrom != null;
         if (_hurtFrom is not { } from)
             return;
         // Yaw grows to the left, turns on the screen to the right.
-        _from.PivotOffset = _from.Size / 2f;
         _from.Rotation = yaw - from;
-        _from.Position = GetViewport().GetVisibleRect().Size / 2f - _from.Size / 2f + Vector2.Up.Rotated(_from.Rotation) * 150f;
         _from.Modulate = Colors.White with { A = Mathf.Min(1f, _hurtTime * 1.5f) };
     }
 }

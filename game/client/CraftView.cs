@@ -12,7 +12,7 @@ namespace Cloudwall.Game.Client;
 /// <summary>What the player can make and repair, beside the pack. Rows are kept and updated, so that a click is never lost.</summary>
 public partial class CraftView(ClientSession session) : PanelContainer
 {
-    private static readonly Color Enough = new(1, 1, 1, 0.75f), Short = new(1f, 0.6f, 0.4f);
+    private static readonly Color Enough = Skin.Bright with { A = 0.7f }, Short = new(1f, 0.45f, 0.36f);
 
     private sealed record Row(Control Box, ItemPicture Picture, Label Name, Label Needs, Button One, Button? Five);
 
@@ -22,6 +22,8 @@ public partial class CraftView(ClientSession session) : PanelContainer
     private readonly VBoxContainer _list = new();
     private readonly List<Row> _recipes = [];
     private readonly Dictionary<int, Row> _repairs = [];
+    /// <summary>What is being made. Its place stays free otherwise, so that nothing moves away from under the mouse.</summary>
+    private Control _now = null!;
     private double _wait;
     private (bool Bench, bool Fire)? _sortedFor;
     private bool _atFire;
@@ -36,7 +38,7 @@ public partial class CraftView(ClientSession session) : PanelContainer
 
     public override void _Ready()
     {
-        AddThemeStyleboxOverride("panel", Skin.Window());
+        Skin.Glass(this);
         CustomMinimumSize = new Vector2(430, 0);
         var box = new VBoxContainer();
         box.AddThemeConstantOverride("separation", 10);
@@ -47,8 +49,11 @@ public partial class CraftView(ClientSession session) : PanelContainer
         now.AddChild(_doing);
         now.AddChild(_stop);
         _stop.Pressed += session.StopMaking;
+        _progress.CustomMinimumSize = new Vector2(0, 6);
+        _now = now;
+        _hint.AddThemeFontSizeOverride("font_size", 15);
         _hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        _hint.AddThemeColorOverride("font_color", new Color(1, 1, 1, 0.6f));
+        _hint.AddThemeColorOverride("font_color", Skin.Bright with { A = 0.75f });
         var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 430), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         _list.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _list.AddThemeConstantOverride("separation", 8);
@@ -109,6 +114,7 @@ public partial class CraftView(ClientSession session) : PanelContainer
         var making = session.Making;
         _doing.Text = making != null ? Doing(0).Split(" 0%")[0] : "Not making anything";
         _stop.Disabled = making == null;
+        _now.Modulate = _progress.Modulate = Colors.White with { A = making == null ? 0.45f : 1f };
         var recipes = session.Data.Recipes;
         while (_recipes.Count < recipes.Count)
         {
@@ -196,6 +202,7 @@ public partial class CraftView(ClientSession session) : PanelContainer
         Button Add(string label, Action act)
         {
             var button = new Button { Text = label, FocusMode = FocusModeEnum.None, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+            button.AddThemeFontSizeOverride("font_size", 15);
             button.Pressed += act;
             box.AddChild(button);
             return button;

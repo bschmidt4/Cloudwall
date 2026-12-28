@@ -55,7 +55,7 @@ public partial class TradeView(ClientSession session) : PanelContainer
 
     public override void _Ready()
     {
-        AddThemeStyleboxOverride("panel", Skin.Window());
+        Skin.Glass(this);
         CustomMinimumSize = new Vector2(500, 0);
         var box = new VBoxContainer();
         box.AddThemeConstantOverride("separation", 8);

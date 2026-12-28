@@ -11,6 +11,7 @@ public partial class KeysView : PanelContainer
         ("W A S D", "Move"), ("Shift", "Sprint"), ("Space", "Jump. In the air, open and fold a glider"), ("Ctrl", "Roll the way you move. Also lets go of a cliff, dives and flies down"), ("1 to 8", "Choose what to hold"),
         ("Left click", "Attack, use a tool, eat, drink or fish. Hold it to strike harder or to draw a bow"), ("Right click", "Guard, lower a bow, dig or plant"),
         ("E", "Pick up, harvest, feed, ride, drink, open, exchange names, or put what you hold on a fire or into a pot"), ("F", "Raise the ground"), ("R", "Turn a piece, or load and fire a cannon"), ("B", "Build airships, and save designs of your own"), ("X", "Take down with a hammer, pull up a plant, lift a boat, or take food out of a pot"),
+        ("Space and Ctrl", "At the helm of an airship: up and down. W and S set how fast it goes, A and D turn it, X ties it up"),
         ("H", "Call your flying animal. Whistling into the microphone does the same"), ("Tab", "Pack and making things"), ("T", "Talk, while the microphone is closed"), ("Y", "Whisper, talk or shout"), ("O", "Open or close the microphone"), ("M", "Mute whoever you look at"),
         ("Wheel", "Zoom"), ("/", "Show or hide these keys"), ("Esc", "Settings, and leaving"),
     ];
@@ -29,7 +30,7 @@ public partial class KeysView : PanelContainer
     {
         Visible = false;
         MouseFilter = MouseFilterEnum.Ignore;
-        AddThemeStyleboxOverride("panel", Skin.Window(20f));
+        Skin.Glass(this, 24f);
         SetAnchorsPreset(LayoutPreset.Center);
         (GrowHorizontal, GrowVertical) = (GrowDirection.Both, GrowDirection.Both);
         var both = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -42,6 +43,21 @@ public partial class KeysView : PanelContainer
 
     public KeysView() : this(false, false) { }
 
+    /// <summary>Such as "K, U" or "F1 to F5", with each key as one, and the words between them left as they are.</summary>
+    private static HBoxContainer Caps(string keys)
+    {
+        var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        row.AddThemeConstantOverride("separation", 4);
+        if (keys.EndsWith(" click") || keys.StartsWith("Left of"))
+        {
+            row.AddChild(Skin.Cap(keys));
+            return row;
+        }
+        foreach (string word in keys.Replace(",", "").Split(' '))
+            row.AddChild(word is "to" or "and" ? Skin.Caption(word) : Skin.Cap(Controls.NameOf(word)));
+        return row;
+    }
+
     private static VBoxContainer Column(string head, (string Keys, string What)[] lines)
     {
         var box = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -51,17 +67,13 @@ public partial class KeysView : PanelContainer
         box.AddChild(title);
         var grid = new GridContainer { Columns = 2, MouseFilter = MouseFilterEnum.Ignore };
         grid.AddThemeConstantOverride("h_separation", 18);
-        grid.AddThemeConstantOverride("v_separation", 3);
+        grid.AddThemeConstantOverride("v_separation", 4);
         foreach (var (keys, what) in lines)
         {
-            var name = new Label { Text = string.Join(' ', keys.Split(' ').Select(Controls.NameOf)) };
-            name.AddThemeColorOverride("font_color", new Color(1f, 0.85f, 0.4f));
+            grid.AddChild(Caps(keys));
             var does = new Label { Text = Controls.Say(what) };
-            foreach (var label in new[] { name, does })
-            {
-                label.AddThemeFontSizeOverride("font_size", 14);
-                grid.AddChild(label);
-            }
+            does.AddThemeFontSizeOverride("font_size", 15);
+            grid.AddChild(does);
         }
         box.AddChild(grid);
         return box;
