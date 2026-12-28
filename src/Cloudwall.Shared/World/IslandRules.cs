@@ -12,7 +12,8 @@ namespace Cloudwall.Shared.World;
 /// <param name="Below">How much lower than the cliffs they pass.</param>
 /// <param name="WindAbove">How far above the cliffs their wind carries a glider.</param>
 /// <param name="Far">Those that only mounts and ships can reach, or null if there are none.</param>
-public sealed record IslandRules(int Count, float LeastRadius, float MostRadius, float LeastStay, float MostStay, float Falls, float LeastGap, float MostGap, float Reach, float LostAt, float GoneAt, float Below, float WindAbove, FarRules? Far = null)
+/// <param name="Wrecks">On how many of them there is a wrecked ship, from 0 to 1, if there is room for it.</param>
+public sealed record IslandRules(int Count, float LeastRadius, float MostRadius, float LeastStay, float MostStay, float Falls, float LeastGap, float MostGap, float Reach, float LostAt, float GoneAt, float Below, float WindAbove, FarRules? Far = null, float Wrecks = 0f)
 {
     /// <summary>What is wrong with them, or null.</summary>
     public string? Problem =>
@@ -24,6 +25,7 @@ public sealed record IslandRules(int Count, float LeastRadius, float MostRadius,
         : !(Reach > MostGap && LostAt > Reach && GoneAt >= LostAt + 20f && GoneAt <= 1000f) ? "reach, lostAt and goneAt must each be more than the one before, and goneAt at most 1000"
         : Below is not (>= 0f and <= 50f) ? "below must be 0 to 50"
         : WindAbove is not (>= 0f and <= 100f) ? "windAbove must be 0 to 100"
+        : Wrecks is not (>= 0f and <= 1f) ? "wrecks must be 0 to 1"
         : Far?.Problem is { } problem ? $"far: {problem}"
         : null;
 }
@@ -50,5 +52,6 @@ public sealed record FarRules(int Count, float LeastRadius, float MostRadius, fl
 /// <param name="Stocked">Whether its chests have been filled. That happens once.</param>
 /// <param name="Puzzle">How the stones of its puzzle stand, or null if nobody has made it up yet.</param>
 /// <param name="Open">Whether the puzzle was solved.</param>
+/// <param name="HeldFor">For how many more ticks someone holds it in its place.</param>
 /// <param name="FallsIn">In how many ticks it falls, or null if it never does.</param>
-public sealed record SavedIsland(ushort Id, uint Seed, ulong Secret, System.Numerics.Vector3 At, System.Numerics.Vector3 Velocity, float Radius, float Wind, GoneProps Gone = default, bool Stocked = false, byte[]? Puzzle = null, bool Open = false, int? FallsIn = null);
+public sealed record SavedIsland(ushort Id, uint Seed, ulong Secret, System.Numerics.Vector3 At, System.Numerics.Vector3 Velocity, float Radius, float Wind, GoneProps Gone = default, bool Stocked = false, byte[]? Puzzle = null, bool Open = false, int? FallsIn = null, int HeldFor = 0);

@@ -38,6 +38,7 @@ public sealed class BuildingCollision
         map.Added += Add;
         map.Removed += Remove;
         map.Changed += Change;
+        map.Lifted += Lift;
     }
 
     /// <summary>The piece that a ray or shape ran into, or 0.</summary>
@@ -69,6 +70,13 @@ public sealed class BuildingCollision
         return new Transform3D(new Basis(new Quaternion(turn.X, turn.Y, turn.Z, turn.W)), at.ToGodot());
     }
 
+    private void Lift(Building building)
+    {
+        foreach (var piece in building.Pieces)
+            if (_bodies.TryGetValue(piece.Id, out var body))
+                PhysicsServer3D.BodySetState(body, PhysicsServer3D.BodyState.Transform, PoseOf(building, piece));
+    }
+
     private void Remove(Building building, Piece piece)
     {
         if (!_bodies.Remove(piece.Id, out var body))
@@ -88,6 +96,7 @@ public sealed class BuildingCollision
         _map.Added -= Add;
         _map.Removed -= Remove;
         _map.Changed -= Change;
+        _map.Lifted -= Lift;
         foreach (var body in _bodies.Values)
             PhysicsServer3D.FreeRid(body);
         _bodies.Clear();

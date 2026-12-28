@@ -14,6 +14,7 @@ internal sealed partial class ServerTerrain
     private readonly List<Cellar> _newCellars = [];
     private readonly Dictionary<uint, string> _cellarOwners = [];
     private readonly List<(uint, string)> _newOwners = [];
+    private readonly HashSet<uint> _lifted = [];
     /// <summary>When each picked plant and find is back, in seconds since 1970.</summary>
     private readonly Dictionary<PropId, long> _picked = [];
     private readonly HashSet<PropId> _plantsToSave = [];
@@ -62,6 +63,9 @@ internal sealed partial class ServerTerrain
         map.Changed += MarkDirty;
         map.Flora.Changed += tile => _taken.Add(tile);
     }
+
+    /// <summary>The ground rose with a cellar in it.</summary>
+    public void Lifted(uint cellar) => _lifted.Add(cellar);
 
     /// <summary>The key of whoever dug a cellar, or null if it is nobody's.</summary>
     public string? OwnerOf(uint cellar) => _cellarOwners.GetValueOrDefault(cellar);
@@ -133,6 +137,10 @@ internal sealed partial class ServerTerrain
         changes.CellarOwners.AddRange(_newOwners);
         _newOwners.Clear();
         CollectRock(changes);
+        foreach (uint id in _lifted)
+            if (Map.CellarOf(id) is { } lifted)
+                changes.LiftedCellars.Add((id, lifted.Height));
+        _lifted.Clear();
         foreach (var (x, z) in _taken)
             changes.GoneProps.Add((x, z, Map.Flora.GoneIn((x, z))));
         _taken.Clear();

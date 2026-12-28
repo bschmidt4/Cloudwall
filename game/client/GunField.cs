@@ -125,7 +125,7 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
             Prompt = session.Making != null ? "" : session.Ropes.Any(r => r.Ballista == rope && (r.Who != 0 || r.Catch != 0)) ? "R: cut the rope and let them fall" : "R: cut the rope";
             return;
         }
-        if (cannon == null || session.Data.GunOf(cannon.Shape) is not { } rules)
+        if (cannon == null || session.Data.GunOf(cannon.Kind) is not { } rules)
             return;
         string gun = cannon.Shape == PieceShape.Ballista ? "ballista" : "cannon";
         if (session.Ropes.Any(r => r.Ballista == cannon.Id))

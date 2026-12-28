@@ -150,6 +150,7 @@
   { "id": "flame", "kind": "card", "size": 128 },
   { "id": "smoke", "kind": "card", "size": 128 },
   { "id": "wing", "kind": "card", "size": 224, "fill": true, "contrast": 0.6, "tint": [1.2, 1.2, 1.2] },
+  { "id": "figures", "kind": "figures" },
   { "id": "tail", "kind": "card", "size": 128, "fill": true, "contrast": 0.7, "tint": [1.15, 1.15, 1.15] },
   { "id": "icons-1", "kind": "icons", "size": 64, "names": ["coin", "branch", "stone", "plank", "berries", "mushroom", "root", "herb", "grain", "acorn", "pine_cone", "raw_meat", "trout", "carp", "moonfin", "hide"] },
   { "id": "icons-2", "kind": "icons", "size": 64, "names": ["thick_hide", "fang", "bear_fur", "shell", "venom", "stone_scale", "spotted_hide", "toad_skin", "ember_hide", "reed", "lotus", "fruit", "black_glass", "sky_iron", "iron_ore", "iron"] },

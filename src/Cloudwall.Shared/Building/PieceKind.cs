@@ -5,7 +5,9 @@ using Cloudwall.Shared.Net;
 
 namespace Cloudwall.Shared.Building;
 
-public enum PieceShape : byte { Foundation, Floor, Wall, Window, Doorway, Door, Stairs, Roof, Gable, Pillar, Chest, Hatch, Bed, Keel, Balloon, Sail, Engine, Helm, Post, Cannon, Prow, WideProw, GreatProw, HalfProw, HalfWideProw, HalfGreatProw, HalfWall, MastSail, Ballista, QuarterWall }
+public enum PieceShape : byte { Foundation, Floor, Wall, Window, Doorway, Door, Stairs, Roof, Gable, Pillar, Chest, Hatch, Bed, Keel, Balloon, Sail, Engine, Helm, Post, Cannon, Prow, WideProw, GreatProw, HalfProw, HalfWideProw, HalfGreatProw, HalfWall, MastSail, Ballista, QuarterWall,
+    /// <summary>Hangs on the tip of a bow. Its turn is not a direction, but how many cells wide that bow is, less one.</summary>
+    Figurehead }
 
 public enum PieceMaterial : byte { Wood, Stone }
 
@@ -14,7 +16,14 @@ public enum PieceMaterial : byte { Wood, Stone }
 /// <param name="OnLand">Whether it can be part of a house, and of a ship.</param>
 /// <param name="Lift">How many kilograms a balloon carries.</param>
 /// <param name="Push">How hard a sail or an engine pushes. With as much as the ship weighs in tons, it reaches half of the top speed.</param>
-public sealed record PieceKind(byte Index, ItemKind Item, PieceShape Shape, PieceMaterial Material, bool OnLand = true, bool OnShips = false, int Lift = 0, float Push = 0f);
+/// <param name="Like">For what is only found: the plain piece that can stand in for it, and that repairs go by. Null if there is none.</param>
+public sealed record PieceKind(byte Index, ItemKind Item, PieceShape Shape, PieceMaterial Material, bool OnLand = true, bool OnShips = false, int Lift = 0, float Push = 0f, PieceKind? Like = null)
+{
+    /// <summary>What makes it different from all others, for what was found.</summary>
+    public Find Find => Item.Find;
+    /// <summary>What anyone could build in its place. Null for a find that nothing stands in for.</summary>
+    public PieceKind? Plain => Item.Found ? Like : this;
+}
 
 /// <summary>How much of its strength a piece loses compared with the one that holds it up. Foundations have 100, and 0 falls.</summary>
 /// <param name="Up">Standing on top of it.</param>
@@ -35,10 +44,10 @@ public sealed record BuildRules(int ClaimReach, int StartClear, int FullRefundMi
 }
 
 /// <summary>Why something can't be built, taken down or used.</summary>
-public enum BuildProblem : byte { None, Taken, Unsupported, NeedsDoorway, NeedsFloor, Uneven, Blocked, TooFar, Claimed, NearStart, Full, Private, NotEmpty, NeedsHammer, HandsFull, Soil, TooManyCrops, TreesTooClose, Materials, TooThin, BuiltAbove, NotYours, TunnelsFull, PackFull, NearCave, Littered, TakenBed, JustHit, NotHere, NearArrivals, OnlyOnShips, NotOnShips, ShipTooLarge, OneHelm, FirstKeel, TooManyShips, HelmTaken, OnlyFuel, NoShore, OwnShip, Crewed, NeedsMast }
+public enum BuildProblem : byte { None, Taken, Unsupported, NeedsDoorway, NeedsFloor, Uneven, Blocked, TooFar, Claimed, NearStart, Full, Private, NotEmpty, NeedsHammer, HandsFull, Soil, TooManyCrops, TreesTooClose, Materials, TooThin, BuiltAbove, NotYours, TunnelsFull, PackFull, NearCave, Littered, TakenBed, JustHit, NotHere, NearArrivals, OnlyOnShips, NotOnShips, ShipTooLarge, OneHelm, FirstKeel, TooManyShips, HelmTaken, OnlyFuel, NoShore, OwnShip, Crewed, NeedsMast, NeedsProw, OneFigurehead }
 
 /// <summary>Which place in a building's grid something takes. Only one thing fits in each.</summary>
-public enum SlotKind : byte { Cell, Edge, Volume, Corner, Door, Against, Mast }
+public enum SlotKind : byte { Cell, Edge, Volume, Corner, Door, Against, Mast, Bow }
 
 public readonly record struct Slot(SlotKind Kind, int X, int Level, int Z, int Side = 0);
 
@@ -130,6 +139,9 @@ public static class PieceForm
     public const float DoorWidth = 1.2f, DoorHeight = 2.3f;
     public static readonly Vector3 ChestSize = new(1.2f, 0.8f, 0.6f), BedSize = new(2f, 0.5f, 0.9f), HelmSize = new(0.8f, 1.1f, 0.4f), EngineSize = new(1.4f, 1.2f, 1.4f), PostSize = new(0.45f, 1.5f, 0.45f), CannonSize = new(1f, 1.2f, 1.2f), BallistaSize = new(1f, 0.8f, 1.2f);
     /// <summary>How thick a keel is, and how far the beam below it reaches down.</summary>
+    /// <summary>How large the part of a figurehead is that anyone runs into, and how high above the deck its middle is.</summary>
+    public static readonly Vector3 FigureSize = new(0.7f, 1.2f, 1.3f);
+    public const float FigureHeight = 0.7f;
     public const float KeelThick = 0.4f, KeelDepth = 0.9f;
     public const float BalloonWidth = 2.5f;
     /// <summary>How high half a wall is, and how wide a sail on a mast.</summary>
@@ -161,7 +173,7 @@ public static class PieceForm
     public static bool SeenPast(PieceShape shape) => OnFloor(shape) || shape is PieceShape.Engine or PieceShape.Post;
 
     /// <summary>Whether turning it makes any difference.</summary>
-    public static bool Turns(PieceShape shape) => OnEdge(shape) || shape is PieceShape.Stairs or PieceShape.Roof or PieceShape.Chest or PieceShape.Bed or PieceShape.Cannon or PieceShape.Ballista or PieceShape.MastSail || Prow.Is(shape);
+    public static bool Turns(PieceShape shape) => OnEdge(shape) || shape is PieceShape.Stairs or PieceShape.Roof or PieceShape.Chest or PieceShape.Bed or PieceShape.Cannon or PieceShape.Ballista or PieceShape.MastSail or PieceShape.Figurehead || Prow.Is(shape);
 
     /// <summary>What part of the grid a piece takes up on the map, from the first line of it to the last.</summary>
     public static (int X0, int X1, int Z0, int Z1) SpanOf(PieceShape shape, in Place p) => OnCorner(shape) ? (p.X, p.X, p.Z, p.Z)
@@ -170,6 +182,7 @@ public static class PieceForm
 
     public static Slot SlotOf(PieceShape shape, in Place p) => shape switch
     {
+        PieceShape.Figurehead => new Slot(SlotKind.Bow, p.X, p.Level, p.Z),
         PieceShape.Foundation or PieceShape.Floor or PieceShape.Keel => new Slot(SlotKind.Cell, p.X, p.Level, p.Z),
         PieceShape.Stairs or PieceShape.Roof or PieceShape.Balloon or PieceShape.Sail or PieceShape.Engine or PieceShape.Post => new Slot(SlotKind.Volume, p.X, p.Level, p.Z),
         _ when Prow.Is(shape) => new Slot(SlotKind.Cell, p.X, p.Level, p.Z),
@@ -186,6 +199,9 @@ public static class PieceForm
         Vector3 corner = new(p.X * Grid, p.Level * Grid, p.Z * Grid);
         if (OnCorner(shape))
             return (corner, Yaw(p.Turn));
+        // At the tip of the bow, which is above the middle of all its cells
+        if (shape == PieceShape.Figurehead)
+            return (corner + new Vector3(Half * (p.Turn + 1), 0f, 0f), Quaternion.Identity);
         if (OnEdge(shape))
             return (corner + ((p.Turn & 1) == 0 ? new Vector3(Half, 0f, 0f) : new Vector3(0f, 0f, Half)), Yaw((p.Turn & 1) + (p.Turn & 2)));
         // In the middle of all its cells
@@ -201,6 +217,7 @@ public static class PieceForm
         PieceShape.Foundation or PieceShape.Floor or PieceShape.Keel => Vector3.Zero,
         _ when Prow.Is(shape) => Vector3.Zero,
         PieceShape.HalfWall or PieceShape.QuarterWall => new Vector3(0f, WallHeight(shape) / 2f, 0f),
+        PieceShape.Figurehead => new Vector3(0f, FigureHeight, -FigureSize.Z / 2f),
         PieceShape.Helm => new Vector3(0f, HelmSize.Y / 2f, -Half + HelmSize.Z / 2f + 0.3f),
         PieceShape.Cannon => new Vector3(0f, CannonSize.Y / 2f, -Half + CannonSize.Z / 2f + 0.15f),
         PieceShape.Ballista => new Vector3(0f, BallistaSize.Y / 2f, -Half + BallistaSize.Z / 2f + 0.15f),
@@ -261,6 +278,8 @@ public static class PieceForm
                 return [Box(-0.12f, 0.12f, 0f, Grid, 0f, 0.24f)];
             case PieceShape.Engine:
                 return [new SolidBox(Middle(shape), EngineSize, Quaternion.Identity), Box(-0.2f, 0.2f, EngineSize.Y, 2.4f, -0.4f, 0.4f)];
+            case PieceShape.Figurehead:
+                return [new SolidBox(Middle(shape), FigureSize, Quaternion.Identity)];
             case PieceShape.Helm:
                 return [new SolidBox(Middle(shape), HelmSize, Quaternion.Identity)];
             case PieceShape.Cannon:

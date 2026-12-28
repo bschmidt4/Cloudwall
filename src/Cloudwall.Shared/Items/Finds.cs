@@ -29,10 +29,22 @@ public enum BladeForm : byte { None, Straight, Leaf, Broad, Curved, Cleaver, Fla
     // Things to throw
     Smooth, Studded, Hollow, Faceted,
     // What decides by luck
-    Dice, TwoFates, Deck, MusicBox, Jar }
+    Dice, TwoFates, Deck, MusicBox, Jar,
+    // Figureheads
+    Serpent, Stag, Raptor, Ram, Shark, Kraken,
+    // Engines of ships
+    Drum, Bellows, Heart,
+    // Their cannons
+    LongGun, Stout, Dragon,
+    // Their wheels
+    Spoked, Horned, SunWheel,
+    // Their sails
+    Square, Swallowtail, WingSail }
 
 /// <summary>What a find is good for. Which one it is follows from its form.</summary>
-public enum FindSort : byte { Blade, Fruit, Spear, Club, Bow, Shield, Staff, Charm, Metal, Engine, Orb, Luck }
+public enum FindSort : byte { Blade, Fruit, Spear, Club, Bow, Shield, Staff, Charm, Metal, Engine, Orb, Luck,
+    // Parts of ships, from here to the last of them
+    Figurehead, ShipEngine, ShipCannon, Helm, Sail }
 
 public enum Stuff : byte { None, Iron, Bronze, BlackIron, PaleSteel, Bone, SkyIron, StarGlass, Ember, Moonstone, StormCopper,
     // Only as metal to forge. Nothing that lies around is made of these.
@@ -76,7 +88,7 @@ public sealed record FindRules(float Odd, float Relic, float Wonder, float Sprea
 /// <param name="Length">From 0 to 255, like the other measurements.</param>
 /// <param name="Bend">How far it bends back.</param>
 /// <param name="Might">How strong it is among those of its grade.</param>
-/// <param name="Deed">What a staff does, what wakes a charm, or what a thing to throw does where it lands. 0 for all else.</param>
+/// <param name="Deed">What a staff or a figurehead does, what wakes a charm, or what a thing to throw does where it lands. 0 for all else.</param>
 /// <param name="Twist">How a staff does it, or what a charm does.</param>
 /// <param name="Cost">What that takes, for charms.</param>
 /// <param name="First">The beginning of its name, and <paramref name="Second"/> the end.</param>
@@ -104,6 +116,11 @@ public readonly partial record struct Find(FindGrade Grade, BladeForm Form, Stuf
         new("Jet", 0f, 1f, 1f, Family: FindSort.Engine), new("Kicker", 0f, 1f, 1f, Family: FindSort.Engine), new("Lifter", 0f, 1f, 1f, Family: FindSort.Engine),
         new("Bouncing", 0f, 0.8f, 1f, Family: FindSort.Orb), new("Sticking", 0f, 1.1f, 1f, Family: FindSort.Orb), new("Floating", 0f, 0.4f, 1f, Family: FindSort.Orb), new("Heavy", 0f, 1.8f, 1f, Family: FindSort.Orb),
         new("dice", 0f, 1f, 1f, Family: FindSort.Luck), new("coin of two fates", 0f, 1f, 1f, Family: FindSort.Luck), new("Deck of cards", 0f, 1f, 1f, Family: FindSort.Luck), new("music box", 0f, 1f, 1f, Family: FindSort.Luck), new("jar", 0f, 1f, 1f, Family: FindSort.Luck),
+        new("serpent", 0f, 1f, 1f, Family: FindSort.Figurehead), new("stag", 0f, 1f, 1f, Family: FindSort.Figurehead), new("bird of prey", 0f, 0.8f, 1f, Family: FindSort.Figurehead), new("ram", 0f, 1.2f, 1f, Family: FindSort.Figurehead), new("shark", 0f, 1.1f, 1f, Family: FindSort.Figurehead), new("kraken", 0f, 1f, 1f, true, FindSort.Figurehead),
+        new("Drum", 0f, 1f, 1f, Family: FindSort.ShipEngine), new("Bellows", 0f, 0.85f, 1f, Family: FindSort.ShipEngine), new("Beating heart", 0f, 1f, 1f, true, FindSort.ShipEngine),
+        new("Long", 0f, 1f, 1f, Family: FindSort.ShipCannon), new("Stout", 0f, 1.25f, 1f, Family: FindSort.ShipCannon), new("Dragon-mouthed", 0f, 1.1f, 1f, true, FindSort.ShipCannon),
+        new("Spoked", 0f, 1f, 1f, Family: FindSort.Helm), new("Horned", 0f, 1f, 1f, Family: FindSort.Helm), new("Sun-shaped", 0f, 1f, 1f, true, FindSort.Helm),
+        new("Square", 0f, 1f, 1f, Family: FindSort.Sail), new("Swallow-tailed", 0f, 1f, 1f, Family: FindSort.Sail), new("Wing-shaped", 0f, 0.9f, 1f, true, FindSort.Sail),
     ];
 
     private static readonly StuffKind[] StuffKinds =
@@ -156,6 +173,11 @@ public readonly partial record struct Find(FindGrade Grade, BladeForm Form, Stuf
         FindSort.Engine => $"{Shape.Name} of {Of.Name}",
         FindSort.Orb => $"{Shape.Name} ball of {Of.Name}",
         FindSort.Luck => Form == BladeForm.Deck ? Shape.Name : Form == BladeForm.Jar ? $"Sealed {Of.Name} jar" : $"{char.ToUpperInvariant(Of.Name[0])}{Of.Name[1..]} {Shape.Name}",
+        FindSort.Figurehead => $"{char.ToUpperInvariant(Of.Name[0])}{Of.Name[1..]} {Shape.Name}",
+        FindSort.ShipEngine => $"{Shape.Name} engine of {Of.Name}",
+        FindSort.ShipCannon => $"{Shape.Name} ship cannon of {Of.Name}",
+        FindSort.Helm => $"{Shape.Name} wheel of {Of.Name}",
+        FindSort.Sail => $"{Shape.Name} sail with rings of {Of.Name}",
         var other => $"{Shape.Name} {Of.Name} {other.ToString().ToLowerInvariant()}",
     };
     /// <summary>Only what is rare has a name of its own.</summary>

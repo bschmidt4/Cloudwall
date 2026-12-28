@@ -14,7 +14,7 @@ public readonly record struct GroundRect(int MinX, int MinZ, int MaxX, int MaxZ)
 /// The land plus every change made to it. Each 64 m tile keeps one grid of changes, so digging the
 /// same spot a thousand times takes no more space than digging it once.
 /// </summary>
-public sealed partial class TerrainMap(LandMap land)
+public sealed partial class TerrainMap
 {
     public const int TileSize = 64;
     /// <summary>Heights change in steps of 1/64 m.</summary>
@@ -35,8 +35,21 @@ public sealed partial class TerrainMap(LandMap land)
     private readonly List<Cellar> _cellars = [];
     private readonly Dictionary<(int X, int Z), List<Cellar>> _cellarsByTile = [];
 
-    public LandMap Land { get; } = land;
-    public Flora Flora { get; } = new(land);
+    /// <summary>Tiles with a hill or wall on them that can be seen from far away.</summary>
+    private readonly HashSet<(int X, int Z)> _raised = [];
+    private const int Tall = 3 * 64;
+    /// <summary>How far below the surface someone still counts as standing on it.</summary>
+    public const float StandingSlack = 0.25f;
+
+    public TerrainMap(LandMap land)
+    {
+        Land = land;
+        Flora = new Flora(land) { Ground = HeightAt };
+    }
+
+    public LandMap Land { get; }
+    public Flora Flora { get; }
+    public IReadOnlyCollection<(int X, int Z)> RaisedTiles => _raised;
     public IReadOnlyList<Cellar> Cellars => _cellars;
     public IEnumerable<(int X, int Z)> ChangedTiles => _tiles.Keys;
 
@@ -72,6 +85,28 @@ public sealed partial class TerrainMap(LandMap land)
         return near * (1 - v) + far * v;
     }
 
+    /// <summary>How much higher a point is than when the world was made, in steps of 1/64 m.</summary>
+    internal int ChangeAt(int x, int z) => _tiles.TryGetValue(TileOf(x, z), out var tile) ? tile.Change[IndexOf(x, z)] : 0;
+
+    /// <summary>How much higher some ground is than when the world was made, in meters.</summary>
+    public float RiseAt(int x, int z) => ChangeAt(x, z) * Step;
+
+    /// <summary>Changes one point. Call <see cref="Lifted"/> once all are done.</summary>
+    internal void SetChange(int x, int z, short change)
+    {
+        Edit(x, z).Change[IndexOf(x, z)] = change;
+        if (change > Tall)
+            _raised.Add(TileOf(x, z));
+    }
+
+    /// <summary>Tells everyone that ground rose, and takes the trees on it along.</summary>
+    /// <param name="slack">How far off the trees may be.</param>
+    internal void Lifted(in GroundRect rect, float slack)
+    {
+        Flora.Follow(rect, slack);
+        Changed?.Invoke(rect);
+    }
+
     private Tile Edit(int x, int z)
     {
         var key = TileOf(x, z);
@@ -95,11 +130,13 @@ public sealed partial class TerrainMap(LandMap land)
                     continue;
                 int amount = (int)MathF.Round(BrushDepth * falloff / Step) * (raise ? 1 : -1);
                 ref short change = ref Edit(x, z).Change[IndexOf(x, z)];
-                short next = (short)Math.Clamp(change + amount, -MaxChange, MaxChange);
+                short next = (short)Math.Clamp(change + amount, Math.Min((int)change, -MaxChange), Math.Max((int)change, MaxChange));
                 // A tunnel below keeps its ceiling.
                 if (next == change || (!raise && Land.HeightAt(x, z) + next * Step < LeastHeightAt(x, z)))
                     continue;
                 change = next;
+                if (next > Tall)
+                    _raised.Add(TileOf(x, z));
                 (minX, minZ) = (Math.Min(minX, x), Math.Min(minZ, z));
                 (maxX, maxZ) = (Math.Max(maxX, x), Math.Max(maxZ, z));
             }
@@ -166,6 +203,44 @@ public sealed partial class TerrainMap(LandMap land)
             }
     }
 
+    /// <summary>How often a cellar was moved, so that whoever keeps track of them knows when to look.</summary>
+    public int CellarsMoved { get; private set; }
+
+    private void Replace(uint id, Func<Cellar, Cellar> change)
+    {
+        CellarsMoved++;
+        void In(List<Cellar> list)
+        {
+            for (int i = 0; i < list.Count; i++)
+                if (list[i].Id == id)
+                    list[i] = change(list[i]);
+        }
+        In(_cellars);
+        foreach (var list in _cellarsByTile.Values)
+            In(list);
+        if (_rock.TryGetValue(id, out var rock))
+            rock.Cellar = change(rock.Cellar);
+    }
+
+    /// <summary>Lifts a cellar or cave and its tunnels. The ground above has to rise just as much.</summary>
+    internal void LiftCellar(uint id, float up) => Replace(id, c => c with { Height = c.Height + up });
+
+    /// <summary>The cellar or cave with this number, if it is known.</summary>
+    public Cellar? CellarOf(uint id) => _cellars.Find(c => c.Id == id) is { Id: not 0 } found ? found : null;
+
+    /// <summary>All the ground above a cellar and what is dug around it.</summary>
+    public GroundRect[] GroundOver(in Cellar cellar)
+    {
+        var rects = new List<GroundRect> { new(cellar.MinX - 1, cellar.MinZ - 1, cellar.MaxX + 1, cellar.MaxZ + 1) };
+        foreach (var cell in DugFrom(cellar.Id))
+        {
+            var corner = Tunnels.CornerOf(cellar, cell);
+            const int around = 1;
+            rects.Add(new GroundRect((int)corner.X - around, (int)corner.Y - around, (int)(corner.X + Tunnels.Size) + around, (int)(corner.Y + Tunnels.Size) + around));
+        }
+        return [.. rects];
+    }
+
     /// <summary>Where someone above ground stands. Over a cellar that is its leveled ground, even above the open hatch.</summary>
     public float StandingHeightAt(float x, float z) =>
         CellarAt((int)MathF.Round(x), (int)MathF.Round(z)) is { } c ? c.Height : HeightAt(x, z);
@@ -217,8 +292,13 @@ public sealed partial class TerrainMap(LandMap land)
     public bool AddCellar(in Cellar cellar)
     {
         uint id = cellar.Id;
+        float height = cellar.Height;
         if (_cellars.Exists(c => c.Id == id))
+        {
+            // It may have been lifted.
+            Replace(id, c => c with { Height = height });
             return false;
+        }
         Register(cellar);
         return true;
     }
@@ -279,9 +359,11 @@ public sealed partial class TerrainMap(LandMap land)
                 var tile = Edit(x, z);
                 int i = IndexOf(x, z);
                 tile.Change[i] = (short)((int)(zigzag >> 1) ^ -(int)(zigzag & 1));
+                if (tile.Change[i] > Tall)
+                    _raised.Add(TileOf(x, z));
                 tile.Hole[i] = (value & 1) != 0;
             }
-        Changed?.Invoke(new GroundRect(minX, minZ, minX + (int)width, minZ + (int)depth));
+        Lifted(new GroundRect(minX, minZ, minX + (int)width, minZ + (int)depth), 0f);
         return true;
     }
 

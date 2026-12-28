@@ -26,6 +26,8 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     private int _turns;
     private ushort? _carried;
     private uint _piece;
+    /// <summary>Whether what is shown is something small in hand, and not on the shoulder.</summary>
+    private bool _inHand;
 
     public BuildView() : this(null!, null!) { }
 
@@ -121,6 +123,8 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         BuildProblem.OnlyOnShips => "That is only for ships, which begin with a keel",
         BuildProblem.NotOnShips => "That can't be built on a ship",
         BuildProblem.ShipTooLarge => "A ship can't get any larger that way",
+        BuildProblem.NeedsProw => "It hangs on the tip of a bow that points ahead. Build one first",
+        BuildProblem.OneFigurehead => "This ship already has a figurehead",
         BuildProblem.OneHelm => "This ship already has a helm",
         BuildProblem.FirstKeel => "The whole ship hangs from this keel. Take down everything else first",
         BuildProblem.Crewed => "Its crew still holds this ship",
@@ -161,15 +165,17 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
             _piece = distance <= (Active && ship is { Mine: true } ? BuildingMap.ShipReach : BuildingMap.Reach) ? id : 0;
             _near = distance <= UseReach;
         }
-        ushort? carried = me.Burden == Burden.Shoulder ? session.Shoulder : null;
+        // A wheel or a sail that was found is small enough to be put on right out of the hand.
+        _inHand = me.Burden == Burden.None && !Active && session.InHand is { Find.ShipPart: true, Large: false };
+        ushort? carried = me.Burden == Burden.Shoulder ? session.Shoulder : _inHand ? session.InHand!.Index : null;
         if (carried != _carried)
             (_carried, _turns) = (carried, 0);
-        if (carried is { } item && session.Data.PieceOf(session.Data.Items[item]) is { } kind)
-            Preview(kind, at is { } spot ? spot - look * 0.3f : from + look * 4.5f, at != null, yaw, eyes, builds, ground);
+        if (carried != null && session.Data.PieceOf(_inHand ? session.Pack.Slots[session.Hand] : session.OnShoulder) is { } kind)
+            Preview(kind, at is { } spot ? spot - look * 0.3f : from + look * 4.5f, at != null, yaw, eyes, builds, ground, shipsOnly: _inHand);
         else if (Active && me.Burden == Burden.None)
             AimChosen(at is { } where ? where - look * 0.3f : Along(from, look, BuildingMap.ShipReach, yaw) ?? from + look * 4.5f, at != null, yaw, eyes, builds, ground);
         else if (_piece != 0 && me.Burden == Burden.None)
-            Prompt = (MyBed + Condition(session.FindPiece(_piece)!.Value.Piece.Kind.Item.Name.ToLowerInvariant(), session.InHand?.Tool == ToolKind.Hammer)).TrimEnd('\n');
+            Prompt = (MyBed + Condition(session.FindPiece(_piece)!.Value.Piece.Kind.Item, session.InHand?.Tool == ToolKind.Hammer)).TrimEnd('\n');
     }
 
     /// <summary>The first piece of a ship on a line. Not found by their bodies, because a ship is drawn a little further on than it is solid.</summary>
@@ -228,9 +234,13 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         return null;
     }
 
+    /// <summary>Whatever has a name of its own keeps it.</summary>
+    private static string Called(ItemKind kind) => kind.Find.Grade >= FindGrade.Relic ? kind.Name : kind.Name.ToLowerInvariant();
+
     /// <summary>How worn the piece is that the player looks at, and what they can do about it.</summary>
-    private string Condition(string name, bool hammer)
+    private string Condition(ItemKind kind, bool hammer)
     {
+        string name = Called(kind);
         // The server ignores anyone who asks more often than ten times a second.
         if (session.Data.Wear != null && Time.GetTicksMsec() - _askedAt is var ago && ago > (_asked != _piece ? 150u : 1000u))
         {
@@ -239,6 +249,9 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         }
         var known = session.Condition is { } c && c.Piece == _piece ? c : default;
         string worn = $"{known.Worn * 100f:0}% worn", down = $"X: take down the {name}";
+        // What it is shows even without a hammer, as nobody else can tell.
+        if (!hammer && kind.Find.Made && _near)
+            return $"{kind.Name}. {PackView.About(kind, kind.Find)}{(known.Mine ? "\nIt can be taken down with a hammer" : "")}";
         if (!hammer)
             return known.Worn > 0.5f && known.Mine && _near ? $"The {name} is {worn}. It can be repaired with a hammer" : "";
         bool mine = known.Piece != _piece || known.Mine;
@@ -263,7 +276,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
 
     private void Preview(PieceKind kind, Vector3 at, bool hit, float yaw, NVector3 eyes, BuildingMap builds, TerrainMap ground, bool shipsOnly = false)
     {
-        string name = kind.Item.Name.ToLowerInvariant();
+        string name = Called(kind.Item);
         NVector3 aim = at.ToShared();
         if (kind.Shape == PieceShape.Hatch)
         {
@@ -283,7 +296,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         }
         if (Find(kind, aim, yaw, builds, ground, shipsOnly) is not var (site, building, ship, on, problem))
         {
-            Prompt = kind.Shape is PieceShape.Foundation or PieceShape.Keel ? "" : $"Look at where the {name} should go. It needs something to hold it up";
+            Prompt = kind.Shape is PieceShape.Foundation or PieceShape.Keel ? "" : _inHand ? $"Look at where on your ship {name} should go" : $"Look at where the {name} should go. It needs something to hold it up";
             return;
         }
         _site = site;
@@ -304,7 +317,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         var (place, turn) = building.PoseOfNew(kind.Shape, site.At);
         // Slightly larger, so that it isn't lost inside whatever it touches.
         var pose = new Transform3D(new Basis(Vector3.Up, on.Yaw) * new Basis(new Quaternion(turn.X, turn.Y, turn.Z, turn.W)).Scaled(Vector3.One * 1.01f), on.ToWorld(place).ToGodot());
-        Show(BuildingField.MeshOf(kind.Shape, kind.Material, false, shallow || Prow.Low(kind.Shape, site.At)), pose, name, PieceForm.Turns(kind.Shape) || site is { Building: 0, AtCellar: false } ? "   R: turn it" : "");
+        Show(BuildingField.MeshOf(kind, shallow || Prow.Low(kind.Shape, site.At)), pose, name, PieceForm.Turns(kind.Shape) || site is { Building: 0, AtCellar: false } ? "   R: turn it" : "");
         if (stoodOn)
             Prompt = Prompt.Replace(Why(BuildProblem.Blocked), "You are standing in the way");
     }
@@ -345,7 +358,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         if (_hatch is { } at)
             session.PlaceHatch(at);
         else if (_site is { } site)
-            session.Place(site);
+            session.Place(site, fromHand: _inHand);
         return true;
     }
 

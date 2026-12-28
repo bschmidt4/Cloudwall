@@ -213,11 +213,23 @@ public partial class TradeView(ClientSession session) : PanelContainer
         int have = session.Pack.CountOf(rules.Coin.Index);
         float yaw = session.Predicted.Facing;
         _purse.Text = $"They have {Coins(wares.Purse)}, and you have {have}. Shift-click something in your pack to sell it.";
-        var goods = Fill(_goodsRows, _goods, wares.Stock.Count);
+        // Whatever hardly anybody has comes first.
+        int first = wares.Rare.Empty ? 0 : 1;
+        var goods = Fill(_goodsRows, _goods, wares.Stock.Count + first);
+        if (first > 0)
+        {
+            var (kind, row, item) = (session.Data.KindOf(wares.Rare), goods[0], wares.Rare.Item);
+            row.Picture.Show(kind, kind.Color);
+            row.Text.Text = $"{kind.Name}\n{PackView.About(kind, kind.Find)}";
+            row.First.Text = $"1 for {TradeRules.Cost(kind, 1)}";
+            row.First.Disabled = have < TradeRules.Cost(kind, 1);
+            row.Second.Visible = false;
+            row.OnFirst = () => session.Buy(item, 1);
+        }
         for (int i = 0; i < wares.Stock.Count; i++)
         {
             var (item, count) = wares.Stock[i];
-            var (kind, row) = (session.Data.Items[item], goods[i]);
+            var (kind, row) = (session.Data.Items[item], goods[i + first]);
             int many = Math.Min(count, Many);
             row.Picture.Show(kind, kind.Color);
             row.Text.Text = count > 1 ? $"{kind.Name} ({count})" : kind.Name;

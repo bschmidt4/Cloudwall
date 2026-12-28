@@ -11,7 +11,7 @@ public static class Trinkets
 {
     private static readonly Dictionary<Find, Mesh> Toys = [];
 
-    private static Material Body(in Find f) => Blades.Metal(f.Of.Color, f.Of.Glow * 0.45f);
+    private static Material Body(in Find f) => Blades.Body(f);
     private static Material Trim(in Find f) => Blades.Metal(f.TrimColor, 0f);
     private static Material Cloth(in Find f) => Arts.Stuff("canvas", Blades.ColorOf(f.WrapColor), 0.3f);
     private static Material Wood => Arts.Stuff("planks", new Color(1.05f, 0.8f, 0.62f), 0.5f);

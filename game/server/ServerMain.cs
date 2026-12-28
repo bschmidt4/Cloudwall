@@ -314,6 +314,19 @@ public partial class ServerMain(LaunchArgs given) : Node3D
             ground.Y = Enumerable.Range(0, 16).Max(i => map.HeightAt(ground.X + i % 4, ground.Z + i / 4)) + 0.3f;
             server.AddBuilding(ground, 0f, [(Of("wood_foundation"), default), (Of("mooring_post"), default)], "carpenter");
         }
+        // For checks: a ship with a bow for figureheads, and another one ahead of it.
+        if (args.Has("figures"))
+        {
+            var data = LoadData();
+            var from = map.Land.Starts[0];
+            var middle = new NVector3(from.X, map.HeightAt(from.X, from.Z) + 70f, from.Z - 130f);
+            server.Launch(TestShip.Small(data).Append((data.PieceOf(data.Find("hull_1"))!, new Place(0, 0, -1))), middle, 0f, "figurer").Afloat = true;
+            server.Launch(TestShip.Small(data), middle + new NVector3(7f, 0f, -25f), MathF.PI, "figured").Afloat = true;
+        }
+        // For checks: a wreck on every island that has room for one.
+        if (args.Has("wrecks"))
+            foreach (ushort island in server.Islands!.All.Keys.ToList())
+                server.AddWreck(island);
         // For checks: a ship with a ballista beside another one that has walls.
         if (args.Has("harpoon"))
         {

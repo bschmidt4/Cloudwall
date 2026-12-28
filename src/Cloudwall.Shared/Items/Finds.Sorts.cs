@@ -41,6 +41,7 @@ public readonly partial record struct Find
         FindSort.Staff => StaffSuits((Spell)Deed, (Way)Twist) && Cost == 0,
         FindSort.Charm => CharmKind.Suits((Moment)Deed, (CharmDeed)Twist, (Price)Cost),
         FindSort.Orb => OrbDeeds.Contains((Spell)Deed) && Twist == 0 && Cost == 0,
+        FindSort.Figurehead => (ShipDeed)Deed is > ShipDeed.None and <= ShipDeed.Feather && Twist == 0 && Cost == 0,
         _ => (Deed, Twist, Cost) == (0, 0, 0),
     };
 
@@ -74,6 +75,8 @@ public readonly partial record struct Find
             case FindSort.Orb:
                 // The plainest are only something to throw.
                 return find with { Deed = (byte)OrbDeeds[grade == FindGrade.Odd ? 0 : 1 + dice.Next(OrbDeeds.Length - 1)] };
+            case FindSort.Figurehead:
+                return find with { Deed = (byte)AnyShipDeed(ref dice) };
             case FindSort.Metal:
                 return find with { Stuff = (Stuff)((int)Stuff.SunGold + dice.Next(5)) };
             default:
@@ -103,6 +106,8 @@ public readonly partial record struct Find
         byte deed = Deed;
         var better = kind with { Name = Name, Find = this, Uses = 0, Color = Of.Color, Metal = Of.Metal, Value = rules.ValueOf(Grade) };
         float heft = Shape.Heft * Of.Heft * (0.75f + 0.5f * Width / 255f), wide = Width / 255f, lengthy = Length / 255f;
+        if (ShipPart)
+            return ImprovePart(better, rules);
         switch (Family)
         {
             case FindSort.Bow when kind.Bow is { } bow:

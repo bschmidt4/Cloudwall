@@ -19,6 +19,30 @@ public sealed record MovingFrame(ushort Id, Vector3 Origin, Vector3 Velocity, ui
     /// <summary>Balls of stone that belong to its puzzle, each solid from some tick on. Not sent with the rest either.</summary>
     public (Vector3 At, uint From)[] Balls { get; init; } = [];
 
+    /// <summary>
+    /// From when until when someone holds it in its place. All that it would have done in that time it does that much later: <see cref="LeavesAt"/> and
+    /// <see cref="FallsAt"/> already count it. It never was if both are the same.
+    /// </summary>
+    public (int From, int Until) Held { get; init; }
+    /// <summary>It takes this many ticks to come to a halt, and to get going again.</summary>
+    public const int Easing = 5 * SimConfig.TickRate;
+    /// <summary>Whether someone holds it now.</summary>
+    public bool IsHeld(double tick) => tick >= Held.From && tick < Held.Until;
+
+    /// <summary>How many ticks it is behind because of that, and how fast it goes, as a part of the usual.</summary>
+    private (double Behind, float Speed) Lag(double tick)
+    {
+        var (from, until) = Held;
+        if (until <= from || tick <= from)
+            return (0.0, 1f);
+        if (tick < from + Easing)
+            return (tick - from) / Easing is var x ? (Easing * x * x / 2.0, (float)(1.0 - x)) : default;
+        double half = Easing / 2.0;
+        if (tick <= until)
+            return (half + tick - from - Easing, 0f);
+        return tick < until + Easing ? (tick - until) / Easing is var y ? (until - from - half + Easing * (y - y * y / 2.0), (float)y) : default : (until - from, 1f);
+    }
+
     /// <summary>Whoever is further than this above the ground of a falling island is left behind in the air, or it would drag them down with it.</summary>
     private const float Leap = 4f;
 
@@ -32,13 +56,13 @@ public sealed record MovingFrame(ushort Id, Vector3 Origin, Vector3 Velocity, ui
 
     public Vector3 PositionAt(double tick)
     {
-        var at = Origin + Velocity * (float)((tick - StartTick) * SimConfig.TickDelta);
+        var at = Origin + Velocity * (float)((tick - StartTick - Lag(tick).Behind) * SimConfig.TickDelta);
         float fell = FellFor(tick);
         at.Y -= FallsFaster / 2f * fell * fell;
         return at;
     }
 
-    public Vector3 VelocityAt(double tick) => Velocity - new Vector3(0f, FallsFaster * FellFor(tick), 0f);
+    public Vector3 VelocityAt(double tick) => Velocity * Lag(tick).Speed - new Vector3(0f, FallsFaster * FellFor(tick), 0f);
 
     /// <summary>For how many seconds it has been falling.</summary>
     public float FellFor(double tick) => FallsAt == 0 || tick <= FallsAt ? 0f : (float)((tick - FallsAt) * SimConfig.TickDelta);
@@ -70,10 +94,12 @@ public sealed record MovingFrame(ushort Id, Vector3 Origin, Vector3 Velocity, ui
         w.UInt32(LeavesAt);
         w.UInt32(FallsAt);
         w.Single(Top);
+        w.UInt32((uint)Held.From);
+        w.UInt32((uint)Held.Until);
     }
 
     public static MovingFrame Read(ref PacketReader r) =>
-        new(r.UInt16(), r.Vector3(), r.Vector3(), r.UInt32(), r.Single(), r.Single(), r.Single(), r.UInt32(), r.Vector3(), r.Single(), r.UInt32(), false, r.UInt32(), r.Single());
+        new(r.UInt16(), r.Vector3(), r.Vector3(), r.UInt32(), r.Single(), r.Single(), r.Single(), r.UInt32(), r.Vector3(), r.Single(), r.UInt32(), false, r.UInt32(), r.Single()) { Held = ((int)r.UInt32(), (int)r.UInt32()) };
 }
 
 /// <summary>

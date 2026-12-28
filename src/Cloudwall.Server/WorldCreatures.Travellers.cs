@@ -54,6 +54,8 @@ public sealed partial class WorldCreatures
         /// <summary>What they have with them. The coins are on the trader and everything else on the mule.</summary>
         public int Purse;
         public readonly List<(ItemKind Item, int Count)> Stock = [];
+        /// <summary>Something found that they sell, which hardly any of them have. It is on the mule as well.</summary>
+        public ItemStack Rare;
         public readonly List<ItemKind> Wants = [];
         public readonly List<Job> Offers = [];
     }

@@ -195,5 +195,9 @@ This is close to what others do: Roblox moves hats as a [rigid piece that scales
 | 6 | **Spears, clubs, axes, shields and bows** | Built |
 | | **Grapples** | Not chosen for now |
 | | **Things that decide by luck:** dice, coins, cards, music boxes, jars | Built |
-| 7 | **Plants, pots, furniture, ship parts, machines** | |
+| | **Two legendary fruits:** raising land and holding islands | Built |
+| | **Living towns** that grow, fall to bandits and come back | Dropped for now |
+| | **Ship parts:** figureheads, wheels, sails, engines, cannons | Built |
+| | **Surfaces:** metal that mirrors the sky, wood, bone, glass and more | Built |
+| 7 | **Plants, pots, furniture, machines** | |
 | 8 | **Clothing and armor** | After the character creator |

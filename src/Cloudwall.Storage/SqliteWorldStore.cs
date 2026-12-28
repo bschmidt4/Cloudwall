@@ -457,6 +457,10 @@ public sealed class SqliteWorldStore : IWorldStore
                 (world.Islands ??= []).Add(new SavedIsland((ushort)r.GetInt32(0), (uint)r.GetInt64(1), (ulong)r.GetInt64(2), new Vector3(r.GetFloat(3), r.GetFloat(4), r.GetFloat(5)),
                     new Vector3(r.GetFloat(6), r.GetFloat(7), r.GetFloat(8)), r.GetFloat(9), r.GetFloat(10),
                     new GoneProps(0, (ulong)r.GetInt64(11), (ulong)r.GetInt64(12)), r.GetBoolean(13), r.IsDBNull(14) ? null : r.GetFieldValue<byte[]>(14), r.GetBoolean(15), r.IsDBNull(16) ? null : r.GetInt32(16)));
+        // Not a column, so that worlds with and without it can be opened alike.
+        command.CommandText = "SELECT value FROM facts WHERE name = 'held_islands'";
+        if (world.Islands != null && command.ExecuteScalar() is string held && JsonSerializer.Deserialize<Dictionary<ushort, int>>(held) is { Count: > 0 } ticks)
+            world.Islands = [.. world.Islands.Select(i => i with { HeldFor = ticks.GetValueOrDefault(i.Id) })];
         return world;
     }
 
@@ -526,6 +530,8 @@ public sealed class SqliteWorldStore : IWorldStore
             Run("INSERT OR REPLACE INTO terrain_tiles VALUES ($a, $b, $c)", ("$a", x), ("$b", z), ("$c", data));
         foreach (var c in changes.Cellars)
             Run("INSERT OR REPLACE INTO cellars VALUES ($a, $b, $c, $d, $e, '', 0, $f)", ("$a", c.Id), ("$b", c.X), ("$c", c.Z), ("$d", c.Height), ("$e", c.Margin), ("$f", c.Cave));
+        foreach (var (cellar, height) in changes.LiftedCellars)
+            Run("UPDATE cellars SET height = $b WHERE id = $a", ("$a", cellar), ("$b", height));
         foreach (var (cellar, owner) in changes.CellarOwners)
             Run("UPDATE cellars SET owner = $b WHERE id = $a", ("$a", cellar), ("$b", owner));
         foreach (var (cellar, seconds) in changes.IdleCellars)
@@ -618,6 +624,7 @@ public sealed class SqliteWorldStore : IWorldStore
         if (changes.Islands is { } islands)
         {
             Run("DELETE FROM islands");
+            Run("INSERT OR REPLACE INTO facts VALUES ('held_islands', $a)", ("$a", JsonSerializer.Serialize(islands.Where(i => i.HeldFor > 0).ToDictionary(i => i.Id, i => i.HeldFor))));
             foreach (var i in islands)
                 Run("INSERT INTO islands VALUES ($a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $k, $l, $m, $n, $o, $p, $q)", ("$a", i.Id), ("$b", i.Seed), ("$c", (long)i.Secret), ("$d", i.At.X), ("$e", i.At.Y), ("$f", i.At.Z),
                     ("$g", i.Velocity.X), ("$h", i.Velocity.Y), ("$i", i.Velocity.Z), ("$j", i.Radius), ("$k", i.Wind),

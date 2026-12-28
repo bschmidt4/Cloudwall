@@ -109,6 +109,8 @@ public sealed partial class GameServer
             return false;
         var info = _pieceInfo[piece.Id];
         var ship = info.OnShip ? ShipOf(building) : null;
+        if (ship != null && Does(ship, ShipDeed.Ward))
+            amount *= WardLeaves;
         // A ship that is not moored has nothing to do with the base, or shooting at it somewhere else would make that easier to raid.
         bool based = ship is not { Moored: false }, tough = based && Unattended(info.Owner, rules);
         if (based && !tough)

@@ -13,7 +13,7 @@ namespace Cloudwall.Game.Client;
 /// <param name="ship">Whether its wheel is drawn by itself, because it turns, and its sails can be furled.</param>
 public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
 {
-    private readonly record struct Form(PieceShape Shape, PieceMaterial Material, bool Open, bool Shallow);
+    private readonly record struct Form(PieceShape Shape, PieceMaterial Material, bool Open, bool Shallow, Shared.Items.Find Find = default);
 
     private sealed class Drawn
     {
@@ -53,6 +53,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
         map.Added += Note;
         map.Changed += Note;
         map.Removed += Note;
+        map.Lifted += Lift;
         map.Added += OnAdded;
         map.Changed += OnMoved;
         map.Removed += OnRemoved;
@@ -63,6 +64,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
         map.Added -= Note;
         map.Changed -= Note;
         map.Removed -= Note;
+        map.Lifted -= Lift;
         map.Added -= OnAdded;
         map.Changed -= OnMoved;
         map.Removed -= OnRemoved;
@@ -92,6 +94,12 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
         _heard.Clear();
     }
 
+    private void Lift(Building building)
+    {
+        if (_drawn.TryGetValue(building.Id, out var drawn))
+            drawn.Root.Position = building.Origin.ToGodot();
+    }
+
     private void Note(Building building, Piece piece) => _changed.Add(building.Id);
 
     public override void _Process(double delta)
@@ -118,7 +126,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
             AddChild(drawn.Root);
         }
         // The balloons of ships move by themselves.
-        var groups = building.Pieces.Where(p => !ship || p.Shape != PieceShape.Balloon).GroupBy(p => new Form(p.Shape, p.Kind.Material, LooksOpen(p), p.Shallow)).ToDictionary(g => g.Key, g => g.ToList());
+        var groups = building.Pieces.Where(p => !ship || p.Shape != PieceShape.Balloon).GroupBy(p => new Form(p.Shape, p.Kind.Material, LooksOpen(p), p.Shallow, p.Kind.Find)).ToDictionary(g => g.Key, g => g.ToList());
         foreach (var form in drawn.Parts.Keys.Where(f => !groups.ContainsKey(f)).ToList())
         {
             drawn.Parts.Remove(form, out var part);
@@ -130,7 +138,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
             {
                 drawn.Parts[form] = part = new MultiMeshInstance3D
                 {
-                    Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = MeshOf(form.Shape, form.Material, form.Open, form.Shallow) },
+                    Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = form.Find.Made ? Fittings.Of(form.Find, form.Open ? Pose.Still : Pose.Whole) : MeshOf(form.Shape, form.Material, form.Open, form.Shallow) },
                 };
                 drawn.Root.AddChild(part);
             }
@@ -224,9 +232,14 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
 
     private static readonly Vector3 BallSize = new(1.32f, 1.25f, 1.32f);
 
+    /// <summary>All of one, as it will be once it is built.</summary>
+    public static Mesh MeshOf(PieceKind kind, bool shallow = false) => kind.Find.Made ? Fittings.Of(kind.Find, Pose.Whole) : MeshOf(kind.Shape, kind.Material, false, shallow);
+
     /// <param name="open">Doors stand open, sails are furled, helms have no wheel, and cannons no barrel.</param>
     public static Mesh MeshOf(PieceShape shape, PieceMaterial material, bool open = false, bool shallow = false)
     {
+        if (shape is PieceShape.Cannon or PieceShape.Engine)
+            return Fittings.Plain(shape, shallow && shape == PieceShape.Cannon ? Pose.Moving : open ? Pose.Still : Pose.Whole);
         var form = new Form(shape, material, open, shallow);
         if (Meshes.TryGetValue(form, out var done))
             return done;
@@ -311,37 +324,6 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
                 float share = (i + 0.5f) / strips, bulge = Mathf.Sin(share * Mathf.Pi) * 0.6f, slope = Mathf.Cos(share * Mathf.Pi) * 0.6f * Mathf.Pi / tall;
                 Box(Cloth, new Vector3(0, 0.34f + share * tall, -0.36f - bulge), new Vector3(PieceForm.SailWidth - 0.3f, tall / strips * 1.15f, 0.04f), new Basis(Vector3.Right, -Mathf.Atan(slope)));
             }
-        }
-        else if (shape == PieceShape.Engine)
-        {
-            Vector3 size = PieceForm.EngineSize.ToGodot();
-            Box(1, new Vector3(0, 0.1f, 0), new Vector3(size.X, 0.2f, size.Z));
-            Whole("engine", new Vector3(0, 0.2f + (size.Y - 0.2f) / 2f, 0), new Vector3(size.X, size.Y - 0.2f, size.Z));
-        }
-        else if (shape == PieceShape.Cannon)
-        {
-            Vector3 size = PieceForm.CannonSize.ToGodot(), at = PieceForm.Middle(shape).ToGodot(), pivot = Cloudwall.Shared.Sim.ShipCannon.Pivot(shape).ToGodot();
-            if (!shallow)
-            {
-                Box(2, new Vector3(0, 0.12f, at.Z), new Vector3(size.X, 0.24f, size.Z));
-                foreach (float x in new[] { -0.33f, 0.33f })
-                {
-                    Box(0, new Vector3(x, 0.8f, at.Z), new Vector3(0.14f, 1.15f, size.Z - 0.3f));
-                    Box(1, new Vector3(x, pivot.Y - 0.18f, pivot.Z), new Vector3(0.12f, 0.36f, 0.4f));
-                }
-            }
-            const float muzzle = Cloudwall.Shared.Sim.ShipCannon.Muzzle;
-            Vector3 barrel = shallow ? Vector3.Zero : pivot;
-            // Eight sides are round enough.
-            for (int i = 0; i < 2 && !open; i++)
-            {
-                var turn = new Basis(Vector3.Back, i * Mathf.Pi / 4f);
-                Box(Metal, barrel + new Vector3(0, 0, 0.1f), new Vector3(0.4f, 0.4f, 0.9f), turn);
-                Box(Metal, barrel + new Vector3(0, 0, -(muzzle + 0.35f) / 2f), new Vector3(0.3f, 0.3f, muzzle - 0.35f), turn);
-                Box(2, barrel + new Vector3(0, 0, 0.1f - muzzle), new Vector3(0.36f, 0.36f, 0.12f), turn);
-            }
-            if (!open)
-                Box(2, barrel + new Vector3(0, 0, -muzzle), new Vector3(0.2f, 0.2f, 0.02f));
         }
         else if (shape == PieceShape.Ballista)
         {

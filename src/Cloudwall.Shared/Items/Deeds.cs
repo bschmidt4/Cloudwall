@@ -3,8 +3,8 @@ using Cloudwall.Shared.Sim;
 
 namespace Cloudwall.Shared.Items;
 
-/// <summary>What a power is about. The later it comes here, the rarer it is, and the stronger.</summary>
-public enum Nature : byte { Body, Mind, Force, Element }
+/// <summary>What a power is about. The later it comes here, the rarer it is, and the stronger. Of each legendary one there is only one in the whole world, it changes that for good, and it rests for hours.</summary>
+public enum Nature : byte { Body, Mind, Force, Element, Legend }
 
 /// <summary>Where a deed happens.</summary>
 public enum DeedShape : byte
@@ -185,9 +185,12 @@ public sealed record Deed(Spell Does, Nature Nature, DeedShape Shape, string Cal
         new(Spell.Tornado, Nature.Element, DeedShape.Runner, "send a tornado", "send a tornado {far} meters ahead, which throws people high up and does {hurts}", 0xD0D8E0, Throws.Up),
         new(Spell.Miasma, Nature.Element, DeedShape.Far, "raise poison", "let poison rise within {reach} meters of where you look, for {seconds} seconds", 0x90D040),
         new(Spell.Flare, Nature.Element, DeedShape.Around, "blaze like the sun", "blaze up like the sun. Everyone within {reach} meters who looks at you is blinded for {holds} seconds", 0xFFF8C0, Hex: Hex.Blind),
+        new(Spell.Landrise, Nature.Legend, DeedShape.Trick, "raise the land", "make the land rise where you look for as long as you hold the button, for up to {seconds} seconds and from up to {far} meters away. Hold still for a hill, sweep along for a wall, or begin in a gap and sweep across it for a bridge. It stays for good", 0xC89B5A),
+        new(Spell.Anchor, Nature.Legend, DeedShape.Trick, "hold the island", "hold the sky island that you stand on, or look at from up to {far} meters away, in its place for an hour, however fast it drifts", 0x7AD8C8),
         new(Spell.Moonwell, Nature.Element, DeedShape.Field, "call the moonlight", "call down moonlight for {seconds} seconds, which gives {strength} health again and again to everyone within {reach} meters", 0xC0D8FF),
     }.ToFrozenDictionary(d => d.Does);
 
+    public static bool Legendary(Spell deed) => Of(deed) is { Nature: Nature.Legend };
     public static Deed? Of(Spell deed) => All.GetValueOrDefault(deed);
 }
 

@@ -538,6 +538,12 @@ public sealed partial class GameServer
             case Spell.Magnet:
                 Objects?.Draw(p.State.Frame, p.World, kind.Reach);
                 break;
+            case Spell.Landrise:
+                RaiseLand(p, input, kind);
+                break;
+            case Spell.Anchor:
+                HoldIsland(p, input, kind);
+                break;
             case Spell.Rally:
                 foreach (var friend in _byPeer.Values)
                     if (Vector3.Distance(friend.World, p.World) <= kind.Reach && !friend.Vitals.Dead)

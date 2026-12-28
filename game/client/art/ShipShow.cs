@@ -46,7 +46,15 @@ public partial class ShipShow(string folder, string only) : Node3D
         name = own ? name[4..] : name;
         static string Read(string file) => Godot.FileAccess.GetFileAsString("res://data/" + file);
         var data = GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"), Read("pieces.json"));
-        var pieces = name == "plain" ? Cloudwall.Server.PirateShip.Plan(data)! : Cloudwall.Server.PirateFleet.PiecesOf(name, data);
+        IEnumerable<(PieceKind Kind, Place At)> pieces = name.StartsWith("found") ? [] : name == "plain" ? Cloudwall.Server.PirateShip.Plan(data)! : Cloudwall.Server.PirateFleet.PiecesOf(name, data);
+        // The same ship, with whatever its crew found, and what is left of one
+        if (name.StartsWith("found"))
+        {
+            string[] words = name.Split(':');
+            var dice = new Shared.World.Dice(words.Length > 2 ? uint.Parse(words[2]) : 1);
+            pieces = words[1] == "wreck" ? Cloudwall.Server.GameServer.PlanWreck(data, true, Craftwork.Any(true, ref dice), ref dice) : Cloudwall.Server.GameServer.WithFinds(data, Cloudwall.Server.PirateFleet.PiecesOf(words[1], data), ref dice);
+            _name = string.Join('-', words);
+        }
         var map = new BuildingMap(data.Hulls);
         var hull = _hull = map.Open(1, ShipFrame.Corner, 0f);
         var left = pieces.OrderBy(p => p.At != default || p.Kind.Shape != PieceShape.Keel).ToList();
@@ -70,9 +78,9 @@ public partial class ShipShow(string folder, string only) : Node3D
             var at = BuildingCollision.PoseOf(hull, piece);
             (low, high) = (low.Min(at.Origin - Vector3.One * 1.5f), high.Max(at.Origin + Vector3.One * (piece.Shape == PieceShape.Balloon ? 4f : 3f)));
             if (piece.Shape == PieceShape.Helm)
-                _ship.AddChild(new MeshInstance3D { Mesh = BuildingField.Wheel, Transform = at.TranslatedLocal(BuildingField.Hub) });
+                _ship.AddChild(new MeshInstance3D { Mesh = piece.Kind.Find.Made ? Fittings.Of(piece.Kind.Find, Pose.Moving) : BuildingField.Wheel, Transform = at.TranslatedLocal(BuildingField.Hub) });
             else if (piece.Shape == PieceShape.Cannon)
-                _ship.AddChild(new MeshInstance3D { Mesh = BuildingField.Barrel, Transform = at.TranslatedLocal(ShipCannon.Pivot(PieceShape.Cannon).ToGodot()) });
+                _ship.AddChild(new MeshInstance3D { Mesh = piece.Kind.Find.Made ? Fittings.Of(piece.Kind.Find, Pose.Moving) : BuildingField.Barrel, Transform = at.TranslatedLocal(ShipCannon.Pivot(PieceShape.Cannon).ToGodot()) });
             else if (piece.Shape == PieceShape.Ballista)
             {
                 var arm = new MeshInstance3D { Mesh = BuildingField.Arm(loaded: true), Transform = at.TranslatedLocal(ShipCannon.Pivot(PieceShape.Ballista).ToGodot()) };

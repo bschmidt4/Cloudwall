@@ -85,8 +85,7 @@ public sealed partial class GameServer
     private const int SaveEveryTicks = 2 * SimConfig.TickRate;
     /// <summary>Changed ground is sent this many tiles out from the player.</summary>
     private const int GroundRange = 3;
-    /// <summary>How far below the surface still counts as standing on it.</summary>
-    private const float StandingSlack = 0.25f;
+    private const float StandingSlack = TerrainMap.StandingSlack;
     private const float GreetReach = 5f;
     private const uint GreetTicks = 20 * SimConfig.TickRate;
     /// <summary>More than this many logs and dropped things, and nothing more can be dropped.</summary>
@@ -212,6 +211,7 @@ public sealed partial class GameServer
                 ShowShips(p);
             }
         _collision.PlaceFrames(Frames, CurrentTick);
+        RaiseGround();
         Objects?.Update(CurrentTick);
         _rolling = [.. Objects?.RollingWood() ?? []];
         CatchThrown();
@@ -432,6 +432,7 @@ public sealed partial class GameServer
             MessageType.MakeCart when known && _options.AllowShortcuts => OnMakeCart(player!, ref r),
             MessageType.Drink when known => OnDrink(player!, ref r),
             MessageType.Eat when known => OnEat(player!, ref r),
+            MessageType.WakeFigure when known => OnWakeFigure(player!, ref r),
             MessageType.TryLuck when known => OnTryLuck(player!, ref r),
             MessageType.Absorb when known => OnAbsorb(player!, ref r),
             MessageType.Voice when known => OnVoice(player!, ref r),
@@ -955,11 +956,12 @@ public sealed partial class GameServer
     {
         _writer.Begin(MessageType.Ground);
         _terrain!.Map.WritePatch(_writer, rect);
-        SendToNear(rect);
+        SendToNear(rect, far: true);
     }
 
     /// <summary>Sends what was just written to everyone who knows any of the ground it is about.</summary>
-    private void SendToNear(in GroundRect rect)
+    /// <param name="far">Also those who only know it from afar.</param>
+    private void SendToNear(in GroundRect rect, bool far = false)
     {
         var (x0, z0) = TerrainMap.TileOf(rect.MinX, rect.MinZ);
         var (x1, z1) = TerrainMap.TileOf(rect.MaxX, rect.MaxZ);
@@ -968,7 +970,7 @@ public sealed partial class GameServer
             bool near = false;
             for (int x = x0; x <= x1; x++)
                 for (int z = z0; z <= z1; z++)
-                    near |= p.KnownTiles.Contains((x, z));
+                    near |= p.KnownTiles.Contains((x, z)) || far && p.FarTiles.Contains((x, z)) && _terrain!.Map.CellarsIn((x, z)).Count == 0;
             if (near)
                 Send(p.Peer, Delivery.Reliable);
         }
@@ -1007,6 +1009,7 @@ public sealed partial class GameServer
                 _terrain.Map.WritePatch(_writer, TerrainMap.RectOf((x, z)));
                 Send(p.Peer, Delivery.Reliable);
             }
+        ShowRaised(p);
     }
 
     private static bool OnInput(ServerPlayer p, ref PacketReader r)
@@ -1316,6 +1319,7 @@ public sealed partial class GameServer
             _writer.VarUInt(other.ShownHeld.Hand);
             WriteFind(other.ShownHeld.Find);
             _writer.VarUInt(other.ShownHeld.Shoulder);
+            WriteFind(other.ShownHeld.Load);
             _writer.VarUInt(other.ShownHeld.Head);
             _writer.VarUInt(other.ShownHeld.Body);
             _writer.VarUInt(other.ShownHeld.Arm);

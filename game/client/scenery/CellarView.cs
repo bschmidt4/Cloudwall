@@ -16,7 +16,7 @@ public partial class CellarView(TerrainMap map, Cellar cellar, Material rock) : 
     /// <summary>Not as pale as outside, or it would shine in the dark.</summary>
     private static readonly Material Fresh = Look.Material("boulder", ("picture", Art.Arts.Picture("rock-broken")), ("open", 0f), ("pale", 0.2f));
     private CaveShape? _shape;
-    private int _dug = -1;
+    private int _dug = -1, _moved;
     /// <summary>The walls as they are now, and as they were before anyone hit them.</summary>
     private List<Facet> _walls = [], _smooth = [];
     /// <summary>Where picks went in since this was first seen.</summary>
@@ -26,6 +26,16 @@ public partial class CellarView(TerrainMap map, Cellar cellar, Material rock) : 
     private const float Deepest = 0.5f;
 
     public CellarView() : this(null!, default, null!) { }
+
+    /// <summary>All is measured from where the cellar was when this was first seen. If the ground lifts it, all of it goes along.</summary>
+    public override void _Process(double delta)
+    {
+        if (_moved == map.CellarsMoved)
+            return;
+        _moved = map.CellarsMoved;
+        if (map.CellarOf(cellar.Id) is { } now)
+            Position = new Vector3(0f, now.Height - cellar.Height, 0f);
+    }
 
     public override void _Ready()
     {
@@ -54,6 +64,7 @@ public partial class CellarView(TerrainMap map, Cellar cellar, Material rock) : 
     public (Chunk Piece, Vector3 At)? Strike(NVector3 from, NVector3 way)
     {
         way = NVector3.Normalize(way);
+        from.Y -= Position.Y;
         if (Meets(_walls, from, way) is not { } far || far > 4f)
             return null;
         float before = Meets(_smooth, from, way) ?? far, deep = Mathf.Min(0.16f + GD.Randf() * 0.1f, before + Deepest - far);
@@ -70,7 +81,7 @@ public partial class CellarView(TerrainMap map, Cellar cellar, Material rock) : 
         // Around its middle, as it flies off by itself
         var middle = piece.Aggregate(NVector3.Zero, (sum, f) => sum + f.A.At) / piece.Count;
         var mesh = MeshOf([.. piece.Select(f => new Facet(f.A with { At = f.A.At - middle }, f.B with { At = f.B.At - middle }, f.C with { At = f.C.At - middle }, Facet.Inside))]);
-        return (new Chunk(mesh, Vector3.Zero, 0.2f), middle.ToGodot());
+        return (new Chunk(mesh, Vector3.Zero, 0.2f), middle.ToGodot() + Position);
     }
 
     /// <summary>How far away the first wall is that can be seen from there.</summary>

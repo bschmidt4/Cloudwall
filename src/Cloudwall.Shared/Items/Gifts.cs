@@ -65,7 +65,7 @@ public readonly record struct Gift(Spell Deed, Way Way, Price Price, Flaw Flaw, 
     public string Name => Made ? $"{Firsts[First % Firsts.Length]} {Seconds[Second % Seconds.Length]}" : "";
 
     /// <summary>Two with the same of these are the same power, whatever their measurements.</summary>
-    public (Spell, Way, Cue, Price, Flaw) Same => (Deed, Way, Cue, Price, Flaw);
+    public (Spell, Way, Cue, Price, Flaw) Same => Items.Deed.Legendary(Deed) ? (Deed, Way.None, Cue.Press, Price.None, Flaw.None) : (Deed, Way, Cue, Price, Flaw);
     /// <summary>Whether it goes off by itself, without a button.</summary>
     public bool Automatic => Cue is not (Cue.Press or Cue.Stored);
     /// <summary>How often it can be used before it has to rest.</summary>
@@ -80,7 +80,7 @@ public readonly record struct Gift(Spell Deed, Way Way, Price Price, Flaw Flaw, 
     /// <summary>Whether it is all over at once, so that it could happen again.</summary>
     private static bool Instant(Deed deed) => deed.Does is Spell.Bolt or Spell.Gust or Spell.Pull or Spell.Quake or Spell.Mend || deed.Bursts && deed.Does is not (Spell.Thunder or Spell.Meteor or Spell.Spikes);
 
-    public static bool Suits(Spell does, Way way, Price price, Cue cue = Cue.Press) => Items.Deed.Of(does) is { } deed && price is > Price.None and <= Price.Health && Suits(deed, cue) && way switch
+    public static bool Suits(Spell does, Way way, Price price, Cue cue = Cue.Press) => Items.Deed.Legendary(does) ? (way, price, cue) == (Way.None, Price.None, Cue.Press) : Items.Deed.Of(does) is { } deed && price is > Price.None and <= Price.Health && Suits(deed, cue) && way switch
     {
         Way.Quick => true,
         // Being stone, light or on water is all or nothing.
@@ -124,11 +124,16 @@ public readonly record struct Gift(Spell Deed, Way Way, Price Price, Flaw Flaw, 
 
     /// <summary>Everything that could be, apart from measurements and names.</summary>
     public static IEnumerable<Gift> All =>
-        from deed in Kinds.Keys.Order() from kind in Kinds[deed] from price in Enum.GetValues<Price>() from flaw in Enum.GetValues<Flaw>()
-        where flaw != Flaw.None && Suits(deed, kind.Way, price, kind.Cue) select new Gift(deed, kind.Way, price, flaw, 128, 128, 0, 0, kind.Cue);
+        (from deed in Kinds.Keys.Order() from kind in Kinds[deed] from price in Enum.GetValues<Price>() from flaw in Enum.GetValues<Flaw>()
+        where flaw != Flaw.None && Suits(deed, kind.Way, price, kind.Cue) select new Gift(deed, kind.Way, price, flaw, 128, 128, 0, 0, kind.Cue)).Concat(Legends);
+
+    /// <summary>The legendary ones. Whoever has one takes nothing but time for it.</summary>
+    public static IEnumerable<Gift> Legends => Items.Deed.All.Values.Where(d => d.Nature == Nature.Legend).Select(d => d.Does).Order().Select(d => new Gift(d, Way.None, Price.None, Flaw.Cold, 128, 128, 0, 0));
+    /// <summary>How many of 100 fruits teach a legendary one, as long as there is one that nobody has.</summary>
+    public const int LegendaryChance = 4;
 
     /// <summary>How likely each nature is, out of 100.</summary>
-    public static int Likely(Nature nature) => nature switch { Nature.Body => 48, Nature.Mind => 30, Nature.Force => 15, _ => 7 };
+    public static int Likely(Nature nature) => nature switch { Nature.Body => 48, Nature.Mind => 30, Nature.Force => 15, Nature.Element => 7, _ => 0 };
 
     /// <summary>A power that nobody has, or none if there is none left.</summary>
     /// <param name="taken">Those that people have.</param>
@@ -137,6 +142,8 @@ public readonly record struct Gift(Spell Deed, Way Way, Price Price, Flaw Flaw, 
     {
         var had = taken.Where(g => g.Made).Select(g => g.Same).ToHashSet();
         Gift Named(Gift g) => g with { Might = (byte)next(256), Reach = (byte)next(256), First = (byte)next(Firsts.Length), Second = (byte)next(Seconds.Length) };
+        if (next(100) < LegendaryChance && Legends.Where(l => rules.Of(l.Deed) != null && !had.Contains(l.Same)).ToList() is { Count: > 0 } free)
+            return Named(free[next(free.Count)] with { Flaw = (Flaw)(1 + next((int)Flaw.Healing)) });
         // Within a nature, each deed is as likely as any other, however many ways there are to do it.
         var natures = rules.Deeds.Select(d => Items.Deed.Of(d.Does)!).GroupBy(d => d.Nature).Select(g => (Nature: g.Key, Deeds: g.Select(d => d.Does).ToList())).ToList();
         for (int tries = 0; tries < 200; tries++)
@@ -159,6 +166,8 @@ public readonly record struct Gift(Spell Deed, Way Way, Price Price, Flaw Flaw, 
     {
         if (rules.Of(Deed) is not { } kind)
             return null;
+        if (Items.Deed.Legendary(Deed))
+            return kind;
         float might = 0.9f + 0.2f * Might / 255f, reach = 0.88f + 0.24f * Reach / 255f;
         (float strong, float rest) = Way switch { Way.Quick => (0.75f, 0.5f), Way.Mighty => (1.25f, 1.4f), Way.Wide => (0.8f, 1f), _ => (1f, 1f) };
         if (Cue == Cue.Stored)
@@ -239,6 +248,8 @@ public readonly record struct Gift(Spell Deed, Way Way, Price Price, Flaw Flaw, 
     private string Often => Automatic ? $", by itself{(Charges > 1 ? $", {Charges} times before it has to rest" : "")}" : Cue == Cue.Stored ? $". You can do so {Charges} times in a row" : "";
 
     public string Costs(GiftRules rules) => KindBy(rules) is not { } k ? ""
+        : Deed == Spell.Landrise ? $"The longer you hold it, the longer it rests, up to {k.Hours:0.#} hours. Nobody else in the world can do this"
+        : Items.Deed.Legendary(Deed) ? $"Afterwards it rests for {k.Hours:0.#} hours. Nobody else in the world can do this"
         : $"Each time takes {(Price == Price.Breath ? $"{k.Cost}% of your breath" : $"{k.Cost} {Price.ToString().ToLowerInvariant()}")} and {(Charges > 1 ? "the last one " : "")}{k.Rest:0.#} seconds of rest{(Clings(Deed) ? " afterwards" : "")}";
 
     public string Weakness => Flaw switch
@@ -300,7 +311,7 @@ public sealed record GiftRules(SpellKind[] Deeds)
     private static bool Sound(Deed deed, SpellKind d)
     {
         foreach (var (name, value, most) in new[]
-                 { ("hurts", d.Hurts, 65f), ("reach", d.Reach, 60f), ("far", d.Far, 60f), ("seconds", d.Seconds, 90f), ("holds", d.Holds, 12f), ("strength", d.Strength, 60f) })
+                 { ("hurts", d.Hurts, 65f), ("reach", d.Reach, 60f), ("far", d.Far, d.Does == Spell.Anchor ? 500f : 60f), ("seconds", d.Seconds, 90f), ("holds", d.Holds, 12f), ("strength", d.Strength, 60f) })
             if (!(value >= 0f && value <= most) || value == 0f && deed.Tells.Contains($"{{{name}}}"))
                 return false;
         return d.Warns is >= 0f and <= 5f && (deed.Shape is not (DeedShape.Aimed or DeedShape.Far or DeedShape.Runner or DeedShape.Line or DeedShape.One) || d.Far >= 1f)
@@ -315,7 +326,7 @@ public sealed record GiftRules(SpellKind[] Deeds)
             if (Deeds is not { Length: > 0 } || Deeds.Select(d => d.Does).Distinct().Count() < Deeds.Length)
                 return "deeds must name at least one, and none twice";
             foreach (var d in Deeds)
-                if (!(d.Cost is >= 5 and <= 100 && d.Rest is >= 1f and <= 300f && d.Burns is >= 0f and <= 1000f && d.Does switch
+                if (!(Deed.Legendary(d.Does) ? d is { Cost: 0, Rest: >= 1f and <= 10f, Hours: >= 0f and <= 100f } && Sound(Deed.Of(d.Does)!, d) : d.Cost is >= 5 and <= 100 && d.Rest is >= 1f and <= 300f && d.Burns is >= 0f and <= 1000f && d.Does switch
                 {
                     Spell.Bolt => d.Strength is >= 1f and <= 100f && d.Speed is >= 10f and <= 200f,
                     Spell.Gust or Spell.Pull or Spell.Quake => d.Strength is >= 1f and <= 20f && d.Reach is >= 1f and <= 16f,

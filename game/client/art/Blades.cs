@@ -15,7 +15,7 @@ public static class Blades
     private static readonly Dictionary<Find, Mesh> Known = [];
     /// <summary>There is no end to them, so not all can be remembered.</summary>
     private const int Most = 256;
-    private static readonly Dictionary<(uint, float), Material> Metals = [];
+    private static readonly Dictionary<(uint, float, Finish, float), Material> Metals = [];
 
     public static Mesh Of(in Find find)
     {
@@ -23,7 +23,7 @@ public static class Blades
             return known;
         if (Known.Count >= Most)
             Known.Clear();
-        return Known[find] = find.Family switch { FindSort.Fruit => Fruits.Build(find), FindSort.Blade => Build(find), FindSort.Luck => Trinkets.Build(find), _ => Gear.Build(find) };
+        return Known[find] = find.ShipPart ? Fittings.Of(find, Pose.Loose) : find.Family switch { FindSort.Fruit => Fruits.Build(find), FindSort.Blade => Build(find), FindSort.Luck => Trinkets.Build(find), _ => Gear.Build(find) };
     }
 
     public static Color ColorOf(uint rgb) => new(rgb << 8 | 0xFF);
@@ -51,8 +51,30 @@ public static class Blades
         return _brushed = ImageTexture.CreateFromImage(image);
     }
 
-    internal static Material Metal(uint rgb, float glow) => Metals.TryGetValue((rgb, glow), out var known) ? known
-        : Metals[(rgb, glow)] = Look.Material("stuff", ("picture", Brushed()), ("color", ColorOf(rgb)), ("often", 5f), ("glow", glow));
+    /// <summary>Something smooth of a color: metal if the color is that of one, and else painted.</summary>
+    /// <param name="large">How many times as large its marks are as on something that one holds.</param>
+    internal static Material Metal(uint rgb, float glow, Finish? finish = null, float large = 1f)
+    {
+        var like = finish ?? ColorOf(rgb) switch
+        {
+            { S: < 0.22f, V: > 0.5f } => Finish.Steel,
+            { S: < 0.35f, V: <= 0.5f } => Finish.Cast,
+            { H: > 0.08f and < 0.15f, S: > 0.45f, V: > 0.6f } => Finish.Polished,
+            _ => Finish.Enamel,
+        };
+        return Metals.TryGetValue((rgb, glow, like, large), out var known) ? known
+            : Metals[(rgb, glow, like, large)] = Look.Material("stuff", ("large", large), ("finish", (int)like), ("picture", Brushed()), ("color", ColorOf(rgb)), ("often", 5f / large), ("glow", glow));
+    }
+
+    /// <summary>What a find is made of. Those that glow do so in their own way.</summary>
+    internal static Material Body(in Find f, float large = 1f) => Metal(f.Of.Color, f.Of.Glow * 0.16f, FinishOf(f.Stuff), large);
+
+    internal static Finish FinishOf(Stuff stuff) => stuff switch
+    {
+        Stuff.Iron => Finish.Steel, Stuff.Bronze => Finish.Hammered, Stuff.BlackIron => Finish.Cast, Stuff.PaleSteel => Finish.Folded, Stuff.Bone => Finish.Bone, Stuff.SkyIron => Finish.Folded,
+        Stuff.StarGlass or Stuff.KingGlass => Finish.Glass, Stuff.Ember => Finish.Ember, Stuff.Moonstone => Finish.Pearl, Stuff.StormCopper => Finish.Copper, Stuff.SunGold => Finish.Polished,
+        Stuff.HeartIron => Finish.Hammered, Stuff.VoidSteel => Finish.Void, Stuff.DeepAmber => Finish.Amber, _ => Finish.Steel,
+    };
 
     private static Material Cloth(uint rgb) => Arts.Stuff("canvas", ColorOf(rgb), 0.3f);
 
@@ -61,7 +83,7 @@ public static class Blades
         var kit = new Handmade.Kit();
         var stuff = f.Of;
         // Bright enough to be seen by day, without losing its shape
-        Material blade = Metal(stuff.Color, stuff.Glow * 0.45f), trim = Metal(f.TrimColor, 0f), wrap = Cloth(f.WrapColor);
+        Material blade = Body(f), trim = Metal(f.TrimColor, 0f), wrap = Cloth(f.WrapColor);
         float length = 0.38f + (f.Reach - 1.95f) * 0.78f, half = (0.034f + 0.03f * f.Width / 255f) * (f.Form is BladeForm.Broad ? 1.45f : f.Form is BladeForm.Cleaver ? 1.35f : 1f);
         bool both = f.Reach >= 2.85f;
         float grip = both ? 0.3f : 0.17f, front = -0.07f;

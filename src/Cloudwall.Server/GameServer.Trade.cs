@@ -19,6 +19,8 @@ public sealed partial class GameServer
     private const uint SilenceTicks = 90 * SimConfig.TickRate;
     /// <summary>For hurting one of them, they remember someone for this part of what they do for killing one.</summary>
     private const float HurtGrudge = 0.2f;
+    /// <summary>How often one of them has a part of a ship that somebody found.</summary>
+    private const float HaveParts = 0.02f;
 
     /// <summary>Until when no trader deals with someone, by their key. A restart makes them forget.</summary>
     private readonly Dictionary<string, uint> _grudges = [];
@@ -44,6 +46,7 @@ public sealed partial class GameServer
         foreach (var line in trade.Stock)
             if (feast || random.NextSingle() < line.Chance)
                 party.Stock.Add((line.Item, random.Next(line.Least, line.Most + 1)));
+        party.Rare = random.NextSingle() < HaveParts ? RarePart() : default;
         party.Wants.Clear();
         var sold = trade.Stock.Select(s => s.Item.Index).ToHashSet();
         var others = _options.Data.Items.Where(i => i.Value >= 1f && i.Uses == 0 && i.Holds == 0 && !sold.Contains(i.Index)).ToArray();
@@ -61,6 +64,16 @@ public sealed partial class GameServer
         for (int tries = 0; tries < 20 && party.Offers.Count < trade.Jobs.Offers + (party.Event == IslandEvent.Building ? 1 : 0); tries++)
             if (NewJob(PlaceOf(party), random) is { } job && !party.Offers.Exists(o => o.Kind == job.Kind && o.What == job.What))
                 party.Offers.Add(job);
+    }
+
+    /// <summary>A steering wheel or a sail that somebody found, which a mule can carry.</summary>
+    internal ItemStack RarePart()
+    {
+        var parts = _options.Data.Pieces.Where(p => p.Item is { Found: true, Large: false }).ToList();
+        if (_options.Data.Finds == null || parts.Count == 0)
+            return default;
+        var dice = new Dice((uint)Random.Shared.Next());
+        return Rolled(_options.Data, parts[dice.Next(parts.Count)], Craftwork.Any(false, ref dice), ref dice, FindGrade.Relic).Item is var item ? new ItemStack(item.Index, 1, Find: item.Find) : default;
     }
 
     private Job? NewJob(Vector2 from, Random random)
@@ -165,7 +178,7 @@ public sealed partial class GameServer
         _writer.Begin(MessageType.Wares);
         // They only know roughly.
         new Wares(p.Trader, party.Purse, [.. party.Stock.Select(s => (s.Item.Index, s.Count))], [.. party.Wants.Select(w => w.Index)], party.Offers,
-            next is { } far ? new Vector2(MathF.Round(far.X / 100f), MathF.Round(far.Y / 100f)) * 100f : null).Write(_writer);
+            next is { } far ? new Vector2(MathF.Round(far.X / 100f), MathF.Round(far.Y / 100f)) * 100f : null, party.Rare).Write(_writer);
         Send(p.Peer, Delivery.Reliable);
     }
 
@@ -222,14 +235,15 @@ public sealed partial class GameServer
 
     private (TradeResult, int) Buy(ServerPlayer p, WorldCreatures.Party party, TradeRules trade, int item, int count)
     {
+        bool rare = !party.Rare.Empty && party.Rare.Item == item;
         int line = party.Stock.FindIndex(s => s.Item.Index == item);
-        if (line < 0 || count < 1 || count > party.Stock[line].Count || count > GameData.MaxStack)
+        if (rare ? count != 1 : line < 0 || count < 1 || count > party.Stock[line].Count || count > GameData.MaxStack)
             return (TradeResult.Gone, 0);
-        var (kind, left) = party.Stock[line];
+        var (kind, left) = rare ? (_options.Data.KindOf(party.Rare), 1) : party.Stock[line];
         int cost = TradeRules.Cost(kind, count);
         if (p.Pack.CountOf(trade.Coin.Index) < cost)
             return (TradeResult.TooFewCoins, cost);
-        var goods = GameData.New(kind, count);
+        var goods = rare ? party.Rare : GameData.New(kind, count);
         // The coins make room for what they buy.
         var before = p.Pack.All.ToArray();
         p.Pack.Spend(trade.Coin.Index, cost);
@@ -240,7 +254,9 @@ public sealed partial class GameServer
         }
         p.Pack.Add(goods);
         party.Purse += cost;
-        if (left > count)
+        if (rare)
+            party.Rare = default;
+        else if (left > count)
             party.Stock[line] = (kind, left - count);
         else
             party.Stock.RemoveAt(line);
@@ -389,6 +405,9 @@ public sealed partial class GameServer
             foreach (var (item, count) in party.Stock)
                 Put(item, Random.Shared.Next(count / 3, count + 1));
             party.Stock.Clear();
+            if (!party.Rare.Empty)
+                loot.Insert(0, party.Rare);
+            party.Rare = default;
         }
         if (loot.Count > 0 && RoomFor(1))
             Leave(c.Frame, where + new Vector3(0f, 0.6f, 0f), [.. loot.Take(GameData.MaxSlots)], new Vector3(0f, 1.5f, 0f));

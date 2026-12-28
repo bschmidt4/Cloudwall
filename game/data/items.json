@@ -206,9 +206,16 @@
   { "id": "mast_sail", "name": "Mast sail", "kg": 50, "color": "efe8d6", "lies": [1.4, 0.28, 0.66], "large": true },
   { "id": "balloon", "name": "Balloon", "kg": 20, "color": "e9e2cf", "lies": [0.61, 0.93, 0.61], "large": true },
   { "id": "sail", "name": "Sail", "kg": 30, "color": "efe8d6", "lies": [1.08, 0.28, 1.15], "large": true },
-  { "id": "engine", "name": "Engine", "kg": 120, "color": "5d6066", "lies": [0.74, 0.63, 0.74], "large": true },
+  { "id": "engine", "name": "Engine", "kg": 120, "color": "5d6066", "lies": [0.62, 0.98, 0.56], "large": true },
   { "id": "helm", "name": "Helm", "kg": 20, "color": "a5713d", "lies": [0.82, 1.19, 0.35], "large": true },
   { "id": "ship_cannon", "name": "Ship cannon", "kg": 120, "color": "4d4f55", "lies": [0.44, 0.86, 0.91], "large": true },
   { "id": "ship_ballista", "name": "Harpoon ballista", "kg": 90, "color": "8a5a32", "lies": [0.89, 0.45, 0.85], "large": true },
-  { "id": "mooring_post", "name": "Mooring post", "kg": 40, "color": "7d5a37", "lies": [0.6, 0.95, 0.6], "large": true }
+  { "id": "mooring_post", "name": "Mooring post", "kg": 40, "color": "7d5a37", "lies": [0.6, 0.95, 0.6], "large": true },
+  // Only found: parts of ships that are better than any that can be made. Those for a pack are small. A figurehead does something for the whole
+  // ship. What each one is like is in Finds.cs and ShipParts.cs.
+  { "id": "found_figurehead", "name": "Figurehead", "kg": 60, "color": "a5713d", "lies": [0.7, 0.75, 1.3], "large": true, "found": true, "sort": "figurehead" },
+  { "id": "found_ship_engine", "name": "Found ship engine", "kg": 110, "color": "5d6066", "lies": [0.74, 0.7, 0.74], "large": true, "found": true, "sort": "shipengine" },
+  { "id": "found_ship_cannon", "name": "Found ship cannon", "kg": 110, "color": "4d4f55", "lies": [0.5, 0.86, 1], "large": true, "found": true, "sort": "shipcannon" },
+  { "id": "found_helm", "name": "Found wheel", "kg": 8, "stack": 1, "color": "a5713d", "lies": [1, 0.2, 1], "found": true, "sort": "helm" },
+  { "id": "found_sail", "name": "Found sail", "kg": 10, "stack": 1, "color": "efe8d6", "lies": [1.3, 0.25, 0.25], "found": true, "sort": "sail" }
 ]

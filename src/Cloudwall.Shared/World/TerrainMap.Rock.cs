@@ -10,7 +10,7 @@ public sealed partial class TerrainMap
 {
     private sealed class Rock(Cellar cellar)
     {
-        public readonly Cellar Cellar = cellar;
+        public Cellar Cellar = cellar;
         public readonly HashSet<RockCell> Dug = [];
         public readonly Dictionary<RockCell, RockState> Known = [];
     }

@@ -71,7 +71,9 @@ public partial class CartModel : Node3D
         if (kind == data.Gathering?.Log)
             return new MeshInstance3D { Mesh = Arts.Mesh("log"), Scale = new Vector3(0.5f, LogShape.Length, 0.5f), RotationDegrees = new Vector3(90, 0, 0) };
         var all = new Node3D();
-        if (kind.Id == "workbench")
+        if (kind.Find.ShipPart)
+            all.AddChild(new MeshInstance3D { Mesh = Fittings.Of(kind.Find, Pose.Loose), RotationDegrees = new Vector3(0, 0, 0) });
+        else if (kind.Id == "workbench")
             all.AddChild(Arts.Fit("workbench", new Vector3(1.3f, 0.7f, 0.6f)));
         else if (kind.Form is { Kind: ObjectKind.Boat } boat)
             all.AddChild(boat.Boat switch { BoatKind.Canoe => Arts.Fit("canoe", new Vector3(0.65f, 0.42f, 2.9f)), BoatKind.Raft => Arts.Fit("raft", new Vector3(1.4f, 0.25f, 1.8f)), _ => Arts.Fit("longboat", new Vector3(0.85f, 0.7f, 2.9f)) });

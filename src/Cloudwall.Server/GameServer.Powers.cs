@@ -36,6 +36,7 @@ public sealed partial class GameServer
     {
         _writer.Begin(MessageType.Powers);
         p.Powers.Write(_writer);
+        _writer.VarUInt((uint)Math.Clamp(p.Powers.ReadyAt - Clock(), 0, int.MaxValue));
         Send(p.Peer, Delivery.Reliable);
     }
 

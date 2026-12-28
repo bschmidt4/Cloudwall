@@ -66,10 +66,10 @@ public partial class ShipField(ClientSession session) : Node3D
             {
                 var at = BuildingCollision.PoseOf(building, piece);
                 if (piece.Shape == PieceShape.Helm)
-                    its.Moving.AddChild(its.Wheel = new MeshInstance3D { Mesh = BuildingField.Wheel, Transform = at.TranslatedLocal(BuildingField.Hub).RotatedLocal(Vector3.Back, -its.Turned) });
+                    its.Moving.AddChild(its.Wheel = new MeshInstance3D { Mesh = piece.Kind.Find.Made ? Art.Fittings.Of(piece.Kind.Find, Art.Pose.Moving) : BuildingField.Wheel, Transform = at.TranslatedLocal(BuildingField.Hub).RotatedLocal(Vector3.Back, -its.Turned) });
                 else if (PieceForm.IsGun(piece.Shape))
                 {
-                    var barrel = new MeshInstance3D { Mesh = piece.Shape == PieceShape.Cannon ? BuildingField.Barrel : BuildingField.Arm(piece.Open), Transform = at.TranslatedLocal(ShipCannon.Pivot(piece.Shape).ToGodot()) };
+                    var barrel = new MeshInstance3D { Mesh = piece.Kind.Find.Made ? Art.Fittings.Of(piece.Kind.Find, Art.Pose.Moving) : piece.Shape == PieceShape.Cannon ? BuildingField.Barrel : BuildingField.Arm(piece.Open), Transform = at.TranslatedLocal(ShipCannon.Pivot(piece.Shape).ToGodot()) };
                     its.Moving.AddChild(barrel);
                     if (piece.Shape == PieceShape.Ballista)
                     {
@@ -159,6 +159,9 @@ public partial class ShipField(ClientSession session) : Node3D
             foreach (var its in _drawn.Values)
                 its.Scars.Mended(piece);
     }
+
+    /// <summary>What a ship is drawn as, or null if it is out of sight.</summary>
+    public Node3D? Of(ushort ship) => _drawn.GetValueOrDefault(ship)?.Root;
 
     /// <summary>For checks: how many holes can be seen.</summary>
     public int Holes => _drawn.Values.Sum(d => d.Scars.Count);

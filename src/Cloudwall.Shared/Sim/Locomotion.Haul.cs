@@ -27,11 +27,11 @@ public static class Burdens
     public static bool Rides(this Burden b) => b is >= Burden.Horse and <= Burden.Seat;
     /// <summary>Whether they are on anything at all.</summary>
     public static bool Mounted(this Burden b) => b is >= Burden.Horse and <= Burden.Flyer;
-    /// <summary>Whether they can keep hold of it there. Large things can be carried aboard a ship, but not to an island, and carts stay on the land.</summary>
+    /// <summary>Whether they can keep hold of it there. Large things can be carried anywhere, but carts stay on the land.</summary>
     public static bool Allows(this Burden b, ushort frame) => b switch
     {
         Burden.Helm => FrameTable.IsShip(frame),
-        Burden.Shoulder => frame == 0 || FrameTable.IsShip(frame),
+        Burden.Shoulder => true,
         _ => frame == 0,
     };
 }

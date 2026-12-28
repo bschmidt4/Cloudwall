@@ -382,6 +382,32 @@ Decided by the user: a fruit nobody knows beforehand, which gives a power for go
 - **There are 78 deeds and about 1300 powers that differ in play**, decided by the user (at least 1000 new ones, not counting price and weakness). `DeedTests.cs` counts them.
 - **The cue is what sets a power off**: its button; its button three times before it rests; a blow that is about to land, which then misses, three times; a roll out of the way of a blow; three blows in a row; less than a quarter of health left; or a kill. All but the first two go off by themselves, and no button does them.
 - **Four natures, the rarer the stronger**, decided by the user for the first two: Elements are rarest (7%), then Force (15%), then Mind (30%), and Body is most common (48%).
+- **Two legendary powers**, decided by the user. There is only one of each in the world at a time, and it is free again when its owner eats another fruit. The code is in `GameServer.Legends.cs`, `Landrise.cs` and `LegendField.cs`.
+  - **Raising land:** for as long as the button is held, up to 10 seconds, the ground rises where they look. Holding still makes a hill up to 15 m high and 50 m wide, sweeping along makes a wall 10 m high, and beginning in a gap makes a level bridge. It works anywhere and stays for good. Then it rests for up to 2 hours of real time, less if they held it for less.
+  - **Everything reacts to it:** whoever and whatever stands there rides up. A house, cellar or cave rises in one piece on a level terrace of the hill, with everyone in it. Ships in the way are pushed up. Only the very edge of the land stays, as the cliffs hold it.
+  - Everyone hears what will rise 0.8 seconds before and works out the rest alike, so nobody on it is jolted.
+  - **Holding an island:** one that drifts by stands still for an hour. Glowing chains hang from it, so that all can see it. Then the power rests for 3 hours. Islands that would run into it are held as well.
+  - `tools/test-legends.sh` checks both.
+
+### Found ship parts
+
+Decided by the user: figureheads, wheels, sails, engines and cannons can be found. Only figureheads have a strange ability, one for the whole ship. The others are better than plain ones and look different. The code is in `ShipParts.cs`, `GameServer.Figures.cs`, `Fittings.cs` and `FigureField.cs`.
+
+- **Eleven abilities.** Eight are woken with a click at the helm and then rest for 40 seconds to 2 minutes: fog in which pirates lose sight of the ship, a rush ahead, fire, a shout that shoves other ships away, a ward, mending, lightning, and a leap up. Three always work: full wind, faster turning, less weight. The rest belongs to the thing itself, so taking it down and hanging it up again doesn't help.
+- **Getting it home:** figureheads, engines and cannons are hauled like other large things. Wheels and rolled-up sails fit into the pack.
+- **It never breaks.** Shot off or taken down, it drops whole and anyone can take it. What falls into the void is gone for good.
+- **Where from:** pirates have some on their ships and use them, a quarter of the islands with room have a wreck with one good part, large ones lie beside the chests of vaults far out, and a few traders sell one.
+- **One figurehead** fits on the tip of a bow, and doesn't count toward the pieces of a ship.
+- Near arrivals, nobody can wake one that hurts others (chosen by Claude).
+- `tools/test-shipparts.sh` checks them in the game.
+
+### Sculptures
+
+Figureheads, cannons, engines, and the stands and hubs of wheels are sculpted in `art/figures` out of volumes that melt into each other. Each has a simple model and a picture that says which way its fine shape looks, along the axes of the model, and how deep in a fold it lies. `Fittings.Sculpture` stretches and bends that differently for each find, and gives every part of it a surface. The cannon and the engine that anyone can build use the same ones in iron and oak. Sails from relics on have one of the same heads painted on them. `tools/bake-figures.sh` makes all of it anew.
+
+### Surfaces
+
+The user found that everything looked plain. Whatever is built in code says what its surface is like, in `finish.gdshaderinc` and `Finish` in `Arts.cs`: brushed steel, cast iron with rust, hammered bronze, folded steel, polished gold, copper with verdigris, bone, cut glass, cracked ember, pearl, amber, void, enamel, varnished and raw wood, leather, scales, cloth and stone. Metal mirrors a painted sky, horizon and ground rather than the real ones, like chrome in games of the early 2000s. In models with a painted picture, whatever is gray shines. Each material of finds has a surface of its own.
 - **Strong but beatable**, decided by the user: nothing kills someone unhurt with one use. What stays hurts one person four times at most. The strongest show a ring on the ground first. What runs along the ground can be jumped over, what is aimed at one person can be stopped with a shield, and nothing that takes away all someone can do happens to them again within six seconds.
 - **On the server:** `GameServer.Deeds.cs` has one list of everything that powers do at a place. Whoever is under a hex has it in their `MoveState`, so that their own computer knows what they can't do. `DeedField.cs` shows it.
 - **Rolled when eaten**, by the server, so that looks tell nothing and nobody gets what someone else has.

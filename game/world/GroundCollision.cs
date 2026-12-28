@@ -27,9 +27,10 @@ public sealed class GroundCollision
     private const long Unused = 120_000;
 
     private readonly Dictionary<(int X, int Z), Tile> _tiles = [];
-    private readonly Dictionary<uint, (Rid Body, List<Shape3D> Shapes, int Dug)> _cellars = [];
+    private readonly Dictionary<uint, (Rid Body, List<Shape3D> Shapes, int Dug, float Height)> _cellars = [];
     private readonly HashSet<(int X, int Z)> _stale = [];
     private readonly HashSet<uint> _staleCellars = [];
+    private int _moved;
     /// <summary>Trees and boulders, one body for each tile. Its shapes are in the same order as the list they were made from.</summary>
     private readonly Dictionary<(int X, int Z), (Rid Body, Shape3D[] Shapes, IReadOnlyList<Prop> From)> _props = [];
     /// <summary>Bodies that never change. The shapes are kept so the engine doesn't free them.</summary>
@@ -97,6 +98,14 @@ public sealed class GroundCollision
                     Build((x, z));
                 else
                     tile.Used = System.Environment.TickCount64;
+        // Those that the ground lifted go along with it.
+        if (_moved != _map.CellarsMoved)
+        {
+            _moved = _map.CellarsMoved;
+            foreach (var cellar in _map.Cellars)
+                if (_cellars.TryGetValue(cellar.Id, out var built))
+                    PhysicsServer3D.BodySetState(built.Body, PhysicsServer3D.BodyState.Transform, new Transform3D(Basis.Identity, new Vector3(0f, cellar.Height - built.Height, 0f)));
+        }
         if (_cellars.Count == _map.Cellars.Count && _staleCellars.Count == 0)
             return;
         foreach (var cellar in _map.Cellars)
@@ -210,7 +219,7 @@ public sealed class GroundCollision
         else
             foreach (var (center, size) in cellar.Boxes(dug).Concat(Tunnels.Boxes(cellar, dug)))
                 Add(new BoxShape3D { Size = size.ToGodot() }, center);
-        _cellars[cellar.Id] = (body, shapes, dug.Count);
+        _cellars[cellar.Id] = (body, shapes, dug.Count, cellar.Height);
     }
 
     private Rid NewBody(Vector3 at)
@@ -232,7 +241,7 @@ public sealed class GroundCollision
             PhysicsServer3D.FreeRid(body);
         foreach (var tile in _tiles.Values)
             PhysicsServer3D.FreeRid(tile.Body);
-        foreach (var (body, _, _) in _cellars.Values)
+        foreach (var (body, _, _, _) in _cellars.Values)
             PhysicsServer3D.FreeRid(body);
         foreach (var (body, _) in _fixed)
             PhysicsServer3D.FreeRid(body);

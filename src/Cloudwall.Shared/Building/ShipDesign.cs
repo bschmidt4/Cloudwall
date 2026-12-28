@@ -32,7 +32,10 @@ public sealed record ShipDesign(string Name, IReadOnlyList<(PieceKind Kind, Plac
         return done.Count == 0 ? null : new ShipDesign(name, done);
     }
 
-    public static ShipDesign? Of(string name, Building hull, BuildRules hulls) => Of(name, hull.Pieces.Select(p => (p.Kind, p.At)), hulls);
+    public static ShipDesign? Of(string name, Building hull, BuildRules hulls) => Of(name, Plain(hull), hulls);
+
+    /// <summary>All of a ship that anyone could build: found parts are plain ones, and a figurehead is none of it.</summary>
+    private static IEnumerable<(PieceKind Kind, Place At)> Plain(Building hull) => hull.Pieces.Where(p => p.Kind.Plain != null).Select(p => (p.Kind.Plain!, p.At));
 
     /// <summary>For a file.</summary>
     public string Write() => string.Join("; ", Pieces.Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.Kind.Item.Id} {p.At.X} {p.At.Level} {p.At.Z} {p.At.Turn}")));
@@ -59,7 +62,7 @@ public sealed record ShipDesign(string Name, IReadOnlyList<(PieceKind Kind, Plac
     public IEnumerable<(PieceKind Kind, Place At)> Missing(Building hull) => Pieces.Where(p => hull.At(PieceForm.SlotOf(p.Kind.Shape, p.At)) == null);
 
     /// <summary>Whether a ship could be the beginning of this one: nothing on it is anywhere else in the design.</summary>
-    public bool Begins(Building hull) => hull.Pieces.Count < Pieces.Count && hull.Pieces.All(p => Pieces.Contains((p.Kind, p.At)));
+    public bool Begins(Building hull) => Plain(hull).ToList() is var there && there.Count < Pieces.Count && there.All(Pieces.Contains);
 
     /// <summary>What it takes to make some pieces, the most of it first.</summary>
     public static List<(ItemKind Kind, int Count)> Needs(IEnumerable<PieceKind> pieces, GameData data)

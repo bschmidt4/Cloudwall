@@ -480,7 +480,7 @@ public sealed partial class WorldObjects
         foreach (uint id in _unsaved)
         {
             var item = _items[id];
-            if (IsToy(item))
+            if (IsToy(item) || item.Prop)
                 continue;
             changes.Objects.Add(new SavedObject(id, item.Form, item.Frame != 0 ? item.Local : item.Pose, !item.Moving, SavedStack.From(item.Contents, _data),
                 item.Kind == ObjectKind.Campfire ? item.Burns : item.Idle, item.Frame, item.Owner, item.Health));
@@ -632,6 +632,26 @@ public sealed partial class WorldObjects
     {
         var middle = new Vector3((r.MinX + r.MaxX) / 2f, 0f, (r.MinZ + r.MaxZ) / 2f);
         WakeAround(middle, new Vector2(r.MaxX - r.MinX, r.MaxZ - r.MinZ).Length() / 2f + LogShape.Length / 2f, flat: true);
+    }
+
+    /// <summary>Lifts whatever lies or stands on ground or in a house that rose. It settles there again by itself.</summary>
+    /// <param name="height">How high something is now that was at a place.</param>
+    internal void Lift(in GroundRect r, Func<Vector3, float> height)
+    {
+        var middle = new Vector3((r.MinX + r.MaxX) / 2f, 0f, (r.MinZ + r.MaxZ) / 2f);
+        foreach (var item in Near(middle, new Vector2(r.MaxX - r.MinX, r.MaxZ - r.MinZ).Length() / 2f + 1f, flat: true).ToList())
+        {
+            if (item.Frame != 0 || item.Pulled || !(height(item.Pose.Position) is var y && y > item.Pose.Position.Y + 0.001f))
+                continue;
+            if (!item.Moving)
+                StartMoving(item);
+            item.Pose = item.Pose with { Position = item.Pose.Position with { Y = y } };
+            _grid.Set(item.Id, item.Pose.Position);
+            _physics.SetResting(item.Id, item.Pose);
+            _physics.SetMoving(item.Id);
+            item.SlowTicks = item.StillTicks = 0;
+            _physics.Wake(item.Id);
+        }
     }
 
     /// <summary>Whether nothing lies or stands this close to a point, on the map.</summary>
@@ -822,7 +842,8 @@ public sealed partial class WorldObjects
             item.Round();
             _moving.Remove(item.Id);
             _rested.Add(item.Id);
-            _unsaved.Add(item.Id);
+            if (!item.Prop)
+                _unsaved.Add(item.Id);
         }
         _physics.SetResting(item.Id, item.Pose);
     }

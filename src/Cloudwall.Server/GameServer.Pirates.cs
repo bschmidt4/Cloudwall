@@ -18,6 +18,8 @@ public sealed partial class GameServer
 {
     /// <summary>In place of a player's key: a ship with its crew, and one that lost it. No key looks like that.</summary>
     internal const string PirateOwner = "#pirates", PrizeOwner = "#prize";
+    /// <summary>The same for one that crashed into an island long ago.</summary>
+    internal const string WreckOwner = "#wreck";
     /// <summary>A crew cares about people this near to its ship.</summary>
     private const float CrewSees = 70f;
     /// <summary>They stay this far from the cliffs, so nobody is hunted at home, and stay on their side of where ships can't go.</summary>
@@ -117,6 +119,9 @@ public sealed partial class GameServer
 
     private PirateRules? PirateRules => _options.Tame || _options.Pirates == false || Creatures == null || _terrain == null || _options.Data.Ships == null || _options.Data.ShipCannon == null ? null : Bandits?.Pirates;
     private static bool IsPirate(Ship ship) => ship.Owner is PirateOwner or PrizeOwner;
+
+    /// <summary>Whether no player owns it.</summary>
+    private static bool IsNobodys(Ship ship) => ship.Owner is PirateOwner or PrizeOwner or WreckOwner;
 
     /// <summary>For tests and checks: the ships that have a crew.</summary>
     internal IEnumerable<ushort> PirateShips => _pirates.Keys;
@@ -218,9 +223,9 @@ public sealed partial class GameServer
     {
         if (PirateRules is not { } rules)
             return null;
-        var ship = Launch(PirateFleet.PiecesOf(name, _options.Data), at, yaw, PirateOwner);
-        ship.Afloat = true;
         var dice = new Dice((uint)Random.Shared.Next());
+        var ship = Launch(WithFinds(_options.Data, PirateFleet.PiecesOf(name, _options.Data), ref dice), at, yaw, PirateOwner);
+        ship.Afloat = true;
         if (ship.Home.Pieces.FirstOrDefault(p => p.Shape == PieceShape.Chest) is { } chest)
             // A larger ship has robbed more people.
             for (int i = ship.Home.Pieces.Count(p => p.Shape == PieceShape.Cannon) > 2 ? 2 : 1; i > 0; i--)
@@ -330,7 +335,7 @@ public sealed partial class GameServer
     /// <summary>Whether they would go this far for something.</summary>
     private bool Dares(Raider raider, Vector3 at, float within) => Vector3.Distance(Under(raider.Ship).Middle, at) < within && FromLand(at) is > FromCliffs and < Furthest;
 
-    private bool Huntable(Raider raider, Ship ship, float within) => ship.Owner != PirateOwner && !ship.Moored && _players.Values.Any(p => p.State.Frame == ship.Id)
+    private bool Huntable(Raider raider, Ship ship, float within) => ship.Owner is not (PirateOwner or WreckOwner) && !ship.Moored && !Hidden(ship) && _players.Values.Any(p => p.State.Frame == ship.Id)
         && Dares(raider, Under(ship).Middle, within);
 
     private bool Huntable(Raider raider, ServerPlayer p, float within) => p.State is { Burden: Burden.Flyer, Grounded: false, Frame: 0 } && Dares(raider, p.World, within);
@@ -484,6 +489,8 @@ public sealed partial class GameServer
             // Nobody fires a cannon at a ship that some of them are on, or that they want to take.
             if ((!holds || CurrentTick < raider.StaysHome) && !away)
                 FireAt(raider, target.At, target.Speed, rules);
+            if (second)
+                WakeTheirs(raider, target.At, holds || away);
             if (raider.PreyShip != 0)
                 Harpoon(raider, _ships[raider.PreyShip]);
         }
@@ -679,8 +686,6 @@ public sealed partial class GameServer
                 raider.Loaded[id] = CurrentTick + (known.Piece.Open ? 0 : (uint)(rules.LoadSeconds * SimConfig.TickRate));
         if (Vector3.Distance(at, on.Middle) > FiresAt + 30f)
             return;
-        // As light as this, a ball goes as they mean it to.
-        var cannon = _options.Data.ShipCannon!;
         int side = Captain.SideOf(on, at), loads = 0;
         var can = new List<(Piece Gun, Vector3 Middle, float Yaw, float Pitch)>();
         foreach (var (id, post, _, its) in raider.Stations.Guns)
@@ -697,6 +702,8 @@ public sealed partial class GameServer
             Vector3 middle = ShipCannon.Middle(ship.Home, gun), from = on.ToWorld(middle);
             if (Vector3.Distance(from, at) > FiresAt)
                 continue;
+            // As light as this, a ball goes as they mean it to.
+            var cannon = _options.Data.GunOf(gun.Kind)!;
             var (yaw, pitch) = cannon.Towards(middle, on.ToLocal(at), on.In(on.VelocityAt(from) - moving));
             var (turned, up) = cannon.Aim(ShipCannon.Straight(gun), yaw, pitch);
             if (MathF.Abs(MathF.IEEERemainder(turned - yaw, MathF.Tau)) <= OnTarget && MathF.Abs(up - pitch) <= OnTarget)
@@ -725,7 +732,8 @@ public sealed partial class GameServer
             LoadBroadside(gun.Id, false);
             raider.AimsAt = 0;
             raider.Spread = MathF.Max(Raider.BestShots, raider.Spread * 0.9f);
-            raider.Loaded[gun.Id] = CurrentTick + (uint)(rules.LoadSeconds * SimConfig.TickRate);
+            var cannon = _options.Data.GunOf(gun.Kind)!;
+            raider.Loaded[gun.Id] = CurrentTick + (uint)(rules.LoadSeconds * (gun.Kind.Item.Part?.Loads ?? 1f) * SimConfig.TickRate);
             LetFly(null, ship, gun, from, on.Out(way) * cannon.Speed + on.VelocityAt(from));
             // The next one a moment later, along the whole side.
             return;

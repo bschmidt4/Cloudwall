@@ -96,6 +96,9 @@ public static class Things
         if (CharacterView.OnBody(kind) is { } worn)
             // Shields on their backs, hats and caps as they are worn
             return Arts.Model(worn, degrees: kind.Worn == WornOn.Arm ? new Vector3(90, 0, 0) : default);
+        if (kind.Find.ShipPart)
+            // Wheels lie flat, and rolled-up sails along Z.
+            return new MeshInstance3D { Mesh = Fittings.Of(kind.Find, Pose.Loose), RotationDegrees = kind.Family switch { FindSort.Helm => new Vector3(90, 0, 0), FindSort.Sail => new Vector3(0, 90, 0), _ => default } };
         if (kind.Find.Made && kind.Family is FindSort.Fruit or FindSort.Orb or FindSort.Metal or FindSort.Engine or FindSort.Luck && CharacterView.InHand(kind) is { } small)
         {
             if (kind.Fruit)

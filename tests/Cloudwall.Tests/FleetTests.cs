@@ -161,7 +161,7 @@ public sealed partial class FleetTests : IDisposable
         using (var store = new SqliteWorldStore(path))
         {
             var s = AboardTests.Start(store, seed: 4);
-            var ship = Assert.Single(s.Server.Ships.Values);
+            var ship = Assert.Single(s.Server.Ships.Values, o => o.Owner == "ann");
             s.Run(100);
             Assert.True(ship.Tied > 0);
             var island = s.Server.Islands!.All[(ushort)ship.Tied];

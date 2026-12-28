@@ -72,8 +72,8 @@ public sealed class GiftPilot : IPilot
         var stand = BuildPilot.FindSpot(_session);
         var had = new HashSet<Spell>();
         bool others = _role == "doer";
-        // Those that there were first are the only ones that no act tells of.
-        var every = _session.Data.Gifts!.Deeds.Select(d => Deed.Of(d.Does)!).Where(d => (d.Tells != "" && d.Shape is not (DeedShape.Self or DeedShape.Move)) == others).Select(d => d.Does).ToList();
+        // Those that there were first are the only ones that no act tells of. LegendPilot does the two of which there is only one.
+        var every = _session.Data.Gifts!.Deeds.Select(d => Deed.Of(d.Does)!).Where(d => !Deed.Legendary(d.Does) && (d.Tells != "" && d.Shape is not (DeedShape.Self or DeedShape.Move)) == others).Select(d => d.Does).ToList();
         int eaten = 0;
         GoTo(stand);
         foreach (int w in Until(() => _session.Entities.Values.Any(e => NVector3.Distance(e.Sample(double.MaxValue).Position, stand) < Away + 2f), "the witness is there", 600))

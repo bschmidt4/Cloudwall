@@ -38,7 +38,7 @@ public sealed partial class GameServer
             Tell(p, "There are no ships in this world.");
             return;
         }
-        if (_ships.Values.Count(s => !IsPirate(s)) >= rules.OnServer)
+        if (_ships.Values.Count(s => !IsNobodys(s)) >= rules.OnServer)
         {
             Tell(p, "There are too many ships already.");
             return;

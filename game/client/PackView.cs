@@ -126,11 +126,12 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     }
 
     /// <summary>What there is to know about something found that is neither a weapon to strike with nor a fruit.</summary>
-    private static string About(ItemKind kind, in Find find)
+    internal static string About(ItemKind kind, in Find find)
     {
         string sort = find.Grade >= FindGrade.Relic && find.Family != FindSort.Metal ? $"{find.Sort}. " : "";
         return sort + (kind switch
         {
+            { Part: { } part } => Fits(find.Family, part) + ". It never breaks: shot off, it drops whole",
             { Bow: { } b } => $"Does {b.Damage} and what the arrow does, draws in {b.Seconds:0.0} s and shoots {b.Speed:0} m a second. Never wears out",
             { Charm: { } charm } => $"{charm.Tells}. You can wear up to {Pack.CharmSlots}",
             { Engine: { } engine } => $"{(engine.Does == Shared.Sim.EngineDoes.Kick ? "Click" : "Hold the click")} to {MagicField.Describe(engine)}, {(engine.Does == Shared.Sim.EngineDoes.Kick ? $"{engine.Lasts / Shared.Sim.EngineKind.KickTakes} times" : $"for {engine.Lasts / (float)Shared.SimConfig.TickRate:0.0} seconds")}. Fills up again on the ground, and makes you land softer",
@@ -140,6 +141,16 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             _ => $"forge it at a workbench into a blade, spear, club, bow or shield as rare as itself. {find.Of.Says}",
         });
     }
+
+    /// <summary>What is better about a part of a ship, and where it goes.</summary>
+    private static string Fits(FindSort sort, PartKind part) => sort switch
+    {
+        FindSort.Figurehead => $"Hangs on the tip of a bow. It {part.Tells}{(part.Wakes ? $", once every {part.Rest:0} seconds. Whoever is at the helm wakes it" : "")}",
+        FindSort.ShipCannon => $"A ship's cannon whose balls do {100f * part.Harm - 100f:0}% more and fly {(part.Flies >= 1f ? $"{100f * part.Flies - 100f:0}% faster" : $"{100f - 100f * part.Flies:0}% slower")}. Loading takes {(part.Loads <= 1f ? $"{100f - 100f * part.Loads:0}% less" : $"{100f * part.Loads - 100f:0}% more")} time",
+        FindSort.Helm => $"A helm with which a ship turns {100f * part.Turns - 100f:0}% faster",
+        FindSort.Sail => $"A sail for a mast, which pulls {100f * part.Push - 100f:0}% harder",
+        _ => $"An engine for ships, which pushes {100f * part.Push - 100f:0}% harder with the same fuel",
+    };
 
     private static string Lands(Shared.Sim.SpellKind spell) => spell.Does switch
     {

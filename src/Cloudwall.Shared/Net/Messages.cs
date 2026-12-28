@@ -320,7 +320,20 @@ public enum MessageType : byte
     LuckSeen = 173,
     /// <summary>For how many seconds the luck of the player still rests. 0 if nobody tempts it here.</summary>
     LuckRests = 174,
+    /// <summary>The land rises: its number, from which tick on, how high a bridge is, and either where, how far around and how high, or that this was all, or what rises in one piece. See <see cref="LandNews"/>.</summary>
+    LandRises = 175,
+    /// <summary>What there is to say about a legendary power that someone just used, see <see cref="LegendNote"/>.</summary>
+    LegendSays = 176,
+    /// <summary>Whoever is at the helm wakes the figurehead of the ship.</summary>
+    WakeFigure = 177,
+    /// <summary>A figurehead does something: on which ship, what, how strongly, where that ends, for how many seconds, and how long it then rests. With no seconds at all, it only rests.</summary>
+    FigureWoke = 178,
 }
+
+/// <summary>Why a legendary power did nothing here, or what it did.</summary>
+public enum LegendNote : byte { TooFar, Busy, NoIsland, Falling, HeldAlready, Holds }
+
+public enum LandNews : byte { Rises, Ends, Block }
 
 /// <summary>Someone hit something with the right tool.</summary>
 /// <param name="Prop">The tree or boulder, or null if it was something else.</param>

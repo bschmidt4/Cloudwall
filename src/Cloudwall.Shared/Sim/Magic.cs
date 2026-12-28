@@ -39,6 +39,8 @@ public enum Spell : byte
     Vanish, Fury, Keen, Shade, Leech, Swap, Rewind, Recall, Shadow, Decoy, Confuse, Silence, Weaken, Mark, Siphon, Sap, Darken, Bind, Dread, Rally,
     Repel, Shockwave, Uplift, Crush, Drift, Vortex, Fling, Halt, Magnet, Airshot, Ram, Whirl,
     Thunder, Chain, Frost, Freeze, Icefield, Hail, Firering, Firewall, Meteor, Spikes, Mire, Sandstorm, Flood, Tornado, Miasma, Flare, Moonwell,
+    /// <summary>What the legendary fruits teach: raising the land, and holding an island in its place.</summary>
+    Landrise, Anchor,
     /// <summary>Not a deed: whoever is under a hex is shown as this and the number of the hex.</summary>
     Hexed = 100,
 }
@@ -84,7 +86,7 @@ public enum Hex : byte
 /// <param name="Warns">How many seconds before it happens everyone can see that it will.</param>
 public sealed record SpellKind(
     [property: JsonRequired] Spell Does, [property: JsonRequired] int Cost, [property: JsonRequired] float Rest,
-    float Strength = 0f, float Reach = 0f, float Speed = 0f, float Seconds = 0f, float Burns = 0f, float Far = 0f, float Hurts = 0f, float Holds = 0f, float Warns = 0f)
+    float Strength = 0f, float Reach = 0f, float Speed = 0f, float Seconds = 0f, float Burns = 0f, float Far = 0f, float Hurts = 0f, float Holds = 0f, float Warns = 0f, float Hours = 0f)
 {
     [JsonIgnore]
     public byte RestTicks => (byte)MathF.Round(Rest * SimConfig.TickRate);

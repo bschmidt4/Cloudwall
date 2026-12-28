@@ -39,6 +39,7 @@ public sealed partial class GameServer
         state.Gift = kind.Does;
         state.GiftCost = p.God ? (ushort)0 : p.Powers.Gift.Price switch
         {
+            Price.None => Rests(p) ? MoveState.NoPrice : (ushort)0,
             Price.Breath => (ushort)(kind.Cost * Locomotion.MaxStamina / 100),
             Price.Food => p.Vitals.Food >= kind.Cost ? (ushort)0 : MoveState.NoPrice,
             Price.Water => p.Vitals.Water >= kind.Cost ? (ushort)0 : MoveState.NoPrice,
@@ -77,7 +78,7 @@ public sealed partial class GameServer
 
     private void Teach(ServerPlayer p, Gift gift)
     {
-        p.Powers = p.Powers with { Gift = gift };
+        p.Powers = p.Powers with { Gift = gift, ReadyAt = 0 };
         // Or it would be free again for someone else as soon as they leave.
         p.LeftAMark = true;
         Enable(p, ref p.State);

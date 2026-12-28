@@ -84,10 +84,11 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
     private static string Called(Spell deed) => Shared.Items.Deed.Of(deed)?.Call ?? "";
 
     /// <summary>What someone's own power does and when they can use it again, or "" without one.</summary>
-    public static string Line(in MoveState me)
+    /// <param name="rests">For how many seconds a legendary power still rests.</param>
+    public static string Line(in MoveState me, int rests = 0)
     {
         static int Seconds(int ticks) => (ticks + SimTicks - 1) / SimTicks;
-        string own = me.Gift == Spell.None ? "" : $"{(me.GiftAlone ? "By itself" : "C")}: {Called(me.Gift)}{(me.GiftFor > 0 ? $", {Seconds(me.GiftFor)} s left" : me.GiftSpent == 0 && me.GiftWait > 0 ? $", again in {Seconds(me.GiftWait)} s" : me.GiftTimes > 1 ? $", {me.GiftTimes - me.GiftSpent} left" : "")}";
+        string own = me.Gift == Spell.None ? "" : $"{(me.GiftAlone ? "By itself" : "C")}: {Called(me.Gift)}{(rests > 0 ? $", rests for {LegendField.Rest(rests)}" : me.GiftFor > 0 ? $", {Seconds(me.GiftFor)} s left" : me.GiftSpent == 0 && me.GiftWait > 0 ? $", again in {Seconds(me.GiftWait)} s" : me.GiftTimes > 1 ? $", {me.GiftTimes - me.GiftSpent} left" : "")}";
         string hex = me.HexFor == 0 ? "" : $"You {me.Hex switch
         {
             Hex.Slowed => "are slow", Hex.Frozen => "are frozen", Hex.Rooted => "are bound to the ground", Hex.Heavy => "are too heavy to jump", Hex.Adrift => "have lost your weight", Hex.Confused => "are confused", Hex.Silenced => "can use no powers",
@@ -97,7 +98,7 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
     }
 
     /// <summary>Why someone can't use their power right now, or null if they can or already see it.</summary>
-    public string? WhyNot(in MoveState me, Shared.Items.Gift gift) => me.GiftAlone ? "Your power goes off by itself."
+    public string? WhyNot(in MoveState me, Shared.Items.Gift gift, int rests = 0) => rests > 0 ? $"Your power rests for another {LegendField.Rest(rests)}." : me.GiftAlone ? "Your power goes off by itself."
         : me.Under(Hex.Silenced) ? "Someone silenced your power."
         : me.GiftWait > 0 ? null
         : me.GiftCost == MoveState.NoPrice ? gift.Price switch { Shared.Items.Price.Food => "You are too hungry for that.", Shared.Items.Price.Water => "You are too thirsty for that.", _ => "You are too weak for that." }

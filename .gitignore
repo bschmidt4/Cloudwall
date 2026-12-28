@@ -25,3 +25,8 @@ TestResults/
 
 # The copies that Blender keeps of its files
 *.blend1
+
+# What tools/bake-figures.sh makes on its way
+/art/figures/*.png
+/art/figures/*.glb
+/art/figures/__pycache__/

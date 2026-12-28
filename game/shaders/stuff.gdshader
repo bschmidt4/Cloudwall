@@ -8,6 +8,15 @@ uniform float often = 0.67;
 uniform float deep = 0.0;
 #define RELIEF_PICTURE(uv, layer, dx, dy) textureGrad(picture, uv, dx, dy)
 #include "relief.gdshaderinc"
+#include "finish.gdshaderinc"
+// What its surface is like. See finish.gdshaderinc and Finish in Arts.cs.
+uniform int finish = 0;
+// How many times as large that is as on something that one holds
+uniform float large = 1.0;
+// What was sculpted has its fine shape in a picture: which way it looks there along its own axes, and in alpha how deep in a fold it lies. The color of its corners is
+// which way they looked when that was made, as it may have been bent since.
+uniform sampler2D carving : filter_linear_mipmap, repeat_disable;
+uniform bool carved = false;
 uniform vec3 color : source_color = vec3(1.0);
 uniform float flash = 0.0;
 // How strongly it shines by itself.
@@ -17,13 +26,21 @@ uniform bool turned = false;
 instance uniform vec3 tint : source_color, instance_index(0) = vec3(1.0);
 varying vec3 at;
 varying vec3 way;
+varying vec3 was;
+// From its own axes to those of the view, which only this knows when many are drawn at once
+varying flat mat3 turns;
 
 // How much of the sun rays reach from here
 varying float seen;
+// Its highlights: their color, and how small they are
+varying vec3 flares;
+varying float sharp;
 
 void vertex() {
 	at = VERTEX;
 	way = NORMAL;
+	was = COLOR.rgb * 2.0 - 1.0;
+	turns = mat3(VIEW_MATRIX) * MODEL_NORMAL_MATRIX;
 }
 
 void fragment() {
@@ -31,14 +48,38 @@ void fragment() {
 	seen = rays.x;
 	vec3 n = normalize(way), a = abs(n);
 	vec2 uv = a.y > 0.92 ? at.xz : vec2(a.x > a.z ? at.z * sign(n.x) : at.x * -sign(n.z), -at.y / max(sqrt(1.0 - n.y * n.y), 0.3));
-	uv = (turned ? uv.yx : uv) * often;
+	uv = turned ? uv.yx : uv;
+	vec2 meters = uv;
+	uv *= often;
 	vec2 dx = dFdx(uv), dy = dFdy(uv);
 	vec3 normal = NORMAL;
 	vec3 there = relief(uv, 0.0, dx, dy, VERTEX, dFdx(VERTEX), dFdy(VERTEX), deep, 14.0, 1.7, normal);
 	NORMAL = normal;
 	vec3 c = textureGrad(picture, there.xy, dx, dy).rgb * color * tint * mix(1.0, 0.7, there.z);
+	float fold = 1.0;
+	if (carved) {
+		vec4 cut = texture(carving, UV);
+		vec3 from = normalize(was), fine = normalize(cut.xyz * 2.0 - 1.0), v = cross(from, n);
+		fine += cross(v, fine) + cross(v, cross(v, fine)) / max(1.0 + dot(from, n), 0.1);
+		NORMAL = normalize(NORMAL + normalize(turns * fine) - normalize(turns * n));
+		fold = cut.a;
+		c *= mix(0.16, 1.12, smoothstep(0.1, 0.95, fold));
+	}
+	flares = vec3(0.0);
+	sharp = 20.0;
+	vec3 shows = vec3(0.0);
+	if (finish != MATTE) {
+		Finish f = finish_of(finish, c, meters / large, at / large, 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0));
+		NORMAL = raised(NORMAL, VERTEX, f.high * large);
+		vec3 off = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL), own = mix(vec3(1.0), f.color * 1.35, f.metal);
+		// What metal doesn't mirror is nearly black.
+		c = f.color * (1.0 - f.mirror * mix(0.4, 0.86, f.metal));
+		shows = mirrored(off, f.clear) * own * f.mirror * open_to(rays) * fold + f.shines;
+		flares = own * f.gloss * fold;
+		sharp = f.sharp;
+	}
 	ALBEDO = mix(c, vec3(0.9, 0.1, 0.05), flash);
-	EMISSION = c * glow;
+	EMISSION = c * glow + shows * (1.0 - flash);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	AO = open_to(rays);
@@ -46,5 +87,7 @@ void fragment() {
 }
 
 void light() {
-	DIFFUSE_LIGHT += soft(dot(NORMAL, LIGHT)) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? seen : 1.0) * LIGHT_COLOR / PI;
+	vec3 falls = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? seen : 1.0) * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += soft(dot(NORMAL, LIGHT)) * falls;
+	SPECULAR_LIGHT += pow(max(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0), sharp) * smoothstep(-0.05, 0.15, dot(NORMAL, LIGHT)) * falls * flares;
 }

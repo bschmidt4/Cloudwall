@@ -50,6 +50,7 @@ namespace Cloudwall.Shared.Items;
 /// <param name="Engine">How it pushes whoever holds it.</param>
 /// <param name="Orb">How it flies when it is thrown.</param>
 /// <param name="Charm">What rule it has, for charms.</param>
+/// <param name="Part">What is better about it than about a plain one, for found parts of ships.</param>
 /// <param name="Lies">How large it is while it lies on the ground, in meters: across, high and along. Nothing if nobody said. See <see cref="Lying"/>.</param>
 /// <param name="Rolls">Whether it is round.</param>
 /// <param name="Toy">Whether it is only there for a moment to see how it falls. Nobody can pick it up or keep it.</param>
@@ -58,7 +59,7 @@ public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, i
     int Food = 0, int Water = 0, int BurnSeconds = 0, Effect Effect = Effect.None, bool Seasoning = false,
     WornOn Worn = WornOn.None, float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f, Power? Grants = null,
     float Breaks = 0f, BlastKind? Blast = null, GunLoad? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false, float Value = 0f, int Grapple = 0, CookKind? Cook = null, VesselKind? Vessel = null, BoatKind Boat = default, bool Found = false, Find Find = default, bool Fruit = false,
-    FindSort Family = FindSort.Blade, float Steady = 1f, Way Way = Way.None, EngineKind? Engine = null, OrbKind? Orb = null, CharmKind? Charm = null, System.Numerics.Vector3 Lies = default, bool Rolls = false, bool Toy = false)
+    FindSort Family = FindSort.Blade, float Steady = 1f, Way Way = Way.None, EngineKind? Engine = null, OrbKind? Orb = null, CharmKind? Charm = null, PartKind? Part = null, System.Numerics.Vector3 Lies = default, bool Rolls = false, bool Toy = false)
 {
     /// <summary>What stands there once it is made or put down.</summary>
     public ObjectForm? Form => Stands is not { } kind ? null : kind == ObjectKind.Boat ? ObjectForm.BoatOf(Boat) : new ObjectForm(kind);
@@ -229,7 +230,11 @@ public sealed partial class GameData
     /// <summary>What shoots a bolt with a rope at another ship.</summary>
     public BallistaRules? Ballista { get; }
     /// <summary>How what is built on a ship is aimed and loaded, or null if it doesn't shoot.</summary>
-    public CannonRules? GunOf(PieceShape shape) => shape switch { PieceShape.Cannon => ShipCannon, PieceShape.Ballista => Ballista?.Aims, _ => null };
+    public CannonRules? GunOf(PieceKind kind) => kind.Shape switch
+    {
+        PieceShape.Cannon when ShipCannon is { } plain && kind.Item.Part is { } part => plain with { Damage = plain.Damage * part.Harm, Speed = plain.Speed * part.Flies, LoadTicks = (int)(plain.LoadTicks * part.Loads) },
+        PieceShape.Cannon => ShipCannon, PieceShape.Ballista => Ballista?.Aims, _ => null,
+    };
     private readonly Dictionary<ushort, ItemKind> _emptied = [];
     /// <summary>What a loaded gun is after a shot, or null for anything else.</summary>
     public ItemKind? Emptied(ItemKind gun) => _emptied.GetValueOrDefault(gun.Index);
@@ -311,7 +316,7 @@ public sealed partial class GameData
     private sealed record LootTableLine([property: JsonRequired] int Picks, [property: JsonRequired] LootLine[] Of, float? Second = null);
     private sealed record TreasureLine([property: JsonRequired] LootTableLine Ruins, [property: JsonRequired] LootTableLine Vault, [property: JsonRequired] LootTableLine Essences,
         [property: JsonRequired] LootTableLine FarRuins, [property: JsonRequired] LootTableLine FarVault);
-    private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material, string On = "land", int Lift = 0, float Push = 0f);
+    private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material, string On = "land", int Lift = 0, float Push = 0f, string Like = "");
 
     private static readonly JsonSerializerOptions Format = new()
     {
@@ -468,10 +473,10 @@ public sealed partial class GameData
             Check(line.Cook is null or { Seconds: >= 1f and <= 600f, As.Length: >= 1 and <= 20 }, $"items.json: {line.Id} must cook for 1 to 600 seconds, and needs a word of up to 20 letters for what it is called in a dish.");
             Check(line.Vessel is null || line is { Large: false, Stack: 1, Uses: 0, Holds: 0, Worn: "", Tool: "", Food: 0, Water: 0, BurnMinutes: 0f, Weapon: null } && line.Vessel is { Most: >= 1 and <= PotView.Limit, Sips: >= 0 and <= 20 },
                 $"items.json: {line.Id} is something to cook in, so it must fit 1 to {PotView.Limit} ingredients and 0 to 20 drinks, and it can't be large, stack, wear out or be good for anything else.");
-            Check(line.Sort == "" || line.Found && !line.Fruit && Enum.TryParse<FindSort>(line.Sort, ignoreCase: true, out var called) && called is > FindSort.Fruit and <= FindSort.Luck && char.IsAsciiLetter(line.Sort[0]), $"items.json: {line.Id} must be found, and its sort spear, club, bow, shield, staff, charm, metal, engine, orb or luck.");
+            Check(line.Sort == "" || line.Found && !line.Fruit && Enum.TryParse<FindSort>(line.Sort, ignoreCase: true, out var called) && called > FindSort.Fruit && Enum.IsDefined(called) && char.IsAsciiLetter(line.Sort[0]), $"items.json: {line.Id} must be found, and its sort spear, club, bow, shield, staff, charm, metal, engine, orb, luck, figurehead, shipengine, shipcannon, helm or sail.");
             var family = line.Fruit ? FindSort.Fruit : line.Sort == "" ? FindSort.Blade : Enum.Parse<FindSort>(line.Sort, ignoreCase: true);
-            Check(!line.Found || line is { Uses: 0, Stack: 1, Value: 0f, Large: false, Food: 0, Water: 0, Tool: "", Grants: "", Spell: null } && (line.Weapon != null) == (family is FindSort.Blade or FindSort.Spear or FindSort.Club) && (line.Bow != null) == (family == FindSort.Bow) && line.Worn == (family switch { FindSort.Shield => "arm", FindSort.Charm => "charm", _ => "" }),
-                $"items.json: {line.Id} is a find, so it must not wear out, stack or have a value, and it must be just what its sort says: a weapon, a bow, something for the arm, a charm, or nothing else.");
+            Check(!line.Found || line is { Uses: 0, Stack: 1, Value: 0f, Food: 0, Water: 0, Tool: "", Grants: "", Spell: null } && line.Large == family is FindSort.Figurehead or FindSort.ShipEngine or FindSort.ShipCannon && (line.Weapon != null) == (family is FindSort.Blade or FindSort.Spear or FindSort.Club) && (line.Bow != null) == (family == FindSort.Bow) && line.Worn == (family switch { FindSort.Shield => "arm", FindSort.Charm => "charm", _ => "" }),
+                $"items.json: {line.Id} is a find, so it must not wear out, stack or have a value, and it must be just what its sort says: a weapon, a bow, something for the arm, a charm, something large for a ship, or nothing else.");
             Check(!line.Toy || line.Found && family == FindSort.Luck, $"items.json: {line.Id} is a toy, so its sort must be luck.");
             Check(!line.Fruit || line.Found, $"items.json: {line.Id} is a strange fruit, so it must be \"found\".");
             Check(line.Value is >= 0f and <= 10_000f && (line.Value == 0f || !line.Large), $"items.json: the value of {line.Id} must be 0 to 10000, and nobody deals in large things.");
@@ -1074,7 +1079,7 @@ public sealed partial class GameData
             Check(line is { Item: not null, Shape: not null, Material: not null }, "pieces.json: something is empty.");
             var item = Find(line.Item);
             Check(item != null, $"pieces.json: there is no item called \"{line.Item}\".");
-            Check(item is { Large: true, Stands: null } && item != Gathering?.Log, $"pieces.json: {line.Item} must be large, and not a log or something that stands by itself.");
+            Check(item is { Stands: null } && item.Large != (item.Found && item.Family is FindSort.Helm or FindSort.Sail) && item != Gathering?.Log, $"pieces.json: {line.Item} must be large, and not a log or something that stands by itself.");
             Check(Enum.TryParse<PieceShape>(line.Shape, ignoreCase: true, out var shape) && Enum.IsDefined(shape) && !char.IsAsciiDigit(line.Shape[0]),
                 $"pieces.json: {line.Item} can't have the shape \"{line.Shape}\".");
             Check(line.Material is "wood" or "stone", $"pieces.json: {line.Item} must be of wood or stone.");
@@ -1086,10 +1091,15 @@ public sealed partial class GameData
             Check(shape != PieceShape.Cannon || ShipCannon != null, $"pieces.json: {line.Item} is a cannon on ships, so rules.json needs \"ship\" in \"cannon\".");
             Check(shape != PieceShape.Ballista || Ballista != null, $"pieces.json: {line.Item} needs \"ballista\" in rules.json.");
             Check(!ships || shape != PieceShape.Post, $"pieces.json: {line.Item} is what ships are moored to, so it can't be on one.");
-            Check(land == !(shape is PieceShape.Keel or PieceShape.Balloon or PieceShape.Sail or PieceShape.Engine or PieceShape.Helm or PieceShape.Cannon or PieceShape.Ballista or PieceShape.MastSail || Prow.Is(shape)), $"pieces.json: a {line.Shape} must be on {(land ? "ships" : "land")}.");
+            Check(land == !(shape is PieceShape.Keel or PieceShape.Balloon or PieceShape.Sail or PieceShape.Engine or PieceShape.Helm or PieceShape.Cannon or PieceShape.Ballista or PieceShape.MastSail or PieceShape.Figurehead || Prow.Is(shape)), $"pieces.json: a {line.Shape} must be on {(land ? "ships" : "land")}.");
             Check(shape == PieceShape.Balloon ? line.Lift is >= 1 and <= 10_000 : line.Lift == 0, $"pieces.json: only balloons lift anything, 1 to 10000 kg, not {line.Item}.");
             Check(PieceForm.IsSail(shape) || shape == PieceShape.Engine ? line.Push is >= 0.01f and <= 100f : line.Push == 0f, $"pieces.json: only sails and engines push, 0.01 to 100, not {line.Item}.");
-            var kind = new PieceKind((byte)all.Count, item, shape, line.Material == "stone" ? PieceMaterial.Stone : PieceMaterial.Wood, land, ships, line.Lift, line.Push);
+            Check(item.Found == (item.Family >= FindSort.Figurehead) && (!item.Found || shape == item.Family switch { FindSort.Figurehead => PieceShape.Figurehead, FindSort.ShipEngine => PieceShape.Engine, FindSort.ShipCannon => PieceShape.Cannon, FindSort.Helm => PieceShape.Helm, _ => PieceShape.MastSail }),
+                $"pieces.json: {line.Item} can't have the shape \"{line.Shape}\", going by what sort of find it is.");
+            Check(shape != PieceShape.Figurehead || item.Found, $"pieces.json: {line.Item} is a figurehead, so it must be found.");
+            var like = line.Like == "" ? null : all.Find(p => p.Item.Id == line.Like);
+            Check(line.Like == "" ? !item.Found || shape == PieceShape.Figurehead : like is { Item.Found: false } && like.Shape == shape && item.Found, $"pieces.json: {line.Item} needs a plain piece of the same shape further up that it is \"like\" if it is found, unless it is a figurehead.");
+            var kind = new PieceKind((byte)all.Count, item, shape, line.Material == "stone" ? PieceMaterial.Stone : PieceMaterial.Wood, land, ships, line.Lift, line.Push, like);
             Check(_pieceOf.TryAdd(item, kind), $"pieces.json: {line.Item} is listed twice.");
             all.Add(kind);
         }
@@ -1098,6 +1108,23 @@ public sealed partial class GameData
 
     /// <summary>What an item can be built as, or null.</summary>
     public PieceKind? PieceOf(ItemKind? item) => item == null ? null : _pieceOf.GetValueOrDefault(item);
+
+    private readonly ConcurrentDictionary<(ushort Item, Find Find), PieceKind> _foundParts = [];
+
+    /// <summary>The same for one that may have been found, with whatever is better about it.</summary>
+    public PieceKind? PieceOf(in ItemStack stack)
+    {
+        if (stack.Empty || PieceOf(Items[stack.Item]) is not { } plain)
+            return null;
+        if (!stack.Find.Made)
+            return plain.Item.Found ? null : plain;
+        if (_foundParts.TryGetValue((stack.Item, stack.Find), out var known))
+            return known;
+        if (_foundParts.Count >= MostFinds)
+            _foundParts.Clear();
+        var kind = KindOf(stack);
+        return _foundParts[(stack.Item, stack.Find)] = plain with { Item = kind, Push = plain.Push * (kind.Part?.Push ?? 1f) };
+    }
 
     /// <summary>The first way to make something, or null.</summary>
     public Recipe? RecipeFor(ItemKind kind) => Recipes.FirstOrDefault(r => r.Makes.Index == kind.Index);

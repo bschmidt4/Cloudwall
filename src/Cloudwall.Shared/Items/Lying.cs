@@ -124,6 +124,11 @@ public static class Lying
         FindSort.Metal => new(0.16f, 0.16f, 0.25f),
         FindSort.Engine => new(0.35f, 0.32f, 0.45f),
         FindSort.Orb => new(0.26f, 0.26f, 0.26f),
+        FindSort.Figurehead => new(0.97f, 1.52f, 1.65f),
+        FindSort.ShipEngine => new(0.8f, 1.25f, 0.71f),
+        FindSort.ShipCannon => new(0.71f, 1.26f, 1.39f),
+        FindSort.Helm => new(1.12f, 0.18f, 1.09f),
+        FindSort.Sail => new(0.29f, 0.28f, 1.58f),
         FindSort.Luck => find.Form switch { BladeForm.Dice => new(0.3f, 0.13f, 0.17f), BladeForm.TwoFates => new(0.17f, 0.045f, 0.17f), BladeForm.Deck => new(0.16f, 0.07f, 0.23f), BladeForm.MusicBox => new(0.3f, 0.2f, 0.22f), _ => new(0.24f, 0.3f, 0.24f) },
         _ => new(0.21f, 0.08f, find.Reach * 0.78f - 0.9f),
     };

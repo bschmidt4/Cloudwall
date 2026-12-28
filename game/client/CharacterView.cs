@@ -693,6 +693,9 @@ public partial class CharacterView : Node3D
             // Upright and turned to whoever stands before them, or flat in the palm
             if (kind.Family == FindSort.Luck)
                 (tool.Position, tool.RotationDegrees) = kind.Find.Form is BladeForm.Deck ? (new Vector3(0, 0.02f, -0.16f), new Vector3(-75, 0, 0)) : (new Vector3(0, kind.Find.Form is BladeForm.Jar or BladeForm.MusicBox ? 0.03f : -0.03f, -0.14f), Vector3.Zero);
+            // Under the arm, across the hand
+            if (kind.Find.ShipPart)
+                (tool.Position, tool.RotationDegrees, tool.Scale) = (new Vector3(0, 0.02f, -0.2f), kind.Family == FindSort.Helm ? new Vector3(0, 90, 0) : new Vector3(0, 90, 12), Vector3.One * 0.7f);
             if (kind.Family is FindSort.Charm or FindSort.Shield)
                 (tool.Position, tool.RotationDegrees) = (new Vector3(0, -0.05f, -0.12f), new Vector3(0, 90, 0));
             return;
@@ -715,20 +718,20 @@ public partial class CharacterView : Node3D
     /// <summary>The end of the fishing rod in hand, or null.</summary>
     public Vector3? RodTip => _tip?.GlobalPosition;
 
-    private ushort? _carried;
+    private ItemStack _carried;
     private Node3D? _load;
 
     /// <summary>Puts something large on the right shoulder.</summary>
-    public void Carry(ushort? item, GameData data)
+    public void Carry(in ItemStack item, GameData data)
     {
         if (item == _carried)
             return;
         _carried = item;
         _load?.QueueFree();
         _load = null;
-        if (item is not { } index || index >= data.Items.Count)
+        if (item.Empty || item.Item >= data.Items.Count)
             return;
-        _load = CartModel.Large(data.Items[index], data);
+        _load = CartModel.Large(data.KindOf(item), data);
         _load.Position = new Vector3(0.3f, 1.72f, 0);
         _lean.AddChild(_load);
     }

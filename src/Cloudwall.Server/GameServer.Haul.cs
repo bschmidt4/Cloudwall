@@ -16,8 +16,8 @@ public sealed partial class GameServer
 {
     private const float ShoulderHeight = 1.35f;
 
-    /// <summary>Whether someone has both feet on the land or a ship, and both hands free.</summary>
-    private static bool CanLift(ServerPlayer p) => (p.State.Frame == 0 || FrameTable.IsShip(p.State.Frame)) && p.State is { Burden: Burden.None, Swimming: false, Climbing: false };
+    /// <summary>Whether someone stands on their own feet and has both hands free.</summary>
+    private static bool CanLift(ServerPlayer p) => p.State is { Burden: Burden.None, Swimming: false, Climbing: false };
 
     /// <summary>Allows one of these requests every few ticks, because each is news for everyone nearby.</summary>
     private bool MayHaul(ServerPlayer p)
@@ -134,13 +134,20 @@ public sealed partial class GameServer
         EndBurden(p);
     }
 
+    private Placed Under(ushort frame) => Frames.At(frame, CurrentTick);
+
     private void SetDown(ServerPlayer p, in ItemStack large)
     {
         var (form, contents) = Lying(large);
-        // Nothing large can lie on an island, which would drift away from under it. It stays on the ship that they just stepped off.
+        // It stays on the ship that they just stepped off.
         var ship = _ships.GetValueOrDefault(p.State.Frame) ?? (p.State.Frame == 0 ? null : _ships.Values.FirstOrDefault(s => s.Frame.Contains(Under(s).ToLocal(p.World), alreadyAboard: true)));
         if (ship != null)
             SetDownAboard(p, ship, form, contents);
+        else if (ShapeOf(p.State.Frame) != null && form.Kind == ObjectKind.Drop)
+            Objects!.Cast(p.State.Frame, OnShoulder(p, 0.8f).Position, contents, Under(p.State.Frame).VelocityAt(p.World), Quaternion.CreateFromAxisAngle(Vector3.UnitY, FacingOf(p)), default);
+        else if (ShapeOf(p.State.Frame) != null)
+            // A log just lies there.
+            Objects!.AddAboard(p.State.Frame, Under(p.State.Frame).ToLocal(OnShoulder(p, 0f) with { Position = p.World + new Vector3(0f, form.Radius, 0f) }), form, contents);
         else
             Objects!.Add(OnShoulder(p, 0.8f), resting: false, form, contents);
     }

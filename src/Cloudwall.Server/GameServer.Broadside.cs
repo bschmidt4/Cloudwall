@@ -15,7 +15,7 @@ public sealed partial class GameServer
 
     /// <summary>The cannon with this number, if someone stands beside it who may use it.</summary>
     private (Ship Ship, Piece Cannon)? CannonBeside(ServerPlayer p, uint id) => CanLift(p) && p.State.Down == 0
-        && FindPiece(id) is var (_, building, piece, ship) && ship != null && _options.Data.GunOf(piece.Shape) != null && p.State.Frame == ship.Id
+        && FindPiece(id) is var (_, building, piece, ship) && ship != null && _options.Data.GunOf(piece.Kind) != null && p.State.Frame == ship.Id
         && building.BoxesOf(piece).Min(b => b.DistanceTo(p.State.Position + new Vector3(0f, 0.9f, 0f))) <= ShipCannon.Reach + CannonSlack
         && Sees(p, Under(ship).ToWorld(building.MiddleOf(piece))) ? (ship, piece) : null;
 
@@ -38,7 +38,7 @@ public sealed partial class GameServer
         }
         if (CannonBeside(p, id) is not var (ship, cannon))
             return true;
-        var rules = _options.Data.GunOf(cannon.Shape)!;
+        var rules = _options.Data.GunOf(cannon.Kind)!;
         if (!MayUse(p, id))
             Refuse(p, BuildProblem.Private);
         else if (_pirates.ContainsKey(ship.Id))
@@ -80,7 +80,7 @@ public sealed partial class GameServer
     /// <param name="by">Who fired it, or null for pirates.</param>
     private void LetFly(ServerPlayer? by, Ship ship, Piece gun, Vector3 from, Vector3 speed)
     {
-        var rules = _options.Data.GunOf(gun.Shape)!;
+        var rules = _options.Data.GunOf(gun.Kind)!;
         bool bolt = gun.Shape == PieceShape.Ballista;
         Launch(by, 0, ArrowFlight.Launch(CurrentTick, from, speed), new Shot(rules.Ball, bolt ? _options.Data.Ballista!.Stab : rules.Damage, bolt ? ShotLook.Harpoon : ShotLook.Cannonball, Breaks: rules.Damage, OnlyShips: true, Rope: bolt ? gun.Id : 0));
         if (bolt)
@@ -93,7 +93,7 @@ public sealed partial class GameServer
     private void Unload(IEnumerable<Piece> gone, Dictionary<ItemKind, int> small)
     {
         foreach (var cannon in gone)
-            if (cannon.Open && _options.Data.GunOf(cannon.Shape) is { } rules)
+            if (cannon.Open && _options.Data.GunOf(cannon.Kind) is { } rules)
                 foreach (var (kind, count) in rules.Needs)
                     small[kind] = small.GetValueOrDefault(kind) + count;
     }
