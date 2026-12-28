@@ -19,7 +19,8 @@ public readonly record struct ObjectReport(uint Id, ObjectPose Pose, float Speed
 public interface IObjectPhysics
 {
     /// <summary>Resting objects are solid to players and cost nothing until something disturbs them.</summary>
-    void Add(uint id, ObjectForm form, in ObjectPose pose, bool resting);
+    /// <param name="lump">How large and heavy it is, if it was dropped.</param>
+    void Add(uint id, ObjectForm form, in Lump lump, in ObjectPose pose, bool resting);
     void Remove(uint id);
     /// <summary>Lets an object react again, such as after the ground below it changed.</summary>
     void Wake(uint id);
@@ -69,11 +70,13 @@ public sealed partial class WorldObjects
         public uint EndTick;
         /// <summary>Where it is in the world.</summary>
         public ObjectPose Pose = pose;
-        /// <summary>The cloud island it lies on, or 0, and its place there. Such things never move by themselves, and the physics doesn't know them.</summary>
+        /// <summary>The cloud island it lies on, or 0, and its place there. The physics doesn't know such things. See <see cref="Tumble"/>.</summary>
         public ushort Frame;
         public ObjectPose Local;
         /// <summary>How it moved at the <see cref="LastReport"/>.</summary>
         public Vector3 Velocity, Turning;
+        /// <summary>It was in the air when the server stopped, and its island may not be solid yet.</summary>
+        public bool Waits;
         /// <summary>Until when a fire has wood, in seconds since 1970.</summary>
         public long Burns;
         /// <summary>Whose animal it is, and how it is doing, if it is one that flies.</summary>
@@ -98,6 +101,8 @@ public sealed partial class WorldObjects
         public Vector3 Reached = pose.Position;
         public uint ReachedTick;
         public int SlowTicks;
+        /// <summary>How often it was tipped over since it began to move, as it had come to stand on its edge.</summary>
+        public int Tipped;
         /// <summary>Where it was when it last really went somewhere, and for how long it has stayed there.</summary>
         public ObjectPose Anchor = pose;
         public int StillTicks;
@@ -113,7 +118,7 @@ public sealed partial class WorldObjects
                 Pose = Pose with { Rotation = PackedRotation.Unpack(_restingTurn) };
         }
 
-        public void Write(PacketWriter w) => (Frame != 0 ? Local : Pose).Write(w, Moving ? PackedRotation.Pack(Pose.Rotation) : _restingTurn);
+        public void Write(PacketWriter w) => (Frame != 0 ? Local : Pose).Write(w, Moving ? PackedRotation.Pack((Frame != 0 ? Local : Pose).Rotation) : _restingTurn);
     }
 
     internal sealed class Viewer
@@ -166,6 +171,11 @@ public sealed partial class WorldObjects
                 continue;
             }
             uint id = o.Island != 0 ? AddAboard(o.Island, o.Pose, o.Form, contents) : Add(o.Pose, o.Resting, o.Form, contents);
+            if (o.Island != 0 && !o.Resting)
+            {
+                Loosen(id);
+                _items[id].Waits = true;
+            }
             if (o.Form.Kind == ObjectKind.Campfire)
                 _items[id].Burns = o.Burns;
             else
@@ -190,7 +200,7 @@ public sealed partial class WorldObjects
     public IEnumerable<uint> Ids => _items.Keys;
     public ObjectPose? PoseOf(uint id) => _items.TryGetValue(id, out var item) ? item.Pose : null;
     public ObjectForm? FormOf(uint id) => _items.TryGetValue(id, out var item) ? item.Form : null;
-    public bool IsMoving(uint id) => _moving.Contains(id);
+    public bool IsMoving(uint id) => _moving.Contains(id) || _tumbling.Contains(id);
 
     /// <param name="form">A log, if not given.</param>
     public uint Add(ObjectPose pose, bool resting, ObjectForm? form = null, ItemStack[]? contents = null)
@@ -199,7 +209,7 @@ public sealed partial class WorldObjects
         if (resting)
             item.Round();
         Include(item);
-        _physics.Add(item.Id, item.Form, item.Pose, resting);
+        _physics.Add(item.Id, item.Form, LumpOf(item), item.Pose, resting);
         if (!resting)
             StartMoving(item);
         return item.Id;
@@ -235,7 +245,7 @@ public sealed partial class WorldObjects
         var item = new Item(_nextId++, form, pose, contents ?? []) { Prop = true, Guarded = guarded, LastReport = _tick };
         item.Round();
         Include(item);
-        _physics.Add(item.Id, form, item.Pose, resting: true);
+        _physics.Add(item.Id, form, LumpOf(item), item.Pose, resting: true);
         return item.Id;
     }
 
@@ -302,8 +312,10 @@ public sealed partial class WorldObjects
     }
 
     /// <summary>Leaves items on the ground of an island, on a pile of the same kind if there is one.</summary>
+    /// <param name="local">The place on the ground below them.</param>
     /// <returns>Where they are now.</returns>
-    public uint DropAboard(ushort island, ObjectPose local, ItemStack[] contents) => JoinPile(AddAboard(island, local, ObjectForm.Drop, contents));
+    public uint DropAboard(ushort island, ObjectPose local, ItemStack[] contents) =>
+        JoinPile(AddAboard(island, local with { Position = local.Position + new Vector3(0f, Lying.Of(contents, _data).Size.Y / 2f, 0f) }, ObjectForm.Drop, contents));
 
     /// <summary>The island something lies on, or 0.</summary>
     public ushort FrameOf(uint id) => _items.TryGetValue(id, out var item) ? item.Frame : (ushort)0;
@@ -326,6 +338,7 @@ public sealed partial class WorldObjects
         Remove(id);
         uint next = frame != 0 ? AddAboard(frame, local, old.Form, old.Contents) : Add(local, resting: false, old.Form, old.Contents);
         var item = _items[next];
+        GoOn(old, item);
         (item.EndTick, item.Burns, item.Owner, item.Health, item.Idle, item.Boiled, item.Shown) = (old.EndTick, old.Burns, old.Owner, old.Health, old.Idle, old.Boiled, old.Shown);
         if (item is { Kind: ObjectKind.Campfire, Contents.Length: > 0 })
             _pots.Add(next);
@@ -336,6 +349,7 @@ public sealed partial class WorldObjects
     /// <summary>What is on an island moves along with it.</summary>
     private void Drift()
     {
+        Tumble();
         foreach (uint id in _aboard)
         {
             var item = _items[id];
@@ -345,14 +359,19 @@ public sealed partial class WorldObjects
     }
 
     /// <summary>Something else in place of another. A new object, so that nobody can act on what used to be in it.</summary>
-    private uint Replace(Item old, ItemStack[] contents) =>
-        old.Prop ? AddProp(old.Frame != 0 ? old.Local : old.Pose, old.Form, contents, old.Guarded, old.Frame) : old.Frame != 0 ? AddAboard(old.Frame, old.Local, old.Form, contents) : Add(old.Pose, !old.Moving, old.Form, contents);
+    private uint Replace(Item old, ItemStack[] contents)
+    {
+        uint id = old.Prop ? AddProp(old.Frame != 0 ? old.Local : old.Pose, old.Form, contents, old.Guarded, old.Frame) : old.Frame != 0 ? AddAboard(old.Frame, old.Local, old.Form, contents) : Add(old.Pose, !old.Moving, old.Form, contents);
+        GoOn(old, _items[id]);
+        return id;
+    }
 
     public void Remove(uint id)
     {
         if (!_items.Remove(id, out var item))
             return;
         _moving.Remove(id);
+        _tumbling.Remove(id);
         _flyers.Remove(id);
         _fires.Remove(id);
         _pots.Remove(id);
@@ -372,13 +391,13 @@ public sealed partial class WorldObjects
     }
 
     /// <summary>Things of the same kind that land this close together become one pile.</summary>
-    private const float PileDistance = 1.5f;
+    private const float PileDistance = 1f;
 
     /// <summary>Lets items fall to the ground.</summary>
     public uint Drop(Vector3 at, ItemStack[] contents, Vector3 velocity)
     {
-        uint id = Add(new ObjectPose(at, Quaternion.Identity), resting: false, ObjectForm.Drop, contents);
-        Push(id, velocity, default);
+        uint id = Add(new ObjectPose(at, Tossed(velocity)), resting: false, ObjectForm.Drop, contents);
+        Push(id, velocity, SpinOf(velocity));
         return id;
     }
 
@@ -434,6 +453,7 @@ public sealed partial class WorldObjects
     {
         // Moving things are saved where they are now, and carry on from there.
         _unsaved.UnionWith(_moving);
+        _unsaved.UnionWith(_tumbling);
         foreach (uint id in _unsaved)
         {
             var item = _items[id];
@@ -738,9 +758,21 @@ public sealed partial class WorldObjects
         item.Moving = true;
         item.ReachedTick = item.LastReport = _tick;
         item.Reached = item.Pose.Position;
-        item.SlowTicks = item.StillTicks = 0;
+        item.SlowTicks = item.StillTicks = item.Tipped = 0;
         _moving.Add(item.Id);
         _physics.SetMoving(item.Id);
+    }
+
+    /// <summary>Lets something rest that has stopped, unless it stands as it never could.</summary>
+    private void Settle(Item item)
+    {
+        if (!item.Moving || item.Tipped >= MostTips || Topple(item) is not { } spin)
+        {
+            Rest(item);
+            return;
+        }
+        (item.Tipped, item.SlowTicks, item.StillTicks, item.LastReport) = (item.Tipped + 1, 0, 0, _tick);
+        _physics.Push(item.Id, new Vector3(0f, 1.3f, 0f), spin);
     }
 
     private void Rest(Item item)
@@ -766,9 +798,9 @@ public sealed partial class WorldObjects
     internal void Update(uint tick)
     {
         _tick = tick;
+        _rested.Clear();
         Drift();
         Simmer();
-        _rested.Clear();
         _reports.Clear();
         _ended.Clear();
         _physics.Collect(_reports);
@@ -792,7 +824,8 @@ public sealed partial class WorldObjects
             if (report.Carried && Vector3.DistanceSquared(report.Pose.Position, item.Reached) > TravelDistance * TravelDistance)
                 (item.Reached, item.ReachedTick) = (report.Pose.Position, tick);
             // Something still wobbling after a long time without getting anywhere is stuck, so be less and less picky.
-            float patience = item.Moving ? 1f + (tick - item.ReachedTick) / (6f * SimConfig.TickRate) : 1f;
+            // Balls would roll down a gentle slope for ever, which grass doesn't let them.
+            float patience = item.Moving ? 1f + (tick - item.ReachedTick) / ((item.Contents is [{ Count: 1 } one] && _data.KindOf(one).Rolls ? 1.2f : 6f) * SimConfig.TickRate) : 1f;
             item.SlowTicks = report.Speed < RestSpeed * patience && report.Spin < RestSpin * patience ? item.SlowTicks + 1 : 0;
             item.StillTicks++;
             if (!SamePlace(report.Pose, item.Anchor, ShakeDistance, ShakeTurn))
@@ -809,7 +842,7 @@ public sealed partial class WorldObjects
                 }
             }
             if (item.SlowTicks >= RestTicks || item.StillTicks >= StillRestTicks)
-                Rest(item);
+                Settle(item);
         }
         foreach (uint id in _ended)
             Remove(id);
@@ -818,10 +851,10 @@ public sealed partial class WorldObjects
             if (!_items[id].Pulled && tick - _items[id].LastReport > SilentTicks)
                 _ended.Add(id);
         foreach (uint id in _ended)
-            Rest(_items[id]);
+            Settle(_items[id]);
         _ended.Clear();
         foreach (uint id in _rested)
-            if (_items[id].Kind == ObjectKind.Drop)
+            if (_items[id] is { Kind: ObjectKind.Drop, Frame: 0 })
                 _ended.Add(id);
         foreach (uint id in _ended)
             // One that came to rest at the same moment may have joined a pile already.
@@ -832,7 +865,7 @@ public sealed partial class WorldObjects
             {
                 ItemStack[] contents = fallen.Contents;
                 Remove(id);
-                Became?.Invoke(id, DropAboard(island, _frames.At(island, tick).ToLocal(at), contents));
+                Became?.Invoke(id, JoinPile(AddAboard(island, _frames.At(island, tick).ToLocal(at), ObjectForm.Drop, contents)));
             }
             else
                 JoinPile(id);
@@ -1036,7 +1069,7 @@ public sealed partial class WorldObjects
     internal void SendMovers(Viewer viewer, Vector3 at, PacketWriter w, Action<Delivery> send)
     {
         _sorted.Clear();
-        foreach (uint id in _moving)
+        foreach (uint id in _moving.Concat(_tumbling))
         {
             ref float overdue = ref CollectionsMarshal.GetValueRefOrNullRef(viewer.Known, id);
             if (System.Runtime.CompilerServices.Unsafe.IsNullRef(ref overdue))

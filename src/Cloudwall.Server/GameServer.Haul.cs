@@ -298,7 +298,7 @@ public sealed partial class GameServer
             var pose = OnShoulder(p, 0f);
             // Nothing falls on a ship.
             if (p.State.Frame != 0)
-                pose = Frames.At(p.State.Frame, CurrentTick).ToLocal(pose with { Position = p.World + new Vector3(0f, form.Kind == ObjectKind.Log ? LogShape.Radius : DropShape.Height / 2f, 0f) });
+                pose = Frames.At(p.State.Frame, CurrentTick).ToLocal(pose with { Position = p.World + new Vector3(0f, form.Kind == ObjectKind.Log ? LogShape.Radius : Shared.Items.Lying.Of(contents, _options.Data).Size.Y / 2f, 0f) });
             changes.Objects.Add(new SavedObject(p.ShoulderId, form, pose, p.State.Frame != 0, SavedStack.From(contents, _options.Data), Island: p.State.Frame));
         }
     }

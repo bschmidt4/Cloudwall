@@ -3,7 +3,7 @@ using Cloudwall.Shared.Items;
 
 namespace Cloudwall.Shared.Sim;
 
-/// <summary>What a staff does.</summary>
+/// <summary>What a staff does, or someone who ate a strange fruit. Saved as a number, so only ever add to the end.</summary>
 public enum Spell : byte
 {
     None,
@@ -15,6 +15,25 @@ public enum Spell : byte
     Ward,
     /// <summary>A jump through the air to where someone looks, as far as nothing is in the way.</summary>
     Blink,
+    // From here on only strange fruits, see Gifts.cs.
+    /// <summary>Drags everyone in front closer.</summary>
+    Pull,
+    /// <summary>Throws everyone around over.</summary>
+    Quake,
+    /// <summary>They can't move, and hardly feel blows.</summary>
+    Stone,
+    /// <summary>They jump high and fall slowly.</summary>
+    Feather,
+    /// <summary>They walk on water.</summary>
+    Tread,
+    /// <summary>A jump far higher than any other.</summary>
+    Leap,
+    /// <summary>Heals everyone around.</summary>
+    Mend,
+    /// <summary>Throws what is in hand, see <see cref="Items.OrbKind"/>.</summary>
+    Toss,
+    /// <summary>Only for showing that an engine pushes someone.</summary>
+    Thrust,
 }
 
 /// <param name="Cost">How much stamina it takes, in percent of what everyone has.</param>

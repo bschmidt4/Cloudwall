@@ -198,7 +198,7 @@ public sealed class PlaceTests
         // Nobody trims bushes where nobody lives.
         Assert.All(Shapes(IslandTheme.Garden, 20, Near).Where(g => g.Town!.Folk != IslandFolk.Nobody), g => Assert.Contains(g.Town!.Parts, p => p.Kit is Kit.Topiary or Kit.Topiary2));
         // Hedges, with something worth looking for between them
-        Assert.All(Shapes(IslandTheme.Garden, 12, Near), g => Assert.Contains(g.Town!.Parts, p => p.Stuff == Stuff.Hedge));
+        Assert.All(Shapes(IslandTheme.Garden, 12, Near), g => Assert.Contains(g.Town!.Parts, p => p.Stuff == Shared.World.Towns.Stuff.Hedge));
         Assert.All(Shapes(IslandTheme.Arena, 12, Near), a => Assert.NotEmpty(a.Chests));
         Assert.All(Shapes(IslandTheme.Camp, 12, Near), c => Assert.NotEmpty(c.Town!.Fires));
     }

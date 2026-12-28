@@ -368,6 +368,7 @@ public partial class CharacterView : Node3D
     private float _raised, _guard;
     private Node3D? _tool, _shield;
     private ushort? _held;
+    private Find _find;
     /// <summary>1 at the start of a swing, 0 when there is none.</summary>
     private float _swing;
     private const float SwingSeconds = 0.42f, SecondsBetweenSwings = Locomotion.AttackTicks * SimConfig.TickDelta;
@@ -480,7 +481,7 @@ public partial class CharacterView : Node3D
             "stone_axe" => One("axe-stone"), "iron_axe" => One("axe-iron"), "stone_pick" => One("pick-stone"), "iron_pick" => One("pick-iron"),
             "stone_shovel" => One("shovel"), "stone_hammer" => One("hammer"), "club" => One("club"),
             "stone_spear" => One("spear-stone"), "fang_spear" => One("spear-stone", new Color(1f, 0.96f, 0.82f)), "iron_spear" => One("spear-iron"),
-            "stone_sword" => One("sword-stone"), "iron_sword" => One("sword-iron"), "sky_sword" => One("sword-sky", glow: 0.35f), "glass_blade" => One("sword-stone", new Color(0.42f, 0.36f, 0.62f), 0.2f),
+            "stone_sword" => One("sword-stone"), "iron_sword" => One("sword-iron"), "sky_sword" => One("sword-sky", glow: 0.35f), "found_blade" => One("sword-iron"), "glass_blade" => One("sword-stone", new Color(0.42f, 0.36f, 0.62f), 0.2f),
             "bow" => One("bow"), "matchlock" or "loaded_matchlock" => One("matchlock"), "grapple" => One("grapple"),
             "staff_fire" => One("staff", new Color(1f, 0.55f, 0.4f), 0.5f), "staff_wind" => One("staff", new Color(0.6f, 1f, 0.85f), 0.5f),
             "staff_ward" => One("staff", new Color(0.65f, 0.75f, 1f), 0.5f), "staff_leap" => One("staff", new Color(1f, 0.9f, 0.5f), 0.5f),
@@ -491,6 +492,12 @@ public partial class CharacterView : Node3D
     /// <summary>A tool or weapon as it lies in the hand, or null if a picture has to do. -Z is where a blade points.</summary>
     public static Node3D? InHand(ItemKind kind, float cord = 0.004f)
     {
+        if (kind.Find.Made)
+        {
+            var found = new Node3D();
+            found.AddChild(new MeshInstance3D { Mesh = Blades.Of(kind.Find) });
+            return found;
+        }
         if (ModelOf(kind) is not { } look)
             return null;
         var all = new Node3D();
@@ -518,18 +525,63 @@ public partial class CharacterView : Node3D
         "straw_hat" => "hat-straw", "reed_mask" => "mask-reed", "hide_cap" => "cap-hide", "scale_cap" => "cap-scale", "sky_cap" => "cap-sky", "iron_cap" => "cap-iron", _ => null,
     };
 
-    /// <summary>Puts something in the hand: a tool, or a small picture of anything else.</summary>
-    public void Hold(ushort? item, GameData data)
+    private Spell _under;
+
+    /// <summary>Shows what a power of theirs does to them right now: they turn to stone, or shine.</summary>
+    public void Under(Spell deed)
     {
-        if (item == _held)
+        if (deed == _under)
             return;
-        _held = item;
+        _under = deed;
+        var over = deed switch
+        {
+            Spell.Stone => new StandardMaterial3D { AlbedoTexture = Arts.Picture("rock-grey"), AlbedoColor = new Color(1.9f, 1.9f, 2f, 0.93f), Uv1Triplanar = true, Uv1Scale = Vector3.One * 1.5f, Roughness = 1f, Transparency = BaseMaterial3D.TransparencyEnum.Alpha },
+            Spell.Feather => Sheen(new Color(1f, 1f, 1f, 0.45f)), Spell.Tread => Sheen(new Color(0.35f, 0.8f, 1f, 0.35f)), _ => null,
+        };
+        void Cover(Node node)
+        {
+            if (node is MeshInstance3D mesh)
+                mesh.MaterialOverlay = over;
+            foreach (var child in node.GetChildren())
+                Cover(child);
+        }
+        Cover(_body);
+        Burn(deed == Spell.Thrust);
+        static StandardMaterial3D Sheen(Color color) => new() { AlbedoColor = color, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
+    }
+
+    private Node3D? _burns;
+
+    /// <summary>What comes out of the engine in their hand while it runs.</summary>
+    private void Burn(bool runs)
+    {
+        _burns?.QueueFree();
+        _burns = null;
+        if (!runs)
+            return;
+        _grip.AddChild(_burns = new Node3D { Position = new Vector3(0, -0.18f, 0.3f) });
+        foreach (var (size, back) in new[] { (0.5f, 0f), (0.36f, 0.22f), (0.24f, 0.4f) })
+        {
+            var flame = Flames.Flame(size, size * 0.7f);
+            flame.Position = new Vector3(0, -size * 0.4f, back);
+            _burns.AddChild(flame);
+        }
+        _burns.AddChild(Flames.Embers(8, smoke: true));
+        _burns.AddChild(new OmniLight3D { LightColor = Flames.Light, OmniRange = 5f, LightEnergy = 1.6f });
+    }
+
+    /// <summary>Puts something in the hand: a tool, or a small picture of anything else.</summary>
+    public void Hold(ushort? item, GameData data, Find find = default)
+    {
+        if (item == _held && find == _find)
+            return;
+        (_held, _find) = (item, find);
         _weapon = _bow = _staff = _large = false;
         _tool?.QueueFree();
         _tool = _tip = null;
         if (item is not { } index || index >= data.Items.Count)
             return;
-        var kind = data.Items[index];
+        var kind = data.KindOf(new ItemStack(index, 1, Find: find));
         _tool = new Node3D();
         _grip.AddChild(_tool);
         if (Glows.Of(kind) is { } light)
@@ -538,7 +590,7 @@ public partial class CharacterView : Node3D
             _tool.AddChild(light);
         }
         // Used once for each press, so holding the button swings nothing.
-        _staff = kind.Spell != null || kind.Grapple > 0;
+        _staff = kind.Spell != null || kind.Grapple > 0 || kind.Engine != null;
         _bow = kind.Bow != null;
         _large = kind.Loads != null || kind.Bow is { Gun: true };
         _weapon = kind.Weapon != null && !_bow && !_large && !_staff;
@@ -563,6 +615,11 @@ public partial class CharacterView : Node3D
         if (InHand(kind) is { } tool)
         {
             _tool.AddChild(tool);
+            // In the palm and not around the wrist
+            if (kind.Fruit || kind.Family is FindSort.Orb or FindSort.Metal)
+                (tool.Position, tool.Scale) = (new Vector3(0, -0.03f, -0.13f), Vector3.One * (kind.Fruit ? 1.25f : 1f));
+            if (kind.Family is FindSort.Charm or FindSort.Shield)
+                (tool.Position, tool.RotationDegrees) = (new Vector3(0, -0.05f, -0.12f), new Vector3(0, 90, 0));
             return;
         }
         var trinket = Trinket(kind, 0.3f);
@@ -603,23 +660,25 @@ public partial class CharacterView : Node3D
 
     // --- Clothes -------------------------------------------------------------------------------
 
-    private (ushort? Head, ushort? Body, ushort? Arm) _worn;
+    private (ushort? Head, ushort? Body, ushort? Arm, Find Shield) _worn;
     private readonly List<Node3D> _clothes = [];
     private bool _dressed;
     private string? _hat;
 
-    public void Wear(ushort? head, ushort? body, ushort? arm, GameData data)
+    /// <param name="found">What makes their shield different.</param>
+    public void Wear(ushort? head, ushort? body, ushort? arm, GameData data, Find found = default)
     {
         // Clothes are cut from the body, so it has to be there first.
-        if (_worn == (head, body, arm) && _dressed || _coming != null)
+        if (_worn == (head, body, arm, found) && _dressed || _coming != null)
             return;
-        (_worn, _dressed) = ((head, body, arm), true);
+        (_worn, _dressed) = ((head, body, arm, found), true);
         _shield?.QueueFree();
         _shield = null;
         ItemKind? Of(ushort? item) => item is { } i && i < data.Items.Count ? data.Items[i] : null;
         if (Of(arm) is { } shield)
         {
-            _shield = Arts.Model(OnBody(shield) ?? "shield-wood", new Vector3(-0.09f, 0.04f, 0), new Vector3(0, 90, 0));
+            _shield = found.Made ? new MeshInstance3D { Mesh = Blades.Of(found), Position = new Vector3(-0.09f, 0.04f, 0), RotationDegrees = new Vector3(0, 90, 0) }
+                : Arts.Model(OnBody(shield) ?? "shield-wood", new Vector3(-0.09f, 0.04f, 0), new Vector3(0, 90, 0));
             _strap.AddChild(_shield);
         }
         foreach (var old in _clothes)

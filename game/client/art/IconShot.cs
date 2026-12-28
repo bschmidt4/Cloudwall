@@ -64,7 +64,7 @@ public partial class IconShot(string only) : Node
     }
 
     /// <summary>It is no model in the world, where it is a hole in the ground with stairs.</summary>
-    private static Node3D Hatch()
+    internal static Node3D Hatch()
     {
         var all = new Node3D();
         void Part(Vector3 size, string of, Vector3 at) => all.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size }, MaterialOverride = Arts.Stuff(of), Position = at });

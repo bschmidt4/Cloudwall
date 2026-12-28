@@ -2,12 +2,13 @@
 global uniform sampler2D wake : filter_nearest, repeat_disable;
 
 // Which way and how far a blade rooted here is pushed over (xz, 1 is flat out), and how much of it is the walker's doing.
+// Above 1 something lies on it, and 2 is pressed flat.
 // luck: 0 to 1, so that no two blades stand up again together.
 vec3 trodden(vec3 root, float luck) {
 	vec4 all = texelFetch(wake, ivec2(0), 0);
 	if (distance(root.xz, all.xy) > all.z) return vec3(0.0);
 	vec2 push = vec2(0.0);
-	float sum = 0.0, most = 0.0;
+	float sum = 0.0, most = 0.0, pressed = 0.0;
 	vec4 p = texelFetch(wake, ivec2(1, 0), 0);
 	for (int i = 2; i < int(all.w); i++) {
 		vec4 q = texelFetch(wake, ivec2(i, 0), 0);
@@ -17,7 +18,7 @@ vec3 trodden(vec3 root, float luck) {
 			vec4 at = mix(p, q, t);
 			vec2 out_ = root.xz - at.xz;
 			float d = length(out_);
-			vec3 a = texelFetch(wake, ivec2(i - 1, 1), 0).xyz, b = texelFetch(wake, ivec2(i, 1), 0).xyz;
+			vec4 a = texelFetch(wake, ivec2(i - 1, 1), 0), b = texelFetch(wake, ivec2(i, 1), 0);
 			vec2 way = mix(a.xy, b.xy, t);
 			float fast = min(length(way), 1.0);
 			float wide = a.z * mix(0.50, 0.85, fast);
@@ -31,9 +32,10 @@ vec3 trodden(vec3 root, float luck) {
 				push += (out_ / (d + 0.08) * mix(1.0, 0.75, under * fast) + way * under * 1.3) * k;
 				sum += k;
 				most = max(most, k);
+				pressed = max(pressed, a.w * smoothstep(0.0, 0.4, under) * exp(-at.w * 1.5));
 			}
 		}
 		p = q;
 	}
-	return sum > 0.0 ? vec3(push / sum * 1.25, most) : vec3(0.0);
+	return sum > 0.0 ? vec3(push / sum * 1.25, most + pressed) : vec3(0.0);
 }

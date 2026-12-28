@@ -19,8 +19,7 @@ public sealed partial class GameServer
     private IslandShape? ShapeOf(ushort frame) => frame != 0 && Islands?.All.GetValueOrDefault(frame) is { } island ? island.Shape : null;
 
     /// <summary>
-    /// Leaves things behind. On land they fall. On an island they lie on the ground below at once, because nothing rolls or slides there,
-    /// or are lost to the void where there is none.
+    /// Leaves things behind. They fall, and roll until they come to rest. Off the edge of an island they are lost to the void.
     /// </summary>
     /// <returns>The object they are in now, or 0.</returns>
     internal uint Leave(ushort frame, Vector3 at, ItemStack[] contents, Vector3 velocity)
@@ -40,8 +39,8 @@ public sealed partial class GameServer
         // What misses the deck of a ship may still land on something below it.
         if ((frame = Frames.FrameOf(ground, ship, frame, CurrentTick)) == 0)
             return Objects!.Drop(ground + new Vector3(0f, DropShape.Height, 0f), contents, default);
-        return Objects!.DropAboard(frame, new ObjectPose(Frames.At(frame, CurrentTick).ToLocal(ground + new Vector3(0f, DropShape.Height / 2f, 0f)),
-            Quaternion.CreateFromAxisAngle(Vector3.UnitY, Random.Shared.NextSingle() * MathF.Tau)), contents);
+        var under = Frames.At(frame, CurrentTick);
+        return Objects!.ThrowAboard(frame, under.ToLocal(at), contents, under.In(velocity));
     }
 
     /// <summary>
@@ -80,15 +79,16 @@ public sealed partial class GameServer
             {
                 island.Stocked = true;
                 var dice = Dice.Secret(island.Secret, 2);
+                var style = Craftwork.Of(island.Frame.ShapeSeed, island.Shape.Far);
                 foreach (var chest in island.Shape.Chests)
-                    Put(chest, _options.Data.Treasure?.ForRuin(island.Shape.Far, ref dice) ?? []);
+                    Put(chest, _options.Data.Treasure?.ForRuin(island.Shape.Far, ref dice, style) ?? []);
             }
             if (!island.Vaulted)
             {
                 island.Vaulted = true;
                 var dice = Dice.Secret(island.Secret, 3);
                 if (island.Shape.HasVault)
-                    Put(island.Shape.VaultChest, _options.Data.Treasure?.ForVault(island.Shape.Far, island.Shape.Puzzle == PuzzleKind.Voices, ref dice) ?? []);
+                    Put(island.Shape.VaultChest, _options.Data.Treasure?.ForVault(island.Shape.Far, island.Shape.Puzzle == PuzzleKind.Voices, ref dice, Craftwork.Of(island.Frame.ShapeSeed, island.Shape.Far)) ?? []);
             }
             LockChests(island);
         }

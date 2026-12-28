@@ -113,7 +113,8 @@ public record struct Vitals()
     /// <summary>What a stretch of time does to someone.</summary>
     /// <param name="healing">How many times faster than usual health comes back.</param>
     /// <param name="hunger">How many times faster hunger comes.</param>
-    public void Pass(float seconds, float feels, LivingRules rules, float healing = 1f, float hunger = 1f)
+    /// <param name="thirst">The same for thirst.</param>
+    public void Pass(float seconds, float feels, LivingRules rules, float healing = 1f, float hunger = 1f, float thirst = 1f)
     {
         float minutes = seconds / 60f;
         WetFor = MathF.Max(0f, WetFor - seconds);
@@ -121,7 +122,7 @@ public record struct Vitals()
         if (EffectFor == 0f)
             (Effect, Strength) = (Effect.None, 0);
         Food = MathF.Max(0f, Food - Full * minutes * hunger / rules.FoodMinutes);
-        Water = MathF.Max(0f, Water - Full * minutes / rules.WaterMinutes);
+        Water = MathF.Max(0f, Water - Full * minutes * thirst / rules.WaterMinutes);
         // Someone too cold recovers anywhere that isn't cold, and faster than they got cold. So does someone too hot.
         float recovery = Full * minutes / rules.RecoverMinutes;
         if (feels < -Pleasant && Exposure > 0f || feels > Pleasant && Exposure < 0f || MathF.Abs(feels) <= Pleasant)

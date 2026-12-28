@@ -122,6 +122,8 @@ public sealed partial class ItemPicture : TextureRect
 {
     private static readonly Texture2D White = ImageTexture.CreateFromImage(Image.CreateFromData(1, 1, false, Image.Format.Rgb8, [255, 255, 255]));
 
+    private Shared.Items.Find _shown;
+
     public ItemPicture()
     {
         ExpandMode = ExpandModeEnum.IgnoreSize;
@@ -133,7 +135,15 @@ public sealed partial class ItemPicture : TextureRect
     /// <param name="color">As red, green and blue in one number.</param>
     public void Show(Shared.Items.ItemKind kind, uint color)
     {
-        var icon = Art.Arts.Icon(kind);
+        _shown = kind.Find;
+        var icon = kind.Find.Made ? Art.FindPictures.Of(kind.Find, Arrived) ?? Art.Arts.Icon(kind) : Art.Arts.Icon(kind);
+
+        void Arrived(Texture2D picture)
+        {
+            // Something else may be in its place by now.
+            if (IsInstanceValid(this) && _shown == kind.Find)
+                (Texture, Modulate) = (picture, Colors.White);
+        }
         Texture = icon ?? White;
         // Relics and dishes have colors of their own, and shimmer in them.
         Modulate = icon == null ? new Color(color << 8 | 0xFF) : color == kind.Color ? Colors.White : Colors.White.Lerp(new Color(color << 8 | 0xFF), 0.45f);

@@ -61,7 +61,7 @@ public sealed partial class GameServer
         }
     }
 
-    private bool BearsMetal(ServerPlayer p) => p.Pack.KindIn(p.Hand)?.Metal == true || p.Pack.Worn.Any(s => !s.Empty && _options.Data.KindOf(s).Metal);
+    private bool BearsMetal(ServerPlayer p) => Weak(p, Flaw.Lightning) || p.Pack.KindIn(p.Hand)?.Metal == true || p.Pack.Worn.Any(s => !s.Empty && _options.Data.KindOf(s).Metal);
 
     internal void Aim(StrikeKind kind, float x, float z)
     {

@@ -57,6 +57,17 @@ public partial class ArrowField(ClientSession session) : Node3D
 
     private static Material Stone => Arts.Stuff("iron", meters: 0.4f);
 
+    private static Node3D Create(RemoteArrow arrow)
+    {
+        if (arrow.Look != ShotLook.Orb)
+            return Create(arrow.Look);
+        var ball = new Node3D();
+        ball.AddChild(new MeshInstance3D { Mesh = Blades.Of(arrow.Find) });
+        if (arrow.Find.Deed != 0 || arrow.Find.Of.Glow > 0f)
+            ball.AddChild(new OmniLight3D { LightColor = Blades.ColorOf(arrow.Find.Of.Color), OmniRange = 3f, LightEnergy = 0.8f });
+        return ball;
+    }
+
     private static Node3D Create(ShotLook look)
     {
         if (look == ShotLook.Cannonball)
@@ -121,7 +132,7 @@ public partial class ArrowField(ClientSession session) : Node3D
                 view?.QueueFree();
                 if (view == null && arrow.Look is ShotLook.Arrow or ShotLook.FireArrow && tick - arrow.Flight.Birth < 15)
                     Sounds.At("bow-shot", arrow.Flight.From.ToGodot());
-                AddChild(_views[arrow] = view = Create(arrow.Look));
+                AddChild(_views[arrow] = view = Create(arrow));
                 _looks[arrow] = arrow.Look;
             }
             view.Visible = arrow.FliesAt(tick);
@@ -132,7 +143,10 @@ public partial class ArrowField(ClientSession session) : Node3D
             // The server ends its flight there, maybe before it has been drawn below the surface.
             if (!_wet.Contains(arrow) && Ripples.Pierce(view.Position - way * 0.03f, view.Position + way * 0.05f, FromGun(arrow.Look) ? 11f : 2f, FromGun(arrow.Look) ? 0.7f : 0.15f))
                 _wet.Add(arrow);
-            if (way.LengthSquared() > 0.01f)
+            if (arrow.Look == ShotLook.Orb)
+                // Rolls over forwards, the faster it flies
+                view.Rotate((way with { Y = 0f }).LengthSquared() > 0.01f ? Vector3.Up.Cross(way with { Y = 0f }).Normalized() : Vector3.Right, Mathf.Min(way.Length() * 1.2f, 22f) * delta);
+            else if (way.LengthSquared() > 0.01f)
                 view.Basis = Basis.LookingAt(way, Mathf.Abs(way.Normalized().Y) > 0.99f ? Vector3.Right : Vector3.Up);
         }
         _gone.Clear();

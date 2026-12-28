@@ -306,6 +306,8 @@ public enum MessageType : byte
     ShipRope = 160,
     /// <summary>A tame flying animal goes somewhere by itself. See <see cref="Sim.TameFlight"/>.</summary>
     TameFlight = 161,
+    /// <summary>One of the player's charms did something: its place on the belt.</summary>
+    CharmWoke = 162,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

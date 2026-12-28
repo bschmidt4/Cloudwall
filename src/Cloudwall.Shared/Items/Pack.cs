@@ -5,24 +5,27 @@ namespace Cloudwall.Shared.Items;
 /// <param name="Wear">How many uses are gone, for things that wear out.</param>
 /// <param name="Meal">What each of them gives, for cooked meals.</param>
 /// <param name="Traits">What is better about it than about others, for relics.</param>
-public readonly record struct ItemStack(ushort Item, ushort Count, ushort Wear = 0, Meal Meal = default, Trait Traits = Trait.None)
+/// <param name="Find">What makes it different from all others, for finds.</param>
+public readonly record struct ItemStack(ushort Item, ushort Count, ushort Wear = 0, Meal Meal = default, Trait Traits = Trait.None, Find Find = default)
 {
     public bool Empty => Count == 0;
 
     /// <summary>Whether these can be told apart from others in no way but their number.</summary>
-    public bool Same(in ItemStack other) => Item == other.Item && Wear == other.Wear && Meal == other.Meal && Traits == other.Traits;
+    public bool Same(in ItemStack other) => Item == other.Item && Wear == other.Wear && Meal == other.Meal && Traits == other.Traits && Find == other.Find;
 
     public void Write(PacketWriter w)
     {
         // Nearly nothing is a meal or a relic, so that costs no more than a bit each.
-        bool meal = !Empty && Meal != default, relic = !Empty && Traits != Trait.None;
-        w.VarUInt(Count * 4u + (meal ? 1u : 0u) + (relic ? 2u : 0u));
+        bool meal = !Empty && Meal != default, relic = !Empty && Traits != Trait.None, find = !Empty && Find.Made;
+        w.VarUInt(Count * 8u + (meal ? 1u : 0u) + (relic ? 2u : 0u) + (find ? 4u : 0u));
         if (Empty)
             return;
         w.VarUInt(Item);
         w.VarUInt(Wear);
         if (relic)
             w.Byte((byte)Traits);
+        if (find)
+            Find.Write(w);
         if (!meal)
             return;
         w.Byte(Meal.Food);
@@ -37,11 +40,13 @@ public readonly record struct ItemStack(ushort Item, ushort Count, ushort Wear =
     public static ItemStack Read(ref PacketReader r)
     {
         uint code = r.VarUInt();
-        if ((ushort)(code / 4) is not (> 0 and var count))
+        if ((ushort)(code / 8) is not (> 0 and var count))
             return default;
         var stack = new ItemStack((ushort)r.VarUInt(), count, (ushort)r.VarUInt());
         if ((code & 2) != 0)
             stack = stack with { Traits = (Trait)r.Byte() };
+        if ((code & 4) != 0)
+            stack = stack with { Find = Find.Read(ref r) };
         if (code % 2 == 0)
             return stack;
         byte food = r.Byte(), water = r.Byte(), effect = r.Byte(), minutes = r.Byte(), how = r.Byte();
@@ -58,7 +63,9 @@ public sealed class Pack
     /// <summary>The first slots are the ones a player can hold in their hand.</summary>
     public const int HandSlots = 8;
     /// <summary>After the ordinary slots of a pack comes one for each place where something can be worn.</summary>
-    public const int WornSlots = 3;
+    public const int WornSlots = 6;
+    /// <summary>The last of those are for charms.</summary>
+    public const int CharmSlots = 3;
 
     private readonly GameData _data;
     private readonly ItemStack[] _slots;
@@ -119,7 +126,7 @@ public sealed class Pack
     private ItemKind Kind(in ItemStack stack) => _data.KindOf(stack);
 
     /// <summary>Whether something may go into a slot at all.</summary>
-    private bool Suits(int slot, in ItemStack stack) => slot < Slots.Count || stack.Empty || (Kind(stack).Worn is not WornOn.None and var place && SlotFor(place) == slot);
+    private bool Suits(int slot, in ItemStack stack) => slot < Slots.Count || stack.Empty || (Kind(stack).Worn is not WornOn.None and var place && (SlotFor(place) == slot || place == WornOn.Charm && slot > SlotFor(place)));
 
     private void Set(int slot, in ItemStack stack)
     {
@@ -185,6 +192,12 @@ public sealed class Pack
     /// <summary>Uses up one of something and returns it.</summary>
     public ItemStack UseUp(int slot) => Endless && slot >= 0 && slot < _slots.Length && !_slots[slot].Empty ? _slots[slot] with { Count = 1 } : Take(slot, 1);
 
+    /// <summary>Relics and finds are too good for that, but found metal is there to be used.</summary>
+    private bool Spendable(in ItemStack s, ushort item) => !s.Empty && s.Item == item && s.Traits == Trait.None && (!s.Find.Made || _data.Items[item].Family == FindSort.Metal);
+
+    /// <summary>The found metal that would be used up next, or none.</summary>
+    public Find NextMetal(ushort item) => Slots.LastOrDefault(s => Spendable(s, item)).Find;
+
     /// <summary>How many there are to make something of. Relics don't count, or they could be used up by mistake.</summary>
     public int CountOf(ushort item)
     {
@@ -192,7 +205,7 @@ public sealed class Pack
             return Plenty;
         int count = 0;
         foreach (var s in Slots)
-            count += !s.Empty && s.Item == item && s.Traits == Trait.None ? s.Count : 0;
+            count += Spendable(s, item) ? s.Count : 0;
         return count;
     }
 
@@ -202,7 +215,7 @@ public sealed class Pack
         if (Endless)
             return;
         for (int i = Slots.Count - 1; i >= 0 && count > 0; i--)
-            if (!_slots[i].Empty && _slots[i].Item == item && _slots[i].Traits == Trait.None)
+            if (Spendable(_slots[i], item))
                 count -= Take(i, count).Count;
     }
 

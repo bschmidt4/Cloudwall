@@ -184,14 +184,14 @@ public sealed partial class FleetTests : IDisposable
         Leave(s, ben);
         Assert.Equal(1, s.Server.SleeperCount);
         s.Server.BreakPiece(PartAt(ship, SlotKind.Cell, -1, 0, 1));
-        s.Run(3);
+        s.Run(60);
         Assert.Equal((7, 9, 3), (All(s, "iron"), All(s, "stone"), All(s, "hide")));
         // The chest too, and half of the floor: everything lies on what is left of the deck.
         foreach (uint id in s.Objects.Ids)
         {
             Assert.Equal(ship.Id, s.Objects.FrameOf(id));
             Vector3 local = ship.Frame.PlacedAt(s.Server.CurrentTick, s.Server.Frames).ToLocal(s.Objects.PoseOf(id)!.Value.Position);
-            Assert.InRange(local.Y, 0f, 0.3f);
+            Assert.InRange(local.Y, 0f, 0.5f);
             Assert.True(ship.Home.At(new Slot(SlotKind.Cell, Building.CellOf(local.X + 1.5f), 0, Building.CellOf(local.Z + 1.5f))) != null, $"nothing is under {local}");
         }
         Assert.Contains(s.Objects.Ids, id => s.Objects.ContentsOf(id) is [var one] && one.Item == Item("chest"));

@@ -34,6 +34,8 @@ public partial class Glows(TerrainMap map) : Node3D
     /// <summary>The light of an item that shines, or null for most.</summary>
     public static OmniLight3D? Of(ItemKind kind) => kind switch
     {
+        { Fruit: true } => Light(Art.Blades.ColorOf(kind.Color), 3f, 0.6f),
+        { Find: { Made: true } find } => find.Of.Glow > 0f ? Light(Art.Blades.ColorOf(find.Of.Color), 3f + 4f * find.Of.Glow, 0.4f + 1.1f * find.Of.Glow) : null,
         { Grants: not null } => Light(new Color(kind.Color << 8 | 0xFF), 4.5f, 1.3f),
         { Id: "staff_fire" } => Light(new Color(1f, 0.5f, 0.25f), 6f, 1.3f),
         { Id: "staff_wind" } => Light(new Color(0.5f, 1f, 0.8f), 5f, 1f),

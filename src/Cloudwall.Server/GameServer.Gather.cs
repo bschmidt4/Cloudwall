@@ -37,10 +37,18 @@ public sealed partial class GameServer
 
     // --- In hand --------------------------------------------------------------------------------
 
-    private (uint Hand, uint Shoulder, uint Head, uint Body, uint Arm, Ridden? Rides) HeldCode(ServerPlayer p)
+    private (uint Hand, Find Find, uint Shoulder, uint Head, uint Body, uint Arm, Find Shield, Ridden? Rides, Spell Under) HeldCode(ServerPlayer p)
     {
         static uint Code(in ItemStack stack) => stack.Empty ? 0u : stack.Item + 1u;
-        return (p.Pack.KindIn(p.Hand) is { } held ? held.Index + 1u : 0u, Code(p.Shoulder), Code(p.Pack.Worn[0]), Code(p.Pack.Worn[1]), Code(p.Pack.Worn[2]), RiddenBy(p));
+        return (p.Pack.KindIn(p.Hand) is { } held ? held.Index + 1u : 0u, p.Pack.KindIn(p.Hand)?.Find ?? default, Code(p.Shoulder), Code(p.Pack.Worn[0]), Code(p.Pack.Worn[1]), Code(p.Pack.Worn[2]), p.Pack.Worn[2].Find, RiddenBy(p), UnderOf(p));
+    }
+
+    /// <summary>What makes the thing in hand different, so that others see it as it is.</summary>
+    private void WriteFind(in Find find)
+    {
+        _writer.Bool(find.Made);
+        if (find.Made)
+            find.Write(_writer);
     }
 
     private bool OnHold(ServerPlayer p, ref PacketReader r)
@@ -64,11 +72,14 @@ public sealed partial class GameServer
         p.ShownHeld = held;
         _writer.Begin(MessageType.Held).VarUInt(p.Id);
         _writer.VarUInt(held.Hand);
+        WriteFind(held.Find);
         _writer.VarUInt(held.Shoulder);
         _writer.VarUInt(held.Head);
         _writer.VarUInt(held.Body);
         _writer.VarUInt(held.Arm);
+        WriteFind(held.Shield);
         Ridden.Write(_writer, held.Rides);
+        _writer.Byte((byte)held.Under);
         Send(p.Peer, Delivery.Reliable);
         foreach (var other in _byPeer.Values)
             if (other.Visible.ContainsKey(p.Id))
@@ -80,7 +91,7 @@ public sealed partial class GameServer
     /// <summary>Uses something up a little that someone holds or wears.</summary>
     private void WearOut(ServerPlayer p, int slot)
     {
-        if (p.Pack.All[slot] is not { Empty: false } stack || _options.Data.Items[stack.Item] is not { Uses: > 0 } tool)
+        if (p.Pack.All[slot] is not { Empty: false } stack || _options.Data.KindOf(stack) is not { Uses: > 0 } tool)
             return;
         if (p.Pack.Use(slot))
         {

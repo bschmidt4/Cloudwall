@@ -115,6 +115,33 @@ public struct MoveState()
     /// <see cref="MoveFlags.AttackHeld"/> this stays set for someone who holds the button while they lie on the ground or change what they hold.
     /// </summary>
     public bool ClickHeld;
+    /// <summary>What someone can do who ate a strange fruit. Set by the server, like the next four.</summary>
+    public Spell Gift;
+    /// <summary>How much stamina that takes, or <see cref="NoPrice"/> if they lack something else it takes.</summary>
+    public ushort GiftCost;
+    /// <summary>How far it jumps in tenths of a meter, or how fast it leaps in tenths of a meter per second.</summary>
+    public byte GiftReach;
+    /// <summary>For how many ticks it can't be done again, and for how many it stays on them.</summary>
+    public ushort GiftRest, GiftTicks;
+    /// <summary>How many of each are left.</summary>
+    public ushort GiftWait, GiftFor;
+    /// <summary>Whether its button was down in the last tick. Each time needs a new press.</summary>
+    public bool GiftHeld;
+    /// <summary>Whether they did it in the very last step. Not sent.</summary>
+    public bool Gifted;
+    public const ushort NoPrice = ushort.MaxValue;
+    /// <summary>Whether what they did stays on them.</summary>
+    public readonly bool Under(Spell deed) => GiftFor > 0 && Gift == deed;
+    /// <summary>Whether they have rested and have what it takes.</summary>
+    public readonly bool GiftReady => Gift != Spell.None && GiftWait == 0 && (GiftCost == 0 || !Has(MoveFlags.Exhausted) && Stamina >= GiftCost);
+    /// <summary>How the engine in hand moves them. Set by the server, like the next two.</summary>
+    public EngineDoes Engine;
+    /// <summary>How hard, in tenths, and for how many ticks at most.</summary>
+    public ushort EnginePush, EngineLasts;
+    /// <summary>How many of those are used up. It comes back on the ground.</summary>
+    public ushort EngineSpent;
+    /// <summary>Whether it moved them in the very last step. Not sent.</summary>
+    public bool Thrusting;
     /// <summary>How long the rope of the grapple in hand is, in meters, or 0 without one. Set by the server.</summary>
     public byte Grapple;
     /// <summary>How far they can be from the hook that holds, or 0 if none does.</summary>
@@ -196,7 +223,7 @@ public struct MoveState()
     {
         Flags &= MoveFlags.Grounded | MoveFlags.Climbing | MoveFlags.Swimming;
         Set(MoveFlags.Exhausted, Stamina < MostStamina / 3);
-        (Down, Stagger, Windup, Guarded, GuardRest, Dodge) = (0, 0, 0, 0, 0, 0);
+        (Down, Stagger, Windup, Guarded, GuardRest, Dodge, GiftFor) = (0, 0, 0, 0, 0, 0, 0);
         Unhook();
     }
 
@@ -287,6 +314,23 @@ public struct MoveState()
             w.Byte(SpellReach);
             w.Byte(SpellRest);
         }
+        w.Byte((byte)((byte)Gift | (GiftHeld ? 128 : 0)));
+        w.UInt16(GiftWait);
+        if (Gift != Spell.None)
+        {
+            w.UInt16(GiftCost);
+            w.Byte(GiftReach);
+            w.UInt16(GiftRest);
+            w.UInt16(GiftTicks);
+            w.UInt16(GiftFor);
+        }
+        w.Byte((byte)Engine);
+        w.UInt16(EngineSpent);
+        if (Engine != EngineDoes.None)
+        {
+            w.UInt16(EnginePush);
+            w.UInt16(EngineLasts);
+        }
         w.Byte(Speared);
         if (Speared > 0)
         {
@@ -327,6 +371,13 @@ public struct MoveState()
         (s.Spell, s.ClickHeld) = ((Spell)(spell & 127), spell >= 128);
         if (s.Spell != Spell.None)
             (s.SpellCost, s.SpellReach, s.SpellRest) = (r.UInt16(), r.Byte(), r.Byte());
+        byte gift = r.Byte();
+        (s.Gift, s.GiftHeld, s.GiftWait) = ((Spell)(gift & 127), gift >= 128, r.UInt16());
+        if (s.Gift != Spell.None)
+            (s.GiftCost, s.GiftReach, s.GiftRest, s.GiftTicks, s.GiftFor) = (r.UInt16(), r.Byte(), r.UInt16(), r.UInt16(), r.UInt16());
+        (s.Engine, s.EngineSpent) = ((EngineDoes)r.Byte(), r.UInt16());
+        if (s.Engine != EngineDoes.None)
+            (s.EnginePush, s.EngineLasts) = (r.UInt16(), r.UInt16());
         s.Speared = r.Byte();
         if (s.Speared > 0)
             (s.Rope, s.HookFrame, s.Hook) = (r.Single(), r.UInt16(), r.Vector3());

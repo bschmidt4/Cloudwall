@@ -4,14 +4,17 @@ namespace Cloudwall.Shared.World;
 
 /// <param name="Chance">Compared with that of everything else in the same table.</param>
 /// <param name="Traits">What could be better about it, or nothing if it is not a relic.</param>
-public sealed record Loot(ItemKind Item, int Least, int Most, float Chance, IReadOnlyList<Trait> Traits);
+/// <param name="Find">How rare it is, for finds.</param>
+public sealed record Loot(ItemKind Item, int Least, int Most, float Chance, IReadOnlyList<Trait> Traits, FindGrade Find = FindGrade.None);
 
 /// <summary>What can be in one kind of chest.</summary>
 /// <param name="Picks">How many different things are in each.</param>
 /// <param name="Second">How often a relic has two traits.</param>
 public sealed record LootTable(int Picks, IReadOnlyList<Loot> Of, float Second)
 {
-    public ItemStack[] Fill(ref Dice dice)
+    /// <param name="style">How finds are made there. Without one each has a style of its own.</param>
+    /// <param name="strange">Whether those may look like nothing on land.</param>
+    public ItemStack[] Fill(ref Dice dice, Craftwork? style = null, bool strange = false)
     {
         var left = Of.ToList();
         var stacks = new List<ItemStack>();
@@ -19,8 +22,12 @@ public sealed record LootTable(int Picks, IReadOnlyList<Loot> Of, float Second)
         {
             float roll = dice.Between(0f, left.Sum(l => l.Chance));
             var pick = left.Find(l => (roll -= l.Chance) < 0f) ?? left[^1];
-            left.Remove(pick);
-            stacks.Add(GameData.New(pick.Item, pick.Least + dice.Next(pick.Most - pick.Least + 1)) with { Traits = TraitsFor(pick, ref dice) });
+            // One chest never holds two of a kind, however rare.
+            left.RemoveAll(l => l.Item == pick.Item);
+            stacks.Add(GameData.New(pick.Item, pick.Least + dice.Next(pick.Most - pick.Least + 1)) with
+            {
+                Traits = TraitsFor(pick, ref dice), Find = pick.Find == FindGrade.None ? default : Find.Roll(pick.Item, pick.Find, style ?? Craftwork.Any(strange, ref dice), ref dice),
+            });
         }
         return [.. stacks];
     }
@@ -43,11 +50,11 @@ public sealed record LootTable(int Picks, IReadOnlyList<Loot> Of, float Second)
 /// <param name="FarVault">What the vaults far out hold, besides two essences.</param>
 public sealed record TreasureRules(LootTable Ruins, LootTable Vault, LootTable Essences, LootTable FarRuins, LootTable FarVault)
 {
-    public ItemStack[] ForRuin(bool far, ref Dice dice) => (far ? FarRuins : Ruins).Fill(ref dice);
+    public ItemStack[] ForRuin(bool far, ref Dice dice, Craftwork? style = null) => (far ? FarRuins : Ruins).Fill(ref dice, style, far);
     /// <param name="together">Whether it takes more than one person to open it. Then there is more to share.</param>
-    public ItemStack[] ForVault(bool far, bool together, ref Dice dice)
+    public ItemStack[] ForVault(bool far, bool together, ref Dice dice, Craftwork? style = null)
     {
         var (vault, more) = (far ? FarVault : Vault, together ? 1 : 0);
-        return [.. (vault with { Picks = vault.Picks + more * 2 }).Fill(ref dice), .. (Essences with { Picks = Essences.Picks * (far ? 2 : 1) + more }).Fill(ref dice)];
+        return [.. (vault with { Picks = vault.Picks + more * 2 }).Fill(ref dice, style, far), .. (Essences with { Picks = Essences.Picks * (far ? 2 : 1) + more }).Fill(ref dice)];
     }
 }

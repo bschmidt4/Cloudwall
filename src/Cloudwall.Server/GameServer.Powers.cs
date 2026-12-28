@@ -19,7 +19,11 @@ public sealed partial class GameServer
         return record?.Vitals is { } saved ? saved with { Most = most, Health = MathF.Min(most, saved.Health) } : Vitals.Fresh(most);
     }
 
-    private void Strengthen(ServerPlayer p, ref MoveState state) => (state.Breath, state.Fleet) = (Percent(p, Power.Stamina), Percent(p, Power.Running));
+    private void Strengthen(ServerPlayer p, ref MoveState state)
+    {
+        (state.Breath, state.Fleet) = (Percent(p, Power.Stamina), (byte)(Percent(p, Power.Running) + (CurrentTick < p.HasteUntil ? p.HasteBy : 0)));
+        Enable(p, ref state);
+    }
 
     /// <summary>Gives someone who starts anew all of their breath.</summary>
     private void Rest(ServerPlayer p)
@@ -41,6 +45,16 @@ public sealed partial class GameServer
         ushort item = r.UInt16();
         if (!r.Complete)
             return false;
+        if (CurrentTick >= p.NextEatTick && Holds(p, slot, item) && _options.Data.Items[item].Fruit)
+        {
+            if (!Learn(p))
+                return true;
+            p.NextEatTick = CurrentTick + Vitals.EatTicks;
+            p.Pack.UseUp(slot);
+            PackChanged(p);
+            SendPowers(p);
+            return true;
+        }
         // One that would do nothing any more stays in the pack, for someone else.
         if (CurrentTick < p.NextEatTick || !Holds(p, slot, item) || _options.Data.Items[item].Grants is not { } power || _options.Data.Powers?.Helps(p.Powers[power]) != true)
             return true;

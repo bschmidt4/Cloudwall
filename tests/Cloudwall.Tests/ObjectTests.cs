@@ -1,3 +1,4 @@
+using Cloudwall.Shared.Items;
 using System.Numerics;
 using Cloudwall.Server;
 using Cloudwall.Shared;
@@ -18,7 +19,7 @@ internal sealed class FakeObjectPhysics : IObjectPhysics
     public float Shake;
     public bool River;
 
-    public void Add(uint id, ObjectForm form, in ObjectPose pose, bool resting) => _bodies[id] = new Body { Pose = pose, Awake = !resting };
+    public void Add(uint id, ObjectForm form, in Lump lump, in ObjectPose pose, bool resting) => _bodies[id] = new Body { Pose = pose, Awake = !resting };
     public void Remove(uint id) => _bodies.Remove(id);
     /// <summary>Puts one higher up without any speed.</summary>
     public void Lift(uint id, float height) => (_bodies[id].Pose, _bodies[id].Awake) = (_bodies[id].Pose with { Position = _bodies[id].Pose.Position + new Vector3(0f, height, 0f) }, true);

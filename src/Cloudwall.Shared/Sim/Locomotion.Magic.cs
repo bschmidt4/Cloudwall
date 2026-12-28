@@ -12,13 +12,18 @@ public static partial class Locomotion
     private static bool UpdateSpell(ref MoveState s, in PlayerInput input, bool wanted, ICollisionWorld world, FrameTable frames, double tick)
     {
         CoolDown(ref s, input);
-        if (!wanted || s.Guarded > 0 || s.AttackCooldown > 0 || s.SpellWait > 0 || s.Has(MoveFlags.Exhausted) || s.Stamina < s.SpellCost)
+        if (!wanted || s.Guarded > 0 || s.AttackCooldown > 0 || s.SpellWait > 0 || s.Has(MoveFlags.Exhausted) || s.Stamina < s.SpellCost || s.Spell == Spell.Leap && !s.Grounded)
             return false;
         s.Spend(s.SpellCost);
         (s.SpellWait, s.AttackCooldown) = (s.SpellRest, CastTicks);
         s.Facing = input.YawRadians;
+        if (s.Spell == Spell.Leap)
+            JumpFar(ref s, input.YawRadians, s.SpellReach / 10f);
         if (s.Spell == Spell.Blink)
-            Blink(ref s, input, world, frames, tick);
+            {
+            Blink(ref s, input, s.SpellReach / 10f, world, frames, tick);
+            s.GiftWait = Math.Max(s.GiftWait, BetweenBlinks);
+        }
         return true;
     }
 
@@ -26,14 +31,14 @@ public static partial class Locomotion
     /// Moves someone to where they look, until something is in the way. It goes in short steps like walking, only all at once, so whatever stops a
     /// walker stops this too. How fast they were falling stays, or it would save anyone from a fall.
     /// </summary>
-    private static void Blink(ref MoveState s, in PlayerInput input, ICollisionWorld world, FrameTable frames, double tick)
+    /// <param name="left">How far it goes, in meters.</param>
+    private static void Blink(ref MoveState s, in PlayerInput input, float left, ICollisionWorld world, FrameTable frames, double tick)
     {
         const float each = 1f;
         Vector3 origin = frames.At(s.Frame, tick).Middle, feet = origin + s.Position;
         (float sin, float cos) = MathF.SinCos(input.YawRadians);
         (float up, float along) = MathF.SinCos(Math.Clamp(input.PitchRadians, SpellKind.BlinkDown, SpellKind.BlinkUp));
         Vector3 way = new(-sin * along, up, -cos * along);
-        float left = s.SpellReach / 10f;
         var chest = new Vector3(0f, CapsuleHeight / 2f, 0f);
         while (left > 0.01f)
         {

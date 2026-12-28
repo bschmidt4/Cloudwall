@@ -55,6 +55,8 @@ public partial class Main : Node
         }
         else if (_args.Get("bake", "") is { Length: > 0 } art)
             AddChild(new Client.Art.ArtBaker(art, _args.Get("only", "")));
+        else if (_args.Has("measure"))
+            AddChild(new Client.Art.Measure());
         else if (_args.Has("icons"))
             AddChild(new Client.Art.IconShot(_args.Get("only", "")));
         else if (_args.Get("show", "") is { Length: > 0 } shown)

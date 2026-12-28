@@ -160,6 +160,9 @@ public sealed partial class GameServer
     {
         ushort item = r.UInt16(), count = r.UInt16();
         var traits = (Trait)r.Byte();
+        var find = r.Bool() ? Find.Read(ref r) : default;
+        if (find.Made && (!find.Fine || item >= _options.Data.Items.Count || !_options.Data.Items[item].Found || find.Family != _options.Data.Items[item].Family))
+            return false;
         if (!r.Complete)
             return false;
         if (item < _options.Data.Items.Count && _options.Data.Items[item] is { Large: true, Stands: null })
@@ -167,13 +170,19 @@ public sealed partial class GameServer
             if (Objects != null && CanLift(p))
                 Shoulder(p, new ItemStack(item, 1), Objects.NewId());
         }
-        else if (item < _options.Data.Items.Count && p.Pack.Add(Sample(item) with { Count = count, Traits = traits }) > 0)
+        else if (item < _options.Data.Items.Count && p.Pack.Add(Sample(item, find) with { Count = count, Traits = traits }) > 0)
             PackChanged(p);
         return true;
     }
 
-    /// <summary>For testing. A meal that nobody cooked would have nothing in it.</summary>
-    private ItemStack Sample(ushort item) => item == _options.Data.Cooking?.Makes.Index ? SampleMeal() : new ItemStack(item, 1);
+    /// <summary>For testing. A meal that nobody cooked would have nothing in it, and a find needs to be made of something.</summary>
+    private ItemStack Sample(ushort item, Find find = default) => _options.Data.Items[item].Found ? new ItemStack(item, 1, Find: find.Made ? find : AnyFind(_options.Data.Items[item])) : item == _options.Data.Cooking?.Makes.Index ? SampleMeal() : new ItemStack(item, 1);
+
+    private static Find AnyFind(ItemKind kind)
+    {
+        var dice = new Dice((uint)Random.Shared.Next());
+        return Find.Roll(kind, (FindGrade)(1 + dice.Next(3)), Craftwork.Any(dice.Next(2) == 0, ref dice), ref dice);
+    }
 
     private static bool IsLost(DeathCause cause) => cause is DeathCause.Void or DeathCause.Lost;
 

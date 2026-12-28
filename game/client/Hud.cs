@@ -26,6 +26,9 @@ public partial class Hud : CanvasLayer
     /// <summary>How the player's own voice is set.</summary>
     public Label Voice { get; } = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
 
+    /// <summary>What the player's own power is, and whether it has rested.</summary>
+    public Label Gift { get; } = new() { Visible = false };
+
     /// <summary>What a new player could do next.</summary>
     public Label Advice { get; } = new() { HorizontalAlignment = HorizontalAlignment.Center };
 
@@ -183,7 +186,7 @@ public partial class Hud : CanvasLayer
         Status.AddThemeFontSizeOverride("font_size", 13);
         Status.Modulate = new Color(1f, 1f, 1f, 0.7f);
         AddChild(Status);
-        foreach (var part in new Control[] { _trouble, _poison, _meal, _weather, _exposure, _health, _food, _water })
+        foreach (var part in new Control[] { _trouble, _poison, Gift, _meal, _weather, _exposure, _health, _food, _water })
             _meters.AddChild(part);
         _trouble.AddThemeColorOverride("font_color", new Color(1f, 0.75f, 0.45f));
         _poison.AddThemeColorOverride("font_color", new Color(0.6f, 0.9f, 0.35f));
@@ -195,6 +198,7 @@ public partial class Hud : CanvasLayer
         Place(_stamina, 0.5f, 1f, new Rect2(-140, -112, 280, 14));
         _message.AddThemeFontOverride("font", Skin.Title);
         _message.AddThemeFontSizeOverride("font_size", 23);
+        _message.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         Place(_message, 0.5f, 0.72f, new Rect2(-500, 0, 1000, 40));
         Skin.Head(_news, 24);
         _news.AddThemeColorOverride("font_color", new Color(1f, 0.85f, 0.4f));

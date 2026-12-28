@@ -9,7 +9,7 @@ namespace Cloudwall.Game.Client.Art;
 
 /// <summary>
 /// Saves a picture of baked models side by side, to see whether they came out right. Run with:
-/// -- --show folder --ids axe-stone,man:walk:0.4,@woman/run/iron_cap/hide_vest/wooden_shield/iron_axe [--across 6] [--turn 30]
+/// -- --show folder --ids axe-stone,man:walk:0.4,@woman/run/iron_cap/hide_vest/wooden_shield/iron_axe,@man/walk////7+Relic+far [--across 6] [--turn 30]
 /// </summary>
 public partial class ArtShow(string folder, string ids, int across, float turn) : Node3D
 {
@@ -18,9 +18,11 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
     private int _frame;
     private float _age;
     private readonly System.Collections.Generic.List<Action<float, float>> _acts = [];
-    private Shared.Items.GameData? _data;
+    private static Shared.Items.GameData? _known;
+    private static Shared.Items.GameData _data => _known ??= Shared.Items.GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"), Read("pieces.json"));
+    private static string Read(string name) => Godot.FileAccess.GetFileAsString("res://data/" + name);
 
-    /// <summary>An animal or a thing: #wolf/run/0.4 with its head up, #horse/2/walk, #flyer/123/air, #tree/Pine/1, or #cart and others.</summary>
+    /// <summary>An animal or a thing: #wolf/run/0.4 with its head up, #horse/2/walk, #flyer/123/air, #tree/Pine/1, #find/7/Relic/far or #find/7/Relic/far/icon or #find/7/Relic/far/plain/shield, something as it lies on the ground: #lies/plank/4 or #lies/7+Relic+far+shield, or #cart and others.</summary>
     private Node3D Thing(string words)
     {
         string[] w = words.Split('=')[0].Split('/');
@@ -38,6 +40,27 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
                 var flyer = new FlyerModel(new FlyerKind((uint)Of(1).ToInt()), saddle: Of(3) == "saddle");
                 node.AddChild(flyer);
                 _acts.Add((_, delta) => flyer.Step(delta, stands: Of(2) != "air"));
+                break;
+            case "find":
+                var found = Found(Of(1), Of(2), Of(3), Of(5) == "0" ? "blade" : Of(5));
+                var icon = new Sprite3D { PixelSize = 0.013f, Position = new Vector3(0, 0.9f, 0), RotationDegrees = new Vector3(0, 180 - turn, 0) };
+                if (Of(4) == "icon")
+                {
+                    icon.Texture = FindPictures.Of(found, p => icon.Texture = p);
+                    node.AddChild(icon);
+                }
+                else
+                    node.AddChild(found.Family is Shared.Items.FindSort.Shield ? new MeshInstance3D { Mesh = Blades.Of(found), Position = new Vector3(0, 0.6f, 0), Scale = Vector3.One * 1.6f } : found.Family is Shared.Items.FindSort.Fruit or Shared.Items.FindSort.Charm or Shared.Items.FindSort.Metal or Shared.Items.FindSort.Engine or Shared.Items.FindSort.Orb ? new MeshInstance3D { Mesh = Blades.Of(found), Position = new Vector3(0, 0.6f, 0), Scale = Vector3.One * (found.Family switch { Shared.Items.FindSort.Charm => 6f, Shared.Items.FindSort.Engine => 2.6f, _ => 5f }) } : new MeshInstance3D { Mesh = Blades.Of(found), Rotation = new Vector3(Mathf.Pi / 2f, Mathf.Pi / 2f, 0), Position = new Vector3(0, 0.35f, 0), Scale = Vector3.One * 1.5f });
+                break;
+            case "lies":
+                var made = Of(1).Split('+') is { Length: > 2 } f ? Found(f[0], f[1], f[2], f.Length > 3 ? f[3] : "blade") : default;
+                var kind = made.Made ? _data.Items.First(k => k.Found && k.Family == made.Family) : _data.Find(Of(1))!;
+                var pile = Things.Pile(new Shared.Items.ItemStack(kind.Index, (ushort)Math.Max(1, Of(2).ToInt()), Find: made), _data, 7);
+                var room = Things.RoomOf(pile).Size;
+                // As large as fits, on a board
+                pile.Scale = Vector3.One * 1.7f / Mathf.Max(room.Length(), 0.1f);
+                pile.Position = new Vector3(0, 0.75f, 0);
+                node.AddChild(pile);
                 break;
             case "bench": node.AddChild(new BenchModel()); break;
             case "cart": node.AddChild(new CartModel()); break;
@@ -71,18 +94,37 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         return node;
     }
 
+    /// <summary>A find by its number, such as 7, Relic and far.</summary>
+    private static Shared.Items.Find Found(string seed, string grade, string where, string sort = "blade")
+    {
+        var dice = new Shared.World.Dice((uint)seed.ToInt());
+        if (grade == "Fruit")
+            return Shared.Items.Find.RollFruit(ref dice);
+        return Shared.Items.Find.Roll(_data.Items.First(k => k.Found && k.Family == Enum.Parse<Shared.Items.FindSort>(sort, true)), Enum.Parse<Shared.Items.FindGrade>(grade), Shared.Items.Craftwork.Any(where == "far", ref dice), ref dice);
+    }
+
     /// <summary>Someone who does something, with what they wear and hold.</summary>
     private Node3D Person(string words)
     {
-        static string Read(string name) => Godot.FileAccess.GetFileAsString("res://data/" + name);
-        _data ??= Shared.Items.GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"), Read("pieces.json"));
         string[] w = words.Split('/');
-        ushort? Of(int i) => w.Length > i && w[i] != "" ? _data.Find(w[i])!.Index : null;
+        ushort? Of(int i) => w.Length > i && w[i] != "" && !w[i].Contains('+') ? _data.Find(w[i])!.Index : null;
         // "man+Fat=1+Hair=Bun" is someone in particular.
         var person = w[0].Contains('+') ? new CharacterView(FaceShow.Read(w[0].Replace('+', '/')), "") : new CharacterView(w[0], "");
-        person.Wear(Of(2), Of(3), Of(4), _data);
-        person.Hold(Of(5), _data);
+        // Such as 7+Relic+far+shield
+        static string[]? Parts(string[] w, int i) => w.Length > i && w[i].Split('+') is { Length: > 2 } parts ? parts : null;
+        static Shared.Items.Find Made(string[] p) => Found(p[0], p[1], p[2], p.Length > 3 ? p[3] : "blade");
+        static ushort Kind(string[] p) => _data.Items.First(k => k.Found && k.Family == Made(p).Family).Index;
+        if (Parts(w, 4) is { } arm)
+            person.Wear(Of(2), Of(3), Kind(arm), _data, Made(arm));
+        else
+            person.Wear(Of(2), Of(3), Of(4), _data);
+        if (Parts(w, 5) is { } f)
+            person.Hold(Kind(f), _data, Made(f));
+        else
+            person.Hold(Of(5), _data);
         string does = w.Length > 1 ? w[1] : "";
+        if (w.Length > 6)
+            person.Under(Enum.Parse<Shared.Sim.Spell>(w[6]));
         if (does == "ride")
             person.Ride(new Ridden(new ObjectForm(ObjectKind.Horse)));
         person.Sits = does == "sit";
@@ -183,6 +225,9 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         _age += (float)delta;
         foreach (var act in _acts)
             act(_age, (float)delta);
+        // Fruits take a while to grow, and pictures of them a little longer.
+        if (Fruits.Growing > 0)
+            _frame = Math.Min(_frame, 20);
         if (++_frame < 45)
             return;
         Directory.CreateDirectory(folder);
