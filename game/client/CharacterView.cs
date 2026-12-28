@@ -151,7 +151,7 @@ public partial class CharacterView : Node3D
         (_rightHip, _rightKnee, _rightFoot) = (Of("RightUpLeg"), Of("RightLeg"), Of("RightFoot"));
         _chest = Of("Spine1");
         _head = _body.Attach(Of("Head"));
-        _straight = [Of("Hips"), Of("Spine"), Of("Spine1"), Of("Spine2"), Of("Neck"), Of("Head")];
+        _straight = [Of("Hips"), Of("Spine"), Of("Spine1"), Of("Spine2"), Of("Neck"), Of("Head"), _leftHip, _leftKnee, _leftFoot, _rightHip, _rightKnee, _rightFoot];
         _lean.AddChild(_grip);
         _lean.AddChild(_strap);
     }
@@ -189,6 +189,10 @@ public partial class CharacterView : Node3D
     public bool Sits;
     /// <summary>Whether they stand up straight and look ahead, to be looked at.</summary>
     public bool Still;
+    /// <summary>What someone who lives on an island is busy with: they dance, work, kneel, or are made of stone.</summary>
+    public Stance Does;
+    private float _busy;
+    private bool _statue;
     /// <summary>Whether what they hold on to tries to throw them off.</summary>
     public bool Bucks;
     private Node3D? _glider;
@@ -302,6 +306,8 @@ public partial class CharacterView : Node3D
         if (_down)
             // Whoever comes into view asleep was lying there already.
             _body.Play("sleep", 0.5f, blend: _posed ? 0.22f : 0f);
+        else if (Does == Stance.Stone)
+            _body.Play("idle", blend: _posed ? 0.2f : 0f);
         else if (Sits)
             _body.Play("sit", 0.4f, blend: _posed ? 0.3f : 0f);
         else if (_rides != null)
@@ -341,11 +347,15 @@ public partial class CharacterView : Node3D
             else
                 _body.Play("run", way * Mathf.Clamp(over / 5.2f, 0.75f, 1.5f));
         }
+        // Stone stays as it was made, even while it slides nearer.
+        if (Does != Stance.Stone || !_posed)
+            _body.Step(delta);
         _posed = true;
-        _body.Step(delta);
+        if (Does == Stance.Stone != _statue)
+            Under((_statue = !_statue) ? Spell.Stone : Spell.None);
         float tilt = Is(MoveFlags.Staggered) ? 0.3f : Astride && Is(MoveFlags.Sprinting) ? -0.3f : Is(MoveFlags.Gliding) ? -0.35f : Is(MoveFlags.Climbing) ? -0.07f : 0f;
         // Stretched out they lie at the surface, not as deep as their feet were.
-        _afloat = Mathf.MoveToward(_afloat, Sits ? -0.38f : Is(MoveFlags.Swimming) && _rides == null && _body.Clip == "swim" ? 0.8f : 0f, delta * 1.5f);
+        _afloat = Mathf.MoveToward(_afloat, Sits ? -0.38f : Does == Stance.Kneels ? -0.42f : Does == Stance.Dances ? 0.09f * Mathf.Abs(Mathf.Sin(_busy * 5.5f)) : Is(MoveFlags.Swimming) && _rides == null && _body.Clip == "swim" ? 0.8f : 0f, delta * 1.5f);
         _tilt = Mathf.Lerp(_tilt, tilt, 1f - Mathf.Exp(-10f * delta));
         _lean.Transform = new Transform3D(new Basis(Vector3.Right, _tilt).Scaled(Vector3.One * _size), new Vector3(0, _seat, _glider != null ? -_tilt * -1.6f : 0f) + Vector3.Up * _afloat);
         // Close enough to the wall to reach it
@@ -382,6 +392,8 @@ public partial class CharacterView : Node3D
                 _body.Point(knee, foot, new Vector3(side * -0.05f, -0.42f, -1f));
             }
         }
+        if (Does is Stance.Dances or Stance.Works or Stance.Kneels)
+            Busy(delta);
         if (!Astride)
             return;
         // Legs around whatever they ride
@@ -389,6 +401,44 @@ public partial class CharacterView : Node3D
         _body.Point(_rightHip, _rightKnee, new Vector3(0.72f, -0.55f, -0.42f));
         _body.Point(_leftKnee, _leftFoot, new Vector3(0.06f, -1f, 0.28f));
         _body.Point(_rightKnee, _rightFoot, new Vector3(-0.06f, -1f, 0.28f));
+    }
+
+    /// <summary>Moves arms and legs for what they do, on top of the clip.</summary>
+    private void Busy(float delta)
+    {
+        _busy += delta;
+        void Arms(Vector3 left, Vector3 leftOn, Vector3 right, Vector3 rightOn)
+        {
+            _body.Point(_leftArm, _leftElbow, left);
+            _body.Point(_leftElbow, _leftHand, leftOn);
+            _body.Point(_rightArm, _rightElbow, right);
+            _body.Point(_rightElbow, _rightHand, rightOn);
+        }
+        switch (Does)
+        {
+            case Stance.Dances:
+                // Both arms up, swaying from side to side
+                float sway = Mathf.Sin(_busy * 5.5f);
+                _body.Turn(_chest, new Quaternion(Vector3.Back, sway * 0.16f));
+                Arms(new Vector3(-1f, 0.35f + sway * 0.4f, -0.2f), new Vector3(-0.35f + sway * 0.4f, 1f, -0.1f), new Vector3(1f, 0.35f - sway * 0.4f, -0.2f), new Vector3(0.35f + sway * 0.4f, 1f, -0.1f));
+                break;
+            case Stance.Works:
+                // Up slowly and down hard, bent over what lies before them
+                float beat = _busy * 1.1f % 1f, up = beat < 0.65f ? Mathf.SmoothStep(0f, 1f, beat / 0.65f) : 1f - (beat - 0.65f) / 0.12f;
+                up = Mathf.Max(0f, up);
+                _body.Turn(_chest, new Quaternion(Vector3.Right, -0.32f + up * 0.22f));
+                Arms(new Vector3(-0.25f, -0.75f, -0.75f), new Vector3(0.3f, -0.1f, -1f), new Vector3(0.25f, -0.9f + up * 1.2f, -0.6f), new Vector3(-0.1f, -0.5f + up * 1.5f, -0.9f + up * 0.6f));
+                break;
+            default:
+                foreach (var (hip, knee, foot, side) in new[] { (_leftHip, _leftKnee, _leftFoot, -1f), (_rightHip, _rightKnee, _rightFoot, 1f) })
+                {
+                    _body.Point(hip, knee, new Vector3(side * 0.12f, -1f, -0.35f));
+                    _body.Point(knee, foot, new Vector3(0f, -0.12f, 1f));
+                }
+                _body.Turn(_chest, new Quaternion(Vector3.Right, -0.3f - 0.2f * (0.5f + 0.5f * Mathf.Sin(_busy * 0.9f))));
+                Arms(new Vector3(-0.2f, -0.8f, -0.5f), new Vector3(0.55f, 0.75f, -0.6f), new Vector3(0.2f, -0.8f, -0.5f), new Vector3(-0.55f, 0.75f, -0.6f));
+                break;
+        }
     }
 
     // --- Walls ---------------------------------------------------------------------------------

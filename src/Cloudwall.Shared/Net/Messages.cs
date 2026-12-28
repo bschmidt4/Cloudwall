@@ -308,6 +308,8 @@ public enum MessageType : byte
     TameFlight = 161,
     /// <summary>One of the player's charms did something: its place on the belt.</summary>
     CharmWoke = 162,
+    /// <summary>Where a gun of an island points: the island, which one, two angles, and whether it fires right now. See <see cref="World.Towns.GunSpot"/>.</summary>
+    GunAims = 163,
 
     // Client to server again
     /// <summary>Colors something found with a dye: the slots of the dye and of the clothes, which dye it is, and whether it goes on the ribbon.</summary>
@@ -353,4 +355,4 @@ public readonly record struct StruckInfo(uint By, PropId? Prop, uint Object, flo
     }
 }
 
-public enum DeathCause : byte { Void, Drowned, Starved, Thirst, Cold, Heat, Slain, Fell, Crushed, Poison, Boar, Wolf, Bear, Scorpion, Crawler, Lost, Blast, Cat, Toad, Lizard, Lightning, Rock, Sand, Ash, Guard, Bandit, Burnt, Warrior }
+public enum DeathCause : byte { Void, Drowned, Starved, Thirst, Cold, Heat, Slain, Fell, Crushed, Poison, Boar, Wolf, Bear, Scorpion, Crawler, Lost, Blast, Cat, Toad, Lizard, Lightning, Rock, Sand, Ash, Guard, Bandit, Burnt, Warrior, Stone }

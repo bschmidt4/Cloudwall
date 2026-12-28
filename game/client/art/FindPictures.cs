@@ -40,7 +40,7 @@ public partial class FindPictures : Node
     {
         ProcessMode = ProcessModeEnum.Always;
         AddChild(_studio);
-        _studio.AddChild(new Camera3D { Projection = Camera3D.ProjectionType.Orthogonal, Size = 2f, Position = new Vector3(0, 0, 10f) });
+        _studio.AddChild(new Camera3D { Projection = Camera3D.ProjectionType.Orthogonal, Size = 2f, Position = new Vector3(0, 0, 10f), CullMask = Scenery.Rays.Studio });
         _studio.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-50, 35, 0), LightEnergy = 0.9f });
         _studio.AddChild(new WorldEnvironment { Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.ClearColor, AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(0.75f, 0.8f, 1f), AmbientLightEnergy = 0.65f } });
     }

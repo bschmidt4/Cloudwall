@@ -24,7 +24,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
 
     private const int MeasureFrames = 120;
     /// <summary>For how many frames everything gets ready. Islands on their own have no land that must be loaded first.</summary>
-    private int SettleFrames => _stop < _stops.Length && _stops[_stop].Name[0] is 't' or 'w' ? 60 : 240;
+    private int SettleFrames => _stop < _stops.Length && _stops[_stop].Name[0] is 't' or 'w' or 's' ? 60 : 240;
 
     private readonly Camera3D _camera = new() { Fov = 65, Far = 5000 };
     private (string Name, Vector3 At, Vector3 Toward)[] _stops = [];
@@ -304,7 +304,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         }
         static Vector3 On(int i, float x, float z) => new(x, IslandShape.Of((uint)(i + 11), Radii[i]).GroundAt(x, z), z);
         static bool Fits(Shared.World.Towns.IslandTheme theme, uint seed) =>
-            Like.Split(',', System.StringSplitOptions.RemoveEmptyEntries).All(l => l == $"{Shared.World.Towns.Town.LookOf(theme, seed)}" || l == $"{Shared.World.Towns.Town.EventOf(theme, seed)}" || l == $"{Shared.World.Towns.Town.LandmarkOf(theme, seed)}" || l == $"{Shared.World.Towns.Town.FolkOf(theme, seed)}");
+            Like.Split(',', System.StringSplitOptions.RemoveEmptyEntries).All(l => l == $"{Shared.World.Towns.Town.LookOf(theme, seed)}" || l == $"{Shared.World.Towns.Town.EventOf(theme, seed)}" || l == $"{Shared.World.Towns.Town.LandmarkOf(theme, seed)}" || l == $"{Shared.World.Towns.Town.FolkOf(theme, seed)}" || l == $"{Shared.World.Towns.Arms.DefenseOf(theme, Shared.World.Towns.Town.FolkOf(theme, seed), seed)}");
         bool Strange(uint seed, float radius, string l) => IslandShape.Of(seed, radius).Wonders is var its && (l == $"{its.Sky}" || l == $"{its.Stream}" && l != "None" || l == "Burns" && its.Burns || l == "Light" && its.Light);
         // One island of each theme, far out at sea, from the air, from where people land and from the square
         var themes = System.Enum.GetValues<Shared.World.Towns.IslandTheme>();
@@ -331,6 +331,13 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             Vector3 heart = at + shape.Heart.ToGodot(), wind = at + shape.Site(SiteKind.Wind).At.ToGodot();
             Vector3 inward = ((heart - wind) with { Y = 0f }).Normalized(), aside = inward.Cross(Vector3.Up);
             float room = shape.Town != null ? shape.Sites[0].Radius : radius * 0.6f;
+            if (shape.Town?.Guns is { Count: > 0 } guns)
+            {
+                // One from close by, turned a little, and what it looks out on
+                var gun = guns.FirstOrDefault(g => g.Bolts, guns[0]);
+                Vector3 stands = at + gun.Middle.ToGodot(), way = Shared.World.Towns.GunSpot.Way(gun.Yaw, 0f).ToGodot();
+                _stops = [.. _stops, ($"{code}-gun", stands - way * 4.2f + way.Cross(Vector3.Up) * 3f + Vector3.Up * 1.6f, stands + way), ($"{code}-front", stands + way * 16f + way.Cross(Vector3.Up) * 5f + Vector3.Up, stands)];
+            }
             _stops = [.. _stops, ($"{code}-air", heart - inward * room * 1.25f + aside * room * 0.5f + Vector3.Up * room * 0.75f, heart), ($"{code}-landing", wind + Vector3.Up * 2.2f, heart + Vector3.Up * 4f),
                 ($"{code}-square", heart + aside * 5.5f - inward * 3f + Vector3.Up * 1.9f, heart + inward * 20f - aside * 6f + Vector3.Up * 3.5f)];
             // Inside of the largest room, from one corner to the other
@@ -379,6 +386,38 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
                 Vector3 lip = at + new Vector3(end.At.X, end.Level, end.At.Y), off = (lip - at - new Vector3(before.At.X, end.Level, before.At.Y)).Normalized();
                 _stops = [.. _stops, ($"w{i}-fall", lip + off * 34f + off.Cross(Vector3.Up) * 22f + Vector3.Up * 6f, lip + Vector3.Down * 9f), ($"w{i}-river", at + new Vector3(spring.At.X, spring.Level + 2.4f, spring.At.Y), lip)];
             }
+        }
+        // Islands as they would come by in the game, one after another: s1, s2 and so on. Only their numbers are drawn for those that are left out.
+        var dice = new System.Random((int)pick);
+        List<IslandTraits> passed = [];
+        for (int i = 1; i <= 200 && only.Contains('s'); i++)
+        {
+            float radius = System.MathF.Floor(dice.Next(4) == 0 ? dice.Next(110, 200) : dice.Next(45, 95)) + IslandShape.Themed;
+            uint seed;
+            do
+                seed = (uint)dice.NextInt64(1, uint.MaxValue);
+            while (!IslandTraits.Of(seed, radius).Differs(passed.TakeLast(12), 2));
+            passed.Add(IslandTraits.Of(seed, radius));
+            if (!only.Split(',').Contains($"s{i}"))
+                continue;
+            var shape = IslandShape.Of(seed, radius);
+            _ = shape.Rooted.Count + shape.Walls.Count;
+            if (shape.Town is { } town)
+                TownView.PlanOf(town);
+            var at = new Vector3(i % 25 * 900f - 11000f, 60f, -land.Radius - 3500f);
+            AddChild(new IslandView(seed, radius, 40f) { Position = at });
+            GD.Print($"[photos] s{i}|{seed}|{radius:0}|{shape.Theme}|{shape.About}|{shape.Wonders.Sky}");
+            Vector3 heart = at + shape.Heart.ToGodot(), wind = at + shape.Site(SiteKind.Wind).At.ToGodot(), inward = ((heart - wind) with { Y = 0f }).Normalized(), aside = inward.Cross(Vector3.Up);
+            if (shape.Town == null)
+                foreach (var chest in shape.Chests)
+                    AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = IslandShape.ChestSize.ToGodot() }, MaterialOverride = Art.Arts.Stuff("planks"), Position = at + chest.At.ToGodot() + new Vector3(0f, 0.35f, 0f), Rotation = new Vector3(0f, chest.Yaw, 0f) });
+            float wide = shape.Town != null ? shape.Sites[0].Radius * 1.25f : radius * 0.95f;
+            Vector3 feet = heart - inward * 16f;
+            feet.Y = at.Y + shape.GroundAt(feet.X - at.X, feet.Z - at.Z) + 3f;
+            if (shape.Wonders.Sky != null)
+                _stops = [.. _stops, ($"s{i}", heart - inward * radius * 1.5f + aside * radius * 0.5f + Vector3.Up * (shape.Highest + 6f), heart + Vector3.Up * 6f)];
+            else
+                _stops = [.. _stops, ($"s{i}", heart - inward * wide + aside * wide * 0.4f + Vector3.Up * wide * 0.6f, heart)];
         }
         if (only != "")
             _stops = [.. _stops.Where(s => only.Split(',').Contains(s.Name.Split('-')[0]))];

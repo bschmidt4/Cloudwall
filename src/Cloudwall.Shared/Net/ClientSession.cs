@@ -116,7 +116,7 @@ public sealed class RemoteCreature(uint id, CreatureKind kind, uint cave, Leg le
     {
         var leg = Trail.LegAt(tick);
         var at = leg.At(tick);
-        return new Vector3(at.X, (FrameTable.IsShip(Frame) ? OnDeck(leg, tick) : island != null ? island.GroundAt(at.X, at.Y) : Cave != 0 ? map.FloorOf(Cave) : map.StandingHeightAt(at.X, at.Y)) + leg.LiftAt(tick), at.Y);
+        return new Vector3(at.X, (FrameTable.IsShip(Frame) ? OnDeck(leg, tick) : island != null ? island.GroundNear(at.X, at.Y, float.NaN) : Cave != 0 ? map.FloorOf(Cave) : map.StandingHeightAt(at.X, at.Y)) + leg.LiftAt(tick), at.Y);
     }
     public Trail Trail { get; } = new(leg);
 
@@ -170,6 +170,8 @@ public sealed class ClientSession : IDisposable
     public event Action<uint, bool>? CreatureGone;
     /// <summary>An animal was hit, and whether its claws stopped most of that.</summary>
     public event Action<uint, bool>? CreatureHurt;
+    /// <summary>A gun of an island is aimed: the island, which one, its two angles, and whether it fires now.</summary>
+    public event Action<ushort, int, float, float, bool>? GunAimed;
     private readonly List<RemoteArrow> _arrows = [];
     /// <summary>Arrows in the air, the player's own from the moment they let go.</summary>
     public IReadOnlyList<RemoteArrow> Arrows => _arrows;
@@ -1972,6 +1974,10 @@ public sealed class ClientSession : IDisposable
                 for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
                     if (((int)r.Int16(), (int)r.Int16()) is var far && !r.Failed)
                         Crops?.Clear(far);
+                break;
+            case MessageType.GunAims:
+                if ((r.UInt16(), (int)r.Byte(), r.Single(), r.Single(), r.Bool()) is var (where, gun, turned, raised, fires) && !r.Failed && float.IsFinite(turned) && float.IsFinite(raised))
+                    GunAimed?.Invoke(where, gun, turned, raised, fires);
                 break;
             case MessageType.CreatureHurt:
                 CreatureHurt?.Invoke(r.VarUInt(), r.Bool());

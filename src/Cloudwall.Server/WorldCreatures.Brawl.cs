@@ -316,8 +316,13 @@ public sealed partial class WorldCreatures
     /// <summary>One of them fell. If that was their chief, or there are few left, some of the others run for a moment.</summary>
     private void Falter(Band band, Creature fallen, uint tick)
     {
+        if (band.Cowards)
+        {
+            Scare(band, fallen, tick);
+            return;
+        }
         bool chief = fallen.Rules.Kind == CreatureKind.Chief;
-        if (band.Kind is BandKind.Beast or BandKind.Order || band.Full < 3 || !chief && band.Members.Count * 2 > band.Full)
+        if (band.Kind is BandKind.Beast or BandKind.Order or BandKind.Gunners || band.Full < 3 || !chief && band.Members.Count * 2 > band.Full)
             return;
         foreach (var c in band.Members.ToList())
         {

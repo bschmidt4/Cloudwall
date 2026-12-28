@@ -6,11 +6,11 @@ namespace Cloudwall.Shared.World.Towns;
 /// <summary>What something is made of. Which picture that is, only the client knows.</summary>
 public enum Stuff : byte { Stone, Carved, Plaster, Adobe, Timber, Planks, Thatch, Shingles, Slate, Tiles, Canvas, Iron, Cobbles, Soil, Straw, Crop, Water, Glow, Glass, Hedge, Gem }
 
-/// <summary>Box: as it is. Gable: a triangle that is widest at the bottom. Hip: a roof that slopes on all four sides. Drum: with eight sides. Cone: the same, up to a point. Sheet: an upright picture with holes in it. Model: one of those from Blender.</summary>
-public enum Form : byte { Box, Gable, Hip, Drum, Cone, Sheet, Model }
+/// <summary>Box: as it is. Gable: a triangle that is widest at the bottom. Hip: a roof that slopes on all four sides. Drum: with eight sides. Cone: the same, up to a point. Sheet: an upright picture with holes in it. Model: one of those from Blender. Drape: something flat that follows the ground, as far above it as half its height.</summary>
+public enum Form : byte { Box, Gable, Hip, Drum, Cone, Sheet, Model, Drape }
 
 /// <summary>Something to draw. What is solid is listed on its own, because the two are not always the same.</summary>
-/// <param name="Ridge">For a hip: how long its upper edge is.</param>
+/// <param name="Ridge">For a hip: how long its upper edge is. For a drape: 1 if it is round.</param>
 /// <param name="Fine">Too small to be seen from far away, or indoors.</param>
 /// <param name="Kit">For a model: which one. Its size is then how much larger it is than in Blender.</param>
 /// <param name="Style">For a model: whose colors it gets.</param>

@@ -39,12 +39,12 @@ public sealed partial class IslandShape
     }
 
     /// <summary>Whether an island with a theme is one where pirates would hide: nobody lives there, and there is something to hide behind.</summary>
-    public static bool CouldHide(uint seed) => Towns.Town.ThemeOf(seed) == Towns.IslandTheme.Wild && Nature.FullnessOf(seed) >= Fullness.Usual;
+    public static bool CouldHide(uint seed, float radius) => ThemeOf(seed, radius) == Towns.IslandTheme.Wild && Nature.FullnessOf(seed) >= Fullness.Usual;
 
     private (Vector3, float)? PlanHideout()
     {
         // Where others live or a vault is they would only be in the way. On islands from before there were themes they are beside it.
-        if (!Far || !WantsHideout(_seed) || Radius % 1f == Themed && !CouldHide(_seed))
+        if (!Far || !WantsHideout(_seed) || HasTheme(Radius) && !CouldHide(_seed, Radius))
             return null;
         float room = CampPlan.RoomOf(HideoutSize) + 1f;
         for (int i = 0; i < 300; i++)

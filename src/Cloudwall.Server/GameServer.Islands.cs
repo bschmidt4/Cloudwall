@@ -93,12 +93,17 @@ public sealed partial class GameServer
     }
 
     /// <summary>For tests: puts a player on an island.</summary>
-    internal void PutAboard(uint id, ushort island, Vector3 local)
+    internal void PutAboard(uint id, ushort island, Vector3 local, bool gliding = false)
     {
         var p = _players[id];
         p.State = p.State with { Frame = island, Position = local, Velocity = default };
+        p.State.Set(MoveFlags.Gliding, gliding);
+        if (gliding)
+            p.State.Set(MoveFlags.Grounded, false);
         p.World = PlaceOf(p);
     }
+
+    internal Vector3 WorldOf(uint id) => _players[id].World;
 
     /// <summary>The clouds close around an island, and nobody aboard is ever seen again.</summary>
     private void LoseAboard(ushort island)

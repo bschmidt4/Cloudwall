@@ -61,7 +61,8 @@ void fragment() {
 	// Hollows are darker and ridges lighter.
 	float hollow = COLOR.b * 2.0 - 1.0;
 	float light = mix(look.r * 2.0, 1.0, 0.4) * (1.0 + 0.55 * min(hollow, 0.0) + 0.20 * max(hollow, 0.0));
-	light = mix(light, 0.97, COLOR.a);
+	light *= usual;
+	light = mix(light, usual, COLOR.a);
 	vec3 c = shaded(skin, light);
 	vec3 rosy = mix(skin * vec3(1.02, 0.66, 0.62), vec3(0.75, 0.25, 0.22), 0.16);
 

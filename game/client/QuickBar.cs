@@ -8,7 +8,7 @@ namespace Cloudwall.Game.Client;
 /// <summary>The top row of the pack along the bottom of the screen, with what is in hand marked.</summary>
 public partial class QuickBar(ClientSession session) : HBoxContainer
 {
-    private const int SlotSize = 72;
+    private const int SlotSize = 64;
 
     private readonly List<(Panel Panel, ItemPicture Picture, Label Name, Label Count)> _slots = [];
     private int _shown = -1;

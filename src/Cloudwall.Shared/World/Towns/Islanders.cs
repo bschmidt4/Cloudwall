@@ -152,11 +152,11 @@ public sealed class Islanders
             return ([BladeForm.Tunic, BladeForm.Robe, BladeForm.Shirt], plain, [BladeForm.FootWraps, BladeForm.Shoes], [BladeForm.Hood, BladeForm.HeadWrap], 85, 10, 45);
         return theme switch
         {
-            IslandTheme.Farm => ([BladeForm.Vest, BladeForm.Shirt, BladeForm.Tunic], [BladeForm.Breeches, BladeForm.Trousers, BladeForm.Skirt], shoes, [BladeForm.WideHat], 75, 15, 0),
+            IslandTheme.Farm or IslandTheme.Vineyard or IslandTheme.Orchard or IslandTheme.Ranch => ([BladeForm.Vest, BladeForm.Shirt, BladeForm.Tunic], [BladeForm.Breeches, BladeForm.Trousers, BladeForm.Skirt], shoes, [BladeForm.WideHat], 75, 15, 0),
             IslandTheme.Camp => ([BladeForm.Vest, BladeForm.WrapCoat, BladeForm.Tunic], [BladeForm.Baggy, BladeForm.LegWraps, BladeForm.Kilt], [BladeForm.AnkleBoots, BladeForm.FootWraps, BladeForm.Shoes], [BladeForm.HeadWrap, BladeForm.WideHat], 70, 10, 20),
-            IslandTheme.Temple or IslandTheme.Garden => ([BladeForm.WrapCoat, BladeForm.Robe], [BladeForm.Baggy, BladeForm.LegWraps], [BladeForm.FootWraps, BladeForm.Shoes], [BladeForm.Hood, BladeForm.HeadWrap, BladeForm.WideHat], 45, 0, 25),
-            IslandTheme.Academy or IslandTheme.Graveyard => ([BladeForm.Robe, BladeForm.LongCoat, BladeForm.Doublet], plain, shoes, [BladeForm.PointedHat, BladeForm.SoftCap, BladeForm.Hood], 75, 25, 40),
-            IslandTheme.City => ([BladeForm.Doublet, BladeForm.LongCoat, BladeForm.Shirt, BladeForm.Tunic, BladeForm.Vest], [BladeForm.Trousers, BladeForm.Breeches, BladeForm.Baggy, BladeForm.Skirt], shoes, [BladeForm.SoftCap, BladeForm.TallHat, BladeForm.WideHat], 45, 25, 20),
+            IslandTheme.Temple or IslandTheme.Garden or IslandTheme.Monastery or IslandTheme.Shrine => ([BladeForm.WrapCoat, BladeForm.Robe], [BladeForm.Baggy, BladeForm.LegWraps], [BladeForm.FootWraps, BladeForm.Shoes], [BladeForm.Hood, BladeForm.HeadWrap, BladeForm.WideHat], 45, 0, 25),
+            IslandTheme.Academy or IslandTheme.Graveyard or IslandTheme.Archive or IslandTheme.Alchemy => ([BladeForm.Robe, BladeForm.LongCoat, BladeForm.Doublet], plain, shoes, [BladeForm.PointedHat, BladeForm.SoftCap, BladeForm.Hood], 75, 25, 40),
+            IslandTheme.City or IslandTheme.Bazaar or IslandTheme.Harbor => ([BladeForm.Doublet, BladeForm.LongCoat, BladeForm.Shirt, BladeForm.Tunic, BladeForm.Vest], [BladeForm.Trousers, BladeForm.Breeches, BladeForm.Baggy, BladeForm.Skirt], shoes, [BladeForm.SoftCap, BladeForm.TallHat, BladeForm.WideHat], 45, 25, 20),
             _ => ([BladeForm.Shirt, BladeForm.Tunic, BladeForm.Vest], [BladeForm.Trousers, BladeForm.Breeches, BladeForm.LegWraps, BladeForm.Baggy, BladeForm.Skirt, BladeForm.Kilt], shoes, [BladeForm.SoftCap, BladeForm.WideHat, BladeForm.PointedHat, BladeForm.HeadWrap], 45, 10, 12),
         };
     }
@@ -164,13 +164,16 @@ public sealed class Islanders
     /// <summary>Whether whoever fights there does so with honor.</summary>
     public bool Honest => _town?.Folk == IslandFolk.Warlike;
 
+    /// <summary>Whether its villagers march in step.</summary>
+    public bool Marches => _town?.Folk == IslandFolk.Marching;
+
     /// <summary>Whether this kind is a person with looks of their own.</summary>
     public static bool IsPerson(CreatureKind kind) => kind is CreatureKind.Trader or CreatureKind.Villager or CreatureKind.Guard or CreatureKind.Bandit or CreatureKind.Archer or CreatureKind.Chief;
 
     private Dice DiceFor(uint id) => new(_seed ^ id * 0x9E3779B1u ^ 0x7E0B1Eu);
 
     /// <summary>Whether they belong there. Bandits who only lie before a place came from elsewhere.</summary>
-    private bool Belongs(CreatureKind kind) => _town != null && (kind is CreatureKind.Trader or CreatureKind.Villager or CreatureKind.Guard || _town.Folk is IslandFolk.Warlike or IslandFolk.Robbers);
+    private bool Belongs(CreatureKind kind) => _town != null && (kind is CreatureKind.Trader or CreatureKind.Villager or CreatureKind.Guard || _town.Folk is IslandFolk.Warlike or IslandFolk.Treacherous || Folks.Banded(_town.Folk));
 
     /// <summary>How large one of them is compared with a player.</summary>
     public float SizeOf(CreatureKind kind, uint id)
@@ -230,6 +233,9 @@ public sealed class Islanders
     public Outfit OutfitOf(CreatureKind kind, uint id) => kind switch
     {
         CreatureKind.Trader => _trader, CreatureKind.Guard => _guard, CreatureKind.Bandit => _bandit, CreatureKind.Archer => _archer, CreatureKind.Chief => _chief,
+        // Those who march all wear the same, and those who quarrel show whose side they are on.
+        _ when _town?.Folk == IslandFolk.Marching => _guard,
+        _ when _town?.Folk == IslandFolk.Quarreling => _villagers[id % 2],
         _ => _villagers[DiceFor(id ^ 0xD8E55u).Next(_villagers.Length)],
     };
 

@@ -17,6 +17,8 @@ public sealed partial class WorldCreatures
     /// <summary>Puts guards near the ruins, and a few harmless animals anywhere.</summary>
     internal void Settle(uint tick)
     {
+        if (island!.Town is { Pens.Count: > 0 } keepers)
+            FillPens(keepers, tick);
         var guards = Kinds.Where(k => k.Attack is { InCaves: 0 } && k.Lives.GetValueOrDefault(island!.Biome) > 0f).ToList();
         var harmless = Kinds.Where(k => k.Attack == null && k.Lives.GetValueOrDefault(island!.Biome) > 0f).ToList();
         // Where people live there are no wild ones that attack them.
@@ -27,7 +29,7 @@ public sealed partial class WorldCreatures
             // Where none of them live on land others have come.
             if (guards.Count == 0)
                 guards = [.. Kinds.Where(k => k.Attack is { InCaves: 0 })];
-            for (int packs = guards.Count == 0 ? 0 : (island.Far ? 4 : 1) + (nature.Full == Fullness.Teeming ? 1 : 0), number = 0; number < packs; number++)
+            for (int packs = guards.Count == 0 ? 0 : (island.Far ? 4 : 1) + (nature.Full == Fullness.Teeming ? 1 : 0) + (_temper == Temper.Feuding ? 1 : 0), number = 0; number < packs; number++)
             {
                 var kind = Pick(guards);
                 var middle = Vector2.Zero;
@@ -45,6 +47,7 @@ public sealed partial class WorldCreatures
                 }
             }
         }
+        Crown(tick);
         int many = island.Nature?.Life switch { WildLife.None => 0, WildLife.Herds or WildLife.Both => 3, _ => 1 };
         // A herd is large, and there are often some among it that can be ridden.
         if (many > 1 && harmless.Count == 0)

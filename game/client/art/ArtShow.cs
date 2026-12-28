@@ -177,6 +177,7 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
             does = "vault";
             person.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.9f, 0.5f, 0.6f) }, Position = new Vector3(0, person.Below.Value - 0.25f, -Locomotion.CapsuleRadius - 0.3f) });
         }
+        person.Does = does switch { "dance" => Shared.Sim.Stance.Dances, "work" => Shared.Sim.Stance.Works, "kneel" => Shared.Sim.Stance.Kneels, "stone" => Shared.Sim.Stance.Stone, _ => Shared.Sim.Stance.Free };
         bool struck = false;
         _acts.Add((age, delta) =>
         {

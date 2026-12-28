@@ -6,6 +6,9 @@ instance uniform vec3 tint : source_color, instance_index(0) = vec3(1.0);
 instance uniform float flash : instance_index(1) = 0.0;
 instance uniform float glow : instance_index(2) = 0.0;
 
+// How light the painted bodies are on average, so that heads are not paler than what they sit on
+const float usual = 0.84;
+
 // How much of the sun rays reach from here
 varying float seen;
 

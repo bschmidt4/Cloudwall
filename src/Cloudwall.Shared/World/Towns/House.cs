@@ -58,7 +58,8 @@ public static class House
     /// <summary>How tall it is without its roof.</summary>
     public static float Tall(Plan plan) => Sill + plan.Floors * Storey;
 
-    public static void Build(Mason site, Plan plan, Style style)
+    /// <param name="spare">Whether there must be more room between furniture, because someone has to get past it to the next stairs.</param>
+    public static void Build(Mason site, Plan plan, Style style, bool spare = false)
     {
         if (plan.Rule.Stone)
             style = style.InStone;
@@ -146,7 +147,7 @@ public static class House
                     m.Show(Kit.Dormer, style, s * w * 0.48f, eaves + ((d + reach) - out1) * style.Pitch - 0.05f, back == 0 ? out1 : -out1, back * MathF.PI, new Vector3(size, size, size * 1.3f));
         }
         for (int floor = 0; floor < plan.Floors; floor++)
-            Furnish(m, rooms[floor], plan.Rule.Use, floor, style, its, chest: floor == plan.Floors - 1);
+            Furnish(m, rooms[floor], plan.Rule.Use, floor, style, its, chest: floor == plan.Floors - 1, spare);
         if (plan.Rule.Use == Use.Chapel)
             m.Box(side * -(w - 1f), eaves, 0f, 1.6f, 4.2f, 1.6f, style.Wall, style.WallTint);
         if (plan.Rule.Use == Use.Tavern && !plan.Across)
@@ -425,11 +426,13 @@ public static class House
 
     // --- What is inside ---------------------------------------------------------------------------
 
-    private static void Furnish(Mason m, Room room, Use use, int floor, Style style, Mason.Job its, bool chest)
+    private static void Furnish(Mason m, Room room, Use use, int floor, Style style, Mason.Job its, bool chest, bool spare = false)
     {
         // Against one of the four walls, wherever there is room. In front stays free as well.
         void Against(float wide, float deep, Action<Mason> build, float before = 0.5f)
         {
+            if (spare)
+                before = MathF.Max(before, 1f);
             for (int tries = 0; tries < 10; tries++)
             {
                 int face = its.Dice.Next(4);

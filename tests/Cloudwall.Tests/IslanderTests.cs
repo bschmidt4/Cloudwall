@@ -36,7 +36,10 @@ public class IslanderTests
         foreach (var people in Places.Select(p => p.People))
         {
             var worn = Enumerable.Range(0, 60).Select(i => people.OutfitOf(CreatureKind.Villager, (uint)i)).Distinct().ToList();
-            Assert.InRange(worn.Count, 2, 3);
+            // Those who march all wear the same.
+            Assert.InRange(worn.Count, people.Marches ? 1 : 2, people.Marches ? 1 : 3);
+            if (people.Marches)
+                continue;
             Assert.All(worn.SelectMany(All), f => Assert.Contains(f.Wrap, new[] { people.Main, people.Second, people.Trim }.Select(c => (byte)c)));
         }
         // Other islands have others.

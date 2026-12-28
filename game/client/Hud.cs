@@ -311,6 +311,7 @@ public partial class Hud : CanvasLayer
             DeathCause.Guard => "The guard of a trader killed you.",
             DeathCause.Bandit => "Bandits killed you.",
             DeathCause.Warrior => "A warrior beat you.",
+            DeathCause.Stone => "You turned your back on the stone people.",
             DeathCause.Lost => "You were lost with the island.",
             DeathCause.Blast => "You were blown up.",
             _ => "You died.",

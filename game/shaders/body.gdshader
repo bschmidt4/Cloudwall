@@ -19,8 +19,8 @@ void fragment() {
 	vec4 c = texture(picture, UV);
 	// Nothing painted there may show where the head begins.
 	float neck = smoothstep(seam - 0.07, seam - 0.02, plain.y);
-	float light = mix(dot(c.rgb, vec3(0.3, 0.59, 0.11)) * 2.0, 0.97, neck);
-	vec3 own = mix(c.rgb * 2.0, vec3(1.0), neck);
+	float light = mix(dot(c.rgb, vec3(0.3, 0.59, 0.11)) * 2.0, usual, neck);
+	vec3 own = mix(c.rgb * 2.0, vec3(usual), neck);
 	vec3 colored = mix(shaded(skin, light), skin * own, 0.35);
 	ALBEDO = mix(c.rgb, soiled(colored, plain), max(c.a, neck));
 	if (touched.w > 0.0) {

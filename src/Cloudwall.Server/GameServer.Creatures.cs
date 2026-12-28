@@ -4,6 +4,7 @@ using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
+using Cloudwall.Shared.World.Towns;
 
 namespace Cloudwall.Server;
 
@@ -57,6 +58,7 @@ public sealed partial class GameServer
             _welcomed.RemoveWhere(w => w.Island == island);
         }
         _orders.Remove(island);
+        _forts.Remove(island);
         _beasts.Remove(island);
         _presents.RemoveWhere(p => p.Island == island);
         if (!_herds.Remove(island, out var herd))
@@ -100,6 +102,12 @@ public sealed partial class GameServer
     {
         herd.Strikes += Maul;
         herd.Left += Vanish;
+        herd.Bitten += c =>
+        {
+            _writer.Begin(MessageType.CreatureHurt).VarUInt(c.Id);
+            _writer.Bool(false);
+            SendToWatchers(c.Id);
+        };
         herd.Turned += c =>
         {
             _writer.Begin(MessageType.CreatureGo).VarUInt(c.Id);
@@ -140,7 +148,9 @@ public sealed partial class GameServer
         {
             var on = Frames.At(island, CurrentTick);
             Vector3 here = on.Middle;
-            if (herd.All.Count == 0 || !_players.Values.Any(p => Vector3.DistanceSquared(p.World, here) < HerdSleeps * HerdSleeps))
+            // Those behind guns see whoever they could shoot at.
+            float sleeps = _forts.TryGetValue(island, out var fort) ? MathF.Max(HerdSleeps, fort.Island.Frame.Radius + GunSpot.Reach + 20f) : HerdSleeps;
+            if (herd.All.Count == 0 || !_players.Values.Any(p => Vector3.DistanceSquared(p.World, here) < sleeps * sleeps))
                 continue;
             _people.Clear();
             _prey.Clear();
@@ -176,7 +186,7 @@ public sealed partial class GameServer
 
     private WorldCreatures.Person PreyOf(ServerPlayer p, bool below) => new(p.Id, p.State.Position,
         p.State.Swimming || _options.Data.Combat is not { } rules || InPeace(p, rules), below ? _terrain!.Map.Inside(p.World)?.Cellar.Id ?? uint.MaxValue : 0, p.State.Gliding || p.State is { Burden: Burden.Flyer, Grounded: false },
-        1f - (1f - HiddenBy(p.Pack)) * Weakly(p, Flaw.Noise), p.LooksAt, OfferedBy(p), Does: DoingOf(p));
+        1f - (1f - HiddenBy(p.Pack)) * Weakly(p, Flaw.Noise), p.LooksAt, OfferedBy(p), Does: DoingOf(p), Pace: new Vector2(p.State.Velocity.X, p.State.Velocity.Z).Length());
 
     /// <summary>What whoever fights them can see them do.</summary>
     private static WorldCreatures.Act DoingOf(ServerPlayer p)
@@ -245,7 +255,7 @@ public sealed partial class GameServer
     {
         CreatureKind.Boar => DeathCause.Boar, CreatureKind.Wolf => DeathCause.Wolf, CreatureKind.Bear => DeathCause.Bear,
         CreatureKind.Scorpion => DeathCause.Scorpion, CreatureKind.Cat => DeathCause.Cat, CreatureKind.Toad => DeathCause.Toad, CreatureKind.Lizard => DeathCause.Lizard,
-        CreatureKind.Guard => DeathCause.Guard, CreatureKind.Bandit or CreatureKind.Archer or CreatureKind.Chief => DeathCause.Bandit, _ => DeathCause.Crawler,
+        CreatureKind.Guard => DeathCause.Guard, CreatureKind.Bandit or CreatureKind.Archer or CreatureKind.Chief => DeathCause.Bandit, CreatureKind.Villager => DeathCause.Stone, _ => DeathCause.Crawler,
     };
 
     private bool OnSummon(ServerPlayer p, ref PacketReader r)
@@ -385,6 +395,9 @@ public sealed partial class GameServer
     /// <summary>Not even traders can be harmed where new players arrive, nor from there, as nobody could fight back.</summary>
     private bool Protected(WorldCreatures.Creature c, bool peaceful) => c.Party != null && (peaceful || c.Frame == 0 && AtPeace(c.Trail.At(CurrentTick)));
 
+    /// <summary>How much harder a blow is for someone who sleeps.</summary>
+    private const float Unaware = 2.5f;
+
     /// <summary>Hurts an animal, and leaves behind what it gives if that kills it.</summary>
     /// <param name="heavy">Whether it was a heavy strike.</param>
     /// <param name="peaceful">Whether it came from where nobody can be hurt. If left out, that is where the attacker is now.</param>
@@ -403,6 +416,8 @@ public sealed partial class GameServer
         }
         if (guarded)
             damage *= PastClaws;
+        if (target.Asleep)
+            damage *= Unaware;
         bool caught = TakeBack(p, target);
         _writer.Begin(MessageType.CreatureHurt).VarUInt(target.Id);
         _writer.Bool(guarded);

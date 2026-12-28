@@ -68,6 +68,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private VoiceChat _voice = null!;
     private ClanView _clan = null!;
     private Recipe? _clicked;
+    private int? _mended;
     private readonly Atmosphere _atmosphere = new();
     private readonly Downfall _downfall = new();
     /// <summary>The weather as it is drawn. Someone who walks into another region sees it change little by little.</summary>
@@ -1017,7 +1018,6 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 var shape = IslandShape.Of(island.ShapeSeed, island.Radius);
                 var at = shape.Site(SiteKind.Wind).At + island.PositionAt(_session.FrameTick(_clock));
                 _session.Teleport(at.X, at.Z);
-                _hud.Say($"{shape.Name}\n{shape.About}");
                 return;
             }
             if (key == Key.I)
@@ -1037,10 +1037,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (key == Key.F11 && places.Count > n)
                 n += _further++ % (places.Count - n);
             if (n >= 0 && n < places.Count)
-            {
                 _session.Teleport(places[n].X, places[n].Z);
-                _hud.Say(places[n].Name);
-            }
         }
     }
 
@@ -1283,8 +1280,6 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private float _bodyAim;
     /// <summary>What the test shortcut called last.</summary>
     private TradeView _trade = null!;
-    /// <summary>The island or ship they are on, or 0.</summary>
-    private ushort _arrived;
     private CreatureKind _summons = CreatureKind.Fowl;
     private BoatKind _nextBoat;
     private int _further;
@@ -1672,16 +1667,15 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _ships.Draw(now, renderClock, [.. _others.Values.Append(_self).Where(o => o.Visible).Select(o => o.Position.ToShared())], ShipRules.WindOver(_weather.Wind), _camera.GlobalPosition);
         _islands.Draw(now, _self.Position);
         _hud.Island.Text = _islands.Text;
-        // Whoever comes to an island sees at a glance what it is about.
-        if (state.Frame != _arrived)
-        {
-            _arrived = state.Frame;
-            if (_islands.Of(_arrived)?.Shape is { } reached)
-                _hud.Say($"{reached.Name}\n{reached.About}", 8f);
-        }
         _self.Hold(state.Burden is Burden.None or Burden.Flyer && state.Buck == 0 ? _session.InHand?.Index : null, _session.Data, _session.InHand?.Find ?? default);
         _self.Carry(state.Burden == Burden.Shoulder ? _session.Shoulder : null, _session.Data);
         _self.Wear(Worn(WornOn.Head), Dress.Of(_session.Pack), Worn(WornOn.Arm), _session.Data, _session.Pack.Worn[(int)WornOn.Arm - 1].Find, _session.Pack.Worn[(int)WornOn.Head - 1].Find);
+        // The one in the pack looks the same.
+        if (_pack.Person is { } mirrored)
+        {
+            mirrored.Hold(_session.InHand?.Index, _session.Data, _session.InHand?.Find ?? default);
+            mirrored.Wear(Worn(WornOn.Head), Dress.Of(_session.Pack), Worn(WornOn.Arm), _session.Data, _session.Pack.Worn[(int)WornOn.Arm - 1].Find, _session.Pack.Worn[(int)WornOn.Head - 1].Find);
+        }
         _self.Under(state.GiftFor > 0 ? state.Gift : state.Thrusting ? Spell.Thrust : Spell.None);
         _self.Tread(local.ToGodot(), state.Facing, state.Frame, (float)delta);
         _self.Pose(facing, state.Flags, swings: false);
@@ -1845,7 +1839,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at });
         }
         if (_autopilot is CraftPilot { Click: { } wanted } && wanted != _clicked)
-            Press(_craft.ButtonFor(wanted));
+        {
+            Press(_craft.PlaceOf(wanted) ?? Vector2.Zero);
+            Press(_craft.MakeButton);
+        }
+        if (_autopilot is CraftPilot { Mends: { } worn } && worn != _mended)
+            _craft.Mend(worn);
         if (_autopilot is HuntPilot { RightClick: { } } or RelicPilot { RightClick: { } })
         {
             int thing = (_autopilot as HuntPilot)?.RightClick ?? ((RelicPilot)_autopilot).RightClick!.Value;
@@ -1866,6 +1865,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (_autopilot is BuildPilot { Click: true } or ShipwrightPilot { Click: true })
             _build?.Build();
         _clicked = (_autopilot as CraftPilot)?.Click;
+        _mended = (_autopilot as CraftPilot)?.Mends;
         if (_autopilot?.Observe(real, local, state.Frame) == true)
         {
             if (args.Get("snapshot", "") is { Length: > 0 } picture)

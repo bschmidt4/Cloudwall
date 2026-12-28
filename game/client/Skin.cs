@@ -105,6 +105,7 @@ public static class Skin
         ["breath"] = "<path stroke='#fff' stroke-width='2.600' stroke-linecap='round' fill='none' d='M2 9h12a3.500 3.500 0 1 0-3.300-4.700M2 14h17a3.300 3.300 0 1 1-3.200 4.300M2 19h8'/>",
         ["down"] = "<path stroke='#fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none' d='M6 9l6 6 6-6'/>",
         ["ball"] = "<circle cx='12' cy='12' r='10' fill='#fff'/>",
+        ["star"] = "<path fill='#fff' d='M12 1.800l3.100 6.600 7.200.900-5.300 5 1.400 7.100L12 17.900l-6.400 3.500L7 14.300l-5.300-5 7.200-.900z'/>",
     };
 
     private static readonly Dictionary<(string, int), Texture2D> Icons = [];

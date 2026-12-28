@@ -43,6 +43,9 @@ public partial class Atmosphere : Node3D
     /// <summary>How far the paths of the sun and moon lean away from straight overhead.</summary>
     private static readonly float Lean = Mathf.DegToRad(40f);
     private static readonly Color DayLight = new(1f, 0.94f, 0.82f), LowLight = new(1f, 0.62f, 0.36f), MoonLight = new(0.62f, 0.75f, 1f);
+    /// <summary>The sun and the light of the sky at noon, for whoever is shown apart from the world.</summary>
+    public static Color Noon => DayLight;
+    public static Color NoonShade => Ambient.Day;
 
     /// <summary>A color by day, at sunrise and sunset, and by night.</summary>
     private readonly record struct Shades(Color Day, Color Low, Color Night)

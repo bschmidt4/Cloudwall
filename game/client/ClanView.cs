@@ -8,11 +8,11 @@ using Godot;
 
 namespace Cloudwall.Game.Client;
 
-/// <summary>The player's clan, below the pack: found one, answer an invitation, see who is in it, and say who else may be.</summary>
+/// <summary>The player's clan, below their picture or the pack: found one, answer an invitation, see who is in it, and say who else may be.</summary>
 public partial class ClanView(ClientSession session) : PanelContainer
 {
     private readonly Label _title = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0) };
-    private readonly LineEdit _name = new() { PlaceholderText = "Name of the clan", MaxLength = SimConfig.MaxNameLength, CustomMinimumSize = new Vector2(240, 0) };
+    private readonly LineEdit _name = new() { PlaceholderText = "Name of the clan", MaxLength = SimConfig.MaxNameLength, CustomMinimumSize = new Vector2(150, 0), SizeFlagsHorizontal = SizeFlags.ExpandFill };
     private readonly OptionButton _whom = new() { FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(120, 0), ClipText = true, SizeFlagsHorizontal = SizeFlags.ExpandFill };
     private readonly GridContainer _members = new() { Columns = 3 };
     private readonly ScrollContainer _list = new() { CustomMinimumSize = new Vector2(0, 74), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
@@ -30,6 +30,15 @@ public partial class ClanView(ClientSession session) : PanelContainer
     private bool _sure;
 
     public ClanView() : this(null!) { }
+
+    /// <param name="aside">Whether it is below the player and as wide as there is room, or below the pack and as wide as it likes.</param>
+    public void Fit(bool aside)
+    {
+        _title.CustomMinimumSize = _hint.CustomMinimumSize = new Vector2(aside ? 240 : 400, 0);
+        _members.AddThemeConstantOverride("h_separation", aside ? 10 : 24);
+        // The pack is high enough without it.
+        _list.CustomMinimumSize = new Vector2(0, aside ? 74 : 48);
+    }
 
     /// <summary>Raised with something the player should hear about right away.</summary>
     public event Action<string>? News;
@@ -56,7 +65,6 @@ public partial class ClanView(ClientSession session) : PanelContainer
                 _name.ReleaseFocus();
         };
         box.AddChild(_founding);
-        _members.AddThemeConstantOverride("h_separation", 24);
         _members.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _list.AddChild(_members);
         box.AddChild(_list);
@@ -75,12 +83,19 @@ public partial class ClanView(ClientSession session) : PanelContainer
             _sure = !_sure;
             Refresh();
         }));
+        VisibilityChanged += () => { _sure = false; _name.ReleaseFocus(); };
+        Refresh();
+    }
+
+    /// <summary>It moves between two places, and has to hear of everything in both.</summary>
+    public override void _EnterTree()
+    {
         session.ClanChanged += OnClan;
         session.PeopleChanged += Refresh;
         session.Invited += OnInvited;
         session.ClanRefused += OnRefused;
-        VisibilityChanged += () => { _sure = false; _name.ReleaseFocus(); };
-        Refresh();
+        if (IsNodeReady())
+            Refresh();
     }
 
     public override void _ExitTree()
@@ -217,7 +232,7 @@ public partial class ClanView(ClientSession session) : PanelContainer
         }
         foreach (var (name, online) in clan?.Members ?? [])
         {
-            _members.AddChild(new Label { Text = name, SizeFlagsHorizontal = SizeFlags.ExpandFill, Modulate = online ? new Color(0.6f, 0.95f, 0.6f) : new Color(1, 1, 1, 0.55f) });
+            _members.AddChild(new Label { Text = name, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, CustomMinimumSize = new Vector2(60, 0), SizeFlagsHorizontal = SizeFlags.ExpandFill, Modulate = online ? new Color(0.6f, 0.95f, 0.6f) : new Color(1, 1, 1, 0.55f) });
             _members.AddChild(new Label { Text = (name == clan!.Members[0].Name ? "leads, " : "") + (online ? "here" : "away") });
             _members.AddChild(Leads && name != clan.Members[0].Name ? Button("Send away", () => session.AskClan(ClanWish.Expel, name)) : new Control());
         }

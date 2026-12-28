@@ -234,6 +234,7 @@ public sealed partial class GameServer
         UpdateCreatures();
         UpdateBands();
         UpdatePirates();
+        UpdateForts();
 
         foreach (var p in _players.Values)
         {
