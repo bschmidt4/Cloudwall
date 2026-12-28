@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Godot;
 
 namespace Cloudwall.Game.Client.Scenery;
@@ -17,7 +18,7 @@ public static class Pace
     /// <summary>Whoever got nothing in this many pictures goes ahead anyway.</summary>
     private const int Patience = 3;
 
-    private static readonly Dictionary<string, ulong> LastTurn = [];
+    private static readonly Dictionary<(string, int), ulong> LastTurn = [];
     private static ulong _picture, _rushUntil;
     private static double _spent;
 
@@ -30,17 +31,23 @@ public static class Pace
     /// <summary>A part of the time in this picture. Only ask for it if there is something to do, and dispose of it when done.</summary>
     /// <param name="who">What is being brought in.</param>
     /// <param name="most">How many milliseconds it may take at most.</param>
-    public static Turn Take(string who, double most)
+    /// <param name="which">Which one it is, if there are several of them. Each has patience of its own.</param>
+    public static Turn Take(string who, double most, object? which = null)
     {
         ulong now = Engine.GetProcessFrames();
         if (now != _picture)
             (_picture, _spent) = (now, 0);
         bool rush = Time.GetTicksMsec() < _rushUntil;
         double left = (rush ? Rushed : Usual) - _spent;
-        ulong last = LastTurn.GetValueOrDefault(who);
+        var asks = (who, which == null ? 0 : RuntimeHelpers.GetHashCode(which));
+        ulong last = LastTurn.GetValueOrDefault(asks);
         if (left < 0.3 && now - last <= Patience)
             return default;
-        LastTurn[who] = now;
+        // Islands come and go.
+        if (LastTurn.Count > 200)
+            foreach (var (old, _) in LastTurn.Where(t => now - t.Value > 600).ToList())
+                LastTurn.Remove(old);
+        LastTurn[asks] = now;
         return new Turn(who, Math.Clamp(left, 0.3, rush ? most * 3 : most));
     }
 

@@ -38,6 +38,8 @@ public partial class Rays : CompositorEffect
         /// <summary>How many things in the world have it, and when the last one went away.</summary>
         public int Users;
         public ulong Left;
+        /// <summary>Whether it was forgotten, maybe before it ever got to the card.</summary>
+        internal bool Gone;
         public byte Mask = Solid;
     }
 
@@ -93,7 +95,11 @@ public partial class Rays : CompositorEffect
     }
 
     /// <summary>Forgets a mesh that nothing in the world has any more.</summary>
-    public void Drop(Shape shape) => _going.Add(shape);
+    public void Drop(Shape shape)
+    {
+        shape.Gone = true;
+        _going.Add(shape);
+    }
 
     public static Instance Stand(Shape shape, Transform3D at) => new()
     {
@@ -179,6 +185,9 @@ public partial class Rays : CompositorEffect
         int corners = 120000;
         while (corners > 0 && !turn.Over && !_ended && _coming.TryDequeue(out var shape))
         {
+            // Its place may belong to another by now.
+            if (shape.Gone)
+                continue;
             corners -= shape.Surfaces!.Sum(s => s.Points.Length) + 500;
             Send(shape);
             any = true;

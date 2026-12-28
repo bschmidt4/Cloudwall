@@ -70,7 +70,7 @@ public partial class IslandGrass(IslandShape shape) : Node3D
         _settled = due.Count == 0;
         if (_settled)
             return;
-        using var turn = Pace.Take("flowers on islands", 2);
+        using var turn = Pace.Take("flowers on islands", 2, this);
         foreach (var key in due)
         {
             if (turn.Over)

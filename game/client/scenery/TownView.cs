@@ -53,11 +53,21 @@ public partial class TownView : Node3D
     }
 
     /// <summary>What is not on the graphics card yet. A whole city at once would hold up the picture.</summary>
-    private readonly Queue<(Stuff Stuff, int Size, int X, int Z, Heap Heap)> _coming = [];
+    private Queue<(Stuff Stuff, int Size, int X, int Z, Heap Heap)> _coming = [];
+    private bool _sorted;
 
     private void Bring()
     {
-        using var turn = Pace.Take("towns", 4);
+        using var turn = Pace.Take("towns", 4, this);
+        if (!turn.Granted)
+            return;
+        if (!_sorted && GetViewport().GetCamera3D() is { } camera)
+        {
+            // Of each size, first what is nearest
+            var eye = ToLocal(camera.GlobalPosition) / Cell;
+            _coming = new(_coming.OrderBy(c => c.Size).ThenBy(c => new Vector2(c.X + 0.5f - eye.X, c.Z + 0.5f - eye.Z).LengthSquared()));
+            _sorted = true;
+        }
         while (!turn.Over && _coming.TryDequeue(out var next))
         {
             var (stuff, size, x, z, heap) = next;

@@ -202,7 +202,7 @@ public abstract partial class Sward : Node3D
         if (_due.Count == 0)
             return;
         _due.Sort(static (a, b) => a.Away.CompareTo(b.Away));
-        using var turn = Pace.Take("grass", BudgetMs);
+        using var turn = Pace.Take("grass", BudgetMs, this);
         foreach (var (_, key) in _due)
         {
             if (turn.Over)

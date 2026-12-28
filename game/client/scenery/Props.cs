@@ -336,9 +336,13 @@ public static class Props
     private static Material RockOf(string id, bool open) => Rocks.TryGetValue((id, open), out var known) ? known
         : Rocks[(id, open)] = Look.Material("boulder", ("picture", ((ShaderMaterial)Arts.Mesh(id).SurfaceGetMaterial(0)).GetShaderParameter("picture")), ("open", open ? 1f : 0f));
 
+    private static readonly Dictionary<(int, bool), ArrayMesh> Boulders = [];
+
     /// <summary>A boulder one meter in radius.</summary>
     /// <param name="open">Whether snow can fall on it.</param>
-    public static ArrayMesh Boulder(int variant, bool open = true)
+    public static ArrayMesh Boulder(int variant, bool open = true) => Boulders.TryGetValue((variant, open), out var known) ? known : Boulders[(variant, open)] = NewBoulder(variant, open);
+
+    private static ArrayMesh NewBoulder(int variant, bool open)
     {
         string id = variant % 2 == 0 ? "boulder" : "boulder-2";
         var model = Arts.Mesh(id);

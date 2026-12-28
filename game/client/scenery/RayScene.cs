@@ -87,6 +87,15 @@ public partial class RayScene : Node3D
         }
     }
 
+    private static readonly Queue<ulong> Changed = [];
+
+    /// <summary>Tells that something looks different now, such as ground after digging. It would be noticed anyway, but later.</summary>
+    public static void Renew(Node node)
+    {
+        if (_watching > 0)
+            Changed.Enqueue(node.GetInstanceId());
+    }
+
     public override void _EnterTree()
     {
         _watching++;
@@ -352,6 +361,9 @@ public partial class RayScene : Node3D
             while (!turn.Over && _new.TryDequeue(out var node))
                 Take(node);
         }
+        while (Changed.TryDequeue(out ulong id))
+            if (_things.TryGetValue(id, out var changed) && changed.Moves <= 3)
+                Look(changed);
         // Everything is looked at again now and then.
         for (int i = Math.Min(_order.Count, Math.Max(20, _order.Count / 30)); i > 0; i--)
         {

@@ -131,7 +131,7 @@ public partial class GrassField : Node3D
         if (missing.Count == 0)
             return;
         _settled = false;
-        using var turn = Pace.Take("flowers", BudgetMs);
+        using var turn = Pace.Take("flowers", BudgetMs, ring);
         foreach (var key in missing)
         {
             if (turn.Over)

@@ -101,6 +101,9 @@ public partial class IslandField : Node3D
                     continue;
                 _shaping.Remove(frame.Id);
                 built = _views.Count > 0;
+                // Walls that can be bumped into should be there to be seen.
+                if (frame.Id == aboard)
+                    Scenery.Pace.Rush(3);
                 using (Scenery.Pace.Take("islands", 4))
                     AddChild(_views[frame.Id] = view = new IslandView(frame.ShapeSeed, frame.Radius, frame.Wind, _session.Data.Wild));
                 view.Update(_session.PickedOn(frame.Id));

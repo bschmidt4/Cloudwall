@@ -130,6 +130,7 @@ public partial class GroundView : Node3D
         block.Tiles = null;
         block.Ready = block.OneByOne = false;
         block.Far!.Visible = true;
+        RayScene.Renew(block.Far);
     }
 
     /// <summary>Decides which blocks are drawn as one. Returns whether this frame has done enough.</summary>
@@ -148,9 +149,15 @@ public partial class GroundView : Node3D
             {
                 block.Ready = true;
                 if (block.Far != null)
+                {
                     block.Far.Visible = false;
+                    RayScene.Renew(block.Far);
+                }
                 foreach (var tile in tiles)
+                {
                     tile.View.Visible = true;
+                    RayScene.Renew(tile.View);
+                }
             }
             // The rough ones are needed for what is far first, and later for when the viewer goes away.
             float order = block.Tiles == null ? away : away + 1e5f;
@@ -417,5 +424,6 @@ public partial class GroundView : Node3D
         Skirt(k => k * row + count);
 
         tile.View.Mesh = indices.Count == 0 ? null : Look.Mesh(vertices, normals, indices, colors);
+        RayScene.Renew(tile.View);
     }
 }
