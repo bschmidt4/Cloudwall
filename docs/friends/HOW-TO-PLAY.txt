@@ -1,0 +1,17 @@
+CLOUDWALL, TEST VERSION
+
+1. Unpack the whole zip file, not only the program inside it.
+2. Start Cloudwall.exe. Windows may warn you, because the game isn't signed yet:
+   if you trust whoever sent it to you, choose "More info", then "Run anyway".
+3. Pick a name, and type the server address and the password you were given.
+4. Press / in the game to see every key, and Esc for the settings.
+
+You start with nothing. Pick up branches and stones with E, and make an axe with Tab.
+
+  Death drops everything you carry.
+  Your body stays asleep where you leave the game, and can be robbed.
+  Islands leave for ever, with whoever is still on them.
+  The test world can be reset. That is announced first.
+
+Something is broken?       Press the minus key and write one line about it.
+Someone cheats or bullies? Press the key left of 1.

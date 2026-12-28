@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cloudwall test guide</title>
+<meta name="claude:search" content="A guide for friends who test Cloudwall, a multiplayer survival game with airships, cloud islands and sky pirates. It explains how to install and join, what to do in the first ten minutes, all keys, what is harsh about the world, and how to report problems. Bright sky pictures with blue and orange.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700&family=Orbitron:wght@700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1f3d);--ink:light-dark(#10264a,#eaf3ff);--soft:light-dark(#dff0ff,#16305b);--blue:light-dark(#1552b8,#8cc4ff);--orange:#f79a1f;--line:light-dark(#b9d8f5,#2c4c80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Exo 2",system-ui,sans-serif;overflow-x:clip}
+section{padding:clamp(32px,5vw,68px) max(5vw,16px)}
+section>*{max-width:1140px;margin-inline:auto}
+h1,h2{font-family:Orbitron,"Exo 2",sans-serif;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,6vw,52px);font-weight:800}
+h2{font-size:clamp(25px,3.6vw,36px);color:var(--blue);margin-bottom:22px}
+h3{font-size:19px;margin:0 0 4px}
+p{margin:0;max-width:66ch}
+header{background:#0c3f94;color:#fff}
+header::before{content:"";display:block;height:clamp(240px,52vw,600px);background:#2b86dd url(galleon-below.jpg) 50% 25%/cover}
+header>div{padding:26px max(5vw,16px) 30px;max-width:none}
+header>div>div{max-width:1140px;margin-inline:auto}
+header p{margin-top:10px;font-size:18px}
+ol,ul{margin:0;padding:0;list-style:none}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:26px 34px;counter-reset:n}
+.steps li{counter-increment:n}
+.steps li::before{content:counter(n);display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--orange);color:#1d1200;font:800 20px Orbitron,sans-serif;margin-bottom:12px}
+.six .steps{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.sky{background:var(--soft)}
+.note{margin-top:28px;border-top:2px solid var(--line);padding-top:18px}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:30px 44px}
+.keys li{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:16px}
+kbd{font:700 15px "Exo 2",sans-serif;color:var(--blue)}
+.wide{max-width:none;padding:0}
+.wide img{display:block;width:100%;max-width:none;height:clamp(230px,42vw,520px);object-fit:cover;object-position:50% 55%}
+.goals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px 40px}
+.harsh{background:#0c3f94;color:#fff}.harsh h2{color:#fff}
+.harsh li{border-color:#4a7fd0}
+.harsh ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:22px 40px}
+.harsh h3{color:#ffc36b}
+</style></head><body>
+<header><div><div><h1>Cloudwall test guide</h1><p>Survive on a land that ends in a sheer drop, build an airship, and reach the cloud islands that drift past. Everyone plays in the same world.</p></div></div></header>
+
+<section><h2>Get in</h2>
+<ol class="steps">
+<li><h3>Unpack the game</h3><p>You need Windows and a graphics card made for games. Unpack the whole zip file, not only the program inside it.</p></li>
+<li><h3>Start Cloudwall.exe</h3><p>Windows may warn you, because the game isn’t signed yet. If you trust whoever sent it to you, choose “More info”, then “Run anyway”.</p></li>
+<li><h3>Fill in the first menu</h3><p>Pick a name, then type the server address and password you were given. Capital letters count in the password.</p></li>
+<li><h3>Join</h3><p>Your name now belongs to your computer, so nobody else can play as you. On a new computer, ask the admin to free it.</p></li>
+</ol>
+<p class="note">If it runs slowly, press Esc and turn down the graphics in the settings. The filter over the whole picture has its own slider there.</p></section>
+
+<section class="sky six"><h2>Your first ten minutes</h2>
+<ol class="steps">
+<li><h3>Pick things up</h3><p>You start with nothing. Collect branches and stones from the ground with E.</p></li>
+<li><h3>Make an axe and a pick</h3><p>Open your pack with Tab. An axe takes 2 branches and 2 stones, a pick takes 2 branches and 3 stones.</p></li>
+<li><h3>Light a campfire</h3><p>It takes 5 stones and 4 branches, and keeps you warm. Rain makes you cold, and nights are cold too.</p></li>
+<li><h3>Cook something</h3><p>Put a pan or a pot on the fire and throw food in. No recipe is ever written down, so remember what tasted good.</p></li>
+<li><h3>Build a house with a bed</h3><p>You wake up beside your bed after you die. Without one you start over at the place where you first arrived.</p></li>
+<li><h3>Meet the others</h3><p>You can’t see strangers’ names. Look at someone and press E to offer yours. Hold T to talk to whoever is near.</p></li>
+</ol></section>
+
+<section class="wide"><img src="frigate-bow.jpg" alt="A pirate airship with three masts, white sails and colourful balloons above a sea of clouds"></section>
+
+<section><h2>Things worth trying</h2>
+<ul class="goals">
+<li><h3>Glide to an island</h3><p>Make a glider and jump off the edge when one comes close. A horn warns you 3 minutes and 1 minute before it is out of reach.</p></li>
+<li><h3>Open a vault</h3><p>Ruins on the islands hold puzzles, guards and the best loot in the game.</p></li>
+<li><h3>Build your own airship</h3><p>Press B. Each balloon lifts 300 kg and every piece weighs something. Balloons need cloud silk from the islands.</p></li>
+<li><h3>Tame something that flies</h3><p>Fly beside it for 15 seconds, then get on. It follows you, and comes when you press H or whistle into your microphone.</p></li>
+<li><h3>Fight sky pirates</h3><p>They circle you, fire cannons, shoot harpoons with ropes and come aboard. You can do the same to them.</p></li>
+<li><h3>Raid, or be raided</h3><p>Any base can be broken into. While its whole clan is away it is five times tougher.</p></li>
+</ul></section>
+
+<section class="harsh"><h2>This world is harsh</h2>
+<ul>
+<li><h3>Death drops everything you carry</h3><p>Go back for it before someone else does.</p></li>
+<li><h3>Your body stays when you leave</h3><p>It sleeps where you left it, and can be robbed or killed. Log out inside a house of your own, with the door closed.</p></li>
+<li><h3>The drop takes everything</h3><p>Whatever you carry into the void is gone for good.</p></li>
+<li><h3>Islands leave for ever</h3><p>Whoever is still on one when it goes is lost with it, asleep or awake.</p></li>
+<li><h3>Only the start is safe</h3><p>Nobody can hurt anyone within 60 metres of where new players arrive.</p></li>
+<li><h3>The test world can be reset</h3><p>It is announced before it happens.</p></li>
+</ul></section>
+
+<section><h2>Keys</h2>
+<div class="keys" id="keys"></div>
+<p class="note">Press / in the game to see these again. You can change them in the settings. If the server runs with test keys, the same list shows those too.</p></section>
+
+<section class="sky"><h2>Tell us what goes wrong</h2>
+<ul class="goals">
+<li><h3>Something is broken: press −</h3><p>Write one line about what you did and what happened. A picture goes along only if you leave it ticked. So do your graphics card, your system and the last things that happened in the game, but never your address or password.</p></li>
+<li><h3>Someone cheats or bullies: press the key left of 1</h3><p>Reports go to the admin, who decides. Nobody is banned automatically.</p></li>
+<li><h3>The game closed by itself</h3><p>Start it again. It offers to send what happened to the server you join next.</p></li>
+</ul>
+<p class="note">Most useful of all: tell us where you got bored, lost or annoyed.</p></section>
+<script>{
+const all=[["Moving",[["W A S D","Move"],["Shift","Sprint"],["Space","Jump. In the air, open or fold a glider"],["Ctrl","Roll the way you move. Also let go of a cliff, dive or fly down"],["Wheel","Zoom"]]],
+["Hands",[["1 to 8","Choose what to hold"],["Left click","Attack, use a tool, eat, drink or fish. Hold it to strike harder or draw a bow"],["Right click","Guard, dig or plant"],["E","Pick up, open, ride, drink, or put what you hold on a fire or in a pot"],["F","Raise the ground"],["R","Turn a piece, or load and fire a cannon"],["X","Take a piece down with a hammer, or take food out of a pot"],["B","Build airships"],["Tab","Your pack, and making things"]]],
+["People and help",[["T","Talk while the microphone is closed"],["O","Open or close the microphone"],["Y","Whisper, talk or shout"],["M","Mute whoever you look at"],["H","Call your flying animal"],["/","Show all keys"],["−","Report a problem with the game"],["Left of 1","Report a player"],["Esc","Settings, and leaving"]]]];
+document.getElementById('keys').innerHTML=all.map(([h,l])=>`<div><h3>${h}</h3><ul>${l.map(([k,w])=>`<li><kbd>${k}</kbd><span>${w}</span></li>`).join('')}</ul></div>`).join('');
+}</script></body></html>
