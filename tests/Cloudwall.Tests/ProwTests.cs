@@ -114,12 +114,14 @@ public sealed class ProwTests
         Assert.Equal(sail.Kind.Push, ShipShape.Of(_ship).Sails);
     }
 
-    [Fact]
-    public void Half_a_wall_stands_on_a_deck_and_holds_up_nothing()
+    [Theory]
+    [InlineData("wood_half_wall", 1.5f)]
+    [InlineData("wood_quarter_wall", 0.75f)]
+    public void Low_walls_stand_on_a_deck_and_hold_up_nothing(string item, float height)
     {
         Put("keel", 0, 0, 0);
-        var wall = Put("wood_half_wall", 0, 0, 0, 1);
-        Assert.Equal(PieceForm.HalfHeight, _ship.BoxesOf(wall).Max(b => b.Center.Y + b.Size.Y / 2f), 3);
+        var wall = Put(item, 0, 0, 0, 1);
+        Assert.Equal(height, _ship.BoxesOf(wall).Max(b => b.Center.Y + b.Size.Y / 2f), 3);
         Assert.Equal(BuildProblem.Unsupported, Try("wood_floor", 0, 1, 0));
         Assert.Equal(BuildProblem.Unsupported, Try("wood_wall", 0, 1, 0, 1));
         Assert.Equal(BuildProblem.Taken, Try("wood_wall", 0, 0, 0, 1));

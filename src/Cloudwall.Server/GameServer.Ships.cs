@@ -81,6 +81,8 @@ public sealed class Ship(ShipFrame frame, Building home, string owner)
     }
 
     internal ShipWish Wish;
+    /// <summary>What it would do by itself, before any rope pulls at it.</summary>
+    internal ShipWish Alone;
     /// <summary>What it decided lately, and when.</summary>
     internal readonly List<(ShipLeg Leg, uint At)> Told = [];
 }
@@ -135,6 +137,7 @@ public sealed partial class GameServer
         var piece = new Piece(_nextPiece++, kind, place);
         AddInfo(piece.Id, new PieceInfo(ship.Owner, Clock()) { Chest = InsideOf(kind), OnShip = true });
         ship.Hull.Add(ship.Home, piece);
+        _herds.GetValueOrDefault(ship.Id)?.NewPlan();
         _unsavedPieces.Add(piece.Id);
         return piece;
     }
@@ -420,13 +423,16 @@ public sealed partial class GameServer
         if (_ships.Count == 0)
             return;
         uint head = CurrentTick + ShipHelm.Lead;
+        UpdateRopes();
         foreach (var ship in _ships.Values)
         {
             ship.Told.RemoveAll(t => CurrentTick - t.At > TellSurely);
             bool changed = false;
             var wish = ship.Steered != null ? ship.Steered(head) : _options.Data.Ships != null ? Fly(ship, out changed) : null;
             changed |= ship.Steered != null && wish != ship.Wish;
-            var goes = wish ?? default;
+            var goes = ship.Alone = wish ?? default;
+            if (wish != null && ship.Tied < 0)
+                Tow(ship, ref goes, head);
             if (wish != null && ship.Tied < 0 && _terrain != null && (ship.Steered == null || ship.Careful) && KeepClear(ship, ref goes, ref changed, head) is { } stop)
             {
                 Decide(ship, stop, CurrentTick);
@@ -434,7 +440,7 @@ public sealed partial class GameServer
                 continue;
             }
             ship.Wish = goes;
-            if (wish == null || head < ship.StopsAt || ShipHelm.Next(ship.Frame.Last, head, ship.Wish, changed, ship.Limits, Frames) is not { } leg)
+            if (wish == null || head < ship.StopsAt || ShipHelm.Next(ship.Frame.Last, head, goes, changed, ship.Limits, Frames) is not { } leg)
                 continue;
             Decide(ship, leg, CurrentTick);
         }
@@ -491,6 +497,11 @@ public sealed partial class GameServer
                 Send(p.Peer, Delivery.Reliable);
                 WriteState(ship);
                 Send(p.Peer, Delivery.Reliable);
+                foreach (var rope in _ropes.Values.Concat(_bolts).Where(r => r.From == ship && !r.Cut || r.To == ship))
+                {
+                    WriteRope(rope.Shown);
+                    Send(p.Peer, Delivery.Reliable);
+                }
             }
         }
 

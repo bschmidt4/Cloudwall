@@ -126,6 +126,7 @@
   { "id": "staff_leap", "name": "Staff of leaping", "kg": 2, "value": 90, "stack": 1, "uses": 80, "color": "a98be8", "spell": { "does": "blink", "cost": 45, "rest": 1.5, "reach": 8 } },
   { "id": "stone_shot", "name": "Stone shot", "kg": 0.1, "value": 0.1, "stack": 50, "color": "7f8388" },
   { "id": "cannonball", "name": "Cannonball", "kg": 6, "value": 1, "stack": 5, "color": "6b6e73" },
+  { "id": "harpoon", "name": "Harpoon with rope", "kg": 4, "value": 6, "stack": 5, "color": "b98a4a" },
   // "armor" is which part of every blow it takes away. A shield on the arm stops blows from in front while guarding.
   { "id": "wooden_shield", "name": "Wooden shield", "kg": 3, "value": 5, "stack": 1, "uses": 80, "color": "a5713d", "worn": "arm" },
   { "id": "shell_shield", "name": "Shell shield", "kg": 3, "value": 28, "stack": 1, "uses": 250, "color": "a4482f", "worn": "arm" },
@@ -154,6 +155,7 @@
   { "id": "wood_floor", "name": "Wooden floor", "kg": 40, "color": "b98a55", "large": true },
   { "id": "wood_wall", "name": "Wooden wall", "kg": 40, "color": "b98a55", "large": true },
   { "id": "wood_half_wall", "name": "Wooden half wall", "kg": 20, "color": "b98a55", "large": true },
+  { "id": "wood_quarter_wall", "name": "Wooden quarter wall", "kg": 10, "color": "b98a55", "large": true },
   { "id": "wood_window", "name": "Wooden window wall", "kg": 40, "color": "b98a55", "large": true },
   { "id": "wood_doorway", "name": "Wooden doorway", "kg": 40, "color": "b98a55", "large": true },
   { "id": "wood_door", "name": "Wooden door", "kg": 25, "color": "b98a55", "large": true },
@@ -164,6 +166,7 @@
   { "id": "stone_foundation", "name": "Stone foundation", "kg": 150, "color": "8d9196", "large": true },
   { "id": "stone_floor", "name": "Stone floor", "kg": 120, "color": "8d9196", "large": true },
   { "id": "stone_half_wall", "name": "Stone half wall", "kg": 60, "color": "8d9196", "large": true },
+  { "id": "stone_quarter_wall", "name": "Stone quarter wall", "kg": 30, "color": "8d9196", "large": true },
   { "id": "stone_wall", "name": "Stone wall", "kg": 120, "color": "8d9196", "large": true },
   { "id": "stone_window", "name": "Stone window wall", "kg": 100, "color": "8d9196", "large": true },
   { "id": "stone_doorway", "name": "Stone doorway", "kg": 100, "color": "8d9196", "large": true },
@@ -186,5 +189,6 @@
   { "id": "engine", "name": "Engine", "kg": 120, "color": "5d6066", "large": true },
   { "id": "helm", "name": "Helm", "kg": 20, "color": "a5713d", "large": true },
   { "id": "ship_cannon", "name": "Ship cannon", "kg": 120, "color": "4d4f55", "large": true },
+  { "id": "ship_ballista", "name": "Harpoon ballista", "kg": 90, "color": "8a5a32", "large": true },
   { "id": "mooring_post", "name": "Mooring post", "kg": 40, "color": "7d5a37", "large": true }
 ]

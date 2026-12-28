@@ -1078,7 +1078,7 @@ public sealed partial class GameServer
     /// <summary>Tells everyone near whether someone hangs from a rope, if that changed.</summary>
     private void ShowRope(ServerPlayer p)
     {
-        (ushort, Vector3)? rope = p.State.Rope > 0f ? (p.State.HookFrame, p.State.Hook) : null;
+        (ushort, Vector3)? rope = p.State is { Rope: > 0f, Speared: 0 } ? (p.State.HookFrame, p.State.Hook) : null;
         if (rope == p.ShownRope)
             return;
         p.ShownRope = rope;

@@ -302,6 +302,8 @@ public enum MessageType : byte
     ArrowLit = 158,
     /// <summary>The world is full: which place in line they have, and how many wait.</summary>
     InQueue = 159,
+    /// <summary>A bolt with a rope, or what became of it. See <see cref="Sim.ShipRope"/>.</summary>
+    ShipRope = 160,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

@@ -79,7 +79,7 @@ internal sealed class Stations
         if (ship.Helm is { } wheel && InCell(wheel, BehindWheel) is var steers && Fits(steers, wheel.At.Level))
             Helm = (steers, 0f);
         var guns = new List<(uint, Vector2, float, int)>();
-        foreach (var gun in ship.Home.Pieces.Where(p => p.Shape == PieceShape.Cannon).OrderBy(p => p.At.Z).ThenBy(p => p.At.X))
+        foreach (var gun in ship.Home.Pieces.Where(p => PieceForm.IsGun(p.Shape)).OrderBy(p => p.At.Z).ThenBy(p => p.At.X))
         {
             float faces = ShipCannon.Straight(gun);
             if (InCell(gun, BehindGun) is var at && Fits(at, gun.At.Level))

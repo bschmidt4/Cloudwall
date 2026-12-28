@@ -29,10 +29,20 @@ public partial class ArrowField(ClientSession session) : Node3D
     }
 
     private readonly Dictionary<RemoteArrow, Heavy> _heavy = [];
-    /// <summary>A cannonball leaves the barrel in what is seen, there and that way.</summary>
-    public event Action<Vector3, Vector3>? Fired;
+    /// <summary>A cannonball or the bolt of a ballista leaves the barrel in what is seen, there and that way.</summary>
+    public event Action<Vector3, Vector3, ShotLook>? Fired;
     /// <summary>One hits something solid.</summary>
-    public event Action<Vector3, Vector3>? Hit;
+    public event Action<Vector3, Vector3, ShotLook>? Hit;
+    private static bool FromGun(ShotLook look) => look is ShotLook.Cannonball or ShotLook.Harpoon;
+
+    /// <summary>The end of the bolt with this number, where the rope is tied to it, as long as it is seen in the air.</summary>
+    public Vector3? TailOf(uint id)
+    {
+        foreach (var (arrow, view) in _views)
+            if (arrow.Id == id && view.Visible)
+                return view.Position + view.Basis.Z * ShipRope.Bolt;
+        return null;
+    }
     /// <summary>One falls into water.</summary>
     public event Action<Vector3>? Splashed;
     private float _passed;
@@ -51,6 +61,8 @@ public partial class ArrowField(ClientSession session) : Node3D
     {
         if (look == ShotLook.Cannonball)
             return CannonShots.Ball();
+        if (look == ShotLook.Harpoon)
+            return Harpoons.Bolt();
         var node = new Node3D();
         if (look == ShotLook.Fire)
         {
@@ -114,9 +126,9 @@ public partial class ArrowField(ClientSession session) : Node3D
             if (!view.Visible)
                 continue;
             var way = arrow.Flight.VelocityAt(tick).ToGodot();
-            view.Position = arrow.Look == ShotLook.Cannonball ? Roll(arrow, view, tick, placed) : arrow.Shown(tick, placed, session.Frames).ToGodot();
+            view.Position = FromGun(arrow.Look) ? Roll(arrow, view, tick, placed) : arrow.Shown(tick, placed, session.Frames).ToGodot();
             // The server ends its flight there, maybe before it has been drawn below the surface.
-            if (!_wet.Contains(arrow) && Ripples.Pierce(view.Position - way * 0.03f, view.Position + way * 0.05f, arrow.Look == ShotLook.Cannonball ? 11f : 2f, arrow.Look == ShotLook.Cannonball ? 0.7f : 0.15f))
+            if (!_wet.Contains(arrow) && Ripples.Pierce(view.Position - way * 0.03f, view.Position + way * 0.05f, FromGun(arrow.Look) ? 11f : 2f, FromGun(arrow.Look) ? 0.7f : 0.15f))
                 _wet.Add(arrow);
             if (way.LengthSquared() > 0.01f)
                 view.Basis = Basis.LookingAt(way, Mathf.Abs(way.Normalized().Y) > 0.99f ? Vector3.Right : Vector3.Up);
@@ -129,7 +141,7 @@ public partial class ArrowField(ClientSession session) : Node3D
         {
             _looks.Remove(arrow);
             _views.Remove(arrow, out var view);
-            if (arrow.Look == ShotLook.Cannonball)
+            if (FromGun(arrow.Look))
                 Finish(arrow, placed);
             _wet.Remove(arrow);
             view!.QueueFree();
@@ -155,9 +167,10 @@ public partial class ArrowField(ClientSession session) : Node3D
         if (tick - arrow.Flight.Birth > 12)
             return;
         Vector3 mouth = (arrow.Flight.From + its.Off).ToGodot();
-        its.Trail.Add(mouth);
+        if (arrow.Look == ShotLook.Cannonball)
+            its.Trail.Add(mouth);
         var carried = session.Frames.Ship(its.From) is { } ship ? ship.PlacedAt(arrow.Flight.Birth, session.Frames).VelocityAt(arrow.Flight.From) : default;
-        Fired?.Invoke(mouth, (arrow.Flight.Velocity - carried).ToGodot().Normalized());
+        Fired?.Invoke(mouth, (arrow.Flight.Velocity - carried).ToGodot().Normalized(), arrow.Look);
     }
 
     /// <summary>Where to draw a cannonball: out of the barrel at first, as that is seen now, and on to where whatever it hits is seen.</summary>
@@ -170,8 +183,10 @@ public partial class ArrowField(ClientSession session) : Node3D
         if (!first)
             its.Off = System.Numerics.Vector3.Lerp(its.Off, arrow.Shown(tick, placed, session.Frames) - way, 1f - Mathf.Exp(-_passed * 5f));
         var at = (way + its.Off).ToGodot();
-        its.Trail.Add(at);
         view.Position = at;
+        if (arrow.Look != ShotLook.Cannonball)
+            return at;
+        its.Trail.Add(at);
         CannonShots.Size(view, GetViewport().GetCamera3D()?.GlobalPosition ?? at);
         return at;
     }
@@ -184,9 +199,10 @@ public partial class ArrowField(ClientSession session) : Node3D
             var its = Load(arrow, placed);
             Leave(arrow, its, ends);
             Vector3 at = arrow.Shown(ends, placed, session.Frames).ToGodot();
-            its.Trail.Add(at);
+            if (arrow.Look == ShotLook.Cannonball)
+                its.Trail.Add(at);
             if (arrow.End != ArrowEnd.Lost)
-                Hit?.Invoke(at, arrow.Flight.VelocityAt(ends).ToGodot());
+                Hit?.Invoke(at, arrow.Flight.VelocityAt(ends).ToGodot(), arrow.Look);
             else if (_wet.Contains(arrow))
                 Splashed?.Invoke(at);
         }

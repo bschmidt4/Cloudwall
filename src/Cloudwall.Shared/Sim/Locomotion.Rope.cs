@@ -22,7 +22,47 @@ public static partial class Locomotion
     /// <summary>How many ticks go by between looks at whether what the hook holds on to is still there.</summary>
     private const int HoldsEvery = 8;
     /// <summary>The rope is tied to the chest.</summary>
-    private static readonly Vector3 Chest = new(0f, 1.1f, 0f);
+    public const float ChestHeight = 1.1f;
+    private static readonly Vector3 Chest = new(0f, ChestHeight, 0f);
+    /// <summary>How much whoever hangs from a bolt can swing, and how fast that dies down.</summary>
+    private const float HangPush = 5f, HangTires = 0.35f;
+
+    /// <summary>Moves someone who has a bolt through them: the rope drags them to the ship that it came from, and there they hang from it.</summary>
+    private static void Haul(ref MoveState s, Vector3 direction, ref Vector3 feet, ICollisionWorld world, FrameTable frames, double tick)
+    {
+        const float dt = SimConfig.TickDelta;
+        if (!frames.Has(s.HookFrame))
+        {
+            s.Unhook();
+            return;
+        }
+        Vector3 at = frames.At(s.HookFrame, tick).Middle + s.Hook, chest = feet + Chest, before = feet;
+        float far = Vector3.Distance(at, chest);
+        bool dragged = far > ShipRope.Hangs + 1.5f;
+        s.Rope = MathF.Max(ShipRope.Hangs, MathF.Min(s.Rope, MathF.Max(far, ShipRope.Hangs)) - s.Speared * dt);
+        // Measured from the hook, so that whoever hangs there goes along with the ship.
+        Vector3 drifts = s.HookFrame == s.Frame ? default : frames.At(s.HookFrame, tick).VelocityAt(at) - frames.At(s.Frame, tick).VelocityAt(at);
+        Vector3 own = (s.Velocity - drifts) * (1f - (dragged ? 2.5f : HangTires) * dt) + direction * (dragged ? 0f : HangPush * dt) - new Vector3(0f, Gravity * dt, 0f);
+        Vector3 to = chest + own * dt - at;
+        float length = to.Length();
+        if (length > s.Rope)
+            own = (at + to / length * MathF.Max(s.Rope, length - 2f * s.Speared * dt) - chest) / dt;
+        Vector3 velocity = own + drifts;
+        if (velocity.Length() > 60f)
+            velocity = Vector3.Normalize(velocity) * 60f;
+        Vector3 horizontal = velocity with { Y = 0f };
+        float vertical = velocity.Y;
+        SlideThroughAir(ref feet, ref horizontal, ref vertical, world, out _);
+        bool held = Vector3.Distance(at, feet + Chest) > s.Rope + 1f;
+        if (held)
+            // Whatever is in the way can't hold them, or they would hang on the first post beside them.
+            feet = before + velocity * dt;
+        s.Velocity = held ? velocity : horizontal with { Y = vertical };
+        // As limp as someone who lies on the ground
+        s.Set(MoveFlags.Down, dragged);
+        s.Set(MoveFlags.Grounded | MoveFlags.Climbing | MoveFlags.Swimming | MoveFlags.Gliding | MoveFlags.Sprinting, false);
+        (s.AirTicks, s.JumpWait) = (byte.MaxValue, 0);
+    }
 
     /// <summary>Where a hook would hold on if someone threw it now, or null.</summary>
     public static (Vector3 At, ushort Frame)? HookFrom(Vector3 feet, float yaw, float pitch, float reach, ICollisionWorld world)

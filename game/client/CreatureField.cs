@@ -69,7 +69,7 @@ public partial class CreatureField(ClientSession session) : Node3D
     }
 
     /// <summary>Those who walk the roads look like players, but dress alike.</summary>
-    private CharacterView Person(CreatureKind kind)
+    public CharacterView Person(CreatureKind kind)
     {
         // Their clothes are part of them. Those of hostile people are dark red, like their banners.
         var person = new CharacterView(kind.ToString().ToLowerInvariant(), "");

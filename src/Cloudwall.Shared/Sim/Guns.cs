@@ -18,7 +18,7 @@ public sealed record GunLoad(ItemKind Into, ItemKind Powder, ItemKind Ball, int 
 /// <param name="Lowest">How far up it can aim, in degrees.</param>
 public sealed record CannonRules(ItemKind Powder, int PowderEach, ItemKind Ball, int LoadTicks, float Damage, float Speed, float Turn, float Lowest, float Highest)
 {
-    public IReadOnlyList<(ItemKind Kind, int Count)> Needs => [(Powder, PowderEach), (Ball, 1)];
+    public IReadOnlyList<(ItemKind Kind, int Count)> Needs => PowderEach > 0 ? [(Powder, PowderEach), (Ball, 1)] : [(Ball, 1)];
 
     /// <summary>What the barrel turns around, above the spot between the wheels, and how far its end is from there.</summary>
     public const float Pivot = 1f, Muzzle = 1.75f;

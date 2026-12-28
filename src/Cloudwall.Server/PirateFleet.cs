@@ -43,6 +43,18 @@ public static class PirateFleet
             }
         }
 
+        /// <summary>The walls in front of them are lower, as they shoot from below the chest.</summary>
+        public void Ballistas(int level, int x0, int x1, int z)
+        {
+            foreach (int x in new[] { x0, x1 + 1 })
+            {
+                All.RemoveAll(p => p.Item == "wood_half_wall" && p.At == new Place(x, level, z, 1));
+                Add("wood_quarter_wall", x, level, z, 1);
+            }
+            Add("ship_ballista", x0, level, z, 1);
+            Add("ship_ballista", x1, level, z, 3);
+        }
+
         /// <summary>Half walls along both sides of an open deck. Cannons fire over them.</summary>
         public void Rails(int level, int x0, int x1, int z0, int z1)
         {
@@ -117,15 +129,16 @@ public static class PirateFleet
         y.Add("wood_stairs", 1, 0, 1, 2);
         y.Add("helm", 0, 1, 3);
         y.Guns(0, 0, 1, 0);
+        y.Ballistas(1, 0, 1, -3);
         y.Add("chest", 0, 0, 4, 2);
         y.Add("engine", 1, 0, 4);
         y.Add("engine", 1, 0, 3);
         y.Mast(1, -2, 1, 4, Four);
         y.Sails(1, -2, 2, 3);
         y.Mast(1, 1, 0, 4, Four);
-        y.Sails(1, 1, 2, 3);
-        y.Mast(0, -3, 1, 2, (-1, -1));
-        y.Mast(2, -3, 1, 2, (0, -1));
+        y.Sails(1, 1, 1, 3);
+        y.Mast(0, -3, 1, 2, (-1, -1), (-1, 0));
+        y.Mast(2, -3, 1, 2, (0, -1), (0, 0));
         y.Mast(0, 5, 1, 3, (0, -1), (-1, -1));
         y.Mast(2, 5, 1, 3, (0, -1), (-1, -1));
     }
@@ -143,6 +156,7 @@ public static class PirateFleet
         y.Add("wood_stairs", 0, 0, 1);
         // On the open deck, as a crew only walks on the highest one
         y.Guns(1, -1, 1, -2, 0);
+        y.Ballistas(1, -1, 1, -1);
         y.Across(1, -1, 1, 2, "wood_wall", door: 0);
         y.Sides(1, -1, 1, 2, 3, 3);
         y.Across(1, -1, 1, 4, "wood_window");
@@ -163,6 +177,9 @@ public static class PirateFleet
         }
         y.Mast(-1, 4, 2, 4, Four);
         y.Mast(2, 4, 2, 4, Four);
+        // Two more behind the stern
+        y.Add("balloon", -1, 2, 4);
+        y.Add("balloon", 1, 2, 4);
     }
 
     /// <summary>Long and slim, with six cannons on an open deck and three masts in one line.</summary>
@@ -178,6 +195,7 @@ public static class PirateFleet
         y.Across(1, 0, 1, 5, "wood_half_wall");
         y.Add("wood_stairs", 0, 0, 3);
         y.Guns(1, 0, 1, -3, -1, 1);
+        y.Ballistas(1, 0, 1, 0);
         y.Add("helm", 0, 1, 2);
         y.Add("chest", 0, 0, 4, 2);
         y.Add("engine", 1, 0, 4);
@@ -190,6 +208,8 @@ public static class PirateFleet
         y.Sails(1, 4, 3, 3);
         y.Mast(0, 5, 1, 2, (0, -1), (-1, -1));
         y.Mast(2, 5, 1, 2, (0, -1), (-1, -1));
+        y.Mast(0, -3, 1, 2, (-1, 0));
+        y.Mast(2, -3, 1, 2, (0, 0));
     }
 
     private static readonly Dictionary<string, Action<Yard>> Ships = new() { ["sloop"] = Sloop, ["brig"] = Brig, ["frigate"] = Frigate, ["galleon"] = Galleon };

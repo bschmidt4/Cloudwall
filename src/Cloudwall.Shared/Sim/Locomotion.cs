@@ -240,6 +240,17 @@ public static partial class Locomotion
         // Even while they can't do anything, or a button that is still held would count as a new press afterwards.
         s.Set(MoveFlags.JumpHeld, (given.Buttons & Buttons.Jump) != 0);
 
+        if (s.Speared > 0)
+        {
+            Haul(ref s, direction, ref feet, world, frames, tick);
+            s.Position = feet - frameOrigin;
+            frames.Reframe(ref s, tick, world);
+            CoolDown(ref s, input);
+            s.Disarm();
+            s.Set(MoveFlags.AttackHeld, false);
+            return false;
+        }
+
         if (s.Burden.Rides())
         {
             Ride(ref s, direction, (input.Buttons & Buttons.Sprint) != 0 && move != Vector2.Zero, (input.Buttons & Buttons.Jump) != 0, ref feet, surface, flow, world, frames, tick);

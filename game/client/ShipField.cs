@@ -23,7 +23,7 @@ public partial class ShipField(ClientSession session) : Node3D
         public int Pieces = -1;
         public MeshInstance3D? Wheel;
         public readonly List<CpuParticles3D> Smoke = [];
-        public readonly Dictionary<uint, (MeshInstance3D Barrel, Transform3D Straight)> Cannons = [];
+        public readonly Dictionary<uint, (MeshInstance3D Barrel, Transform3D Straight, Piece Piece)> Cannons = [];
         public float Turned;
     }
 
@@ -66,11 +66,17 @@ public partial class ShipField(ClientSession session) : Node3D
                 var at = BuildingCollision.PoseOf(building, piece);
                 if (piece.Shape == PieceShape.Helm)
                     its.Moving.AddChild(its.Wheel = new MeshInstance3D { Mesh = BuildingField.Wheel, Transform = at.TranslatedLocal(BuildingField.Hub).RotatedLocal(Vector3.Back, -its.Turned) });
-                else if (piece.Shape == PieceShape.Cannon)
+                else if (PieceForm.IsGun(piece.Shape))
                 {
-                    var barrel = new MeshInstance3D { Mesh = BuildingField.Barrel, Transform = at.TranslatedLocal(ShipCannon.Pivot.ToGodot()) };
+                    var barrel = new MeshInstance3D { Mesh = piece.Shape == PieceShape.Cannon ? BuildingField.Barrel : BuildingField.Arm(piece.Open), Transform = at.TranslatedLocal(ShipCannon.Pivot(piece.Shape).ToGodot()) };
                     its.Moving.AddChild(barrel);
-                    its.Cannons[piece.Id] = (barrel, barrel.Transform);
+                    if (piece.Shape == PieceShape.Ballista)
+                    {
+                        var bolt = Harpoons.Bolt();
+                        bolt.Position = new Vector3(0f, 0.03f, 0.7f - ShipRope.Bolt);
+                        barrel.AddChild(bolt);
+                    }
+                    its.Cannons[piece.Id] = (barrel, barrel.Transform, piece);
                 }
                 else if (piece.Shape == PieceShape.Engine)
                 {
@@ -96,15 +102,37 @@ public partial class ShipField(ClientSession session) : Node3D
     public void Aim((uint Id, System.Numerics.Vector3 Way)? aimed)
     {
         ulong now = Time.GetTicksMsec();
-        foreach (var its in _drawn.Values)
-            foreach (var (id, (barrel, straight)) in its.Cannons)
+        _held.Clear();
+        foreach (var rope in session.Ropes)
+            if (rope.Holds && session.Data.Ballista is { } rules && session.Frames.Ship(rope.From) is { Hull: { } hull } from && hull.Buildings.Values.FirstOrDefault() is { } home && hull.Find(rope.Ballista)?.Piece is { } gun
+                && rope.Ends(session.Frames, session.FrameNow) is var (_, end))
             {
+                var (yaw, pitch) = rules.Aims.Towards(ShipCannon.Middle(home, gun), from.PlacedAt(session.FrameNow, session.Frames).ToLocal(end));
+                (yaw, pitch) = rules.Aims.Aim(ShipCannon.Straight(gun), yaw, pitch);
+                _held[rope.Ballista] = CannonRules.Way(yaw, pitch).ToGodot();
+            }
+        foreach (var its in _drawn.Values)
+            foreach (var (id, (barrel, straight, piece)) in its.Cannons)
+            {
+                if (piece.Shape == PieceShape.Ballista)
+                {
+                    barrel.Mesh = BuildingField.Arm(piece.Open);
+                    barrel.GetChild<Node3D>(0).Visible = piece.Open;
+                    // One that holds another ship points at that.
+                    if (_held.TryGetValue(id, out var held))
+                    {
+                        barrel.Transform = straight with { Basis = Basis.LookingAt(held, Vector3.Up) };
+                        continue;
+                    }
+                }
                 float since = _shots.TryGetValue(id, out var shot) ? (now - shot.At) / 1000f : 10f;
                 barrel.Basis = since < Kick.Holds ? Basis.LookingAt(shot.Way, Vector3.Up) : aimed is var (which, way) && which == id ? Basis.LookingAt(way.ToGodot(), Vector3.Up) : straight.Basis;
                 barrel.Position = straight.Origin + barrel.Basis.Z * Kick.Back(since);
             }
     }
 
+    /// <summary>Which way ballistas point that hold another ship.</summary>
+    private readonly Dictionary<uint, Vector3> _held = [];
     /// <summary>When and which way cannons were fired, as seen from their decks.</summary>
     private readonly Dictionary<uint, (Vector3 Way, ulong At)> _shots = [];
 
@@ -114,7 +142,7 @@ public partial class ShipField(ClientSession session) : Node3D
         (Drawn Its, uint Id)? nearest = null;
         float best = ShipCannon.Muzzle + 1.5f;
         foreach (var its in _drawn.Values)
-            foreach (var (id, (barrel, _)) in its.Cannons)
+            foreach (var (id, (barrel, _, _)) in its.Cannons)
                 if (barrel.GlobalPosition.DistanceTo(mouth) is var far && far < best)
                     (nearest, best) = ((its, id), far);
         if (nearest is var (on, which))
@@ -168,9 +196,9 @@ public partial class ShipField(ClientSession session) : Node3D
                 AddChild(its.Root);
                 if (ship.Hull != null)
                 {
-                    its.Root.AddChild(its.Hull = new BuildingField(ship.Hull, ship: true, pirates: ship.Pirates));
+                    its.Root.AddChild(its.Hull = new BuildingField(ship.Hull, ship: true));
                     its.Root.AddChild(its.Moving);
-                    its.Root.AddChild(its.Balloons = new BalloonField(ship.Hull, ship.Pirates));
+                    its.Root.AddChild(its.Balloons = new BalloonField(ship.Hull));
                 }
             }
             var at = ship.PlacedAt(tick, session.Frames);

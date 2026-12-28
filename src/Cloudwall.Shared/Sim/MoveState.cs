@@ -123,6 +123,11 @@ public struct MoveState()
     public ushort HookFrame;
     /// <summary>Where the hook is, measured from there.</summary>
     public Vector3 Hook;
+    /// <summary>
+    /// How fast a rope drags them to <see cref="Hook"/>, in meters per second, as long as its bolt is through them, or 0. Once they are there they hang from
+    /// it, <see cref="Rope"/> below. Only the server decides when that begins and ends.
+    /// </summary>
+    public byte Speared;
     /// <summary>A full bar.</summary>
     public readonly ushort MostStamina => (ushort)(Locomotion.MaxStamina * (100 + Breath) / 100);
 
@@ -196,7 +201,17 @@ public struct MoveState()
     }
 
     /// <summary>Lets go of the rope.</summary>
-    public void Unhook() => (Rope, HookFrame, Hook) = (0f, 0, default);
+    public void Unhook() => (Rope, HookFrame, Hook, Speared) = (0f, 0, default, 0);
+
+    /// <summary>A bolt goes through them, and its rope drags them somewhere.</summary>
+    /// <param name="far">How much rope there is.</param>
+    public void Spear(ushort frame, Vector3 to, byte speed, float far)
+    {
+        Unhook();
+        Disarm();
+        (HookFrame, Hook, Speared, Rope) = (frame, to, speed, far);
+        Set(MoveFlags.Climbing | MoveFlags.Gliding | MoveFlags.Sprinting | MoveFlags.Swimming, false);
+    }
 
     public void LetGo() => (Burden, Cart, Axle, Flyer, FlyerBreath, Buck, FlyerHealth) = (Burden.None, 0, default, 0, 0, 0, 0);
 
@@ -272,8 +287,15 @@ public struct MoveState()
             w.Byte(SpellReach);
             w.Byte(SpellRest);
         }
+        w.Byte(Speared);
+        if (Speared > 0)
+        {
+            w.Single(Rope);
+            w.UInt16(HookFrame);
+            w.Vector3(Hook);
+        }
         w.Byte(Grapple);
-        if (Grapple > 0)
+        if (Grapple > 0 && Speared == 0)
         {
             w.Single(Rope);
             if (Rope > 0f)
@@ -305,8 +327,11 @@ public struct MoveState()
         (s.Spell, s.ClickHeld) = ((Spell)(spell & 127), spell >= 128);
         if (s.Spell != Spell.None)
             (s.SpellCost, s.SpellReach, s.SpellRest) = (r.UInt16(), r.Byte(), r.Byte());
+        s.Speared = r.Byte();
+        if (s.Speared > 0)
+            (s.Rope, s.HookFrame, s.Hook) = (r.Single(), r.UInt16(), r.Vector3());
         s.Grapple = r.Byte();
-        if (s.Grapple > 0)
+        if (s.Grapple > 0 && s.Speared == 0)
         {
             s.Rope = r.Single();
             if (s.Rope > 0f)

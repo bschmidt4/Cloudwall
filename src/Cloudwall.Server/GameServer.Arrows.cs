@@ -1,5 +1,6 @@
 using System.Numerics;
 using Cloudwall.Shared;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
@@ -12,8 +13,9 @@ public sealed partial class GameServer
     /// <summary>What is shot, and what it does.</summary>
     /// <param name="Breaks">What it does to whatever is built.</param>
     /// <param name="OnlyShips">Whether it breaks ships, but nothing that is built on land. Nobody can bomb a base from the air.</param>
+    /// <param name="Rope">The ballista that the rope behind it comes from, or 0.</param>
     /// <param name="Gun">Where it came from, if it gets weaker with distance.</param>
-    private readonly record struct Shot(ItemKind Kind, float Damage, ShotLook Look, float Breaks = 0f, BowKind? Gun = null, bool OnlyShips = false);
+    private readonly record struct Shot(ItemKind Kind, float Damage, ShotLook Look, float Breaks = 0f, BowKind? Gun = null, bool OnlyShips = false, uint Rope = 0);
 
     /// <param name="by">Who shot it, or null if that wasn't a player.</param>
     /// <param name="lead">How much later than <see cref="Now"/> it is for islands: people are seen a little in the past, but the ground they stand on isn't.</param>
@@ -197,13 +199,26 @@ public sealed partial class GameServer
         PassFlames(arrow, from, end == null ? to : Vector3.Lerp(from, to, met));
         if (end == null)
         {
+            if (arrow.Shot.Rope != 0 && Vector3.Distance(arrow.Flight.From, to) > _options.Data.Ballista!.Length)
+            {
+                Trailed(arrow.Shot.Rope, arrow.Id);
+                End(arrow, after, ArrowEnd.Lost);
+                return false;
+            }
             if (after - arrow.Flight.Birth < ArrowFlight.MostTicks && to.Y > _options.VoidHeight)
                 return true;
+            Trailed(arrow.Shot.Rope, arrow.Id);
             End(arrow, after, ArrowEnd.Lost);
             return false;
         }
         double when = before + met;
         Vector3 place = arrow.Flight.At(when), flying = arrow.Flight.VelocityAt(when);
+        if (end == ArrowEnd.Stuck && Pops(arrow, struck, place, when))
+        {
+            // On through what is left of the balloon
+            arrow.Now = before;
+            return Fly(arrow);
+        }
         if (person != null && steed)
         {
             if (!arrow.Peaceful)
@@ -216,6 +231,8 @@ public sealed partial class GameServer
             arrow.Now = before;
             return Fly(arrow);
         }
+        else if (person != null && _pierced && arrow.Shot.Rope != 0)
+            Spear(arrow, person, flying);
         if (person != null && arrow.By == null && arrow.Shot.OnlyShips)
             HitPrey(person.State.Frame, person.Id);
         End(arrow, when, end.Value, person);
@@ -230,16 +247,23 @@ public sealed partial class GameServer
         if (waiting != 0 && !arrow.Peaceful)
             StrikeWaiting(waiting, arrow.DamageAt(place), arrow.By);
         if (animal != null)
+        {
             Wound(arrow.By!, animal, arrow.DamageAt(place) + arrow.Poison, peaceful: arrow.Peaceful);
+            if (arrow.Shot.Rope != 0 && !arrow.Peaceful)
+                Spear(arrow, animal, flying);
+        }
         // Nobody can be hurt where a peaceful one came from, so nobody could stop whoever burns a house down from there.
         if (end == ArrowEnd.Stuck && arrow.Shot.Breaks > 0f && !(arrow.Peaceful && _options.Data.Combat != null))
         {
+            if (arrow.Shot.Rope != 0)
+                Stick(arrow, struck, Frames.At(struck, when + arrow.Lead).ToLocal(place), Frames.At(struck, when + arrow.Lead).In(flying));
             Smash(place, arrow.Shot.Breaks, onlyWood: arrow.Shot.Look == ShotLook.Fire, struck, when + arrow.Lead, arrow.Shot.OnlyShips);
             if (arrow.By != null)
                 Provoke(struck, arrow.By);
             else
                 HitPrey(struck);
         }
+        Trailed(arrow.Shot.Rope, arrow.Id);
         // Burning ones are gone. Those of bandits break, or hiding from an archer would be a way to get as many as one wants.
         if (end != ArrowEnd.Lost && arrow.By != null && arrow.Shot.Look != ShotLook.FireArrow && Random.Shared.NextSingle() < arrow.Shot.Kind.Arrow?.Keeps && RoomFor(1))
             // Back out of whatever it hit, or it would fall inside a wall.
@@ -261,6 +285,28 @@ public sealed partial class GameServer
         foreach (uint id in arrow.Told)
             if (TryViewer(id, out var p))
                 Send(p.Peer, Delivery.Reliable);
+    }
+
+    /// <summary>Whether the last arrow that reached someone went into them, and they live.</summary>
+    private bool _pierced;
+
+    /// <summary>A bolt with a rope bursts every balloon in its way, whatever holds that up. Returns false if it hit something else, or a balloon that it can't harm.</summary>
+    private bool Pops(Arrow arrow, ushort struck, Vector3 place, double when)
+    {
+        if (arrow.Shot.Rope == 0 || arrow.Peaceful && _options.Data.Combat != null || _options.Data.Raiding is not { } rules || !_ships.TryGetValue(struck, out var ship))
+            return false;
+        (Building Building, Piece Piece, float Distance)? hit = null;
+        foreach (var near in ship.Hull.PiecesNear(Frames.At(struck, when + arrow.Lead).ToLocal(place), 0.4f))
+            if (hit == null || near.Distance < hit.Value.Distance)
+                hit = near;
+        if (hit is not var (building, piece, _) || piece.Shape != PieceShape.Balloon)
+            return false;
+        bool gone = Damage(building, piece, rules.Toughness(piece.Kind, onShip: true) * 1.01f, rules);
+        if (arrow.By != null)
+            Provoke(struck, arrow.By);
+        else
+            HitPrey(struck);
+        return gone;
     }
 
     /// <summary>An arrow reaches someone. Returns false if they dodged it.</summary>
@@ -290,6 +336,7 @@ public sealed partial class GameServer
         if (arrow.By != null && _players.ContainsKey(arrow.By.Id))
             Send(arrow.By.Peer, Delivery.Reliable);
         Send(target.Peer, Delivery.Reliable);
+        _pierced = result == BlowResult.Hit && !killed;
         return result != BlowResult.Dodged;
     }
 

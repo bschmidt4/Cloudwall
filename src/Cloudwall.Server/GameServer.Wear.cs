@@ -211,6 +211,9 @@ public sealed partial class GameServer
         Send(p.Peer, Delivery.Reliable);
     }
 
+    /// <summary>For tests: makes a piece as good as new.</summary>
+    internal void MendPiece(uint piece) => _pieceInfo[piece].Worn = 0.0;
+
     /// <summary>For tests: how worn a piece is, from 0 to 1.</summary>
     internal double WornOf(uint piece) => _pieceInfo[piece].Worn;
 }

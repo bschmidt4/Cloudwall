@@ -144,6 +144,21 @@ public sealed partial class WorldCreatures
         return band;
     }
 
+    /// <summary>One more joins a crew, with a jump if that is how they get there.</summary>
+    internal Creature Recruit(Band band, CreatureRules kind, Vector2 at, float faces, uint tick, float strength, int health, Stance stance = Stance.Free)
+    {
+        var leg = Leg.Standing(tick, at, faces, stance);
+        var c = new Creature(ids?.Invoke() ?? _nextId++, kind, (0, 0), deck?.GroundAt(at.X, at.Y) is { } high && !float.IsNaN(high) ? leg.OnDeck(high) : leg, strength) { Band = band, Frame = frame, Faces = faces };
+        c.Health = Math.Clamp(health, 1, c.Most);
+        c.Busy = stance == Stance.Drops ? tick + Leg.DropTicks : 0;
+        _all[c.Id] = c;
+        band.Living.Add(c);
+        return c;
+    }
+
+    /// <summary>One of a crew leaves this ship for another.</summary>
+    internal void Dispatch(Creature c, uint tick) => Remove(c, killed: false, tick);
+
     /// <summary>One of a crew takes over another post.</summary>
     internal static void Post(Creature c, Vector2 at, float faces, bool works) => (c.Home, c.Faces, c.Works) = (at, faces, works);
 
@@ -296,7 +311,8 @@ public sealed partial class WorldCreatures
         band.Living.Remove(c);
         if (!killed)
         {
-            band.Waiting.Add(c.Rules);
+            if (band.Kind != BandKind.Crew)
+                band.Waiting.Add(c.Rules);
             return;
         }
         float minutes = band.Kind == BandKind.Camp ? _bandits?.Camps.ReturnMinutes ?? 1f : _bandits?.Ambushes.ReturnMinutes ?? 1f;

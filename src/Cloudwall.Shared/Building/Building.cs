@@ -268,6 +268,7 @@ public sealed partial class Building(uint id, Vector3 origin, float yaw, BuildRu
             case PieceShape.Chest:
             case PieceShape.Bed:
             case PieceShape.Cannon:
+            case PieceShape.Ballista:
             case PieceShape.Helm:
             case PieceShape.Sail:
             case PieceShape.Engine:
@@ -345,6 +346,7 @@ public sealed partial class Building(uint id, Vector3 origin, float yaw, BuildRu
                     ? near.Concat(side == 0 ? Line(p.X, p.Level, p.Z + 1, 0, Part.Bottom) : Line(p.X + 1, p.Level, p.Z, 1, Part.Bottom))
                     : away.Concat(Line(p.X, p.Level, p.Z, side, Part.Bottom));
             case PieceShape.HalfWall:
+            case PieceShape.QuarterWall:
                 // It is too low to hold up anything.
                 return Line(p.X, p.Level, p.Z, side, Part.Bottom);
             case PieceShape.Pillar:

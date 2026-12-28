@@ -76,6 +76,8 @@ public partial class CraftView(ClientSession session) : PanelContainer
 
     /// <summary>What the player is making, for when this is closed.</summary>
     public string Doing(double now) => session.Making is not { } m ? ""
+        : m.Recipe == null && session.Data.Ballista is { } ropes && m.Item == ropes.Aims.Ball.Index && m.Ticks == 2 * ropes.CutTicks ? $"Pulling the bolt out {100 * session.MakingProgress(now):0}%"
+        : m.Recipe == null && session.Data.Ballista is { } cuts && m.Item == cuts.Aims.Ball.Index && m.Ticks == cuts.CutTicks ? $"Cutting the rope {100 * session.MakingProgress(now):0}%"
         : $"{(m.Recipe != null ? "Making" : m.Item == session.Data.Cooking?.Makes.Index ? "Cooking" : session.Data.IsBall(session.Data.Items[m.Item]) ? "Loading" : "Repairing")} {session.Data.Items[m.Item].Name.ToLowerInvariant()}{(m.Left > 1 ? $" ({m.Left} left)" : "")} {100 * session.MakingProgress(now):0}%";
 
     private int Have(ItemKind kind)

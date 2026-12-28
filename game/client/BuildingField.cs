@@ -11,9 +11,9 @@ namespace Cloudwall.Game.Client;
 
 /// <summary>Draws buildings. All pieces of one kind in one building are drawn together.</summary>
 /// <param name="ship">Whether its wheel is drawn by itself, because it turns, and its sails can be furled.</param>
-public partial class BuildingField(BuildingMap map, bool ship = false, bool pirates = false) : Node3D
+public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
 {
-    private readonly record struct Form(PieceShape Shape, PieceMaterial Material, bool Open, bool Shallow, bool Pirates = false);
+    private readonly record struct Form(PieceShape Shape, PieceMaterial Material, bool Open, bool Shallow);
 
     private sealed class Drawn
     {
@@ -24,7 +24,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
     private static readonly Dictionary<Form, Mesh> Meshes = [];
     private static readonly Dictionary<(PieceMaterial, int), Material> Tones = [];
     /// <summary>What isn't the same as the light, dark and darkest tones of each material.</summary>
-    private const int Cloth = 3, Seam = 4, Metal = 5, Tiles = 6, Hull = 7, Linen = 8, AllTones = 9;
+    private const int Cloth = 3, Seam = 4, Metal = 5, Tiles = 6, Hull = 7, Linen = 8, Cord = 9, AllTones = 10;
 
     private readonly Dictionary<uint, Drawn> _drawn = [];
     private readonly HashSet<uint> _changed = [];
@@ -44,7 +44,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
         }
     }
     private bool _furled;
-    private bool LooksOpen(Piece p) => p.Open || ship && (p.Shape is PieceShape.Helm or PieceShape.Cannon || PieceForm.IsSail(p.Shape) && _furled);
+    private bool LooksOpen(Piece p) => p.Open || ship && (p.Shape == PieceShape.Helm || PieceForm.IsGun(p.Shape) || PieceForm.IsSail(p.Shape) && _furled);
 
     public override void _Ready()
     {
@@ -87,7 +87,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
             AddChild(drawn.Root);
         }
         // The balloons of ships move by themselves.
-        var groups = building.Pieces.Where(p => !ship || p.Shape != PieceShape.Balloon).GroupBy(p => new Form(p.Shape, p.Kind.Material, LooksOpen(p), p.Shallow, pirates && p.Shape == PieceShape.Balloon)).ToDictionary(g => g.Key, g => g.ToList());
+        var groups = building.Pieces.Where(p => !ship || p.Shape != PieceShape.Balloon).GroupBy(p => new Form(p.Shape, p.Kind.Material, LooksOpen(p), p.Shallow)).ToDictionary(g => g.Key, g => g.ToList());
         foreach (var form in drawn.Parts.Keys.Where(f => !groups.ContainsKey(f)).ToList())
         {
             drawn.Parts.Remove(form, out var part);
@@ -99,7 +99,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
             {
                 drawn.Parts[form] = part = new MultiMeshInstance3D
                 {
-                    Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = MeshOf(form.Shape, form.Material, form.Open, form.Shallow, form.Pirates) },
+                    Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = MeshOf(form.Shape, form.Material, form.Open, form.Shallow) },
                 };
                 drawn.Root.AddChild(part);
             }
@@ -114,18 +114,14 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
 
     // --- What they look like --------------------------------------------------------------------
 
-    /// <summary>What pirates fly under, so that everyone sees from afar who comes.</summary>
-    private static readonly Material Dark = Arts.Stuff("canvas", new Color(0.72f, 0.16f, 0.14f), 3f), Black = Arts.Stuff("canvas", new Color(0.2f, 0.18f, 0.2f), 3f);
-
-    private static Material Tone(PieceMaterial material, int tone, bool pirates = false)
+    private static Material Tone(PieceMaterial material, int tone)
     {
-        if (pirates && tone is (Cloth or Seam))
-            return tone == Cloth ? Dark : Black;
         if (!Tones.TryGetValue((material, tone), out var it))
             Tones[(material, tone)] = it = (material, tone) switch
             {
                 (_, Cloth) => Arts.Stuff("canvas", meters: 3f),
                 (_, Linen) => Arts.Stuff("canvas", meters: 2f),
+                (_, Cord) => Arts.Stuff("bark-palm", new Color(1.2f, 1.05f, 0.8f), 0.4f),
                 (_, Seam) => Arts.Stuff("canvas", new Color(0.95f, 0.45f, 0.25f), 3f),
                 (_, Metal) => Arts.Stuff("iron"),
                 (_, Hull) => Arts.Stuff("ship-hull", new Color(1.5f, 1.4f, 1.3f), 3f, turned: true),
@@ -150,6 +146,9 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
     /// <summary>Only the barrel of a cannon, around what it turns on.</summary>
     public static Mesh Barrel => MeshOf(PieceShape.Cannon, PieceMaterial.Wood, shallow: true);
 
+    /// <summary>The same for a ballista, with its string tight if it is loaded.</summary>
+    public static Mesh Arm(bool loaded) => MeshOf(PieceShape.Ballista, PieceMaterial.Wood, open: loaded, shallow: true);
+
     /// <summary>What balloons are sewn from. Any two of them go together.</summary>
     private static readonly Color[] Dyes =
     [
@@ -160,12 +159,9 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
     private static readonly Mesh?[] Balls = new Mesh?[Patterns];
 
     /// <summary>Puts on the balloon of a piece, around its own middle. Each has two colors and a pattern by chance, but always the same ones, and for everyone.</summary>
-    public static void Dress(MeshInstance3D ball, uint piece, bool pirates)
+    public static void Dress(MeshInstance3D ball, uint piece)
     {
-        uint chance = piece * 2654435761u;
-        chance ^= chance >> 15;
-        int pattern = pirates ? 0 : (int)(chance % Patterns), first = (int)(chance / Patterns % (uint)Dyes.Length);
-        int second = (first + 1 + (int)(chance / (uint)(Patterns * Dyes.Length) % (uint)(Dyes.Length - 1))) % Dyes.Length;
+        var (pattern, first, second) = Dye(piece);
         if (Balls[pattern] is not { } mesh)
         {
             SurfaceTool cloth = new(), seam = new(), knot = new();
@@ -180,16 +176,27 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
             Balls[pattern] = mesh = whole;
         }
         ball.Mesh = mesh;
-        ball.SetSurfaceOverrideMaterial(0, pirates ? Dark : Arts.Stuff("canvas", Dyes[first], 3f));
-        ball.SetSurfaceOverrideMaterial(1, pirates ? Black : Arts.Stuff("canvas", Dyes[second], 3f));
+        ball.SetSurfaceOverrideMaterial(0, Arts.Stuff("canvas", Dyes[first], 3f));
+        ball.SetSurfaceOverrideMaterial(1, Arts.Stuff("canvas", Dyes[second], 3f));
     }
+
+    private static (int Pattern, int First, int Second) Dye(uint piece)
+    {
+        uint chance = piece * 2654435761u;
+        chance ^= chance >> 15;
+        int first = (int)(chance / Patterns % (uint)Dyes.Length);
+        return ((int)(chance % Patterns), first, (first + 1 + (int)(chance / (uint)(Patterns * Dyes.Length) % (uint)(Dyes.Length - 1))) % Dyes.Length);
+    }
+
+    /// <summary>Both colors of the same balloon.</summary>
+    public static (Color One, Color Other) DyesOf(uint piece) => Dye(piece) is var (_, one, other) ? (Dyes[one], Dyes[other]) : default;
 
     private static readonly Vector3 BallSize = new(1.32f, 1.25f, 1.32f);
 
     /// <param name="open">Doors stand open, sails are furled, helms have no wheel, and cannons no barrel.</param>
-    public static Mesh MeshOf(PieceShape shape, PieceMaterial material, bool open = false, bool shallow = false, bool pirates = false)
+    public static Mesh MeshOf(PieceShape shape, PieceMaterial material, bool open = false, bool shallow = false)
     {
-        var form = new Form(shape, material, open, shallow, pirates);
+        var form = new Form(shape, material, open, shallow);
         if (Meshes.TryGetValue(form, out var done))
             return done;
         var whole = new ArrayMesh();
@@ -282,7 +289,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
         }
         else if (shape == PieceShape.Cannon)
         {
-            Vector3 size = PieceForm.CannonSize.ToGodot(), at = PieceForm.Middle(shape).ToGodot(), pivot = Cloudwall.Shared.Sim.ShipCannon.Pivot.ToGodot();
+            Vector3 size = PieceForm.CannonSize.ToGodot(), at = PieceForm.Middle(shape).ToGodot(), pivot = Cloudwall.Shared.Sim.ShipCannon.Pivot(shape).ToGodot();
             if (!shallow)
             {
                 Box(2, new Vector3(0, 0.12f, at.Z), new Vector3(size.X, 0.24f, size.Z));
@@ -304,6 +311,45 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
             }
             if (!open)
                 Box(2, barrel + new Vector3(0, 0, -muzzle), new Vector3(0.2f, 0.2f, 0.02f));
+        }
+        else if (shape == PieceShape.Ballista)
+        {
+            Vector3 size = PieceForm.CannonSize.ToGodot(), at = PieceForm.Middle(shape).ToGodot(), pivot = Cloudwall.Shared.Sim.ShipCannon.Pivot(shape).ToGodot();
+            if (!shallow)
+            {
+                Box(2, new Vector3(0, 0.1f, at.Z), new Vector3(size.X, 0.2f, size.Z));
+                Box(2, new Vector3(0, pivot.Y / 2f, pivot.Z), new Vector3(0.3f, pivot.Y - 0.3f, 0.3f));
+                Box(Metal, new Vector3(0, pivot.Y - 0.28f, pivot.Z), new Vector3(0.38f, 0.14f, 0.38f));
+                // Struts, and a drum with the rope on it
+                foreach (float side in new[] { -1f, 1f })
+                {
+                    Box(0, new Vector3(0, 0.38f, pivot.Z + side * 0.27f), new Vector3(0.12f, 0.6f, 0.12f), new Basis(Vector3.Right, -side * 0.6f));
+                    Box(1, new Vector3(side * 0.34f, 0.38f, pivot.Z + 0.5f), new Vector3(0.08f, 0.46f, 0.42f));
+                }
+                for (int i = 0; i < 2; i++)
+                    Box(Cord, new Vector3(0, 0.42f, pivot.Z + 0.5f), new Vector3(0.58f, 0.32f, 0.32f), new Basis(Vector3.Right, i * Mathf.Pi / 4f));
+            }
+            // What turns: with a tight string if only that is wanted, and it is loaded
+            if (shallow || !open)
+            {
+                Vector3 arm = shallow ? Vector3.Zero : pivot;
+                bool tight = shallow && open;
+                Box(2, arm + new Vector3(0, -0.12f, -0.15f), new Vector3(0.24f, 0.18f, 2.3f));
+                foreach (float side in new[] { -1f, 1f })
+                {
+                    Box(0, arm + new Vector3(side * 0.09f, 0f, -0.15f), new Vector3(0.06f, 0.1f, 2.2f));
+                    // The bow, which bends back while the string is tight
+                    Vector3 root = arm + new Vector3(side * 0.12f, 0f, -0.95f), elbow = root + new Vector3(side * 0.62f, 0f, tight ? 0.2f : 0.04f), tip = elbow + new Vector3(side * 0.42f, 0f, tight ? 0.4f : 0.2f), nock = arm + new Vector3(0f, 0.02f, tight ? 0.72f : -0.5f);
+                    void Beam(int tone, Vector3 a, Vector3 b, float thick, float tall) =>
+                        Box(tone, (a + b) / 2f, new Vector3(thick, tall, a.DistanceTo(b) + thick * 0.4f), Basis.LookingAt(b - a, Vector3.Up));
+                    Beam(2, root, elbow, 0.16f, 0.2f);
+                    Beam(0, elbow, tip, 0.1f, 0.15f);
+                    Box(Metal, elbow, new Vector3(0.18f, 0.23f, 0.16f));
+                    Beam(Cord, tip, nock, 0.035f, 0.035f);
+                }
+                Box(Metal, arm + new Vector3(0, -0.02f, -0.95f), new Vector3(0.36f, 0.4f, 0.14f));
+                Box(Metal, arm + new Vector3(0, -0.1f, 0.85f), new Vector3(0.5f, 0.1f, 0.1f));
+            }
         }
         else if (shape == PieceShape.Post)
         {
@@ -346,8 +392,8 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
             foreach (var box in PieceForm.Boxes(shape, open, shallow))
                 Box(shape switch { PieceShape.Roof => Tiles, PieceShape.Door => 1, _ => 0 }, box.Center.ToGodot(), box.Size.ToGodot(), new Basis(new Quaternion(box.Turn.X, box.Turn.Y, box.Turn.Z, box.Turn.W)));
             // A dark frame shows where one piece ends and the next begins.
-            if (shape is PieceShape.Wall or PieceShape.HalfWall or PieceShape.Window or PieceShape.Doorway)
-                foreach (float y in new[] { 0.06f, (shape == PieceShape.HalfWall ? PieceForm.HalfHeight : PieceForm.Grid) - 0.06f })
+            if (PieceForm.IsLow(shape) || shape is PieceShape.Wall or PieceShape.Window or PieceShape.Doorway)
+                foreach (float y in new[] { 0.06f, PieceForm.WallHeight(shape) - 0.06f })
                     if (shape != PieceShape.Doorway || y > 1f)
                         Box(2, new Vector3(0, y, 0), new Vector3(PieceForm.Grid, 0.12f, PieceForm.Thick + 0.04f));
             if (shape == PieceShape.Doorway)
@@ -368,7 +414,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
             int before = mesh.GetSurfaceCount();
             tones[i].Commit(mesh);
             if (mesh.GetSurfaceCount() > before)
-                mesh.SurfaceSetMaterial(before, Tone(material, i, pirates));
+                mesh.SurfaceSetMaterial(before, Tone(material, i));
         }
         return Meshes[form] = mesh;
     }
@@ -394,7 +440,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false, bool pira
                 }
     }
 
-    private static void AddBox(SurfaceTool tool, Vector3 center, Vector3 size, Basis turn)
+    public static void AddBox(SurfaceTool tool, Vector3 center, Vector3 size, Basis turn)
     {
         for (int axis = 0; axis < 3; axis++)
             foreach (float sign in new[] { -1f, 1f })

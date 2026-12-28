@@ -10,7 +10,7 @@ using NVector3 = System.Numerics.Vector3;
 namespace Cloudwall.Game.Client;
 
 /// <summary>Draws the balloons of one ship, each on its rope. A child of what carries the ship.</summary>
-public partial class BalloonField(BuildingMap hull, bool pirates) : Node3D
+public partial class BalloonField(BuildingMap hull) : Node3D
 {
     /// <summary>In meters per second, where it blows as hard as over the void.</summary>
     private const float Wind = 2.2f;
@@ -21,7 +21,7 @@ public partial class BalloonField(BuildingMap hull, bool pirates) : Node3D
     private readonly MultiMeshInstance3D _ropes = new() { Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = Link } };
     private bool _changed = true;
 
-    public BalloonField() : this(null!, false) { }
+    public BalloonField() : this(null!) { }
 
     /// <summary>For checks: how far any of them is from where it would rest, at most.</summary>
     public float Farthest { get; private set; }
@@ -60,7 +60,7 @@ public partial class BalloonField(BuildingMap hull, bool pirates) : Node3D
             }
             for (int i = 0; i < _balls.Count; i++)
                 if (_balls[i].Visible = i < _sway.Count)
-                    BuildingField.Dress(_balls[i], _sway.Ids[i], pirates);
+                    BuildingField.Dress(_balls[i], _sway.Ids[i]);
             _ropes.Multimesh.InstanceCount = _sway.Count * (SwayingBalloons.Points - 1);
         }
         if (_sway.Count == 0)

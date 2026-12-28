@@ -52,7 +52,7 @@ public partial class IconShot(string only) : Node
         {
             "glider" => Arts.Model("glider"),
             "silk_glider" => Tinted("glider", new Color(0.75f, 0.95f, 1.15f)),
-            "hatch" => Hatch(), "cart" => new CartModel(), "campfire" => Lit(), "cannon" => new CannonModel(), "boat" => Arts.Model("longboat"), "canoe" or "raft" or "pot" => Arts.Model(kind.Id), "pan" => Arts.Model(kind.Id, degrees: new Vector3(20, 30, 0)),
+            "hatch" => Hatch(), "cart" => new CartModel(), "campfire" => Lit(), "cannon" => new CannonModel(), "harpoon" => Harpoon(), "boat" => Arts.Model("longboat"), "canoe" or "raft" or "pot" => Arts.Model(kind.Id), "pan" => Arts.Model(kind.Id, degrees: new Vector3(20, 30, 0)),
             _ => data.Pieces.FirstOrDefault(p => p.Item == kind) is { } piece ? new MeshInstance3D { Mesh = BuildingField.MeshOf(piece.Shape, piece.Material, shallow: Shared.Building.Prow.Is(piece.Shape)) } : null,
         };
         if (model == null)
@@ -75,6 +75,16 @@ public partial class IconShot(string only) : Node
             Part(new Vector3(0.72f, 0.1f, 1.5f), "planks", new Vector3(side * 0.42f, 0.14f, 0f));
             Part(new Vector3(0.1f, 0.06f, 0.4f), "iron", new Vector3(side * 0.14f, 0.22f, 0f));
         }
+        return all;
+    }
+
+    private static Node3D Harpoon()
+    {
+        var bolt = Harpoons.Bolt();
+        bolt.Basis = Basis.LookingAt(new Vector3(-0.75f, 0.65f, 0.2f), Vector3.Up);
+        bolt.Scale = new Vector3(1.7f, 1.7f, 1f);
+        var all = new Node3D();
+        all.AddChild(bolt);
         return all;
     }
 

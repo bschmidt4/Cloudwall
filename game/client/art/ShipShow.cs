@@ -60,8 +60,8 @@ public partial class ShipShow(string folder, string only) : Node3D
         GD.Print($"[ships] {name}: {hull.Pieces.Count} pieces, {shape.Grams / 1000} kg, lifts {shape.LiftGrams / 1000} kg, climbs {data.Ships!.Rise(shape):0.0} m/s, {data.Ships.Speed(shape.Engines + shape.Sails * 0.6f, shape):0.0} m/s fast");
         _ship = new Node3D();
         AddChild(_ship);
-        _ship.AddChild(new BuildingField(map, ship: true, pirates: !own));
-        var balloons = new BalloonField(map, pirates: !own);
+        _ship.AddChild(new BuildingField(map, ship: true));
+        var balloons = new BalloonField(map);
         _ship.AddChild(balloons);
         _balloons.Add(balloons);
         Vector3 low = Vector3.One * 1000f, high = -low;
@@ -72,7 +72,15 @@ public partial class ShipShow(string folder, string only) : Node3D
             if (piece.Shape == PieceShape.Helm)
                 _ship.AddChild(new MeshInstance3D { Mesh = BuildingField.Wheel, Transform = at.TranslatedLocal(BuildingField.Hub) });
             else if (piece.Shape == PieceShape.Cannon)
-                _ship.AddChild(new MeshInstance3D { Mesh = BuildingField.Barrel, Transform = at.TranslatedLocal(ShipCannon.Pivot.ToGodot()) });
+                _ship.AddChild(new MeshInstance3D { Mesh = BuildingField.Barrel, Transform = at.TranslatedLocal(ShipCannon.Pivot(PieceShape.Cannon).ToGodot()) });
+            else if (piece.Shape == PieceShape.Ballista)
+            {
+                var arm = new MeshInstance3D { Mesh = BuildingField.Arm(loaded: true), Transform = at.TranslatedLocal(ShipCannon.Pivot(PieceShape.Ballista).ToGodot()) };
+                var bolt = Harpoons.Bolt();
+                bolt.Position = new Vector3(0f, 0.03f, 0.7f - ShipRope.Bolt);
+                arm.AddChild(bolt);
+                _ship.AddChild(arm);
+            }
         }
         // Someone on the lowest deck and the highest one, to see how large it is
         foreach (var floor in new[] { hull.Pieces.First(), hull.Pieces.Where(p => p.Shape == PieceShape.Floor).MaxBy(p => p.At.Level) ?? hull.Pieces.First() })

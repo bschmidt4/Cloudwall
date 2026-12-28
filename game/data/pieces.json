@@ -1,6 +1,6 @@
 [
   // What can be built. "item" is from items.json, where each must be large. Saved worlds use the item's id.
-  // "shape" is foundation, floor, wall, window, doorway, door, stairs, roof, gable, pillar, halfwall, chest, hatch, bed or post, and for ships cannon, keel, balloon, sail, engine, helm, mastsail, prow, wideprow,
+  // "shape" is foundation, floor, wall, window, doorway, door, stairs, roof, gable, pillar, halfwall, quarterwall, chest, hatch, bed or post, and for ships cannon, keel, balloon, sail, engine, helm, mastsail, prow, wideprow,
   // greatprow, halfprow, halfwideprow or halfgreatprow.
   // "material" is wood or stone: stone can only be held up by stone, and can't be climbed.
   // "on" is land, ships or both, and land if left out. A ship is as heavy as its pieces are as items.
@@ -9,6 +9,7 @@
   { "item": "wood_floor", "shape": "floor", "material": "wood", "on": "both" },
   { "item": "wood_wall", "shape": "wall", "material": "wood", "on": "both" },
   { "item": "wood_half_wall", "shape": "halfwall", "material": "wood", "on": "both" },
+  { "item": "wood_quarter_wall", "shape": "quarterwall", "material": "wood", "on": "both" },
   { "item": "wood_window", "shape": "window", "material": "wood", "on": "both" },
   { "item": "wood_doorway", "shape": "doorway", "material": "wood", "on": "both" },
   { "item": "wood_door", "shape": "door", "material": "wood", "on": "both" },
@@ -20,6 +21,7 @@
   { "item": "stone_floor", "shape": "floor", "material": "stone" },
   { "item": "stone_wall", "shape": "wall", "material": "stone" },
   { "item": "stone_half_wall", "shape": "halfwall", "material": "stone" },
+  { "item": "stone_quarter_wall", "shape": "quarterwall", "material": "stone" },
   { "item": "stone_window", "shape": "window", "material": "stone" },
   { "item": "stone_doorway", "shape": "doorway", "material": "stone" },
   { "item": "stone_stairs", "shape": "stairs", "material": "stone" },
@@ -40,5 +42,6 @@
   { "item": "engine", "shape": "engine", "material": "wood", "on": "ships", "push": 2 },
   { "item": "helm", "shape": "helm", "material": "wood", "on": "ships" },
   { "item": "mooring_post", "shape": "post", "material": "wood" },
-  { "item": "ship_cannon", "shape": "cannon", "material": "wood", "on": "ships" }
+  { "item": "ship_cannon", "shape": "cannon", "material": "wood", "on": "ships" },
+  { "item": "ship_ballista", "shape": "ballista", "material": "wood", "on": "ships" }
 ]

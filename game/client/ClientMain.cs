@@ -36,6 +36,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private IslandField _islands = null!;
     private ShipField _ships = null!;
     private Rocking _rocking = null!;
+    private TetherField _tethers = null!;
     private ObjectField? _objects;
     private CreatureField? _creatures;
     private ArrowField _arrows = null!;
@@ -201,8 +202,13 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (struck.By != _session.LocalId)
                 _others.GetValueOrDefault(struck.By)?.Swing();
         };
-        _session.PieceStruck += (by, piece, _, _) =>
+        _session.PieceStruck += (by, piece, worn, _) =>
         {
+            if (worn >= 1f && _session.FindPiece(piece) is { Piece.Shape: Cloudwall.Shared.Building.PieceShape.Balloon, Ship: { } burst } popped)
+            {
+                var (one, other) = BuildingField.DyesOf(piece);
+                _guns.Pop(burst.PlacedAt(_session.FrameNow, _session.Frames).ToWorld(popped.Building.MiddleOf(popped.Piece)).ToGodot(), one, other);
+            }
             Vector3? hitter = by == _session.LocalId ? _self.Position : _others.GetValueOrDefault(by)?.Position;
             _ships.Hit(piece, hitter);
             // Blows from close by are only those of axes.
@@ -222,9 +228,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 _others.GetValueOrDefault(by)?.Swing();
         };
         AddChild(_guns = new GunField(_session, _charges, _collision));
-        _arrows.Fired += (at, way) =>
+        AddChild(_tethers = new TetherField(_session, _arrows, _rocking, _charges, id => id == _session.LocalId ? _self : _others.GetValueOrDefault(id), kind => _creatures!.Person(kind)));
+        _guns.Ends = _tethers.Ends;
+        _arrows.Fired += (at, way, look) =>
         {
-            _guns.Blast(at, way);
+            _guns.Blast(at, way, look);
             _ships.Fired(at, way);
             _objects?.Fired(at, way);
         };
@@ -355,6 +363,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "shipwright" or "stowaway" or "salvager" ? new ShipwrightPilot(_session, role)
                     : role == "deckhand" ? new ShipPilot(_session, args.Get("name", ""), args.Get("deckhands", 4), _ships)
                     : role is "captain" or "sailmate" or "docker" ? new CaptainPilot(_session, role, _ships, Prompt)
+                    : role is "harpooner" or "harpooned" or "far-harpooner" or "far-harpooned" ? new HarpoonPilot(_session, role.EndsWith("harpooner"), role.StartsWith("far-"), Prompt, _guns, _tethers, _rocking)
                     : role is "broadsider" or "carpenter" ? new BroadsidePilot(_session, role, Prompt, _guns, () => _hud.Jobs.Text)
                     : role is "smuggler" or "lodger" ? new PiratePilot(_session, role, Prompt, () => _hud.Jobs.Text)
                     : role == "rafter" ? new RaftPilot(_session)
@@ -755,6 +764,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             // A cannon beside it must not go off instead.
             if (_build?.Active == true || !_guns.Use())
                 _build?.Turn();
+        }
+        else if (key == Key.X && _guns.PullOut())
+        {
         }
         else if (key == Key.X)
         {
@@ -1436,6 +1448,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     {
         _rocking.Move(now, real, _weather.Wind, _build?.Plans == true ? mine : (ushort)0, passed);
         _ships.Rock(_rocking);
+        _tethers.Draw(now, passed);
         _creatures?.Rock(_rocking);
         _objects?.Rock(_rocking);
         foreach (var (id, other) in _others)

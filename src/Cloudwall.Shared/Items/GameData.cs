@@ -202,11 +202,15 @@ public sealed partial class GameData
     public CannonRules? Cannon { get; }
     /// <summary>For those that are built on ships.</summary>
     public CannonRules? ShipCannon { get; }
+    /// <summary>What shoots a bolt with a rope at another ship.</summary>
+    public BallistaRules? Ballista { get; }
+    /// <summary>How what is built on a ship is aimed and loaded, or null if it doesn't shoot.</summary>
+    public CannonRules? GunOf(PieceShape shape) => shape switch { PieceShape.Cannon => ShipCannon, PieceShape.Ballista => Ballista?.Aims, _ => null };
     private readonly Dictionary<ushort, ItemKind> _emptied = [];
     /// <summary>What a loaded gun is after a shot, or null for anything else.</summary>
     public ItemKind? Emptied(ItemKind gun) => _emptied.GetValueOrDefault(gun.Index);
     /// <summary>Whether this is shot out of a gun or cannon.</summary>
-    public bool IsBall(ItemKind kind) => kind == Cannon?.Ball || Items.Any(i => i.Loads?.Ball == kind);
+    public bool IsBall(ItemKind kind) => kind == Cannon?.Ball || kind == Ballista?.Aims.Ball || Items.Any(i => i.Loads?.Ball == kind);
     /// <summary>Null if there is only stone in rock.</summary>
     public MineralRules? Minerals { get; }
     /// <summary>Null if there are no clans.</summary>
@@ -243,6 +247,8 @@ public sealed partial class GameData
     private sealed record GunLine([property: JsonRequired] string Into, [property: JsonRequired] string Powder, [property: JsonRequired] string Ball, [property: JsonRequired] float Seconds);
     private sealed record CannonLine([property: JsonRequired] string Powder, [property: JsonRequired] int PowderEach, [property: JsonRequired] string Ball, [property: JsonRequired] float LoadSeconds,
         [property: JsonRequired] float Damage, [property: JsonRequired] float Speed, [property: JsonRequired] float Turn, [property: JsonRequired] float Lowest, [property: JsonRequired] float Highest, AimLine? Ship = null);
+    private sealed record BallistaLine([property: JsonRequired] string Bolt, [property: JsonRequired] float LoadSeconds, [property: JsonRequired] float Damage, [property: JsonRequired] float Speed,
+        [property: JsonRequired] float Turn, [property: JsonRequired] float Lowest, [property: JsonRequired] float Highest, [property: JsonRequired] float Rope, [property: JsonRequired] float Reel, [property: JsonRequired] float CutSeconds, [property: JsonRequired] float Stab, [property: JsonRequired] float Drag);
     private sealed record AimLine([property: JsonRequired] float Turn, [property: JsonRequired] float Lowest, [property: JsonRequired] float Highest);
     private sealed record RecipeLine(
         [property: JsonRequired] string Makes, [property: JsonRequired] Dictionary<string, int> Needs, [property: JsonRequired] decimal Seconds,
@@ -273,7 +279,7 @@ public sealed partial class GameData
     private sealed record CookLine(string Makes, int PerPortion, int MinutesEach, int MostMinutes, float SipSeconds, float Warms, float Cools, float Heals, float Strong, float Sturdy, float Filling, float Queasy);
     private sealed record RulesFile([property: JsonRequired] PackLine Pack, [property: JsonRequired] int DropMinutes, GatherLine? Gathering = null, HaulRules? Hauling = null,
         int LargeDropHours = 24, int LogDays = 14, int StandDays = 30, BuildRules? Building = null, LivingLine? Living = null, WildLine? Wild = null, FireRules? Fires = null, CookLine? Cooking = null, AnimalLine? Animals = null,
-        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null, IslandRules? Islands = null, FlyerRules? Flyers = null, TreasureLine? Treasure = null, TraitRules? Traits = null, PowerRules? Powers = null, VoiceRules? Voice = null, ClanRules? Clans = null, RaidRules? Raiding = null, MineralLine? Minerals = null, CannonLine? Cannon = null, TradeLine? Trade = null, BanditsLine? Bandits = null, ShipRules? Ships = null);
+        FishLine? Fishing = null, FarmLine? Farming = null, ForestLine? Forest = null, WeatherLine? Weather = null, WearLine? Wear = null, TunnelRules? Tunnels = null, CombatRules? Combat = null, SleepRules? Sleep = null, IslandRules? Islands = null, FlyerRules? Flyers = null, TreasureLine? Treasure = null, TraitRules? Traits = null, PowerRules? Powers = null, VoiceRules? Voice = null, ClanRules? Clans = null, RaidRules? Raiding = null, MineralLine? Minerals = null, CannonLine? Cannon = null, BallistaLine? Ballista = null, TradeLine? Trade = null, BanditsLine? Bandits = null, ShipRules? Ships = null);
     private sealed record CaveLine([property: JsonRequired] string Item, [property: JsonRequired] float Chance);
     private sealed record BoulderLine([property: JsonRequired] string Item, [property: JsonRequired] int Least, [property: JsonRequired] int Most, float Chance = 1f);
     private sealed record MineralLine([property: JsonRequired] CaveLine Cave, [property: JsonRequired] Dictionary<string, CaveLine> Caves, [property: JsonRequired] Dictionary<string, BoulderLine[]> Boulders);
@@ -521,6 +527,16 @@ public sealed partial class GameData
                 Check(aim.Turn is >= 0f and <= 45f && aim.Lowest is >= -30f and <= 0f && aim.Highest is >= 0f and <= 60f, "rules.json: cannon: ship: turn must be 0 to 45, lowest -30 to 0 and highest 0 to 60.");
                 ShipCannon = Cannon with { Turn = aim.Turn, Lowest = aim.Lowest, Highest = aim.Highest };
             }
+        }
+        if (file.Ballista is { } ballista)
+        {
+            var bolt = Named(ballista.Bolt, "ballista");
+            Ballista = new BallistaRules(new CannonRules(bolt, 0, bolt, Ticks(ballista.LoadSeconds, "ballista"), ballista.Damage, ballista.Speed, ballista.Turn, ballista.Lowest, ballista.Highest),
+                ballista.Rope, ballista.Reel, Ticks(ballista.CutSeconds, "ballista"), ballista.Stab, ballista.Drag);
+            Check(ballista.Stab is >= 0f and <= 1000f && ballista.Drag is >= 2f and <= 30f, "rules.json: ballista: stab must be 0 to 1000 and drag 2 to 30.");
+            Check(ballista.Damage is >= 0f and <= 100_000f && ballista.Speed is >= 10f and <= 300f && ballista.Rope is >= 10f and <= 150f && ballista.Reel is >= 0.5f and <= 10f,
+                "rules.json: ballista: damage must be 0 to 100000, speed 10 to 300, rope 10 to 150 and reel 0.5 to 10.");
+            Check(ballista.Turn is >= 0f and <= 45f && ballista.Lowest is >= -30f and <= 0f && ballista.Highest is >= 0f and <= 60f, "rules.json: ballista: turn must be 0 to 45, lowest -30 to 0 and highest 0 to 60.");
         }
         Pieces = ReadPieces(pieces);
         Raiding = file.Raiding;
@@ -1013,8 +1029,9 @@ public sealed partial class GameData
             Check(!ships || Ships != null, "rules.json: there are pieces for ships, but no \"ships\".");
             Check(!ships || shape is not (PieceShape.Foundation or PieceShape.Hatch) && line.Material == "wood", $"pieces.json: {line.Item} can't be on ships. Only wood can, and no foundations.");
             Check(shape != PieceShape.Cannon || ShipCannon != null, $"pieces.json: {line.Item} is a cannon on ships, so rules.json needs \"ship\" in \"cannon\".");
+            Check(shape != PieceShape.Ballista || Ballista != null, $"pieces.json: {line.Item} needs \"ballista\" in rules.json.");
             Check(!ships || shape != PieceShape.Post, $"pieces.json: {line.Item} is what ships are moored to, so it can't be on one.");
-            Check(land == !(shape is PieceShape.Keel or PieceShape.Balloon or PieceShape.Sail or PieceShape.Engine or PieceShape.Helm or PieceShape.Cannon or PieceShape.MastSail || Prow.Is(shape)), $"pieces.json: a {line.Shape} must be on {(land ? "ships" : "land")}.");
+            Check(land == !(shape is PieceShape.Keel or PieceShape.Balloon or PieceShape.Sail or PieceShape.Engine or PieceShape.Helm or PieceShape.Cannon or PieceShape.Ballista or PieceShape.MastSail || Prow.Is(shape)), $"pieces.json: a {line.Shape} must be on {(land ? "ships" : "land")}.");
             Check(shape == PieceShape.Balloon ? line.Lift is >= 1 and <= 10_000 : line.Lift == 0, $"pieces.json: only balloons lift anything, 1 to 10000 kg, not {line.Item}.");
             Check(PieceForm.IsSail(shape) || shape == PieceShape.Engine ? line.Push is >= 0.01f and <= 100f : line.Push == 0f, $"pieces.json: only sails and engines push, 0.01 to 100, not {line.Item}.");
             var kind = new PieceKind((byte)all.Count, item, shape, line.Material == "stone" ? PieceMaterial.Stone : PieceMaterial.Wood, land, ships, line.Lift, line.Push);

@@ -62,6 +62,7 @@
   { "makes": "wood_foundation", "needs": { "plank": 6 }, "seconds": 4, "at": "bench" },
   { "makes": "wood_floor", "needs": { "plank": 4 }, "seconds": 3, "at": "bench" },
   { "makes": "wood_half_wall", "needs": { "plank": 2 }, "seconds": 2, "at": "bench" },
+  { "makes": "wood_quarter_wall", "needs": { "plank": 1 }, "seconds": 1, "at": "bench" },
   { "makes": "wood_wall", "needs": { "plank": 4 }, "seconds": 3, "at": "bench" },
   { "makes": "wood_window", "needs": { "plank": 4 }, "seconds": 3, "at": "bench" },
   { "makes": "wood_doorway", "needs": { "plank": 4 }, "seconds": 3, "at": "bench" },
@@ -78,6 +79,7 @@
   { "makes": "stone_foundation", "needs": { "stone": 14 }, "seconds": 6, "at": "bench" },
   { "makes": "stone_floor", "needs": { "stone": 10 }, "seconds": 5, "at": "bench" },
   { "makes": "stone_half_wall", "needs": { "stone": 5 }, "seconds": 3, "at": "bench" },
+  { "makes": "stone_quarter_wall", "needs": { "stone": 3 }, "seconds": 2, "at": "bench" },
   { "makes": "stone_wall", "needs": { "stone": 10 }, "seconds": 5, "at": "bench" },
   { "makes": "stone_window", "needs": { "stone": 9 }, "seconds": 5, "at": "bench" },
   { "makes": "stone_doorway", "needs": { "stone": 9 }, "seconds": 5, "at": "bench" },
@@ -97,5 +99,7 @@
   { "makes": "engine", "needs": { "iron": 8, "stone": 10, "plank": 4 }, "seconds": 20, "at": "bench" },
   { "makes": "helm", "needs": { "plank": 4, "iron": 1 }, "seconds": 6, "at": "bench" },
   { "makes": "ship_cannon", "needs": { "iron": 12, "plank": 6 }, "seconds": 25, "at": "bench" },
+  { "makes": "ship_ballista", "needs": { "plank": 10, "iron": 4, "hide": 3 }, "seconds": 20, "at": "bench" },
+  { "makes": "harpoon", "needs": { "iron": 1, "branch": 2, "hide": 1 }, "seconds": 5, "at": "bench" },
   { "makes": "mooring_post", "needs": { "plank": 6, "iron": 1 }, "seconds": 6, "at": "bench" }
 ]

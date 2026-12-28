@@ -7,7 +7,10 @@ namespace Cloudwall.Shared.Sim;
 public static class ShipCannon
 {
     /// <summary>What the barrel turns around, high enough to fire through a window or over half a wall, from the middle of its cell.</summary>
-    public static readonly Vector3 Pivot = new(0f, 1.68f, -0.7f);
+    private static readonly Vector3 High = new(0f, 1.68f, -0.7f);
+    /// <summary>The same for a ballista, just below the chest of whoever stands behind it, so that it only shoots over a quarter of a wall.</summary>
+    private static readonly Vector3 Low = new(0f, 1.05f, -0.7f);
+    public static Vector3 Pivot(PieceShape gun) => gun == PieceShape.Ballista ? Low : High;
     /// <summary>How far the end of the barrel is from there.</summary>
     public const float Muzzle = 1.5f;
     /// <summary>How near its solid parts someone has to be to use it.</summary>
@@ -18,7 +21,7 @@ public static class ShipCannon
     public static Vector3 Middle(Building.Building hull, Piece cannon)
     {
         var (at, turn) = hull.PoseOf(cannon.Shape, cannon.At);
-        return at + Vector3.Transform(Pivot, turn);
+        return at + Vector3.Transform(Pivot(cannon.Shape), turn);
     }
 
     /// <summary>The way it points while nobody aims it.</summary>

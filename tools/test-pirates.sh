@@ -9,7 +9,7 @@ PORT="${1:-8411}"
 T=$(mktemp -d); W=$(cygpath -m "$T" 2>/dev/null || echo "$T")
 trap 'kill $(jobs -p) 2>/dev/null; wait 2>/dev/null; rm -rf "$T"' EXIT
 mkdir "$T/data"; cp game/data/*.json "$T/data"
-sed -i 's/"loadSeconds": 16, "miss": 3, "strength": 1.3/"loadSeconds": 5, "miss": 1, "strength": 1/; s/"crew": { "bandits": 3, "archers": 2, "chiefs": 1 }/"crew": { "bandits": 2, "archers": 1 }/' "$T/data/rules.json"
+sed -i 's/"loadSeconds": 7, "miss": 4, "strength": 1.3/"loadSeconds": 5, "miss": 1, "strength": 1/; s/"crew": { "bandits": 3, "archers": 2, "chiefs": 1 }/"crew": { "bandits": 2, "archers": 1 }/' "$T/data/rules.json"
 "$G" --headless --path game -- --server --map testland --no-islands --weather clear --time 0.3 --start 0 --no-caves --shortcuts --pirates --data "$W/data" --world "$W/world.db" --port $PORT > "$T/server.log" 2>&1 &
 "$G" --headless --path game -- --server --map testland --island-seed 4 --weather clear --time 0.3 --start 0 --no-caves --shortcuts --world "$W/islands.db" --port $((PORT+2)) > "$T/islands.log" 2>&1 &
 ready "$T/server.log" && ready "$T/islands.log" || exit 1

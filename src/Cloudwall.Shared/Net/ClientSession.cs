@@ -1026,6 +1026,12 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    /// <summary>Ropes between ships and behind bolts that are in the air.</summary>
+    public IReadOnlyCollection<ShipRope> Ropes => _ropes.Values;
+    private readonly Dictionary<uint, ShipRope> _ropes = [];
+    /// <summary>A rope was shot, holds now or is gone: what it was before, and what it is now.</summary>
+    public event Action<ShipRope, ShipRope>? RopeChanged;
+
     /// <summary>A mooring post told where all of their ships are.</summary>
     public event Action<IReadOnlyList<ShipSpot>>? ShipsFound;
 
@@ -1403,6 +1409,8 @@ public sealed class ClientSession : IDisposable
                     }
                     Frames.RemoveShip(sailed);
                     _shipStates.Remove(sailed);
+                    foreach (uint loose in _ropes.Values.Where(rope => rope.From == sailed || rope.To == sailed).Select(rope => rope.Id).ToList())
+                        _ropes.Remove(loose);
                 }
                 break;
             case MessageType.ShipState:
@@ -1558,6 +1566,19 @@ public sealed class ClientSession : IDisposable
                 if (((FlyerNews)r.Byte(), new FlyerKind(r.VarUInt()), (int)r.Byte()) is var (news, about, much) && !r.Failed)
                     FlyerTold?.Invoke(news, about, much);
                 break;
+            case MessageType.ShipRope:
+            {
+                var rope = new ShipRope(r.VarUInt(), r.VarUInt(), r.UInt16(), r.VarUInt(), r.UInt16(), r.Vector3(), r.Vector3(), r.VarUInt(), r.Byte(), r.VarUInt());
+                if (r.Failed || !float.IsFinite(rope.At.LengthSquared() + rope.Way.LengthSquared()))
+                    break;
+                var before = _ropes.GetValueOrDefault(rope.Id);
+                if (rope.Gone)
+                    _ropes.Remove(rope.Id);
+                else
+                    _ropes[rope.Id] = rope;
+                RopeChanged?.Invoke(before, rope);
+                break;
+            }
             case MessageType.PirateNews:
                 if (((PirateNews)r.Byte(), r.UInt16()) is var (told2, pirates) && !r.Failed && Enum.IsDefined(told2))
                 {
@@ -2141,8 +2162,8 @@ public sealed class ClientSession : IDisposable
             && predictedThen.Burden == self.Burden && predictedThen.Cart == self.Cart && Vector3.Distance(predictedThen.Axle, self.Axle) <= CorrectionThreshold
             && (predictedThen.Flyer, predictedThen.FlyerBreath, predictedThen.Buck, predictedThen.FlyerHealth) == (self.Flyer, self.FlyerBreath, self.Buck, self.FlyerHealth)
             && predictedThen.AirTicks == self.AirTicks && predictedThen.JumpWait == self.JumpWait && predictedThen.Down == self.Down
-            && (predictedThen.SwingTicks, predictedThen.DrawTicks, predictedThen.Guard, predictedThen.Windup, predictedThen.Guarded, predictedThen.GuardRest, predictedThen.Dodge, predictedThen.Stagger, predictedThen.Glider, predictedThen.Breath, predictedThen.Fleet, predictedThen.Spell, predictedThen.SpellCost, predictedThen.SpellReach, predictedThen.SpellRest, predictedThen.SpellWait, predictedThen.ClickHeld, predictedThen.Grapple, predictedThen.HookFrame)
-                == (self.SwingTicks, self.DrawTicks, self.Guard, self.Windup, self.Guarded, self.GuardRest, self.Dodge, self.Stagger, self.Glider, self.Breath, self.Fleet, self.Spell, self.SpellCost, self.SpellReach, self.SpellRest, self.SpellWait, self.ClickHeld, self.Grapple, self.HookFrame)
+            && (predictedThen.SwingTicks, predictedThen.DrawTicks, predictedThen.Guard, predictedThen.Windup, predictedThen.Guarded, predictedThen.GuardRest, predictedThen.Dodge, predictedThen.Stagger, predictedThen.Glider, predictedThen.Breath, predictedThen.Fleet, predictedThen.Spell, predictedThen.SpellCost, predictedThen.SpellReach, predictedThen.SpellRest, predictedThen.SpellWait, predictedThen.ClickHeld, predictedThen.Grapple, predictedThen.HookFrame, predictedThen.Speared)
+                == (self.SwingTicks, self.DrawTicks, self.Guard, self.Windup, self.Guarded, self.GuardRest, self.Dodge, self.Stagger, self.Glider, self.Breath, self.Fleet, self.Spell, self.SpellCost, self.SpellReach, self.SpellRest, self.SpellWait, self.ClickHeld, self.Grapple, self.HookFrame, self.Speared)
             && MathF.Abs(predictedThen.Rope - self.Rope) <= CorrectionThreshold && (predictedThen.Rope > 0f) == (self.Rope > 0f) && Vector3.Distance(predictedThen.Hook, self.Hook) <= CorrectionThreshold)
             return;
 

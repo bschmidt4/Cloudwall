@@ -31,6 +31,11 @@ public sealed partial class GameServer
         public uint Cannon;
         /// <summary>The cannon on a ship being loaded, or 0.</summary>
         public uint ShipCannon;
+        public CannonRules? Loads;
+        /// <summary>The ballista whose rope is being cut, or 0.</summary>
+        public uint Cuts;
+        /// <summary>Whether they pull its bolt out of themselves instead.</summary>
+        public bool Pulls;
         /// <summary>The workbench it is made at, or 0.</summary>
         public uint Bench;
         public int Left, Ticks;
@@ -150,7 +155,7 @@ public sealed partial class GameServer
     {
         var m = p.Making;
         _writer.Begin(MessageType.Making).VarUInt(m?.Recipe is { } recipe ? recipe.Index + 1u : 0u);
-        _writer.VarUInt(m == null ? 0u : m.Recipe?.Makes.Index ?? m.Gun?.Ball.Index ?? (m.Cannon != 0 || m.ShipCannon != 0 ? _options.Data.Cannon!.Ball.Index : m.Tool.Item));
+        _writer.VarUInt(m == null ? 0u : m.Recipe?.Makes.Index ?? m.Gun?.Ball.Index ?? m.Loads?.Ball.Index ?? (m.Cannon != 0 ? _options.Data.Cannon!.Ball.Index : m.Cuts != 0 ? RopeOf : m.Tool.Item));
         _writer.VarUInt((uint)(m?.Left ?? 0));
         _writer.VarUInt((uint)(m?.Ticks ?? 0));
         _writer.VarUInt(m == null ? 0 : CurrentTick - m.Since);
@@ -176,6 +181,8 @@ public sealed partial class GameServer
             return !NearCannon(p, m.Cannon) || Objects!.IsMoving(m.Cannon) || !CanLift(p) || Objects.CannonLoad(m.Cannon) is { Count: > 0 } ? CraftProblem.Interrupted : CraftProblem.None;
         if (m.ShipCannon != 0)
             return CannonBeside(p, m.ShipCannon) is not (_, { Open: false }) ? CraftProblem.Interrupted : CraftProblem.None;
+        if (m.Cuts != 0)
+            return !_ropes.TryGetValue(m.Cuts, out var rope) || rope.Arrow != 0 || !NearRope(p, rope, CannonSlack) || !CanLift(p) ? CraftProblem.Interrupted : CraftProblem.None;
         if (m.Gun != null)
             return p.State.Swimming || p.State.Climbing || p.State.Burden is not (Burden.None or Burden.Flyer) || p.State.Buck > 0 ? CraftProblem.HandsFull : p.Hand != m.Slot || p.Pack.All[m.Slot] != m.Tool ? CraftProblem.Interrupted : CraftProblem.None;
         if ((m.Recipe == null || m.Recipe.AtBench) && !p.God && (m.Bench == 0 || Objects?.FormOf(m.Bench)?.Kind != ObjectKind.Bench
@@ -195,7 +202,7 @@ public sealed partial class GameServer
         return CraftProblem.None;
     }
 
-    private IReadOnlyList<(ItemKind Kind, int Count)> CostOf(Making m) => m.Gun?.Needs ?? (m.Cannon != 0 || m.ShipCannon != 0 ? _options.Data.Cannon!.Needs : null) ?? m.Recipe?.Needs ?? Crafting.RepairCost(_options.Data, m.Tool);
+    private IReadOnlyList<(ItemKind Kind, int Count)> CostOf(Making m) => m.Cuts != 0 ? [] : m.Gun?.Needs ?? m.Loads?.Needs ?? (m.Cannon != 0 ? _options.Data.Cannon!.Needs : null) ?? m.Recipe?.Needs ?? Crafting.RepairCost(_options.Data, m.Tool);
 
     private CraftProblem Shortage(ServerPlayer p, Making m)
     {
@@ -268,6 +275,9 @@ public sealed partial class GameServer
             SendMaking(p);
     }
 
+    /// <summary>What it takes to pull a bolt out of oneself. Nobody dies of that.</summary>
+    private const float BoltHurts = 12f;
+
     private void Finish(ServerPlayer p, Making m)
     {
         // Found before anything is used up, because it must not fail afterwards.
@@ -285,6 +295,15 @@ public sealed partial class GameServer
             Objects!.SetCargo(m.Cannon, [new ItemStack(_options.Data.Cannon!.Ball.Index, 1)]);
         else if (m.ShipCannon != 0)
             LoadBroadside(m.ShipCannon, true);
+        else if (m.Cuts != 0)
+        {
+            Cut(m.Cuts);
+            if (m.Pulls)
+            {
+                GiveOrDrop(p, new ItemStack((ushort)RopeOf, 1));
+                Hurt(p, MathF.Min(BoltHurts, p.Vitals.Health - 1f), DeathCause.Slain);
+            }
+        }
         else if (m.Recipe is not { } recipe)
             p.Pack.Mend(m.Slot);
         else

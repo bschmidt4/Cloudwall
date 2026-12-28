@@ -313,6 +313,16 @@ public partial class ServerMain(LaunchArgs given) : Node3D
             ground.Y = Enumerable.Range(0, 16).Max(i => map.HeightAt(ground.X + i % 4, ground.Z + i / 4)) + 0.3f;
             server.AddBuilding(ground, 0f, [(Of("wood_foundation"), default), (Of("mooring_post"), default)], "carpenter");
         }
+        // For checks: a ship with a ballista beside another one that has walls.
+        if (args.Has("harpoon"))
+        {
+            var data = LoadData();
+            PieceKind Of(string item) => data.PieceOf(data.Find(item))!;
+            var from = map.Land.Starts[0];
+            var middle = new NVector3(from.X, map.HeightAt(from.X, from.Z) + 70f, from.Z - 130f);
+            server.Launch(TestShip.Small(data).Append((Of("ship_ballista"), new Place(1, 0, 1, 3))), middle, 0f, "check").Afloat = true;
+            server.Launch(TestShip.Small(data).Append((Of("wood_wall"), new Place(-1, 0, 0, 1))).Append((Of("balloon"), new Place(1, 0, 0))), middle + new NVector3(38f, 0f, 0f), 0f, "check").Afloat = true;
+        }
         // For checks: a ship full of loot out beyond the cliffs, for sky pirates to find.
         if (args.Has("pirates"))
         {

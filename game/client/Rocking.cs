@@ -16,7 +16,9 @@ public sealed class Rocking(ClientSession session)
 {
     private sealed class Ship
     {
-        public Vector2 Jolt, Swings;
+        public Vector2 Jolt, Swings, Leans;
+        /// <summary>How far it may swing now, in degrees. A hard blow lets it go further for a while.</summary>
+        public float Most = Usual;
         public float Free;
         public Transform3D Tilt = Transform3D.Identity;
         public bool Rocks;
@@ -28,6 +30,12 @@ public sealed class Rocking(ClientSession session)
     private const float Lengthwise = 0.45f, Heaves = 0.06f, Tied = 0.35f;
     /// <summary>How fast they come to rest after a hit, and how much of a tilt the eyes follow.</summary>
     private const float Stiff = 3.2f, Tires = 1.1f, Follows = 0.4f;
+
+    /// <summary>How hard a bolt with a rope hits, next to what a ball does with 1.6. How far they swing at most, usually and after that.</summary>
+    public const float Hard = 11f;
+    private const float Usual = 1.5f, Wild = 6f;
+    /// <summary>How far they lean to a ship that a rope pulls them to, while it is far off and once they lie side by side.</summary>
+    private const float Pulled = 3f, Beside = 1f;
 
     private readonly Dictionary<ushort, Ship> _ships = [];
     private readonly List<(Node3D Node, Transform3D Straight)> _tilted = [];
@@ -46,10 +54,34 @@ public sealed class Rocking(ClientSession session)
 
     /// <summary>A ball hit one.</summary>
     /// <param name="way">Which way it flew.</param>
-    public void Hit(ushort ship, Vector3 way)
+    /// <param name="strong">How hard.</param>
+    public void Hit(ushort ship, Vector3 way, float strong = 1.6f)
     {
-        if (_ships.TryGetValue(ship, out var it))
-            it.Swings += new Vector2(way.X, way.Z).LimitLength(1f) * 1.6f;
+        if (!_ships.TryGetValue(ship, out var it))
+            return;
+        it.Swings += new Vector2(way.X, way.Z).LimitLength(1f) * strong;
+        if (strong > 1.6f)
+            it.Most = Wild;
+    }
+
+    /// <summary>How a ship is tilted now, for whatever is drawn at some place on it.</summary>
+    public Transform3D Of(ushort ship) => _ships.TryGetValue(ship, out var it) && it.Rocks ? it.Tilt : Transform3D.Identity;
+
+    /// <summary>Lets both ends of every rope lean towards each other. Whatever lets go of them suddenly also lets them swing back.</summary>
+    private void Lean(double tick)
+    {
+        foreach (var it in _ships.Values)
+            it.Leans = default;
+        foreach (var rope in session.Ropes)
+        {
+            if (!rope.Holds || rope.Ends(session.Frames, tick) is not var (from, to))
+                continue;
+            var way = new Vector2(to.X - from.X, to.Z - from.Z);
+            float strong = Mathf.Lerp(Beside, Pulled, Mathf.Clamp((way.Length() - 3f) / 12f, 0f, 1f));
+            foreach (var (id, sign) in new[] { (rope.From, 1f), (rope.To, -1f) })
+                if (_ships.TryGetValue(id, out var it))
+                    it.Leans = (it.Leans + way.Normalized() * sign * strong).LimitLength(Pulled * 1.4f);
+        }
     }
 
     /// <param name="tick">The moment that ships are shown at.</param>
@@ -62,6 +94,7 @@ public sealed class Rocking(ClientSession session)
         foreach (ushort gone in _ships.Keys.Where(id => session.Frames.Ship(id) == null).ToList())
             _ships.Remove(gone);
         double time = real / SimConfig.TickRate;
+        Lean(tick);
         foreach (var frame in session.Frames.Ships)
         {
             if (!_ships.TryGetValue(frame.Id, out var it))
@@ -81,8 +114,9 @@ public sealed class Rocking(ClientSession session)
             // It leans away from the wind and swings around that, and to the outside in turns.
             float side = most * (0.35f * from.X + (0.5f + 0.5f * Mathf.Abs(from.X)) * (0.7f * At(6.3, 0f) + 0.3f * At(3.9, 2f))) + InTurns * size * Mathf.Clamp(on.Spin / SteepTurn, -1f, 1f);
             float ahead = most * Lengthwise * (0.35f * from.Z + (0.5f + 0.5f * Mathf.Abs(from.Z)) * (0.7f * At(7.7, 3f) + 0.3f * At(4.7, 4f)));
-            it.Swings += (-it.Jolt * Stiff * Stiff - it.Swings * 2f * Tires) * Mathf.Min(passed, 0.05f);
-            it.Jolt = (it.Jolt + it.Swings * Mathf.Min(passed, 0.05f)).LimitLength(1.5f);
+            it.Most = Mathf.MoveToward(it.Most, Usual, passed * 0.8f);
+            it.Swings += ((it.Leans - it.Jolt) * Stiff * Stiff - it.Swings * 2f * Tires) * Mathf.Min(passed, 0.05f);
+            it.Jolt = (it.Jolt + it.Swings * Mathf.Min(passed, 0.05f)).LimitLength(Mathf.Max(it.Most, Pulled * 1.7f * (it.Leans == default ? 0f : 1f)));
             var hit = on.In(new System.Numerics.Vector3(it.Jolt.X, 0f, it.Jolt.Y)) * size;
             (side, ahead) = ((side + hit.X) * it.Free, (ahead + hit.Z) * it.Free);
             it.Rocks = it.Free > 0f;

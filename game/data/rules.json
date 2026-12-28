@@ -492,6 +492,10 @@
     "damage": 400, "speed": 80, "turn": 30, "lowest": -15, "highest": 30,
     "ship": { "turn": 35, "lowest": -25, "highest": 30 }
   },
+  // Built on ships. Its bolt sticks in another ship, and the rope on it, this many meters long, pulls both together this many meters a second.
+  "ballista": { "bolt": "harpoon", "loadSeconds": 6, "damage": 120, "speed": 55, "turn": 38, "lowest": -25, "highest": 30, "rope": 65, "reel": 3, "cutSeconds": 2.5,
+    // What a bolt does to people it goes through, and how fast the rope then drags them over, in meters per second.
+    "stab": 45, "drag": 15 },
   // What else than stone is in rock: with this chance beside each stone from a vein in any natural cave, more in the "caves" of some
   // regions, and what is in their boulders.
   "minerals": {
@@ -677,7 +681,7 @@
     // "worth" this many coins, if they are closer than "sees", and give up if they haven't hit anything for "chaseMinutes". "miss" is in
     // degrees. All of them are "strength" times as strong as others.
     "pirates": {
-      "each": 6, "calmMinutes": 8, "returnMinutes": 25, "worth": 120, "sees": 500, "chaseMinutes": 4, "range": 45, "loadSeconds": 16, "miss": 3, "strength": 1.3,
+      "each": 6, "calmMinutes": 8, "returnMinutes": 25, "worth": 120, "sees": 500, "chaseMinutes": 4, "range": 45, "loadSeconds": 7, "miss": 4, "strength": 1.3,
       "crew": { "bandits": 3, "archers": 2, "chiefs": 1 },
       "loot": { "picks": 7, "of": [
         { "item": "coin", "least": 60, "most": 120, "chance": 40 },
