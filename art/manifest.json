@@ -3,6 +3,7 @@
     "model": "PlayStation 2 era game model from about 2002: low polygon count, chunky readable silhouette, faceted edges, hand-painted low-resolution texture with baked-in shading, muted saturated colors. Single object, clean background.",
     "image": "PlayStation 2 era video game art from about 2002: low polygon count, chunky silhouette, hand-painted low-resolution texture with baked-in shading. Full body, front view, centered, plain light grey background, even light, no text.",
     "views": "PlayStation 2 era video game art from about 2002: low polygon count, chunky silhouette, hand-painted low-resolution texture with baked-in shading. The same full body in every view, centered, plain light grey background, even light, no text.",
+    "head": "Video game character head from about 2002, smooth clean sculpted shapes, symmetrical, looking straight ahead at the camera, mouth closed, flat even light without any shadows or highlights. Head and neck only, cut off straight at the base of the neck, no shoulders, no clothes, centered, whole in frame, plain light grey background, no text.",
     "object": "PlayStation 2 era video game art from about 2002: low polygon count, chunky readable silhouette, faceted edges, hand-painted low-resolution texture with baked-in shading, muted saturated colors. A single object seen from above at a three-quarter angle, whole in frame, centered, plain light grey background, even light, no water, no ground, no text.",
     "ground": "Seamless tileable ground texture for a PlayStation 2 era video game from about 2002, hand-painted over photo source, low resolution, slightly dithered, seen straight from above, flat even light without shadows, fills the whole square edge to edge, no objects, no text, no border.",
     "surface": "Seamless tileable material texture for a PlayStation 2 era video game from about 2002, hand-painted over photo source, low resolution, slightly dithered, seen straight from the front, flat even light, fills the whole square edge to edge, tiles in both directions, no text, no border.",
@@ -19,6 +20,8 @@
     { "id": "woman", "group": "people", "make": "model", "from": "woman-sides", "views": true, "looks": ["woman-sides-1", "woman-sides-2", "woman-sides"], "faces": 3000, "pose": "a-pose" },
     { "id": "man-rig", "group": "people", "make": "rig", "from": "man", "height": 1.8 },
     { "id": "woman-rig", "group": "people", "make": "rig", "from": "woman", "height": 1.8 },
+    { "id": "head-look", "group": "head", "make": "image", "style": "head", "prompt": "Bald, clean-shaven adult human head with its neck, calm neutral face that could be a man or a woman, no hair at all, no eyebrows, no eyelashes, no beard. Open eyes with plain white eyeballs without iris or pupil. Clear eyelids, nose, full closed lips, ears and jaw. Plain even beige skin." },
+    { "id": "head", "group": "head", "make": "model", "from": "head-look", "faces": 4000 },
     { "id": "man-moves", "group": "moves", "make": "moves", "from": "man-rig", "actions": [0, 466, 502, 569, 568, 444, 219, 237, 231, 138] },
     { "id": "man-moves-2", "group": "moves", "make": "moves", "from": "man-rig", "actions": [158, 33, 478, 183, 267] },
 

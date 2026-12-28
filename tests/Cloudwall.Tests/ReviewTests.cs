@@ -60,9 +60,11 @@ public sealed class ReviewTests : IDisposable
             SpawnPoint = (id, _) => (spawn?.Invoke(id) ?? Open) is var p ? p with { Y = Map.StandingHeightAt(p.X, p.Z) + 0.1f } : default,
         });
 
-        public ClientSession Join(string name, Figure figure = Figure.Man)
+        public ClientSession Join(string name, Figure figure = Figure.Man) => Join(name, Guise.Plain(figure));
+
+        public ClientSession Join(string name, Guise guise)
         {
-            var c = new ClientSession(_net.AddClient(), name, null, Land) { Figure = figure };
+            var c = new ClientSession(_net.AddClient(), name, null, Land) { Guise = guise };
             _clients.Add(c);
             Run(6);
             return c;
@@ -123,11 +125,45 @@ public sealed class ReviewTests : IDisposable
         var game = new Game(store);
         var ann = game.Join("Ann", Figure.Woman);
         var ben = game.Join("Ben");
-        Assert.Equal(Figure.Woman, ben.Entities[ann.LocalId].Figure);
-        Assert.Equal(Figure.Man, ann.Entities[ben.LocalId].Figure);
+        Assert.Equal(Figure.Woman, ben.Entities[ann.LocalId].Guise.Figure);
+        Assert.Equal(Figure.Man, ann.Entities[ben.LocalId].Guise.Figure);
         game.Run(SimConfig.TickRate * 12, _ => ann.Tick(0, 0, 0, Buttons.None, game.Now));
         game.Server.SaveNow();
         Assert.Equal(Figure.Woman, store.Saved.Last(p => p.Name == "Ann").Figure);
+    }
+
+    private static void Stay(Game game, ClientSession who) => game.Run(SimConfig.TickRate * 12, _ => who.Tick(0, 0, 0, Buttons.None, game.Now));
+
+    [Fact]
+    public void Someone_stays_who_they_first_came_as()
+    {
+        var store = new MemoryStore();
+        var game = new Game(store);
+        Guise first = Guise.Any(Figure.Woman, new Random(1)), other = Guise.Any(Figure.Man, new Random(2));
+        var ben = game.Join("Ben");
+        var ann = game.Join("Ann", first);
+        Assert.Equal(first, ann.Guise);
+        Assert.Equal(first, ben.Entities[ann.LocalId].Guise);
+        // Whoever leaves at once was never there.
+        Stay(game, ann);
+        // Back again as somebody else, while the first one is still there
+        ann = game.Join("ann", other);
+        Assert.Equal(first, ann.Guise);
+        Assert.Equal(first, ben.Entities[ann.LocalId].Guise);
+        game.Server.SaveNow();
+        Assert.Equal(first, store.Saved.Last(p => p.Name == "Ann").Guise);
+    }
+
+    [Fact]
+    public void Someone_from_before_there_was_more_to_choose_chooses_once()
+    {
+        var old = new PlayerRecord("Ann", 0, new MoveState { Position = Open }, float.NaN, [], Figure: Figure.Woman);
+        var game = new Game(new MemoryStore(old));
+        var chosen = Guise.Any(Figure.Man, new Random(3));
+        var ann = game.Join("Ann", chosen);
+        Assert.Equal(chosen, ann.Guise);
+        Stay(game, ann);
+        Assert.Equal(chosen, game.Join("Ann", Guise.Any(Figure.Man, new Random(4))).Guise);
     }
 
     [Fact]

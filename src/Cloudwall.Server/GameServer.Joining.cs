@@ -12,7 +12,7 @@ public sealed partial class GameServer
     private const uint TriesFor = 60 * SimConfig.TickRate;
 
     /// <param name="Words">What they have to sign, or null while nothing was asked.</param>
-    private sealed record Greeting(string Name, Figure Figure, byte[] Key, byte[] Words);
+    private sealed record Greeting(string Name, Guise? Guise, byte[] Key, byte[] Words);
 
     /// <summary>Those who said who they are, and have yet to prove it.</summary>
     private readonly Dictionary<int, Greeting> _greetings = [];
@@ -32,9 +32,10 @@ public sealed partial class GameServer
             Refuse(peer, "Your game is a different version from the server. Please update.");
             return true;
         }
-        var figure = (Figure)r.Byte();
+        var wanted = r.Bytes(Guise.Size);
+        var guise = Guise.Parse(wanted);
         byte[] key = r.Bytes(PlayerKey.Size).ToArray();
-        if (!r.Complete || figure > Figure.Woman || key.Length is not (0 or PlayerKey.Size) || !_waiting.ContainsKey(peer) || _greetings.ContainsKey(peer))
+        if (!r.Complete || guise == null && wanted.Length > 0 || key.Length is not (0 or PlayerKey.Size) || !_waiting.ContainsKey(peer) || _greetings.ContainsKey(peer))
             return false;
         if (!PlayerName.IsValid(name))
         {
@@ -54,11 +55,11 @@ public sealed partial class GameServer
         if (key.Length == 0 && !HasPassword)
         {
             if (NameIsFree(peer, name, ""))
-                Enter(peer, name, figure, "");
+                Enter(peer, name, guise, "");
             return true;
         }
         byte[] nonce = RandomNumberGenerator.GetBytes(PlayerKey.NonceSize);
-        _greetings[peer] = new Greeting(name, figure, key, PlayerKey.Words(nonce, name, key));
+        _greetings[peer] = new Greeting(name, guise, key, PlayerKey.Words(nonce, name, key));
         _writer.Begin(MessageType.Challenge).Bytes(nonce);
         _writer.Bytes(HasPassword ? _salt : []);
         Send(peer, Delivery.Reliable);
@@ -100,7 +101,7 @@ public sealed partial class GameServer
         }
         string identity = Convert.ToBase64String(said.Key);
         if (NameIsFree(peer, said.Name, identity))
-            Enter(peer, said.Name, said.Figure, identity);
+            Enter(peer, said.Name, said.Guise, identity);
         return true;
     }
 

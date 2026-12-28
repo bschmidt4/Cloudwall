@@ -884,6 +884,16 @@
     "status": "done",
     "credits": 15
   },
+  "head-look": {
+    "task": "01a2bac1-f0a0-7781-a27e-f48a11e52768",
+    "status": "done",
+    "credits": 4
+  },
+  "head": {
+    "task": "01a2bac2-945f-7006-9316-754bfb2e9683",
+    "status": "done",
+    "credits": 15
+  },
   "roof-tiles": {
     "task": "01a2bac3-b9f8-7588-9e1c-ea832a1da25f",
     "status": "done",

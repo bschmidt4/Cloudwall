@@ -25,7 +25,7 @@ public sealed class Autopilot : IPilot
     private (ushort Frame, NVector3 Position) _lastSelf;
     private double _start = -1, _lastTick;
     private int _swings, _landed, _correctionsAtStart, _step;
-    private float _yaw, _largestJoining;
+    private float _yaw;
 
     public Autopilot(ClientSession session, int seconds)
     {
@@ -85,7 +85,8 @@ public sealed class Autopilot : IPilot
         if (now >= _start && _correctionsAtStart < 0)
         {
             _correctionsAtStart = _session.Corrections;
-            _largestJoining = _session.LargestCorrection;
+            // Whoever joins is put onto the island, which is one large one.
+            _session.LargestCorrection = 0f;
             _swings = _landed = 0;
         }
         if (elapsed <= 0.001)
@@ -116,7 +117,7 @@ public sealed class Autopilot : IPilot
         int corrections = _session.Corrections - _correctionsAtStart;
         double hitRate = _swings == 0 ? 0 : 100.0 * _landed / _swings;
         GD.Print($"[autopilot] RESULT ping={_session.RoundTripMs}ms frame={_session.Predicted.Frame} frames={_selfSpeed.Count} " +
-                 $"corrections={corrections} largest={(_session.LargestCorrection > _largestJoining ? $"{_session.LargestCorrection:0.000}m" : $"below {_largestJoining:0.000}m, which was while joining")} " +
+                 $"corrections={corrections} largest={_session.LargestCorrection:0.000}m " +
                  $"self-jerks={selfJerks:0.00}% (max {_selfSpeed.DefaultIfEmpty().Max():0.0} m/s) " +
                  $"others-jerks={otherJerks:0.00}% (max {_otherSpeed.DefaultIfEmpty().Max():0.0} m/s) " +
                  $"swings={_swings} landed={_landed} ({hitRate:0}%)");

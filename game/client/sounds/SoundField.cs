@@ -444,7 +444,7 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
         _cries = false;
         // They are somewhere else already, so it is heard as if from themselves.
         if (cause is not (DeathCause.Void or DeathCause.Lost))
-            Sounds.Flat($"{(session.Figure == Figure.Woman ? "woman" : "man")}-dies", 2f);
+            Sounds.Flat($"{(session.Guise.Figure == Figure.Woman ? "woman" : "man")}-dies", 2f);
     }
 
     private void OnArrow(RemoteArrow arrow)
@@ -511,7 +511,7 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
         float tired = state.Has(MoveFlags.Exhausted) ? 1f : Mathf.Clamp(1f - state.Stamina / (state.MostStamina * 0.3f), 0f, 1f);
         _breath = Mathf.MoveToward(_breath, state.Swimming || state.Down > 0 || session.Soaring || session.Watching.Id != 0 ? 0f : tired, delta * (tired > _breath ? 0.8f : 0.25f));
         if (_breath > 0.05f)
-            Sounds.Keep(this, $"{(session.Figure == Figure.Woman ? "woman" : "man")}-breath", _here + Vector3.Up * 1.6f, _breath);
+            Sounds.Keep(this, $"{(session.Guise.Figure == Figure.Woman ? "woman" : "man")}-breath", _here + Vector3.Up * 1.6f, _breath);
 
         if ((_look -= delta) > 0.0)
             return;

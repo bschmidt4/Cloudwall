@@ -10,7 +10,7 @@ namespace Cloudwall.Game.Client.Art;
 /// </summary>
 public static class Garments
 {
-    private static readonly Dictionary<(string Body, bool Cloak), ArrayMesh> Known = [];
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Mesh, ArrayMesh?[]> Known = [];
 
     /// <summary>One corner of a triangle, with the bones that move it.</summary>
     private readonly record struct Corner(Vector3 At, Vector3 Normal, int[] Bones, float[] Weights)
@@ -18,13 +18,14 @@ public static class Garments
         public Corner To(in Corner other, float k) => new(At.Lerp(other.At, k), Normal.Lerp(other.Normal, k).Normalized(), k < 0.5f ? Bones : other.Bones, k < 0.5f ? Weights : other.Weights);
     }
 
-    /// <param name="body">What the body is called, so that each is only cut once.</param>
     /// <param name="cloak">Covers the shoulders and hangs down the back, instead of ending at the hips.</param>
-    public static ArrayMesh Cut(string body, Puppet on, bool cloak)
+    public static ArrayMesh Cut(Puppet on, bool cloak)
     {
-        if (Known.TryGetValue((body, cloak), out var done))
-            return done;
         var skin = on.Skins[0];
+        // Each body is only cut once, and forgotten along with its clothes.
+        var cuts = Known.GetValue(skin.Mesh, _ => new ArrayMesh?[2]);
+        if (cuts[cloak ? 1 : 0] is { } done)
+            return done;
         // From the space of the mesh to that of the model at rest
         Transform3D up = Transform3D.Identity;
         for (Node3D at = skin; at != on; at = (Node3D)at.GetParent())
@@ -86,7 +87,7 @@ public static class Garments
         if (cloak)
             Back();
         done = tool.Commit();
-        Known[(body, cloak)] = done;
+        cuts[cloak ? 1 : 0] = done;
         return done;
 
         // A sheet from the shoulders to the calves

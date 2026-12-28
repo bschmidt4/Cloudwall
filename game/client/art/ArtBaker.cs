@@ -15,7 +15,7 @@ namespace Cloudwall.Game.Client.Art;
 public partial class ArtBaker(string art, string only) : Node
 {
     /// <summary>How to bake one thing. Sizes are in meters.</summary>
-    /// <param name="Kind">ground, card, icons, stack, prop, person, moves, beast, or kit for all models from Blender at once.</param>
+    /// <param name="Kind">ground, card, icons, stack, prop, person, head, moves, beast, or kit for all models from Blender at once.</param>
     /// <param name="Size">How many pixels wide the picture is.</param>
     /// <param name="Tall">How tall it gets, or how long, or how wide. Only one of these.</param>
     /// <param name="Turn">Degrees around X, then around Y and then around Z, before it is measured.</param>
@@ -31,8 +31,9 @@ public partial class ArtBaker(string art, string only) : Node
     /// <param name="Cut">Which part of its height to keep, from and to.</param>
     /// <param name="Slim">How much of its width to keep, from the middle.</param>
     /// <param name="Tint">Multiplies the picture.</param>
+    /// <param name="Skin">Whether its skin can have any color. Its picture then only keeps what is lighter or darker than the rest of it.</param>
     public sealed record Entry(string Id, string Kind, int Size = 128, float? Tall = null, float? Long = null, float? Wide = null, float[]? Turn = null, float[]? Pivot = null, float[]? Stretch = null,
-        string[]? Names = null, string[]? For = null, string? From = null, float[]? Cut = null, float[]? Tint = null, float Gray = 0f, float Contrast = 1f, string[]? Loops = null, float? Grip = null, float? Slim = null, float[]? Erase = null, bool Rests = false, bool Fill = false, float[]? Palms = null);
+        string[]? Names = null, string[]? For = null, string? From = null, float[]? Cut = null, float[]? Tint = null, float Gray = 0f, float Contrast = 1f, string[]? Loops = null, float? Grip = null, float? Slim = null, float[]? Erase = null, bool Rests = false, bool Fill = false, float[]? Palms = null, bool Skin = false);
 
     private static readonly JsonSerializerOptions Options = new() { PropertyNameCaseInsensitive = true, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
     private const string Textures = "res://assets/textures/", Models = "res://assets/models/";
@@ -65,6 +66,7 @@ public partial class ArtBaker(string art, string only) : Node
                     case "prop": Prop(e); break;
                     case "kit": Kit(e); break;
                     case "person" or "beast": Rigged(e); break;
+                    case "head": Head(e); break;
                     case "moves": Moves(e); break;
                     default: throw new InvalidDataException($"unknown kind {e.Kind}");
                 }
@@ -397,6 +399,8 @@ public partial class ArtBaker(string art, string only) : Node
         image.ClearMipmaps();
         image.Convert(Image.Format.Rgba8);
         image.Resize(e.Size, e.Size, Image.Interpolation.Lanczos);
+        if (e.Skin)
+            return Look.Material("body", ("picture", ImageTexture.CreateFromImage(WithMipmaps(Bare(image)))));
         Reduce(image, e, cut: false);
         image.Convert(Image.Format.Rgb8);
         image.GenerateMipmaps();
@@ -559,6 +563,81 @@ public partial class ArtBaker(string art, string only) : Node
         foreach (int i in indices)
             box = box.Expand(points[i]);
         return box;
+    }
+
+    /// <summary>Takes the color out of skin and leaves 0.5 where it is as light as most of it. Alpha is 1 there, and 0 on cloth, which has little color to begin with.</summary>
+    private static Image Bare(Image image)
+    {
+        byte[] d = image.GetData();
+        static float Skin(byte r, byte b) => Math.Clamp(((r - b) / Math.Max(1f, r) - 0.20f) / 0.12f, 0f, 1f);
+        Span<double> sum = stackalloc double[4];
+        for (int i = 0; i < d.Length; i += 4)
+            if (Skin(d[i], d[i + 2]) is var s && d[i] > 60)
+            {
+                for (int c = 0; c < 3; c++)
+                    sum[c] += d[i + c] * s;
+                sum[3] += s;
+            }
+        for (int i = 0; i < d.Length; i += 4)
+        {
+            float skin = Skin(d[i], d[i + 2]);
+            for (int c = 0; c < 3; c++)
+                d[i + c] = (byte)Math.Clamp(Mathf.Lerp(d[i + c], d[i + c] / (sum[c] / sum[3]) * 128.0, skin), 0.0, 255.0);
+            d[i + 3] = (byte)(skin * 255f);
+        }
+        image.SetData(image.GetWidth(), image.GetHeight(), false, Image.Format.Rgba8, d);
+        return image;
+    }
+
+    /// <summary>The plain head that all others are made of. It stays as it is, because HeadShape knows where everything on it lies.</summary>
+    private void Head(Entry e)
+    {
+        var scene = Open(Raw(e, ".glb"));
+        var skin = All<MeshInstance3D>(scene).First();
+        var image = ((BaseMaterial3D)skin.GetActiveMaterial(0)).AlbedoTexture.GetImage();
+        if (image.IsCompressed())
+            image.Decompress();
+        image.ClearMipmaps();
+        image.Convert(Image.Format.Rgba8);
+        image.Resize(e.Size, e.Size, Image.Interpolation.Lanczos);
+        int w = image.GetWidth(), h = image.GetHeight();
+        byte[] d = image.GetData();
+        // Only the eyes are white.
+        var eyes = new float[w * h];
+        var light = new float[w * h];
+        double sum = 0, count = 0;
+        for (int i = 0; i < eyes.Length; i++)
+        {
+            float r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
+            eyes[i] = Math.Clamp((0.24f - (r - b) / Math.Max(1f, r)) / 0.10f, 0f, 1f) * Math.Clamp((r - 120f) / 40f, 0f, 1f);
+            light[i] = r * 0.3f + g * 0.59f + b * 0.11f;
+            if (eyes[i] < 0.01f && r > 60f)
+                (sum, count) = (sum + light[i], count + 1);
+        }
+        // What lies this close to an eye gets its lashes.
+        int wide = Math.Max(1, e.Size / 128);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                int i = y * w + x;
+                float near = 0f;
+                for (int v = -wide; v <= wide; v++)
+                    for (int u = -wide; u <= wide; u++)
+                        if (x + u >= 0 && x + u < w && y + v >= 0 && y + v < h)
+                            near = MathF.Max(near, eyes[(y + v) * w + x + u] * Math.Clamp(1.2f - MathF.Sqrt(u * u + v * v) / wide, 0f, 1f));
+                d[i * 4] = (byte)Math.Clamp(light[i] / (sum / count) * 128.0, 0.0, 255.0);
+                d[i * 4 + 1] = (byte)(eyes[i] * 255f);
+                d[i * 4 + 2] = (byte)(near * 255f);
+                d[i * 4 + 3] = 255;
+            }
+        image.SetData(w, h, false, Image.Format.Rgba8, d);
+        image.Convert(Image.Format.Rgb8);
+        image.GenerateMipmaps();
+        SaveTexture(e.Id, image);
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, skin.Mesh.SurfaceGetArrays(0));
+        Save(mesh, Models + e.Id + ".res");
+        GD.Print($"[bake] {e.Id}: {mesh.GetAabb()}");
     }
 
     /// <summary>A model with a skeleton. Its scene keeps the names that Meshy gives the bones.</summary>

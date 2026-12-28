@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using Cloudwall.Game.Client.Art;
+using Cloudwall.Game.Client.People;
 using Cloudwall.Game.Client.Scenery;
 using Cloudwall.Shared;
 using Cloudwall.Shared.Items;
@@ -37,6 +40,7 @@ public partial class CharacterView : Node3D
 
     // The bones that are turned by hand
     private readonly int _rightArm, _rightElbow, _rightHand, _leftArm, _leftElbow, _leftHand, _leftHip, _leftKnee, _leftFoot, _rightHip, _rightKnee, _rightFoot, _chest;
+    private readonly int[] _straight = [];
     private readonly Node3D _head = null!;
     /// <summary>What is in the right hand: Y points back up the arm, and -Z is where a blade points.</summary>
     private readonly Node3D _grip = new();
@@ -49,12 +53,79 @@ public partial class CharacterView : Node3D
     /// <param name="what">As the recordings are called.</param>
     public void Speak(string what, float louder = 0f) => _steps.Speak(what, this, louder: louder);
 
-    public CharacterView() : this(Figure.Man, "") { }
+    public CharacterView() : this(Guise.Plain(Figure.Man), "") { }
 
-    public CharacterView(Figure figure, string label) : this(figure == Figure.Woman ? "woman" : "man", label) { }
+    /// <summary>A player.</summary>
+    /// <param name="wait">Whether to show nothing until their looks are worked out, instead of holding up the game for it.</param>
+    public CharacterView(Guise guise, string label, bool wait = false) : this(guise.Figure == Figure.Woman ? "woman" : "man", label, true)
+    {
+        if (wait && Likeness.Find(guise) == null)
+        {
+            _lean.Visible = false;
+            _coming = Likeness.Begin(guise);
+        }
+        else
+            Become(Likeness.Of(guise));
+    }
+
+    // --- Looks ---------------------------------------------------------------------------------
+
+    private Task<Likeness.Draft>? _coming;
+    private Likeness? _like;
+    /// <summary>How large they are compared to the model they are made from.</summary>
+    private float _size = 1f, _armsAway;
+
+    /// <summary>Takes on a likeness. It has to be of the same figure as before.</summary>
+    public void Become(Likeness like)
+    {
+        _like = like;
+        List<(Mesh, Material)> layers = [(like.Body, like.BodyLook), (like.Head, like.HeadLook)];
+        if (like.Hair != null)
+            layers.Add((like.Hair, like.HairLook!));
+        if (like.Beard != null)
+            layers.Add((like.Beard, like.BeardLook!));
+        _body.Become(layers);
+        _size = like.Guise.Tall / Guise.Usual(like.Guise.Figure);
+        _armsAway = BodyShape.ArmsAway(like.Guise);
+        float wide = 1f + BodyShape.ShouldersGrow(like.Guise);
+        _body.Stretch(_leftArm, wide);
+        _body.Stretch(_rightArm, wide);
+        _lean.Scale = Vector3.One * _size;
+        _lean.Visible = true;
+        PlaceName();
+        // What they wear is cut again to fit.
+        _dressed = false;
+        ShowHat();
+    }
+
+    /// <summary>What they are made of, or null while that is still worked out.</summary>
+    public Likeness? Like => _like;
+    public Puppet Puppet => _body;
+
+    private void PlaceName()
+    {
+        float up = 2.2f * Mathf.Max(1f, _size) + _seat;
+        (_name.Position, _voice.Position) = (new Vector3(0, up, 0), new Vector3(0, up + 0.25f, 0));
+    }
+
+    /// <summary>Hides the hair that would go through a hat.</summary>
+    private void ShowHat()
+    {
+        // The hair of the plain head is hidden from here up.
+        float below = _hat switch { null or "reed_mask" => 100f, "straw_hat" => 0.30f, _ => 0.17f };
+        foreach (var skin in _body.Skins.Skip(2))
+            skin.SetInstanceShaderParameter("below", below);
+    }
 
     /// <param name="model">Which baked person it is.</param>
-    public CharacterView(string model, string label)
+    public CharacterView(string model, string label) : this(model, label, false)
+    {
+        // The two that players start as have no head of their own any more.
+        if (model is "man" or "woman")
+            Become(Likeness.Of(Guise.Plain(model == "woman" ? Figure.Woman : Figure.Man)));
+    }
+
+    private CharacterView(string model, string label, bool _)
     {
         _figure = model;
         _steps = new Footfalls(model);
@@ -70,6 +141,7 @@ public partial class CharacterView : Node3D
         (_rightHip, _rightKnee, _rightFoot) = (Of("RightUpLeg"), Of("RightLeg"), Of("RightFoot"));
         _chest = Of("Spine1");
         _head = _body.Attach(Of("Head"));
+        _straight = [Of("Hips"), Of("Spine"), Of("Spine1"), Of("Spine2"), Of("Neck"), Of("Head")];
         _lean.AddChild(_grip);
         _lean.AddChild(_strap);
     }
@@ -93,8 +165,7 @@ public partial class CharacterView : Node3D
         _seat = what == null ? 0f : what.Value.Form.Kind switch { ObjectKind.Horse => HorseModel.Back - 0.52f, ObjectKind.Flyer => FlyerModel.Back * what.Value.Form.Flyer.Size - Locomotion.FlyerBelow - 0.52f, _ => BoatModel.SeatOf(what.Value.Form.Boat) };
         if (_mount is FlyerModel)
             _mount.Position = new Vector3(0, -Locomotion.FlyerBelow, 0);
-        _name.Position = new Vector3(0, 2.2f + _seat, 0);
-        _voice.Position = new Vector3(0, 2.45f + _seat, 0);
+        PlaceName();
     }
 
     /// <summary>Whether they stand on a raft.</summary>
@@ -106,6 +177,8 @@ public partial class CharacterView : Node3D
     private bool _posed, _stands, _down;
     /// <summary>Whether they sit on the ground with their legs stretched out.</summary>
     public bool Sits;
+    /// <summary>Whether they stand up straight and look ahead, to be looked at.</summary>
+    public bool Still;
     /// <summary>Whether what they hold on to tries to throw them off.</summary>
     public bool Bucks;
     private Node3D? _glider;
@@ -177,7 +250,7 @@ public partial class CharacterView : Node3D
     {
         bool glides = (flags & MoveFlags.Gliding) != 0;
         if (glides && _glider == null)
-            AddChild(_glider = Arts.Model("glider", new Vector3(0, 1.98f, 0)));
+            AddChild(_glider = Arts.Model("glider", new Vector3(0, 1.98f * _size, 0)));
         else if (!glides && _glider != null)
         {
             _glider.QueueFree();
@@ -258,8 +331,18 @@ public partial class CharacterView : Node3D
         // Stretched out they lie at the surface, not as deep as their feet were.
         _afloat = Mathf.MoveToward(_afloat, Sits ? -0.38f : Is(MoveFlags.Swimming) && _rides == null && _body.Clip == "swim" ? 0.8f : 0f, delta * 1.5f);
         _tilt = Mathf.Lerp(_tilt, tilt, 1f - Mathf.Exp(-10f * delta));
-        _lean.Rotation = new Vector3(_tilt, 0, 0);
-        _lean.Position = new Vector3(0, _seat, _glider != null ? -_tilt * -1.6f : 0f) + Vector3.Up * _afloat;
+        _lean.Transform = new Transform3D(new Basis(Vector3.Right, _tilt).Scaled(Vector3.One * _size), new Vector3(0, _seat, _glider != null ? -_tilt * -1.6f : 0f) + Vector3.Up * _afloat);
+        // Those who sit are as far above the seat as their legs are long.
+        if (_rides != null && !Upright || Sits)
+            _lean.Position += Vector3.Up * 0.52f * (1f - _size);
+        if (_armsAway > 0f && !_down)
+        {
+            _body.Turn(_leftArm, new Quaternion(Vector3.Forward, _armsAway));
+            _body.Turn(_rightArm, new Quaternion(Vector3.Forward, -_armsAway));
+        }
+        if (Still)
+            foreach (int bone in _straight)
+                _body.Straighten(bone, 0.93f);
         if (Sits || _rides is { Form: { Kind: ObjectKind.Boat, Boat: BoatKind.Canoe } })
         {
             // It is too shallow for anything but legs stretched out.
@@ -522,12 +605,15 @@ public partial class CharacterView : Node3D
 
     private (ushort? Head, ushort? Body, ushort? Arm) _worn;
     private readonly List<Node3D> _clothes = [];
+    private bool _dressed;
+    private string? _hat;
 
     public void Wear(ushort? head, ushort? body, ushort? arm, GameData data)
     {
-        if (_worn == (head, body, arm))
+        // Clothes are cut from the body, so it has to be there first.
+        if (_worn == (head, body, arm) && _dressed || _coming != null)
             return;
-        _worn = (head, body, arm);
+        (_worn, _dressed) = ((head, body, arm), true);
         _shield?.QueueFree();
         _shield = null;
         ItemKind? Of(ushort? item) => item is { } i && i < data.Items.Count ? data.Items[i] : null;
@@ -539,17 +625,15 @@ public partial class CharacterView : Node3D
         foreach (var old in _clothes)
             old.QueueFree();
         _clothes.Clear();
+        _hat = Of(head)?.Id;
+        ShowHat();
         if (Of(head) is { } hat)
         {
             var cap = Arts.Model(OnBody(hat) ?? "cap-iron");
             // Women's heads sit a little lower.
             cap.Position = (hat.Id == "reed_mask" ? new Vector3(0, 1.585f, -0.075f) : hat.Id == "straw_hat" ? new Vector3(0, 1.7f, -0.005f) : new Vector3(0, 1.585f, 0f)) * (_figure == "woman" ? new Vector3(1f, 0.968f, 1f) : Vector3.One);
-            // Men have thick hair, most of it behind.
-            if (_figure == "man" && hat.Id is not ("reed_mask" or "straw_hat" or "hide_cap"))
-            {
-                cap.Position += new Vector3(0f, 0.005f, 0.03f);
-                cap.Scale *= new Vector3(1.1f, 1.06f, 1.2f);
-            }
+            if (_like != null)
+                cap.Scale *= _like.HatSize;
             _head.AddChild(cap);
             _clothes.Add(cap);
         }
@@ -560,7 +644,7 @@ public partial class CharacterView : Node3D
                 "fur_cloak" => "wear-fur", "bear_cloak" => "wear-bear", "toad_cloak" => "wear-toad", "spotted_cloak" => "wear-spotted", "ember_vest" => "wear-ember", "boar_vest" => "wear-bear",
                 "scale_vest" => "wear-scale", "iron_vest" => "wear-iron", "sky_vest" => "wear-sky", _ => "wear-hide",
             };
-            var layer = _body.Dress(Garments.Cut(_figure, _body, coat.Id.EndsWith("cloak")));
+            var layer = _body.Dress(Garments.Cut(_body, coat.Id.EndsWith("cloak")));
             layer.MaterialOverride = Arts.Painted(cloth);
             if (coat.Id is "ember_vest" or "sky_vest")
                 layer.SetInstanceShaderParameter("glow", 0.35f);
@@ -578,6 +662,11 @@ public partial class CharacterView : Node3D
 
     public override void _Process(double delta)
     {
+        if (_coming is { IsCompleted: true } done)
+        {
+            _coming = null;
+            Become(Likeness.Keep(done.Result));
+        }
         (_mount as HorseModel)?.Step((float)delta, graze: false);
         (_mount as FlyerModel)?.Step((float)delta, _stands, Bucks);
         (_mount as BoatModel)?.Step((float)delta, rowed: true);

@@ -16,9 +16,10 @@ namespace Cloudwall.Shared.World;
 /// <param name="Powers">The essences they took in. Here together with the pack, so that none is ever both in there and used.</param>
 /// <param name="Jobs">What traders promised them coins for.</param>
 /// <param name="ClanReady">From when on they can be in a clan again after they left one, in seconds since 1970.</param>
-/// <param name="Figure">Which body they have, as they last chose.</param>
+/// <param name="Figure">Which body they have, for worlds from before there was more to choose.</param>
+/// <param name="Guise">What they look like for good, or null if they never chose more than a figure.</param>
 public sealed record PlayerRecord(string Name, int Start, MoveState State, float Ground, SavedStack[] Pack, string[]? Known = null, Vitals? Vitals = null,
-    Sleep Sleep = default, long BedReady = 0, Powers Powers = default, long ClanReady = 0, Job[]? Jobs = null, Figure Figure = Figure.Man, string Identity = "")
+    Sleep Sleep = default, long BedReady = 0, Powers Powers = default, long ClanReady = 0, Job[]? Jobs = null, Figure Figure = Figure.Man, string Identity = "", Guise? Guise = null)
 {
     /// <summary>Names that differ only in capital letters are the same player.</summary>
     public static string KeyOf(string name) => name.ToLowerInvariant();

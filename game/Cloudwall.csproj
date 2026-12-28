@@ -2,11 +2,15 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
+    <LeaveOut Condition="'$(GodotTargetPlatform)' == 'linuxbsd'">native;build;buildTransitive</LeaveOut>
     <RootNamespace>Cloudwall.Game</RootNamespace>
     <AssemblyName>Cloudwall</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Concentus" Version="2.2.2" />
+    <!-- Selfies: reading faces in photos, and webcams. Only the player's own computer uses them, so a server goes without the large part. -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" ExcludeAssets="$(LeaveOut)" />
+    <PackageReference Include="FlashCap" Version="1.14.0" />
     <ProjectReference Include="../src/Cloudwall.Shared/Cloudwall.Shared.csproj" />
     <ProjectReference Include="../src/Cloudwall.Server/Cloudwall.Server.csproj" />
     <ProjectReference Include="../src/Cloudwall.Storage/Cloudwall.Storage.csproj" />

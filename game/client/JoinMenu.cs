@@ -9,8 +9,10 @@ namespace Cloudwall.Game.Client;
 /// <summary>Asks for a name and a server. The name stands in for an account until Steam login exists.</summary>
 public partial class JoinMenu(string message, Action<string, string, string> join) : CanvasLayer
 {
-    /// <summary>The body that whoever plays here chose last.</summary>
-    public static Figure Chosen { get; private set; }
+    /// <summary>What whoever plays here wants to look like.</summary>
+    public static Guise Chosen { get; private set; } = Guise.Plain(Figure.Man);
+    /// <summary>Whether they ever made a character. Nobody joins without one, because they couldn't change it later.</summary>
+    private static bool _made;
     private readonly LineEdit _name = new() { PlaceholderText = "Your name", MaxLength = SimConfig.MaxNameLength, CustomMinimumSize = new Vector2(360, 44) };
     private readonly LineEdit _host = new() { PlaceholderText = "Server address", CustomMinimumSize = new Vector2(360, 44) };
     private readonly LineEdit _password = new() { PlaceholderText = "Password, if the server has one", Secret = true, MaxLength = 100, CustomMinimumSize = new Vector2(360, 44) };
@@ -26,7 +28,13 @@ public partial class JoinMenu(string message, Action<string, string, string> joi
         _host.Text = settings.GetValue("join", "host", "127.0.0.1").AsString();
         _password.Text = settings.GetValue("join", "password", "").AsString();
 
-        Chosen = settings.GetValue("join", "figure", "").AsString() == "woman" ? Figure.Woman : Figure.Man;
+
+        // Before there was more to choose, only the figure was kept.
+        string look = settings.GetValue("join", "look", "").AsString();
+        if (Guise.Parse(look) is { } made)
+            (Chosen, _made) = (made, true);
+        else if (!_made)
+            Chosen = Guise.Plain(settings.GetValue("join", "figure", "").AsString() == "woman" ? Figure.Woman : Figure.Man);
         var scene = new TitleScene();
         AddChild(scene);
         // On the left, so that whoever is about to play is seen on the right
@@ -52,20 +60,26 @@ public partial class JoinMenu(string message, Action<string, string, string> joi
         both.AddChild(window);
         if (Diary.Crash is { } crash && !Diary.SendCrash)
             both.AddChild(AboutCrash(crash));
-        var figures = new HBoxContainer();
-        figures.AddThemeConstantOverride("separation", 12);
-        var either = new ButtonGroup();
-        foreach (var figure in new[] { Figure.Man, Figure.Woman })
+        var looks = new Button { Name = "Character", Text = _made ? "Your character" : "Make your character", CustomMinimumSize = new Vector2(360, 44) };
+        looks.Pressed += Create;
+        _create = Create;
+        void Create()
         {
-            var choice = new Button { Text = figure.ToString(), ToggleMode = true, ButtonGroup = either, ButtonPressed = figure == Chosen, CustomMinimumSize = new Vector2(174, 44) };
-            choice.Pressed += () =>
+            var creator = new CreatorView(scene, Chosen);
+            left.Visible = false;
+            AddChild(creator);
+            creator.Done += chosen =>
             {
-                Chosen = figure;
-                scene.Show(figure);
+                creator.QueueFree();
+                scene.Studio = null;
+                left.Visible = true;
+                if (chosen != null)
+                    Keep(chosen);
+                looks.Text = _made ? "Your character" : "Make your character";
+                scene.Show(Chosen);
             };
-            figures.AddChild(choice);
         }
-        var button = new Button { Text = "Join", CustomMinimumSize = new Vector2(360, 48) };
+        var button = new Button { Name = "JoinNow", Text = "Join", CustomMinimumSize = new Vector2(360, 48) };
         button.AddThemeFontOverride("font", Skin.Title);
         button.AddThemeFontSizeOverride("font_size", 20);
         _message.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -78,9 +92,22 @@ public partial class JoinMenu(string message, Action<string, string, string> joi
         var set = new Button { Name = "Settings", Text = "Settings", CustomMinimumSize = new Vector2(360, 40) };
         set.Pressed += () => (view.Visible, left.Visible) = (true, false);
         view.Done += () => (view.Visible, left.Visible) = (false, true);
-        foreach (var child in new Control[] { _name, figures, _host, _password, button, set, _message })
+        foreach (var child in new Control[] { _name, looks, _host, _password, button, set, _message })
             box.AddChild(child);
         _name.GrabFocus();
+    }
+
+    private Action? _create;
+
+    private void Keep(Guise chosen)
+    {
+        (Chosen, _made) = (chosen, true);
+        _message.Text = "Press Join when you are ready.";
+        var settings = Settings.Open();
+        settings.SetValue("join", "look", chosen.ToString());
+        settings.SetValue("join", "figure", chosen.Figure == Figure.Woman ? "woman" : "man");
+        if (Settings.File != "")
+            settings.Save(Settings.File);
     }
 
     /// <summary>Asks whether to send what happened before the game stopped by itself.</summary>
@@ -127,11 +154,15 @@ public partial class JoinMenu(string message, Action<string, string, string> joi
             _message.Text = host == "" ? "Enter a server address." : PlayerName.Rule;
             return;
         }
+        if (!_made)
+        {
+            _create?.Invoke();
+            return;
+        }
         var settings = Settings.Open();
         settings.SetValue("join", "name", name);
         settings.SetValue("join", "host", host);
         settings.SetValue("join", "password", _password.Text.Trim());
-        settings.SetValue("join", "figure", Chosen == Figure.Woman ? "woman" : "man");
         if (Settings.File != "")
             settings.Save(Settings.File);
         join(name, host, _password.Text.Trim());

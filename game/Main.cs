@@ -22,7 +22,7 @@ public partial class Main : Node
         {
             Client.Skin.Use();
             // Checks and pictures come out the same however someone likes to play.
-            bool alone = new[] { "autopilot", "photos", "bake", "icons", "show", "menu-photo", "settings-check", "design-check", "problem-check" }.Any(_args.Has);
+            bool alone = new[] { "autopilot", "photos", "bake", "icons", "show", "menu-photo", "settings-check", "creator-check", "faces", "selfie-show", "selfie-check", "design-check", "problem-check" }.Any(_args.Has);
             Settings.Load(_args.Get("settings", alone ? "" : Settings.Usual));
             Settings.Rays = _args.Get("rays", Settings.Rays ? 1f : 0f) > 0f;
             Settings.Grass = _args.Get("grass", Settings.Grass);
@@ -38,10 +38,13 @@ public partial class Main : Node
             if (_args.Get("diary", alone ? "" : ProjectSettings.GlobalizePath("user://")) is { Length: > 0 } diary)
                 Diary.Begin(diary);
         }
+        Client.Selfie.SelfieView.Pictures = _args.Get("paper-camera", "");
         if (_args.Has("problem-check"))
             AddChild(new ProblemCheck(_args, Show, Join));
         else if (_args.Has("settings-check"))
             AddChild(new SettingsCheck(_args, Show, Join));
+        else if (_args.Has("creator-check"))
+            AddChild(new CreatorCheck(_args, Show, Join));
         else if (_args.Has("design-check"))
             AddChild(new DesignCheck(_args, Join));
         else if (_args.Get("photos", "") is { Length: > 0 } folder)
@@ -56,6 +59,10 @@ public partial class Main : Node
             AddChild(new Client.Art.IconShot(_args.Get("only", "")));
         else if (_args.Get("show", "") is { Length: > 0 } shown)
             AddChild(new Client.Art.ArtShow(shown, _args.Get("ids", ""), _args.Get("across", 4), _args.Get("turn", 30f)) { Tilt = _args.Get("tilt", 0f) });
+        else if (_args.Has("selfie-show"))
+            AddChild(new Client.Selfie.SelfieShow(_args));
+        else if (_args.Get("faces", "") is { Length: > 0 } faces)
+            AddChild(new Client.Art.FaceShow(faces, _args.Get("ids", "man,woman"), _args.Get("across", 4), _args.Get("turn", 25f), _args.Has("whole")));
         else if (_args.Get("shots", "") is { Length: > 0 } shots)
             AddChild(new Client.Art.ShotShow(shots, _args.Get("from", "") == "behind", _args.Get("far", 60f)));
         else if (_args.Get("ships", "") is { Length: > 0 } ships)
