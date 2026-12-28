@@ -1,0 +1,273 @@
+The sounds of Cloudwall were cut from these recordings. All of them are in the public domain (CC0 1.0,
+https://creativecommons.org/publicdomain/zero/1.0/). Nobody asked for their names to be here. Thank you.
+
+10 Impact/Shield Blocks, by StarNinjas
+    https://opengameart.org/content/10-impactshield-blocks
+    block
+100 CC0 metal and wood SFX, by rubberduck
+    https://opengameart.org/content/100-cc0-metal-and-wood-sfx
+    arrow-hit, build, chest-closes, chop, craft, craft-done, hammer, piece-hit, put-down, take-down, take-metal, tool-breaks
+100 CC0 SFX, by rubberduck
+    https://opengameart.org/content/100-cc0-sfx
+    build, chest-opens, chop, door-opens, pan-drop, pot-drop, puzzle-solved, ui-strong
+100 CC0 SFX #2, by rubberduck
+    https://opengameart.org/content/100-cc0-sfx-2
+    fire-dies, take-stone, thunder, thunder-far
+20 Rustles of dry leaves, by qubodup
+    https://opengameart.org/content/20-rustles-dry-leaves
+    pluck, roll, step-leaves
+20 Sword Sound Effects (Attacks and Clashes), by StarNinjas
+    https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes
+    parry
+202 More Sound Effects, by OwlishMedia
+    https://opengameart.org/content/202-more-sound-effects
+    drink
+25 CC0 mud sfx, by rubberduck
+    https://opengameart.org/content/25-cc0-mud-sfx
+    step-mud
+30 CC0 SFX loops, by rubberduck
+    https://opengameart.org/content/30-cc0-sfx-loops
+    saw
+35 wooden cracks/hits/destructions, by qubodup
+    https://opengameart.org/content/35-wooden-crackshitsdestructions
+    piece-breaks, tree-cracks
+37 hits/punches, by qubodup
+    https://opengameart.org/content/37-hitspunches
+    arrow-hit-body, hit, hit-heavy
+4 Door Closes, by StarNinjas
+    https://opengameart.org/content/4-door-closes
+    door-closes
+40 CC0 water / splash / slime SFX, by rubberduck
+    https://opengameart.org/content/40-cc0-water-splash-slime-sfx
+    fish-bites, pot-drop, splash, step-water, swim
+42 Snow and Gravel Footsteps, by qubodup
+    https://opengameart.org/content/42-snow-and-gravel-footsteps
+    step-gravel
+6 Short water splashes, by qubodup
+    https://opengameart.org/content/6-short-water-splashes
+    step-water
+7 Eating Crunches, by StarNinjas
+    https://opengameart.org/content/7-eating-crunches
+    eat
+75 CC0 breaking / falling / hit sfx, by rubberduck
+    https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx
+    arrow-hit, piece-hit, rock-breaks
+80 CC0 creature SFX, by rubberduck
+    https://opengameart.org/content/80-cc0-creature-sfx
+    boar-hurt, boar-strikes, boar-warns, bug-strikes, bug-warns, cat-strikes, eat, horse-snorts, lizard-hurt, toad-strikes, wolf-howls, wolf-hurt, wolf-strikes
+80 CC0 creture SFX #2, by rubberduck
+    https://opengameart.org/content/80-cc0-creture-sfx-2
+    bear-hurt, bear-strikes, bug-hurt, bug-strikes, cat-hurt, lizard-strikes, lizard-warns, toad-hurt, toad-strikes
+80 CC0 RPG SFX, by rubberduck
+    https://opengameart.org/content/80-cc0-rpg-sfx
+    coins, fire-lights, lock, page, take, take-wood
+Alien Sounds, by EZduzziteh
+    https://opengameart.org/content/alien-sounds-0
+    lizard-warns
+Baby Animals - Sounds Pack, by Technopeasant
+    https://opengameart.org/content/baby-animals-sounds-pack
+    boar-hurt, boar-strikes, fowl-calls, horse-calls, wolf-strikes
+Balloon Sounds, by AntumDeluge
+    https://opengameart.org/content/balloon-sounds
+    balloon-pops
+Bat Screeches, by AntumDeluge
+    https://opengameart.org/content/bat-screeches
+    bat-calls
+Battle at sea, by Thimras
+    https://opengameart.org/content/battle-at-sea
+    cannon, cannon-hits-ground, cannon-hits-wood, cannon-splash, ship-breaks, ships-meet, splash
+Battle Sound Effects, by Ogrebane
+    https://opengameart.org/content/battle-sound-effects
+    bow-shot
+Bear Growls, by AntumDeluge
+    https://opengameart.org/content/bear-growls
+    bear-warns
+Boar, by fvcalderan
+    https://opengameart.org/content/boar-0
+    boar-warns
+Breaking Rock, by themightyglider
+    https://opengameart.org/content/breaking-rock
+    rock-breaks
+Catching fire, by themightyglider
+    https://opengameart.org/content/catching-fire
+    fire-lights
+Cave In, by StarNinjas
+    https://opengameart.org/content/cave-in
+    boulder-breaks
+cicada sounds, by syncopika
+    https://opengameart.org/content/cicada-sounds
+    around-jungle
+Crow, by fvcalderan
+    https://opengameart.org/content/crow
+    crow-calls
+Crow caw, by zeroisnotnull
+    https://opengameart.org/content/crow-caw
+    crow-calls
+Digging Underground, by Almitory
+    https://opengameart.org/content/digging-underground
+    dig
+Dog Growl, by bonebrah
+    https://opengameart.org/content/dog-growl
+    wolf-warns
+Dog Snarl Grunt Grumble, by qubodup
+    https://opengameart.org/content/dog-snarl-grunt-grumble
+    wolf-warns
+Donkey Bray, by StarNinjas
+    https://opengameart.org/content/donkey-bray
+    mule-calls
+Door open, door close, by qubodup
+    https://opengameart.org/content/door-open-door-close
+    door-opens
+Dragon Flap, by VishwaJai
+    https://opengameart.org/content/dragon-flap-0
+    wings
+Dripping water loop, by qubodup
+    https://opengameart.org/content/dripping-water-loop
+    around-drips
+Explosions, by EZduzziteh
+    https://opengameart.org/content/explosions-4
+    blast, cannon-hits-ground
+Fabric Rustling, by Iochi Glaucus
+    https://opengameart.org/content/fabric-rustling
+    bandage, sail-flaps
+Fantasy Weapons and Apparel SFX Library, by Vehicle
+    https://opengameart.org/content/fantasy-weapons-and-apparel-sfx-library
+    bow-draw, climb, draw-weapon, land, wear
+Fast Hammer SFX, by themightyglider
+    https://opengameart.org/content/fast-hammer-sfx
+    craft
+Female Hurt Grunts & Groans, by Nocturnal_Vanguard
+    https://opengameart.org/content/female-hurt-grunts-groans
+    woman-dies, woman-hurt
+Female RPG Voice Starter Pack, by cicifyre
+    https://opengameart.org/content/female-rpg-voice-starter-pack
+    woman-effort
+Female Scream 1, by Nocturnal_Vanguard
+    https://opengameart.org/content/female-scream-1
+    woman-falls
+Fireplace Sound loop, by PagDev
+    https://opengameart.org/content/fireplace-sound-loop
+    fire
+Footfall Sounds: steps by Kenney, TinyWorlds and Fantozzi, by sh-ayu
+    https://github.com/sh-ayu/Footfall
+    step-grass, step-gravel, step-leaves, step-sand, step-snow, step-stone, step-wood
+Free SFX Library, by Robj1925
+    https://github.com/Robj1925/free-sfx-library
+    ui-click, ui-close, ui-learned, ui-news, ui-no, ui-open, ui-over
+Frog Croaks, by EZduzziteh
+    https://opengameart.org/content/frog-croaks
+    frog-calls, toad-warns
+General Household Sound Effects, by bretbernhoft
+    https://opengameart.org/content/general-household-sound-effects
+    boiling, frying
+Gorilla Sounds, by AntumDeluge
+    https://opengameart.org/content/gorilla-sounds
+    bear-strikes, cat-warns
+grunts of male death and pain, by thebardofblasphemy
+    https://opengameart.org/content/grunts-male-death-and-pain
+    man-dies, rough-dies, rough-hurt
+Hammer on Anvil, by themightyglider
+    https://opengameart.org/content/hammer-on-anvil
+    anvil
+Horse Trotting, by EZduzziteh
+    https://opengameart.org/content/horse-trotting
+    hoof
+Insect Sounds, by fvcalderan
+    https://opengameart.org/content/insect-sounds
+    bug-warns
+Large Wings Flap, by AntumDeluge
+    https://opengameart.org/content/large-wings-flap
+    glider-opens, wings
+Liquid Bottle Drink Set, by qubodup
+    https://opengameart.org/content/liquid-bottle-drink-set
+    drink
+Loopable Dungeon Ambience, by JaggedStone
+    https://opengameart.org/content/loopable-dungeon-ambience
+    around-cave
+Male Grunt/Yelling sounds, by HaelDB
+    https://opengameart.org/content/male-gruntyelling-sounds
+    man-effort, man-falls, rough-cheers, rough-strikes, rough-warns
+Meta Open Sound: piano and nylon guitar, by Meta
+    https://github.com/facebookincubator/Meta-open-sound
+    the music
+Mining sample, by jordan4ibanez
+    https://opengameart.org/content/mining-sample
+    mine
+Monster Sound Pack, Volume 1, by Ogrebane
+    https://opengameart.org/content/monster-sound-pack-volume-1
+    cat-strikes
+Moving Boulder, by themightyglider
+    https://opengameart.org/content/moving-boulder
+    puzzle-turn
+open chest SFX, by Oiboo
+    https://opengameart.org/content/open-chest-sfx
+    chest-opens
+orc voice, by Tim Rockk
+    https://opengameart.org/content/orc-voice
+    chief-strikes, chief-warns
+Pain sounds by EmoPreben, by EmoPreben
+    https://opengameart.org/content/pain-sounds-by-emopreben
+    man-hurt
+Peacock scream, by qubodup
+    https://opengameart.org/content/peacock-scream
+    flyer-calls
+Playersounds 1 - By Emopreben, by EmoPreben
+    https://opengameart.org/content/playersounds-1-by-emopreben
+    man-effort, man-hurt
+Quail Sound, by AntumDeluge
+    https://opengameart.org/content/quail-sound
+    fowl-calls
+Recordings of nature by felix.blume, IceVFX, richwise, RutgerMuller, SecureSubset and Sheyvan from Freesound, by funcoder
+    https://github.com/funcoder/omarchy-ambient
+    around-birds, around-crickets, around-downpour, around-rain, around-roof, around-wind, falls, stream
+RPG Sound Pack, by artisticdude
+    https://opengameart.org/content/rpg-sound-pack
+    door-opens, draw-weapon, roll, swing, take, take-metal, wear
+rumble fx, by cinameng
+    https://opengameart.org/content/rumble-fx
+    around-depths
+Shovel Sound, by themightyglider
+    https://opengameart.org/content/shovel-sound
+    dig
+Solo Seagull Sound Effects, by Rango Mango
+    https://opengameart.org/content/solo-seagull-sound-effects
+    flyer-calls, gulls
+Sound Effects Pack, by OwlishMedia
+    https://opengameart.org/content/sound-effects-pack
+    man-breath, woman-breath
+Squeaky Rat, by qubodup
+    https://opengameart.org/content/squeaky-rat
+    small-hurt
+Steam release sounds, by bart
+    https://opengameart.org/content/steam-release-sounds
+    fire-dies
+Stone Door, by bonebrah
+    https://opengameart.org/content/stone-door
+    puzzle-turn
+Storm Arwen 2022, by Tsorthan Grove
+    https://opengameart.org/content/storm-arwen-2022
+    around-gale
+Swamp Environment Audio, by LokiF
+    https://opengameart.org/content/swamp-environment-audio
+    around-swamp
+Swish - bamboo stick weapon swhoshes, by qubodup
+    https://opengameart.org/content/swish-bamboo-stick-weapon-swhoshes
+    swing-heavy
+Swishes Sound Pack, by artisticdude
+    https://opengameart.org/content/swishes-sound-pack
+    swing
+The Free Firearm Sound Library, by bart
+    https://opengameart.org/content/the-free-firearm-sound-library
+    gun
+tree chop fall thud, by kheetor
+    https://opengameart.org/content/tree-chop-fall-thud
+    tree-falls
+Tree Creaking, by AntumDeluge
+    https://opengameart.org/content/tree-creaking
+    ship-creaks, ship-groans
+VSCO 2 Community Edition: harp, strings and flute, by Versilian Studios, Sam Gossner and others
+    https://github.com/sgossner/VSCO-2-CE
+    the music
+Woodcutting, by fvcalderan
+    https://opengameart.org/content/woodcutting
+    chop

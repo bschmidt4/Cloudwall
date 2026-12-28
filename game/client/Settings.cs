@@ -15,6 +15,9 @@ public static class Settings
     // Each is a share, and 1 is as it was made.
     public static float Volume { get; set; }
     public static float Voices { get; set; }
+    /// <summary>Everything but voices of others and music.</summary>
+    public static float Sounds { get; set; }
+    public static float Music { get; set; }
     public static float MouseSpeed { get; set; }
     public static bool MouseUpsideDown { get; set; }
 
@@ -44,7 +47,7 @@ public static class Settings
     /// <summary>As they are at first.</summary>
     public static void Reset()
     {
-        (Volume, Voices, MouseSpeed, MouseUpsideDown) = (1f, 1f, 1f, false);
+        (Volume, Voices, Sounds, Music, MouseSpeed, MouseUpsideDown) = (1f, 1f, 1f, 1f, 1f, false);
         (Brightness, Filter, Grass, Rays, Edges, Shadows, Lines) = (1f, 1f, 0.8f, true, 1, 2, Retro.Classic);
         (FullScreen, WaitForScreen, MostPictures) = (false, true, 0);
         Controls.Reset();
@@ -69,6 +72,8 @@ public static class Settings
         bool Yes(string section, string name, bool usual) => from.GetValue(section, name, usual) is { VariantType: Variant.Type.Bool } v ? v.AsBool() : usual;
         Volume = Number("sound", "volume", Volume, 0f, 1f);
         Voices = Number("sound", "voices", Voices, 0f, 2f);
+        Sounds = Number("sound", "sounds", Sounds, 0f, 2f);
+        Music = Number("sound", "music", Music, 0f, 2f);
         MouseSpeed = Number("mouse", "speed", MouseSpeed, 0.1f, 4f);
         MouseUpsideDown = Yes("mouse", "upside_down", MouseUpsideDown);
         Brightness = Number("graphics", "brightness", Brightness, 0.6f, 1.6f);
@@ -97,7 +102,7 @@ public static class Settings
         var to = Open();
         foreach (var (section, name, value) in new (string, string, Variant)[]
         {
-            ("sound", "volume", Volume), ("sound", "voices", Voices), ("mouse", "speed", MouseSpeed), ("mouse", "upside_down", MouseUpsideDown),
+            ("sound", "volume", Volume), ("sound", "voices", Voices), ("sound", "sounds", Sounds), ("sound", "music", Music), ("mouse", "speed", MouseSpeed), ("mouse", "upside_down", MouseUpsideDown),
             ("graphics", "brightness", Brightness), ("graphics", "filter", Filter), ("graphics", "grass", Grass), ("graphics", "rays", Rays), ("graphics", "edges", Edges), ("graphics", "shadows", Shadows), ("graphics", "lines", Lines),
             ("window", "full_screen", FullScreen), ("window", "wait_for_screen", WaitForScreen), ("window", "most_pictures", MostPictures),
         })
@@ -134,6 +139,8 @@ public static class Settings
     public static void ApplySound()
     {
         Loud("Master", Volume);
+        Loud(Client.Sounds.All, Sounds);
+        Loud(Client.Sounds.Music, Music);
         for (int i = 0; i < AudioServer.BusCount; i++)
             if (AudioServer.GetBusName(i) is var name && name.Contains("oices"))
                 Loud(name, Voices);
@@ -142,6 +149,8 @@ public static class Settings
     private static void Loud(string name, float share)
     {
         int bus = AudioServer.GetBusIndex(name);
+        if (bus < 0)
+            return;
         AudioServer.SetBusMute(bus, share < 0.005f);
         // Twice as loud to the ear is about ten decibels, so that the middle of the slider also sounds like it.
         AudioServer.SetBusVolumeDb(bus, share < 0.005f ? -80f : 10f * MathF.Log2(share));

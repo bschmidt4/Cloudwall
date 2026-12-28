@@ -53,6 +53,9 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
         map.Added += Note;
         map.Changed += Note;
         map.Removed += Note;
+        map.Added += OnAdded;
+        map.Changed += OnMoved;
+        map.Removed += OnRemoved;
     }
 
     public override void _ExitTree()
@@ -60,12 +63,34 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
         map.Added -= Note;
         map.Changed -= Note;
         map.Removed -= Note;
+        map.Added -= OnAdded;
+        map.Changed -= OnMoved;
+        map.Removed -= OnRemoved;
+    }
+
+    /// <summary>What was built, taken down or opened since the last picture. Whole houses that come into view are not heard.</summary>
+    private readonly List<(string Sound, Vector3 At)> _heard = [];
+    private void OnAdded(Building building, Piece piece) => _heard.Add(("build", building.MiddleOf(piece).ToGodot()));
+    private void OnRemoved(Building building, Piece piece) => _heard.Add(("take-down", building.MiddleOf(piece).ToGodot()));
+    private void OnMoved(Building building, Piece piece)
+    {
+        if (piece.Shape is PieceShape.Door or PieceShape.Hatch)
+            _heard.Add((piece.Open ? "door-opens" : "door-closes", building.MiddleOf(piece).ToGodot()));
+    }
+
+    private void Hear()
+    {
+        if (_heard.Count is > 0 and < 4)
+            foreach (var (sound, at) in _heard)
+                Sounds.At(sound, ToGlobal(at));
+        _heard.Clear();
     }
 
     private void Note(Building building, Piece piece) => _changed.Add(building.Id);
 
     public override void _Process(double delta)
     {
+        Hear();
         foreach (uint id in _changed)
             Redraw(id);
         _changed.Clear();

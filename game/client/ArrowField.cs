@@ -119,6 +119,8 @@ public partial class ArrowField(ClientSession session) : Node3D
             if (!_views.TryGetValue(arrow, out var view) || _looks[arrow] != arrow.Look)
             {
                 view?.QueueFree();
+                if (view == null && arrow.Look is ShotLook.Arrow or ShotLook.FireArrow && tick - arrow.Flight.Birth < 15)
+                    Sounds.At("bow-shot", arrow.Flight.From.ToGodot());
                 AddChild(_views[arrow] = view = Create(arrow.Look));
                 _looks[arrow] = arrow.Look;
             }

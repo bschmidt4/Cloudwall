@@ -1,0 +1,24 @@
+title: Still Water
+beats a minute: 52
+pedal: 4
+order: First Second First2 Third Last
+
+[First]
+piano pp: C2+G2:4 | E3:4 | A1+E2:4 | C3+G3:4 | F1+C2:4 | A2+E3:4 | G1+D2:4 | F3:2 D3:2
+piano p: E4+B4:2 r G4 | D5:4 | C5:2 B4 G4 | E4:4 | A4+E5:2 r B4 | C5:3 G4 | D4+A4:4 | r:4
+
+[Second]
+piano pp: A1+E2:2 C3+G3:2 | A1+E2:2 C3+G3:2 | F1+C2:2 A2+E3:2 | F1+C2:2 A2+E3:2 | D2+A2:2 F3+C4:2 | D2+A2:2 F3+C4:2 | G1+D2:2 B2+F3:2 | G1+D2:2 C3+F3:2
+piano mp: r E5 G5 E5 | D5:3 C5 | A4:2 C5 E5 | G4:4 | F4 A4 C5 E5 | D5:4 | B4:2 A4 G4 | D4:4
+
+[First2]
+piano pp: C2+G2:4 | E3:4 | A1+E2:4 | C3+G3:4 | F1+C2:4 | A2+E3:4 | G1+D2:4 | F3:2 D3:2
+piano p: E4+B4:2 r G4 | D5:4 | C5:2 E5 G5 | B4:4 | A4+E5:2 r G5 | C5:3 B4 | D4+A4:4 | r:4
+
+[Third]
+piano pp: F1+C2:4 | A2+E3:4 | E2+B2:4 | G3+D4:4 | D2+A2:4 | F3+C4:4 | G1+D2:4 | F3:4
+piano p: r:2 C5 E5 | G5:4 | r:2 D5 G5 | B4:4 | r:2 A4 C5 | E5:3 D5 | C5:2 A4:2 | r:4
+
+[Last]
+piano pp: C2+G2:4 | E3+B3:4 | F1+C2:4 | A2+E3:4 | C2+G2+E3:8
+piano pp: E4+B4:2 r G4 | D5:4 | A4:2 G4 E4 | D4:4 | G4+D5:8

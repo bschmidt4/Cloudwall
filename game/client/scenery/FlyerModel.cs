@@ -151,6 +151,9 @@ public partial class FlyerModel : Node3D
 
     /// <param name="stands">Whether it is on the ground.</param>
     /// <param name="fights">Whether it tries to throw someone off.</param>
+    /// <summary>Seconds until it is heard again.</summary>
+    private float _call = -100f;
+
     public void Step(float delta, bool stands, bool fights = false)
     {
         Vector3 at = GlobalPosition;
@@ -168,7 +171,16 @@ public partial class FlyerModel : Node3D
         // It hangs in the air with strong beats, and sinks on still wings.
         float wish = fights ? 1.5f : _speed.Y < -1.5f ? 0.1f : Mathf.Clamp(0.45f + _speed.Y * 0.16f + (flat < 4f ? 0.35f : 0f), 0.25f, 1.2f);
         _strength = Mathf.Lerp(_strength, wish, Mathf.Min(1f, delta * 3f));
+        float beats = _beat;
         _beat += delta * (4f + 7f * _strength);
+        if (_folded < 0.4f && _strength > 0.2f && Mathf.FloorToInt(beats / Mathf.Tau) != Mathf.FloorToInt(_beat / Mathf.Tau))
+            Sounds.At("wings", at, Mathf.Lerp(-10f, 0f, Mathf.Clamp(_strength, 0f, 1f)));
+        if ((_call -= delta) < 0f)
+        {
+            if (_call > -50f)
+                Sounds.At("flyer-calls", at + Vector3.Up);
+            _call = 20f + 50f * GD.Randf();
+        }
         float up = Mathf.Sin(_beat) * 0.62f * _strength, late = Mathf.Sin(_beat - 0.9f) * 0.55f * _strength;
         for (int i = 0; i < 2; i++)
             _wings[i].SetInstanceShaderParameter("pose", new Vector4(up + 0.1f, late * 1.2f, _folded, i == 0 ? -1f : 1f));

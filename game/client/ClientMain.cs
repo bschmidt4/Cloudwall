@@ -54,6 +54,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private FlyerField _flyers = null!;
     private HappeningField _happenings = null!;
     private PirateField _pirates = null!;
+    private SoundField _sounds = null!;
+    private Surroundings _around = null!;
     private GardenView? _garden;
     private BuildingCollision? _buildings;
     private BuildView? _build;
@@ -242,6 +244,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         AddChild(_strikes = new StrikeField(_session, _charges, _atmosphere));
         AddChild(_happenings = new HappeningField(_session, _hud, _atmosphere));
         AddChild(_pirates = new PirateField(_session, _hud));
+        AddChild(_sounds = new SoundField(_session, _collision, id => id == _session.LocalId ? _self : _others.GetValueOrDefault(id), id => _session.Frames.Get(id)?.Open == true));
+        _around = new Surroundings(_session);
         _session.Died += (cause, by) =>
         {
             Diary.Note($"Died: {cause}");
@@ -469,7 +473,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (_session.Vitals is { } me && !me.Wants(food, _session.InHand!.Cures))
                 _hud.Say(_session.InHand is { Holds: > 0 } ? "You are not thirsty." : "You are full.", 2f);
             else
+            {
+                SoundField.Swallow(_session.InHand!);
                 _session.Eat(_session.Hand);
+            }
         }
         else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && EssenceInHand is { } power)
         {
@@ -514,6 +521,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private void TogglePack()
     {
         _pack.Toggle();
+        Sounds.Flat(_pack.Visible ? "ui-open" : "ui-close");
         // A button still held from dragging must not attack or dig.
         _ignoreClick = true;
         if (_autopilot == null)
@@ -554,6 +562,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (_admin == null)
             _hud.AddChild(_admin = new AdminView(_session));
         _admin.Visible = on;
+        Sounds.Flat(on ? "ui-open" : "ui-close");
         _ignoreClick = true;
         if (_autopilot == null)
             Input.MouseMode = on ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
@@ -571,6 +580,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _hud.AddChild(_builder = new BuildMenu(_session, _build));
             _builder.Closed += () => ShowBuilder(false);
         }
+        Sounds.Flat(on ? "ui-open" : "ui-close");
         if (on)
             _builder.Open();
         else
@@ -605,6 +615,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 _keys?.Visible = true;
             };
         }
+        Sounds.Flat(on ? "ui-open" : "ui-close");
         if (on)
             _menu.Open();
         else
@@ -872,6 +883,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         else if (key == Key.E && _canDrink)
         {
             _session.Drink();
+            Sounds.Flat("drink", 4f);
         }
         else if (key == Key.Q && _session.ShortcutsAllowed)
             _session.SetGod(!_session.God);
@@ -1116,6 +1128,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _atmosphere.SetTime(_session.DayTimeAt(tick) ?? DayTime.Always, _buried <= 0f ? _weather : SkyState.Lerp(_weather, _weather with { Falling = 0f, Frost = 0f, Sand = 0f, Mist = 0f, Ash = 0f, Fire = 0f }, _buried));
         _downfall.Show(_camera, _weather, _falls, Crown, _atmosphere.Brightness, delta);
         _strikes.Draw(tick, _weather, delta, 1f - _buried);
+        Hear(tick, region, delta);
         _happenings.Draw(tick, _camera.Position);
         _scenery?.Haze(_session.SkyOver(Biome.Swamp, tick).Swell);
         if (_session.SkyTurning(region) is { } sky && sky.IsComing(tick) && !_hud.Speaking && _warned != (region, sky.Since))
@@ -1130,6 +1143,27 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 _ => "The ground shakes. The volcano is about to erupt. Find a roof or a cave",
             }, 10f);
         }
+    }
+
+    private bool _roofed;
+    private double _roofLook;
+
+    /// <summary>Lets the world around be heard, and says what kind of music would fit.</summary>
+    private void Hear(double tick, Biome region, float delta)
+    {
+        var state = _session.Predicted;
+        if ((_roofLook -= delta) <= 0.0)
+        {
+            _roofLook = 0.3;
+            NVector3 head = _self.Position.ToShared() + new NVector3(0f, 1.9f, 0f);
+            _roofed = _collision.Ray(head, head + new NVector3(0f, SkyState.RoofReach, 0f), out _);
+        }
+        float daylight = DayTime.Daylight(_session.DayTimeAt(tick) ?? DayTime.Always);
+        // What they walk doesn't count, but what they ride or fall does.
+        float speed = _session.Frames.At(state.Frame, _drawnAt).Speed.Length() + (state.Grounded && !state.Burden.Rides() ? 0f : state.Velocity.Length());
+        _around.Draw(new Whereabouts(region, _weather, _falls, _buried, daylight, _roofed, speed, state.Frame != 0 || region == Biome.Void, _self.Position), delta);
+        _sounds.Draw(tick, delta);
+        MusicBox.Now?.Tell(dark: daylight < 0.4f, _sounds.Fight);
     }
 
     /// <summary>The island that the test shortcut went to last.</summary>

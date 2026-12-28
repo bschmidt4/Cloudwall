@@ -12,6 +12,8 @@ public partial class Main : Node
 {
     private LaunchArgs _args = null!;
     private Node? _current;
+    private MusicBox? _music;
+    private bool _hasMusic;
 
     public override void _Ready()
     {
@@ -25,7 +27,14 @@ public partial class Main : Node
             Settings.Rays = _args.Get("rays", Settings.Rays ? 1f : 0f) > 0f;
             Settings.Grass = _args.Get("grass", Settings.Grass);
             Settings.Lines = _args.Get("lines", Settings.Lines);
+            Sounds.MakeBuses();
+            // Nobody wants to hear a check that runs behind their back.
+            if (alone && !_args.Has("heard"))
+                AudioServer.AddBusEffect(0, new AudioEffectAmplify { VolumeDb = -80f });
             Settings.Apply(GetWindow());
+            AddChild(new Speakers { Record = _args.Has("sounds") ? _args.Get("sounds", "-") : null });
+            AddChild(_music = new MusicBox());
+            _hasMusic = !alone || _args.Has("music");
             if (_args.Get("diary", alone ? "" : ProjectSettings.GlobalizePath("user://")) is { Length: > 0 } diary)
                 Diary.Begin(diary);
         }
@@ -71,7 +80,12 @@ public partial class Main : Node
         AddChild(_current = next);
     }
 
-    private void ShowMenu(string message) => Show(new JoinMenu(message, Join));
+    private void ShowMenu(string message)
+    {
+        Show(new JoinMenu(message, Join));
+        if (_hasMusic)
+            _music!.InMenu = true;
+    }
 
     private void Join(string name, string host, string password)
     {
@@ -79,6 +93,8 @@ public partial class Main : Node
         {
             // The same for every server. It stays on this computer. Checks use others with --key.
             Show(new ClientMain(_args, name, host, password, Cloudwall.Shared.Net.PlayerKey.Load(_args.Get("key", ProjectSettings.GlobalizePath("user://player.key"))), ShowMenu));
+            if (_hasMusic)
+                _music!.InMenu = false;
         }
         catch (System.Exception e) when (e is System.IO.IOException or System.IO.InvalidDataException or System.UnauthorizedAccessException)
         {

@@ -29,7 +29,7 @@ public partial class IslandField : Node3D
     /// <summary>Islands that are being worked out on the side. Keeps them until they are drawn.</summary>
     private readonly Dictionary<ushort, Task<IslandShape>> _shaping = [];
     private readonly HashSet<(ushort Id, int Seconds)> _sounded = [];
-    private readonly AudioStreamPlayer3D _horn = new() { Stream = Horn(), UnitSize = 120f, MaxDistance = 1200f, VolumeDb = 4f };
+    private readonly AudioStreamPlayer3D _horn = new() { Stream = Horn(), UnitSize = 120f, MaxDistance = 1200f, VolumeDb = 4f, Bus = Sounds.World };
     private ushort _landedOn;
     /// <summary>Islands whose vault was still closed when they were last drawn.</summary>
     private readonly HashSet<ushort> _shut = [];

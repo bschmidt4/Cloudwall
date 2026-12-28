@@ -299,7 +299,7 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
         effects.Flash(place, 9f, 5f);
         effects.Burst(place, 14, 1.4, 0.4f, 1.3f, 0.6f, ChargeField.Smoke(0.18f));
         effects.Burst(place, 10, 0.25, 2f, 4f, -2f, ChargeField.Glowing(0.06f, new Color(1f, 0.7f, 0.3f)));
-        effects.Play(Crack.Value, place, 30f, 200f);
+        Sounds.At("gun", place);
     }
 
     /// <summary>A cannon goes off.</summary>
@@ -311,7 +311,7 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
             return;
         }
         CannonShots.Fire(effects, mouth, way);
-        effects.Play(Thunder.Value, mouth, 60f, 400f);
+        Sounds.At("cannon", mouth);
     }
 
     /// <summary>A cannonball hits something.</summary>
@@ -323,7 +323,7 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
         var place = at.ToShared();
         bool built = session.Frames.FrameFor(place, 0, session.FrameNow) is var frame && session.Frames.Ship(frame) != null || session.Builds?.PiecesNear(place, 0.6f).Any() == true;
         CannonShots.Hit(effects, at, way, Away(at), built);
-        effects.Play(Impact.Value, at, 45f, 400f);
+        Sounds.At(built ? "cannon-hits-wood" : "cannon-hits-ground", at);
     }
 
     private static readonly Lazy<AudioStreamWav> Bang = new(() =>
@@ -345,7 +345,7 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
         effects.Burst(at, 22, 2.2, 2.5f, 7f, -3.5f, Shred(one));
         effects.Burst(at, 16, 2.6, 2f, 6f, -3f, Shred(other));
         effects.Burst(at, 14, 0.9, 1.5f, 4f, 0.4f, ChargeField.Smoke(0.5f));
-        effects.Play(Bang.Value, at, 50f, 350f);
+        Sounds.At("balloon-pops", at);
     }
 
     private static readonly Dictionary<Color, QuadMesh> Shreds = [];
@@ -354,7 +354,11 @@ public partial class GunField(ClientSession session, ChargeField effects, GodotC
         Size = new Vector2(0.34f, 0.5f), Material = new StandardMaterial3D { AlbedoColor = dye, BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles, CullMode = BaseMaterial3D.CullModeEnum.Disabled },
     };
 
-    public void Splash(Vector3 at) => CannonShots.Splash(effects, at, Away(at));
+    public void Splash(Vector3 at)
+    {
+        CannonShots.Splash(effects, at, Away(at));
+        Sounds.At("cannon-splash", at);
+    }
     private float Away(Vector3 at) => GetViewport().GetCamera3D()?.GlobalPosition.DistanceTo(at) ?? 0f;
 
     /// <summary>The string of a ballista, and the rope that runs out behind the bolt.</summary>

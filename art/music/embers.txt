@@ -1,0 +1,34 @@
+// For nights
+title: Embers
+beats a minute: 54
+pedal: 3
+order: First Second First2 Alone Second2 Last
+
+[First]
+piano pp: E2 B2 G3 | E2 B2 F#3 | C2 G2 E3 | C2 G2 D3 | B1 G2 D3 | B1 G2 D3 | A1 E2 C3 | B1 F#2 E3
+piano p: r:3 | B4:2 G4 | E4:3 | r G4 A4 | B4:2 D5 | G4:3 | C5 B4 G4 | F#4:3
+
+[Second]
+piano pp: C2 G2 E3 | D2 A2 F#3 | E2 B2 G3 | G1 D2 B2 | C2 G2 E3 | A1 E2 C3 | B1 F#2 D3 | E2 B2 G3
+piano mp: E5:2 D5 | A4:3 | B4 D5 E5 | G5:3 | E5:2 D5 | C5 B4 A4 | F#4:2 A4 | G4:3
+cello pp: C3+G3:3 | D3+A3:3 | E3+B3:3 | G2+D3:3 | C3+G3:3 | A2+E3:3 | B2+F#3:3 | E2+B2:3
+
+[First2]
+piano pp: E2 B2 G3 | E2 B2 F#3 | C2 G2 E3 | C2 G2 D3 | B1 G2 D3 | B1 G2 D3 | A1 E2 C3 | B1 F#2 E3
+cello p: r:3 | B3:2 G3 | E3:3 | r G3 A3 | B3:2 D4 | G3:3 | C4 B3 G3 | F#3:3
+viola ppp: r:3 | E4:3 | C4:6 | D4:6 | E4:3 | D#4:3
+
+[Alone]
+piano pp: E2+B2:3 | r:3 | C2+G2:3 | r:3 | G1+D2:3 | r:3 | D2+A2:3 | r:3
+piano p: r G4 B4 | F#5:3 | r G4 B4 | E5:3 | r D4 B4 | D5:3 | r E4 A4 | F#4:3
+
+[Second2]
+piano pp: C2 G2 E3 | D2 A2 F#3 | E2 B2 G3 | G1 D2 B2 | C2 G2 E3 | A1 E2 C3 | B1 F#2 D3 | E2 B2 G3
+piano p: E5:2 D5 | A4:3 | B4 D5 E5 | G5:3 | E5:2 D5 | C5 B4 A4 | F#4:2 A4 | G4:3
+cello pp: C3+G3:3 | D3+A3:3 | E3+B3:3 | G2+D3:3 | C3+G3:3 | A2+E3:3 | B2+F#3:3 | E2+B2:3
+violin ppp: G4:3 | F#4:3 | G4:3 | B4:3 | G4:3 | E4:3 | D4:3 | E4:3
+
+[Last]
+piano pp: C2 G2 E3 | B1 G2 D3 | A1 E2 C3 | E2+B2:9
+piano pp: r E4 G4 | D4:3 | C4 D4 E4 | B3+G4:9
+cello ppp: C3+G3:3 | B2+G3:3 | A2+E3:3 | E2+B2:9

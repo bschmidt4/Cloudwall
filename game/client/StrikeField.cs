@@ -78,7 +78,7 @@ public partial class StrikeField(ClientSession session, ChargeField effects, Atm
                 Amount = 50, Lifetime = 0.5, EmissionShape = CpuParticles3D.EmissionShapeEnum.Sphere, EmissionSphereRadius = reach * 0.8f, Direction = Vector3.Up, Spread = 25f,
                 InitialVelocityMin = 2f, InitialVelocityMax = 5f, Gravity = Vector3.Zero, Mesh = ChargeField.Glowing(0.05f, new Color(0.8f, 0.92f, 1f)),
             });
-            mark.AddChild(new AudioStreamPlayer3D { Stream = Hum.Value, UnitSize = 6f, MaxDistance = 40f, Autoplay = true });
+            mark.AddChild(new AudioStreamPlayer3D { Stream = Hum.Value, UnitSize = 6f, MaxDistance = 40f, Autoplay = true, Bus = Sounds.World });
         }
         AddChild(mark);
         _coming.Add(new Coming(kind, at.ToGodot(), lands, mark, ring, stone));
@@ -139,7 +139,8 @@ public partial class StrikeField(ClientSession session, ChargeField effects, Atm
         for (int i = _heard.Count - 1; i >= 0; i--)
             if (_time >= _heard[i].At)
             {
-                effects.Play(Thunder.Value, _heard[i].Where, _heard[i].Size, 900f);
+                // Far away only the rumble is left of it.
+                Sounds.At(GetViewport().GetCamera3D() is { } ears && ears.GlobalPosition.DistanceTo(_heard[i].Where) < 450f && _heard[i].Size > 50f ? "thunder" : "thunder-far", _heard[i].Where);
                 _heard.RemoveAt(i);
             }
         _flare = Mathf.MoveToward(_flare, 0f, delta * 4f);

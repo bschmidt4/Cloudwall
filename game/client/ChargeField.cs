@@ -108,7 +108,7 @@ public partial class ChargeField(ClientSession session, GodotCollision solid) : 
             Position = new Vector3(0f, 0.45f, 0f), Amount = 24, Lifetime = 0.35, Direction = Vector3.Up, Spread = 60f, InitialVelocityMin = 1f, InitialVelocityMax = 2.5f,
             Gravity = new Vector3(0f, -6f, 0f), Mesh = Glowing(0.025f, new Color(1f, 0.8f, 0.4f)),
         });
-        var hiss = new AudioStreamPlayer3D { Stream = Fuse.Value, UnitSize = 4f, MaxDistance = 40f, Autoplay = true };
+        var hiss = new AudioStreamPlayer3D { Stream = Fuse.Value, UnitSize = 4f, MaxDistance = 40f, Autoplay = true, Bus = Sounds.World };
         view.AddChild(hiss);
         AddChild(view);
         if (_burning.Remove(id, out var old))
@@ -131,7 +131,7 @@ public partial class ChargeField(ClientSession session, GodotCollision solid) : 
         Burst(place, 60, 0.5, 4f, 9f, -4f, Flames(1.1f));
         Burst(place, 50, 1.6, 4f, 12f, -14f, new BoxMesh { Size = new Vector3(0.16f, 0.08f, 0.12f), Material = Arts.Stuff("planks", new Color(0.6f, 0.5f, 0.4f), 0.3f) });
         Burst(place, 40, 2.6, 0.6f, 3f, 0.8f, Smoke(0.45f));
-        Play(Boom.Value, place, 60f, 400f);
+        Sounds.At("blast", place);
     }
 
     /// <summary>Painted puffs, each always seen from its front.</summary>
@@ -158,10 +158,7 @@ public partial class ChargeField(ClientSession session, GodotCollision solid) : 
 
     internal void Play(AudioStream sound, Vector3 at, float size, float heard)
     {
-        var player = new AudioStreamPlayer3D { Stream = sound, Position = at, UnitSize = size, MaxDistance = heard, VolumeDb = 6f };
-        AddChild(player);
-        player.Finished += player.QueueFree;
-        player.Play();
+        Sounds.Made(sound, at, size, heard);
     }
 
     private static readonly Gradient Fading = new() { Offsets = [0f, 0.4f, 1f], Colors = [Colors.White, Colors.White, new Color(1f, 1f, 1f, 0f)] };

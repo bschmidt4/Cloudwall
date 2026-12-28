@@ -43,6 +43,12 @@ public partial class CharacterView : Node3D
     /// <summary>The same for the left lower arm, which carries the shield.</summary>
     private readonly Node3D _strap = new();
 
+    private readonly Footfalls _steps = null!;
+
+    /// <summary>Lets them groan, cry out or the like.</summary>
+    /// <param name="what">As the recordings are called.</param>
+    public void Speak(string what, float louder = 0f) => _steps.Speak(what, this, louder: louder);
+
     public CharacterView() : this(Figure.Man, "") { }
 
     public CharacterView(Figure figure, string label) : this(figure == Figure.Woman ? "woman" : "man", label) { }
@@ -51,6 +57,7 @@ public partial class CharacterView : Node3D
     public CharacterView(string model, string label)
     {
         _figure = model;
+        _steps = new Footfalls(model);
         AddChild(_lean);
         AddChild(_name);
         AddChild(_voice);
@@ -187,6 +194,8 @@ public partial class CharacterView : Node3D
         // A weapon that comes down was swung, unless something kept them from it.
         if (swings && _weapon && _winding && !winding && (flags & (MoveFlags.Guarding | MoveFlags.Staggered | MoveFlags.Down | MoveFlags.Dodging | MoveFlags.Swimming | MoveFlags.Climbing)) == 0)
             Swing();
+        if (_bow && winding && !_winding && IsInsideTree())
+            Sounds.At("bow-draw", GlobalPosition + Vector3.Up * 1.3f);
         _winding = winding;
         if (swings && !_staff && _untilNext <= 0f && (flags & (MoveFlags.AttackHeld | MoveFlags.Swimming | MoveFlags.Climbing)) == MoveFlags.AttackHeld)
             Swing();
@@ -291,8 +300,11 @@ public partial class CharacterView : Node3D
         // A weapon is up already.
         _swing = _weapon ? 0.6f : _swing > 0f ? _swing : 1f;
         // Someone who stands in water hits that too.
-        if (IsInsideTree())
-            Ripples.Hit(GlobalPosition + GlobalBasis * new Vector3(0f, 0f, -0.9f), 3f, 0.25f, deep: 1.6f);
+        if (!IsInsideTree())
+            return;
+        if (!_bow)
+            Sounds.At((_flags & MoveFlags.Heavy) != 0 && _weapon ? "swing-heavy" : "swing", GlobalPosition + Vector3.Up * 1.3f, _weapon ? 0f : -4f);
+        Ripples.Hit(GlobalPosition + GlobalBasis * new Vector3(0f, 0f, -0.9f), 3f, 0.25f, deep: 1.6f);
     }
 
     private void Reach(float delta)
@@ -570,6 +582,7 @@ public partial class CharacterView : Node3D
         (_mount as FlyerModel)?.Step((float)delta, _stands, Bucks);
         (_mount as BoatModel)?.Step((float)delta, rowed: true);
         Move((float)delta);
+        _steps.Step(this, _pace, _flags, _rides, _rolls > 0f, _down || Sits, (float)delta);
         Reach((float)delta);
         if (_mount is BoatModel boat)
             Row(boat);

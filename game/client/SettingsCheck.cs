@@ -24,6 +24,9 @@ public partial class SettingsCheck(LaunchArgs args, Action<Node> show, Action<st
     {
         var window = GetWindow();
         Is("everything is half as loud", Mathf.IsEqualApprox(Loud("Master"), -10f, 0.01f), $"{Loud("Master")} dB");
+        Is("the world is half as loud", Mathf.IsEqualApprox(Loud(Sounds.All), -10f, 0.01f), $"{Loud(Sounds.All)} dB");
+        Is("no music", AudioServer.IsBusMute(AudioServer.GetBusIndex(Sounds.Music)));
+        Is("walls and caves are part of it", $"{Sounds.All} {Sounds.World}", $"{AudioServer.GetBusSend(AudioServer.GetBusIndex(Sounds.World))} {AudioServer.GetBusSend(AudioServer.GetBusIndex(Sounds.Muffled))}");
         Is("the mouse is faster and the other way around", Settings.MouseSpeed is > 1.99f and < 2.01f && Settings.MouseUpsideDown);
         Is("brighter", Settings.Brightness is > 1.19f and < 1.21f);
         Is("no filter", 0f, Settings.Filter);
@@ -63,6 +66,8 @@ public partial class SettingsCheck(LaunchArgs args, Action<Node> show, Action<st
         Press("Settings");
         await Picture("sound");
         Find<HSlider>("Volume").Value = 0.5;
+        Find<HSlider>("Sounds").Value = 0.5;
+        Find<HSlider>("Music").Value = 0.0;
         Find<HSlider>("MouseSpeed").Value = 2.0;
         Find<HSlider>("Brightness").Value = 1.2;
         Find<HSlider>("Filter").Value = 0.0;

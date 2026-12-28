@@ -191,6 +191,8 @@ public partial class SettingsView : PanelContainer
     private void Sound()
     {
         Slide("Sound", "Volume", "Everything", 0f, 1f, () => Settings.Volume, v => Settings.Volume = v);
+        Slide("Sound", "Sounds", "Sounds of the world", 0f, 2f, () => Settings.Sounds, v => Settings.Sounds = v);
+        Slide("Sound", "Music", "Music", 0f, 2f, () => Settings.Music, v => Settings.Music = v, "It only plays now and then, and never in a fight.");
         Slide("Sound", "Voices", "Voices of others", 0f, 2f, () => Settings.Voices, v => Settings.Voices = v, "How far a voice can be heard stays the same.");
     }
 

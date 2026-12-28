@@ -27,6 +27,11 @@ public partial class CreatureField(ClientSession session) : Node3D
         public Vector3 Last;
         /// <summary>Whether someone with a weapon has swung it already.</summary>
         public bool Struck;
+        public Stance Was;
+        public float Way;
+        public int Beat;
+        /// <summary>When it may be heard for no reason again.</summary>
+        public double Idle;
     }
 
     private readonly Dictionary<uint, View> _views = [];
@@ -56,8 +61,14 @@ public partial class CreatureField(ClientSession session) : Node3D
     private void OnHurt(uint id, bool guarded)
     {
         // Whatever its claws stop doesn't make it flinch.
-        if (!guarded && _views.TryGetValue(id, out var view))
-            view.Flash = 1f;
+        if (!_views.TryGetValue(id, out var view))
+            return;
+        Vector3 at = view.Node.Position + Vector3.Up * 0.8f;
+        Sounds.At(guarded ? "block" : "hit", at);
+        if (guarded)
+            return;
+        view.Flash = 1f;
+        Speak(view, "hurt");
     }
 
     private void OnGone(uint id, bool killed)
@@ -65,9 +76,69 @@ public partial class CreatureField(ClientSession session) : Node3D
         if (!_views.Remove(id, out var view))
             return;
         if (killed)
+            Speak(view, "dies");
+        if (killed)
             _falling.Add((view.Node, 0f));
         else
             view.Node.QueueFree();
+    }
+
+    /// <summary>What the recordings of each are called, and how much higher or lower it is than those.</summary>
+    private static (string Name, float Pitch) VoiceOf(CreatureKind kind) => kind switch
+    {
+        CreatureKind.Boar => ("boar", 1f), CreatureKind.Wolf => ("wolf", 1f), CreatureKind.Bear => ("bear", 1f), CreatureKind.Cat => ("cat", 1f), CreatureKind.Scorpion => ("bug", 0.75f),
+        CreatureKind.Crawler => ("bug", 1.15f), CreatureKind.Toad => ("toad", 1f), CreatureKind.Lizard => ("lizard", 1f), CreatureKind.Bandit or CreatureKind.Archer => ("rough", 1f),
+        CreatureKind.Guard => ("rough", 0.92f), CreatureKind.Chief => ("chief", 1f), _ => ("", 1f),
+    };
+
+    private static void Speak(View view, string what, float louder = 0f)
+    {
+        var (name, pitch) = VoiceOf(view.Kind);
+        Vector3 at = view.Node.Position + Vector3.Up * (view.Body is CharacterView ? 1.5f : 0.8f) * view.Node.Scale.X;
+        // The larger it is, the deeper it sounds.
+        pitch /= Mathf.Pow(view.Node.Scale.X, 0.6f);
+        if (what is "hurt" or "dies" && name is "" or "chief")
+        {
+            if (view.Body is CharacterView person && view.Kind != CreatureKind.Chief)
+                person.Speak(what, louder);
+            else
+                Sounds.At(view.Kind == CreatureKind.Chief ? "rough-" + what : view.Kind is CreatureKind.Horse or CreatureKind.Mule ? "horse-calls" : "small-hurt", at, louder, view.Kind == CreatureKind.Chief ? 0.8f : pitch);
+        }
+        else if (what == "dies" && name != "rough")
+            Sounds.At(name + "-hurt", at, louder + 2f, pitch * 0.82f);
+        else if (name != "")
+            Sounds.At($"{name}-{what}", at, louder, pitch);
+    }
+
+    /// <summary>Whatever threatens or strikes is heard doing it, so that nobody is hit from behind without a warning.</summary>
+    private static void Sound(View view, in Leg leg, double tick, float speed, float delta)
+    {
+        var (was, now) = (view.Was, leg.Stance);
+        view.Was = now;
+        if (now != was && tick - leg.Start < 20)
+        {
+            if (now == Stance.Warns || now == Stance.Readies && was != Stance.Warns && view.Body is not CharacterView)
+                Speak(view, "warns");
+            else if (now == Stance.Readies && view.Body is CharacterView && GD.Randf() < 0.5f)
+                Speak(view, "warns", -3f);
+            else if (now == Stance.Strikes && (view.Body is not CharacterView || GD.Randf() < 0.75f) && view.Kind != CreatureKind.Archer)
+                Speak(view, "strikes");
+            else if (now == Stance.Drops)
+                Speak(view, "strikes");
+        }
+        if (view.Kind is CreatureKind.Horse or CreatureKind.Mule)
+            view.Beat = Footfalls.Hoof(view.Node.Position + Vector3.Up * 0.15f, speed, ref view.Way, view.Beat, delta);
+        else if (view.Body is BeastModel && view.Kind is not (CreatureKind.Rabbit or CreatureKind.Fowl) && speed > 1f && (view.Way += speed * delta) > 1.4f)
+        {
+            view.Way = 0f;
+            Sounds.At("step-" + (Sounds.Underfoot?.Invoke(view.Node.Position + Vector3.Up * 0.15f) ?? "grass"), view.Node.Position, view.Kind == CreatureKind.Bear ? 1f : -5f, view.Kind == CreatureKind.Bear ? 0.7f : 0.9f);
+        }
+        if (tick < view.Idle)
+            return;
+        bool first = view.Idle == 0.0;
+        view.Idle = tick + (8f + 25f * GD.Randf()) * SimConfig.TickRate;
+        if (!first && now == Stance.Free && view.Kind switch { CreatureKind.Fowl => "fowl-calls", CreatureKind.Horse => "horse-snorts", CreatureKind.Mule => GD.Randf() < 0.3f ? "mule-calls" : "horse-snorts", _ => "" } is { Length: > 0 } call)
+            Sounds.At(call, view.Node.Position + Vector3.Up);
     }
 
     /// <summary>Those who walk the roads look like players, but dress alike.</summary>
@@ -193,6 +264,7 @@ public partial class CreatureField(ClientSession session) : Node3D
             var on = session.Frames.At(c.Frame, now);
             view.Node.Position = on.ToWorld(place.ToShared()).ToGodot();
             view.Node.Rotation = new Vector3(0, on.FacingOut(view.Turn), 0);
+            Sound(view, leg, tick, moving ? leg.Speed : 0f, delta);
             if (view.Body is not CharacterView)
             {
                 bool small = c.Kind is CreatureKind.Rabbit or CreatureKind.Fowl;
