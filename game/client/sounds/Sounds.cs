@@ -108,6 +108,9 @@ public static class Sounds
     /// <summary>What is between two places, for how much of a sound gets through. Set while there is a world.</summary>
     public static Func<Vector3, Vector3, bool>? Blocked { get; set; }
 
+    /// <summary>Whether the player has been where they are for a moment. Before that, whatever appears was there all along.</summary>
+    public static bool Settled { get; set; }
+
     /// <summary>What kind of ground there is at a place, as the sounds of steps are called. Set while there is a world.</summary>
     public static Func<Vector3, string>? Underfoot { get; set; }
 

@@ -28,6 +28,8 @@ public partial class CreatureField(ClientSession session) : Node3D
         /// <summary>Whether someone with a weapon has swung it already.</summary>
         public bool Struck;
         public Stance Was;
+        /// <summary>It was hurt, and cries out with the next picture unless it died of it.</summary>
+        public bool Cries;
         public float Way;
         public int Beat;
         /// <summary>When it may be heard for no reason again.</summary>
@@ -68,7 +70,7 @@ public partial class CreatureField(ClientSession session) : Node3D
         if (guarded)
             return;
         view.Flash = 1f;
-        Speak(view, "hurt");
+        view.Cries = true;
     }
 
     private void OnGone(uint id, bool killed)
@@ -115,6 +117,9 @@ public partial class CreatureField(ClientSession session) : Node3D
     {
         var (was, now) = (view.Was, leg.Stance);
         view.Was = now;
+        if (view.Cries)
+            Speak(view, "hurt");
+        view.Cries = false;
         if (now != was && tick - leg.Start < 20)
         {
             if (now == Stance.Warns || now == Stance.Readies && was != Stance.Warns && view.Body is not CharacterView)

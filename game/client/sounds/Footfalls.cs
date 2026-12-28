@@ -12,6 +12,7 @@ internal sealed class Footfalls(string figure)
     private float _way, _air, _deepest;
     private bool _stood = true, _rolled, _glided, _screamed;
     private int _beat;
+    private Vector3 _last;
 
     /// <param name="who">Whose feet they are.</param>
     /// <param name="pace">How they move over whatever they stand on.</param>
@@ -23,6 +24,10 @@ internal sealed class Footfalls(string figure)
             (_way, _air, _deepest, _stood) = (0f, 0f, 0f, true);
             return;
         }
+        // Whoever was sent elsewhere did not fall there.
+        if (_last.DistanceTo(who.GlobalPosition) > 8f)
+            (_way, _air, _deepest, _stood, _screamed) = (0f, 0f, 0f, true, false);
+        _last = who.GlobalPosition;
         Vector3 at = who.GlobalPosition + new Vector3(0f, 0.15f, 0f);
         bool stands = (flags & MoveFlags.Grounded) != 0, glides = (flags & MoveFlags.Gliding) != 0, swims = (flags & MoveFlags.Swimming) != 0, climbs = (flags & MoveFlags.Climbing) != 0;
         float over = new Vector2(pace.X, pace.Z).Length();

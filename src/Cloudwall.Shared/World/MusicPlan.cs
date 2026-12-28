@@ -44,7 +44,9 @@ public sealed class MusicPlan(IReadOnlyList<string> menu, IReadOnlyList<string> 
         }
         if (fight && !inMenu)
         {
-            _fades = Playing != null;
+            // One that was cut off counts as heard, or it would begin again after each skirmish.
+            if (Playing != null && !_fades)
+                (_fades, _wait) = (true, Some(Between));
             _wait = MathF.Max(_wait, AfterFight);
         }
         if (Playing != null)

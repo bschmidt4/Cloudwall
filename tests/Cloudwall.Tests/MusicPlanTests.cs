@@ -67,7 +67,7 @@ public class MusicPlanTests
         Assert.Equal(1000f, Until(plan, true, fight: true, most: 1000f), 1f);
         Assert.InRange(Until(plan, true), MusicPlan.AfterFight - 1f, MusicPlan.First.Most + 1f);
         Assert.InRange(Until(plan, false, fight: true), MusicPlan.FadeSeconds - 1f, MusicPlan.FadeSeconds + 1f);
-        Assert.InRange(Until(plan, true), MusicPlan.AfterFight - 1f, MusicPlan.AfterFight + 1f);
+        Assert.InRange(Until(plan, true), MusicPlan.Between.Least - 1f, MusicPlan.Between.Most + 1f);
     }
 
     [Fact]

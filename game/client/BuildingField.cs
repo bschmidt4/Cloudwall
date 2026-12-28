@@ -71,7 +71,13 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
     /// <summary>What was built, taken down or opened since the last picture. Whole houses that come into view are not heard.</summary>
     private readonly List<(string Sound, Vector3 At)> _heard = [];
     private void OnAdded(Building building, Piece piece) => _heard.Add(("build", building.MiddleOf(piece).ToGodot()));
-    private void OnRemoved(Building building, Piece piece) => _heard.Add(("take-down", building.MiddleOf(piece).ToGodot()));
+    private void OnRemoved(Building building, Piece piece)
+    {
+        if (!Broken.Remove(piece.Id))
+            _heard.Add(("take-down", building.MiddleOf(piece).ToGodot()));
+    }
+    /// <summary>Pieces that were heard breaking, and need not be heard being taken down as well.</summary>
+    internal static HashSet<uint> Broken { get; } = [];
     private void OnMoved(Building building, Piece piece)
     {
         if (piece.Shape is PieceShape.Door or PieceShape.Hatch)
@@ -80,7 +86,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
 
     private void Hear()
     {
-        if (_heard.Count is > 0 and < 4)
+        if (_heard.Count is > 0 and < 4 && Sounds.Settled)
             foreach (var (sound, at) in _heard)
                 Sounds.At(sound, ToGlobal(at));
         _heard.Clear();

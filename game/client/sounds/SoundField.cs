@@ -33,9 +33,14 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
     private ushort? _held;
     private readonly HashSet<uint> _seen = [], _rolling = [];
     private readonly Dictionary<uint, double> _burning = [];
-    private readonly HashSet<ushort> _open = [];
+    /// <summary>Whether the puzzle of each island was solved when it was last looked at.</summary>
+    private readonly Dictionary<ushort, bool> _open = [];
+    /// <summary>Trunks that have come down already.</summary>
+    private readonly HashSet<uint> _fallen = [];
+    /// <summary>The player was hurt, and cries out unless it turns out that they died of it.</summary>
+    private bool _cries;
+    private (MakingInfo Job, double Since)? _job;
     private LineState _line;
-    private int _news;
     private uint _chest;
     private bool _trading;
     private int _left;
@@ -76,7 +81,7 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
 
     public override void _ExitTree()
     {
-        (Sounds.Blocked, Sounds.Underfoot) = (null, null);
+        (Sounds.Blocked, Sounds.Underfoot, Sounds.Settled) = (null, null, false);
         Sounds.Echo(0f);
         Speakers.Now?.Hush();
         session.Struck -= OnStruck;
@@ -196,6 +201,8 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
             return;
         bool near = find(by) is { } view && view.GlobalPosition.DistanceTo(at) < 6f;
         if (worn >= 1f)
+            BuildingField.Broken.Add(id);
+        if (worn >= 1f)
             Sounds.At(it.Ship != null && !near ? "ship-breaks" : "piece-breaks", at);
         else if (near)
             Sounds.At(it.Piece.Kind.Material == PieceMaterial.Stone ? "mine" : "piece-hit", at, tough ? -4f : 0f);
@@ -212,12 +219,23 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
             return;
         }
         int left = session.Making?.Left ?? 0;
-        if (left < _left)
+        // Stopping early also leaves nothing to do.
+        if (left < _left && _job is var (job, since) && _time - since > job.Ticks * SimConfig.TickDelta * 0.85f)
+        {
             _made = _time;
-        else if (left > 0)
+            // Nothing new gets into the pack.
+            if (Repairs(job) || session.Data.Items[job.Item].Large)
+                Sounds.Flat("craft-done", 2f);
+        }
+        if (left > _left)
             _nextBlow = _time + 0.25;
+        if (left != _left)
+            _job = session.Making is { } next ? (next, _time) : null;
         _left = left;
     }
+
+    /// <summary>Loading a gun and cutting a rope are jobs without a recipe too.</summary>
+    private bool Repairs(in MakingInfo job) => job.Recipe == null && !session.Data.IsBall(session.Data.Items[job.Item]) && job.Item != session.Data.Cooking?.Makes.Index;
 
     /// <summary>The sound of a pair of hands at work goes on for as long as they are.</summary>
     private void Work()
@@ -225,7 +243,8 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
         if (session.Making is not { } making || _time < _nextBlow || find(session.LocalId) is not { } me)
             return;
         var makes = session.Data.Items[making.Item];
-        string with = making.Recipe == null ? "hammer" : makes.Metal || makes.Id.StartsWith("iron") ? "anvil" : makes.Id is "plank" ? "saw" : makes.Stands != null || makes.Tool != ToolKind.None ? "hammer" : "craft";
+        // Loading and cutting rope sound of leather and cord.
+        string with = making.Recipe == null ? Repairs(making) ? "hammer" : "climb" : makes.Metal || makes.Id.StartsWith("iron") ? "anvil" : makes.Id is "plank" ? "saw" : makes.Stands != null || makes.Tool != ToolKind.None ? "hammer" : "craft";
         _nextBlow = _time + (with is "saw" or "anvil" ? 2.4 : 0.7 + 0.5 * GD.Randf());
         Sounds.At(with, me.GlobalPosition - me.GlobalBasis.Z * 0.6f + Vector3.Up, -3f);
     }
@@ -259,7 +278,7 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
             return;
         if (dressed)
             Sounds.Flat("wear", 6f);
-        else if (more != null && _time - _made < 0.6)
+        else if (more != null && _time - _made < 0.6 && !more.Large)
         {
             _made = -10;
             Sounds.Flat("craft-done", 2f);
@@ -298,8 +317,8 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
 
     private void OnRevealed(IReadOnlyList<Recipe> recipes)
     {
-        // The first are all those known from before.
-        if (_news++ > 0 && New)
+        // All those known from before come right after joining.
+        if (New)
             Sounds.Flat("ui-learned", 2f);
     }
 
@@ -312,10 +331,13 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
         bool first = _seen.Add(item.Id), near = at.DistanceTo(_here) < NearHands;
         if (item.Kind is ObjectKind.Trunk or ObjectKind.Log)
         {
+            // One that lay there already when it came into view fell long ago.
+            if (first && item.Resting || item.Kind == ObjectKind.Log)
+                _fallen.Add(item.Id);
             if (!item.Resting)
                 _rolling.Add(item.Id);
             else if (_rolling.Remove(item.Id) && New)
-                Sounds.At(item.Kind == ObjectKind.Trunk ? "tree-falls" : "put-down", at, item.Kind == ObjectKind.Trunk ? 0f : 3f, item.Kind == ObjectKind.Trunk ? 1f : 0.8f);
+                Sounds.At("put-down", at, item.Kind == ObjectKind.Trunk ? -2f : 3f, item.Kind == ObjectKind.Trunk ? 0.7f : 0.8f);
             return;
         }
         if (first && near && New && item.Frame == 0 && item.Kind is ObjectKind.Drop or ObjectKind.Bench or ObjectKind.Campfire or ObjectKind.Cart)
@@ -326,7 +348,19 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
     {
         _seen.Remove(id);
         _rolling.Remove(id);
+        _fallen.Remove(id);
         _burning.Remove(id);
+    }
+
+    /// <summary>A felled tree crashes once it has tipped over, not when it lies still.</summary>
+    private void Topple()
+    {
+        foreach (uint id in _rolling)
+            if (!_fallen.Contains(id) && session.Objects.GetValueOrDefault(id) is { } trunk && Mathf.Abs(NVector3.Transform(NVector3.UnitY, trunk.Latest.Rotation).Y) < 0.3f)
+            {
+                _fallen.Add(id);
+                Sounds.At("tree-falls", trunk.Latest.Position.ToGodot());
+            }
     }
 
     private string VesselOf(PotView pot) => session.Data.Items[pot.Vessel].Id == "pan" ? "pan" : "pot";
@@ -402,13 +436,15 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
             Sounds.At(amount >= 25 ? "hit-heavy" : "hit", at);
         // Hunger, thirst and the like take a little again and again. That needs no cry each time.
         if (blow || from != null || cause is DeathCause.Fell || GD.Randf() < 0.35f)
-            me.Speak("hurt");
+            _cries = true;
     }
 
     private void OnDied(DeathCause cause, string by)
     {
-        if (cause is not (DeathCause.Void or DeathCause.Lost) && find(session.LocalId) is { } me)
-            me.Speak("dies");
+        _cries = false;
+        // They are somewhere else already, so it is heard as if from themselves.
+        if (cause is not (DeathCause.Void or DeathCause.Lost))
+            Sounds.Flat($"{(session.Figure == Figure.Woman ? "woman" : "man")}-dies", 2f);
     }
 
     private void OnArrow(RemoteArrow arrow)
@@ -436,6 +472,11 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
         if (!_joined || me.GlobalPosition.DistanceTo(_here) > 40f)
             _settled = _time + Settles;
         (_joined, _here) = (true, me.GlobalPosition);
+        Sounds.Settled = New;
+        if (_cries)
+            me.Speak("hurt");
+        _cries = false;
+        Topple();
         if (_ground != session.Terrain)
         {
             if (_ground != null)
@@ -458,13 +499,17 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
                 Sounds.At("swim", session.Line.Float.ToGodot(), -3f, 1.4f);
             _line = session.Line.State;
         }
-        if (session.Predicted.Frame is var island and not 0 && !FrameTable.IsShip(island) && solved(island) && _open.Add(island) && New)
-            Sounds.Flat("puzzle-solved", 4f);
+        if (session.Predicted.Frame is var island and not 0 && !FrameTable.IsShip(island) && solved(island) is var open)
+        {
+            if (open && _open.TryGetValue(island, out bool before) && !before)
+                Sounds.Flat("puzzle-solved", 4f);
+            _open[island] = open;
+        }
 
         // Out of breath
         var state = session.Predicted;
         float tired = state.Has(MoveFlags.Exhausted) ? 1f : Mathf.Clamp(1f - state.Stamina / (state.MostStamina * 0.3f), 0f, 1f);
-        _breath = Mathf.MoveToward(_breath, state.Swimming || state.Down > 0 ? 0f : tired, delta * (tired > _breath ? 0.8f : 0.25f));
+        _breath = Mathf.MoveToward(_breath, state.Swimming || state.Down > 0 || session.Soaring || session.Watching.Id != 0 ? 0f : tired, delta * (tired > _breath ? 0.8f : 0.25f));
         if (_breath > 0.05f)
             Sounds.Keep(this, $"{(session.Figure == Figure.Woman ? "woman" : "man")}-breath", _here + Vector3.Up * 1.6f, _breath);
 
@@ -484,8 +529,9 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
             if (c.Kind is not (CreatureKind.Guard or CreatureKind.Trader or CreatureKind.Villager or CreatureKind.Horse or CreatureKind.Mule) && c.Trail.LegAt(tick).Stance is Stance.Warns or Stance.Readies or Stance.Strikes
                 && session.Frames.At(c.Frame, session.FrameNow).ToWorld(c.PositionAt(tick, ground)).ToGodot().DistanceTo(_here) < 35f)
                 return true;
-        foreach (var ship in session.Frames.Ships)
-            if (ship.Pirates && ship.PlacedAt(session.FrameNow, session.Frames).Middle.ToGodot().DistanceTo(_here) < 130f)
+            // A pirate ship without pirates is only a ship.
+            else if (c.Kind is CreatureKind.Bandit or CreatureKind.Archer or CreatureKind.Chief && session.Frames.Ship(c.Frame) is { Pirates: true } ship
+                && ship.PlacedAt(session.FrameNow, session.Frames).Middle.ToGodot().DistanceTo(_here) < 130f)
                 return true;
         return false;
     }

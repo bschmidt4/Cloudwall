@@ -69,7 +69,10 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         if (!session.Data.FoodOf(stack).Edible)
             return "";
         if (really)
+        {
+            SoundField.Swallow(kind);
             session.Eat(slot);
+        }
         return kind.Holds > 0 ? "drink" : "eat it";
     }
 
