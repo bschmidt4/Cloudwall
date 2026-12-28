@@ -304,6 +304,8 @@ public enum MessageType : byte
     InQueue = 159,
     /// <summary>A bolt with a rope, or what became of it. See <see cref="Sim.ShipRope"/>.</summary>
     ShipRope = 160,
+    /// <summary>A tame flying animal goes somewhere by itself. See <see cref="Sim.TameFlight"/>.</summary>
+    TameFlight = 161,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

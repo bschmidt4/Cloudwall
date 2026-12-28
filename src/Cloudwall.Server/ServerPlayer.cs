@@ -192,6 +192,10 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public Steed? Steed;
     /// <summary>How much breath that had in the last tick.</summary>
     public ushort LastFlyerBreath;
+    /// <summary>Which of their flying animals goes with them: the one they rode or called last.</summary>
+    public uint? Companion;
+    /// <summary>From when on they can call again.</summary>
+    public uint CallsFrom;
     /// <summary>The wild one they race against, and for how many ticks they have been beside it.</summary>
     public (uint Flyer, int Ticks) Race;
     /// <summary>The one they beat, and until when it lets them get on.</summary>

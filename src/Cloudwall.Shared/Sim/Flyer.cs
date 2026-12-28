@@ -171,4 +171,10 @@ public enum FlyerNews : byte
     NotYours,
     /// <summary>They hurt one, and how many percent of its health are left.</summary>
     Struck,
+    /// <summary>The one they called is on its way, and how many seconds that takes.</summary>
+    Comes,
+    /// <summary>They called, but none of theirs is near enough to hear it.</summary>
+    Unheard,
+    /// <summary>They called from somewhere it can't land.</summary>
+    NoRoom,
 }

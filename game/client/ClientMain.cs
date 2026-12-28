@@ -137,6 +137,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _fire = new FireView(_session, _collision);
         AddChild(_fish = new FishView(_session, _collision));
         AddChild(_voice = new VoiceChat(_session, _collision));
+        _voice.Whistled += () => CallBird(whistled: true);
         _session.MuteChanged += (id, muted) => _hud.Say(muted ? $"You don't hear {NameOf(id)} any more. Look at them and press M to change that." : $"You hear {NameOf(id)} again.");
         _session.Fed += (_, meals, needs) => _hud.Say(meals >= needs ? "The horse trusts you now. Anyone can ride it." : $"The horse eats out of your hand ({meals} of {needs}). Wait until it has finished.", 4f);
         _session.Caught += kind => _hud.Say($"You pulled out a {kind.Name.ToLowerInvariant()}!", 3f);
@@ -356,6 +357,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "settler" or "islander" or "castaway" ? new AboardPilot(_session, role)
                     : role is "sinker" or "leaper" ? new FallPilot(_session, role)
                     : role is "grappler" or "belayer" ? new RopePilot(_session, role, _collision, () => _ropes.Shown)
+                    : role == "falconer" ? new BirdPilot(_session, _voice, _flyers)
                     : role is "tamer" or "groundling" ? new FlyPilot(_session, role)
                     : role is "rower" or "passenger" or "stabler" ? new RidePilot(_session, role)
                     : role is "merchant" or "debtor" ? new TradePilot(_session, role, _trade, Prompt)
@@ -522,6 +524,28 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private bool Lying => _session.Predicted.Down > 0;
 
     private AdminView? _admin;
+    /// <summary>Calls the player's flying animal, if they aren't on it already.</summary>
+    private void CallBird(bool whistled)
+    {
+        if (!_session.Joined || !Commanding || Lying || Bodiless || _session.Predicted.Burden == Burden.Flyer || _session.Data.Flyers == null)
+            return;
+        if (!whistled)
+            _charges.Play(Whistle.Value, _self.Position + new Vector3(0, 1.6f, 0), 20f, 60f);
+        _flyers.Call(whistled);
+    }
+
+    /// <summary>Two notes, the first going up and the second down.</summary>
+    private static readonly Lazy<AudioStreamWav> Whistle = new(() =>
+    {
+        double turn = 0;
+        return ChargeField.Sound(0.62f, false, t =>
+        {
+            var (pitch, loud) = t < 0.2f ? (Mathf.Lerp(1350f, 2250f, t / 0.2f), Mathf.Sin(Mathf.Pi * t / 0.2f)) : t < 0.25f ? (2250f, 0f) : (Mathf.Lerp(2350f, 1700f, (t - 0.25f) / 0.37f), Mathf.Sin(Mathf.Pi * Mathf.Sqrt((t - 0.25f) / 0.37f)));
+            turn += pitch / 22050.0;
+            return 0.35f * loud * (float)Math.Sin(Math.Tau * turn);
+        });
+    });
+
     /// <summary>Whether the player has no body now, because they watch someone or fly freely.</summary>
     private bool Bodiless => _session.Watching.Id != 0 || _session.Soaring;
 
@@ -889,9 +913,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             _session.MakeCart(ObjectKind.Cannon);
         }
-        else if (key is Key.H or Key.Comma or Key.P && _session.ShortcutsAllowed)
+        else if (key == Key.H)
+            CallBird(whistled: false);
+        else if (key is Key.Period or Key.Comma or Key.P && _session.ShortcutsAllowed)
         {
-            _session.MakeCart(key == Key.H ? ObjectKind.Horse : key == Key.P ? ObjectKind.Flyer : ObjectKind.Boat, _nextBoat);
+            _session.MakeCart(key == Key.Period ? ObjectKind.Horse : key == Key.P ? ObjectKind.Flyer : ObjectKind.Boat, _nextBoat);
             // One kind after another
             if (key == Key.Comma)
                 _nextBoat = (BoatKind)(((int)_nextBoat + 1) % Hull.Kinds);

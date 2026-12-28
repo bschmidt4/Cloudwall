@@ -18,6 +18,8 @@ public partial class RayScene : Node3D
     public const string Carries = "carries";
     /// <summary>Nodes that only rays need to know about, since they are too far away for ordinary shadows.</summary>
     public const string Distant = "distant";
+    /// <summary>For what a shader bends out of the shape that it has in memory. Rays would meet it where it isn't, so it keeps its ordinary shadow.</summary>
+    public const string Bends = "bends";
 
     private const double TakeMs = 1.5;
     /// <summary>How many meters away things still matter, except the land itself.</summary>
@@ -239,7 +241,7 @@ public partial class RayScene : Node3D
     {
         if (!IsInstanceValid(node) || !node.IsInsideTree() || node is not GeometryInstance3D drawn || _things.ContainsKey(node.GetInstanceId()) || drawn.GetWorld3D() != GetWorld3D())
             return;
-        if (drawn is MeshInstance3D { Skin: not null })
+        if (drawn is MeshInstance3D { Skin: not null } || drawn.IsInGroup(Bends))
             return;
         var thing = new Thing { Node = drawn, Cast = drawn.CastShadow, On = CarrierOf(node) };
         bool water = drawn.MaterialOverride is ShaderMaterial { Shader.ResourcePath: "res://shaders/water.gdshader" };

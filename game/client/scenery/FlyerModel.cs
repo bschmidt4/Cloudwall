@@ -13,17 +13,21 @@ public partial class FlyerModel : Node3D
 {
     /// <summary>How high its back is above its feet, for one of usual size.</summary>
     public const float Back = 1.12f;
-    /// <summary>How long a wing is, how broad, and where along it it bends.</summary>
-    private const float Span = 3.1f, Broad = 1.57f, Bend = 0.46f;
-    private static readonly Dictionary<(float, float), Mesh> Feathers = [];
-    private static Material? _skin;
+    /// <summary>How long a wing is, and how broad.</summary>
+    private const float Span = 3.1f, Broad = 1.57f;
+    private static Mesh? _feathers;
+    private static Material? _skin, _plumage;
 
     private readonly Node3D _body = new(), _tail = new() { Position = new Vector3(0, 0.82f, 0.42f) };
-    private readonly Node3D[] _wings = new Node3D[2], _tips = new Node3D[2];
+    private readonly MeshInstance3D[] _wings = new MeshInstance3D[2];
     private readonly Node3D _crest = new();
     private readonly MeshInstance3D _whole = null!;
     private float _beat, _strength = 1f, _folded, _walked, _roll, _pitch, _facing;
     private Vector3? _last;
+    /// <summary>Where its head is and where it goes: up, to the left, and tilted. And for how long it still holds that.</summary>
+    private Vector3 _head, _looks;
+    private float _holds = 1f;
+    private readonly System.Random _whims = new();
     private Vector3 _speed;
 
     /// <summary>Where its neck begins: how high, how far along, and over what length it bends.</summary>
@@ -31,21 +35,24 @@ public partial class FlyerModel : Node3D
 
     public FlyerModel() : this(new FlyerKind(1), false) { }
 
-    /// <summary>Part of a wing, spread out to the right from where it begins, with its front edge ahead.</summary>
-    private static Mesh Wing(float from, float to)
+    /// <summary>A wing in one piece, which its shader bends and folds.</summary>
+    private static Mesh Wing()
     {
-        if (Feathers.TryGetValue((from, to), out var known))
-            return known;
+        if (_feathers != null)
+            return _feathers;
+        const int along = 16, across = 5;
         var tool = new SurfaceTool();
         tool.Begin(Mesh.PrimitiveType.Triangles);
-        foreach (var (u, v) in new[] { (from, 0f), (to, 0f), (to, 1f), (from, 0f), (to, 1f), (from, 1f) })
-        {
-            tool.SetNormal(Vector3.Up);
-            tool.SetUV(new Vector2(u, v));
-            // Hollow below
-            tool.AddVertex(new Vector3((u - from) * Span, -0.12f * v * v, (v - 0.3f) * Broad));
-        }
-        return Feathers[(from, to)] = tool.Commit();
+        for (int i = 0; i < along; i++)
+            for (int k = 0; k < across; k++)
+                foreach (var (x, y) in new[] { (0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1) })
+                {
+                    float u = (i + x) / (float)along, v = (k + y) / (float)across;
+                    tool.SetNormal(Vector3.Up);
+                    tool.SetUV(new Vector2(u, v));
+                    tool.AddVertex(new Vector3(u * Span, 1f, (v - 0.3f) * Broad));
+                }
+        return _feathers = tool.Commit();
     }
 
     /// <summary>A flat picture that lies on its back and reaches from its top edge to +Z.</summary>
@@ -56,7 +63,7 @@ public partial class FlyerModel : Node3D
     {
         static MeshInstance3D Part(Node3D to, Mesh mesh, string picture, Color tint, Vector3 at = default, Vector3 degrees = default, Vector3? scale = null)
         {
-            var part = new MeshInstance3D { Mesh = mesh, MaterialOverride = Arts.Painted(picture, picture is "wing" or "tail" ? "card" : "model"), Position = at, RotationDegrees = degrees, Scale = scale ?? Vector3.One };
+            var part = new MeshInstance3D { Mesh = mesh, MaterialOverride = Arts.Painted(picture, picture == "tail" ? "card" : "model"), Position = at, RotationDegrees = degrees, Scale = scale ?? Vector3.One };
             part.SetInstanceShaderParameter("tint", tint);
             to.AddChild(part);
             return part;
@@ -67,19 +74,16 @@ public partial class FlyerModel : Node3D
         AddChild(sized);
         sized.AddChild(_body);
         var mesh = Arts.Mesh("flyer");
-        _skin ??= Look.Material("beast", ("picture", ((ShaderMaterial)mesh.SurfaceGetMaterial(0)).GetShaderParameter("picture")), ("neck", Neck), ("hip", 0.55f), ("apart", 0f), ("pairs", 9f), ("tail", 50f));
+        _skin ??= Look.Material("beast", ("picture", ((ShaderMaterial)mesh.SurfaceGetMaterial(0)).GetShaderParameter("picture")), ("neck", Neck), ("hip", 0.55f), ("apart", 0f), ("pairs", 9f), ("tail", 50f), ("slim", 0.24f));
         _body.AddChild(_whole = new MeshInstance3D { Mesh = mesh, MaterialOverride = _skin, ExtraCullMargin = 0.5f });
         _whole.SetInstanceShaderParameter("tint", hide);
         for (int i = 0; i < 2; i++)
         {
-            float side = i == 0 ? -1f : 1f;
-            // The left one is the right one seen in a mirror.
-            var root = _wings[i] = new Node3D { Position = new Vector3(side * 0.14f, 1.02f, 0f) };
-            _body.AddChild(root);
-            Part(root, Wing(0f, Bend), "wing", kind.Pattern == 2 ? marks : wing, scale: new Vector3(side, 1f, 1f));
-            var tip = _tips[i] = new Node3D { Position = new Vector3(side * Span * Bend, 0, 0) };
-            root.AddChild(tip);
-            Part(tip, Wing(Bend, 1f), "wing", kind.Pattern == 1 ? marks : wing, scale: new Vector3(side, 1f, 1f));
+            _wings[i] = new MeshInstance3D { Mesh = Wing(), MaterialOverride = _plumage ??= Look.Material("wing", ("picture", Arts.Picture("wing")), ("span", Span), ("broad", Broad)), ExtraCullMargin = Span * 2f };
+            _wings[i].AddToGroup(RayScene.Bends);
+            _wings[i].SetInstanceShaderParameter("tint", kind.Pattern == 2 ? marks : wing);
+            _wings[i].SetInstanceShaderParameter("tip", kind.Pattern == 1 ? marks : wing);
+            _body.AddChild(_wings[i]);
         }
         _body.AddChild(_crest);
         switch (kind.Crest)
@@ -89,11 +93,11 @@ public partial class FlyerModel : Node3D
                     Part(_crest, new CylinderMesh { TopRadius = 0f, BottomRadius = 0.035f, Height = 0.32f, RadialSegments = 5, Rings = 1 }, "bark-palm", horn, new Vector3(side * 0.07f, 1.62f, -0.32f), new Vector3(38, 0, side * -16));
                 break;
             case 1:
-                Part(_crest, Flat(0.34f, 0.42f), "tail", wing, new Vector3(0, 1.5f, -0.4f), new Vector3(-55, 0, 90));
+                Part(_crest, Flat(0.34f, 0.42f), "tail", wing, new Vector3(0, 1.45f, -0.38f), new Vector3(-55, 0, 90));
                 break;
             default:
                 foreach (float side in new[] { -1f, 1f })
-                    Part(_crest, Flat(0.2f, 0.45f), "tail", wing, new Vector3(side * 0.08f, 1.5f, -0.35f), new Vector3(-30, side * 25, 0));
+                    Part(_crest, Flat(0.2f, 0.45f), "tail", wing, new Vector3(side * 0.035f, 1.45f, -0.38f), new Vector3(-30, side * 25, 0));
                 break;
         }
         _body.AddChild(_tail);
@@ -117,6 +121,34 @@ public partial class FlyerModel : Node3D
 
     public void Flash(float flash) => _whole.SetInstanceShaderParameter("flash", flash);
 
+    /// <summary>It just sat somewhere, with its wings folded.</summary>
+    public void Fold() => _folded = 1f;
+
+    /// <summary>Moves its head like birds do: it holds still, snaps somewhere else within a moment, and holds still again.</summary>
+    private void LookAround(float delta, bool rests)
+    {
+        float Some(float from, float to) => from + _whims.NextSingle() * (to - from);
+        _holds -= delta;
+        if (!rests)
+            (_looks, _holds) = (Vector3.Zero, Some(0.3f, 1f));
+        else if (_holds <= 0f)
+        {
+            float whim = _whims.NextSingle(), side = _whims.Next(2) * 2 - 1;
+            _looks = whim switch
+            {
+                // Over its shoulder, a look with one eye, down at something, or just somewhere else
+                < 0.2f => new Vector3(Some(-0.1f, 0.2f), side * Some(0.95f, 1.3f), 0f),
+                < 0.42f => new Vector3(Some(-0.15f, 0.15f), _looks.Y * 0.5f + side * 0.15f, side * Some(0.3f, 0.6f)),
+                < 0.55f => new Vector3(Some(-0.6f, -0.35f), side * Some(0f, 0.6f), side * Some(0f, 0.3f)),
+                < 0.7f => Vector3.Zero,
+                _ => new Vector3(Some(-0.2f, 0.25f), side * Some(0.25f, 0.9f), Some(-0.12f, 0.12f)),
+            };
+            // Often two or three in a row, and then nothing for a while
+            _holds = _whims.NextSingle() switch { < 0.4f => Some(0.14f, 0.4f), < 0.8f => Some(0.7f, 2.2f), _ => Some(2.5f, 5f) };
+        }
+        _head = _head.MoveToward(_looks, delta * (rests ? 14f : 4f));
+    }
+
     /// <param name="stands">Whether it is on the ground.</param>
     /// <param name="fights">Whether it tries to throw someone off.</param>
     public void Step(float delta, bool stands, bool fights = false)
@@ -139,11 +171,7 @@ public partial class FlyerModel : Node3D
         _beat += delta * (4f + 7f * _strength);
         float up = Mathf.Sin(_beat) * 0.62f * _strength, late = Mathf.Sin(_beat - 0.9f) * 0.55f * _strength;
         for (int i = 0; i < 2; i++)
-        {
-            float side = i == 0 ? -1f : 1f;
-            _wings[i].Rotation = new Vector3(0, side * -1.2f * _folded, side * Mathf.Lerp(up + 0.1f, -0.28f, _folded));
-            _tips[i].Rotation = new Vector3(0, side * -0.25f * _folded, side * Mathf.Lerp(late, -0.1f, _folded));
-        }
+            _wings[i].SetInstanceShaderParameter("pose", new Vector4(up + 0.1f, late * 1.2f, _folded, i == 0 ? -1f : 1f));
         _walked = (_walked + flat * delta * 3.2f) % Mathf.Tau;
         // Its legs are drawn up behind it in the air.
         _whole.SetInstanceShaderParameter("gait", new Vector3(_walked, Mathf.Min(0.6f, flat * 0.2f) * _folded, 1.2f * (1f - _folded)));
@@ -152,9 +180,11 @@ public partial class FlyerModel : Node3D
         _body.Rotation = new Vector3(_pitch, 0, _roll);
         _body.Position = new Vector3(0, stands ? 0f : -up * 0.12f, 0);
         double time = Time.GetTicksMsec() / 1000.0 + GetInstanceId() % 97;
-        float up01 = Mathf.Lerp(-0.45f, 0f, _folded) - _pitch * 0.6f, aside = _folded * (float)Mathf.Sin(time * 0.6) * 0.5f;
+        LookAround(delta, rests: _folded > 0.9f && flat < 1f);
+        float up01 = Mathf.Lerp(-0.45f, 0f, _folded) - _pitch * 0.6f + _head.X, aside = _head.Y;
         _whole.SetInstanceShaderParameter("nod", new Vector2(up01, aside));
-        var turned = new Basis(Vector3.Up, aside) * new Basis(Vector3.Right, up01);
+        _whole.SetInstanceShaderParameter("tilt", _head.Z);
+        var turned = new Basis(Vector3.Up, aside) * new Basis(Vector3.Right, up01) * new Basis(Vector3.Back, _head.Z);
         var from = new Vector3(0, Neck.X, Neck.Y);
         _crest.Transform = new Transform3D(turned, from - turned * from);
         _tail.Rotation = new Vector3(_pitch * -0.5f - 0.05f, (float)Mathf.Sin(time * 1.7) * 0.08f, 0);

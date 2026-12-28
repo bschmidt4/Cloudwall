@@ -668,6 +668,18 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    /// <summary>Calls the flying animal that belongs to the player.</summary>
+    public void CallBird()
+    {
+        _writer.Begin(MessageType.Tell).Byte((byte)TellKind.CallBird);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>Tame flying animals on their way without a rider. Whoever draws them says when one is there.</summary>
+    public IReadOnlyDictionary<uint, TameFlight> Flights => _flights;
+    private readonly Dictionary<uint, TameFlight> _flights = [];
+    public void Landed(uint id) => _flights.Remove(id);
+
     /// <summary>Begins to fly freely, or lands on whatever is below. For testing only.</summary>
     public void Soar(bool on)
     {
@@ -1565,6 +1577,10 @@ public sealed class ClientSession : IDisposable
             case MessageType.FlyerNews:
                 if (((FlyerNews)r.Byte(), new FlyerKind(r.VarUInt()), (int)r.Byte()) is var (news, about, much) && !r.Failed)
                     FlyerTold?.Invoke(news, about, much);
+                break;
+            case MessageType.TameFlight:
+                if (TameFlight.Read(ref r) is { } trip)
+                    _flights[trip.Id] = trip;
                 break;
             case MessageType.ShipRope:
             {

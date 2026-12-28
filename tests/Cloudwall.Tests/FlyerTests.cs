@@ -560,7 +560,7 @@ public sealed class FlyerTests : IDisposable
         s.Run(120);
         float whole = s.Objects.FlyerOf(id).Health;
         Assert.Equal(s.Objects.FormOf(id)!.Value.Flyer.Health, whole);
-        s.Server.MoveTo(ann.LocalId, pose.Position + new Vector3(30f, 3f, 0f));
+        s.Server.MoveTo(ann.LocalId, pose.Position + new Vector3(20f, 3f, 0f));
         s.Server.MoveTo(ben.LocalId, pose.Position + new Vector3(0f, 0.1f, 1.6f));
         s.Control = c => (0f, 0f, 0f, c == ben && s.Server.CurrentTick % 30 < 8 ? Buttons.Attack : Buttons.None);
         s.Run(70);

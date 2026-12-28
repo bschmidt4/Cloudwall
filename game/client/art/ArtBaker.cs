@@ -184,16 +184,33 @@ public partial class ArtBaker(string art, string only) : Node
         GD.Print($"[bake] {e.Id}: {all.Count} of {e.Size}");
     }
 
-    /// <summary>Makes everything solid that can't be reached from the outside. Cut-outs of gray things have holes in them.</summary>
+    /// <summary>Anything less solid than this is a hole.</summary>
+    private const int Clear = 40;
+
+    /// <summary>
+    /// Makes everything solid that can't be reached from the outside. Cut-outs of gray things have holes in them, and cracks that lead there. Only what
+    /// is wider than those counts as open. Specks beside the picture are dropped.
+    /// </summary>
     private static void Fill(Image image)
     {
         byte[] d = image.GetData();
-        int w = image.GetWidth(), h = image.GetHeight();
+        int w = image.GetWidth(), h = image.GetHeight(), crack = Math.Max(2, Math.Max(w, h) / 150);
+        KeepLargest(d, w, h);
+        // How many solid ones are up and to the left of each, to count those in any square at once
+        var sums = new int[(w + 1) * (h + 1)];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                sums[(y + 1) * (w + 1) + x + 1] = sums[y * (w + 1) + x + 1] + sums[(y + 1) * (w + 1) + x] - sums[y * (w + 1) + x] + (d[(y * w + x) * 4 + 3] > Clear ? 1 : 0);
+        int Solid(int x, int y)
+        {
+            int x0 = Math.Max(0, x - crack), y0 = Math.Max(0, y - crack), x1 = Math.Min(w, x + crack + 1), y1 = Math.Min(h, y + crack + 1);
+            return sums[y1 * (w + 1) + x1] - sums[y0 * (w + 1) + x1] - sums[y1 * (w + 1) + x0] + sums[y0 * (w + 1) + x0];
+        }
         var outside = new bool[w * h];
         var next = new Stack<int>();
         void Visit(int x, int y)
         {
-            if (x < 0 || y < 0 || x >= w || y >= h || outside[y * w + x] || d[(y * w + x) * 4 + 3] > 128)
+            if (x < 0 || y < 0 || x >= w || y >= h || outside[y * w + x] || Solid(x, y) > 0)
                 return;
             outside[y * w + x] = true;
             next.Push(y * w + x);
@@ -206,6 +223,14 @@ public partial class ArtBaker(string art, string only) : Node
         {
             Visit(at % w - 1, at / w); Visit(at % w + 1, at / w); Visit(at % w, at / w - 1); Visit(at % w, at / w + 1);
         }
+        // From there back to the edges of what is solid
+        var open = (bool[])outside.Clone();
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                if (open[y * w + x])
+                    for (int v = Math.Max(0, y - crack); v <= Math.Min(h - 1, y + crack); v++)
+                        for (int u = Math.Max(0, x - crack); u <= Math.Min(w - 1, x + crack); u++)
+                            outside[v * w + u] |= d[(v * w + u) * 4 + 3] <= Clear;
         for (int i = 0; i < w * h; i++)
         {
             if (outside[i])
@@ -216,6 +241,38 @@ public partial class ArtBaker(string art, string only) : Node
             d[i * 4 + 3] = 255;
         }
         image.SetData(w, h, false, Image.Format.Rgba8, d);
+    }
+
+    /// <summary>Makes everything transparent that doesn't hang together with the largest part.</summary>
+    private static void KeepLargest(byte[] d, int w, int h)
+    {
+        var part = new int[w * h];
+        var next = new Stack<int>();
+        int parts = 0, best = 0, most = 0;
+        for (int from = 0; from < w * h; from++)
+        {
+            if (part[from] != 0 || d[from * 4 + 3] <= Clear)
+                continue;
+            int count = 0;
+            part[from] = ++parts;
+            next.Push(from);
+            while (next.TryPop(out int at))
+            {
+                count++;
+                for (int y = Math.Max(0, at / w - 1); y <= Math.Min(h - 1, at / w + 1); y++)
+                    for (int x = Math.Max(0, at % w - 1); x <= Math.Min(w - 1, at % w + 1); x++)
+                        if (part[y * w + x] == 0 && d[(y * w + x) * 4 + 3] > Clear)
+                        {
+                            part[y * w + x] = parts;
+                            next.Push(y * w + x);
+                        }
+            }
+            if (count > most)
+                (best, most) = (parts, count);
+        }
+        for (int i = 0; i < w * h; i++)
+            if (part[i] != best)
+                d[i * 4 + 3] = 0;
     }
 
     /// <summary>Drops what is nearly transparent, such as the halo of a cut-out.</summary>

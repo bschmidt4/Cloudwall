@@ -115,6 +115,8 @@ public sealed partial class GameServer
             return OnProblem(p, ref r);
         if (kind == TellKind.Picture)
             return OnPicture(p, ref r);
+        if (kind == TellKind.CallBird)
+            return r.Complete && OnCallBird(p);
         bool on = kind == TellKind.God && r.Bool();
         if (!r.Complete || !_options.AllowShortcuts || kind > TellKind.CallPirates)
             return false;

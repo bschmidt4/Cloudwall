@@ -206,7 +206,7 @@ public sealed class PiratePilot : IPilot
         foreach (var s in Wait(5, watch)) yield return s;
 
         // Between the cannons, with everyone around.
-        foreach (var s in Board(() => Theirs, new NVector3(1.5f, 0f, -1.4f))) yield return s;
+        foreach (var s in Board(() => Theirs, new NVector3(1.5f, 0f, 1.4f))) yield return s;
         if (Theirs is not { } prize || _session.Predicted.Frame != prize.Id)
             yield break;
         Picture = "pirates-aboard";
@@ -218,6 +218,17 @@ public sealed class PiratePilot : IPilot
             var play = _fighter.Decide(_clock);
             if (i == 3 * Second)
                 Picture = "pirates-fight";
+            if (i % (5 * Second) == 0)
+                GD.Print($"[pirates]   at {_session.Predicted.Position}, foe {_fighter.Foe?.Id}, crew: " + string.Join(", ", _session.Creatures.Values.Select(c => $"{c.Kind} {c.Id} on {c.Trail.LegAt(_session.ViewTick(_clock)).Stance} {c.PositionAt(_session.ViewTick(_clock), _session.Terrain)}")));
+            var mine = _session.Predicted.Position;
+            if (mine.Y < 1f && mine.Z is < -2.6f or > 2.6f || _fighter.Foe is { } climber && mine.Y < 1f && climber.PositionAt(_session.ViewTick(_clock), _session.Terrain).Y is > 0.3f and < 2.7f && new NVector2(mine.X - 1.5f, mine.Z - 1.4f).Length() > 0.6f)
+            {
+                // Nobody can fight someone on the stairs from below or behind them. In the open they come down.
+                // Around the stairs first, out of the corner behind them
+                var open = mine.Z < -2.6f && mine.X < 2.4f ? new NVector2(3.1f, mine.Z) : mine.Z > 2.6f && mine.X > 0.9f ? new NVector2(0.3f, mine.Z) : new NVector2(1.5f, 1.4f);
+                yield return (new Vector2(i / 20 % 4 == 3 ? 0.8f : 0f, 1f), At(prize).FacingOut(MathF.Atan2(mine.X - open.X, mine.Z - open.Y)), Buttons.None);
+                continue;
+            }
             if (_fighter.Foe is { } foe && foe.PositionAt(_session.ViewTick(_clock), _session.Terrain) is var there && MathF.Abs(there.Y - _session.Predicted.Position.Y) > 1f)
             {
                 // Up or down the stairs to whoever stays on another deck

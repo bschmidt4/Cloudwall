@@ -248,9 +248,10 @@ public sealed partial class WorldObjects
     public IEnumerable<uint> Flyers => _flyers;
 
     /// <param name="local">Its place, measured from the island if there is one.</param>
-    public uint AddFlyer(ushort island, ObjectPose local, FlyerKind kind, string owner, float health)
+    /// <param name="holds">Whether it holds on to something, such as the top of a tree, rather than settling on whatever is below.</param>
+    public uint AddFlyer(ushort island, ObjectPose local, FlyerKind kind, string owner, float health, bool holds = false)
     {
-        uint id = island != 0 ? AddAboard(island, local, kind.Form) : Add(local, resting: false, kind.Form);
+        uint id = island != 0 ? AddAboard(island, local, kind.Form) : Add(local, resting: holds, kind.Form);
         (_items[id].Owner, _items[id].Health) = (owner, health);
         return id;
     }

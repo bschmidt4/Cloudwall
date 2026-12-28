@@ -4,7 +4,7 @@ namespace Cloudwall.Shared.Net;
 
 /// <summary>What people send that is not part of playing.</summary>
 /// <remarks>God, CallShip and CallPirates only on a server for testing. A picture comes in parts, after the problem it belongs to.</remarks>
-public enum TellKind : byte { Report, God, CallShip, CallPirates, Problem, Picture }
+public enum TellKind : byte { Report, God, CallShip, CallPirates, Problem, Picture, CallBird }
 
 /// <summary>Who a report is about. Players often don't know the name.</summary>
 public enum ReportOn : byte { Someone, WhoeverHurtMe, Name }

@@ -18,6 +18,10 @@ public partial class FlyerField(ClientSession session, Hud hud) : Node3D
 
     private readonly Dictionary<uint, FlyerModel> _views = [];
     private readonly List<uint> _gone = [];
+    /// <summary>Tame ones on their way without a rider.</summary>
+    private readonly Dictionary<uint, FlyerModel> _trips = [];
+    /// <summary>For at most this many ticks one stays where its flight ended, until it is known to sit there.</summary>
+    private const double Lingers = 60;
 
     /// <summary>What to say about one nearby.</summary>
     public string Prompt { get; private set; } = "";
@@ -44,6 +48,11 @@ public partial class FlyerField(ClientSession session, Hud hud) : Node3D
             case FlyerNews.Race:
                 hud.ShowBlow($"You race {name}: {much} of {session.Data.Flyers?.RaceSeconds} s");
                 break;
+            case FlyerNews.Unheard:
+                // Whoever whistles to themselves needn't be told each time.
+                if (!_whistled)
+                    hud.Say("No flying animal of yours is near enough to hear you");
+                break;
             case FlyerNews.Struck when much > 0:
                 hud.ShowBlow($"{name} has {much}% of its health left");
                 break;
@@ -56,14 +65,26 @@ public partial class FlyerField(ClientSession session, Hud hud) : Node3D
                     FlyerNews.RaceLost => $"{name} got away from you",
                     FlyerNews.RaceWon => $"You kept up with {name}! It trusts you for {much} seconds. Get hold of it",
                     FlyerNews.Thrown => $"{name} threw you off",
-                    FlyerNews.Tamed => $"{name} is yours now. {Describe(kind)}. Space: climb, Ctrl: go down, Shift: hurry. It gets out of breath, and it can die",
+                    FlyerNews.Tamed => $"{name} is yours now. {Describe(kind)}. Space: climb, Ctrl: go down, Shift: hurry. H: call it, or whistle into your microphone. It gets out of breath, and it can die",
                     FlyerNews.Killed => $"{name} is dead.",
                     FlyerNews.Waits => $"{name} flies off to where it can wait for you",
+                    FlyerNews.Comes => $"{name} heard you and comes flying",
+                    FlyerNews.NoRoom => $"{name} heard you, but it can't land where you are",
                     FlyerNews.Gone => $"{name} found nowhere to go. It is lost.",
                     _ => $"{name} doesn't let strangers get on",
                 }, news is FlyerNews.Tamed or FlyerNews.RaceWon or FlyerNews.Killed or FlyerNews.Gone ? 8f : 4f);
                 break;
         }
+    }
+
+    private bool _whistled;
+
+    /// <summary>Calls the one that belongs to the player.</summary>
+    /// <param name="whistled">Whether they whistled into the microphone rather than pressing a key.</param>
+    public void Call(bool whistled)
+    {
+        _whistled = whistled;
+        session.CallBird();
     }
 
     public static string Describe(FlyerKind kind) =>
@@ -95,6 +116,37 @@ public partial class FlyerField(ClientSession session, Hud hud) : Node3D
             view.Position = at;
             view.Rotation = new Vector3(0, one.FacingAt(now), 0);
             view.Step(delta, stands: false);
+        }
+        DrawTrips(now, delta);
+    }
+
+    private void DrawTrips(double now, float delta)
+    {
+        _gone.Clear();
+        foreach (var (id, trip) in session.Flights)
+        {
+            bool there = now >= trip.Ends;
+            if (there && (now > trip.Ends + Lingers || !session.Frames.Has(trip.To) || session.Objects.Values.Any(o => o.Kind == ObjectKind.Flyer && o.Form.Flyer == trip.Kind)))
+            {
+                _gone.Add(id);
+                continue;
+            }
+            float facing = trip.FacingAt(session.Frames, now);
+            if (!_trips.TryGetValue(id, out var view))
+            {
+                AddChild(_trips[id] = view = new FlyerModel(trip.Kind, saddle: true));
+                view.Rotation = new Vector3(0, facing, 0);
+                view.Fold();
+            }
+            view.Position = trip.PositionAt(session.Frames, now).ToGodot();
+            view.Rotation = new Vector3(0, Mathf.LerpAngle(view.Rotation.Y, facing, Mathf.Min(1f, delta * 6f)), 0);
+            view.Step(delta, stands: there || now < trip.Since + 2);
+        }
+        foreach (uint id in _gone)
+        {
+            session.Landed(id);
+            if (_trips.Remove(id, out var view))
+                view.QueueFree();
         }
     }
 

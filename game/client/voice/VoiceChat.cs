@@ -46,6 +46,7 @@ public sealed partial class VoiceChat(ClientSession session, GodotCollision coll
     private readonly List<uint> _gone = [];
     private readonly VoiceCodec.Packer _packer = new();
     private readonly VoiceGate _gate = new();
+    private readonly WhistleEar _ear = new(VoiceCodec.Rate);
     private readonly Microphone _microphone = new();
     private readonly List<float> _sound = [];
     private readonly float[] _piece = new float[VoiceCodec.Samples], _before = new float[VoiceCodec.Samples];
@@ -67,6 +68,8 @@ public sealed partial class VoiceChat(ClientSession session, GodotCollision coll
     /// <summary>Used instead of a microphone in tests: the sound at some moment, in seconds.</summary>
     public Func<double, float>? Instead { get; set; }
     private long _made;
+    /// <summary>The player whistled, as one does for a bird. Only heard while the microphone is on anyway.</summary>
+    public event Action? Whistled;
 
     /// <summary>How loudly someone talks right now, or null if they don't.</summary>
     public Loudness? HowLoud(uint id) => _speakers.TryGetValue(id, out var s) && s.Stream.Playing ? s.Loudness : null;
@@ -186,6 +189,8 @@ public sealed partial class VoiceChat(ClientSession session, GodotCollision coll
             _sound.CopyTo(0, _piece, 0, VoiceCodec.Samples);
             _sound.RemoveRange(0, VoiceCodec.Samples);
             bool speech = _gate.Hears(_piece);
+            if (_ear.Hears(_piece) && wanted)
+                Whistled?.Invoke();
             _tail = Held ? Tail : Math.Max(0, _tail - 1);
             bool says = _tail > 0 || (Open && speech);
             if (says && !Talking)

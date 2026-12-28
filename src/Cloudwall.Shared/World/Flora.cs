@@ -49,6 +49,24 @@ public readonly record struct Prop(PropKind Kind, Vector3 Position, float Scale,
         ? (Scale - SmallestRock) / (LargestRock - SmallestRock) : (Scale - SmallestTree) / (LargestTree - SmallestTree), 0f, 1f);
     /// <summary>Which of a few looks it has.</summary>
     public byte Variant => (byte)((int)(Yaw * 100f) % 3);
+
+    /// <summary>Where a large bird would sit on top of it, given the region that decides what broadleaf trees look like. A little into the leaves, as they give way.</summary>
+    public Vector3 Perch(Biome region)
+    {
+        (float ahead, float height, float side) = Kind switch
+        {
+            PropKind.Rock => (0f, 1f, 0f),
+            PropKind.Pine => (0f, 8f + Variant * 0.5f, 0f),
+            PropKind.DeadTree => (0f, TrunkHeight, 0f),
+            _ => region switch
+            {
+                Biome.Jungle => Variant == 2 ? (0f, 7f, 0f) : (0.25f + Variant * 0.15f, TrunkHeight + 1.5f + Variant * 0.5f, 0.1f),
+                Biome.Swamp => (0f, TrunkHeight + 2.1f, 0f),
+                _ => (0f, 6.5f, 0f),
+            },
+        };
+        return Position + Vector3.Transform(new Vector3(ahead, height, side) * Scale, Quaternion.CreateFromAxisAngle(Vector3.UnitY, Yaw));
+    }
 }
 
 /// <summary>What is gone from a tile: one bit for each spot.</summary>
@@ -312,6 +330,18 @@ public sealed class Flora(LandMap land)
                     if (p.Kind is PropKind.Broadleaf or PropKind.Pine or PropKind.DeadTree && Vector2.DistanceSquared(new(p.Position.X, p.Position.Z), new(x, z)) is var d && d < nearest && Stands((tx, tz), p))
                         (best, nearest) = (p.Position, d);
         return best;
+    }
+
+    /// <summary>Every tree and boulder that stands this close to a place, on the map.</summary>
+    public IEnumerable<(PropId Id, Prop Prop)> StandingNear(float x, float z, float reach)
+    {
+        var (x0, z0) = TerrainMap.TileOf((int)MathF.Floor(x - reach), (int)MathF.Floor(z - reach));
+        var (x1, z1) = TerrainMap.TileOf((int)MathF.Floor(x + reach), (int)MathF.Floor(z + reach));
+        for (int tz = z0; tz <= z1; tz++)
+            for (int tx = x0; tx <= x1; tx++)
+                foreach (var p in InTile((tx, tz)))
+                    if (Vector2.DistanceSquared(new(p.Position.X, p.Position.Z), new(x, z)) < reach * reach && Stands((tx, tz), p))
+                        yield return (new PropId((short)tx, (short)tz, p.Index), p);
     }
 
     /// <summary>How far the leaves of a tree of ordinary size reach.</summary>

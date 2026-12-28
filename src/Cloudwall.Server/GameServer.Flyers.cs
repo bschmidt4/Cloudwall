@@ -155,6 +155,7 @@ public sealed partial class GameServer
             TellWild();
         foreach (var p in _players.Values)
             Race(p, rules);
+        UpdatePerches();
     }
 
     private void Race(ServerPlayer p, FlyerRules rules)
@@ -232,6 +233,8 @@ public sealed partial class GameServer
         p.World = PlaceOf(p);
         _grid.Set(p.Id, p.World);
         p.Steed = steed;
+        if (steed.Owner == p.Key)
+            p.Companion = steed.Kind.Seed;
         p.Race = default;
         (p.State.Flyer, p.State.FlyerBreath, p.State.FlyerHealth) = (steed.Kind.Seed, breath, Percent(steed.Health, steed.Kind));
         ShowHeld(p);
@@ -244,6 +247,7 @@ public sealed partial class GameServer
     {
         steed.Wild = null;
         steed.Owner = p.Key;
+        p.Companion = steed.Kind.Seed;
         p.Trust = default;
         p.LeftAMark = true;
         Tell(p, FlyerNews.Tamed, steed.Kind);
@@ -366,6 +370,8 @@ public sealed partial class GameServer
         foreach (uint old in _winded.Where(w => CurrentTick - w.Value.Since > 60 * SimConfig.TickRate).Select(w => w.Key).ToList())
             _winded.Remove(old);
         _winded[waits] = (p.LastFlyerBreath, CurrentTick);
+        // Whoever gets off for a moment finds it where they left it.
+        _sits[waits] = new Sits(CurrentTick, CurrentTick + WaitsFor, null);
         if (Vector3.Distance(Frames.At(frame, CurrentTick).ToWorld(at), p.World) > 6f)
             Tell(p, FlyerNews.Waits, steed.Kind);
     }
@@ -428,6 +434,8 @@ public sealed partial class GameServer
         foreach (var p in _players.Values)
             if (p.Steed is { Wild: null } steed && WaitsAt(p, steed) is var (frame, at, facing))
                 changes.Objects.Add(new SavedObject(steed.Id, steed.Kind.Form, MountShape.Pose(at, facing), frame != 0, [], 0, frame, steed.Owner, steed.Health));
+        foreach (var (steed, flight, holds) in _flights.Values)
+            changes.Objects.Add(new SavedObject(steed.Id, steed.Kind.Form, MountShape.Pose(flight.End, flight.Facing), holds || flight.To != 0, [], 0, flight.To, steed.Owner, steed.Health));
     }
 
     // --- Hurting one -------------------------------------------------------------------------------
