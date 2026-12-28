@@ -5,7 +5,6 @@ using Cloudwall.Game.Client.Art;
 using Cloudwall.Game.Client.Scenery;
 using Cloudwall.Game.World;
 using Cloudwall.Shared.Building;
-using Cloudwall.Shared.World;
 using Godot;
 
 namespace Cloudwall.Game.Client;
@@ -19,8 +18,9 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
     /// <summary>How many ways there are to nail the same piece together out of old boards, so that a long wall doesn't repeat itself. Each is drawn by itself, so there are only many of what there is most of.</summary>
     private static int LooksOf(PieceKind kind) => kind.Material != PieceMaterial.Wood ? 1 : kind.Shape switch
     {
-        PieceShape.Wall => 4,
-        PieceShape.Floor or PieceShape.Roof or PieceShape.Window or PieceShape.Doorway or PieceShape.Gable => 2,
+        PieceShape.Wall => 6,
+        PieceShape.Floor or PieceShape.Roof => 3,
+        PieceShape.Window or PieceShape.Doorway or PieceShape.Gable or PieceShape.HalfWall => 2,
         _ => 1,
     };
     private static int LookOf(Piece p) => (int)((p.Id * 2654435761u >> 24) % (uint)LooksOf(p.Kind));
@@ -34,7 +34,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
     private static readonly Dictionary<Form, Mesh> Meshes = [];
     private static readonly Dictionary<(PieceMaterial, int), Material> Tones = [];
     /// <summary>What isn't the same as the light, dark and darkest tones of each material.</summary>
-    private const int Cloth = 3, Seam = 4, Metal = 5, Tiles = 6, Hull = 7, Linen = 8, Cord = 9, Planks = 10, Deck = 11, AllTones = 12;
+    private const int Cloth = 3, Seam = 4, Metal = 5, Tiles = 6, Hull = 7, Linen = 8, Cord = 9, AllTones = 10;
 
     private readonly Dictionary<uint, Drawn> _drawn = [];
     private readonly HashSet<uint> _changed = [];
@@ -54,6 +54,9 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
         }
     }
     private bool _furled;
+    /// <summary>Whether a roof goes on no further down from here, so that its boards stick out.</summary>
+    private static bool IsEave(Building building, Piece p) => p.Shape == PieceShape.Roof
+        && building.At(new Slot(SlotKind.Volume, p.At.X + (p.At.Turn switch { 1 => 1, 3 => -1, _ => 0 }), p.At.Level - 1, p.At.Z + (p.At.Turn switch { 0 => 1, 2 => -1, _ => 0 }))) is not { Shape: PieceShape.Roof };
     private bool LooksOpen(Piece p) => p.Open || ship && (p.Shape == PieceShape.Helm || PieceForm.IsGun(p.Shape) || PieceForm.IsSail(p.Shape) && _furled);
 
     public override void _Ready()
@@ -128,7 +131,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
             AddChild(drawn.Root);
         }
         // The balloons of ships move by themselves.
-        var groups = building.Pieces.Where(p => !ship || p.Shape != PieceShape.Balloon).GroupBy(p => new Form(p.Shape, p.Kind.Material, LooksOpen(p), p.Shallow, LookOf(p))).ToDictionary(g => g.Key, g => g.ToList());
+        var groups = building.Pieces.Where(p => !ship || p.Shape != PieceShape.Balloon).GroupBy(p => new Form(p.Shape, p.Kind.Material, LooksOpen(p) || IsEave(building, p), p.Shallow, LookOf(p))).ToDictionary(g => g.Key, g => g.ToList());
         foreach (var form in drawn.Parts.Keys.Where(f => !groups.ContainsKey(f)).ToList())
         {
             drawn.Parts.Remove(form, out var part);
@@ -166,13 +169,8 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
                 (_, Seam) => Arts.Stuff("canvas", new Color(0.95f, 0.45f, 0.25f), 3f),
                 (_, Metal) => Arts.Stuff("iron"),
                 (_, Hull) => Arts.Stuff("ship-hull", new Color(1.5f, 1.4f, 1.3f), 3f, turned: true),
-                (PieceMaterial.Wood, Tiles) => Arts.Boards("boards", new Color(0.79f, 0.77f, 0.75f)),
-                (_, Tiles) => Arts.Stuff("slate"),
-                (PieceMaterial.Wood, 0) => Arts.Boards("boards", new Color(0.87f, 0.83f, 0.78f)),
-                (PieceMaterial.Wood, 1) => Arts.Boards("boards", new Color(0.8f, 0.71f, 0.62f)),
-                (PieceMaterial.Wood, Planks) => Arts.Boards("plank", new Color(0.95f, 0.88f, 0.8f), 2f, loose: true),
-                (PieceMaterial.Wood, Deck) => Arts.Boards("boards-floor", new Color(0.76f, 0.73f, 0.7f)),
-                (PieceMaterial.Wood, _) => Arts.Boards("timber", new Color(0.86f, 0.77f, 0.68f), 1.5f, loose: true),
+                (PieceMaterial.Stone, Tiles) => Arts.Stuff("slate"),
+                (PieceMaterial.Wood, _) => Arts.Wood,
                 (_, 0) => Arts.Stuff("blocks"),
                 (_, 1) => Arts.Stuff("blocks", new Color(0.85f, 0.85f, 0.88f)),
                 _ => Arts.Stuff("blocks", new Color(0.62f, 0.62f, 0.66f), 0.75f),
@@ -211,8 +209,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
             foreach (var tool in new[] { cloth, seam, knot })
                 tool.Begin(Mesh.PrimitiveType.Triangles);
             AddBall(cloth, seam, Vector3.Zero, BallSize, pattern);
-            var dice = new Dice(5);
-            AddTimber(knot, new Vector3(0, -Balloons.Below - 0.02f, 0), new Vector3(0.3f, 0.16f, 0.3f), Basis.Identity, ref dice);
+            new Carpenter(knot, 5).Plank(new Vector3(0, -Balloons.Below - 0.02f, 0), new Vector3(0.3f, 0.16f, 0.3f));
             var whole = new ArrayMesh();
             foreach (var tool in new[] { cloth, seam, knot })
                 Look.Commit(tool, whole);
@@ -246,42 +243,15 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
         var whole = new ArrayMesh();
         var tones = Enumerable.Range(0, AllTones).Select(_ => new SurfaceTool()).ToArray();
         bool wood = material == PieceMaterial.Wood;
-        var dice = new Dice((uint)(look * 7919 + (int)shape * 104729 + 17));
-        // Everything on one piece is cut from the same place in the picture of boards. White stands for its corner.
-        var whence = new Color(look * 0.27f % 1f, look * 0.41f % 1f, 1f - look % 3 * 0.03f, 1f);
         foreach (var tool in tones)
-        {
             tool.Begin(Mesh.PrimitiveType.Triangles);
-            tool.SetColor(whence);
-        }
+        var carpenter = new Carpenter(tones[2], (uint)(look * 7919 + (int)shape * 104729 + 17));
         void Box(int tone, Vector3 center, Vector3 size, Basis? turn = null)
         {
-            // Every beam and loose board is another piece of wood, with its grain along it.
-            if (wood && tone is 2 or Planks)
-            {
-                AddTimber(tones[tone], center, size, turn ?? Basis.Identity, ref dice);
-                return;
-            }
-            AddBox(tones[tone], center, size, turn ?? Basis.Identity);
-        }
-        // Boards that someone nailed over the gaps, on one side of a flat place
-        void Nail(Vector3 middle, float wide, float tall, Basis turn, float thick, int count)
-        {
-            for (int i = 0; i < count && wood; i++)
-            {
-                bool across = dice.Next(100) < 14 && wide > 0.9f;
-                float w = dice.Between(0.15f, 0.27f), far = across ? dice.Between(0.6f, MathF.Min(1.7f, wide * 0.9f)) : tall * dice.Between(0.35f, 0.99f), stands = dice.Between(0.014f, 0.034f);
-                float roomX = MathF.Max(0f, (wide - (across ? far : w)) / 2f - 0.05f), roomY = MathF.Max(0f, (tall - (across ? w : far)) / 2f - 0.02f);
-                var at = new Vector3(dice.Between(-roomX, roomX), across ? -roomY : dice.Next(100) < 50 ? roomY * (dice.Next(2) * 2 - 1) : dice.Between(-roomY, roomY), thick / 2f + stands / 2f);
-                Box(Planks, middle + turn * at, across ? new Vector3(far, w, stands) : new Vector3(w, far, stands), turn * new Basis(Vector3.Back, dice.Between(-0.025f, 0.025f)));
-            }
-        }
-        // The same on both sides of a wall
-        void Mend(float x0, float x1, float y0, float y1, int count)
-        {
-            var middle = new Vector3((x0 + x1) / 2f, (y0 + y1) / 2f, 0);
-            Nail(middle, x1 - x0, y1 - y0, Basis.Identity, PieceForm.Thick, count);
-            Nail(middle, x1 - x0, y1 - y0, new Basis(Vector3.Up, Mathf.Pi), PieceForm.Thick, count);
+            if (wood && tone is (0 or 1 or 2))
+                carpenter.Plank(center, size, tone == 0 ? Carpenter.Wood.Board : tone == 1 ? Carpenter.Wood.Pale : Carpenter.Wood.Beam, turn);
+            else
+                AddBox(tones[tone], center, size, turn ?? Basis.Identity);
         }
 
         const float half = PieceForm.Grid / 2f;
@@ -298,7 +268,10 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
             Look.Commit(tool, whole);
             whole.SurfaceSetMaterial(whole.GetSurfaceCount() - 1, model.SurfaceGetMaterial(0));
         }
-        if (shape == PieceShape.Chest)
+        if (wood && carpenter.Build(shape, open, shallow, look))
+        {
+        }
+        else if (shape == PieceShape.Chest)
             Whole("chest-wood", PieceForm.Middle(shape).ToGodot(), PieceForm.ChestSize.ToGodot() * 1.03f);
         else if (shape == PieceShape.Bed)
         {
@@ -308,7 +281,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
         }
         else if (shape == PieceShape.Keel)
         {
-            Box(0, new Vector3(0, -0.1f, 0), new Vector3(PieceForm.Grid, 0.2f, PieceForm.Grid));
+            carpenter.Deck(0.2f);
             // Ribs across, and the beam that they are fixed to, which shows the way that the ship flies.
             foreach (float z in new[] { -1.2f, 0f, 1.2f })
                 Box(Hull, new Vector3(0, -0.3f, z), new Vector3(PieceForm.Grid, 0.2f, 0.25f));
@@ -316,7 +289,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
         }
         else if (Prow.Is(shape))
         {
-            ProwMesh.Build(shape, shallow, tones[0], (at, size, turn) => Box(2, at, size, turn));
+            ProwMesh.Build(shape, shallow, carpenter, (at, size, turn) => Box(2, at, size, turn));
         }
         else if (shape == PieceShape.Balloon)
         {
@@ -454,7 +427,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
             const int steps = 10;
             const float step = PieceForm.Grid / steps;
             for (int i = 0; i < steps; i++)
-                Box(wood ? Planks : i % 2 == 0 ? 0 : 1, new Vector3(0, (i + 0.5f) * step - 0.1f, half - (i + 0.5f) * step), new Vector3(PieceForm.Grid - 0.1f, step, step + 0.12f));
+                Box(i % 2 == 0 ? 0 : 1, new Vector3(0, (i + 0.5f) * step - 0.1f, half - (i + 0.5f) * step), new Vector3(PieceForm.Grid - 0.1f, step, step + 0.12f));
         }
         else if (shape == PieceShape.Gable)
         {
@@ -465,26 +438,16 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
                 float tall = Mathf.Max(0.1f, (i + 0.5f) * wide - 0.1f);
                 Box(0, new Vector3(-half + (i + 0.5f) * wide, tall / 2f, 0), new Vector3(wide, tall, PieceForm.Thick));
             }
-            if (wood)
-            {
-                // Beams along the slope and below, and one that carries the ridge
-                Box(2, new Vector3(0.05f, half - 0.12f, 0), new Vector3(PieceForm.Grid * 1.36f, 0.27f, PieceForm.Thick + 0.06f), new Basis(Vector3.Back, Mathf.Pi / 4f));
-                Box(2, new Vector3(0, 0.07f, 0), new Vector3(PieceForm.Grid, 0.14f, PieceForm.Thick + 0.05f));
-                Box(2, new Vector3(half - 0.06f, half - 0.1f, 0), new Vector3(0.12f, PieceForm.Grid - 0.2f, PieceForm.Thick + 0.07f));
-                Mend(0.2f, half - 0.15f, 0.2f, 1.5f, 1);
-            }
         }
         else
         {
             foreach (var box in PieceForm.Boxes(shape, open, shallow))
-                Box(shape switch { PieceShape.Roof => Tiles, PieceShape.Door => 1, PieceShape.Pillar when wood => 2, PieceShape.Floor when wood => Deck, _ => 0 }, box.Center.ToGodot(), box.Size.ToGodot(), new Basis(new Quaternion(box.Turn.X, box.Turn.Y, box.Turn.Z, box.Turn.W)));
+                Box(shape switch { PieceShape.Roof => Tiles, PieceShape.Door => 1, _ => 0 }, box.Center.ToGodot(), box.Size.ToGodot(), new Basis(new Quaternion(box.Turn.X, box.Turn.Y, box.Turn.Z, box.Turn.W)));
             // A dark frame shows where one piece ends and the next begins.
             if (PieceForm.IsLow(shape) || shape is PieceShape.Wall or PieceShape.Window or PieceShape.Doorway)
                 foreach (float y in new[] { 0.06f, PieceForm.WallHeight(shape) - 0.06f })
                     if (shape != PieceShape.Doorway || y > 1f)
                         Box(2, new Vector3(0, y, 0), new Vector3(PieceForm.Grid, 0.12f, PieceForm.Thick + 0.04f));
-            if (wood)
-                Carpentry();
             if (shape == PieceShape.Doorway)
                 foreach (float x in new[] { -1f, 1f })
                     Box(2, new Vector3(x * (PieceForm.DoorWidth / 2f + 0.04f), PieceForm.DoorHeight / 2f, 0), new Vector3(0.08f, PieceForm.DoorHeight, PieceForm.Thick + 0.04f));
@@ -497,59 +460,6 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
                 Box(2, middle with { Y = 1.1f } + across * 0.45f, across * 0.08f + thick * 1.6f + new Vector3(0, 0.08f, 0));
             }
         }
-        // Posts, joists and whatever else holds the boards of a piece together, and those that mend it
-        void Carpentry()
-        {
-            const float thick = PieceForm.Thick;
-            if (PieceForm.IsLow(shape) || shape is PieceShape.Wall or PieceShape.Window or PieceShape.Doorway)
-            {
-                float tall = PieceForm.WallHeight(shape);
-                foreach (float x in new[] { -1f, 1f })
-                    Box(2, new Vector3(x * (half - 0.06f), tall / 2f, 0), new Vector3(0.12f, tall, thick + 0.075f));
-                if (shape == PieceShape.Window)
-                {
-                    foreach (float x in new[] { -1f, 1f })
-                        Box(2, new Vector3(x * 0.55f, 1.6f, 0), new Vector3(0.1f, 1.2f, thick + 0.08f));
-                    Box(2, new Vector3(0, 0.96f, 0), new Vector3(1.36f, 0.08f, thick + 0.16f));
-                    Box(2, new Vector3(0, 2.25f, 0), new Vector3(1.3f, 0.1f, thick + 0.1f));
-                    Mend(-half + 0.12f, half - 0.12f, 0.12f, 0.9f, 2);
-                    foreach (float x in new[] { -1f, 1f })
-                        Mend(x * 1f - 0.36f, x * 1f + 0.36f, 0.95f, 2.8f, 1);
-                }
-                else if (shape == PieceShape.Doorway)
-                    foreach (float x in new[] { -1f, 1f })
-                        Mend(x * 1.05f - 0.33f, x * 1.05f + 0.33f, 0.12f, 2.88f, 1 + look % 2);
-                else
-                    Mend(-half + 0.12f, half - 0.12f, 0.12f, tall - 0.12f, tall < 1f ? 1 : tall < 2f ? 2 : 4);
-            }
-            else if (shape == PieceShape.Floor)
-                // Joists, as seen from below
-                foreach (float z in new[] { -1.1f, 0f, 1.1f })
-                    Box(2, new Vector3(0, -thick - 0.05f, z), new Vector3(PieceForm.Grid, 0.1f, 0.15f));
-            else if (shape == PieceShape.Foundation)
-            {
-                float deep = shallow ? PieceForm.ShallowDepth : PieceForm.FoundationDepth;
-                foreach (float a in new[] { -1f, 1f })
-                {
-                    Box(2, new Vector3(0, -0.09f, a * (half - 0.05f)), new Vector3(PieceForm.Grid, 0.17f, 0.16f));
-                    Box(2, new Vector3(a * (half - 0.05f), -0.09f, 0), new Vector3(0.16f, 0.17f, PieceForm.Grid));
-                    foreach (float b in new[] { -1f, 1f })
-                        Box(2, new Vector3(a * (half - 0.07f), -deep / 2f - 0.01f, b * (half - 0.07f)), new Vector3(0.2f, deep, 0.2f));
-                }
-            }
-            else if (shape == PieceShape.Roof)
-            {
-                var box = PieceForm.Boxes(shape)[0];
-                var tilt = new Basis(new Quaternion(box.Turn.X, box.Turn.Y, box.Turn.Z, box.Turn.W));
-                Vector3 middle = box.Center.ToGodot(), size = box.Size.ToGodot();
-                foreach (float x in new[] { -1f, 1f })
-                    Box(2, middle + tilt * new Vector3(x * (half - 0.05f), 0, 0), new Vector3(0.1f, thick + 0.07f, size.Z), tilt);
-                foreach (float z in new[] { -1.25f, 0.15f, 1.5f })
-                    Box(2, middle + tilt * new Vector3(0, -thick / 2f - 0.04f, z), new Vector3(PieceForm.Grid, 0.08f, 0.14f), tilt);
-                Nail(middle, PieceForm.Grid - 0.2f, size.Z, tilt * new Basis(Vector3.Right, Vector3.Forward, Vector3.Up), thick, 6);
-            }
-        }
-
         var mesh = whole;
         for (int i = 0; i < tones.Length; i++)
         {
@@ -580,32 +490,6 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
                     tool.SetNormal((on / radius).Normalized());
                     tool.AddVertex(center + on * radius);
                 }
-    }
-
-    /// <summary>A beam or a loose board: a box that says for itself where its grain runs, which is along it, and what piece of wood it was cut from. See stuff.gdshader.</summary>
-    private static void AddTimber(SurfaceTool tool, Vector3 center, Vector3 size, Basis turn, ref Dice dice)
-    {
-        int along = (int)size.MaxAxisIndex();
-        float shift = dice.Between(0f, 1f), start = dice.Between(0f, 3f), light = dice.Between(0.82f, 1f), brown = dice.Between(0.5f, 1f);
-        for (int axis = 0; axis < 3; axis++)
-        {
-            // Across the grain on this side. The ends are cut off, and show it lying down.
-            int grain = axis == along ? (axis + 1) % 3 : along, across = 3 - axis - grain;
-            tool.SetColor(new Color(Mathf.Min(size[across] / 2f, 1f), shift, axis == along ? light * 0.8f : light, brown));
-            foreach (float sign in new[] { -1f, 1f })
-            {
-                Vector3 normal = Vector3.Zero, u = Vector3.Zero, v = Vector3.Zero;
-                normal[axis] = sign;
-                u[(axis + 1) % 3] = size[(axis + 1) % 3] / 2f;
-                v[(axis + 2) % 3] = size[(axis + 2) % 3] / 2f * sign;
-                foreach (var corner in new[] { -u - v, u + v, u - v, -u - v, -u + v, u + v })
-                {
-                    tool.SetNormal(turn * normal);
-                    tool.SetUV(new Vector2(corner[across], corner[grain] + start + axis * 0.37f));
-                    tool.AddVertex(center + turn * (normal * size / 2f + corner));
-                }
-            }
-        }
     }
 
     public static void AddBox(SurfaceTool tool, Vector3 center, Vector3 size, Basis turn)

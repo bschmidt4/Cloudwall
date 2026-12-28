@@ -50,11 +50,12 @@ public static class Arts
             : Stuffs[(picture, color, meters, turned)] = Look.Material("stuff", ("picture", Picture(picture)), ("color", color), ("often", 1f / meters), ("turned", turned), ("deep", DepthOf(picture) * meters / 1.5f));
     }
 
-    /// <summary>What wooden buildings are made of. Each board in a mesh says with its color what it looks like. See stuff.gdshader.</summary>
-    public static Material Boards(string picture, Color tint, float meters = 3f, bool loose = false) => Look.Material("stuff", ("picture", Picture(picture)), ("color", tint), ("often", 1f / meters), ("mixed", true), ("loose", loose), ("deep", DepthOf(picture)));
+    /// <summary>What wooden buildings are made of. Each plank in a mesh says for itself what it looks like. See wood.gdshader.</summary>
+    public static Material Wood => _wood ??= Look.Material("wood", ("picture", Picture("plank")));
+    private static Material? _wood;
 
     /// <summary>How deep the dark parts of a picture lie when it covers a meter and a half.</summary>
-    private static float DepthOf(string picture) => picture switch { "blocks" or "ruin" => 0.05f, "rock-grey" => 0.06f, "cobbles" => 0.03f, "beam" => 0.015f, "roof-tiles" => 0.03f, "boards" or "boards-floor" => 0.014f, "timber" or "plank" => 0.01f, "planks" or "shingles" => 0.012f, _ => 0f };
+    private static float DepthOf(string picture) => picture switch { "blocks" or "ruin" => 0.05f, "rock-grey" => 0.06f, "cobbles" => 0.03f, "beam" => 0.015f, "roof-tiles" => 0.03f, "planks" or "shingles" => 0.012f, _ => 0f };
 
     /// <summary>What whole buildings are made of, whose corners say themselves where the picture goes.</summary>
     /// <param name="fine">Whether it is only for small things, which rays pass by.</param>

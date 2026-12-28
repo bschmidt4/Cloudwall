@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using Cloudwall.Shared.Building;
 using Godot;
 
@@ -12,7 +11,7 @@ internal static class ProwMesh
 
     /// <param name="low">Whether it is at the bottom of a ship, with a keel below it.</param>
     /// <param name="box">Adds a beam: its middle, its size, and how it is turned.</param>
-    public static void Build(PieceShape shape, bool low, SurfaceTool planks, Action<Vector3, Vector3, Basis> box)
+    public static void Build(PieceShape shape, bool low, Carpenter planks, Action<Vector3, Vector3, Basis> box)
     {
         int wide = Prow.Wide(shape);
         float top = Prow.Tall(shape);
@@ -41,14 +40,14 @@ internal static class ProwMesh
         foreach (float side in new[] { 1f, -1f })
             for (int i = 0; i < last; i++)
             {
-                Quad(planks, At(i, side, top, Out), At(i + 1, side, top, Out), At(i + 1, side, 0f, Out), At(i, side, 0f, Out), Away(i, side), Away(i + 1, side));
-                Quad(planks, At(i, side, top, -Out), At(i + 1, side, top, -Out), At(i + 1, side, 0f, -Out), At(i, side, 0f, -Out), -Away(i, side), -Away(i + 1, side));
-                Quad(planks, At(i, side, top, -Out), At(i + 1, side, top, -Out), At(i + 1, side, top, Out), At(i, side, top, Out), Vector3.Up, Vector3.Up);
+                planks.Side(At(i, side, top, Out), At(i + 1, side, top, Out), At(i + 1, side, 0f, Out), At(i, side, 0f, Out), Away(i, side), Away(i + 1, side), parts: 3);
+                planks.Side(At(i, side, top, -Out), At(i + 1, side, top, -Out), At(i + 1, side, 0f, -Out), At(i, side, 0f, -Out), -Away(i, side), -Away(i + 1, side), parts: 3);
+                planks.Side(At(i, side, top, -Out), At(i + 1, side, top, -Out), At(i + 1, side, top, Out), At(i, side, top, Out), Vector3.Up, Vector3.Up, lengthwise: true, wood: Carpenter.Wood.Pale);
                 if (low)
                     for (int row = 0; row + 1 < rows.Length; row++)
-                        Quad(planks, Below(row, i, side), Below(row, i + 1, side), Below(row + 1, i + 1, side), Below(row + 1, i, side), Away(i, side) + Vector3.Down * 0.4f * row, Away(i + 1, side) + Vector3.Down * 0.4f * row);
+                        planks.Side(Below(row, i, side), Below(row, i + 1, side), Below(row + 1, i + 1, side), Below(row + 1, i, side), Away(i, side) + Vector3.Down * 0.4f * row, Away(i + 1, side) + Vector3.Down * 0.4f * row, parts: 3);
                 else
-                    Quad(planks, At(i, side, 0f, 0f), At(i + 1, side, 0f, 0f), At(i + 1, side, -PieceForm.Thick, 0f), At(i, side, -PieceForm.Thick, 0f), Away(i, side), Away(i + 1, side));
+                    planks.Side(At(i, side, 0f, 0f), At(i + 1, side, 0f, 0f), At(i + 1, side, -PieceForm.Thick, 0f), At(i, side, -PieceForm.Thick, 0f), Away(i, side), Away(i + 1, side), parts: 3);
                 // The same dark frame as walls have
                 foreach (float y in new[] { 0.06f, top - 0.06f })
                     Beam(box, At(i, side, y, 0f), At(i + 1, side, y, 0f), PieceForm.Thick + 0.04f, 0.12f);
@@ -57,7 +56,7 @@ internal static class ProwMesh
             foreach (float y in new[] { 0f, -PieceForm.Thick })
             {
                 Vector3 up = y == 0f ? Vector3.Up : Vector3.Down;
-                Quad(planks, new Vector3(-line[i].X, y, line[i].Y), new Vector3(line[i].X, y, line[i].Y), new Vector3(line[i + 1].X, y, line[i + 1].Y), new Vector3(-line[i + 1].X, y, line[i + 1].Y), up, up);
+                planks.Side(new Vector3(-line[i].X, y, line[i].Y), new Vector3(line[i].X, y, line[i].Y), new Vector3(line[i + 1].X, y, line[i + 1].Y), new Vector3(-line[i + 1].X, y, line[i + 1].Y), up, up, lengthwise: true, parts: 3);
             }
         // The beam at the very front, in one line with those above and below it
         float tip = -PieceForm.Grid / 2f - Out, head = half ? top + 0.45f : top;
@@ -76,18 +75,5 @@ internal static class ProwMesh
     {
         var way = to - from;
         box((from + to) / 2f, new Vector3(wide, tall, way.Length() + 0.05f), Basis.LookingAt(way, Mathf.Abs(way.Normalized().Y) > 0.9f ? Vector3.Back : Vector3.Up));
-    }
-
-    /// <summary>Seen from the side that its normals point to.</summary>
-    private static void Quad(SurfaceTool tool, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 first, Vector3 second)
-    {
-        (Vector3 At, Vector3 Normal)[] all = [(a, first), (b, second), (c, second), (a, first), (c, second), (d, first)];
-        // Godot shows the side from which the corners go around clockwise.
-        bool turned = (b - a).Cross(c - a).Dot(first + second) > 0f;
-        foreach (var (at, normal) in turned ? all.Reverse() : all)
-        {
-            tool.SetNormal(normal.Normalized());
-            tool.AddVertex(at);
-        }
     }
 }
