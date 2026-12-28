@@ -29,8 +29,6 @@ public sealed class Likeness
     public readonly ArrayMesh? Hair, Beard;
     public readonly ShaderMaterial BodyLook, HeadLook;
     public readonly ShaderMaterial? HairLook, BeardLook;
-    /// <summary>How much wider, higher and deeper a hat has to be than for a plain head.</summary>
-    public readonly Vector3 HatSize;
 
     private Likeness(Draft draft)
     {
@@ -43,8 +41,6 @@ public sealed class Likeness
         HairLook = Hair == null ? null : Look.Material("hair");
         BeardLook = Beard == null ? null : Look.Material("hair");
         Paint(Guise, BodyLook, HeadLook, HairLook, BeardLook);
-        float size = 1f + 0.09f * Guise[Shape.HeadSize], thick = Hair == null || HairCut.IsFlat(Guise.Hair) ? 0f : 0.045f;
-        HatSize = new Vector3(1f + 0.15f * Guise[Shape.HeadWidth] + thick, 1f + 0.10f * Guise[Shape.HeadHeight] + thick, 1f + 0.12f * Guise[Shape.HeadDepth] + thick) * size;
     }
 
     // --- Keeping them --------------------------------------------------------------------------

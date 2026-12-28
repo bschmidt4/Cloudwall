@@ -108,7 +108,7 @@ public partial class CharacterView : Node3D
     }
 
     /// <summary>Presses hair and scalp in under a hat, or lets them be as they are again.</summary>
-    private void PutUnder(MeshInstance3D? hat)
+    private void PutUnder(string? id, Mesh? hat)
     {
         if (_like == null)
             return;
@@ -118,7 +118,11 @@ public partial class CharacterView : Node3D
         if (_like.Beard != null)
             layers.Add(_like.Beard);
         for (int i = 0; i < layers.Count; i++)
-            _body.Skins[i + 1].Mesh = hat == null ? layers[i] : Hats.Under(layers[i], i > 0, hat.Mesh, hat.Position, hat.Scale, _like.Guise.Figure);
+        {
+            var seen = hat == null || id == null ? layers[i] : Hats.Under(_like, layers[i], id, hat);
+            _body.Skins[i + 1].Visible = seen != null;
+            _body.Skins[i + 1].Mesh = seen ?? layers[i];
+        }
     }
 
     /// <param name="model">Which baked person it is.</param>
@@ -692,20 +696,17 @@ public partial class CharacterView : Node3D
         foreach (var old in _clothes)
             old.QueueFree();
         _clothes.Clear();
-        MeshInstance3D? over = null;
         if (Of(head) is { } hat)
         {
-            var cap = Arts.Model(OnBody(hat) ?? "cap-iron");
-            // Women's heads sit a little lower.
-            cap.Position = (hat.Id == "reed_mask" ? new Vector3(0, 1.585f, -0.075f) : hat.Id == "straw_hat" ? new Vector3(0, 1.7f, -0.005f) : new Vector3(0, 1.585f, 0f)) * (_figure == "woman" ? new Vector3(1f, 0.968f, 1f) : Vector3.One);
-            if (_like != null)
-                cap.Scale *= _like.HatSize;
+            var plain = Arts.Mesh(OnBody(hat) ?? "cap-iron");
+            // Those without a likeness of their own have heads like the first man.
+            var cap = new MeshInstance3D { Mesh = Hats.For(_like ?? Likeness.Of(Guise.Plain(Figure.Man)), hat.Id, plain) };
             _head.AddChild(cap);
             _clothes.Add(cap);
-            // A mask lies in front of the face.
-            over = hat.Id == "reed_mask" ? null : cap;
+            PutUnder(hat.Id, plain);
         }
-        PutUnder(over);
+        else
+            PutUnder(null, null);
         if (Of(body) is { } coat)
         {
             string cloth = coat.Id switch
