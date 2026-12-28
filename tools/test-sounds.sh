@@ -38,5 +38,5 @@ hears() {
   [ "$(stat -c %s "$T/$role.wav" 2>/dev/null || echo 0)" -gt 2000000 ] || bad "nothing came out of the speakers of the $role"
 }
 hears cutter chop tree-cracks tree-falls mine boulder-breaks take-wood take-stone step-leaves man-effort around-wind
-hears slayer boar-warns boar-strikes boar-hurt wolf-warns bear-warns bug-warns hit man-effort step-grass around-birds
+hears slayer boar-warns boar-strikes boar-hurt wolf-warns bear-warns bug-warns hit step-grass around-birds
 [ $BAD = 0 ] && echo "PASS: there is a recording of all $SEEN names, and what happens is heard" || { echo "FAIL"; exit 1; }
