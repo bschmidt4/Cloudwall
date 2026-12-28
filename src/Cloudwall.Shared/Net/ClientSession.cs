@@ -1005,7 +1005,7 @@ public sealed class ClientSession : IDisposable
     public event Action<uint, float>? WardStruck;
 
     /// <summary>Lightning or a rock is about to come down: where, and at which tick of the server.</summary>
-    public event Action<StrikeKind, Vector3, uint>? Strike;
+    public event Action<StrikeKind, ushort, Vector3, uint>? Strike;
 
     /// <summary>A gun or cannon was fired: where, and whether it was a cannon.</summary>
     public event Action<Vector3, bool>? Shot;
@@ -1731,8 +1731,8 @@ public sealed class ClientSession : IDisposable
                     WardStruck?.Invoke(struckWard, share / 100f);
                 break;
             case MessageType.Strike:
-                if (((StrikeKind)r.Byte(), r.Vector3(), r.UInt32()) is var (strike, struckAt, lands) && !r.Failed && Enum.IsDefined(strike))
-                    Strike?.Invoke(strike, struckAt, lands);
+                if (((StrikeKind)r.Byte(), r.UInt16(), r.Vector3(), r.UInt32()) is var (strike, struckOn, struckAt, lands) && !r.Failed && Enum.IsDefined(strike) && Frames.Has(struckOn))
+                    Strike?.Invoke(strike, struckOn, struckAt, lands);
                 break;
             case MessageType.Shot:
                 if ((r.Vector3(), r.Bool()) is var (firedAt, cannon) && !r.Failed)

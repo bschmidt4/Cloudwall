@@ -1,4 +1,5 @@
 using System.Numerics;
+using Cloudwall.Shared;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
@@ -11,8 +12,8 @@ public sealed partial class GameServer
 {
     /// <summary>How far around the middle of the place a second band stands on large islands.</summary>
     private const int Outpost = 6;
-    /// <summary>What those who were besieged give to each who helped, and from how far away guards see a thief.</summary>
-    private const int Reward = 40;
+    /// <summary>What those who were in danger give to each who helped, and from how far away guards see a thief.</summary>
+    private const int RewardCoins = 40;
     private const float SeesThief = 28f;
     /// <summary>How many times as strong those are who guard riches.</summary>
     private const float RichStrength = 1.35f;
@@ -26,10 +27,20 @@ public sealed partial class GameServer
     {
         if (island.Shape.Town is not { } town)
             return;
-        if (town.Folk is IslandFolk.Friendly or IslandFolk.Haughty or IslandFolk.Shy && Trade is { } trade)
+        if (town.Folk is not (IslandFolk.Nobody or IslandFolk.Warlike or IslandFolk.Robbers) && Trade is { } trade)
         {
+            herd.Picks = (_, at) => PickPocket(island.Id, at);
             herd.Stocked += Stock;
             herd.Inhabit(town, trade, CurrentTick);
+        }
+        if (!_options.Tame && town is { Event: IslandEvent.Overrun, Siege: { } lair })
+        {
+            _beasts[island.Id] = [.. herd.Beset(lair, CurrentTick).Select(c => c.Id)];
+            herd.Left += (c, killed) =>
+            {
+                if (killed && _beasts.TryGetValue(island.Id, out var left) && left.Remove(c.Id) && left.Count == 0)
+                    Reward(island);
+            };
         }
         if (Bandits is not { } bandits || _options.Tame)
             return;
@@ -66,17 +77,93 @@ public sealed partial class GameServer
         var siege = herd.Gather(WorldCreatures.BandKind.Garrison, camp, 0f, bandits.Of(sizes[Math.Min(far ? 1 : 0, sizes.Count - 1)]), CurrentTick, strength, Outpost, now: true);
         herd.Beaten += band =>
         {
-            if (band != siege || Trade is not { } its)
-                return;
-            foreach (var p in _players.Values)
-                if (p.State.Frame == island.Id && !p.Asleep)
-                {
-                    p.Pack.Add(new ItemStack(its.Coin.Index, (ushort)(far ? Reward * 2 : Reward)));
-                    PackChanged(p);
-                    Tell(p, TradeResult.Thanks, far ? Reward * 2 : Reward);
-                }
+            if (band == siege)
+                Reward(island);
         };
     }
+
+    /// <summary>Those who were in danger thank everyone who is there.</summary>
+    private void Reward(WorldIslands.Island island)
+    {
+        int coins = island.Shape.Far ? RewardCoins * 2 : RewardCoins;
+        foreach (var p in _players.Values)
+            if (Trade is { } trade && p.State.Frame == island.Id && !p.Asleep)
+            {
+                p.Pack.Add(new ItemStack(trade.Coin.Index, (ushort)coins));
+                PackChanged(p);
+                Tell(p, TradeResult.Thanks, coins);
+            }
+    }
+
+    // --- Presents and thieves -------------------------------------------------------------------
+
+    /// <summary>Who already has a present from which island.</summary>
+    private readonly HashSet<(string Player, ushort Island)> _presents = [];
+
+    private void Present(ServerPlayer p, WorldCreatures.Party party)
+    {
+        if (_presents.Contains((p.Key, party.Frame)))
+            return;
+        // Something good to eat, or something small that is worth a little
+        var all = _options.Data.Items.Where(i => i.Food > 0 && i.Value > 0f || i.Value is >= 2f and <= 13f && i.Uses == 0 && i.Holds == 0 && i.Stack > 1).ToList();
+        if (all.Count == 0 || all[Random.Shared.Next(all.Count)] is var item && p.Pack.RoomFor(GameData.New(item, 1)) < 1)
+            return;
+        p.Pack.Add(GameData.New(item, Math.Clamp((int)(12f / item.Value), 1, Math.Min(5, p.Pack.RoomFor(GameData.New(item, 1))))));
+        _presents.Add((p.Key, party.Frame));
+        PackChanged(p);
+        Tell(p, TradeResult.Gift, item.Index);
+    }
+
+    private const int LeastStolen = 4, MostStolen = 15;
+    /// <summary>Nobody is robbed again before this.</summary>
+    private const uint RobbedTicks = 90 * SimConfig.TickRate;
+    private readonly Dictionary<string, uint> _robbed = [];
+
+    /// <summary>Takes coins from whoever is at a place on an island.</summary>
+    private int PickPocket(ushort island, Vector2 at)
+    {
+        if (Trade is not { } trade || _players.Values.Where(p => p.State.Frame == island && !p.Asleep).MinBy(p => Vector2.Distance(new Vector2(p.State.Position.X, p.State.Position.Z), at)) is not { } victim
+            || _robbed.GetValueOrDefault(victim.Key) > CurrentTick)
+            return 0;
+        int coins = Math.Min(victim.Pack.CountOf(trade.Coin.Index), Random.Shared.Next(LeastStolen, MostStolen + 1));
+        if (coins == 0)
+            return 0;
+        _robbed[victim.Key] = CurrentTick + RobbedTicks;
+        victim.Pack.Spend(trade.Coin.Index, coins);
+        PackChanged(victim);
+        Tell(victim, TradeResult.Robbed, coins);
+        return coins;
+    }
+
+    /// <summary>Whoever hits a thief gets what they took.</summary>
+    private bool TakeBack(ServerPlayer p, WorldCreatures.Creature thief)
+    {
+        if (thief.Loot == 0 || Trade is not { } trade)
+            return false;
+        p.Pack.Add(new ItemStack(trade.Coin.Index, (ushort)thief.Loot));
+        PackChanged(p);
+        Tell(p, TradeResult.GotBack, thief.Loot);
+        thief.Loot = 0;
+        return true;
+    }
+
+    // --- Springs --------------------------------------------------------------------------------
+
+    private const float SpringReach = 4.5f, SpringHeals = 4f;
+
+    /// <summary>The water of some islands heals whoever stands beside it, and quenches their thirst.</summary>
+    private void Soothe(ServerPlayer p)
+    {
+        if ((CurrentTick + p.Id) % SimConfig.TickRate != 0 || p.State.Frame == 0 || p.Vitals.Dead || ShapeOf(p.State.Frame)?.Town?.Spring is not { } spring
+            || Vector2.Distance(new Vector2(p.State.Position.X, p.State.Position.Z), spring) > SpringReach)
+            return;
+        (p.Vitals.Health, p.Vitals.Water, p.Vitals.Poison) = (MathF.Min(p.Vitals.Most, p.Vitals.Health + SpringHeals), MathF.Min(Vitals.Full, p.Vitals.Water + SpringHeals), 0f);
+    }
+
+    /// <summary>What those who build pay for: an item, how many, and how many coins they give.</summary>
+    private static readonly (string Item, int Count, int Pay)[] Needed = [("plank", 10, 22), ("stone", 40, 30)];
+    /// <summary>The animals before each place that is beset by them, as long as they live.</summary>
+    private readonly Dictionary<ushort, HashSet<uint>> _beasts = [];
 
     /// <summary>What warriors have is only for those who beat them.</summary>
     private void LockChests(WorldIslands.Island island)

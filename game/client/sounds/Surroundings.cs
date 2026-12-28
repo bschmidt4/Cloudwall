@@ -62,6 +62,7 @@ public sealed class Surroundings(ClientSession session)
             Sounds.Keep(this, name, null, share);
         Sounds.Echo(w.Buried);
         Water(w);
+        Islands(w);
         Ships(w.At);
         if (_time > _single)
             Single(w);
@@ -103,6 +104,40 @@ public sealed class Surroundings(ClientSession session)
             Sounds.Keep(this, "stream", stream, 0.9f * (1f - w.Buried));
         if (_falls is { } drop)
             Sounds.Keep(this, "falls", drop, 1f - 0.7f * w.Buried);
+    }
+
+    /// <summary>Rivers, lava and fires on the islands around. They are heard from wherever they are closest, and rivers also from where they fall off the edge.</summary>
+    private void Islands(in Whereabouts w)
+    {
+        foreach (var frame in session.Frames.All)
+        {
+            Vector3 middle = frame.PositionAt(session.FrameNow).ToGodot(), here = w.At - middle;
+            if ((here with { Y = 0f }).Length() > frame.Radius + 150f || IslandShape.Seen(frame.ShapeSeed, frame.Radius) is not { } shape)
+                continue;
+            var flat = new System.Numerics.Vector2(here.X, here.Z);
+            if (shape.Stream.Count > 1)
+            {
+                bool lava = shape.Wonders.Stream == StreamKind.Lava;
+                var (near, last) = (shape.Stream[0], shape.Stream[^1]);
+                foreach (var step in shape.Stream)
+                    if (System.Numerics.Vector2.DistanceSquared(step.At, flat) < System.Numerics.Vector2.DistanceSquared(near.At, flat))
+                        near = step;
+                Sounds.Keep(shape, lava ? "lava" : "stream", middle + new Vector3(near.At.X, near.Level, near.At.Y), 0.9f);
+                Sounds.Keep(shape, "falls", middle + new Vector3(last.At.X, last.Level - 4f, last.At.Y), lava ? 0.6f : 1f, lava ? 0.6f : 1f);
+            }
+            if (shape.Embers is not { Squares.Count: > 0 } embers)
+                continue;
+            var (fire, away, many) = (System.Numerics.Vector2.Zero, float.MaxValue, 0);
+            foreach (var square in embers.Squares.Keys)
+            {
+                var at = Wildfire.MiddleOf(square);
+                float far = System.Numerics.Vector2.Distance(at, flat);
+                many += far < 25f ? 1 : 0;
+                if (far < away)
+                    (fire, away) = (at, far);
+            }
+            Sounds.Keep(embers, "fire", middle + new Vector3(fire.X, shape.GroundAt(fire.X, fire.Y) + 0.5f, fire.Y), MathF.Min(1f, 0.6f + many * 0.05f), 0.85f);
+        }
     }
 
     /// <summary>Wood and ropes of ships close by.</summary>

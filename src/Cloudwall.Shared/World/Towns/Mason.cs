@@ -4,7 +4,7 @@ using Cloudwall.Shared.Building;
 namespace Cloudwall.Shared.World.Towns;
 
 /// <summary>What something is made of. Which picture that is, only the client knows.</summary>
-public enum Stuff : byte { Stone, Carved, Plaster, Adobe, Timber, Planks, Thatch, Shingles, Slate, Tiles, Canvas, Iron, Cobbles, Soil, Straw, Crop, Water, Glow, Glass }
+public enum Stuff : byte { Stone, Carved, Plaster, Adobe, Timber, Planks, Thatch, Shingles, Slate, Tiles, Canvas, Iron, Cobbles, Soil, Straw, Crop, Water, Glow, Glass, Hedge, Gem }
 
 /// <summary>Box: as it is. Gable: a triangle that is widest at the bottom. Hip: a roof that slopes on all four sides. Drum: with eight sides. Cone: the same, up to a point. Sheet: an upright picture with holes in it. Model: one of those from Blender.</summary>
 public enum Form : byte { Box, Gable, Hip, Drum, Cone, Sheet, Model }
@@ -27,6 +27,8 @@ public sealed class Yard
     public readonly List<(Vector3 At, float Reach)> Levels = [];
     /// <summary>The sails of mills: their middle, which way they face, how long they are, and what color.</summary>
     public readonly List<(Vector3 At, float Yaw, float Reach, Vector3 Tint)> Sails = [];
+    /// <summary>Fires that light up what is around them, and how far that reaches.</summary>
+    public readonly List<(Vector3 At, float Reach)> Fires = [];
 }
 
 /// <summary>

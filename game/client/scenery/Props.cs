@@ -8,7 +8,7 @@ using Godot;
 namespace Cloudwall.Game.Client.Scenery;
 
 /// <summary>Trees, plants, boulders and cloud banks. Leaves and small plants are pictures on crossed cards.</summary>
-public static class Props
+public static partial class Props
 {
     private enum Style { Oak, JungleTree, Palm, Willow, Pine, Dead }
 
@@ -364,7 +364,7 @@ public static class Props
     /// <summary>A single round cloud.</summary>
     public static MeshInstance3D Cloudlet() => new() { Mesh = PuffMesh, MaterialOverride = Puff, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
 
-    public static Node3D CloudBank(Random random, float radius)
+    public static Node3D CloudBank(Random random, float radius, Vector2? open = null)
     {
         var bank = new Node3D();
         int count = 16;
@@ -372,11 +372,15 @@ public static class Props
         {
             float a = MathF.Tau * i / count + random.NextSingle() * 0.4f, r = radius * (0.55f + random.NextSingle() * 0.45f);
             float size = radius * (0.24f + random.NextSingle() * 0.2f);
+            float up = -radius * (0.38f + random.NextSingle() * 0.3f);
+            // A river that falls off there is worth seeing.
+            if (open is { } way && new Vector2(MathF.Cos(a), MathF.Sin(a)).Dot(way) > 0.8f)
+                continue;
             bank.AddChild(new MeshInstance3D
             {
                 Mesh = PuffMesh, MaterialOverride = Puff,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                Position = new Vector3(MathF.Cos(a) * r, -radius * (0.38f + random.NextSingle() * 0.3f), MathF.Sin(a) * r),
+                Position = new Vector3(MathF.Cos(a) * r, up, MathF.Sin(a) * r),
                 Scale = new Vector3(size * 1.35f, size * 0.75f, size * 1.1f),
             });
         }

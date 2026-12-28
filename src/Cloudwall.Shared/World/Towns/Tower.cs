@@ -63,7 +63,14 @@ public static class Tower
         if (pointed)
         {
             Disc(m, sides, last, top, 0, House.Board, Stuff.Planks, style.Wood);
-            m.Show(Kit.Spire, style, 0f, top, 0f, size: new Vector3((last + 0.55f) / 4f, last * (1.1f + style.Pitch) / 8f, (last + 0.55f) / 4f)).Drum(0f, top, 0f, (last + 0.55f) * 2f, last * (1.1f + style.Pitch), style.Roof, style.RoofTint, cone: true);
+            if (style.Crown == Kit.Beacon)
+            {
+                float broad = (last + 0.2f) / 1.65f;
+                m.Show(Kit.Beacon, style, 0f, top, 0f, size: new Vector3(broad, 1.4f, broad)).Drum(0f, top, 0f, (last + 0.2f) * 2f, 6f, Stuff.Carved, style.Rock);
+                m.Yard.Fires.Add((m.Place(new Vector3(0f, top + 3f, 0f)), 45f));
+                return;
+            }
+            m.Show(style.Crown, style, 0f, top, 0f, size: new Vector3((last + 0.55f) / 4f, last * (1.1f + style.Pitch) / 8f, (last + 0.55f) / 4f)).Drum(0f, top, 0f, (last + 0.55f) * 2f, last * (1.1f + style.Pitch), style.Roof, style.RoofTint, cone: true);
             Goods.Flag(m, 0f, top + last * (1.1f + style.Pitch), 0f, style);
             return;
         }

@@ -156,19 +156,20 @@ public static class Drinking
 
     /// <summary>The surface of the nearest water someone could drink from, or null. Water behind a wall or below a floor doesn't count.</summary>
     /// <param name="world">Leave null to ignore walls.</param>
-    public static Vector3? WaterNear(TerrainMap map, in MoveState who, ICollisionWorld? world)
+    /// <param name="island">The island they are on, if any. What comes back is then measured from its middle.</param>
+    public static Vector3? WaterNear(TerrainMap map, in MoveState who, ICollisionWorld? world, IslandShape? island = null)
     {
-        if (who.Frame != 0 || who.Burden != Burden.None || who.Climbing)
+        if (who.Frame != 0 && island == null || who.Burden != Burden.None || who.Climbing)
             return null;
         for (float reach = 0f; reach <= Reach; reach += 0.5f)
             for (int i = 0; i < (reach == 0f ? 1 : 8); i++)
             {
                 (float sin, float cos) = MathF.SinCos(i * MathF.Tau / 8f);
                 float x = who.Position.X + cos * reach, z = who.Position.Z + sin * reach;
-                float surface = map.Land.WaterAt(x, z, out _);
+                float surface = island?.WaterAt(x, z, out _) ?? map.Land.WaterAt(x, z, out _);
                 // Water is also noted where raised ground or the bank covers it.
-                if (surface > map.HeightAt(x, z) + 0.05f && surface - who.Position.Y is > -1.5f and < 2f && new Vector3(x, surface, z) is var water
-                    && world?.WallBetween(who.Position + new Vector3(0f, EyeHeight, 0f), water) != true)
+                if (surface > (island?.GroundAt(x, z) ?? map.HeightAt(x, z)) + 0.05f && surface - who.Position.Y is > -1.5f and < 2f && new Vector3(x, surface, z) is var water
+                    && (island != null ? null : world)?.WallBetween(who.Position + new Vector3(0f, EyeHeight, 0f), water) != true)
                     return water;
             }
         return null;

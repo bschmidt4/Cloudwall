@@ -438,7 +438,8 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         if (_on != null)
         {
             height = _on.GroundNear(at.X, at.Y, before ?? float.NaN);
-            return IsDryAboard(at) && !(MathF.Abs(height - (before ?? height)) > Step * 1.1f) && !_on.CoversAt(at, height, 0.4f) && !InCamp(at);
+            return IsDryAboard(at) && !(MathF.Abs(height - (before ?? height)) > Step * 1.1f) && !_on.CoversAt(at, height, 0.4f) && !InCamp(at)
+                && (island == null || !island.Scorches(at) && (before != null || float.IsNaN(island.WaterAt(at.X, at.Y, out _))));
         }
         height = map.StandingHeightAt(at.X, at.Y);
         int x = (int)MathF.Floor(at.X), z = (int)MathF.Floor(at.Y);

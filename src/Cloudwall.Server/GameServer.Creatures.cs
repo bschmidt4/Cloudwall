@@ -57,6 +57,8 @@ public sealed partial class GameServer
             _welcomed.RemoveWhere(w => w.Island == island);
         }
         _orders.Remove(island);
+        _beasts.Remove(island);
+        _presents.RemoveWhere(p => p.Island == island);
         if (!_herds.Remove(island, out var herd))
             return;
         foreach (var c in herd.All.Values)
@@ -387,6 +389,7 @@ public sealed partial class GameServer
         }
         if (guarded)
             damage *= PastClaws;
+        bool caught = TakeBack(p, target);
         _writer.Begin(MessageType.CreatureHurt).VarUInt(target.Id);
         _writer.Bool(guarded);
         SendToWatchers(target.Id);
@@ -394,7 +397,8 @@ public sealed partial class GameServer
         {
             Provoke(target.Frame, p);
             herd.Provoke(target, SeenFrom(target, p), heavy && !guarded, CurrentTick);
-            if (target.Party != null)
+            // Nobody holds it against someone that they caught a thief, nor another blow while it still runs.
+            if (target.Party != null && !caught && CurrentTick >= target.RunsUntil)
                 Robbed(p, target, killed: false, where);
             return;
         }

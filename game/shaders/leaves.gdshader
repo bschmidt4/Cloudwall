@@ -6,6 +6,10 @@ uniform sampler2D picture : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec3 color : source_color = vec3(1.0);
 // How much they take on the color of the region.
 uniform float region = 0.4;
+// Any other color, as light, and how much of the picture's own is lost to it. Some leaves shine a little.
+uniform vec3 dye = vec3(1.0);
+uniform float dyed = 0.0;
+uniform float glow = 0.0;
 // On islands everything is as in the meadow, whatever land they drift past.
 instance uniform bool rides : instance_index(4) = false;
 // Corners say how bright they are in red, how far the wind moves them in green, and how much snow lies there in blue.
@@ -36,12 +40,14 @@ void fragment() {
 	seen = mix(0.3, 1.0, rays.x);
 	vec4 c = texture(picture, UV);
 	if (c.a < 0.5) discard;
+	c.rgb = mix(c.rgb, min(dot(c.rgb, vec3(0.3, 0.6, 0.1)) * 4.0, 1.3) * dye, dyed);
 	ALBEDO = mix(c.rgb * tint, vec3(0.74, 0.80, 0.88), snow) * bright;
 	NORMAL = normalize((VIEW_MATRIX * vec4(round_normal, 0.0)).xyz);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	AO = open_to(rays);
 	EMISSION += ALBEDO * back_from(SCREEN_UV);
+	EMISSION += ALBEDO * glow;
 }
 
 void light() {

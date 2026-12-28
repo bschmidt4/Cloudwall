@@ -43,7 +43,11 @@ public sealed partial class IslandShape
     /// <summary>One large level place for all buildings, as high as the ground there is on average. The wind rises at its edge.</summary>
     private IslandSite[] PlaceTown()
     {
-        float room = MathF.Round(Town.RoomFor(Theme, Radius) * 4f) / 4f, sum = 0f;
+        float room = Town.RoomFor(Theme, Radius), sum = 0f;
+        // Some places are only a small part of a large island, with land all around.
+        if (Radius > 70f && Theme is not (Towns.IslandTheme.Lone or Towns.IslandTheme.Labyrinth))
+            room = MathF.Max(MathF.Min(room, 26f), room * DiceFor(15, 0).Next(5) switch { 0 => 0.58f, 1 => 0.78f, _ => 1f });
+        room = MathF.Round(room * 4f) / 4f;
         for (int x = -4; x <= 4; x++)
             for (int z = -4; z <= 4; z++)
                 sum += Wild(x * room / 5f, z * room / 5f);
@@ -67,6 +71,10 @@ public sealed partial class IslandShape
         ["The {0} Wilds", "Lost {0}", "{0} Untouched", "The Quiet of {0}"], ["Ruins of {0}", "Old {0}", "Fallen {0}", "{0} That Was"], ["Castle {0}", "{0} Keep", "The Stronghold of {0}", "Fort {0}"],
         ["{0}", "Upper {0}", "Little {0}", "{0} Green"], ["The Markets of {0}", "{0} City", "Port {0}", "Great {0}"], ["{0} Farm", "The Fields of {0}", "{0} Acres", "{0} Mill"],
         ["The Temple of {0}", "{0} Sanctuary", "The Order of {0}", "High {0}"], ["The Palace of {0}", "{0} Court", "Bright {0}", "The Halls of {0}"],
+        ["The Camp of {0}", "{0} Halt", "The Tents of {0}", "{0} Caravan"], ["{0} Graves", "The Rest of {0}", "Silent {0}", "{0} Barrows"], ["The Gardens of {0}", "{0} Maze", "Green {0}", "{0} in Bloom"],
+        ["The Arena of {0}", "{0} Ring", "The Games of {0}", "Proud {0}"], ["The Academy of {0}", "{0} College", "Wise {0}", "The Towers of {0}"],
+        ["The Hermit of {0}", "Lonely {0}", "{0} Refuge", "Far {0}"],
+        ["The Labyrinth of {0}", "{0} Labyrinth", "The Lost Ways of {0}", "The Walls of {0}"],
     ];
 
     /// <summary>A name that tells what is there. Not on islands with a vault, which are called after their hills.</summary>
@@ -77,9 +85,9 @@ public sealed partial class IslandShape
         return string.Format(Titles[(int)Theme - 1][dice.Next(4)], name);
     }
 
-    /// <summary>What an island is like, in a few words: what kind of place it is, how its people are, and what is going on.</summary>
-    public string About => Town is { } town ? $"{Towns.Town.PlaceNamed(town.Look, Theme)}. {Towns.Town.PeopleNamed(town.Folk)}.{(Towns.Town.EventNamed(town.Event) is { Length: > 0 } also ? $" {also}." : "")}"
-        : HasVault ? "An old vault. Its puzzle has kept it shut." : "Wild land. Nobody ever built here.";
+    /// <summary>What an island is like, in a few words: what kind of place it is, how its people are, and what is going on, or what grows and lives there.</summary>
+    public string About => (Town is { } town ? $"{Towns.Town.PlaceNamed(town.Look, Theme)}. {Towns.Town.PeopleNamed(town.Folk)}.{(Towns.Town.EventNamed(town.Event) is { Length: > 0 } also ? $" {also}." : "")}{(Towns.Town.LandmarkNamed(town.Landmark) is { Length: > 0 } mark ? $" {mark}." : "")}"
+        : HasVault ? "An old vault. Its puzzle has kept it shut." : Nature!.About) + Wonders.About;
 
     /// <summary>Whether nothing was built this close to a place, not even a road.</summary>
     public bool Unbuilt(Vector2 at, float away)

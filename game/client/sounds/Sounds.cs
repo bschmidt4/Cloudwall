@@ -44,7 +44,7 @@ public static class Sounds
         ["boar-"] = new(8f, 80f), ["wolf-"] = new(8f, 80f), ["wolf-howls"] = new(60f, 500f, -3f, 0.08f, 6f), ["bear-"] = new(10f, 110f, 2f), ["cat-"] = new(8f, 80f), ["bug-"] = new(7f, 60f), ["toad-"] = new(7f, 60f),
         ["lizard-"] = new(8f, 80f), ["horse-"] = new(7f, 80f, -3f, 0.06f, 2f), ["mule-calls"] = new(7f, 80f, -4f, 0.05f, 4f), ["fowl-calls"] = new(5f, 45f, -5f, 0.1f, 1f), ["small-hurt"] = new(5f, 35f),
         ["flyer-calls"] = new(25f, 250f, 0f, 0.05f, 1f), ["gulls"] = new(40f, 350f, -4f, 0.1f, 2f), ["bat-calls"] = new(10f, 60f, -6f, 0.1f, 1f), ["frog-calls"] = new(9f, 70f, -5f, 0.1f, 0.5f), ["crow-calls"] = new(30f, 250f, -5f, 0.08f, 2f),
-        ["fire"] = new(3.5f, 28f, 0f, 0f), ["boiling"] = new(2.5f, 14f, -2f, 0f), ["frying"] = new(2.5f, 14f, -2f, 0f), ["stream"] = new(6f, 45f, -2f, 0f), ["falls"] = new(18f, 170f, 0f, 0f),
+        ["fire"] = new(3.5f, 28f, 0f, 0f), ["boiling"] = new(2.5f, 14f, -2f, 0f), ["frying"] = new(2.5f, 14f, -2f, 0f), ["stream"] = new(6f, 45f, -2f, 0f), ["lava"] = new(6f, 45f, 0f, 0f), ["falls"] = new(18f, 170f, 0f, 0f),
         ["fire-"] = new(5f, 30f), ["pot-drop"] = new(4f, 25f), ["pan-drop"] = new(4f, 25f), ["fish-bites"] = new(6f, 30f, 2f), ["coins"] = new(4f, 20f),
         ["around-"] = new(1f, 1f, -2f, 0f), ["ui-"] = new(1f, 1f, -4f, 0f), ["ui-over"] = new(1f, 1f, -10f, 0f),
     };

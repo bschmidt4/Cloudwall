@@ -22,18 +22,40 @@ public sealed partial class WorldCreatures
         // Where people live there are no wild ones that attack them.
         if (island!.Town is { Folk: IslandFolk.Nobody } town)
             SettleRuins(town, guards, tick);
-        else if (island.Theme == IslandTheme.Wild)
-            for (int packs = guards.Count == 0 ? 0 : island.Far ? 4 : 1, number = 0; number < packs; number++)
+        else if (island.Nature is { Life: WildLife.Hunters or WildLife.Both } nature)
+        {
+            // Where none of them live on land others have come.
+            if (guards.Count == 0)
+                guards = [.. Kinds.Where(k => k.Attack is { InCaves: 0 })];
+            for (int packs = guards.Count == 0 ? 0 : (island.Far ? 4 : 1) + (nature.Full == Fullness.Teeming ? 1 : 0), number = 0; number < packs; number++)
             {
                 var kind = Pick(guards);
-                var middle = Around(island.Radius * 0.15f, island.Radius * 0.6f);
-                for (int left = _random.Next(kind.Attack!.PackLeast, kind.Attack.PackMost + 1), tries = 60; left > 0 && tries > 0; tries--)
+                var middle = Vector2.Zero;
+                int pack = _random.Next(kind.Attack!.PackLeast, kind.Attack.PackMost + 1);
+                for (int left = pack, tries = 0; left > 0 && tries < 200; tries++)
+                {
+                    // Somewhere else, if there is no room for any of them.
+                    if (left == pack && tries % 10 == 0)
+                        middle = Around(island.Radius * 0.15f, island.Radius * 0.6f);
                     if (middle + Around(1f, 8f) is var at && Vector2.Distance(at, new Vector2(island.Doorstep.X, island.Doorstep.Z)) > 25f && CanStand(at, null, out _))
                     {
                         Add(kind, at, tick, site: 100 + number);
                         left--;
                     }
+                }
             }
+        }
+        int many = island.Nature?.Life switch { WildLife.None => 0, WildLife.Herds or WildLife.Both => 3, _ => 1 };
+        // A herd is large, and there are often some among it that can be ridden.
+        if (many > 1 && harmless.Count == 0)
+            harmless = [.. Kinds.Where(k => k.Attack == null && k.Lives.Count > 0)];
+        if (many > 1 && Kinds.FirstOrDefault(k => k.Tame != null) is { } horse && _random.Next(3) == 0)
+            for (int left = island.Far ? 4 : 2, tries = 40; left > 0 && tries > 0; tries--)
+                if (Around(0f, island.Radius * 0.6f) is var at && CanStand(at, null, out _))
+                {
+                    Add(horse, at, tick);
+                    left--;
+                }
         foreach (var site in island.Sites)
         {
             if (site.Kind != SiteKind.Ruin || guards.Count == 0 || !island.Far && _random.NextSingle() >= Guarded)
@@ -47,7 +69,7 @@ public sealed partial class WorldCreatures
                     left--;
                 }
         }
-        for (int left = harmless.Count == 0 ? 0 : _random.Next(LeastHarmless, MostHarmless + 1) * (island.Far ? 3 : 1), tries = 100; left > 0 && tries > 0; tries--)
+        for (int left = harmless.Count == 0 ? 0 : _random.Next(LeastHarmless, MostHarmless + 1) * (island.Far ? 3 : 1) * many, tries = 200; left > 0 && tries > 0; tries--)
             if (Around(0f, island.Radius * 0.8f) is var at && CanStand(at, null, out _))
             {
                 Add(Pick(harmless), at, tick);
@@ -63,8 +85,8 @@ public sealed partial class WorldCreatures
 
     private CreatureRules Pick(List<CreatureRules> kinds)
     {
-        float roll = _random.NextSingle() * kinds.Sum(k => k.Lives[island!.Biome]);
-        return kinds.Find(k => (roll -= k.Lives[island!.Biome]) < 0f) ?? kinds[^1];
+        float roll = _random.NextSingle() * kinds.Sum(k => k.Lives.GetValueOrDefault(island!.Biome));
+        return kinds.Find(k => (roll -= k.Lives.GetValueOrDefault(island!.Biome)) < 0f) ?? kinds[_random.Next(kinds.Count)];
     }
 
     private bool IsDryAboard(Vector2 at)

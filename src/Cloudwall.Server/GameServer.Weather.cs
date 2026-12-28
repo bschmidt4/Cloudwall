@@ -96,11 +96,20 @@ public sealed partial class GameServer
     private Biome? RegionOf(ServerPlayer p) =>
         p.State.Frame != 0 && !FrameTable.IsShip(p.State.Frame) ? IslandOf(p)?.Biome : _terrain?.Map.Land.BiomeAt((int)MathF.Floor(p.World.X), (int)MathF.Floor(p.World.Z));
 
+    /// <summary>What is strange about the island someone is on.</summary>
+    private Wonders StrangeAt(ServerPlayer p) => IslandOf(p)?.Wonders ?? default;
+
+    /// <summary>The sky over someone: that of their region, unless their island has one of its own.</summary>
+    private SkyState SkyOver(ServerPlayer p) => StrangeAt(p).Sky is { } own ? SkyState.Of(own) : RegionOf(p) is { } biome ? SkyOver(biome) : default;
+
+    /// <summary>Whether what falls on someone is snow, which wets nobody.</summary>
+    private bool SnowsOn(ServerPlayer p) => StrangeAt(p) is { Sky: not null } its ? its.Snows : RegionOf(p) is { } biome && _options.Data.Weather?.Regions.GetValueOrDefault(biome)?.Snow == true;
+
     private SkyState SkyOver(Biome biome) => _skies.TryGetValue(biome, out var sky) ? sky.Sky.At(CurrentTick) : default;
 
     /// <summary>Whether rain falls on someone. A roof or being underground keeps it off, and so does a tree, but not in a storm.</summary>
     private bool RainedOn(ServerPlayer p) =>
-        RegionOf(p) is { } biome && SkyOver(biome) is { Falling: >= SkyState.Wets } sky && !_options.Data.Weather!.Regions[biome].Snow
+        SkyOver(p) is { Falling: >= SkyState.Wets } sky && !SnowsOn(p)
         && !p.Pack.Worn.Any(s => !s.Empty && _options.Data.KindOf(s).Dry) && !(sky.Falling <= SkyState.Heavy && CrownOver(p) != null) && !Underground(p.World) && !Roofed(p);
 
     private bool Roofed(ServerPlayer p) => _collision.WallBetween(Eyes(p), Eyes(p) + new Vector3(0f, SkyState.RoofReach, 0f));

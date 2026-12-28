@@ -73,6 +73,9 @@ public sealed class GatherTests : IDisposable
 
         public float WaterAt(Vector3 feet, out Vector3 flow)
         {
+            foreach (var (shape, place) in _islands)
+                if (shape.WaterAt(feet.X - place.X, feet.Z - place.Z, out flow) + place.Y is var river && MathF.Abs(river - feet.Y) < 4f)
+                    return river;
             flow = default;
             return map.Inside(feet) == null ? map.Land.WaterAt(feet.X, feet.Z, out _) : float.NaN;
         }

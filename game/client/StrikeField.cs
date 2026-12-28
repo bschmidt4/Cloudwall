@@ -13,7 +13,11 @@ namespace Cloudwall.Game.Client;
 /// <summary>Lightning and glowing rocks: the mark on the ground where one is about to come down, and what it looks and sounds like when it does.</summary>
 public partial class StrikeField(ClientSession session, ChargeField effects, Atmosphere atmosphere) : Node3D
 {
-    private sealed record Coming(StrikeKind Kind, Vector3 At, double Lands, Node3D Mark, MeshInstance3D Ring, Node3D? Rock);
+    private sealed record Coming(StrikeKind Kind, ushort Island, Vector3 Local, double Lands, Node3D Mark, MeshInstance3D Ring, Node3D? Rock)
+    {
+        /// <summary>Where that is now. An island moves on while it comes down.</summary>
+        public Vector3 At { get; set; } = Local;
+    }
 
     /// <summary>How long a rock can be seen falling, and where it comes from.</summary>
     private const float FallSeconds = 2.2f;
@@ -46,7 +50,7 @@ public partial class StrikeField(ClientSession session, ChargeField effects, Atm
         AlbedoColor = color, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = color.A < 1f ? BaseMaterial3D.TransparencyEnum.Alpha : BaseMaterial3D.TransparencyEnum.Disabled, DisableFog = true, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
     };
 
-    private void OnStrike(StrikeKind kind, NVector3 at, uint lands)
+    private void OnStrike(StrikeKind kind, ushort island, NVector3 at, uint lands)
     {
         Seen++;
         bool rock = kind == StrikeKind.Rock;
@@ -55,7 +59,7 @@ public partial class StrikeField(ClientSession session, ChargeField effects, Atm
         var mark = new Node3D { Position = at.ToGodot() + new Vector3(0f, 0.12f, 0f) };
         var ring = new MeshInstance3D
         {
-            Mesh = MakeRing(at, reach), MaterialOverride = Bright(color with { A = 0.85f }), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Mesh = MakeRing(island, at, reach), MaterialOverride = Bright(color with { A = 0.85f }), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         mark.AddChild(ring);
         mark.AddChild(new OmniLight3D { Position = new Vector3(0f, 1f, 0f), LightColor = color, OmniRange = reach * 2.2f, LightEnergy = 2.5f });
@@ -81,7 +85,7 @@ public partial class StrikeField(ClientSession session, ChargeField effects, Atm
             mark.AddChild(new AudioStreamPlayer3D { Stream = Hum.Value, UnitSize = 6f, MaxDistance = 40f, Autoplay = true, Bus = Sounds.World });
         }
         AddChild(mark);
-        _coming.Add(new Coming(kind, at.ToGodot(), lands, mark, ring, stone));
+        _coming.Add(new Coming(kind, island, at.ToGodot(), lands, mark, ring, stone));
     }
 
     /// <param name="tick">Now, on the server.</param>
@@ -92,6 +96,8 @@ public partial class StrikeField(ClientSession session, ChargeField effects, Atm
         for (int i = _coming.Count - 1; i >= 0; i--)
         {
             var c = _coming[i];
+            c.At = session.Frames.At(c.Island, tick).ToWorld(c.Local.ToShared()).ToGodot();
+            c.Mark.Position = c.At + new Vector3(0f, 0.12f, 0f);
             float left = (float)(c.Lands - tick) * SimConfig.TickDelta;
             if (left > 0f)
             {
@@ -172,8 +178,9 @@ public partial class StrikeField(ClientSession session, ChargeField effects, Atm
     }
 
     /// <summary>A band that lies on the ground, also on a slope.</summary>
-    private ArrayMesh MakeRing(NVector3 at, float reach)
+    private ArrayMesh MakeRing(ushort island, NVector3 at, float reach)
     {
+        var shape = session.Frames.Get(island) is { } frame ? IslandShape.Of(frame.ShapeSeed, frame.Radius) : null;
         const int parts = 48;
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.TriangleStrip);
@@ -181,9 +188,9 @@ public partial class StrikeField(ClientSession session, ChargeField effects, Atm
             foreach (float r in new[] { reach - 0.2f, reach })
             {
                 (float sin, float cos) = Mathf.SinCos(i * Mathf.Tau / parts);
-                float ground = session.Terrain?.HeightAt(at.X + cos * r, at.Z + sin * r) ?? at.Y;
+                float ground = shape?.GroundAt(at.X + cos * r, at.Z + sin * r) ?? session.Terrain?.HeightAt(at.X + cos * r, at.Z + sin * r) ?? at.Y;
                 // On water it lies on the surface.
-                st.AddVertex(new Vector3(cos * r, (float.IsNaN(ground) ? 0f : MathF.Max(ground - at.Y, session.Terrain!.HeightAt(at.X, at.Z) < at.Y - 0.05f ? 0f : -99f)) + 0.05f, sin * r));
+                st.AddVertex(new Vector3(cos * r, (float.IsNaN(ground) ? 0f : MathF.Max(ground - at.Y, (shape?.GroundAt(at.X, at.Z) ?? session.Terrain!.HeightAt(at.X, at.Z)) < at.Y - 0.05f ? 0f : -99f)) + 0.05f, sin * r));
             }
         return st.Commit();
     }

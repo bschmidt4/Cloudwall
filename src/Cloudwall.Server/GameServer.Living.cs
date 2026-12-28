@@ -53,7 +53,7 @@ public sealed partial class GameServer
         if (_options.Data.Living is not { } rules || ++p.Vitals.Ticks < SimConfig.TickRate)
             return;
         p.Vitals.Ticks = 0;
-        if (p.State.Frame == 0 && (p.State.Swimming || _collision.WaterAt(p.State.Position, out _) - p.State.Position.Y > WadeDepth) || RainedOn(p))
+        if (!FrameTable.IsShip(p.State.Frame) && (p.State.Swimming || _collision.WaterAt(p.World, out _) - p.World.Y > WadeDepth) || RainedOn(p))
             p.Vitals.WetFor = Math.Max(1, rules.WetSeconds);
         // It goes on for a moment after they are out of it.
         if (BreathesPoison(p) && p.Vitals.Poison < BadAirPoison)
@@ -128,7 +128,7 @@ public sealed partial class GameServer
         var biome = RegionOf(p) ?? Biome.Void;
         bool below = p.State.Frame == 0 && Underground(at);
         bool roof = below || Roofed(p), indoors = below || roof && Walled(p);
-        var sky = SkyOver(biome);
+        var sky = SkyOver(p);
         // Whoever has found shelter from the rain must not freeze in the wind instead, except in a storm.
         bool calm = indoors || sky.Falling <= SkyState.Heavy && (roof || CrownOver(p) != null);
         float wind = calm || _options.Data.Weather is not { } weather ? 0f : sky.Wind * weather.WindChill + sky.Frost * weather.Strong.FrostChill;
@@ -193,6 +193,10 @@ public sealed partial class GameServer
     {
         if (_options.Data.Fires is not { } rules || Objects == null)
             return 0f;
+        // Beside flames that never go out it is as warm as at a campfire, and nobody can build a wall there.
+        if (IslandOf(p)?.Embers is { } embers && embers.Squares.Count > 0 && new Vector2(p.State.Position.X, p.State.Position.Z) is var here
+            && embers.Squares.Keys.Min(s => Vector2.Distance(Wildfire.MiddleOf(s), here)) is var away && away < rules.Reach)
+            return rules.WarmthAt(away);
         Vector3 chest = p.World + new Vector3(0f, 0.9f, 0f);
         bool below = Underground(p.World);
         return Objects.NearestFire(p.World, rules.Reach, fire => Underground(fire) == below && !_collision.WallBetween(chest, fire + FireShape.Seen)) is { } distance ? rules.WarmthAt(distance) : 0f;
@@ -242,7 +246,7 @@ public sealed partial class GameServer
         if (!r.Complete)
             return false;
         if (_options.Data.Living is not { } rules || _terrain == null || CurrentTick < p.NextDrinkTick || (p.Vitals.Water >= Vitals.Enough && !p.Pack.Thirsty)
-            || Drinking.WaterNear(_terrain.Map, p.State, _collision) == null)
+            || Drinking.WaterNear(_terrain.Map, p.State, _collision, IslandOf(p)) == null)
             return true;
         p.NextDrinkTick = CurrentTick + Drinking.EveryTicks;
         p.Vitals.Water = MathF.Min(Vitals.Full, p.Vitals.Water + rules.DrinkGives);

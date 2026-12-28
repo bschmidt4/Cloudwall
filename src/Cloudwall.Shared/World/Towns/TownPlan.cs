@@ -43,6 +43,8 @@ public sealed partial class TownPlan
         var plan = new TownPlan(seed, look, biome, middle, room, landing, far);
         var folk = Town.FolkOf(theme, seed);
         var what = Town.EventOf(theme, seed);
+        plan._landmark = Town.LandmarkOf(theme, seed);
+        plan._beset = what is IslandEvent.Overrun or IslandEvent.Besieged;
         plan._withered = what == IslandEvent.Hungry;
         // Where nobody lives any more things begin to fall apart.
         plan._decay = theme == IslandTheme.Ruins ? plan._dice.Between(0.4f, 0.72f) : folk == IslandFolk.Nobody && plan._dice.Next(2) == 0 ? plan._dice.Between(0.05f, 0.22f) : 0f;
@@ -55,6 +57,13 @@ public sealed partial class TownPlan
             case IslandTheme.Temple: plan.Sanctuary(); break;
             case IslandTheme.Palace: plan.Palace(); break;
             case IslandTheme.Ruins: plan.Ruins(); break;
+            case IslandTheme.Camp: plan.Camp(); break;
+            case IslandTheme.Graveyard: plan.Graveyard(); break;
+            case IslandTheme.Garden: plan.Gardens(); break;
+            case IslandTheme.Arena: plan.Arena(); break;
+            case IslandTheme.Academy: plan.Academy(); break;
+            case IslandTheme.Lone: plan.Alone(); break;
+            case IslandTheme.Labyrinth: plan.Labyrinth(); break;
         }
         plan.Adorn(look, theme);
         plan.Stage(what);
@@ -68,16 +77,18 @@ public sealed partial class TownPlan
             _stands.Add((_squares[0].At + Toward(aside) * _squares[0].Radius * 0.55f, aside));
         // Friendly people don't leave as much lying about. Ruins and castles are where treasure is.
         int most = (_far ? 5 : 2) + (theme is not (IslandTheme.Village or IslandTheme.Farm) ? _far ? 3 : 1 : 0);
-        if (folk is IslandFolk.Friendly or IslandFolk.Shy)
+        if (folk is IslandFolk.Friendly or IslandFolk.Shy or IslandFolk.Generous or IslandFolk.Thievish)
             most = Math.Max(1, most / 2);
         if (what == IslandEvent.Rich)
             most *= 2;
+        most = Math.Max(most, _prizes.Count + 1);
         var chests = new List<ChestSpot>();
-        while (chests.Count < most && _yard.Nooks.Count > 0)
+        while (chests.Count < most && _prizes.Count + _yard.Nooks.Count > 0)
         {
-            int pick = _dice.Next(_yard.Nooks.Count);
-            var spot = _yard.Nooks[pick];
-            _yard.Nooks.RemoveAt(pick);
+            var from = _prizes.Count > 0 ? _prizes : _yard.Nooks;
+            int pick = _dice.Next(from.Count);
+            var spot = from[pick];
+            from.RemoveAt(pick);
             // Snapped like everything else that both sides must agree on
             spot = spot with { At = new Vector3(MathF.Round(spot.At.X * 256f) / 256f, MathF.Round(spot.At.Y * 256f) / 256f, MathF.Round(spot.At.Z * 256f) / 256f) };
             chests.Add(spot);
@@ -85,7 +96,7 @@ public sealed partial class TownPlan
         }
         return new Town
         {
-            Theme = theme, Look = look, Folk = folk, Event = what, Siege = _siege, Parts = _yard.Parts, Solids = _yard.Solids, Chests = chests, Sails = _yard.Sails, Levels = _yard.Levels, Stands = _stands, Squares = _squares, Trees = _trees, Plots = [.. _plots, .. _ways], Houses = _houses,
+            Theme = theme, Look = look, Folk = folk, Event = _siege == null && what is IslandEvent.Overrun or IslandEvent.Besieged ? IslandEvent.None : what, Landmark = _landmark, Spring = _spring, Fires = _yard.Fires, Siege = _siege, Parts = _yard.Parts, Solids = _yard.Solids, Chests = chests, Sails = _yard.Sails, Levels = _yard.Levels, Stands = _stands, Squares = _squares, Trees = _trees, Plots = [.. _plots, .. _ways], Houses = _houses,
         };
     }
 
@@ -140,6 +151,7 @@ public sealed partial class TownPlan
         _ways.Add(door);
         House.Build(On(plot), its, style.Next(ref _dice));
         _houses++;
+        _homes.Add((plot, its.Floors));
         return true;
     }
 
@@ -221,7 +233,9 @@ public sealed partial class TownPlan
     private void Village(bool city)
     {
         float square = Math.Clamp(_room * (city ? 0.27f : 0.24f), 6.5f, city ? 17f : 12f), start = AngleOf(_landing - Center);
-        int arms = city ? _room > 45f ? 6 : 4 : 3 + _dice.Next(2);
+        // Some villages lie along one road, with lanes across it.
+        bool lanes = !city && _room > 28f && _dice.Next(5) < 2;
+        int arms = city ? _room > 45f ? 6 : 4 : lanes ? 2 : 3 + _dice.Next(2);
         float wide = city ? 4.4f : 3.4f;
         bool walled = city && _room > 34f && _dice.Next(3) != 0;
         float edge = walled ? _room - 12f : _room - 2f;
@@ -242,19 +256,25 @@ public sealed partial class TownPlan
             int each = MathF.Tau * edge / arms / 2f > 17f ? 2 : 1;
             Curtain(edge + 3.4f, arms * each, start, [.. Enumerable.Range(0, arms).Select(i => i * each)], 0f, Tower.LeastForStairs, _style.InStone);
         }
+        for (float along = square + 9f; lanes && along < edge - 5f; along += 19f)
+            for (int s = -1; s <= 1; s += 2)
+                for (int q = -1; q <= 1; q += 2)
+                    if (Center + Toward(start) * along * s is var at && MathF.Sqrt(edge * edge - along * along) - 1f is var far && far > 6f)
+                        Winding(at, at + Toward(start + MathF.PI / 2f) * q * far, wide * 0.8f, 0.06f);
         // Streets around the middle, if there is room for houses on both sides
-        for (float ring = square + (city ? 19f : 21f); ring < edge - 9f; ring += city ? 21f : 24f)
+        for (float ring = square + (city ? 19f : 21f); !lanes && ring < edge - 9f; ring += city ? 21f : 24f)
         {
             int parts = Math.Max(8, (int)(ring * MathF.Tau / 13f));
             for (int i = 0; i < parts; i++)
                 Road(Center + Toward(start + i * MathF.Tau / parts) * ring, Center + Toward(start + (i + 1) * MathF.Tau / parts) * ring, wide * 0.8f);
         }
 
-        var special = new Queue<HouseRule>(city ? [HouseRule.Manor, HouseRule.Chapel, HouseRule.Tavern, HouseRule.Storehouse, HouseRule.Smithy, HouseRule.Tavern, HouseRule.Barracks] : [HouseRule.Tavern, HouseRule.Chapel, HouseRule.Smithy, HouseRule.Barn, HouseRule.Storehouse]);
+        var special = new Queue<HouseRule>(city ? [HouseRule.Manor, HouseRule.Chapel, HouseRule.Tavern, HouseRule.Bakery, HouseRule.Storehouse, HouseRule.Smithy, HouseRule.Library, HouseRule.Tavern, HouseRule.Barracks, HouseRule.Bakery] : [HouseRule.Tavern, HouseRule.Chapel, HouseRule.Smithy, HouseRule.Bakery, HouseRule.Barn, HouseRule.Storehouse]);
         // What fell apart consists of far more pieces.
         int most = _decay > 0f ? 46 : city ? 78 : 46;
         // The best places are at the square.
         Around(square + 0.8f, start, () => special.Count > 0 ? special.Dequeue() : City(), city ? 0.7f : 2f);
+        Raise(start);
         foreach (var (from, to, broad) in _roads.ToList())
             for (int s = -1; s <= 1; s += 2)
             {
@@ -398,6 +418,7 @@ public sealed partial class TownPlan
                 if (TryHouse(HouseRule.Cottage, half => new Plot(at, half, ToMiddle(at)), 2f))
                     break;
             }
+        Raise(start);
         Square(Center, yard, Stuff.Soil, new Vector3(1.25f));
         Pave(Stuff.Soil, new Vector3(1.2f));
         Goods.Well(On(new Plot(Center + Toward(turn + 2.4f) * yard * 0.4f, new Vector2(1.2f), turn)), _style);
@@ -459,6 +480,7 @@ public sealed partial class TownPlan
         Temple(On(main), half * 2f - new Vector2(1f), stone, chest: true);
         Square(main.At + Toward(start) * (half.Y + 3.5f), 4f, Stuff.Cobbles, stone.Rock);
         Pave(Stuff.Cobbles, stone.Rock * 0.95f);
+        Raise(start);
         int more = 2 + (int)(_room / 14f);
         for (int i = 0; i < more; i++)
             switch (_dice.Next(4))
@@ -599,6 +621,7 @@ public sealed partial class TownPlan
                 Bed(new Plot(at - side * 2.4f, new Vector2(3.6f, 0.6f), start + MathF.PI / 2f), 0.15f);
             }
         }
+        Raise(start);
         Square(court, square, Stuff.Cobbles, stone.Rock);
         Pave(Stuff.Cobbles, stone.Rock * 0.95f);
         var middle = On(new Plot(court, new Vector2(2.4f), start));
@@ -642,6 +665,7 @@ public sealed partial class TownPlan
             if (Take(pole, 0.1f))
                 Goods.Pole(On(pole), stone);
         }
+        Raise(start);
         foreach (var rule in new[] { HouseRule.Barracks, HouseRule.Barracks, HouseRule.Smithy, HouseRule.Storehouse }.Take(_room > 34f ? 4 : 2))
             for (int tries = 0; tries < 30; tries++)
             {
@@ -683,12 +707,43 @@ public sealed partial class TownPlan
         else if (look == IslandLook.Overgrown)
             for (int i = (int)(_room * 0.9f); i > 0; i--)
                 Tree(0.7f);
+        else if (look is IslandLook.Rainbow or IslandLook.Autumn or IslandLook.Frosty or IslandLook.Crystal)
+            for (int i = (int)(_room * 0.4f); i > 0; i--)
+                switch (look)
+                {
+                    case IslandLook.Rainbow: Garden(); break;
+                    case IslandLook.Autumn when i % 3 != 0: Scatter(new Vector2(0.9f, 0.7f), 0.3f, m => m.Show(Kit.Pumpkin, _style).Box(0f, 0f, 0.1f, 1.2f, 0.5f, 0.7f, Stuff.Planks), 12); break;
+                    case IslandLook.Frosty when i % 4 == 0: Scatter(new Vector2(0.8f), 0.6f, m => m.Show(Kit.Snowman, _style with { Accent = Style.Hue(_dice.Between(0f, 1f), 0.8f, 0.95f) }).Box(0f, 0f, 0f, 0.8f, 2.2f, 0.8f, Stuff.Plaster), 12, faces: ToMiddle); break;
+                    case IslandLook.Crystal or IslandLook.Frosty:
+                        float size = _dice.Between(0.6f, 1.7f);
+                        var color = look == IslandLook.Frosty ? new Vector3(0.6f, 1.1f, 1.7f) : i % 2 == 0 ? new Vector3(1.1f, 0.5f, 1.6f) : new Vector3(0.35f, 1.3f, 1.5f);
+                        Scatter(new Vector2(0.65f * size), 0.3f, m => m.Show(Kit.Crystal, _style with { Accent = color }, size: new Vector3(size)).Box(0f, -0.2f, 0f, 0.9f * size, 1.5f * size, 0.9f * size, Stuff.Gem, color), 12);
+                        break;
+                    default: Tree(1f); break;
+                }
         else if (look != IslandLook.Plain && theme is not (IslandTheme.Ruins or IslandTheme.Farm))
             for (int i = (int)(_room * 0.14f); i > 0; i--)
                 Scatter(new Vector2(0.5f), 0.5f, m => Goods.Pole(m, _style.InStone), 12, faces: ToMiddle);
     }
 
     private Vector2? _siege;
+    /// <summary>How far around it the ground is free.</summary>
+    private float _lair;
+
+    /// <summary>Finds a place for those who lie before the town: beside the way in, but not where people land. Before anything that fills the rest.</summary>
+    private void Beset(float start)
+    {
+        for (int i = 0; i < 200 && _siege == null; i++)
+        {
+            // Further around, and then closer together, if there is no room, and always on the smallest islands
+            _lair = i < 100 && _room > 30f ? 4.5f : 3.2f;
+            var at = Center + Toward(start + (i % 2 == 0 ? 1f : -1f) * _dice.Between(0.5f, i % 100 < 50 ? 1.6f : 3.1f)) * (_room - _lair - _dice.Between(2f, 4f));
+            if (Vector2.Distance(at, _landing) > 8.5f + _lair && Free(new Plot(at, new Vector2(_lair), 0f), 0f))
+                _siege = at;
+        }
+        if (_siege is { } camp)
+            _ways.Add(new Plot(camp, new Vector2(_lair), 0f));
+    }
 
     /// <summary>What there is to see of what goes on.</summary>
     private void Stage(IslandEvent what)
@@ -714,25 +769,48 @@ public sealed partial class TownPlan
                     Scatter(new Vector2(size * 0.7f), 0.2f, m => Goods.Gold(m, size), 14);
                 }
                 break;
-            case IslandEvent.Besieged:
-                // Beside the way in, but not where people land
-                float start = AngleOf(_landing - Center);
-                for (int i = 0; i < 60 && _siege == null; i++)
+            case IslandEvent.Building:
+                // At the backs of houses, where nobody walks
+                int left = 2 + (int)(_room / 12f);
+                foreach (var (home, floors) in _homes)
+                    if (left > 0 && floors > 1 && new Plot(home.At - Toward(home.Yaw) * (home.Half.Y + 0.65f), new Vector2(1.7f, 0.65f), home.Yaw + MathF.PI) is var behind && Take(behind, 0f))
+                    {
+                        left--;
+                        var site = On(behind).Within(0f, 0f, -0.75f);
+                        var stands = site.Show(Kit.Scaffold, _style);
+                        for (int i = 0; i < 6; i++)
+                            stands.Box((i % 3 - 1) * 1.5f, 0f, i < 3 ? 0.15f : 1.05f, 0.1f, 5f, 0.1f, Stuff.Timber, _style.Wood);
+                        for (int i = 0; i < 2; i++)
+                            stands.Box(0f, 2.05f + i * 2f, 0.6f, 3.2f, 0.1f, 0.85f, Stuff.Planks, _style.Wood);
+                    }
+                for (int i = 4 + (int)(_room / 6f); i > 0; i--)
+                    if (i % 3 != 0)
+                        Scatter(new Vector2(0.95f, 0.65f), 0.3f, m => m.Show(Kit.Blocks, _style).Box(0f, 0f, 0f, 1.7f, 0.76f, 1.1f, Stuff.Carved, _style.Rock), 20);
+                    else
+                        Scatter(new Vector2(1.1f, 0.6f), 0.3f, m => Goods.Woodpile(m, _style), 20);
+                break;
+            case IslandEvent.Market:
+                for (int i = 4 + (int)(_room / 9f); i > 0; i--)
                 {
-                    var at = Center + Toward(start + (i % 2 == 0 ? 1f : -1f) * _dice.Between(0.5f, 1.6f)) * (_room - 7f);
-                    if (Vector2.Distance(at, _landing) > 13f && Free(new Plot(at, new Vector2(4.5f), 0f), 0f))
-                        _siege = at;
+                    var hers = _style with { Accent = Style.Hue(_dice.Between(0f, 1f), 0.75f, 0.95f) };
+                    Scatter(new Vector2(1.7f, 1.4f), 0.4f, m =>
+                    {
+                        Goods.Stall(m, hers);
+                        var at = m.Place(new Vector3(0f, 0f, -0.4f));
+                        _stands.Add((new Vector2(at.X, at.Z), m.Facing));
+                    }, 40, 0.1f, 0.85f, ToMiddle);
                 }
+                break;
+            case IslandEvent.Overrun or IslandEvent.Besieged:
                 if (_siege is not { } camp)
                     break;
-                _ways.Add(new Plot(camp, new Vector2(4.5f), 0f));
                 for (int i = 0; i < 4; i++)
                 {
                     float angle = AngleOf(Center - camp) + (i - 1.5f) * 0.75f;
-                    Goods.Barricade(On(new Plot(camp + Toward(angle) * 5.3f, default, angle)), _style);
+                    Goods.Barricade(On(new Plot(camp + Toward(angle) * (_lair + 0.8f), default, angle)), _style);
                 }
-                for (int i = 0; i < 3; i++)
-                    Goods.Pole(On(new Plot(camp + Toward(i * MathF.Tau / 3f + 0.4f) * 3.6f, default, AngleOf(Center - camp))), _style with { Accent = new Vector3(0.5f, 0.05f, 0.06f), Rock = _style.Rock * 0.7f });
+                for (int i = 0; i < 3 && what == IslandEvent.Besieged; i++)
+                    Goods.Pole(On(new Plot(camp + Toward(i * MathF.Tau / 3f + 0.4f) * _lair * 0.8f, default, AngleOf(Center - camp))), _style with { Accent = new Vector3(0.5f, 0.05f, 0.06f), Rock = _style.Rock * 0.7f });
                 break;
         }
     }
@@ -782,6 +860,7 @@ public sealed partial class TownPlan
             Tower.Build(On(plot), 8, wide, high, [new(0, 0)], stone, stairs: true, pointed: true, chest: true);
             break;
         }
+        Raise(start);
         var due = new List<HouseRule> { HouseRule.Barracks, HouseRule.Smithy, HouseRule.Barn, HouseRule.Chapel, HouseRule.Storehouse, HouseRule.Tavern, HouseRule.Barracks, HouseRule.House, HouseRule.House, HouseRule.Cottage };
         foreach (var rule in due.Take(2 + (int)(inner / 3.6f)))
             for (int tries = 0; tries < 26; tries++)
