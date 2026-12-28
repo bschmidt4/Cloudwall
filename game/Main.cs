@@ -22,7 +22,7 @@ public partial class Main : Node
         {
             Client.Skin.Use();
             // Checks and pictures come out the same however someone likes to play.
-            bool alone = new[] { "autopilot", "photos", "bake", "icons", "show", "move-film", "menu-photo", "settings-check", "creator-check", "faces", "selfie-show", "selfie-check", "design-check", "problem-check", "ui-show" }.Any(_args.Has);
+            bool alone = new[] { "autopilot", "photos", "bake", "icons", "show", "move-film", "boards", "house", "menu-photo", "settings-check", "creator-check", "faces", "selfie-show", "selfie-check", "design-check", "problem-check", "ui-show" }.Any(_args.Has);
             Settings.Load(_args.Get("settings", alone ? "" : Settings.Usual));
             Settings.Rays = _args.Get("rays", Settings.Rays ? 1f : 0f) > 0f;
             Settings.Grass = _args.Get("grass", Settings.Grass);
@@ -62,6 +62,10 @@ public partial class Main : Node
             AddChild(new Client.Art.Measure());
         else if (_args.Has("icons"))
             AddChild(new Client.Art.IconShot(_args.Get("only", "")));
+        else if (_args.Get("boards", "") is { Length: > 0 } boards)
+            AddChild(new Client.Art.Boards(boards));
+        else if (_args.Get("house", "") is { Length: > 0 } house)
+            AddChild(new Client.Art.HouseShow(house, _args.Get("of", "wood")));
         else if (_args.Get("move-film", "") is { Length: > 0 } who)
             AddChild(new Client.Art.MoveFilm(who));
         else if (_args.Get("show", "") is { Length: > 0 } shown)
