@@ -15,6 +15,8 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
 {
     /// <summary>How far to look down on things, in degrees.</summary>
     public float Tilt;
+    /// <summary>Only heads and shoulders.</summary>
+    public bool Close;
     private int _frame;
     private float _age;
     private readonly System.Collections.Generic.List<Action<float, float>> _acts = [];
@@ -157,7 +159,7 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         _air.SetTime(0.3f);
         var all = ids.Split(',');
         int rows = (all.Length + across - 1) / across;
-        const float cell = 2f;
+        float cell = Close ? 0.6f : 2f;
         for (int i = 0; i < all.Length; i++)
         {
             string[] words = all[i].Split(':');
@@ -166,10 +168,10 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
             Node3D model;
             if (words[0][0] is '@' or '#')
             {
-                var stand = new Node3D { RotationDegrees = new Vector3(Tilt, 180 + turn, 0), Scale = Vector3.One * 0.85f, Position = new Vector3(0, -0.8f, 0) };
+                var stand = new Node3D { RotationDegrees = new Vector3(Tilt, 180 + turn, 0), Scale = Vector3.One * 0.85f, Position = new Vector3(0, Close ? -1.42f : -0.8f, 0) };
                 spot.AddChild(stand);
-                stand.AddChild(words[0][0] == '@' ? Person(words[0][1..]) : Thing(words[0][1..]));
-                spot.AddChild(new Label3D { Text = all[i], Position = new Vector3(0, -cell * 0.47f, 1f), PixelSize = 0.0035f, FontSize = 26 });
+                stand.AddChild(words[0][0] == '@' ? Person(all[i][1..]) : Thing(words[0][1..]));
+                spot.AddChild(new Label3D { Text = all[i], Position = new Vector3(0, -cell * 0.47f, 1f), PixelSize = 0.00175f * cell, FontSize = 26 });
                 continue;
             }
             if (words[0].StartsWith("icon-"))

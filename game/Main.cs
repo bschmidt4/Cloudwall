@@ -62,7 +62,7 @@ public partial class Main : Node
         else if (_args.Has("icons"))
             AddChild(new Client.Art.IconShot(_args.Get("only", "")));
         else if (_args.Get("show", "") is { Length: > 0 } shown)
-            AddChild(new Client.Art.ArtShow(shown, _args.Get("ids", ""), _args.Get("across", 4), _args.Get("turn", 30f)) { Tilt = _args.Get("tilt", 0f) });
+            AddChild(new Client.Art.ArtShow(shown, _args.Get("ids", ""), _args.Get("across", 4), _args.Get("turn", 30f)) { Tilt = _args.Get("tilt", 0f), Close = _args.Has("close") });
         else if (_args.Has("selfie-show"))
             AddChild(new Client.Selfie.SelfieShow(_args));
         else if (_args.Get("faces", "") is { Length: > 0 } faces)

@@ -218,6 +218,9 @@ public sealed class Likeness
         return flat;
     }
 
+    /// <summary>Each point also knows where it is on the plain head or body.</summary>
+    internal const Mesh.ArrayFormat Format = (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift);
+
     private static ArrayMesh? Make(Layer? layer)
     {
         if (layer == null)
@@ -234,7 +237,7 @@ public sealed class Likeness
         arrays[(int)Mesh.ArrayType.Weights] = layer.Weights;
         arrays[(int)Mesh.ArrayType.Index] = layer.Corners;
         var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, flags: (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift));
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, flags: Format);
         return mesh;
     }
 

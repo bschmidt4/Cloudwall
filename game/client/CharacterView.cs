@@ -95,7 +95,6 @@ public partial class CharacterView : Node3D
         PlaceName();
         // What they wear is cut again to fit.
         _dressed = false;
-        ShowHat();
     }
 
     /// <summary>What they are made of, or null while that is still worked out.</summary>
@@ -108,13 +107,18 @@ public partial class CharacterView : Node3D
         (_name.Position, _voice.Position) = (new Vector3(0, up, 0), new Vector3(0, up + 0.25f, 0));
     }
 
-    /// <summary>Hides the hair that would go through a hat.</summary>
-    private void ShowHat()
+    /// <summary>Presses hair and scalp in under a hat, or lets them be as they are again.</summary>
+    private void PutUnder(MeshInstance3D? hat)
     {
-        // The hair of the plain head is hidden from here up.
-        float below = _hat switch { null or "reed_mask" => 100f, "straw_hat" => 0.30f, _ => 0.17f };
-        foreach (var skin in _body.Skins.Skip(2))
-            skin.SetInstanceShaderParameter("below", below);
+        if (_like == null)
+            return;
+        List<Mesh> layers = [_like.Head];
+        if (_like.Hair != null)
+            layers.Add(_like.Hair);
+        if (_like.Beard != null)
+            layers.Add(_like.Beard);
+        for (int i = 0; i < layers.Count; i++)
+            _body.Skins[i + 1].Mesh = hat == null ? layers[i] : Hats.Under(layers[i], i > 0, hat.Mesh, hat.Position, hat.Scale, _like.Guise.Figure);
     }
 
     /// <param name="model">Which baked person it is.</param>
@@ -668,7 +672,6 @@ public partial class CharacterView : Node3D
     private (ushort? Head, ushort? Body, ushort? Arm, Find Shield) _worn;
     private readonly List<Node3D> _clothes = [];
     private bool _dressed;
-    private string? _hat;
 
     /// <param name="found">What makes their shield different.</param>
     public void Wear(ushort? head, ushort? body, ushort? arm, GameData data, Find found = default)
@@ -689,8 +692,7 @@ public partial class CharacterView : Node3D
         foreach (var old in _clothes)
             old.QueueFree();
         _clothes.Clear();
-        _hat = Of(head)?.Id;
-        ShowHat();
+        MeshInstance3D? over = null;
         if (Of(head) is { } hat)
         {
             var cap = Arts.Model(OnBody(hat) ?? "cap-iron");
@@ -700,7 +702,10 @@ public partial class CharacterView : Node3D
                 cap.Scale *= _like.HatSize;
             _head.AddChild(cap);
             _clothes.Add(cap);
+            // A mask lies in front of the face.
+            over = hat.Id == "reed_mask" ? null : cap;
         }
+        PutUnder(over);
         if (Of(body) is { } coat)
         {
             string cloth = coat.Id switch
