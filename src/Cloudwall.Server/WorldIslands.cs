@@ -41,6 +41,9 @@ public sealed class WorldIslands
     private readonly Random _random;
     private readonly Dictionary<ushort, Island> _islands = [];
     private readonly Vector2[] _rim;
+    /// <summary>How many places next to each other on the edge make one stretch, and a circle around all of each. Most of them are quickly ruled out.</summary>
+    private const int Stretch = 64;
+    private readonly (Vector2 Middle, float Wide)[] _stretches;
     private readonly float[] _rimHeight;
     /// <summary>Where someone can stand at each of those.</summary>
     private readonly Vector3[] _ledges;
@@ -83,6 +86,16 @@ public sealed class WorldIslands
             _ledges[i] = new Vector3(x * (far - 2f), _rimHeight[i], z * (far - 2f));
         }
         _usualCliff = _rimHeight.Average();
+        _stretches = new (Vector2, float)[(count + Stretch - 1) / Stretch];
+        for (int s = 0; s < _stretches.Length; s++)
+        {
+            var part = _rim.AsSpan(s * Stretch, Math.Min(Stretch, count - s * Stretch));
+            Vector2 middle = part[part.Length / 2];
+            float wide = 0f;
+            foreach (var rim in part)
+                wide = MathF.Max(wide, Vector2.Distance(rim, middle));
+            _stretches[s] = (middle, wide);
+        }
         NextId = saved?.NextIsland is >= 1 and < ShipFrame.FirstId and var next ? next : (ushort)1;
         foreach (var s in saved?.Islands ?? [])
         {
@@ -181,9 +194,19 @@ public sealed class WorldIslands
     /// <summary>How far the nearest cliff is from the edge of an island.</summary>
     public float GapAt(Vector2 at, float radius)
     {
+        // One of them is at least this close, so whatever is further away than that doesn't matter.
+        float close = float.MaxValue;
+        foreach (var (middle, _) in _stretches)
+            close = MathF.Min(close, Vector2.Distance(middle, at));
         float least = float.MaxValue;
-        foreach (var rim in _rim)
-            least = MathF.Min(least, Vector2.DistanceSquared(rim, at));
+        for (int s = 0; s < _stretches.Length; s++)
+        {
+            if (Vector2.Distance(_stretches[s].Middle, at) - _stretches[s].Wide > close + 0.01f)
+                continue;
+            foreach (var rim in _rim.AsSpan(s * Stretch, Math.Min(Stretch, _rim.Length - s * Stretch)))
+                least = MathF.Min(least, Vector2.DistanceSquared(rim, at));
+            close = MathF.Min(close, MathF.Sqrt(least));
+        }
         return MathF.Sqrt(least) - radius;
     }
 

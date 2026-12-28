@@ -77,6 +77,21 @@ public class IslandTests
     private static WorldIslands Islands(int seed, WorldChanges? saved = null, uint tick = 1) => new(GatherTests.Land, Rules, saved, tick, LivingTests.Real.PoorestGlide, new Random(seed));
 
     [Fact]
+    public void The_way_to_the_cliffs_is_measured_to_the_nearest_of_all_places_on_the_edge()
+    {
+        var islands = Islands(1);
+        var land = GatherTests.Land;
+        int count = (int)(land.Radius * MathF.Tau / 4f);
+        var rim = Enumerable.Range(0, count).Select(i => MathF.Tau * i / count).Select(a => new Vector2(MathF.Cos(a), MathF.Sin(a))).Select(w => w * land.EdgeRadius(w.X, w.Y)).ToArray();
+        var random = new Random(3);
+        for (int i = 0; i < 2000; i++)
+        {
+            var at = new Vector2(random.NextSingle() * 2f - 1f, random.NextSingle() * 2f - 1f) * land.Radius * (i % 2 == 0 ? 1.4f : 4f);
+            Assert.Equal(rim.Min(r => Vector2.Distance(r, at)) - 20f, islands.GapAt(at, 20f), 0.01f);
+        }
+    }
+
+    [Fact]
     public void Islands_pass_every_part_of_the_cliffs_close_enough_to_glide_to()
     {
         var sides = new HashSet<int>();
