@@ -6,6 +6,7 @@ using Cloudwall.Game.World;
 using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
 using Godot;
 
 namespace Cloudwall.Game.Client.Art;
@@ -22,8 +23,10 @@ public partial class ShipShow(string folder, string only) : Node3D
     private float _size;
     private string _name = "";
     private int _frame;
+    private static readonly float _yaw = Mathf.Atan2(-SkyState.WindWay.X, -SkyState.WindWay.Y);
     private readonly List<BalloonField> _balloons = [];
     private Building _hull = null!;
+    private SailField? _sails;
 
     public ShipShow() : this("", "") { }
 
@@ -87,6 +90,7 @@ public partial class ShipShow(string folder, string only) : Node3D
         var balloons = new BalloonField(map);
         _ship.AddChild(balloons);
         _balloons.Add(balloons);
+        _ship.AddChild(_sails = new SailField(map));
         Vector3 low = Vector3.One * 1000f, high = -low;
         foreach (var piece in hull.Pieces)
         {
@@ -125,6 +129,9 @@ public partial class ShipShow(string folder, string only) : Node3D
         _camera.LookAtFromPosition(_middle + view.From.Normalized() * _size * 0.98f, _middle);
         foreach (var balloons in _balloons)
             balloons.Draw(new Placed(default, 0f, default, 0f), 1f / 60f, [], _frame / 60.0);
+        // It blows from behind.
+        _sails?.Draw(new Placed(default, _yaw, default, 0f), 1f / 60f, 0.7f, furled: false, _middle);
+        SailField.Finish();
         if (_frame % each == each - 1)
             GetViewport().GetTexture().GetImage().SavePng($"{folder}/{_name}-{view.Name}.png");
         if (++_frame == each * Views.Length)

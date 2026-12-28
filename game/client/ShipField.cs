@@ -18,6 +18,7 @@ public partial class ShipField(ClientSession session) : Node3D
         public readonly Node3D Root = new();
         public BuildingField? Hull;
         public BalloonField? Balloons;
+        public SailField? Sails;
         public readonly Scars Scars = new();
         /// <summary>What moves on it, for as long as this many pieces are there.</summary>
         public readonly Node3D Moving = new();
@@ -201,7 +202,7 @@ public partial class ShipField(ClientSession session) : Node3D
     /// <param name="tick">The moment that islands and ships are shown at.</param>
     /// <param name="clock">The time that really passes, in seconds.</param>
     /// <param name="people">Where they stand who may push balloons aside.</param>
-    public void Draw(double tick, double clock, IReadOnlyList<System.Numerics.Vector3> people)
+    public void Draw(double tick, double clock, IReadOnlyList<System.Numerics.Vector3> people, float blows, Vector3 eye)
     {
         foreach (var ship in session.Frames.Ships)
         {
@@ -230,6 +231,7 @@ public partial class ShipField(ClientSession session) : Node3D
                     its.Root.AddChild(its.Moving);
                     its.Root.AddChild(its.Scars);
                     its.Root.AddChild(its.Balloons = new BalloonField(ship.Hull));
+                    its.Root.AddChild(its.Sails = new SailField(ship.Hull));
                 }
             }
             var at = ship.PlacedAt(tick, session.Frames);
@@ -243,6 +245,7 @@ public partial class ShipField(ClientSession session) : Node3D
             its.Balloons!.Draw(at, passed, people, clock);
             var state = session.StateOf(ship.Id);
             its.Hull!.Furled = state.Throttle <= 0;
+            its.Sails!.Draw(at, passed, blows, its.Hull.Furled, eye);
             for (int i = 0; i < its.Smoke.Count; i++)
                 its.Smoke[i].GetChild<Light3D>(0).Visible = its.Smoke[i].Emitting = i < state.Burning;
             if (its.Wheel is not { } wheel)
@@ -253,5 +256,6 @@ public partial class ShipField(ClientSession session) : Node3D
             wheel.RotateObjectLocal(Vector3.Back, its.Turned - turned);
             its.Turned = turned;
         }
+        SailField.Finish();
     }
 }

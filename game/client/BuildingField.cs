@@ -34,7 +34,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
     private static readonly Dictionary<Form, Mesh> Meshes = [];
     private static readonly Dictionary<(PieceMaterial, int), Material> Tones = [];
     /// <summary>What isn't the same as the light, dark and darkest tones of each material.</summary>
-    private const int Cloth = 3, Seam = 4, Metal = 5, Tiles = 6, Hull = 7, Linen = 8, Cord = 9, AllTones = 10;
+    private const int Cloth = 3, Seam = 4, Metal = 5, Tiles = 6, Hull = 7, Linen = 8, Cord = 9, White = 10, AllTones = 11;
 
     private readonly Dictionary<uint, Drawn> _drawn = [];
     private readonly HashSet<uint> _changed = [];
@@ -131,7 +131,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
             AddChild(drawn.Root);
         }
         // The balloons of ships move by themselves.
-        var groups = building.Pieces.Where(p => !ship || p.Shape != PieceShape.Balloon).GroupBy(p => new Form(p.Shape, p.Kind.Material, LooksOpen(p) || IsEave(building, p), p.Shallow, LookOf(p))).ToDictionary(g => g.Key, g => g.ToList());
+        var groups = building.Pieces.Where(p => !ship || p.Shape != PieceShape.Balloon).GroupBy(p => new Form(p.Shape, p.Kind.Material, LooksOpen(p) || IsEave(building, p), p.Shallow || ship && !_furled && PieceForm.IsSail(p.Shape), LookOf(p))).ToDictionary(g => g.Key, g => g.ToList());
         foreach (var form in drawn.Parts.Keys.Where(f => !groups.ContainsKey(f)).ToList())
         {
             drawn.Parts.Remove(form, out var part);
@@ -165,6 +165,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
             {
                 (_, Cloth) => Arts.Stuff("canvas", meters: 3f),
                 (_, Linen) => Arts.Stuff("canvas", meters: 2f),
+                (_, White) => SailField.White,
                 (_, Cord) => Arts.Stuff("bark-palm", new Color(1.2f, 1.05f, 0.8f), 0.4f),
                 (_, Seam) => Arts.Stuff("canvas", new Color(0.95f, 0.45f, 0.25f), 3f),
                 (_, Metal) => Arts.Stuff("iron"),
@@ -235,6 +236,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
     private static readonly Vector3 BallSize = new(1.32f, 1.25f, 1.32f);
 
     /// <param name="open">Doors stand open, sails are furled, helms have no wheel, and cannons no barrel.</param>
+    /// <param name="shallow">Only the part that moves of guns and helms, and sails without their cloth, which moves too.</param>
     public static Mesh MeshOf(PieceShape shape, PieceMaterial material, bool open = false, bool shallow = false, int look = 0)
     {
         var form = new Form(shape, material, open, shallow, look);
@@ -300,23 +302,8 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
             if (!shallow)
                 Box(2, new Vector3(0, Balloons.Rope / 2f, 0), new Vector3(0.07f, Balloons.Rope, 0.07f));
         }
-        else if (shape == PieceShape.Sail)
-        {
-            Box(1, new Vector3(0, half, 0), new Vector3(0.2f, PieceForm.Grid, 0.2f));
-            foreach (float y in new[] { 0.75f, 2.8f })
-                Box(2, new Vector3(0, y, -0.13f), new Vector3(2.8f, 0.1f, 0.1f));
-            // The cloth hangs ahead of the mast, and the wind has blown it out.
-            const int strips = 6;
-            if (open)
-                Box(Cloth, new Vector3(0, 2.62f, -0.22f), new Vector3(2.6f, 0.26f, 0.24f));
-            for (int i = 0; i < strips && !open; i++)
-            {
-                float share = (i + 0.5f) / strips, bulge = Mathf.Sin(share * Mathf.Pi) * 0.4f, slope = Mathf.Cos(share * Mathf.Pi) * 0.4f * Mathf.Pi / 2.05f;
-                Box(Cloth, new Vector3(0, 0.75f + share * 2.05f, -0.18f - bulge), new Vector3(2.6f, 2.05f / strips * 1.12f, 0.04f), new Basis(Vector3.Right, -Mathf.Atan(slope)));
-            }
-        }
-        else if (PieceForm.OnMast(shape))
-            new SailMesh(tones[Cloth], (tone, center, size, turn) => Box(tone, center, size, turn), 2, Linen, Cord).Build(shape, open);
+        else if (PieceForm.IsSail(shape))
+            new SailMesh(tones[White], (tone, center, size, turn) => Box(tone, center, size, turn), 2, Linen, Cord).Build(shape, open, bare: shallow);
         else if (shape == PieceShape.Engine)
         {
             Vector3 size = PieceForm.EngineSize.ToGodot();
