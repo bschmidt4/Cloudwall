@@ -91,6 +91,7 @@ public partial class IslandField : Node3D
                     {
                         var shape = IslandShape.Of(frame.ShapeSeed, frame.Radius);
                         _ = shape.Rooted.Count + shape.Walls.Count + shape.Small(wild).Count;
+                        IslandView.SidesOf(shape);
                         if (shape.Town is { } town)
                             Scenery.TownView.PlanOf(town);
                         return shape;
@@ -100,7 +101,8 @@ public partial class IslandField : Node3D
                     continue;
                 _shaping.Remove(frame.Id);
                 built = _views.Count > 0;
-                AddChild(_views[frame.Id] = view = new IslandView(frame.ShapeSeed, frame.Radius, frame.Wind, _session.Data.Wild));
+                using (Scenery.Pace.Take("islands", 4))
+                    AddChild(_views[frame.Id] = view = new IslandView(frame.ShapeSeed, frame.Radius, frame.Wind, _session.Data.Wild));
                 view.Update(_session.PickedOn(frame.Id));
             }
             else if (far > seen + 300f)

@@ -11,7 +11,7 @@ namespace Cloudwall.Game.Client.Scenery;
 public partial class PropField : Node3D
 {
     private const float DetailRange = 110f, Range = 750f;
-    private const int BuildsPerFrame = 6;
+    private const double BudgetMs = 3;
 
     private readonly TerrainMap _map = null!;
     /// <summary>Tiles in which something was taken away, or dug under what lies around.</summary>
@@ -79,6 +79,9 @@ public partial class PropField : Node3D
             return;
         const int size = TerrainMap.TileSize;
         Vector3 eye = camera.GlobalPosition;
+        // Once all is there it only has to look again after a few steps.
+        if (_settled && _stale.Count == _beyond && eye.DistanceSquaredTo(_settledAt) < 9f)
+            return;
         float Distance((int X, int Z) t) => new Vector2((t.X + 0.5f) * size - eye.X, (t.Z + 0.5f) * size - eye.Z).Length();
         foreach (var key in _tiles.Keys.Where(t => Distance(t) > Range + size).ToList())
         {
@@ -96,9 +99,17 @@ public partial class PropField : Node3D
                    let detailed = distance < DetailRange || (known == true && distance < DetailRange + 20f)
                    where known != detailed || _stale.Contains((x, z))
                    orderby distance
-                   select (Key: (x, z), detailed)).Take(BuildsPerFrame).ToList();
+                   select (Key: (x, z), detailed)).ToList();
+        (_settled, _settledAt) = (due.Count == 0, eye);
+        // What is left of these is out of reach.
+        _beyond = _stale.Count;
+        if (_settled)
+            return;
+        using var turn = Pace.Take("trees", BudgetMs);
         foreach (var (key, detailed) in due)
         {
+            if (turn.Over)
+                break;
             if (_tiles.Remove(key, out var old))
                 old.Node.QueueFree();
             Forget(key);
@@ -108,6 +119,10 @@ public partial class PropField : Node3D
             _stale.Remove(key);
         }
     }
+
+    private bool _settled;
+    private int _beyond;
+    private Vector3 _settledAt;
 
     private void Forget((int X, int Z) tile)
     {

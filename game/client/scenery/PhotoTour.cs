@@ -333,6 +333,8 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             return;
         }
         var (name, at, toward) = _stops[_stop];
+        if (_frame == 0)
+            Pace.Rush(3);
         _camera.LookAtFromPosition(at, toward);
         _atmosphere.Enter(picked.BiomeAt((int)at.X, (int)at.Z), 100f);
         _atmosphere.SetTime(time, SkyState.Of(sky));

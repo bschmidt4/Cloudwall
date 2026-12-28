@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using Cloudwall.Shared.World;
 using Godot;
 
@@ -50,8 +49,10 @@ public partial class Water : Node3D
         if (GetViewport().GetCamera3D() is not { } camera)
             return;
         Vector3 eye = camera.GlobalPosition;
-        long start = Stopwatch.GetTimestamp();
-        Refine(eye);
+        // Once all is there it only has to look again after a few steps.
+        if (_settled && eye.DistanceSquaredTo(_settledAt) < 4f)
+            return;
+        (_settled, _settledAt) = (!Refine(eye), eye);
         List<(float Away, (int X, int Z) Key)>? due = null;
         foreach (var (key, view) in _tiles)
         {
@@ -61,30 +62,37 @@ public partial class Water : Node3D
             else if (view != null)
                 view.Visible = away < Range + Size;
         }
-        due?.Sort(static (a, b) => a.Away.CompareTo(b.Away));
-        foreach (var (_, key) in due ?? [])
+        if (due == null)
+            return;
+        _settled = false;
+        due.Sort(static (a, b) => a.Away.CompareTo(b.Away));
+        using var turn = Pace.Take("water", BudgetMs);
+        foreach (var (_, key) in due)
         {
+            if (turn.Over)
+                break;
             AddChild(_tiles[key] = new MeshInstance3D
             {
                 Mesh = Build(key), MaterialOverride = _material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             });
-            if (Stopwatch.GetElapsedTime(start).TotalMilliseconds > BudgetMs)
-                break;
         }
     }
 
-    /// <summary>Gives one tile at a time as fine a mesh as it needs from here.</summary>
-    private void Refine(Vector3 eye)
+    private bool _settled;
+    private Vector3 _settledAt;
+
+    /// <summary>Gives one tile at a time as fine a mesh as it needs from here. Returns whether one did.</summary>
+    private bool Refine(Vector3 eye)
     {
         if (!Ripples.Can)
-            return;
+            return false;
         float Away((int X, int Z) k) => MathF.Max(MathF.Abs((k.X + 0.5f) * Size - eye.X), MathF.Abs((k.Z + 0.5f) * Size - eye.Z)) - Size / 2f;
         foreach (var key in _fine)
             if (Away(key) > Near + 24f)
             {
                 _fine.Remove(key);
                 _tiles[key]!.Mesh = Build(key);
-                return;
+                return true;
             }
         int range = (int)(Near / Size) + 1, cx = Mathf.FloorToInt(eye.X / Size), cz = Mathf.FloorToInt(eye.Z / Size);
         for (int z = cz - range; z <= cz + range; z++)
@@ -93,8 +101,9 @@ public partial class Water : Node3D
                 {
                     _fine.Add((x, z));
                     view.Mesh = Build((x, z), Fine);
-                    return;
+                    return true;
                 }
+        return false;
     }
 
     /// <param name="fine">Squares to a meter each way.</param>

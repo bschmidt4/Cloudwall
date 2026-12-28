@@ -157,8 +157,12 @@ public partial class GroundView : Node3D
             if (block.Far == null && order < nearest)
                 (wanted, nearest) = (block, order);
         }
+        _complete = wanted == null;
         if (wanted == null)
             return false;
+        using var turn = Pace.Take("ground far away", BudgetMs);
+        if (!turn.Granted)
+            return true;
         AddChild(wanted.Far = new MeshInstance3D
         {
             MaterialOverride = _ground, Mesh = BuildFar(wanted.Key), Visible = !wanted.Ready && !wanted.OneByOne,
@@ -250,6 +254,23 @@ public partial class GroundView : Node3D
         _urgent.Clear();
 
         Vector3 eye = GetViewport().GetCamera3D()?.GlobalPosition ?? Vector3.Zero;
+        // Once all is there it only has to look again after a few steps.
+        if (!_settled || eye.DistanceSquaredTo(_settledAt) > 4f)
+            Bring(eye);
+
+        if (_cellars.Count == _map.Cellars.Count)
+            return;
+        foreach (var cellar in _map.Cellars)
+            if (!_cellars.ContainsKey(cellar.Id))
+                AddChild(_cellars[cellar.Id] = new CellarView(_map, cellar, _stone));
+    }
+
+    private bool _settled;
+    private Vector3 _settledAt;
+
+    /// <summary>Makes the ground around the viewer as fine as it should be, a little at a time.</summary>
+    private void Bring(Vector3 eye)
+    {
         bool busy = ChooseBlocks(eye);
         const float half = TerrainMap.TileSize / 2f;
         _due.Clear();
@@ -265,21 +286,23 @@ public partial class GroundView : Node3D
         if (_due.Count > 0)
         {
             _due.Sort(static (a, b) => a.Order.CompareTo(b.Order));
-            long start = Stopwatch.GetTimestamp();
-            foreach (var (_, tile, step) in _due)
-            {
-                Build(tile, step);
-                if (Stopwatch.GetElapsedTime(start).TotalMilliseconds > (here != null ? HurryMs : busy ? BudgetMs / 2 : BudgetMs))
-                    break;
-            }
+            if (here != null)
+                Pace.Rush(0.1);
+            using var turn = Pace.Take("ground", here != null ? HurryMs : busy ? BudgetMs / 2 : BudgetMs);
+            if (turn.Granted)
+                foreach (var (_, tile, step) in _due)
+                {
+                    Build(tile, step);
+                    if (turn.Over)
+                        break;
+                }
         }
-
-        if (_cellars.Count == _map.Cellars.Count)
-            return;
-        foreach (var cellar in _map.Cellars)
-            if (!_cellars.ContainsKey(cellar.Id))
-                AddChild(_cellars[cellar.Id] = new CellarView(_map, cellar, _stone));
+        // One more look after the last one was made, since only then its block can be shown.
+        (_settled, _settledAt) = (_due.Count == 0 && _complete, eye);
     }
+
+    /// <summary>Whether every block has its rough picture as well.</summary>
+    private bool _complete;
 
     /// <summary>How much of the ground around each point is road, from 0 to 1, or null if there is none. Softer than whole meters would be.</summary>
     private float[]? RoadsIn(int ox, int oz, int step, int row)

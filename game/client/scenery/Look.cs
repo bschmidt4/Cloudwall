@@ -17,6 +17,41 @@ public static class Look
         return m;
     }
 
+    // --- What meshes are made of ------------------------------------------------------------------
+
+    private static readonly Dictionary<(ulong Mesh, int Surface), Godot.Collections.Array> Kept = [];
+
+    /// <summary>Makes a mesh of what a tool holds, or adds it to one, and remembers what it is made of. Only for meshes that are made once and used again and again.</summary>
+    public static ArrayMesh Commit(SurfaceTool tool, ArrayMesh? onto = null)
+    {
+        onto ??= new ArrayMesh();
+        var arrays = tool.CommitToArrays();
+        if (arrays[(int)Godot.Mesh.ArrayType.Vertex].VariantType == Variant.Type.Nil)
+            return onto;
+        Keep(onto, arrays);
+        return onto;
+    }
+
+    /// <summary>Adds a surface to a mesh, and remembers it. See above.</summary>
+    public static void Keep(ArrayMesh mesh, Godot.Collections.Array arrays)
+    {
+        mesh.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, arrays);
+        Kept[(mesh.GetInstanceId(), mesh.GetSurfaceCount() - 1)] = arrays;
+    }
+
+    /// <summary>What a surface is made of. The graphics card has to stop and wait whenever something is read back from it, so nothing that stays is asked for twice.</summary>
+    /// <param name="stays">Whether the mesh is one of those that are used again and again. Those that come from files are.</param>
+    public static Godot.Collections.Array ArraysOf(Mesh mesh, int surface, bool stays = false)
+    {
+        var key = (mesh.GetInstanceId(), surface);
+        if (Kept.TryGetValue(key, out var known))
+            return known;
+        var arrays = mesh.SurfaceGetArrays(surface);
+        if (stays || mesh.ResourcePath != "")
+            Kept[key] = arrays;
+        return arrays;
+    }
+
     public static ArrayMesh Mesh(IEnumerable<Vector3> vertices, IEnumerable<Vector3> normals, IEnumerable<int> indices, IEnumerable<Color>? colors = null)
     {
         var arrays = new Godot.Collections.Array();

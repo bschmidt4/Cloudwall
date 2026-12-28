@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using Cloudwall.Game.Client.Art;
 using Godot;
@@ -21,7 +20,7 @@ public partial class RayScene : Node3D
     /// <summary>For what a shader bends out of the shape that it has in memory. Rays would meet it where it isn't, so it keeps its ordinary shadow.</summary>
     public const string Bends = "bends";
 
-    private const double TakeMs = 1.5;
+    private const double TakeMs = 1.5, SendMs = 2;
     /// <summary>How many meters away things still matter, except the land itself.</summary>
     private const float Range = 420f;
 
@@ -205,6 +204,8 @@ public partial class RayScene : Node3D
         }
     }
 
+    private static readonly int[] BoxSides = [0, 1, 3, 0, 3, 2, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 3, 7, 1, 7, 5];
+
     private Rays.Shape? ShapeOf(Mesh mesh, Func<int, Material?> materialOf, ulong look)
     {
         var key = (mesh.GetInstanceId(), look);
@@ -222,7 +223,13 @@ public partial class RayScene : Node3D
                 surfaces.Add(new(made.Points, made.Indices, null, its.Kind, its.Tint));
                 continue;
             }
-            var arrays = mesh.SurfaceGetArrays(i);
+            // There are hundreds of these, no two of a size.
+            if (mesh is BoxMesh box && its.Kind != Rays.Kind.Leaf)
+            {
+                surfaces.Add(new([.. Enumerable.Range(0, 8).Select(k => new Vector3((k & 1) - 0.5f, (k >> 1 & 1) - 0.5f, (k >> 2) - 0.5f) * box.Size)], BoxSides, null, its.Kind, its.Tint));
+                continue;
+            }
+            var arrays = Scenery.Look.ArraysOf(mesh, i);
             var points = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
             var indices = arrays[(int)Mesh.ArrayType.Index].VariantType == Variant.Type.Nil ? [] : arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
             if (indices.Length == 0)
@@ -339,15 +346,14 @@ public partial class RayScene : Node3D
         if (GetViewport().GetCamera3D() is not { } camera)
             return;
         var eye = camera.GlobalPosition;
-        long start = Stopwatch.GetTimestamp();
-        while (_new.TryDequeue(out var node))
+        if (_new.Count > 0)
         {
-            Take(node);
-            if (Stopwatch.GetElapsedTime(start).TotalMilliseconds > TakeMs)
-                break;
+            using var turn = Pace.Take("rays: what is new", TakeMs);
+            while (!turn.Over && _new.TryDequeue(out var node))
+                Take(node);
         }
         // Everything is looked at again now and then.
-        for (int i = Math.Min(_order.Count, Math.Max(40, _order.Count / 12)); i > 0; i--)
+        for (int i = Math.Min(_order.Count, Math.Max(20, _order.Count / 30)); i > 0; i--)
         {
             var thing = _order[_next = (_next + 1) % _order.Count];
             if (thing.Moves <= 3)
@@ -365,7 +371,11 @@ public partial class RayScene : Node3D
                 Put(thing);
             _moved = true;
         }
-        _changed |= _rays.Send(120000);
+        if (_rays.Waiting)
+        {
+            using var turn = Pace.Take("rays: shapes", SendMs);
+            _changed |= turn.Granted && _rays.Send(turn);
+        }
         ulong now = Time.GetTicksMsec();
         if (!_moved && !_changed)
             return;

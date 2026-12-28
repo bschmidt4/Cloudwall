@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
 using Godot;
@@ -180,6 +179,9 @@ public abstract partial class Sward : Node3D
         if (!on)
             return;
         Room();
+        // Once all is there it only has to look again after a few steps.
+        if (_settled == Reach && _stale.Count == _beyond && eye.DistanceSquaredTo(_settledAt) < 4f)
+            return;
         const float half = Soil.Size / 2f;
         float Away((int X, int Z) k) => new Vector2(k.X * Soil.Size + half - eye.X, k.Z * Soil.Size + half - eye.Z).Length() - half * 1.42f;
         float reach = Reach + 8f;
@@ -194,12 +196,17 @@ public abstract partial class Sward : Node3D
             for (int x = cx - far; x <= cx + far; x++)
                 if ((!_laid.ContainsKey((x, z)) || _stale.Contains((x, z))) && Away((x, z)) is var away && away < reach)
                     _due.Add((away, (x, z)));
+        (_settled, _settledAt) = (_due.Count == 0 ? Reach : 0f, eye);
+        // What is left of these is out of reach.
+        _beyond = _stale.Count;
         if (_due.Count == 0)
             return;
         _due.Sort(static (a, b) => a.Away.CompareTo(b.Away));
-        long start = Stopwatch.GetTimestamp();
+        using var turn = Pace.Take("grass", BudgetMs);
         foreach (var (_, key) in _due)
         {
+            if (turn.Over)
+                break;
             _laid[key] = true;
             _stale.Remove(key);
             if (!Has(key))
@@ -208,11 +215,13 @@ public abstract partial class Sward : Node3D
             var bytes = _soil.Pack();
             var card = _card ??= new Card();
             RenderingServer.CallOnRenderThread(Callable.From(() => card.Store(device, key, bytes)));
-            if (Stopwatch.GetElapsedTime(start).TotalMilliseconds > BudgetMs)
-                break;
         }
     }
 
+    /// <summary>For which reach everything around here was laid, or 0 as long as something is missing.</summary>
+    private float _settled;
+    private int _beyond;
+    private Vector3 _settledAt;
     private readonly List<(float Away, (int X, int Z) Key)> _due = [];
 
     // --- For each picture -----------------------------------------------------------------------

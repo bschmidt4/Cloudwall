@@ -167,12 +167,17 @@ public partial class Rays : CompositorEffect
         _going.Clear();
     }
 
+    /// <summary>Whether there are meshes that are not on the card yet.</summary>
+    public bool Waiting => _coming.Count > 0;
+
     /// <summary>Brings some of the new meshes onto the card. Returns whether there were any.</summary>
-    /// <param name="corners">About how many corners at most.</param>
-    public bool Send(int corners)
+    /// <param name="turn">How long that may take.</param>
+    public bool Send(Pace.Turn turn)
     {
         bool any = false;
-        while (corners > 0 && !_ended && _coming.TryDequeue(out var shape))
+        // The card has work to do for each of them as well.
+        int corners = 120000;
+        while (corners > 0 && !turn.Over && !_ended && _coming.TryDequeue(out var shape))
         {
             corners -= shape.Surfaces!.Sum(s => s.Points.Length) + 500;
             Send(shape);

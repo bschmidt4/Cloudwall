@@ -320,6 +320,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             {
                 Engine.MaxFps = 0;
                 Scenery.Rays.Marks = true;
+                Scenery.Pace.Told = [];
                 DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
                 RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
                 _frameTimes = [];
@@ -383,6 +384,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>With --frame-times: how long each frame took, in milliseconds, once everything has loaded.</summary>
     private List<double>? _frameTimes;
     private readonly List<double> _scriptTimes = [], _cpuTimes = [];
+    private TimeSpan _paused;
+    private double _longestPause;
+    private long _allocated;
     private readonly List<double> _realTimes = [];
 
     private void ReportFrameTimes()
@@ -396,6 +400,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             GD.Print(FormattableString.Invariant($"[frames] {what}: {list.Count} at {Settings.Lines:0} lines, {list.Average():0.0} ms on average, 99% within {list[(int)(list.Count * 0.99)]:0.0} ms, longest {list[^1]:0.0} ms, pieces nearby {_session.Builds?.Count ?? 0}"));
         }
         GD.Print(FormattableString.Invariant($"[frames] longer than 25 ms: {_realTimes.Count(t => t > 25)}, than 40 ms: {_realTimes.Count(t => t > 40)}, than 80 ms: {_realTimes.Count(t => t > 80)}, of {_realTimes.Count}"));
+        GD.Print(FormattableString.Invariant($"[frames] cleaning up memory: {GC.CollectionCount(0)} times, {GC.CollectionCount(1)} larger, {GC.CollectionCount(2)} complete, {GC.GetTotalPauseDuration().TotalMilliseconds:0} ms in all, longest {_longestPause:0.0} ms, {(GC.GetTotalAllocatedBytes() - _allocated) / 1024.0 / times.Count:0} KB for each picture"));
+        foreach (string line in Scenery.Pace.Tell())
+            GD.Print("[pace] " + line);
         foreach (var (step, took) in _steps.OrderByDescending(s => s.Value).Where(s => s.Value / times.Count >= 0.05))
             GD.Print(FormattableString.Invariant($"[card] {took / times.Count:0.00} ms {step}"));
     }
@@ -1396,6 +1403,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             var ground = new GroundView(_session.Terrain);
             AddChild(ground);
             var cuts = new Cuts((prop, item) => prop is { } id ? _session.ScarsOf(id) : _session.ScarsOf(item));
+            Scenery.Pace.Rush(8);
             AddChild(_scenery = new LandScenery(_session.Terrain, _session.Builds, _session.Crops, cuts));
             _session.Scarred += (prop, _) =>
             {
@@ -1547,6 +1555,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             double drawing = RenderingServer.ViewportGetMeasuredRenderTimeCpu(screen) + RenderingServer.GetFrameSetupTimeCpu();
             _frameTimes.Add(Math.Max(drawing, RenderingServer.ViewportGetMeasuredRenderTimeGpu(screen)));
             _realTimes.Add(delta * 1000);
+            var paused = GC.GetTotalPauseDuration();
+            if (_realTimes.Count == 1)
+                _allocated = GC.GetTotalAllocatedBytes();
+            else
+                _longestPause = Math.Max(_longestPause, (paused - _paused).TotalMilliseconds);
+            _paused = paused;
             _scriptTimes.Add(Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000);
             _cpuTimes.Add(drawing);
             // From each mark to the next one

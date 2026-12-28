@@ -72,7 +72,7 @@ public static class Props
             arrays[(int)Mesh.ArrayType.TexUV] = _uvs.ToArray();
             arrays[(int)Mesh.ArrayType.Color] = _colors.ToArray();
             arrays[(int)Mesh.ArrayType.Index] = _indices.ToArray();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            Look.Keep(mesh, arrays);
             mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, material);
         }
     }
@@ -149,7 +149,7 @@ public static class Props
         void Root(float top) => Stem(bark, sides, 2f, 1.6f, (new Vector3(0, -0.5f, 0), foot * 1.45f), (new Vector3(0, 0.35f, 0), foot * 1.02f), (new Vector3(0, Trunk, 0), top));
         void Finish(string picture, Color tint)
         {
-            bark.Commit(mesh);
+            Look.Commit(bark, mesh);
             mesh.SurfaceSetMaterial(0, Look.Material("trunk", ("picture", Arts.Picture(picture)), ("color", tint), ("deep", 0.045f)));
         }
 
@@ -324,7 +324,7 @@ public static class Props
         tool.Begin(Mesh.PrimitiveType.Triangles);
         foreach (var (at, scale) in kind == PropKind.Mushroom ? new[] { (Vector3.Zero, 1.4f), (new Vector3(0.34f, 0, 0.14f), 1f), (new Vector3(-0.17f, 0, 0.32f), 0.75f) } : [(Vector3.Zero, 1f)])
             tool.AppendFrom(model, 0, new Transform3D(new Basis(Vector3.Up, scale * 9f).Scaled(Vector3.One * scale), at));
-        tool.Commit(mesh);
+        Look.Commit(tool, mesh);
         mesh.SurfaceSetMaterial(0, model.SurfaceGetMaterial(0));
         return mesh;
     }
@@ -348,7 +348,7 @@ public static class Props
         var tool = new SurfaceTool();
         tool.Begin(Mesh.PrimitiveType.Triangles);
         tool.AppendFrom(model, 0, new Transform3D(new Basis(Vector3.Up, variant * 1.3f) * fits, -(new Basis(Vector3.Up, variant * 1.3f) * fits * box.GetCenter())));
-        var mesh = tool.Commit();
+        var mesh = Look.Commit(tool);
         mesh.SurfaceSetMaterial(0, RockOf(id, open));
         return mesh;
     }

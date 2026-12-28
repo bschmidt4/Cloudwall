@@ -202,7 +202,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
             AddBox(knot, new Vector3(0, -Balloons.Below - 0.02f, 0), new Vector3(0.3f, 0.16f, 0.3f), Basis.Identity);
             var whole = new ArrayMesh();
             foreach (var tool in new[] { cloth, seam, knot })
-                tool.Commit(whole);
+                Look.Commit(tool, whole);
             whole.SurfaceSetMaterial(2, Tone(PieceMaterial.Wood, 2));
             Balls[pattern] = mesh = whole;
         }
@@ -247,8 +247,8 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
             var fits = Basis.FromScale(size / lies) * turned;
             var tool = new SurfaceTool();
             tool.AppendFrom(model, 0, new Transform3D(fits, middle - fits * box.GetCenter()));
-            tool.SetMaterial(model.SurfaceGetMaterial(0));
-            tool.Commit(whole);
+            Look.Commit(tool, whole);
+            whole.SurfaceSetMaterial(whole.GetSurfaceCount() - 1, model.SurfaceGetMaterial(0));
         }
         if (shape == PieceShape.Chest)
             Whole("chest-wood", PieceForm.Middle(shape).ToGodot(), PieceForm.ChestSize.ToGodot() * 1.03f);
@@ -443,7 +443,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
         for (int i = 0; i < tones.Length; i++)
         {
             int before = mesh.GetSurfaceCount();
-            tones[i].Commit(mesh);
+            Look.Commit(tones[i], mesh);
             if (mesh.GetSurfaceCount() > before)
                 mesh.SurfaceSetMaterial(before, Tone(material, i));
         }

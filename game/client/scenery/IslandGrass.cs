@@ -22,6 +22,9 @@ public partial class IslandGrass(IslandShape shape) : Node3D
     /// <summary>Whether the pictures of grass were made to stand among blades.</summary>
     private bool _among = Sward.On;
 
+    private bool _settled;
+    private Vector3 _settledAt;
+
     public override void _Process(double delta)
     {
         if (GetViewport().GetCamera3D() is not { } camera)
@@ -44,8 +47,13 @@ public partial class IslandGrass(IslandShape shape) : Node3D
             foreach (var old in _patches.Values)
                 old.QueueFree();
             _patches.Clear();
+            _settled = false;
             return;
         }
+        // Once all is there it only has to look again after a few steps.
+        if (_settled && eye.DistanceSquaredTo(_settledAt) < 4f)
+            return;
+        _settledAt = eye;
         float Away((int X, int Z) k) => new Vector2((k.X + 0.5f) * Patch - eye.X, (k.Z + 0.5f) * Patch - eye.Z).Length() - Patch * 0.71f;
         foreach (var key in _patches.Keys.Where(k => Away(k) > Range + Patch).ToList())
         {
@@ -58,9 +66,15 @@ public partial class IslandGrass(IslandShape shape) : Node3D
                    from z in Enumerable.Range(cz - reach, reach * 2 + 1)
                    where !_patches.ContainsKey((x, z)) && Away((x, z)) < Range
                    orderby Away((x, z))
-                   select (x, z)).Take(3).ToList();
+                   select (x, z)).ToList();
+        _settled = due.Count == 0;
+        if (_settled)
+            return;
+        using var turn = Pace.Take("flowers on islands", 2);
         foreach (var key in due)
         {
+            if (turn.Over)
+                break;
             var view = new MultiMeshInstance3D { MaterialOverride = Look1, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Multimesh = Fill(key) };
             AddChild(view);
             _patches[key] = view;

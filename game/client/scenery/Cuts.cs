@@ -111,7 +111,6 @@ public sealed class Cuts(Func<PropId?, uint, IReadOnlyList<Scar>> scars)
     // --- Between models and what is cut -----------------------------------------------------------
 
     private static readonly Dictionary<ulong, List<Facet>> Models = [];
-    private static readonly Dictionary<(ulong, int), Godot.Collections.Array> Leaves = [];
 
     /// <summary>How many of its surfaces are solid. The leaves of trees are not.</summary>
     private static int Solid(Mesh mesh) => mesh == Arts.Mesh("log") ? 2 : 1;
@@ -124,7 +123,7 @@ public sealed class Cuts(Func<PropId?, uint, IReadOnlyList<Scar>> scars)
             Models[mesh.GetInstanceId()] = all = [];
             for (byte s = 0; s < Solid(mesh); s++)
             {
-                var arrays = mesh.SurfaceGetArrays(s);
+                var arrays = Look.ArraysOf(mesh, s, stays: true);
                 var at = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
                 var normals = arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
                 var uvs = arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
@@ -183,10 +182,7 @@ public sealed class Cuts(Func<PropId?, uint, IReadOnlyList<Scar>> scars)
         if (rest)
             for (int s = solid; s < of.Whole.GetSurfaceCount(); s++)
             {
-                // Asking the graphics card for them takes long, and they never change.
-                if (!Leaves.TryGetValue((of.Whole.GetInstanceId(), s), out var leaves))
-                    Leaves[(of.Whole.GetInstanceId(), s)] = leaves = of.Whole.SurfaceGetArrays(s);
-                mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, leaves);
+                mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, Look.ArraysOf(of.Whole, s, stays: true));
                 mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, of.Whole.SurfaceGetMaterial(s));
             }
         return mesh;

@@ -46,8 +46,21 @@ public partial class TownView : Node3D
 
     public TownView(Town town)
     {
-        foreach (var ((stuff, size, x, z), heap) in PlanOf(town).Heaps)
+        // The largest things first
+        _coming = new(PlanOf(town).Heaps.OrderBy(h => h.Key.Size).Select(h => (h.Key.Stuff, h.Key.Size, h.Key.X, h.Key.Z, h.Value)));
+        foreach (var (at, yaw, reach, tint) in town.Sails)
+            AddChild(Sails(at, yaw, reach, tint));
+    }
+
+    /// <summary>What is not on the graphics card yet. A whole city at once would hold up the picture.</summary>
+    private readonly Queue<(Stuff Stuff, int Size, int X, int Z, Heap Heap)> _coming = [];
+
+    private void Bring()
+    {
+        using var turn = Pace.Take("towns", 4);
+        while (!turn.Over && _coming.TryDequeue(out var next))
         {
+            var (stuff, size, x, z, heap) = next;
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
             Vector3[] points = [.. heap.Points];
@@ -72,8 +85,6 @@ public partial class TownView : Node3D
                 view.AddToGroup(RayScene.Bends);
             AddChild(view);
         }
-        foreach (var (at, yaw, reach, tint) in town.Sails)
-            AddChild(Sails(at, yaw, reach, tint));
     }
 
     /// <summary>Works out all corners. That takes a while for a city, so it is best done on the side.</summary>
@@ -294,6 +305,8 @@ public partial class TownView : Node3D
 
     public override void _Process(double delta)
     {
+        if (_coming.Count > 0)
+            Bring();
         foreach (var (hub, speed) in _sails)
             hub.RotateZ(-speed * (float)delta);
     }

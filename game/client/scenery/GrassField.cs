@@ -23,7 +23,7 @@ public partial class GrassField : Node3D
         public readonly Dictionary<(int X, int Z), MultiMeshInstance3D> Patches = [];
     }
 
-    private const int BuildsPerFrame = 3;
+    private const double BudgetMs = 2;
     private bool _blades = Sward.On;
 
     private readonly TerrainMap _map = null!;
@@ -92,11 +92,19 @@ public partial class GrassField : Node3D
                     patch.QueueFree();
                 ring.Patches.Clear();
             }
+            _settled = false;
         }
+        // Once all is there it only has to look again after a few steps.
+        if (_settled && _changes.Count == 0 && eye.DistanceSquaredTo(_settledAt) < 4f)
+            return;
+        (_settled, _settledAt) = (true, eye);
         foreach (var ring in _rings)
             Update(ring, eye);
         _changes.Clear();
     }
+
+    private bool _settled;
+    private Vector3 _settledAt;
 
     private void Update(Ring ring, Vector3 eye)
     {
@@ -119,9 +127,15 @@ public partial class GrassField : Node3D
                        from z in Enumerable.Range(cz - reach, reach * 2 + 1)
                        where !ring.Patches.ContainsKey((x, z)) && Distance((x, z)) < ring.Range
                        orderby Distance((x, z))
-                       select (x, z)).Take(BuildsPerFrame);
-        foreach (var key in missing.ToList())
+                       select (x, z)).ToList();
+        if (missing.Count == 0)
+            return;
+        _settled = false;
+        using var turn = Pace.Take("flowers", BudgetMs);
+        foreach (var key in missing)
         {
+            if (turn.Over)
+                break;
             var patch = new MultiMeshInstance3D
             {
                 MaterialOverride = ring.Material,

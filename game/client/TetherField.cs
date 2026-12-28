@@ -537,7 +537,7 @@ public static class Harpoons
             BuildingField.AddBox(cord, new Vector3(0, 0, length - 0.3f + i * 0.055f), new Vector3(0.16f, 0.16f, 0.045f), new Basis(Vector3.Back, i * 0.4f));
         var whole = new ArrayMesh();
         foreach (var tool in new[] { wood, iron, cord })
-            tool.Commit(whole);
+            Scenery.Look.Commit(tool, whole);
         whole.SurfaceSetMaterial(0, Arts.Stuff("beam", new Color(1.35f, 1.15f, 0.95f)));
         whole.SurfaceSetMaterial(1, Arts.Stuff("iron", new Color(1.2f, 1.2f, 1.25f), 0.4f));
         whole.SurfaceSetMaterial(2, Arts.Stuff("bark-palm", new Color(1.3f, 1.12f, 0.82f), 0.2f));
