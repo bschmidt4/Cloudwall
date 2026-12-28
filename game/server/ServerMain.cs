@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Cloudwall.Game.World;
 using Cloudwall.Server;
 using Cloudwall.Shared;
@@ -16,9 +17,16 @@ using NVector3 = System.Numerics.Vector3;
 namespace Cloudwall.Game.Server;
 
 /// <summary>Runs the authoritative world inside Godot, using its physics.</summary>
-public partial class ServerMain(LaunchArgs args) : Node3D
+public partial class ServerMain(LaunchArgs given) : Node3D
 {
+    /// <summary>With those from the settings file.</summary>
+    private LaunchArgs args = given;
+    private readonly System.Collections.Generic.List<PosixSignalRegistration> _signals = [];
+    /// <summary>The computer asked it to end, for example because it shuts down itself.</summary>
+    private volatile bool _ends;
     private const int ReportSeconds = 10;
+    /// <summary>What it ends with if starting again can't help before someone changes the settings.</summary>
+    private const int WrongSettings = 2;
 
     private LiteNetTransport? _net;
     private GameServer? _server;
@@ -37,8 +45,22 @@ public partial class ServerMain(LaunchArgs args) : Node3D
     public override void _Ready()
     {
         Engine.MaxFps = 120;
+        foreach (var signal in new[] { PosixSignal.SIGTERM, PosixSignal.SIGINT, PosixSignal.SIGQUIT, PosixSignal.SIGHUP })
+            _signals.Add(PosixSignalRegistration.Create(signal, context => context.Cancel = _ends = true));
         try
         {
+            if (args.Get("config", "") is { Length: > 0 } config)
+                try
+                {
+                    args = args.With(ServerConfig.Read(File.ReadAllText(config), Path.GetDirectoryName(Path.GetFullPath(config))!));
+                }
+                catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
+                {
+                    GD.PrintErr($"[server] {e.Message}");
+                    SetPhysicsProcess(false);
+                    GetTree().Quit(WrongSettings);
+                    return;
+                }
             Start();
         }
         catch (Exception e)
@@ -106,6 +128,14 @@ public partial class ServerMain(LaunchArgs args) : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
+        if (_ends)
+        {
+            GD.Print("[server] was asked to stop, and saves the world");
+            SetPhysicsProcess(false);
+            _server?.DisconnectAll("The server was stopped. Everything is saved.");
+            GetTree().Quit();
+            return;
+        }
         try
         {
             if (args.Get("ground-test", 0) is > 0 and var islands)
@@ -143,6 +173,8 @@ public partial class ServerMain(LaunchArgs args) : Node3D
 
     public override void _ExitTree()
     {
+        foreach (var signal in _signals)
+            signal.Dispose();
         try
         {
             _store?.StopCopying();

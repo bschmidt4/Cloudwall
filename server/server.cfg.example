@@ -1,0 +1,20 @@
+# Settings of the Cloudwall server. Start the server again after a change.
+
+# The UDP port that players connect to. Open it in the firewall, for UDP.
+port = 7777
+
+# Everyone needs this to join. Leave it empty only if anyone may.
+password =
+
+# Who may use the admin window, separated by commas. A name only counts once someone has played with it:
+# join with that name, play for half a minute, then start the server again.
+admins =
+
+# How many can play at once. Everyone else waits in line.
+max-players = 100
+
+# How many can join from one address, such as from one home.
+max-per-address = 4
+
+# Where the world is kept, measured from this file. Its copies and what players report are kept beside it.
+world = world/mainland.db
