@@ -272,7 +272,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
                 bool across = dice.Next(100) < 14 && wide > 0.9f;
                 float w = dice.Between(0.15f, 0.27f), far = across ? dice.Between(0.6f, MathF.Min(1.7f, wide * 0.9f)) : tall * dice.Between(0.35f, 0.99f), stands = dice.Between(0.014f, 0.034f);
                 float roomX = MathF.Max(0f, (wide - (across ? far : w)) / 2f - 0.05f), roomY = MathF.Max(0f, (tall - (across ? w : far)) / 2f - 0.02f);
-                var at = new Vector3(dice.Between(-roomX, roomX), across || dice.Next(100) < 50 ? roomY * (dice.Next(2) * 2 - 1) : dice.Between(-roomY, roomY), thick / 2f + stands / 2f);
+                var at = new Vector3(dice.Between(-roomX, roomX), across ? -roomY : dice.Next(100) < 50 ? roomY * (dice.Next(2) * 2 - 1) : dice.Between(-roomY, roomY), thick / 2f + stands / 2f);
                 Box(Planks, middle + turn * at, across ? new Vector3(far, w, stands) : new Vector3(w, far, stands), turn * new Basis(Vector3.Back, dice.Between(-0.025f, 0.025f)));
             }
         }
