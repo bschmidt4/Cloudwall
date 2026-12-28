@@ -171,7 +171,7 @@ public partial class ShipField(ClientSession session) : Node3D
         foreach (var its in _drawn.Values)
         {
             var place = (its.Root.Transform.AffineInverse() * at).ToShared();
-            if (its.Frame.Hull?.PiecesNear(place, 1.6f).Where(p => p.Piece.Shape is not (PieceShape.Balloon or PieceShape.Sail or PieceShape.MastSail)).OrderBy(p => p.Distance).FirstOrDefault() is not { Piece: { } piece } hit)
+            if (its.Frame.Hull?.PiecesNear(place, 1.6f).Where(p => p.Piece.Shape != PieceShape.Balloon && !PieceForm.IsSail(p.Piece.Shape)).OrderBy(p => p.Distance).FirstOrDefault() is not { Piece: { } piece } hit)
                 continue;
             var surface = hit.Building.BoxesOf(piece).Select(b => b.Nearest(place)).MinBy(p => System.Numerics.Vector3.DistanceSquared(p, place));
             its.Scars.Add(piece.Id, surface.ToGodot(), its.Root.Basis.Inverse() * way);

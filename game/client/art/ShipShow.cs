@@ -34,6 +34,29 @@ public partial class ShipShow(string folder, string only) : Node3D
         AddChild(_camera);
     }
 
+    /// <summary>A raft with every kind of sail, or one with masts on all points of its middle.</summary>
+    private static List<(PieceKind Kind, Place At)> Trial(string name, GameData data)
+    {
+        var all = new List<(PieceKind, Place)>();
+        void Add(string item, int x, int level, int z, int turn = 0) => all.Add((data.PieceOf(data.Find(item))!, new Place(x, level, z, turn)));
+        for (int x = -2; x <= 2; x++)
+            for (int z = -3; z <= 3; z++)
+                Add("keel", x, 0, z);
+        if (name == "nine")
+            for (int i = 0; i < 9; i++)
+                Add("wood_pillar", i % 3 / 2, 0, i / 3 / 2, 4 * (i % 3 % 2 + i / 3 % 2 * 2));
+        string[] sails = ["mast_sail", "top_sail", "great_sail", "lateen_sail", "gaff_sail", "ribbed_sail", "jib", "tall_sail"];
+        for (int i = 0; i < sails.Length && name == "sails"; i++)
+        {
+            var (x, z) = i < 3 ? (0, i * 3 - 3) : i == 7 ? (1, 1) : i % 2 == 0 ? (-2, i < 5 ? -1 : 2) : (2, i < 5 ? -1 : 2);
+            Add("wood_pillar", x, 0, z, 12);
+            if (sails[i] is "great_sail" or "tall_sail")
+                Add("wood_pillar", x, 1, z, 12);
+            Add(sails[i], x, sails[i] is "great_sail" or "tall_sail" ? 1 : 0, z, 12);
+        }
+        return all;
+    }
+
     /// <summary>Builds as much of it as holds together, and tells about the rest.</summary>
     private bool Next()
     {
@@ -46,7 +69,7 @@ public partial class ShipShow(string folder, string only) : Node3D
         name = own ? name[4..] : name;
         static string Read(string file) => Godot.FileAccess.GetFileAsString("res://data/" + file);
         var data = GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"), Read("pieces.json"));
-        var pieces = name == "plain" ? Cloudwall.Server.PirateShip.Plan(data)! : Cloudwall.Server.PirateFleet.PiecesOf(name, data);
+        var pieces = name is "sails" or "nine" ? Trial(name, data) : name == "plain" ? Cloudwall.Server.PirateShip.Plan(data)! : Cloudwall.Server.PirateFleet.PiecesOf(name, data);
         var map = new BuildingMap(data.Hulls);
         var hull = _hull = map.Open(1, ShipFrame.Corner, 0f);
         var left = pieces.OrderBy(p => p.At != default || p.Kind.Shape != PieceShape.Keel).ToList();

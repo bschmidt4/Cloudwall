@@ -315,24 +315,8 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
                 Box(Cloth, new Vector3(0, 0.75f + share * 2.05f, -0.18f - bulge), new Vector3(2.6f, 2.05f / strips * 1.12f, 0.04f), new Basis(Vector3.Right, -Mathf.Atan(slope)));
             }
         }
-        else if (shape == PieceShape.MastSail)
-        {
-            // Both poles are tied to the front of the mast, and the wind has blown out the cloth between them.
-            foreach (float y in new[] { 0.3f, 2.8f })
-            {
-                Box(2, new Vector3(0, y, -0.3f), new Vector3(PieceForm.SailWidth, 0.13f, 0.13f));
-                Box(Linen, new Vector3(0, y, -0.12f), new Vector3(0.5f, 0.2f, 0.5f));
-            }
-            const int strips = 8;
-            const float tall = 2.42f;
-            if (open)
-                Box(Cloth, new Vector3(0, 2.6f, -0.36f), new Vector3(PieceForm.SailWidth - 0.3f, 0.3f, 0.28f));
-            for (int i = 0; i < strips && !open; i++)
-            {
-                float share = (i + 0.5f) / strips, bulge = Mathf.Sin(share * Mathf.Pi) * 0.6f, slope = Mathf.Cos(share * Mathf.Pi) * 0.6f * Mathf.Pi / tall;
-                Box(Cloth, new Vector3(0, 0.34f + share * tall, -0.36f - bulge), new Vector3(PieceForm.SailWidth - 0.3f, tall / strips * 1.15f, 0.04f), new Basis(Vector3.Right, -Mathf.Atan(slope)));
-            }
-        }
+        else if (PieceForm.OnMast(shape))
+            new SailMesh(tones[Cloth], (tone, center, size, turn) => Box(tone, center, size, turn), 2, Linen, Cord).Build(shape, open);
         else if (shape == PieceShape.Engine)
         {
             Vector3 size = PieceForm.EngineSize.ToGodot();

@@ -157,7 +157,7 @@ public sealed partial class BuildTests : IDisposable
                     continue;
                 }
                 var kind = Kind(a.Pieces.Count < 4 ? "stone_foundation" : items[random.Next(items.Length)]);
-                var place = new Place(random.Next(4), random.Next(4), random.Next(4), PieceForm.Turns(kind.Shape) ? random.Next(4) : 0);
+                var place = new Place(random.Next(4), random.Next(4), random.Next(4), PieceForm.OnPoint(kind.Shape) ? random.Next(16) : PieceForm.Turns(kind.Shape) ? random.Next(4) : 0);
                 if (a.Fits(kind, place) == BuildProblem.None)
                     a.Add(new Piece(++id, kind, place));
             }

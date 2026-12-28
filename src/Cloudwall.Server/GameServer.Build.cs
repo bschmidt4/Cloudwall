@@ -289,13 +289,13 @@ public sealed partial class GameServer
     private bool OnPlace(ServerPlayer p, ref PacketReader r)
     {
         uint into = r.VarUInt();
-        int how = r.Byte(), turn = how & 3;
+        int how = r.Byte(), turn = how & 3 | how >> 3 << 2;
         var place = Place.Read(ref r, turn);
         var origin = into == 0 ? r.Vector3() : default;
         float yaw = into == 0 ? r.Single() : 0f;
         // Made of what is in the pack, instead of carried here
         int made = (how & 4) != 0 ? r.Byte() : -1;
-        if (!r.Complete || how > 7 || made >= _options.Data.Pieces.Count || !place.InRange || !(origin.Length() < 1e6f) || !(MathF.Abs(yaw) < 10f))
+        if (!r.Complete || how > 31 || made >= _options.Data.Pieces.Count || !place.InRange || !(origin.Length() < 1e6f) || !(MathF.Abs(yaw) < 10f))
             return false;
         if (made >= 0)
         {

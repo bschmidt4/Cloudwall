@@ -118,6 +118,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         BuildProblem.NearArrivals => "Nobody can break into anything from here. This is where new players arrive",
         BuildProblem.NotHere => "Fire powder can't be set off here",
         BuildProblem.NeedsMast => "It hangs on a mast. Build one of pillars first",
+        BuildProblem.NeedsTallMast => "It needs a mast of two pillars, and hangs from the upper one",
         BuildProblem.OnlyOnShips => "That is only for ships, which begin with a keel",
         BuildProblem.NotOnShips => "That can't be built on a ship",
         BuildProblem.ShipTooLarge => "A ship can't get any larger that way",

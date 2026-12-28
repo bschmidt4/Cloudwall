@@ -64,10 +64,11 @@ public static class PirateFleet
         }
 
         /// <summary>Sails that hang on a mast, one on every level from the first to the last.</summary>
-        public void Sails(int x, int z, int from, int to)
+        /// <param name="lowest">What the lowest one is.</param>
+        public void Sails(int x, int z, int from, int to, string lowest = "mast_sail")
         {
             for (int level = from; level <= to; level++)
-                Add("mast_sail", x, level, z);
+                Add(level == from ? lowest : "mast_sail", x, level, z);
         }
 
         /// <summary>A mast on a corner of the grid, with a bunch of balloons at its top.</summary>
@@ -101,7 +102,7 @@ public static class PirateFleet
         // Sails alone are too slow against the wind to catch anyone.
         y.Add("engine", 1, 0, 3);
         y.Mast(1, -1, 0, 3, Four);
-        y.Sails(1, -1, 1, 2);
+        y.Sails(1, -1, 1, 2, "gaff_sail");
         y.Mast(0, 4, 1, 2, (0, -1), (-1, -1), (-1, 0));
         y.Mast(2, 4, 1, 2, (0, -1), (-1, -1), (0, 0));
     }
@@ -136,7 +137,7 @@ public static class PirateFleet
         y.Mast(1, -2, 1, 4, Four);
         y.Sails(1, -2, 2, 3);
         y.Mast(1, 1, 0, 4, Four);
-        y.Sails(1, 1, 1, 3);
+        y.Sails(1, 1, 1, 3, "lateen_sail");
         y.Mast(0, -3, 1, 2, (-1, -1), (-1, 0));
         y.Mast(2, -3, 1, 2, (0, -1), (0, 0));
         y.Mast(0, 5, 1, 3, (0, -1), (-1, -1));
@@ -205,7 +206,7 @@ public static class PirateFleet
             y.Sails(1, z, 2, 3);
         }
         y.Mast(1, 4, 1, 4, Four);
-        y.Sails(1, 4, 3, 3);
+        y.Sails(1, 4, 3, 3, "gaff_sail");
         y.Mast(0, 5, 1, 2, (0, -1), (-1, -1));
         y.Mast(2, 5, 1, 2, (0, -1), (-1, -1));
         y.Mast(0, -3, 1, 2, (-1, 0));

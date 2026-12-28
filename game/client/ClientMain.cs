@@ -92,6 +92,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     };
     private int _digWait;
     private float _zoom = 5f;
+    /// <summary>The same at the helm of a ship, from close by to so far away that all of the ship can be seen, and how far to the side and up the view was moved there.</summary>
+    private const float NearestAtHelm = 2.5f, FurthestAtHelm = 40f;
+    private float _helmZoom = 9f;
+    private Vector2 _helmAside, _aside;
+    private bool _steers;
+    private int _helmTold;
     private uint _greeter;
     private double _greetedAt;
     /// <summary>How far behind the head the camera really is, after walls push it in.</summary>
@@ -446,12 +452,23 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (e is InputEventMouseMotion motion && Input.MouseMode == Input.MouseModeEnum.Captured)
         {
             var turn = motion.Relative * MouseSensitivity * Settings.MouseSpeed;
+            if (_steers && Input.IsMouseButtonPressed(MouseButton.Right))
+            {
+                // The view moves instead of turning, further with each step the further away it is.
+                float far = 0.6f + _helmZoom * 0.5f;
+                _helmAside = (_helmAside + new Vector2(turn.X, -turn.Y) * far).Clamp(new Vector2(-15f, -3f), new Vector2(15f, 15f));
+                return;
+            }
             _yaw -= turn.X;
             _pitch = Mathf.Clamp(_pitch - (Settings.MouseUpsideDown ? -turn.Y : turn.Y), -1.3f, 1.0f);
         }
         else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel && Controlling)
         {
-            _zoom = Mathf.Clamp(_zoom + (wheel.ButtonIndex == MouseButton.WheelUp ? -0.5f : 0.5f), NearestCamera, FurthestCamera);
+            bool closer = wheel.ButtonIndex == MouseButton.WheelUp;
+            if (_steers)
+                _helmZoom = Mathf.Clamp(_helmZoom * (closer ? 1f / 1.15f : 1.15f), NearestAtHelm, FurthestAtHelm);
+            else
+                _zoom = Mathf.Clamp(_zoom + (closer ? -0.5f : 0.5f), NearestCamera, FurthestCamera);
         }
         else if (e is InputEventKey { Pressed: true, Echo: false } key && _autopilot == null)
         {
@@ -1379,7 +1396,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>How far back the camera can sit without going into the ground or a wall.</summary>
     private float RoomBehind(Vector3 head, Vector3 back)
     {
-        float zoom = Mathf.Max(_zoom, _cameraLift * 6f);
+        float zoom = _steers ? _helmZoom : Mathf.Max(_zoom, _cameraLift * 6f);
         zoom = Mathf.Lerp(zoom, Mathf.Min(zoom, 2.2f), Mathf.SmoothStep(0f, 1f, _cameraCook));
         _collision.Ground?.Prepare((head + back * zoom).ToShared());
         return _cameraDistance = zoom * FreeWay(head, back * zoom);
@@ -1485,7 +1502,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
         if (_session.Soaring && _autopilot == null)
             Soar((float)delta);
-        if (_autopilot == null && Controlling && !Lying && !Bodiless && !_ignoreClick && AimPoint() is { } aim)
+        if (_autopilot == null && Controlling && !Lying && !Bodiless && !_steers && !_ignoreClick && AimPoint() is { } aim)
         {
             if ((Input.IsMouseButtonPressed(MouseButton.Right) && !Guards) || Controls.Held(Key.F))
             {
@@ -1731,6 +1748,16 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         // From higher up and further back while pulling a cart, or it would fill the view.
         _cameraLift = Mathf.MoveToward(_cameraLift, state.Burden switch { Burden.Cart => 1.4f, Burden.Horse => 1f, Burden.Team => 1.8f, Burden.Flyer => 1.1f, Burden.Helm => 1.3f, _ => 0f }, (float)delta * 2.5f);
         Vector3 head = _self.Position + new Vector3(0, 1.6f, 0);
+        if (_steers != (state.Burden == Burden.Helm))
+        {
+            _steers = !_steers;
+            _helmAside = Vector2.Zero;
+            // Its own walls, masts and sails must not push the view of whoever steers around.
+            _cameraQuery.CollisionMask = GodotCollision.WorldLayer | (_steers ? 0u : GodotCollision.ShipLayer);
+            if (_steers && _helmTold++ < 3)
+                _hud.Say("Wheel: closer or further away. Hold the right mouse button: move the view to the side", 6f);
+        }
+        _aside = _aside.Lerp(_helmAside, 1f - Mathf.Exp(-12f * (float)delta));
         if (_cameraLift > 0f)
         {
             // Not through a low ceiling
@@ -1739,6 +1766,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         // Whoever cooks wants to see into the pot, past their own back.
         _cameraCook = Mathf.MoveToward(_cameraCook, AtFire && _fire.Fire!.Pot != null && new Vector2(state.Velocity.X, state.Velocity.Z).Length() < 1f ? 1f : 0f, (float)delta * 2f);
         head += Vector3.Up * 0.25f * _cameraCook * FreeWay(head, Vector3.Up * 0.25f);
+        if (_aside.LengthSquared() > 1e-4f)
+        {
+            Vector3 aside = _camera.Basis.X * _aside.X + Vector3.Up * _aside.Y;
+            head += aside * FreeWay(head, aside);
+        }
         Vector3 middle = head;
         // With a bow it looks along the way of the arrow.
         _cameraSide = Mathf.MoveToward(_cameraSide, Aims ? ArrowFlight.Side : _guns.Aims || state.SwingTicks > 0 || state.Guard != Guard.None ? 0.8f : _cameraCook > 0f ? 0.95f : 0f, (float)delta * 2.5f);

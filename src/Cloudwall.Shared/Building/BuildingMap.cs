@@ -254,8 +254,11 @@ public sealed class BuildingMap(BuildRules rules)
 
     private static IEnumerable<int> TurnsFor(PieceShape shape, int ahead, int turns)
     {
-        if (shape is PieceShape.Stairs or PieceShape.Roof or PieceShape.MastSail || Prow.Is(shape))
-            return [((ahead % 4) + 4) % 4];
+        int away = ((ahead % 4) + 4) % 4;
+        if (PieceForm.OnPoint(shape))
+            return Enumerable.Range(0, Place.Spots).Select(spot => spot * 4 + (PieceForm.OnMast(shape) ? away : 0));
+        if (shape is PieceShape.Stairs or PieceShape.Roof || Prow.Is(shape))
+            return [away];
         if (PieceForm.OnFloor(shape))
             return [0, 1, 2, 3];
         int flip = (turns & 1) * 2;

@@ -113,7 +113,7 @@ public partial class BuildMenu(ClientSession session, BuildView build) : PanelCo
         // What only ships have comes first, in the order in which one is built.
         foreach (var kind in session.Data.Pieces.Where(k => k.OnShips && session.Data.RecipeFor(k.Item) != null).OrderBy(k => k.OnLand))
             grid.AddChild(Card(kind));
-        var hint = Small("Begin with a keel on open ground. Everything else holds on to it. Pillars make masts: sails hang on them, and balloons go on top. Each balloon lifts 300 kg.");
+        var hint = Small("Begin with a keel on open ground. Everything else holds on to it. Pillars make masts, on any of nine points of a square: sails hang on them, and balloons go on top. The great sail and the tall triangle need two pillars. Each balloon lifts 300 kg.");
         (hint.HorizontalAlignment, hint.CustomMinimumSize) = (HorizontalAlignment.Left, new Vector2(900f, 0f));
         hint.AddThemeColorOverride("font_color", new Color(1f, 1f, 1f, 0.65f));
         left.AddChild(hint);

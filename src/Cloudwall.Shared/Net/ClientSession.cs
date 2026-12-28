@@ -908,7 +908,7 @@ public sealed class ClientSession : IDisposable
     public void Place(in Site site, PieceKind? make = null)
     {
         _writer.Begin(MessageType.Place).VarUInt(site.Building);
-        _writer.Byte((byte)(site.At.Turn | (make != null ? 4 : 0)));
+        _writer.Byte((byte)(site.At.Facing | (make != null ? 4 : 0) | site.At.Spot << 3));
         site.At.Write(_writer);
         if (site.Building == 0)
         {

@@ -5,7 +5,7 @@ using Cloudwall.Shared.Net;
 
 namespace Cloudwall.Shared.Building;
 
-public enum PieceShape : byte { Foundation, Floor, Wall, Window, Doorway, Door, Stairs, Roof, Gable, Pillar, Chest, Hatch, Bed, Keel, Balloon, Sail, Engine, Helm, Post, Cannon, Prow, WideProw, GreatProw, HalfProw, HalfWideProw, HalfGreatProw, HalfWall, MastSail, Ballista, QuarterWall }
+public enum PieceShape : byte { Foundation, Floor, Wall, Window, Doorway, Door, Stairs, Roof, Gable, Pillar, Chest, Hatch, Bed, Keel, Balloon, Sail, Engine, Helm, Post, Cannon, Prow, WideProw, GreatProw, HalfProw, HalfWideProw, HalfGreatProw, HalfWall, MastSail, Ballista, QuarterWall, TopSail, GreatSail, LateenSail, GaffSail, BattenSail, JibSail, TallSail }
 
 public enum PieceMaterial : byte { Wood, Stone }
 
@@ -35,7 +35,7 @@ public sealed record BuildRules(int ClaimReach, int StartClear, int FullRefundMi
 }
 
 /// <summary>Why something can't be built, taken down or used.</summary>
-public enum BuildProblem : byte { None, Taken, Unsupported, NeedsDoorway, NeedsFloor, Uneven, Blocked, TooFar, Claimed, NearStart, Full, Private, NotEmpty, NeedsHammer, HandsFull, Soil, TooManyCrops, TreesTooClose, Materials, TooThin, BuiltAbove, NotYours, TunnelsFull, PackFull, NearCave, Littered, TakenBed, JustHit, NotHere, NearArrivals, OnlyOnShips, NotOnShips, ShipTooLarge, OneHelm, FirstKeel, TooManyShips, HelmTaken, OnlyFuel, NoShore, OwnShip, Crewed, NeedsMast }
+public enum BuildProblem : byte { None, Taken, Unsupported, NeedsDoorway, NeedsFloor, Uneven, Blocked, TooFar, Claimed, NearStart, Full, Private, NotEmpty, NeedsHammer, HandsFull, Soil, TooManyCrops, TreesTooClose, Materials, TooThin, BuiltAbove, NotYours, TunnelsFull, PackFull, NearCave, Littered, TakenBed, JustHit, NotHere, NearArrivals, OnlyOnShips, NotOnShips, ShipTooLarge, OneHelm, FirstKeel, TooManyShips, HelmTaken, OnlyFuel, NoShore, OwnShip, Crewed, NeedsMast, NeedsTallMast }
 
 /// <summary>Which place in a building's grid something takes. Only one thing fits in each.</summary>
 public enum SlotKind : byte { Cell, Edge, Volume, Corner, Door, Against, Mast }
@@ -46,6 +46,7 @@ public readonly record struct Slot(SlotKind Kind, int X, int Level, int Z, int S
 /// <param name="Turn">
 /// For stairs and roofs, which way they rise, and for chests, which side they stand against: 0 is -Z, which is ahead on ships, 1 is -X, 2 is +Z
 /// and 3 is +X. For anything on an edge, the lowest bit says which edge (0 is -Z, 1 is -X) and the next flips it around.
+/// Masts and what hangs on them can stand on nine points of a cell. For those, 4 times <see cref="Spot"/> is added.
 /// </param>
 public readonly record struct Place(int X, int Level, int Z, int Turn = 0)
 {
@@ -53,7 +54,14 @@ public readonly record struct Place(int X, int Level, int Z, int Turn = 0)
     /// <summary>Only for stairs, which can lead up from the ground to a foundation.</summary>
     public const int Below = -1;
 
-    public bool InRange => Math.Abs(X) <= MaxCell && Math.Abs(Z) <= MaxCell && Level is >= Below and <= MaxLevel && Turn is >= 0 and <= 3;
+    /// <summary>How many points there are in each cell that the next ones don't have too: its corner, the middle of its edges at -Z and at -X, and its own middle.</summary>
+    public const int Spots = 4;
+    /// <summary>Which of those points something upright stands on, in the order above.</summary>
+    public int Spot => Turn >> 2;
+    /// <summary>Which way it looks, without its point.</summary>
+    public int Facing => Turn & 3;
+
+    public bool InRange => Math.Abs(X) <= MaxCell && Math.Abs(Z) <= MaxCell && Level is >= Below and <= MaxLevel && Turn is >= 0 and < 4 * Spots;
 
     public void Write(PacketWriter w)
     {
@@ -153,18 +161,24 @@ public static class PieceForm
     /// <summary>Whether it stands in the middle of a floor, and on nothing else.</summary>
     public static bool MidFloor(PieceShape shape) => shape is PieceShape.Sail or PieceShape.Engine or PieceShape.Post;
 
-    public static bool IsSail(PieceShape shape) => shape is PieceShape.Sail or PieceShape.MastSail;
-    /// <summary>Whether it is at a corner of the grid.</summary>
-    public static bool OnCorner(PieceShape shape) => shape is PieceShape.Pillar or PieceShape.MastSail;
+    public static bool IsSail(PieceShape shape) => shape == PieceShape.Sail || OnMast(shape);
+    /// <summary>Whether it is a sail that hangs on a pillar.</summary>
+    public static bool OnMast(PieceShape shape) => shape is PieceShape.MastSail or (>= PieceShape.TopSail and <= PieceShape.TallSail);
+    /// <summary>Whether it hangs from one pillar and also takes up the one below.</summary>
+    public static bool TwoHigh(PieceShape shape) => shape is PieceShape.GreatSail or PieceShape.TallSail;
+    /// <summary>Whether it is on one of the nine points of a cell: a corner, the middle of an edge or its own middle.</summary>
+    public static bool OnPoint(PieceShape shape) => shape == PieceShape.Pillar || OnMast(shape);
+    /// <summary>Whether a piece of this shape can be turned like that.</summary>
+    public static bool MayTurn(PieceShape shape, int turn) => OnPoint(shape) ? OnMast(shape) || (turn & 3) == 0 : turn <= (Turns(shape) ? 3 : 0);
 
     /// <summary>Whether people see past it, so that whoever looks into it isn't stopped by it.</summary>
     public static bool SeenPast(PieceShape shape) => OnFloor(shape) || shape is PieceShape.Engine or PieceShape.Post;
 
     /// <summary>Whether turning it makes any difference.</summary>
-    public static bool Turns(PieceShape shape) => OnEdge(shape) || shape is PieceShape.Stairs or PieceShape.Roof or PieceShape.Chest or PieceShape.Bed or PieceShape.Cannon or PieceShape.Ballista or PieceShape.MastSail || Prow.Is(shape);
+    public static bool Turns(PieceShape shape) => OnEdge(shape) || shape is PieceShape.Stairs or PieceShape.Roof or PieceShape.Chest or PieceShape.Bed or PieceShape.Cannon or PieceShape.Ballista || OnMast(shape) || Prow.Is(shape);
 
     /// <summary>What part of the grid a piece takes up on the map, from the first line of it to the last.</summary>
-    public static (int X0, int X1, int Z0, int Z1) SpanOf(PieceShape shape, in Place p) => OnCorner(shape) ? (p.X, p.X, p.Z, p.Z)
+    public static (int X0, int X1, int Z0, int Z1) SpanOf(PieceShape shape, in Place p) => OnPoint(shape) ? (p.X, p.X + (p.Spot & 1), p.Z, p.Z + (p.Spot >> 1))
         : Prow.Is(shape) && Prow.CellsOf(shape, p).Last() is var last ? (Math.Min(p.X, last.X), Math.Max(p.X, last.X) + 1, Math.Min(p.Z, last.Z), Math.Max(p.Z, last.Z) + 1)
         : !OnEdge(shape) ? (p.X, p.X + 1, p.Z, p.Z + 1) : (p.Turn & 1) == 0 ? (p.X, p.X + 1, p.Z, p.Z) : (p.X, p.X, p.Z, p.Z + 1);
 
@@ -173,8 +187,8 @@ public static class PieceForm
         PieceShape.Foundation or PieceShape.Floor or PieceShape.Keel => new Slot(SlotKind.Cell, p.X, p.Level, p.Z),
         PieceShape.Stairs or PieceShape.Roof or PieceShape.Balloon or PieceShape.Sail or PieceShape.Engine or PieceShape.Post => new Slot(SlotKind.Volume, p.X, p.Level, p.Z),
         _ when Prow.Is(shape) => new Slot(SlotKind.Cell, p.X, p.Level, p.Z),
-        PieceShape.MastSail => new Slot(SlotKind.Mast, p.X, p.Level, p.Z),
-        PieceShape.Pillar => new Slot(SlotKind.Corner, p.X, p.Level, p.Z),
+        _ when OnMast(shape) => new Slot(SlotKind.Mast, p.X, p.Level, p.Z, p.Spot),
+        PieceShape.Pillar => new Slot(SlotKind.Corner, p.X, p.Level, p.Z, p.Spot),
         PieceShape.Chest or PieceShape.Bed or PieceShape.Helm or PieceShape.Cannon or PieceShape.Ballista => new Slot(SlotKind.Against, p.X, p.Level, p.Z, p.Turn),
         PieceShape.Door => new Slot(SlotKind.Door, p.X, p.Level, p.Z, p.Turn & 1),
         _ => new Slot(SlotKind.Edge, p.X, p.Level, p.Z, p.Turn & 1),
@@ -184,8 +198,8 @@ public static class PieceForm
     public static (Vector3 At, Quaternion Turn) Pose(PieceShape shape, in Place p)
     {
         Vector3 corner = new(p.X * Grid, p.Level * Grid, p.Z * Grid);
-        if (OnCorner(shape))
-            return (corner, Yaw(p.Turn));
+        if (OnPoint(shape))
+            return (corner + new Vector3(p.Spot & 1, 0f, p.Spot >> 1) * Half, Yaw(p.Facing));
         if (OnEdge(shape))
             return (corner + ((p.Turn & 1) == 0 ? new Vector3(Half, 0f, 0f) : new Vector3(0f, 0f, Half)), Yaw((p.Turn & 1) + (p.Turn & 2)));
         // In the middle of all its cells
@@ -210,6 +224,14 @@ public static class PieceForm
         PieceShape.Bed => new Vector3(0f, BedSize.Y / 2f, -Half + BedSize.Z / 2f + 0.15f),
         PieceShape.Door => new Vector3(0f, DoorHeight / 2f, 0f),
         _ => new Vector3(0f, Half, 0f),
+    };
+
+    /// <summary>Both ends of the pole that a sail hangs from which stands along the ship, the lower one first.</summary>
+    public static (Vector3 From, Vector3 To) YardOf(PieceShape shape) => shape switch
+    {
+        PieceShape.LateenSail => (new(-0.28f, 1f, -2.8f), new(-0.28f, 3.9f, 1.9f)),
+        PieceShape.GaffSail => (new(0f, 2.35f, 0.2f), new(0f, 3.5f, 2.5f)),
+        _ => (new(-0.28f, 2.3f, -0.9f), new(-0.28f, 3.4f, 2.1f)),
     };
 
     /// <summary>The solid parts, measured from the piece's own middle bottom.</summary>
@@ -276,9 +298,22 @@ public static class PieceForm
             case PieceShape.HalfWall:
             case PieceShape.QuarterWall:
                 return [Box(-Half, Half, 0f, WallHeight(shape))];
+            // Of sails only the pole that they hang from, high above everyone. None may reach further than a cell from its mast.
             case PieceShape.MastSail:
-                // Only the pole that it hangs from, high above everyone
+            case PieceShape.GreatSail:
                 return [Box(-SailWidth / 2f, SailWidth / 2f, 2.72f, 2.88f, -0.3f, 0.16f)];
+            case PieceShape.TopSail:
+                return [Box(-1.2f, 1.2f, 2.72f, 2.88f, -0.3f, 0.16f)];
+            case PieceShape.LateenSail:
+            case PieceShape.GaffSail:
+            case PieceShape.BattenSail:
+                var (from, to) = YardOf(shape);
+                from = Vector3.Lerp(from, to, Math.Clamp((2.2f - from.Y) / (to.Y - from.Y), 0f, 1f));
+                return [new SolidBox((from + to) / 2f, new Vector3(0.16f, 0.16f, Vector3.Distance(from, to)), Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.Atan2(from.Y - to.Y, to.Z - from.Z)))];
+            case PieceShape.TallSail:
+                return [Box(-0.08f, 0.08f, 2.72f, 2.88f, 0.4f, 0.4f)];
+            case PieceShape.JibSail:
+                return [Box(-0.08f, 0.08f, 2.72f, 2.88f, -0.45f, 0.6f)];
             default:
                 return Prow.Is(shape) ? Prow.Boxes(shape, shallow) : [];
         }
