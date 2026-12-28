@@ -120,6 +120,8 @@ public partial class TradeView(ClientSession session) : PanelContainer
         TradeResult.Grudge => "The trader has heard what you did to one of them, and won't deal with you for a while.",
         TradeResult.NotHere => "Traders don't deal this close to where people arrive. Wait until they have walked on.",
         TradeResult.Scared => "The trader is too scared to talk.",
+        TradeResult.Beneath => "They look right past you. Someone like you is beneath them.",
+        TradeResult.Thanks => $"The people here thank you for driving the bandits away, and give you {Coins(coins)}.",
         _ => "",
     };
 

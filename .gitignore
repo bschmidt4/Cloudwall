@@ -22,3 +22,6 @@ TestResults/
 
 # What Meshy made, before it is made small for the game. Large, and paid for: do not delete.
 /art/raw/
+
+# The copies that Blender keeps of its files
+*.blend1

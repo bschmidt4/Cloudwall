@@ -315,9 +315,12 @@ public sealed class GlideTests
     }
 
     /// <summary>Someone in flight above an island, this far beyond its edge and above its middle.</summary>
+    /// <summary>Where no other island is within reach of the first one.</summary>
+    private const int OpenSky = 1;
+
     private static (Session S, ClientSession Ann, WorldIslands.Island Island) OverTheVoid(IWorldStore? store, float beyond, float above, int stones = 0)
     {
-        var s = AboardTests.Start(store, seed: 5);
+        var s = AboardTests.Start(store, seed: OpenSky);
         var island = s.Server.Islands!.All.Values.MinBy(i => i.Id)!;
         var ann = s.Join("Ann");
         ann.GiveItem(LivingTests.Real.Find("glider")!.Index, 1);
@@ -345,7 +348,7 @@ public sealed class GlideTests
             var (s, _, _) = OverTheVoid(store, 30f, 60f);
             s.Run(300 - 45);
             s.Server.SaveNow();
-            var again = AboardTests.Start(store, seed: 5);
+            var again = AboardTests.Start(store, seed: OpenSky);
             again.Run(40);
             Assert.Equal(100, again.Server.BodyOf("ann")!.Value.Health);
             var ann = again.Join("Ann");
@@ -370,7 +373,7 @@ public sealed class GlideTests
             var (s, _, _) = OverTheVoid(store, 30f, 60f);
             s.Run(100);
             s.Server.SaveNow();
-            var again = AboardTests.Start(store, seed: 5);
+            var again = AboardTests.Start(store, seed: OpenSky);
             var ann = again.Join("Ann");
             Assert.True(again.Server.StateOf(ann.LocalId)!.Value.Gliding);
             again.Run(30);

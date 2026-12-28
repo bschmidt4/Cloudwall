@@ -122,7 +122,10 @@ public partial class IslandView : Node3D
         var random = new Random((int)seed);
         AddChild(Props.CloudBank(random, radius));
         AddChild(Wind(shape.Site(SiteKind.Wind).At, wind));
-        AddChild(Puzzle = new PuzzleView(shape));
+        if (shape.HasVault)
+            AddChild(Puzzle = new PuzzleView(shape));
+        if (shape.Town is { } town)
+            AddChild(new TownView(town));
         AddChild(new IslandGrass(shape));
         foreach (var p in shape.Rooted)
             Grow(p, shape.Biome);
@@ -132,7 +135,7 @@ public partial class IslandView : Node3D
             view.VisibilityRangeEnd = 90f;
             _small[p.Index] = view;
         }
-        foreach (var wall in shape.Walls)
+        foreach (var wall in shape.Town != null ? [] : shape.Walls)
             // The chests are drawn on their own, as they open.
             if ((wall.Size.X, wall.Size.Z) is var (wide, deep) && ((wide, deep) == (IslandShape.StoneSize.X, IslandShape.StoneSize.Z) || (wide, deep) == (IslandShape.TabletSize.X, IslandShape.TabletSize.Z)))
             {

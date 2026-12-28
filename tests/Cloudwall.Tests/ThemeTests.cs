@@ -1,0 +1,310 @@
+using System.Numerics;
+using Cloudwall.Server;
+using Cloudwall.Shared;
+using Cloudwall.Shared.Items;
+using Cloudwall.Shared.Net;
+using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
+using Cloudwall.Shared.World.Towns;
+using Xunit;
+using Session = Cloudwall.Tests.GatherTests.Session;
+
+namespace Cloudwall.Tests;
+
+/// <summary>What islands are about, how buildings and everything else on them get along, and who lives there.</summary>
+public sealed class ThemeTests
+{
+    private static readonly float Near = 90f + IslandShape.Themed, Large = 160f + IslandShape.Themed;
+
+    private static IEnumerable<IslandShape> Shapes(IslandTheme theme, int count, float radius, IslandFolk? folk = null) =>
+        Enumerable.Range(1, 100_000).Select(i => (uint)i).Where(s => IslandShape.ThemeOf(s, radius) == theme && (folk == null || Town.FolkOf(theme, s) == folk)).Take(count).Select(s => new IslandShape(s, radius));
+
+    private static IEnumerable<IslandTheme> Built => Enum.GetValues<IslandTheme>().Where(t => t is not (IslandTheme.Vault or IslandTheme.Wild));
+
+    [Fact]
+    public void Every_theme_comes_up_on_islands_of_every_size()
+    {
+        foreach (float radius in new[] { 40.25f, Near, 200.25f })
+        {
+            var found = Enumerable.Range(1, 10_000).CountBy(s => IslandShape.ThemeOf((uint)s, radius)).ToDictionary(p => p.Key, p => p.Value);
+            Assert.Equal(Enum.GetValues<IslandTheme>().Length, found.Count);
+            Assert.All(found.Values, n => Assert.InRange(n, 500, 1900));
+        }
+    }
+
+    [Fact]
+    public void Islands_from_before_there_were_themes_stay_as_they_were()
+    {
+        for (uint seed = 1; seed < 40; seed++)
+            foreach (float radius in new[] { 60f, 60.5f, 130.5f })
+            {
+                var shape = new IslandShape(seed, radius);
+                Assert.True(shape.HasVault && shape.Town == null && shape.Puzzle != PuzzleKind.None && shape.Sites.Any(s => s.Kind == SiteKind.Vault));
+            }
+    }
+
+    [Fact]
+    public void Only_islands_with_a_vault_have_a_puzzle()
+    {
+        foreach (var theme in Enum.GetValues<IslandTheme>())
+            foreach (var shape in Shapes(theme, 6, Near))
+            {
+                Assert.Equal(theme == IslandTheme.Vault, shape.HasVault);
+                Assert.Equal(theme == IslandTheme.Vault, shape.Puzzle != PuzzleKind.None);
+                Assert.Equal(theme is IslandTheme.Vault or IslandTheme.Wild, shape.Town == null);
+                Assert.Equal(theme == IslandTheme.Vault, shape.Stones.Count > 0);
+                Assert.False(string.IsNullOrWhiteSpace(shape.Name));
+            }
+    }
+
+    [Fact]
+    public void Buildings_stand_on_level_ground_and_nothing_grows_through_them()
+    {
+        Parallel.ForEach(Built.SelectMany(t => Shapes(t, 5, Near).Concat(Shapes(t, 2, Large))), new ParallelOptions { MaxDegreeOfParallelism = 4 }, shape =>
+        {
+            float room = shape.Sites[0].Radius, high = shape.Heart.Y;
+            for (float x = -room; x <= room; x += 1.5f)
+                for (float z = -room; z <= room; z += 1.5f)
+                    if (x * x + z * z < room * room)
+                        Assert.InRange(shape.GroundAt(x, z) - high, -0.02f, 0.02f);
+            foreach (var plant in shape.Rooted)
+            {
+                var at = new Vector2(plant.Position.X, plant.Position.Z);
+                Assert.All(shape.WallsNear(at, 1f), w => Assert.True(w.DistanceTo(plant.Position + new Vector3(0f, 0.6f, 0f)) > plant.Radius * 0.5f, $"{shape.Name}: something grows in a wall at {at}"));
+            }
+            foreach (var chest in shape.Chests)
+                Assert.InRange(chest.At.Y - high, -0.01f, 40f);
+            Assert.True(shape.Walls.Max(w => w.Center.Y + w.Size.Y / 2f) < shape.Highest, $"{shape.Name} is higher than it says");
+        });
+    }
+
+    /// <summary>Someone on an island of a theme with certain people, in a world that has no other ones.</summary>
+    private static (Session S, ClientSession Ann, WorldIslands.Island Island, WorldCreatures Herd) Visit(IslandTheme theme, IslandFolk folk, bool far = false, IslandEvent? what = null)
+    {
+        for (int seed = 0; seed < 150; seed++)
+        {
+            var s = new Session(AboardStart, null, LivingTests.Real, islands: true, tame: false, islandSeed: seed, themes: [theme]);
+            if (s.Server.Islands!.All.Values.FirstOrDefault(i => i.Shape.Town?.Folk == folk && i.Shape.Far == far && (what == null || i.Shape.Town.Event == what)) is not { } island)
+                continue;
+            return (s, s.Join("Ann"), island, s.Server.HerdOn(island.Id)!);
+        }
+        throw new InvalidOperationException($"There is no {folk} {theme}.");
+    }
+
+    private static Vector3 AboardStart => GatherTests.Land.Starts[0] is var land ? new Vector3(land.X, GatherTests.Land.HeightAt((int)land.X, (int)land.Z) + 0.1f, land.Z) : default;
+
+    private static bool InWall(IslandShape shape, Vector2 at) =>
+        shape.WallsNear(at, 0.3f).Any(w => w.DistanceTo(new Vector3(at.X, shape.GroundAt(at.X, at.Y) + 0.9f, at.Y)) < 0.05f);
+
+    [Theory]
+    [InlineData(IslandTheme.Village)]
+    [InlineData(IslandTheme.City)]
+    [InlineData(IslandTheme.Castle)]
+    [InlineData(IslandTheme.Farm)]
+    public void Where_people_live_in_peace_someone_trades(IslandTheme theme)
+    {
+        var (s, ann, island, herd) = Visit(theme, IslandFolk.Friendly, what: IslandEvent.None);
+        Assert.NotEmpty(herd.Parties);
+        Assert.Contains(herd.All.Values, c => c.Rules.Kind == CreatureKind.Villager);
+        Assert.Equal(island.Shape.Town!.Event == IslandEvent.Besieged, herd.All.Values.Any(c => c.Band != null));
+        Assert.All(herd.All.Values, c => Assert.False(InWall(island.Shape, c.Home), $"the {c.Rules.Kind} stands in a wall"));
+        var party = herd.Parties[0];
+        // In front of the counter
+        float yaw = party.Trader!.Trail.Latest.Facing;
+        var front = party.At + new Vector2(MathF.Sin(yaw), MathF.Cos(yaw)) * 1.9f;
+        s.Server.PutAboard(ann.LocalId, island.Id, new Vector3(front.X, island.Shape.GroundAt(front.X, front.Y) + 0.05f, front.Y));
+        ann.GiveItem(LivingTests.Real.Trade!.Coin.Index, 50);
+        s.Run(30);
+        ann.Talk(party.Trader.Id);
+        s.Run(6);
+        Assert.NotNull(ann.Wares);
+        var (item, count) = party.Stock.First(l => l.Count > 0 && TradeRules.Cost(l.Item, 1) <= 50 && l.Item.Holds == 0);
+        ann.Buy(item.Index, 1);
+        s.Run(6);
+        Assert.Equal(1, ann.Pack.CountOf(item.Index));
+        Assert.True(ann.Pack.CountOf(LivingTests.Real.Trade.Coin.Index) < 50);
+        // They are still at their stall much later, and people walk about without getting into walls.
+        for (int i = 0; i < 40; i++)
+        {
+            s.Run(30);
+            Assert.All(herd.All.Values, c => Assert.False(InWall(island.Shape, herd.PositionOf(c, s.Server.CurrentTick) is var p ? new(p.X, p.Z) : default), $"the {c.Rules.Kind} walked into a wall"));
+        }
+        Assert.InRange(Vector2.Distance(party.Trader.Trail.At(s.Server.CurrentTick), party.At), 0f, 1f);
+    }
+
+    [Theory]
+    [InlineData(IslandTheme.Village, false)]
+    [InlineData(IslandTheme.Castle, false)]
+    [InlineData(IslandTheme.Castle, true)]
+    [InlineData(IslandTheme.City, true)]
+    [InlineData(IslandTheme.Ruins, false)]
+    public void Those_who_took_a_place_over_defend_it(IslandTheme theme, bool far)
+    {
+        var (s, ann, island, herd) = Visit(theme, IslandFolk.Robbers, far);
+        Assert.Empty(herd.Parties);
+        var band = herd.All.Values.Where(c => c.Band != null).ToList();
+        Assert.True(band.Count >= (far ? 5 : 2), $"only {band.Count}");
+        Assert.All(band, c => Assert.False(InWall(island.Shape, c.Home), $"the {c.Rules.Kind} stands in a wall"));
+        var hurt = 0;
+        ann.Died += (_, _) => hurt++;
+        var near = herd.PositionOf(band[0], s.Server.CurrentTick) + new Vector3(3f, 0.1f, 0f);
+        s.Server.PutAboard(ann.LocalId, island.Id, near);
+        for (int i = 0; i < 60 && hurt == 0; i++)
+            s.Run(30);
+        Assert.True(hurt > 0, "nobody attacked her");
+    }
+
+    [Fact]
+    public void Where_nobody_lives_any_more_animals_moved_in()
+    {
+        var (_, _, island, herd) = Visit(IslandTheme.Ruins, IslandFolk.Nobody);
+        Assert.Empty(herd.Parties);
+        Assert.Contains(herd.All.Values, c => c.Rules.Attack != null);
+        Assert.All(herd.All.Values, c => Assert.True(c.Band == null && !InWall(island.Shape, c.Home)));
+    }
+
+    // --- What people are like -------------------------------------------------------------------
+
+    private static void Put(Session s, ClientSession c, WorldIslands.Island island, Vector2 at) =>
+        s.Server.PutAboard(c.LocalId, island.Id, new Vector3(at.X, island.Shape.GroundAt(at.X, at.Y) + 0.05f, at.Y));
+
+    [Fact]
+    public void The_halves_of_a_theme_go_together_in_many_ways()
+    {
+        var all = Enumerable.Range(1, 20_000).Select(s => ((uint)s, Theme: Town.ThemeOf((uint)s))).Where(s => s.Theme is not (IslandTheme.Vault or IslandTheme.Wild))
+            .Select(s => (s.Theme, Town.LookOf(s.Theme, s.Item1), Town.FolkOf(s.Theme, s.Item1), Town.EventOf(s.Theme, s.Item1))).ToList();
+        Assert.True(all.Distinct().Count() > 250, $"only {all.Distinct().Count()}");
+        Assert.Equal(Enum.GetValues<IslandLook>().Length, all.Select(a => a.Item2).Distinct().Count());
+        Assert.Equal(Enum.GetValues<IslandFolk>().Length, all.Select(a => a.Item3).Distinct().Count());
+        Assert.Equal(Enum.GetValues<IslandEvent>().Length, all.Select(a => a.Item4).Distinct().Count());
+        // Most palaces look down on people, and most temples have warriors.
+        Assert.InRange(all.Where(a => a.Theme == IslandTheme.Palace).Average(a => a.Item3 == IslandFolk.Haughty ? 1f : 0f), 0.5f, 0.7f);
+        Assert.InRange(all.Where(a => a.Theme == IslandTheme.Temple).Average(a => a.Item3 == IslandFolk.Warlike ? 1f : 0f), 0.5f, 0.7f);
+        var palace = Shapes(IslandTheme.Palace, 200, Near).First(p => p.Town is { Look: IslandLook.White, Folk: IslandFolk.Haughty, Event: IslandEvent.None });
+        Assert.Equal("A white palace. Its people look right past you, as if you were a peasant.", palace.About);
+    }
+
+    [Fact]
+    public void In_a_palace_nobody_cares_about_strangers_until_one_steals()
+    {
+        var (s, ann, island, herd) = Visit(IslandTheme.Palace, IslandFolk.Haughty);
+        var trader = herd.Parties.First(p => p.Trader != null);
+        float yaw = trader.Trader!.Trail.Latest.Facing;
+        Put(s, ann, island, trader.At + new Vector2(MathF.Sin(yaw), MathF.Cos(yaw)) * 1.9f);
+        var heard = new List<TradeResult>();
+        ann.Dealt += (result, _) => heard.Add(result);
+        int hurt = 0;
+        ann.Hurt += (_, _, _) => hurt++;
+        s.Run(30);
+        ann.Talk(trader.Trader.Id);
+        s.Run(10);
+        Assert.Equal([TradeResult.Beneath], heard);
+        Assert.Null(ann.Wares);
+        s.Run(300);
+        Assert.Equal(0, hurt);
+        Assert.All(herd.All.Values, c => Assert.Equal(WorldCreatures.Mood.Calm, c.Mood));
+        // The chest that is closest to a guard
+        var guards = herd.Parties.Select(p => p.Guard).OfType<WorldCreatures.Creature>().ToList();
+        var chest = island.Shape.Chests.MinBy(c => guards.Min(g => Vector3.Distance(herd.PositionOf(g, s.Server.CurrentTick), c.At)));
+        s.Server.PutAboard(ann.LocalId, island.Id, chest.At + Vector3.Transform(new Vector3(0f, 0.1f, 1.1f), Quaternion.CreateFromAxisAngle(Vector3.UnitY, chest.Yaw)));
+        s.Run(30);
+        var it = ann.Objects.Values.Where(o => o.Kind == ObjectKind.Cache).MinBy(o => Vector3.Distance(o.Placed.Position, chest.At))!;
+        bool sees = guards.Any(g => Vector3.Distance(herd.PositionOf(g, s.Server.CurrentTick), chest.At) < 26f);
+        ann.PickUp(it.Id);
+        s.Run(20);
+        Assert.False(ann.Pack.Empty);
+        Assert.Equal(sees, guards.Any(g => g.Mood != WorldCreatures.Mood.Calm));
+    }
+
+    [Theory]
+    [InlineData(IslandTheme.Temple, false)]
+    [InlineData(IslandTheme.Temple, true)]
+    [InlineData(IslandTheme.Castle, false)]
+    public void Warriors_fight_one_at_a_time_and_give_up_their_chests_when_beaten(IslandTheme theme, bool far)
+    {
+        var (s, ann, island, herd) = Visit(theme, IslandFolk.Warlike, far);
+        var order = s.Server.OrderOn(island.Id)!;
+        Assert.DoesNotContain(order.Members, c => c.Rules.Kind == CreatureKind.Archer);
+        var chests = () => s.Objects.Ids.Where(id => s.Objects.FrameOf(id) == island.Id && s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Cache).ToList();
+        s.Run(5);
+        Assert.NotEmpty(chests());
+        Assert.All(chests(), id => Assert.True(s.Objects.IsGuarded(id)));
+        var fought = new HashSet<uint>();
+        for (int all = order.Members.Count; all > 0; all--)
+        {
+            Put(s, ann, island, order.At + new Vector2(1f, 0.5f));
+            for (int i = 0; i < 40 && !order.Members.Any(c => c.Mood == WorldCreatures.Mood.Hunting); i++)
+            {
+                s.Run(15);
+                Assert.True(order.Members.Count(c => c.Mood != WorldCreatures.Mood.Calm) <= 1, "two come at once");
+            }
+            var one = Assert.Single(order.Members, c => c.Mood == WorldCreatures.Mood.Hunting);
+            Assert.Equal(all == 1, one.Rules.Kind == CreatureKind.Chief);
+            Assert.True(fought.Add(one.Id));
+            herd.Hurt(one, 100_000, s.Server.CurrentTick);
+        }
+        s.Run(5);
+        Assert.True(order.Beaten);
+        Assert.NotEmpty(chests());
+        Assert.All(chests(), id => Assert.False(s.Objects.IsGuarded(id)));
+    }
+
+    [Fact]
+    public void The_shy_run_away_and_the_friendly_turn_to_whoever_comes()
+    {
+        foreach (var folk in new[] { IslandFolk.Shy, IslandFolk.Friendly })
+        {
+            var (s, ann, island, herd) = Visit(IslandTheme.Village, folk, what: IslandEvent.None);
+            Assert.Equal(folk == IslandFolk.Friendly, herd.Parties.Any(p => p.Trader != null));
+            var villager = herd.All.Values.First(c => c.Rules.Kind == CreatureKind.Villager);
+            var at = villager.Trail.At(s.Server.CurrentTick);
+            Put(s, ann, island, at + new Vector2(2.5f, 0f));
+            s.Run(150);
+            var now = villager.Trail.At(s.Server.CurrentTick);
+            var her = new Vector2(ann.Predicted.Position.X, ann.Predicted.Position.Z);
+            if (folk == IslandFolk.Shy)
+                Assert.True(Vector2.Distance(now, her) > 6f, $"only {Vector2.Distance(now, her):F1} m away");
+            else
+                Assert.InRange(MathF.Abs(MathF.IEEERemainder(villager.Trail.Latest.Facing - Leg.FacingTo(now, her), MathF.Tau)), 0f, 0.4f);
+        }
+    }
+
+    // --- What is going on -----------------------------------------------------------------------
+
+    [Fact]
+    public void Whoever_drives_the_bandits_away_is_thanked()
+    {
+        var (s, ann, island, herd) = Visit(IslandTheme.Village, IslandFolk.Friendly, what: IslandEvent.Besieged);
+        var camp = island.Shape.Town!.Siege!.Value;
+        var bandits = herd.All.Values.Where(c => c.Band != null).ToList();
+        Assert.NotEmpty(bandits);
+        Assert.All(bandits, c => Assert.InRange(Vector2.Distance(c.Home, camp), 0f, 8f));
+        Put(s, ann, island, new Vector2(island.Shape.Heart.X, island.Shape.Heart.Z) + new Vector2(3f, 3f));
+        var heard = new List<(TradeResult Result, int Coins)>();
+        ann.Dealt += (result, coins) => heard.Add((result, coins));
+        s.Run(10);
+        foreach (var c in bandits)
+            herd.Hurt(c, 100_000, s.Server.CurrentTick);
+        s.Run(10);
+        var (told, coins) = Assert.Single(heard);
+        Assert.Equal(TradeResult.Thanks, told);
+        Assert.Equal(coins, ann.Pack.CountOf(LivingTests.Real.Trade!.Coin.Index));
+    }
+
+    [Fact]
+    public void Those_who_starve_want_food_and_those_who_feast_have_everything()
+    {
+        var data = LivingTests.Real;
+        var hungry = Visit(IslandTheme.Village, IslandFolk.Friendly, what: IslandEvent.Hungry).Herd.Parties[0];
+        Assert.All(data.Items.Where(i => i.Food > 0 && i.Value > 0f), i => Assert.Contains(i, hungry.Wants));
+        var feast = Visit(IslandTheme.Village, IslandFolk.Friendly, what: IslandEvent.Feast).Herd.Parties[0];
+        Assert.Equal(data.Trade!.Stock.Count, feast.Stock.Count);
+    }
+
+    [Fact]
+    public void Riches_mean_twice_as_many_chests()
+    {
+        double Chests(IslandEvent what) => Shapes(IslandTheme.Temple, 300, Near, IslandFolk.Warlike).Where(i => i.Town!.Event == what).Take(12).Average(i => i.Chests.Count);
+        Assert.True(Chests(IslandEvent.Rich) > Chests(IslandEvent.None) * 1.4);
+    }
+}

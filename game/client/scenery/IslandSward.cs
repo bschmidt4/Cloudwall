@@ -44,7 +44,10 @@ public partial class IslandSward(IslandShape shape) : Sward
                 // Islands in the mountains lie under snow.
                 soil.Sow(x, z, blades.Grows * (1f - 0.95f * snowy) * (1f - Mathf.SmoothStep(0.13f, 0.24f, 1f - level)), tall, blades.Dry, tint);
             }
-        foreach (var wall in shape.Walls)
+        // Around buildings all of their plot is trodden down.
+        foreach (var plot in shape.Town?.Plots ?? [])
+            soil.Clear(new Vector2(plot.At.X, plot.At.Y), new Vector2(plot.Half.X, plot.Half.Y), plot.Yaw);
+        foreach (var wall in shape.Town != null ? [] : shape.Walls)
         {
             if (wall.Center.Y - wall.Size.Y / 2f is var foot && shape.GroundAt(wall.Center.X, wall.Center.Z) is var ground && foot > ground + 0.5f)
                 continue;

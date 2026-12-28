@@ -110,7 +110,7 @@ public class IslandTests
                 var (low, high) = islands.CliffsBy(frame, leaves);
                 var shape = IslandShape.Of(frame.ShapeSeed, frame.Radius);
                 float top = frame.Origin.Y + frame.WindFrom.Y + frame.Wind;
-                Assert.True(frame.Origin.Y + shape.Site(SiteKind.Vault).At.Y <= low - Rules.Below + 0.1f);
+                Assert.True(frame.Origin.Y + shape.Heart.Y <= low - Rules.Below + 0.1f);
                 Assert.True(top >= high + Rules.WindAbove - 0.1f);
                 // Nor does it carry anyone much higher than they have breath for.
                 if (high >= low)
@@ -140,7 +140,7 @@ public class IslandTests
             {
                 var frame = island.Frame;
                 Assert.InRange(frame.Radius, far.LeastRadius, far.MostRadius);
-                Assert.InRange(island.Shape.Chests.Count, 4, 9);
+                Assert.InRange(island.Shape.Chests.Count, island.Shape.Theme == Cloudwall.Shared.World.Towns.IslandTheme.Vault ? 4 : 0, island.Shape.Theme == Cloudwall.Shared.World.Towns.IslandTheme.Vault ? 9 : 16);
                 seen++;
                 falling += frame.FallsAt != 0 ? 1 : 0;
                 for (uint t = 1; t < island.LeavesAt; t += 3000)
@@ -268,7 +268,7 @@ public class IslandTests
         var island = islands.Drop(NearOnes(islands).First().Id, 1000);
         var frames = new FrameTable();
         frames.Set(island.Frame);
-        var ground = island.Shape.Site(SiteKind.Vault).At;
+        var ground = island.Shape.Heart;
         ushort On(Vector3 local, double tick) => frames.FrameFor(frames.At(island.Id, tick).Middle + local, island.Id, tick);
         Vector3 high = ground with { Y = island.Shape.Highest + 14f };
         Assert.Equal(island.Id, On(high, 1000));

@@ -6,7 +6,8 @@ namespace Cloudwall.Shared.World;
 /// <summary>What the top of an island looks like.</summary>
 public enum IslandStyle : byte { Rolling, Bowl, Terraces, Ridge, Spires }
 
-public enum SiteKind : byte { Wind, Vault, Ruin }
+/// <summary>Town: a large one, for all buildings of an island.</summary>
+public enum SiteKind : byte { Wind, Vault, Ruin, Town }
 
 /// <summary>A level place on an island where something stands.</summary>
 public readonly record struct IslandSite(SiteKind Kind, Vector3 At, float Radius);
@@ -67,10 +68,14 @@ public sealed partial class IslandShape : IFooting
         _rooted = new(GrowRooted);
         _ruins = new(Build);
         _vault = new(PlanVault);
-        _walls = new(() => [.. _ruins.Value.Walls, .. _vault.Value.Walls]);
+        _town = new(PlanTown);
+        _walls = new(() => [.. _ruins.Value.Walls, .. _vault.Value.Walls, .. Town?.Solids ?? []]);
+        _nearWalls = new(() => new Nearby<Building.SolidBox>(Walls, radius, w => (Flat(w.Center), w.Size.Length() / 2f)));
+        _nearPlots = new(() => new Nearby<Towns.Plot>(Town?.Plots ?? [], radius, p => (p.At, p.Half.Length())));
         _hideout = new(PlanHideout);
         _camp = new(BuildCamp);
         Radius = radius;
+        Theme = ThemeOf(seed, radius);
         if (Far)
             (Segments, Rings, Under) = (128, 40, 14);
         Depth = radius * 0.7f;
@@ -87,7 +92,9 @@ public sealed partial class IslandShape : IFooting
             for (int i = 0; i < _spires.Length; i++)
                 _spires[i] = (dice.InDisc(radius * 0.7f), dice.Between(9f, 18f) * larger, dice.Between(9f, 13f) * larger);
         }
-        Sites = PlaceSites(ref dice);
+        Sites = Theme switch { Towns.IslandTheme.Vault => PlaceSites(ref dice), Towns.IslandTheme.Wild => PlaceWind(), _ => PlaceTown() };
+        if (!HasVault)
+            Name = TitleOf();
 
         var vertices = new List<Vector3>();
         for (int side = 0; side < 2; side++)
@@ -114,9 +121,11 @@ public sealed partial class IslandShape : IFooting
         AddSide(indices, 1 + Rings * Segments, Under, flip: true);
         Indices = [.. indices];
         Highest = Vertices.Max(v => v.Y);
+        if (Sites[0].Kind == SiteKind.Town)
+            Highest = MathF.Max(Highest, Sites[0].At.Y + Roofs);
     }
 
-    /// <summary>The highest point above the island's origin.</summary>
+    /// <summary>The highest point above the island's origin. With buildings, a little above the highest of them.</summary>
     public float Highest { get; }
 
     public IslandSite Site(SiteKind kind) => Sites.First(s => s.Kind == kind);
@@ -131,8 +140,8 @@ public sealed partial class IslandShape : IFooting
             float away = Vector2.Distance(new(x, z), new(site.At.X, site.At.Z)) - site.Radius - SiteRoom;
             if (away <= 0f)
                 return site.At.Y;
-            if (away < SiteBlend)
-                height += (site.At.Y - height) * (1f - Smooth(away / SiteBlend));
+            if (BlendOf(site) is var blend && away < blend)
+                height += (site.At.Y - height) * (1f - Smooth(away / blend));
         }
         return height;
     }

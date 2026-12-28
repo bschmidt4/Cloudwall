@@ -189,6 +189,12 @@ public partial class RayScene : Node3D
             case "stuff.gdshader":
                 float glow = look.GetShaderParameter("glow") is { VariantType: Variant.Type.Float } shines ? shines.AsSingle() : 0f;
                 return (glow > 0.3f ? Rays.Kind.Glow : Rays.Kind.Plain, Times(Mean(), Tint()) with { A = 1f + glow }, 0, Rays.Solid);
+            case "built.gdshader":
+                // Its corners have colors of their own, but light that comes back from it is close enough without them.
+                if (look.GetShaderParameter("fine").AsBool())
+                    return null;
+                float lit = look.GetShaderParameter("glow").AsSingle();
+                return (lit > 0.3f ? Rays.Kind.Glow : Rays.Kind.Plain, Mean() with { A = 1f + lit }, 0, Rays.Solid);
             case "leaves.gdshader" or "card.gdshader":
                 var leaves = look.GetShaderParameter("picture").As<Texture2D>();
                 return (Rays.Kind.Leaf, Times(MeanOf(leaves), Tint()), _rays.LeafOf(leaves.GetInstanceId(), leaves.GetImage), Rays.Solid);

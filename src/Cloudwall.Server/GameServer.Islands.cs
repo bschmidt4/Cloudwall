@@ -16,7 +16,7 @@ public sealed partial class GameServer
     {
         if (!_options.Islands || _terrain == null || _options.Data.Islands is not { } rules)
             return;
-        Islands = new WorldIslands(_terrain.Map.Land, rules, saved, CurrentTick, _options.Data.PoorestGlide, _options.IslandSeed is { } seed ? new Random(seed) : null, _options.Puzzles);
+        Islands = new WorldIslands(_terrain.Map.Land, rules, saved, CurrentTick, _options.Data.PoorestGlide, _options.IslandSeed is { } seed ? new Random(seed) : null, _options.Puzzles, _options.Themes);
         foreach (var island in Islands.All.Values)
             Frames.Set(island.Frame);
         // Whoever left on an island before there were vaults may be behind the door of one now, or in a stone. And a ball that was

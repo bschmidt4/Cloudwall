@@ -1,6 +1,7 @@
 using System.Numerics;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
+using Cloudwall.Shared.World.Towns;
 
 namespace Cloudwall.Server;
 
@@ -18,7 +19,22 @@ public sealed partial class WorldCreatures
     {
         var guards = Kinds.Where(k => k.Attack is { InCaves: 0 } && k.Lives.GetValueOrDefault(island!.Biome) > 0f).ToList();
         var harmless = Kinds.Where(k => k.Attack == null && k.Lives.GetValueOrDefault(island!.Biome) > 0f).ToList();
-        foreach (var site in island!.Sites)
+        // Where people live there are no wild ones that attack them.
+        if (island!.Town is { Folk: IslandFolk.Nobody } town)
+            SettleRuins(town, guards, tick);
+        else if (island.Theme == IslandTheme.Wild)
+            for (int packs = guards.Count == 0 ? 0 : island.Far ? 4 : 1, number = 0; number < packs; number++)
+            {
+                var kind = Pick(guards);
+                var middle = Around(island.Radius * 0.15f, island.Radius * 0.6f);
+                for (int left = _random.Next(kind.Attack!.PackLeast, kind.Attack.PackMost + 1), tries = 60; left > 0 && tries > 0; tries--)
+                    if (middle + Around(1f, 8f) is var at && Vector2.Distance(at, new Vector2(island.Doorstep.X, island.Doorstep.Z)) > 25f && CanStand(at, null, out _))
+                    {
+                        Add(kind, at, tick, site: 100 + number);
+                        left--;
+                    }
+            }
+        foreach (var site in island.Sites)
         {
             if (site.Kind != SiteKind.Ruin || guards.Count == 0 || !island.Far && _random.NextSingle() >= Guarded)
                 continue;

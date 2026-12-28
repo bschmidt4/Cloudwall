@@ -883,5 +883,30 @@
     "task": "01a2b904-aa5c-7659-b992-08d8fca8228d",
     "status": "done",
     "credits": 15
+  },
+  "roof-tiles": {
+    "task": "01a2bac3-b9f8-7588-9e1c-ea832a1da25f",
+    "status": "done",
+    "credits": 4
+  },
+  "cobbles": {
+    "task": "01a2bac3-b9fd-76b2-a935-fec747d536fc",
+    "status": "done",
+    "credits": 4
+  },
+  "adobe": {
+    "task": "01a2bac3-b9f4-7260-8c8b-01ce8ee14212",
+    "status": "done",
+    "credits": 4
+  },
+  "thatch": {
+    "task": "01a2bac3-b9f7-739b-bb87-1f2c95bbf165",
+    "status": "done",
+    "credits": 4
+  },
+  "plaster": {
+    "task": "01a2bac3-b9f9-7063-b7b6-3e1ce4fc69d6",
+    "status": "done",
+    "credits": 4
   }
 }

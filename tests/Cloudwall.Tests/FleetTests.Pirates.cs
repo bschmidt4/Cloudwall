@@ -451,7 +451,7 @@ public sealed partial class FleetTests
     [Fact]
     public void Whoever_beats_a_hideout_may_open_its_chest()
     {
-        var s = AboardTests.Start(null, tame: false, seed: 4);
+        var s = AboardTests.Start(null, tame: false, seed: 4, any: true);
         s.Predicts = true;
         s.Control = c => _keys.GetValueOrDefault(c);
         var island = s.Server.Islands!.All.Values.First(i => i.Shape.Hideout != null);
@@ -488,7 +488,7 @@ public sealed partial class FleetTests
     [Fact]
     public void About_one_in_four_islands_far_out_has_a_hideout_on_level_free_ground()
     {
-        var s = AboardTests.Start(null, seed: 4);
+        var s = AboardTests.Start(null, seed: 4, any: true);
         var far = s.Server.Islands!.All.Values.Where(i => i.Shape.Far).ToList();
         var hideouts = far.Where(i => i.Shape.Hideout != null).ToList();
         Assert.Equal((far.Count + 2) / 4, hideouts.Count);

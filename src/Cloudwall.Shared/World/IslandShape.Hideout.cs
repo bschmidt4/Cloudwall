@@ -40,7 +40,8 @@ public sealed partial class IslandShape
 
     private (Vector3, float)? PlanHideout()
     {
-        if (!Far || !WantsHideout(_seed))
+        // Where others live or a vault is they would only be in the way. On islands from before there were themes they are beside it.
+        if (!Far || !WantsHideout(_seed) || Theme != Towns.IslandTheme.Wild && Radius % 1f == Themed)
             return null;
         float room = CampPlan.RoomOf(HideoutSize) + 1f;
         for (int i = 0; i < 300; i++)

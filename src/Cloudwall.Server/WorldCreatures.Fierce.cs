@@ -378,7 +378,7 @@ public sealed partial class WorldCreatures
         if (c.Band != null)
             c.Band.Seen[prey.Id] = (prey.Flat, tick);
         foreach (var other in _all.Values)
-            if (other == c || other.Mood is Mood.Calm or Mood.Warning && (c.Band != null || c.Rules.Attack!.PackMost > 1) && IsMate(c, other) && Minds(other, prey) && Cares(other, prey, tick))
+            if (other == c || other.Mood is Mood.Calm or Mood.Warning && c.Band?.Kind != BandKind.Order && (c.Band != null || c.Rules.Attack!.PackMost > 1) && IsMate(c, other) && Minds(other, prey) && Cares(other, prey, tick))
             {
                 (other.Mood, other.Prey, other.Reached, other.Nearest, other.FirePatience) = (Mood.Hunting, prey.Id, tick, float.MaxValue, tick);
                 // People go back to where they came from.

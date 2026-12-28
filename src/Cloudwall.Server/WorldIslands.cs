@@ -2,6 +2,7 @@ using System.Numerics;
 using Cloudwall.Shared;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
+using Cloudwall.Shared.World.Towns;
 
 namespace Cloudwall.Server;
 
@@ -45,6 +46,7 @@ public sealed class WorldIslands
     private readonly Vector3[] _ledges;
 
     private readonly IReadOnlyList<PuzzleKind>? _kinds;
+    private readonly IReadOnlyList<IslandTheme>? _themes;
     private Task<Island?>? _planned;
     private readonly bool _waits;
     private readonly float _poorestGlide;
@@ -58,9 +60,10 @@ public sealed class WorldIslands
     /// <param name="poorestGlide">How far everyone gets for each meter down at the very least.</param>
     /// <param name="random">For tests, so that the same happens every time.</param>
     /// <param name="kinds">For checks: the puzzles that islands get, by turns.</param>
-    public WorldIslands(LandMap land, IslandRules rules, WorldChanges? saved, uint tick, float poorestGlide, Random? random = null, IReadOnlyList<PuzzleKind>? kinds = null)
+    /// <param name="themes">For checks: what they are about, by turns.</param>
+    public WorldIslands(LandMap land, IslandRules rules, WorldChanges? saved, uint tick, float poorestGlide, Random? random = null, IReadOnlyList<PuzzleKind>? kinds = null, IReadOnlyList<IslandTheme>? themes = null)
     {
-        _kinds = kinds;
+        (_kinds, _themes) = (kinds, themes);
         (_land, _rules, _random, _waits, _poorestGlide) = (land, rules, random ?? new Random(), random != null, poorestGlide);
         float larger = MathF.Max(1f, land.Radius / 1000f);
         (_wanted, _wantedFar) = ((int)MathF.Round(rules.Count * larger), (int)MathF.Round((rules.Far?.Count ?? 0) * larger));
@@ -291,8 +294,8 @@ public sealed class WorldIslands
         float Between(float least, float most) => least + (most - least) * _random.NextSingle();
         var r = distant && _rules.Far is { } f ? (f.LeastRadius, f.MostRadius, f.LeastStay, f.MostStay, f.Falls, f.LeastGap, f.MostGap, f.Reach, f.GoneAt)
             : (_rules.LeastRadius, _rules.MostRadius, _rules.LeastStay, _rules.MostStay, _rules.Falls, _rules.LeastGap, _rules.MostGap, _rules.Reach, _rules.GoneAt);
-        // Never a whole number, see IslandShape.Newer.
-        float angle = Between(0f, MathF.Tau), radius = MathF.Floor(Between(r.LeastRadius, r.MostRadius - 0.01f)) + 0.5f, wanted = Between(r.LeastGap, r.MostGap);
+        // What is after the point tells whether it has a theme, see IslandShape.ThemeOf. Those with a certain puzzle all have a vault.
+        float angle = Between(0f, MathF.Tau), radius = MathF.Floor(Between(r.LeastRadius, r.MostRadius - 0.01f)) + (_kinds is { Count: > 0 } ? 0.5f : IslandShape.Themed), wanted = Between(r.LeastGap, r.MostGap);
         Vector2 outward = new(MathF.Cos(angle), MathF.Sin(angle)), along = new Vector2(-outward.Y, outward.X) * (_random.Next(2) == 0 ? 1f : -1f);
         // Move the line out or in until it passes the cliffs at the right distance. They are uneven, so that takes a few tries.
         float step = distant ? 60f : 10f;
@@ -323,11 +326,12 @@ public sealed class WorldIslands
         uint seed;
         do
             seed = (uint)_random.NextInt64(1, uint.MaxValue);
-        while (_kinds is { Count: > 0 } && new IslandShape(seed, radius).Puzzle != _kinds[id % _kinds.Count]);
-        if (distant)
+        while (_kinds is { Count: > 0 } && new IslandShape(seed, radius).Puzzle != _kinds[id % _kinds.Count]
+            || _themes is { Count: > 0 } && IslandShape.ThemeOf(seed, radius) != _themes[id % _themes.Count]);
+        if (distant && _themes == null)
             seed = ForPirates(seed, radius, others.Count(o => o.Shape.Hideout != null) < (_wantedFar + 2) / (int)IslandShape.HideoutsEach);
         var shape = IslandShape.Of(seed, radius);
-        float y = distant ? low + Between(_rules.Far!.Lowest, _rules.Far.Highest) : low - _rules.Below - shape.Site(SiteKind.Vault).At.Y;
+        float y = distant ? low + Between(_rules.Far!.Lowest, _rules.Far.Highest) : low - _rules.Below - shape.Heart.Y;
         Vector2 start = outward * far + along * ((first - half + (last - first) * part) * step);
         // High enough to get home even at the last moment, from a column on the far side.
         var wind = shape.Site(SiteKind.Wind).At;
@@ -345,15 +349,31 @@ public sealed class WorldIslands
         return Timed(frame, secret, tick);
     }
 
-    /// <summary>The next seed that gives an island a hideout, or none.</summary>
+    /// <summary>The next seed that gives an island a hideout, or none. Without one it is still about the same thing.</summary>
     private static uint ForPirates(uint seed, float radius, bool hideout)
     {
+        uint each = IslandShape.HideoutsEach;
         if (!hideout)
-            return IslandShape.WantsHideout(seed) ? seed + 1 : seed;
-        seed = Math.Max(IslandShape.HideoutsEach, seed - seed % IslandShape.HideoutsEach);
+        {
+            var theme = IslandShape.ThemeOf(seed, radius);
+            while (IslandShape.WantsHideout(seed) || IslandShape.ThemeOf(seed, radius) != theme)
+                seed = seed == uint.MaxValue ? 1 : seed + 1;
+            return seed;
+        }
+        seed = Math.Max(each, seed - seed % each);
+        void Next()
+        {
+            // Pirates only hide where nobody else lives. Finding out what an island is about is quick, but its shape is not.
+            do
+                seed = unchecked(seed + each) is var next && next != 0 ? next : each;
+            while (!CouldHide());
+        }
+        bool CouldHide() => radius % 1f != IslandShape.Themed || IslandShape.ThemeOf(seed, radius) == IslandTheme.Wild;
+        if (!CouldHide())
+            Next();
         // Not each has room for one.
         for (int tries = 0; tries < 12 && new IslandShape(seed, radius).Hideout == null; tries++)
-            seed = unchecked(seed + IslandShape.HideoutsEach) is var next && next != 0 ? next : IslandShape.HideoutsEach;
+            Next();
         return seed;
     }
 

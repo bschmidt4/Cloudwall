@@ -79,7 +79,7 @@ public partial class IslandGrass(IslandShape shape) : Node3D
             // Written this way it also leaves out where there is no ground.
             if (!(MathF.Abs(east - y) < 0.3f && MathF.Abs(south - y) < 0.3f))
                 continue;
-            if (shape.Walls.Any(w => new System.Numerics.Vector2(w.Center.X - x, w.Center.Z - z).Length() < MathF.Max(w.Size.X, w.Size.Z) * 0.5f + 0.4f && w.Center.Y - w.Size.Y / 2f < y + 0.5f))
+            if (!shape.Unbuilt(new(x, z), 0.25f) || shape.Town == null && shape.Walls.Any(w => new System.Numerics.Vector2(w.Center.X - x, w.Center.Z - z).Length() < MathF.Max(w.Size.X, w.Size.Z) * 0.5f + 0.4f && w.Center.Y - w.Size.Y / 2f < y + 0.5f))
                 continue;
             GrassField.Grow(buffer, shape.Biome, random, new Vector3(x, y, z), new Vector3(y - east, 0.5f, y - south).Normalized(), shape.Biome == Biome.Mountains ? 0.12f : 1f);
         }

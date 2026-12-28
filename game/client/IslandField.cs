@@ -44,6 +44,7 @@ public partial class IslandField : Node3D
 
     public override void _Ready()
     {
+        Scenery.KitModels.Prepare();
         AddChild(_horn);
         _session.IslandPicked += OnPicked;
     }
@@ -90,6 +91,8 @@ public partial class IslandField : Node3D
                     {
                         var shape = IslandShape.Of(frame.ShapeSeed, frame.Radius);
                         _ = shape.Rooted.Count + shape.Walls.Count + shape.Small(wild).Count;
+                        if (shape.Town is { } town)
+                            Scenery.TownView.PlanOf(town);
                         return shape;
                     });
                 }
@@ -111,7 +114,7 @@ public partial class IslandField : Node3D
                 News?.Invoke("The vault of this island is open!");
             else if (!frame.Open)
                 _shut.Add(frame.Id);
-            view.Puzzle!.Show(_session.PuzzleOn(frame.Id), frame.Open, tick, (float)GetProcessDeltaTime());
+            view.Puzzle?.Show(_session.PuzzleOn(frame.Id), frame.Open, tick, (float)GetProcessDeltaTime());
             view.Position = at.ToGodot() - new Vector3(0, SunkBy(at, view.Shape!), 0);
             view.Pass(frame.Velocity.ToGodot(), tick * SimConfig.TickDelta, frame.FallsAt != 0 && tick >= frame.FallsAt);
             float away = frame.Id == aboard ? 0f : MathF.Max(0f, ((view.Position - here) with { Y = 0f }).Length() - frame.Radius);
@@ -127,7 +130,7 @@ public partial class IslandField : Node3D
         string time = left2 >= 3600 ? $"{(int)left2 / 3600}:{(int)left2 / 60 % 60:00}:{(int)left2 % 60:00}" : $"{(int)left2 / 60}:{(int)left2 % 60:00}";
         Text = left2 > 0 ? $"{name}, {(falls ? "breaks loose and falls" : "leaves")} in {time}" : distance > 0f ? "" : falls ? $"{name} is falling. Get off it!"
             : $"{name} {(big ? "drifts away for good" : "is out of reach of the land")}. Whoever stays is lost";
-        if (aboard == island.Id && _views[aboard].Shape! is var shape && _session.Predicted.Position is var me
+        if (aboard == island.Id && _views[aboard].Shape is { HasVault: true } shape && _session.Predicted.Position is var me
             && (me - shape.Site(SiteKind.Vault).At with { Y = me.Y }).Length() < HintsWithin)
             Text += "\n" + PuzzleView.Hint(shape, _session.CluesFor(aboard), island.Open);
         if (_session.Heeds is var heeds && heeds.Says != Whisper.Nothing && heeds.Island == aboard)

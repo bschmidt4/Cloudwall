@@ -1,0 +1,149 @@
+using System.Numerics;
+using Cloudwall.Shared;
+using Cloudwall.Shared.Items;
+using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World.Towns;
+
+namespace Cloudwall.Server;
+
+/// <summary>Those who live among the buildings of an island: traders at their stalls and villagers, or bands who took the place over.</summary>
+public sealed partial class WorldCreatures
+{
+    /// <summary>How far a guard stands from the trader, to the front and to the side.</summary>
+    private static readonly Vector2 Beside = new(1.6f, 2.2f);
+    private const int MostTraders = 4;
+
+    /// <summary>How near someone must come before villagers greet them, and how near before shy ones run.</summary>
+    private const float Greets = 4.5f, Fears = 11f;
+
+    /// <summary>
+    /// Puts people where they belong: friendly ones have traders with a guard at some of the stalls, haughty ones have guards everywhere,
+    /// and shy ones have neither.
+    /// </summary>
+    internal void Inhabit(Town town, TradeRules trade, uint tick)
+    {
+        _trade = trade;
+        var (middle, radius) = town.Squares.Count > 0 ? town.Squares[0] : (Vector2.Zero, 8f);
+        Party Settle((Vector2 At, float Yaw) post)
+        {
+            var party = new Party { Post = post, Frame = frame, Folk = town.Folk, Event = town.Event, Appeared = true };
+            _parties.Add(party);
+            return party;
+        }
+        Creature Join(Party party, CreatureRules kind, Vector2 at)
+        {
+            var c = new Creature(ids?.Invoke() ?? _nextId++, kind, (0, 0), Leg.Standing(tick, at, party.Post!.Value.Yaw), 1f) { Party = party, Frame = frame };
+            return _all[c.Id] = c;
+        }
+        var stands = town.Stands.ToList();
+        if (town.Folk == IslandFolk.Shy)
+            Settle((middle, 0f));
+        else
+            for (int left = Math.Clamp(stands.Count / 2, 1, MostTraders); left > 0 && stands.Count > 0; left--)
+            {
+                int pick = _random.Next(stands.Count);
+                var party = Settle(stands[pick]);
+                stands.RemoveAt(pick);
+                party.Trader = Join(party, trade.Trader, party.At);
+                for (int tries = 0; tries < 12 && party.Guard == null; tries++)
+                    if (GuardPost(party, tries) is var at && CanStand(at, null, out _))
+                        party.Guard = Join(party, trade.Guard, at);
+                Stocked?.Invoke(party);
+            }
+        if (town.Folk == IslandFolk.Haughty)
+            // Around the square, looking at whoever crosses it
+            for (int i = 0, many = island!.Far ? 6 : 3; i < many; i++)
+                for (int tries = 0; tries < 8; tries++)
+                {
+                    float angle = (i + tries * 0.11f) * MathF.Tau / many;
+                    var at = middle + new Vector2(MathF.Sin(angle), MathF.Cos(angle)) * radius * 0.9f;
+                    if (!CanStand(at, null, out _))
+                        continue;
+                    var party = Settle((at, angle + MathF.PI));
+                    party.Guard = Join(party, trade.Guard, at);
+                    break;
+                }
+        if (_parties.Count == 0)
+            return;
+        // Everyone else belongs to the first of them. For a feast they all come to the square.
+        bool feast = town.Event == IslandEvent.Feast;
+        for (int folk = Math.Clamp(town.Houses / 2, 3, 14) + (feast ? 4 : 0), tries = 300; folk > 0 && tries > 0; tries--)
+            if ((town.Squares.Count > 0 && (feast || tries % 2 == 0) ? middle + Around(0f, radius) : Around(0f, MathF.Min(island!.Radius * 0.5f, 60f))) is var spot && CanStand(spot, null, out _))
+            {
+                _parties[0].Villagers.Add(Join(_parties[0], trade.Villager, spot));
+                folk--;
+            }
+    }
+
+    private static Vector2 GuardPost(Party party, int number)
+    {
+        var (at, yaw) = party.Post!.Value;
+        (float sin, float cos) = MathF.SinCos(yaw);
+        float aside = (number % 2 == 0 ? 1f : -1f) * (Beside.Y + number / 4 * 0.5f), ahead = Beside.X - number / 2 % 2 * 1.5f;
+        return at + new Vector2(sin, cos) * ahead + new Vector2(cos, -sin) * aside;
+    }
+
+    /// <summary>Those who stay in one place. They come back to it after they had to run.</summary>
+    private void Dwell(Party party, uint tick, IReadOnlyList<Vector3> people)
+    {
+        bool scared = tick < party.ScaredUntil;
+        foreach (var c in party.Members.ToList())
+        {
+            if (c.Mood != Mood.Calm || tick < c.Busy)
+                continue;
+            if (!scared && tick - party.ScaredUntil > HealTicks)
+                c.Health = c.Most;
+            var here = c.Trail.At(tick);
+            if (scared && c != party.Guard)
+                RunScared(party, c, tick);
+            else if (party.GoneUntil != 0 || c != party.Trader && c != party.Guard)
+                Mingle(party, c, tick, here, people);
+            else if (Vector2.Distance(here, c.Home) is var away && away < 0.6f)
+            {
+                float facing = c == party.Trader && tick < party.TalksUntil ? Leg.FacingTo(here, party.LooksAt) : party.Post!.Value.Yaw;
+                if (!c.Trail.Latest.Over(tick) || MathF.Abs(MathF.IEEERemainder(facing - c.Trail.Latest.Facing, MathF.Tau)) > 0.3f)
+                    Go(c, Leg.Standing(tick, here, facing));
+            }
+            else if (tick >= c.Until)
+            {
+                c.Until = tick + SimConfig.TickRate;
+                Head(c, tick, here, MathF.Atan2(c.Home.Y - here.Y, c.Home.X - here.X), c.Rules.Walk * 1.5f, MathF.Min(away, 4f));
+            }
+        }
+    }
+
+    /// <summary>What villagers do: the shy run from strangers, the friendly stop and turn to them, and the haughty go on as if nobody was there.</summary>
+    private void Mingle(Party party, Creature c, uint tick, Vector2 here, IReadOnlyList<Vector3> people)
+    {
+        var (near, distance) = party.Folk == IslandFolk.Haughty ? (default, float.MaxValue) : NearestTo(here, people);
+        if (party.Folk == IslandFolk.Shy && distance < Fears)
+        {
+            if (tick >= c.Until || c.Trail.Latest.Over(tick))
+            {
+                c.Until = tick + SimConfig.TickRate / 2;
+                Flee(c, tick, here, distance > 0.01f ? Vector2.Normalize(here - near) : Vector2.UnitX);
+            }
+        }
+        else if (party.Folk == IslandFolk.Friendly && distance < Greets)
+            Eye(c, tick, here, near);
+        else
+            Wander(c, tick, here);
+    }
+
+    /// <summary>Animals that moved in where nobody lives any more: some that defend what is there, near the buildings.</summary>
+    private void SettleRuins(Town town, List<CreatureRules> guards, uint tick)
+    {
+        var houses = town.Plots.Take(Math.Max(1, town.Houses)).ToList();
+        for (int packs = guards.Count == 0 ? 0 : island!.Far ? 5 : 2, number = 0; number < packs; number++)
+        {
+            var kind = Pick(guards);
+            var middle = houses[_random.Next(houses.Count)].At;
+            for (int left = _random.Next(kind.Attack!.PackLeast, kind.Attack.PackMost + 1), tries = 60; left > 0 && tries > 0; tries--)
+                if (middle + Around(4f, 14f) is var at && CanStand(at, null, out _))
+                {
+                    Add(kind, at, tick, site: 100 + number);
+                    left--;
+                }
+        }
+    }
+}

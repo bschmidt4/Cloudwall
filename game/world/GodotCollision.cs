@@ -430,6 +430,14 @@ public sealed class GodotCollision : ICollisionWorld
     private (Rid, Rid, Rid, Shape3D[]) BuildIsland(IslandShape solid, Vector3[] triangles)
     {
         var shapes = new List<Shape3D>();
+        // Many walls of a city are equally large.
+        var boxes = new Dictionary<NVector3, BoxShape3D>();
+        (Shape3D, Transform3D) Box(SolidBox box)
+        {
+            if (!boxes.TryGetValue(box.Size, out var shape))
+                boxes[box.Size] = shape = new BoxShape3D { Size = box.Size.ToGodot() };
+            return (shape, new Transform3D(new Basis(new Quaternion(box.Turn.X, box.Turn.Y, box.Turn.Z, box.Turn.W)), box.Center.ToGodot()));
+        }
         Rid Body(uint layers, IEnumerable<(Shape3D Shape, Transform3D At)> parts)
         {
             Rid body = PhysicsServer3D.BodyCreate();
@@ -446,11 +454,8 @@ public sealed class GodotCollision : ICollisionWorld
         }
         var ground = new ConcavePolygonShape3D { Data = triangles };
         return (Body(WorldLayer, solid.Rooted.Select(GroundCollision.Solid).Prepend((ground, Transform3D.Identity)).Concat(solid.Camp.Select(Box))),
-            Body(WorldLayer | WallLayer, solid.Walls.Select(Box)), Body(WorldLayer | WallLayer, [Box(solid.Door)]), [.. shapes]);
+            Body(WorldLayer | WallLayer, solid.Walls.Select(Box)), Body(WorldLayer | WallLayer, solid.HasVault ? [Box(solid.Door)] : []), [.. shapes]);
     }
-
-    private static (Shape3D, Transform3D) Box(SolidBox box) => (new BoxShape3D { Size = box.Size.ToGodot() },
-        new Transform3D(new Basis(new Quaternion(box.Turn.X, box.Turn.Y, box.Turn.Z, box.Turn.W)), box.Center.ToGodot()));
 
     /// <summary>Frees the engine-side objects. Call before the scene shuts down.</summary>
     public void Free()

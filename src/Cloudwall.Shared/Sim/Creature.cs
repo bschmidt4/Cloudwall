@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace Cloudwall.Shared.Sim;
 
-public enum CreatureKind : byte { Rabbit, Fowl, Boar, Wolf, Bear, Scorpion, Crawler, Cat, Toad, Lizard, Horse, Trader, Guard, Mule, Bandit, Archer, Chief }
+public enum CreatureKind : byte { Rabbit, Fowl, Boar, Wolf, Bear, Scorpion, Crawler, Cat, Toad, Lizard, Horse, Trader, Guard, Mule, Bandit, Archer, Chief, Villager }
 
 /// <summary>What a creature is up to, which everyone near it can see.</summary>
 public enum Stance : byte

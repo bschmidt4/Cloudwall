@@ -22,18 +22,27 @@ public sealed partial class WorldCreatures
     public sealed class Party
     {
         internal RoadWay Way = null!;
+        /// <summary>For those who live on an island: where the trader always stands, and which way they look. Null for those on the road.</summary>
+        internal (Vector2 At, float Yaw)? Post;
+        /// <summary>The island they live on, or 0.</summary>
+        public ushort Frame { get; internal init; }
+        /// <summary>For those on an island: how they treat strangers, and what goes on there.</summary>
+        public Cloudwall.Shared.World.Towns.IslandFolk Folk { get; internal init; }
+        public Cloudwall.Shared.World.Towns.IslandEvent Event { get; internal init; }
+        /// <summary>Villagers, who run when someone is attacked.</summary>
+        internal readonly List<Creature> Villagers = [];
         /// <summary>Whether they walk from its end to its beginning.</summary>
         internal bool Back;
         internal float Along;
-        /// <summary>Where they are on the road.</summary>
-        public Vector2 At => Way.At(Along);
+        /// <summary>Where they are on the road, or on their island as measured from its middle.</summary>
+        public Vector2 At => Post?.At ?? Way.At(Along);
         public Creature? Trader { get; internal set; }
         public Creature? Guard { get; internal set; }
         public Creature? Mule { get; internal set; }
         internal bool Appeared, GuardDied, MuleDied;
         /// <summary>They had a rest since someone of them was killed, so somebody new comes along once nobody sees it.</summary>
         internal bool Renewed;
-        internal IEnumerable<Creature> Members => new[] { Trader, Guard, Mule }.OfType<Creature>();
+        internal IEnumerable<Creature> Members => new[] { Trader, Guard, Mule }.OfType<Creature>().Concat(Villagers);
         /// <summary>When another trader takes their place, or 0 while they are alive.</summary>
         public uint GoneUntil { get; internal set; }
         internal uint RestsUntil, TalksUntil, BlockedSince, WalledAt, WaitsSince, RetryAt;
@@ -103,6 +112,11 @@ public sealed partial class WorldCreatures
             if ((tick + i) % ThinkEvery != 0)
                 continue;
             var party = _parties[i];
+            if (party.Post != null)
+            {
+                Dwell(party, tick, people);
+                continue;
+            }
             if (party.Appeared && !party.Members.Any(c => NearestTo(c.Trail.At(tick), people).Distance < Forget) && NearestTo(party.At, people).Distance > Forget)
             {
                 foreach (var c in party.Members.ToList())
@@ -314,6 +328,8 @@ public sealed partial class WorldCreatures
 
     private void Lose(Party party, Creature c, bool killed, uint tick)
     {
+        if (party.Villagers.Remove(c))
+            return;
         if (c == party.Guard)
             (party.Guard, party.GuardDied) = (null, killed || party.GuardDied);
         else if (c == party.Mule)

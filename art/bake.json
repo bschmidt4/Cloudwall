@@ -1,4 +1,5 @@
 [
+  { "id": "kit", "kind": "kit" },
   { "id": "man", "kind": "person", "from": "man-rig", "size": 256, "tall": 1.8 },
   { "id": "woman", "kind": "person", "from": "woman-rig", "size": 256, "tall": 1.74 },
   { "id": "bandit", "kind": "person", "from": "bandit-rig", "size": 256, "tall": 1.8 },
@@ -107,6 +108,11 @@
   { "id": "blocks", "kind": "ground", "size": 128 },
   { "id": "shingles", "kind": "ground", "size": 128 },
   { "id": "slate", "kind": "ground", "size": 128 },
+  { "id": "plaster", "kind": "ground", "size": 128 },
+  { "id": "thatch", "kind": "ground", "size": 128 },
+  { "id": "roof-tiles", "kind": "ground", "size": 128 },
+  { "id": "cobbles", "kind": "ground", "size": 128 },
+  { "id": "adobe", "kind": "ground", "size": 128 },
   { "id": "canvas", "kind": "ground", "size": 128 },
   { "id": "iron", "kind": "ground", "size": 128 },
   { "id": "log-end", "kind": "ground", "size": 128 },

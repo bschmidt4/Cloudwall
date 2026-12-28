@@ -10,9 +10,11 @@ namespace Cloudwall.Game.Client.Scenery;
 /// Visits fixed viewpoints without a server, saves a picture at each and measures the frame rate.
 /// Run with: -- --photos some/folder [--map testland] [--time 0.6] [--weather storm] [--stops 1,4] [--lines 1440]
 /// </summary>
-public partial class PhotoTour(string folder, LandMap picked, float time, SkyKind sky = SkyKind.Clear, string only = "", float lines = Retro.Classic) : Node3D
+public partial class PhotoTour(string folder, LandMap picked, float time, SkyKind sky = SkyKind.Clear, string only = "", float lines = Retro.Classic, uint pick = 1) : Node3D
 {
-    private const int SettleFrames = 240, MeasureFrames = 120;
+    private const int MeasureFrames = 120;
+    /// <summary>For how many frames everything gets ready. Islands on their own have no land that must be loaded first.</summary>
+    private int SettleFrames => _stop < _stops.Length && _stops[_stop].Name[0] == 't' ? 60 : 240;
 
     private readonly Camera3D _camera = new() { Fov = 65, Far = 5000 };
     private (string Name, Vector3 At, Vector3 Toward)[] _stops = [];
@@ -164,6 +166,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
 
     public override void _Ready()
     {
+        KitModels.Prepare();
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         AddChild(new Retro { Lines = lines });
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
@@ -288,6 +291,35 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             return Isle(i) + (shape.Door.Center + out1 * away).ToGodot() + new Vector3(0, up, 0);
         }
         static Vector3 On(int i, float x, float z) => new(x, IslandShape.Of((uint)(i + 11), Radii[i]).GroundAt(x, z), z);
+        // One island of each theme, far out at sea, from the air, from where people land and from the square
+        var themes = System.Enum.GetValues<Shared.World.Towns.IslandTheme>();
+        for (int i = 0; i < themes.Length * 2; i++)
+        {
+            string code = $"t{i}";
+            if (!only.Split(',').Contains(code))
+                continue;
+            float radius = (i < themes.Length ? 90f : 160f) + IslandShape.Themed;
+            uint seed = pick;
+            while (IslandShape.ThemeOf(seed, radius) != themes[i % themes.Length])
+                seed++;
+            ulong start = Time.GetTicksMsec();
+            var shape = IslandShape.Of(seed, radius);
+            _ = shape.Rooted.Count + shape.Walls.Count;
+            if (shape.Town is { } town)
+                TownView.PlanOf(town);
+            ulong drawn = Time.GetTicksMsec();
+            var at = new Vector3(i * 500f - 3000f, 60f, -land.Radius - 1500f);
+            AddChild(new IslandView(seed, radius, 40f) { Position = at });
+            GD.Print($"[photos] {code}: {shape.Name}, {shape.About} {shape.Biome}, {shape.Walls.Count} walls, {shape.Town?.Parts.Count} parts, took {drawn - start} ms on the side and {Time.GetTicksMsec() - drawn} ms to draw");
+            Vector3 heart = at + shape.Heart.ToGodot(), wind = at + shape.Site(SiteKind.Wind).At.ToGodot();
+            Vector3 inward = ((heart - wind) with { Y = 0f }).Normalized(), aside = inward.Cross(Vector3.Up);
+            float room = shape.Town != null ? shape.Sites[0].Radius : radius * 0.6f;
+            _stops = [.. _stops, ($"{code}-air", heart - inward * room * 1.25f + aside * room * 0.5f + Vector3.Up * room * 0.75f, heart), ($"{code}-landing", wind + Vector3.Up * 2.2f, heart + Vector3.Up * 4f),
+                ($"{code}-square", heart + aside * 5.5f - inward * 3f + Vector3.Up * 1.9f, heart + inward * 20f - aside * 6f + Vector3.Up * 3.5f)];
+            // Inside of the largest room, from one corner to the other
+            if (shape.Town is { Levels.Count: > 0 } lived && lived.Levels.MaxBy(l => l.Reach) is var hall)
+                _stops = [.. _stops, ($"{code}-inside", at + hall.At.ToGodot() + new Vector3(hall.Reach * 0.36f, 1.9f, hall.Reach * 0.36f), at + hall.At.ToGodot() + new Vector3(-hall.Reach, 0.5f, -hall.Reach))];
+        }
         if (only != "")
             _stops = [.. _stops.Where(s => only.Split(',').Contains(s.Name.Split('-')[0]))];
         Directory.CreateDirectory(folder);

@@ -246,6 +246,7 @@ public partial class ServerMain(LaunchArgs given) : Node3D
             Islands = !args.Has("no-islands"),
             IslandSeed = args.Get("island-seed", -1) is >= 0 and var islands ? islands : null,
             Puzzles = args.Get("puzzles", "") is { Length: > 0 } kinds ? [.. kinds.Split(',').Select(k => Enum.Parse<PuzzleKind>(k, ignoreCase: true))] : null,
+            Themes = args.Get("themes", "") is { Length: > 0 } themes ? [.. themes.Split(',').Select(t => Enum.Parse<Cloudwall.Shared.World.Towns.IslandTheme>(t, ignoreCase: true))] : null,
             BuildingsLoaded = builds => _buildings = new BuildingCollision(builds, GetWorld3D().Space),
             // Far below the clouds, so the fall lasts about 17 seconds.
             VoidHeight = -850f,

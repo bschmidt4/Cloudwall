@@ -24,10 +24,10 @@ public sealed partial class IslandShape
 
     /// <summary>Every tree and boulder. They stand for as long as the island does.</summary>
     public IReadOnlyList<Prop> Rooted => _rooted.Value;
-    /// <summary>What is left of the ruins, the vault, everything that belongs to its puzzle, and the chests. Not the door of the vault. Solid, and nobody can see or strike through.</summary>
+    /// <summary>What is left of the ruins, all buildings, the vault, everything that belongs to its puzzle, and the chests. Not the door of the vault. Solid, and nobody can see or strike through.</summary>
     public IReadOnlyList<SolidBox> Walls => _walls.Value;
-    /// <summary>One in each ruin. That in the vault is not among them.</summary>
-    public IReadOnlyList<ChestSpot> Chests => _ruins.Value.Chests;
+    /// <summary>One in each ruin, and some in buildings. That in the vault is not among them.</summary>
+    public IReadOnlyList<ChestSpot> Chests => Town?.Chests ?? _ruins.Value.Chests;
 
     /// <summary>Branches, stones and plants to pick, picked or not.</summary>
     public IReadOnlyList<Prop> Small(WildRules? wild)
@@ -59,11 +59,18 @@ public sealed partial class IslandShape
     /// <summary>Whether something solid is this close to a place on the ground.</summary>
     public bool Covers(Vector2 at, float reach)
     {
+        if (RootedNear(at, reach))
+            return true;
+        foreach (int i in _nearWalls.Value.At(at, reach))
+            if (_nearWalls.Value.All[i] is var wall && (Vector3.Distance(wall.Center, new Vector3(at.X, wall.Center.Y, at.Y)) < wall.Size.Length() / 2f + reach && wall.DistanceTo(new Vector3(at.X, wall.Center.Y, at.Y)) < reach))
+                return true;
+        return false;
+    }
+
+    private bool RootedNear(Vector2 at, float reach)
+    {
         foreach (var p in Rooted)
             if (Vector2.Distance(Flat(p.Position), at) < p.Radius + reach)
-                return true;
-        foreach (var wall in Walls)
-            if (Vector3.Distance(wall.Center, new Vector3(at.X, wall.Center.Y, at.Y)) < wall.Size.Length() / 2f + reach && wall.DistanceTo(new Vector3(at.X, wall.Center.Y, at.Y)) < reach)
                 return true;
         return false;
     }
@@ -82,8 +89,10 @@ public sealed partial class IslandShape
         foreach (var (dx, dz) in (ReadOnlySpan<(float, float)>)[(2f, 0f), (-2f, 0f), (0f, 2f), (0f, -2f)])
             if (!(MathF.Abs(GroundAt(at.X + dx, at.Y + dz) - y) < slope))
                 return null;
+        if (!Unbuilt(at, clear))
+            return null;
         foreach (var site in Sites)
-            if (Vector2.Distance(at, Flat(site.At)) < (site.Kind == SiteKind.Vault ? GridHalf * GridStep * 1.42f : site.Radius) + clear)
+            if (site.Kind != SiteKind.Town && Vector2.Distance(at, Flat(site.At)) < (site.Kind == SiteKind.Vault ? GridHalf * GridStep * 1.42f : site.Radius) + clear)
                 return null;
         return new Vector3(at.X, MathF.Round(y * 256f) / 256f, at.Y);
     }
@@ -103,7 +112,10 @@ public sealed partial class IslandShape
         else if (trees + rocks > Prop.FirstFind)
             (trees, rocks) = (Prop.FirstFind - Math.Min(rocks, 16), Math.Min(rocks, 16));
         var all = new List<Prop>();
-        for (int i = 0; i < trees + rocks; i++)
+        // Those that people planted between their houses
+        foreach (var at in (Town?.Trees ?? []).Take(trees))
+            all.Add(new Prop(kind, new Vector3(at.X, Heart.Y, at.Y), Prop.SmallestTree + 0.3f, at.X, (byte)all.Count));
+        for (int i = all.Count; i < trees + rocks; i++)
         {
             var dice = DiceFor(1, i);
             for (int tries = 0; tries < 8; tries++)

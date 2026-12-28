@@ -147,7 +147,11 @@ public sealed partial class GameServer
         }
         if (!any)
             return true;
+        ushort aboard = Objects.FrameOf(id);
+        bool chest = Objects.FormOf(id)?.Kind == ObjectKind.Cache;
         Took(p, id, Objects.SetContents(id, [.. left]));
+        if (chest && aboard != 0)
+            CatchThief(p, aboard);
         PackChanged(p);
         return true;
     }

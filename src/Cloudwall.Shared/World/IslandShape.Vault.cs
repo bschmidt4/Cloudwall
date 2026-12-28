@@ -1,5 +1,6 @@
 using System.Numerics;
 using Cloudwall.Shared.Building;
+using Cloudwall.Shared.Sim;
 
 namespace Cloudwall.Shared.World;
 
@@ -7,9 +8,9 @@ namespace Cloudwall.Shared.World;
 /// What opens the vault of an island. Glow: touching a rune also changes others, and all must glow. Order: runes that must be touched in
 /// an order that tablets in the ruins tell. Wind: pillars that turn the wind, which must reach the vault. Balls: they roll until something
 /// stops them, and must end on plates. Voices: only people who stand on plates in the ruins see which rune comes next, and must tell those
-/// at the vault. Elements: bowls that need fire or water, which someone must carry there. Beams: mirrors that lead light through crystals.
+/// at the vault. Elements: bowls that need fire or water, which someone must carry there. Beams: mirrors that lead light through crystals. None: there is no vault.
 /// </summary>
-public enum PuzzleKind : byte { Glow, Order, Wind, Balls, Voices, Elements, Beams }
+public enum PuzzleKind : byte { Glow, Order, Wind, Balls, Voices, Elements, Beams, None }
 
 public enum Rune : byte { Sun, Moon, Star, Wave, Flame, Leaf, Bird, Peak }
 
@@ -53,16 +54,26 @@ public sealed partial class IslandShape
     /// <summary>The middle of a cell of the grid.</summary>
     public Vector3 CellAt((int X, int Z) cell) => InVault(new Vector3(cell.X * GridStep, 0f, cell.Z * GridStep), VaultYaw);
 
-    /// <summary>A free spot outside of the vault, right before its door.</summary>
-    public Vector3 Doorstep => InVault(new Vector3(0f, 0.05f, VaultHalf + 1f), VaultYaw) is var at && GroundAt(at.X, at.Z) is var soil && soil > at.Y ? at with { Y = soil + 0.05f } : at;
+    /// <summary>A free spot outside of the vault, right before its door. Without one, beside the rising wind.</summary>
+    public Vector3 Doorstep => !HasVault ? Landing : InVault(new Vector3(0f, 0.05f, VaultHalf + 1f), VaultYaw) is var at && GroundAt(at.X, at.Z) is var soil && soil > at.Y ? at with { Y = soil + 0.05f } : at;
+
+    private Vector3 Landing
+    {
+        get
+        {
+            // On the side toward the middle, where a road begins if there is one
+            Vector2 wind = Flat(Site(SiteKind.Wind).At), at = wind - Vector2.Normalize(wind) * (Locomotion.WindRadius + 1f);
+            return new Vector3(at.X, GroundAt(at.X, at.Y) + 0.1f, at.Y);
+        }
+    }
 
     /// <summary>Whether nobody could have got to a place, because something stands there or the vault is shut around it.</summary>
     /// <param name="feet">Measured from the middle of the island.</param>
     public bool Blocked(Vector3 feet, bool open)
     {
-        Vector3 chest = feet + new Vector3(0f, 0.9f, 0f), local = Vector3.Transform(chest - Site(SiteKind.Vault).At, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -VaultYaw));
+        Vector3 chest = feet + new Vector3(0f, 0.9f, 0f), local = HasVault ? Vector3.Transform(chest - Site(SiteKind.Vault).At, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -VaultYaw)) : new Vector3(float.MaxValue);
         return !open && MathF.Abs(local.X) < VaultHalf && MathF.Abs(local.Z) < VaultHalf && local.Y is > 0f and < VaultHeight
-            || Walls.Any(w => w.DistanceTo(chest) < 0.1f || w.DistanceTo(feet + new Vector3(0f, 0.4f, 0f)) < 0.1f);
+            || WallsNear(Flat(feet), 1f).Any(w => w.DistanceTo(chest) < 0.1f || w.DistanceTo(feet + new Vector3(0f, 0.4f, 0f)) < 0.1f);
     }
 
     private Vector3 InVault(Vector3 local, float yaw) => Snap(Site(SiteKind.Vault).At + Vector3.Transform(local, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw)));
@@ -102,6 +113,8 @@ public sealed partial class IslandShape
 
     private VaultPlan PlanVault()
     {
+        if (!HasVault)
+            return new VaultPlan(PuzzleKind.None, 0f, [], default, default, [], [], null, 0, [], []);
         var dice = DiceFor(5, 0);
         var kind = (PuzzleKind)dice.Next(Newer ? 7 : 3);
         float yaw = dice.Between(0f, MathF.Tau);
