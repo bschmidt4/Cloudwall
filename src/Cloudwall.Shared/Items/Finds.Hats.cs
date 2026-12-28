@@ -20,6 +20,17 @@ public readonly partial record struct Find
     public bool ShowsHair => Form is BladeForm.SoftCap or BladeForm.WideHat or BladeForm.PointedHat or BladeForm.TallHat or BladeForm.HeadWrap or BladeForm.PetalHat or BladeForm.KettleHelm or BladeForm.Crown;
     public bool ShowsBeard => Form != BladeForm.ClosedHelm;
 
+    /// <summary>Whether it can be dyed, and whether that was done.</summary>
+    public bool Dyeable => Made && Family == FindSort.Hat;
+    public bool Dyed => Dyeable && Deed == 1;
+
+    /// <summary>The same in another color.</summary>
+    /// <param name="trim">Whether that goes on its ribbon rather than its cloth.</param>
+    public Find Dye(int color, bool trim) => trim ? this with { Trim = (byte)color } : this with { Wrap = (byte)color, Deed = 1 };
+
+    /// <summary>Whether that would change anything that can be seen. Metal takes no dye, only what is sewn onto it.</summary>
+    public bool Takes(int color, bool trim) => Dyeable && color >= 0 && color < Colors && (trim ? Trim != color : !Hard && (Wrap != color || Deed == 0));
+
     /// <summary>How far the brim of a hat stands out, in meters.</summary>
     public float Brim => Form switch
     {

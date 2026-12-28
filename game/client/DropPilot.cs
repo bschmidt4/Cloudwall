@@ -109,7 +109,7 @@ public sealed class DropPilot(ClientSession session, ICollisionWorld collision) 
         yield return 5;
 
         float worst = 0f;
-        int fell = 0, turned = 0, over = 0;
+        int fell = 0, turned = 0, over = 0, leaning = 0;
         foreach (var fall in _falls)
         {
             string id = fall.Id;
@@ -134,6 +134,12 @@ public sealed class DropPilot(ClientSession session, ICollisionWorld collision) 
                 var way = NVector3.Normalize(new NVector3(High(-around, 0f) - High(around, 0f), 2f * around, High(0f, -around) - High(0f, around)));
                 return (way, (pose.Position.Y - High(0f, 0f)) * way.Y - lump.Above(pose.Rotation, way));
             }).MinBy(s => MathF.Abs(s.Item2));
+            // At the foot of a rock face things lean against it, and there is no telling where the ground is.
+            if (new[] { 0.1f, 0.3f, 0.6f }.Any(around => MathF.Max(MathF.Abs(High(around, 0f) - High(-around, 0f)), MathF.Abs(High(0f, around) - High(0f, -around))) > 4f * around))
+            {
+                leaning++;
+                continue;
+            }
             worst = MathF.Max(worst, MathF.Abs(gap));
             if (!(MathF.Abs(gap) < 0.16f))
                 _problems.Add($"{where}: the {id} lies {gap:0.00} m above the ground, on a slope of {slope}");
@@ -141,11 +147,13 @@ public sealed class DropPilot(ClientSession session, ICollisionWorld collision) 
             if (!lump.Round && lump.Size.Y < 0.12f && MathF.Abs(NVector3.Dot(NVector3.Transform(NVector3.UnitY, pose.Rotation), slope)) < 0.7f)
                 _problems.Add($"{where}: the {id} stands on its edge");
         }
+        if (leaning > 4)
+            _problems.Add($"{where}: {leaning} things lie beside a rock face, so too few were looked at");
         if (over > 3)
             _problems.Add($"{where}: {over} things rolled over the edge");
         if (fell < Things.Length * 3 / 4 || turned < Things.Length * 3 / 4)
             _problems.Add($"{where}: of {Things.Length} only {fell} fell and {turned} turned");
-        _notes.Add($"{where}: {_falls.Count} things, {fell} fell, {turned} turned, {over} rolled over the edge, at most {worst:0.00} m off the ground");
+        _notes.Add($"{where}: {_falls.Count} things, {fell} fell, {turned} turned, {over} rolled over the edge, {leaning} lean on rocks, at most {worst:0.00} m off the ground");
     }
 
     private IEnumerable<int> Try()

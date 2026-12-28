@@ -100,4 +100,51 @@ public sealed class HatTests
         s.Run(60);
         Assert.Equal(hat, cat.Entities[ann.LocalId].Hat);
     }
+
+    [Fact]
+    public void Cloth_and_ribbons_can_be_dyed_with_what_grows()
+    {
+        // Every color comes from something.
+        Assert.Equal(Enumerable.Range(0, Find.Colors), Data.Items.Where(k => k.Dyes >= 0).Select(k => k.Dyes).Distinct().Order());
+        Assert.Equal(Find.Colors, Find.PaintNames.Length);
+        var s = new Session(CombatTests.Field, data: Data);
+        var (ann, ben) = (s.Join("Ann"), s.Join("Ben"));
+        int red = Item("berries").Dyes, black = Item("charcoal").Dyes;
+        var hat = Some(FindGrade.Relic, 200, true).First(f => !f.Hard && f.Wrap != red && f.Trim != black);
+        var helmet = Some(FindGrade.Relic, 200, true).First(f => f.Hard && f.Trim != black);
+        foreach (var (id, count, find) in new[] { ("found_hat", 1, hat), ("found_hat", 1, helmet), ("berries", 3, default), ("charcoal", 3, default), ("stone", 1, default) })
+        {
+            ann.GiveItem(Item(id).Index, count, find: find);
+            s.Run(10);
+        }
+        int Slot(string id) => ann.Pack.Slots.ToList().FindIndex(i => !i.Empty && i.Item == Item(id).Index);
+        int Count(string id) => ann.Pack.CountOf(Item(id).Index);
+        ann.Wear(ann.Pack.Slots.ToList().FindIndex(i => i.Find == hat));
+        s.Run(20);
+        int worn = ann.Pack.SlotFor(WornOn.Head), other = ann.Pack.Slots.ToList().FindIndex(i => i.Find == helmet);
+        // While it is worn, and everyone sees it
+        Assert.True(ann.Dyes(Slot("berries"), worn, trim: false));
+        ann.Dye(Slot("berries"), worn, trim: false);
+        s.Run(20);
+        ann.Dye(Slot("charcoal"), worn, trim: true);
+        s.Run(60);
+        var dyed = hat with { Wrap = (byte)red, Trim = (byte)black, Deed = 1 };
+        Assert.True(dyed is { Fine: true, Dyed: true } && Find.Parse(dyed.ToText()) == dyed);
+        Assert.Equal(dyed, ann.Pack.All[worn].Find);
+        Assert.Equal(dyed, ben.Entities[ann.LocalId].Hat);
+        Assert.Equal((2, 2), (Count("berries"), Count("charcoal")));
+        // It is as good as before.
+        Assert.Equal((Kind(hat).Armor, Kind(hat).Shade, Kind(hat).Warmth, Kind(hat).Hides, Kind(hat).Name), (Kind(dyed).Armor, Kind(dyed).Shade, Kind(dyed).Warmth, Kind(dyed).Hides, Kind(dyed).Name));
+        // Not twice the same, not on metal, and not with a stone
+        ann.Dye(Slot("berries"), worn, trim: false);
+        ann.Dye(Slot("berries"), other, trim: false);
+        ann.Dye(Slot("stone"), worn, trim: false);
+        ann.Dye(Slot("berries"), Slot("stone"), trim: false);
+        s.Run(30);
+        Assert.Equal((2, 2, 1), (Count("berries"), Count("charcoal"), Count("stone")));
+        Assert.Equal((dyed, helmet), (ann.Pack.All[worn].Find, ann.Pack.All[other].Find));
+        ann.Dye(Slot("charcoal"), other, trim: true);
+        s.Run(20);
+        Assert.Equal(helmet with { Trim = (byte)black }, ann.Pack.All[other].Find);
+    }
 }

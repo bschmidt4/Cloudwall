@@ -41,6 +41,8 @@ public readonly partial record struct Find
         FindSort.Staff => StaffSuits((Spell)Deed, (Way)Twist) && Cost == 0,
         FindSort.Charm => CharmKind.Suits((Moment)Deed, (CharmDeed)Twist, (Price)Cost),
         FindSort.Orb => OrbDeeds.Contains((Spell)Deed) && Twist == 0 && Cost == 0,
+        // Whether somebody dyed it
+        FindSort.Hat => Deed <= 1 && (Twist, Cost) == (0, 0),
         _ => (Deed, Twist, Cost) == (0, 0, 0),
     };
 

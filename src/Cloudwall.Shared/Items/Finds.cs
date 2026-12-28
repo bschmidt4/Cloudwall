@@ -141,6 +141,9 @@ public readonly partial record struct Find(FindGrade Grade, BladeForm Form, Stuf
     /// <summary>What guards, ornaments and grips are painted in.</summary>
     private static readonly uint[] Paints = [0xE8C04A, 0xD8DDE6, 0xD9713C, 0xC93A3A, 0x2F9E7A, 0x3A7BD5, 0x8A4FD0, 0xE86AA6, 0x3B3F4C, 0xF2EAD6, 0x64C8E8, 0x8FBF3F];
 
+    /// <summary>What those colors are called, for what dyes in items.json.</summary>
+    public static readonly System.Collections.Immutable.ImmutableArray<string> PaintNames = ["gold", "silver", "orange", "red", "green", "blue", "purple", "pink", "black", "cream", "sky", "lime"];
+
     // Only ever add to the end of these, or old finds change their names.
     private static readonly string[] Firsts = ["Ash", "Brim", "Cinder", "Dusk", "Elder", "Frost", "Gale", "Hollow", "Iron", "Jade", "Kestrel", "Lantern", "Mourn", "Night", "Oath", "Pale", "Quiet", "Raven", "Storm", "Thorn", "Umber", "Vesper", "Widow", "Yearn",
         "Cloud", "Ember", "Grave", "Hush", "Moon", "Rift", "Salt", "Sun"];

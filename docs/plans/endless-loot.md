@@ -196,6 +196,6 @@ This is close to what others do: Roblox moves hats as a [rigid piece that scales
 | 7 | **Plants, pots, furniture, ship parts, machines** | |
 | 8 | **Clothing and armor**, in this order: | |
 | | Hats and helmets. 13 shapes, nine cloths | Built |
-| | Dyes | Next |
-| | Shirts, vests and trousers. New places to wear things: legs and feet, hands and back | |
+| | Dyes, from berries, charcoal and other finds | Built |
+| | Shirts, vests and trousers. New places to wear things: legs and feet, hands and back | Next |
 | | Boots and gloves, then coats, skirts and capes | |

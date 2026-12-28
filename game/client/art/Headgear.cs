@@ -182,7 +182,7 @@ public static class Headgear
                 return;
             }
             // Some take on more of a dye than others.
-            Body = Sewn(f.Stuff, Dyed(f.Stuff switch { Stuff.Straw => 0.2f, Stuff.Leather or Stuff.Fur or Stuff.StormHide => 0.45f, Stuff.CloudSilk or Stuff.MoonWool or Stuff.StarVelvet => 0.55f, _ => 0.85f }), f.Of.Glow);
+            Body = Sewn(f.Stuff, Dyed(f.Dyed ? 0.85f : f.Stuff switch { Stuff.Straw => 0.2f, Stuff.Leather or Stuff.Fur or Stuff.StormHide => 0.45f, Stuff.CloudSilk or Stuff.MoonWool or Stuff.StarVelvet => 0.55f, _ => 0.85f }), f.Of.Glow);
             Trim = Sewn(Stuff.Linen, trim, 0f);
             Lining = Trim;
         }

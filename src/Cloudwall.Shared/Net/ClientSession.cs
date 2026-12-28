@@ -729,6 +729,20 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    /// <summary>Asks to color something found with a dye from the pack.</summary>
+    public void Dye(int from, int to, bool trim)
+    {
+        _writer.Begin(MessageType.Dye).Byte((byte)from);
+        _writer.Byte((byte)to);
+        _writer.UInt16(Pack.All[from].Item);
+        _writer.Bool(trim);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>Whether dragging one thing in the pack onto another colors it.</summary>
+    public bool Dyes(int from, int to, bool trim) => from != to && from >= 0 && to >= 0 && from < Pack.All.Count && to < Pack.All.Count && !Pack.All[from].Empty && !Pack.All[to].Empty
+        && Pack.All[to].Find.Takes(Data.Items[Pack.All[from].Item].Dyes, trim);
+
     /// <summary>Asks to move some of one slot to another. Nothing changes until the server agrees.</summary>
     public void MoveItem(int from, int to, int count)
     {

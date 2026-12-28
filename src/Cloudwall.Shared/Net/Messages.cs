@@ -308,6 +308,10 @@ public enum MessageType : byte
     TameFlight = 161,
     /// <summary>One of the player's charms did something: its place on the belt.</summary>
     CharmWoke = 162,
+
+    // Client to server again
+    /// <summary>Colors something found with a dye: the slots of the dye and of the clothes, which dye it is, and whether it goes on the ribbon.</summary>
+    Dye = 171,
 }
 
 /// <summary>Someone hit something with the right tool.</summary>

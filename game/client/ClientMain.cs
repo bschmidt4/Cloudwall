@@ -1813,6 +1813,14 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 foreach (bool down in new[] { true, false })
                     GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = down, Position = _pack.CenterOf(thing), GlobalPosition = _pack.CenterOf(thing) });
         }
+        if (_autopilot is LootPilot { Drags: { } drag })
+        {
+            if (DisplayServer.GetName() == "headless")
+                _pack.Drag(drag.From, drag.To, 1, drag.Right);
+            else
+                foreach (bool down in new[] { true, false })
+                    GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = drag.Right ? MouseButton.Right : MouseButton.Left, Pressed = down, Position = _pack.CenterOf(down ? drag.From : drag.To), GlobalPosition = _pack.CenterOf(down ? drag.From : drag.To) });
+        }
         if (_autopilot is BuildPilot { Click: true } or ShipwrightPilot { Click: true })
             _build?.Build();
         _clicked = (_autopilot as CraftPilot)?.Click;

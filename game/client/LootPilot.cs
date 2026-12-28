@@ -35,6 +35,8 @@ public sealed class LootPilot : IPilot
         _work = (role == "looter" ? Try() : Watch()).GetEnumerator();
     }
 
+    /// <summary>What to drag onto what in the pack.</summary>
+    public (int From, int To, bool Right)? Drags { get; private set; }
     public string? Picture { get; private set; }
     public float? Pitch { get; private set; } = -0.1f;
     public bool? WantsPack { get; private set; } = false;
@@ -116,7 +118,7 @@ public sealed class LootPilot : IPilot
             yield return w;
 
         // --- Everything there is to wear
-        foreach (var (id, find) in new[] { ("found_shield", One("found_shield", f => f.Form == BladeForm.Kite)), ("found_hat", One("found_hat", f => f.Form == BladeForm.WideHat)), ("found_hat", One("found_hat", f => f.Form == BladeForm.ClosedHelm)), ("found_charm", One("found_charm", f => (Moment)f.Deed == Moment.Fall && (CharmDeed)f.Twist == CharmDeed.Haste)), ("found_charm", One("found_charm", f => (Moment)f.Deed == Moment.Parry)), ("found_charm", One("found_charm", f => (Moment)f.Deed == Moment.Kill)) })
+        foreach (var (id, find) in new[] { ("found_shield", One("found_shield", f => f.Form == BladeForm.Kite)), ("found_hat", One("found_hat", f => f.Form == BladeForm.ClosedHelm)), ("found_hat", One("found_hat", f => f.Form == BladeForm.WideHat)), ("found_charm", One("found_charm", f => (Moment)f.Deed == Moment.Fall && (CharmDeed)f.Twist == CharmDeed.Haste)), ("found_charm", One("found_charm", f => (Moment)f.Deed == Moment.Parry)), ("found_charm", One("found_charm", f => (Moment)f.Deed == Moment.Kill)) })
         {
             foreach (int w in Get(id, find))
                 yield return w;
@@ -127,8 +129,26 @@ public sealed class LootPilot : IPilot
         foreach (var (id, some) in new[] { ("found_bow", FindGrade.Relic), ("found_staff", FindGrade.Wonder), ("found_club", FindGrade.Odd), ("found_engine", FindGrade.Relic), ("found_ball", FindGrade.Wonder) })
             foreach (int w in Get(id, One(id, _ => true, some)))
                 yield return w;
+        // --- Dyes, dragged onto the hat that it wears
+        int head = _session.Pack.SlotFor(WornOn.Head);
+        _session.GiveItem(Item("berries").Index, 2);
+        _session.GiveItem(Item("sulfur").Index, 2);
         WantsPack = true;
         yield return 60;
+        foreach (var (dye, right) in new[] { ("berries", false), ("sulfur", true) })
+        {
+            // Metal only takes the second.
+            var before = _session.Pack.All[head].Find;
+            int color = Item(dye).Dyes, from = Slot(s => s.Item == Item(dye).Index);
+            bool takes = before.Takes(color, right);
+            Drags = (from, head, right);
+            yield return 1;
+            Drags = null;
+            yield return 40;
+            var after = _session.Pack.All[head].Find;
+            if (from < 0 || after != (takes ? before.Dye(color, right) : before))
+                _problems.Add($"{dye} dyed {before} into {after}");
+        }
         Picture = "loot-pack";
         yield return 5;
         WantsPack = false;
