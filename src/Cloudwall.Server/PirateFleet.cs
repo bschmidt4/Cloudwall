@@ -214,23 +214,29 @@ public static class PirateFleet
     }
 
     private static readonly Dictionary<string, Action<Yard>> Ships = new() { ["sloop"] = Sloop, ["brig"] = Brig, ["frigate"] = Frigate, ["galleon"] = Galleon };
+    /// <summary>Those that were thought up by hand, for checks. All that come by themselves are from <see cref="PirateYard"/>, and called by their size and a number.</summary>
     public static IReadOnlyCollection<string> Names => Ships.Keys;
+
+    /// <summary>One of a size, counted from 0 for the smallest, that nobody has seen before.</summary>
+    public static string New(int size, Random dice) => $"{PirateYard.Sizes[size % PirateYard.Sizes.Length].Name}-{dice.Next(1_000_000)}";
+
+    /// <summary>What people call it, without its number.</summary>
+    public static string KindOf(string name) => name.LastIndexOf('-') is var at and > 0 && int.TryParse(name.AsSpan(at + 1), out _) ? name[..at] : name;
 
     /// <summary>Which one comes next. The more people are up there, the larger they are.</summary>
     public static string Pick(int people, Random dice)
     {
         float more = Math.Min(people, 6);
-        (string Name, float Chance)[] all = [("sloop", 4f), ("brig", 3f), ("frigate", 0.8f + more * 0.5f), ("galleon", 0.3f + more * 0.4f)];
-        float roll = dice.NextSingle() * all.Sum(s => s.Chance);
-        foreach (var (name, chance) in all)
-            if ((roll -= chance) < 0f)
-                return name;
-        return all[0].Name;
+        float Chance(PirateYard.Size size) => size.Alone + (size.Crowded - size.Alone) * (more - 1f) / 5f;
+        float at = dice.NextSingle() * PirateYard.Sizes.Sum(Chance);
+        return New(Math.Max(0, Array.FindIndex(PirateYard.Sizes, size => (at -= Chance(size)) < 0f)), dice);
     }
 
     /// <summary>The pieces of one, in no order. Throws if there is no such ship or item.</summary>
     public static List<(PieceKind Kind, Place At)> PiecesOf(string name, GameData data)
     {
+        if (!Ships.ContainsKey(name) && KindOf(name) is var kind && Array.Find(PirateYard.Sizes, s => s.Name == kind) is { } size)
+            return PirateYard.Build(size, int.Parse(name.AsSpan(kind.Length + 1)), data) ?? PiecesOf("sloop", data);
         var yard = new Yard();
         Ships[name](yard);
         return [.. yard.All.Select(p => (data.PieceOf(data.Find(p.Item)) ?? throw new InvalidDataException($"There is no piece called {p.Item}."), p.At))];

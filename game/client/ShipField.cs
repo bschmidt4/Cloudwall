@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Cloudwall.Game.Client.Scenery;
 using Cloudwall.Game.World;
+using Cloudwall.Shared;
 using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
@@ -39,8 +40,18 @@ public partial class ShipField(ClientSession session) : Node3D
     }
 
     private readonly Dictionary<ushort, Drawn> _drawn = [];
-    /// <summary>What the player who is at the helm presses right now, so that the wheel needn't wait for the server.</summary>
-    public int Rudder { get; set; }
+    /// <summary>The wheel of the ship that the player steers, so that it needn't wait for the server.</summary>
+    private ShipWheel _wheel;
+    private int _leftAlone;
+
+    /// <summary>What the player at the helm presses in this tick. Once they have let go for a while, the server knows better.</summary>
+    public void TurnWheel(int press)
+    {
+        _wheel.Turn(press);
+        _leftAlone = press == 0 ? _leftAlone + 1 : 0;
+        if (_leftAlone > SimConfig.TickRate)
+            _wheel.At = session.StateOf(session.Predicted.Frame).Rudder;
+    }
 
     public ShipField() : this(null!) { }
 
@@ -251,7 +262,7 @@ public partial class ShipField(ClientSession session) : Node3D
             if (its.Wheel is not { } wheel)
                 continue;
             bool mine = session.Predicted is { Burden: Burden.Helm } me && me.Frame == ship.Id;
-            float turned = Mathf.MoveToward(its.Turned, (mine ? Rudder : state.Rudder) * 2.4f, passed * 4f);
+            float turned = Mathf.MoveToward(its.Turned, (float)(mine ? _wheel.At : state.Rudder) / ShipWheel.Most * 2.4f, passed * 4f);
             // To the right as seen from behind it
             wheel.RotateObjectLocal(Vector3.Back, its.Turned - turned);
             its.Turned = turned;

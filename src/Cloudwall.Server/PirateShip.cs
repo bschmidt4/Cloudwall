@@ -43,14 +43,14 @@ public static class PirateShip
 }
 
 /// <summary>What creatures can walk on aboard: all decks and stairs, as far as they are still there.</summary>
-internal sealed class Deck(Ship ship) : IFooting
+internal sealed class Deck(Building hull) : IFooting
 {
-    public float GroundAt(float x, float z) => Decks.TopAt(ship.Home, x, z);
-    public bool Covers(Vector2 at, float reach) => Decks.Covers(ship.Home, at, GroundAt(at.X, at.Y), reach);
-    public float GroundNear(float x, float z, float near) => Decks.NearAt(ship.Home, x, z, near);
-    public float GroundOn(float x, float z, int level) => Decks.OnLevel(ship.Home, x, z, level);
-    public float Follow(in Leg leg, double tick) => Decks.Follow(ship.Home, leg, tick);
-    public bool CoversAt(Vector2 at, float height, float reach) => Decks.Covers(ship.Home, at, height, reach);
+    public float GroundAt(float x, float z) => Decks.TopAt(hull, x, z);
+    public bool Covers(Vector2 at, float reach) => Decks.Covers(hull, at, GroundAt(at.X, at.Y), reach);
+    public float GroundNear(float x, float z, float near) => Decks.NearAt(hull, x, z, near);
+    public float GroundOn(float x, float z, int level) => Decks.OnLevel(hull, x, z, level);
+    public float Follow(in Leg leg, double tick) => Decks.Follow(hull, leg, tick);
+    public bool CoversAt(Vector2 at, float height, float reach) => Decks.Covers(hull, at, height, reach);
 }
 
 /// <summary>Where a crew works on a ship, whatever it is built like. All along its own axes.</summary>
@@ -65,9 +65,9 @@ internal sealed class Stations
 
     private const float BehindWheel = -0.1f, BehindGun = 0.55f, Spread = 2.2f;
 
-    public Stations(Ship ship)
+    public Stations(Building hull)
     {
-        var deck = new Deck(ship);
+        var deck = new Deck(hull);
         Vector2 InCell(Piece p, float back)
         {
             // The way it is turned to is the side of the cell that it stands against.
@@ -76,10 +76,10 @@ internal sealed class Stations
         }
         bool Fits(Vector2 at, int level) => deck.GroundAt(at.X, at.Y) == level * PieceForm.Grid && !deck.Covers(at, 0.4f);
 
-        if (ship.Helm is { } wheel && InCell(wheel, BehindWheel) is var steers && Fits(steers, wheel.At.Level))
+        if (hull.Pieces.FirstOrDefault(p => p.Shape == PieceShape.Helm) is { } wheel && InCell(wheel, BehindWheel) is var steers && Fits(steers, wheel.At.Level))
             Helm = (steers, 0f);
         var guns = new List<(uint, Vector2, float, int)>();
-        foreach (var gun in ship.Home.Pieces.Where(p => PieceForm.IsGun(p.Shape)).OrderBy(p => p.At.Z).ThenBy(p => p.At.X))
+        foreach (var gun in hull.Pieces.Where(p => PieceForm.IsGun(p.Shape)).OrderBy(p => p.At.Z).ThenBy(p => p.At.X))
         {
             float faces = ShipCannon.Straight(gun);
             if (InCell(gun, BehindGun) is var at && Fits(at, gun.At.Level))
@@ -89,11 +89,11 @@ internal sealed class Stations
 
         // Always the place that is furthest from all others, and rather one that is high up or at an end of the ship.
         var free = new List<(Vector2 At, float Good)>();
-        foreach (var (x, z) in ship.Home.Pieces.Where(p => p.Shape is PieceShape.Keel or PieceShape.Floor).Select(p => (p.At.X, p.At.Z)).Distinct())
+        foreach (var (x, z) in hull.Pieces.Where(p => p.Shape is PieceShape.Keel or PieceShape.Floor).Select(p => (p.At.X, p.At.Z)).Distinct())
         {
             var at = new Vector2(x, z) * PieceForm.Grid;
             float ground = deck.GroundAt(at.X, at.Y);
-            if (ground % PieceForm.Grid == 0f && Fits(at, (int)(ground / PieceForm.Grid)) && ship.Home.At(new Slot(SlotKind.Volume, x, (int)(ground / PieceForm.Grid), z))?.Shape != PieceShape.Stairs)
+            if (ground % PieceForm.Grid == 0f && Fits(at, (int)(ground / PieceForm.Grid)) && hull.At(new Slot(SlotKind.Volume, x, (int)(ground / PieceForm.Grid), z))?.Shape != PieceShape.Stairs)
                 free.Add((at, ground * 0.3f + MathF.Abs(at.Y) * 0.1f));
         }
         var taken = guns.Select(g => g.Item2).ToList();

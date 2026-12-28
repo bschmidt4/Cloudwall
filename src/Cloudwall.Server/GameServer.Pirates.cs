@@ -70,7 +70,7 @@ public sealed partial class GameServer
         public readonly Dictionary<uint, uint> Loaded = [];
         /// <summary>Which piece of the other ship they aim at, until they have fired.</summary>
         public uint AimsAt;
-        public readonly Stations Stations = new(ship);
+        public readonly Stations Stations = new(ship.Home);
         /// <summary>How many they were at first.</summary>
         public readonly int Full = crew.Members.Count;
         /// <summary>Which side they turn to someone, 1 for the right and -1 for the left, and since when.</summary>
@@ -184,19 +184,29 @@ public sealed partial class GameServer
         }
         else if (_rivalsAt != 0 && CurrentTick >= _rivalsAt)
         {
-            _rivalsAt = 0;
-            if (_pirates.Count == 1)
-                Appear(rules);
+            if (_pirates.Count != 1 || Appear(rules))
+                _rivalsAt = 0;
         }
     }
 
     /// <summary>Takes a ship out of the world that nobody sees.</summary>
     private void Scrap(Ship ship) => LoseShip(ship, DeathCause.Lost);
 
+    /// <summary>The next ship. Thinking one up takes longer than a tick, so that happens beside everything else.</summary>
+    private Task<List<(PieceKind Kind, Place At)>>? _drawn;
+
     /// <summary>A ship comes from somewhere out of sight.</summary>
-    private void Appear(PirateRules rules)
+    /// <returns>Whether it is not still being thought up.</returns>
+    private bool Appear(PirateRules rules)
     {
         var up = _players.Values.Where(InTheSky).ToList();
+        if (_drawn == null)
+        {
+            string name = _options.Pirates == true ? "brig" : PirateFleet.Pick(up.Count, Random.Shared);
+            _drawn = name == "brig" ? Task.FromResult(PirateFleet.PiecesOf(name, _options.Data)) : Task.Run(() => PirateFleet.PiecesOf(name, _options.Data));
+        }
+        if (!_drawn.IsCompleted)
+            return false;
         var near = up[Random.Shared.Next(up.Count)].World;
         var (low, high) = Cliffs;
         for (int tries = 0; tries < 12; tries++)
@@ -207,18 +217,24 @@ public sealed partial class GameServer
             if (FromLand(at) is < FromCliffs * 1.5f or > Furthest - FromEnd || _options.Pirates != true && _players.Values.Any(p => Vector3.Distance(p.World, at) < ComesFrom)
                 || IslandBeside(at, 60f, CurrentTick) != null || _ships.Values.Any(s => Vector3.Distance(Under(s).Middle, at) < 80f))
                 continue;
-            if (AddPirates(at, Captain.HeadingTo(new Vector2(near.X - at.X, near.Z - at.Z)), _options.Pirates == true ? "brig" : PirateFleet.Pick(up.Count, Random.Shared)) != null)
-                return;
+            if (AddPirates(at, Captain.HeadingTo(new Vector2(near.X - at.X, near.Z - at.Z)), _drawn.Result) != null)
+            {
+                _drawn = null;
+                break;
+            }
         }
+        return true;
     }
 
     /// <summary>Puts a pirate ship with its crew there. Null where there can be none.</summary>
-    /// <param name="name">One of <see cref="PirateFleet.Names"/>.</param>
-    public Ship? AddPirates(Vector3 at, float yaw, string name = "brig")
+    /// <param name="name">One of <see cref="PirateFleet.Names"/>, or one like <see cref="PirateFleet.New"/> makes.</param>
+    public Ship? AddPirates(Vector3 at, float yaw, string name = "brig") => AddPirates(at, yaw, PirateFleet.PiecesOf(name, _options.Data));
+
+    private Ship? AddPirates(Vector3 at, float yaw, List<(PieceKind Kind, Place At)> pieces)
     {
         if (PirateRules is not { } rules)
             return null;
-        var ship = Launch(PirateFleet.PiecesOf(name, _options.Data), at, yaw, PirateOwner);
+        var ship = Launch(pieces, at, yaw, PirateOwner);
         ship.Afloat = true;
         var dice = new Dice((uint)Random.Shared.Next());
         if (ship.Home.Pieces.FirstOrDefault(p => p.Shape == PieceShape.Chest) is { } chest)
@@ -233,7 +249,7 @@ public sealed partial class GameServer
     private WorldCreatures OpenHerd(Ship ship)
     {
         var herd = _herds[ship.Id] = new WorldCreatures(_terrain!.Map, _options.Data.Animals!, (a, b) => _collision.WallBetween(Under(ship).ToWorld(a), Under(ship).ToWorld(b)),
-            ids: () => _nextCreature++, frame: ship.Id, deck: new Deck(ship)) { Shields = (a, b) => InTheWay(Under(ship).ToWorld(a), Under(ship).ToWorld(b)) };
+            ids: () => _nextCreature++, frame: ship.Id, deck: new Deck(ship.Home)) { Shields = (a, b) => InTheWay(Under(ship).ToWorld(a), Under(ship).ToWorld(b)) };
         Follow(herd);
         return herd;
     }
@@ -242,7 +258,7 @@ public sealed partial class GameServer
     {
         var herd = OpenHerd(ship);
         var bandits = Bandits!;
-        var stations = new Stations(ship);
+        var stations = new Stations(ship.Home);
         // A larger ship has more of them: two for every pair of cannons beyond the first.
         int Guns(PieceShape shape) => stations.Guns.Count(g => ship.Hull.Find(g.Gun)?.Piece.Shape == shape);
         int more = Math.Max(0, Guns(PieceShape.Cannon) / 2 - 1), boards = Guns(PieceShape.Ballista) > 0 ? 1 : 0;
@@ -279,6 +295,7 @@ public sealed partial class GameServer
         if (!_pirates.Remove(ship.Id, out var raider))
             return;
         (ship.Owner, ship.Throttle, ship.Empty) = (PrizeOwner, 0f, 0);
+        ship.Wheel.Straighten();
         _piratesFrom = NextPirates();
         Vector3 at = Under(ship).Middle;
         foreach (var p in _players.Values)

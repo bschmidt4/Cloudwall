@@ -63,6 +63,33 @@ public sealed partial class FleetTests
     }
 
     [Theory]
+    [InlineData("cutter-", 8)]
+    [InlineData("schooner-", 8)]
+    [InlineData("corsair-", 5)]
+    [InlineData("man-of-war-", 5)]
+    public void The_crew_of_a_ship_that_was_thought_up_has_a_place_for_everyone(string size, int all)
+    {
+        for (int i = 0; i < all; i++)
+        {
+            var s = Wild();
+            var ship = s.Server.AddPirates(Beyond(s, 500f).At, 0f, size + i)!;
+            Assert.All(ship.Home.Pieces, p => Assert.True(p.Strength > 0, $"{size}{i}: {p.Shape} at {p.At}"));
+            Assert.InRange((float)ship.Shape.LiftGrams / (ship.Shape.Grams + ship.Cargo), 1.05f, 2f);
+            var crew = CrewOf(s, ship);
+            Assert.InRange(crew.Count, 5, 14);
+            s.Run(30);
+            var deck = new Deck(ship.Home);
+            Assert.All(crew, c =>
+            {
+                Assert.True(c.AtPost(s.Server.CurrentTick), size + i);
+                Assert.Equal(0f, deck.GroundAt(c.Home.X, c.Home.Y) % 3f);
+                Assert.False(deck.Covers(c.Home, 0.35f), $"{size}{i}: {c.Home} is inside of something");
+            });
+            Assert.NotEmpty(s.Server.InsideOf(Part(ship, PieceShape.Chest)));
+        }
+    }
+
+    [Theory]
     [InlineData("sloop", 2, 6)]
     [InlineData("brig", 4, 7)]
     [InlineData("frigate", 8, 11)]
@@ -76,13 +103,13 @@ public sealed partial class FleetTests
         Assert.InRange((float)ship.Shape.LiftGrams / (ship.Shape.Grams + ship.Cargo), 1.05f, 2f);
         var crew = CrewOf(s, ship);
         Assert.Equal(people, crew.Count);
-        var stations = new Stations(ship);
+        var stations = new Stations(ship.Home);
         Assert.NotNull(stations.Helm);
         Assert.Equal(guns, stations.Guns.Count);
         Assert.Equal(guns / 2, stations.Guns.Count(g => g.Side == 1));
         s.Run(30);
         // Nobody stands inside of anything, and all are where they belong.
-        var deck = new Deck(ship);
+        var deck = new Deck(ship.Home);
         Assert.All(crew, c =>
         {
             Assert.True(c.AtPost(s.Server.CurrentTick));
@@ -105,9 +132,9 @@ public sealed partial class FleetTests
         var crew = CrewOf(s, ship);
         // Someone who stands still at the bow, with too much health to die of it
         var bow = crew.Where(c => c.Rules.Attack!.Range == 0f).ToDictionary(c => c, c => c.Trail.At(s.Server.CurrentTick));
-        var stations = new Stations(ship);
+        var stations = new Stations(ship.Home);
         var at = stations.Lookouts.MinBy(l => l.At.Y).At;
-        var ann = Sailor(s, ship, "Ann", new(at.X, new Deck(ship).GroundAt(at.X, at.Y) + 0.05f, at.Y));
+        var ann = Sailor(s, ship, "Ann", new(at.X, new Deck(ship.Home).GroundAt(at.X, at.Y) + 0.05f, at.Y));
         int left = 0, near = 0;
         for (int i = 0; i < 12 * 30; i++)
         {

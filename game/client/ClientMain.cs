@@ -1475,7 +1475,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _trail.Enqueue($"{_previous.Frame}:{_previous.Position.X:0.0}/{_previous.Position.Y:0.0}/{_previous.Position.Z:0.0} {_previous.Velocity.Y:0}{(_previous.Grounded ? "" : "~")}");
         }
         var (move, yaw, buttons) = _autopilot?.Decide(_clock) ?? ReadControls();
-        _ships.Rudder = Mathf.Abs(move.X) > 0.01f ? Mathf.Sign(move.X) : 0;
+        _ships.TurnWheel(_session.Predicted.Burden == Burden.Helm && Mathf.Abs(move.X) > 0.01f ? Mathf.Sign(move.X) : 0);
         _yaw = yaw;
         if (_autopilot == null && Input.MouseMode == Input.MouseModeEnum.Visible && !_welcomed)
             Input.MouseMode = Input.MouseModeEnum.Captured;
