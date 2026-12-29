@@ -108,6 +108,22 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
                 float since = Of(3).ToFloat();
                 _acts.Add((age, _) => chest.Show(since, age));
                 break;
+            // Any chest: look/Shape/Place/grade/seed/Full, or .../Opening/1.2 for a moment of it, or .../Swing/0.5
+            case "look":
+                node.Scale = Vector3.One * 1.55f;
+                var known = new Shared.World.ChestLook(Enum.Parse<Shared.World.ChestShape>(Of(1)), Enum.Parse<Shared.World.ChestPlace>(Of(2)), (Shared.Items.ChestLight)Of(3).ToInt(), (ushort)Of(4).ToInt());
+                if (Of(5) == "Swing")
+                {
+                    var parts = ChestMaker.Make(known);
+                    parts.Open(Of(6).ToFloat());
+                    node.AddChild(parts.Body);
+                    break;
+                }
+                var shut = new ChestModel(Of(5) == "0" ? CacheState.Full : Enum.Parse<CacheState>(Of(5)), known.Grade, look: known);
+                node.AddChild(shut);
+                float at = Of(6).ToFloat();
+                _acts.Add((age, _) => shut.Show(at, age));
+                break;
             // A trader behind their stand, by the same number: stall/123
             case "stall":
                 var owner = new Shared.World.Caravan((uint)Of(1).ToInt());

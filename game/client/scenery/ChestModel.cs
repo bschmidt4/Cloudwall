@@ -9,8 +9,8 @@ using Godot;
 namespace Cloudwall.Game.Client.Scenery;
 
 /// <summary>
-/// The chest of a ruin. Its lid stands open once it is empty. It isn't solid; the ruin sees to that. While someone opens it, light pours out from
-/// under the lid, stronger the better its best thing is. A strange fruit rises out of it and stays in the air above.
+/// A chest somewhere in the world, or what serves as one; see <see cref="ChestMaker"/>. It stands open once it is empty. It isn't solid; the ruin sees to
+/// that. While someone opens it, light pours out of it, stronger the better its best thing is. A strange fruit rises out of it and stays in the air above.
 /// </summary>
 public partial class ChestModel : Node3D
 {
@@ -22,7 +22,9 @@ public partial class ChestModel : Node3D
 
     /// <summary>All of it that rocks, which is everything but the fruit above it.</summary>
     private readonly Node3D _body = new();
-    private readonly Node3D _lid;
+    private readonly ChestParts _made;
+    /// <summary>Its opening, and what shines out of it. It is turned toward the front if that is where it opens.</summary>
+    private readonly Node3D _mouth;
     private readonly bool _opens;
     private readonly ChestLight _light;
     private readonly Node3D? _fruit;
@@ -40,21 +42,18 @@ public partial class ChestModel : Node3D
     public ChestModel() : this(CacheState.Full) { }
 
     /// <param name="fruit">What hangs above it, or will once it has opened.</param>
-    public ChestModel(CacheState state, ChestLight light = ChestLight.Plain, Node3D? fruit = null, Color? glow = null)
+    /// <param name="look">Null for the one that all of them were at first.</param>
+    public ChestModel(CacheState state, ChestLight light = ChestLight.Plain, Node3D? fruit = null, Color? glow = null, ChestLook? look = null)
     {
         (_opens, _light) = (state == CacheState.Opening, light);
         _color = fruit != null && glow is { } own ? own.Lerp(Colors.White, 0.25f)
             : light switch { ChestLight.Wonder => new Color(1f, 0.5f, 0.92f), ChestLight.Relic => new Color(1f, 0.76f, 0.22f), ChestLight.Good => new Color(0.5f, 0.88f, 1f), _ => new Color(1f, 0.9f, 0.66f) };
-        float high = Size.Y * Seam;
         AddChild(_body);
         AddChild(_fan);
-        _body.AddChild(Arts.Fit("chest-ruin-base", Size with { Y = high }, 180));
-        _body.AddChild(new MeshInstance3D { Mesh = Handmade.Box(Size.X * 0.92f, 0.02f, Size.Z * 0.86f), MaterialOverride = Arts.Stuff("canvas", new Color(0.09f, 0.05f, 0.06f)), Position = new Vector3(0, high - 0.03f, 0) });
-        _lid = new Node3D { Position = new Vector3(0, high, -Size.Z / 2f), Rotation = new Vector3(state is CacheState.Empty or CacheState.Offers ? -Open : 0f, 0, 0) };
-        _body.AddChild(_lid);
-        var top = Arts.Fit("chest-ruin-lid", Size with { Y = Size.Y - high }, 180);
-        top.Position += new Vector3(0, 0, Size.Z / 2f);
-        _lid.AddChild(top);
+        _made = look is { Shape: not ChestShape.Old } known ? ChestMaker.Make(known) : First();
+        _body.AddChild(_made.Body);
+        _body.AddChild(_mouth = new Node3D { Position = _made.Mouth, Rotation = new Vector3(_made.Lean, 0f, 0f) });
+        _made.Open(state is CacheState.Empty or CacheState.Offers ? 1f : 0f);
         if (fruit != null)
         {
             AddChild(_fruit = fruit);
@@ -62,25 +61,44 @@ public partial class ChestModel : Node3D
             fruit.AddChild(Glows.Light(_color, 3f, 0.6f));
         }
         if (_opens)
-            Kindle(high);
+            Kindle();
         if (state != CacheState.Guarded)
             return;
         // Chains all around, and a lock
         var iron = Arts.Stuff("iron", new Color(1.2f, 1.2f, 1.3f), 0.5f);
         void Box(Vector3 of, Vector3 at, Material material) => AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = of }, Position = at, MaterialOverride = material });
-        Box(new Vector3(Size.X + 0.06f, 0.07f, Size.Z + 0.07f), new Vector3(0, Size.Y * 0.45f, 0), iron);
-        Box(new Vector3(0.08f, Size.Y + 0.05f, Size.Z + 0.08f), new Vector3(0, Size.Y / 2f, 0), iron);
-        Box(new Vector3(0.24f, 0.26f, 0.1f), new Vector3(0, Size.Y * 0.45f, Size.Z / 2f + 0.07f), Arts.Stuff("iron", new Color(2.6f, 0.5f, 0.45f), 0.5f));
+        var size = _made.Size;
+        Box(new Vector3(size.X + 0.08f, 0.07f, size.Z + 0.09f), new Vector3(0, size.Y * 0.45f, 0), iron);
+        Box(new Vector3(0.08f, size.Y + 0.07f, size.Z + 0.1f), new Vector3(0, size.Y / 2f, 0), iron);
+        Box(new Vector3(0.24f, 0.26f, 0.1f), new Vector3(0, size.Y * 0.45f, size.Z / 2f + 0.08f), Arts.Stuff("iron", new Color(2.6f, 0.5f, 0.45f), 0.5f));
     }
 
-    /// <summary>Where whoever opens it has their hands, on the front edge of the lid.</summary>
+    /// <summary>The one that all of them were at first.</summary>
+    private static ChestParts First()
+    {
+        float high = Size.Y * Seam;
+        var body = new Node3D();
+        body.AddChild(Arts.Fit("chest-ruin-base", Size with { Y = high }, 180));
+        body.AddChild(new MeshInstance3D { Mesh = Handmade.Box(Size.X * 0.92f, 0.02f, Size.Z * 0.86f), MaterialOverride = Arts.Stuff("canvas", new Color(0.09f, 0.05f, 0.06f)), Position = new Vector3(0, high - 0.03f, 0) });
+        var lid = new Node3D();
+        body.AddChild(lid);
+        var top = Arts.Fit("chest-ruin-lid", Size with { Y = Size.Y - high }, 180);
+        top.Position += new Vector3(0, 0, Size.Z / 2f);
+        lid.AddChild(top);
+        return new ChestParts
+        {
+            Body = body, Movers = [new(lid, share => new Transform3D(new Basis(Vector3.Right, -Open * share), new Vector3(0, high, -Size.Z / 2f)))],
+            Mouth = new Vector3(0, high, 0), Room = new Vector2(Size.X * 0.9f, Size.Z * 0.84f), Lean = 0f, Size = Size, Grips = (new Vector3(Size.X * 0.24f, 0.03f, Size.Z + 0.02f), new Vector3(-Size.X * 0.24f, 0.03f, Size.Z + 0.02f)),
+        };
+    }
+
+    /// <summary>Where whoever opens it has their hands. They face it, so their left is its right.</summary>
     public (Vector3 Left, Vector3 Right) Grips
     {
         get
         {
-            float half = Size.X * 0.24f;
-            // They face it, so their left is its right.
-            return (_lid.ToGlobal(new Vector3(half, 0.03f, Size.Z + 0.02f)), _lid.ToGlobal(new Vector3(-half, 0.03f, Size.Z + 0.02f)));
+            var by = _made.Movers.Count > 0 ? _made.Movers[0].Node : _made.Body;
+            return (by.ToGlobal(_made.Grips.Left), by.ToGlobal(_made.Grips.Right));
         }
     }
 
@@ -90,24 +108,25 @@ public partial class ChestModel : Node3D
         CullMode = BaseMaterial3D.CullModeEnum.Disabled, VertexColorUseAsAlbedo = true,
     };
 
-    private void Kindle(float high)
+    private void Kindle()
     {
         _lamp = Glows.Light(_color, 4f + 1.5f * (int)_light, 0f);
-        _lamp.Position = new Vector3(0, high + 0.35f, 0.1f);
-        _body.AddChild(_lamp);
+        _lamp.Position = new Vector3(0, 0.35f, 0.1f);
+        _mouth.AddChild(_lamp);
         (_ray, _pool) = (Shine(_color), Shine(_color.Lerp(Colors.White, 0.4f)));
         _pool.VertexColorUseAsAlbedo = false;
-        _body.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(Size.X * 0.9f, Size.Z * 0.84f) }, Rotation = new Vector3(-Mathf.Pi / 2f, 0, 0), Position = new Vector3(0, high, 0), MaterialOverride = _pool, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        var room = _made.Room;
+        _mouth.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = room }, Rotation = new Vector3(-Mathf.Pi / 2f, 0, 0), MaterialOverride = _pool, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         // Flat beams that fan out and fade toward their ends, as games of that time drew light
-        _rays = new Node3D { Position = new Vector3(0, high, 0), Scale = new Vector3(1f, 0.001f, 1f) };
-        _body.AddChild(_rays);
+        _rays = new Node3D { Scale = new Vector3(1f, 0.001f, 1f) };
+        _mouth.AddChild(_rays);
         int beams = 7 + 3 * (int)_light;
         float tall = 1.1f + 0.45f * (int)_light;
         var dice = new Dice((uint)(beams * 7919));
         for (int i = 0; i < beams; i++)
         {
             float along = (i + 0.5f) / beams * 2f - 1f, wide = dice.Between(0.05f, 0.13f), long1 = tall * dice.Between(0.65f, 1f);
-            var foot = new Vector3(along * Size.X * 0.4f, 0f, dice.Between(-0.3f, 0.3f) * Size.Z);
+            var foot = new Vector3(along * room.X * 0.44f, 0f, dice.Between(-0.36f, 0.36f) * room.Y);
             var way = new Vector3(along * 0.55f, 1f, dice.Between(-0.15f, 0.4f)).Normalized();
             var tool = new SurfaceTool();
             tool.Begin(Mesh.PrimitiveType.Triangles);
@@ -125,10 +144,10 @@ public partial class ChestModel : Node3D
         }
         _dust = new CpuParticles3D
         {
-            Position = new Vector3(0, high, 0), Emitting = false, Amount = 24 + 22 * (int)_light, Lifetime = 1.1, Direction = Vector3.Up, Spread = 28f, InitialVelocityMin = 0.6f, InitialVelocityMax = 2f, Gravity = new Vector3(0, -0.5f, 0),
-            EmissionShape = CpuParticles3D.EmissionShapeEnum.Box, EmissionBoxExtents = new Vector3(Size.X * 0.4f, 0.02f, Size.Z * 0.35f), ScaleAmountMin = 0.4f, ScaleAmountMax = 1.3f, Mesh = Spark(_color),
+            Emitting = false, Amount = 24 + 22 * (int)_light, Lifetime = 1.1, Direction = Vector3.Up, Spread = 28f, InitialVelocityMin = 0.6f, InitialVelocityMax = 2f, Gravity = new Vector3(0, -0.5f, 0),
+            EmissionShape = CpuParticles3D.EmissionShapeEnum.Box, EmissionBoxExtents = new Vector3(room.X * 0.44f, 0.02f, room.Y * 0.42f), ScaleAmountMin = 0.4f, ScaleAmountMax = 1.3f, Mesh = Spark(_color),
         };
-        _body.AddChild(_dust);
+        _mouth.AddChild(_dust);
     }
 
     /// <summary>Small four-cornered sparks.</summary>
@@ -182,7 +201,7 @@ public partial class ChestModel : Node3D
                 continue;
             // A little too far, and back
             float flown = 1f + 2.3f * back * back * back + 1.3f * back * back;
-            var place = new Vector3(0f, Size.Y * Seam - 0.1f, 0f).Lerp(it.At, flown) + Vector3.Up * 0.035f * k * calm * Mathf.Sin(t * 2.4f + i * 1.3f);
+            var place = (_made.Mouth - Vector3.Up * 0.1f).Lerp(it.At, flown) + Vector3.Up * 0.035f * k * calm * Mathf.Sin(t * 2.4f + i * 1.3f);
             // It turns around twice on its way, and sways a little while it hangs there.
             it.Plate.Face(place, 0.28f * calm * Mathf.Sin(t * 2.1f + i * 0.9f) - 2f * Mathf.Tau * back * back + flip * Mathf.Pi, it.Large * Mathf.Lerp(0.3f, 1f, Mathf.Min(1f, k * 1.6f)));
             it.Real.Transform = new Transform3D(new Basis(Vector3.Up, (flip - 1f) * Mathf.Pi) * shown, place);
@@ -199,7 +218,7 @@ public partial class ChestModel : Node3D
         float back = -0.085f * Swings(t - lifts - 0.12f, 13f, 4.5f);
         // On whichever edge is down, so that it never sinks into the ground
         _body.Rotation = new Vector3(back, 0f, side);
-        _body.Position = new Vector3(0f, Mathf.Sin(Mathf.Abs(side)) * Size.X / 2f + Mathf.Sin(Mathf.Abs(back)) * Size.Z / 2f, 0f);
+        _body.Position = new Vector3(0f, Mathf.Sin(Mathf.Abs(side)) * _made.Size.X / 2f + Mathf.Sin(Mathf.Abs(back)) * _made.Size.Z / 2f, 0f);
     }
 
     /// <summary>Shows it as it is at a moment.</summary>
@@ -213,7 +232,7 @@ public partial class ChestModel : Node3D
             // It sticks, gives way, swings too far and comes back.
             float k = Mathf.Clamp((t - lifts) / 0.42f, 0f, 1f), back = k - 1f;
             float swing = k <= 0f ? 0.035f * Mathf.Max(0f, Mathf.Sin(t * 55f)) * Mathf.Clamp(t / 0.1f, 0f, 1f) : 1f + 2.4f * back * back * back + 1.4f * back * back;
-            _lid.Rotation = new Vector3(-Open * swing, 0, 0);
+            _made.Open(swing);
             Rock(t, lifts, last);
             float shines = Mathf.SmoothStep(lifts, lifts + 0.35f, t) * (1f - Mathf.SmoothStep(ends - 0.6f, ends, t));
             // Brighter for a moment as each thing leaves, most of all with the last
@@ -236,7 +255,7 @@ public partial class ChestModel : Node3D
         float risen = _opens ? Mathf.Clamp((t - last + 0.25f) / 0.75f, 0f, 1f) : 1f;
         float up = 1f - (1f - risen) * (1f - risen) * (1f - risen);
         _fruit.Visible = risen > 0f;
-        _fruit.Position = new Vector3(0f, Mathf.Lerp(Size.Y * Seam - 0.15f, FruitHigh, up) + 0.05f * up * (float)Math.Sin(clock * 1.7), 0f);
+        _fruit.Position = (_made.Mouth - Vector3.Up * 0.15f).Lerp(new Vector3(0f, FruitHigh, 0f), up) + Vector3.Up * 0.05f * up * (float)Math.Sin(clock * 1.7);
         _fruit.Rotation = new Vector3(0f, (float)(clock * 0.8 % Math.Tau) + 7f * (1f - up), 0f);
     }
 }

@@ -59,7 +59,7 @@ public enum CacheState : byte
     Offers,
 }
 
-/// <summary>What a loose object looks like and how large it is. Trunks remember which tree they were, and horses their coat.</summary>
+/// <summary>What a loose object looks like and how large it is. Trunks remember which tree they were, horses their coat, and chests their look.</summary>
 /// <param name="Size">Hundredths of the tree's scale.</param>
 public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = default, byte Variant = 0, byte Size = 0)
 {
@@ -73,6 +73,8 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
     public static ObjectForm Campfire => new(ObjectKind.Campfire);
     public static ObjectForm Cannon => new(ObjectKind.Cannon);
     public static ObjectForm Cache => new(ObjectKind.Cache);
+    /// <summary>A chest that looks like this.</summary>
+    public static ObjectForm CacheOf(ChestLook look) => new(ObjectKind.Cache, (PropKind)(look.Details & 255), (byte)(look.Details >> 8), (byte)(look.Details >> 16));
     public static ObjectForm BoatOf(BoatKind kind) => new(ObjectKind.Boat, Variant: (byte)kind);
     public static ObjectForm CampOf(CampThing thing) => new(ObjectKind.Camp, Variant: (byte)thing);
     /// <summary>Something a trader puts up, in two colors. See <see cref="Items.Find.PaintOf"/>.</summary>
@@ -82,6 +84,9 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
 
     /// <summary>Everything about something that flies.</summary>
     public FlyerKind Flyer => new(Details);
+
+    /// <summary>Everything about a chest.</summary>
+    public ChestLook Look => ChestLook.From(Details) ?? default;
 
     /// <summary>Everything about a boat.</summary>
     public BoatKind Boat => (BoatKind)Variant;
@@ -145,7 +150,7 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
     }
 
     /// <summary>Everything but the kind, in one number for saving.</summary>
-    public uint Details => (uint)(Kind switch { ObjectKind.Trunk or ObjectKind.Flyer => (byte)Tree | Variant << 8 | Size << 16, ObjectKind.Camp => Variant << 8 | Size << 16, ObjectKind.Horse or ObjectKind.Boat => Variant << 8, _ => 0 });
+    public uint Details => (uint)(Kind switch { ObjectKind.Trunk or ObjectKind.Flyer or ObjectKind.Cache => (byte)Tree | Variant << 8 | Size << 16, ObjectKind.Camp => Variant << 8 | Size << 16, ObjectKind.Horse or ObjectKind.Boat => Variant << 8, _ => 0 });
 
     /// <summary>Returns null if there can be no such thing.</summary>
     public static ObjectForm? From(byte kind, uint details)
@@ -153,7 +158,8 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
         var form = new ObjectForm((ObjectKind)kind, (PropKind)(byte)details, (byte)(details >> 8), (byte)(details >> 16));
         bool ok = form.Kind switch
         {
-            ObjectKind.Log or ObjectKind.Drop or ObjectKind.Cart or ObjectKind.Bench or ObjectKind.Campfire or ObjectKind.Cache or ObjectKind.Cannon => details == 0,
+            ObjectKind.Log or ObjectKind.Drop or ObjectKind.Cart or ObjectKind.Bench or ObjectKind.Campfire or ObjectKind.Cannon => details == 0,
+            ObjectKind.Cache => ChestLook.From(details) != null,
             ObjectKind.Boat => form.Variant < Hull.Kinds && details >> 16 == 0 && (byte)details == 0,
             ObjectKind.Camp => form.Variant < CampShape.Things && details >> 24 == 0 && (byte)details == 0 && (form.Size == 0 || CampShape.IsDyed(form.Variant) && (form.Size & 15) < Items.Find.Colors && form.Size >> 4 < Items.Find.Colors),
             ObjectKind.Flyer => details < FlyerKind.Seeds,
@@ -171,7 +177,7 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
             w.VarUInt(Details);
     }
 
-    private static bool HasDetails(ObjectKind kind) => kind is ObjectKind.Trunk or ObjectKind.Horse or ObjectKind.Boat or ObjectKind.Camp or ObjectKind.Flyer;
+    private static bool HasDetails(ObjectKind kind) => kind is ObjectKind.Trunk or ObjectKind.Horse or ObjectKind.Boat or ObjectKind.Camp or ObjectKind.Flyer or ObjectKind.Cache;
 
     /// <summary>Returns null if the message is damaged.</summary>
     public static ObjectForm? Read(ref PacketReader r)

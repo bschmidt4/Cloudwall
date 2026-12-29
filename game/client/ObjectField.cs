@@ -246,7 +246,7 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
     private ChestModel Chest(RemoteObject item)
     {
         var fruit = item.Items.Empty ? null : Things.Of(session.Data.KindOf(item.Items), session.Data);
-        var chest = new ChestModel(item.State, item.Opening?.Light ?? ChestLight.Plain, fruit, item.Items.Empty ? null : Blades.ColorOf(session.Data.KindOf(item.Items).Color));
+        var chest = new ChestModel(item.State, item.Opening?.Light ?? ChestLight.Plain, fruit, item.Items.Empty ? null : Blades.ColorOf(session.Data.KindOf(item.Items).Color), item.Form.Look);
         if (item.Opening is { } opening)
             chest.Fill([.. opening.Flies.Select((s, i) => (new ItemPlate(session.Data.KindOf(s), session.Data.ColorOf(s)), Pile(item.Id + (uint)i, s), ColorOf(s)))], opening.Wide, opening.Turn);
         return chest;
