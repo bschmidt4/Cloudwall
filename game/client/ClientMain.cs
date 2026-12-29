@@ -52,6 +52,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private FireView _fire = null!;
     private FishView _fish = null!;
     private ChargeField _charges = null!;
+    private RocketField _rockets = null!;
     private GunField _guns = null!;
     /// <summary>What a mooring post told about their ships, and until when it is shown.</summary>
     private (IReadOnlyList<ShipSpot> All, double Until) _spots = ([], 0.0);
@@ -246,6 +247,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 _others.GetValueOrDefault(by)?.Swing();
         };
         AddChild(_charges = new ChargeField(_session, _collision));
+        AddChild(_rockets = new RocketField(_session, _collision, () => _clock));
         AddChild(_magic = new MagicField(_session, _charges));
         AddChild(_ropes = new RopeField(_session, _charges, _collision));
         AddChild(_flyers);
@@ -403,6 +405,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "rower" or "passenger" or "stabler" ? new RidePilot(_session, role)
                     : role is "merchant" or "debtor" ? new TradePilot(_session, role, _trade, Prompt)
                     : role is "customer" or "nightowl" or "stallgoer" or "stroller" ? new ShopPilot(_session, role, _stalls, _trade, Prompt)
+                    : role is "igniter" or "beholder" ? new RocketPilot(_session, role, _rockets)
                     : role is "gesturer" or "audience" ? new GesturePilot(_session, role, () => _others.Values.FirstOrDefault(), _gestures)
                     : role is "avenger" ? new BanditPilot(_session, Prompt, () => _hud.Jobs.Text)
                     : role is "shipwright" or "stowaway" or "salvager" ? new ShipwrightPilot(_session, role)
@@ -539,7 +542,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             _hud.Say("You have no arrows.", 2f);
         }
-        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && (_fish.Click() || _charges.Click() || _guns.Click() || _luck.Click()))
+        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && (_fish.Click() || _charges.Click() || _rockets.Click() || _guns.Click() || _luck.Click()))
         {
             _ignoreClick = true;
         }
@@ -1378,7 +1381,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             return Lines(garden.Prompt, BuildLine);
         if (_target == null)
             return _pack.Visible ? ""
-                : Robs ? Lines(BodyPrompt, BuildLine) : Lines(CanRob ? "" : BodyPrompt, _charges.Prompt, _guns.Prompt, _magic.Prompt, _luck.Prompt, _ropes.Prompt, _garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : ShowsFire ? _fire.Prompt : "",
+                : Robs ? Lines(BodyPrompt, BuildLine) : Lines(CanRob ? "" : BodyPrompt, _charges.Prompt, _rockets.Prompt, _guns.Prompt, _magic.Prompt, _luck.Prompt, _ropes.Prompt, _garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : ShowsFire ? _fire.Prompt : "",
                     !_haul.CanAct && !AtBench && _canDrink && !(AtFire && _fire.CanAct) ? _session.Vitals is not { Water: < Vitals.Enough } ? "E: fill your flask" : _session.Pack.Thirsty ? "E: drink and fill your flask" : "E: drink" : "",
                     AtFire && !_fire.Fire!.Belongs && !AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the fire apart" : "",
                     FoodInHand is { } food && _session.Vitals!.Value.Wants(food, _session.InHand!.Cures) ? $"Click: {(_session.InHand!.Holds > 0 ? "drink from" : "eat")} {_session.Data.NameOf(_session.Pack.Slots[_session.Hand]).ToLowerInvariant()} ({FireView.Describe(food)})" : "", FruitInHand ? _session.Powers.Gift.Made ? "" : "Click: eat the strange fruit. Nobody knows what it does" : "", EssenceInHand is { } power && _session.Gains(power) ? $"Click: take in the {_session.InHand!.Name.ToLowerInvariant()}" : "", _build?.Prompt,
@@ -1390,7 +1393,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     }
 
     /// <summary>What a click or X would do to a building or rock, which matters even with something to pick up in front of it.</summary>
-    private string? BuildLine => _pack.Visible ? "" : Lines(_charges.Prompt, _guns.Prompt, _magic.Prompt, _ropes.Prompt, WorkLine);
+    private string? BuildLine => _pack.Visible ? "" : Lines(_charges.Prompt, _rockets.Prompt, _guns.Prompt, _magic.Prompt, _ropes.Prompt, WorkLine);
     private string? WorkLine => _work is { AtRock: true } work ? work.Prompt : _work is { AtPiece: true } breaks ? Lines(breaks.Prompt, _build?.Prompt) : _build?.Prompt;
 
     /// <summary>The hand of whoever is awake and nearest to some place, or null if nobody is close.</summary>

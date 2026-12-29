@@ -10,7 +10,7 @@ public static class Handmade
     /// <summary>One of these, or null if it isn't made here.</summary>
     public static Mesh? Find(string id) => id switch
     {
-        "pick-stone" => Pick(), "staff" => Staff(), "grapple" => Grapple(), "wheel" => Wheel(), "log" => Log(), "stone" => Stone(), "branch" => Branch(), "arrow" => Arrow(), "keg" => Keg(), "sack" => Sack(), "mask-reed" => Mask(),
+        "pick-stone" => Pick(), "staff" => Staff(), "grapple" => Grapple(), "wheel" => Wheel(), "log" => Log(), "stone" => Stone(), "branch" => Branch(), "arrow" => Arrow(), "keg" => Keg(), "rocket_red" => Rocket(1f, 0.26f, 0.2f), "rocket_gold" => Rocket(1f, 0.74f, 0.2f), "rocket_green" => Rocket(0.32f, 0.85f, 0.35f), "rocket_blue" => Rocket(0.28f, 0.55f, 1f), "sack" => Sack(), "mask-reed" => Mask(),
         _ => null,
     };
 
@@ -185,6 +185,17 @@ public static class Handmade
         .Add(Box(0.004f, 0.09f, 0.16f), Arts.Stuff("canvas", new Color(0.9f, 0.3f, 0.22f)), new Vector3(0, 0, 0.29f))
         .Add(Box(0.09f, 0.004f, 0.16f), Arts.Stuff("canvas", new Color(0.9f, 0.3f, 0.22f)), new Vector3(0, 0, 0.29f))
         .Done();
+
+    /// <summary>A paper tube with a pointed cap on a long stick. Its tip is at -Z, and the hand holds it further down the stick.</summary>
+    private static Mesh Rocket(float r, float g, float b)
+    {
+        var paper = Arts.Stuff("canvas", new Color(r, g, b), 0.5f);
+        var light = Arts.Stuff("canvas", new Color(1.15f, 1.08f, 0.92f), 0.5f);
+        var up = new Vector3(-90, 0, 0);
+        return new Kit().Add(Rod(0.007f, 0.78f, sides: 5), Wood, new Vector3(0, -0.032f, -0.02f), up).Add(Rod(0.035f, 0.22f, sides: 10), paper, new Vector3(0, 0, -0.3f), up)
+            .Add(Rod(0.0365f, 0.025f, sides: 10), light, new Vector3(0, 0, -0.25f), up).Add(Rod(0.0365f, 0.025f, sides: 10), light, new Vector3(0, 0, -0.35f), up)
+            .Add(Rod(0.046f, 0.1f, 0f, 10), light, new Vector3(0, 0, -0.46f), up).Add(Rod(0.004f, 0.06f, sides: 4), Cord, new Vector3(0.012f, 0, -0.17f), up).Done();
+    }
 
     /// <summary>A bag of several things, tied at the top.</summary>
     private static Mesh Sack()

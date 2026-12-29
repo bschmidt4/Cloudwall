@@ -340,6 +340,10 @@ public enum MessageType : byte
     // And server to client
     /// <summary>Someone does one of those, or stopped: who, and what. The player is only told about their own when something ended it.</summary>
     Gestured = 182,
+    /// <summary>Stick a rocket from a slot of the pack into the ground and light it.</summary>
+    LightRocket = 183,
+    /// <summary>Someone did that: which item, where, how many ticks until it flies up, and what decides how it bursts.</summary>
+    RocketLit = 184,
 }
 
 /// <summary>Why a legendary power did nothing here, or what it did.</summary>

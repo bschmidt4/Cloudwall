@@ -24,6 +24,8 @@ public sealed partial class WorldCreatures
 
     /// <summary>From how near people see what someone means, how near the haughty must be bowed to, and from how near the shy watch someone who sits.</summary>
     private const float Understands = 9f, BowsWithin = 5f, Watches = 18f, SitsBeside = 2.6f;
+    /// <summary>From how far away they watch a rocket.</summary>
+    private const float Delighted = 70f;
     /// <summary>For how long someone must dance or kneel along, and sit still before the shy dare to come.</summary>
     private const uint DanceAlongTicks = 15 * SimConfig.TickRate, PrayAlongTicks = 8 * SimConfig.TickRate, CalmsTicks = 6 * SimConfig.TickRate;
 
@@ -76,6 +78,16 @@ public sealed partial class WorldCreatures
         if (haughty && party.Once(guest.Id, TradeResult.Noticed))
             Tells?.Invoke(party, guest.Id, TradeResult.Noticed, 0);
         return true;
+    }
+
+    /// <summary>A rocket burst above them. Whoever has nothing against strangers cheers, one after the other.</summary>
+    public void Delight(Vector2 below, uint tick)
+    {
+        foreach (var party in Parties)
+            if (Polite(party.Folk) && tick >= party.ScaredUntil)
+                foreach (var c in party.Villagers)
+                    if (c.Mood == Mood.Calm && c.Trail.Latest.Stance != Stance.Sleeps && party.Guide != c.Id && Vector2.Distance(c.Trail.At(tick), below) < Delighted)
+                        (c.Answer, c.AnswerTo, c.AnswerUntil) = (Stance.Cheers, below, tick + 60 + c.Id * 11 % 45);
     }
 
     /// <summary>Counts for how long visitors do the same as everyone there. Call it for each of them.</summary>

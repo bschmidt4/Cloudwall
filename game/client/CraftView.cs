@@ -145,7 +145,7 @@ public partial class CraftView(ClientSession session) : PanelContainer
         return kind.Tool != ToolKind.None || kind.Glide > 0f || kind.Grapple > 0 || kind.Holds > 0 ? Shelf.Tools
             : kind.Worn != WornOn.None ? Shelf.Armor
             : data.Ballista is { } ropes && ropes.Aims.Ball == kind ? Shelf.Ships
-            : kind.Weapon != null || kind.Bow != null || kind.Arrow != null || kind.Loads != null || kind.Spell != null || kind.Blast != null || kind.Stands == ObjectKind.Cannon || data.IsBall(kind)
+            : kind.Weapon != null || kind.Bow != null || kind.Arrow != null || kind.Loads != null || kind.Spell != null || kind.Blast != null || kind.Rocket || kind.Stands == ObjectKind.Cannon || data.IsBall(kind)
                 || data.Items.Any(i => i.Loads is { } load && (load.Powder == kind || load.Ball == kind)) ? Shelf.Weapons
             : Shelf.Camp;
     }

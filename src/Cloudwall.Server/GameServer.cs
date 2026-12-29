@@ -228,6 +228,7 @@ public sealed partial class GameServer
         RollBalls();
         ListenToPlates();
         BurnCharges();
+        BurstRockets();
         FadeWards();
         UpdateActs();
         UpdateLuck();
@@ -449,6 +450,7 @@ public sealed partial class GameServer
             MessageType.Gesture when known => OnGesture(player!, ref r),
             MessageType.Plant when known => OnPlant(player!, ref r),
             MessageType.SetCharge when known => OnSetCharge(player!, ref r),
+            MessageType.LightRocket when known => OnLightRocket(player!, ref r),
             MessageType.LoadGun when known => OnLoadGun(player!, ref r),
             MessageType.UseCannon when known => OnUseCannon(player!, ref r),
             MessageType.UseShipCannon when known => OnUseShipCannon(player!, ref r),

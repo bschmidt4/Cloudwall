@@ -127,6 +127,8 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         BuildProblem.NeedsProw => "It hangs on the tip of a bow that points ahead. Build one first",
         BuildProblem.OneFigurehead => "This ship already has a figurehead",
         BuildProblem.OneHelm => "This ship already has a helm",
+        BuildProblem.NeedsSky => "There is no open sky above",
+        BuildProblem.Moves => "The ground there is moving. Wait until it stands still",
         BuildProblem.FirstKeel => "The whole ship hangs from this keel. Take down everything else first",
         BuildProblem.Crewed => "Its crew still holds this ship",
         BuildProblem.OwnShip => "Your own ship is in the way of the shot",

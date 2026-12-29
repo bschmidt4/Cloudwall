@@ -64,6 +64,11 @@
   // and less up to "reach". People and animals lose "hurts" of 100 beside it, and less and less up to "hurtReach".
   { "id": "powder_charge", "name": "Powder charge", "kg": 2, "value": 20, "stack": 5, "color": "8c3b2a", "lies": [0.34, 0.41, 0.35],
     "blast": { "damage": 500, "reach": 2.5, "hurts": 130, "hurtReach": 4.5, "seconds": 8 } },
+  // A "rocket" is stuck into the ground and lit. It flies up and bursts into stars of its color, which everyone sees from far away. It hurts nobody.
+  { "id": "rocket_red", "name": "Red rocket", "kg": 0.2, "value": 4, "stack": 20, "color": "ff4a3d", "lies": [0.09, 0.09, 0.8], "rocket": true },
+  { "id": "rocket_gold", "name": "Gold rocket", "kg": 0.2, "value": 4, "stack": 20, "color": "ffc23a", "lies": [0.09, 0.09, 0.8], "rocket": true },
+  { "id": "rocket_green", "name": "Green rocket", "kg": 0.2, "value": 4, "stack": 20, "color": "58e05a", "lies": [0.09, 0.09, 0.8], "rocket": true },
+  { "id": "rocket_blue", "name": "Blue rocket", "kg": 0.2, "value": 5, "stack": 20, "color": "4d9bff", "lies": [0.09, 0.09, 0.8], "rocket": true },
   { "id": "feather", "name": "Feather", "kg": 0.01, "value": 0.3, "stack": 50, "color": "c9553a", "lies": [0.1, 0.02, 0.34] },
   // "worn" is head, body, legs, feet, hands, back or arm. "warmth" and "shade" are how much of the cold and heat it takes away, compared with "climate"
   // in rules.json.

@@ -1087,6 +1087,8 @@ public sealed class ClientSession : IDisposable
     /// <summary>Someone lit a charge: its id, where it lies, and for how many seconds it burns.</summary>
     public event Action<uint, Vector3, float>? ChargeSet;
     public event Action<uint, Vector3>? Blast;
+    /// <summary>Someone lit a rocket: which item, on what it stands and where there, in how many seconds it flies up, and how.</summary>
+    public event Action<ushort, ushort, Vector3, float, Rocket>? RocketLit;
 
     /// <summary>Someone used a staff, the player too: who, what for, where their feet were, and which way they looked.</summary>
     public event Action<uint, Spell, Vector3, float, float>? SpellCast;
@@ -1189,6 +1191,14 @@ public sealed class ClientSession : IDisposable
         _writer.Begin(MessageType.SetCharge).Byte((byte)slot);
         _writer.UInt16(Pack.Slots[slot].Item);
         _writer.Vector3(at);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>Sticks a rocket into the ground and lights it.</summary>
+    public void LightRocket(int slot)
+    {
+        _writer.Begin(MessageType.LightRocket).Byte((byte)slot);
+        _writer.UInt16(Pack.Slots[slot].Item);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
@@ -1882,6 +1892,10 @@ public sealed class ClientSession : IDisposable
             case MessageType.Blast:
                 if ((r.VarUInt(), r.Vector3()) is var (blown, blownAt) && !r.Failed)
                     Blast?.Invoke(blown, blownAt);
+                break;
+            case MessageType.RocketLit:
+                if ((r.UInt16(), r.UInt16(), r.Vector3(), r.VarUInt(), r.UInt32()) is var (rocket, stands, stuck, hisses, seed) && !r.Failed && rocket < Data.Items.Count)
+                    RocketLit?.Invoke(rocket, stands, stuck, hisses / (float)SimConfig.TickRate, new Rocket(seed));
                 break;
             case MessageType.SpellCast:
                 if ((r.VarUInt(), (Spell)r.Byte(), r.Vector3(), r.Single(), r.Single()) is var (caster, spell, castAt, castYaw, castPitch) && !r.Failed)
