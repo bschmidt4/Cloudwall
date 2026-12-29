@@ -41,8 +41,17 @@ public static class Wardrobe
                 Plain = Main with { Pattern = 0 };
                 Dark = new(all * 0.4f, all, (int)Stuff.Leather - (int)Stuff.Straw);
             }
+            if (Art.Painted.On)
+            {
+                Color own = Art.Painted.Pigment((f.Dyed ? main.Lerp(wrap, 0.85f) : main.Lerp(wrap, f.Hard ? 0f : 0.35f)).LinearToSrgb());
+                Color second = Art.Painted.Beside(own, trim.LinearToSrgb()), strap = Art.Painted.Strap(own);
+                Main = Main with { Color = own.SrgbToLinear(), Other = own.Darkened(0.35f).SrgbToLinear(), Pattern = 0 };
+                Plain = Main;
+                Dark = Dark with { Color = (f.Hard ? own.Darkened(0.45f) : strap).SrgbToLinear() };
+                trim = second.SrgbToLinear();
+            }
             Trim = new(trim, trim * 0.7f, f.Hard ? Brushed : (int)Stuff.Felt - (int)Stuff.Straw, 0, f.Hard ? 1f : 0f);
-            Metal = new(trim, trim, Brushed, 0, 1f);
+            Metal = new(Art.Painted.On ? new Color("9a8a6a").SrgbToLinear() : trim, trim, Brushed, 0, 1f);
         }
     }
 
@@ -51,6 +60,8 @@ public static class Wardrobe
     {
         var at = body.Measures;
         var (top, legs, feet, hands, back) = worn;
+        if (Art.Painted.On)
+            (top, legs, feet, hands, back) = (Art.Painted.Plain(top), Art.Painted.Plain(legs), Art.Painted.Plain(feet), Art.Painted.Plain(hands), Art.Painted.Plain(back));
         var all = new List<Tailor.Garment>();
         if (legs.Made)
         {

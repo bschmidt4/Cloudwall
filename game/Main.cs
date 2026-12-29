@@ -38,6 +38,7 @@ public partial class Main : Node
             if (_args.Get("diary", alone ? "" : ProjectSettings.GlobalizePath("user://")) is { Length: > 0 } diary)
                 Diary.Begin(diary);
         }
+        Client.Art.Painted.On = _args.Has("painted");
         Client.Selfie.SelfieView.Pictures = _args.Get("paper-camera", "");
         if (_args.Has("problem-check"))
             AddChild(new ProblemCheck(_args, Show, Join));

@@ -19,7 +19,7 @@ public static class Arts
     private static readonly Dictionary<string, Texture2D?> Pictures = [];
     private static readonly Dictionary<(string, string), Material> Materials = [];
 
-    public static Mesh Mesh(string id) => Meshes.TryGetValue(id, out var mesh) ? mesh : Meshes[id] = Handmade.Find(id) ?? Shone(id, GD.Load<Mesh>($"res://assets/models/{id}.res"));
+    public static Mesh Mesh(string id) => Meshes.TryGetValue(id, out var mesh) ? mesh : Meshes[id] = (Art.Painted.On ? Art.Painted.Find(id) : null) ?? Handmade.Find(id) ?? Shone(id, GD.Load<Mesh>($"res://assets/models/{id}.res"));
 
     /// <summary>What is painted gray on tools, armor and fittings is metal.</summary>
     private static Mesh Shone(string id, Mesh mesh)

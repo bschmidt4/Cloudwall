@@ -168,17 +168,32 @@ public static class Headgear
 
         public Hatter(in Shared.Items.Find find)
         {
-            var f = _f = find;
+            var f = _f = Painted.On ? Painted.Plain(find) : find;
             // A ribbon can't be seen on a hat of its own color.
             var trim = Blades.ColorOf(find.Trim == find.Wrap ? (find with { Trim = (byte)(f.Trim + 5) }).TrimColor : f.TrimColor);
             var dye = Blades.ColorOf(f.WrapColor);
             Color Dyed(float much) => Blades.ColorOf(f.Of.Color).Lerp(dye, much);
             _gem = Blades.Metal(f.TrimColor, f.Of.Strange || f.Grade == FindGrade.Wonder ? 0.7f : 0.15f);
+            if (f.Hard && Painted.On)
+            {
+                var own = Painted.Pigment(Blades.ColorOf(f.Of.Color));
+                Body = Painted.Metal(own, f.Of.Glow);
+                Trim = Painted.Metal(Painted.Beside(own, trim));
+                Lining = Painted.Cloth(Painted.Strap(own));
+                return;
+            }
             if (f.Hard)
             {
                 Body = Blades.Metal(f.Of.Color, f.Of.Glow * 0.45f);
                 Trim = Blades.Metal(f.TrimColor, 0f);
                 Lining = Sewn(Stuff.Felt, dye, 0f);
+                return;
+            }
+            if (Painted.On)
+            {
+                var own = Painted.Pigment(Dyed(f.Dyed ? 0.85f : 0.35f));
+                Body = Painted.Cloth(own, f.Of.Glow);
+                Lining = Trim = Painted.Cloth(Painted.Beside(own, trim));
                 return;
             }
             // Some take on more of a dye than others.

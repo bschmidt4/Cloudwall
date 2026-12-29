@@ -23,7 +23,7 @@ public static class Blades
             return known;
         if (Known.Count >= Most)
             Known.Clear();
-        return Known[find] = find.ShipPart ? Fittings.Of(find, Pose.Loose) : find.Family switch { FindSort.Fruit => Fruits.Build(find), FindSort.Blade => Build(find), FindSort.Luck => Trinkets.Build(find), FindSort.Hat => Headgear.Build(find), _ when find.Clothes => People.Cloth.Loose(find), _ => Gear.Build(find) };
+        return Known[find] = find.ShipPart ? Fittings.Of(find, Pose.Loose) : find.Family switch { FindSort.Fruit => Fruits.Build(find), FindSort.Blade => Painted.On ? Painted.Sword(find) : Build(find), FindSort.Luck => Trinkets.Build(find), FindSort.Hat => Headgear.Build(find), _ when find.Clothes => People.Cloth.Loose(find), _ => Gear.Build(find) };
     }
 
     public static Color ColorOf(uint rgb) => new(rgb << 8 | 0xFF);
