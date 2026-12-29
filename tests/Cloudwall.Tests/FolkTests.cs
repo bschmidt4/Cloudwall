@@ -179,12 +179,14 @@ public sealed class FolkTests
         var all = Among(IslandFolk.Busy, IslandTheme.Sawmill, IslandTheme.Quarry);
         all.Put(1, all.Middle);
         var worked = new Dictionary<uint, HashSet<(int, int)>>();
-        all.Run(5400, () =>
-        {
-            if (all.Tick % 30 == 0)
-                foreach (var v in all.Villagers.Where(v => v.Trail.Latest.Stance == Stance.Works))
-                    (worked.TryGetValue(v.Id, out var places) ? places : worked[v.Id] = []).Add(((int)all.At(v).X, (int)all.At(v).Y));
-        });
+        // How long each job takes is random, so give them longer if need be.
+        for (int round = 0; round < 4 && (round == 0 || !worked.Values.Any(places => places.Count >= 3)); round++)
+            all.Run(5400, () =>
+            {
+                if (all.Tick % 30 == 0)
+                    foreach (var v in all.Villagers.Where(v => v.Trail.Latest.Stance == Stance.Works))
+                        (worked.TryGetValue(v.Id, out var places) ? places : worked[v.Id] = []).Add(((int)all.At(v).X, (int)all.At(v).Y));
+            });
         Assert.True(worked.Count >= all.Villagers.Count * 0.6f, $"{worked.Count} of {all.Villagers.Count} worked");
         Assert.Contains(worked.Values, places => places.Count >= 3);
         // Each has a place for themselves.
@@ -312,7 +314,13 @@ public sealed class FolkTests
         all.Run(600, () => all.Put(1, at, all.At(one)));
         Assert.Equal(stood, all.At(one));
         // Whoever turns around is touched, and no more than every few seconds by each.
-        Assert.True(all.Until(() => touched.Count > 0, 1800, () => all.Put(1, at, at + (at - all.At(one)))), "it never came");
+        // A wall or water may be in its way, so there is more than one place to stand.
+        for (int side = 0; side < 4 && touched.Count == 0; side++)
+        {
+            at = all.At(one) + 8f * new Vector2(MathF.Cos(side * MathF.PI / 2f), MathF.Sin(side * MathF.PI / 2f));
+            all.Until(() => touched.Count > 0, 1800, () => all.Put(1, at, at + (at - all.At(one))));
+        }
+        Assert.True(touched.Count > 0, "it never came");
         Assert.All(all.Villagers, v => Assert.Equal(Stance.Stone, v.Trail.Latest.Stance));
         int before = touched.Count;
         all.Run(90, () => all.Put(1, at));

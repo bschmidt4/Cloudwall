@@ -782,7 +782,7 @@ public sealed class TradeTests
         s.Until(() => party.Trader!.Health < party.Trader!.Most, ann, AtOf(s, party.Trader!));
         Assert.Equal(WorldCreatures.Mood.Hunting, party.Guard!.Mood);
         var heard = Listen(ben);
-        ben.Talk(party.Trader.Id);
+        ben.Talk(party.Trader!.Id);
         s.Run(5);
         Assert.Equal([(TradeResult.Scared, 0)], heard);
         var before = AtOf(s, party.Trader);
