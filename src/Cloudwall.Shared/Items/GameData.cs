@@ -75,14 +75,16 @@ public enum WornOn : byte { None, Head, Body, Arm,
     // The other charms come first.
     Legs = Charm + Pack.CharmSlots, Feet, Hands, Back }
 
-/// <param name="Damage">What a quick strike does. A heavy one does twice as much.</param>
+/// <param name="Damage">What a slash does. For the others see <see cref="Strikes"/>.</param>
 /// <param name="Reach">How far it strikes, in meters.</param>
 /// <param name="Seconds">From one strike to the next.</param>
 /// <param name="Crush">How much more stamina it costs to stop its blows.</param>
 /// <param name="TwoHanded">Leaves no hand for a shield.</param>
+/// <param name="Best">Which strike it was made for. That one does more.</param>
 public sealed record WeaponKind(
-    [property: JsonRequired] int Damage, [property: JsonRequired] float Reach, [property: JsonRequired] float Seconds, float Crush = 1f, bool TwoHanded = false)
+    [property: JsonRequired] int Damage, [property: JsonRequired] float Reach, [property: JsonRequired] float Seconds, float Crush = 1f, bool TwoHanded = false, Strike Best = Strike.Slash)
 {
+    public float DamageOf(Strike strike) => Damage * strike.Kind().Damage * ((strike.IsSlash() ? Strike.Slash : strike) == Best ? Strikes.BestDamage : 1f);
     /// <summary>Longer than the ways a player can move while someone far away still sees them where they were.</summary>
     public const float LongestReach = 4f;
     [JsonIgnore]
@@ -330,7 +332,7 @@ public sealed partial class GameData
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         // Nor may a missing one count as 0, which could turn a rule off.
         RespectRequiredConstructorParameters = true,
-        Converters = { new JsonStringEnumConverter<Spell>(JsonNamingPolicy.CamelCase, allowIntegerValues: false), new JsonStringEnumConverter<FoodSort>(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
+        Converters = { new JsonStringEnumConverter<Strike>(JsonNamingPolicy.CamelCase, allowIntegerValues: false), new JsonStringEnumConverter<Spell>(JsonNamingPolicy.CamelCase, allowIntegerValues: false), new JsonStringEnumConverter<FoodSort>(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
     };
 
     /// <summary>No items at all, with ordinary rules. Must come after <see cref="Format"/>, which it needs.</summary>

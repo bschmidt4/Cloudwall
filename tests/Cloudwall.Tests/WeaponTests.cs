@@ -9,7 +9,7 @@ using Session = Cloudwall.Tests.GatherTests.Session;
 
 namespace Cloudwall.Tests;
 
-/// <summary>Quick and heavy strikes, guarding, parrying, dodging and armor. Each has something that beats it.</summary>
+/// <summary>Slashes, thrusts and strikes from above, guarding, parrying, dodging and armor. Each has something that beats it.</summary>
 public class WeaponTests
 {
     private static readonly GameData Data = LivingTests.Real;
@@ -82,43 +82,103 @@ public class WeaponTests
     }
 
     private static Buttons Tap(int t) => t == 5 ? Buttons.Attack : Buttons.None;
-    private static Buttons Hold(int t) => t is >= 5 and < 34 ? Buttons.Attack : Buttons.None;
+    private static Buttons Stab(int t) => t == 5 ? Buttons.Thrust : Buttons.None;
+    private static Buttons Smash(int t) => t == 5 ? Buttons.Overhead : Buttons.None;
+    private static Func<int, Buttons> Does(Strike strike) => strike switch { Strike.Thrust => Stab, Strike.Overhead => Smash, _ => Tap };
+    /// <summary>When a strike lands that was asked for by one of these.</summary>
+    private static int Lands(string with, Strike strike) => 5 + strike.LandTicks(Weapon(with).Ticks);
     private static Buttons Keep(int _) => Buttons.Guard;
 
-    [Fact]
-    public void Holding_the_button_strikes_twice_as_hard_and_later()
+    [Theory]
+    [InlineData("stone_sword", Strike.Slash, 29)]
+    [InlineData("stone_sword", Strike.Thrust, 28)]
+    [InlineData("stone_sword", Strike.Overhead, 48)]
+    [InlineData("stone_spear", Strike.Slash, 16)]
+    [InlineData("stone_spear", Strike.Thrust, 23)]
+    [InlineData("club", Strike.Overhead, 44)]
+    public void Every_strike_has_its_own_time_and_strength(string with, Strike strike, int hurts)
     {
-        var d = new Duel("stone_sword", "") { AnnDoes = Tap };
-        d.Run(30);
-        Assert.Equal(BlowResult.Hit, Assert.Single(d.Blows).Result);
-        int quick = d.Blows[0].At;
-        Assert.Equal([24], d.Hurt);
-        Assert.Equal(Locomotion.MaxStamina, d.Ann.Predicted.Stamina);
-        d.AnnDoes = Hold;
+        var d = new Duel(with, "") { AnnDoes = Does(strike) };
         d.Run(60);
-        Assert.InRange(Assert.Single(d.Blows).At - quick, CombatRules.HeavyTicks - CombatRules.LightTicks, 30);
-        Assert.Equal([48], d.Hurt);
+        var blow = Assert.Single(d.Blows);
+        Assert.Equal(BlowResult.Hit, blow.Result);
+        // And the way there and back over the network
+        Assert.InRange(blow.At - Lands(with, strike), 0, 4);
+        Assert.Equal([hurts], d.Hurt);
     }
 
     [Fact]
-    public void A_raised_weapon_comes_down_by_itself_in_the_end()
+    public void Fists_strike_as_well_for_as_long_as_the_button_is_down()
     {
-        var d = new Duel("club", "") { AnnDoes = _ => Buttons.Attack };
-        d.Run(CombatRules.LongestTicks - 1);
-        Assert.Empty(d.Blows);
-        Assert.True(d.Ann.Predicted.Has(MoveFlags.Winding));
-        // It costs nothing until then.
-        Assert.Equal(Locomotion.MaxStamina, d.Ann.Predicted.Stamina);
-        d.Run(8);
-        Assert.Single(d.Blows);
-        Assert.Equal([36], d.Hurt);
+        var d = new Duel("", "") { AnnDoes = t => t >= 5 ? Buttons.Attack : Buttons.None };
+        d.Run(60);
+        Assert.InRange(d.Blows.Count, 2, 4);
+        Assert.All(d.Hurt, h => Assert.Equal(Rules.FistDamage, h));
+        Assert.True(d.Ann.Predicted.Fists);
+        d.AnnDoes = _ => Buttons.None;
+        d.Run(60);
+        d.AnnDoes = Smash;
+        d.Run(50);
+        Assert.Equal([2 * Rules.FistDamage], d.Hurt);
+    }
+
+    [Fact]
+    public void A_blow_pushes_and_leaves_a_moment_to_follow_it_up()
+    {
+        float Gone(Strike strike, out int reels)
+        {
+            var d = new Duel("stone_sword", "") { AnnDoes = Does(strike) };
+            float from = d.Ben.Predicted.Position.X;
+            reels = 0;
+            d.Run(0);
+            for (int i = 0; i < 70; i++)
+            {
+                d.Step();
+                reels += d.Ben.Predicted.Has(MoveFlags.Staggered) ? 1 : 0;
+            }
+            return d.Ben.Predicted.Position.X - from;
+        }
+        float slash = Gone(Strike.Slash, out int little), overhead = Gone(Strike.Overhead, out int much);
+        Assert.InRange(slash, 0.1f, 0.8f);
+        Assert.InRange(overhead, slash + 0.2f, 2.5f);
+        Assert.InRange(little, 5, 12);
+        Assert.InRange(much, 15, 24);
+    }
+
+    [Fact]
+    public void Half_of_a_thrust_gets_past_a_weapon_but_none_past_a_shield()
+    {
+        var d = new Duel("stone_sword", "stone_sword") { AnnDoes = Stab, BenDoes = Keep };
+        d.Run(40);
+        Assert.Equal(BlowResult.Blocked, Assert.Single(d.Blows).Result);
+        Assert.Equal([14], d.Hurt);
+        d = new Duel("stone_sword", "", 1.5f, "wooden_shield") { AnnDoes = Stab, BenDoes = Keep };
+        d.Run(40);
+        Assert.Equal(BlowResult.Blocked, Assert.Single(d.Blows).Result);
+        Assert.Empty(d.Hurt);
+    }
+
+    [Theory]
+    [InlineData(Strike.Slash, true, 2)]
+    [InlineData(Strike.Slash, false, 1)]
+    [InlineData(Strike.Thrust, true, 1)]
+    public void A_slash_goes_through_everyone_who_fights(Strike strike, bool fights, int blows)
+    {
+        var d = new Duel("stone_sword", "stone_sword") { AnnDoes = Does(strike), BenDoes = fights ? Keep : _ => Buttons.None };
+        var cem = d.S.Join("Cem");
+        cem.GiveItem(Data.Find("stone_sword")!.Index, 1);
+        cem.Teleport(d.Ann.Predicted.Position.X + 1.1f, d.Ann.Predicted.Position.Z + 1f);
+        d.Run(4);
+        d.S.Run(30);
+        d.Run(40);
+        Assert.Equal(blows, d.Blows.Count);
     }
 
     [Fact]
     public void The_strike_that_takes_the_last_breath_is_as_strong_as_any()
     {
         var d = new Duel("stone_sword", "");
-        // Two dodges less than all of it, and then heavy strikes into the air until little is left
+        // Two dodges less than all of it, until little is left
         var plain = d.S.Control!;
         d.S.Control = c => c == d.Ann ? plain(c) with { X = d.T / 15 % 2 == 0 ? 1f : -1f, Buttons = d.T % 15 == 1 ? Buttons.Dodge : Buttons.None } : plain(c);
         for (int i = 0; i < 20 && d.Ann.Predicted.Stamina > CombatRules.DodgeCost; i++)
@@ -127,8 +187,8 @@ public class WeaponTests
         Assert.InRange(d.Ann.Predicted.Stamina, 1, CombatRules.DodgeCost);
         Assert.False(d.Ann.Predicted.Has(MoveFlags.Exhausted));
         d.Ben.Teleport(d.Ann.Predicted.Position.X + 1.5f, d.Ann.Predicted.Position.Z);
-        d.AnnDoes = t => t < 30 ? Buttons.Attack : Buttons.None;
-        d.Run(40);
+        d.AnnDoes = Smash;
+        d.Run(60);
         Assert.Equal([48], d.Hurt);
     }
 
@@ -136,24 +196,25 @@ public class WeaponTests
     public void A_guard_counts_at_once_for_someone_walking_away()
     {
         // The blow lands in the very tick in which the guard goes up, or close to it. One of these is that tick.
-        for (int up = 5; up <= 9; up++)
+        int lands = Lands("stone_sword", Strike.Slash);
+        for (int up = lands - 4; up <= lands; up++)
         {
             var d = new Duel("stone_sword", "stone_sword") { AnnDoes = Tap };
             var plain = d.S.Control!;
             int raise = up;
             d.S.Control = c => c == d.Ben ? plain(c) with { Y = d.T < raise ? -0.3f : 0f, Buttons = d.T >= raise ? Buttons.Guard : Buttons.None } : plain(c);
-            d.Run(20);
+            d.Run(lands + 11);
             Assert.NotEqual(BlowResult.Blocked, Assert.Single(d.Blows).Result);
             // Either it came before the guard, or it was parried. From behind would be a hit with the guard up.
             if (d.Blows[0].Result == BlowResult.Hit)
-                Assert.True(raise >= 9);
+                Assert.True(raise >= lands);
         }
     }
 
     [Fact]
     public void Holding_back_inputs_neither_strikes_nor_stretches_a_parry()
     {
-        var d = new Duel("stone_sword", "stone_sword") { AnnDoes = t => t >= 5 ? Buttons.Attack : Buttons.None };
+        var d = new Duel("stone_sword", "stone_sword") { AnnDoes = t => t >= 5 ? Buttons.Overhead : Buttons.None };
         d.Run(20);
         // Her connection hangs with the weapon raised.
         d.S.Silent = d.Ann;
@@ -163,24 +224,25 @@ public class WeaponTests
         d.AnnDoes = _ => Buttons.None;
         d.Run(60);
         // He sends the first moment of a guard and then nothing more.
-        d.BenDoes = t => t >= 1 ? Buttons.Guard : Buttons.None;
-        d.Run(3);
+        d.BenDoes = t => t >= 2 ? Buttons.Guard : Buttons.None;
+        d.AnnDoes = t => t == 1 ? Buttons.Attack : Buttons.None;
+        d.Run(4);
         d.S.Silent = d.Ben;
-        d.AnnDoes = t => t == 4 ? Buttons.Attack : Buttons.None;
+        d.AnnDoes = _ => Buttons.None;
         d.Run(30);
         Assert.Equal(BlowResult.Blocked, Assert.Single(d.Blows).Result);
     }
 
     [Theory]
-    [InlineData("stone_sword", "stone_sword", "", 8, 500)]
+    [InlineData("stone_sword", "stone_sword", "", 9, 500)]
     [InlineData("club", "stone_sword", "", 6, 900)]
     [InlineData("stone_sword", "stone_sword", "wooden_shield", 0, 250)]
     [InlineData("stone_sword", "", "wooden_shield", 0, 250)]
-    [InlineData("stone_sword", "stone_spear", "wooden_shield", 8, 500)]
+    [InlineData("stone_sword", "stone_spear", "wooden_shield", 9, 500)]
     public void A_guard_stops_quick_strikes_for_stamina(string with, string against, string worn, int through, int stamina)
     {
         var d = new Duel(with, against, 1.5f, worn == "" ? [] : [worn]) { AnnDoes = Tap, BenDoes = Keep };
-        d.Run(20);
+        d.Run(26);
         Assert.Equal(BlowResult.Blocked, Assert.Single(d.Blows).Result);
         Assert.Equal(through == 0 ? [] : [through], d.Hurt);
         // None of it comes back while guarding.
@@ -195,12 +257,12 @@ public class WeaponTests
     [Theory]
     [InlineData("")]
     [InlineData("wooden_shield")]
-    public void A_heavy_strike_breaks_a_guard(string worn)
+    public void A_strike_from_above_breaks_a_guard(string worn)
     {
-        var d = new Duel("club", "stone_sword", 1.5f, worn == "" ? [] : [worn]) { AnnDoes = Hold, BenDoes = Keep };
-        d.Run(40);
+        var d = new Duel("club", "stone_sword", 1.5f, worn == "" ? [] : [worn]) { AnnDoes = Smash, BenDoes = Keep };
+        d.Run(Lands("club", Strike.Overhead) + 8);
         Assert.Equal(BlowResult.Broken, Assert.Single(d.Blows).Result);
-        Assert.Equal([18], d.Hurt);
+        Assert.Equal([22], d.Hurt);
         Assert.True(d.Ben.Predicted.Has(MoveFlags.Staggered));
         Assert.False(d.Ben.Predicted.Has(MoveFlags.Guarding));
     }
@@ -217,7 +279,7 @@ public class WeaponTests
     public void A_guard_does_nothing_against_blows_from_behind()
     {
         var d = new Duel("club", "stone_sword", 1.5f, "wooden_shield") { AnnDoes = Tap, BenDoes = Keep, BenTurnsAway = true };
-        d.Run(20);
+        d.Run(30);
         Assert.Equal(BlowResult.Hit, Assert.Single(d.Blows).Result);
         Assert.Equal([18], d.Hurt);
     }
@@ -227,8 +289,8 @@ public class WeaponTests
     [InlineData(true)]
     public void A_guard_raised_in_the_last_moment_throws_the_attacker_off(bool heavy)
     {
-        int lands = heavy ? 34 : 9;
-        var d = new Duel("stone_sword", "stone_sword") { AnnDoes = heavy ? Hold : Tap, BenDoes = t => t >= lands - 4 ? Buttons.Guard : Buttons.None };
+        int lands = Lands("stone_sword", heavy ? Strike.Overhead : Strike.Slash);
+        var d = new Duel("stone_sword", "stone_sword") { AnnDoes = heavy ? Smash : Tap, BenDoes = t => t >= lands - 4 ? Buttons.Guard : Buttons.None };
         d.Run(lands + 8);
         Assert.Equal(BlowResult.Parried, Assert.Single(d.Blows).Result);
         Assert.Empty(d.Hurt);
@@ -238,8 +300,12 @@ public class WeaponTests
         int hurt = 0;
         d.Ann.Hurt += (_, amount, _) => hurt += amount;
         (d.AnnDoes, d.BenDoes) = (Keep, t => t == 1 ? Buttons.Attack : Buttons.None);
-        d.Run(12);
-        Assert.Equal(24, hurt);
+        d.Run(20);
+        Assert.Equal(29, hurt);
+        // And for another one, from above.
+        d.BenDoes = Smash;
+        d.Run(16);
+        Assert.True(d.Ann.Predicted.Has(MoveFlags.Staggered));
     }
 
     [Fact]
@@ -265,12 +331,12 @@ public class WeaponTests
             {
                 var d = new Duel("stone_sword", dodges ? "" : "stone_sword") { AnnDoes = t => t == 25 ? Buttons.Attack : Buttons.None };
                 var plain = d.S.Control!;
-                int start = 28 - before;
+                int start = 23 + Strike.Slash.LandTicks(Weapon("stone_sword").Ticks) - before;
                 d.BenDoes = t => dodges ? t == start || t == start + 1 ? Buttons.Dodge : Buttons.None : t >= start ? Buttons.Guard : Buttons.None;
                 d.Run(0);
                 var blows = new List<BlowResult>();
                 d.Ann.HitReceived += (_, _, _, result) => blows.Add(result);
-                for (int i = 0; i < 45; i++)
+                for (int i = 0; i < 55; i++)
                 {
                     d.S.Silent = slowly && d.T > start && (d.T - start) % 2 == 1 ? d.Ben : null;
                     d.Step();
@@ -291,32 +357,33 @@ public class WeaponTests
         // Toward the attacker, who would hit them otherwise.
         var d = new Duel("stone_sword", "", 1.5f) { AnnDoes = Tap };
         var plain = d.S.Control!;
-        d.S.Control = c => c == d.Ben ? plain(c) with { Y = 1f, Buttons = d.T == 7 ? Buttons.Dodge : Buttons.None } : plain(c);
-        d.Run(20);
+        d.S.Control = c => c == d.Ben ? plain(c) with { Y = 1f, Buttons = d.T == 13 ? Buttons.Dodge : Buttons.None } : plain(c);
+        d.Run(28);
         Assert.Equal(BlowResult.Dodged, Assert.Single(d.Blows).Result);
         Assert.Empty(d.Hurt);
     }
 
     [Fact]
-    public void A_quick_strike_spoils_a_heavy_one()
+    public void A_slash_spoils_a_strike_from_above()
     {
-        var d = new Duel("stone_spear", "club") { AnnDoes = Tap, BenDoes = t => t is >= 1 and < 16 ? Buttons.Attack : Buttons.None };
+        var d = new Duel("stone_spear", "club") { AnnDoes = Tap, BenDoes = t => t is >= 1 and < 40 ? Buttons.Overhead : Buttons.None };
         int hurt = 0;
         d.Ann.Hurt += (_, _, _) => hurt++;
-        d.Run(17);
+        d.Run(23);
         Assert.Equal([16], d.Hurt);
         d.BenDoes = _ => Buttons.None;
-        d.Run(20);
+        d.Run(50);
         Assert.Equal(0, hurt);
     }
 
     [Theory]
-    [InlineData("stone_spear", true)]
-    [InlineData("stone_sword", false)]
-    public void A_spear_reaches_further(string with, bool lands)
+    [InlineData("stone_spear", Strike.Slash, true)]
+    [InlineData("stone_sword", Strike.Slash, false)]
+    [InlineData("stone_sword", Strike.Thrust, true)]
+    public void Spears_and_thrusts_reach_further(string with, Strike strike, bool lands)
     {
-        var d = new Duel(with, "", 2.8f) { AnnDoes = Tap };
-        d.Run(20);
+        var d = new Duel(with, "", 3f) { AnnDoes = Does(strike) };
+        d.Run(40);
         Assert.Equal(lands ? 1 : 0, d.Blows.Count);
     }
 
@@ -324,18 +391,18 @@ public class WeaponTests
     public void Armor_takes_away_some_of_each_blow_and_wears_out()
     {
         var d = new Duel("stone_sword", "", 1.5f, "hide_cap", "hide_vest") { AnnDoes = Tap };
-        d.Run(20);
-        // 24 less 35 percent, rounded up for showing.
-        Assert.Equal([16], d.Hurt);
-        Assert.InRange(d.Ben.Vitals!.Value.Health, 84.3f, 85f);
+        d.Run(28);
+        // 28.8 less 35 percent, rounded up for showing.
+        Assert.Equal([19], d.Hurt);
+        Assert.InRange(d.Ben.Vitals!.Value.Health, 81.2f, 82f);
         Assert.Equal(1, d.Ben.Pack.Worn[0].Wear);
         Assert.Equal(1, d.Ben.Pack.Worn[1].Wear);
     }
 
     [Fact]
-    public void Someone_out_of_breath_strikes_half_as_hard_and_never_heavily()
+    public void Someone_out_of_breath_strikes_half_as_hard()
     {
-        var d = new Duel("stone_sword", "");
+        var d = new Duel("stone_sword", "stone_sword");
         var plain = d.S.Control!;
         // Back and forth until there is no breath left
         d.S.Control = c => c == d.Ann ? plain(c) with { X = d.T / 15 % 2 == 0 ? 1f : -1f, Buttons = Buttons.Sprint } : plain(c);
@@ -345,10 +412,10 @@ public class WeaponTests
         d.S.Control = plain;
         d.Ben.Teleport(d.Ann.Predicted.Position.X + 1.5f, d.Ann.Predicted.Position.Z);
         d.Run(4);
-        d.AnnDoes = t => t < 28 ? Buttons.Attack : Buttons.None;
-        d.Run(36);
+        d.AnnDoes = t => t == 1 ? Buttons.Attack : Buttons.None;
+        d.Run(26);
         Assert.Equal(BlowResult.Hit, Assert.Single(d.Blows).Result);
-        Assert.Equal([12], d.Hurt);
+        Assert.Equal([15], d.Hurt);
     }
 
     // --- Moving ---------------------------------------------------------------------------------
@@ -461,6 +528,88 @@ public class WeaponTests
     }
 
     [Fact]
+    public void Whoever_strikes_has_to_go_through_with_it()
+    {
+        foreach (var (key, strike) in new[] { (Buttons.Attack, Strike.Slash), (Buttons.Thrust, Strike.Thrust), (Buttons.Overhead, Strike.Overhead) })
+        {
+            var s = Standing();
+            Do(ref s, 1, 0, 0, key);
+            Assert.Equal(strike, s.Strike);
+            // Nothing they press changes it, and they hardly get anywhere.
+            Assert.Equal(0, Do(ref s, strike.LandTicks(20) - 1, 1, 0, Buttons.Guard | Buttons.Jump | Buttons.Sprint));
+            Assert.True(s.Grounded && !s.Has(MoveFlags.Guarding));
+            Assert.InRange(s.Position.X, 0f, 1.6f);
+            Assert.Equal(1, Do(ref s, 1, 0, 0, Buttons.None));
+            Assert.Equal(Locomotion.MaxStamina - strike.CostWith(20), s.Stamina);
+            Assert.Equal(0, Do(ref s, strike.RestTicks(20) - 1, 0, 0, Buttons.Guard));
+            Assert.False(s.Has(MoveFlags.Guarding));
+            Do(ref s, 2, 0, 0, Buttons.Guard);
+            Assert.True(s.Has(MoveFlags.Guarding));
+        }
+    }
+
+    [Fact]
+    public void Slashing_on_the_spot_leads_nowhere()
+    {
+        var s = Standing();
+        for (int i = 0; i < 10; i++)
+            Do(ref s, 40, 0, 0, i % 2 == 0 ? Buttons.Attack : Buttons.None);
+        Assert.InRange(s.Position.Length(), 0f, 0.1f);
+        // Whoever walks ahead steps into it.
+        Do(ref s, 1, 0, 1, Buttons.Attack);
+        Do(ref s, Strike.Slash.LandTicks(20), 0, 1, Buttons.None);
+        Assert.InRange(s.Position.Z, -1.6f, -0.4f);
+    }
+
+    [Fact]
+    public void A_second_press_goes_on_from_the_other_side()
+    {
+        var s = Standing();
+        Do(ref s, 1, 0, 0, Buttons.Attack);
+        Assert.Equal(1, Do(ref s, Strike.Slash.LandTicks(20), 0, 0, Buttons.None));
+        // While they still get hold of the weapon again
+        Do(ref s, 1, 0, 0, Buttons.Attack);
+        Assert.Equal(Strike.Slash, s.Strike);
+        Assert.Equal(1, Do(ref s, 40, 0, 0, Buttons.None));
+        Assert.Equal(Strike.Backslash, s.Strike);
+        // The third comes from the first side once more. Whoever presses while the weapon goes up is only impatient.
+        Do(ref s, 60, 0, 0, Buttons.None);
+        Do(ref s, 1, 0, 0, Buttons.Attack);
+        Do(ref s, 1, 0, 0, Buttons.None);
+        Do(ref s, 1, 0, 0, Buttons.Attack);
+        Assert.Equal(Strike.Slash, s.Strike);
+        Assert.Equal(1, Do(ref s, 80, 0, 0, Buttons.None));
+    }
+
+    [Fact]
+    public void Whoever_fights_keeps_their_face_to_the_other_for_a_while()
+    {
+        var s = Standing();
+        Do(ref s, 1, 0, 0, Buttons.Attack);
+        Do(ref s, 40, 0, 0, Buttons.None);
+        Do(ref s, 20, 0, -1, Buttons.None);
+        Assert.Equal(0f, s.Facing, 2);
+        // Whoever runs away does turn, and so does everyone once it is over.
+        Do(ref s, 5, 0, -1, Buttons.Sprint);
+        Assert.InRange(MathF.Abs(s.Facing), 3f, 3.2f);
+        Do(ref s, MoveState.AlertTicks, 0, 0, Buttons.None);
+        Do(ref s, 5, 1, 0, Buttons.None);
+        Assert.Equal(-MathF.PI / 2f, s.Facing, 2);
+    }
+
+    [Fact]
+    public void Holding_the_button_down_strikes_once_and_a_raised_weapon_comes_down_in_the_end()
+    {
+        var s = Standing();
+        Assert.Equal(1, Do(ref s, 200, 0, 0, Buttons.Attack));
+        s = Standing();
+        Assert.Equal(0, Do(ref s, Strike.Overhead.LandTicks(20) + Strikes.HeldTicks - 1, 0, 0, Buttons.Overhead));
+        Assert.Equal(1, Do(ref s, 3, 0, 0, Buttons.Overhead));
+        Assert.True(s.Has(MoveFlags.Heavy));
+        Assert.Equal(0, Do(ref s, 200, 0, 0, Buttons.Overhead));
+    }
+
+    [Fact]
     public void Someone_who_lost_their_balance_can_only_stumble()
     {
         var s = Standing();
@@ -484,6 +633,7 @@ public class WeaponTests
         }
         var state = Standing();
         (state.Windup, state.Guarded, state.GuardRest, state.Dodge, state.Stagger, state.AttackCooldown) = (1, 2, 3, 4, 5, 6);
+        (state.Strike, state.Next, state.KeysHeld, state.Fists, state.Falls, state.Rests, state.Alert) = (Strike.Overhead, 4, 2, true, 7, 8, 9);
         var w = new PacketWriter();
         state.Write(w);
         var r = new PacketReader(w.Span);

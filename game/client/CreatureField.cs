@@ -27,6 +27,8 @@ public partial class CreatureField(ClientSession session) : Node3D
         public float Dead;
         public required CreatureKind Kind;
         public float Walked, Flash, Turn, Turns;
+        /// <summary>How far a blow has pushed it out of its place.</summary>
+        public Vector3 Jolt;
         /// <summary>Where they are shown, which follows where they are.</summary>
         public Vector3? Eased;
         public Vector3 Last;
@@ -48,6 +50,23 @@ public partial class CreatureField(ClientSession session) : Node3D
     }
 
     private readonly Dictionary<uint, View> _views = [];
+    /// <summary>How long people take to get hold of their weapon again after a blow.</summary>
+    private const int FollowTicks = 22;
+
+    /// <summary>How one of them is shown, and where, if it is.</summary>
+    public (Node3D Node, CharacterView? Person)? Shown(uint id) => _views.TryGetValue(id, out var view) ? (view.Node, view.Body as CharacterView) : null;
+
+    /// <summary>A blow pushes the drawing of an animal, which swings back.</summary>
+    public void Jolt(uint id, Vector3 way, float hard)
+    {
+        if (!_views.TryGetValue(id, out var view))
+            return;
+        if (view.Body is CharacterView person)
+            person.Jolt(way, hard);
+        else
+            view.Jolt = way.Normalized() * 0.28f * hard;
+    }
+
     private readonly List<(Node3D Node, float Age)> _falling = [];
 
     public CreatureField() : this(null!) { }
@@ -307,7 +326,8 @@ public partial class CreatureField(ClientSession session) : Node3D
                 place = eased.Lerp(place, 1f - Mathf.Exp(-7f * delta));
             view.Eased = place;
             var on = session.Frames.At(c.Frame, now);
-            view.Node.Position = on.ToWorld(place.ToShared()).ToGodot();
+            view.Jolt *= Mathf.Exp(-9f * delta);
+            view.Node.Position = on.ToWorld(place.ToShared()).ToGodot() + view.Jolt;
             view.Node.Rotation = new Vector3(0, on.FacingOut(view.Turn), view.Dead);
             // Whatever plays dead lies on its side. Those with teeth only sleep.
             view.Dead = Mathf.MoveToward(view.Dead, leg.Stance == Stance.Sleeps && c.Kind is CreatureKind.Rabbit or CreatureKind.Fowl or CreatureKind.Horse ? 1.45f : 0f, delta * 5f);
@@ -358,9 +378,18 @@ public partial class CreatureField(ClientSession session) : Node3D
                 person.Does = leg.Stance is Stance.Dances or Stance.Works or Stance.Kneels or Stance.Stone ? leg.Stance : Stance.Free;
                 person.Pose(0f, MoveFlags.Grounded | leg.Stance switch { Stance.Readies => MoveFlags.Winding, Stance.Stunned => MoveFlags.Staggered, Stance.Guards => MoveFlags.Guarding, Stance.Sleeps => MoveFlags.Down, _ when moving && runs => MoveFlags.Sprinting, _ => MoveFlags.None }, swings: false);
                 // An archer lets go of the string instead.
-                if (strikes && !view.Struck && !view.Shoots)
-                    person.Swing();
-                view.Struck = strikes;
+                if (view.Shoots)
+                    view.Struck = strikes;
+                else
+                {
+                    if (strikes && !view.Struck)
+                        person.Swing();
+                    view.Struck = strikes;
+                    // The weapon comes down a moment before the blow, so that it is there when that lands.
+                    bool soon = leg.Stance == Stance.Readies && c.Trail.LegAt(tick + Shared.Sim.Strikes.FallTicks).Stance == Stance.Strikes;
+                    var phase = strikes ? tick - leg.Start < FollowTicks ? StrikePhase.Follows : StrikePhase.None : soon ? StrikePhase.Falls : leg.Stance == Stance.Readies ? StrikePhase.Raises : StrikePhase.None;
+                    person.Strikes(leg.Strike, phase, FollowTicks, 0.42f);
+                }
                 if (view.Flash > 0f)
                     person.Flash();
                 view.Flash = 0f;

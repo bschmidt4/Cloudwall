@@ -136,6 +136,8 @@ public sealed class CombatTests
         int hurt = 0;
         ben.Hurt += (_, _, _) => hurt++;
         s.Until(() => hurt >= 6, ann, ben.Predicted.Position);
+        // One more may be on its way.
+        s.Run(20);
         float low = Health(ben);
         Assert.Equal(100f - hurt * Rules.FistDamage, low);
         s.Run((int)(Rules.HealDelay - 2) * SimConfig.TickRate);

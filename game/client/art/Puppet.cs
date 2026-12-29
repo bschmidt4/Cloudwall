@@ -123,6 +123,13 @@ public partial class Puppet : Node3D
     /// <summary>Where it is when it stands at rest.</summary>
     public Transform3D RestOf(int bone) => _up * _bones.GetBoneGlobalRest(bone);
 
+    /// <summary>Makes what hangs on a bone longer or shorter. Its second direction runs along it.</summary>
+    public void Squash(int bone, Vector3 size)
+    {
+        if (bone >= 0)
+            _bones.SetBonePoseScale(bone, size);
+    }
+
     /// <summary>Turns a bone, and all that hangs on it, around where it begins.</summary>
     public void Turn(int bone, Quaternion by)
     {

@@ -129,7 +129,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             : kind is { Find: { Made: true } find, Weapon: { } f } ? $"{(find.Rare ? $"{find.Sort}. " : "")}Does {f.Damage}, or {f.Damage / f.Seconds:0} a second, and reaches {f.Reach:0.0} m{(f.TwoHanded ? " with both hands" : "")}. {find.Of.Says}. {(find.Shape.Crush >= 1.2f ? "Its shape makes it hard to block. " : "")}Never wears out"
             : kind.Family == FindSort.Luck && stack.Find.Made && session.Data.Luck is { } luck ? LuckField.About(stack, luck)
             : kind.Find is { Made: true } made ? About(kind, made)
-            : kind.Weapon is { } w ? $"does {w.Damage}, reaches {w.Reach:0.#} m{(w.TwoHanded ? ", takes both hands" : "")}. Click to strike, hold for a heavy one, right-click to guard"
+            : kind.Weapon is { } w ? $"does {w.Damage}, reaches {w.Reach:0.#} m{(w.TwoHanded ? ", takes both hands" : "")}. Click to slash, Q to thrust, V to strike from above, right-click to guard"
             : kind.Bow is { Gun: true } g ? $"does {g.Damage} up to {g.Range:0} meters away, and less beyond. Hold to aim, let go to fire, right-click to lower it"
             : kind.Spell is { } spell ? $"click to {MagicField.Describe(spell)}. Costs {spell.Cost}% of your breath"
             : kind.Grapple > 0 ? $"click to throw its hook at anything solid up to {kind.Grapple} m away, and hold to be pulled there"

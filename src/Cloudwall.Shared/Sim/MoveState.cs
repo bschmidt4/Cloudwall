@@ -88,6 +88,19 @@ public struct MoveState()
     public const byte NoArrow = byte.MaxValue;
     /// <summary>For how many ticks they have been raising a weapon or drawing a bow, or 0.</summary>
     public byte Windup;
+    /// <summary>What they strike with, or did last.</summary>
+    public Strike Strike;
+    /// <summary>For how many more ticks the weapon is on its way before it lands, or 0. <see cref="Windup"/> goes on until then.</summary>
+    public byte Falls;
+    /// <summary>For how many more ticks they can do nothing else after a strike.</summary>
+    public byte Rests;
+    /// <summary>For how many more ticks they keep their face to the other after a strike, a blow or a guard, whichever way they walk.</summary>
+    public byte Alert;
+    public const byte AlertTicks = 3 * SimConfig.TickRate;
+    /// <summary>The strike that follows as soon as they can, plus one, or 0.</summary>
+    public byte Next;
+    /// <summary>Which of the keys for a thrust and an overhead strike were down in the last tick, whatever they could do with them.</summary>
+    public byte KeysHeld;
     /// <summary>For how many ticks they have been guarding, or 0.</summary>
     public byte Guarded;
     /// <summary>For this many more ticks, a new guard comes too soon to parry with.</summary>
@@ -176,6 +189,14 @@ public struct MoveState()
         | (byte)(Has(MoveFlags.Dodging) ? MoveFlags.Down | MoveFlags.Sprinting : 0)
         | (byte)(Has(MoveFlags.Gliding) ? MoveFlags.Climbing | MoveFlags.Swimming : 0));
 
+    /// <summary>Whether they are in the middle of a strike with a weapon, and have to go through with it.</summary>
+    public readonly bool Committed => Rests > 0 || Windup > 0 && DrawTicks == 0;
+    public readonly StrikePhase Phase => Rests > 0 ? StrikePhase.Follows : Windup == 0 || DrawTicks > 0 ? StrikePhase.None : Falls > 0 ? StrikePhase.Falls : StrikePhase.Raises;
+    /// <summary>Whether they strike with bare hands. Set by the server.</summary>
+    public bool Fists;
+    /// <summary>What others see of a strike.</summary>
+    public readonly byte SeenStrike => Phase == StrikePhase.None ? (byte)0 : Strikes.Pack(Strike, Phase, SwingTicks);
+
     public static MoveFlags FromSeen(byte seen)
     {
         const MoveFlags dazed = MoveFlags.Guarding | MoveFlags.Winding, dodging = MoveFlags.Down | MoveFlags.Sprinting, gliding = MoveFlags.Climbing | MoveFlags.Swimming;
@@ -202,7 +223,7 @@ public struct MoveState()
     {
         if (Guarded > 0)
             GuardRest = CombatRules.GuardRestTicks;
-        (Windup, Guarded, Dodge) = (0, 0, 0);
+        (Windup, Guarded, Dodge, Falls, Rests, Next) = (0, 0, 0, 0, 0, 0);
         Set(MoveFlags.Winding | MoveFlags.Guarding | MoveFlags.Dodging, false);
     }
 
@@ -222,6 +243,13 @@ public struct MoveState()
         Velocity = velocity;
         Set(MoveFlags.Climbing | MoveFlags.Gliding | MoveFlags.Grounded, false);
         AirTicks = byte.MaxValue;
+    }
+
+    /// <summary>A blow pushes someone, who stays on their feet and on the ground.</summary>
+    public void Shove(Vector3 velocity)
+    {
+        if (Burden == Burden.None && !Climbing && !Swimming && !Gliding && Down == 0)
+            Velocity += velocity with { Y = 0f };
     }
 
     /// <summary>Throws someone off their feet.</summary>
@@ -245,6 +273,7 @@ public struct MoveState()
         Flags &= MoveFlags.Grounded | MoveFlags.Climbing | MoveFlags.Swimming;
         Set(MoveFlags.Exhausted, Stamina < MostStamina / 3);
         (Down, Stagger, Windup, Guarded, GuardRest, Dodge, GiftFor, HexFor, Hex) = (0, 0, 0, 0, 0, 0, 0, 0, Hex.None);
+        (Falls, Rests, Next, Alert) = (0, 0, 0, 0);
         Unhook();
     }
 
@@ -320,6 +349,10 @@ public struct MoveState()
         w.Byte((byte)Guard);
         w.Byte(DrawTicks);
         w.Byte(Windup);
+        w.Byte((byte)((byte)Strike | Next << 2 | KeysHeld << 5 | (Fists ? 128 : 0)));
+        w.Byte(Falls);
+        w.Byte(Rests);
+        w.Byte(Alert);
         w.Byte(Guarded);
         w.Byte(GuardRest);
         w.Byte(Dodge);
@@ -392,6 +425,7 @@ public struct MoveState()
     public static MoveState Read(ref PacketReader r)
     {
         var s = ReadBasics(ref r);
+        (s.Strike, s.Next, s.KeysHeld, s.Fists) = ((Strike)(s.KeysHeld & 3), (byte)(s.KeysHeld >> 2 & 7), (byte)(s.KeysHeld >> 5 & 3), s.KeysHeld >= 128);
         byte spell = r.Byte();
         (s.Spell, s.ClickHeld) = ((Spell)(spell & 127), spell >= 128);
         if (s.Spell != Spell.None)
@@ -448,6 +482,11 @@ public struct MoveState()
         Guard = (Guard)r.Byte(),
         DrawTicks = r.Byte(),
         Windup = r.Byte(),
+        // Three things in one, which are taken apart afterwards
+        KeysHeld = r.Byte(),
+        Falls = r.Byte(),
+        Rests = r.Byte(),
+        Alert = r.Byte(),
         Guarded = r.Byte(),
         GuardRest = r.Byte(),
         Dodge = r.Byte(),

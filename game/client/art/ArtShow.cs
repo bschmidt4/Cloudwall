@@ -232,6 +232,9 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
             var way = does switch { "walk" => new Vector3(0, 0, -1.7f), "run" => new Vector3(0, 0, -5.5f), "swim" => new Vector3(0, 0, -2f), "climb" or "vault" => new Vector3(0, 1.4f, 0), "fall" => new Vector3(0, -12f, 0), _ => default };
             person.Tread(way * age, 0f, 0, delta);
             person.Pose(0f, flags, swings: false);
+            // "slash-1.5" shows a strike that far along its way.
+            if (does.Split('-') is ["slash" or "backslash" or "thrust" or "overhead" or "guard", var far] && System.Enum.TryParse<Shared.Sim.Strike>(does.Split('-')[0], true, out var strike))
+                person.Halt(strike, far.ToFloat());
             if (does == "swing" && !struck && _frame > 22)
             {
                 struck = true;

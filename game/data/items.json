@@ -90,14 +90,15 @@
   { "id": "stone_shovel", "name": "Stone shovel", "kg": 2, "value": 1, "stack": 1, "uses": 600, "color": "6f9a4e", "lies": [0.31, 0.08, 1.2], "tool": "shovel" },
   { "id": "stone_hammer", "name": "Stone hammer", "kg": 1.5, "value": 1, "stack": 1, "uses": 200, "color": "9a70b0", "lies": [0.19, 0.09, 0.7], "tool": "hammer" },
   { "id": "fishing_rod", "name": "Fishing rod", "kg": 0.7, "value": 2, "stack": 1, "uses": 40, "color": "d9cfa8", "lies": [0.1, 0.09, 2.2], "tool": "rod" },
-  // "weapon" is what a quick strike does, how far it reaches in meters, how long until the next one, and how much more
-  // stamina than usual it costs to stop. Holding the button strikes twice as hard. "twoHanded" leaves no hand for a shield.
-  { "id": "club", "name": "Club", "kg": 2, "value": 1, "stack": 1, "uses": 150, "color": "7a5535", "lies": [0.11, 0.1, 0.8], "weapon": { "damage": 18, "reach": 2.2, "seconds": 0.7, "crush": 1.8 } },
-  { "id": "stone_spear", "name": "Stone spear", "kg": 1.8, "value": 1.5, "stack": 1, "uses": 120, "color": "8d9196", "lies": [0.18, 0.09, 2.1], "weapon": { "damage": 16, "reach": 3.2, "seconds": 0.65, "twoHanded": true } },
-  { "id": "fang_spear", "name": "Fang spear", "kg": 1.8, "value": 16, "stack": 1, "uses": 200, "color": "ece3cc", "lies": [0.18, 0.09, 2.1], "weapon": { "damage": 21, "reach": 3.2, "seconds": 0.65, "twoHanded": true } },
+  // "weapon" is what a slash does, how far it reaches in meters, how heavy it is to swing in seconds, and how much more stamina
+  // than usual it costs to stop. "best" is the strike it was made for, which does a fifth more: "slash" (if nothing is said),
+  // "thrust" or "overhead". What the strikes have in common is in Strike.cs. "twoHanded" leaves no hand for a shield.
+  { "id": "club", "name": "Club", "kg": 2, "value": 1, "stack": 1, "uses": 150, "color": "7a5535", "lies": [0.11, 0.1, 0.8], "weapon": { "damage": 18, "reach": 2.2, "seconds": 0.7, "crush": 1.8, "best": "overhead" } },
+  { "id": "stone_spear", "name": "Stone spear", "kg": 1.8, "value": 1.5, "stack": 1, "uses": 120, "color": "8d9196", "lies": [0.18, 0.09, 2.1], "weapon": { "damage": 16, "reach": 3.2, "seconds": 0.65, "twoHanded": true, "best": "thrust" } },
+  { "id": "fang_spear", "name": "Fang spear", "kg": 1.8, "value": 16, "stack": 1, "uses": 200, "color": "ece3cc", "lies": [0.18, 0.09, 2.1], "weapon": { "damage": 21, "reach": 3.2, "seconds": 0.65, "twoHanded": true, "best": "thrust" } },
   { "id": "stone_sword", "name": "Stone sword", "kg": 2, "value": 5, "stack": 1, "uses": 150, "color": "9fa9b8", "lies": [0.18, 0.07, 0.95], "weapon": { "damage": 24, "reach": 2.3, "seconds": 0.75 } },
   { "id": "iron_sword", "name": "Iron sword", "kg": 1.8, "value": 80, "stack": 1, "uses": 350, "color": "a7adb5", "lies": [0.21, 0.05, 1.02], "weapon": { "damage": 30, "reach": 2.4, "seconds": 0.7 }, "metal": true },
-  { "id": "iron_spear", "name": "Iron spear", "kg": 2, "value": 58, "stack": 1, "uses": 350, "color": "a7adb5", "lies": [0.25, 0.07, 2.25], "weapon": { "damage": 26, "reach": 3.2, "seconds": 0.65, "twoHanded": true }, "metal": true },
+  { "id": "iron_spear", "name": "Iron spear", "kg": 2, "value": 58, "stack": 1, "uses": 350, "color": "a7adb5", "lies": [0.25, 0.07, 2.25], "weapon": { "damage": 26, "reach": 3.2, "seconds": 0.65, "twoHanded": true, "best": "thrust" }, "metal": true },
   // Sharper than anything else, but it soon breaks.
   // Of metal that only the large islands far out hold.
   { "id": "sky_sword", "name": "Sky sword", "kg": 1.4, "value": 240, "stack": 1, "uses": 500, "color": "8fc6e8", "lies": [0.17, 0.05, 1.1], "weapon": { "damage": 34, "reach": 2.4, "seconds": 0.65 } },
@@ -105,8 +106,8 @@
   // Only found, never made, and no two are alike. This is only what they start from. See "finds" in rules.json.
   { "id": "found_blade", "name": "Found blade", "kg": 1.8, "stack": 1, "color": "b0b4bc", "found": true, "weapon": { "damage": 30, "reach": 2.4, "seconds": 0.7 } },
   // The "sort" says what else is found: all of these are different each time as well.
-  { "id": "found_spear", "name": "Found spear", "kg": 2, "stack": 1, "color": "b0b4bc", "found": true, "sort": "spear", "weapon": { "damage": 26, "reach": 3.2, "seconds": 0.65, "twoHanded": true } },
-  { "id": "found_club", "name": "Found club or axe", "kg": 2.5, "stack": 1, "color": "b0b4bc", "found": true, "sort": "club", "weapon": { "damage": 30, "reach": 2.2, "seconds": 0.7, "crush": 1.8 } },
+  { "id": "found_spear", "name": "Found spear", "kg": 2, "stack": 1, "color": "b0b4bc", "found": true, "sort": "spear", "weapon": { "damage": 26, "reach": 3.2, "seconds": 0.65, "twoHanded": true, "best": "thrust" } },
+  { "id": "found_club", "name": "Found club or axe", "kg": 2.5, "stack": 1, "color": "b0b4bc", "found": true, "sort": "club", "weapon": { "damage": 30, "reach": 2.2, "seconds": 0.7, "crush": 1.8, "best": "overhead" } },
   { "id": "found_bow", "name": "Found bow", "kg": 1, "stack": 1, "color": "8f5f35", "found": true, "sort": "bow", "bow": { "damage": 24, "speed": 55, "seconds": 1 } },
   { "id": "found_shield", "name": "Found shield", "kg": 3, "stack": 1, "color": "b0b4bc", "found": true, "sort": "shield", "worn": "arm" },
   { "id": "found_hat", "name": "Found hat or helmet", "kg": 0.5, "stack": 1, "color": "d9b48a", "found": true, "sort": "hat", "worn": "head" },

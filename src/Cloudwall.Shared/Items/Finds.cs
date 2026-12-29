@@ -84,7 +84,7 @@ public sealed record StuffKind(string Name, uint Color, float Heft, float Damage
 
 /// <summary>How strong finds are, in damage a second, and what traders ask for them. From rules.json, under "finds".</summary>
 /// <param name="Spread">How much better or worse than that one can be, as a part of it.</param>
-/// <param name="MostDamage">What no blow of them goes beyond. A heavy strike does twice as much.</param>
+/// <param name="MostDamage">What no blow of them goes beyond. An overhead strike does twice as much.</param>
 /// <param name="Staffs">What found staffs start from.</param>
 public sealed record FindRules(float Odd, float Relic, float Wonder, float Spread, int MostDamage, float OddValue, float RelicValue, float WonderValue, Sim.SpellKind[]? Staffs = null, float Used = 36f, float UsedValue = 6f)
 {
@@ -270,7 +270,7 @@ public readonly partial record struct Find(FindGrade Grade, BladeForm Form, Stuf
         return kind with
         {
             Name = Name, Find = this, Uses = Uses, Color = Of.Color, Metal = Of.Metal, Grams = (int)MathF.Round(1800f * Heft), Value = rules.ValueOf(Grade),
-            Weapon = weapon with { Damage = Math.Min(rules.MostDamage, (int)MathF.Round(rate * seconds)), Reach = reach, Seconds = seconds, Crush = crush, TwoHanded = both },
+            Weapon = weapon with { Damage = Math.Min(rules.MostDamage, (int)MathF.Round(rate * seconds)), Reach = reach, Seconds = seconds, Crush = crush, TwoHanded = both, Best = Family switch { FindSort.Spear => Sim.Strike.Thrust, FindSort.Club => Sim.Strike.Overhead, _ => Sim.Strike.Slash } },
         };
     }
 

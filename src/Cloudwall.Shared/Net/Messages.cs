@@ -1,3 +1,4 @@
+using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
 
 namespace Cloudwall.Shared.Net;
@@ -186,6 +187,8 @@ public enum MessageType : byte
     CreatureGo = 101,
     /// <summary>Someone hit an animal.</summary>
     CreatureHurt = 102,
+    /// <summary>A blow that everyone near can see: a <see cref="BlowNews"/>.</summary>
+    Blow = 190,
     /// <summary>What someone nearby, or the player, does with their fishing line.</summary>
     Fishing = 103,
     /// <summary>The player pulled something out of the water.</summary>
@@ -378,6 +381,24 @@ public readonly record struct StruckInfo(uint By, PropId? Prop, uint Object, flo
         uint item = prop == null && rock == null ? r.VarUInt() : 0;
         return new StruckInfo(by, prop, item, r.Byte() / 255f, (flags & 2) != 0 ? r.Single() : null, (flags & 4) != 0, rock, (flags & 16) != 0 ? Scar.Read(ref r) : null);
     }
+}
+
+/// <summary>A blow as anyone near sees it. Either of both is a player or a creature, and the other number is 0.</summary>
+/// <param name="Strike">What it came with, or null for fists, tools, claws and teeth.</param>
+public readonly record struct BlowNews(uint By, uint ByCreature, uint Target, uint TargetCreature, BlowResult Result, Strike? Strike)
+{
+    public void Write(PacketWriter w)
+    {
+        w.VarUInt(By);
+        w.VarUInt(ByCreature);
+        w.VarUInt(Target);
+        w.VarUInt(TargetCreature);
+        w.Byte((byte)Result);
+        w.Byte(Strike is { } strike ? (byte)strike : byte.MaxValue);
+    }
+
+    public static BlowNews Read(ref PacketReader r) =>
+        new(r.VarUInt(), r.VarUInt(), r.VarUInt(), r.VarUInt(), (BlowResult)r.Byte(), r.Byte() is < 4 and var strike ? (Strike)strike : null);
 }
 
 public enum DeathCause : byte { Void, Drowned, Starved, Thirst, Cold, Heat, Slain, Fell, Crushed, Poison, Boar, Wolf, Bear, Scorpion, Crawler, Lost, Blast, Cat, Toad, Lizard, Lightning, Rock, Sand, Ash, Guard, Bandit, Burnt, Warrior, Stone }

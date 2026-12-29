@@ -153,6 +153,7 @@ public partial class CharacterView : Node3D
         (_rightHip, _rightKnee, _rightFoot) = (Of("RightUpLeg"), Of("RightLeg"), Of("RightFoot"));
         (_chest, _waist) = (Of("Spine1"), Of("Hips"));
         _skull = Of("Head");
+        (_rightTip, _leftTip) = (Of("RightHandMiddle4"), Of("LeftHandMiddle4"));
         _head = _body.Attach(_skull);
         _straight = [Of("Hips"), Of("Spine"), Of("Spine1"), Of("Spine2"), Of("Neck"), Of("Head"), _leftHip, _leftKnee, _leftFoot, _rightHip, _rightKnee, _rightFoot];
         _lean.AddChild(_grip);
@@ -296,13 +297,10 @@ public partial class CharacterView : Node3D
         _down = (flags & MoveFlags.Down) != 0;
         bool winding = (flags & MoveFlags.Winding) != 0;
         _guarding = (flags & MoveFlags.Guarding) != 0;
-        // A weapon that comes down was swung, unless something kept them from it.
-        if (swings && _weapon && _winding && !winding && (flags & (MoveFlags.Guarding | MoveFlags.Staggered | MoveFlags.Down | MoveFlags.Dodging | MoveFlags.Swimming | MoveFlags.Climbing)) == 0)
-            Swing();
         if (_bow && winding && !_winding && IsInsideTree())
             Sounds.At("bow-draw", GlobalPosition + Vector3.Up * 1.3f);
         _winding = winding;
-        if (swings && !_staff && _untilNext <= 0f && (flags & (MoveFlags.AttackHeld | MoveFlags.Swimming | MoveFlags.Climbing)) == MoveFlags.AttackHeld)
+        if (swings && !_staff && !_weapon && !_fists && _untilNext <= 0f && (flags & (MoveFlags.AttackHeld | MoveFlags.Swimming | MoveFlags.Climbing)) == MoveFlags.AttackHeld)
             Swing();
     }
 
@@ -364,11 +362,12 @@ public partial class CharacterView : Node3D
         // Stone stays as it was made, even while it slides nearer.
         if (Does != Stance.Stone || !_posed)
             _body.Step(delta);
+        Strafe(delta);
         Linger(delta);
         _posed = true;
         if (Does == Stance.Stone != _statue)
             Under((_statue = !_statue) ? Spell.Stone : Spell.None);
-        float tilt = Is(MoveFlags.Staggered) ? 0.3f : Astride && Is(MoveFlags.Sprinting) ? -0.3f : Is(MoveFlags.Gliding) ? -0.35f : Is(MoveFlags.Climbing) ? -0.07f : 0f;
+        float tilt = Astride && Is(MoveFlags.Sprinting) ? -0.3f : Is(MoveFlags.Gliding) ? -0.35f : Is(MoveFlags.Climbing) ? -0.07f : 0f;
         // Stretched out they lie at the surface, not as deep as their feet were.
         _afloat = Mathf.MoveToward(_afloat, Sits ? -0.38f : Does == Stance.Kneels ? -0.42f : Does == Stance.Dances ? 0.09f * Mathf.Abs(Mathf.Sin(_busy * 5.5f)) : Is(MoveFlags.Swimming) && _rides == null && _body.Clip == "swim" ? 0.8f : 0f, delta * 1.5f);
         float grows = Deed.Size(_under);
@@ -977,17 +976,18 @@ public partial class CharacterView : Node3D
     /// <summary>How much each arm is turned by hand instead of by a clip.</summary>
     private float _rightShare, _leftShare;
 
-    /// <summary>Starts a swing, unless one is under way. The next follows as long after this one as real attacks do.</summary>
+    /// <summary>Starts a swing with fists or a tool, unless one is under way. The next follows as long after this one as real attacks do. For weapons see <see cref="Strikes"/>.</summary>
     public void Swing()
     {
+        if (_weapon || _fists)
+            return;
         _untilNext = SecondsBetweenSwings;
-        // A weapon is up already.
-        _swing = _weapon ? 0.6f : _swing > 0f ? _swing : 1f;
+        _swing = _swing > 0f ? _swing : 1f;
         // Someone who stands in water hits that too.
         if (!IsInsideTree())
             return;
         if (!_bow)
-            Sounds.At((_flags & MoveFlags.Heavy) != 0 && _weapon ? "swing-heavy" : "swing", GlobalPosition + Vector3.Up * 1.3f, _weapon ? 0f : -4f);
+            Sounds.At("swing", GlobalPosition + Vector3.Up * 1.3f, -4f);
         Ripples.Hit(GlobalPosition + GlobalBasis * new Vector3(0f, 0f, -0.9f), 3f, 0.25f, deep: 1.6f);
     }
 
@@ -996,8 +996,8 @@ public partial class CharacterView : Node3D
         // Up over the shoulder, then down hard. A bow is held out in front instead.
         const float rest = 0.5f;
         float high = _bow || _large ? 1.55f : 2.6f, done = 1f - _swing;
-        _raised = Mathf.MoveToward(_raised, _winding ? 1f : 0f, delta * 8f);
-        _guard = Mathf.MoveToward(_guard, _guarding ? 1f : 0f, delta * 10f);
+        _raised = Mathf.MoveToward(_raised, _winding && !_weapon ? 1f : 0f, delta * 8f);
+        _guard = Mathf.MoveToward(_guard, _guarding && !_weapon ? 1f : 0f, delta * 10f);
         bool strikes = _swing > 0f;
         // Behind the shield if there is one, or else with the weapon across the chest.
         float across = _shield == null ? _guard : 0f;
@@ -1239,6 +1239,7 @@ public partial class CharacterView : Node3D
             return;
         (_held, _find) = (item, find);
         _weapon = _bow = _staff = _large = false;
+        _fists = item == null;
         _engine = EngineDoes.None;
         _tool?.QueueFree();
         _tool = _tip = null;
@@ -1286,6 +1287,7 @@ public partial class CharacterView : Node3D
             if (kind.Family == FindSort.Luck)
                 (tool.Position, tool.RotationDegrees) = kind.Find.Form is BladeForm.Deck ? (new Vector3(0, 0.02f, -0.16f), new Vector3(-75, 0, 0)) : (new Vector3(0, kind.Find.Form is BladeForm.Jar or BladeForm.MusicBox ? 0.03f : -0.03f, -0.14f), Vector3.Zero);
             // Under the arm, across the hand
+            Weigh(kind);
             if (kind.Find.ShipPart)
                 (tool.Position, tool.RotationDegrees, tool.Scale) = (new Vector3(0, 0.02f, -0.2f), kind.Family == FindSort.Helm ? new Vector3(0, 90, 0) : new Vector3(0, 90, 12), Vector3.One * 0.7f);
             if (kind.Family is FindSort.Charm or FindSort.Shield)
@@ -1469,6 +1471,8 @@ public partial class CharacterView : Node3D
     }
 
     public void Flash() => _flash = 1f;
+    /// <summary>Whether they do something against a blow, as far as anyone can see.</summary>
+    public bool Answers => _guarding || _rolls > 0f;
 
     public override void _Process(double delta)
     {
@@ -1489,11 +1493,14 @@ public partial class CharacterView : Node3D
         (_mount as HorseModel)?.Step((float)delta, graze: false);
         (_mount as FlyerModel)?.Step((float)delta, _stands, Bucks);
         (_mount as BoatModel)?.Step((float)delta, rowed: true);
-        Move((float)delta);
-        _steps.Step(this, _pace, _flags, _rides, _rolls > 0f, _down || Sits, (float)delta);
-        Reach((float)delta);
-        Cling((float)delta);
-        Vault((float)delta);
+        // A blow that meets something stops them for a moment.
+        float passes = Passes((float)delta);
+        Move(passes);
+        _steps.Step(this, _pace, _flags, _rides, _rolls > 0f, _down || Sits, passes);
+        Reach(passes);
+        Cling(passes);
+        Vault(passes);
+        Fight(passes);
         if (_mount is BoatModel boat)
             Row(boat);
         // People on the road go from one thing to the next without a jerk.
