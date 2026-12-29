@@ -210,15 +210,18 @@ public sealed partial class FleetTests
         Assert.Equal(pirates.Id, ann.HuntedBy);
         Assert.Empty(_told[ben]);
         Assert.True(ann.Frames.Ship(pirates.Id)!.Pirates && !ann.Frames.Ship(rich.Id)!.Pirates);
-        int took = 0;
-        for (; took < 220 * 30 && rich.Home.Pieces.All(p => s.Server.WornOf(p.Id) < 0.01); took += 15)
+        // A bolt of theirs may hit before the first cannon fires.
+        for (int took = 0; took < 220 * 30 && (shots == 0 || rich.Home.Pieces.All(p => s.Server.WornOf(p.Id) < 0.01)); took += 15)
             s.Run(15);
-        Assert.True(shots > 0, $"nobody fired, {Apart(s, rich, pirates):0} m apart");
+        Assert.True(shots > 0, $"nobody fired, {Apart(s, rich, pirates):0} m apart, {s.Server.HowIs(pirates)}, ropes {ann.Ropes.Count()}");
         if (rich.Home.Pieces.All(p => s.Server.WornOf(p.Id) < 0.01))
             return false;
-        Assert.InRange(Apart(s, rich, pirates), 15f, 110f);
-        // One stray ball may hit it.
-        Assert.True(poor.Home.Pieces.Count(p => s.Server.WornOf(p.Id) > 0.01) <= 1);
+        // They fire from 120 m at most, and drift on while the ball flies.
+        Assert.InRange(Apart(s, rich, pirates), 15f, 135f);
+        // One stray ball may hit it, with splinters all around.
+        var struck = poor.Home.Pieces.Where(p => s.Server.WornOf(p.Id) > 0.01).Select(poor.Home.MiddleOf).ToList();
+        float wide = struck.SelectMany(a => struck.Select(b => Vector3.Distance(a, b))).DefaultIfEmpty(0f).Max();
+        Assert.True(wide < 9f, $"{struck.Count} pieces of the poor one hit, {wide:0.0} m apart");
         Assert.All(pirates.Home.Pieces, p => Assert.InRange(s.Server.WornOf(p.Id), 0.0, 0.01));
         return true;
     }
