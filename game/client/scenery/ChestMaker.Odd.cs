@@ -17,7 +17,7 @@ public sealed partial class ChestMaker
     {
         float w = _size.X * (shrine ? Between(0.7f, 0.85f) : Between(0.8f, 1f)), d = _size.Z * Between(0.78f, 0.92f), h = Between(0.86f, 1.02f), foot = shrine ? 0.13f : 0.07f;
         const float thick = 0.04f;
-        var of = shrine && _look.Place != ChestPlace.Toy ? [_stone, _stone] : Chance(0.35f) ? [Plain(ColorOf(_cloth2), Finish.Timber)] : _boards;
+        var of = shrine && _look.Place != ChestPlace.Toy ? [_stone, _stone] : Chance(0.35f) ? [Plain(_hue2, Finish.Timber)] : _boards;
         Material One() => of[_dice.Next(of.Length)];
         // Back, sides, bottom and top around a dark inside
         _body.Block(One(), new Vector3(0, (h + foot) / 2f, -d / 2f + thick / 2f), new Vector3(w, h - foot, thick));
@@ -40,7 +40,7 @@ public sealed partial class ChestMaker
             _body.Block(_stone, new Vector3(0, foot * 0.75f, 0.005f), new Vector3(w + 0.08f, foot / 2f, d + 0.06f), 0.012f);
             // A roof, and posts below it
             float eaves = w / 2f + 0.09f, tall = Between(0.16f, 0.28f), front = d / 2f + 0.08f;
-            var roof = _grade > 1 ? _metal : Chance(0.5f) ? Plain(ColorOf(_cloth), Finish.Enamel) : _stone2;
+            var roof = _grade > 1 ? _metal : Chance(0.5f) ? Plain(_hue, Finish.Enamel) : _stone2;
             foreach (float x in new[] { -1f, 1f })
             {
                 float long1 = new Vector2(eaves, tall).Length();
@@ -96,7 +96,7 @@ public sealed partial class ChestMaker
         float w = _size.X * Between(0.82f, 1f), d = _size.Z * Between(0.85f, 0.98f), h = Between(0.74f, 0.92f), foot = Between(0.05f, 0.1f);
         int rows = 2 + _dice.Next(2);
         bool painted = Chance(0.45f);
-        Material[] of = painted ? [Plain(ColorOf(_cloth), Finish.Timber)] : _boards;
+        Material[] of = painted ? [Plain(_hue, Finish.Timber)] : _boards;
         foreach (float x in new[] { -1f, 1f })
             _body.Block(of[0], new Vector3(x * (w / 2f - 0.02f), (h + foot) / 2f, 0), new Vector3(0.04f, h - foot, d));
         _body.Block(of[0], new Vector3(0, (h + foot) / 2f, -d / 2f + 0.015f), new Vector3(w - 0.04f, h - foot, 0.03f));
@@ -110,7 +110,7 @@ public sealed partial class ChestMaker
         {
             var one = new Joiner();
             float wide = w - 0.095f, high = each - 0.034f, deep = d - 0.12f;
-            one.Block(painted ? Plain(ColorOf(_cloth2), Finish.Timber) : of[_dice.Next(of.Length)], new Vector3(0, high / 2f, 0), new Vector3(wide, high, 0.03f), 0.008f);
+            one.Block(painted ? Plain(_hue2, Finish.Timber) : of[_dice.Next(of.Length)], new Vector3(0, high / 2f, 0), new Vector3(wide, high, 0.03f), 0.008f);
             foreach (float x in new[] { -1f, 1f })
                 one.Block(_wood3, new Vector3(x * (wide / 2f - 0.012f), high * 0.42f, -deep / 2f), new Vector3(0.018f, high * 0.8f, deep), 0.003f);
             one.Block(_wood3, new Vector3(0, high * 0.42f, -deep + 0.01f), new Vector3(wide, high * 0.8f, 0.018f), 0.003f);
@@ -133,7 +133,7 @@ public sealed partial class ChestMaker
     private void Steamer()
     {
         float w = _size.X * Between(0.6f, 0.72f), d = _size.Z * Between(0.9f, 1f), h = Between(0.92f, 1.06f), deep = d * 0.42f;
-        Material skin = Chance(0.6f) ? Plain(ColorOf(_cloth), Finish.Leather) : Plain(new Color("7d5638"), Finish.Leather), trim = _grade > 0 ? _metal : Plain(new Color("6b4a35"), Finish.Leather);
+        Material skin = Chance(0.6f) ? Plain(_hue, Finish.Leather) : Plain(new Color("7d5638"), Finish.Leather), trim = _grade > 0 ? _metal : Plain(new Color("6b4a35"), Finish.Leather);
         void Half(Joiner to, float from, float until, bool front)
         {
             float z = (from + until) / 2f, far = until - from, face = front ? until - 0.015f : from + 0.015f;
@@ -321,8 +321,8 @@ public sealed partial class ChestMaker
         _body.Block(_cloth2, new Vector3(0, up - hangs + 0.03f, front + 0.004f), new Vector3(cloth, 0.03f, 0.012f), 0.003f);
         for (int i = 0; i < 11; i++)
             _body.Rod(_cloth2, new Vector3(((i + 0.5f) / 11f - 0.5f) * cloth, up - hangs + 0.012f, front), new Vector3(((i + 0.5f) / 11f - 0.5f) * cloth, up - hangs - 0.03f, front), 0.007f, 0.004f, 4);
-        var of = _grade > 1 ? _metal : Chance(0.5f) ? Plain(ColorOf(_cloth2), Finish.Enamel) : _wood;
-        var edge = _grade > 1 ? Plain(ColorOf(_cloth2), Finish.Enamel) : _metal;
+        var of = _grade > 1 ? _metal : Chance(0.5f) ? Plain(_hue2, Finish.Enamel) : _wood;
+        var edge = _grade > 1 ? Plain(_hue2, Finish.Enamel) : _metal;
         _body.At = new Transform3D(Basis.Identity, new Vector3(0, up + 0.012f, 0));
         Walls(_body, w, h, d, 0.02f, [of], true, 0.06f, 0.022f);
         foreach (float x in new[] { -1f, 1f })
@@ -358,7 +358,7 @@ public sealed partial class ChestMaker
         float w = _size.X * Between(0.78f, 0.96f), d = _size.Z * Between(0.84f, 1f), h = Between(0.42f, 0.56f), flare = Between(0.05f, 0.18f), corner = Between(0.05f, 0.16f);
         Color straw = _look.Place switch { ChestPlace.Swamp => new("8d8a5a"), ChestPlace.Desert => new("d8b070"), ChestPlace.Snow => new("a8977c"), _ => new("c49a5a") };
         straw *= Between(0.85f, 1.12f);
-        Material pale = Plain(straw with { A = 1f }, Finish.Cloth, 0.15f), dark = Plain((straw * 0.72f) with { A = 1f }, Finish.Cloth, 0.15f);
+        Material pale = Plain(straw with { A = 1f }, Finish.Cloth), dark = Plain((straw * 0.72f) with { A = 1f }, Finish.Cloth);
         // Woven: strands go around it in waves, over and under upright ones
         const int around = 40;
         Vector3 On(float part, float y, float more)
@@ -421,12 +421,12 @@ public sealed partial class ChestMaker
     private void Urn()
     {
         float r = Between(0.27f, 0.34f), h = Between(0.78f, 1.02f), neck = Between(0.5f, 0.68f), belly = Between(0.45f, 0.68f);
-        var clay = _look.Place switch { ChestPlace.Noble or ChestPlace.Holy or ChestPlace.Town => Plain(ColorOf(_cloth).Lightened(0.15f), Finish.Enamel), ChestPlace.Crypt or ChestPlace.Snow => _stone, _ => Arts.Stuff("adobe", new Color(1f, 0.72f, 0.5f) * Between(0.75f, 1.05f), 0.8f) };
+        var clay = _look.Place switch { ChestPlace.Noble or ChestPlace.Holy or ChestPlace.Town => Plain(_hue.Lightened(0.15f), Finish.Enamel), ChestPlace.Crypt or ChestPlace.Snow => _stone, _ => Plain(new Color("c98a5c") * Between(0.75f, 1.05f), Finish.Stone) };
         float At(float t) => t < belly ? r * Mathf.Lerp(0.52f, 1f, Mathf.Sin(t / belly * Mathf.Pi / 2f)) : r * Mathf.Lerp(1f, neck, Mathf.SmoothStep(belly, 0.93f, t));
         (float, float)[] line = [(r * 0.6f, 0f), (r * 0.62f, 0.03f), .. Enumerable.Range(1, 10).Select(i => (At(i / 10f * 0.93f), h * i / 10f * 0.93f)), (r * neck * 1.18f, h * 0.965f), (r * neck * 1.2f, h)];
         Vessel(clay, line, 18, 0.035f);
         // Painted bands, with a pattern between two of them
-        var paint = _grade > 1 ? _metal : Plain(ColorOf(_cloth2), Finish.Enamel);
+        var paint = _grade > 1 ? _metal : Plain(_hue2, Finish.Enamel);
         foreach (float t in new[] { belly - 0.16f, belly + 0.14f })
             Hoop(_body, paint, At(t) + 0.002f, h * t, 0.026f, 18, 0.004f);
         int marks = 9 + _dice.Next(5), kind = _dice.Next(3);
@@ -491,7 +491,7 @@ public sealed partial class ChestMaker
     private void Drum()
     {
         float r = Between(0.32f, 0.4f), h = Between(0.62f, 0.86f), waist = Between(0.78f, 1.12f);
-        var paint = Plain(ColorOf(_cloth), Finish.Timber);
+        var paint = Plain(_hue, Finish.Timber);
         float At(float t) => r * Mathf.Lerp(1f, waist, Mathf.Sin(t * Mathf.Pi));
         Vessel(Chance(0.55f) ? paint : _wood, [.. Enumerable.Range(0, 7).Select(i => (At(i / 6f), h * i / 6f))], 18, 0.03f);
         foreach (float t in new[] { 0.05f, 0.95f })
@@ -583,8 +583,8 @@ public sealed partial class ChestMaker
     private void Trunklog()
     {
         float r = Between(0.27f, 0.33f), w = _size.X * Between(1f, 1.12f);
-        string bark = _look.Place is ChestPlace.Jungle or ChestPlace.Desert ? "bark-palm" : "bark-oak";
-        var skin = Arts.Stuff(bark, new Color(1.25f, 1.1f, 0.92f) * Between(0.85f, 1.2f), 0.8f, turned: true);
+        var bark = new Color(_look.Place is ChestPlace.Jungle or ChestPlace.Desert ? "9a7850" : "6a5138");
+        var skin = Painted.Wood(Muted(bark * Between(0.85f, 1.2f)));
         var core = _wood3;
         // Lying along X. The lower part is hollow, and the upper one its lid. In its own space it stands upright.
         var lies = new Basis(new Vector3(0, 0, 1), new Vector3(-1, 0, 0), new Vector3(0, -1, 0));
@@ -681,8 +681,8 @@ public sealed partial class ChestMaker
     private void Egg()
     {
         float r = Between(0.32f, 0.38f), h = Between(0.82f, 1.02f), cut = h * Between(0.4f, 0.48f), up = 0.07f;
-        var shell = Plain(_look.Place switch { ChestPlace.Ash => new Color("7a4038"), ChestPlace.Snow => new Color("d6e4ec"), ChestPlace.Noble or ChestPlace.Holy => new Color("efe6cf"), ChestPlace.Toy => ColorOf(_cloth), _ => ColorOf(_cloth).Lightened(0.35f) }, _grade > 1 ? Finish.Enamel : Finish.Bone);
-        var spots = _grade > 1 ? _metal : Plain(ColorOf(_cloth2), Finish.Enamel);
+        var shell = Plain(_look.Place switch { ChestPlace.Ash => new Color("7a4038"), ChestPlace.Snow => new Color("d6e4ec"), ChestPlace.Noble or ChestPlace.Holy => new Color("efe6cf"), ChestPlace.Toy => _hue, _ => _hue.Lightened(0.35f) }, _grade > 1 ? Finish.Enamel : Finish.Bone);
+        var spots = _grade > 1 ? _metal : Plain(_hue2, Finish.Enamel);
         float At(float y) => r * Mathf.Sqrt(Mathf.Max(0f, 1f - Mathf.Pow((y - h * 0.4f) / (y < h * 0.4f ? h * 0.42f : h * 0.6f), 2f)));
         _body.At = new Transform3D(Basis.Identity, new Vector3(0, up, 0));
         _body.Turned(shell, [.. Enumerable.Range(0, 8).Select(i => (Mathf.Max(0.03f, At(cut * i / 7f)), cut * i / 7f))], 20, true);
@@ -714,8 +714,8 @@ public sealed partial class ChestMaker
     private void Pod()
     {
         float r = Between(0.3f, 0.37f), low = Between(0.24f, 0.32f), tall = Between(0.5f, 0.66f);
-        Color hue = ColorOf(_cloth).Lightened(0.12f);
-        Material leaf = Plain(new Color("4f7d3c") * Between(0.8f, 1.2f), Finish.Leather), petal = Plain(hue, Finish.Cloth), inside = _grade > 1 ? Arts.Shining("canvas", hue.Lightened(0.35f), 0.5f) : Plain(hue.Lightened(0.35f), Finish.Cloth);
+        Color hue = _hue.Lightened(0.12f);
+        Material leaf = Plain(new Color("4f7d3c") * Between(0.8f, 1.2f), Finish.Leather), petal = Plain(hue, Finish.Cloth), inside = _grade > 1 ? Painted.Cloth(Painted.Pigment(hue.Lightened(0.35f)), 0.8f) : Plain(hue.Lightened(0.35f), Finish.Cloth);
         _body.Turned(leaf, [(r * 0.45f, 0f), (r * 0.9f, low * 0.35f), (r, low * 0.8f), (r * 0.96f, low)], 18, true, shape: (a, _) => 1f + 0.03f * Mathf.Cos(a * 8f));
         _body.Turned(_dark, [(r * 0.96f, low), (r * 0.85f, low), (r * 0.8f, low * 0.6f), (0.002f, low * 0.55f)], 18);
         for (int i = 0; i < 7; i++)
@@ -756,7 +756,7 @@ public sealed partial class ChestMaker
         switch (kind)
         {
             case ChestShape.Hive:
-                (skin, second) = (Plain(new Color("d6a94e") * Between(0.88f, 1.08f), Finish.Cloth, 0.12f), Plain(new Color("a87a34"), Finish.Cloth, 0.12f));
+                (skin, second) = (Plain(new Color("d6a94e") * Between(0.88f, 1.08f), Finish.Cloth), Plain(new Color("a87a34"), Finish.Cloth));
                 // Coils of straw
                 at = y => r * Mathf.Pow(Mathf.Max(0f, 1f - Mathf.Pow(y / h, 2.4f)), 0.55f) + 0.012f * Mathf.Abs(Mathf.Sin(y / h * 11f * Mathf.Pi));
                 break;
@@ -766,7 +766,7 @@ public sealed partial class ChestMaker
                 shape = (a, _) => 1f + 0.06f * Mathf.Pow(Mathf.Abs(Mathf.Cos(a * ribs / 2f)), 0.7f) - 0.03f;
                 break;
             default:
-                (skin, second) = (Arts.Stuff("bark-palm", new Color(1.15f, 0.88f, 0.62f) * Between(0.75f, 1.1f), 0.5f), Plain(new Color("5a4028"), Finish.Leather));
+                (skin, second) = (Painted.Wood(Muted(new Color("8a6540") * Between(0.75f, 1.1f))), Plain(new Color("5a4028"), Finish.Leather));
                 at = y => r * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(Mathf.Pi * Mathf.Lerp(0.07f, 0.985f, y / h))), 0.62f);
                 shape = (a, t) => 1f + 0.022f * Mathf.Sin(a * 9f) + 0.012f * Mathf.Sin(a * 17f);
                 break;
@@ -924,7 +924,7 @@ public sealed partial class ChestMaker
     private void Remains()
     {
         Vector3 half = _size * new Vector3(0.52f, 0.78f, 0.56f);
-        var soil = Arts.Stuff("ground-soil", new Color(0.9f, 0.85f, 0.8f), 0.8f);
+        var soil = Painted.Stone(new Color("6e5a45"));
         _body.Ball(soil, new Vector3(0, 0f, 0), new Vector3(half.X * 1.06f, half.Y * 0.62f, half.Z * 1.08f), 14, (a, _) => 1f + 0.06f * Mathf.Sin(a * 5f));
         Vector3 On(float a, float far) => new(Mathf.Sin(a) * half.X * far, half.Y * 0.62f * Mathf.Sqrt(Mathf.Max(0f, 1f - far * far * 0.9f)), Mathf.Cos(a) * half.Z * far);
         for (int i = 0; i < 26; i++)

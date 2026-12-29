@@ -8,7 +8,7 @@ namespace Cloudwall.Game.Client.Art;
 /// <summary>The plain and painterly look of clothes, weapons and tools: few colors that go together, simple shapes, and broad strokes. See painted.gdshaderinc.</summary>
 public static class Painted
 {
-    private enum Part { Cloth, Metal, Blade, Wrapped, Mail }
+    private enum Part { Cloth, Metal, Blade, Wrapped, Mail, Wood, Stone }
 
     private static readonly Dictionary<(Part, Color, float, bool), Material> Known = [];
 
@@ -44,6 +44,9 @@ public static class Painted
 
     public static Material Cloth(Color color, float glow = 0f) => Of(Part.Cloth, color, glow * 0.4f);
     public static Material Metal(Color color, float glow = 0f) => Of(Part.Metal, color, glow * 0.4f);
+    /// <param name="upright">Whether its boards stand rather than lie.</param>
+    public static Material Wood(Color color, bool upright = false) => Of(Part.Wood, color, groove: upright);
+    public static Material Stone(Color color) => Of(Part.Stone, color);
     public static Material Mail(Color color) => Of(Part.Mail, color);
     /// <summary>Leather or cord around a grip that lies along Z.</summary>
     public static Material Wound(Color color) => Of(Part.Wrapped, color);

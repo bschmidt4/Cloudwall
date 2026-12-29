@@ -56,6 +56,8 @@ public sealed partial class ChestMaker
 
     private readonly Material _wood, _wood2, _wood3, _beam, _metal, _dark, _cloth, _cloth2, _stone, _stone2, _gem, _bone;
     private readonly Material[] _boards;
+    /// <summary>Its two colors as the place has them.</summary>
+    private readonly Color _hue, _hue2;
 
     /// <summary>What places use: three tones of wood, metal for plain things, two colors, and stone with its picture.</summary>
     private sealed record Palette(string Wood, uint Metal, uint[] Colors, string Picture, uint Stone, uint Gem);
@@ -82,8 +84,20 @@ public sealed partial class ChestMaker
 
     private static Color Rgb(uint c) => new(c << 8 | 0xFF);
 
-    /// <summary>Plain color, painted a little unevenly.</summary>
-    private static Material Plain(Color color, Finish finish, float meters = 0.6f) => Arts.Stuff("canvas", (color * 1.12f) with { A = 1f }, meters, finish: finish);
+    /// <summary>A color as a painter would lay it on, in the same hand as clothes and weapons. See <see cref="Painted"/>.</summary>
+    private static Material Plain(Color color, Finish of) => of switch
+    {
+        Finish.Timber => Painted.Wood(Painted.Pigment(color)), Finish.Stone => Painted.Stone(Muted(color)),
+        Finish.Polished or Finish.Hammered or Finish.Cast or Finish.Enamel or Finish.Pearl or Finish.Amber or Finish.Glass => Painted.Metal(Muted(color)),
+        _ => Painted.Cloth(Painted.Pigment(color)),
+    };
+
+    /// <summary>For metal and stone, whose own colors are pale enough already.</summary>
+    private static Color Muted(Color c)
+    {
+        c.ToHsv(out float h, out float s, out float v);
+        return Color.FromHsv(h, Mathf.Min(0.58f, s * 0.86f), Mathf.Lerp(0.12f, 0.84f, v));
+    }
 
     private ChestMaker(ChestLook look, Vector3 room)
     {
@@ -94,22 +108,22 @@ public sealed partial class ChestMaker
         // No two trees are quite alike.
         float darker = _dice.Between(0.72f, 1.12f), redder = _dice.Between(-0.07f, 0.07f);
         Color Tone(Color c) => new(Mathf.Clamp(c.R * darker * (1f + redder), 0f, 1f), c.G * darker, Mathf.Clamp(c.B * darker * (1f - redder), 0f, 1f));
-        // The picture of boards is brown already, so its own color is taken out first.
-        Material Wood(Color c, bool beam = false) => Arts.Stuff(beam ? "beam" : "planks", (new Color(c.R / 0.46f, c.G / 0.37f, c.B / 0.27f) * 0.92f) with { A = 1f }, 0.8f, turned: true);
+        Material Wood(Color c) => Painted.Wood(Muted(c));
         (_wood, _wood2, _wood3) = (Wood(Tone(tones[0])), Wood(Tone(tones[1])), Wood(Tone(tones[2])));
         _boards = [_wood, _wood, _wood2, _wood3];
-        _beam = Wood(Tone(tones[1]) * 1.7f, beam: true);
+        _beam = Wood(Tone(tones[1]) * 0.72f);
         _metal = _grade switch
         {
             0 => Plain(Rgb(its.Metal), Finish.Cast), 1 => Plain(_dice.Next(2) == 0 ? new Color("a8743c") : new Color("8f9aa3"), Finish.Hammered),
             2 => Plain(_dice.Next(4) == 0 ? new Color("c9d2da") : new Color("d8a93c"), Finish.Polished), _ => Plain(new Color("f0c04a"), Finish.Polished),
         };
-        _dark = Arts.Stuff("canvas", new Color(0.09f, 0.055f, 0.06f), 1f, finish: Finish.Matte);
+        _dark = Painted.Cloth(new Color(0.11f, 0.075f, 0.075f));
         uint first = its.Colors[_dice.Next(its.Colors.Length)], second = its.Colors[_dice.Next(its.Colors.Length)];
-        (_cloth, _cloth2) = (Plain(Rgb(first), Finish.Cloth), Plain(first == second ? Rgb(first).Darkened(0.35f) : Rgb(second), Finish.Cloth));
-        Material Stone(float lit) => Plain((Rgb(its.Stone) * (lit * Between(0.92f, 1.06f))) with { A = 1f }, Finish.Stone, 0.9f);
+        (_hue, _hue2) = (Rgb(first), first == second ? Rgb(first).Darkened(0.35f) : Rgb(second));
+        (_cloth, _cloth2) = (Plain(_hue, Finish.Cloth), Plain(_hue2, Finish.Cloth));
+        Material Stone(float lit) => Plain((Rgb(its.Stone) * (lit * Between(0.92f, 1.06f))) with { A = 1f }, Finish.Stone);
         (_stone, _stone2) = (Stone(1f), Stone(0.78f));
-        _gem = Arts.Shining("water", (Rgb(its.Gem) * 1.25f) with { A = 1f }, _grade == 3 ? 1.6f : 0.7f, 0.5f);
+        _gem = Painted.Metal(Muted(Rgb(its.Gem)), _grade == 3 ? 1.1f : 0.5f);
         _bone = Plain(new Color("dccfae"), Finish.Bone);
     }
 
@@ -185,6 +199,9 @@ public sealed partial class ChestMaker
 
     // --- What several share ---------------------------------------------------------------------
 
+    /// <summary>The same wood with its grain upright.</summary>
+    private static Material Standing(Material of) => of is ShaderMaterial wood && (int)wood.GetShaderParameter("part") == 5 ? Painted.Wood((Color)wood.GetShaderParameter("color"), upright: true) : of;
+
     private void Part(Joiner made, Func<float, Transform3D> way) => _parts.Add((made, way));
 
     /// <summary>Swings back around an edge at the back.</summary>
@@ -212,7 +229,7 @@ public sealed partial class ChestMaker
             {
                 float from = -across / 2f + across * i / many, wideness = across / many - 0.004f, off = Between(-0.004f, 0.004f);
                 var at = upright ? new Vector3(from + across / many / 2f, 0f, off) : new Vector3(0f, from + across / many / 2f, off);
-                to.Block(of[_dice.Next(of.Length)], middle + turn * at, upright ? new Vector3(wideness, h - foot, thick) : new Vector3(wide, wideness, thick), 0.006f, turn);
+                to.Block(upright ? Standing(of[_dice.Next(of.Length)]) : of[_dice.Next(of.Length)], middle + turn * at, upright ? new Vector3(wideness, h - foot, thick) : new Vector3(wide, wideness, thick), 0.006f, turn);
             }
         }
         float y = (h + foot) / 2f;
@@ -313,8 +330,8 @@ public sealed partial class ChestMaker
         float all = _size.Y * shape switch { ChestShape.Trunk => Between(0.72f, 0.95f), ChestShape.Crate => Between(0.8f, 1f), ChestShape.Ark => Between(1.1f, 1.3f), ChestShape.Dome => Between(1.05f, 1.25f), _ => Between(0.92f, 1.14f) };
         float tall = shape switch { ChestShape.Trunk => Between(0.06f, 0.13f), ChestShape.Crate => 0.05f, ChestShape.Strongbox => Between(0.12f, 0.2f), ChestShape.Ark => Between(0.24f, 0.36f), ChestShape.Dome => Between(0.24f, 0.34f), ChestShape.Ice => 0.17f, _ => Between(0.17f, 0.3f) }, h = all - tall;
         bool upright = Chance(crate ? 0.2f : 0.35f), painted = !crate && !ice && Chance(_look.Place is ChestPlace.Toy or ChestPlace.Town or ChestPlace.Noble or ChestPlace.Strange or ChestPlace.Holy ? 0.5f : 0.15f), hide = !painted && !crate && Chance(_look.Place is ChestPlace.Camp or ChestPlace.Snow or ChestPlace.Desert ? 0.35f : 0.1f);
-        var clear = Arts.Stuff("sky-billow", new Color(0.62f, 0.86f, 1.05f), 0.7f, finish: Finish.Glass);
-        Material[] of = ice ? [clear] : strong && _look.Place is ChestPlace.Ash or ChestPlace.Camp ? [_metal, _metal, Plain(new Color("5c5c60"), Finish.Hammered)] : painted ? [Plain(ColorOf(_cloth), Finish.Timber)] : hide ? [Plain(new Color("7d5638") * Between(0.7f, 1.15f), Finish.Leather)] : _boards;
+        var clear = Painted.Metal(new Color("8fb9d2"), 0.25f);
+        Material[] of = ice ? [clear] : strong && _look.Place is ChestPlace.Ash or ChestPlace.Camp ? [_metal, _metal, Plain(new Color("5c5c60"), Finish.Hammered)] : painted ? [Plain(_hue, Finish.Timber)] : hide ? [Plain(new Color("7d5638") * Between(0.7f, 1.15f), Finish.Leather)] : _boards;
         float flare = shape is ChestShape.Coffer or ChestShape.Dome && Chance(0.5f) ? Between(0.04f, 0.14f) : 0f;
         Walls(_body, w, h, d, foot, of, upright, flare);
         Feet(w * (1f - flare), d * (1f - flare), foot);
@@ -493,8 +510,6 @@ public sealed partial class ChestMaker
             Panel(w, h, d, foot, flare);
     }
 
-    private Color ColorOf(Material of) => ((Color)((ShaderMaterial)of).GetShaderParameter("color") * (1f / 1.12f)) with { A = 1f };
-
     /// <summary>A strap up the front and back of a box.</summary>
     private void Bound(Joiner to, float x, float wide, float h, float d, float foot, float flare, Material of)
     {
@@ -536,7 +551,7 @@ public sealed partial class ChestMaker
     private void Handles(float w, float h, float d)
     {
         bool rope = Chance(0.5f);
-        var of = rope ? Arts.Stuff("bark-palm", new Color(1.3f, 1.1f, 0.8f), 0.2f) : _metal;
+        var of = rope ? Plain(new Color("c9ad7c"), Finish.Cloth) : _metal;
         foreach (float x in new[] { -1f, 1f })
         {
             float at = x * (w / 2f + 0.008f), y = h * 0.68f, wide = d * 0.2f;
@@ -581,8 +596,8 @@ public sealed partial class ChestMaker
             return;
         var (of, many) = _look.Place switch
         {
-            ChestPlace.Snow => (Arts.Stuff("canvas", new Color(1.05f, 1.1f, 1.15f), 1f, finish: Finish.Matte), 5),
-            ChestPlace.Swamp or ChestPlace.Jungle or ChestPlace.Forest => (Arts.Stuff("canvas", new Color(0.3f, 0.42f, 0.16f), 1f, finish: Finish.Cloth), 3),
+            ChestPlace.Snow => (Painted.Cloth(new Color("dfe8ee")), 5),
+            ChestPlace.Swamp or ChestPlace.Jungle or ChestPlace.Forest => (Painted.Cloth(new Color("5c6e35")), 3),
             _ => (null, 0),
         };
         for (int i = 0; i < many; i++)
@@ -615,7 +630,7 @@ public sealed partial class ChestMaker
     /// <summary>Lumps and spikes of ice around a block of it, with bands of metal frozen in.</summary>
     private void Frozen(float w, float h, float d)
     {
-        var frost = Arts.Stuff("sky-billow", new Color(0.95f, 1.1f, 1.2f), 0.5f, finish: Finish.Glass);
+        var frost = Painted.Metal(new Color("bcd6e2"), 0.25f);
         for (int i = 0; i < 14; i++)
         {
             float x = Between(-0.5f, 0.5f) * w, z = Chance(0.6f) ? d / 2f : -d / 2f;

@@ -2,11 +2,11 @@ shader_type spatial;
 // Plain things in a painter's hand: blades, grips and hats. Nothing mirrors; what shines is painted on.
 #include "common.gdshaderinc"
 #include "painted.gdshaderinc"
-const int CLOTH = 0, METAL = 1, BLADE = 2, WRAPPED = 3, MAIL = 4;
+const int CLOTH = 0, METAL = 1, BLADE = 2, WRAPPED = 3, MAIL = 4, WOOD = 5, STONE = 6;
 uniform int part = 0;
 uniform vec3 color : source_color = vec3(1.0);
 uniform float glow = 0.0;
-// Whether a blade has a groove
+// Whether a blade has a groove, or boards stand upright
 uniform bool groove = false;
 uniform float flash = 0.0;
 // For a picture of it alone, where no rays go
@@ -41,6 +41,19 @@ void fragment() {
 			c *= 1.0 - 0.34 * smoothstep(0.2, 0.13, side + (tone - 0.5) * 0.05) * smoothstep(0.66, 0.56, t);
 		c = mix(c, c * 1.28 + 0.04, smoothstep(0.6, 0.64, side));
 		c = mix(c, vec3(0.86, 0.87, 0.85), 0.5 * smoothstep(0.88, 0.95, side + (tone - 0.5) * 0.08));
+	} else if (part == WOOD) {
+		// Long strokes along the boards, and a few dark ones where the grain is
+		vec2 uv = a.y > 0.8 ? at.zx : a.x > a.z ? at.yz : at.yx;
+		if (groove && a.y <= 0.8) uv = uv.yx;
+		tone = dab(uv * vec2(34.0, 13.0));
+		c = pigment(c, tone, up) * mix(0.9, 1.08, vnoise(uv * vec2(5.0, 1.5)));
+		float grain = dab(uv * vec2(58.0, 7.0) + 31.0);
+		c *= mix(1.0, 0.66, smoothstep(0.62, 0.8, grain) * smoothstep(0.5, 0.75, vnoise(uv * vec2(9.0, 2.0) + 5.0)));
+	} else if (part == STONE) {
+		// Laid on with the flat of the brush, darker here and there
+		tone = mix(dab(at.zx * 15.0), mix(dab(at.yx * 15.0), dab(at.yz * 15.0 + 7.0), smoothstep(-0.3, 0.3, a.x - a.z)), smoothstep(0.88, 0.7, a.y));
+		float worn = vnoise(vec2(at.x + at.z, at.y * 1.3 + at.z * 0.4) * 5.0);
+		c = pigment(c, tone, up) * mix(0.8, 1.1, smoothstep(0.2, 0.75, worn + (tone - 0.5) * 0.4));
 	} else {
 		// Strokes from the front run into those from the side, without a seam.
 		float often = part == CLOTH ? 24.0 : 60.0;
