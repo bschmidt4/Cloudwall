@@ -500,7 +500,7 @@ public sealed class ClientSession : IDisposable
     /// The server's tick in which it will play the player's latest input, and so the moment for which islands and ships are drawn. They move
     /// by a formula, so whoever steps on or off one does it in exactly the same place on the server.
     /// </summary>
-    public double FrameTick(double now) => _ahead is { } ahead ? (long)_sequence + ahead + (now - _stepped) * SimConfig.TickRate : ServerTick(now);
+    public double FrameTick(double now) => _adrift is { } gap ? ServerTick(now) + gap : _ahead is { } ahead ? (long)_sequence + ahead + (now - _stepped) * SimConfig.TickRate : ServerTick(now);
 
     /// <summary>
     /// The same moment for drawing. After a hiccup that one jumps by a whole tick, and everybody would see fast ships jump with it, so this one
@@ -509,6 +509,26 @@ public sealed class ClientSession : IDisposable
     public double DrawTick(double now) => FrameTick(now) + _lagBefore + (_lag - _lagBefore) * Math.Clamp(1.0 + (now - _stepped) * SimConfig.TickRate, 0.0, 1.0);
 
     private double _lag, _lagBefore;
+
+    /// <summary>
+    /// How far that moment is ahead of the server's clock while someone has no body. They make no inputs then to count it by, and without this
+    /// islands and ships would stand still for them, and be somewhere else than on the server once they land.
+    /// </summary>
+    private double? _adrift;
+
+    /// <summary>Counts by inputs again, from the very moment that was shown last.</summary>
+    private void EndDrift(double now)
+    {
+        if (_adrift == null)
+            return;
+        double then = FrameTick(now), whole = Math.Round(then);
+        _adrift = null;
+        if (_ahead == null)
+            return;
+        // The next input is the one played then.
+        _ahead = (long)whole - (_sequence + 1L);
+        (_lag, _aheadTimes) = (then - whole, 0);
+    }
 
     /// <summary>How far the server's ticks are ahead of the numbers of the inputs it plays in them. Always the same, except after a hiccup.</summary>
     private long? _ahead;
@@ -550,6 +570,11 @@ public sealed class ClientSession : IDisposable
         SendPicture();
         if (Watching.Id != 0 || Soaring)
         {
+            if (_adrift == null)
+            {
+                _adrift = DrawTick(now) - ServerTick(now);
+                (_lag, _lagBefore) = (0.0, 0.0);
+            }
             _stepped = now;
             VisualOffset = Vector3.Zero;
             _history.Clear();
@@ -557,6 +582,7 @@ public sealed class ClientSession : IDisposable
             FlyArrows(ViewTick(now));
             return false;
         }
+        EndDrift(now);
         // Until the server has seen what is in hand now, a click would do what the last thing did, such as jumping far ahead.
         // A button that was already down before they took a staff in hand is no click for it either, however long it stays down.
         bool settling = _collision != null && Settling, held = (buttons & Buttons.Attack) != 0;
@@ -2102,9 +2128,12 @@ public sealed class ClientSession : IDisposable
                     uint fire = form.Kind == ObjectKind.Campfire ? r.VarUInt() : 0, burns = fire >> 1;
                     var pot = form.Kind == ObjectKind.Campfire ? PotView.Read(ref r, Data.Items.Count) : null;
                     var state = form.Kind == ObjectKind.Cache ? (CacheState)r.Byte() : CacheState.Empty;
+                    if (state is CacheState.Opening or CacheState.Offers)
+                        items = ItemStack.Read(ref r);
+                    var opening = state == CacheState.Opening ? new ChestOpening(tick - r.VarUInt(), r.VarUInt(), (ChestLight)r.Byte(), r.Byte() / 100f, r.Single(), ReadCargo(ref r) ?? []) : null;
                     if (r.Failed || load == null)
                         break;
-                    var item = _objects[id] = new RemoteObject(id, form, items, on, on == 0 ? null : () => Frames.At(on, FrameTick(_now))) { State = state, Belongs = (fire & 1) != 0, Cargo = load, Pot = pot, BurnsUntil = tick + burns * (double)SimConfig.TickRate };
+                    var item = _objects[id] = new RemoteObject(id, form, items, on, on == 0 ? null : () => Frames.At(on, FrameTick(_now))) { State = state, Opening = opening, Belongs = (fire & 1) != 0, Cargo = load, Pot = pot, BurnsUntil = tick + burns * (double)SimConfig.TickRate };
                     item.Add(tick, pose, resting);
                     ObjectChanged?.Invoke(item);
                 }
@@ -2399,7 +2428,7 @@ public sealed class ClientSession : IDisposable
         Confirmed = self;
         if (pull)
             PullChanged?.Invoke(self.Cart);
-        if (acknowledged != 0)
+        if (acknowledged != 0 && _adrift == null)
             SetAhead(acknowledged, tick);
         // They know best where they are.
         if (Soaring)

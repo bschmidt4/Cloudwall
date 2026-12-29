@@ -53,6 +53,10 @@ public enum CacheState : byte
     Empty, Full,
     /// <summary>It stays shut until those who guard it are dead.</summary>
     Guarded,
+    /// <summary>Someone has just touched it. See <see cref="Items.ChestShow"/>.</summary>
+    Opening,
+    /// <summary>It is open, and only a strange fruit is left, which hangs in the air above it.</summary>
+    Offers,
 }
 
 /// <summary>What a loose object looks like and how large it is. Trunks remember which tree they were, and horses their coat.</summary>

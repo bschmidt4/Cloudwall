@@ -114,7 +114,7 @@ public static class Lying
     /// <summary>What was found is as large as it was made.</summary>
     private static Vector3 Found(in Find find) => find.Family switch
     {
-        FindSort.Fruit => new(0.32f, 0.32f, 0.32f),
+        FindSort.Fruit => new(0.46f, 0.46f, 0.46f),
         FindSort.Spear => new(0.32f, 0.07f, find.Reach * 0.9f - 0.69f),
         FindSort.Club => new(0.32f, 0.17f, find.Reach * 0.55f - 0.23f),
         FindSort.Bow => new(0.26f, 0.06f, 1.4f),

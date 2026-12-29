@@ -47,6 +47,9 @@ public sealed class AboardPilot : IPilot
     private IEnumerable<RemoteObject> Aboard(ObjectKind kind) => _session.Objects.Values.Where(o => o.Kind == kind && o.Frame == _island!.Id);
     private RemoteObject? Chest => Aboard(ObjectKind.Cache).FirstOrDefault(o => NVector3.Distance(o.Placed.Position, _chest.At) < 0.01f);
 
+    /// <summary>Something that came out of the chest and still lies there.</summary>
+    private RemoteObject? Around => Aboard(ObjectKind.Drop).FirstOrDefault(o => o.Items.Empty || !_session.Data.Items[o.Items.Item].Large);
+
     private void Next(string note = "")
     {
         if (note != "")
@@ -70,13 +73,13 @@ public sealed class AboardPilot : IPilot
     }
 
     /// <summary>Somewhere this far from a thing, where nothing is in the way.</summary>
-    private NVector3 Beside(NVector3 thing, float far)
+    private NVector3 Beside(NVector3 thing, float far, NVector3? otherwise = null)
     {
         for (int i = 0; i < 24; i++)
             if (new NVector2(thing.X + MathF.Cos(i * MathF.Tau / 24f) * far, thing.Z + MathF.Sin(i * MathF.Tau / 24f) * far) is var at
                 && _shape.GroundAt(at.X, at.Y) is var y && MathF.Abs(y - thing.Y) < 1.2f && !_shape.Covers(at, 0.7f))
                 return new NVector3(at.X, y, at.Y);
-        throw new InvalidOperationException("nowhere to stand");
+        return otherwise ?? throw new InvalidOperationException("nowhere to stand");
     }
 
     /// <summary>How much the ground goes up and down around a thing, where a fire has to stand and people have to walk.</summary>
@@ -225,9 +228,13 @@ public sealed class AboardPilot : IPilot
                 break;
             case 1 when _session.PickedOn(_island!.Id).Has(_find.Index):
                 Next("picked");
-                GoTo(InFront(_chest, 1.6f), _chest.At);
+                // From the side, so that the chest is seen past them
+                GoTo(_chest.At + NVector3.Transform(new NVector3(0.35f, 0f, 1.15f), System.Numerics.Quaternion.CreateFromAxisAngle(NVector3.UnitY, _chest.Yaw)), _chest.At + NVector3.Transform(new NVector3(-0.6f, 0f, 0.15f), System.Numerics.Quaternion.CreateFromAxisAngle(NVector3.UnitY, _chest.Yaw)));
                 break;
-            case 2 when waited > 40 && Chest is { Full: true } chest:
+            // A step closer, so that they face it like people do
+            case 2 when waited is > 140 and <= 143:
+                return true;
+            case 2 when waited > 150 && Chest is { Full: true } chest:
                 Picture = "aboard-chest";
                 _opened = chest.Id;
                 Next();
@@ -235,7 +242,17 @@ public sealed class AboardPilot : IPilot
             case 3 when waited == 5:
                 _session.PickUp(_opened);
                 break;
-            case 3 when Chest is { Full: false } && _session.Pack.Slots.Count(s => !s.Empty) >= 3:
+            // The lid goes up, and one thing after another flies out.
+            case 3 when waited is 16 or 24 or 32 or 40 or 48 or 56 or 72 or 100:
+                Picture = $"aboard-chest-{waited}";
+                break;
+            case 3 when waited > 130 && waited % 14 == 0 && Around is { } lies:
+                GoTo(Beside(lies.Placed.Position, 1f, InFront(_chest, 1.1f)), lies.Placed.Position);
+                break;
+            case 3 when waited > 130 && waited % 14 == 9 && Around is { } lies:
+                _session.PickUp(lies.Id);
+                break;
+            case 3 when waited > 130 && Around == null && Chest is { State: CacheState.Empty or CacheState.Offers } && _session.Pack.Slots.Count(s => !s.Empty) >= 3:
                 Next("chest: " + string.Join(", ", _session.Pack.Slots.Where(s => !s.Empty).Select(s => $"{s.Count} {_session.Data.Items[s.Item].Id}")));
                 break;
             case 4 when waited == 30:
@@ -316,7 +333,7 @@ public sealed class AboardPilot : IPilot
                 _session.PickUp(bag.Id);
                 Next();
                 break;
-            case 1 when Has("stone") == 9 && !Aboard(ObjectKind.Drop).Any():
+            case 1 when Has("stone") == 9 && !Aboard(ObjectKind.Drop).Any(o => o.Items.Count == 9):
                 Next("took the bag");
                 GoTo(InFront(_chest, 1.6f), _chest.At);
                 break;

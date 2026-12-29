@@ -105,4 +105,36 @@ public sealed partial class FleetTests
         var pirates = Assert.Single(s.Server.Ships.Values, x => x.Id != ship.Id);
         Assert.InRange(Apart(s, pirates, ship), 50f, 420f);
     }
+
+    /// <summary>Islands and ships are drawn and bumped into where they are at that moment, and nobody without a body makes the inputs that it is counted by otherwise.</summary>
+    [Theory, InlineData(true), InlineData(false)]
+    public void Time_goes_on_evenly_for_whoever_flies_through_everything_and_lands_again(bool predicts)
+    {
+        var s = new Session(Start, null, Data) { Predicts = predicts };
+        var ann = Enter(s, "Ann");
+        s.Run(90);
+        double Ahead() => ann.FrameNow - s.Server.CurrentTick;
+        double usual = Ahead(), last = ann.FrameNow;
+        void Watch(int ticks, string when)
+        {
+            for (int i = 0; i < ticks; i++)
+            {
+                if (ann.Soaring)
+                    ann.SoarOn(new Vector3(0.1f, 0f, 0f));
+                s.Run(1);
+                Assert.True(ann.FrameNow - last is > 0.4 and < 1.6, $"{when}, tick {i}: {ann.FrameNow - last} ticks passed at once");
+                Assert.True(Math.Abs(Ahead() - usual) < 1.6, $"{when}, tick {i}: {Ahead()} ticks ahead instead of {usual}");
+                last = ann.FrameNow;
+            }
+        }
+        for (int again = 0; again < 2; again++)
+        {
+            ann.Soar(true);
+            Watch(400, "flying");
+            Assert.True(ann.Soaring);
+            ann.Soar(false);
+            Watch(120, "landed");
+            Assert.False(ann.Soaring);
+        }
+    }
 }

@@ -192,9 +192,9 @@ public sealed class PuzzlePilot : IPilot
                     yield return w;
                 if (Chest is { } chest)
                     _session.PickUp(chest.Id);
-                foreach (int w in Until(() => Chest is { Full: false }, "the chest is empty"))
+                foreach (int w in Until(() => Chest is { State: CacheState.Empty or CacheState.Offers }, "the chest is empty", 240))
                     yield return w;
-                _notes.Add("took " + string.Join(", ", _session.Pack.Slots.Where(s => !s.Empty).Select(s => $"{s.Count} {_session.Data.Items[s.Item].Id}")));
+                _notes.Add("out came " + string.Join(", ", _session.Objects.Values.Where(o => o.Kind == ObjectKind.Drop && !o.Items.Empty).Select(o => $"{o.Items.Count} {_session.Data.Items[o.Items.Item].Id}")));
             }
         }
         foreach (var missing in OS.GetEnvironment("KINDS").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(k => Enum.Parse<PuzzleKind>(k, ignoreCase: true)).Except(_kinds))

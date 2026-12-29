@@ -20,9 +20,11 @@ public sealed class RemoteObject(uint id, ObjectForm form, ItemStack items = def
     /// <summary>For the chest of a ruin or camp: whether there is anything in it that can be taken.</summary>
     public bool Full => State == CacheState.Full;
     public CacheState State { get; internal init; }
+    /// <summary>For a chest that opens right now: what is seen of that.</summary>
+    public ChestOpening? Opening { get; internal init; }
     /// <summary>For a fire: whether it is part of a camp, so that nobody can take it apart.</summary>
     public bool Belongs { get; internal init; }
-    /// <summary>What was dropped, or empty for a bag of several things.</summary>
+    /// <summary>What was dropped, or empty for a bag of several things. For a chest that opens or is open, the strange fruit above it.</summary>
     public ItemStack Items { get; } = items;
     /// <summary>What is in it, if this is a cart.</summary>
     public ItemStack[] Cargo { get; internal set; } = [];

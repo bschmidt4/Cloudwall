@@ -23,6 +23,10 @@ public sealed class Music(Recipe recipe)
         ["viola"] = new("vsco/Strings/Viola Section/susvib/*_v1_1*", 0.42f, -0.25f, 0.7, 1.3, false),
         ["violin"] = new("vsco/Strings/Violin Section/susVib/*_v1*", 0.34f, -0.35f, 0.8, 1.4, false),
         ["flute"] = new("vsco/Woodwinds/Flute/susNV/*_v1*", 0.4f, 0.1f, 0.12, 0.5, false),
+        // Struck short, for tunes
+        ["bells"] = new("vsco/Percussion/Glock/*", 0.4f, 0.15f, 0.001, 1.6, true),
+        ["trumpet"] = new("vsco/Brass/Trumpet/susvib/*", 0.4f, 0.15f, 0.012, 0.35, false),
+        ["horn"] = new("vsco/Brass/F Horn/sus/*", 0.5f, -0.25f, 0.02, 0.5, false),
     };
 
     private sealed record Sample(double Key, Sound Sound, float Gain);
@@ -141,7 +145,8 @@ public sealed class Music(Recipe recipe)
     public async Task Play(string file, string to)
     {
         string title = "", name = Path.GetFileNameWithoutExtension(file);
-        double beat = 60, pedal = 4;
+        double beat = 60, pedal = 4, tail = 9;
+        bool strict = false;
         string[] order = [];
         var sections = new Dictionary<string, List<Line>>();
         List<Line>? here = null;
@@ -160,7 +165,7 @@ public sealed class Music(Recipe recipe)
             if (here != null)
             {
                 var words = head.Split(' ');
-                float loud = words.ElementAtOrDefault(1) switch { "ppp" => 0.3f, "pp" => 0.45f, "p" => 0.62f, "mp" => 0.8f, "mf" => 1f, _ => 0.7f };
+                float loud = words.ElementAtOrDefault(1) switch { "ppp" => 0.3f, "pp" => 0.45f, "p" => 0.62f, "mp" => 0.8f, "mf" => 1f, "f" => 1.2f, _ => 0.7f };
                 here.Add(new Line(words[0], loud, rest));
             }
             else if (head == "title")
@@ -169,6 +174,9 @@ public sealed class Music(Recipe recipe)
                 beat = double.Parse(rest, CultureInfo.InvariantCulture);
             else if (head == "pedal")
                 pedal = double.Parse(rest, CultureInfo.InvariantCulture);
+            // For tunes that something in the game keeps time with: how long they ring on, and no lingering
+            else if (head == "exact, and rings on for")
+                (strict, tail) = (true, double.Parse(rest, CultureInfo.InvariantCulture));
             else if (head == "order")
                 order = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         }
@@ -207,9 +215,9 @@ public sealed class Music(Recipe recipe)
             at += longest;
         }
         // A person never keeps time like a clock: they linger at the end of a phrase.
-        double Seconds(double beats) => 60 / beat * (beats + 0.10 * Math.Sin(beats * Math.PI / 8) + 0.05 * Math.Sin(beats * Math.PI / 16 + 1) - 0.05 * Math.Sin(1))
+        double Seconds(double beats) => strict ? 60 / beat * beats : 60 / beat * (beats + 0.10 * Math.Sin(beats * Math.PI / 8) + 0.05 * Math.Sin(beats * Math.PI / 16 + 1) - 0.05 * Math.Sin(1))
             + Math.Max(0, beats - (at - 8)) * 60 / beat * 0.12;
-        var dry = new[] { new float[(int)((Seconds(at) + 9) * Hz)], new float[(int)((Seconds(at) + 9) * Hz)] };
+        var dry = new[] { new float[(int)((Seconds(at) + tail) * Hz)], new float[(int)((Seconds(at) + tail) * Hz)] };
         var wet = new[] { new float[dry[0].Length], new float[dry[0].Length] };
         foreach (var (instrument, notes) in played)
         {
@@ -218,7 +226,7 @@ public sealed class Music(Recipe recipe)
             {
                 var samples = await Samples(instrument, instrument == "piano" ? note.Loud < 0.6f ? 1 : 2 : 1);
                 var sample = samples.MinBy(s => Math.Abs(s.Key - note.Key))!;
-                double begin = Seconds(note.At) + random.NextDouble() * 0.016, lasts = Seconds(note.At + note.For) - Seconds(note.At);
+                double begin = Seconds(note.At) + random.NextDouble() * (strict ? 0.004 : 0.016), lasts = Seconds(note.At + note.For) - Seconds(note.At);
                 Add(dry, wet, sample, kind, Math.Pow(2, (note.Key - sample.Key) / 12), begin, lasts, note.Loud * note.Loud * sample.Gain);
             }
         }
@@ -226,8 +234,8 @@ public sealed class Music(Recipe recipe)
         for (int c = 0; c < 2; c++)
             for (int i = 0; i < dry[c].Length; i++)
                 dry[c][i] = dry[c][i] * 0.8f + room[c][i] * 0.55f;
-        var all = new Sound(Hz, dry).Without(28f, 9000f).Faded(0.01, 4);
-        all = all.Louder(MathF.Pow(10f, (-20f - all.Loudness(3.0)) / 20f));
+        var all = new Sound(Hz, dry).Without(28f, 9000f).Faded(strict ? 0.001 : 0.01, strict ? tail * 0.8 : 4);
+        all = all.Louder(MathF.Pow(10f, ((strict ? -17f : -20f) - all.Loudness(strict ? 1.0 : 3.0)) / 20f));
         if (all.Peak > 0.9f)
             all = all.Louder(0.9f / all.Peak);
         Directory.CreateDirectory(to);

@@ -3,8 +3,8 @@ using Cloudwall.Sounds;
 // Makes the sounds of the game from recordings that anyone may use for anything.
 //   look FILE…     what is in these recordings, part by part
 //   make [NAME…]   everything in art/sounds.json, or only these
-//   music [NAME…]  plays the sheets in art/music
 //   notes          the notes of the flute that people play in the game
+//   music [NAME…]  plays the sheets in art/music, and the short ones in art/tunes
 //   levels FILE…   how loud a recording of the game is, second by second
 
 string root = Path.GetFullPath(".");
@@ -36,6 +36,8 @@ switch (args.FirstOrDefault())
         var music = new Music(recipe);
         foreach (var piece in Directory.GetFiles(Path.Combine(root, "art", "music"), "*.txt").Where(f => args.Length == 1 || args.Contains(Path.GetFileNameWithoutExtension(f))).Order())
             await music.Play(piece, Path.Combine(root, "game", "assets", "music"));
+        foreach (var tune in Directory.GetFiles(Path.Combine(root, "art", "tunes"), "*.txt").Where(f => args.Length == 1 || args.Contains(Path.GetFileNameWithoutExtension(f))).Order())
+            await music.Play(tune, Path.Combine(root, "game", "assets", "sounds"));
         break;
     case "notes":
         await new Music(recipe).Notes("flute", ["G4", "A4", "C5", "D5", "E5", "G5", "A5", "C6", "D6", "E6"], Path.Combine(root, "game", "assets", "sounds"));

@@ -1109,6 +1109,13 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
     }
 
+    /// <summary>Whoever opens a chest lifts its lid.</summary>
+    private void Grips(CharacterView view, uint id)
+    {
+        var lid = _objects?.HandsOf(id);
+        (view.Handles, view.Haste) = (lid ?? default((Vector3?, Vector3?)), lid != null ? 3f : 1.5f);
+    }
+
     private void PickUp(RemoteObject item)
     {
         if (item.State == CacheState.Guarded)
@@ -1152,15 +1159,15 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         foreach (var item in _session.Objects.Values)
         {
             // The lid of a chest, as the rest may be hidden
-            NVector3 lies = item.Latest.Position + (item.Kind == ObjectKind.Cache ? new NVector3(0f, IslandShape.ChestSize.Y, 0f) : default);
+            NVector3 lies = item.Latest.Position + (item.Kind == ObjectKind.Cache ? new NVector3(0f, item.State == CacheState.Offers ? Scenery.ChestModel.FruitHigh : IslandShape.ChestSize.Y, 0f) : default);
             if (item.Kind is not (ObjectKind.Drop or ObjectKind.Cache) || (!item.Items.Empty && _session.Data.Items[item.Items.Item] is { Large: true } or { Toy: true }) || NVector3.DistanceSquared(item.Latest.Position, chest) > PickUpReach * PickUpReach)
                 continue;
             float dot = NVector3.Dot(NVector3.Normalize(lies - eye), look);
             if (!(dot > bestDot) || !InSight(lies))
                 continue;
             // An empty chest stays for good, and must not be in the way of anything beside it.
-            if (item is { Kind: ObjectKind.Cache, State: CacheState.Empty })
-                _emptied = true;
+            if (item is { Kind: ObjectKind.Cache, State: CacheState.Empty or CacheState.Opening })
+                _emptied = item.State == CacheState.Empty;
             else
                 (_target, bestDot) = (item, dot);
         }
@@ -1397,6 +1404,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     AtFire && !_fire.Fire!.Belongs && !AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the fire apart" : "",
                     FoodInHand is { } food && _session.Vitals!.Value.Wants(food, _session.InHand!.Cures) ? $"Click: {(_session.InHand!.Holds > 0 ? "drink from" : "eat")} {_session.Data.NameOf(_session.Pack.Slots[_session.Hand]).ToLowerInvariant()} ({FireView.Describe(food)})" : "", FruitInHand ? _session.Powers.Gift.Made ? "" : "Click: eat the strange fruit. Nobody knows what it does" : "", EssenceInHand is { } power && _session.Gains(power) ? $"Click: take in the {_session.InHand!.Name.ToLowerInvariant()}" : "", _build?.Prompt,
                     AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the workbench with you" : "", FoodInHand == null && EssenceInHand == null && !FruitInHand && _session.InHand?.Blast == null && _luck.Prompt == "" && _fish.Prompt == "" ? _work?.Prompt : "", _craft.Doing(_clock));
+        if (_target.State == CacheState.Offers)
+            return Lines("E: take the strange fruit", BuildLine);
         if (_target.Kind == ObjectKind.Cache)
             return Lines(_target.State == CacheState.Guarded ? "Locked. Beat those who guard it first" : "E: open the chest", BuildLine);
         var items = _target.Items;
@@ -1766,7 +1775,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _flutes.Aim((_autopilot is FlutePilot piper ? piper.Blows : Input.IsMouseButtonPressed(MouseButton.Left) && Controlling && !_gestures.Open && GetWindow().HasFocus()), _autopilot?.Pitch ?? _pitch);
         _self.Plays = _session.Note;
         _self.Tread(local.ToGodot(), state.Facing, state.Frame, (float)delta);
-        _self.Pose(facing, state.Flags, swings: false);
+        _self.Pose(_objects?.FacingOf(_session.LocalId, _self.Position, facing) ?? facing, state.Flags, swings: false);
 
         ObjectPose? cart = null;
         if (state.Burden.Pulls())
@@ -1777,6 +1786,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         Cart = cart;
         _objects?.Draw(view, now, cart, (float)delta);
         _objects?.Bend(_camera.GlobalPosition);
+        Grips(_self, _session.LocalId);
         _creatures?.Draw(view, now, (float)delta);
         _arrows.Draw(view, now, (float)delta);
         _fires.Draw(now, _camera.GlobalPosition, _weather.Wind);
@@ -1809,7 +1819,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             (other.Does, other.Sits) = Said(entity.Gesture);
             other.Plays = entity.Note;
             other.Tread(pose.Position.ToGodot(), pose.Facing, pose.Frame, (float)delta);
-            other.Pose(under.FacingOut(pose.Facing), MoveState.FromSeen(pose.Flags), swings: true);
+            Grips(other, id);
+            other.Pose(_objects?.FacingOf(id, other.Position, under.FacingOut(pose.Facing)) ?? under.FacingOut(pose.Facing), MoveState.FromSeen(pose.Flags), swings: true);
             other.ShowName(!Deed.Hides(entity.Under) && other.Position.DistanceSquaredTo(_camera.Position) < NameRange * NameRange);
             other.ShowMate(entity.Name != "" && _session.Clan?.Members.Any(m => m.Name == entity.Name) == true);
             other.ShowVoice(_voice.HowLoud(id), entity.Muted);

@@ -94,6 +94,8 @@ public sealed partial class WorldObjects
         public bool Prop;
         /// <summary>A chest that stays shut for now.</summary>
         public bool Guarded;
+        /// <summary>A chest that is opening right now.</summary>
+        public ChestOpening? Opening;
         /// <summary>A cart that someone is pulling. It goes where they do, and the physics leaves it alone.</summary>
         public bool Pulled;
         public uint LastReport;
@@ -277,6 +279,37 @@ public sealed partial class WorldObjects
     public bool IsProp(uint id) => _items.TryGetValue(id, out var item) && item.Prop;
     public bool IsGuarded(uint id) => _items.TryGetValue(id, out var item) && item.Guarded;
 
+    /// <summary>What everyone can see of a chest. One with nothing but strange fruits in it stands open.</summary>
+    private CacheState StateOf(Item item) => item.Contents.Length == 0 && item.Opening == null ? CacheState.Empty : item.Guarded ? CacheState.Guarded : item.Opening != null ? CacheState.Opening
+        : item.Contents.All(s => _data.KindOf(s).Fruit) ? CacheState.Offers : CacheState.Full;
+    public CacheState? ChestOf(uint id) => _items.TryGetValue(id, out var item) && item.Kind == ObjectKind.Cache ? StateOf(item) : null;
+
+    private ItemStack FruitIn(Item item) => item.Contents.FirstOrDefault(s => _data.KindOf(s).Fruit);
+
+    private void WriteChest(PacketWriter w, Item item)
+    {
+        var state = StateOf(item);
+        w.Byte((byte)state);
+        if (state is CacheState.Opening or CacheState.Offers)
+            FruitIn(item).Write(w);
+        if (item.Opening is not { } opening || state != CacheState.Opening)
+            return;
+        w.VarUInt(Math.Max(_tick, opening.Tick) - opening.Tick);
+        w.VarUInt(opening.By);
+        w.Byte((byte)opening.Light);
+        w.Byte((byte)MathF.Round(opening.Wide * 100f));
+        w.Single(opening.Turn);
+        WriteCargo(w, opening.Flies);
+    }
+
+    /// <summary>Someone touches a chest, and it begins to open. Returns its new number.</summary>
+    internal uint OpenChest(uint id, ChestOpening opening)
+    {
+        uint now = SetContents(id, _items[id].Contents);
+        _items[now].Opening = opening;
+        return now;
+    }
+
     /// <summary>Opens a chest for everyone. Returns its new number.</summary>
     internal uint Unlock(uint id)
     {
@@ -397,9 +430,9 @@ public sealed partial class WorldObjects
     private const float PileDistance = 1f;
 
     /// <summary>Lets items fall to the ground.</summary>
-    public uint Drop(Vector3 at, ItemStack[] contents, Vector3 velocity)
+    public uint Drop(Vector3 at, ItemStack[] contents, Vector3 velocity, Quaternion? lies = null)
     {
-        uint id = Add(new ObjectPose(at, Tossed(velocity)), resting: false, ObjectForm.Drop, contents);
+        uint id = Add(new ObjectPose(at, lies ?? Tossed(velocity)), resting: false, ObjectForm.Drop, contents);
         Push(id, velocity, SpinOf(velocity));
         return id;
     }
@@ -1126,7 +1159,7 @@ public sealed partial class WorldObjects
             }
             // What is in it is a surprise.
             else if (item.Kind == ObjectKind.Cache)
-                w.Byte((byte)(item.Contents.Length == 0 ? CacheState.Empty : item.Guarded ? CacheState.Guarded : CacheState.Full));
+                WriteChest(w, item);
         }
         send(Delivery.Reliable);
     }

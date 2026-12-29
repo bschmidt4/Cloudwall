@@ -32,7 +32,7 @@ public static class Sounds
         ["chop"] = new(7f, 90f), ["mine"] = new(7f, 90f), ["tree-cracks"] = new(9f, 110f), ["tree-falls"] = new(14f, 160f), ["rock-breaks"] = new(8f, 90f), ["boulder-breaks"] = new(12f, 140f),
         ["dig"] = new(5f, 45f, 0f, 0.06f, 0.25f), ["take"] = new(4f, 18f, -3f), ["pluck"] = new(4f, 18f), ["put-down"] = new(4f, 25f), ["hammer"] = new(6f, 60f), ["anvil"] = new(7f, 80f), ["craft"] = new(4f, 30f),
         ["build"] = new(7f, 70f), ["take-down"] = new(6f, 60f), ["piece-hit"] = new(9f, 110f), ["piece-breaks"] = new(13f, 160f), ["tool-breaks"] = new(5f, 30f),
-        ["door-"] = new(5f, 45f), ["chest-"] = new(5f, 30f), ["lock"] = new(5f, 30f), ["puzzle-"] = new(9f, 70f, 0f, 0.02f), ["page"] = new(4f, 15f, 0f, 0.04f),
+        ["door-"] = new(5f, 45f), ["chest-"] = new(5f, 30f), ["chest-tune"] = new(9f, 60f, 2f, 0f, 1f), ["lock"] = new(5f, 30f), ["puzzle-"] = new(9f, 70f, 0f, 0.02f), ["page"] = new(4f, 15f, 0f, 0.04f),
         ["swing"] = new(4f, 28f, -1f), ["hit"] = new(6f, 50f), ["block"] = new(7f, 60f), ["parry"] = new(8f, 70f), ["draw-weapon"] = new(3f, 15f, -4f), ["bow-draw"] = new(4f, 25f),
         ["bow-shot"] = new(6f, 60f), ["arrow-hit"] = new(5f, 45f),
         ["spell-"] = new(10f, 70f), ["spell-fire"] = new(12f, 90f), ["spell-wind"] = new(14f, 90f, 0f, 0.08f), ["spell-pull"] = new(14f, 90f), ["spell-quake"] = new(18f, 120f, 2f), ["spell-light"] = new(8f, 45f),

@@ -680,6 +680,8 @@ public partial class CharacterView : Node3D
 
     /// <summary>What their left and right hand have hold of, in the world.</summary>
     public (Vector3? Left, Vector3? Right) Handles;
+    /// <summary>How many times as fast as usual their hands go there, for what is done in a moment.</summary>
+    public float Haste = 1f;
     /// <summary>Whether they reach under something, and shouldn't bend over it.</summary>
     public bool Ducks;
     private readonly int _waist = -1;
@@ -738,9 +740,9 @@ public partial class CharacterView : Node3D
         if (tucked && _load is { } load)
             Handles.Right = load.ToGlobal(new Vector3(-0.12f, -0.03f, 0.12f));
         Misses = null;
-        const float leans = 6.5f, bends = 5f;
+        float leans = 6.5f * Haste, bends = 5f * Haste;
         bool any = Handles.Left != null || Handles.Right != null;
-        _handles = Mathf.MoveToward(_handles, any ? 1f : 0f, delta * 1.5f);
+        _handles = Mathf.MoveToward(_handles, any ? 1f : 0f, delta * 1.5f * Haste);
         if (_handles <= 0f && _hands[0].Share <= 0f && _hands[1].Share <= 0f)
         {
             (_shift, _aims, _shifts, _stoops, _stooping, _looks, _gaze, _twist, _twisting) = (default, default, default, 0f, 0f, 0f, default, 0f, 0f);
@@ -794,7 +796,7 @@ public partial class CharacterView : Node3D
                 // It sets out from where it is, and takes as long as that is far. Once there, it stays on it, however that moves.
                 bool jumps = it.Wanted.DistanceTo(at) > 0.05f && it.Wanted.DistanceTo(at - it.Goes * delta) > 0.05f;
                 if (near && (it.Share < 1f || jumps) && (it.Share > 0f ? it.Is : _body.ToGlobal(now)) is var begins)
-                    (it.Off, it.Since, it.Takes) = (begins - at, 0f, HandMotion.Reach(begins.DistanceTo(at)));
+                    (it.Off, it.Since, it.Takes) = (begins - at, 0f, HandMotion.Reach(begins.DistanceTo(at)) / Haste);
                 if (near)
                     (it.Goes, it.Wanted) = (jumps || delta <= 0f ? default : it.Goes.Lerp((at - it.Wanted) / delta, 1f - Mathf.Exp(-20f * delta)), at);
                 it.Share = near ? 1f : Mathf.MoveToward(it.Share, 0f, delta * 1.5f);
@@ -1326,7 +1328,7 @@ public partial class CharacterView : Node3D
             _tool.AddChild(tool);
             // In the palm and not around the wrist
             if (kind.Fruit || kind.Snow || kind.Family is FindSort.Orb or FindSort.Metal && kind.Find.Made || kind.Find is { Made: true, Clothes: true })
-                (tool.Position, tool.Scale) = (kind.Snow ? BallAt : new Vector3(0, -0.03f, -0.13f), Vector3.One * (kind.Fruit ? 1.25f : 1f));
+                (tool.Position, tool.Scale) = (kind.Snow ? BallAt : new Vector3(0, -0.03f, kind.Fruit ? -0.15f : -0.13f), Vector3.One * (kind.Fruit ? 1.7f : 1f));
             // Upright and turned to whoever stands before them, or flat in the palm
             if (kind.Family == FindSort.Luck)
                 (tool.Position, tool.RotationDegrees) = kind.Find.Form is BladeForm.Deck ? (new Vector3(0, 0.02f, -0.16f), new Vector3(-75, 0, 0)) : (new Vector3(0, kind.Find.Form is BladeForm.Jar or BladeForm.MusicBox ? 0.03f : -0.03f, -0.14f), Vector3.Zero);

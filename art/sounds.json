@@ -32,7 +32,7 @@
     "boost-or-launch-or-thruster-sound-effect": { "Repo": "oga", "Folder": "boost-or-launch-or-thruster-sound-effect", "Title": "Boost or Launch or Thruster Sound Effect", "By": "EZduzziteh", "Page": "https://opengameart.org/content/boost-or-launch-or-thruster-sound-effect" },
     "thruster": { "Repo": "oga-9", "Folder": "thruster", "Title": "Thruster", "By": "EZduzziteh", "Page": "https://opengameart.org/content/thruster" },
     "wind-hit-time-morph": { "Repo": "oga-12", "Folder": "wind-hit-time-morph", "Title": "Wind, hit, time morph", "By": "qubodup", "Page": "https://opengameart.org/content/wind-hit-time-morph" },
-    "vsco": { "Repo": "vsco", "Folder": "", "Title": "VSCO 2 Community Edition: harp, strings and flute", "By": "Versilian Studios, Sam Gossner and others", "Page": "https://github.com/sgossner/VSCO-2-CE" },
+    "vsco": { "Repo": "vsco", "Folder": "", "Title": "VSCO 2 Community Edition: harp, strings, flute, brass and bells", "By": "Versilian Studios, Sam Gossner and others", "Page": "https://github.com/sgossner/VSCO-2-CE" },
     "footfall": { "Repo": "footfall", "Folder": "resource_packs/FootfallSounds/sounds/footfall", "Title": "Footfall Sounds: steps by Kenney, TinyWorlds and Fantozzi", "By": "sh-ayu", "Page": "https://github.com/sh-ayu/Footfall" },
     "ambient": { "Repo": "ambient", "Folder": "sounds", "Title": "Recordings of nature by felix.blume, IceVFX, richwise, RutgerMuller, SecureSubset and Sheyvan from Freesound", "By": "funcoder", "Page": "https://github.com/funcoder/omarchy-ambient" },
     "library": { "Repo": "library", "Folder": "sounds", "Title": "Free SFX Library", "By": "Robj1925", "Page": "https://github.com/Robj1925/free-sfx-library" },

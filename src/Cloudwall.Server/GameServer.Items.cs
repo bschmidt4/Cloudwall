@@ -149,6 +149,17 @@ public sealed partial class GameServer
         if (Objects?.ContentsOf(id) is not { } contents || Objects.IsGuarded(id)
             || Vector3.Distance(Objects.PoseOf(id)!.Value.Position, p.World + new Vector3(0f, 0.9f, 0f)) > PickUpReach || !SeesPart(p, id))
             return true;
+        ushort aboard = Objects.FrameOf(id);
+        var chest = Objects.ChestOf(id);
+        if (chest is CacheState.Opening or CacheState.Empty)
+            return true;
+        if (chest == CacheState.Full)
+        {
+            OpenChest(p, id);
+            if (aboard != 0)
+                CatchThief(p, aboard);
+            return true;
+        }
         var left = new List<ItemStack>();
         bool any = false;
         foreach (var stack in contents)
@@ -162,10 +173,8 @@ public sealed partial class GameServer
         }
         if (!any)
             return true;
-        ushort aboard = Objects.FrameOf(id);
-        bool chest = Objects.FormOf(id)?.Kind == ObjectKind.Cache;
         Took(p, id, Objects.SetContents(id, [.. left]));
-        if (chest && aboard != 0)
+        if (chest != null && aboard != 0)
             CatchThief(p, aboard);
         PackChanged(p);
         return true;

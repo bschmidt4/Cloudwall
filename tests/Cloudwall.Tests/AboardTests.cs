@@ -223,7 +223,18 @@ public sealed class AboardTests : IDisposable
         var inside = s.Objects.ContentsOf(it.Id)!.ToList();
         Assert.Equal(Real.Treasure!.Ruins.Picks, inside.Count);
         ann.PickUp(it.Id);
-        s.Run(10);
+        s.Run(ChestShow.Takes(4) + 60);
+        // It lies around the chest now, but for a strange fruit, which stays there until someone takes it.
+        var open = ann.Objects.Values.Single(o => o.Kind == ObjectKind.Cache && o.Placed.Position == chest);
+        var around = ann.Objects.Values.Where(o => o.Kind == ObjectKind.Drop && Vector3.Distance(o.Placed.Position, chest) < 5f).ToList();
+        Assert.NotEmpty(around);
+        foreach (uint id in around.Select(o => o.Id).Concat(open.State == CacheState.Offers ? [open.Id] : []))
+        {
+            s.Server.PutAboard(ann.LocalId, island.Id, (ann.Objects.TryGetValue(id, out var lies) ? lies.Placed.Position : chest) + new Vector3(0f, 0.1f, 0f));
+            s.Run(3);
+            ann.PickUp(id);
+            s.Run(5);
+        }
         Assert.Equal(inside.OrderBy(i => i.ToString()), ann.Pack.Slots.Where(i => !i.Empty).OrderBy(i => i.ToString()));
         var empty = ann.Objects.Values.Single(o => o.Kind == ObjectKind.Cache && o.Placed.Position == chest);
         Assert.False(empty.Full);

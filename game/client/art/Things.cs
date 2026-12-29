@@ -105,7 +105,7 @@ public static class Things
         if (kind.Find.Made && kind.Family is FindSort.Fruit or FindSort.Orb or FindSort.Metal or FindSort.Engine or FindSort.Luck or FindSort.Hat or FindSort.Boots && CharacterView.InHand(kind) is { } small)
         {
             if (kind.Fruit)
-                small.Scale = Vector3.One * 1.6f;
+                small.Scale = Vector3.One * 2.3f;
             return small;
         }
         if (kind.Find.Made && kind.Family is FindSort.Shield or FindSort.Charm && CharacterView.InHand(kind) is { } flat)

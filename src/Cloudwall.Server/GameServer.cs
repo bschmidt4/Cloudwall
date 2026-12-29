@@ -233,6 +233,7 @@ public sealed partial class GameServer
         FadeWards();
         UpdateActs();
         UpdateLuck();
+        UpdateChests();
         Echo();
         foreach (var p in _players.Values)
         {
