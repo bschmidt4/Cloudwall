@@ -42,11 +42,11 @@ public sealed partial class GameServer
     /// <summary>Some of the chests on a new island bite. They hold more than others, and look like it.</summary>
     private void HideMimics(WorldIslands.Island island)
     {
-        if (_options.Tame || island.Shape.Radius < SmallIsland || !_herds.TryGetValue(island.Id, out var herd) || !_options.Data.Animals!.Kinds.Any(k => k.Kind == CreatureKind.Mimic))
+        if (_options.Tame && _options.Mimics == null || island.Shape.Radius < SmallIsland || !_herds.TryGetValue(island.Id, out var herd) || !_options.Data.Animals!.Kinds.Any(k => k.Kind == CreatureKind.Mimic))
             return;
         var dice = Dice.Secret(island.Secret, 23);
         foreach (uint id in ChestsOn(island.Id).Order())
-            if (dice.Next(OneIn) == 0 && !Objects!.IsGuarded(id) && !Objects.IsProp(id) && Room(herd, id))
+            if (dice.Next(_options.Mimics ?? OneIn) == 0 && !Objects!.IsGuarded(id) && !Objects.IsProp(id) && Room(herd, id))
                 MakeMimic(island, id, ref dice);
     }
 

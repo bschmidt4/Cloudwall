@@ -232,8 +232,13 @@ public partial class MimicModel : Node3D
     /// <param name="since">For how many seconds it has been doing that.</param>
     /// <param name="speed">How fast it goes, in meters a second.</param>
     /// <param name="gone">How far it came since the last picture.</param>
-    public void Act(Stance stance, Strike strike, float since, float speed, float gone, float delta)
+    /// <param name="ready">How long it takes to get ready for a blow. It begins just before that is over, as a blow lands in the first moment of what follows.</param>
+    public void Act(Stance stance, Strike strike, float since, float speed, float gone, float delta, float ready = 100f)
     {
+        if (!_small && _awake && stance == Stance.Strikes)
+            since += Early;
+        else if (!_small && _awake && stance == Stance.Readies && since > ready - Early)
+            (stance, since) = (Stance.Strikes, since - ready + Early);
         _age += delta;
         // In its first moment it is where the chest was, and still on the ground.
         if (stance == Stance.Lurks)
@@ -250,6 +255,8 @@ public partial class MimicModel : Node3D
         Settle();
     }
 
+    private const float Early = 0.2f;
+
     private static float Damp(float from, float to, float fast, float delta) => Mathf.Lerp(from, to, 1f - Mathf.Exp(-fast * delta));
 
     private void Hop(Stance stance, float since, float speed, float gone, float delta)
@@ -258,7 +265,7 @@ public partial class MimicModel : Node3D
         bool leaps = stance == Stance.Strikes && speed > 0f;
         if (stance == Stance.Strikes && !_awake)
             // The first bite: it is thrown open, lurches ahead and slams shut.
-            (open, pitch, squash, licks, fast) = since < 0.2f ? (1.05f, 0.1f, 1.12f, 0.7f, 26f) : since < 0.42f ? (0.1f, 0.42f, 0.95f, 0.2f, 34f) : (0.35f, 0.05f, 1f, 0.4f, 10f);
+            (open, pitch, squash, licks, fast) = since < 0.13f ? (1.05f, 0.1f, 1.12f, 0.7f, 30f) : since < 0.42f ? (0.1f, 0.42f, 0.95f, 0.2f, 34f) : (0.35f, 0.05f, 1f, 0.4f, 10f);
         else if (leaps)
             (open, pitch, squash, licks, fast) = since < 0.13f ? (1.05f, 0.1f, 1.15f, 0.4f, 24f) : (0.05f, 0.4f, 1.05f, 0f, 34f);
         else
@@ -300,7 +307,7 @@ public partial class MimicModel : Node3D
         _squash = Damp(_squash, squash, fast, delta);
         _rise = Damp(_rise, rise, 30f, delta);
         _licks = Damp(_licks, licks, 9f, delta);
-        _ahead = Damp(_ahead, !_awake && stance == Stance.Strikes && since is > 0.16f and < 0.45f ? -0.3f : 0f, 20f, delta);
+        _ahead = Damp(_ahead, !_awake && stance == Stance.Strikes && since is > 0.1f and < 0.45f ? -0.3f : 0f, 20f, delta);
     }
 
     private void Stalk(Stance stance, Strike strike, float since, float speed, float gone, float delta)
@@ -315,7 +322,7 @@ public partial class MimicModel : Node3D
         switch (stance)
         {
             case Stance.Strikes when !_awake:
-                (open, lean, ahead, licks, fast) = since < 0.2f ? (1.1f, 0.15f, 0f, 0.8f, 26f) : since < 0.45f ? (0.08f, 0.62f, -0.38f, 0f, 32f) : (0.45f, 0.2f, 0f, 0.6f, 9f);
+                (open, lean, ahead, licks, fast) = since < 0.13f ? (1.1f, 0.15f, 0f, 0.8f, 30f) : since < 0.45f ? (0.08f, 0.62f, -0.38f, 0f, 32f) : (0.45f, 0.2f, 0f, 0.6f, 9f);
                 break;
             case Stance.Stunned when !_awake:
                 (open, lean) = (0.25f + 0.2f * Mathf.Abs(Mathf.Sin(since * 13f)), 0f);

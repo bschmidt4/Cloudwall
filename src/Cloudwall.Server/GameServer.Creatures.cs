@@ -231,7 +231,7 @@ public sealed partial class GameServer
                 continue;
             to.Y = 0f;
             float distance = to.Length();
-            if (distance > c.Reach + further + (c.Thrusts ? WorldCreatures.ThrustReach : 0f) || distance > 0.5f && !c.Lands && !InTheWay(distance, Vector3.Dot(to, forward) / distance, wide, Locomotion.CapsuleRadius)
+            if (distance > (c.Ambushes ? MathF.Max(c.Reach, WorldCreatures.Lunge) : c.Reach) + further + (c.Thrusts ? WorldCreatures.ThrustReach : 0f) || distance > 0.5f && !c.Lands && !InTheWay(distance, Vector3.Dot(to, forward) / distance, wide, Locomotion.CapsuleRadius)
                 || _collision.WallBetween(at + new Vector3(0f, 0.6f, 0f), p.World + new Vector3(0f, 1f, 0f)))
                 continue;
             c.Struck.Add(p.Id);

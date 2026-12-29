@@ -125,13 +125,20 @@ public sealed class MimicTests : IDisposable
         Assert.Equal(a.Inside, a.S.Objects.ContentsOf(a.Bones));
     }
 
-    [Fact]
-    public void Someone_with_all_their_health_survives_the_first_bite_well()
+    [Theory]
+    [InlineData(false, 1f)]
+    [InlineData(true, 1f)]
+    [InlineData(true, 1.9f)]
+    public void Someone_with_all_their_health_survives_the_first_bite_well(bool small, float away)
     {
-        var a = new Lair(small: false);
+        var a = new Lair(small: small);
+        var at = a.S.Objects.LocalOf(a.Chest).Position;
+        var way = Vector3.Normalize((a.Front - at) with { Y = 0f });
+        a.S.Server.PutAboard(a.Ann.LocalId, a.Island.Id, (at + way * away) with { Y = a.Island.Shape.GroundAt(at.X + way.X * away, at.Z + way.Z * away) + 0.05f });
+        a.S.Run(10);
         a.Ann.PickUp(a.Chest);
         a.S.Run(18);
-        Assert.InRange(a.Ann.Vitals!.Value.Health, 40f, 80f);
+        Assert.InRange(a.Ann.Vitals!.Value.Health, small ? 60f : 40f, small ? 90f : 80f);
     }
 
     [Fact]

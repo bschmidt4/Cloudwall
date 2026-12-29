@@ -58,6 +58,8 @@ public sealed class ServerOptions
     public IReadOnlyList<PuzzleKind>? Puzzles { get; init; }
     /// <summary>For checks: what new islands are about, by turns.</summary>
     public IReadOnlyList<Shared.World.Towns.IslandTheme>? Themes { get; init; }
+    /// <summary>For checks: one in this many chests bites, also in a tame world. Null for the usual.</summary>
+    public int? Mimics { get; init; }
     /// <summary>What time of day it is when the server starts, from 0 to 1. Null to follow the real clock.</summary>
     public float? TimeOfDay { get; init; }
     /// <summary>The weather everywhere, for good. Null to let it change.</summary>

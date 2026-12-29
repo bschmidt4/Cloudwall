@@ -367,6 +367,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "hauler" or "onlooker" or "later" ? new HaulPilot(_session, role)
                     : role is "drinker" or "climber" or "stargazer" ? new LivingPilot(_session, role, args.Has("again"))
                     : role is "fighter" or "rival" ? new FightPilot(_session, role)
+                    : role is "opener" or "peeker" or "finder" ? new MimicPilot(_session, role == "peeker", args.Has("beside"), role == "finder")
                     : role is "slayer" or "bystander" ? new BeastPilot(_session, role)
                     : role is "duelist" or "defender" ? new DuelPilot(_session, role)
                     : role is "sparrer" or "partner" ? new SparPilot(_session, role == "sparrer", args.Has("beside"))
@@ -1846,7 +1847,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _legends.Draw(now, _camera.GlobalPosition, delta);
         (_camera.HOffset, _camera.VOffset) = _legends.Shakes <= 0f ? (0f, 0f)
             : (_legends.Shakes * 0.07f * MathF.Sin((float)_clock * 47f), _legends.Shakes * 0.07f * MathF.Sin((float)_clock * 61f + 1f));
-        if (_autopilot is SparPilot { Camera: { } sees })
+        if (_autopilot?.Camera is { } sees)
             _camera.LookAtFromPosition(sees.From, sees.At);
         _camera.Rotation += _blows.Shake((float)delta);
         _hud.Darken(state.Under(Hex.Blind), (float)delta);

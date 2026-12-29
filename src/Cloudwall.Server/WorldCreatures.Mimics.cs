@@ -14,6 +14,8 @@ public sealed partial class WorldCreatures
     internal const uint BitesAfter = 8, ClimbsAfter = 26, DazedFor = 34, WakesFor = 46;
     /// <summary>How far in front of its place it stands, and how close someone may come to it once it has hidden again.</summary>
     internal const float Steps = 1.05f, Senses = 4f;
+    /// <summary>How far its first bite reaches, however small it is. Someone who opens it from further away, or from behind, is lucky.</summary>
+    internal const float Lunge = 2.4f;
 
     public static bool IsMimic(CreatureKind kind) => kind is CreatureKind.Mimic or CreatureKind.Snapper;
 
