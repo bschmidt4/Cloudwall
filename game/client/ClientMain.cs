@@ -52,6 +52,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private FireView _fire = null!;
     private FishView _fish = null!;
     private ChargeField _charges = null!;
+    private BlowField _blows = null!;
+    private float _cameraDuel;
+    /// <summary>Whether they are in a fight, or were a moment ago.</summary>
+    private bool Fights => _session.Predicted is { Alert: > 0, SwingTicks: > 0, Burden: Burden.None };
     private GunField _guns = null!;
     /// <summary>What a mooring post told about their ships, and until when it is shown.</summary>
     private (IReadOnlyList<ShipSpot> All, double Until) _spots = ([], 0.0);
@@ -245,6 +249,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 _others.GetValueOrDefault(by)?.Swing();
         };
         AddChild(_charges = new ChargeField(_session, _collision));
+        AddChild(_blows = new BlowField(_session, _charges, id => id == _session.LocalId ? _self : _others.GetValueOrDefault(id), id => _creatures?.Shown(id), (id, way, hard, by) => _creatures?.Jolt(id, way, hard, by)));
         AddChild(_magic = new MagicField(_session, _charges));
         AddChild(_ropes = new RopeField(_session, _charges, _collision));
         AddChild(_flyers);
@@ -329,7 +334,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             // Only their own blows matter to them.
             if (guarded && _session.Creatures.GetValueOrDefault(id) is { } claws && NVector3.Distance(_session.Frames.At(claws.Frame, _session.FrameTick(_clock)).ToWorld(claws.PositionAt(_session.ViewTick(_clock), _session.Terrain!)), _session.Here) < 6f)
-                _hud.ShowBlow(claws.Kind == CreatureKind.Chief ? "The shield stops nearly everything but a heavy strike" : "Its claws stop nearly everything");
+                _hud.ShowBlow(claws.Kind == CreatureKind.Chief ? "The shield stops nearly everything but a strike from above" : "Its claws stop nearly everything");
         };
         _session.Hurt += (cause, amount, from) =>
         {
@@ -364,6 +369,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "fighter" or "rival" ? new FightPilot(_session, role)
                     : role is "slayer" or "bystander" ? new BeastPilot(_session, role)
                     : role is "duelist" or "defender" ? new DuelPilot(_session, role)
+                    : role is "sparrer" or "partner" ? new SparPilot(_session, role == "sparrer", args.Has("beside"))
                     : role is "archer" or "runner" ? new BowPilot(_session, role)
                     : role is "dreamer" or "thief" or "waker" ? new SleepPilot(_session, role)
                     : role is "hunter" or "companion" or "wearer" ? new HuntPilot(_session, role)
@@ -814,7 +820,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
         else if (key == Key.Z && _session.ShortcutsAllowed && _session.Joined && Commanding && !Lying)
             _session.Soar(!_session.Soaring);
-        else if (_session.Soaring && key is not (Key.Escape or Key.Slash or Key.N or Key.V or Key.I or Key.Q or Key.Key9 or Key.Key0 or (>= Key.F1 and <= Key.F12)))
+        else if (_session.Soaring && key is not (Key.Escape or Key.Slash or Key.N or Key.Bracketright or Key.I or Key.Bracketleft or Key.Key9 or Key.Key0 or (>= Key.F1 and <= Key.F12)))
         {
         }
         else if (_pack.Visible && (key is Key.Escape or Key.Tab or Key.E))
@@ -966,7 +972,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (_magic.WhyNot(_session.Predicted, _session.Powers.Gift, _session.PowerRests) is { } reason)
                 _hud.Say(reason, 2f);
         }
-        else if (key == Key.Q && _session.ShortcutsAllowed)
+        else if (key == Key.Bracketleft && _session.ShortcutsAllowed)
             _session.SetGod(!_session.God);
         else if (key is Key.Key9 or Key.Key0 && _session.ShortcutsAllowed)
             _session.Call(pirates: key == Key.Key9);
@@ -974,7 +980,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             _session.SkipTime(1 / 8f);
         }
-        else if (key == Key.V && _session.ShortcutsAllowed)
+        else if (key == Key.Bracketright && _session.ShortcutsAllowed)
         {
             _session.ChangeSky((SkyKind)(((int)(_session.SkyTurning(Region)?.To ?? SkyKind.Clear) + 1) % Enum.GetValues<SkyKind>().Length));
         }
@@ -1517,6 +1523,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (_session.Tick(move.X, move.Y, yaw, buttons, _clock, _autopilot?.Pitch ?? _pitch) && !HasBow)
         {
             _self.Swing();
+            if (_session.Predicted.SwingTicks > 0)
+                _blows.Foresee(_self, _session.Predicted.Strike, (_session.InHand?.Weapon?.Reach ?? FistReach) + _session.Predicted.Strike.Kind().Reach);
             if (_session.Predicted.Grapple > 0 && _session.Predicted.Rope == 0f)
                 _hud.Say("The rope is too short to reach anything there.", 2f);
         }
@@ -1567,6 +1575,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private bool Typing => GetViewport().GuiGetFocusOwner() is LineEdit;
 
     private bool _goesDown;
+    /// <summary>How far bare hands get, as the server has it.</summary>
+    private const float FistReach = 2.2f;
 
     private (Vector2 Move, float Yaw, Buttons Buttons) ReadControls()
     {
@@ -1594,6 +1604,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _guarding = Input.IsMouseButtonPressed(MouseButton.Right) && (_guarding || !_ignoreClick && Controlling && Guardable);
         if (lowers || _guarding && Controlling) buttons |= Buttons.Guard;
         if (Input.IsMouseButtonPressed(MouseButton.Left) && !_ignoreClick && Controlling) buttons |= Buttons.Attack;
+        if (Controlling)
+        {
+            if (Controls.Held(Key.Q) || Input.IsMouseButtonPressed(MouseButton.Xbutton1)) buttons |= Buttons.Thrust;
+            if (Controls.Held(Key.V) || Input.IsMouseButtonPressed(MouseButton.Xbutton2)) buttons |= Buttons.Overhead;
+        }
         return (new Vector2(Axis(Key.D, Key.A), Axis(Key.W, Key.S)), _yaw, buttons);
     }
 
@@ -1704,6 +1719,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _self.Under(Deed.Seen(state));
         _self.Tread(local.ToGodot(), state.Facing, state.Frame, (float)delta);
         _self.Pose(_objects?.FacingOf(_session.LocalId, _self.Position, facing) ?? facing, state.Flags, swings: false);
+        _self.Strikes(state.Strike, state.Phase, state.SwingTicks);
 
         ObjectPose? cart = null;
         if (state.Burden.Pulls())
@@ -1747,6 +1763,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             other.Tread(pose.Position.ToGodot(), pose.Facing, pose.Frame, (float)delta);
             Grips(other, id);
             other.Pose(_objects?.FacingOf(id, other.Position, under.FacingOut(pose.Facing)) ?? under.FacingOut(pose.Facing), MoveState.FromSeen(pose.Flags), swings: true);
+            var (strike, phase, swing) = Strikes.Unpack(pose.Strike);
+            other.Strikes(strike, phase, swing);
             other.ShowName(!Deed.Hides(entity.Under) && other.Position.DistanceSquaredTo(_camera.Position) < NameRange * NameRange);
             other.ShowMate(entity.Name != "" && _session.Clan?.Members.Any(m => m.Name == entity.Name) == true);
             other.ShowVoice(_voice.HowLoud(id), entity.Muted);
@@ -1768,7 +1786,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _pitch = _autopilot?.Pitch ?? _pitch;
         _camera.Rotation = new Vector3(_pitch, _yaw, 0);
         // From higher up and further back while pulling a cart, or it would fill the view.
-        _cameraLift = Mathf.MoveToward(_cameraLift, state.Burden switch { Burden.Cart => 1.4f, Burden.Horse => 1f, Burden.Team => 1.8f, Burden.Flyer => 1.1f, Burden.Helm => 1.3f, _ => 0f }, (float)delta * 2.5f);
+        _cameraLift = Mathf.MoveToward(_cameraLift, state.Burden switch { Burden.Cart => 1.4f, Burden.Horse => 1f, Burden.Team => 1.8f, Burden.Flyer => 1.1f, Burden.Helm => 1.3f, _ => Fights ? 0.45f : 0f }, (float)delta * 2.5f);
+        _cameraDuel = Mathf.MoveToward(_cameraDuel, Fights ? 1f : 0f, (float)delta * 1.5f);
         Vector3 head = _self.Position + new Vector3(0, 1.6f, 0);
         if (_steers != (state.Burden == Burden.Helm))
         {
@@ -1797,12 +1816,14 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
         Vector3 middle = head;
         // With a bow it looks along the way of the arrow.
-        _cameraSide = Mathf.MoveToward(_cameraSide, Aims ? ArrowFlight.Side : _guns.Aims || state.SwingTicks > 0 || state.Guard != Guard.None ? 0.8f : _cameraCook > 0f ? 0.95f : _stalls.Near ? 0.95f : 0f, (float)delta * 2.5f);
+        _cameraSide = Mathf.MoveToward(_cameraSide, Aims ? ArrowFlight.Side : _guns.Aims || state.SwingTicks > 0 && !state.Fists || state.Guard != Guard.None ? 0.8f : _cameraCook > 0f ? 0.95f : _stalls.Near ? 0.95f : 0f, (float)delta * 2.5f);
         float drawn = ArrowFlight.Strength(state.Windup, state.DrawTicks);
         _camera.Fov = Mathf.MoveToward(_camera.Fov, drawn > 0f ? 50f : 65f, (float)delta * 45f);
         if (_cameraSide > 0f)
         {
-            head += _camera.Basis.X * _cameraSide * FreeWay(head, _camera.Basis.X * _cameraSide);
+            // Further to the side in a fight, or their own back would hide the other.
+            float side = _cameraSide + 0.35f * _cameraDuel * Mathf.Min(1f, _cameraSide);
+            head += _camera.Basis.X * side * FreeWay(head, _camera.Basis.X * side);
         }
         _camera.Position = head + _camera.Basis.Z * RoomBehind(head, _camera.Basis.Z);
         // Turned in a little, so that the middle of the screen is where a blow goes at the usual distance.
@@ -1825,6 +1846,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _legends.Draw(now, _camera.GlobalPosition, delta);
         (_camera.HOffset, _camera.VOffset) = _legends.Shakes <= 0f ? (0f, 0f)
             : (_legends.Shakes * 0.07f * MathF.Sin((float)_clock * 47f), _legends.Shakes * 0.07f * MathF.Sin((float)_clock * 61f + 1f));
+        if (_autopilot is SparPilot { Camera: { } sees })
+            _camera.LookAtFromPosition(sees.From, sees.At);
+        _camera.Rotation += _blows.Shake((float)delta);
         _hud.Darken(state.Under(Hex.Blind), (float)delta);
         _guns.Aim(_camera, _cameraDistance, state, _yaw, now);
         _ships.Aim(_guns.OnShip);

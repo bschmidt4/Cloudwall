@@ -17,6 +17,10 @@ public enum Buttons : ushort
     Dodge = 32,
     /// <summary>The power from a strange fruit.</summary>
     Gift = 64,
+    /// <summary>A strike straight ahead. <see cref="Attack"/> is a slash with a weapon in hand.</summary>
+    Thrust = 128,
+    /// <summary>A strike from above. Held, the weapon stays up a little longer.</summary>
+    Overhead = 256,
 }
 
 /// <summary>One tick of what a player is pressing. This is the only way a client can influence movement.</summary>

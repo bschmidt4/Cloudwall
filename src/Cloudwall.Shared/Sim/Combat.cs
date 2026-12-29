@@ -37,16 +37,8 @@ public sealed record CombatRules(int FistDamage, int ToolDamage, float HealDelay
 
     // Timing, which client and server must agree on. The strength of things is in the rules and items.
 
-    /// <summary>A quick strike lands this long after pressing the button, however soon it is let go.</summary>
-    public const byte LightTicks = 4;
-    /// <summary>
-    /// Holding the button this long makes a heavy strike. With 120 ms of lag that leaves the other about half a second to see it
-    /// coming and answer. A quick strike can only be guessed.
-    /// </summary>
-    public const byte HeavyTicks = 24;
-    /// <summary>After this long it comes down by itself.</summary>
-    public const byte LongestTicks = HeavyTicks + 10;
-    public const int LightCost = 200, HeavyCost = 500, DodgeCost = 600;
+    /// <summary>Stamina for a blow with fists or a tool that lands on someone, and for a dodge. What strikes cost is in <see cref="Strikes"/>.</summary>
+    public const int FistCost = 200, DodgeCost = 600;
     /// <summary>A guard raised at most this long before a blow lands turns it back on the attacker.</summary>
     public const byte ParryTicks = 8;
     /// <summary>After lowering a guard it takes this long until the next can do that, or raising it over and over would always work.</summary>
@@ -57,7 +49,9 @@ public sealed record CombatRules(int FistDamage, int ToolDamage, float HealDelay
     public const float WeaponGuardLeak = 0.3f;
     /// <summary>A guard stops what comes from in front, up to 70 degrees to either side.</summary>
     public const float GuardCos = 0.342f;
-    public const byte ParriedTicks = 30, BrokenTicks = 24, HeavyHitTicks = 10, FlinchTicks = 10;
+    public const byte ParriedTicks = 54, BrokenTicks = 32, HeavyHitTicks = 10, FlinchTicks = 10;
+    /// <summary>How fast whoever parried throws the other back, in meters a second, and how fast a blow pushes someone who stops it.</summary>
+    public const float ParryShove = 3f, GuardShove = 1.6f;
     /// <summary>How long a strike that was spoiled can be seen.</summary>
     public const byte SpoiledTicks = 5;
     /// <summary>A whole dodge, and its last part, in which blows hit again.</summary>

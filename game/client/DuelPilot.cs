@@ -11,14 +11,14 @@ using NVector3 = System.Numerics.Vector3;
 namespace Cloudwall.Game.Client;
 
 /// <summary>
-/// One strikes, first quickly and then heavily. The other holds a guard until it breaks, and then goes by nothing but what is on
+/// One strikes, first with slashes and then from above. The other holds a guard until it breaks, and then goes by nothing but what is on
 /// the screen: once a weapon is raised, it first dodges and later parries. Both must agree on how every blow ended.
 /// </summary>
 public sealed class DuelPilot : IPilot
 {
     private const int Blocks = 3, Dodges = 2, Parries = 2;
-    /// <summary>A heavy strike is held this long, and answered this long after it was seen to begin.</summary>
-    private const int HoldTicks = CombatRules.HeavyTicks + 2, AnswerTicks = 11;
+    /// <summary>A strike from above is answered this long after it was seen to begin.</summary>
+    private const int AnswerTicks = 10;
 
     private readonly ClientSession _session;
     private readonly string _role;
@@ -109,8 +109,8 @@ public sealed class DuelPilot : IPilot
                 return (closer, yaw, Buttons.None);
             bool heavy = Count(BlowResult.Blocked) >= Blocks;
             _cycle++;
-            var press = _cycle <= (heavy ? HoldTicks : 1) ? Buttons.Attack : Buttons.None;
-            if (_cycle >= (heavy ? 75 : 40))
+            var press = _cycle > 1 ? Buttons.None : heavy ? Buttons.Overhead : Buttons.Attack;
+            if (_cycle >= (heavy ? 95 : 45))
                 _cycle = 0;
             return (closer, yaw, press);
         }

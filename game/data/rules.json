@@ -595,7 +595,7 @@
         "attack": { "damage": 14, "reach": 1.3, "ready": 0.5, "rest": 0.7, "chase": 60, "atNight": 2.2, "fearsFire": true, "packLeast": 2, "packMost": 3, "onlyAtNight": 0.6 } },
       "bear": { "health": 240, "walk": 1.2, "flee": 6.5, "alarm": 9, "gives": { "raw_meat": 6, "bear_fur": 3 },
         "lives": { "forest": 0.015, "mountains": 0.05 },
-        "attack": { "damage": 45, "reach": 2.2, "ready": 0.9, "rest": 1.5, "chase": 70, "breaks": true, "fearsFire": true } },
+        "attack": { "damage": 45, "reach": 2.2, "ready": 0.9, "rest": 1.7, "chase": 70, "breaks": true, "fearsFire": true } },
       "scorpion": { "health": 80, "walk": 0.8, "flee": 3.4, "alarm": 6, "gives": { "shell": 2, "venom": 1 },
         "lives": { "canyon": 0.12 },
         "attack": { "damage": 12, "reach": 2.3, "ready": 0.7, "rest": 1.5, "chase": 25, "poison": 24 } },
@@ -615,7 +615,7 @@
         "attack": { "damage": 14, "reach": 3.4, "ready": 0.75, "rest": 1.6, "chase": 25, "poison": 16 } },
       "lizard": { "health": 160, "walk": 1, "flee": 6, "alarm": 8, "gives": { "raw_meat": 3, "ember_hide": 2 },
         "lives": { "volcanic": 0.11 },
-        "attack": { "damage": 34, "reach": 2.1, "ready": 0.7, "rest": 1.3, "chase": 45 } }
+        "attack": { "damage": 34, "reach": 2.1, "ready": 0.75, "rest": 1.5, "chase": 45 } }
     }
   },
   // How many seconds it takes until something bites, and how long there is to pull it out.
@@ -742,7 +742,7 @@
     "coin": "coin", "parties": 24, "returnMinutes": 40, "haltMinutes": 3, "purse": 120,
     "buysFor": 0.4, "wantedFor": 1.5, "relicFor": 3, "grudgeMinutes": 60, "wants": 4,
     "trader": { "health": 100, "walk": 1.8, "flee": 6 },
-    "guard": { "health": 220, "walk": 1.8, "flee": 6.6, "attack": { "damage": 26, "reach": 2.2, "ready": 0.55, "rest": 0.8, "chase": 60 } },
+    "guard": { "health": 220, "walk": 1.8, "flee": 6.6, "attack": { "damage": 26, "reach": 2.2, "ready": 0.6, "rest": 1, "chase": 60 } },
     "mule": { "health": 120, "walk": 1.8, "flee": 6.5 },
     // What they may have, and with which chance. "by" says who mostly sells it. Those have it much more often, and more of it the richer they
     // are, while the others hardly ever do. Nothing here can be asked for in a job.
@@ -821,11 +821,11 @@
   // stronger toward the edge of the land. All of them have a few coins.
   "bandits": {
     "bandit": { "health": 80, "walk": 1.6, "flee": 6.2, "alarm": 20, "gives": { "coin": 4 },
-      "attack": { "damage": 16, "reach": 2, "ready": 0.65, "rest": 1, "chase": 60 } },
+      "attack": { "damage": 16, "reach": 2, "ready": 0.7, "rest": 1.2, "chase": 60 } },
     "archer": { "health": 60, "walk": 1.6, "flee": 6, "alarm": 26, "gives": { "coin": 4, "arrow": 5 },
       "attack": { "damage": 14, "reach": 1.8, "ready": 1.1, "rest": 1.5, "chase": 60, "range": 32 } },
     "chief": { "health": 240, "walk": 1.6, "flee": 5.6, "alarm": 20, "gives": { "coin": 20 },
-      "attack": { "damage": 32, "reach": 2.5, "ready": 0.95, "rest": 1.3, "chase": 60, "breaks": true } },
+      "attack": { "damage": 32, "reach": 2.5, "ready": 0.95, "rest": 1.5, "chase": 60, "breaks": true } },
     // Others move into a camp this long after the last one there was killed, unless someone has built close by. "sizes" says who lives in
     // a small, a middling and a large one, and "loot" what is in its chest, which opens once all of them are dead.
     "camps": {

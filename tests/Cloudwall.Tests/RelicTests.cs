@@ -155,7 +155,7 @@ public sealed class RelicTests : IDisposable
         s.Run(3);
         held = false;
         s.Run(30);
-        Assert.Equal([(int)MathF.Ceiling(30 * 0.54f)], hurt);
+        Assert.Equal([(int)MathF.Ceiling(30 * 1.2f * 0.54f)], hurt);
         Assert.Equal((1, 1), (ann.Pack.Slots[0].Wear, ben.Pack.Worn[1].Wear));
     }
 

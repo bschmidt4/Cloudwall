@@ -176,6 +176,8 @@ public sealed class ClientSession : IDisposable
     public event Action<uint, bool>? CreatureGone;
     /// <summary>An animal was hit, and whether its claws stopped most of that.</summary>
     public event Action<uint, bool>? CreatureHurt;
+    /// <summary>A blow landed near here, or was stopped.</summary>
+    public event Action<BlowNews>? BlowSeen;
     /// <summary>A gun of an island is aimed: the island, which one, its two angles, and whether it fires now.</summary>
     public event Action<ushort, int, float, float, bool>? GunAimed;
     private readonly List<RemoteArrow> _arrows = [];
@@ -538,6 +540,8 @@ public sealed class ClientSession : IDisposable
             _stale |= InHand?.Index != (_pressedFor ??= InHand?.Index ?? -1) && !(InHand == null && _pressedFor == -1);
         if (settling || _stale && InHand is { Spell: not null } or { Grapple: > 0 } or { Engine: not null })
             buttons &= ~Buttons.Attack;
+        if (settling)
+            buttons &= ~(Buttons.Thrust | Buttons.Overhead);
         var input = PlayerInput.Create(++_sequence, moveX, moveY, yaw, buttons, pitch);
         _stepped = now;
         const double catchUp = 0.1;
@@ -2139,6 +2143,10 @@ public sealed class ClientSession : IDisposable
             case MessageType.CreatureHurt:
                 CreatureHurt?.Invoke(r.VarUInt(), r.Bool());
                 break;
+            case MessageType.Blow:
+                if (BlowNews.Read(ref r) is var blow && !r.Failed)
+                    BlowSeen?.Invoke(blow);
+                break;
             case MessageType.Happenings:
             {
                 uint count = r.VarUInt();
@@ -2240,7 +2248,7 @@ public sealed class ClientSession : IDisposable
         {
             uint id = r.VarUInt();
             var entity = new RemoteEntity(id, r.String(SimConfig.MaxNameLength * 4), Frames);
-            entity.Add(tick, new EntityPose(r.UInt16(), r.Vector3(), r.Single(), r.Byte()));
+            entity.Add(tick, new EntityPose(r.UInt16(), r.Vector3(), r.Single(), r.Byte(), r.Byte()));
             entity.Slumber = (Slumber)r.Byte();
             entity.Guise = Guise.Read(ref r) ?? entity.Guise;
             (entity.Held, entity.Find, entity.Shoulder, entity.ShoulderFind, entity.Head, entity.Dress, entity.Arm, entity.Shield, entity.Hat) = (ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), Dress.Read(ref r, Data), ReadHeld(ref r), ReadFind(ref r), ReadFind(ref r));
@@ -2313,11 +2321,11 @@ public sealed class ClientSession : IDisposable
         Vector3 viewer = Frames.At(self.Frame, tick).ToWorld(self.Position);
         for (; count > 0 && !r.Failed; count--)
         {
-            var (id, frame, offset, facing, flags) = SnapshotCodec.Read(ref r, self.Frame);
+            var (id, frame, offset, facing, flags, strike) = SnapshotCodec.Read(ref r, self.Frame);
             if (r.Failed || !_entities.TryGetValue(id, out var entity))
                 continue;
             Vector3 origin = frame == self.Frame ? self.Position : Frames.At(frame, tick).ToLocal(viewer);
-            entity.Add(tick, new EntityPose(frame, origin + offset, facing, flags));
+            entity.Add(tick, new EntityPose(frame, origin + offset, facing, flags, strike));
         }
 
         // Before predicting again, because the cart in someone's hands is not solid to them.
@@ -2408,6 +2416,7 @@ public sealed class ClientSession : IDisposable
             && predictedThen.AirTicks == self.AirTicks && predictedThen.JumpWait == self.JumpWait && predictedThen.Down == self.Down
             && (predictedThen.SwingTicks, predictedThen.DrawTicks, predictedThen.Guard, predictedThen.Windup, predictedThen.Guarded, predictedThen.GuardRest, predictedThen.Dodge, predictedThen.Stagger, predictedThen.Glider, predictedThen.Breath, predictedThen.Fleet, predictedThen.Spell, predictedThen.SpellCost, predictedThen.SpellReach, predictedThen.SpellRest, predictedThen.SpellWait, predictedThen.ClickHeld, predictedThen.Grapple, predictedThen.HookFrame, predictedThen.Speared)
                 == (self.SwingTicks, self.DrawTicks, self.Guard, self.Windup, self.Guarded, self.GuardRest, self.Dodge, self.Stagger, self.Glider, self.Breath, self.Fleet, self.Spell, self.SpellCost, self.SpellReach, self.SpellRest, self.SpellWait, self.ClickHeld, self.Grapple, self.HookFrame, self.Speared)
+            && (predictedThen.Strike, predictedThen.Falls, predictedThen.Rests, predictedThen.Alert, predictedThen.Next, predictedThen.KeysHeld, predictedThen.Fists) == (self.Strike, self.Falls, self.Rests, self.Alert, self.Next, self.KeysHeld, self.Fists)
             && (predictedThen.Engine, predictedThen.EnginePush, predictedThen.EngineLasts, predictedThen.EngineSpent) == (self.Engine, self.EnginePush, self.EngineLasts, self.EngineSpent)
             && (predictedThen.Gift, predictedThen.GiftCost, predictedThen.GiftReach, predictedThen.GiftRest, predictedThen.GiftTicks, predictedThen.GiftWait, predictedThen.GiftFor, predictedThen.GiftHeld, predictedThen.GiftCharges, predictedThen.GiftSpent, predictedThen.HexFor, predictedThen.Hex)
                 == (self.Gift, self.GiftCost, self.GiftReach, self.GiftRest, self.GiftTicks, self.GiftWait, self.GiftFor, self.GiftHeld, self.GiftCharges, self.GiftSpent, self.HexFor, self.Hex)

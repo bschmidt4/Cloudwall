@@ -60,6 +60,13 @@ public partial class Main : Node
         }
         else if (_args.Get("bake", "") is { Length: > 0 } art)
             AddChild(new Client.Art.ArtBaker(art, _args.Get("only", "")));
+        else if (_args.Has("fingers"))
+        {
+            Client.Art.Fingers.All();
+            GetTree().Quit();
+        }
+        else if (_args.Has("limits"))
+            AddChild(new Client.Art.LimitsCheck(_args.Get("only", ""), _args.Get("log", ""), _args.Get("look", ""), _args.Get("pictures", "")));
         else if (_args.Has("measure"))
             AddChild(new Client.Art.Measure());
         else if (_args.Has("icons"))
@@ -71,7 +78,7 @@ public partial class Main : Node
         else if (_args.Get("move-film", "") is { Length: > 0 } who)
             AddChild(new Client.Art.MoveFilm(who));
         else if (_args.Get("show", "") is { Length: > 0 } shown)
-            AddChild(new Client.Art.ArtShow(shown, _args.Get("ids", ""), _args.Get("across", 4), _args.Get("turn", 30f)) { Tilt = _args.Get("tilt", 0f), Close = _args.Has("close"), Whole = _args.Get("whole", 0) });
+            AddChild(new Client.Art.ArtShow(shown, _args.Get("ids", ""), _args.Get("across", 4), _args.Get("turn", 30f)) { Tilt = _args.Get("tilt", 0f), Close = _args.Has("close"), Hand = _args.Get("hand", 0f), Whole = _args.Get("whole", 0) });
         else if (_args.Has("selfie-show"))
             AddChild(new Client.Selfie.SelfieShow(_args));
         else if (_args.Get("faces", "") is { Length: > 0 } faces)

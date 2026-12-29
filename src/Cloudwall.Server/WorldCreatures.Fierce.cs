@@ -51,6 +51,10 @@ public sealed partial class WorldCreatures
         public readonly HashSet<uint> Struck = [];
         /// <summary>Whether its present blow comes from above, so that it hits on all sides.</summary>
         public bool Lands { get; internal set; }
+        /// <summary>For people: how its present blow comes.</summary>
+        public Strike Strike { get; internal set; }
+        /// <summary>When a blow may push it back again.</summary>
+        internal uint NextReel;
         /// <summary>Whether it only comes out at night.</summary>
         internal bool AtNight;
         /// <summary>It does nothing else until then.</summary>
@@ -494,10 +498,29 @@ public sealed partial class WorldCreatures
     {
         (c.Lands, c.Reached) = (false, tick);
         c.ClosesSince = 0;
-        c.StrikeAt = tick + Math.Max(1, (uint)(c.Rules.Attack!.Ready * (quick ? 0.7f : c.Feints ? 0.6f : 1f) * SimConfig.TickRate));
+        c.Strike = StrikeOf(c, quick);
+        c.StrikeAt = tick + Math.Max(1, (uint)(c.Rules.Attack!.Ready * (quick ? 0.7f : c.Feints ? 0.6f : 1f) * (c.Strike == Strike.Overhead ? 1.4f : 1f) * SimConfig.TickRate));
         c.Struck.Clear();
         _fighting.Add(c);
-        Go(c, Leg.Standing(tick, here, Leg.FacingTo(here, prey.Flat), Stance.Readies));
+        Go(c, Leg.Standing(tick, here, Leg.FacingTo(here, prey.Flat), Stance.Readies) with { Strike = c.Strike });
+    }
+
+    /// <summary>What someone has in their hands. Without this everyone has a blade.</summary>
+    internal Func<Creature, FindSort>? Wields { get; set; }
+    /// <summary>How much further people get with a thrust, and how much harder they hit from above.</summary>
+    internal const float SpearFurther = 0.4f, OverheadDamage = 1.4f;
+
+    /// <summary>People choose how they strike, mostly the way their weapon was made for. Whoever goes on striking does it from side to side.</summary>
+    private Strike StrikeOf(Creature c, bool quick)
+    {
+        if (!IsPerson(c) || c.Rules.Attack!.Range > 0f)
+            return Strike.Slash;
+        if (quick)
+            return c.Strike == Strike.Slash ? Strike.Backslash : Strike.Slash;
+        var best = c.Rules.Kind == CreatureKind.Chief ? FindSort.Club : Wields?.Invoke(c) ?? FindSort.Blade;
+        var (thrusts, above) = best switch { FindSort.Spear => (0.65f, 0.15f), FindSort.Club => (0.1f, 0.45f), _ => (0.25f, 0.2f) };
+        float roll = _random.NextSingle();
+        return roll < thrusts ? Strike.Thrust : roll < thrusts + above ? Strike.Overhead : Strike.Slash;
     }
 
     private void Drop(Creature c, uint tick, Vector2 here, in Person? onto)
@@ -540,7 +563,7 @@ public sealed partial class WorldCreatures
                 {
                     // Someone with a bow follows people with it.
                     float facing = c.Rules.Attack!.Range > 0f && Find(people, c.Prey) is { } aimed ? Leg.FacingTo(here, aimed.Flat) : c.Trail.Latest.Facing;
-                    Go(c, Leg.Standing(tick, here, facing, Stance.Strikes));
+                    Go(c, Leg.Standing(tick, here, facing, Stance.Strikes) with { Strike = c.Strike });
                     Strikes?.Invoke(c);
                     // Unless that blow was turned back on it.
                     if (c.Trail.Latest.Stance == Stance.Strikes)
@@ -617,6 +640,24 @@ public sealed partial class WorldCreatures
         Vector2 way = Vector2.Normalize(direction);
         if (Clear(c, here, way, distance) is > 0.1f and var clear)
             Go(c, Leg.Between(tick, here, here + way * clear, 12f, Stance.Stunned));
+    }
+
+    /// <summary>
+    /// A blow pushes it back a little, and it needs a moment to find its feet. That doesn't keep it from a blow of its own that is on its way,
+    /// and doesn't happen over and over. Nothing moves the largest.
+    /// </summary>
+    public void Reel(Creature c, uint tick, Vector2 direction, in StrikeWay by)
+    {
+        if (!_all.ContainsKey(c.Id) || c.Rules.Attack is not { Breaks: false } || c.StrikeAt != 0 || c.RushesUntil != 0 || c.Asleep || c.Mood != Mood.Hunting || tick < c.NextReel || c.Trail.Latest.Stance is Stance.Drops or Stance.Hangs)
+            return;
+        c.NextReel = tick + 40;
+        c.High = HeightOf(c, tick);
+        var here = c.Trail.At(tick);
+        uint ticks = by.Reels + 4u;
+        (c.Busy, c.Combo) = (Math.Max(c.Busy, tick + ticks), 0);
+        Vector2 way = direction.LengthSquared() > 1e-4f ? Vector2.Normalize(direction) : default;
+        float clear = way == default ? 0f : Clear(c, here, way, by.Shove * 0.17f);
+        Go(c, (clear > 0.1f ? Leg.Between(tick, here, here + way * clear, by.Shove, Stance.Stunned) : Leg.Standing(tick, here, 0f, Stance.Stunned)) with { Facing = c.Trail.Latest.Facing });
     }
 
     /// <summary>Whether its claws, or its shield, are between it and someone.</summary>

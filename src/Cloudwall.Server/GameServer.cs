@@ -1079,10 +1079,11 @@ public sealed partial class GameServer
             // This tick is used up, so late inputs can't run on top of it.
             p.InputBudget = MathF.Max(0f, p.InputBudget - 1f);
             // Nobody let go of any button, so nothing may strike, no glider folds, and they keep looking where they looked.
-            p.State.Windup = 0;
+            (p.State.Windup, p.State.Falls, p.State.Next) = (0, 0, 0);
             (bool click, bool gift) = (p.State.ClickHeld, p.State.GiftHeld);
+            byte keys = p.State.KeysHeld;
             StepPlayer(p, new PlayerInput(p.LastSequence, 0, 0, (ushort)(int)MathF.Round(FacingOf(p) / PlayerInput.YawToRadians), p.LastButtons & Buttons.Jump));
-            (p.State.ClickHeld, p.State.GiftHeld) = (click, gift);
+            (p.State.ClickHeld, p.State.GiftHeld, p.State.KeysHeld) = (click, gift, keys);
         }
         p.World = PlaceOf(p);
         EndBurden(p);
@@ -1205,12 +1206,16 @@ public sealed partial class GameServer
         (float sin, float cos) = MathF.SinCos(FacingOf(attacker));
         var forward = new Vector3(-sin, 0f, -cos);
 
-        float reach = WeaponOf(attacker)?.Reach ?? AttackReach;
-        var animal = CreatureInFront(attacker, view, forward, reach);
+        var weapon = WeaponOf(attacker);
+        var kind = attacker.State.Strike.Kind();
+        float reach = (weapon?.Reach ?? AttackReach) + (StrikeOf(attacker) == null ? 0f : kind.Reach), wide = weapon == null ? AttackHalfAngleCos : kind.Cos;
+        bool sweeps = weapon != null && attacker.State.Strike.IsSlash();
+        var animal = CreatureInFront(attacker, view, forward, reach, wide);
         ServerPlayer? victim = null;
         float nearest = reach;
         bool straight = false, under = false;
         Vector3 line = default;
+        List<ServerPlayer>? beside = null;
         foreach (uint id in attacker.Visible.Keys)
         {
             if (!TryPerson(id, out var target) || !target.TryRewind(view, out ushort frame, out var position))
@@ -1227,11 +1232,14 @@ public sealed partial class GameServer
                 continue;
             float above = to.Y;
             to.Y = 0f;
-            float distance = to.Length(), ahead = distance > 0.3f ? Vector3.Dot(to / distance, forward) : AttackHalfAngleCos;
+            float distance = to.Length(), ahead = distance > 0.3f ? Vector3.Dot(to / distance, forward) : weapon == null ? AttackHalfAngleCos : 1f;
             // Whoever they aim at comes first, then whoever can hit back, and then whoever is nearest.
             bool aimed = ahead >= AimedCos, better = victim == null || (aimed != straight ? aimed : victim.Asleep != target.Asleep ? victim.Asleep : distance < nearest);
-            if (distance > reach || !better || ahead < AttackHalfAngleCos
-                || !Sees(attacker, target.World + new Vector3(0f, 1f, 0f)))
+            if (distance > reach || !(weapon == null ? ahead >= wide : InTheWay(distance, ahead, wide, Locomotion.CapsuleRadius)) || !Sees(attacker, target.World + new Vector3(0f, 1f, 0f)))
+                continue;
+            if (sweeps && above <= FromBelow && Fights(attacker, target))
+                (beside ??= []).Add(target);
+            if (!better)
                 continue;
             (victim, nearest, straight, line, under) = (target, distance, aimed, to, above > FromBelow);
         }
@@ -1239,6 +1247,8 @@ public sealed partial class GameServer
         if (animal is var (creature, away, meant) && (victim == null || (meant != straight ? meant : away <= nearest)))
         {
             HitCreature(attacker, creature);
+            if (sweeps)
+                Sweep(attacker, view, forward, reach, wide, beside, null, creature);
             return;
         }
         // Nobody cuts trees from the back of an animal, or as one.
@@ -1262,6 +1272,8 @@ public sealed partial class GameServer
         }
         HitLanded?.Invoke(attacker.Id, victim.Id);
         Strike(attacker, victim);
+        if (sweeps)
+            Sweep(attacker, view, forward, reach, wide, beside, victim, null);
     }
 
     // --- Telling clients about the world -------------------------------------------------------
@@ -1320,6 +1332,7 @@ public sealed partial class GameServer
             _writer.Vector3(other.State.Position);
             _writer.Single(other.State.Facing);
             _writer.Byte(other.State.Seen);
+            _writer.Byte(other.State.SeenStrike);
             _writer.Byte((byte)SlumberOf(other));
             other.Guise.Write(_writer);
             _writer.VarUInt(other.ShownHeld.Hand);
@@ -1384,7 +1397,7 @@ public sealed partial class GameServer
             Vector3 origin = s.Frame == viewer.State.Frame
                 ? viewer.State.Position
                 : Frames.At(s.Frame, CurrentTick).ToLocal(viewer.World);
-            SnapshotCodec.Write(_writer, id, new EntityPose(s.Frame, s.Position, s.Facing, s.Seen), viewer.State.Frame, origin);
+            SnapshotCodec.Write(_writer, id, new EntityPose(s.Frame, s.Position, s.Facing, s.Seen, s.SeenStrike), viewer.State.Frame, origin);
             viewer.Visible[id] = 0f;
             count++;
         }

@@ -49,14 +49,14 @@ public class PacketTests
     [Fact]
     public void Poses_keep_centimeter_accuracy()
     {
-        var pose = new EntityPose(3, new(120.123f, 4.567f, -88.9f), 1.2f, 5);
+        var pose = new EntityPose(3, new(120.123f, 4.567f, -88.9f), 1.2f, 5, 9);
         var origin = new Vector3(100, 0, -50);
         var w = new PacketWriter();
         SnapshotCodec.Write(w, 9000, pose, 0, origin);
         Assert.True(w.Length <= SnapshotCodec.MaxEntityBytes);
         var r = new PacketReader(w.Span);
-        var (id, frame, offset, facing, flags) = SnapshotCodec.Read(ref r, 0);
-        Assert.Equal((9000u, (ushort)3, (byte)5), (id, frame, flags));
+        var (id, frame, offset, facing, flags, strike) = SnapshotCodec.Read(ref r, 0);
+        Assert.Equal((9000u, (ushort)3, (byte)5, (byte)9), (id, frame, flags, strike));
         Assert.True(Vector3.Distance(origin + offset, pose.Position) < 0.01f);
         Assert.Equal(1.2f, facing, 0.02f);
     }
