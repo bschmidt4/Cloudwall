@@ -43,6 +43,16 @@ public partial class KeysView : PanelContainer
 
     public KeysView() : this(false, false) { }
 
+    /// <summary>Smaller if the screen has no room for all of it.</summary>
+    public override void _Process(double delta)
+    {
+        if (!Visible)
+            return;
+        var room = GetViewportRect().Size - new Vector2(24f, 24f);
+        PivotOffset = Size / 2f;
+        Scale = Vector2.One * Mathf.Min(1f, Mathf.Min(room.X / Size.X, room.Y / Size.Y));
+    }
+
     /// <summary>Such as "K, U" or "F1 to F5", with each key as one, and the words between them left as they are.</summary>
     private static HBoxContainer Caps(string keys)
     {
