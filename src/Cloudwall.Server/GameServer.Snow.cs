@@ -72,7 +72,9 @@ public sealed partial class GameServer
                 continue;
             // Now and then they miss.
             float Off() => (Random.Shared.NextSingle() - 0.5f) * Vector3.Distance(from, to) * 0.12f;
-            Launch(null, 0, ArrowFlight.Launch(CurrentTick - 1, from, Snowball.Lob(from, to + new Vector3(Off(), Off() * 0.5f, Off()))), new Shot(_options.Data.Snowball!, 0f, ShotLook.Snow, Orb: Snowball.Flies));
+            // Both of them move along with the island, and so does the ball.
+            var along = Frames.At(c.Frame, CurrentTick).VelocityAt(from);
+            Launch(null, 0, ArrowFlight.Launch(CurrentTick - 1, from, Snowball.Lob(from, to + new Vector3(Off(), Off() * 0.5f, Off())) + along), new Shot(_options.Data.Snowball!, 0f, ShotLook.Snow, Orb: Snowball.Flies));
         }
     }
 }

@@ -31,6 +31,8 @@ public sealed class WorldIslands
         public GoneProps Gone { get; set; }
         /// <summary>Whether its chests were filled.</summary>
         public bool Stocked { get; set; }
+        /// <summary>Whether its chests are known to stand where this version of the game wants them.</summary>
+        public bool Arranged { get; set; }
         /// <summary>Whether something was put into its vault.</summary>
         public bool Vaulted { get; set; }
         public required IslandPuzzle Puzzle { get; init; }

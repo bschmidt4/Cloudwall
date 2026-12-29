@@ -26,7 +26,7 @@ public static class Snowball
         && (s.Flags & (MoveFlags.Climbing | MoveFlags.Swimming | MoveFlags.Guarding | MoveFlags.Winding | MoveFlags.Gliding | MoveFlags.Surfing | MoveFlags.Dodging)) == 0
         && s.Velocity.X * s.Velocity.X + s.Velocity.Z * s.Velocity.Z < 9f
         && (s.Frame == 0 ? world?.OnSnow(s.Position) == true
-            : island is { Biome: Biome.Mountains } && MathF.Abs(island.GroundAt(s.Position.X, s.Position.Z) - s.Position.Y) < 0.5f && !(island.WaterAt(s.Position.X, s.Position.Z, out _) > s.Position.Y));
+            : island is { Biome: Biome.Mountains } && MathF.Abs(island.GroundAt(s.Position.X, s.Position.Z) - s.Position.Y) < 0.5f && !(island.WaterAt(s.Position.X, s.Position.Z, out _) > s.Position.Y) && !island.Sheltered(s.Position));
 
     /// <summary>Whether what someone holds leaves room for one: nothing, or others.</summary>
     public static bool Fits(Pack pack, int hand) => pack.KindIn(hand) is not { } held || held.Snow && pack.Slots[hand].Count < held.Stack;

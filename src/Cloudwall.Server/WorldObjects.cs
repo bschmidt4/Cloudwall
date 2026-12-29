@@ -320,6 +320,9 @@ public sealed partial class WorldObjects
     /// <summary>The island something lies on, or 0.</summary>
     public ushort FrameOf(uint id) => _items.TryGetValue(id, out var item) ? item.Frame : (ushort)0;
 
+    /// <summary>Where something lies, measured from the island or ship that it is on.</summary>
+    internal Vector3 PlaceAboard(uint id) => _items[id].Local.Position;
+
     /// <summary>Everything on an island is gone with it.</summary>
     internal void LoseAboard(ushort island)
     {

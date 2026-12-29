@@ -180,6 +180,8 @@ public sealed class SnowballTests
                 if (!hit.Contains(ArrowEnd.Animal))
                     continue;
                 Assert.Single(balls);
+                // The island moves, and it still comes down on whoever began.
+                Assert.True(hit.Contains(ArrowEnd.Person), "it went past, and ended as " + string.Join(", ", hit));
                 Assert.Equal(100f, ann.Vitals!.Value.Health);
                 Assert.True(s.Server.CurrentTick >= herd.Parties[0].ScaredUntil, "nobody is afraid of it");
                 return;
