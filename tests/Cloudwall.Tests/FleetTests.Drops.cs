@@ -4,6 +4,7 @@ using Cloudwall.Shared;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
 using Xunit;
 using Session = Cloudwall.Tests.GatherTests.Session;
 
@@ -117,6 +118,29 @@ public sealed partial class FleetTests
         s.Run(20);
         Assert.Equal(ship.Id, Assert.Single(seen).Frame);
         Assert.InRange(seen[0].At.Y, -0.1f, 0.3f);
+    }
+
+    [Fact]
+    public void A_music_box_on_the_deck_plays_on_as_the_ship_flies()
+    {
+        var s = new Session(Start, data: Data);
+        var ann = Enter(s, "Ann");
+        var ship = Launch(s, High);
+        s.Server.PutAboard(ann.LocalId, ship.Id, new(1f, 0.05f, 1f));
+        var luck = Data.Items.First(i => i is { Toy: false, Found: true, Family: FindSort.Luck });
+        Find find = default;
+        for (uint i = 0; find.Form != BladeForm.MusicBox; i++)
+        {
+            var dice = new Dice(i * 17 + 3);
+            find = Find.Roll(luck, FindGrade.Relic, Craftwork.Any(true, ref dice), ref dice);
+        }
+        ann.GiveItem(luck.Index, 1, find: find);
+        s.Run(40);
+        var seen = new List<LuckInfo>();
+        ann.LuckSeen += seen.Add;
+        ann.TryLuck(ann.Pack.Slots.ToList().FindIndex(i => i.Find == find));
+        s.Run(5);
+        Assert.Equal(ship.Id, Assert.Single(seen).Frame);
     }
 
     [Fact]

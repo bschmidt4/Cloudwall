@@ -86,7 +86,7 @@ public sealed partial class GameServer
     /// <param name="deck">The ship that it happens on, which carries it along, or 0.</param>
     private Act Begin(ServerPlayer p, Deed deed, SpellKind kind, Vector3 at, float yaw, ServerPlayer? who = null, WorldCreatures.Creature? beast = null, ushort deck = 0)
     {
-        ushort frame = who?.State.Frame ?? beast?.Frame ?? (deck != 0 ? deck : at == p.World ? p.State.Frame : Frames.IslandFor(at, p.State.Frame, CurrentTick));
+        ushort frame = who?.State.Frame ?? beast?.Frame ?? (at == p.World ? p.State.Frame : Frames.FrameOf(at, deck, p.State.Frame, CurrentTick));
         Placed on = Frames.At(frame, CurrentTick);
         uint starts = CurrentTick + (uint)MathF.Round(kind.Warns * SimConfig.TickRate);
         var act = new Act(_nextAct++, p, deed, kind)

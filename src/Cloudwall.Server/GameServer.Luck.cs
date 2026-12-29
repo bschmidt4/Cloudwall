@@ -283,11 +283,11 @@ public sealed partial class GameServer
 
     private void Put(ServerPlayer p, in Find find, float seconds, byte roll)
     {
+        ushort frame = p.State.Frame;
         float yaw = p.LooksAt;
         Vector3 way = CannonRules.Way(yaw, 0f), at = p.World, ahead = way * 1.1f + new Vector3(-way.Z, 0f, way.X) * 0.6f, lifted = p.World + new Vector3(0f, 0.6f, 0f);
-        if (!_collision.Ray(lifted, lifted + ahead * 1.2f, out _) && _collision.Ray(lifted + ahead, lifted + ahead - new Vector3(0f, 2.5f, 0f), out var ground))
-            at = ground;
-        ushort frame = Frames.IslandFor(at, p.State.Frame, CurrentTick);
+        if (!_collision.Ray(lifted, lifted + ahead * 1.2f, out _) && _collision.Ray(lifted + ahead, lifted + ahead - new Vector3(0f, 2.5f, 0f), out var ground, out ushort deck))
+            (at, frame) = (ground, Frames.FrameOf(ground, deck, p.State.Frame, CurrentTick));
         Placed on = Frames.At(frame, CurrentTick);
         var stand = new Stand(p, find, frame, on.ToLocal(at), on.FacingIn(yaw), CurrentTick + (uint)(seconds * SimConfig.TickRate), roll);
         _stands.Add(stand);
