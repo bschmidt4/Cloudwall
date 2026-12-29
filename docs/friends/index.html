@@ -63,13 +63,15 @@ kbd{font:700 15px "Exo 2",sans-serif;color:var(--blue)}
 
 <section><h2>Things worth trying</h2>
 <ul class="goals">
-<li><h3>Glide to an island</h3><p>Make a glider and jump off the edge when one comes close. A horn warns you 3 minutes and 1 minute before it is out of reach.</p></li>
+<li><h3>Glide to an island</h3><p>Make a glider and jump off the edge when one comes close. When you hear a deep horn there, it is about to leave, so get off.</p></li>
 <li><h3>Open a vault</h3><p>Ruins on the islands hold puzzles, guards and the best loot in the game.</p></li>
 <li><h3>Find gear nobody else has</h3><p>Weapons, staffs, shields, clothes and engines from the islands are all different and never wear out, and the best beat anything you can make. Charms do something odd at certain moments, and you can wear three. Drag berries or charcoal onto clothes to dye them.</p></li>
 <li><h3>Eat a strange fruit</h3><p>Moving signs cover its skin. It gives you a power for good, and a weakness with it. Nobody else has the same one.</p></li>
-<li><h3>Build your own airship</h3><p>Press B. Each balloon lifts 300 kg and every piece weighs something. Balloons need cloud silk from the islands. Bring a hammer, because cannonballs tear holes in ships.</p></li>
+<li><h3>Build your own airship</h3><p>Press B. Each balloon lifts 300 kg and every piece weighs something. Balloons need cloud silk from the islands. Pillars make masts, and square or triangular sails hang on them. Bring a hammer, because cannonballs tear holes in ships.</p></li>
+<li><h3>Let go of the wheel</h3><p>It stays where you turned it, so the ship keeps circling while you run to the cannons. It catches in the middle, which makes flying straight easy.</p></li>
+<li><h3>Bring home a figurehead</h3><p>Pirates and wrecks have ship parts better than any you can make. A figurehead also does something strange for your whole ship.</p></li>
 <li><h3>Tame something that flies</h3><p>Fly beside it for 15 seconds, then get on. It follows you, and comes when you press H or whistle into your microphone.</p></li>
-<li><h3>Fight sky pirates</h3><p>They circle you, fire cannons, shoot harpoons with ropes and come aboard. You can do the same to them.</p></li>
+<li><h3>Fight sky pirates</h3><p>No two of their ships are alike. Some come alone, others as a large ship with small ones around it. They fire cannons, shoot harpoons with ropes and come aboard, and you can do the same to them.</p></li>
 <li><h3>Raid, or be raided</h3><p>Any base can be broken into. While its whole clan is away it is five times tougher.</p></li>
 </ul></section>
 
@@ -95,7 +97,7 @@ kbd{font:700 15px "Exo 2",sans-serif;color:var(--blue)}
 </ul>
 <p class="note">Most useful of all: tell us where you got bored, lost or annoyed.</p></section>
 <script>{
-const all=[["Moving",[["W A S D","Move"],["Shift","Sprint"],["Space","Jump. In the air, open or fold a glider"],["Ctrl","Roll the way you move. Also let go of a cliff, dive or fly down"],["Wheel","Zoom"],["At a helm","W and S for speed, A and D to turn, Space and Ctrl for up and down, X to tie it up"]]],
+const all=[["Moving",[["W A S D","Move"],["Shift","Sprint"],["Space","Jump. In the air, open or fold a glider"],["Ctrl","Roll the way you move. Also let go of a cliff, dive or fly down"],["Wheel","Zoom"],["At a helm","W and S for speed, A and D turn the wheel, Space and Ctrl for up and down, X to tie it up. Hold the right mouse button to move the view aside"]]],
 ["Hands",[["1 to 8","Choose what to hold"],["Left click","Attack, use a tool, eat, drink or fish. Hold it to strike harder or draw a bow"],["Right click","Guard, dig or plant"],["E","Pick up, open, ride, drink, or put what you hold on a fire or in a pot"],["F","Raise the ground"],["R","Turn a piece, or load and fire a cannon"],["X","Take a piece down with a hammer, or take food out of a pot"],["C","Use the power a strange fruit gave you"],["B","Build airships"],["Tab","Your pack, and making things"]]],
 ["People and help",[["T","Talk while the microphone is closed"],["O","Open or close the microphone"],["Y","Whisper, talk or shout"],["M","Mute whoever you look at"],["H","Call your flying animal"],["/","Show all keys"],["−","Report a problem with the game"],["Left of 1","Report a player"],["Esc","Settings, and leaving"]]]];
 document.getElementById('keys').innerHTML=all.map(([h,l])=>`<div><h3>${h}</h3><ul>${l.map(([k,w])=>`<li><kbd>${k}</kbd><span>${w}</span></li>`).join('')}</ul></div>`).join('');
