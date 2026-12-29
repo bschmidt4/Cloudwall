@@ -43,8 +43,21 @@ public sealed class LiteNetTransport : ITransport, ILiteNetEventListener
         return t;
     }
 
-    public static LiteNetTransport Connect(string host, int port)
+    /// <summary>An address may have its own port at the end, such as "example.org:7800" or "[::1]:7800".</summary>
+    public static (string Host, int Port) Split(string address, int port)
     {
+        address = address.Trim();
+        int colon = address.LastIndexOf(':');
+        // Newer addresses are full of colons, so those need brackets around them if a port follows.
+        bool more = address.IndexOf(':') != colon;
+        if (colon > 0 && (!more || address[colon - 1] == ']') && ushort.TryParse(address.AsSpan(colon + 1), out ushort own) && own > 0)
+            (address, port) = (address[..colon], own);
+        return (address.Trim('[', ']'), port);
+    }
+
+    public static LiteNetTransport Connect(string address, int usually)
+    {
+        var (host, port) = Split(address, usually);
         var t = new LiteNetTransport(0);
         if (!t._net.Start())
             throw new InvalidOperationException("Could not open a network socket.");
