@@ -49,7 +49,8 @@ public sealed partial class GameServer
                 if (!_players.TryGetValue(id, out var p))
                     return;
                 Tell(p, what, amount);
-                if (what is TradeResult.FoundAll or TradeResult.RaceWon or TradeResult.CreptUp or TradeResult.Revered or TradeResult.Listened or TradeResult.Overheard or TradeResult.Reconciled)
+                if (what is TradeResult.FoundAll or TradeResult.RaceWon or TradeResult.CreptUp or TradeResult.Revered or TradeResult.Listened or TradeResult.Overheard or TradeResult.Reconciled
+                    or TradeResult.Noticed or TradeResult.DancedAlong or TradeResult.PrayedAlong or TradeResult.Trusted)
                     Present(p, party);
             };
             herd.Feeds = id => _players.TryGetValue(id, out var p) && EatFrom(p);
@@ -129,7 +130,7 @@ public sealed partial class GameServer
         foreach (var p in _players.Values)
             if (Trade is { } trade && p.State.Frame == island.Id && !p.Asleep)
             {
-                p.Pack.Add(new ItemStack(trade.Coin.Index, (ushort)coins));
+                GiveOrDrop(p, new ItemStack(trade.Coin.Index, (ushort)coins));
                 PackChanged(p);
                 Tell(p, TradeResult.Thanks, coins);
             }
@@ -169,7 +170,7 @@ public sealed partial class GameServer
             return false;
         int coins = 1 + (int)MathF.Ceiling(food.Value * 1.5f);
         p.Pack.UseUp(p.Hand);
-        p.Pack.Add(new ItemStack(trade.Coin.Index, (ushort)coins));
+        GiveOrDrop(p, new ItemStack(trade.Coin.Index, (ushort)coins));
         PackChanged(p);
         Tell(p, TradeResult.Ate, coins);
         return true;
@@ -234,7 +235,7 @@ public sealed partial class GameServer
     {
         if (thief.Loot == 0 || Trade is not { } trade)
             return false;
-        p.Pack.Add(new ItemStack(trade.Coin.Index, (ushort)thief.Loot));
+        GiveOrDrop(p, new ItemStack(trade.Coin.Index, (ushort)thief.Loot));
         PackChanged(p);
         Tell(p, TradeResult.GotBack, thief.Loot);
         thief.Loot = 0;

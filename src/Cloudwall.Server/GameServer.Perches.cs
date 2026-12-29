@@ -281,6 +281,21 @@ public sealed partial class GameServer
         }
     }
 
+    /// <summary>Those that wait on a ship or an island that is about to be gone, no longer there. Let them <see cref="GoElsewhere"/> once it is.</summary>
+    private List<Steed> TakeOff(ushort frame)
+    {
+        var all = new List<Steed>();
+        foreach (uint id in Objects?.Flyers.Where(id => Objects.FrameOf(id) == frame).ToList() ?? [])
+        {
+            var (owner, health) = Objects!.FlyerOf(id);
+            all.Add(new Steed(Objects.FormOf(id)!.Value.Flyer, id) { Owner = owner, Health = health });
+            _flown[id] = Objects.PoseOf(id)!.Value.Position;
+            Objects.Remove(id);
+            _sits.Remove(id);
+        }
+        return all;
+    }
+
     /// <summary>What it flew to is gone. It is never lost because of that.</summary>
     private void GoElsewhere(Steed steed)
     {

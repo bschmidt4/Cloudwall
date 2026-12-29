@@ -106,6 +106,26 @@ public sealed class PlaceTests
     }
 
     [Fact]
+    public void Thanks_that_do_not_fit_into_the_pack_lie_at_their_feet()
+    {
+        var (s, ann, island, herd) = Visit(IslandTheme.Farm, IslandFolk.Friendly, what: IslandEvent.Overrun);
+        var lair = island.Shape.Town!.Siege!.Value;
+        var beasts = herd.All.Values.Where(c => c.Rules.Attack != null && c.Party == null && Vector2.Distance(c.Home, lair) < 7.5f).ToList();
+        Put(s, ann, island, new Vector2(island.Shape.Heart.X, island.Shape.Heart.Z) + new Vector2(3f, 3f));
+        // Something light of every kind
+        foreach (var kind in LivingTests.Real.Items.Where(i => i is { Large: false, Found: false } && i.Index != Coin).OrderBy(i => i.Grams).Take(ann.Pack.Slots.Count))
+            ann.GiveItem(kind.Index, 1);
+        s.Run(10);
+        Assert.True(ann.Pack.Slots.All(i => !i.Empty));
+        var heard = Listen(ann);
+        beasts.ForEach(c => herd.Hurt(c, 100_000, s.Server.CurrentTick));
+        s.Run(20);
+        var (told, coins) = Assert.Single(heard);
+        Assert.Equal(TradeResult.Thanks, told);
+        Assert.Equal(coins, ann.Pack.CountOf(Coin) + s.Objects.Aboard(island.Id).SelectMany(id => s.Objects.ContentsOf(id) ?? []).Where(i => !i.Empty && i.Item == Coin).Sum(i => i.Count));
+    }
+
+    [Fact]
     public void Whoever_builds_pays_for_planks_and_stone_and_a_market_has_more_traders()
     {
         var site = Visit(IslandTheme.Village, IslandFolk.Friendly, what: IslandEvent.Building).Herd;

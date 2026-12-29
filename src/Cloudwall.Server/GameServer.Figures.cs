@@ -83,7 +83,7 @@ public sealed partial class GameServer
             if (from <= CurrentTick)
                 _figureRests.Remove(old);
         _figureRests[figure] = CurrentTick + (uint)(part.Rest * SimConfig.TickRate);
-        (ship.Under, ship.Might, ship.UnderUntil) = (part.Deed, part.Might, CurrentTick + (uint)(part.Seconds * SimConfig.TickRate));
+        (ship.Under, ship.Might, ship.UnderUntil, ship.WokenBy) = (part.Deed, part.Might, CurrentTick + (uint)(part.Seconds * SimConfig.TickRate), by);
         switch (part.Deed)
         {
             case ShipDeed.Cloak:
@@ -173,7 +173,7 @@ public sealed partial class GameServer
         // From its mouth, a little to all sides
         float Off() => (Random.Shared.NextSingle() - 0.5f) * 0.22f;
         Vector3 from = on.ToWorld(ship.Home.MiddleOf(figure) + new Vector3(0f, 0.2f, -1.2f)), way = on.Out(Vector3.Normalize(new Vector3(Off(), 0.1f + Off() / 2f, -1f)));
-        Launch(HelmsmanOf(ship), 0, ArrowFlight.Launch(CurrentTick, from, way * 42f + on.VelocityAt(from)), new Shot(cannon.Ball, BreathHurts, ShotLook.Fire, Breaks: BreathBurns * ship.Might, OnlyShips: true));
+        Launch(ship.WokenBy, 0, ArrowFlight.Launch(CurrentTick, from, way * 42f + on.VelocityAt(from)), new Shot(cannon.Ball, BreathHurts, ShotLook.Fire, Breaks: BreathBurns * ship.Might, OnlyShips: true));
     }
 
     private static readonly ShipLimits Usual = new(), Swift = new(Faster: LungePush), Springy = new(Climb: LeapPush), Shaken = new(Faster: 9f, Slower: 9f, Sideways: 12f);

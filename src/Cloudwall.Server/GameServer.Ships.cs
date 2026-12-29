@@ -58,6 +58,8 @@ public sealed class Ship(ShipFrame frame, Building home, string owner)
     internal ShipDeed Under;
     internal float Might;
     internal uint UnderUntil;
+    /// <summary>Who woke it. They may have let go of the wheel since. Null if pirates did.</summary>
+    internal ServerPlayer? WokenBy;
     /// <summary>Which way another figurehead shoves it, and until when.</summary>
     internal Vector3 Shoved;
     internal uint ShovedUntil;
@@ -371,6 +373,8 @@ public sealed partial class GameServer
     private void LoseShip(Ship ship, DeathCause? cause)
     {
         var aboard = People.Where(p => p.State.Frame == ship.Id).ToList();
+        // Tame animals only sit there, and fly off in time.
+        var flown = cause != null ? TakeOff(ship.Id) : [];
         if (cause is { } how)
         {
             foreach (var p in aboard)
@@ -396,6 +400,7 @@ public sealed partial class GameServer
         ForgetPirates(ship, beaten: cause != DeathCause.Lost);
         Frames.RemoveShip(ship.Id);
         _collision.PlaceFrames(Frames, CurrentTick);
+        flown.ForEach(GoElsewhere);
         foreach (var p in _byPeer.Values)
             ShowShips(p);
     }

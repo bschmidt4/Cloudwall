@@ -54,6 +54,8 @@ public sealed partial class WorldCreatures
         /// <summary>Whether it only comes out at night.</summary>
         internal bool AtNight;
         /// <summary>It does nothing else until then.</summary>
+        /// <summary>Whether it came out of nowhere. Then no other one takes its place once it is gone.</summary>
+        internal bool Conjured;
         internal uint Busy;
         /// <summary>When its blow comes, or 0.</summary>
         internal uint StrikeAt;

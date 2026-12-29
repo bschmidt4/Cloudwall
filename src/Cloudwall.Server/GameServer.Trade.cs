@@ -313,7 +313,7 @@ public sealed partial class GameServer
             Overturn(party);
             Put(trade.Coin, party.Purse);
             party.Purse = 0;
-            if (party.Caravan is { Mules: 0 })
+            if (party.Caravan is null or { Mules: 0 })
                 Unload(1);
         }
         else if (c.Rules.Kind == CreatureKind.Mule)

@@ -216,7 +216,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
             Lose(party, c, killed, tick);
         else if (c.Band is { } band)
             Lose(band, c, killed, tick);
-        else if (_on != null)
+        else if (_on != null || c.Conjured)
         {
         }
         else if (c.Cave != 0)

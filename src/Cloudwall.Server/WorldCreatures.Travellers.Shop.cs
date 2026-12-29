@@ -43,6 +43,8 @@ public sealed partial class WorldCreatures
         public readonly (ItemStack Item, int Cost)?[] Lots = new (ItemStack, int)?[ShopShape.Room(kind)];
         public Offered? Offer { get; private set; }
         public ItemStack Carries { get; internal set; }
+        /// <summary>What they are on their way to fetch. It is no longer among their other goods, and nobody sees it yet.</summary>
+        internal ItemStack Fetches;
         /// <summary>What they bought, and have not put away yet.</summary>
         public readonly List<ItemStack> Bought = [];
         public readonly List<(Job Job, uint By)> Notes = [];
@@ -176,7 +178,9 @@ public sealed partial class WorldCreatures
         }
         if (shop.Phase != ShopPhase.Folds && !shop.Carries.Empty)
             PutBack(party, shop.Carries);
-        shop.Carries = default;
+        if (!shop.Fetches.Empty)
+            PutBack(party, shop.Fetches);
+        (shop.Carries, shop.Fetches) = (default, default);
     }
 
     private static void PutBack(Party party, in ItemStack item)
@@ -410,9 +414,10 @@ public sealed partial class WorldCreatures
             }
             else if (free >= 0 && NextLot(party, shop) is { } lot)
             {
+                shop.Fetches = lot.Item;
                 foreach (int wait in GoToGoods(party, shop, trader))
                     yield return wait;
-                shop.Carries = lot.Item;
+                (shop.Carries, shop.Fetches) = (lot.Item, default);
                 shop.Changed();
                 yield return 14;
                 foreach (int wait in GoBack(shop, trader))

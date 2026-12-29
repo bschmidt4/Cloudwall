@@ -57,6 +57,11 @@ public sealed partial class WorldCreatures
             shop.Carries = default;
             shop.Changed();
         }
+        if (!shop.Fetches.Empty)
+        {
+            PutBack(party, shop.Fetches);
+            shop.Fetches = default;
+        }
         if (shop.Kind == ShopKind.Hands && (shop.Lots[0] != null || shop.Notes.Count > 0))
         {
             TakeIn(party, shop);
@@ -132,11 +137,12 @@ public sealed partial class WorldCreatures
             else if (!holds && NextShown(party, shop, PriceOf) is var (item, cost, job))
             {
                 shop.Another = false;
+                shop.Fetches = item;
                 Do(trader, near, Stance.Works);
                 yield return 22;
                 if (job == null)
                 {
-                    shop.Carries = item;
+                    (shop.Carries, shop.Fetches) = (item, default);
                     shop.Changed();
                     yield return 16;
                 }

@@ -140,7 +140,7 @@ public sealed partial class WorldCreatures
         {
             if (c.Mood != Mood.Calm || tick < c.Busy)
                 continue;
-            if (!scared && tick - party.ScaredUntil > HealTicks)
+            if (!scared && tick >= party.ScaredUntil && tick - party.ScaredUntil > HealTicks)
                 c.Health = c.Most;
             var here = c.Trail.At(tick);
             if (scared && c != party.Guard)
@@ -178,7 +178,8 @@ public sealed partial class WorldCreatures
             BeOdd(party, c, tick, here);
             return;
         }
-        if (Live(party, c, tick, here))
+        // Only the first of several traders has any villagers, and their guards are none.
+        if (party.Villagers.Contains(c) && Live(party, c, tick, here))
             return;
         var (near, distance) = party.Folk == IslandFolk.Haughty ? (default, float.MaxValue) : NearestTo(here, people);
         if (party.Folk == IslandFolk.Shy && distance < Fears)

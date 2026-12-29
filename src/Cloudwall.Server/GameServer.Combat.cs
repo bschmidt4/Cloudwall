@@ -265,7 +265,8 @@ public sealed partial class GameServer
                 continue;
             _inTheWay.Clear();
             _grid.Query(pose.Position, form.Reach + 2f, _inTheWay);
-            foreach (uint id in _inTheWay)
+            // Whoever is hurt may have a power that looks for others around them.
+            foreach (uint id in _inTheWay.ToList())
                 if (TryPerson(id, out var p) && p.State.Frame == 0 && CurrentTick >= p.NextCrushTick && !DodgesNow(p) && !InPeace(p, rules)
                     && Blow(form, pose, velocity, turning, p.World) is var blow && rules.LogHarm(blow.Length()) is > 0f and var harm)
                 {

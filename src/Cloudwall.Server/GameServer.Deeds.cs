@@ -284,7 +284,8 @@ public sealed partial class GameServer
         if (!Frames.Fires.Squares.TryGetValue(square, out var blaze) || MathF.Abs(blaze.Ground - at.Y) > Tall)
             return;
         _spreading.Remove(square);
-        Forget(square);
+        // It ends now rather than being forgotten, so that everyone hears of it.
+        Frames.Fires.Set(square, blaze with { Until = Math.Max(CurrentTick, blaze.From) });
         _fireNews++;
     }
 
@@ -545,7 +546,7 @@ public sealed partial class GameServer
                 HoldIsland(p, input, kind);
                 break;
             case Spell.Rally:
-                foreach (var friend in _byPeer.Values)
+                foreach (var friend in _players.Values)
                     if (Vector3.Distance(friend.World, p.World) <= kind.Reach && !friend.Vitals.Dead)
                     {
                         friend.State.Stamina = friend.State.MostStamina;

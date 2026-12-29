@@ -73,6 +73,38 @@ public sealed class FolkTests
         throw new InvalidOperationException($"no island of {folk} people");
     }
 
+    /// <summary>Only the first of several traders has villagers around them. What the others' guards do once nobody is left to guard must not need any.</summary>
+    [Theory]
+    [InlineData(IslandFolk.Playful)]
+    [InlineData(IslandFolk.Stalling)]
+    [InlineData(IslandFolk.Quarreling)]
+    [InlineData(IslandFolk.Adoring)]
+    [InlineData(IslandFolk.Merry)]
+    [InlineData(IslandFolk.Hiding)]
+    [InlineData(IslandFolk.Racing)]
+    [InlineData(IslandFolk.Curious)]
+    [InlineData(IslandFolk.Devout)]
+    [InlineData(IslandFolk.Busy)]
+    [InlineData(IslandFolk.Helpful)]
+    [InlineData(IslandFolk.Marching)]
+    [InlineData(IslandFolk.Telling)]
+    public void Guards_go_on_when_their_trader_is_gone(IslandFolk folk)
+    {
+        var all = Enum.GetValues<IslandTheme>().Where(t => t is not (IslandTheme.Vault or IslandTheme.Wild)).SelectMany(t => Shapes(t, 12, Near, folk)).Select(s => new Colony(s))
+            .FirstOrDefault(c => c.Herd.Parties.Skip(1).Any(p => p.Trader != null && p.Guard != null));
+        if (all == null)
+            return;
+        var party = all.Herd.Parties.Skip(1).First(p => p.Trader != null && p.Guard != null);
+        all.Put(1, all.Middle + new Vector2(2f, 2f));
+        all.Run(30);
+        all.Herd.Hurt(party.Trader!, 100_000, all.Tick);
+        all.Run(1500);
+        // Nor when nobody else is left.
+        foreach (var c in all.Villagers.ToList())
+            all.Herd.Hurt(c, 100_000, all.Tick);
+        all.Run(600);
+    }
+
     [Fact]
     public void Everyone_who_lives_somewhere_has_people_there_whatever_they_are_like()
     {
@@ -220,6 +252,22 @@ public sealed class FolkTests
         all.People.Clear();
         all.Run(1800);
         Assert.True(guards.Count(g => Vector2.Distance(all.At(g), g.Home) < 1.5f) >= guards.Count - 1, "they didn't go back to their posts");
+    }
+
+    [Fact]
+    public void Stone_figures_do_not_heal_at_once()
+    {
+        var all = Among(IslandFolk.Haunted, IslandTheme.Petrified, IslandTheme.Chess);
+        all.Put(1, all.Middle);
+        all.Run(30);
+        var one = all.Villagers[0];
+        all.Herd.Hurt(one, 1, all.Tick);
+        all.Herd.Alarm(one.Party!, all.People[1], all.Tick);
+        int left = one.Health;
+        all.Run(200);
+        Assert.Equal(left, one.Health);
+        all.Run(1500);
+        Assert.Equal(one.Most, one.Health);
     }
 
     [Fact]

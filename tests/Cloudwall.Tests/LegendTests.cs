@@ -209,6 +209,33 @@ public sealed class LegendTests
     }
 
     [Fact]
+    public void Someone_asleep_in_a_cellar_that_was_raised_wakes_up_in_it()
+    {
+        var (s, ann, ben) = Two(Spell.Landrise, 30f);
+        var dug = (from x in Enumerable.Range(6, 10) from z in Enumerable.Range(24, 16) select new Vector3(Field.X + x, s.Map.HeightAt(Field.X + x, Field.Z - z), Field.Z - z)).First(s.Map.CanPlaceCellar);
+        ben.Teleport(dug.X, dug.Z + 4f);
+        s.Run(20);
+        ben.PlaceCellar(dug);
+        s.Run(20);
+        var cellar = Assert.Single(s.Map.Cellars);
+        ben.GiveItem(Data.Find("sky_iron")!.Index, 5);
+        s.Server.MoveTo(ben.LocalId, new Vector3(cellar.X + 1f, cellar.Height - Cellar.FloorDepth + 0.05f, cellar.Z + Cellar.OpeningLength + 3f));
+        s.Run(30);
+        float below = ben.Predicted.Position.Y - cellar.Height;
+        Assert.InRange(below, -Cellar.FloorDepth - 0.1f, -Cellar.FloorDepth + 0.3f);
+        s.Clients.Remove(ben);
+        s.Net.ServerEnd.Disconnect(1, "");
+        s.Run(40);
+        Hold(s, ann, 10f, LookAt(28f));
+        float now = s.Map.CellarOf(cellar.Id)!.Value.Height;
+        Assert.True(now > cellar.Height + 4f);
+        var again = s.Join("Ben");
+        s.Run(60);
+        Assert.Equal(now + below, again.Predicted.Position.Y, 0.2f);
+        Assert.Equal(5, again.Pack.CountOf(Data.Find("sky_iron")!.Index));
+    }
+
+    [Fact]
     public void Houses_with_cellars_and_everyone_in_them_ride_up_level_wherever_they_are()
     {
         string path = Path.Combine(Directory.CreateTempSubdirectory().FullName, "world.db");
