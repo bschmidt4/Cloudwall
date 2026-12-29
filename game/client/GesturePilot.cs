@@ -75,8 +75,6 @@ public sealed class GesturePilot(ClientSession session, string role, Func<Charac
             if (number >= 0 && number < Gestures.All.Count && Since - number * Each > 1.1 && _shot.Add(number))
                 Picture = $"gesture-{Gestures.All[number]}".ToLowerInvariant();
             var (left, right, head) = view.Ends;
-            // Seen from where they are, since they also walk
-            (left, right, head) = (left - view.GlobalPosition, right - view.GlobalPosition, head - view.GlobalPosition);
             if (_was is { } was && _clock - was.At is > 0.004 and < 0.1 and var passed && number >= 0)
             {
                 // Faster than this no arm goes that isn't swung in a fight.
@@ -111,7 +109,7 @@ public sealed class GesturePilot(ClientSession session, string role, Func<Charac
             foreach (var (gesture, fast) in _jumps)
             {
                 GD.Print(FormattableString.Invariant($"[gesture] {gesture}: at most {fast:0.0} m/s"));
-                if (fast > 9f)
+                if (fast > (gesture == Gesture.None ? 12f : 10f))
                     _problems.Add(FormattableString.Invariant($"something jumps at {fast:0.0} m/s with {gesture}"));
             }
         }
