@@ -37,7 +37,11 @@ public sealed partial class IslandShape
 
     private Town? PlanRelic()
     {
-        if (!_shaped || Nature is not { Full: <= Fullness.Sparse } nature || nature.Full == Fullness.Sparse && DiceFor(41, 0).Next(3) == 0)
+        if (!_shaped || Nature is not { } nature || Landform == Landform.Volcano)
+            return null;
+        if (Landform != Landform.None)
+            return Carve();
+        if (nature.Full > Fullness.Sparse)
             return null;
         // Around a chest if there is one, or it would be the only thing that nobody finds
         if (Sites.FirstOrDefault(s => s.Kind == SiteKind.Chest) is { Radius: > 0f } chest)
@@ -47,6 +51,57 @@ public sealed partial class IslandShape
             if (dice.InDisc(Radius * 0.4f) is var at && OnLand(at, Towns.Relic.Reach) && Vector2.Distance(at, Flat(Site(SiteKind.Wind).At)) > Towns.Relic.Reach + 9f && !ByStream(at, Towns.Relic.Reach))
                 return Towns.Relic.Build(_seed, Biome, at, GroundAt);
         return null;
+    }
+
+    /// <summary>What this island is known for.</summary>
+    public Landform Landform { get; }
+
+    /// <summary>Not every island has something of the kind, or nobody would look twice.</summary>
+    private Landform FormOf()
+    {
+        if (!_shaped || Nature is not { } nature)
+            return Landform.None;
+        if (Wonders.Stream == StreamKind.Lava)
+            return Landform.Volcano;
+        var dice = DiceFor(43, 0);
+        return dice.Next(100) switch
+        {
+            < 17 when nature.Full != Fullness.Bare => Landform.Islets, _ when nature.Full == Fullness.Bare || nature.Full == Fullness.Sparse && dice.Next(3) > 0 => Landform.None,
+            < 45 when nature.Chests > 0 => Landform.Cave, < 62 => Landform.Arch, < 78 => Landform.Pillars, < 97 when Overgrown(nature) => Landform.Hanging, _ => Landform.None,
+        };
+    }
+
+    /// <summary>Whether vines would grow there, and whether one can see far enough to look up at anything.</summary>
+    private bool Overgrown(Nature nature) =>
+        nature.Full >= Fullness.Usual && nature.Ground is Biome.Meadow or Biome.Forest or Biome.Highlands or Biome.Swamp or Biome.Jungle && nature.Among is not (Biome.Canyon or Biome.Volcanic) && Wonders is { Snows: false, Burns: false, Sky: null or SkyKind.Rain };
+
+    private Town? Carve()
+    {
+        var carver = new Carver(_seed, Biome, Radius, GroundAt);
+        var dice = DiceFor(43, 1);
+        if (Landform == Landform.Islets)
+            carver.Islets(way => EdgeAt(way.X, way.Y), _stream.Length > 0 ? _stream[^1].At : null);
+        else if (Landform == Landform.Hanging)
+            carver.Hanging(way => EdgeAt(way.X, way.Y), _stream.Length > 0 ? _stream[^1].At : null);
+        else if (Landform == Landform.Cave && _ruins.Value.Chests.Any(c => carver.Cave(c.At, c.Yaw)))
+            return carver.Done();
+        else
+        {
+            float room = Landform == Landform.Pillars ? 13f : 12f;
+            for (int i = 0; i < 120; i++)
+            {
+                var at = dice.InDisc(Radius * 0.62f);
+                float yaw = dice.Between(0f, MathF.Tau);
+                if (!carver.Even(at, room, i < 60 ? 4.5f : 8f) || Sites.Any(s => Vector2.Distance(at, Flat(s.At)) < room + s.Radius + 3f) || ByStream(at, room + 1f))
+                    continue;
+                if (Landform == Landform.Pillars)
+                    carver.Pillars(at);
+                else if (!carver.Arch(at, yaw))
+                    continue;
+                break;
+            }
+        }
+        return carver.Done();
     }
 
     /// <summary>What those who live there look like.</summary>
@@ -98,7 +153,7 @@ public sealed partial class IslandShape
     {
         var dice = DiceFor(10, 0);
         (float sin, float cos) = MathF.SinCos(dice.Between(0f, MathF.Tau));
-        float far = Radius * dice.Between(0.3f, 0.6f);
+        float far = Radius * (Landform == Landform.Volcano ? dice.Between(0.62f, 0.72f) : dice.Between(0.3f, 0.6f));
         if (_shaped)
             far = MathF.Min(far, EdgeAt(sin, cos) - 10f);
         Vector2 at = new(MathF.Round(sin * far * 4f) / 4f, MathF.Round(cos * far * 4f) / 4f);

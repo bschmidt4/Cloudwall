@@ -370,7 +370,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         {
             float radius = (i % 5 == 4 ? 160f : 90f) + IslandShape.Themed;
             string[] Marvels = ["Rain", "Storm", "Fog", "Blizzard", "Sandstorm", "Eruption", "Water", "Lava", "Burns", "Light"];
-            bool Wanted() => IslandShape.ThemeOf(wild, radius) == Shared.World.Towns.IslandTheme.Wild && (Like == "" || new Nature(wild) is var its && Like.Split(',').All(l => Marvels.Contains(l) ? Strange(wild, radius, l) : l == $"{its.Full}" || l == $"{its.Spread}" || l == $"{its.Ground}" || l == $"{its.Drift}" || its.Trees.Any(t => l == $"{t.Form}")));
+            bool Wanted() => IslandShape.ThemeOf(wild, radius) == Shared.World.Towns.IslandTheme.Wild && (Like == "" || new Nature(wild) is var its && Like.Split(',').All(l => Enum.TryParse<Landform>(l, out var form) ? IslandShape.Of(wild, radius).Landform == form : Marvels.Contains(l) ? Strange(wild, radius, l) : l == $"{its.Full}" || l == $"{its.Spread}" || l == $"{its.Ground}" || l == $"{its.Drift}" || its.Trees.Any(t => l == $"{t.Form}")));
             while (!Wanted())
                 wild++;
             if (!only.Split(',').Contains($"w{i}"))
@@ -388,6 +388,37 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             foreach (var chest in shape.Chests)
                 AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = IslandShape.ChestSize.ToGodot() }, MaterialOverride = Art.Arts.Stuff("planks"), Position = at + chest.At.ToGodot() + new Vector3(0f, 0.35f, 0f), Rotation = new Vector3(0f, chest.Yaw, 0f) });
             _stops = [.. _stops, ($"w{i}-side", at - inward * radius * 1.75f + inward.Cross(Vector3.Up) * radius * 0.9f + Vector3.Up * radius * 0.42f, at + Vector3.Down * radius * 0.16f), ($"w{i}-air", at - inward * radius * 0.95f + Vector3.Up * radius * 0.6f, at), ($"w{i}-ground", feet, heart + Vector3.Up * 2.5f)];
+            if (shape.Relic is { Crags: { Count: > 0 } crags })
+            {
+                // What it is known for: from beside it, and from where people would come to it
+                Vector3 low = crags.SelectMany(c => c.Points).Aggregate(new Vector3(1e9f, 1e9f, 1e9f), (m, p) => m.Min(p.ToGodot())), high = crags.SelectMany(c => c.Points).Aggregate(-Vector3.One * 1e9f, (m, p) => m.Max(p.ToGodot()));
+                Vector3 mid = (low + high) / 2f;
+                // From where no land is in the way
+                float Hidden(Vector3 way) => Enumerable.Range(1, 9).Max(k => mid + way * 24f * (k / 9f) is var p && shape.GroundAt(p.X, p.Z) is var y && float.IsFinite(y) ? y - (k == 9 ? low.Y + 3f : p.Y) : k == 9 ? 9f : -9f);
+                var open = Enumerable.Range(0, 24).Select(k => new Vector3(MathF.Sin(k * MathF.Tau / 24f), 0f, MathF.Cos(k * MathF.Tau / 24f))).MinBy(Hidden);
+                Vector3 eye = shape.Landform == Landform.Cave ? shape.Relic.Plots[^1] is var plot ? new Vector3(plot.At.X, 0f, plot.At.Y) + new Vector3(MathF.Sin(plot.Yaw), 0f, MathF.Cos(plot.Yaw)) * 17f + new Vector3(3f, 0f, 0f) : default : mid + open * 24f;
+                eye.Y = shape.GroundAt(eye.X, eye.Z) is var under && float.IsFinite(under) ? under + 2.2f : high.Y + 3f;
+                if (shape.Landform is Landform.Islets or Landform.Hanging)
+                {
+                    // One of the small islands and its bridge, from beside them
+                    Vector3 top = crags[^1].Points[0].ToGodot(), out1 = (top with { Y = 0f }).Normalized();
+                    (mid, eye) = (top - out1 * 8f, top + out1.Cross(Vector3.Up) * 19f + Vector3.Up * 5f);
+                }
+                _stops = [.. _stops, ($"w{i}-form", at + eye, at + mid)];
+                if (shape.Landform == Landform.Hanging)
+                {
+                    // From the land up to all of them, and down from the last of the way up
+                    Vector3 end = shape.Chests[^1].At.ToGodot(), foot = shape.Relic.Plots[0].At is var p ? new Vector3(p.X * 0.6f, 0f, p.Y * 0.6f) : default;
+                    foot.Y = shape.GroundAt(foot.X, foot.Z) + 2f;
+                    _stops = [.. _stops, ($"w{i}-up", at + foot, at + crags[Math.Min(3, crags.Count - 1)].Points[0].ToGodot() + Vector3.Up * 4f), ($"w{i}-down", at + end + end.Normalized() with { Y = 0f } * 3f + Vector3.Up * 2.4f, at + end * 0.35f)];
+                }
+                if (shape.Landform == Landform.Cave)
+                    _stops = [.. _stops, ($"w{i}-in", heart + (at + eye - heart) with { Y = 0f } * 0.33f + Vector3.Up * 1.9f, heart + Vector3.Up)];
+                if (shape.Landform == Landform.Islets && crags.Count > 1)
+                    _stops = [.. _stops, ($"w{i}-from", at + crags[0].Points[0].ToGodot() + Vector3.Up * 2f + (crags[0].Points[0].ToGodot() with { Y = 0f }).Normalized().Rotated(Vector3.Up, 0.9f) * 3f, at + (crags[1].Points[0].ToGodot() * 0.6f) with { Y = crags[1].Points[0].Y })];
+            }
+            if (shape.Landform == Landform.Volcano)
+                _stops = [.. _stops, ($"w{i}-top", at + new Vector3(0.7f, 0f, 0.7f) * shape.Crater * 3f + Vector3.Up * (shape.Highest + shape.Crater * 1.3f), at + Vector3.Up * (shape.Highest - 4f))];
             if (shape.Wonders.Sky is { } own)
                 _skies[$"w{i}"] = own;
             if (shape.Embers is { Squares.Count: > 0 } burning)

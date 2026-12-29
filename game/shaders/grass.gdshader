@@ -10,6 +10,8 @@ uniform bool rides = false;
 uniform vec3 dye = vec3(1.0);
 uniform vec3 petals = vec3(1.0);
 uniform float dyed = 0.0;
+// What their tips shine in at night
+uniform vec3 gleam = vec3(0.0);
 uniform float near_fade = 0.0;
 uniform float far_fade = 60.0;
 // Tufts say how the ground lies below them in x and y, which picture they have in z, and how bright they are in w.
@@ -63,6 +65,7 @@ void fragment() {
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 	AO = open_to(rays);
 	EMISSION += ALBEDO * back_from(SCREEN_UV);
+	EMISSION += gleam * (1.0 - smoothstep(0.5, 0.95, cloud_shade)) * tip * tip * (0.15 + dot(c.rgb, vec3(1.2)));
 }
 
 void light() {

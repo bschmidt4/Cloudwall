@@ -116,6 +116,16 @@ public partial class IslandView : Node3D
             top.SetShaderParameter("scorch", scorch);
             top.SetShaderParameter("scorch_span", span);
         }
+        if (shape.Landform == Landform.Hanging)
+        {
+            top.SetShaderParameter("gleam", HangView.Gleam(shape));
+            top.SetShaderParameter("moss", 1f);
+        }
+        if (shape.Landform == Landform.Volcano)
+        {
+            top.SetShaderParameter("burned", radius * 0.58f);
+            AddChild(Plume(shape));
+        }
         AddChild(Side(over, top));
         AddChild(Side(under, Look.Material("rock", ("rides", true), ("region", region))));
 
@@ -127,7 +137,13 @@ public partial class IslandView : Node3D
         if (shape.Town is { } town)
             AddChild(Town = new TownView(town));
         else if (shape.Relic is { } relic)
+        {
             AddChild(new TownView(relic));
+            foreach (var crag in relic.Crags)
+                AddChild(new MeshInstance3D { Mesh = Rock(crag), MaterialOverride = top });
+            if (relic.Hangs.Count > 0)
+                AddChild(new HangView(shape));
+        }
         AddChild(new IslandGrass(shape));
         if (shape.Stream.Count > 0)
             AddChild(new StreamView(shape));
@@ -139,8 +155,10 @@ public partial class IslandView : Node3D
             AddChild(new FireField(embers, paints: false));
         if (shape.Nature is { Drift: not Drift.None })
             AddChild(new Drifting(shape.Nature, radius));
+        else if (shape is { Landform: Landform.Hanging, Nature: { } dark })
+            AddChild(new Drifting(dark, radius, Drift.Motes));
         foreach (var p in shape.Rooted)
-            Grow(p, shape.Biome, shape.SortOf(p));
+            Grow(p, shape.Biome, shape.Landform == Landform.Hanging && shape.SortOf(p) is { } own1 ? own1 with { Glow = true } : shape.SortOf(p));
         foreach (var p in shape.Small(wild))
         {
             var view = Grow(p, shape.Biome);
@@ -166,6 +184,33 @@ public partial class IslandView : Node3D
                 });
     }
 
+    /// <summary>What rises out of a crater, so that a volcano is known from far away. The lava lights it from below.</summary>
+    private static Node3D Plume(IslandShape shape)
+    {
+        float wide = shape.Crater;
+        var lava = new Vector3(0f, shape.GroundAt(0f, 0f) + 1f, 0f);
+        var all = new Node3D { Position = lava };
+        all.AddChild(new OmniLight3D { Position = new Vector3(0f, 3f, 0f), LightColor = new Color(1f, 0.42f, 0.12f), OmniRange = wide * 3.5f, LightEnergy = 5f });
+        all.AddChild(new CpuParticles3D
+        {
+            Amount = 80, Lifetime = 15, Preprocess = 15, Direction = Vector3.Up, Spread = 9f, InitialVelocityMin = 2.2f, InitialVelocityMax = 3.6f, Gravity = new Vector3(0.10f, 0.02f, 0.05f),
+            EmissionShape = CpuParticles3D.EmissionShapeEnum.Sphere, EmissionSphereRadius = wide * 0.35f, ScaleAmountMin = 0.7f, ScaleAmountMax = 1.3f, ScaleAmountCurve = Widening,
+            AngleMin = 0f, AngleMax = 360f, Color = new Color(0.42f, 0.38f, 0.38f), ColorRamp = Thinning, Mesh = ChargeField.Smoke(wide * 0.75f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
+        return all;
+    }
+
+    private static readonly Gradient Thinning = new() { Offsets = [0f, 0.12f, 0.5f, 1f], Colors = [new Color(1.6f, 0.8f, 0.5f, 0f), new Color(1.3f, 0.95f, 0.85f, 0.6f), new Color(1f, 1f, 1f, 0.35f), new Color(1.2f, 1.2f, 1.2f, 0f)] };
+    private static readonly Curve Widening = Wider();
+
+    private static Curve Wider()
+    {
+        var curve = new Curve { MaxValue = 2.4f };
+        curve.AddPoint(new Vector2(0f, 0.45f));
+        curve.AddPoint(new Vector2(1f, 2.2f));
+        return curve;
+    }
+
     /// <summary>The color of the grass in a region, and how thickly it grows there.</summary>
     private static Vector4 Turf(IslandShape shape)
     {
@@ -173,6 +218,19 @@ public partial class IslandView : Node3D
             return new Vector4(nature.Grass.X, nature.Grass.Y, nature.Grass.Z, nature.Blades.Grows);
         var (tint, blades, _) = LandColors.GrassOf(shape.Biome);
         return new Vector4(tint.R, tint.G, tint.B, blades.Grows);
+    }
+
+    /// <summary>Drawn like the ground, so grass grows on whatever of it is level.</summary>
+    private static ArrayMesh Rock(Crag crag)
+    {
+        var sums = new Dictionary<NVector3, NVector3>();
+        for (int i = 0; i < crag.Corners.Length; i += 3)
+        {
+            NVector3 a = crag.Points[crag.Corners[i]], b = crag.Points[crag.Corners[i + 1]], c = crag.Points[crag.Corners[i + 2]], facing = NVector3.Cross(a - c, a - b);
+            foreach (var p in (ReadOnlySpan<NVector3>)[a, b, c])
+                sums[p] = sums.GetValueOrDefault(p) + facing;
+        }
+        return Look.Mesh(crag.Points.Select(p => p.ToGodot()), crag.Points.Select(p => sums.GetValueOrDefault(p, NVector3.UnitY).ToGodot().Normalized()), crag.Corners, crag.Light.Select(l => new Color(l, l, l)));
     }
 
     private static MeshInstance3D Side(IslandShell.Shell shell, Material material) => new() { Mesh = Look.Mesh(shell.Points, shell.Normals, shell.Corners), MaterialOverride = material };

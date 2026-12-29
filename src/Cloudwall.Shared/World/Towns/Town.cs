@@ -161,6 +161,10 @@ public sealed class Town
     public IReadOnlyList<Plot> Meadows { get; init; } = [];
     public required IReadOnlyList<Plot> Plots { get; init; }
     public required int Houses { get; init; }
+    /// <summary>Rock that stands on the ground or beside it. Only where nobody ever built.</summary>
+    public IReadOnlyList<Crag> Crags { get; init; } = [];
+    /// <summary>Vines and thin falls of water that hang from those.</summary>
+    public IReadOnlyList<Hang> Hangs { get; init; } = [];
 
     /// <summary>Whether nothing was built this close to a place.</summary>
     public bool Clear(Vector2 at, float away)

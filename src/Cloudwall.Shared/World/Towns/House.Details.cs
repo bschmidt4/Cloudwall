@@ -173,6 +173,28 @@ public static partial class House
             }
             return false;
         }
+        // Goods that were put down in the middle, as there was no room left at the walls: crates back to back, with sacks or barrels at their ends
+        void Heap()
+        {
+            for (int i = 0; i < 14; i++)
+            {
+                bool turned = its.Dice.Next(2) == 0;
+                var (hx, hz) = turned ? (0.8f, 1.35f) : (1.35f, 0.8f);
+                float x = float.Lerp(room.X0 + hx, room.X1 - hx, its.Dice.Between(0.1f, 0.9f)), z = float.Lerp(room.Z0 + hz, room.Z1 - hz, its.Dice.Between(0.1f, 0.9f));
+                if (!room.Free(x - hx - 0.7f, x + hx + 0.7f, z - hz - 0.7f, z + hz + 0.7f))
+                    continue;
+                room.Take(x - hx, x + hx, z - hz, z + hz);
+                var at = m.Within(x, room.Y, z, turned ? MathF.PI / 2f : 0f);
+                Goods.Crates(at.Within(-0.45f, 0f, -0.38f), style, its.Dice.Next(3) > 0);
+                Goods.Crates(at.Within(-0.45f, 0f, 0.38f, MathF.PI), style, its.Dice.Next(2) == 0);
+                if (its.Dice.Next(2) == 0)
+                    TownPlan.Set(at.Within(0.85f, 0f, 0f, MathF.PI / 2f), Kit.Sacks, style, fine: true);
+                else
+                    for (int s = -1; s <= 1; s += 2)
+                        Goods.Barrel(at, 0.8f, s * 0.36f, style);
+                return;
+            }
+        }
         void Desk() => Put(Kit.Desk, 0.6f, -0.28f);
         void Loom() => Put(Kit.Loom, 0.6f, -0.35f);
         void Light()
@@ -248,9 +270,13 @@ public static partial class House
                 Put(Kit.Sacks);
                 crates();
                 barrels(2);
+                shelf();
                 Put(Kit.Ladder, 0.4f, 0.1f);
+                Heap();
+                Heap();
                 crates();
                 Put(Kit.Sacks);
+                shelf();
                 shelf();
                 break;
             case Use.Smithy:

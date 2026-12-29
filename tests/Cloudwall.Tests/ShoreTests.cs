@@ -103,7 +103,7 @@ public class ShoreTests(ITestOutputHelper output)
             var s = new IslandShape((uint)i * 31u + 9u, 60f + i % 5 * 9f + IslandShape.Themed);
             if (s.Nature is not { Full: Fullness.Bare })
             {
-                Assert.True(s.Relic == null || s.Nature is { Full: Fullness.Sparse });
+                Assert.True(s.Relic == null || s.Nature is { Full: Fullness.Sparse } || s.Landform != Landform.None);
                 return;
             }
             bare.Add(s.Relic is { Parts.Count: > 0 });

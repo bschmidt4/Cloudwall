@@ -16,6 +16,8 @@ public enum Outline : byte
     Gorges,
     /// <summary>Broken off along straight lines.</summary>
     Broken,
+    /// <summary>Not much of it, as the rest are small islands around it.</summary>
+    Small,
 }
 
 /// <summary>What hangs below an island.</summary>
@@ -63,6 +65,9 @@ public sealed partial class IslandShape
         float part = 0.88f + 0.08f * rough, step = MathF.Tau / _many;
         switch (Outline)
         {
+            case Outline.Small:
+                part *= _deep;
+                break;
             case Outline.Long:
             {
                 float along = MathF.Cos(angle - _bearing), across = MathF.Sin(angle - _bearing);
@@ -85,13 +90,13 @@ public sealed partial class IslandShape
             }
             case Outline.Gorges:
             {
-                // About as wide at its end as at its mouth, like something that water has worn out, and never quite straight
+                // Broad and round at its end, like something that water has worn out, with walls that are never straight
                 float open = 1.2f;
                 for (int i = 0; i < _many; i++)
                 {
-                    float off = Apart(angle, GorgeAt(i)), half = GorgeWide(i) * (1f + 0.5f * fine), deepest = GorgeEnd(i);
+                    float off = Apart(angle, GorgeAt(i)), half = GorgeWide(i) * (1f + 0.7f * fine), deepest = GorgeEnd(i) * (1f + 0.12f * _noise.At(dirX * 13f - 20f, dirZ * 13f));
                     // Where its wall is in this direction. Its end is round.
-                    float wall = off > half * 0.95f ? 9f : deepest + (1f - deepest) * MathF.Pow(off / (half * 0.95f), 2.2f);
+                    float wall = off > half * 0.95f ? 9f : deepest + (1f - deepest) * MathF.Pow(off / (half * 0.95f), 3.6f);
                     open = MathF.Min(open, wall);
                 }
                 part = MathF.Min(part, open * (0.94f + 0.05f * rough));
@@ -119,7 +124,7 @@ public sealed partial class IslandShape
 
     /// <summary>In which direction a gorge lies, how wide it is to each side as an angle, and how far from the middle it ends, as a part of the radius.</summary>
     private float GorgeAt(int i) => _bearing + i * MathF.Tau / _many + 0.6f * MathF.Sin(i * 1.9f);
-    private static float GorgeWide(int i) => 0.12f + 0.04f * (i % 2);
+    private static float GorgeWide(int i) => 0.17f + 0.06f * (i % 2);
     private float GorgeEnd(int i) => i == 0 ? _deep : _deep + (1f - _deep) * 0.35f;
 
     /// <summary>How far the ground has worn down beside a gorge. It goes down to it in a few broad steps, and not everywhere as far.</summary>
@@ -182,6 +187,21 @@ public sealed partial class IslandShape
         return _cliff * Smooth(0.5f + line * _reach / (2.2f + 20f * ramp));
     }
 
+    /// <summary>How wide the crater of a volcano is, from its middle.</summary>
+    public float Crater => MathF.Max(6.5f, Radius * 0.085f);
+
+    /// <summary>A volcano in the middle: steeper the higher it gets, with a crater in which lava stands.</summary>
+    private float Cone(float x, float z)
+    {
+        if (Landform != Landform.Volcano)
+            return 0f;
+        float far = MathF.Sqrt(x * x + z * z), wide = Radius * 0.58f, crater = Crater, high = Radius * 0.66f;
+        float Slope(float at) => MathF.Pow(Math.Clamp(1f - at / wide, 0f, 1f), 1.6f) * high;
+        float ridges = 1f - MathF.Abs(_noise.Fractal(x * 0.06f + 50f, z * 0.06f, 3)) * 2f, up = Slope(MathF.Max(far, crater) * (1f + 0.12f * _noise.At(x * 0.05f, z * 0.05f + 60f)));
+        up *= 0.88f + 0.12f * ridges;
+        return far < crater ? up - MathF.Max(4.5f, crater * 0.45f) * Smooth((1f - far / crater) * 1.8f) : up;
+    }
+
     /// <summary>Where nothing grows, the land itself has to be worth a look: broad swells with a crest.</summary>
     private float Swell(float x, float z) =>
         _shaped && Nature is { Full: <= Fullness.Sparse } ? Radius * 0.075f * (1f - 2f * MathF.Abs(_noise.Fractal(x * 1.5f / Radius + 300f, z * 1.5f / Radius, 2))) : 0f;
@@ -196,7 +216,7 @@ public sealed partial class IslandShape
     private (Vector2, float, float, float)[] PeaksOf()
     {
         var dice = DiceFor(42, 0);
-        int many = dice.Next(10) switch { < 2 => 0, < 6 => 1, < 9 => 2, _ => 3 };
+        int many = Landform is Landform.Volcano or Landform.Islets or Landform.Hanging ? 0 : dice.Next(10) switch { < 2 => 0, < 6 => 1, < 9 => 2, _ => 3 };
         var all = new List<(Vector2 At, float High, float Wide, float Turn)>();
         var lesser = new List<(Vector2 At, float High, float Wide, float Turn)>();
         bool Kept(Vector2 at, float room) => Sites.Any(s => s.Kind != SiteKind.Town && Vector2.Distance(at, Flat(s.At)) < s.Radius + room);

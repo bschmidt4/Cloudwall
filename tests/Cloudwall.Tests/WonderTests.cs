@@ -42,7 +42,7 @@ public sealed class WonderTests
 
     /// <summary>Open ground, away from everything that is strange.</summary>
     private static Vector2 Plain(IslandShape shape) =>
-        (from r in Enumerable.Range(2, 12) from i in Enumerable.Range(0, 16) let at = new Vector2(MathF.Cos(i * 0.39f), MathF.Sin(i * 0.39f)) * r * 4f
+        (from r in Enumerable.Range(2, 22) from i in Enumerable.Range(0, 16) let at = new Vector2(MathF.Cos(i * 0.39f), MathF.Sin(i * 0.39f)) * r * 4f
             where shape.Fertile(at, 1f) && !shape.ByStream(at, 8f) && shape.Embers?.Squares.Keys.Any(s => Vector2.Distance(Wildfire.MiddleOf(s), at) < 14f) != true && !shape.CoversAt(at, shape.GroundAt(at.X, at.Y), 1f)
                 && MathF.Abs(shape.GroundAt(at.X + 1f, at.Y) - shape.GroundAt(at.X, at.Y)) < 0.2f && MathF.Abs(shape.GroundAt(at.X, at.Y + 1f) - shape.GroundAt(at.X, at.Y)) < 0.2f
             select at).First();

@@ -40,6 +40,7 @@ public sealed partial class TownPlan
         if (lay != null)
             Array.Fill(_sampled = new float[_samples * _samples], float.NaN);
         _dry = biome == Biome.Canyon;
+        _snowy = biome == Biome.Mountains;
         _dice = new Dice(seed ^ 0xB111D5u);
         _style = Style.Of(look, biome, ref _dice);
         _ways.Add(new Plot(landing, new Vector2(Sim.Locomotion.WindRadius + 0.5f), 0f));

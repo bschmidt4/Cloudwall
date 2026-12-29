@@ -121,6 +121,11 @@ public sealed partial class IslandShape : IFooting
             _teeth = TeethOf(ref form, Underside, radius, Depth);
             (_lean, _leaning) = (form.Between(0.1f, 0.55f), form.Between(0f, MathF.Tau));
         }
+        Landform = FormOf();
+        if (Landform is Landform.Islets or Landform.Hanging)
+            (Outline, _deep, _cliff) = (Outline.Small, 0.62f, 0f);
+        else if (Landform == Landform.Volcano)
+            (Outline, _cliff, Style) = (Outline.Round, 0f, IslandStyle.Rolling);
         if (Style == IslandStyle.Spires)
         {
             float larger = MathF.Max(1f, radius / Usual);
@@ -236,7 +241,7 @@ public sealed partial class IslandShape : IFooting
     }
 
     /// <summary>The ground without any sites.</summary>
-    private float Wild(float x, float z) => Follows ? Formed(x, z) + Cliffs(x, z) : Formed(x, z);
+    private float Wild(float x, float z) => !Follows ? Formed(x, z) : Landform == Landform.Volcano ? Formed(x, z) * Math.Clamp(MathF.Sqrt(x * x + z * z) / (Radius * 0.58f), 0.15f, 1f) + Cone(x, z) : Formed(x, z) + Cliffs(x, z);
 
     private float Formed(float x, float z) => Nature is { } nature ? Bare(x, z) * nature.Relief + Swell(x, z) : Bare(x, z);
 
@@ -262,7 +267,7 @@ public sealed partial class IslandShape : IFooting
             {
                 float height = hills * Radius * 0.08f;
                 foreach (var (at, tall, width) in _spires)
-                    height += tall * Smooth(1f - Vector2.Distance(at, new(x, z)) / width);
+                    height += tall * (_shaped ? Horn(x - at.X, z - at.Y, width) : Smooth(1f - Vector2.Distance(at, new(x, z)) / width));
                 return height;
             }
             case IslandStyle.Level:
@@ -287,6 +292,17 @@ public sealed partial class IslandShape : IFooting
             default:
                 return hills * Radius * 0.13f;
         }
+    }
+
+    /// <summary>A rock that stands up from the land, from 0 to 1. Each has edges and a ledge of its own.</summary>
+    private float Horn(float x, float z, float width)
+    {
+        float far = MathF.Sqrt(x * x + z * z) / width, own = width * 37f, angle = MathF.Atan2(z, x);
+        if (far >= 1.4f)
+            return 0f;
+        float edges = 0.16f * MathF.Abs(MathF.Sin(angle * 2.5f + own)) + 0.22f * MathF.Sin(angle + own * 3f) + 0.12f * _noise.At((x + own) * 0.22f, z * 0.22f), up = Math.Clamp(1f - far * (1f + edges), 0f, 1f);
+        float ledge = 0.3f + 0.3f * (own - MathF.Floor(own));
+        return up < ledge ? 0.62f * Smooth(up / ledge * 1.5f) : 0.62f + 0.38f * Smooth((up - ledge) / (0.85f - ledge));
     }
 
     private IslandSite[] PlaceSites(ref Dice dice)

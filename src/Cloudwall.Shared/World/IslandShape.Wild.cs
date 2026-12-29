@@ -25,16 +25,18 @@ public sealed partial class IslandShape
         for (int i = 0; i < Nature!.Chests; i++)
         {
             var dice = DiceFor(12, i);
+            // A cave needs level ground all around it.
+            bool hollow = i == 0 && Landform == Landform.Cave;
             for (int tries = 0; tries < 200; tries++)
             {
-                float far = Radius * (i == 0 ? dice.Between(0f, 0.25f) : dice.Between(0.3f, 0.72f));
+                float far = Radius * (Landform == Landform.Volcano ? dice.Between(0.6f, 0.76f) : i == 0 ? dice.Between(0f, 0.25f) : dice.Between(0.3f, 0.72f));
                 (float sin, float cos) = MathF.SinCos(dice.Between(0f, MathF.Tau));
                 if (_shaped)
                     far = MathF.Min(far, EdgeAt(sin, cos) - 8f);
                 Vector2 at = new(MathF.Round(sin * far * 4f) / 4f, MathF.Round(cos * far * 4f) / 4f);
-                if (!sites.TrueForAll(s => Vector2.Distance(at, Flat(s.At)) > s.Radius + 1.5f + 2f * SiteRoom + 2f) || _shaped && !OnLand(at, 5f))
+                if (!sites.TrueForAll(s => Vector2.Distance(at, Flat(s.At)) > s.Radius + (hollow ? 7f : 1.5f) + 2f * SiteRoom + 2f) || _shaped && !OnLand(at, hollow ? 13f : 5f))
                     continue;
-                sites.Add(new IslandSite(SiteKind.Chest, new Vector3(at.X, MathF.Round(Wild(at.X, at.Y) * 256f) / 256f, at.Y), 1.5f));
+                sites.Add(new IslandSite(SiteKind.Chest, new Vector3(at.X, MathF.Round(Wild(at.X, at.Y) * 256f) / 256f, at.Y), hollow ? 7f : 1.5f));
                 break;
             }
         }

@@ -113,6 +113,27 @@ public static class Tower
                 default: TownPlan.Set(at, kit, style, fine: true); break;
             }
         }
+        for (int s = -1; s <= 1; s += 2)
+        {
+            // On that half where no stairs are, things stand in the corners as well.
+            if (floor > 0 && (floor % 2 == 1 ? -1 : 1) == s || up && (floor % 2 == 0 ? -1 : 1) == s)
+                continue;
+            for (int k = 1; k < sides; k++)
+            {
+                (float sin, float cos) = MathF.SinCos(k * MathF.Tau / sides);
+                if (cos * s is < 0.4f or > 0.95f || open(k))
+                    continue;
+                var kit = m.Its.Dice.Next(6) switch { 0 or 1 => Kit.Potted, 2 => Kit.Sacks, 3 => Kit.Pails, 4 => Kit.Armchair, _ => Kit.Barrel };
+                float far = reach - Thick - (kit == Kit.Barrel ? 0.36f : TownPlan.Props[kit].Half.Y) - 0.04f;
+                var at = m.Within(sin * far, y, cos * far, k * MathF.Tau / sides + MathF.PI);
+                if (kit == Kit.Barrel)
+                    Goods.Barrel(at, 0f, 0f, style);
+                else
+                    TownPlan.Set(at, kit, style, fine: true);
+            }
+            if (up)
+                m.Show(Kit.RugRound, style, 0f, y + 0.012f, s * 0.9f, size: new Vector3(0.62f, 1f, 0.9f), fine: true);
+        }
         if (!up)
             m.Show(Kit.Rug, style, 0f, y, 0f, size: new Vector3(0.7f, 1f, 0.6f), fine: true);
     }

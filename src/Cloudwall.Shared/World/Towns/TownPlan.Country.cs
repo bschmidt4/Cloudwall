@@ -109,7 +109,9 @@ public sealed partial class TownPlan
     }
 
     /// <summary>Whether what grows there has no leaves.</summary>
-    private bool _dry;
+    private bool _dry, _snowy;
+    /// <summary>What was dug up there. Sand and snow blow over it, so that fields belong to the land they are in.</summary>
+    private Vector3 Earth(float light) => light * (_dry ? new Vector3(2f, 1.15f, 0.6f) : _snowy ? new Vector3(2.3f, 2.5f, 3f) : Vector3.One);
 
     private void Country()
     {
@@ -183,9 +185,9 @@ public sealed partial class TownPlan
         bool poor = _withered || _decay > 0f;
         void Soil(float each, float wide)
         {
-            Drape(plot.At, x * 2f, z * 2f, plot.Yaw, Stuff.Soil, new Vector3(1.1f), 0.03f);
+            Drape(plot.At, x * 2f, z * 2f, plot.Yaw, Stuff.Soil, Earth(1.1f), 0.03f);
             for (float row = -z + each * 0.5f; row <= z - each * 0.3f; row += each)
-                Drape(From(plot, 0f, row), x * 2f - 0.5f, wide, plot.Yaw, Stuff.Soil, new Vector3(0.82f), 0.1f);
+                Drape(From(plot, 0f, row), x * 2f - 0.5f, wide, plot.Yaw, Stuff.Soil, _snowy ? new Vector3(1.05f) : Earth(0.82f), 0.1f);
         }
         // Everything but bare soil lets the grass grow.
         if (kind is not (Parcel.Grain or Parcel.Greens or Parcel.Flowers or Parcel.Ore))
@@ -255,7 +257,7 @@ public sealed partial class TownPlan
                 Goods.Haystack(patch.At(x - 1.7f, -z + 1.7f));
                 break;
             case Parcel.Flowers:
-                Drape(plot.At, x * 2f, z * 2f, plot.Yaw, Stuff.Soil, new Vector3(1f), 0.03f);
+                Drape(plot.At, x * 2f, z * 2f, plot.Yaw, Stuff.Soil, Earth(1f), 0.03f);
                 for (float row = -z + 0.75f; row <= z - 0.4f; row += 1.5f)
                     for (float at = -x + 1.4f; at <= x - 1f; at += 2.5f)
                         Goods.Flowers(patch.At(at, row), 2.4f, 0.8f, _style, (_hue + (int)((row + z) / 1.5f) % 3 * 0.12f) % 1f);
@@ -292,7 +294,7 @@ public sealed partial class TownPlan
                 Worked(0f, -z + 2.35f);
                 break;
             case Parcel.Ore:
-                Drape(plot.At, x * 2f, z * 2f, plot.Yaw, Stuff.Soil, new Vector3(0.7f), 0.03f);
+                Drape(plot.At, x * 2f, z * 2f, plot.Yaw, Stuff.Soil, Earth(0.85f), 0.03f);
                 for (float at = -x + 1.9f; at <= x - 1.6f; at += 3.5f)
                     patch.Put(Kit.Ore, at, z > 3f ? 1.7f : 0f, at, _dice.Between(0.8f, 1.1f));
                 Worked(x - 0.6f, -z - 0.6f);

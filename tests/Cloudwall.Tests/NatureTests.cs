@@ -76,8 +76,9 @@ public class NatureTests
     {
         foreach (var shape in Some)
         {
-            Assert.Equal(shape.Nature!.Chests, shape.Chests.Count);
-            foreach (var chest in shape.Chests)
+            // Those on rocks above the land come after the others.
+            Assert.Equal(shape.Nature!.Chests + (shape.Relic?.Chests.Count ?? 0), shape.Chests.Count);
+            foreach (var chest in shape.Chests.Take(shape.Nature.Chests))
             {
                 for (int i = 0; i < 12; i++)
                     Assert.InRange(shape.GroundAt(chest.At.X + MathF.Cos(i * MathF.Tau / 12f) * 1.5f, chest.At.Z + MathF.Sin(i * MathF.Tau / 12f) * 1.5f) - chest.At.Y, -0.4f, 0.4f);
