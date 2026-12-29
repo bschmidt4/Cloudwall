@@ -36,6 +36,8 @@ public sealed class LiteNetTransport : ITransport, ILiteNetEventListener
     public static LiteNetTransport Listen(int port, int maxPeers, int maxPerAddress = 4)
     {
         var t = new LiteNetTransport(maxPeers, maxPerAddress);
+        // Room for a message is made as soon as its first part is here. As many parts as the format allows would let someone who isn't even known yet fill the memory.
+        t._net.MaxFragmentsCount = 1024;
         if (!t._net.Start(port))
             throw new InvalidOperationException($"Could not listen on UDP port {port}. Is another server running?");
         return t;

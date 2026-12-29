@@ -1,3 +1,8 @@
+# Whoever tried it with ./start.sh first goes on in the same world.
+if [ -d world ] && [ -z "$(ls -A "$TO/world")" ]; then
+  cp -r world/. "$TO/world/"
+  echo "The world from here is in $TO/world now, and the server goes on with it there."
+fi
 #!/bin/sh
 # Installs the Cloudwall server as a service that starts with the computer, or brings an installed one up to date. The world and
 # the settings stay as they are. Run it with: sudo ./install.sh
@@ -9,6 +14,8 @@ command -v systemctl >/dev/null || { echo "This computer has no systemd. Use ./s
 [ -f cloudwall-server.x86_64 ] || { echo "cloudwall-server.x86_64 is missing here. Unpack the whole archive first."; exit 1; }
 [ "$(pwd -P)" != "$(readlink -f "$TO")" ] || { echo "Unpack the archive somewhere else than in $TO, and run it there."; exit 1; }
 
+! pgrep -f "$(pwd)/server.cfg" >/dev/null 2>&1 || { echo "The server still runs here. Stop ./start.sh with Ctrl+C first."; exit 1; }
+
 id cloudwall >/dev/null 2>&1 || useradd --system --home-dir "$TO" --shell /usr/sbin/nologin cloudwall
 systemctl stop cloudwall 2>/dev/null || true
 mkdir -p "$TO/world"
@@ -16,6 +23,11 @@ mkdir -p "$TO/world"
 rm -rf "$TO/data_Cloudwall_linuxbsd_x86_64"
 cp -r cloudwall-server.x86_64 cloudwall-server.pck data_Cloudwall_linuxbsd_x86_64 start.sh server.cfg.example README.txt "$TO/"
 [ -f "$TO/server.cfg" ] || cp "$([ -f server.cfg ] && echo server.cfg || echo server.cfg.example)" "$TO/server.cfg"
+# Whoever tried it with ./start.sh first goes on in the same world.
+if [ -d world ] && [ -z "$(ls -A "$TO/world")" ]; then
+  cp -r world/. "$TO/world/"
+  echo "The world from here is in $TO/world now, and the server goes on with it there."
+fi
 chmod 755 "$TO/start.sh" "$TO/cloudwall-server.x86_64"
 chown -R root:root "$TO"
 chown -R cloudwall:cloudwall "$TO/world"

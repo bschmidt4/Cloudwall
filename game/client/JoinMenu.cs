@@ -145,7 +145,7 @@ public partial class JoinMenu(string message, Action<string, string, string> joi
 
     private void Join()
     {
-        string name = _name.Text.Trim(), host = _host.Text.Trim();
+        string name = PlayerName.Tidy(_name.Text), host = _host.Text.Trim();
         if (host == "" || !PlayerName.IsValid(name))
         {
             _message.Text = host == "" ? "Enter a server address." : PlayerName.Rule;

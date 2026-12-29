@@ -245,6 +245,11 @@ public sealed class ReviewTests : IDisposable
     [InlineData("\u202EboB", false)]
     [InlineData("A  B", false)]
     [InlineData("...", false)]
+    [InlineData("Ben\uFE0F", false)]
+    [InlineData("Be\u3164n", false)]
+    [InlineData("Zoe\u0308", false)]
+    [InlineData("मेरी", true)]
+    [InlineData("ปิ่น", true)]
     [InlineData("a\nb", false)]
     public void Names_cannot_hide_invisible_characters(string name, bool valid) => Assert.Equal(valid, PlayerName.IsValid(name));
 
