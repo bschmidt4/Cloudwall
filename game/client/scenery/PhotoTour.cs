@@ -331,6 +331,9 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             Vector3 heart = at + shape.Heart.ToGodot(), wind = at + shape.Site(SiteKind.Wind).At.ToGodot();
             Vector3 inward = ((heart - wind) with { Y = 0f }).Normalized(), aside = inward.Cross(Vector3.Up);
             float room = shape.Town != null ? shape.Sites[0].Radius : radius * 0.6f;
+            // The middle of a hilly island lies deeper than its ground.
+            Vector3 eyes = heart + aside * 5.5f - inward * 3f;
+            eyes.Y = at.Y + shape.GroundAt(eyes.X - at.X, eyes.Z - at.Z) + 1.9f;
             if (shape.Town?.Guns is { Count: > 0 } guns)
             {
                 // One from close by, turned a little, and what it looks out on
@@ -339,7 +342,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
                 _stops = [.. _stops, ($"{code}-gun", stands - way * 4.2f + way.Cross(Vector3.Up) * 3f + Vector3.Up * 1.6f, stands + way), ($"{code}-front", stands + way * 16f + way.Cross(Vector3.Up) * 5f + Vector3.Up, stands)];
             }
             _stops = [.. _stops, ($"{code}-air", heart - inward * room * 1.25f + aside * room * 0.5f + Vector3.Up * room * 0.75f, heart), ($"{code}-landing", wind + Vector3.Up * 2.2f, heart + Vector3.Up * 4f),
-                ($"{code}-square", heart + aside * 5.5f - inward * 3f + Vector3.Up * 1.9f, heart + inward * 20f - aside * 6f + Vector3.Up * 3.5f)];
+                ($"{code}-square", eyes, eyes + inward * 23f - aside * 11.5f + Vector3.Up * 1.6f)];
             // Inside of the largest room, from one corner to the other
             if (shape.Town is { Levels.Count: > 0 } lived && lived.Levels.MaxBy(l => l.Reach) is var hall)
                 _stops = [.. _stops, ($"{code}-inside", at + hall.At.ToGodot() + new Vector3(hall.Reach * 0.36f, 1.9f, hall.Reach * 0.36f), at + hall.At.ToGodot() + new Vector3(-hall.Reach, 0.5f, -hall.Reach))];
