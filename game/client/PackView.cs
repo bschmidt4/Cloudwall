@@ -131,7 +131,8 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             : kind.Find is { Made: true } made ? About(kind, made)
             : kind.Weapon is { } w ? $"does {w.Damage}, reaches {w.Reach:0.#} m{(w.TwoHanded ? ", takes both hands" : "")}. Click to strike, hold for a heavy one, right-click to guard"
             : kind.Bow is { Gun: true } g ? $"does {g.Damage} up to {g.Range:0} meters away, and less beyond. Hold to aim, let go to fire, right-click to lower it"
-            : kind.Spell is { } spell ? $"click to {MagicField.Describe(spell)}. Costs {spell.Cost}% of your breath"
+            : kind.Spell is { } spell ? $"click to {MagicField.Describe(spell)}. Costs {spell.Cost}% of your breath{(kind.Uses > 0 ? $", and breaks after {Math.Max(1, kind.Uses - stack.Wear)} more" : "")}"
+            : kind.Rocket ? "click to light it under the open sky. Everyone far around sees it, and it hurts nobody"
             : kind.Grapple > 0 ? $"click to throw its hook at anything solid up to {kind.Grapple} m away, and hold to be pulled there"
             : kind.Loads is { } load ? $"takes one {load.Powder.Name.ToLowerInvariant()} and one {load.Ball.Name.ToLowerInvariant()} to load. Click with it in hand"
             : kind.Bow is { } b ? $"does {b.Damage} and what the arrow does. Hold to draw it, let go to shoot, right-click to lower it"
@@ -411,7 +412,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         var gift = session.Powers.Gift;
         _powers.Visible = powers.Count > 0 || gift.Made;
         _powers.Text = (powers.Count > 0 ? $"From essences: {string.Join(", ", powers)}" : "") + (powers.Count > 0 && gift.Made ? "\n" : "")
-            + (gift.Made && session.Data.Gifts is { } rules ? Controls.Say($"{gift.Name}: {gift.Tells(rules)}. Press C") : "");
+            + (gift.Made && session.Data.Gifts is { } rules ? Controls.Say($"{gift.Name}: {gift.Tells(rules)}{(gift.Automatic ? "" : ". Press C")}") : "");
         // What was being dragged may be gone, or something else may have taken its place.
         var source = _fromChest ? session.Chest : pack;
         if (_from >= 0 && (source == null || _from >= source.All.Count || source.All[_from] is var now && (now.Empty || !now.Same(_dragged))))

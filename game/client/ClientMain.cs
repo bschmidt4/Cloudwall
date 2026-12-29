@@ -1599,7 +1599,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>Whether what is typed goes into a text field.</summary>
     private bool Typing => GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit;
 
-    private bool _goesDown;
+    private bool _goesDown, _jumps;
 
     private (Vector2 Move, float Yaw, Buttons Buttons) ReadControls()
     {
@@ -1614,7 +1614,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         static float Axis(Key plus, Key minus) =>
             (Controls.Held(plus) ? 1f : 0f) - (Controls.Held(minus) ? 1f : 0f);
         var buttons = Buttons.None;
-        if (Controls.Held(Key.Space)) buttons |= Buttons.Jump;
+        bool jumps = Controls.Held(Key.Space);
+        if (jumps) buttons |= Buttons.Jump;
+        if (jumps && !_jumps && _session.Predicted is { Glider: not 0, Gliding: false, Grounded: false, Climbing: false, Swimming: false, Burden: Burden.None, AirTicks: > Locomotion.JumpGraceTicks } tired && tired.Has(MoveFlags.Exhausted))
+            _hud.Say("You are too out of breath to hold on to a glider", 2f);
+        _jumps = jumps;
         // The same key rolls on the ground, and lets go or goes down everywhere else. Held from there, it doesn't roll as well.
         bool down = Controls.Held(Key.Ctrl);
         if (!down)
