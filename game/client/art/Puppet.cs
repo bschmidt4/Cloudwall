@@ -109,6 +109,19 @@ public partial class Puppet : Node3D
 
     /// <summary>How a bone is turned, as seen from the one it hangs on.</summary>
     public Quaternion Local(int bone) => bone < 0 ? Quaternion.Identity : _bones.GetBonePoseRotation(bone);
+    /// <summary>The same when it is at rest.</summary>
+    public Quaternion RestLocal(int bone) => bone < 0 ? Quaternion.Identity : _bones.GetBoneRest(bone).Basis.GetRotationQuaternion();
+
+    /// <summary>Turns a bone to how it should be as seen from outside.</summary>
+    public void Aim(int bone, Quaternion to, float share)
+    {
+        if (bone < 0 || share <= 0f)
+            return;
+        var parent = _bones.GetBoneParent(bone) is >= 0 and var p ? _bones.GetBoneGlobalPose(p).Basis.GetRotationQuaternion() : Quaternion.Identity;
+        var wanted = ((_up.Basis.GetRotationQuaternion() * parent).Inverse() * to).Normalized();
+        _bones.SetBonePoseRotation(bone, share >= 1f ? wanted : _bones.GetBonePoseRotation(bone).Slerp(wanted, share));
+    }
+
     /// <summary>Turns it some of the way to that.</summary>
     public void Mix(int bone, Quaternion to, float share)
     {

@@ -16,7 +16,7 @@ namespace Cloudwall.Game.Client;
 /// <param name="find">How a player is shown.</param>
 /// <param name="shown">How a creature is shown.</param>
 /// <param name="jolt">Pushes a creature.</param>
-public partial class BlowField(ClientSession session, ChargeField effects, Func<uint, CharacterView?> find, Func<uint, (Node3D Node, CharacterView? Person)?> shown, Action<uint, Vector3, float> jolt) : Node3D
+public partial class BlowField(ClientSession session, ChargeField effects, Func<uint, CharacterView?> find, Func<uint, (Node3D Node, CharacterView? Person)?> shown, Action<uint, Vector3, float, Strike?> jolt) : Node3D
 {
     private sealed class Star
     {
@@ -204,9 +204,9 @@ public partial class BlowField(ClientSession session, ChargeField effects, Func<
     private void Throw(in BlowNews blow, Vector3 way, float hard)
     {
         if (blow.TargetCreature != 0)
-            jolt(blow.TargetCreature, way, hard);
+            jolt(blow.TargetCreature, way, hard, blow.Strike);
         else
-            find(blow.Target)?.Jolt(way, hard);
+            find(blow.Target)?.Jolt(way, hard, blow.Strike);
     }
 
     /// <summary>What can be seen of a blow that hits someone.</summary>

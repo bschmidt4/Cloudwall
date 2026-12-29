@@ -249,7 +249,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 _others.GetValueOrDefault(by)?.Swing();
         };
         AddChild(_charges = new ChargeField(_session, _collision));
-        AddChild(_blows = new BlowField(_session, _charges, id => id == _session.LocalId ? _self : _others.GetValueOrDefault(id), id => _creatures?.Shown(id), (id, way, hard) => _creatures?.Jolt(id, way, hard)));
+        AddChild(_blows = new BlowField(_session, _charges, id => id == _session.LocalId ? _self : _others.GetValueOrDefault(id), id => _creatures?.Shown(id), (id, way, hard, by) => _creatures?.Jolt(id, way, hard, by)));
         AddChild(_magic = new MagicField(_session, _charges));
         AddChild(_ropes = new RopeField(_session, _charges, _collision));
         AddChild(_flyers);

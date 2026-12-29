@@ -54,61 +54,102 @@ public partial class CharacterView
     [
         // Slash, from their right to their left and a little down
         [
-            new(1f, new(0.42f, 1.42f, 0.16f), new(0.62f, 0.62f, 0.55f), Flat, -0.75f, -0.02f, 0.06f, 0.35f),
+            new(1f, new(0.42f, 1.42f, 0.16f), new(0.62f, 0.62f, 0.55f), Flat, -0.85f, -0.06f, 0.11f, 0.55f),
             new(1.45f, new(0.44f, 1.3f, -0.26f), new(0.96f, 0.2f, -0.1f), Flat, -0.25f, 0.08f, 0.09f, 0.6f),
             new(2f, new(0.12f, 1.16f, -0.52f), new(0.05f, -0.06f, -1f), Flat, 0.35f, 0.18f, 0.12f, 0.85f),
-            new(2.12f, new(-0.24f, 1.06f, -0.42f), new(-0.92f, -0.2f, -0.35f), Flat, 0.7f, 0.2f, 0.12f, 0.9f),
-            new(2.3f, new(-0.36f, 1.02f, -0.16f), new(-0.72f, -0.16f, 0.68f), Flat, 0.85f, 0.18f, 0.11f, 0.85f),
-            new(3f, new(-0.3f, 1.04f, -0.2f), new(-0.75f, 0.05f, 0.4f), Flat, 0.55f, 0.1f, 0.07f, 0.5f),
+            new(2.12f, new(-0.24f, 1.06f, -0.42f), new(-0.85f, -0.14f, -0.5f), Flat, 0.8f, 0.26f, 0.14f, 0.92f),
+            new(2.3f, new(-0.36f, 1.02f, -0.16f), new(-0.88f, 0f, 0.12f), Flat, 1.02f, 0.28f, 0.14f, 0.9f),
+            new(3f, new(-0.3f, 1.04f, -0.2f), new(-0.5f, 0.35f, -0.6f), Flat, 0.55f, 0.1f, 0.07f, 0.5f),
         ],
         // The same way back
         [
-            new(1f, new(-0.34f, 1.28f, -0.1f), new(-0.7f, 0.42f, 0.6f), Back2, 0.95f, 0.08f, 0.08f, 0.45f),
+            new(1f, new(-0.34f, 1.28f, -0.1f), new(-0.68f, 0.6f, 0.25f), Back2, 1.02f, 0.14f, 0.12f, 0.58f),
             new(1.45f, new(-0.26f, 1.24f, -0.4f), new(-0.97f, 0.16f, -0.2f), Back2, 0.5f, 0.12f, 0.1f, 0.6f),
             new(2f, new(0.1f, 1.18f, -0.54f), new(0.05f, 0f, -1f), Back2, -0.1f, 0.16f, 0.12f, 0.85f),
             new(2.12f, new(0.44f, 1.2f, -0.34f), new(0.94f, 0.12f, -0.3f), Back2, -0.55f, 0.12f, 0.12f, 0.9f),
-            new(2.3f, new(0.54f, 1.24f, -0.02f), new(0.72f, 0.24f, 0.62f), Back2, -0.75f, 0.06f, 0.11f, 0.85f),
-            new(3f, new(0.44f, 1.12f, -0.08f), new(0.6f, 0.3f, 0.2f), Back2, -0.4f, 0.04f, 0.06f, 0.5f),
+            new(2.3f, new(0.52f, 1.24f, -0.14f), new(0.88f, 0.42f, -0.12f), Back2, -0.9f, 0.04f, 0.12f, 0.9f),
+            new(3f, new(0.42f, 1.12f, -0.2f), new(0.25f, 0.55f, -0.75f), Back2, -0.4f, 0.04f, 0.06f, 0.5f),
         ],
         // Thrust: the whole body is behind it.
         [
-            new(1f, new(0.32f, 1.16f, 0.24f), new(-0.08f, 0.03f, -1f), Edge, -0.95f, -0.04f, 0.1f, 0.35f),
-            new(1.35f, new(0.3f, 1.2f, 0.12f), new(-0.08f, 0.02f, -1f), Edge, -0.7f, 0.06f, 0.12f, 0.6f),
-            new(2f, new(0.08f, 1.34f, -0.6f), new(0f, 0f, -1f), Edge, 0.55f, 0.24f, 0.2f, 1.15f),
-            new(2.1f, new(0.06f, 1.34f, -0.64f), new(0f, -0.01f, -1f), Edge, 0.65f, 0.27f, 0.21f, 1.2f),
-            new(2.35f, new(0.08f, 1.3f, -0.58f), new(0f, -0.04f, -1f), Edge, 0.55f, 0.25f, 0.19f, 1.15f),
+            new(0.45f, new(0.3f, 1.14f, -0.32f), new(-0.08f, 0.1f, -1f), Edge, -0.35f, 0.04f, 0.07f, 0.5f),
+            new(1f, new(0.33f, 1.18f, 0.12f), new(-0.08f, 0.03f, -1f), Edge, -1.02f, 0.06f, 0.15f, 0.55f),
+            new(1.35f, new(0.31f, 1.21f, 0f), new(-0.08f, 0.02f, -1f), Edge, -0.75f, 0.12f, 0.16f, 0.72f),
+            new(2f, new(0.09f, 1.35f, -0.76f), new(0f, 0f, -1f), Edge, 0.55f, 0.24f, 0.2f, 1.15f),
+            new(2.1f, new(0.08f, 1.35f, -0.79f), new(0f, -0.01f, -1f), Edge, 0.65f, 0.27f, 0.21f, 1.2f),
+            new(2.35f, new(0.1f, 1.31f, -0.7f), new(0f, -0.04f, -1f), Edge, 0.55f, 0.25f, 0.19f, 1.15f),
             new(3f, new(0.28f, 1.12f, -0.12f), new(-0.04f, 0.1f, -1f), Edge, -0.2f, 0.06f, 0.08f, 0.55f),
         ],
         // Overhead: up behind the head, and down with all their weight
         [
             new(0.5f, new(0.26f, 1.6f, -0.24f), new(0.05f, 1f, -0.1f), Edge, -0.2f, -0.06f, 0.02f, 0.25f),
-            new(1f, new(0.12f, 1.88f, 0.08f), new(0f, 0.3f, 0.95f), Edge, -0.25f, -0.26f, 0f, 0.3f),
-            new(1.5f, new(0.08f, 1.88f, -0.3f), new(0f, 0.92f, -0.4f), Edge, -0.05f, 0.02f, 0.05f, 0.6f),
+            new(1f, new(0.14f, 1.76f, 0.1f), new(0.06f, 0.05f, 1f), Edge, -0.36f, -0.3f, 0.06f, 0.5f),
+            new(1.5f, new(0.08f, 1.86f, -0.28f), new(0f, 0.95f, 0.3f), Edge, -0.05f, 0.04f, 0.05f, 0.6f),
             new(2f, new(0.04f, 1.2f, -0.6f), new(0f, -0.08f, -1f), Edge, 0.15f, 0.42f, 0.18f, 1f),
-            new(2.1f, new(0.03f, 0.82f, -0.52f), new(0f, -0.62f, -0.78f), Edge, 0.2f, 0.62f, 0.26f, 1.05f),
-            new(2.5f, new(0.03f, 0.8f, -0.5f), new(0f, -0.6f, -0.8f), Edge, 0.2f, 0.6f, 0.25f, 1.05f),
+            new(2.1f, new(0.06f, 0.9f, -0.5f), new(-0.04f, -0.6f, -0.8f), Edge, 0.24f, 0.74f, 0.3f, 1.08f),
+            new(2.5f, new(0.06f, 0.88f, -0.48f), new(-0.04f, -0.58f, -0.81f), Edge, 0.24f, 0.7f, 0.28f, 1.08f),
             new(3f, new(0.2f, 1f, -0.38f), new(0f, 0.05f, -1f), Edge, 0f, 0.2f, 0.1f, 0.6f),
         ],
     ];
+
+    /// <summary>With a long shaft. A good part of it is behind the hands and has to get past the body, so the point sweeps and the other end stays at their side.</summary>
+    private static readonly Key3[][] Pikes =
+    [
+        [
+            new(1f, new(0.41f, 1.17f, -0.18f), new(0.45f, 0.3f, -0.85f), Edge, -0.7f, -0.04f, 0.1f, 0.6f),
+            new(1.45f, new(0.35f, 1.13f, -0.31f), new(0.3f, 0.12f, -0.95f), Edge, -0.35f, 0.08f, 0.1f, 0.65f),
+            new(2f, new(0.2f, 1.07f, -0.48f), new(-0.02f, -0.06f, -1f), Edge, 0.15f, 0.2f, 0.14f, 0.92f),
+            new(2.12f, new(0.06f, 1.04f, -0.54f), new(-0.4f, -0.12f, -0.9f), Edge, 0.42f, 0.24f, 0.15f, 0.96f),
+            new(2.3f, new(-0.04f, 1.04f, -0.54f), new(-0.65f, -0.12f, -0.75f), Edge, 0.6f, 0.24f, 0.15f, 0.94f),
+            new(3f, new(0.13f, 1.06f, -0.43f), new(-0.3f, 0.1f, -0.95f), Edge, 0.1f, 0.08f, 0.07f, 0.55f),
+        ],
+        [
+            new(1f, new(0f, 1.18f, -0.5f), new(-0.6f, 0.25f, -0.78f), Edge, 0.6f, 0.1f, 0.11f, 0.6f),
+            new(1.45f, new(0.07f, 1.13f, -0.52f), new(-0.4f, 0.1f, -0.9f), Edge, 0.35f, 0.12f, 0.1f, 0.65f),
+            new(2f, new(0.22f, 1.09f, -0.48f), new(0.02f, -0.04f, -1f), Edge, -0.05f, 0.18f, 0.13f, 0.92f),
+            new(2.12f, new(0.36f, 1.1f, -0.36f), new(0.32f, 0f, -0.94f), Edge, -0.45f, 0.14f, 0.13f, 0.95f),
+            new(2.3f, new(0.42f, 1.12f, -0.26f), new(0.5f, 0.08f, -0.85f), Edge, -0.65f, 0.08f, 0.13f, 0.93f),
+            new(3f, new(0.3f, 1.08f, -0.32f), new(0.15f, 0.2f, -0.95f), Edge, -0.4f, 0.06f, 0.07f, 0.55f),
+        ],
+        [
+            new(1f, new(0.33f, 0.99f, 0f), new(-0.08f, 0.1f, -1f), Edge, -0.85f, 0.06f, 0.15f, 0.55f),
+            new(1.35f, new(0.31f, 1.01f, -0.12f), new(-0.08f, 0.1f, -1f), Edge, -0.65f, 0.12f, 0.16f, 0.72f),
+            new(2f, new(0.22f, 1.1f, -0.64f), new(-0.03f, 0.08f, -1f), Edge, 0.1f, 0.26f, 0.2f, 1.15f),
+            new(2.1f, new(0.22f, 1.1f, -0.67f), new(-0.03f, 0.08f, -1f), Edge, 0.15f, 0.28f, 0.21f, 1.2f),
+            new(2.35f, new(0.23f, 1.08f, -0.6f), new(-0.04f, 0.07f, -1f), Edge, 0.08f, 0.26f, 0.19f, 1.15f),
+            new(3f, new(0.25f, 1.08f, -0.3f), new(-0.08f, 0.12f, -1f), Edge, -0.35f, 0.06f, 0.08f, 0.55f),
+        ],
+        [
+            new(0.5f, new(0.24f, 1.36f, -0.34f), new(0f, 0.75f, -0.65f), Edge, -0.3f, -0.06f, 0.02f, 0.3f),
+            new(1f, new(0.2f, 1.6f, -0.3f), new(0.05f, 0.95f, -0.15f), Edge, -0.35f, -0.24f, 0.06f, 0.55f),
+            new(1.5f, new(0.17f, 1.6f, -0.42f), new(0f, 0.75f, -0.65f), Edge, -0.15f, 0.04f, 0.06f, 0.65f),
+            new(2f, new(0.16f, 1.18f, -0.54f), new(0f, -0.05f, -1f), Edge, 0.05f, 0.38f, 0.18f, 1f),
+            new(2.1f, new(0.17f, 1.02f, -0.5f), new(-0.02f, -0.32f, -0.94f), Edge, 0.08f, 0.56f, 0.27f, 1.08f),
+            new(2.5f, new(0.17f, 1.01f, -0.48f), new(-0.02f, -0.3f, -0.95f), Edge, 0.08f, 0.54f, 0.26f, 1.08f),
+            new(3f, new(0.24f, 1.06f, -0.34f), new(-0.06f, 0.12f, -1f), Edge, -0.25f, 0.16f, 0.1f, 0.6f),
+        ],
+    ];
+
+    private Key3[] Path3 => (_fists ? Punches : _longShaft ? Pikes : Paths)[(int)_strike];
 
     /// <summary>The same with bare hands. The left one strikes in the second, and both together in the last. The right one is told first and then the left one, in place of a blade.</summary>
     private static readonly Key3[][] Punches =
     [
         [
-            new(1f, new(0.3f, 1.3f, 0.08f), new(-0.16f, 1.36f, -0.34f), Edge, -0.7f, 0f, 0.05f, 0.4f),
-            new(2f, new(0.04f, 1.42f, -0.66f), new(-0.2f, 1.3f, -0.16f), Edge, 0.6f, 0.16f, 0.08f, 0.7f),
-            new(2.25f, new(0f, 1.41f, -0.6f), new(-0.2f, 1.3f, -0.14f), Edge, 0.62f, 0.15f, 0.08f, 0.7f),
+            new(1f, new(0.3f, 1.3f, 0.08f), new(-0.16f, 1.36f, -0.34f), Edge, -0.8f, 0.04f, 0.09f, 0.52f),
+            new(2f, new(0.04f, 1.42f, -0.66f), new(-0.2f, 1.3f, -0.16f), Edge, 0.75f, 0.2f, 0.11f, 0.75f),
+            new(2.25f, new(0f, 1.41f, -0.6f), new(-0.2f, 1.3f, -0.14f), Edge, 0.78f, 0.2f, 0.11f, 0.75f),
             new(3f, new(0.2f, 1.34f, -0.3f), new(-0.17f, 1.36f, -0.34f), Edge, 0f, 0.06f, 0.05f, 0.45f),
         ],
         [
-            new(1f, new(0.18f, 1.36f, -0.32f), new(-0.3f, 1.3f, 0.06f), Edge, 0.65f, 0f, 0.05f, 0.4f),
-            new(2f, new(0.22f, 1.32f, -0.16f), new(-0.02f, 1.43f, -0.66f), Edge, -0.55f, 0.15f, 0.08f, 0.7f),
-            new(2.25f, new(0.22f, 1.32f, -0.14f), new(0.02f, 1.42f, -0.6f), Edge, -0.58f, 0.14f, 0.08f, 0.7f),
+            new(1f, new(0.18f, 1.36f, -0.32f), new(-0.3f, 1.3f, 0.06f), Edge, 0.75f, 0.06f, 0.09f, 0.52f),
+            new(2f, new(0.22f, 1.32f, -0.16f), new(-0.02f, 1.43f, -0.66f), Edge, -0.7f, 0.2f, 0.11f, 0.75f),
+            new(2.25f, new(0.22f, 1.32f, -0.14f), new(0.02f, 1.42f, -0.6f), Edge, -0.74f, 0.2f, 0.11f, 0.75f),
             new(3f, new(0.18f, 1.35f, -0.32f), new(-0.18f, 1.35f, -0.32f), Edge, 0f, 0.06f, 0.05f, 0.45f),
         ],
         // With the whole body, from the hip
         [
-            new(1f, new(0.34f, 1.08f, 0.24f), new(-0.12f, 1.36f, -0.4f), Edge, -1f, 0.02f, 0.13f, 0.5f),
+            new(1f, new(0.34f, 1.08f, 0.24f), new(-0.12f, 1.36f, -0.4f), Edge, -1.05f, 0.14f, 0.18f, 0.6f),
             new(2f, new(0.04f, 1.38f, -0.72f), new(-0.26f, 1.2f, 0.04f), Edge, 0.85f, 0.26f, 0.2f, 1.2f),
             new(2.35f, new(0.03f, 1.36f, -0.68f), new(-0.26f, 1.18f, 0.06f), Edge, 0.85f, 0.26f, 0.2f, 1.2f),
             new(3f, new(0.2f, 1.32f, -0.28f), new(-0.18f, 1.34f, -0.3f), Edge, 0f, 0.08f, 0.08f, 0.55f),
@@ -116,7 +157,7 @@ public partial class CharacterView
         // Both hands folded, from above
         [
             new(0.5f, new(0.12f, 1.6f, -0.32f), new(-0.08f, 1.6f, -0.32f), Edge, 0f, -0.04f, 0.02f, 0.3f),
-            new(1f, new(0.07f, 1.98f, 0f), new(-0.07f, 1.98f, 0f), Edge, 0f, -0.28f, 0f, 0.3f),
+            new(1f, new(0.07f, 1.84f, 0.06f), new(-0.07f, 1.84f, 0.06f), Edge, 0f, -0.3f, 0.06f, 0.5f),
             new(2f, new(0.05f, 1.26f, -0.6f), new(-0.05f, 1.26f, -0.6f), Edge, 0f, 0.42f, 0.16f, 0.95f),
             new(2.15f, new(0.05f, 0.92f, -0.52f), new(-0.05f, 0.92f, -0.52f), Edge, 0f, 0.6f, 0.23f, 1f),
             new(2.5f, new(0.05f, 0.92f, -0.5f), new(-0.05f, 0.92f, -0.5f), Edge, 0f, 0.58f, 0.22f, 1f),
@@ -124,7 +165,7 @@ public partial class CharacterView
         ],
     ];
 
-    private enum Does3 : byte { Nothing, Strikes, Guards, Reels }
+    private enum Does3 : byte { Nothing, Strikes, Guards, Reels, Ready }
 
     private Does3 _fights;
     private Strike _strike;
@@ -136,7 +177,7 @@ public partial class CharacterView
     private Hold3 _began, _stance;
     private float _since = 1f, _takes = 0.2f;
     /// <summary>For how long they stand still after a blow, and how much time they have to make up for that.</summary>
-    private float _stopped, _owes;
+    private float _stopped, _owes, _stops;
     /// <summary>How long they have been reeling.</summary>
     private float _reels;
     private bool _fists = true, _bothHands, _longShaft, _lands;
@@ -180,7 +221,7 @@ public partial class CharacterView
     {
         if (_fights != Does3.Strikes)
             Go3(Does3.Strikes, 0.01f);
-        (_strike, _phase, _along) = (strike, StrikePhase.Raises, along);
+        (_strike, _phase, _along, _frozen) = (strike, StrikePhase.Raises, along, true);
     }
 
     private void Swish()
@@ -200,15 +241,18 @@ public partial class CharacterView
             Swish();
         (_phase, _lands) = (StrikePhase.Falls, true);
         _along = Mathf.Max(_along, 1f);
-        _lasts.Fall = 0.05f;
+        _lasts.Fall = 0.075f;
     }
 
     /// <summary>They stop for a moment, as the blow meets something.</summary>
     public void Stop(float seconds)
     {
-        // Not on the way there.
-        if (_lands && _fights == Does3.Strikes)
-            _along = Mathf.Max(_along, 2f);
+        // Not on the way there: they stop as soon as it has landed.
+        if (_lands && _fights == Does3.Strikes && _along < 2f)
+        {
+            _stops = Mathf.Max(_stops, seconds);
+            return;
+        }
         if (_stopped < seconds)
         {
             _owes += seconds - _stopped;
@@ -219,15 +263,30 @@ public partial class CharacterView
     /// <summary>A blow throws them.</summary>
     /// <param name="way">Where it pushes them, in the world.</param>
     /// <param name="hard">1 for a plain one.</param>
-    public void Jolt(Vector3 way, float hard)
+    /// <param name="by">What kind of a blow it was, if someone struck it.</param>
+    public void Jolt(Vector3 way, float hard, Strike? by = null)
     {
         if (!IsInsideTree())
             return;
+        _wary = Wary;
         var turned = GlobalBasis.Orthonormalized().Inverse() * way with { Y = 0f };
         if (turned.LengthSquared() < 1e-4f)
             return;
         turned = turned.Normalized();
-        _jolting += new Vector3(-turned.Z, turned.X, (GetInstanceId() & 1) == 0 ? 0.8f : -0.8f) * 7f * hard;
+        // Back is forward for whoever is hit from behind.
+        float back = turned.Z;
+        _jolting += by switch
+        {
+            // It takes the shoulders along with it.
+            Strike.Slash => new Vector3(-back * 4.5f, turned.X * 5f + 4.5f * back, -8f) * hard,
+            Strike.Backslash => new Vector3(-back * 4.5f, turned.X * 5f - 4.5f * back, 8f) * hard,
+            // They fold over it.
+            Strike.Thrust => new Vector3(back * 6.5f, turned.X * 5f, 3f) * hard,
+            // And under that one the knees give way.
+            Strike.Overhead => new Vector3(back * 5.5f, turned.X * 4f + 1.5f, -2.5f) * hard,
+            _ => new Vector3(-back, turned.X, (GetInstanceId() & 1) == 0 ? 0.8f : -0.8f) * 7f * hard,
+        };
+        _buckling += (by == Strike.Overhead ? 2.6f : 1.1f) * Mathf.Min(hard, 1.6f);
     }
 
     /// <summary>They turned a blow aside with what they hold.</summary>
@@ -238,11 +297,12 @@ public partial class CharacterView
         (_fights, _since, _takes, _began) = (does, 0f, Mathf.Max(takes, 0.03f), _stance);
     }
 
-    private static Hold3 On(Key3[] path, float t)
+    /// <param name="hurries">It has landed already, and has no time to begin slowly.</param>
+    private static Hold3 On(Key3[] path, float t, bool hurries = false)
     {
         // It gets faster until it lands.
         if (t is > 1f and < 2f)
-            t = 1f + Mathf.Pow(t - 1f, 1.5f);
+            t = 1f + Mathf.Pow(t - 1f, hurries ? 1.1f : 1.5f);
         int i = 0;
         while (i < path.Length - 2 && t >= path[i + 1].T)
             i++;
@@ -286,11 +346,20 @@ public partial class CharacterView
     {
         bool reels = (_flags & MoveFlags.Staggered) != 0 && !_down, guards = _guarding && _weapon, busy = _down || _glider != null || _load != null || (_flags & (MoveFlags.Swimming | MoveFlags.Climbing)) != 0 || _rolls > 0f || Flows;
         var wants = busy ? Does3.Nothing : reels ? Does3.Reels : _phase != StrikePhase.None ? Does3.Strikes : guards ? Does3.Guards : Does3.Nothing;
+        _alive += delta;
+        if (wants != Does3.Nothing)
+            _wary = Wary;
+        _wary = Mathf.Max(0f, _wary - delta);
+        // They stay on their guard for a while, but not with their hands full, and whoever runs lets the arms swing.
+        bool wary = _wary > 0f && !busy && !_bow && !_large && !_staff && (_weapon || _fists) && _rides == null && _handles <= 0f && !Reaches && Does == Stance.Free;
+        _ready = busy ? 0f : Mathf.MoveToward(_ready, wary && wants == Does3.Nothing ? 1f - Mathf.SmoothStep(3.4f, 5.6f, new Vector2(_pace.X, _pace.Z).Length()) : wants != Does3.Nothing ? 1f : 0f, delta * (wary ? 3.5f : 1.3f));
+        if (wants == Does3.Nothing && (wary || _ready > 0f && _fights == Does3.Ready))
+            wants = Does3.Ready;
         if (wants != _fights)
         {
             if (wants == Does3.Reels)
                 _reels = 0f;
-            Go3(wants, wants switch { Does3.Reels => 0.11f, Does3.Guards => 0.1f, Does3.Strikes => 0.15f, _ => busy ? 0.08f : 0.28f });
+            Go3(wants, wants switch { Does3.Reels => 0.15f, Does3.Guards => 0.1f, Does3.Strikes => 0.15f, Does3.Ready => _fights == Does3.Nothing ? 0.3f : 0.4f, _ => busy ? 0.08f : 0.28f });
         }
         // A spring that swings past the middle once
         for (float left = delta; left > 0f; left -= 0.01f)
@@ -300,6 +369,7 @@ public partial class CharacterView
             _jolt += _jolting * step;
         }
         _jolt = _jolt.LimitLength(0.75f);
+        Shudder(delta);
         _turnsAside = Mathf.MoveToward(_turnsAside, 0f, delta * 2.6f);
         _since += delta;
         float before = _along;
@@ -311,6 +381,15 @@ public partial class CharacterView
             while (left > 1e-5f && _along < most)
             {
                 float lasts = _along < 1f ? _lasts.Raise : _along < 2f ? _lasts.Fall : _lasts.Follow, end = Mathf.Min(most, Mathf.Floor(_along + 1e-4f) + 1f), need = (end - _along) * lasts;
+                if (_along >= 2f)
+                {
+                    // It goes on as fast as it came, and then less and less.
+                    const float slows = 2.2f;
+                    _along = Mathf.Min(most, 3f - Mathf.Pow(Mathf.Max(0f, Mathf.Pow(3f - _along, 1f / slows) - left / lasts), slows));
+                    if (_along > 2.9995f)
+                        _along = 3f;
+                    break;
+                }
                 if (need > left)
                 {
                     _along += left / lasts;
@@ -319,17 +398,27 @@ public partial class CharacterView
                 (_along, left) = (end, left - need);
             }
         }
+        if (_stops > 0f && (_fights != Does3.Strikes || _along >= 2f))
+        {
+            float stops = _stops;
+            _stops = 0f;
+            Stop(stops);
+        }
         Vector3 hand = _body.PoseOf(_rightHand).Origin, other = _body.PoseOf(_leftHand).Origin;
         var hangs = new Hold3 { Right = hand, Left = other, Blade = -_grip.Basis.Z.Normalized(), Side = _grip.Basis.X.Normalized() };
         float mix = Mathf.Min(1f, _since / _takes);
         if (_fights == Does3.Nothing && mix >= 1f && _jolt.LengthSquared() < 1e-6f && _jolting.LengthSquared() < 1e-4f)
         {
             _stance = hangs;
+            (_handR, _handL, _point) = (new Spring3 { At = hangs.Right }, new Spring3 { At = hangs.Left }, new Spring3 { At = hangs.Blade });
+            for (int i = 0; i < 4; i++)
+                _back[i] = default;
+            (_hips, _planted, _loose, _gripped, _slid, _spun) = (default, 0f, 1f, 0f, default, 0f);
             _trail?.Fade(delta);
-            Clench(0f);
+            _weaves = 0f;
             return;
         }
-        var goal = _fights switch { Does3.Strikes => On((_fists ? Punches : Paths)[(int)_strike], _along), Does3.Guards => Guarding3(), Does3.Reels => Reeling3(hangs, delta), _ => hangs };
+        var goal = _fights switch { Does3.Strikes => On(Path3, _along, _lands), Does3.Guards => Guarding3(), Does3.Reels => Reeling3(hangs, delta), Does3.Ready => Hold3.Mix(hangs, Ready3(), Mathf.SmoothStep(0f, 1f, _ready)), _ => hangs };
         bool rides = _rides != null, moves = new Vector2(_pace.X, _pace.Z).Length() > 0.7f;
         if (_fights == Does3.Strikes)
         {
@@ -339,20 +428,24 @@ public partial class CharacterView
                 goal.Blade = goal.Blade.Normalized();
             // Whoever walks with a raised weapon still walks.
             goal.Legs = _along < 1f && moves ? 0f : 1f;
-            goal.Lift = _along is > 1f and < 2f ? 0.13f * Mathf.Sin((_along - 1f) * Mathf.Pi) : 0f;
         }
+        if (_fights == Does3.Ready && moves)
+            (goal.Legs, goal.Sink) = (0f, goal.Sink * 0.5f);
         if (_fights is Does3.Strikes or Does3.Guards && !_fists)
             LeftHand(ref goal);
-        goal.Eyes = _fights switch { Does3.Strikes or Does3.Guards => 1f, Does3.Reels => 0.5f, _ => 0f };
+        if (_fights != Does3.Nothing)
+            (goal.Right, goal.Left) = (Outside(goal.Right, 1f), Outside(goal.Left, -1f));
+        goal.Eyes = _fights switch { Does3.Strikes or Does3.Guards => 1f, Does3.Reels => 0.5f, Does3.Ready => goal.Eyes, _ => 0f };
         if (rides || !_stands)
             (goal.Legs, goal.Sink) = (0f, 0f);
         _stance = mix >= 1f ? goal : Hold3.Mix(_began, goal, Mathf.SmoothStep(0f, 1f, mix));
-        Show3(_stance, hangs);
-        float fists = _fists && (_fights == Does3.Strikes || _began.Arm > 0f) ? _stance.Arm : 0f;
-        Clench(fists);
-        if (fists > 0f)
-            foreach (var (elbow, wrist, tip) in new[] { (_rightElbow, _rightHand, _rightTip), (_leftElbow, _leftHand, _leftTip) })
-                _body.Point(wrist, tip, _body.PoseOf(wrist).Origin - _body.PoseOf(elbow).Origin, fists);
+        // From a walk into a stance and back, however often they change their mind
+        _planted = _frozen ? _stance.Legs : Mathf.MoveToward(_planted, goal.Legs, delta * (_fights == Does3.Strikes && _along >= 1f ? 12f : 5f));
+        var shown = Follow3(_stance, mix, delta);
+        shown.Legs = Mathf.SmoothStep(0f, 1f, _planted);
+        Show3(shown, delta);
+        float fists = _fists ? _stance.Arm : 0f;
+        _weaves = fists;
         if (_trail == null && _weapon)
         {
             _trail = new Trail3 { TopLevel = true };
@@ -429,76 +522,117 @@ public partial class CharacterView
     {
         _reels += delta;
         float slumps = Mathf.SmoothStep(0.25f, 0.75f, _reels), sways = Mathf.Sin(_reels * 5.2f) * slumps;
-        Vector3 right = new Vector3(0.6f, 1.5f, 0.12f).Lerp(new Vector3(0.4f, 0.86f, -0.2f), slumps), left = new Vector3(-0.58f, 1.36f, 0.06f).Lerp(new Vector3(-0.36f, 0.88f, -0.26f), slumps);
+        Vector3 right = new Vector3(0.6f, 1.5f, 0.12f).Lerp(new Vector3(0.4f, 0.86f, -0.2f), slumps), left = new Vector3(-0.55f, 1.3f, -0.16f).Lerp(new Vector3(-0.36f, 0.88f, -0.26f), slumps);
+        var blade = new Vector3(0.75f, 0.6f, 0.35f).Lerp(new Vector3(0.3f, -0.75f, -0.6f), slumps).Normalized();
+        // Nobody lets go of a shaft: they hold on to it with both hands.
+        if (_longShaft)
+        {
+            blade = new Vector3(-0.35f, 0.75f, -0.6f).Lerp(new Vector3(-0.3f, 0.1f, -1f), slumps).Normalized();
+            right = new Vector3(0.36f, 1.1f, -0.16f).Lerp(new Vector3(0.26f, 0.9f, -0.2f), slumps);
+            left = right + blade * 0.42f;
+        }
         return hangs with
         {
-            Right = right + new Vector3(0.04f * sways, 0f, 0.03f * sways), Left = left + new Vector3(0.04f * sways, 0f, -0.03f * sways), Blade = new Vector3(0.75f, 0.6f, 0.35f).Lerp(new Vector3(0.3f, -0.75f, -0.6f), slumps).Normalized(), Side = Edge,
-            Arm = 1f, LeftArm = 1f, Legs = Walks ? 0f : 1f, Twist = Mathf.Lerp(-0.45f, 0.12f * sways, slumps), Bend = Mathf.Lerp(-0.32f, 0.46f + 0.06f * sways, slumps), Roll = 0.09f * sways, Sink = 0.05f + 0.09f * slumps, Stride = 0.6f,
+            Right = right + new Vector3(0.04f * sways, 0f, 0.03f * sways), Left = left + new Vector3(0.04f * sways, 0f, -0.03f * sways), Blade = blade, Side = Edge,
+            // They catch themselves with one step after the other.
+            Arm = 1f, LeftArm = 1f, Legs = 1f, Twist = Mathf.Lerp(-0.45f, 0.12f * sways, slumps), Bend = Mathf.Lerp(-0.32f, 0.46f + 0.06f * sways, slumps), Roll = 0.09f * sways, Sink = 0.05f + 0.09f * slumps, Stride = 0.6f,
         };
     }
 
-    private void Show3(in Hold3 hold, in Hold3 hangs)
+    private void Show3(in Hold3 hold, float delta)
     {
         // What the clip does with the feet, before anything else moves them.
         Vector3 leftFoot = _body.PoseOf(_leftFoot).Origin, rightFoot = _body.PoseOf(_rightFoot).Origin;
         Quaternion leftTurn = _body.Local(_leftFoot), rightTurn = _body.Local(_rightFoot);
-        float bend = hold.Bend + _jolt.X, roll = hold.Roll + _jolt.Y, twist = hold.Twist + _jolt.Z;
         if (!_down)
         {
-            _body.Turn(_waist, new Quaternion(Vector3.Right, -bend * 0.45f) * new Quaternion(Vector3.Forward, roll * 0.5f) * new Quaternion(Vector3.Up, twist * 0.3f));
-            _body.Turn(_chest, new Quaternion(Vector3.Right, -bend * 0.55f) * new Quaternion(Vector3.Forward, roll * 0.5f) * new Quaternion(Vector3.Up, twist * 0.7f));
-            // They keep their eyes on the other: the neck takes back half of what the back and the clip did to the head, and the head the rest.
-            float eyes = Mathf.Max(hold.Eyes, Mathf.Min(1f, _jolt.Length() * 3f));
-            Quaternion Off() => new Quaternion(Vector3.Right, -0.06f - bend * 0.3f) * (_body.PoseOf(_skull).Basis.GetRotationQuaternion() * _body.RestOf(_skull).Basis.GetRotationQuaternion().Inverse()).Inverse();
-            if (_skull >= 0 && eyes > 0f)
+            Transform3D right = _body.PoseOf(_rightHand).Orthonormalized(), left = _body.PoseOf(_leftElbow).Orthonormalized();
+            // Clips look around and sway. In a fight the back does what the fight wants, and only walking still shows in it.
+            _squares = _frozen ? 1f : Mathf.MoveToward(_squares, _fights == Does3.Nothing ? 0f : 1f, delta * 5f);
+            float squares = Mathf.SmoothStep(0f, 1f, _squares) * (Walks ? 0.75f : 0.95f);
+            for (int i = 0; i < 4; i++)
+                _body.Straighten(_straight[i], squares);
+            for (int i = 0; i < 4; i++)
             {
-                _body.Turn(_straight[4], Quaternion.Identity.Slerp(Off().Normalized(), 0.5f * eyes));
-                _body.Turn(_skull, Quaternion.Identity.Slerp(Off().Normalized(), eyes));
+                // A push meets the chest, and the hips least.
+                Vector3 turn = _turns[i] + _jolt * (0.55f + 0.3f * i);
+                float share = Spine3[i].Share;
+                _body.Turn(_straight[i], Within(new Quaternion(Vector3.Right, -turn.X * share) * new Quaternion(Vector3.Forward, turn.Y * share) * new Quaternion(Vector3.Up, turn.Z * share), BackTurns));
             }
+            FaceHands(hold, delta);
+            // What they carry came along with all of that.
+            _grip.Transform = _body.PoseOf(_rightHand).Orthonormalized() * right.AffineInverse() * _grip.Transform;
+            _strap.Transform = _body.PoseOf(_leftElbow).Orthonormalized() * left.AffineInverse() * _strap.Transform;
+            LookOut(Mathf.Max(hold.Eyes, Mathf.Min(1f, _jolt.Length() * 3f)));
+            // The head comes after the shoulders, and goes further than they did.
+            var late = (_whip.At - _jolt * 0.6f).LimitLength(0.6f);
+            if (late.LengthSquared() > 1e-5f)
+                foreach (int bone in new[] { _straight[4], _skull })
+                    _body.Turn(bone, new Quaternion(Vector3.Right, -late.X * 0.55f) * new Quaternion(Vector3.Forward, late.Y * 0.55f) * new Quaternion(Vector3.Up, late.Z * 0.55f));
         }
         if (_rides == null && !_down)
         {
             float size = _lean.Scale.Y;
-            var forward = new Vector3(0f, -hold.Sink, -0.1f * hold.Stride * hold.Legs - Mathf.Clamp(_jolt.X, -0.3f, 0.3f) * 0.25f);
+            Tread3(hold, [leftFoot, rightFoot], delta);
+            var forward = new Vector3(_shifts3.X * hold.Legs + Mathf.Clamp(_jolt.Y, -0.3f, 0.3f) * 0.12f, -_shifts3.Y - Mathf.Max(0f, _buckle), _shifts3.Z * hold.Legs - Mathf.Clamp(_jolt.X, -0.35f, 0.35f) * 0.28f);
             _lean.Position += forward * size;
-            Vector3 left = new Vector3(-0.13f, 0.1f + hold.Lift, -0.42f * hold.Stride), right = new Vector3(0.15f, 0.1f, 0.4f * hold.Stride);
-            left = leftFoot.Lerp(left, hold.Legs) - forward;
-            right = rightFoot.Lerp(right, hold.Legs) - forward;
-            Grasp(_leftHip, _leftKnee, _leftFoot, left, new Vector3(-0.15f, 0f, -1f), 0f);
-            Grasp(_rightHip, _rightKnee, _rightFoot, right, new Vector3(0.25f, 0f, -1f), 0f);
+            float legs = hold.Legs;
+            Vector3 Down3(int i, Vector3 clip) => clip.Lerp(_stands3[i].At + new Vector3(0f, 0.1f + 0.13f * Mathf.Sin(_stands3[i].Heel), -0.03f * _stands3[i].Heel), legs) - forward;
+            Grasp(_leftHip, _leftKnee, _leftFoot, Down3(0, leftFoot), new Vector3(-0.22f, 0f, -1f), 0f);
+            Grasp(_rightHip, _rightKnee, _rightFoot, Down3(1, rightFoot), new Vector3(0.25f + 0.25f * hold.Legs, 0f, -1f), 0f);
             _body.Mix(_leftFoot, leftTurn, 1f);
             _body.Mix(_rightFoot, rightTurn, 1f);
             _body.Straighten(_leftFoot, hold.Legs);
             _body.Straighten(_rightFoot, hold.Legs);
+            if (hold.Legs > 0f)
+            {
+                // The one in front points at the other, and the one behind out to the side until it pushes off.
+                float swings = _stands3[1].Heel;
+                _body.Turn(_leftFoot, new Quaternion(Vector3.Up, 0.12f * hold.Legs) * new Quaternion(Vector3.Right, -_stands3[0].Heel * hold.Legs));
+                _body.Turn(_rightFoot, new Quaternion(Vector3.Up, (-0.65f + 0.6f * Mathf.Min(1f, swings * 1.6f)) * hold.Legs) * new Quaternion(Vector3.Right, -swings * hold.Legs));
+            }
+        }
+        // The shoulders reach along with the hands.
+        if (!_down)
+        {
+            _body.Point(_shoulderR, _rightArm, hold.Right - _body.PoseOf(_shoulderR).Origin, 0.24f * hold.Arm);
+            _body.Point(_shoulderL, _leftArm, hold.Left - _body.PoseOf(_shoulderL).Origin, 0.24f * hold.LeftArm);
         }
         if (hold.Arm > 0.01f)
         {
-            Grasp(_rightArm, _rightElbow, _rightHand, _body.PoseOf(_rightHand).Origin.Lerp(hold.Right, hold.Arm), new Vector3(0.7f, -0.75f, 0.35f), 0f);
+            Bring(_right, hold.Right, hold.Arm);
             var at = _body.PoseOf(_rightHand).Origin;
             var way = (at - _body.PoseOf(_rightElbow).Origin).Normalized();
             Vector3 back = -hold.Blade, side = (hold.Side - back * hold.Side.Dot(back)).Normalized();
-            _grip.Transform = new Transform3D(new Basis(side, back.Cross(side), back), at + way * 0.07f);
+            // From one side of the blade to the other they turn it, however much of a hurry they are in.
+            var wants = new Basis(side, back.Cross(side), back).GetRotationQuaternion();
+            bool falls = _fights == Does3.Strikes && _along is > 1f and < 2.4f;
+            _flat = _frozen || !_flats ? wants : Toward(_flat, wants, falls ? 90f : 26f, falls ? 75f : 22f, delta);
+            _flats = true;
+            _grip.Transform = new Transform3D(new Basis(_flat), at + way * 0.07f);
         }
+        else
+            _flats = _right.Rolling = false;
         if (hold.LeftArm > 0.01f)
         {
-            Grasp(_leftArm, _leftElbow, _leftHand, _body.PoseOf(_leftHand).Origin.Lerp(hold.Left, hold.LeftArm), new Vector3(-0.7f, -0.75f, 0.35f), 0f);
+            Bring(_left, hold.Left, hold.LeftArm);
             Hand(_strap, _leftElbow, _leftHand, Basis.Identity, 0f, -0.08f);
         }
+        else
+            _left.Rolling = false;
+        // Both hands on the same handle, one behind the other
+        if (_gripped > 0.35f && hold.Arm > 0.5f)
+            _second = _longShaft ? -0.42f : 0.095f;
     }
 
-    private readonly int _rightTip, _leftTip;
-    private float _clenched;
-
-    /// <summary>Makes fists. Their hands have no fingers that move, but a short and thick hand looks closed.</summary>
-    private void Clench(float share)
-    {
-        if (share == _clenched)
-            return;
-        _clenched = share;
-        var tight = Vector3.One.Lerp(new Vector3(1.12f, 0.58f, 1.35f), share);
-        _body.Squash(_rightHand, tight);
-        _body.Squash(_leftHand, tight);
-    }
+    private readonly int _rightTip, _leftTip, _shoulderR, _shoulderL;
+    /// <summary>How much of a fight there is in their bare hands.</summary>
+    private float _weaves;
+    /// <summary>How the weapon is turned, as it was shown last.</summary>
+    private Quaternion _flat = Quaternion.Identity;
+    private bool _flats;
+    /// <summary>Whether what they hold has a handle.</summary>
+    private bool _grasps;
 
     /// <summary>What there is to know about a weapon before anyone swings it.</summary>
     private void Weigh(Shared.Items.ItemKind kind)

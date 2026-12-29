@@ -779,10 +779,10 @@ public sealed class TradeTests
         ann.Died += (cause, _) => hurt |= cause == DeathCause.Guard;
         s.Server.MoveTo(ann.LocalId, AtOf(s, party.Trader!) + new Vector3(0f, Field.Y + 0.05f, 1.5f));
         s.Run(3);
-        s.Until(() => party.Trader.Health < party.Trader.Most, ann, AtOf(s, party.Trader));
+        s.Until(() => party.Trader!.Health < party.Trader.Most, ann, AtOf(s, party.Trader!));
         Assert.Equal(WorldCreatures.Mood.Hunting, party.Guard!.Mood);
         var heard = Listen(ben);
-        ben.Talk(party.Trader.Id);
+        ben.Talk(party.Trader!.Id);
         s.Run(5);
         Assert.Equal([(TradeResult.Scared, 0)], heard);
         var before = AtOf(s, party.Trader);

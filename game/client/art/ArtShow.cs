@@ -253,6 +253,11 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         _air.SetTime(0.3f);
         var all = ids.Split(',');
         int rows = (all.Length + across - 1) / across;
+        if (Hand > 0f)
+        {
+            Hands(all, rows);
+            return;
+        }
         float cell = Close ? 0.6f : 2f, slim = Whole > 0 ? 0.56f : 1f;
         if (Whole > 0)
             AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = Vector2.One * 60f }, Position = new Vector3(0, 0, -8f), MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("9fd0f5") } });
@@ -321,6 +326,32 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         AddChild(camera);
         camera.MakeCurrent();
         GetWindow().Size = Whole > 0 ? new Vector2I((int)(across * Whole * slim), rows * Whole) : new Vector2I(Math.Min(1900, across * 320), Math.Min(1900, across * 320) * rows / across);
+    }
+
+    /// <summary>How much of what is around their right hand is to be seen, in meters, or 0 for all of them.</summary>
+    public float Hand;
+
+    /// <summary>Everyone's right hand from close by, each in a picture of its own.</summary>
+    private void Hands(string[] all, int rows)
+    {
+        const int wide = 300;
+        GetWindow().Size = new Vector2I(across * wide, rows * wide);
+        for (int i = 0; i < all.Length; i++)
+        {
+            var view = new SubViewport { Size = new Vector2I(wide, wide), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always, Msaa3D = Viewport.Msaa.Msaa4X };
+            var on = new SubViewportContainer { Position = new Vector2(i % across * wide, i / across * wide), Size = new Vector2(wide, wide) };
+            AddChild(on);
+            on.AddChild(view);
+            var person = (CharacterView)Person(all[i].Split('~')[0][1..]);
+            var eye = new Camera3D { Projection = Camera3D.ProjectionType.Orthogonal, Size = Hand, Near = 0.01f, Far = 4f };
+            view.AddChild(person);
+            view.AddChild(eye);
+            view.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-40, 180 - turn - 40, 0), LightEnergy = 1.1f });
+            view.AddChild(new WorldEnvironment { Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color("9fd0f5"), AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = Colors.White, AmbientLightEnergy = 0.55f } });
+            on.AddChild(new Label { Text = all[i][(all[i].IndexOf('~') + 1)..], Position = new Vector2(6, 4) });
+            var way = new Basis(Vector3.Up, Mathf.DegToRad(180f - turn)) * new Basis(Vector3.Right, Mathf.DegToRad(-Tilt));
+            _acts.Add((_, _) => eye.GlobalTransform = new Transform3D(way, person.HandleAt + way * new Vector3(0f, 0f, 0.8f)));
+        }
     }
 
     private static Transform3D Under(Node3D node, Node3D top) => node == top ? Transform3D.Identity : Under((Node3D)node.GetParent(), top) * node.Transform;

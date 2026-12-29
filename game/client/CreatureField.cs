@@ -57,12 +57,12 @@ public partial class CreatureField(ClientSession session) : Node3D
     public (Node3D Node, CharacterView? Person)? Shown(uint id) => _views.TryGetValue(id, out var view) ? (view.Node, view.Body as CharacterView) : null;
 
     /// <summary>A blow pushes the drawing of an animal, which swings back.</summary>
-    public void Jolt(uint id, Vector3 way, float hard)
+    public void Jolt(uint id, Vector3 way, float hard, Shared.Sim.Strike? by)
     {
         if (!_views.TryGetValue(id, out var view))
             return;
         if (view.Body is CharacterView person)
-            person.Jolt(way, hard);
+            person.Jolt(way, hard, by);
         else
             view.Jolt = way.Normalized() * 0.28f * hard;
     }

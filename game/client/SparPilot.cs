@@ -77,7 +77,7 @@ public sealed class SparPilot(ClientSession session, bool leads, bool beside) : 
         {
             var (a, b) = (new Vector3(me.X, me.Y, me.Z), new Vector3(there.X, there.Y, there.Z));
             Vector3 middle = (a + b) / 2f + Vector3.Up * 1.05f, across = (b - a) with { Y = 0f };
-            var from = middle + across.Normalized().Cross(Vector3.Up) * 3.4f + Vector3.Up * 0.35f - across.Normalized() * 0.7f;
+            var from = middle + across.Normalized().Cross(Vector3.Up) * 3f + Vector3.Up * 0.35f - across.Normalized() * 0.7f;
             Camera = Camera is { } was ? (was.From.Lerp(from, 0.06f), was.At.Lerp(middle, 0.06f)) : (from, middle);
         }
         var buttons = Buttons.None;

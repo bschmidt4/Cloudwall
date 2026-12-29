@@ -154,6 +154,8 @@ public partial class CharacterView : Node3D
         (_chest, _waist) = (Of("Spine1"), Of("Hips"));
         _skull = Of("Head");
         (_rightTip, _leftTip) = (Of("RightHandMiddle4"), Of("LeftHandMiddle4"));
+        (_shoulderR, _shoulderL) = (Of("RightShoulder"), Of("LeftShoulder"));
+        (_right, _left) = (PalmOf("Right"), PalmOf("Left"));
         _head = _body.Attach(_skull);
         _straight = [Of("Hips"), Of("Spine"), Of("Spine1"), Of("Spine2"), Of("Neck"), Of("Head"), _leftHip, _leftKnee, _leftFoot, _rightHip, _rightKnee, _rightFoot];
         _lean.AddChild(_grip);
@@ -247,6 +249,8 @@ public partial class CharacterView : Node3D
             return;
         var moved = _was is { } was && on == _wasOn && at.DistanceSquaredTo(was) < 9f ? (at - was) / delta : default;
         _went += moved.Rotated(Vector3.Up, -facing) * delta;
+        _slid += moved.Rotated(Vector3.Up, -facing) with { Y = 0f } * delta / Large;
+        (_spun, _faced) = (_spun + Mathf.AngleDifference(_faced, facing), facing);
         (_was, _wasOn) = (at, on);
         // Whoever is twice as large takes half as many steps.
         _pace = _pace.Lerp(moved.Rotated(Vector3.Up, -facing) / Large, 1f - Mathf.Exp(-12f * delta));
@@ -1042,9 +1046,12 @@ public partial class CharacterView : Node3D
     private void Grasp(int arm, int elbow, int hand, Vector3 to, Vector3 bent, float fingers = 0.08f)
     {
         Vector3 shoulder = _body.PoseOf(arm).Origin, middle = _body.PoseOf(elbow).Origin, way = to - shoulder;
-        float upper = shoulder.DistanceTo(middle), lower = middle.DistanceTo(_body.PoseOf(hand).Origin), far = Mathf.Clamp(way.Length(), Mathf.Abs(upper - lower) + 0.01f, (upper + lower) * 0.995f);
+        float upper = shoulder.DistanceTo(middle), lower = middle.DistanceTo(_body.PoseOf(hand).Origin), far = way.Length();
+        // Neither further than it is long, nor closer than the joint in the middle lets it
+        var (least, most) = Span(upper, lower, arm == _leftHip || arm == _rightHip ? KneeShuts : ElbowShuts);
+        far = Mathf.Clamp(far, least, most);
         way = way.Normalized();
-        far = Mathf.Max(far - fingers, Mathf.Abs(upper - lower) + 0.01f);
+        far = Mathf.Max(far - fingers, least);
         float along = (upper * upper - lower * lower + far * far) / (2f * far), aside = Mathf.Sqrt(Mathf.Max(0f, upper * upper - along * along));
         Vector3 bends = shoulder + way * along + (bent - way * bent.Dot(way)).Normalized() * aside;
         _body.Point(arm, elbow, bends - shoulder);
@@ -1238,7 +1245,7 @@ public partial class CharacterView : Node3D
         if (item == _held && find == _find)
             return;
         (_held, _find) = (item, find);
-        _weapon = _bow = _staff = _large = false;
+        _weapon = _bow = _staff = _large = _grasps = false;
         _fists = item == null;
         _engine = EngineDoes.None;
         _tool?.QueueFree();
@@ -1259,6 +1266,8 @@ public partial class CharacterView : Node3D
         _bow = kind.Bow != null;
         _large = kind.Loads != null || kind.Bow is { Gun: true };
         _weapon = kind.Weapon != null && !_bow && !_large && !_staff;
+        // Whatever has a handle
+        _grasps = kind.Weapon != null && !_large || _bow && !_large || kind.Tool != default || _staff || kind.Id == "pan";
         if (kind.Tool == ToolKind.Rod)
         {
             // Points up and ahead, whatever the arm does with other tools.
@@ -1287,6 +1296,12 @@ public partial class CharacterView : Node3D
             if (kind.Family == FindSort.Luck)
                 (tool.Position, tool.RotationDegrees) = kind.Find.Form is BladeForm.Deck ? (new Vector3(0, 0.02f, -0.16f), new Vector3(-75, 0, 0)) : (new Vector3(0, kind.Find.Form is BladeForm.Jar or BladeForm.MusicBox ? 0.03f : -0.03f, -0.14f), Vector3.Zero);
             // Under the arm, across the hand
+            // The hand belongs right behind the guard.
+            if (_weapon && !kind.Find.Made && kind.Weapon!.TwoHanded != true && (kind.Id.Contains("sword") || kind.Id.Contains("blade")))
+                tool.Position = new Vector3(0, 0, 0.055f);
+            _thick = 0.018f;
+            if (_grasps)
+                Fit(tool);
             Weigh(kind);
             if (kind.Find.ShipPart)
                 (tool.Position, tool.RotationDegrees, tool.Scale) = (new Vector3(0, 0.02f, -0.2f), kind.Family == FindSort.Helm ? new Vector3(0, 90, 0) : new Vector3(0, 90, 12), Vector3.One * 0.7f);
@@ -1500,7 +1515,9 @@ public partial class CharacterView : Node3D
         Reach(passes);
         Cling(passes);
         Vault(passes);
+        Carry(passes);
         Fight(passes);
+        HoldOn(passes);
         if (_mount is BoatModel boat)
             Row(boat);
         // People on the road go from one thing to the next without a jerk.
