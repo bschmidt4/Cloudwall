@@ -415,9 +415,17 @@ public partial class SelfieShow(LaunchArgs args) : Node3D
             var found = FaceLook.Of(Guise.Plain(args.Get("women", "").Split(',').Contains(n.ToString()) ? Figure.Woman : Figure.Man), seen, sides, out float off, GD.Print);
             GD.Print($"[selfie] {person.GetFile()}: off by {off:0.0000} in {Time.GetTicksMsec() - start} ms\n   {Words(found)}");
             await Beside([.. seen.Take(1).Select(s => Face(s))], found, [0f], "person" + n++);
+            // The same distances in the first photo and on the head that was made, both seen by the net
+            await Show(found);
+            if (_eyes.Look(await Shoot(0f)) is { } again)
+                GD.Print("[selfie]   photo and head: " + string.Join(", ", new[] { ("nose", 48, 278, true), ("nostrils", 129, 358, true), ("mouth", 61, 291, true), ("eye", 33, 133, true), ("eyes apart", 468, 473, true), ("jaw", 172, 397, true), ("chin", 149, 378, true), ("brow to eye", 105, 159, false), ("eye open", 159, 145, false), ("nose long", 168, 2, false), ("nose to mouth", 2, 13, false), ("mouth to chin", 14, 152, false), ("lips", 0, 17, false) }
+                    .Select(d => $"{d.Item1} {Share(seen[0], d.Item2, d.Item3, d.Item4):0.000} {Share(again, d.Item2, d.Item3, d.Item4):0.000}")));
             _sheet.Add(Image.LoadFromFile(Path.Combine(_folder, $"person{n - 1}.png")));
         }
     }
+
+    /// <summary>How far two places are apart, as a share of how wide or high the face is.</summary>
+    private static float Share(Seen face, int a, int b, bool wide) => (face[a] - face[b]).Length() / (wide ? face[234] - face[454] : face[10] - face[152]).Length();
 
     /// <summary>Draws edges over each other: what was seen in white, the head as it really is in green, and as it was found in red.</summary>
     private void Edges(Side side, Guise truth, Guise found, IReadOnlyList<Seen> photos, string name)

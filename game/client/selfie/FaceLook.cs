@@ -22,13 +22,18 @@ public static class FaceLook
     {
         var guise = FaceFit.Fit(start, photos, sides, out off);
         var front = photos.MinBy(p => MathF.Abs(p.Aside))!;
-        var light = Light(front);
+        var light = Light(front, out float bright);
         // The brighter half, as shadows say more about the lamp than about the skin
         var skins = Skin.Select(p => Middle(front, front[p], 0.02f)).OrderByDescending(Bright).ToArray();
         var seen = skins[2..8].Aggregate((a, b) => a + b) / 6f;
         var skin = seen / light;
-        // The sun of the game is brighter than what most photos are taken in, so the same skin has to be darker to look the same there.
-        guise = Tone(guise, skin * new Vector3(0.70f, 0.70f, 0.62f));
+        // The white of small eyes hardly tells what light there is. But nobody has violet or green skin, so whatever is odd about it comes from a screen or a lamp, and falls on everything else as well.
+        var likely = Likely(skin, out float odd);
+        light *= skin / likely.Max(Vector3.One * 1e-3f);
+        // Where the light is odd, how bright a photo is says little either, and the white of the eyes says more.
+        float more = MathF.Max(1f, Mathf.Lerp(1f, bright, 0.35f) / Mathf.Lerp(1f, bright, 0.35f + 0.5f * odd));
+        (skin, light) = (likely * more, light / more);
+        guise = Tone(guise, skin * Sun);
         says?.Invoke($"[selfie]   light {light}, skin {skin} is {guise.Skin} and {guise.Warmth}");
 
         // The eyes. The upper part of the iris is in the shadow of the lid.
@@ -39,7 +44,8 @@ public static class FaceLook
 
         var (brow, thick) = Brow(front, seen);
         guise = guise.With(Shape.BrowThickness, thick);
-        guise = Hair(guise, front, light, brow, says);
+        says?.Invoke($"[selfie]   odd light {odd:0.00}, eyes tell {bright:0.00} bright, brows {thick:0.00} thick of {brow}");
+        guise = Hair(guise, front, light, brow, seen, says);
         return Beard(guise, front, light, seen, says);
     }
 
@@ -103,17 +109,18 @@ public static class FaceLook
     }
 
     /// <summary>What light falls on the face. The white of the eyes is about the same for everyone, so it tells yellow lamps from yellow skin, and dark rooms from dark skin.</summary>
-    private static Vector3 Light(Seen photo)
+    private static Vector3 Light(Seen photo, out float bright)
     {
         Vector3[] white = [.. InEyes(photo).Where(e => e.FromIris.Length() > e.Iris * 1.12f).Select(e => e.Color).OrderByDescending(Bright)];
         // Usual light, in which most skin comes out about right
         var usual = Vector3.One;
+        bright = 1f;
         if (white.Length < 12)
             return usual;
         var eye = Median([.. white.Skip(white.Length / 12).Take(Math.Max(3, white.Length / 4))]);
         // It lies in the shadow of the lids, and is a little rosy.
         var told = eye / new Vector3(0.46f, 0.35f, 0.31f);
-        float bright = Math.Clamp(Bright(told), 0.5f, 1.8f);
+        bright = Math.Clamp(Bright(told), 0.5f, 1.8f);
         told /= MathF.Max(1e-3f, Bright(told));
         // Tears and small photos make it unsure, so it only counts in part.
         told = told.Clamp(Vector3.One * 0.7f, Vector3.One * 1.4f).Lerp(Vector3.One, 0.6f);
@@ -127,10 +134,36 @@ public static class FaceLook
         return all.Length < 12 ? null : Median([.. all.Skip(all.Length / 5).Take(all.Length / 2)]);
     }
 
+    /// <summary>The brighter sun of the game, compared with what most photos are taken in: the same skin has to be darker there to look the same.</summary>
+    private static readonly Vector3 Sun = new(0.70f, 0.70f, 0.62f);
+
+    private static Vector3 Compare(Vector3 c) => new(MathF.Log(MathF.Max(0.01f, Bright(c))), MathF.Log(MathF.Max(0.01f, c.X) / MathF.Max(0.01f, c.Y)) * 1.2f, MathF.Log(MathF.Max(0.01f, c.Y) / MathF.Max(0.01f, c.Z)) * 0.8f);
+
+    /// <summary>The same skin without the color of a lamp or a screen. Skin that people really have stays as it is.</summary>
+    /// <param name="odd">How much was wrong with it, from 0 to 1.</param>
+    private static Vector3 Likely(Vector3 skin, out float odd)
+    {
+        // As far as it is from any skin there is, and what is usual for one as bright as this
+        float off = float.MaxValue, far = float.MaxValue;
+        var usual = skin;
+        var want = Compare(skin);
+        for (int tone = 0; tone <= 100; tone += 4)
+            for (int warm = 10; warm <= 90; warm += 20)
+            {
+                var c = Likeness.SkinColor(tone, warm);
+                var its = Linear(new Vector3(c.R, c.G, c.B) * 255f) / Sun;
+                var apart = Compare(its) - want;
+                off = MathF.Min(off, new Vector2(apart.Y, apart.Z).Length());
+                if (warm == 50 && MathF.Abs(apart.X) < far)
+                    (usual, far) = (its * (Bright(skin) / Bright(its)), MathF.Abs(apart.X));
+            }
+        odd = Math.Clamp((off - 0.06f) / 0.2f, 0f, 1f);
+        return skin.Lerp(usual, odd);
+    }
+
     /// <summary>The skin of the game that comes closest.</summary>
     private static Guise Tone(Guise guise, Vector3 skin)
     {
-        static Vector3 Compare(Vector3 c) => new(MathF.Log(MathF.Max(0.01f, Bright(c))), MathF.Log(MathF.Max(0.01f, c.X) / MathF.Max(0.01f, c.Y)) * 1.2f, MathF.Log(MathF.Max(0.01f, c.Y) / MathF.Max(0.01f, c.Z)) * 0.8f);
         var want = Compare(skin);
         var (best, far) = ((0, 50), float.MaxValue);
         for (int tone = 0; tone <= 100; tone += 2)
@@ -160,14 +193,15 @@ public static class FaceLook
             Vector3[] line = [.. Enumerable.Range(-20, 41).Select(i => Linear(photo.Photo.At(middle + up * (i / 20f * eyes * 0.16f))))];
             float least = line.Min(Bright), edge = Mathf.Lerp(least, MathF.Min(Bright(skin), line.Max(Bright)), 0.7f);
             high.Add(line.Count(c => Bright(c) < edge) / 20f * 0.16f);
-            dark.AddRange(line.Where(c => Bright(c) <= Mathf.Lerp(least, edge, 0.5f)));
+            // Only the darkest of it, as skin shows through and blurs into the rest of a small one.
+            dark.AddRange(line.Where(c => Bright(c) <= Mathf.Lerp(least, edge, 0.15f)));
         }
         return (Median(dark), Math.Clamp((high.Order().Skip(2).Take(3).Average() / 0.115f - 1f) / 0.65f, -0.8f, 0.9f));
     }
 
     // --- Hair ----------------------------------------------------------------------------------
 
-    private static Guise Hair(Guise guise, Seen photo, Vector3 light, Vector3 brow, Action<string>? says)
+    private static Guise Hair(Guise guise, Seen photo, Vector3 light, Vector3 brow, Vector3 skin, Action<string>? says)
     {
         // Everything is reckoned from the middle between the eyes, as shares of the face from its top to the chin.
         var middle = (photo[468] + photo[473]) / 2f;
@@ -217,10 +251,14 @@ public static class FaceLook
         // Shiny places don't show the color.
         var color = Median([.. colors.OrderBy(Bright).Skip(colors.Count / 3).Take(colors.Count / 2)]);
         bool bald = all < 0.16f;
+        // Short hair makes the skull darker than the face. A bald one is as bright, and only its upper edge is taken for hair now and then, but nothing at the temples.
+        Vector2[] crown = [.. Enumerable.Range(-3, 7).SelectMany(i => new[] { 0.06f, 0.11f, 0.16f }.Select(h => middle + (across * (i * wide * 0.15f) + up * (top + h)) * high))];
+        float skull = 1f - Bright(Median([.. crown.Select(at => Linear(photo.Photo.At(at)))])) / Bright(skin), covered = crown.Count(at => photo.At(at) == Eyes.Kind.Hair) / (float)crown.Length;
         if (bald)
-            color = brow;
+            // Skin shows through brows, so the hair itself is darker.
+            color = brow * 0.5f;
         float curly = bald ? 0f : Curly(photo, middle, across, up, high, wide, top);
-        var style = bald ? all < 0.04f ? HairStyle.Bald : HairStyle.Shaved
+        var style = bald ? all < 0.04f || skull < 0.3f && covered < 0.3f && down < -0.4f ? HairStyle.Bald : HairStyle.Shaved
             : down > chin * 2.1f ? curly > 0.5f ? HairStyle.LongCurls : HairStyle.Long
             : down > chin * 1.35f ? curly > 0.6f ? HairStyle.Ringlets : curly > 0.45f ? HairStyle.Waves : HairStyle.Shoulder
             : down > chin * 0.8f ? curly > 0.5f ? HairStyle.Curls : HairStyle.Bob
@@ -229,7 +267,7 @@ public static class FaceLook
             : above > 0.2f ? HairStyle.Quiff
             : above > 0.12f ? fringe < 0.12f ? HairStyle.SweptBack : HairStyle.Messy
             : HairStyle.Crop;
-        says?.Invoke($"[selfie]   hair {all:0.00} of the face, {above:0.00} high, {widest:0.00} wide, {down / chin:0.00} down, {fringe:0.00} over the forehead, {curly:0.00} curly: {style}");
+        says?.Invoke($"[selfie]   hair {all:0.00} of the face, {above:0.00} high, {widest:0.00} wide, {down / chin:0.00} down, {fringe:0.00} over the forehead, {curly:0.00} curly, skull {skull:0.00} darker and {covered:0.00} covered: {style}");
         uint its = Number(color / light);
         // Long hair can hang over the forehead as well.
         bool covers = fringe > 0.45f && down > chin * 0.8f && !bald;
@@ -282,7 +320,9 @@ public static class FaceLook
         const float beard = 0.52f;
         var style = (lip > beard, chin > beard, jaw > beard) switch
         {
-            (true, true, true) => BeardStyle.Short, (true, true, false) => BeardStyle.VanDyke, (true, false, false) => lip > 0.7f ? BeardStyle.Moustache : BeardStyle.None, (false, true, false) => BeardStyle.Goatee, (false, true, true) => BeardStyle.ChinStrap,
+            (true, true, true) => BeardStyle.Short, (true, true, false) => BeardStyle.VanDyke, // The nose throws a shadow there, so it only is one if there is nothing on the jaw.
+            (true, false, false) => lip > 0.7f && jaw < 0.25f ? BeardStyle.Moustache : BeardStyle.None, (false, true, false) => BeardStyle.Goatee, // The jaw of someone lit from above is dark as well, the more so the darker their skin is.
+            (false, true, true) => chin > 0.65f ? BeardStyle.ChinStrap : BeardStyle.None,
             _ => BeardStyle.None,
         };
         var up = (photo[10] - photo[152]).Normalized();
@@ -291,7 +331,8 @@ public static class FaceLook
             below += 0.02f;
         if (below > 0.05f)
             style = below > 0.2f ? BeardStyle.Long : BeardStyle.Full;
-        float stubble = style != BeardStyle.None ? 0.6f : Math.Clamp((MathF.Min(MathF.Min(lip, chin), jaw) - 0.15f) * 2.6f, 0f, 0.9f);
+        // Shaved faces have shadows of up to 0.35 there, and short stubble 0.4 to 0.5. A chin often has bare spots.
+        float stubble = style != BeardStyle.None ? 0.6f : Math.Clamp((MathF.Min(lip, jaw) - 0.33f) * 7f, 0f, 0.95f);
         says?.Invoke($"[selfie]   darker above the lip {lip:0.00}, on the chin {chin:0.00}, on the jaw {jaw:0.00}: {style}, stubble {stubble:0.00}");
         if (style != BeardStyle.None)
         {
