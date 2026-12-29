@@ -437,7 +437,7 @@ public static class Things
         }
         if (data.PieceOf(kind) is { } piece)
         {
-            var mesh = kind.Id == "hatch" ? IconShot.Hatch() : new MeshInstance3D { Mesh = BuildingField.MeshOf(piece.Shape, piece.Material, shallow: Prow.Is(piece.Shape)) };
+            var mesh = kind.Id == "hatch" ? IconShot.Hatch() : new MeshInstance3D { Mesh = BuildingField.MeshOf(piece, shallow: Prow.Is(piece.Shape)) };
             var size = RoomOf(mesh, mesh.Transform).Size;
             // Walls and doors lie flat, and posts along the ground.
             var laid = size.Y > size.Z * 1.6f && size.X >= size.Z ? new Vector3(90, 0, 0) : size.Y > size.X * 1.6f ? new Vector3(0, 0, 90) : default;

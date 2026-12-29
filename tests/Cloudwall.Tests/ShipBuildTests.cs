@@ -313,7 +313,8 @@ public sealed class ShipBuildTests
     [Fact]
     public void Strength_depends_only_on_what_there_is()
     {
-        var kinds = Data.Pieces.Where(p => p.OnShips).ToList();
+        // One chest is as strong as another.
+        var kinds = Data.Pieces.Where(p => p.OnShips && (p.Shape != PieceShape.Chest || p.Item.Id == "chest")).ToList();
         for (int seed = 0; seed < 40; seed++)
         {
             var random = new Random(seed);

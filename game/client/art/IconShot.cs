@@ -47,13 +47,13 @@ public partial class IconShot(string only) : Node
             all.AddChild(tool);
             return all;
         }
-        all.RotationDegrees = new Vector3(0, kind.Id.EndsWith("_shield") ? 35 : 180 + 35, 0);
+        all.RotationDegrees = new Vector3(0, kind.Id.EndsWith("_shield") || data.PieceOf(kind) is { Shape: Shared.Building.PieceShape.Chest } ? 35 : 180 + 35, 0);
         Node3D? model = CharacterView.OnBody(kind) is { } worn ? Arts.Model(worn) : kind.Id switch
         {
             "glider" => Arts.Model("glider"),
             "silk_glider" => Tinted("glider", new Color(0.75f, 0.95f, 1.15f)),
             "hatch" => Hatch(), "cart" => new CartModel(), "campfire" => Lit(), "cannon" => new CannonModel(), "harpoon" => Harpoon(), "boat" => Arts.Model("longboat"), "canoe" or "raft" or "pot" => Arts.Model(kind.Id), "pan" => Arts.Model(kind.Id, degrees: new Vector3(20, 30, 0)),
-            _ => data.Pieces.FirstOrDefault(p => p.Item == kind) is { } piece ? new MeshInstance3D { Mesh = BuildingField.MeshOf(piece.Shape, piece.Material, shallow: Shared.Building.Prow.Is(piece.Shape)) } : null,
+            _ => data.Pieces.FirstOrDefault(p => p.Item == kind) is { } piece ? new MeshInstance3D { Mesh = BuildingField.MeshOf(piece, shallow: Shared.Building.Prow.Is(piece.Shape)) } : null,
         };
         if (model == null)
             return null;

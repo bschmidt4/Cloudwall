@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.Json.Serialization;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
+using Cloudwall.Shared.World;
 
 namespace Cloudwall.Shared.Building;
 
@@ -16,8 +17,9 @@ public enum PieceMaterial : byte { Wood, Stone }
 /// <param name="OnLand">Whether it can be part of a house, and of a ship.</param>
 /// <param name="Lift">How many kilograms a balloon carries.</param>
 /// <param name="Push">How hard a sail or an engine pushes. With as much as the ship weighs in tons, it reaches half of the top speed.</param>
+/// <param name="Look">For chests, which of them it is.</param>
 /// <param name="Like">For what is only found: the plain piece that can stand in for it, and that repairs go by. Null if there is none.</param>
-public sealed record PieceKind(byte Index, ItemKind Item, PieceShape Shape, PieceMaterial Material, bool OnLand = true, bool OnShips = false, int Lift = 0, float Push = 0f, PieceKind? Like = null)
+public sealed record PieceKind(byte Index, ItemKind Item, PieceShape Shape, PieceMaterial Material, bool OnLand = true, bool OnShips = false, int Lift = 0, float Push = 0f, PieceKind? Like = null, ChestLook Look = default)
 {
     /// <summary>What makes it different from all others, for what was found.</summary>
     public Find Find => Item.Find;

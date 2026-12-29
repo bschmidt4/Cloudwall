@@ -35,6 +35,16 @@ public readonly record struct ChestLook(ChestShape Shape, ChestPlace Place, Ches
     /// <summary>Where its lid goes up like a mouth. Only these can be something else than they seem.</summary>
     public bool Bites => Shape is ChestShape.Coffer or ChestShape.Trunk or ChestShape.Strongbox or ChestShape.Ark or ChestShape.Dome or ChestShape.Hamper or ChestShape.Casket or ChestShape.Clam or ChestShape.Skull;
 
+    /// <summary>Reads one like "coffer/common/good/77", as in pieces.json.</summary>
+    public static bool TryParse(string text, out ChestLook look)
+    {
+        look = default;
+        if (text.Split('/') is not [var a, var b, var c, var d] || !Enum.TryParse<ChestShape>(a, true, out var shape) || !Enum.TryParse<ChestPlace>(b, true, out var place) || !Enum.TryParse<ChestLight>(c, true, out var grade) || !ushort.TryParse(d, out ushort seed))
+            return false;
+        look = new(shape, place, grade, seed);
+        return shape != ChestShape.Old && From(look.Details) == look;
+    }
+
     /// <summary>Whether what it could be stays small, and hops.</summary>
     public bool Small => Shape is ChestShape.Casket or ChestShape.Hamper or ChestShape.Clam || Shape is ChestShape.Trunk or ChestShape.Coffer && Seed % 3 == 0;
 

@@ -161,6 +161,10 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
                 node.AddChild(fire);
                 fire.Burn(100f);
                 break;
+            // What an item is built as: built/strongbox
+            case "built":
+                node.AddChild(new MeshInstance3D { Mesh = BuildingField.MeshOf(_data.PieceOf(_data.Find(Of(1)))!) });
+                break;
             case "piece":
                 node.AddChild(new MeshInstance3D { Mesh = BuildingField.MeshOf(Enum.Parse<Shared.Building.PieceShape>(Of(1)), Enum.Parse<Shared.Building.PieceMaterial>(Of(2) == "0" ? "Wood" : Of(2)), open: Of(3) == "open") });
                 break;

@@ -321,7 +321,7 @@ public sealed partial class GameData
     private sealed record LootTableLine([property: JsonRequired] int Picks, [property: JsonRequired] LootLine[] Of, float? Second = null);
     private sealed record TreasureLine([property: JsonRequired] LootTableLine Ruins, [property: JsonRequired] LootTableLine Vault, [property: JsonRequired] LootTableLine Essences,
         [property: JsonRequired] LootTableLine FarRuins, [property: JsonRequired] LootTableLine FarVault);
-    private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material, string On = "land", int Lift = 0, float Push = 0f, string Like = "");
+    private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material, string On = "land", int Lift = 0, float Push = 0f, string Like = "", string Look = "");
 
     private static readonly JsonSerializerOptions Format = new()
     {
@@ -1111,7 +1111,9 @@ public sealed partial class GameData
             Check(shape != PieceShape.Figurehead || item.Found, $"pieces.json: {line.Item} is a figurehead, so it must be found.");
             var like = line.Like == "" ? null : all.Find(p => p.Item.Id == line.Like);
             Check(line.Like == "" ? !item.Found || shape == PieceShape.Figurehead : like is { Item.Found: false } && like.Shape == shape && item.Found, $"pieces.json: {line.Item} needs a plain piece of the same shape further up that it is \"like\" if it is found, unless it is a figurehead.");
-            var kind = new PieceKind((byte)all.Count, item, shape, line.Material == "stone" ? PieceMaterial.Stone : PieceMaterial.Wood, land, ships, line.Lift, line.Push, like);
+            ChestLook look = default;
+            Check(shape == PieceShape.Chest ? ChestLook.TryParse(line.Look, out look) : line.Look == "", $"pieces.json: {line.Item} needs a \"look\" like \"coffer/common/good/77\" if it is a chest, and none if it isn't.");
+            var kind = new PieceKind((byte)all.Count, item, shape, line.Material == "stone" ? PieceMaterial.Stone : PieceMaterial.Wood, land, ships, line.Lift, line.Push, like, look);
             Check(_pieceOf.TryAdd(item, kind), $"pieces.json: {line.Item} is listed twice.");
             all.Add(kind);
         }
