@@ -370,8 +370,9 @@ public sealed class HuntTests : IDisposable
             w.Run(40);
             Assert.Null(Wears(ann, WornOn.Back));
             Assert.True(ann.Pack.Empty);
-            var bag = Assert.Single(ann.Objects.Values, o => o.Kind == ObjectKind.Drop);
-            ann.PickUp(bag.Id);
+            // Each thing lies there for itself.
+            var cloak = Assert.Single(ann.Objects.Values, o => o.Kind == ObjectKind.Drop && o.Items is { Item: var item } && item == Item("fur_cloak").Index);
+            ann.PickUp(cloak.Id);
             w.Run(10);
             // It goes into the pack, not back on.
             Assert.Equal(1, ann.Pack.CountOf(Item("fur_cloak").Index));

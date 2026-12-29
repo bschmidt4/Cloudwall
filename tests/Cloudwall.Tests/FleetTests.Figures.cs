@@ -382,9 +382,10 @@ public sealed partial class FleetTests
             var part = s.Server.RarePart();
             Assert.True(part.Find.Fine && !Data.Items[part.Item].Large && Data.PieceOf(part) != null);
             var w = new PacketWriter();
-            new Wares(1, 20, [], [], [], null, part).Write(w.Begin(MessageType.Wares));
-            var r = new PacketReader(w.Span[1..]);
-            Assert.Equal(part, Wares.Read(ref r, Data)!.Rare);
+            new ShopView(1, ShopKind.Stall, 3, new ObjectPose(Vector3.Zero, Quaternion.Identity), ShopPhase.Open, default, 20, [new ShopLot(2, part, 90)], null, default, default, [], [], null).Write(w);
+            var r = new PacketReader(w.Span);
+            var read = ShopView.Read(ref r, Data)!;
+            Assert.Equal((part, ShopKind.Stall, (ushort)3), (read.Lots[0].Item, read.Kind, read.Frame));
             Assert.True(r.Complete);
         }
     }

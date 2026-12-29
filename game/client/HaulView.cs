@@ -4,12 +4,13 @@ using System.Linq;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
 using NVector3 = System.Numerics.Vector3;
 
 namespace Cloudwall.Game.Client;
 
 /// <summary>Works out what the E key would do with logs and carts, and does it.</summary>
-public sealed class HaulView(ClientSession session, FlyerField? flyers = null)
+public sealed class HaulView(ClientSession session, FlyerField? flyers = null, StallField? stalls = null)
 {
     private const float LiftReach = 1.8f, CartReach = 1.4f;
 
@@ -62,6 +63,12 @@ public sealed class HaulView(ClientSession session, FlyerField? flyers = null)
         if (flyers is { InReach: { } wild })
         {
             (Prompt, _act) = (flyers.Prompt, () => session.Grab(wild));
+            return;
+        }
+        // Traders on islands. On land, others can be nearer.
+        if (me.Frame != 0 && stalls is { Prompt: not "" })
+        {
+            (Prompt, _act, _other) = (stalls.Prompt, stalls.Act, stalls.Other);
             return;
         }
         if (me.Frame != 0 && !me.Climbing)
@@ -244,10 +251,15 @@ public sealed class HaulView(ClientSession session, FlyerField? flyers = null)
     {
         if (session.Terrain is not { } ground)
             return false;
+        if (stalls is { Prompt: not "" })
+        {
+            (Prompt, _act, _other) = (stalls.Prompt, stalls.Act, stalls.Other);
+            return true;
+        }
         float nearest = TradeRules.Reach - 0.3f;
         foreach (var c in session.Creatures.Values)
-            if (c.Kind == CreatureKind.Trader && c.Frame == me.Frame && c.PositionAt(tick, ground) - me.Position is var to && to.Length() < nearest && NVector3.Dot(to, forward) > 0.4f * to.Length())
-                (nearest, Prompt, _act) = (to.Length(), "E: talk to the trader", () => session.Talk(c.Id));
+            if (c is { Kind: CreatureKind.Trader, Looks: Caravan } && !session.Shops.ContainsKey(c.Id) && c.Frame == me.Frame && c.PositionAt(tick, ground) - me.Position is var to && to.Length() < nearest && NVector3.Dot(to, forward) > 0.4f * to.Length())
+                (nearest, Prompt, _act) = (to.Length(), "E: trade", () => session.Talk(c.Id));
         return _act != null;
     }
 
@@ -285,6 +297,6 @@ public sealed class HaulView(ClientSession session, FlyerField? flyers = null)
         : o.Kind == ObjectKind.Drop && !o.Items.Empty && session.Data.Items[o.Items.Item].Large;
 
     /// <summary>Whatever has a name of its own is called by it.</summary>
-    private string NameOf(in ItemStack stack) => stack.Find.Grade >= FindGrade.Relic ? session.Data.NameOf(stack) : "the " + session.Data.KindOf(stack).Name.ToLowerInvariant();
+    private string NameOf(in ItemStack stack) => stack.Find.Rare ? session.Data.NameOf(stack) : "the " + session.Data.KindOf(stack).Name.ToLowerInvariant();
     private string NameOf(ushort item) => "the " + session.Data.Items[item].Name.ToLowerInvariant();
 }

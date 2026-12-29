@@ -36,7 +36,7 @@ public abstract class TownTests(IslandTheme theme, ITestOutputHelper output)
             foreach (var (at, reach) in town.Levels)
                 if (!walker.Reached(at, reach, 0.15f))
                     problems.Add($"{theme} {i}: no way up to the floor at {at} ({lay.Web}, {lay.Relief})");
-            foreach (var (at, _) in town.Stands)
+            foreach (var (at, _, _) in town.Stands)
                 if (!walker.Reached(new Vector3(at.X, lay.Above(at), at.Y), 0.8f, 0.5f))
                     problems.Add($"{theme} {i}: no way to the stand at {at} ({lay.Web}, {lay.Relief})");
             Interlocked.Add(ref chests, town.Chests.Count);

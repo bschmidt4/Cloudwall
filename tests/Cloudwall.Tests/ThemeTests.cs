@@ -152,14 +152,20 @@ public sealed class ThemeTests
         s.Server.PutAboard(ann.LocalId, island.Id, new Vector3(front.X, island.Shape.GroundAt(front.X, front.Y) + 0.05f, front.Y));
         ann.GiveItem(LivingTests.Real.Trade!.Coin.Index, 50);
         s.Run(30);
-        ann.Talk(party.Trader.Id);
-        s.Run(6);
-        Assert.NotNull(ann.Wares);
-        var (item, count) = party.Stock.First(l => l.Count > 0 && TradeRules.Cost(l.Item, 1) <= 50 && l.Item.Holds == 0);
-        ann.Buy(item.Index, 1);
-        s.Run(6);
-        Assert.Equal(1, ann.Pack.CountOf(item.Index));
-        Assert.True(ann.Pack.CountOf(LivingTests.Real.Trade.Coin.Index) < 50);
+        for (int i = 0; i < 200 && !(ann.Shops.GetValueOrDefault(party.Trader.Id) is { } v && v.Lots.Any(l => l.Cost <= 50 && LivingTests.Real.Items[l.Item.Item].Holds == 0)); i++)
+        {
+            // Without a stall they show one thing at a time.
+            if (i % 5 == 4 && ann.Shops.GetValueOrDefault(party.Trader.Id) is { Kind: ShopKind.Hands } holds)
+                ann.Next(holds);
+            s.Run(15);
+        }
+        var shop = ann.Shops[party.Trader.Id];
+        Assert.Equal((island.Id, party.Counter != null ? ShopKind.Stall : ShopKind.Hands), (shop.Frame, shop.Kind));
+        var lot = shop.Lots.First(l => l.Cost <= 50 && LivingTests.Real.Items[l.Item.Item].Holds == 0);
+        ann.Buy(shop, lot);
+        s.Run(8);
+        Assert.Equal(lot.Item.Count, ann.Pack.CountOf(lot.Item.Item));
+        Assert.Equal(50 - lot.Cost, ann.Pack.CountOf(LivingTests.Real.Trade.Coin.Index));
         // They are still at their stall much later, and people walk about without getting into walls.
         for (int i = 0; i < 40; i++)
         {
@@ -275,7 +281,13 @@ public sealed class ThemeTests
         ann.Talk(trader.Trader.Id);
         s.Run(10);
         Assert.Equal([TradeResult.Beneath], heard);
-        Assert.Null(ann.Wares);
+        if (ann.Shops.GetValueOrDefault(trader.Trader.Id) is { } shop)
+        {
+            Assert.True(shop.Kind == ShopKind.Stall || shop.Lots.Count == 0);
+            ann.HandIn(shop, 0);
+            s.Run(8);
+            Assert.Equal([TradeResult.Beneath, TradeResult.Beneath], heard);
+        }
         s.Run(300);
         Assert.Equal(0, hurt);
         Assert.All(herd.All.Values, c => Assert.Equal(WorldCreatures.Mood.Calm, c.Mood));

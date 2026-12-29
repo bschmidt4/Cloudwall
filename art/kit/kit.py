@@ -2520,6 +2520,293 @@ def Figure(m):
     m.box(0, -.12, .04, .8, .1, .9, "Stone.Rock", .9, bevel=.03)
 
 
+# --- What traders on the road carry along ---
+
+def scallops(m, x0, x1, z, top, mats, long=.12, back=False, tint=1.0):
+    """The lower edge of a cloth, cut into round tongues of two colors."""
+    n = max(2, round((x1 - x0) / .16))
+    for i in range(n):
+        a, b = x0 + (x1 - x0) * i / n, x0 + (x1 - x0) * (i + 1) / n
+        line = [(a, top)] + [(a + (b - a) * k / 5, top - long * .45 - long * .55 * math.sin(k / 5 * math.pi)) for k in range(6)] + [(b, top)]
+        m.slab(line, .012, mats[i % len(mats)], tint, z=z)
+
+
+# The stand of traders. All of it folds into a case: every part here turns on a hinge, which is its origin. These are the parts at +X; the other half
+# is their mirror image. StandModel.cs puts them together and moves them.
+
+@model(ground=False, reach=.3)
+def StandTop(m):
+    """Half of the table, 0.95 by 0.68 meters, with a deep rim that all the rest folds into. The hinge to the other half is at its lower inner edge."""
+    for i in range(4):
+        m.box(.475, .075, (i - 1.5) * .165, .945, .035, .16, "Planks.Wood", .9 + .1 * (i % 2), bevel=.006)
+    for t in (-1, 1):
+        m.box(.475, 0, t * .331, .95, .11, .018, "Planks.Wood", bevel=.005)
+    m.box(.941, 0, 0, .018, .11, .66, "Planks.Wood", bevel=.005)
+    for z in (-.22, 0, .22):
+        m.tube([(.012, .008, z - .045), (.012, .008, z + .045)], .011, "Iron.White", 6)
+        m.box(.05, .009, z, .07, .006, .05, "Iron.White", bevel=0)
+    # Corners of brass, and the brackets of the pole
+    for t in (-1, 1):
+        m.box(.925, -.002, t * .334, .055, .114, .02, "Iron.White", (1.8, 1.4, .7), bevel=.004)
+    m.box(.93, .025, -.35, .05, .06, .03, "Iron.White", bevel=.004)
+    # The cloth on it
+    m.cloth(lambda u, v: (u * .95, .1135 + .002 * math.sin(u * 11 + v * 9), (v - .5) * .62), 8, 4, "Canvas.Accent", size=(.95, .65), thick=-.003)
+    for z in (-.255, .255):
+        m.cloth(lambda u, v, z=z: (u * .95, .1175, z + (v - .5) * .045), 4, 1, "Canvas.Wall", size=(.95, .05), thick=-.002)
+    scallops(m, 0, .94, .347, .108, ("Canvas.Accent", "Canvas.Wall"), .085)
+
+
+@model(ground=False, reach=.3)
+def StandDrape(m):
+    """The end of the cloth, that hangs down at the side."""
+    m.cloth(lambda u, v: (.004 + .02 * v + .008 * math.sin(u * 13) * v, -.3 * v, (u - .5) * .62), 8, 4, "Canvas.Accent", size=(.65, .3), thick=.004)
+    m.cloth(lambda u, v: (.03 + .008 * math.sin(u * 13), -.24 - .035 * v, (u - .5) * .62), 8, 1, "Canvas.Wall", size=(.65, .04), thick=.003)
+
+
+@model(ground=False, reach=.3)
+def StandLegs(m):
+    """Two crossed legs in one piece. They hang down from a bar."""
+    m.tube([(0, 0, -.3), (0, 0, .3)], .017, "Planks.Wood", 7)
+    for t in (-1, 1):
+        m.tube([(-t * .008, 0, t * .27), (-t * .008, -.86, -t * .29)], .019, "Planks.Wood", 7)
+        m.tube([(-t * .008, -.8, -t * .272), (-t * .008, -.865, -t * .292)], .022, "Iron.White", 7)
+    m.tube([(-.022, -.415, 0), (.022, -.415, 0)], .016, "Iron.White", 7)
+    m.tube([(0, -.66, -.17), (0, -.66, .17)], .012, "Planks.Wood", 6)
+
+
+@model(ground=False, reach=.3)
+def StandBoard(m):
+    """Half of the board for notes. It hangs down from its upper edge."""
+    for i in range(3):
+        m.box(.42, -.1625 - i * .16, 0, .78, .155, .016, "Planks.Wood", .78 + .1 * ((i * 2) % 3), bevel=.004)
+    for y in (-.027, -.507):
+        m.box(.42, y, 0, .82, .03, .028, "Planks.Wood", bevel=.005)
+    for x in (.022, .815):
+        m.box(x, -.485, 0, .028, .47, .028, "Planks.Wood", bevel=.005)
+    for x in (.15, .68):
+        m.tube([(x - .035, .005, 0), (x + .035, .005, 0)], .012, "Iron.White", 6)
+
+
+@model(ground=False, reach=.3)
+def StandPole(m):
+    """The lower part of a pole, that turns around its foot. The upper one slides out of it."""
+    m.tube([(0, -.02, 0), (0, .86, 0)], .021, "Planks.Wood", 8)
+    for y in (.01, .84):
+        m.tube([(0, y - .02, 0), (0, y + .02, 0)], .025, "Iron.White", 8)
+
+
+@model(ground=False, reach=.3)
+def StandPoleTop(m):
+    m.tube([(0, 0, 0), (0, .85, 0)], .015, "Planks.Wood", 8, 1.12)
+    m.tube([(0, .83, 0), (0, .87, 0)], .021, "Iron.White", 8)
+    m.ball(0, .9, 0, .027, "Canvas.White", GOLD, 8, 6)
+
+
+@model(ground=False, reach=.3)
+def StandBar(m):
+    """Half of the bar at the back that carries the roof. It reaches inward from the top of the pole."""
+    m.tube([(.03, 0, 0), (-.925, 0, 0)], .013, "Planks.Wood", 7)
+    m.tube([(0, 0, 0), (0, 0, .075)], .012, "Iron.White", 7)
+    m.tube([(-.9, 0, 0), (-.928, 0, 0)], .017, "Iron.White", 7)
+
+
+@model(ground=False, reach=.3)
+def StandArm(m):
+    """Holds the roof up at the side. It reaches forward."""
+    m.tube([(0, 0, 0), (0, 0, .86)], .011, "Planks.Wood", 7)
+    for z in (0, .85):
+        m.ball(0, 0, z, .017, "Iron.White", 1, 7, 5)
+
+
+@model(ground=False, reach=.3)
+def StandCloth(m):
+    """Half of the roof, 1 meter from the back to the front, along +Z."""
+    n = 3.5
+    for i in range(4):
+        a, b = min(n, i - .5 + 0) if i else 0, min(n, i + .5)
+        a, b = -.925 + a / n * .985, -.925 + b / n * .985
+        m.cloth(lambda u, v, a=a, b=b: (a + (b - a) * u, -.03 * math.sin(v * math.pi) * (1 - .4 * abs((a + (b - a) * u + .925) / .985)), v), 2, 7, "Canvas.Accent" if i % 2 else "Canvas.Wall", size=(.28, 1), thick=-.007)
+
+
+@model(ground=False, reach=.3)
+def StandRoll(m):
+    """The same cloth, rolled up."""
+    n = 3.5
+    for i in range(4):
+        a, b = (0 if i == 0 else i - .5), min(n, i + .5)
+        m.tube([(-.925 + a / n * .985, 0, 0), (-.925 + b / n * .985, 0, 0)], .042 + .0006 * (i % 2), "Canvas.Accent" if i % 2 else "Canvas.Wall", 14)
+    for k in range(3):
+        m.tube([(.061 + .002 * k, .028 - .012 * k, 0), (.064 + .002 * k, .028 - .012 * k, 0)], .008, "Canvas.Wall", 6, .7)
+
+
+@model(ground=False, reach=.3)
+def StandClothPlain(m):
+    """The same in one color, with a border at the front and the side."""
+    def sag(x, v):
+        return -.03 * math.sin(v * math.pi) * (1 - .4 * abs((x + .925) / .985))
+    for a, b, c, d, mat in ((-.925, -.08, 0, .84, "Canvas.Accent"), (-.08, .06, 0, 1, "Canvas.Wall"), (-.925, -.08, .84, 1, "Canvas.Wall")):
+        m.cloth(lambda u, v, a=a, b=b, c=c, d=d: (a + (b - a) * u, sag(a + (b - a) * u, c + (d - c) * v), c + (d - c) * v), 4, 6, mat, size=(b - a, d - c), thick=-.007)
+
+
+@model(ground=False, reach=.3)
+def StandClothBands(m):
+    """The same with broad bands from side to side."""
+    for i in range(5):
+        m.cloth(lambda u, v, i=i: (-.925 + .985 * u, -.03 * math.sin((i + v) / 5 * math.pi) * (1 - .4 * u), (i + v) / 5), 6, 2, "Canvas.Wall" if i % 2 else "Canvas.Accent", size=(.985, .2), thick=-.007)
+
+
+@model(ground=False, reach=.3)
+def StandRollPlain(m):
+    m.tube([(-.925, 0, 0), (-.08, 0, 0)], .042, "Canvas.Accent", 14)
+    m.tube([(-.08, 0, 0), (.06, 0, 0)], .0426, "Canvas.Wall", 14)
+
+
+@model(ground=False, reach=.3)
+def StandEdge(m):
+    """Half of the bar at the front of the roof."""
+    m.tube([(.06, 0, 0), (-.925, 0, 0)], .012, "Planks.Wood", 7)
+    m.ball(.07, 0, 0, .018, "Canvas.White", GOLD, 7, 5)
+
+
+@model(ground=False, reach=.3)
+def StandValance(m):
+    """What hangs down from the edge of the roof."""
+    scallops(m, -.925, .06, 0, 0, ("Canvas.Wall", "Canvas.Accent"), .15)
+
+
+@model(ground=False, reach=.3)
+def StandPlate(m):
+    """Where others put what they want to sell."""
+    m.cloth(lambda u, v: ((u - .5) * .4, .004, (v - .5) * .44), 2, 2, "Canvas.White", size=(.4, .44), thick=-.003)
+    m.lathe([(0, .008), (.13, .01), (.185, .024), (.19, .032), (.175, .03), (.12, .018), (0, .016)], "Iron.White", 18, (1.9, 1.45, .7))
+
+
+@model(ground=False, reach=.3)
+def StandLantern(m):
+    """Hangs from its ring."""
+    m.tube([(0, .01, 0), (0, -.11, 0)], .006, "Iron.White", 4)
+    lantern(m, 0, -.31, 0, .6)
+
+
+@model(ground=False, reach=.3)
+def StandStrap(m):
+    """A belt around the whole case, which stands on its end. Lies in the plane of X and Z."""
+    ring = [(-.122, 0, -.4), (-.09, 0, -.5), (.09, 0, -.5), (.122, 0, -.4), (.122, 0, .34), (.1, 0, .362), (-.1, 0, .362), (-.122, 0, .34), (-.122, 0, -.4)]
+    for a, b in zip(ring, ring[1:]):
+        l, yaw = math.hypot(b[0] - a[0], b[2] - a[2]), math.atan2(b[0] - a[0], b[2] - a[2])
+        with m.at((a[0] + b[0]) / 2, 0, (a[2] + b[2]) / 2, yaw=yaw):
+            m.box(0, -.02, 0, .008, .04, l + .006, "Planks.Dark", .7, bevel=0)
+    for s in (-1, 1):
+        m.box(s * .13, -.032, .1, .012, .064, .055, "Iron.White", (1.8, 1.4, .7), bevel=.004)
+
+
+@model(dark=.35)
+def TradeRug(m):
+    """1.9 by 1.2 meters, woven in stripes, with a border and fringes."""
+    for i, (w, d, mat, tint) in enumerate(((1.8, 1.2, "Canvas.Accent", 1), (1.68, 1.08, "Canvas.Wall", 1), (1.6, 1.0, "Canvas.Accent", .7), (1.5, .9, "Canvas.Accent", 1))):
+        m.box(0, 0, 0, w, .012 + .004 * i, d, mat, tint, bevel=0)
+    for k in range(5):
+        x = (k - 2) * .29
+        for f, mat, tint, up in ((1, "Canvas.Wall", 1, .0265), (.64, "Canvas.Accent", .55, .0285), (.3, "Canvas.White", 1, .0305)):
+            q, r = .12 * f, .3 * f
+            m.add([(x - q, up, 0), (x, up, r), (x + q, up, 0), (x, up, -r)], [([0, 1, 2, 3], [(0, 0), (.2, 0), (.2, .2), (0, .2)])], mat, tint)
+    for t in (-1, 1):
+        for k in range(12):
+            x = (k - 5.5) * .125
+            m.add([(x - .05, .027, t * .43), (x, .027, t * .36), (x + .05, .027, t * .43)], [(([0, 2, 1] if t > 0 else [0, 1, 2])[::-1], [(0, 0), (.1, 0), (.05, .1)])], "Canvas.Wall")
+    for s in (-1, 1):
+        for i in range(19):
+            with m.at(s * .9, .002, (i - 9) * .063, yaw=rnd.uniform(-.25, .25)):
+                m.box(s * .04, 0, 0, .09, .01, .028, "Canvas.White", rnd.uniform(.85, 1), bevel=0)
+
+
+@model(reach=.5)
+def TradePack(m):
+    """What someone carries on their back: a frame with a large bag, a rolled blanket on top, and whatever hangs from it. 0.6 meters tall. The back is at -Z."""
+    for s in (-1, 1):
+        m.tube([(s * .17, 0, -.13), (s * .165, .62, -.13)], .016, "Timber.Wood", 6)
+    for y in (.06, .56):
+        m.tube([(-.2, y, -.13), (.2, y, -.13)], .014, "Timber.Wood", 5)
+    m.box(0, .03, .015, .37, .42, .25, "Canvas.Wall", (.85, .78, .68), bevel=.06, taper=.9)
+    def flap(u, v):
+        x, t = (u - .5) * .37, v * .34
+        y, z = (.462 - .02 * abs(x) * 4, -.11 + t * 1.15) if t < .235 else (.462 - (t - .235) * 1.75, .16 + .012 * math.sin(u * 9))
+        return (x, y, z)
+    m.cloth(flap, 5, 8, "Canvas.Accent", size=(.36, .36), thick=-.012)
+    for x in (-.1, .1):
+        m.box(x, .2, .148, .028, .25, .012, "Planks.Dark", .7, bevel=0)
+        m.box(x, .27, .155, .042, .034, .01, "Iron.White", (1.8, 1.4, .7), bevel=0)
+    m.box(0, .06, .15, .22, .13, .07, "Canvas.Wall", (.75, .68, .6), bevel=.025)
+    # The rolled blanket
+    m.tube([(-.25, .56, .0), (.25, .56, .0)], .085, "Canvas.Accent", 10, .92)
+    for s in (-1, 1):
+        with m.at(s * .25, .56, 0, roll=-s * TAU / 4):
+            m.lathe([(.085, 0), (.055, .006), (.055, 0), (.03, .006), (0, .006)], "Canvas.Wall", 10, lid=False)
+        m.tube([(s * .13, .56 + .09 * math.cos(a), .09 * math.sin(a)) for a in [k * TAU / 10 for k in range(11)]], .011, "Planks.Dark", 4, .7, ends=False)
+    # A pan, a bottle and straps
+    with m.at(.215, .3, .02, roll=-.12, yaw=TAU / 4):
+        m.lathe([(0, 0), (.075, .004), (.085, .028)], "Iron.White", 10, .55, z=.0)
+    jar(m, -.215, .08, .03, .045, .15, (.45, .75, .5))
+    for s in (-1, 1):
+        m.tube([(s * .1, .5, -.14), (s * .12, .42, -.2), (s * .13, .2, -.19), (s * .12, .08, -.14)], .015, "Planks.Dark", 5, .65)
+
+
+@model(reach=.8)
+def TradeTent(m):
+    """A small tent for one, open to the front (+Z): 2.2 meters wide, 1.5 tall. Inside lies a bed along X."""
+    top = [(-.86, .0), (-.7, .42), (-.35, .98), (.12, 1.38), (.62, 1.42), (1.12, 1.3)]
+    n, wide = 7, 2.2
+    for i in range(n):
+        mat = "Canvas.Accent" if i % 2 == 0 else "Canvas.Wall"
+        def sheet(u, v, i=i):
+            x = (i + u) / n - .5
+            k = min(len(top) - 1.001, v * (len(top) - 1))
+            a, b, f = top[int(k)], top[int(k) + 1], k % 1
+            z, y = a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f
+            return (x * wide, y - .05 * math.sin((x + .5) * math.pi) * math.sin(v * math.pi), z)
+        m.cloth(sheet, 2, 10, mat, size=(.3, 2.6), thick=-.012)
+    # The sides, down to the ground
+    for s in (-1, 1):
+        line = [(-.86, -.1), (-.86, 0)] + top[1:4] + [(.3, .75), (.38, -.1)]
+        points = [(s * wide / 2, y, z) for z, y in line]
+        corners = list(range(len(points)))
+        uv = [(z, y) for z, y in line]
+        m.add(points, [(corners, uv), (corners[::-1], uv[::-1])], "Canvas.Accent", .9, smooth=False)
+        m.tube([(s * 1.08, -.15, 1.1), (s * 1.08, 1.4, 1.1)], .024, "Timber.Wood", 6)
+        m.tube([(s * 1.08, 1.36, 1.1), (s * 1.35, .0, 1.75)], .007, "Canvas.White", 4, (.8, .7, .5), ends=False)
+        m.box(s * 1.35, -.08, 1.75, .03, .16, .03, "Timber.Wood", bevel=.005)
+    m.tube([(-1.14, 1.32, 1.1), (1.14, 1.32, 1.1)], .02, "Timber.Wood", 6)
+    scallops(m, -wide / 2, wide / 2, 1.125, 1.3, ("Canvas.Wall", "Canvas.Accent"), .15)
+    # The bed
+    m.box(0, 0, .72, 1.95, .06, .66, "Canvas.Wall", .85, bevel=.025)
+    for i in range(6):
+        m.box((i - 2.5) * .3, .055, .72, .03, .012, .62, "Canvas.White", .85, bevel=0)
+    m.box(-.8, .055, .72, .3, .09, .46, "Canvas.White", bevel=.04)
+    # What they keep dry behind it
+    m.box(.55, 0, -.25, .42, .3, .34, "Planks.Wood", bevel=.015)
+    m.box(-.35, 0, -.25, .4, .34, .32, "Canvas.White", (.8, .7, .55), bevel=.09, taper=.7)
+    m.tube([(.3, 1.3, .3), (.3, 1.18, .3)], .006, "Iron.White", 4)
+    lantern(m, .3, .98, .3, .6)
+
+
+@model(ground=False, dark=.2)
+def TradeNote(m):
+    """A note, 0.24 by 0.31 meters, with writing on its front (+Z). Its middle is at the origin."""
+    def sheet(u, v):
+        x, y = (u - .5) * .24, (.5 - v) * .31
+        curl = max(0, u + v - 1.55) ** 2 * .35 + max(0, .35 - u - v) ** 2 * .2
+        return (x + .004 * math.sin(v * 17), y, .004 + curl + .004 * math.sin(u * 5 + v * 4))
+    m.cloth(sheet, 6, 8, "Plaster.White", (1.05, .95, .74), size=(.24, .31), thick=-.002)
+    for i in range(6):
+        long = (.12, .17, .15, .17, .16, .08)[i]
+        y = .1 - i * .031 - (.02 if i > 0 else 0)
+        for k in range(3):
+            a, b = -.085 + long * k / 3, -.085 + long * (k + .8) / 3
+            thick = .0075 if i == 0 else .0045
+            m.add([(a, y - thick, .0125), (b, y - thick, .0125), (b, y + thick, .0125), (a, y + thick, .0125)], [([0, 1, 2, 3], [(0, 0), (.05, 0), (.05, .01), (0, .01)])], "Plaster.White", (.22, .15, .12), smooth=False)
+    m.lathe([(0, .012), (.021, .012), (.024, .006), (.02, 0)], "Canvas.White", 9, (.75, .1, .08), x=.07, y=-.112, z=0)
+
+
 # --- How much light reaches each corner -----------------------------------------------------------
 
 def shade(thing, mesh):

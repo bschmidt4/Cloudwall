@@ -42,7 +42,6 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
     private (MakingInfo Job, double Since)? _job;
     private LineState _line;
     private uint _chest;
-    private bool _trading;
     private int _left;
 
     public SoundField() : this(null!, null!, _ => null, _ => false) { }
@@ -65,7 +64,6 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
         session.Learned += OnLearned;
         session.Revealed += OnRevealed;
         session.ChestChanged += OnChest;
-        session.WaresChanged += OnWares;
         session.Dealt += OnDealt;
         session.BuildRefused += OnRefused;
         session.ObjectChanged += OnObject;
@@ -97,7 +95,6 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
         session.Learned -= OnLearned;
         session.Revealed -= OnRevealed;
         session.ChestChanged -= OnChest;
-        session.WaresChanged -= OnWares;
         session.Dealt -= OnDealt;
         session.BuildRefused -= OnRefused;
         session.ObjectChanged -= OnObject;
@@ -297,12 +294,6 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
             return;
         Sounds.Flat(session.ChestId != 0 ? "chest-opens" : "chest-closes", 2f);
         _chest = session.ChestId;
-    }
-
-    private void OnWares()
-    {
-        if (session.Wares != null != _trading)
-            Sounds.Flat((_trading = !_trading) ? "ui-open" : "ui-close");
     }
 
     private void OnDealt(TradeResult result, int coins) => Sounds.Flat(result is TradeResult.Bought or TradeResult.Sold or TradeResult.Paid or TradeResult.Thanks or TradeResult.Ate or TradeResult.TollPaid ? "coins" : result is TradeResult.Gift or TradeResult.FoundAll or TradeResult.RaceWon or TradeResult.CreptUp or TradeResult.Revered or TradeResult.Listened or TradeResult.Overheard or TradeResult.Reconciled ? "ui-learned"

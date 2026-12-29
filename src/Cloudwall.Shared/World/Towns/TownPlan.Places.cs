@@ -398,9 +398,8 @@ public sealed partial class TownPlan
         for (int i = 0; i < 3; i++)
             Scatter(new Vector2(1.8f, 1.5f), 0.8f, m =>
             {
-                Goods.Stall(m, _style);
-                var at = m.Place(new Vector3(0f, 0f, -0.4f));
-                _stands.Add((new Vector2(at.X, at.Z), m.Facing));
+                Goods.Stall(m, _style, sells: true);
+                _stands.Add(Stand.Behind(m));
             }, 40, (wall + 2f) / _room, faces: ToMiddle);
         for (int i = (int)(_room * 0.35f); i > 0; i--)
             switch (_dice.Next(4))

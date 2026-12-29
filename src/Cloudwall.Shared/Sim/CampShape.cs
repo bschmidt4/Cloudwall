@@ -2,18 +2,33 @@ using System.Numerics;
 
 namespace Cloudwall.Shared.Sim;
 
-/// <summary>What stands in the camps of hostile people. The position is the middle of its foot.</summary>
-public enum CampThing : byte { Tent, Stakes, Banner }
+/// <summary>What stands in the camps of hostile people, and what traders put up where they are. The position is the middle of its foot.</summary>
+public enum CampThing : byte
+{
+    Tent, Stakes, Banner,
+    /// <summary>A folding table on which a trader lays what they sell. Its front, where others stand, is +Z.</summary>
+    Stand,
+    /// <summary>The same for one who has no animal and sits behind it.</summary>
+    Rug,
+    /// <summary>What such a trader carries on their back.</summary>
+    Pack,
+    /// <summary>A small tent for one, open toward +Z. Only its back is solid, so whoever sleeps in it can be reached.</summary>
+    Shelter,
+}
 
 public static class CampShape
 {
-    public const int Things = 3;
+    public const int Things = 7;
 
     /// <summary>Across, up and along.</summary>
     public static Vector3 SizeOf(byte thing) => (CampThing)thing switch
     {
-        CampThing.Tent => new Vector3(2.8f, 2f, 3.4f), CampThing.Stakes => new Vector3(3f, 1.5f, 0.5f), _ => new Vector3(0.2f, 4.2f, 0.2f),
+        CampThing.Tent => new Vector3(2.8f, 2f, 3.4f), CampThing.Stakes => new Vector3(3f, 1.5f, 0.5f), CampThing.Banner => new Vector3(0.2f, 4.2f, 0.2f),
+        CampThing.Stand => new Vector3(1.9f, 0.86f, 0.75f), CampThing.Rug => new Vector3(1.9f, 0.03f, 1.2f), CampThing.Pack => new Vector3(0.42f, 0.6f, 0.34f), _ => new Vector3(2.1f, 1.1f, 0.7f),
     };
+
+    /// <summary>Whether it is made of cloth that has the colors of a trader.</summary>
+    public static bool IsDyed(byte thing) => (CampThing)thing is CampThing.Stand or CampThing.Rug or CampThing.Pack or CampThing.Shelter;
 
     /// <summary>How far a point is from the outside of a box that stands somewhere.</summary>
     public static float DistanceTo(Vector3 size, in ObjectPose pose, Vector3 point)

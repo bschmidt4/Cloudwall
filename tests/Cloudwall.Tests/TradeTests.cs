@@ -20,8 +20,11 @@ public sealed class TradeTests
     private static Vector3 Field => BeastTests.Field;
     private static ItemKind Item(string id) => Data.Find(id)!;
 
+    /// <summary>Some who are like most others: one guard with a sword, and one mule.</summary>
+    internal static readonly uint Pair = Enumerable.Range(1, 10000).Select(i => (uint)i << 4 | (uint)Biome.Meadow).First(look => new Caravan(look) is { Guards: 1, Mules: 1, Wealth: 1 } c && c.ArmsOf(CreatureKind.Guard, 0).Weapon.Family == FindSort.Blade);
+
     /// <summary>Straight ways through the open field, one behind the other.</summary>
-    private static RoadMap Roads(float length = 60f, int starts = 0, LandMap? land = null)
+    internal static RoadMap Roads(float length = 60f, int starts = 0, LandMap? land = null)
     {
         Vector2 middle = new(Field.X, Field.Z), a = middle - new Vector2(length / 2f, 0f), b = middle + new Vector2(length / 2f, 0f), c = b + new Vector2(0f, 1200f);
         return RoadMap.Create((land ?? GatherTests.Land).Id, [new("A", a.X, a.Y), new("B", b.X, b.Y), new("C", c.X, c.Y)], starts, [new RoadWay(0, 1, [a, middle, b])]);
@@ -37,10 +40,51 @@ public sealed class TradeTests
         foreach (var (item, count) in pack)
             ann.GiveItem(Item(item).Index, count);
         s.Run(5);
-        ann.Talk(party.Trader!.Id);
-        s.Run(5);
-        Assert.NotNull(ann.Wares);
+        // On islands they stay in one place, and have everything on their counter at once.
+        party.Post = (party.Trader!.Trail.At(s.Server.CurrentTick), 0f);
+        party.Trader.Home = party.Post.Value.At;
+        party.Counter = 0f;
+        s.Run(15);
+        Assert.NotNull(Seen(ann));
         return (s, ann, party);
+    }
+
+    private static ShopView? Seen(ClientSession c) => c.Shops.Values.SingleOrDefault();
+
+    /// <summary>Clears the counter, and puts something onto it.</summary>
+    private static void Lay(Session s, WorldCreatures.Party party, params (string Item, int Count)[] goods)
+    {
+        party.Stock.Clear();
+        party.Rare = default;
+        Array.Clear(party.Shop!.Lots);
+        for (int i = 0; i < goods.Length; i++)
+            party.Shop.Lots[i] = (GameData.New(Item(goods[i].Item), goods[i].Count), TradeRules.Cost(Item(goods[i].Item), goods[i].Count));
+        party.Shop.Changed();
+        s.Run(8);
+    }
+
+    /// <summary>Other work than there was before.</summary>
+    private static void Hang(Session s, WorldCreatures.Party party, params Job[] jobs)
+    {
+        party.Offers.Clear();
+        party.Offers.AddRange(jobs);
+        party.Shop!.Notes.Clear();
+        party.Shop.Notes.AddRange(jobs.Select(j => (j, 0u)));
+        party.Shop.Changed();
+        s.Run(8);
+    }
+
+    private static ShopLot Lot(ClientSession c, string item) => Seen(c)!.Lots.First(l => l.Item.Item == Item(item).Index);
+    private static int Slot(ClientSession c, string item) => Enumerable.Range(0, c.Pack.Slots.Count).First(i => c.Pack.Slots[i].Item == Item(item).Index && !c.Pack.Slots[i].Empty);
+
+    /// <summary>Offers something, and agrees to whatever they say.</summary>
+    private static void Sell(Session s, ClientSession c, int slot, int count)
+    {
+        c.Offer(Seen(c)!, slot, count);
+        for (int i = 0; i < 90 && Seen(c)!.Offer is not { Worth: > 0 }; i++)
+            s.Run(1);
+        c.Accept(Seen(c)!);
+        s.Run(8);
     }
 
     private static int Count(ClientSession c, string item) => c.Pack.CountOf(Item(item).Index);
@@ -149,7 +193,7 @@ public sealed class TradeTests
         foreach (var job in jobs)
             job.Write(w);
         var r = new PacketReader(w.Span);
-        Assert.Equal(jobs, Wares.ReadJobs(ref r));
+        Assert.Equal(jobs, Job.ReadAll(ref r));
         Assert.True(r.Complete);
         Assert.Equal(jobs, Job.Load("Dance,x,1,1,1,0,0;" + text + ";Hunt,Wolf,many,1,1,0,0;;Hunt"));
     }
@@ -232,88 +276,134 @@ public sealed class TradeTests
     // --- Dealing --------------------------------------------------------------------------------
 
     [Fact]
-    public void Talking_makes_them_stand_and_show_what_they_have()
+    public void Someone_with_a_stall_has_everything_out_and_looks_at_whoever_comes()
     {
-        var (s, ann, party) = Meet();
-        Assert.Equal((party.Purse, party.Stock.Count, Rules.Jobs.Offers, Rules.Wants), (ann.Wares!.Purse, ann.Wares.Stock.Count, ann.Wares.Jobs.Count, ann.Wares.Wants.Count));
-        var at = party.Trader!.Trail.At(s.Server.CurrentTick);
+        var (s, ann, party) = Meet(pack: [("coin", 50)]);
+        Assert.Equal((ShopKind.Stall, ShopPhase.Open, party.Purse, Rules.Wants), (Seen(ann)!.Kind, Seen(ann)!.Phase, Seen(ann)!.Purse, Seen(ann)!.Wants.Count));
+        Assert.Equal((ShopShape.Room(ShopKind.Stall), Math.Min(ShopShape.Notes, Rules.Jobs.Offers)), (Seen(ann)!.Lots.Count, Seen(ann)!.Notes.Count));
+        Assert.DoesNotContain(ann.Objects.Values, o => o.Kind == ObjectKind.Camp);
         s.Run(300);
-        Assert.InRange(Vector2.Distance(at, party.Trader.Trail.At(s.Server.CurrentTick)), 0f, 1.5f);
-        // They look at whom they talk to.
+        Assert.InRange(Vector2.Distance(party.Post!.Value.At, party.Trader!.Trail.At(s.Server.CurrentTick)), 0f, 0.6f);
         var me = ann.Predicted.Position;
         Assert.Equal(0f, MathF.IEEERemainder(party.Trader.Trail.Latest.Facing - Leg.FacingTo(party.Trader.Trail.Latest.To, new Vector2(me.X, me.Z)), MathF.Tau), 0.4f);
-        ann.LeaveTrader();
-        Assert.Null(ann.Wares);
-        s.Run(150);
-        Assert.Null(ann.Wares);
-        Assert.True(party.Trader.Trail.At(s.Server.CurrentTick).X > at.X + 2f);
-        // Whoever walks away ends it too.
-        s.Server.MoveTo(ann.LocalId, Field + new Vector3(party.Trader.Trail.At(s.Server.CurrentTick).X - Field.X, 0.05f, 2f));
-        s.Run(5);
-        ann.Talk(party.Trader.Id);
-        s.Run(5);
-        Assert.NotNull(ann.Wares);
+        // Nobody buys anything from far away.
+        Lay(s, party, ("arrow", 20));
+        var view = Seen(ann)!;
         s.Server.MoveTo(ann.LocalId, Field + new Vector3(0f, 0.05f, 40f));
         s.Run(5);
-        Assert.Null(ann.Wares);
-        // From there nobody can talk to them, nor to anything else.
-        ann.Talk(party.Trader.Id);
-        ann.Talk(party.Guard!.Id);
-        ann.Talk(999);
-        s.Run(5);
-        Assert.Null(ann.Wares);
+        ann.Buy(view, view.Lots[0]);
+        s.Run(8);
+        Assert.Equal((50, 0), (Count(ann, "coin"), Count(ann, "arrow")));
+        // They only wait there. When night comes, nobody packs up.
+        s.Run(600);
+        Assert.NotNull(party.Shop!.Lots[0]);
+    }
+
+    [Fact]
+    public void Someone_without_a_stall_holds_out_one_thing_after_the_other()
+    {
+        var (s, ann, party) = Meet(pack: [("coin", 50), ("fang", 4), ("arrow", 2)]);
+        (party.Shop, party.Counter) = (null, null);
+        party.Stock.Clear();
+        party.Rare = default;
+        party.Stock.AddRange([(Item("herb"), 6), (Item("iron_axe"), 1)]);
+        party.Offers.Clear();
+        party.Offers.Add(new Job(JobKind.Hunt, "Wolf", 2, 30));
+        party.Wants.Clear();
+        party.Purse = 100;
+        void Until(Func<bool> so, string what)
+        {
+            for (int i = 0; i < 300 && !so(); i++)
+                s.Run(1);
+            Assert.True(so(), what);
+        }
+        var shown = new List<string>();
+        for (int i = 0; i < 3; i++)
+        {
+            Until(() => Seen(ann) is { Kind: ShopKind.Hands } v && v.Lots.Count + v.Notes.Count == 1, "they hold nothing out");
+            Assert.Equal(Stance.Shows, party.Trader!.Trail.Latest.Stance);
+            shown.Add(Seen(ann)!.Notes.Count > 0 ? "note" : Data.Items[Seen(ann)!.Lots[0].Item.Item].Id);
+            if (i == 2)
+                break;
+            ann.Next(Seen(ann)!);
+            Until(() => Seen(ann)!.Lots.Count + Seen(ann)!.Notes.Count == 0, "they still hold it");
+        }
+        Assert.Equal(["herb", "iron_axe", "note"], shown);
+        Assert.Equal(6, party.Stock.Where(l => l.Item == Item("herb")).Sum(l => l.Count));
+        // An arrow through what they hold. Then they put it away, and take out the next thing.
+        ann.Pin(Seen(ann)!, 0);
+        s.Run(8);
+        Assert.Single(ann.Jobs);
+        Until(() => Seen(ann)!.Lots.Count == 1, "nothing comes after the note");
+        // Something of hers goes into the other hand meanwhile.
+        Sell(s, ann, Slot(ann, "fang"), 4);
+        Assert.Equal(0, Count(ann, "fang"));
+        Until(() => Seen(ann)!.Bought.Empty, "they keep it in their hand");
+        int had = Count(ann, "coin");
+        Until(() => Seen(ann)!.Lots.Count == 1, "they hold nothing out any more");
+        while (Seen(ann)!.Lots[0].Cost > had)
+        {
+            ann.Next(Seen(ann)!);
+            Until(() => Seen(ann)!.Lots.Count == 0, "they still hold it");
+            Until(() => Seen(ann)!.Lots.Count == 1, "nothing comes");
+        }
+        var lot = Seen(ann)!.Lots[0];
+        ann.Buy(Seen(ann)!, lot);
+        s.Run(8);
+        Assert.Equal((had - lot.Cost, lot.Item.Count), (Count(ann, "coin"), ann.Pack.CountOf(lot.Item.Item)));
+        // Once nobody is there they put it away and stand around.
+        s.Server.MoveTo(ann.LocalId, Field + new Vector3(0f, 0.05f, 40f));
+        Until(() => party.Shop!.Lots[0] == null && party.Trader!.Trail.Latest.Stance == Stance.Free, "they hold it out to nobody");
     }
 
     [Fact]
     public void Buying_and_selling_moves_coins_and_things_together()
     {
         var (s, ann, party) = Meet(pack: [("coin", 50), ("fang", 10)]);
-        party.Stock.Clear();
-        party.Stock.Add((Item("arrow"), 40));
         party.Wants.Clear();
         party.Purse = 13;
+        Lay(s, party, ("arrow", 30), ("iron_sword", 1));
         var heard = Listen(ann);
-        ann.Buy(Item("arrow").Index, 30);
-        s.Run(5);
+        var (view, arrows, sword) = (Seen(ann)!, Lot(ann, "arrow"), Lot(ann, "iron_sword"));
+        ann.Buy(view, arrows);
+        s.Run(8);
         Assert.Equal((38, 30, 25), (Count(ann, "coin"), Count(ann, "arrow"), party.Purse));
-        Assert.Equal((Item("arrow").Index, 10), Assert.Single(ann.Wares!.Stock));
-        // More than there are.
-        ann.Buy(Item("arrow").Index, 11);
-        ann.Buy(Item("iron").Index, 1);
-        ann.Buy(Item("arrow").Index, 0);
-        s.Run(5);
+        // That is gone, and never cost less.
+        ann.Buy(view, arrows);
+        ann.Buy(view, sword with { Cost = 1 });
+        s.Run(8);
         Assert.Equal(38, Count(ann, "coin"));
-        int fangs = Enumerable.Range(0, ann.Pack.Slots.Count).First(i => ann.Pack.Slots[i].Item == Item("fang").Index && !ann.Pack.Slots[i].Empty);
-        ann.Sell(fangs, 10);
-        s.Run(5);
+        Sell(s, ann, Slot(ann, "fang"), 10);
         Assert.Equal((50, 0, 13), (Count(ann, "coin"), Count(ann, "fang"), party.Purse));
+        ann.Buy(view, sword);
+        s.Run(8);
+        Assert.Equal([(TradeResult.Bought, 12), (TradeResult.Gone, 0), (TradeResult.Gone, 0), (TradeResult.Sold, 12), (TradeResult.TooFewCoins, 80)], heard);
+        // Not even one of them
+        for (int i = 0; i < 300 && !Seen(ann)!.Bought.Empty; i++)
+            s.Run(1);
         ann.GiveItem(Item("iron_vest").Index, 1);
         s.Run(5);
-        ann.Sell(Enumerable.Range(0, ann.Pack.Slots.Count).First(i => ann.Pack.Slots[i].Item == Item("iron_vest").Index && !ann.Pack.Slots[i].Empty), 1);
-        s.Run(5);
-        Assert.Equal((50, 1), (Count(ann, "coin"), Count(ann, "iron_vest")));
-        party.Stock.Add((Item("iron_sword"), 1));
-        ann.Buy(Item("iron_sword").Index, 1);
-        s.Run(5);
-        Assert.Equal([(TradeResult.Bought, 12), (TradeResult.Gone, 0), (TradeResult.Gone, 0), (TradeResult.Gone, 0), (TradeResult.Sold, 12), (TradeResult.PurseEmpty, 0), (TradeResult.TooFewCoins, 80)], heard);
+        heard.Clear();
+        ann.Offer(Seen(ann)!, Slot(ann, "iron_vest"), 1);
+        s.Run(8);
+        Assert.Equal([(TradeResult.PurseEmpty, 0)], heard);
     }
 
     [Fact]
     public void Nothing_is_lost_when_there_is_no_room()
     {
         var (s, ann, party) = Meet(pack: [("coin", 400)]);
+        party.Purse = 50;
         var heard = Listen(ann);
-        party.Stock.Clear();
-        party.Stock.Add((Item("iron_axe"), 2));
         // Every slot is taken by something that doesn't stack.
         for (int i = 0; i < 40; i++)
             ann.GiveItem(Item("straw_hat").Index, 1);
         s.Run(10);
-        ann.Buy(Item("iron_axe").Index, 1);
+        Lay(s, party, ("iron_axe", 1));
+        ann.Buy(Seen(ann)!, Lot(ann, "iron_axe"));
         s.Run(5);
         Assert.Equal((400, 0), (Count(ann, "coin"), Count(ann, "iron_axe")));
-        ann.Sell(ann.Pack.Slots.Count - 1, 1);
-        s.Run(5);
+        Sell(s, ann, ann.Pack.Slots.Count - 1, 1);
         Assert.Equal((TradeResult.NoRoom, 0), heard[0]);
         // One hat fewer makes room for the coins it is worth.
         Assert.Equal((TradeResult.Sold, 1), heard[1]);
@@ -328,13 +418,12 @@ public sealed class TradeTests
         ann.MoveItem(0, 6, 100);
         for (int i = 0; i < 40; i++)
             ann.GiveItem(Item("straw_hat").Index, 1);
-        party.Stock.Clear();
-        party.Stock.Add((Item("iron_axe"), 2));
         s.Run(10);
+        Lay(s, party, ("iron_axe", 1));
         Assert.Equal(4, ann.Pack.Slots.Count(i => i.Item == Coin && !i.Empty));
         ItemStack[] before = [.. ann.Pack.Slots];
         var heard = Listen(ann);
-        ann.Buy(Item("iron_axe").Index, 1);
+        ann.Buy(Seen(ann)!, Lot(ann, "iron_axe"));
         s.Run(5);
         Assert.Equal([(TradeResult.NoRoom, 0)], heard);
         // Whatever changes next shows what the server has.
@@ -351,27 +440,20 @@ public sealed class TradeTests
         var ben = s.Join("Ben");
         ben.GiveItem(Coin, 100);
         s.Run(5);
-        ben.Talk(party.Trader!.Id);
-        s.Run(5);
-        Assert.NotNull(ben.Wares);
         var random = new Random(4);
         int Coins() => party.Purse + s.Clients.Sum(c => c.Pack.CountOf(Coin));
         int all = Coins();
         for (int i = 0; i < 1500; i++)
         {
             var who = s.Clients[random.Next(2)];
-            if (who.Wares is not { } wares)
+            var view = Seen(who)!;
+            switch (random.Next(7))
             {
-                who.Talk(party.Trader.Id);
-                s.Run(2);
-                continue;
-            }
-            switch (random.Next(6))
-            {
-                case 0 or 1 when wares.Stock.Count > 0: var (item, count) = wares.Stock[random.Next(wares.Stock.Count)]; who.Buy(item, random.Next(1, Math.Min(count, 12) + 2)); break;
-                case 2 or 3 when random.Next(who.Pack.Slots.Count) is var slot && !who.Pack.Slots[slot].Empty: who.Sell(slot, random.Next(1, who.Pack.Slots[slot].Count + 2)); break;
+                case 0 or 1 when view.Lots.Count > 0: who.Buy(view, view.Lots[random.Next(view.Lots.Count)]); break;
+                case 2 or 3 when random.Next(who.Pack.Slots.Count) is var slot && !who.Pack.Slots[slot].Empty: who.Offer(view, slot, random.Next(1, who.Pack.Slots[slot].Count + 2)); break;
                 case 4: who.MoveItem(random.Next(who.Pack.Slots.Count), random.Next(who.Pack.Slots.Count), random.Next(1, 30)); break;
-                case 5 when random.Next(10) == 0: who.LeaveTrader(); break;
+                case 5: who.Accept(view); break;
+                case 6 when random.Next(10) == 0: who.TakeBack(view); break;
             }
             s.Run(random.Next(3));
         }
@@ -395,7 +477,7 @@ public sealed class TradeTests
         var heard = Listen(ann);
         ann.Talk(party.Trader!.Id);
         s.Run(5);
-        Assert.Null(ann.Wares);
+        Assert.Null(Seen(ann));
         Assert.Equal([(TradeResult.NotHere, 0)], heard);
         s.Until(() => s.Server.CurrentTick % 90 == 0, ann, new Vector3(party.Trader.Trail.At(s.Server.CurrentTick).X, 0f, a.Y));
         Assert.All(party.Members, c => Assert.Equal(c.Most, c.Health));
@@ -431,7 +513,6 @@ public sealed class TradeTests
     {
         var (s, ann, party) = Meet(pack: [("staff_wind", 1)]);
         s.Until(() => party.ScaredUntil != 0, ann, AtOf(s, party.Trader!));
-        Assert.Null(ann.Wares);
         s.Run(20 * SimConfig.TickRate);
         Assert.Equal(party.Trader!.Most, party.Trader.Health);
     }
@@ -458,7 +539,7 @@ public sealed class TradeTests
         // The guard may have been too far away to be killed, but not the others.
         foreach (var c in party.Members.ToList())
             s.Server.Creatures!.Hurt(c, 1000, s.Server.CurrentTick);
-        party.Appeared = false;
+        (party.Appeared, party.Post, party.Counter) = (false, null, null);
         s.Server.Creatures!.Fetch(new Vector2(Field.X, Field.Z), 10f, s.Server.CurrentTick);
         party.RestsUntil = uint.MaxValue;
         var heard = Listen(ben);
@@ -470,7 +551,7 @@ public sealed class TradeTests
         ben.Talk(party.Trader!.Id);
         s.Run(5);
         Assert.Empty(heard);
-        Assert.NotNull(ben.Wares);
+        Assert.NotNull(party.Shop);
         if (leaves)
             ann = s.Join("Ann");
         heard = Listen(ann);
@@ -489,6 +570,7 @@ public sealed class TradeTests
     {
         var map = new TerrainMap(land ?? GatherTests.Land);
         var creatures = new WorldCreatures(map, Data.Animals!, (_, _) => false);
+        creatures.Setting = _ => Pair;
         creatures.SendTraders(roads, Rules);
         var party = Assert.Single(creatures.Parties);
         (party.Along, party.Back, party.RestsUntil, party.Rested) = (5f, false, 0, false);
@@ -558,30 +640,31 @@ public sealed class TradeTests
     [Fact]
     public void Jobs_are_taken_done_and_paid_by_any_trader()
     {
-        var (s, ann, party) = Meet();
+        var (s, ann, party) = Meet(pack: [("arrow", 9)]);
         var heard = Listen(ann);
-        party.Offers.Clear();
-        party.Offers.AddRange([new Job(JobKind.Bring, "fang", 8, 34), new Job(JobKind.Hunt, "Rabbit", 1, 5), new Job(JobKind.Scout, "C", 1, 20, Place: new Vector2(Field.X, Field.Z + 200f)), new Job(JobKind.Hunt, "Wolf", 2, 30)]);
-        ann.Sell(0, 1);
-        s.Run(5);
-        heard.Clear();
-        Assert.Equal(4, ann.Wares!.Jobs.Count);
+        ann.Died += (cause, _) => Assert.Fail($"they died: {cause}");
+        // Somewhere dry
+        var land = GatherTests.Land;
+        var far = Enumerable.Range(0, 72).Select(i => new Vector2(Field.X, Field.Z) + (Rules.Jobs.ScoutFrom + 40f) * new Vector2(MathF.Cos(i * MathF.Tau / 72), MathF.Sin(i * MathF.Tau / 72)))
+            .First(p => land.SurfaceAt(p.X, p.Y) is var high && !(land.WaterAt(p.X, p.Y, out _) > high));
+        Hang(s, party, [new Job(JobKind.Bring, "fang", 8, 34), new Job(JobKind.Hunt, "Rabbit", 1, 5), new Job(JobKind.Scout, "C", 1, 20, Place: far), new Job(JobKind.Hunt, "Wolf", 2, 30)]);
+        Assert.Equal(4, Seen(ann)!.Notes.Count);
         for (int i = 0; i < 4; i++)
         {
-            ann.TakeJob(0);
-            s.Run(5);
+            ann.Pin(Seen(ann)!, i);
+            s.Run(8);
         }
         Assert.Equal([TradeResult.TookJob, TradeResult.TookJob, TradeResult.TookJob, TradeResult.TooManyJobs], heard.Select(h => h.Result));
         Assert.Equal([JobKind.Bring, JobKind.Hunt, JobKind.Scout], ann.Jobs.Select(j => j.Kind));
         Assert.Single(party.Offers);
         for (int i = 0; i < 3; i++)
-            ann.HandIn(i);
+            ann.HandIn(Seen(ann)!, i);
         s.Run(5);
         Assert.Equal(3, heard.Count(h => h.Result == TradeResult.NotDone));
 
         ann.GiveItem(Item("fang").Index, 9);
         s.Run(5);
-        ann.HandIn(0);
+        ann.HandIn(Seen(ann)!, 0);
         s.Run(5);
         Assert.Equal((34, 1, 2), (Count(ann, "coin"), Count(ann, "fang"), ann.Jobs.Count));
 
@@ -590,21 +673,20 @@ public sealed class TradeTests
         s.Run(20);
         s.Until(() => !s.Server.Creatures.All.ContainsKey(rabbit.Id), ann, Field + new Vector3(0f, 0f, 3.2f));
         Assert.Equal(1, ann.Jobs[0].Done);
-        s.Server.MoveTo(ann.LocalId, Field + new Vector3(0f, 0.05f, 160f));
+        s.Server.MoveTo(ann.LocalId, new Vector3(far.X, land.SurfaceAt(far.X, far.Y) + 0.05f, far.Y));
         s.Run(40);
         Assert.Equal(1, ann.Jobs[1].Done);
         // Any trader pays, but there must be one.
-        ann.HandIn(0);
+        var view = party.Shop!;
+        ann.HandIn(Seen(ann) ?? new ShopView(party.Trader!.Id, view.Kind, 0, null, default, default, 0, [], null, default, default, [], [], null), 0);
         s.Run(5);
         Assert.Equal(34, Count(ann, "coin"));
         var at = party.Trader!.Trail.At(s.Server.CurrentTick);
         s.Server.MoveTo(ann.LocalId, new Vector3(at.X, Field.Y + 0.05f, at.Y + 1.5f));
         s.Run(20);
-        ann.Talk(party.Trader.Id);
+        ann.HandIn(Seen(ann)!, 1);
         s.Run(5);
-        ann.HandIn(1);
-        s.Run(5);
-        ann.HandIn(0);
+        ann.HandIn(Seen(ann)!, 0);
         s.Run(5);
         Assert.Equal((59, 0), (Count(ann, "coin"), ann.Jobs.Count));
     }
@@ -612,20 +694,17 @@ public sealed class TradeTests
     [Fact]
     public void A_late_click_never_gives_up_another_job()
     {
-        var (s, ann, party) = Meet();
-        party.Offers.Clear();
-        party.Offers.AddRange([new Job(JobKind.Bring, "fang", 8, 34), new Job(JobKind.Bring, "hide", 8, 5), new Job(JobKind.Hunt, "Wolf", 2, 30)]);
-        ann.Sell(0, 1);
-        s.Run(5);
+        var (s, ann, party) = Meet(pack: [("arrow", 3)]);
+        Hang(s, party, [new Job(JobKind.Bring, "fang", 8, 34), new Job(JobKind.Bring, "hide", 8, 5), new Job(JobKind.Hunt, "Wolf", 2, 30)]);
         for (int i = 0; i < 3; i++)
         {
-            ann.TakeJob(0);
-            s.Run(5);
+            ann.Pin(Seen(ann)!, i);
+            s.Run(8);
         }
         var heard = Listen(ann);
         // Before the first one was answered. By then the second one means another job.
-        ann.GiveUp(0);
-        ann.GiveUp(1);
+        ann.Renounce(Seen(ann)!, 0);
+        ann.Renounce(Seen(ann)!, 1);
         s.Run(5);
         Assert.Equal([(TradeResult.GaveUp, 0), (TradeResult.Gone, 0)], heard);
         Assert.Equal(["hide", "Wolf"], ann.Jobs.Select(j => j.What));
@@ -634,13 +713,19 @@ public sealed class TradeTests
     [Fact]
     public void Nobody_is_paid_for_finding_a_place_close_by()
     {
-        var (s, ann, party) = Meet();
-        ann.LeaveTrader();
-        party.Offers.Clear();
-        party.Offers.AddRange([new Job(JobKind.Scout, "Close", 1, 20, Place: new Vector2(Field.X, Field.Z + 200f)), new Job(JobKind.Scout, "Far", 1, 20, Place: new Vector2(Field.X, Field.Z + 1200f))]);
+        var (s, ann, party) = Meet(pack: [("arrow", 5)]);
+        // An island may have drifted there since they wrote it down.
+        Hang(s, party, [new Job(JobKind.Scout, "Close", 1, 20, Place: new Vector2(Field.X, Field.Z + 200f)), new Job(JobKind.Scout, "Far", 1, 20, Place: new Vector2(Field.X, Field.Z + 1200f))]);
+        ann.Pin(Seen(ann)!, 0);
+        s.Run(8);
+        Assert.Equal((0, 5), (ann.Jobs.Count, Count(ann, "arrow")));
+        Assert.Equal("Far", Assert.Single(Seen(ann)!.Notes).Job.What);
+        // On the road they don't even write down such a thing.
+        (party.Post, party.Counter, party.Shop) = (null, null, null);
+        party.Offers.Insert(0, new Job(JobKind.Scout, "Close", 1, 20, Place: new Vector2(Field.X, Field.Z + 200f)));
         ann.Talk(party.Trader!.Id);
-        s.Run(5);
-        Assert.Equal("Far", Assert.Single(ann.Wares!.Jobs).What);
+        s.Run(8);
+        Assert.Equal("Far", Assert.Single(party.Offers).What);
     }
 
     [Fact]
@@ -651,13 +736,10 @@ public sealed class TradeTests
         {
             using (var store = new SqliteWorldStore(Path.Combine(folder, "w.db")))
             {
-                var (s, ann, party) = Meet(store: store);
-                party.Offers.Clear();
-                party.Offers.Add(new Job(JobKind.Scout, "Swamp 1", 1, 20, Place: new Vector2(700f, -50.5f)));
-                ann.Buy(Coin, 1);
-                s.Run(5);
-                ann.TakeJob(0);
-                s.Run(5);
+                var (s, ann, party) = Meet(store: store, pack: [("arrow", 1)]);
+                Hang(s, party, new Job(JobKind.Scout, "Swamp 1", 1, 20, Place: new Vector2(700f, -50.5f)));
+                ann.Pin(Seen(ann)!, 0);
+                s.Run(8);
                 Assert.Single(ann.Jobs);
                 // What is saved is the body that sleeps where they left.
                 s.Clients.Remove(ann);
@@ -673,10 +755,6 @@ public sealed class TradeTests
                 var s = new Session(Field, store, Data, roads: Roads());
                 var ann = s.Join("Ann");
                 Assert.Equal(new Job(JobKind.Scout, "Swamp 1", 1, 20, Place: new Vector2(700f, -50.5f)), Assert.Single(ann.Jobs));
-                ann.GiveUp(0);
-                ann.GiveUp(7);
-                s.Run(5);
-                Assert.Empty(ann.Jobs);
             }
         }
         finally
@@ -695,19 +773,14 @@ public sealed class TradeTests
         var (s, ann, party) = Meet();
         var ben = s.Join("Ben");
         s.Run(5);
-        ben.Talk(party.Trader!.Id);
-        s.Run(5);
-        Assert.NotNull(ben.Wares);
+        (party.Post, party.Counter, party.Shop) = (null, null, null);
         bool hurt = false;
         ann.Hurt += (cause, _, _) => hurt |= cause == DeathCause.Guard;
         ann.Died += (cause, _) => hurt |= cause == DeathCause.Guard;
-        s.Server.MoveTo(ann.LocalId, AtOf(s, party.Trader) + new Vector3(0f, Field.Y + 0.05f, 1.5f));
+        s.Server.MoveTo(ann.LocalId, AtOf(s, party.Trader!) + new Vector3(0f, Field.Y + 0.05f, 1.5f));
         s.Run(3);
         s.Until(() => party.Trader.Health < party.Trader.Most, ann, AtOf(s, party.Trader));
         Assert.Equal(WorldCreatures.Mood.Hunting, party.Guard!.Mood);
-        // Whoever trades with them is left standing there.
-        Assert.Null(ann.Wares);
-        Assert.Null(ben.Wares);
         var heard = Listen(ben);
         ben.Talk(party.Trader.Id);
         s.Run(5);
@@ -738,7 +811,7 @@ public sealed class TradeTests
         Approach(ben, -1.5f);
         ben.Talk(party.Trader.Id);
         s.Run(5);
-        Assert.NotNull(ben.Wares);
+        Assert.NotNull(party.Shop);
     }
 
     [Fact]
@@ -746,7 +819,9 @@ public sealed class TradeTests
     {
         var data = LivingTests.With(("parties", "1"), ("returnMinutes", "0.2"));
         var (s, ann, party) = Meet(data);
+        (party.Post, party.Counter, party.Shop) = (null, null, null);
         party.Stock.Clear();
+        party.Rare = default;
         party.Stock.Add((Item("arrow"), 60));
         party.Purse = 250;
         s.Server.Creatures!.Hurt(party.Guard!, 1000, s.Server.CurrentTick);

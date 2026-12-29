@@ -81,8 +81,12 @@ public static class Goods
             m.Box(0.86f, foot + 2.68f, 0f, 0.3f, 0.36f, 0.3f, Stuff.Glow, solid: false);
     }
 
-    /// <summary>A market stall. Whoever sells there stands behind it, at -Z.</summary>
-    public static void Stall(Mason m, Style style)
+    /// <summary>
+    /// A market stall. Whoever sells there stands behind it, at -Z. Only one end of its counter is always full. The rest is for what they really
+    /// have, see <see cref="Items.ShopShape"/>.
+    /// </summary>
+    /// <param name="sells">Whether someone may sell there. Otherwise the counter is full from one end to the other.</param>
+    public static void Stall(Mason m, Style style, bool sells = false)
     {
         const float wide = 3f, deep = 2f;
         var site = m;
@@ -95,7 +99,7 @@ public static class Goods
             m.Slope(new Vector3(((i + 0.5f) / stripes - 0.5f) * (wide + 0.3f), 2.52f, 0.1f), (wide + 0.3f) / stripes, 0.06f, deep + 0.7f, 0.27f, Stuff.Canvas, i % 2 == 0 ? style.Accent : new Vector3(1.05f), solid: false);
         m.Slope(new Vector3(0f, 2.5f, 0.1f), wide + 0.3f, 0.08f, deep + 0.7f, 0.27f, Stuff.Canvas, drawn: false);
         int kind = m.Its.Dice.Next(4);
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < (sells ? 1 : 4); i++)
         {
             float x = -1.05f + i * 0.7f;
             var tray = site.Show(((kind + i) % 4) switch { 0 => Kit.Fruit, 1 => Kit.Jars, 2 => Kit.Bolts, _ => Kit.Greens }, style, x, 0.95f, 0.55f, fine: true);

@@ -110,11 +110,14 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
             if (item.Kind != ObjectKind.Drop && !item.Form.Rideable && item.Frame == 0)
                 body = NewBody(item.Form);
             _logs[item.Id] = log = (item.Kind == ObjectKind.Trunk ? Trunk(item.Form, RegionOf(item)) : item.Kind == ObjectKind.Cart ? new CartModel() : item.Kind == ObjectKind.Horse ? new HorseModel(item.Form.Variant, saddle: true) : item.Kind == ObjectKind.Boat ? new BoatModel(item.Form.Boat) : item.Kind == ObjectKind.Flyer ? new FlyerModel(item.Form.Flyer, saddle: true) : item.Kind == ObjectKind.Cannon ? new CannonModel() : item.Kind == ObjectKind.Bench ? new BenchModel()
-                : item.Kind == ObjectKind.Campfire ? new FireModel() : item.Kind == ObjectKind.Cache ? new ChestModel(item.State) : item.Kind == ObjectKind.Camp ? new CampModel((CampThing)item.Form.Variant)
+                : item.Kind == ObjectKind.Campfire ? new FireModel() : item.Kind == ObjectKind.Cache ? new ChestModel(item.State) : item.Kind == ObjectKind.Camp ? new CampModel(item.Form)
                 : item.Kind == ObjectKind.Log ? Log() : Drop(item.Id, item.Items), body);
             if (item.Kind is ObjectKind.Trunk or ObjectKind.Log)
                 Carve(log.View, item);
             AddChild(log.View);
+            // What traders put up is only seen unfolding by those who are there.
+            if (log.View is CampModel { Unfolds: true } camp && Near(item))
+                camp.Unfold();
             if (item.Form.Rideable)
                 _mounts.Add(item.Id);
             if (log.View is FireModel fire)
@@ -224,6 +227,9 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
         return pile;
     }
 
+    private const float SeenUnfolding = 45f;
+    private bool Near(RemoteObject item) => item.Latest.Position.ToGodot().DistanceTo(session.Here.ToGodot()) < SeenUnfolding;
+
     private void OnGone(uint id)
     {
         if (!_logs.Remove(id, out var log))
@@ -233,7 +239,10 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
         _fires.Remove(id);
         _mounts.Remove(id);
         _drops.Remove(id);
-        log.View.QueueFree();
+        if (log.View is CampModel { Unfolds: true } camp && camp.GlobalPosition.DistanceTo(session.Here.ToGodot()) < SeenUnfolding)
+            camp.Fold();
+        else
+            log.View.QueueFree();
         if (log.Body.IsValid)
             PhysicsServer3D.FreeRid(log.Body);
     }

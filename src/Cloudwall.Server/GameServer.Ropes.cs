@@ -45,7 +45,7 @@ public sealed partial class GameServer
     }
 
     /// <summary>One of a crew who is pulled over to another ship, and is on none until then.</summary>
-    private sealed record Captive(CreatureRules Kind, float Strength, int Health, ushort Of);
+    private sealed record Captive(CreatureRules Kind, float Strength, int Health, ushort Of, uint Look, byte Number);
 
     /// <summary>All of them, by the ballista that each comes from.</summary>
     private readonly SortedDictionary<uint, Rope> _ropes = [];
@@ -111,7 +111,7 @@ public sealed partial class GameServer
             return;
         ushort of = _boarders.Find(b => b.Band == target.Band)?.Of?.Ship.Id ?? target.Frame;
         rope.At = Under(rope.From).ToLocal(PlaceOf(target, CurrentTick, CurrentTick));
-        (rope.Arrow, rope.Caught, rope.Since, rope.Way) = (0, new Captive(target.Rules, target.Strength, target.Health, of), CurrentTick, Vector3.Normalize(flying));
+        (rope.Arrow, rope.Caught, rope.Since, rope.Way) = (0, new Captive(target.Rules, target.Strength, target.Health, of, target.Look, target.Number), CurrentTick, Vector3.Normalize(flying));
         herd.Dispatch(target, CurrentTick);
         Show(rope);
     }
@@ -144,7 +144,7 @@ public sealed partial class GameServer
             some = new Boarders(raider, rope.From, herd.Man([], CurrentTick, caught.Strength));
             _boarders.Add(some);
         }
-        herd.Recruit(some.Band, caught.Kind, place, 0f, CurrentTick, caught.Strength, caught.Health, Stance.Drops);
+        herd.Recruit(some.Band, caught.Kind, place, 0f, CurrentTick, caught.Strength, caught.Health, Stance.Drops, caught.Look, caught.Number);
         return true;
     }
 

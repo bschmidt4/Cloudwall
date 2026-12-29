@@ -116,7 +116,7 @@ public sealed partial class GameServer
         foreach (var (c, at) in go.Zip(places))
         {
             _herds[raider.Ship.Id].Dispatch(c, CurrentTick);
-            herd.Recruit(band, c.Rules, at, 0f, CurrentTick, c.Strength, c.Health, Stance.Drops);
+            herd.Recruit(band, c.Rules, at, 0f, CurrentTick, c.Strength, c.Health, Stance.Drops, c.Look, c.Number);
         }
         _boarders.Add(new Boarders(raider, theirs, band));
     }
@@ -167,7 +167,7 @@ public sealed partial class GameServer
                 herd.Dispatch(c, CurrentTick);
                 if (places.Count == 0)
                     continue;
-                _herds[of!.Ship.Id].Recruit(of.Crew, c.Rules, places[0], 0f, CurrentTick, c.Strength, c.Health, Stance.Drops);
+                _herds[of!.Ship.Id].Recruit(of.Crew, c.Rules, places[0], 0f, CurrentTick, c.Strength, c.Health, Stance.Drops, c.Look, c.Number);
                 places.RemoveAt(0);
             }
             if (!back || there.Count == 0)

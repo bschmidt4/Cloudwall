@@ -20,6 +20,13 @@ namespace Cloudwall.Game.Server;
 public partial class ServerMain(LaunchArgs given) : Node3D
 {
     /// <summary>With those from the settings file.</summary>
+    private static uint Any(Biome from, string sort)
+    {
+        while (true)
+            if (Caravan.Any(from, System.Random.Shared) is var seed && new Caravan(seed) is var who && sort switch { "solo" => who.Mules == 0, "rich" => who.Wealth == 3, _ => who.Mules == 1 && who.Guards > 0 })
+                return seed;
+    }
+
     private LaunchArgs args = given;
     private readonly System.Collections.Generic.List<PosixSignalRegistration> _signals = [];
     /// <summary>The computer asked it to end, for example because it shuts down itself.</summary>
@@ -250,6 +257,8 @@ public partial class ServerMain(LaunchArgs given) : Node3D
             Sky = args.Get("weather", args.Has("time") ? "clear" : "") is { Length: > 0 } sky ? Enum.Parse<SkyKind>(sky, ignoreCase: true) : null,
             BuildAnywhere = args.Has("build-anywhere"),
             Tame = args.Has("tame"),
+            // Only traders of one sort, for checks: solo, stand, or rich.
+            Caravans = args.Get("traders", "") is { Length: > 0 } sort ? from => Any(from, sort) : null,
             Pirates = args.Has("pirates") ? true : null,
             Caves = !args.Has("no-caves"),
             Islands = !args.Has("no-islands"),

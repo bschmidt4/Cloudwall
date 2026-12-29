@@ -393,7 +393,7 @@ public sealed partial class WorldCreatures
         if (_night)
         {
             // Nobody changes who is in a fight or runs from one.
-            if (party.Guard is { Mood: not Mood.Calm })
+            if (party.Fights)
                 return;
             party.Wolves = [];
             foreach (var c in party.Members.ToList())

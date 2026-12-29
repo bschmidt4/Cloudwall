@@ -387,7 +387,7 @@
   // How strong the things are that are only found: what they do in a second. The best sword that can be made does 52. "spread" is how much
   // better or worse one can be, as a part of it. No blow does more than "mostDamage", and a heavy strike twice that, so that nobody who is
   // well dies of a single one. The values are what traders ask, and from 120 on pirates hunt whoever carries one.
-  "finds": { "odd": 47, "relic": 60, "wonder": 70, "spread": 0.06, "mostDamage": 48, "oddValue": 60, "relicValue": 220, "wonderValue": 600,
+  "finds": { "odd": 47, "relic": 60, "wonder": 70, "spread": 0.06, "mostDamage": 48, "used": 36, "usedValue": 6, "oddValue": 60, "relicValue": 220, "wonderValue": 600,
     // What found staffs start from, before what makes each one different. The numbers mean the same as with "gifts", and "rest" is 8 at most.
     "staffs": [
       { "does": "bolt", "cost": 28, "rest": 1, "strength": 45, "speed": 45, "burns": 8 },
@@ -732,9 +732,10 @@
       "volcanic": [{ "item": "black_glass", "least": 1, "most": 3 }, { "item": "iron_ore", "least": 2, "most": 4, "chance": 0.6 }]
     }
   },
-  // Traders wander along the old roads, each with a guard and a pack animal. What they ask for something is its "value" in items.json,
+  // Traders wander along the old roads. What they mostly sell, how rich they are, who guards them and what all of them wear is different each
+  // time, and goes by the region they come from. "guard" is an ordinary one. What they ask for something is its "value" in items.json,
   // and they pay "buysFor" times that, "wantedFor" times as much for the kinds of things they look for, and "relicFor" times as much for
-  // a relic. They have about "purse" coins, and get new goods, coins and jobs whenever they rest for "haltMinutes" at the end of a road.
+  // a relic. Ordinary ones have about "purse" coins, and all get new goods, coins and jobs whenever they rest for "haltMinutes" at the end of a road.
   // Anyone can rob them. Another one sets out "returnMinutes" after one was killed, and no trader deals with the killer for
   // "grudgeMinutes".
   "trade": {
@@ -743,31 +744,45 @@
     "trader": { "health": 100, "walk": 1.8, "flee": 6 },
     "guard": { "health": 220, "walk": 1.8, "flee": 6.6, "attack": { "damage": 26, "reach": 2.2, "ready": 0.55, "rest": 0.8, "chase": 60 } },
     "mule": { "health": 120, "walk": 1.8, "flee": 6.5 },
-    // What they may have, and with which chance. Nothing here can be asked for in a job.
+    // What they may have, and with which chance. "by" says who mostly sells it. Those have it much more often, and more of it the richer they
+    // are, while the others hardly ever do. Nothing here can be asked for in a job.
     "stock": [
       { "item": "arrow", "least": 20, "most": 60, "chance": 0.7 },
       { "item": "water_flask", "least": 1, "most": 2, "chance": 0.5 },
-      { "item": "hide", "least": 4, "most": 15, "chance": 0.5 },
-      { "item": "charcoal", "least": 10, "most": 30, "chance": 0.4 },
-      { "item": "iron", "least": 2, "most": 8, "chance": 0.3 },
-      { "item": "saltpeter", "least": 5, "most": 20, "chance": 0.3 },
-      { "item": "sulfur", "least": 3, "most": 12, "chance": 0.3 },
-      { "item": "fire_powder", "least": 3, "most": 12, "chance": 0.25 },
-      { "item": "fur_cloak", "chance": 0.35 },
-      { "item": "straw_hat", "chance": 0.35 },
-      { "item": "reed_mask", "chance": 0.35 },
-      { "item": "bow", "chance": 0.3 },
-      { "item": "fishing_rod", "chance": 0.3 },
-      { "item": "glider", "chance": 0.3 },
-      { "item": "stone_sword", "chance": 0.25 },
-      { "item": "wooden_shield", "chance": 0.25 },
-      { "item": "iron_axe", "chance": 0.12 },
-      { "item": "iron_pick", "chance": 0.12 },
-      { "item": "iron_sword", "chance": 0.1 },
-      { "item": "iron_cap", "chance": 0.1 },
-      { "item": "matchlock", "chance": 0.08 },
-      { "item": "stone_shot", "least": 10, "most": 40, "chance": 0.25 },
-      { "item": "herb", "least": 3, "most": 10, "chance": 0.4 }
+      { "item": "hide", "least": 4, "most": 15, "chance": 0.5, "by": ["furs"] },
+      { "item": "bear_fur", "least": 1, "most": 3, "chance": 0.15, "by": ["furs"] },
+      { "item": "fur_cloak", "chance": 0.35, "by": ["furs", "cloth"] },
+      { "item": "hide_cap", "chance": 0.15, "by": ["furs", "arms"] },
+      { "item": "hide_vest", "chance": 0.15, "by": ["furs", "arms"] },
+      { "item": "straw_hat", "chance": 0.35, "by": ["harvest", "fishing", "cloth"] },
+      { "item": "reed_mask", "chance": 0.35, "by": ["curios", "remedies"] },
+      { "item": "glider", "chance": 0.3, "by": ["cloth", "curios"] },
+      { "item": "grapple", "chance": 0.15, "by": ["curios", "fishing"] },
+      { "item": "charcoal", "least": 10, "most": 30, "chance": 0.4, "by": ["powder", "metal"] },
+      { "item": "iron", "least": 2, "most": 8, "chance": 0.3, "by": ["metal"] },
+      { "item": "iron_ore", "least": 4, "most": 12, "chance": 0.2, "by": ["metal"] },
+      { "item": "saltpeter", "least": 5, "most": 20, "chance": 0.3, "by": ["powder"] },
+      { "item": "sulfur", "least": 3, "most": 12, "chance": 0.3, "by": ["powder"] },
+      { "item": "fire_powder", "least": 3, "most": 12, "chance": 0.25, "by": ["powder"] },
+      { "item": "stone_shot", "least": 10, "most": 40, "chance": 0.25, "by": ["powder"] },
+      { "item": "matchlock", "chance": 0.08, "by": ["powder", "arms"] },
+      { "item": "bow", "chance": 0.3, "by": ["arms", "furs"] },
+      { "item": "stone_sword", "chance": 0.25, "by": ["arms"] },
+      { "item": "wooden_shield", "chance": 0.25, "by": ["arms"] },
+      { "item": "iron_sword", "chance": 0.1, "by": ["arms"] },
+      { "item": "iron_spear", "chance": 0.08, "by": ["arms"] },
+      { "item": "iron_cap", "chance": 0.1, "by": ["arms"] },
+      { "item": "iron_axe", "chance": 0.12, "by": ["metal"] },
+      { "item": "iron_pick", "chance": 0.12, "by": ["metal"] },
+      { "item": "fishing_rod", "chance": 0.3, "by": ["fishing"] },
+      { "item": "fruit", "least": 4, "most": 12, "chance": 0.3, "by": ["harvest"] },
+      { "item": "pan", "chance": 0.15, "by": ["harvest", "metal"] },
+      { "item": "pot", "chance": 0.15, "by": ["harvest", "metal"] },
+      { "item": "harpoon", "least": 1, "most": 3, "chance": 0.12, "by": ["fishing"] },
+      { "item": "toad_skin", "least": 1, "most": 4, "chance": 0.12, "by": ["remedies", "curios"] },
+      { "item": "silk_glider", "chance": 0.05, "by": ["cloth"] },
+      { "item": "herb", "least": 3, "most": 10, "chance": 0.4, "by": ["remedies", "harvest"] },
+      { "item": "venom", "least": 1, "most": 3, "chance": 0.12, "by": ["remedies", "curios"] }
     ],
     // How many jobs each trader has to offer, and how many someone can take on at once. Bringing something pays more than selling it.
     // Going to see a place pays "scoutPay" and "scoutPerKm" more for each kilometer to it, and it is at least "scoutFrom" meters away.

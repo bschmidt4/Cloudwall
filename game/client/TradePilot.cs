@@ -116,13 +116,46 @@ public sealed class TradePilot(ClientSession session, string role, TradeView tra
             yield return (Vector2.Zero, Toward(There(them)), Buttons.None);
     }
 
+    private ShopView? Shop => session.Shops.Values.FirstOrDefault(s => s.Pose != null);
+
+    /// <summary>Meets a trader, and has them put up their stand.</summary>
     private IEnumerable<(Vector2, float, Buttons)> Talk()
     {
         foreach (var s in Meet()) yield return s;
-        Check(prompt().Contains("talk to the trader"), $"the screen says \"{prompt()}\"");
-        foreach (var s in Until(() => session.Wares != null, "they talk", 5, () => session.Talk(The(CreatureKind.Trader)?.Id ?? 0))) yield return s;
-        foreach (var s in Wait(10)) yield return s;
-        Check(session.Wares == null || trade.IsVisibleInTree(), "nothing shows what the trader has");
+        Check(prompt().Contains("E: trade"), $"the screen says \"{prompt()}\"");
+        foreach (var s in Until(() => Shop != null, "they stop", 8, () => session.Talk(The(CreatureKind.Trader)?.Id ?? 0))) yield return s;
+        foreach (var s in Until(() => Shop?.Phase == ShopPhase.Open, "the stand is ready", 80)) yield return s;
+    }
+
+    /// <summary>Goes far enough away that they pack up. Then another one can be fetched.</summary>
+    private IEnumerable<(Vector2, float, Buttons)> Leave()
+    {
+        foreach (var s in ToRoad()) yield return s;
+        session.Teleport(Me.X + 45f, Me.Z);
+        foreach (var s in Wait(45)) yield return s;
+    }
+
+    /// <summary>Lays something on the stand and agrees with the price.</summary>
+    private IEnumerable<(Vector2, float, Buttons)> Sell(string id, int count)
+    {
+        int before = Coins;
+        foreach (var s in Until(() => Shop?.Offer != null, "it lies on the stand", 20, () => session.Offer(Shop!, SlotOf(id), count))) yield return s;
+        foreach (var s in Until(() => Shop?.Offer is { Worth: > 0 }, "they name a price", 20)) yield return s;
+        if (Shop is { Offer: { } offer } shop)
+        {
+            session.Accept(shop);
+            foreach (var s in Until(() => Coins == before + offer.Worth, "they are paid for it", 5)) yield return s;
+        }
+    }
+
+    /// <summary>Is paid for whatever is done.</summary>
+    private IEnumerable<(Vector2, float, Buttons)> HandIn(Job job)
+    {
+        int before = Coins, index = session.Jobs.ToList().FindIndex(j => j.Kind == job.Kind && j.What == job.What);
+        Check(index >= 0 && trade.CanBePaid(session.Jobs[index]), $"{job.What} doesn't count as done");
+        if (index >= 0)
+            session.HandIn(Shop!, index);
+        foreach (var s in Until(() => Coins == before + job.Pay, $"they are paid {job.Pay} for {job.What}", 5)) yield return s;
     }
 
     private int SlotOf(string id) => session.Pack.Slots.ToList().FindIndex(s => !s.Empty && session.Data.Items[s.Item].Id == id);
@@ -142,48 +175,40 @@ public sealed class TradePilot(ClientSession session, string role, TradeView tra
         foreach (var s in ToRoad()) yield return s;
         foreach (var s in Give("fang", 10)) yield return s;
         foreach (var s in Talk()) yield return s;
-        if (session.Wares is not { } wares)
+        if (Shop is not { } first)
             yield break;
-        _notes.Add($"{wares.Stock.Count} kinds of goods, {wares.Jobs.Count} jobs, purse {wares.Purse}, next at {wares.Next}");
+        _notes.Add($"{first.Notes.Count} jobs, purse {first.Purse}, next at {first.Next}");
 
         // Coins for something, then something for coins
-        trade.Sell(SlotOf("fang"), 10);
-        foreach (var s in Until(() => Coins > 0, "they sold it", 5)) yield return s;
+        foreach (var s in Sell("fang", 10)) yield return s;
         int earned = Coins;
-        var bought = wares.Stock.Select(s => session.Data.Items[s.Item]).Where(k => TradeRules.Cost(k, 1) <= Coins).MinBy(k => k.Value);
-        Check(bought != null, $"nothing to buy for {Coins}");
-        if (bought != null)
+        foreach (var s in Until(() => Shop?.Lots.Any(l => l.Cost <= Coins) == true, "something lies there that they can pay for", 60)) yield return s;
+        if (Shop!.Lots.Where(l => l.Cost <= Coins).Select(l => (ShopLot?)l).FirstOrDefault() is { } lot)
         {
-            Check(trade.Press(bought.Name, "1 for"), $"can't buy {bought.Name}");
-            foreach (var s in Until(() => session.Pack.CountOf(bought.Index) > 0 && Coins == earned - TradeRules.Cost(bought, 1), $"they bought {bought.Name}", 5)) yield return s;
+            int had = session.Pack.CountOf(lot.Item.Item);
+            session.Buy(Shop, lot);
+            foreach (var s in Until(() => session.Pack.CountOf(lot.Item.Item) == had + lot.Item.Count && Coins == earned - lot.Cost, "they bought it", 5)) yield return s;
+            _notes.Add($"sold for {earned}, {session.Data.Items[lot.Item.Item].Name} for {lot.Cost}");
         }
-        _notes.Add($"sold for {earned}, {bought?.Name} for {earned - Coins}");
         // Whatever can be done without a fight
-        for (int i = 0; i < 3 && session.Wares is { } now; i++)
-        {
-            if (now.Jobs.ToList().FindIndex(j => j.Kind != JobKind.Hunt) is >= 0 and var index)
+        foreach (var s in Give("arrow", 10)) yield return s;
+        for (int i = 0; i < Shop!.Notes.Count && session.Jobs.Count < 2; i++)
+            if (Shop.Notes[i] is { By: 0, Job.Kind: not JobKind.Hunt })
             {
-                int had = session.Jobs.Count;
-                session.TakeJob(index);
+                int had = session.Jobs.Count, arrows = session.Pack.CountOf(session.Data.Find("arrow")!.Index);
+                session.Pin(Shop, i);
                 foreach (var s in Until(() => session.Jobs.Count > had, "they took on a job", 5)) yield return s;
+                Check(session.Pack.CountOf(session.Data.Find("arrow")!.Index) == arrows - 1, "that took no arrow");
             }
-            foreach (var s in Wait(10)) yield return s;
-        }
         var jobs = session.Jobs.ToList();
         _notes.Add(jobs.Count == 0 ? "NOTHING TO DO WITHOUT A FIGHT" : $"took on {string.Join(", ", jobs.Select(j => $"{j.Kind} {j.What}"))}");
         foreach (var s in Wait(5)) yield return s;
-        Shoot("panel");
-        foreach (var s in Wait(15)) yield return s;
+        Shoot("stand");
         foreach (var job in jobs.Where(j => j.Kind == JobKind.Bring))
         {
             foreach (var s in Give(job.What, job.Count)) yield return s;
-            int before = Coins;
-            Check(trade.Press("Bring", "Hand over"), "can't hand it over");
-            foreach (var s in Until(() => Coins == before + job.Pay, $"they are paid {job.Pay} for {job.What}", 5)) yield return s;
+            foreach (var s in HandIn(job)) yield return s;
         }
-        session.LeaveTrader();
-        foreach (var s in Wait(20)) yield return s;
-        Check(!trade.IsVisibleInTree(), "the window stays open");
         if (jobs.FirstOrDefault(j => j.Kind == JobKind.Scout) is { } scout)
         {
             Check(trade.Reminder(0f).Contains(scout.What), $"no word of {scout.What}: \"{trade.Reminder(0f)}\"");
@@ -193,25 +218,22 @@ public sealed class TradePilot(ClientSession session, string role, TradeView tra
             // Any trader pays
             foreach (var s in ToRoad()) yield return s;
             foreach (var s in Talk()) yield return s;
-            int before = Coins;
-            Check(trade.Press("You have been", "Get paid"), "can't be paid");
-            foreach (var s in Until(() => Coins == before + scout.Pay, $"they are paid {scout.Pay} for {scout.What}", 5)) yield return s;
+            foreach (var s in HandIn(scout)) yield return s;
         }
         // One is left for after the restart.
         for (int tries = 0; tries < 6 && session.Jobs.Count == 0; tries++)
         {
-            if (session.Wares is not { Jobs.Count: > 0 })
+            if (Shop is { } now && now.Notes.ToList().FindIndex(n => n.By == 0) is >= 0 and var free)
             {
-                // This one has none left. The next one can only be asked once the window is shut.
-                session.LeaveTrader();
-                foreach (var s in Wait(20)) yield return s;
-                foreach (var s in Talk()) yield return s;
+                session.Pin(now, free);
+                foreach (var s in Wait(30)) yield return s;
+                continue;
             }
-            trade.Press("", "Take on");
-            foreach (var s in Wait(30)) yield return s;
+            foreach (var s in Leave()) yield return s;
+            foreach (var s in ToRoad()) yield return s;
+            foreach (var s in Talk()) yield return s;
         }
         Check(session.Jobs.Count > 0, "no job is left");
-        session.LeaveTrader();
         foreach (var s in Wait(30)) yield return s;
         GD.Print($"[trade] LEFT {Coins},{Job.Save(session.Jobs)}");
     }
@@ -246,7 +268,7 @@ public sealed class TradePilot(ClientSession session, string role, TradeView tra
         foreach (var s in Meet()) yield return s;
         _dealt.Clear();
         foreach (var s in Until(() => _dealt.Count > 0, "the trader answers", 5, () => session.Talk(The(CreatureKind.Trader)?.Id ?? 0))) yield return s;
-        Check(session.Wares == null && _dealt.FirstOrDefault() is TradeResult.Grudge or TradeResult.Scared, $"traders still deal with them ({string.Join(" ", _dealt)})");
+        Check(Shop == null && _dealt.FirstOrDefault() is TradeResult.Grudge or TradeResult.Scared, $"traders still deal with them ({string.Join(" ", _dealt)})");
         _notes.Add($"afterwards: {_dealt.FirstOrDefault()}");
     }
 

@@ -135,7 +135,7 @@ public sealed partial class GameServer
                 herd.Provoke(c, SeenFrom(c, p), heavy: false, CurrentTick);
                 Provoke(c.Frame, p);
                 if (c.Party != null)
-                    Robbed(p, c, killed: false, place);
+                    Robbed(p, c, killed: false);
                 Vector3 thrown = Thrown(place, share), along = Frames.At(c.Frame, CurrentTick).In(Vector3.Normalize(thrown + flat * 1e-3f));
                 float far = gust.Does == Spell.Pull ? MathF.Max(0f, Vector2.Distance(new(place.X, place.Z), new(eyes.X, eyes.Z)) - 1.5f) : gust.Reach * 0.6f * share;
                 herd.Shove(c, CurrentTick, new Vector2(along.X, along.Z), far);

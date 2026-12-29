@@ -150,8 +150,8 @@ public sealed class Town
     /// <summary>How high the ground is at a place, for whatever lies on it.</summary>
     public required Func<float, float, float> Ground { get; init; }
     public required IReadOnlyList<(Vector3 At, float Reach)> Levels { get; init; }
-    /// <summary>Where someone could sell things, and which way they look.</summary>
-    public required IReadOnlyList<(Vector2 At, float Yaw)> Stands { get; init; }
+    /// <summary>Where someone could sell things.</summary>
+    public required IReadOnlyList<Stand> Stands { get; init; }
     /// <summary>Open places where people gather.</summary>
     public required IReadOnlyList<(Vector2 At, float Radius)> Squares { get; init; }
     /// <summary>Where trees grow between the houses.</summary>
@@ -392,4 +392,18 @@ public readonly record struct Plot(Vector2 At, Vector2 Half, float Yaw)
             far = MathF.Max(far, Vector2.Distance(At + x * (Half.X * i) + z * (Half.Y * k), middle));
         return far;
     }
+}
+
+/// <summary>Where someone could sell things on an island.</summary>
+/// <param name="Yaw">Which way they look.</param>
+/// <param name="Floor">How high the foot of the stall is behind whose counter that is, or null if there is none.</param>
+public readonly record struct Stand(Vector2 At, float Yaw, float? Floor = null)
+{
+    /// <summary>How far behind the middle of a stall they stand. See <see cref="Goods.Stall"/>.</summary>
+    internal const float Back = 0.3f;
+
+    public static implicit operator Stand((Vector2 At, float Yaw) spot) => new(spot.At, spot.Yaw);
+
+    /// <summary>Behind the counter of one that was just built.</summary>
+    internal static Stand Behind(Mason stall) => stall.Place(new Vector3(0f, 0f, -Back)) is var at ? new Stand(new Vector2(at.X, at.Z), stall.Facing, at.Y) : default;
 }

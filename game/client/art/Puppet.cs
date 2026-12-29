@@ -80,20 +80,22 @@ public partial class Puppet : Node3D
     {
         if (_player.CurrentAnimation != clip)
         {
-            _player.Play(clip, blend, speed);
+            _player.Play(clip, blend, _begun = speed);
             if (from > 0f)
                 _player.Seek(from);
         }
-        _player.SpeedScale = 1f;
-        // Changing the speed of what plays already needs no fading.
-        if (_player.GetPlayingSpeed() != speed)
-            _player.Play(clip, 0, speed);
+        // Playing it again at another speed would end the fading from what they did before, and they would jerk.
+        _player.SpeedScale = _begun == 0f ? 1f : speed / _begun;
     }
+
+    /// <summary>How fast the current clip was when it began.</summary>
+    private float _begun = 1f;
 
     /// <summary>Starts a clip anew, even if it is the one that plays.</summary>
     public void Restart(string clip, float speed, float from = 0f)
     {
-        _player.Play(clip, 0.08, speed);
+        _player.SpeedScale = 1f;
+        _player.Play(clip, 0.08, _begun = speed);
         _player.Seek(from);
     }
 
@@ -102,6 +104,17 @@ public partial class Puppet : Node3D
 
     /// <summary>Moves the clip on. Whatever turns bones by hand comes after this, and then <see cref="Settle"/>.</summary>
     public void Step(float delta) => _player.Advance(delta);
+
+    public float LengthOf(string clip) => _player.HasAnimation(clip) ? (float)_player.GetAnimation(clip).Length : 0f;
+
+    /// <summary>How a bone is turned, as seen from the one it hangs on.</summary>
+    public Quaternion Local(int bone) => bone < 0 ? Quaternion.Identity : _bones.GetBonePoseRotation(bone);
+    /// <summary>Turns it some of the way to that.</summary>
+    public void Mix(int bone, Quaternion to, float share)
+    {
+        if (bone >= 0)
+            _bones.SetBonePoseRotation(bone, share >= 1f ? to : _bones.GetBonePoseRotation(bone).Slerp(to, share));
+    }
 
     public int Bone(string name) => _bones.FindBone(name);
 
@@ -132,6 +145,9 @@ public partial class Puppet : Node3D
         _bones.SetBonePoseRotation(bone, _bones.GetBonePoseRotation(bone).Slerp(wanted, share));
     }
 
+    /// <summary>Puts a bone back to where it rests from its parent. Clips sway the hips that way.</summary>
+    public void Settle(int bone, float share) => _bones.SetBonePosePosition(bone, _bones.GetBonePosePosition(bone).Lerp(_bones.GetBoneRest(bone).Origin, share));
+
     /// <summary>Turns a bone so that the next one lies in some direction from it.</summary>
     /// <param name="share">0 leaves it as it is, and 1 turns it all the way.</param>
     public void Point(int bone, int next, Vector3 way, float share = 1f)
@@ -143,7 +159,8 @@ public partial class Puppet : Node3D
         Turn(bone, share >= 1f ? turn : Quaternion.Identity.Slerp(turn, share));
     }
 
-    private static Quaternion Between(Vector3 a, Vector3 b) => a.Dot(b) < -0.999f ? new Quaternion(Vector3.Right, Mathf.Pi) : new Quaternion(a, b);
+    /// <summary>Right around there is no shortest way, so it is any that is at a right angle to it.</summary>
+    private static Quaternion Between(Vector3 a, Vector3 b) => a.Dot(b) < -0.9999f ? new Quaternion(a.Cross(Mathf.Abs(a.X) < 0.7f ? Vector3.Right : Vector3.Up).Normalized(), Mathf.Pi) : new Quaternion(a, b);
 
     /// <summary>Something that moves along with a bone. It is placed as if the model stood at rest.</summary>
     public Node3D Attach(int bone)
@@ -152,6 +169,37 @@ public partial class Puppet : Node3D
         AddChild(node);
         _attached.Add((node, bone, RestOf(bone).AffineInverse()));
         return node;
+    }
+
+    private Quaternion[] _shown = [], _behind = [];
+    private float _eased = 1f, _easing = 1f;
+
+    /// <summary>
+    /// Lets the body flow from one thing it does into the next. When something changes, it goes on from how it was, and what is left between both
+    /// fades away. Comes after everything that turns bones.
+    /// </summary>
+    /// <param name="changed">Whether it does something else from now on.</param>
+    public void Ease(float delta, bool changed, float seconds)
+    {
+        int count = _bones.GetBoneCount();
+        bool first = _shown.Length != count;
+        if (first)
+            (_shown, _behind) = (new Quaternion[count], new Quaternion[count]);
+        else if (changed)
+        {
+            for (int i = 0; i < count; i++)
+                _behind[i] = (_shown[i] * _bones.GetBonePoseRotation(i).Inverse()).Normalized();
+            (_eased, _easing) = (0f, seconds);
+        }
+        _eased = Mathf.MoveToward(_eased, 1f, delta / _easing);
+        float left = 1f - Mathf.SmoothStep(0f, 1f, _eased);
+        for (int i = 0; i < count; i++)
+        {
+            var now = _bones.GetBonePoseRotation(i);
+            if (left > 0f && !first)
+                _bones.SetBonePoseRotation(i, now = (Quaternion.Identity.Slerp(_behind[i], left) * now).Normalized());
+            _shown[i] = now;
+        }
     }
 
     /// <summary>Moves whatever is attached to where its bone is now.</summary>

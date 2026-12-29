@@ -5,7 +5,9 @@ using Cloudwall.Shared.World;
 namespace Cloudwall.Shared.Items;
 
 /// <summary>How rare a find is. Saved as a number, so only ever add to the end. The same goes for everything else that finds are made of.</summary>
-public enum FindGrade : byte { None, Odd, Relic, Wonder }
+public enum FindGrade : byte { None, Odd, Relic, Wonder,
+    /// <summary>What people wear and carry every day. It looks like what is found, but is no better than what can be made, and wears out.</summary>
+    Used }
 
 public enum BladeForm : byte { None, Straight, Leaf, Broad, Curved, Cleaver, Flame, Hook, Split, Tooth,
     /// <summary>No blade at all, but something to eat. See <see cref="Find.RollFruit"/>.</summary>
@@ -84,16 +86,16 @@ public sealed record StuffKind(string Name, uint Color, float Heft, float Damage
 /// <param name="Spread">How much better or worse than that one can be, as a part of it.</param>
 /// <param name="MostDamage">What no blow of them goes beyond. A heavy strike does twice as much.</param>
 /// <param name="Staffs">What found staffs start from.</param>
-public sealed record FindRules(float Odd, float Relic, float Wonder, float Spread, int MostDamage, float OddValue, float RelicValue, float WonderValue, Sim.SpellKind[]? Staffs = null)
+public sealed record FindRules(float Odd, float Relic, float Wonder, float Spread, int MostDamage, float OddValue, float RelicValue, float WonderValue, Sim.SpellKind[]? Staffs = null, float Used = 36f, float UsedValue = 6f)
 {
-    public string? Problem => !(Odd > 0f && Odd <= Relic && Relic <= Wonder && Wonder <= 200f) ? "odd, relic and wonder must be above 0, at most 200, and each at least as much as the one before"
+    public string? Problem => !(Used > 0f && Used <= Odd) || !(UsedValue >= 0f && UsedValue <= OddValue) ? "used and usedValue must be above 0 and at most as much as with odd" : !(Odd > 0f && Odd <= Relic && Relic <= Wonder && Wonder <= 200f) ? "odd, relic and wonder must be above 0, at most 200, and each at least as much as the one before"
         : Spread is not (>= 0f and <= 0.5f) ? "spread must be 0 to 0.5" : MostDamage is not (>= 10 and <= 100) ? "mostDamage must be 10 to 100"
         : OddValue is not (>= 0f and <= 10_000f) || RelicValue is not (>= 0f and <= 10_000f) || WonderValue is not (>= 0f and <= 10_000f) ? "the values must be 0 to 10000" : Staffs == null ? null : Staffs.Select(s => s.Does).Distinct().Count() < Staffs.Length ? "staffs must not name anything twice"
         : Array.Find(Staffs, s => !(s.Cost is >= 5 and <= 100 && s.Rest is >= 0.5f and <= 8f && s.Strength is >= 0f and <= 1000f && s.Reach is >= 0f and <= 16f && s.Speed is >= 0f and <= 200f && s.Seconds is >= 0f and <= 60f && s.Burns is >= 0f and <= 1000f
             && Find.StaffDeeds.Contains(s.Does))) is { } odd ? $"the numbers of the staff of {odd.Does.ToString().ToLowerInvariant()} make no sense" : null;
 
-    public float RateOf(FindGrade grade) => grade switch { FindGrade.Wonder => Wonder, FindGrade.Relic => Relic, _ => Odd };
-    public float ValueOf(FindGrade grade) => grade switch { FindGrade.Wonder => WonderValue, FindGrade.Relic => RelicValue, _ => OddValue };
+    public float RateOf(FindGrade grade) => grade switch { FindGrade.Wonder => Wonder, FindGrade.Relic => Relic, FindGrade.Used => Used, _ => Odd };
+    public float ValueOf(FindGrade grade) => grade switch { FindGrade.Wonder => WonderValue, FindGrade.Relic => RelicValue, FindGrade.Used => UsedValue, _ => OddValue };
 }
 
 /// <summary>
@@ -183,6 +185,9 @@ public readonly partial record struct Find(FindGrade Grade, BladeForm Form, Stuf
     /// <summary>What guards, ornaments and grips are painted in.</summary>
     private static readonly uint[] Paints = [0xE8C04A, 0xD8DDE6, 0xD9713C, 0xC93A3A, 0x2F9E7A, 0x3A7BD5, 0x8A4FD0, 0xE86AA6, 0x3B3F4C, 0xF2EAD6, 0x64C8E8, 0x8FBF3F];
 
+    /// <summary>One of them by its number. Whoever belongs together wears two or three of these.</summary>
+    public static uint PaintOf(int number) => Paints[(uint)number % (uint)Paints.Length];
+
     /// <summary>What those colors are called, for what dyes in items.json.</summary>
     public static readonly System.Collections.Immutable.ImmutableArray<string> PaintNames = ["gold", "silver", "orange", "red", "green", "blue", "purple", "pink", "black", "cream", "sky", "lime"];
 
@@ -192,13 +197,25 @@ public readonly partial record struct Find(FindGrade Grade, BladeForm Form, Stuf
     private static readonly string[] Seconds = ["bite", "song", "fall", "tongue", "mark", "wake", "call", "reach", "tooth", "vow", "light", "end", "whisper", "splitter", "spite", "mercy", "dance", "hand", "feather", "sorrow", "gleam", "keeper", "thirst", "wing"];
 
     public bool Made => Grade != FindGrade.None;
+    /// <summary>Whether it is something special, and not only the best that people could make.</summary>
+    public bool Rare => Grade is FindGrade.Relic or FindGrade.Wonder;
+    /// <summary>How often it can be used before it breaks. Only what was in use before does.</summary>
+    public int Uses => Grade == FindGrade.Used ? Hard || Family == FindSort.Shield ? 180 : 120 : 0;
+    /// <summary>Whether it leaves no hand for a shield.</summary>
+    public bool TwoHanded => Shape.Both || Family is FindSort.Blade or FindSort.Club && Reach >= Long;
+    /// <summary>The id of the item that stands for all of its sort in items.json.</summary>
+    public string ItemId => Family switch
+    {
+        FindSort.Fruit => "strange_fruit", FindSort.Bottom => "found_legs", FindSort.Orb => "found_ball", FindSort.ShipEngine => "found_ship_engine", FindSort.ShipCannon => "found_ship_cannon",
+        var other => "found_" + other.ToString().ToLowerInvariant(),
+    };
     public FormKind Shape => FormKinds[(int)Form < FormKinds.Length ? (int)Form : 0];
     public StuffKind Of => StuffKinds[(int)Stuff < StuffKinds.Length ? (int)Stuff : 0];
     public uint TrimColor => Paints[Trim % Paints.Length];
     public uint WrapColor => Paints[Wrap % Paints.Length];
 
     /// <summary>Whether it is made only of what there is.</summary>
-    public bool Fine => Grade is > FindGrade.None and <= FindGrade.Wonder && Form > BladeForm.None && (int)Form < FormKinds.Length && Stuff > Stuff.None && (int)Stuff < StuffKinds.Length
+    public bool Fine => Grade is > FindGrade.None and <= FindGrade.Used && Form > BladeForm.None && (int)Form < FormKinds.Length && Stuff > Stuff.None && (int)Stuff < StuffKinds.Length
         && Guard < Guards && Grip < Grips && Pommel < Pommels && Ornament < Ornaments && Trim < Colors && Wrap < Colors && First < Firsts.Length && Second < Seconds.Length
         && (Form != BladeForm.Fruit || Might < Bodies) && (!Of.Rare || Family is FindSort.Metal or FindSort.Spear or FindSort.Club or FindSort.Bow or FindSort.Shield or FindSort.Blade) && IsCloth(Stuff) == (Clothes && !Hard) && SuitsDeeds;
 
@@ -222,7 +239,7 @@ public readonly partial record struct Find(FindGrade Grade, BladeForm Form, Stuf
         var other => $"{Shape.Name} {Of.Name} {other.ToString().ToLowerInvariant()}",
     };
     /// <summary>Only what is rare has a name of its own.</summary>
-    public string Name => Grade < FindGrade.Relic || Family is FindSort.Fruit or FindSort.Metal ? Sort : Firsts[First % Firsts.Length] + Seconds[Second % Seconds.Length];
+    public string Name => Grade == FindGrade.Used ? $"Used {char.ToLowerInvariant(Sort[0])}{Sort[1..]}" : !Rare || Family is FindSort.Fruit or FindSort.Metal ? Sort : Firsts[First % Firsts.Length] + Seconds[Second % Seconds.Length];
 
     /// <summary>How far it strikes, in meters. The longer it is, the further.</summary>
     public float Reach => Family switch
@@ -252,7 +269,7 @@ public readonly partial record struct Find(FindGrade Grade, BladeForm Form, Stuf
         seconds = MathF.Round(seconds * SimConfig.TickRate) / SimConfig.TickRate;
         return kind with
         {
-            Name = Name, Find = this, Uses = 0, Color = Of.Color, Metal = Of.Metal, Grams = (int)MathF.Round(1800f * Heft), Value = rules.ValueOf(Grade),
+            Name = Name, Find = this, Uses = Uses, Color = Of.Color, Metal = Of.Metal, Grams = (int)MathF.Round(1800f * Heft), Value = rules.ValueOf(Grade),
             Weapon = weapon with { Damage = Math.Min(rules.MostDamage, (int)MathF.Round(rate * seconds)), Reach = reach, Seconds = seconds, Crush = crush, TwoHanded = both },
         };
     }

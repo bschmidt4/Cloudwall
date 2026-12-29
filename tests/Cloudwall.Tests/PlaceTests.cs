@@ -37,14 +37,10 @@ public sealed class PlaceTests
             Put(s, c, island, InFrontOf(party));
             var heard = Listen(c);
             s.Run(30);
-            for (int i = 0; i < 3; i++)
-            {
-                c.Talk(party.Trader!.Id);
-                s.Run(10);
-            }
+            s.Run(30);
             var (_, item) = Assert.Single(heard, h => h.Result == TradeResult.Gift);
             Assert.InRange(c.Pack.CountOf((ushort)item), 1, 5);
-            Assert.NotNull(c.Wares);
+            Assert.Contains(party.Trader!.Id, c.Shops.Keys);
         }
     }
 

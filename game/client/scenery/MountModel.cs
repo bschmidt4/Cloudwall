@@ -34,6 +34,23 @@ public partial class HorseModel : Node3D
             _body.Attach(_body.Bone("hips")).AddChild(Arts.Model("saddle", new Vector3(0, Back - 0.7f, 0f), scale: 0.78f));
     }
 
+    private Node3D? _strapped;
+
+    /// <summary>Ties a folded stand to its side, or takes it off.</summary>
+    /// <param name="colors">Which two colors its cloth has. See <see cref="Find.PaintOf"/>.</param>
+    /// <param name="whose">The number of the caravan.</param>
+    public void Strap((int Main, int Second)? colors, uint whose)
+    {
+        if (colors != null == (_strapped != null))
+            return;
+        _strapped?.QueueFree();
+        _strapped = null;
+        if (colors is not var (main, second))
+            return;
+        _strapped = new CaseModel(whose, main, second) { Transform = new Transform3D(new Basis(Vector3.Back, -0.1f) * new Basis(Vector3.Forward, Vector3.Down, Vector3.Left), new Vector3(0.4f, Back - 0.64f, -0.1f)) };
+        _body.Attach(_body.Bone("hips")).AddChild(_strapped);
+    }
+
     public void Flash(float flash) => _body.Shade("flash", flash);
 
     /// <param name="graze">Whether it may put its head down while it stands.</param>

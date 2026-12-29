@@ -160,9 +160,9 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public readonly HashSet<ushort> Islands = [];
     /// <summary>Animals this client knows about.</summary>
     public readonly HashSet<uint> Creatures = [];
-    /// <summary>The trader they talk to, or 0, and when they last did or said something there.</summary>
-    public uint Trader, SpokeTick;
-    public bool WaresToSend, JobsToSend = true;
+    /// <summary>What they last heard of the stands of traders they see, by trader. See <see cref="WorldCreatures.Shop.Version"/>.</summary>
+    public readonly Dictionary<uint, uint> Shops = [];
+    public bool JobsToSend = true;
     /// <summary>What they were promised coins for.</summary>
     public readonly List<Job> Jobs = [];
     /// <summary>The same as they are saved. Only a new array if something changed, so that nobody is saved for nothing.</summary>

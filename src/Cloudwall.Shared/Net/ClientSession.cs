@@ -98,7 +98,7 @@ public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null
 /// <summary>An animal nearby.</summary>
 /// <param name="island">The shape of the island it lives on, or null.</param>
 /// <param name="ships">Where to find the ship that it is on, if it is on one.</param>
-public sealed class RemoteCreature(uint id, CreatureKind kind, uint cave, Leg leg, ushort frame = 0, IslandShape? island = null, float strength = 1f, FrameTable? ships = null)
+public sealed class RemoteCreature(uint id, CreatureKind kind, uint cave, Leg leg, ushort frame = 0, IslandShape? island = null, float strength = 1f, FrameTable? ships = null, uint look = 0, uint number = 0)
 {
     /// <summary>How many times as strong it is as others of its kind.</summary>
     public float Strength { get; } = strength;
@@ -106,6 +106,9 @@ public sealed class RemoteCreature(uint id, CreatureKind kind, uint cave, Leg le
     public float Grown { get; } = island != null && World.Towns.Islanders.IsPerson(kind) ? island.People.SizeOf(kind, id) : ArrowFlight.Grown(strength);
     /// <summary>The island it lives on, if any.</summary>
     public IslandShape? Home => island;
+    /// <summary>What people look like who belong with this one, or null for an animal. Ask for <see cref="Who"/>.</summary>
+    public ILooks? Looks { get; } = look != 0 ? Caravan.Of(kind, look) : World.Towns.Islanders.IsPerson(kind) ? island?.People : null;
+    public uint Who => look != 0 ? number : Id;
     public uint Id { get; } = id;
     public CreatureKind Kind { get; } = kind;
     /// <summary>The cave it lives in, or 0.</summary>
@@ -267,9 +270,11 @@ public sealed class ClientSession : IDisposable
     public ItemStack OnShoulder => Shoulder is { } item ? new ItemStack(item, 1, Find: ShoulderFind) : default;
     /// <summary>The horse or boat the local player is on, or null.</summary>
     public Ridden? Rides { get; private set; }
-    /// <summary>What the trader has whom the local player talks to, or null.</summary>
-    public Wares? Wares { get; private set; }
-    public event Action? WaresChanged;
+    /// <summary>What traders nearby have laid out, by trader.</summary>
+    public IReadOnlyDictionary<uint, ShopView> Shops => _shops;
+    private readonly Dictionary<uint, ShopView> _shops = [];
+    /// <summary>Something is different there. Tells what it was before, or null if they only just stopped.</summary>
+    public event Action<ShopView, ShopView?>? ShopChanged;
     /// <summary>What traders promised the local player coins for.</summary>
     public IReadOnlyList<Job> Jobs { get; private set; } = [];
     public event Action? JobsChanged;
@@ -280,8 +285,6 @@ public sealed class ClientSession : IDisposable
     public event Action<Happening, HappeningEnd>? HappeningEnded;
     /// <summary>How a deal went, and for how many coins.</summary>
     public event Action<TradeResult, int>? Dealt;
-    /// <summary>How often the player left a trader without having heard back yet. Until then news about wares is old.</summary>
-    private int _leaving;
     /// <summary>An animal ate out of the local player's hand: which, how often so far, and how often it takes until it is tame.</summary>
     public event Action<uint, int, int>? Fed;
     /// <summary>The local player took hold of a cart, or let go of one: its id, or 0.</summary>
@@ -839,40 +842,37 @@ public sealed class ClientSession : IDisposable
         _writer.Begin(MessageType.Feed).VarUInt(creature);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
-    /// <summary>Talks to a trader. If they deal with the player, <see cref="Wares"/> tells what they have.</summary>
+    /// <summary>Asks a trader on the road to stop. If they do, what they lay out is in <see cref="Shops"/>.</summary>
     public void Talk(uint trader)
     {
         _writer.Begin(MessageType.Talk).VarUInt(trader);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
-    private void Trade(TradeAct act, int a = 0, int b = 0, int c = 0)
+    private void AtShop(uint trader, ShopAct act, int a = 0, int b = 0, int c = 0, int d = 0)
     {
-        _writer.Begin(MessageType.Trade).Byte((byte)act);
-        _writer.VarUInt((uint)a);
-        _writer.VarUInt((uint)b);
-        _writer.VarUInt((uint)c);
+        _writer.Begin(MessageType.AtShop).VarUInt(trader);
+        _writer.Byte((byte)act);
+        foreach (int number in (ReadOnlySpan<int>)[a, b, c, d])
+            _writer.VarUInt((uint)number);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
-    public void Buy(ushort item, int count) => Trade(TradeAct.Buy, item, count);
-    /// <summary>Sells some of what is in a slot of the pack.</summary>
-    public void Sell(int slot, int count) => Trade(TradeAct.Sell, slot, Pack.Slots[slot].Item, count);
-    /// <param name="index">Its place among those in <see cref="Wares"/>.</param>
-    public void TakeJob(int index) => Trade(TradeAct.TakeJob, index, Wares?.Jobs.Count ?? 0);
+    /// <summary>Buys everything that lies in one place on the stand of a trader.</summary>
+    public void Buy(ShopView shop, in ShopLot lot) => AtShop(shop.Trader, ShopAct.Buy, lot.Place, lot.Item.Item, lot.Item.Count, lot.Cost);
+    /// <summary>Puts something out of the pack where the trader can have a look at it. It only changes hands with <see cref="Accept"/>.</summary>
+    public void Offer(ShopView shop, int slot, int count) => AtShop(shop.Trader, ShopAct.Offer, slot, Pack.Slots[slot].Item, count);
+    public void Accept(ShopView shop) => AtShop(shop.Trader, ShopAct.Accept, shop.Offer?.Worth ?? 0);
+    public void TakeBack(ShopView shop) => AtShop(shop.Trader, ShopAct.TakeBack);
+    /// <summary>Takes on a job by putting an arrow through the note.</summary>
+    public void Pin(ShopView shop, int note) => AtShop(shop.Trader, ShopAct.Pin, note, shop.Notes.Count);
+    /// <summary>Gives it up again.</summary>
+    public void Unpin(ShopView shop, int note) => AtShop(shop.Trader, ShopAct.Unpin, note, shop.Notes.Count);
     /// <param name="index">Its place among <see cref="Jobs"/>.</param>
-    public void HandIn(int index) => Trade(TradeAct.HandIn, index, Jobs.Count);
-    public void GiveUp(int index) => Trade(TradeAct.GiveUp, index, Jobs.Count);
-
-    public void LeaveTrader()
-    {
-        if (Wares == null)
-            return;
-        Wares = null;
-        _leaving++;
-        Trade(TradeAct.Leave);
-        WaresChanged?.Invoke();
-    }
+    public void Renounce(ShopView shop, int index) => AtShop(shop.Trader, ShopAct.Renounce, index, Jobs.Count);
+    /// <summary>Asks a trader who holds out one thing for another.</summary>
+    public void Next(ShopView shop) => AtShop(shop.Trader, ShopAct.Next);
+    public void HandIn(ShopView shop, int index) => AtShop(shop.Trader, ShopAct.HandIn, index, Jobs.Count);
 
     /// <summary>Puts what is on the shoulder into a cart.</summary>
     public void LoadCart(uint cart) => Ask(MessageType.LoadCart, cart);
@@ -1741,19 +1741,18 @@ public sealed class ClientSession : IDisposable
                 if ((r.VarUInt(), (int)r.Byte(), (int)r.Byte()) is var (fed, meals, takes) && !r.Failed)
                     Fed?.Invoke(fed, meals, takes);
                 break;
-            case MessageType.Wares:
-                if (Wares.Read(ref r, Data) is not { } wares)
+            case MessageType.Shop:
+                if (ShopView.Read(ref r, Data) is not { } shop)
                     break;
-                if (_leaving > 0)
-                {
-                    _leaving -= wares.Trader == 0 ? 1 : 0;
-                    break;
-                }
-                Wares = wares.Trader == 0 ? null : wares;
-                WaresChanged?.Invoke();
+                var wasThere = _shops.GetValueOrDefault(shop.Trader);
+                if (shop.Pose == null)
+                    _shops.Remove(shop.Trader);
+                else
+                    _shops[shop.Trader] = shop;
+                ShopChanged?.Invoke(shop, wasThere);
                 break;
             case MessageType.Jobs:
-                if (Wares.ReadJobs(ref r) is var jobs && !r.Failed)
+                if (Job.ReadAll(ref r) is var jobs && !r.Failed)
                 {
                     Jobs = jobs;
                     JobsChanged?.Invoke();
@@ -2052,8 +2051,8 @@ public sealed class ClientSession : IDisposable
                 break;
             case MessageType.CreaturesEnter:
                 for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
-                    if ((r.VarUInt(), (CreatureKind)r.Byte(), r.VarUInt(), (ushort)r.VarUInt(), 1f + r.Byte() / 100f, Leg.Read(ref r)) is var (creature, kind, cave, of, strength, leg) && !r.Failed && Enum.IsDefined(kind))
-                        _creatures[creature] = new RemoteCreature(creature, kind, cave, leg, of, Frames.Get(of) is { } home ? IslandShape.Of(home.ShapeSeed, home.Radius) : null, strength, Frames);
+                    if ((r.VarUInt(), (CreatureKind)r.Byte(), r.VarUInt(), (ushort)r.VarUInt(), r.VarUInt()) is var (creature, kind, cave, of, look) && (look != 0 ? r.Byte() : 0u) is var number && (1f + r.Byte() / 100f, Leg.Read(ref r)) is var (strength, leg) && !r.Failed && Enum.IsDefined(kind))
+                        _creatures[creature] = new RemoteCreature(creature, kind, cave, leg, of, Frames.Get(of) is { } home ? IslandShape.Of(home.ShapeSeed, home.Radius) : null, strength, Frames, look, number);
                 break;
             case MessageType.CreatureGo:
                 if ((r.VarUInt(), Leg.Read(ref r)) is var (goes, next) && !r.Failed)
@@ -2063,7 +2062,11 @@ public sealed class ClientSession : IDisposable
                 bool killed = r.Bool();
                 for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
                     if (r.VarUInt() is var lost && _creatures.Remove(lost))
+                    {
+                        if (_shops.Remove(lost, out var left))
+                            ShopChanged?.Invoke(ShopView.Gone(lost), left);
                         CreatureGone?.Invoke(lost, killed);
+                    }
                 break;
             case MessageType.Fishing:
             {

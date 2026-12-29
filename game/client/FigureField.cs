@@ -79,7 +79,7 @@ public partial class FigureField(ClientSession session, ChargeField effects, Shi
         Prompt = "";
         if (session.Predicted is not { Burden: Burden.Helm } me || FigureOf(me.Frame) is not var (piece, _) || piece.Kind.Item is not { Part: { Wakes: true } part } kind)
             return;
-        string name = kind.Find.Grade >= FindGrade.Relic ? kind.Name : $"the {kind.Find.Shape.Name}";
+        string name = kind.Find.Rare ? kind.Name : $"the {kind.Find.Shape.Name}";
         double left = _rests.GetValueOrDefault(kind.Find) - _time;
         Prompt = left > 0.0 ? $"{char.ToUpperInvariant(name[0])}{name[1..]} rests for {Math.Ceiling(left):0} seconds" : $"Click: wake {name}, which {part.Tells}";
     }

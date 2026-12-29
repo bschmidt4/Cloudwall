@@ -367,7 +367,7 @@ public sealed class ItemServerTests : IDisposable
     }
 
     [Fact]
-    public void The_drowned_leave_a_bag_behind()
+    public void The_drowned_leave_each_thing_behind_on_its_own()
     {
         var water = new BoxCollision((new(-500, -1, -500), new(500, 0, 500))) { Water = 5f };
         var s = new Session(collision: water, spawn: (_, _) => new Vector3(0, 3.6f, 0));
@@ -379,10 +379,13 @@ public sealed class ItemServerTests : IDisposable
         for (int i = 0; i < 1200 && !died; i++) s.Run(1, () => ann.Tick(0, 0.01f, 0, Buttons.Sprint, s.Now));
         s.Run(40);
         Assert.True(died && ann.Pack.Empty);
-        var bag = Assert.Single(ann.Objects).Value;
-        Assert.True(bag.Items.Empty);
-        ann.PickUp(bag.Id);
-        s.Run(10);
+        Assert.Equal(2, ann.Objects.Count);
+        Assert.All(ann.Objects.Values, o => Assert.False(o.Items.Empty));
+        foreach (uint id in ann.Objects.Keys.ToList())
+        {
+            ann.PickUp(id);
+            s.Run(10);
+        }
         Assert.Equal((3, 1), (Carried(ann, Stone), Carried(ann, Axe)));
         Assert.Empty(ann.Objects);
     }

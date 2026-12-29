@@ -236,7 +236,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     }
 
     /// <summary>Whatever has a name of its own keeps it.</summary>
-    private static string Called(ItemKind kind) => kind.Find.Grade >= FindGrade.Relic ? kind.Name : kind.Name.ToLowerInvariant();
+    private static string Called(ItemKind kind) => kind.Find.Rare ? kind.Name : kind.Name.ToLowerInvariant();
 
     /// <summary>How worn the piece is that the player looks at, and what they can do about it.</summary>
     private string Condition(ItemKind kind, bool hammer)

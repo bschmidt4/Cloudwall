@@ -20,6 +20,9 @@ public sealed partial class GameServer
 
     private double DaySeconds => _dayStart + CurrentTick * (double)SimConfig.TickDelta;
 
+    /// <summary>For tests: a part of a day goes by at once.</summary>
+    internal void PassTimeForTests(float part) => _dayStart += part * (_options.Data.Living?.DayMinutes ?? 1) * 60.0;
+
     private void StartDay()
     {
         double length = (_options.Data.Living?.DayMinutes ?? 1) * 60.0;
@@ -109,6 +112,11 @@ public sealed partial class GameServer
     }
 
     internal void MoveTo(uint id, System.Numerics.Vector3 at) => _players[id].State.Position = _players[id].World = at;
+
+    internal void KillForTests(uint id) => Die(_players[id], DeathCause.Fell);
+
+    /// <summary>For tests: a player kills someone at one blow.</summary>
+    internal void KillForTests(WorldCreatures.Creature c, uint by) => Wound(_players[by], c, 10000f);
 
     /// <summary>For tests: what a player carries.</summary>
     internal Cloudwall.Shared.Items.Pack PackOf(uint id) => _players[id].Pack;

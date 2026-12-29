@@ -50,13 +50,12 @@ public sealed partial class GameServer
         // What was gone by then leaves its number to something else.
         foreach (var loss in saved?.Losses ?? [])
         {
-            bool gone = loss.Bag != 0 && Objects?.ContentsOf(loss.Bag) == null;
-            _losses.Add(gone ? loss with { Bag = 0 } : loss);
-            if (gone)
+            uint[] left = [.. loss.Bags.Where(b => Objects?.ContentsOf(b) != null)];
+            _losses.Add(loss with { Bags = left });
+            if (left.Length < loss.Bags.Length)
                 _unsavedLosses.Add(loss.Id);
         }
-        _bags.UnionWith(_losses.Select(l => l.Bag));
-        _bags.Remove(0);
+        _bags.UnionWith(_losses.SelectMany(l => l.Bags));
         _nextReport = _reports.Select(r => r.Id).DefaultIfEmpty().Max() + 1;
         _nextLoss = _losses.Select(l => l.Id).DefaultIfEmpty().Max() + 1;
     }
@@ -305,14 +304,13 @@ public sealed partial class GameServer
         _ => $"died: {cause.ToString().ToLowerInvariant()}",
     };
 
-    private void NoteLoss(ServerPlayer p, string how, ItemStack[] items, uint bag)
+    private void NoteLoss(ServerPlayer p, string how, ItemStack[] items, uint[] bags)
     {
         if (items.Length == 0)
             return;
-        var loss = new SavedLoss(_nextLoss++, Clock(), p.Name, how, p.World, SavedStack.From(items, _options.Data), bag, false);
+        var loss = new SavedLoss(_nextLoss++, Clock(), p.Name, how, p.World, SavedStack.From(items, _options.Data), bags, false);
         _losses.Add(loss);
-        if (bag != 0)
-            _bags.Add(bag);
+        _bags.UnionWith(bags);
         _unsavedLosses.Add(loss.Id);
         while (_losses.Count > MostLosses || Clock() - _losses[0].At > KeepLosses && _losses.Count > 1)
         {
@@ -327,9 +325,10 @@ public sealed partial class GameServer
         if (!_bags.Remove(old))
             return;
         for (int i = 0; i < _losses.Count; i++)
-            if (_losses[i].Bag == old)
+            if (_losses[i].Bags.Contains(old))
             {
-                _losses[i] = _losses[i] with { Bag = next };
+                // Two piles may have become one.
+                _losses[i] = _losses[i] with { Bags = [.. _losses[i].Bags.Select(b => b == old ? next : b).Where(b => b != 0).Distinct()] };
                 _unsavedLosses.Add(_losses[i].Id);
             }
         if (next != 0)
@@ -344,7 +343,7 @@ public sealed partial class GameServer
         for (int i = 0; i < _losses.Count && count > 0; i++)
         {
             var loss = _losses[i];
-            if (loss.Bag != bag || loss.Given || PlayerRecord.KeyOf(loss.Name) != p.Key)
+            if (!loss.Bags.Contains(bag) || loss.Given || PlayerRecord.KeyOf(loss.Name) != p.Key)
                 continue;
             var left = new List<SavedStack>();
             foreach (var item in loss.Items)
@@ -377,22 +376,29 @@ public sealed partial class GameServer
         var items = loss.Items.Where(s => _options.Data.Find(s.Item) != null).Select(s => s.ToStack(_options.Data)).ToList();
         _losses[at] = loss with { Given = true };
         _unsavedLosses.Add(id);
-        if (Objects.ContentsOf(loss.Bag) is { } lies)
+        int[] owed = [.. items.Select(item => (int)item.Count)];
+        foreach (uint bag in loss.Bags)
         {
+            if (Objects.ContentsOf(bag) is not { } lies)
+                continue;
             var left = lies.ToList();
-            foreach (var item in items)
-                for (int i = 0, owed = item.Count; i < left.Count && owed > 0; i++)
-                    if (left[i].Same(item))
+            for (int k = 0; k < items.Count; k++)
+                for (int i = 0; i < left.Count && owed[k] > 0; i++)
+                    if (left[i].Same(items[k]))
                     {
-                        int some = Math.Min(owed, left[i].Count);
-                        owed -= some;
+                        int some = Math.Min(owed[k], left[i].Count);
+                        owed[k] -= some;
                         left[i] = left[i] with { Count = (ushort)(left[i].Count - some) };
                     }
-            // A single kind of food may have been roasted since by a fire beside it.
-            if (items.Count == 1 && left is [var other] && !other.Same(items[0]))
-                left[0] = other with { Count = (ushort)Math.Max(0, other.Count - items[0].Count) };
+            // Food may have been roasted since by a fire beside it.
+            if (left is [{ Count: > 0 } other] && items.FindIndex(item => _options.Data.KindOf(item).Edible && item.Item != other.Item) is >= 0 and var raw && _options.Data.KindOf(other).Edible && !items.Exists(item => item.Same(other)) && loss.Bags.Length <= items.Count && owed[raw] > 0)
+            {
+                int some = Math.Min(owed[raw], other.Count);
+                owed[raw] -= some;
+                left[0] = other with { Count = (ushort)(other.Count - some) };
+            }
             left.RemoveAll(s => s.Count == 0);
-            Objects.SetContents(loss.Bag, [.. left]);
+            Objects.SetContents(bag, [.. left]);
         }
         var over = new List<ItemStack>();
         foreach (var item in items)

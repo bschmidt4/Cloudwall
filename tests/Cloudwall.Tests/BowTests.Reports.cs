@@ -140,14 +140,14 @@ public partial class BowTests
             {
                 var saved = store.Load();
                 var loss = Assert.Single(saved.Losses);
-                Assert.Equal(("Ben", "fell into the void", 0u, false), (loss.Name, loss.How, loss.Bag, loss.Given));
+                Assert.Equal(("Ben", "fell into the void", 0, false), (loss.Name, loss.How, loss.Bags.Length, loss.Given));
                 Assert.Equal(("stone", 5), (loss.Items[0].Item, loss.Items[0].Count));
                 var report = Assert.Single(saved.Reports!);
                 Assert.Equal(("Ann", "Ben", ReportKind.Bug, "It is so"), (report.By, report.About, report.Kind, report.Note));
                 // A bag that is gone by then may have left its number to something else.
-                saved.Losses[0] = loss with { Bag = 1 };
+                saved.Losses[0] = loss with { Bags = [1] };
                 var changes = new WorldChanges { LandId = saved.LandId, LossesFrom = 1, Reports = [] };
-                changes.Losses.Add(loss with { Bag = 1, Given = true });
+                changes.Losses.Add(loss with { Bags = [1], Given = true });
                 store.Save(changes);
                 store.Flush();
                 Assert.True(Assert.Single(store.Load().Losses).Given);

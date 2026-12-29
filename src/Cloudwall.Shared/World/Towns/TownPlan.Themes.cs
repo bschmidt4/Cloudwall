@@ -927,9 +927,8 @@ public sealed partial class TownPlan
         Pave(Stuff.Cobbles, stone.Rock * 0.95f);
         Scatter(new Vector2(1.7f, 1.4f), 0.8f, o =>
         {
-            Goods.Stall(o, _style);
-            var at = o.Place(new Vector3(0f, 0f, -0.4f));
-            _stands.Add((new Vector2(at.X, at.Z), o.Facing));
+            Goods.Stall(o, _style, sells: true);
+            _stands.Add(Stand.Behind(o));
         }, 60, (back + 1f) / _room, faces: ToMiddle);
         Litter((int)(_room * 0.35f), (back + 1f) / _room);
     }

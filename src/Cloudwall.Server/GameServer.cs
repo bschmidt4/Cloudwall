@@ -25,6 +25,8 @@ public sealed class ServerOptions
     public TerrainMap? Terrain { get; init; }
     /// <summary>The old roads of that land, which traders wander along. Null for a land without any.</summary>
     public RoadMap? Roads { get; init; }
+    /// <summary>For testing: who comes along the roads. Anyone if left out. See <see cref="Caravan"/>.</summary>
+    public Func<Biome, uint>? Caravans { get; init; }
     public IWorldStore? Store { get; init; }
     /// <summary>Items and rules.</summary>
     public GameData Data { get; init; } = GameData.Empty;
@@ -236,6 +238,7 @@ public sealed partial class GameServer
         FlyArrows();
         UpdateCreatures();
         UpdateBands();
+        UpdateShops();
         UpdatePirates();
         UpdateForts();
 
@@ -430,7 +433,7 @@ public sealed partial class GameServer
             MessageType.Grab when known => OnGrab(player!, ref r),
             MessageType.Feed when known => OnFeed(player!, ref r),
             MessageType.Talk when known => OnTalk(player!, ref r),
-            MessageType.Trade when known => OnTrade(player!, ref r),
+            MessageType.AtShop when known => OnShop(player!, ref r),
             MessageType.MakeCart when known && _options.AllowShortcuts => OnMakeCart(player!, ref r),
             MessageType.Drink when known => OnDrink(player!, ref r),
             MessageType.Eat when known => OnEat(player!, ref r),

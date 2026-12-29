@@ -139,6 +139,7 @@ public partial class CharacterView : Node3D
     private CharacterView(string model, string label, bool _)
     {
         _figure = model;
+        Notice(this, 1.6f);
         _steps = new Footfalls(model);
         AddChild(_lean);
         AddChild(_name);
@@ -150,8 +151,9 @@ public partial class CharacterView : Node3D
         (_leftArm, _leftElbow, _leftHand) = (Of("LeftArm"), Of("LeftForeArm"), Of("LeftHand"));
         (_leftHip, _leftKnee, _leftFoot) = (Of("LeftUpLeg"), Of("LeftLeg"), Of("LeftFoot"));
         (_rightHip, _rightKnee, _rightFoot) = (Of("RightUpLeg"), Of("RightLeg"), Of("RightFoot"));
-        _chest = Of("Spine1");
-        _head = _body.Attach(Of("Head"));
+        (_chest, _waist) = (Of("Spine1"), Of("Hips"));
+        _skull = Of("Head");
+        _head = _body.Attach(_skull);
         _straight = [Of("Hips"), Of("Spine"), Of("Spine1"), Of("Spine2"), Of("Neck"), Of("Head"), _leftHip, _leftKnee, _leftFoot, _rightHip, _rightKnee, _rightFoot];
         _lean.AddChild(_grip);
         _lean.AddChild(_strap);
@@ -192,6 +194,17 @@ public partial class CharacterView : Node3D
     public bool Still;
     /// <summary>What someone who lives on an island is busy with: they dance, work, kneel, or are made of stone.</summary>
     public Stance Does;
+    /// <summary>Whether what they do with their hands is taking, sorting and laying out goods, rather than hammering or praying.</summary>
+    public bool Deft;
+    /// <summary>Whether they hold out their right hand, and the left one too.</summary>
+    public bool Reaches, Shows;
+    /// <summary>The palm of the right hand in the world, and of the left one.</summary>
+    public Vector3 Palm => PalmOf(_rightHand, _rightElbow);
+    public Vector3 LeftPalm => PalmOf(_leftHand, _leftElbow);
+    private Vector3 PalmOf(int hand, int elbow) => _body.ToGlobal(_body.PoseOf(hand).Origin + (_body.PoseOf(hand).Origin - _body.PoseOf(elbow).Origin).Normalized() * 0.09f) + Vector3.Up * 0.02f;
+    /// <summary>Whether they pass smoothly from one thing they do to another.</summary>
+    public bool Flows;
+    private (Stance, bool, bool, bool, bool, bool) _did;
     private float _busy;
     private bool _statue;
     /// <summary>Whether what they hold on to tries to throw them off.</summary>
@@ -338,19 +351,20 @@ public partial class CharacterView : Node3D
             else if (_body.Clip != "jump")
                 _body.Play("jump", 0.75f, 0.52f, 0.06f);
         }
-        else if (over < 0.35f)
-            _body.Play("idle");
+        else if (over < 0.35f || Toils)
+            _body.Play("idle", blend: Flows ? 0.45f : -1f);
         else
         {
             float way = ahead < -0.3f * over ? -1f : 1f;
             if (over < 2.4f)
-                _body.Play("walk", way * Mathf.Clamp(over / 1.5f, 0.6f, 1.6f));
+                _body.Play("walk", way * Mathf.Clamp(over / 1.5f, 0.6f, 1.6f), blend: Flows ? 0.45f : -1f);
             else
                 _body.Play("run", way * Mathf.Clamp(over / 5.2f, 0.75f, 1.5f));
         }
         // Stone stays as it was made, even while it slides nearer.
         if (Does != Stance.Stone || !_posed)
             _body.Step(delta);
+        Linger(delta);
         _posed = true;
         if (Does == Stance.Stone != _statue)
             Under((_statue = !_statue) ? Spell.Stone : Spell.None);
@@ -366,6 +380,7 @@ public partial class CharacterView : Node3D
         _beast?.Step(delta, over, over > 3f, 0f);
         _tilt = Mathf.Lerp(_tilt, tilt, 1f - Mathf.Exp(-10f * delta));
         _lean.Transform = new Transform3D(new Basis(Vector3.Right, _tilt).Scaled(Vector3.One * _size * _grown), new Vector3(0, _seat, _glider != null ? -_tilt * -1.6f : 0f) + Vector3.Up * _afloat);
+        _lean.Position += Leaning;
         // Close enough to the wall to reach it
         _lean.Position += Vector3.Forward * 0.04f * _clings;
         // Those who sit are as far above the seat as their legs are long.
@@ -400,8 +415,10 @@ public partial class CharacterView : Node3D
                 _body.Point(knee, foot, new Vector3(side * -0.05f, -0.42f, -1f));
             }
         }
-        if (Does is Stance.Dances or Stance.Works or Stance.Kneels)
+        Steady(delta);
+        if (Does is Stance.Dances or Stance.Works or Stance.Kneels || _toils > 0f)
             Busy(delta);
+        Tender(delta);
         if (!Astride)
             return;
         // Legs around whatever they ride
@@ -415,13 +432,16 @@ public partial class CharacterView : Node3D
     private void Busy(float delta)
     {
         _busy += delta;
-        void Arms(Vector3 left, Vector3 leftOn, Vector3 right, Vector3 rightOn)
+        void Arms(Vector3 left, Vector3 leftOn, Vector3 right, Vector3 rightOn, float share = 1f)
         {
-            _body.Point(_leftArm, _leftElbow, left);
-            _body.Point(_leftElbow, _leftHand, leftOn);
-            _body.Point(_rightArm, _rightElbow, right);
-            _body.Point(_rightElbow, _rightHand, rightOn);
+            _body.Point(_leftArm, _leftElbow, left, share);
+            _body.Point(_leftElbow, _leftHand, leftOn, share);
+            _body.Point(_rightArm, _rightElbow, right, share);
+            _body.Point(_rightElbow, _rightHand, rightOn, share);
         }
+        // Up in front of them, ready for whatever comes next
+        static Vector3 ReadyUpper(float side) => new(side * 0.3f, -0.95f, -0.32f);
+        static Vector3 ReadyLower(float side) => new(side * -0.28f, 0.02f, -1f);
         switch (Does)
         {
             case Stance.Dances:
@@ -429,6 +449,18 @@ public partial class CharacterView : Node3D
                 float sway = Mathf.Sin(_busy * 5.5f);
                 _body.Turn(_chest, new Quaternion(Vector3.Back, sway * 0.16f));
                 Arms(new Vector3(-1f, 0.35f + sway * 0.4f, -0.2f), new Vector3(-0.35f + sway * 0.4f, 1f, -0.1f), new Vector3(1f, 0.35f - sway * 0.4f, -0.2f), new Vector3(0.35f + sway * 0.4f, 1f, -0.1f));
+                break;
+            case Stance.Free:
+                Arms(ReadyUpper(-1f), ReadyLower(-1f), ReadyUpper(1f), ReadyLower(1f), Mathf.SmoothStep(0f, 1f, _toils));
+                break;
+            case Stance.Works when Deft:
+                // Bent forward a little, one hand after the other
+                float turns = Mathf.Sin(_busy * 3.1f) * _seeks, slow = Mathf.Sin(_busy * 1.3f) * _seeks;
+                _body.Turn(_chest, new Quaternion(Vector3.Right, -0.08f - (0.22f + 0.06f * slow) * _seeks) * new Quaternion(Vector3.Up, turns * 0.1f));
+                if (_seeks < 1f)
+                    Arms(ReadyUpper(-1f), ReadyLower(-1f), ReadyUpper(1f), ReadyLower(1f));
+                if (_seeks > 0f)
+                    Arms(ReadyUpper(-1f).Lerp(new Vector3(-0.22f, -0.75f - 0.12f * turns, -0.75f), _seeks), ReadyLower(-1f).Lerp(new Vector3(0.22f, -0.12f - 0.2f * turns, -1f), _seeks), ReadyUpper(1f).Lerp(new Vector3(0.22f, -0.75f + 0.12f * turns, -0.75f), _seeks), ReadyLower(1f).Lerp(new Vector3(-0.22f, -0.12f + 0.2f * turns, -1f), _seeks));
                 break;
             case Stance.Works:
                 // Up slowly and down hard, bent over what lies before them
@@ -443,10 +475,385 @@ public partial class CharacterView : Node3D
                     _body.Point(hip, knee, new Vector3(side * 0.12f, -1f, -0.35f));
                     _body.Point(knee, foot, new Vector3(0f, -0.12f, 1f));
                 }
+                if (Deft)
+                {
+                    // Down to what lies on the ground before them
+                    float puts = Mathf.Sin(_busy * 2.4f) * _seeks;
+                    _body.Turn(_chest, new Quaternion(Vector3.Right, -0.25f - (0.3f + 0.12f * puts) * _seeks));
+                    Arms(new Vector3(-0.2f, -0.8f, -0.6f), new Vector3(0.15f, -0.6f - 0.2f * puts, -0.8f), new Vector3(0.2f, -0.8f, -0.6f), new Vector3(-0.15f, -0.6f + 0.25f * puts, -0.8f));
+                    break;
+                }
                 _body.Turn(_chest, new Quaternion(Vector3.Right, -0.3f - 0.2f * (0.5f + 0.5f * Mathf.Sin(_busy * 0.9f))));
                 Arms(new Vector3(-0.2f, -0.8f, -0.5f), new Vector3(0.55f, 0.75f, -0.6f), new Vector3(0.2f, -0.8f, -0.5f), new Vector3(-0.55f, 0.75f, -0.6f));
                 break;
         }
+    }
+
+    // --- Work ----------------------------------------------------------------------------------
+
+    /// <summary>Whether they are at some work with both feet on the ground, or only step aside from it. Nothing of how people stand around is left then.</summary>
+    private bool Toils => Flows && Deft && !Sits && !_down && _stands && _rides == null && (Does is Stance.Works or Stance.Kneels || Does == Stance.Free && _toils > 0f && new Vector2(_pace.X, _pace.Z).Length() is > 0.12f and var over && -_pace.Z < 0.6f * over);
+    /// <summary>1 while they do, and 1 while their hands look for something rather than move it.</summary>
+    private float _toils, _seeks, _idles;
+
+    private struct Footing
+    {
+        /// <summary>In the world: where it stands or goes to, and where it came from.</summary>
+        public Vector3 To, From;
+        /// <summary>From 0 to 1 during a step.</summary>
+        public float Way;
+    }
+
+    private readonly Footing[] _feet = new Footing[2];
+    private float _twist, _twisting;
+
+    /// <summary>Upright and still, as someone stands who works. What the body does then follows from the hands and feet.</summary>
+    private void Steady(float delta)
+    {
+        bool toils = Toils;
+        _toils = Mathf.MoveToward(_toils, toils ? 1f : 0f, delta * 2.4f);
+        _idles = _handles > 0f || Does == Stance.Free ? 0f : _idles + delta;
+        _seeks = Mathf.MoveToward(_seeks, _idles > 1f ? 1f : 0f, delta * 1.8f);
+        if (_toils <= 0f)
+            return;
+        float share = Mathf.SmoothStep(0f, 1f, _toils);
+        _body.Settle(_waist, share);
+        foreach (int bone in _straight)
+            _body.Straighten(bone, share);
+        // Breath
+        _body.Turn(_chest, new Quaternion(Vector3.Right, 0.012f * Mathf.Sin(_busy * 1.7f) * share));
+    }
+
+    /// <summary>
+    /// Each foot stays where it stands until the body has gone too far from it, and then takes a step. The other one waits for that.
+    /// </summary>
+    private void Stepping(float delta)
+    {
+        if (_toils <= 0f || Does == Stance.Kneels || Sits)
+        {
+            _feet[0] = _feet[1] = default;
+            return;
+        }
+        float share = Mathf.SmoothStep(0f, 1f, _toils);
+        const float takes = 0.36f;
+        // Knees a little bent, or they couldn't reach to the side
+        _lean.Position += Vector3.Down * 0.035f * share;
+        var pace = GlobalBasis * new Vector3(_pace.X, 0f, _pace.Z);
+        var leans = GlobalBasis * new Vector3(_aims.X * 0.55f, 0f, _aims.Z * 0.35f);
+        Vector3 Home(int i) => ToGlobal(new Vector3((i == 0 ? -0.135f : 0.135f) * _size, 0f, i == 0 ? -0.07f : 0.09f)) + leans;
+        int most = -1;
+        float far = 0.12f;
+        for (int i = 0; i < 2; i++)
+        {
+            ref var foot = ref _feet[i];
+            if (foot.To == default)
+            {
+                var stands = _body.ToGlobal(_body.PoseOf(i == 0 ? _leftFoot : _rightFoot).Origin);
+                foot = new Footing { To = stands with { Y = GlobalPosition.Y }, From = stands with { Y = GlobalPosition.Y }, Way = 1f };
+            }
+            if (foot.Way < 1f)
+            {
+                foot.Way = Mathf.Min(1f, foot.Way + delta / takes);
+                // It lands where the body will be by then.
+                foot.To = foot.To.Lerp((Home(i) + pace * (takes * (1f - foot.Way) + 0.14f)) with { Y = GlobalPosition.Y }, 1f - Mathf.Exp(-12f * delta * (1f - foot.Way)));
+                if (foot.Way >= 1f && IsInsideTree() && foot.From.DistanceTo(foot.To) > 0.15f)
+                    Sounds.At("step-" + (Sounds.Underfoot?.Invoke(foot.To + Vector3.Up * 0.15f) ?? "grass"), foot.To, -12f);
+            }
+            else if (_feet[1 - i].Way >= 1f && foot.To.DistanceTo((Home(i) + pace * 0.14f) with { Y = GlobalPosition.Y }) is var off && off > far)
+                (most, far) = (i, off);
+        }
+        if (most >= 0)
+            _feet[most] = _feet[most] with { From = _feet[most].To, Way = 0.001f };
+        // The weight is on the foot that stands.
+        for (int i = 0; i < 2; i++)
+            if (_feet[i].Way < 1f)
+                _lean.Position += (ToLocal(_feet[1 - i].To) - ToLocal(Home(1 - i) - leans)) with { Y = 0f } * 0.12f * Mathf.Sin(_feet[i].Way * Mathf.Pi) * share + Vector3.Right * ((i == 0 ? 0.035f : -0.035f) * Mathf.Sin(_feet[i].Way * Mathf.Pi) * share);
+        for (int i = 0; i < 2; i++)
+        {
+            var (hip, knee, ankle, side) = i == 0 ? (_leftHip, _leftKnee, _leftFoot, -1f) : (_rightHip, _rightKnee, _rightFoot, 1f);
+            var foot = _feet[i];
+            float lifts = Mathf.Sin(foot.Way * Mathf.Pi) * Mathf.Min(0.1f, 0.03f + foot.From.DistanceTo(foot.To) * 0.2f);
+            var at = foot.From.Lerp(foot.To, HandMotion.Smooth(foot.Way)) + Vector3.Up * (lifts + _body.RestOf(ankle).Origin.Y * _body.GlobalBasis.Scale.Y);
+            Grasp(hip, knee, ankle, _body.PoseOf(ankle).Origin.Lerp(_body.ToLocal(at), share), new Vector3(side * 0.25f, 0f, -1f), 0f);
+            _body.Straighten(ankle, share);
+            _body.Turn(ankle, new Quaternion(Vector3.Right, -0.35f * Mathf.Sin(foot.Way * Mathf.Pi) * share));
+        }
+    }
+
+    // --- Goods ---------------------------------------------------------------------------------
+
+    private ItemStack _borne;
+    /// <summary>What they carry in both hands.</summary>
+    public ItemStack Borne => _borne;
+    private Node3D? _goods, _pack;
+    /// <summary>1 while their hands are where the goods are, and while one is held out.</summary>
+    private float _bears, _offers, _shows;
+
+    /// <summary>Where what they carry in both hands is, in the world.</summary>
+    public Vector3 BeforeThem => _lean.ToGlobal(Held);
+    private static readonly Vector3 Held = new(0f, 1.12f, -0.4f);
+
+    /// <summary>Gives them something to carry in both hands, before their chest.</summary>
+    /// <param name="handed">Whether it flies between their hands and the table, where that is drawn already.</param>
+    public void Bear(in ItemStack items, GameData data, bool handed)
+    {
+        if (items == _borne)
+            return;
+        _borne = items;
+        if (_goods is { } old)
+        {
+            if (handed || !IsInsideTree())
+                old.QueueFree();
+            else
+            {
+                // Into the bag
+                var away = old.CreateTween().SetParallel();
+                away.TweenProperty(old, "position", Held + new Vector3(0f, -0.12f, -0.22f), 0.3f).SetTrans(Tween.TransitionType.Sine);
+                away.TweenProperty(old, "scale", Vector3.One * 0.05f, 0.3f).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.In);
+                away.Chain().TweenCallback(Callable.From(old.QueueFree));
+            }
+        }
+        _goods = null;
+        if (items.Empty || items.Item >= data.Items.Count)
+            return;
+        _lean.AddChild(_goods = StallField.Shown(items, data, 0.62f));
+        _goods.Position = Held;
+        if (!IsInsideTree())
+            return;
+        if (handed)
+        {
+            _goods.Visible = false;
+            _goods.CreateTween().TweenProperty(_goods, "visible", true, 0f).SetDelay(StallField.PicksUp(Does == Stance.Kneels));
+            return;
+        }
+        (_goods.Position, _goods.Scale) = (Held + new Vector3(0f, -0.12f, -0.22f), Vector3.One * 0.05f);
+        var comes = _goods.CreateTween().SetParallel();
+        comes.TweenProperty(_goods, "position", Held, 0.4f).SetTrans(Tween.TransitionType.Sine);
+        comes.TweenProperty(_goods, "scale", Vector3.One, 0.4f).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
+    }
+
+    /// <summary>Puts a pack on their back, or takes it off.</summary>
+    /// <param name="colors">Which two colors it has. See <see cref="Find.PaintOf"/>.</param>
+    public void Shoulder((int Main, int Second)? colors)
+    {
+        if (colors != null == (_pack != null))
+            return;
+        _pack?.QueueFree();
+        _pack = null;
+        if (colors is not var (main, second))
+            return;
+        _lean.AddChild(_pack = CampModel.OnBack(main, second));
+        _pack.Position = new Vector3(0f, 0.93f, 0.33f);
+        if (!_posed || !IsInsideTree())
+            return;
+        // It is on its way up there first.
+        _pack.Visible = false;
+        _pack.CreateTween().TweenProperty(_pack, "visible", true, 0f).SetDelay(CampModel.PackSeconds);
+    }
+
+    private bool _hoists;
+
+    /// <summary>Puts a folded stand under their right arm, or takes it from there.</summary>
+    /// <param name="whose">The number of the caravan.</param>
+    public void Hoist((int Main, int Second)? colors, uint whose)
+    {
+        if (colors != null == _hoists)
+            return;
+        _hoists = colors != null;
+        _load?.QueueFree();
+        _load = null;
+        if (colors is not var (main, second))
+            return;
+        // Along the way they walk. The end that will stand on the ground is in front, and what will be its front is above, so that they only have to tip it down.
+        _load = new CaseModel(whose, main, second) { Transform = new Transform3D(new Basis(Vector3.Back, 0.07f) * new Basis(Vector3.Back, Vector3.Down, Vector3.Right), new Vector3(0.37f, 0.92f, 0.02f)) };
+        _lean.AddChild(_load);
+    }
+
+    /// <summary>What their left and right hand have hold of, in the world.</summary>
+    public (Vector3? Left, Vector3? Right) Handles;
+    /// <summary>Whether they reach under something, and shouldn't bend over it.</summary>
+    public bool Ducks;
+    private readonly int _waist = -1;
+    private float _eases = 0.45f;
+    private bool _low;
+    private struct Holding
+    {
+        /// <summary>What it holds or goes to, and how far it was from that when it set out.</summary>
+        public Vector3 Wanted, Off;
+        /// <summary>How fast that moves.</summary>
+        public Vector3 Goes;
+        /// <summary>Where the hand really was in the last frame, in the world and as seen from themselves when it let go.</summary>
+        public Vector3 Is, Left;
+        /// <summary>For how long it has been on its way, how long that takes, and 0 once it hangs down again.</summary>
+        public float Since, Takes, Share;
+    }
+
+    private readonly Holding[] _hands = new Holding[2];
+    private Vector3 _shifts;
+    private readonly int _skull = -1;
+    private float _stooping, _looks;
+    private Vector3 _gaze;
+
+    /// <summary>Follows something like a weight on a spring that never swings past it. There is no jerk, however that jumps.</summary>
+    private static void Follow(ref float at, ref float speed, float to, float quick, float delta)
+    {
+        float off = at - to, more = (speed + quick * off) * delta, left = Mathf.Exp(-quick * delta);
+        (speed, at) = ((speed - quick * more) * left, to + (off + more) * left);
+    }
+
+    private static void Follow(ref Vector3 at, ref Vector3 speed, Vector3 to, float quick, float delta)
+    {
+        Vector3 off = at - to, more = (speed + quick * off) * delta;
+        float left = Mathf.Exp(-quick * delta);
+        (speed, at) = ((speed - quick * more) * left, to + (off + more) * left);
+    }
+    /// <summary>1 while their hands are at something like that.</summary>
+    private float _handles, _stoops;
+    /// <summary>How far they shift their weight to reach it.</summary>
+    private Vector3 _shift, _aims;
+    /// <summary>How far their hands are from what they should be holding, or null if that is nothing.</summary>
+    public float? Misses { get; private set; }
+    /// <summary>The same as a way, as seen from themselves.</summary>
+    public Vector3 Lacks { get; private set; }
+    /// <summary>Where their hands and their head are in the world.</summary>
+    public (Vector3 Left, Vector3 Right, Vector3 Head) Limbs => (_body.ToGlobal(_body.PoseOf(_leftHand).Origin), _body.ToGlobal(_body.PoseOf(_rightHand).Origin), _body.ToGlobal(_body.PoseOf(_skull).Origin));
+
+    /// <summary>
+    /// Whatever is moved leads, and the hands follow it. The body bends and shifts as far as they need to get there. Comes last, after everything
+    /// else that moves the arms.
+    /// </summary>
+    private void Handle(float delta)
+    {
+        // The arm is around it, with the hand at its forward strap. Nobody bends down for that.
+        bool tucked = _hoists && Handles is (null, null);
+        if (tucked && _load is { } load)
+            Handles.Right = load.ToGlobal(new Vector3(-0.12f, -0.03f, 0.12f));
+        Misses = null;
+        const float leans = 6.5f, bends = 5f;
+        bool any = Handles.Left != null || Handles.Right != null;
+        _handles = Mathf.MoveToward(_handles, any ? 1f : 0f, delta * 1.5f);
+        if (_handles <= 0f && _hands[0].Share <= 0f && _hands[1].Share <= 0f)
+        {
+            (_shift, _aims, _shifts, _stoops, _stooping, _looks, _gaze, _twist, _twisting) = (default, default, default, 0f, 0f, 0f, default, 0f, 0f);
+            return;
+        }
+        // Down to what is low
+        float high = (((Handles.Left ?? Handles.Right)?.Y + (Handles.Right ?? Handles.Left)?.Y) / 2f - GlobalPosition.Y) / GlobalBasis.Scale.Y ?? 1.3f;
+        float top = (Mathf.Max(Handles.Left?.Y ?? -1e6f, Handles.Right?.Y ?? -1e6f) - GlobalPosition.Y) / GlobalBasis.Scale.Y;
+        Follow(ref _stoops, ref _stooping, !any || tucked ? 0f : Ducks ? 0.35f : Mathf.Clamp((1.25f - high) * 0.9f + Mathf.Clamp(-_aims.Z * 1.2f, 0f, 0.5f) + (Does == Stance.Kneels ? 0.2f : 0f), -0.08f, Does == Stance.Kneels ? 1.12f : 1.1f), bends, delta);
+        float share = Mathf.SmoothStep(0f, 1f, _handles);
+        // The feet stay where they are. Hips and knees give way.
+        Transform3D left = _body.PoseOf(_leftFoot), right = _body.PoseOf(_rightFoot);
+        Vector3 moved = _lean.Position;
+        _lean.Position += _shift * share;
+        // They bend at the hips first, and the back does the rest.
+        float bows = Mathf.Max(0f, _stoops * share);
+        var legs = new[] { (_leftHip, _leftKnee, _leftFoot), (_rightHip, _rightKnee, _rightFoot) }.Select(l => (l, Thigh: _body.PoseOf(l.Item2).Origin - _body.PoseOf(l.Item1).Origin, Shin: _body.PoseOf(l.Item3).Origin - _body.PoseOf(l.Item2).Origin)).ToArray();
+        _body.Turn(_waist, new Quaternion(Vector3.Right, -0.5f * bows));
+        foreach (var (l, thigh, shin) in legs)
+        {
+            _body.Point(l.Item1, l.Item2, thigh);
+            _body.Point(l.Item2, l.Item3, shin);
+        }
+        moved = _body.GlobalBasis.Inverse() * (GlobalBasis * (_lean.Position - moved));
+        if (!Sits && Does != Stance.Kneels)
+            foreach (var (hip, knee, foot, stood, side) in new[] { (_leftHip, _leftKnee, _leftFoot, left, -1f), (_rightHip, _rightKnee, _rightFoot, right, 1f) })
+            {
+                // On their toes for what is high
+                float heels = Mathf.Max(0f, _shift.Y * share - 0.02f);
+                Grasp(hip, knee, foot, stood.Origin - moved + Vector3.Up * heels, new Vector3(side * 0.25f, 0f, -1f), 0f);
+                _body.Turn(foot, (new Quaternion(Vector3.Right, -Mathf.Min(0.7f, heels * 5f)) * stood.Basis.GetRotationQuaternion() * _body.PoseOf(foot).Basis.GetRotationQuaternion().Inverse()).Normalized());
+            }
+        _body.Turn(_chest, new Quaternion(Vector3.Right, bows > 0f ? -0.6f * bows : -_stoops * share));
+        // Their shoulders turn toward what they do.
+        var amid = tucked ? null : Handles is ({ } l1, { } r1) ? (l1 + r1) / 2f : Handles.Left ?? Handles.Right;
+        var toward1 = amid is { } mid ? ToLocal(mid) - _shift : default;
+        Follow(ref _twist, ref _twisting, amid == null ? 0f : Mathf.Clamp(-Mathf.Atan2(toward1.X, Mathf.Max(0.25f, -toward1.Z)) * 0.5f, -0.65f, 0.65f), 5.5f, delta);
+        _body.Turn(_chest, new Quaternion(Vector3.Up, _twist * share));
+        // How far each hand is from where it has to be soon, if they stood up straight. The body needs that long to follow.
+        var (needs, arms) = (new Vector3[2], new float[2]);
+        for (int i = 0; i < 2; i++)
+        {
+            var (arm, elbow, hand, side) = i == 0 ? (_leftArm, _leftElbow, _leftHand, -1f) : (_rightArm, _rightElbow, _rightHand, 1f);
+            ref var it = ref _hands[i];
+            Vector3 shoulder = _body.PoseOf(arm).Origin, now = _body.PoseOf(hand).Origin;
+            float reach = shoulder.DistanceTo(_body.PoseOf(elbow).Origin) + _body.PoseOf(elbow).Origin.DistanceTo(now) + 0.07f;
+            if ((i == 0 ? Handles.Left : Handles.Right) is { } at)
+            {
+                Vector3 way = _body.ToLocal(at) - shoulder;
+                bool near = way.Length() < reach + (it.Share > 0f ? 0.65f : 0.5f) + (Does == Stance.Kneels ? 0.45f : 0f);
+                // It sets out from where it is, and takes as long as that is far. Once there, it stays on it, however that moves.
+                bool jumps = it.Wanted.DistanceTo(at) > 0.05f && it.Wanted.DistanceTo(at - it.Goes * delta) > 0.05f;
+                if (near && (it.Share < 1f || jumps) && (it.Share > 0f ? it.Is : _body.ToGlobal(now)) is var begins)
+                    (it.Off, it.Since, it.Takes) = (begins - at, 0f, HandMotion.Reach(begins.DistanceTo(at)));
+                if (near)
+                    (it.Goes, it.Wanted) = (jumps || delta <= 0f ? default : it.Goes.Lerp((at - it.Wanted) / delta, 1f - Mathf.Exp(-20f * delta)), at);
+                it.Share = near ? 1f : Mathf.MoveToward(it.Share, 0f, delta * 1.5f);
+                var soon = _body.ToLocal(at + (it.Goes * (2f / leans)).LimitLength(0.45f)) - (shoulder - moved);
+                if (near && !tucked)
+                    (needs[i], arms[i]) = (GlobalBasis.Inverse() * (_body.GlobalBasis * soon), reach * 0.92f * _body.GlobalBasis.Scale.Y / GlobalBasis.Scale.Y);
+            }
+            else
+                it.Share = Mathf.MoveToward(it.Share, 0f, delta * 1.5f);
+            it.Since += delta;
+            if (it.Share <= 0f)
+                continue;
+            float yet = it.Takes <= 0f ? 0f : 1f - HandMotion.Smooth(it.Since / it.Takes);
+            // Once it has let go it comes along with them.
+            bool free = it.Share < 1f;
+            var to = _body.ToLocal(free ? ToGlobal(it.Left) : it.Wanted + it.Off * yet);
+            Grasp(arm, elbow, hand, now.Lerp(to, Mathf.SmoothStep(0f, 1f, it.Share)), new Vector3(side * 0.9f, -0.9f, 0.25f), free ? 0f : 0.07f * (1f - yet));
+            it.Is = _body.ToGlobal(_body.PoseOf(hand).Origin);
+            if (!free)
+                it.Left = ToLocal(it.Is);
+            // Hands that are still on their way to the next thing move nothing yet.
+            if (it.Share >= 1f && it.Since >= it.Takes && Mathf.Max(0f, _body.PoseOf(hand).Origin.DistanceTo(_body.ToLocal(it.Wanted)) - 0.07f) is var off && off >= (Misses ?? 0f))
+                (Misses, Lacks) = (off, GlobalBasis.Inverse() * (it.Wanted - _body.ToGlobal(_body.PoseOf(hand).Origin)));
+        }
+        // To where both hands can get there, or as near to that as they can go
+        Vector3 Within(Vector3 aims) => new(Mathf.Clamp(aims.X, -0.35f, 0.35f), Sits || Does == Stance.Kneels ? 0f : Mathf.Clamp(aims.Y, Ducks ? -0.6f : Mathf.Lerp(-0.55f, -0.13f, Mathf.SmoothStep(0.6f, 1.05f, high)), top > 1.55f ? 0.18f : 0.05f), Mathf.Clamp(aims.Z, Ducks ? -0.15f : Does == Stance.Kneels ? -0.7f : -0.38f, 0.12f));
+        var most = Vector3.Zero;
+        for (int pass = 0; pass < 6; pass++)
+            for (int i = 0; i < 2; i++)
+                if (arms[i] > 0f && needs[i] - most is var way && way.Length() > arms[i])
+                    most = Within(most + way * (1f - arms[i] / way.Length()));
+        _aims = most;
+        Follow(ref _shift, ref _shifts, most, leans, delta);
+        // They look at what they do.
+        if (_skull < 0)
+            return;
+        _looks = Mathf.MoveToward(_looks, any && !tucked ? 1f : 0f, delta * 1.8f);
+        if (any && !tucked)
+        {
+            var sees = Handles is ({ } l, { } r) ? (l + r) / 2f : Handles.Left ?? Handles.Right!.Value;
+            _gaze = _gaze == default ? sees : _gaze.Lerp(sees, 1f - Mathf.Exp(-5f * delta));
+        }
+        var head = _body.PoseOf(_skull);
+        Vector3 ahead = head.Basis.GetRotationQuaternion() * _body.RestOf(_skull).Basis.GetRotationQuaternion().Inverse() * Vector3.Forward, toward = (_body.ToLocal(_gaze) - head.Origin).Normalized();
+        float turned = ahead.AngleTo(toward);
+        if (turned > 0.01f && turned < 3f)
+            _body.Turn(_skull, new Quaternion(ahead.Cross(toward).Normalized(), Mathf.Min(turned * 0.7f, 0.75f) * Mathf.SmoothStep(0f, 1f, _looks)));
+    }
+
+    /// <summary>Hands that carry goods, or are held out for some.</summary>
+    private void Tender(float delta)
+    {
+        _bears = Mathf.MoveToward(_bears, _goods != null ? 1f : 0f, delta * (Flows ? 2.2f : 5f));
+        _offers = Mathf.MoveToward(_offers, Reaches ? 1f : 0f, delta * 1.8f);
+        _shows = Mathf.MoveToward(_shows, Shows ? 1f : 0f, delta * 1.8f);
+        _grip.Visible = _strap.Visible = _goods == null && !_hoists && !Deft;
+        if (_bears > 0f)
+            foreach (var (arm, elbow, hand, side) in new[] { (_leftArm, _leftElbow, _leftHand, -1f), (_rightArm, _rightElbow, _rightHand, 1f) })
+                Grasp(arm, elbow, hand, _body.PoseOf(hand).Origin.Lerp(_body.ToLocal(_lean.ToGlobal(Held + new Vector3(side * 0.15f, -0.06f, 0.04f))), Mathf.SmoothStep(0f, 1f, _bears)), new Vector3(side * 0.8f, -1f, 0.3f), 0.08f * Mathf.SmoothStep(0f, 1f, _bears));
+        if (_offers <= 0f)
+            return;
+        // Leans forward, palm up
+        float out_ = Mathf.SmoothStep(0f, 1f, _offers);
+        float both = Mathf.SmoothStep(0f, 1f, _shows);
+        _body.Turn(_chest, new Quaternion(Vector3.Right, Mathf.Lerp(-0.22f, -0.06f, both) * out_));
+        Grasp(_rightArm, _rightElbow, _rightHand, _body.PoseOf(_rightHand).Origin.Lerp(_body.ToLocal(_lean.ToGlobal(new Vector3(0.16f, 0.93f, -0.68f).Lerp(new Vector3(0.27f, 1.02f, -0.5f), both))), out_), new Vector3(0.6f, -1f, 0.2f), 0.08f * out_);
+        if (both > 0f)
+            Grasp(_leftArm, _leftElbow, _leftHand, _body.PoseOf(_leftHand).Origin.Lerp(_body.ToLocal(_lean.ToGlobal(new Vector3(-0.27f, 1.12f, -0.48f))), both), new Vector3(-0.6f, -1f, 0.2f), 0.08f * both);
     }
 
     // --- Walls ---------------------------------------------------------------------------------
@@ -595,7 +1002,7 @@ public partial class CharacterView : Node3D
         float right = !strikes ? Mathf.Lerp(Mathf.Lerp(rest, high, _raised), 1.15f, across)
             : done < 0.4f ? Mathf.Lerp(rest, 2.6f, done / 0.4f) : Mathf.Lerp(2.6f, 0.55f, Mathf.Min(1f, (done - 0.4f) / 0.3f));
         bool gun = _bow || _large;
-        float wanted = _load != null || strikes || _raised > 0f || across > 0f ? 1f : _staff || _large ? 0.75f : 0f;
+        float wanted = _load != null && !Flows || strikes || _raised > 0f || across > 0f ? 1f : _staff || _large ? 0.75f : 0f;
         _rightShare = Mathf.MoveToward(_rightShare, wanted, delta * (strikes ? 14f : 7f));
         float left = _bow && _raised > 0f ? _raised : _shield != null ? _guard : across;
         _leftShare = Mathf.MoveToward(_leftShare, left > 0f ? 1f : 0f, delta * 9f);
@@ -1087,6 +1494,20 @@ public partial class CharacterView : Node3D
         Vault((float)delta);
         if (_mount is BoatModel boat)
             Row(boat);
+        // People on the road go from one thing to the next without a jerk.
+        if (Flows)
+        {
+            var does = (Does, Sits, Reaches, _handles > 0.5f, _down, _goods != null);
+            // Down on their knees or up again is further than an arm goes.
+            bool low = Does is Stance.Kneels or Stance.Sits;
+            if (does != _did)
+                _eases = low != _low ? 0.9f : 0.65f;
+            _low = low;
+            _body.Ease((float)delta, does != _did, _eases);
+            _did = does;
+            Stepping((float)delta);
+            Handle((float)delta);
+        }
         _body.Settle();
         Blow((float)delta);
         if (_burns != null && _engine is (EngineDoes.Jet or EngineDoes.Lift))

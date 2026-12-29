@@ -43,6 +43,32 @@ public sealed partial class GameServer
         return Objects!.ThrowAboard(frame, under.ToLocal(at), contents, under.In(velocity));
     }
 
+    /// <summary>Everything bursts out of whoever died there and flies apart, each thing for itself.</summary>
+    /// <returns>The objects that all of it is in now.</returns>
+    private uint[] Burst(ushort frame, Vector3 at, IReadOnlyList<ItemStack> things)
+    {
+        if (things.Count == 0 || Objects == null)
+            return [];
+        // The world is full, so all of it stays together.
+        if (!RoomFor(things.Count))
+            return [.. things.Chunk(GameData.MaxSlots).Select(some => Leave(frame, at, some, default)).Where(id => id != 0)];
+        var all = new List<uint>();
+        // On islands and ships it is not far to the edge.
+        float first = Random.Shared.NextSingle() * MathF.Tau, force = frame == 0 ? 1f : 0.55f;
+        var middle = Frames.At(frame, CurrentTick).Middle;
+        for (int i = 0; i < things.Count; i++)
+        {
+            (float sin, float cos) = MathF.SinCos(first + i * 2.4f);
+            float far = 0.2f + 0.35f * MathF.Sqrt((i + 0.5f) / things.Count), speed = (0.8f + 1.8f * Random.Shared.NextSingle()) * force;
+            var from = at + new Vector3(sin * far, 0.1f * (i % 4), cos * far);
+            if (_collision.WallBetween(at, from) || ShapeOf(frame) is { } shape && float.IsNaN(shape.GroundAt(from.X - middle.X, from.Z - middle.Z)))
+                from = at;
+            if (Leave(frame, from, [things[i]], new Vector3(sin * speed, 2f + 1.6f * Random.Shared.NextSingle(), cos * speed)) is not 0 and var id)
+                all.Add(id);
+        }
+        return [.. all.Where(id => Objects.ContentsOf(id) != null)];
+    }
+
     /// <summary>
     /// Where something that is thrown from the land or in the air meets a ship first, or null. Loose things fall through ships, so it has to be known
     /// beforehand. From higher up a ship is somewhere else by the time that it would land.

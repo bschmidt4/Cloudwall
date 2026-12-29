@@ -437,7 +437,7 @@ public sealed partial class GameServer
             herd.Provoke(beast, SeenFrom(beast, p), heavy: false, CurrentTick);
             Provoke(beast.Frame, p);
             if (beast.Party != null)
-                Robbed(p, beast, killed: false, there);
+                Robbed(p, beast, killed: false);
         }
         Vector3 out_ = (there - from) with { Y = 0f }, way = CannonRules.Way(YawOf(act), 0f);
         float distance = out_.Length();

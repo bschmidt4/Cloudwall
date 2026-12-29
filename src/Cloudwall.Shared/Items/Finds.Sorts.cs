@@ -49,8 +49,8 @@ public readonly partial record struct Find
 
     /// <summary>From 0.9 to 1.1: how good it is among those of its grade.</summary>
     private float Better => 0.9f + 0.2f * Might / 255f;
-    /// <summary>How much better it is than what can be made: about 1.1, 1.3 and 1.5.</summary>
-    private float Beyond => Grade switch { FindGrade.Wonder => 1.5f, FindGrade.Relic => 1.3f, _ => 1.1f } * Better;
+    /// <summary>How much better it is than what can be made: about 1.1, 1.3 and 1.5. What was in use is a little worse.</summary>
+    private float Beyond => Grade switch { FindGrade.Wonder => 1.5f, FindGrade.Relic => 1.3f, FindGrade.Used => 0.85f, _ => 1.1f } * Better;
 
     /// <summary>One that nobody has ever seen, of whatever this item stands for.</summary>
     /// <param name="dice">Must come from something only the server knows.</param>
@@ -110,7 +110,7 @@ public readonly partial record struct Find
     {
         // Lambdas in structs can not see its parts.
         byte deed = Deed;
-        var better = kind with { Name = Name, Find = this, Uses = 0, Color = Of.Color, Metal = Of.Metal, Value = rules.ValueOf(Grade) };
+        var better = kind with { Name = Name, Find = this, Uses = Uses, Color = Of.Color, Metal = Of.Metal, Value = rules.ValueOf(Grade) };
         float heft = Shape.Heft * Of.Heft * (0.75f + 0.5f * Width / 255f), wide = Width / 255f, lengthy = Length / 255f;
         if (ShipPart)
             return ImprovePart(better, rules);

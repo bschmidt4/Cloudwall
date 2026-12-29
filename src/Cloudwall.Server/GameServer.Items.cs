@@ -208,8 +208,7 @@ public sealed partial class GameServer
         if (p.Pack.Empty || (!IsLost(cause) && Objects == null))
             return;
         var everything = p.Asleep && !IsLost(cause) ? TakeFrom(p) : p.Pack.Clear();
-        uint bag = !IsLost(cause) && everything.Length > 0 ? Leave(p.State.Frame, p.World + new Vector3(0f, 0.9f, 0f), everything, default) : 0;
-        NoteLoss(p, how, everything, bag);
+        NoteLoss(p, how, everything, IsLost(cause) ? [] : Burst(p.State.Frame, p.World + new Vector3(0f, 0.9f, 0f), everything));
         PackChanged(p);
     }
 }

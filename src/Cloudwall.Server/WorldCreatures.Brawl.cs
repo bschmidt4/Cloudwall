@@ -247,7 +247,7 @@ public sealed partial class WorldCreatures
             return;
         if (distance < TooCloseToShoot && here != prey.Flat)
             Head(c, tick, here, AngleFrom(prey.Flat, here), c.Rules.Flee * 0.75f, 5f);
-        else if (c.Waits == 0 && c.Band!.Kind != BandKind.Ambush)
+        else if (c.Waits == 0 && c.Band?.Kind != BandKind.Ambush)
         {
             // Once after each shot
             c.Waits = 1;
@@ -268,7 +268,7 @@ public sealed partial class WorldCreatures
         if (distance < 0.5f)
             return false;
         Vector2 way = (prey.Flat - here) / distance;
-        foreach (var other in c.Band!.Members)
+        foreach (var other in c.Band?.Members ?? c.Party!.Guards)
         {
             Vector2 to = other.Trail.At(tick) - here;
             float along = Vector2.Dot(to, way);

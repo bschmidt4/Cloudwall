@@ -14,7 +14,7 @@ public readonly record struct Outfit(Find Hat, Find Top, Find Legs, Find Feet, F
 /// Who lives on one island: how large they are, how many, what they look like and what they wear. All of it follows from the seed of the island and the
 /// number of each of them, so the server and every player work out the same people and nothing about them is sent.
 /// </summary>
-public sealed class Islanders
+public sealed class Islanders : ILooks
 {
     /// <summary>How large the smallest and the largest are compared with a player.</summary>
     public const float Smallest = 0.5f, Largest = 1.95f;
@@ -27,6 +27,9 @@ public sealed class Islanders
     private readonly Town? _town;
     private readonly Outfit[] _villagers;
     private readonly Outfit _trader, _guard, _bandit, _archer, _chief;
+    /// <summary>What those who fight there have in their hands. Each of them has one of a few.</summary>
+    private readonly Wielded[] _swords, _blades;
+    private readonly Wielded _bow, _best;
 
     public IslandBuild Build { get; }
     /// <summary>How large they are on average.</summary>
@@ -91,7 +94,7 @@ public sealed class Islanders
 
         // Everything is sewn alike, with the same pattern. Loot that is found there is made in the same way.
         var cloth = craft.Cloth;
-        Find Sewn(BladeForm form, int color, int trim, ref Dice d, bool plain = false, Items.Stuff? of = null) => new(FindGrade.Odd, form, of ?? cloth, plain ? (byte)0 : craft.Guard, (byte)d.Next(Find.Grips), (byte)d.Next(Find.Pommels), 0,
+        Find Sewn(BladeForm form, int color, int trim, ref Dice d, bool plain = false, Items.Stuff? of = null) => new(FindGrade.Used, form, of ?? cloth, plain ? (byte)0 : craft.Guard, (byte)d.Next(Find.Grips), (byte)d.Next(Find.Pommels), 0,
             (byte)trim, (byte)color, (byte)(60 + d.Next(136)), (byte)(60 + d.Next(136)), (byte)(60 + d.Next(136)), 128, 0, 0, 1);
         Find Forged(BladeForm form, Items.Stuff of, int trim, ref Dice d) => Sewn(form, 0, trim, ref d, of: of) with { Deed = 0 };
         BladeForm One(ReadOnlySpan<BladeForm> all, BladeForm usual, ref Dice d)
@@ -139,6 +142,17 @@ public sealed class Islanders
             Hat = Forged(far ? BladeForm.HornedHelm : BladeForm.ClosedHelm, dark, Red, ref dice), Top = Forged(BladeForm.Breastplate, dark, Red, ref dice), Legs = Forged(BladeForm.PlateLegs, dark, Red, ref dice),
             Hands = Forged(BladeForm.Gauntlets, dark, Red, ref dice), Back = Sewn(BladeForm.Mantle, Red, Black, ref dice, plain: true, of: rough) with { Ornament = (byte)(1 + dice.Next(Find.Ornaments - 1)) },
         };
+
+        // Their weapons are made there as well. Guards have shields, and the best of the others.
+        Wielded Armed(BladeForm form, Items.Stuff of, BladeForm guard, int color, ref Dice d) => Forged(form, of, color, ref d) with { Wrap = (byte)Second } is var weapon && guard != BladeForm.None && !weapon.TwoHanded ? Wielded.Of(weapon, Forged(guard, of, color, ref d)) : Wielded.Of(weapon);
+        var board = One([BladeForm.Round, BladeForm.Kite, BladeForm.Tower], BladeForm.None, ref dice);
+        BladeForm[] sharp = far ? [BladeForm.Straight, BladeForm.Curved, BladeForm.Flame, BladeForm.Hook, BladeForm.Split] : [BladeForm.Straight, BladeForm.Leaf, BladeForm.Broad, BladeForm.Curved], crude = [BladeForm.Cleaver, BladeForm.Axe, BladeForm.Mace, BladeForm.Straight, BladeForm.Curved];
+        _swords = [Armed(One(sharp, craft.Form, ref dice), metal, board, Main, ref dice), Armed(One(sharp, craft.Form, ref dice), metal, board, Main, ref dice)];
+        _blades = [.. Enumerable.Range(0, 4).Select(_ => default(Wielded))];
+        for (int i = 0; i < _blades.Length; i++)
+            _blades[i] = honor ? Armed(One(sharp, craft.Form, ref dice), metal, BladeForm.None, Red, ref dice) : Armed(crude[dice.Next(crude.Length)], dice.Next(2) == 0 ? Items.Stuff.Bone : Items.Stuff.Iron, BladeForm.None, Red, ref dice);
+        _bow = Armed(One([BladeForm.Longbow, BladeForm.Recurve, BladeForm.Hornbow], BladeForm.None, ref dice), dark, BladeForm.None, Red, ref dice);
+        _best = Armed(One([BladeForm.Broad, BladeForm.Cleaver, BladeForm.TwinAxe], BladeForm.None, ref dice), dark, board, Red, ref dice);
     }
 
     /// <summary>What people wear where they live like that, and how many of a hundred have a hat, gloves or a cape.</summary>
@@ -237,6 +251,15 @@ public sealed class Islanders
         _ when _town?.Folk == IslandFolk.Marching => _guard,
         _ when _town?.Folk == IslandFolk.Quarreling => _villagers[id % 2],
         _ => _villagers[DiceFor(id ^ 0xD8E55u).Next(_villagers.Length)],
+    };
+
+    /// <summary>What one of them holds.</summary>
+    public Wielded ArmsOf(CreatureKind kind, uint id) => kind switch
+    {
+        CreatureKind.Guard => _swords[id % _swords.Length], CreatureKind.Bandit => _blades[id % _blades.Length], CreatureKind.Archer => _bow, CreatureKind.Chief => _best,
+        // Whoever marches carries a spear.
+        CreatureKind.Villager when Marches => new Wielded("stone_spear"),
+        _ => Wielded.Nothing,
     };
 
     /// <summary>The few sets of clothes that villagers wear.</summary>

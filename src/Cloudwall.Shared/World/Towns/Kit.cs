@@ -17,6 +17,8 @@ public enum Kit : byte
     Skiff, Crane, Headframe, Minecart, Track, Ore, Logs, Sawbench, Stump, Vines, Vat, Hive, Furnace, Smokestack, Bell, Carousel, Wheel, Cage, Watchtower, Palisade, Catapult, Swords, Cap, Toadstool, IceDome,
     Ribs, Skull, Bone, Mug, Book, Candle, Pawn, Rook, Knight, Bishop, Queen, King, Block, Ball, Duck, Hull, Mast, Bookcase, Torii, StoneLamp, Nest, Egg, CandyCane, Lollipop, Gumdrop, Cauldron, Flask, Gear, Clock, Figure,
     GunMount, GunBarrel, BolterMount, BolterArm, Shot, Quiver, Gabion,
+    TradeRug, TradePack, TradeTent, TradeNote,
+    StandTop, StandDrape, StandLegs, StandBoard, StandPole, StandPoleTop, StandBar, StandArm, StandCloth, StandRoll, StandEdge, StandValance, StandPlate, StandLantern, StandStrap, StandClothPlain, StandClothBands, StandRollPlain,
 }
 
 /// <summary>Which color of a <see cref="Style"/> a part of a model gets. In Blender, a material is called by what it is made of and by one of these, such as "Planks.Wood".</summary>

@@ -36,6 +36,14 @@ public sealed record Job(JobKind Kind, string What, int Count, int Pay, int Done
 
     public static Job Read(ref PacketReader r) => new((JobKind)r.Byte(), r.String(LongestName * 4), (int)r.VarUInt(), (int)r.VarUInt(), (int)r.VarUInt(), new Vector2(r.Single(), r.Single()));
 
+    public static List<Job> ReadAll(ref PacketReader r)
+    {
+        var jobs = new List<Job>();
+        for (uint n = r.VarUInt(); n > 0 && !r.Failed && jobs.Count < 50; n--)
+            jobs.Add(Read(ref r));
+        return jobs;
+    }
+
     /// <summary>As saved: "Hunt,Wolf,3,30,1,0,0;Scout,Swamp 1,1,40,0,-126,1996".</summary>
     public static string Save(IEnumerable<Job> jobs) => string.Join(';', jobs.Select(j => string.Create(CultureInfo.InvariantCulture, $"{j.Kind},{j.What},{j.Count},{j.Pay},{j.Done},{j.Place.X},{j.Place.Y}")));
 
@@ -53,7 +61,8 @@ public sealed record Job(JobKind Kind, string What, int Count, int Pay, int Done
 }
 
 /// <summary>What a trader may have with them, and with which chance.</summary>
-public sealed record StockLine(ItemKind Item, int Least, int Most, float Chance);
+/// <param name="Themes">Who mostly sells it. Without any, everybody may have it.</param>
+public sealed record StockLine(ItemKind Item, int Least, int Most, float Chance, IReadOnlyList<TradeTheme> Themes);
 
 /// <param name="Offers">How many each trader has.</param>
 /// <param name="AtOnce">How many someone can have taken on at the same time.</param>
@@ -74,8 +83,8 @@ public sealed record JobRules(int Offers, int AtOnce, IReadOnlyList<(ItemKind It
 public sealed record TradeRules(ItemKind Coin, int Parties, float ReturnMinutes, float HaltMinutes, int Purse, float BuysFor, float WantedFor, float RelicFor, float GrudgeMinutes, int Wants,
     IReadOnlyList<StockLine> Stock, CreatureRules Trader, CreatureRules Guard, CreatureRules Mule, JobRules Jobs)
 {
-    /// <summary>How far away one can talk to a trader, and when that ends.</summary>
-    public const float Reach = 3.5f, Leaves = 6f;
+    /// <summary>How far away one can talk to a trader.</summary>
+    public const float Reach = 3.5f;
     public const int MostParties = 200;
 
     /// <summary>How many coins this many of something cost.</summary>
@@ -97,67 +106,7 @@ public sealed record TradeRules(ItemKind Coin, int Parties, float ReturnMinutes,
     public CreatureRules? Of(CreatureKind kind) => kind switch { CreatureKind.Trader => Trader, CreatureKind.Villager => Villager, CreatureKind.Guard => Guard, CreatureKind.Mule => Mule, _ => null };
 }
 
-/// <summary>What a trader shows someone who talks to them.</summary>
-/// <param name="Trader">The one they talk to, or 0 once that is over.</param>
-/// <param name="Next">In which direction and how far the nearest other one is, or null.</param>
-/// <param name="Rare">Something found that they sell, or nothing. There is only ever one of it.</param>
-public sealed record Wares(uint Trader, int Purse, IReadOnlyList<(ushort Item, int Count)> Stock, IReadOnlyList<ushort> Wants, IReadOnlyList<Job> Jobs, Vector2? Next, ItemStack Rare = default)
-{
-    public void Write(PacketWriter w)
-    {
-        w.VarUInt(Trader);
-        w.VarUInt((uint)Purse);
-        w.VarUInt((uint)Stock.Count);
-        foreach (var (item, count) in Stock)
-        {
-            w.UInt16(item);
-            w.VarUInt((uint)count);
-        }
-        w.VarUInt((uint)Wants.Count);
-        foreach (ushort item in Wants)
-            w.UInt16(item);
-        w.VarUInt((uint)Jobs.Count);
-        foreach (var job in Jobs)
-            job.Write(w);
-        w.Bool(Next != null);
-        if (Next is { } next)
-        {
-            w.Single(next.X);
-            w.Single(next.Y);
-        }
-        Rare.Write(w);
-    }
-
-    /// <summary>Null if it makes no sense.</summary>
-    public static Wares? Read(ref PacketReader r, GameData data)
-    {
-        const int most = 200;
-        var (trader, purse) = (r.VarUInt(), (int)r.VarUInt());
-        var stock = new List<(ushort, int)>();
-        var wants = new List<ushort>();
-        for (uint n = r.VarUInt(); n > 0 && !r.Failed && stock.Count < most; n--)
-            stock.Add((r.UInt16(), (int)r.VarUInt()));
-        for (uint n = r.VarUInt(); n > 0 && !r.Failed && wants.Count < most; n--)
-            wants.Add(r.UInt16());
-        var jobs = ReadJobs(ref r);
-        Vector2? next = r.Bool() ? new Vector2(r.Single(), r.Single()) : null;
-        var rare = ItemStack.Read(ref r);
-        return r.Failed || rare.Item >= data.Items.Count || stock.Exists(s => s.Item1 >= data.Items.Count) || wants.Exists(i => i >= data.Items.Count) ? null : new Wares(trader, purse, stock, wants, jobs, next, rare);
-    }
-
-    public static List<Job> ReadJobs(ref PacketReader r)
-    {
-        var jobs = new List<Job>();
-        for (uint n = r.VarUInt(); n > 0 && !r.Failed && jobs.Count < 50; n--)
-            jobs.Add(Job.Read(ref r));
-        return jobs;
-    }
-}
-
-/// <summary>What someone wants of a trader.</summary>
-public enum TradeAct : byte { Buy, Sell, TakeJob, HandIn, GiveUp, Leave }
-
-/// <summary>How it went.</summary>
+/// <summary>How it went with a trader, or with others who live on islands.</summary>
 public enum TradeResult : byte
 {
     Bought, Sold, TookJob, Paid, GaveUp,
@@ -194,4 +143,12 @@ public enum TradeResult : byte
     TollAsked, TollPaid,
     /// <summary>The guns of an island are being aimed at someone, one was fired as a warning, someone set foot where they are meant for that, or nobody is left to fire them.</summary>
     GunsAim, GunsWarn, GunsWake, GunsSilent,
+    /// <summary>They only trade by day.</summary>
+    Closed,
+    /// <summary>There is no room to lay anything out.</summary>
+    NoSpace,
+    /// <summary>To take on a job someone has to put an arrow through the note.</summary>
+    NeedsArrow,
+    /// <summary>Someone else is selling them something.</summary>
+    Occupied,
 }

@@ -73,16 +73,47 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
                 if (number <= 1)
                     GD.Print($"[folk] {island.Name}: {island.About} {island.People.Size:0.00} large, {island.People.Villagers(island.Radius)} villagers, {string.Join(", ", island.People.Worn.Select(o => $"{o.Top.Form} {o.Legs.Form} {o.Hat.Form}"))}");
                 var one = new CharacterView(island.People.GuiseOf(who, number), "") { Scale = Vector3.One * island.People.SizeOf(who, number) * 0.56f };
-                CreatureField.Clothe(one, who, island.People.OutfitOf(who, number), _data);
+                CreatureField.Clothe(one, island.People, who, number, _data);
                 node.AddChild(one);
                 _acts.Add((_, delta) => one.Pose(0f, MoveFlags.Grounded, swings: false));
+                break;
+            case "caravan":
+                // Someone who walks the roads, such as caravan/123/Trader/0. The last four bits of the number are the region.
+                var caravan = new Shared.World.Caravan((uint)Of(1).ToInt());
+                var (part, which) = (Enum.Parse<CreatureKind>(Of(2)), (uint)Of(3).ToInt());
+                if (part == CreatureKind.Trader)
+                    GD.Print($"[caravan] {Of(1)}: {caravan.Theme} from {caravan.From}, wealth {caravan.Wealth}, {caravan.Guards} guards, {caravan.Mules} mules");
+                var walker = new CharacterView(caravan.GuiseOf(part, which), "") { Scale = Vector3.One * caravan.SizeOf(part, which) * 0.56f };
+                if (part == CreatureKind.Trader || which < caravan.Guards)
+                    node.AddChild(walker);
+                CreatureField.Clothe(walker, caravan, part, which, _data);
+                if (part == CreatureKind.Trader && caravan.Mules == 0)
+                    walker.Shoulder((caravan.Main, caravan.Second));
+                _acts.Add((_, delta) => walker.Pose(0f, MoveFlags.Grounded, swings: false));
                 break;
             case "bench": node.AddChild(new BenchModel()); break;
             case "cart": node.AddChild(new CartModel()); break;
             case "cannon": node.AddChild(new CannonModel()); break;
             case "boat": node.AddChild(new BoatModel((BoatKind)Of(1).ToInt())); break;
             case "chest": node.AddChild(new ChestModel(Enum.Parse<CacheState>(Of(1)))); break;
-            case "camp": node.AddChild(new CampModel(Enum.Parse<CampThing>(Of(1)))); break;
+            // A trader behind their stand, by the same number: stall/123
+            case "stall":
+                var owner = new Shared.World.Caravan((uint)Of(1).ToInt());
+                var seller = new CharacterView(owner.GuiseOf(CreatureKind.Trader, 0), "") { Scale = Vector3.One * owner.SizeOf(CreatureKind.Trader, 0), Position = new Vector3(0f, 0f, -0.85f), Rotation = new Vector3(0f, Mathf.Pi, 0f) };
+                var both = new Node3D { Scale = Vector3.One * 0.5f };
+                node.AddChild(both);
+                both.AddChild(seller);
+                CreatureField.Clothe(seller, owner, CreatureKind.Trader, 0, _data);
+                _acts.Add((_, delta) => seller.Pose(Mathf.Pi, MoveFlags.Grounded, swings: false));
+                both.AddChild(new StandModel(owner.Main, owner.Second));
+                break;
+            // The stand of a trader, so many seconds after they began to put it up: stand/2.5/3/9
+            case "stand":
+                var stand = new StandModel(Of(2).ToInt(), Of(3).ToInt());
+                stand.Pose(Of(1).ToFloat());
+                node.AddChild(stand);
+                break;
+            case "camp": node.AddChild(new CampModel(ObjectForm.TradeOf(Enum.Parse<CampThing>(Of(1)), Of(2).ToInt(), Of(3).ToInt()))); break;
             case "fire":
                 var fire = new FireModel();
                 node.AddChild(fire);

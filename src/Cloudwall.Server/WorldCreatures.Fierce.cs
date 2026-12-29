@@ -306,8 +306,24 @@ public sealed partial class WorldCreatures
             case CreatureKind.Bandit or CreatureKind.Chief:
                 Brawl(c, tick, here, prey, distance, level);
                 break;
-            case CreatureKind.Archer:
+            case CreatureKind.Archer or CreatureKind.Guard when attack.Range > 0f:
                 Snipe(c, tick, here, prey, distance);
+                break;
+            case CreatureKind.Guard when c.Party is { Guards.Count: > 1 } party:
+                // Several surround someone, but only two strike at a time.
+                if (level && distance < c.Reach * 0.85f && !WallBetween(here, prey.Flat, c))
+                {
+                    if (party.Guards.Count(g => g != c && g.Trail.Latest is { Stance: Stance.Readies or Stance.Strikes }) < 2)
+                        Ready(c, tick, here, prey);
+                    else
+                        Eye(c, tick, here, prey.Flat, slack: 0.3f);
+                }
+                else
+                {
+                    (float sin, float cos) = MathF.SinCos(c.Number * MathF.Tau / 3f);
+                    var beside = prey.Flat + new Vector2(sin, cos) * MathF.Min(1.3f, c.Reach * 0.5f);
+                    Follow(c, tick, here, distance < 5f && !WallBetween(beside, prey.Flat, c) ? beside : prey.Flat, attack.Reach * 0.4f, c.Rules.Flee, Stance.Free);
+                }
                 break;
             default:
                 if (level && distance < attack.Reach * 0.85f && !WallBetween(here, prey.Flat, c))

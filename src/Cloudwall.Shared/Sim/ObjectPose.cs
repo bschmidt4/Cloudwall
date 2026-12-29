@@ -71,6 +71,8 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
     public static ObjectForm Cache => new(ObjectKind.Cache);
     public static ObjectForm BoatOf(BoatKind kind) => new(ObjectKind.Boat, Variant: (byte)kind);
     public static ObjectForm CampOf(CampThing thing) => new(ObjectKind.Camp, Variant: (byte)thing);
+    /// <summary>Something a trader puts up, in two colors. See <see cref="Items.Find.PaintOf"/>.</summary>
+    public static ObjectForm TradeOf(CampThing thing, int main, int second) => new(ObjectKind.Camp, Variant: (byte)thing, Size: (byte)(main | second << 4));
     public static ObjectForm HorseOf(uint coat) => new(ObjectKind.Horse, Variant: (byte)(coat % MountShape.Coats));
     public static ObjectForm TrunkOf(in Prop tree) => new(ObjectKind.Trunk, tree.Kind, tree.Variant, (byte)MathF.Round(tree.Scale * 100f));
 
@@ -139,7 +141,7 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
     }
 
     /// <summary>Everything but the kind, in one number for saving.</summary>
-    public uint Details => (uint)(Kind switch { ObjectKind.Trunk or ObjectKind.Flyer => (byte)Tree | Variant << 8 | Size << 16, ObjectKind.Horse or ObjectKind.Camp or ObjectKind.Boat => Variant << 8, _ => 0 });
+    public uint Details => (uint)(Kind switch { ObjectKind.Trunk or ObjectKind.Flyer => (byte)Tree | Variant << 8 | Size << 16, ObjectKind.Camp => Variant << 8 | Size << 16, ObjectKind.Horse or ObjectKind.Boat => Variant << 8, _ => 0 });
 
     /// <summary>Returns null if there can be no such thing.</summary>
     public static ObjectForm? From(byte kind, uint details)
@@ -149,7 +151,7 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
         {
             ObjectKind.Log or ObjectKind.Drop or ObjectKind.Cart or ObjectKind.Bench or ObjectKind.Campfire or ObjectKind.Cache or ObjectKind.Cannon => details == 0,
             ObjectKind.Boat => form.Variant < Hull.Kinds && details >> 16 == 0 && (byte)details == 0,
-            ObjectKind.Camp => form.Variant < CampShape.Things && details >> 16 == 0 && (byte)details == 0,
+            ObjectKind.Camp => form.Variant < CampShape.Things && details >> 24 == 0 && (byte)details == 0 && (form.Size == 0 || CampShape.IsDyed(form.Variant) && (form.Size & 15) < Items.Find.Colors && form.Size >> 4 < Items.Find.Colors),
             ObjectKind.Flyer => details < FlyerKind.Seeds,
             ObjectKind.Horse => form.Variant < MountShape.Coats && details >> 16 == 0 && (byte)details == 0,
             ObjectKind.Trunk => form.Tree <= PropKind.DeadTree && form.Variant < 3 && form.Size is >= 50 and <= 200 && details >> 24 == 0,

@@ -40,6 +40,10 @@ public enum Stance : byte
     Sleeps,
     /// <summary>Doesn't move a finger, even while it moves.</summary>
     Stone,
+    /// <summary>Sits, and holds out a hand for something.</summary>
+    Reaches,
+    /// <summary>Stands, and holds out both: something to sell in the left hand, and the right one empty.</summary>
+    Shows,
 }
 
 /// <summary>

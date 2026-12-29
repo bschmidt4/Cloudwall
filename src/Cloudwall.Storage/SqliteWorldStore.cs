@@ -15,7 +15,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 35;
+    private const int Version = 36;
 
     /// <summary>By name, because worlds of different ages have them in different orders.</summary>
     private const string PlayerColumns = "name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known, health, food, water, exposure, wet, effect, effect_for, effect_strength, slept, fate, cause, fate_by, bed_ready, powers, clan_ready, jobs, figure, identity, look";
@@ -287,6 +287,7 @@ public sealed class SqliteWorldStore : IWorldStore
         if (version < 31)
             // Those from before choose once more when they come back.
             Run("ALTER TABLE players ADD COLUMN look TEXT NOT NULL DEFAULT ''");
+        // Version 36 changed no tables, but older ones could not read what is left of someone in several places, nor clothes that wear out.
         // Version 35 changed none either. 34 was never on main. Older ones know nothing of parts of ships.
         // Version 33 changed no tables either, but older ones know neither what else strange fruits teach nor what sets it off.
         // Version 32 changed no tables, but older ones could not read what makes finds different, nor what strange fruits taught someone.
@@ -445,7 +446,7 @@ public sealed class SqliteWorldStore : IWorldStore
         using (var r = command.ExecuteReader())
             while (r.Read())
                 world.Losses.Add(new SavedLoss((uint)r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3), new Vector3(r.GetFloat(4), r.GetFloat(5), r.GetFloat(6)),
-                    ReadStacks(r.GetString(7)), (uint)r.GetInt64(8), r.GetBoolean(9)));
+                    ReadStacks(r.GetString(7)), [.. r.GetString(8).Split(',', StringSplitOptions.RemoveEmptyEntries).Select(b => uint.Parse(b, CultureInfo.InvariantCulture)).Where(b => b != 0)], r.GetBoolean(9)));
         command.CommandText = "SELECT value FROM facts WHERE name = 'watched'";
         if (command.ExecuteScalar() is string watched)
             world.Watched = JsonSerializer.Deserialize<Dictionary<string, long>>(watched);
@@ -595,7 +596,7 @@ public sealed class SqliteWorldStore : IWorldStore
         }
         foreach (var l in changes.Losses)
             Run("INSERT OR REPLACE INTO losses VALUES ($a, $b, $c, $d, $e, $f, $g, $h, $i, $j)", ("$a", l.Id), ("$b", l.At), ("$c", l.Name), ("$d", l.How), ("$e", l.Place.X), ("$f", l.Place.Y),
-                ("$g", l.Place.Z), ("$h", Write(l.Items)), ("$i", l.Bag), ("$j", l.Given));
+                ("$g", l.Place.Z), ("$h", Write(l.Items)), ("$i", string.Join(',', l.Bags)), ("$j", l.Given));
         if (changes.Losses.Count > 0)
             Run("DELETE FROM losses WHERE id < $a", ("$a", changes.LossesFrom));
         foreach (var c in changes.Clans)

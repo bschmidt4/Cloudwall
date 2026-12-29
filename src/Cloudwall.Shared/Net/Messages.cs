@@ -106,8 +106,6 @@ public enum MessageType : byte
     Feed = 54,
     /// <summary>Talk to a trader.</summary>
     Talk = 55,
-    /// <summary>Buy from a trader, sell to them, or take on a job or hand it in.</summary>
-    Trade = 56,
     /// <summary>Get hold of a wild animal that flies past.</summary>
     Grab = 57,
     /// <summary>Tie up the ship that they steer, or untie it.</summary>
@@ -248,8 +246,6 @@ public enum MessageType : byte
     Strike = 131,
     /// <summary>An animal ate out of the player's hand: which, how often so far, and how often it takes.</summary>
     Fed = 132,
-    /// <summary>What a trader has who the player talks to, or that this is over.</summary>
-    Wares = 133,
     /// <summary>What the player was promised coins for.</summary>
     Jobs = 134,
     /// <summary>How a deal went, or why there was none, and for how many coins.</summary>
@@ -328,6 +324,10 @@ public enum MessageType : byte
     WakeFigure = 177,
     /// <summary>A figurehead does something: on which ship, what, how strongly, where that ends, for how many seconds, and how long it then rests. With no seconds at all, it only rests.</summary>
     FigureWoke = 178,
+    /// <summary>To the server: what someone does at the stand of a trader. See <see cref="Items.ShopAct"/>.</summary>
+    AtShop = 179,
+    /// <summary>What a trader on the road has laid out, and what they do with it. See <see cref="Items.ShopView"/>.</summary>
+    Shop = 180,
     /// <summary>Where a gun of an island points: the island, which one, two angles, and whether it fires right now. See <see cref="World.Towns.GunSpot"/>.</summary>
     GunAims = 165,
 

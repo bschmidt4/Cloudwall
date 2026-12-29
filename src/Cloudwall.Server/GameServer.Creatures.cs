@@ -123,6 +123,9 @@ public sealed partial class GameServer
                 Send(p.Peer, Delivery.Reliable);
     }
 
+    /// <summary>Whether animals and people behave as at night.</summary>
+    private bool IsNight => _options.Data.Living is { } living && DayTime.Daylight(DayTime.At(DaySeconds, living.DayMinutes)) < 0.3f;
+
     private void UpdateCreatures()
     {
         if (Creatures == null)
@@ -142,7 +145,7 @@ public sealed partial class GameServer
             if (!below)
                 _scary.Add(_prey[^1]);
         }
-        bool night = _options.Data.Living is { } living && DayTime.Daylight(DayTime.At(DaySeconds, living.DayMinutes)) < 0.3f;
+        bool night = IsNight;
         Creatures.Update(CurrentTick, _people, _scary, _prey, night);
         foreach (var (island, herd) in _herds)
         {
@@ -265,7 +268,7 @@ public sealed partial class GameServer
             return false;
         if (kind == CreatureKind.Trader && p.State.Frame == 0 && Creatures?.Parties.Count > 0)
         {
-            Creatures.Fetch(new Vector2(p.World.X, p.World.Z), 20f, CurrentTick);
+            Creatures.Fetch(new Vector2(p.World.X, p.World.Z), 20f, CurrentTick, _options.Caravans?.Invoke(Biome.Meadow) ?? 0);
             return true;
         }
         if (kind is CreatureKind.Bandit or CreatureKind.Archer or CreatureKind.Chief)
@@ -337,10 +340,43 @@ public sealed partial class GameServer
             _writer.Byte((byte)c.Rules.Kind);
             _writer.VarUInt(c.Cave);
             _writer.VarUInt(c.Frame);
+            _writer.VarUInt(c.Look);
+            if (c.Look != 0)
+                _writer.Byte(c.Number);
             _writer.Byte((byte)Math.Clamp(MathF.Round((c.Strength - 1f) * 100f), 0f, 255f));
             c.Trail.Latest.Write(_writer);
         }
         Send(p.Peer, Delivery.Reliable);
+    }
+
+    private static bool IsPerson(CreatureKind kind) => Islanders.IsPerson(kind);
+
+    /// <summary>Everything that someone wore and held, as worn as it was.</summary>
+    private List<ItemStack> GearOf(WorldCreatures.Creature c)
+    {
+        var all = new List<ItemStack>();
+        // Those of stone wear nothing that anyone could take off.
+        if (!IsPerson(c.Rules.Kind) || c.Party?.Folk == IslandFolk.Haunted || (c.Look != 0 ? Caravan.Of(c.Rules.Kind, c.Look) : ShapeOf(c.Frame)?.People) is not { } looks)
+            return all;
+        uint who = c.Look != 0 ? c.Number : c.Id;
+        void Take(string id, Find find)
+        {
+            if (id == "" || _options.Data.Find(id) is not { } item)
+                return;
+            var stack = GameData.New(item, 1) with { Find = find };
+            int uses = _options.Data.KindOf(stack).Uses;
+            all.Add(stack with { Wear = (ushort)(uses * (0.35f + 0.5f * Random.Shared.NextSingle())) });
+        }
+        var (arms, worn) = (looks.ArmsOf(c.Rules.Kind, who), looks.OutfitOf(c.Rules.Kind, who));
+        Take(arms.Held, arms.Weapon);
+        Take(arms.Shield, arms.Guard);
+        foreach (var find in new[] { worn.Hat, worn.Top, worn.Legs, worn.Feet, worn.Hands, worn.Back })
+            if (find.Made)
+                Take(find.ItemId, find);
+        // Bandits have theirs in rules.json.
+        if (c.Rules is { Kind: CreatureKind.Guard, Attack.Range: > 0f } && _options.Data.Items.FirstOrDefault(i => i.Arrow != null) is { } arrow)
+            all.Add(new ItemStack(arrow.Index, (ushort)Random.Shared.Next(4, 11)));
+        return all;
     }
 
     /// <summary>How much of a blow gets past the claws of a scorpion.</summary>
@@ -428,29 +464,22 @@ public sealed partial class GameServer
             herd.Provoke(target, SeenFrom(target, p), heavy && !guarded, CurrentTick);
             // Nobody holds it against someone that they caught a thief, nor another blow while it still runs.
             if (target.Party != null && !caught && CurrentTick >= target.RunsUntil)
-                Robbed(p, target, killed: false, where);
+                Robbed(p, target, killed: false);
             return;
         }
         p.LeftAMark = true;
         Provoke(target.Frame, p);
         Hunted(p, target.Rules.Kind);
+        var loot = GearOf(target);
         if (target.Party != null)
-            Robbed(p, target, killed: true, where);
+            loot.AddRange(Robbed(p, target, killed: true));
         if (target.Band != null)
             Slew(p, target, where);
-        int i = 0;
         foreach (var (item, count) in target.Rules.Gives)
-            if (RoomFor(1))
-            {
-                (float sin, float cos) = MathF.SinCos(i++ * 2.4f);
-                Vector3 from = where + new Vector3(0f, 0.3f, 0f), aside = from + new Vector3(sin * 0.5f, 0.5f, cos * 0.5f);
-                // Nothing rolls apart on an island.
-                if (ShapeOf(target.Frame)?.GroundAt(aside.X - island.X, aside.Z - island.Z) is { } soil && !float.IsNaN(soil) && !_collision.WallBetween(from, aside))
-                    from = aside;
-                // Strong ones give more. A part of one more is a matter of luck.
-                int more = (int)(count * MathF.Max(0f, target.Strength - 1f) + Random.Shared.NextSingle());
-                Leave(target.Frame, from, [new ItemStack(item.Index, (ushort)Math.Min(count + more, item.Stack))], new Vector3(sin * 1.2f, 2f, cos * 1.2f));
-            }
+            // Strong ones give more. A part of one more is a matter of luck.
+            loot.Add(new ItemStack(item.Index, (ushort)Math.Min(count + (int)(count * MathF.Max(0f, target.Strength - 1f) + Random.Shared.NextSingle()), item.Stack)));
+        if (RoomFor(1))
+            Burst(target.Frame, where + new Vector3(0f, IsPerson(target.Rules.Kind) ? 0.9f : 0.5f, 0f), loot);
         Stir(p, Moment.Kill, at: where);
     }
 }

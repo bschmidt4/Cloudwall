@@ -33,6 +33,7 @@ public sealed partial class GameServer
         {
             herd.Picks = (_, at) => PickPocket(island.Id, at);
             herd.Stocked += Stock;
+            herd.PriceOf = PriceOf;
             herd.Finds = at => ChestFor(island, at);
             herd.Touches += (figure, id) => Chill(island.Id, figure, id);
             herd.Tagged += (party, id, won) =>

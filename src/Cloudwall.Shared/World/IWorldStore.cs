@@ -61,7 +61,7 @@ public sealed record SavedReport(uint Id, long At, string By, string About, Repo
 /// <summary>What someone lost when they died or were robbed.</summary>
 /// <param name="Bag">The object in which it lies, as long as it does, or 0.</param>
 /// <param name="Given">Whether an admin gave it back.</param>
-public sealed record SavedLoss(uint Id, long At, string Name, string How, Vector3 Place, SavedStack[] Items, uint Bag, bool Given);
+public sealed record SavedLoss(uint Id, long At, string Name, string How, Vector3 Place, SavedStack[] Items, uint[] Bags, bool Given);
 
 /// <summary>Everything that changed since the last save. Written all together or not at all.</summary>
 public sealed class WorldChanges

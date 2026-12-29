@@ -443,7 +443,7 @@ public sealed class AboardTests : IDisposable
     }
 
     [Fact]
-    public void Whoever_dies_aboard_leaves_a_bag_there_and_the_weather_is_that_of_the_island()
+    public void Whoever_dies_aboard_leaves_everything_there_and_the_weather_is_that_of_the_island()
     {
         var s = Start();
         var ann = s.Join("Ann");
@@ -456,7 +456,7 @@ public sealed class AboardTests : IDisposable
         Assert.Equal(climate.Day, ann.Weather.Feels, 0.15f);
         s.Server.VitalsOf(ann.LocalId, new Vitals { Health = 0.0001f, Food = 0f, Water = 0f });
         s.Run(60);
-        var bag = s.Objects.Ids.Single(id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Drop && s.Objects.FrameOf(id) == island.Id);
-        Assert.Equal((island.Id, 2), (s.Objects.FrameOf(bag), s.Objects.ContentsOf(bag)!.Count));
+        var lies = s.Objects.Ids.Where(id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Drop && s.Objects.FrameOf(id) == island.Id).ToList();
+        Assert.Equal(["plank", "stone"], lies.Select(id => Real.Items[Assert.Single(s.Objects.ContentsOf(id)!).Item].Id).Order());
     }
 }

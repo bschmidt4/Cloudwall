@@ -235,7 +235,7 @@ public sealed partial class WorldCreatures
             var at = c.Trail.At(tick);
             Remove(c, killed: false, tick);
             var (id, size) = Next(kind);
-            var foe = new Creature(id, kind, (0, 0), Leg.Standing(tick, at, Leg.FacingTo(at, prey.Flat), Stance.Warns), (band.Strength ?? 1f) * Islanders.MightOf(size)) { Band = band, Frame = frame, Size = size };
+            var foe = new Creature(id, kind, (0, 0), Leg.Standing(tick, at, Leg.FacingTo(at, prey.Flat), Stance.Warns), (band.Strength ?? 1f) * Islanders.MightOf(size)) { Band = band, Frame = frame, Size = size, Number = band.NextNumber() };
             _all[foe.Id] = foe;
             band.Living.Add(foe);
         }

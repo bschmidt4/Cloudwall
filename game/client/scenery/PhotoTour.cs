@@ -442,7 +442,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             if (float.IsNaN(ground) || shape.CoversAt(spot, ground, 0.4f, size))
                 continue;
             var one = new CharacterView(shape.People.GuiseOf(kind, id), "") { Large = size };
-            CreatureField.Clothe(one, kind, shape.People.OutfitOf(kind, id), data);
+            CreatureField.Clothe(one, shape.People, kind, id, data);
             var stand = new Node3D { Position = at + new Vector3(spot.X, ground, spot.Y), Rotation = new Vector3(0f, dice.Between(0f, Mathf.Tau), 0f), Scale = Vector3.One * size };
             stand.AddChild(one);
             AddChild(stand);

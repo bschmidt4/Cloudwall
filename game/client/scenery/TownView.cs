@@ -373,9 +373,9 @@ public partial class TownView : Node3D
         var style = town.Parts.FirstOrDefault(p => p.Style != null).Style;
         var mount = new Node3D { Position = gun.At.ToGodot(), Rotation = new Vector3(0, gun.Yaw, 0) };
         var barrel = new Node3D { Position = new Vector3(0, GunSpot.Pivot, 0) };
-        foreach (var mesh in Moving(gun.Bolts ? Kit.BolterMount : Kit.GunMount, style))
+        foreach (var mesh in Alone(gun.Bolts ? Kit.BolterMount : Kit.GunMount, style))
             mount.AddChild(mesh);
-        foreach (var mesh in Moving(gun.Bolts ? Kit.BolterArm : Kit.GunBarrel, style))
+        foreach (var mesh in Alone(gun.Bolts ? Kit.BolterArm : Kit.GunBarrel, style))
             barrel.AddChild(mesh);
         mount.AddChild(barrel);
         _guns.Add(new Turning(mount, barrel, gun.Yaw));
@@ -383,7 +383,7 @@ public partial class TownView : Node3D
     }
 
     /// <summary>A model on its own, for what doesn't stay where it is.</summary>
-    private static IEnumerable<MeshInstance3D> Moving(Kit kit, Style? style)
+    public static IEnumerable<MeshInstance3D> Alone(Kit kit, Style? style)
     {
         var heaps = new Dictionary<Stuff, Heap>();
         var part = new Part(Form.Model, NVector3.Zero, NVector3.One, NQuaternion.Identity, Stuff.Stone, NVector3.One, Kit: kit, Style: style);

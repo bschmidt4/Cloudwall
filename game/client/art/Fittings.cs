@@ -492,7 +492,7 @@ public static class Fittings
             return new(u * half, Mathf.Lerp(top - 0.03f - 0.035f * (1f - hangs) * Mathf.Exp(-v * 8f), Low(u), v), -0.36f - Mathf.Sin(v * Mathf.Pi * 0.92f) * full * (1f - 0.45f * u * u) + folds);
         }
         Vector3 On(int x, int y) => At(x / (float)across * 2f - 1f, y / (float)down);
-        bool painted = m.F.Grade >= FindGrade.Relic;
+        bool painted = m.F.Rare;
         var second = Second(m);
         var tools = new[] { new SurfaceTool(), new SurfaceTool() };
         foreach (var tool in tools)

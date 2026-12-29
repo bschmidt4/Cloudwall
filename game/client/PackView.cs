@@ -12,7 +12,7 @@ namespace Cloudwall.Game.Client;
 /// The pack window. Drag to move, right-drag to move half, and drag outside to drop. It only ever shows
 /// what the server has confirmed.
 /// </summary>
-public partial class PackView(ClientSession session, QuickBar quickBar, CraftView craft, PeopleView people, ClanView clan, TradeView trade) : CanvasLayer
+public partial class PackView(ClientSession session, QuickBar quickBar, CraftView craft, PeopleView people, ClanView clan) : CanvasLayer
 {
     private const int Columns = Pack.HandSlots, Gap = 6;
 
@@ -126,7 +126,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             : kind.Fruit ? session.Powers.Gift.Made ? "teaches you something else than you can do now, which you would lose for good" : "teaches whoever eats it something that nobody else in the world can do, for good. Nobody can tell beforehand what"
             : kind.Grants is { } power ? session.Gains(power) ? $"{Doing(power)} {Gain(session.Powers[power] + 1) - Gain(session.Powers[power]):0.#}% more, for good" : "you have taken in all that can help you"
             : kind.Holds > 0 ? stack.Wear >= kind.Holds ? "empty. Press E beside water to fill it" : $"water for {kind.Holds - stack.Wear} {(kind.Holds - stack.Wear == 1 ? "drink" : "drinks")}"
-            : kind is { Find: { Made: true } find, Weapon: { } f } ? $"{(find.Grade >= FindGrade.Relic ? $"{find.Sort}. " : "")}Does {f.Damage}, or {f.Damage / f.Seconds:0} a second, and reaches {f.Reach:0.0} m{(f.TwoHanded ? " with both hands" : "")}. {find.Of.Says}. {(find.Shape.Crush >= 1.2f ? "Its shape makes it hard to block. " : "")}Never wears out"
+            : kind is { Find: { Made: true } find, Weapon: { } f } ? $"{(find.Rare ? $"{find.Sort}. " : "")}Does {f.Damage}, or {f.Damage / f.Seconds:0} a second, and reaches {f.Reach:0.0} m{(f.TwoHanded ? " with both hands" : "")}. {find.Of.Says}. {(find.Shape.Crush >= 1.2f ? "Its shape makes it hard to block. " : "")}Never wears out"
             : kind.Family == FindSort.Luck && stack.Find.Made && session.Data.Luck is { } luck ? LuckField.About(stack, luck)
             : kind.Find is { Made: true } made ? About(kind, made)
             : kind.Weapon is { } w ? $"does {w.Damage}, reaches {w.Reach:0.#} m{(w.TwoHanded ? ", takes both hands" : "")}. Click to strike, hold for a heavy one, right-click to guard"
@@ -145,7 +145,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     /// <summary>What there is to know about something found that is neither a weapon to strike with nor a fruit.</summary>
     internal static string About(ItemKind kind, in Find find)
     {
-        string sort = find.Grade >= FindGrade.Relic && find.Family != FindSort.Metal ? $"{find.Sort}. " : "";
+        string sort = find.Rare && find.Family != FindSort.Metal ? $"{find.Sort}. " : "";
         return sort + (kind switch
         {
             { Part: { } part } => Fits(find.Family, part) + ". It never breaks: shot off, it drops whole",
@@ -214,12 +214,10 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     /// <summary>Whether what is being dragged came from the chest.</summary>
     private bool _fromChest;
 
-    public PackView() : this(null!, null!, null!, null!, null!, null!) { }
+    public PackView() : this(null!, null!, null!, null!, null!) { }
 
     /// <summary>Whether it was opened to look into a chest.</summary>
     public bool ForChest { get; private set; }
-    /// <summary>Whether it was opened to deal with a trader.</summary>
-    public bool ForTrade { get; private set; }
 
     public override void _Ready()
     {
@@ -246,7 +244,6 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         both.AddChild(left);
         both.AddChild(craft);
         craft.Tells = kind => About(new ItemStack(kind.Index, 1));
-        both.AddChild(trade);
         Skin.Glass(_window, 4f);
         Skin.Glass(_chestWindow);
         Skin.Head(_chestTitle, 17);
@@ -309,7 +306,6 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         session.PackChanged += Refresh;
         session.PowersChanged += Refresh;
         session.ChestChanged += Refresh;
-        session.WaresChanged += Refresh;
         Refresh();
     }
 
@@ -359,7 +355,6 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         session.PackChanged -= Refresh;
         session.PowersChanged -= Refresh;
         session.ChestChanged -= Refresh;
-        session.WaresChanged -= Refresh;
     }
 
     public void Toggle()
@@ -369,7 +364,6 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             craft.Close();
         _letThrough = false;
         ForChest = Visible && session.Chest != null;
-        ForTrade = Visible && session.Wares != null;
         Release();
         Refresh();
     }
@@ -394,8 +388,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         // There is only room for one of them beside the pack.
         _chestWindow.Visible = session.Chest != null;
         _chestTitle.Text = session.FindPiece(session.ChestId)?.Piece.Shape == PieceShape.Engine ? "In the engine" : "In the chest";
-        trade.Visible = session.Chest == null && session.Wares != null;
-        craft.Visible = session.Chest == null && session.Wares == null;
+        craft.Visible = session.Chest == null;
         if (!Visible)
             return;
         var pack = session.Pack;
@@ -518,8 +511,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         : _window.GetGlobalRect().HasPoint(at) ? -1 : quickBar.SlotAt(at);
 
     /// <summary>Parts of the window with buttons of their own.</summary>
-    private bool HasButtons(Vector2 at) => (craft.IsVisibleInTree() && craft.GetGlobalRect().HasPoint(at)) || (people.IsVisibleInTree() && people.GetGlobalRect().HasPoint(at)) || (clan.IsVisibleInTree() && clan.GetGlobalRect().HasPoint(at))
-        || (trade.IsVisibleInTree() && trade.GetGlobalRect().HasPoint(at));
+    private bool HasButtons(Vector2 at) => (craft.IsVisibleInTree() && craft.GetGlobalRect().HasPoint(at)) || (people.IsVisibleInTree() && people.GetGlobalRect().HasPoint(at)) || (clan.IsVisibleInTree() && clan.GetGlobalRect().HasPoint(at));
 
     /// <summary>Moves a whole stack across, onto the same kind if there is any, and otherwise to the first free place.</summary>
     private void MoveAcross(bool fromChest, int slot, in ItemStack stack)
@@ -558,11 +550,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             return;
         }
         string text = "";
-        if (session.Wares != null && !chest && over < session.Pack.Slots.Count)
-            text = trade.Offer(seen, seen.Count) is { Count: > 0 } offer
-                ? $"The trader gives {offer.Coins} for {(offer.Count == 1 ? "it" : offer.Count == seen.Count ? $"all {offer.Count}" : $"{offer.Count} of them")}. Shift-click to sell, shift-right-click for half."
-                : $"The trader gives nothing for {(seen.Count == 1 ? "it" : "so few")}.";
-        else if (About(seen) is { Length: > 0 } about)
+        if (About(seen) is { Length: > 0 } about)
             text = $"{char.ToUpperInvariant(about[0])}{Controls.Say(about)[1..]}." + (chest ? " Shift-click to take it." : over >= session.Pack.Slots.Count && session.Pack.Slots.All(s => !s.Empty) ? " " + NoRoom : Use(over, really: false) is { Length: > 0 } use ? $" Right-click to {use}." : "");
         _card.Show(session.Data.NameOf(seen), ColorOf(seen), text, panel.GetGlobalRect());
     }
@@ -609,11 +597,6 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             var (inChest, slot) = SlotAt(button.Position);
             if (_from >= 0 || slot < 0 || (inChest ? session.Chest : session.Pack)?.All[slot] is not { Empty: false } stack)
                 return;
-            if (button.ShiftPressed && session.Wares != null && !inChest)
-            {
-                trade.Sell(slot, button.ButtonIndex == MouseButton.Left ? stack.Count : (stack.Count + 1) / 2);
-                return;
-            }
             if (button.ShiftPressed)
             {
                 MoveAcross(inChest, slot, stack);

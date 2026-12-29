@@ -7,7 +7,7 @@ using Cloudwall.Shared.World;
 namespace Cloudwall.Server;
 
 /// <summary>
-/// Traders who wander along the old roads, each with a guard and a pack animal. Far from everyone they are only a number that
+/// Traders who wander along the old roads, with guards and pack animals as it suits what they sell. See <see cref="Caravan"/>. Far from everyone they are only a number that
 /// says how far along they are. They become creatures shortly before someone could see them.
 /// </summary>
 public sealed partial class WorldCreatures
@@ -16,6 +16,10 @@ public sealed partial class WorldCreatures
     {
         /// <summary>Whom it travels with, or null for an animal.</summary>
         public Party? Party { get; internal init; }
+        /// <summary>What it looks like and what it wears follows from this, or 0. See <see cref="Caravan.Of"/>.</summary>
+        public uint Look { get; internal init; }
+        /// <summary>Which one of those with that look it is.</summary>
+        public byte Number { get; internal init; }
     }
 
     /// <summary>A trader with whoever and whatever comes along.</summary>
@@ -24,6 +28,8 @@ public sealed partial class WorldCreatures
         internal RoadWay Way = null!;
         /// <summary>For those who live on an island: where the trader always stands, and which way they look. Null for those on the road.</summary>
         internal (Vector2 At, float Yaw)? Post;
+        /// <summary>For a trader on an island: how high the foot of their stall is, or null if they have none.</summary>
+        internal float? Counter;
         /// <summary>The island they live on, or 0.</summary>
         public ushort Frame { get; internal init; }
         /// <summary>For those on an island: how they treat strangers, and what goes on there.</summary>
@@ -37,24 +43,44 @@ public sealed partial class WorldCreatures
         /// <summary>Where they are on the road, or on their island as measured from its middle.</summary>
         public Vector2 At => Post?.At ?? Way.At(Along);
         public Creature? Trader { get; internal set; }
-        public Creature? Guard { get; internal set; }
-        public Creature? Mule { get; internal set; }
-        internal bool Appeared, GuardDied, MuleDied;
+        internal readonly List<Creature> Guarding = [], Carrying = [];
+        /// <summary>Those who are alive and not far from everyone.</summary>
+        public IReadOnlyList<Creature> Guards => Guarding;
+        public IReadOnlyList<Creature> Mules => Carrying;
+        /// <summary>The first of them.</summary>
+        public Creature? Guard
+        {
+            get => Guarding.Count > 0 ? Guarding[0] : null;
+            internal set
+            {
+                Guarding.Clear();
+                if (value != null)
+                    Guarding.Add(value);
+            }
+        }
+        public Creature? Mule => Carrying.Count > 0 ? Carrying[0] : null;
+        /// <summary>Who they are, or null for those who live on an island.</summary>
+        public Caravan? Caravan { get; internal set; }
+        internal bool Appeared;
+        /// <summary>The numbers of those who were killed.</summary>
+        internal readonly HashSet<int> DeadGuards = [], DeadMules = [];
         /// <summary>They had a rest since someone of them was killed, so somebody new comes along once nobody sees it.</summary>
         internal bool Renewed;
-        internal IEnumerable<Creature> Members => new[] { Trader, Guard, Mule }.OfType<Creature>().Concat(Villagers);
+        internal IEnumerable<Creature> Members => (Trader != null ? [Trader] : Array.Empty<Creature>()).Concat(Guarding).Concat(Carrying).Concat(Villagers);
         /// <summary>When another trader takes their place, or 0 while they are alive.</summary>
         public uint GoneUntil { get; internal set; }
-        internal uint RestsUntil, TalksUntil, BlockedSince, WalledAt, WaitsSince, RetryAt;
+        internal uint RestsUntil, BlockedSince, WalledAt, WaitsSince, RetryAt;
         internal bool Rested;
-        internal Vector2 LooksAt, Threat;
+        /// <summary>Whether a guard is after someone.</summary>
+        internal bool Fights => Guarding.Exists(g => g.Mood != Mood.Calm);
+        internal Vector2 Threat;
         /// <summary>Until when they run from someone.</summary>
         public uint ScaredUntil { get; internal set; }
 
-        /// <summary>What they have with them. The coins are on the trader and everything else on the mule.</summary>
+        /// <summary>What they have with them. The coins are on the trader and everything else on the pack animals, if there are any.</summary>
         public int Purse;
         public readonly List<(ItemKind Item, int Count)> Stock = [];
-        /// <summary>Something found that they sell, which hardly any of them have. It is on the mule as well.</summary>
+        /// <summary>Something found that they sell, which hardly any of them have. It is where the rest is.</summary>
         public ItemStack Rare;
         public readonly List<ItemKind> Wants = [];
         public readonly List<Job> Offers = [];
@@ -75,6 +101,8 @@ public sealed partial class WorldCreatures
     private TradeRules? _trade;
 
     public IReadOnlyList<Party> Parties => _parties;
+    /// <summary>Who comes along the road, by the region they set out from.</summary>
+    public Func<Biome, uint> Setting { get; set; } = biome => Caravan.Any(biome, Random.Shared);
     /// <summary>They set out, or had a rest, so they have new things.</summary>
     public event Action<Party>? Stocked;
 
@@ -102,8 +130,19 @@ public sealed partial class WorldCreatures
                 break;
             }
         (party.Along, party.Back) = (_random.NextSingle() * party.Way.Length, _random.Next(2) == 0);
-        (party.GoneUntil, party.ScaredUntil, party.RestsUntil, party.TalksUntil, party.BlockedSince, party.WaitsSince, party.Rested) = (0, 0, 0, 0, 0, 0, false);
-        (party.GuardDied, party.MuleDied, party.Renewed) = (false, false, false);
+        (party.GoneUntil, party.ScaredUntil, party.RestsUntil, party.BlockedSince, party.WaitsSince, party.Rested) = (0, 0, 0, 0, 0, false);
+        ClearAway(party);
+        Become(party, Setting(BiomeOf(party)));
+    }
+
+    private Biome BiomeOf(Party party) => map.Land.BiomeAt((int)MathF.Floor(party.At.X), (int)MathF.Floor(party.At.Y));
+
+    /// <summary>Others take their place, with everything they have.</summary>
+    private void Become(Party party, uint look)
+    {
+        (party.Caravan, party.Purse, party.Renewed) = (new Caravan(look), 0, false);
+        party.DeadGuards.Clear();
+        party.DeadMules.Clear();
         Stocked?.Invoke(party);
     }
 
@@ -124,13 +163,24 @@ public sealed partial class WorldCreatures
                 foreach (var c in party.Members.ToList())
                     Remove(c, killed: false, tick);
                 party.Appeared = false;
+                // Whoever comes by later finds them on the road again, or in their camp.
+                if (party.Shop != null || party.GoneUntil != 0)
+                    ClearAway(party);
+                else if (party.Camp is { } camp)
+                {
+                    party.Things.Clear();
+                    (camp.Ready, camp.Does, camp.Next) = (true, null, 0);
+                }
             }
             if (party.GoneUntil != 0)
             {
+                if (party.Shop is { } left)
+                    TakeIn(party, left);
+                party.Shop = null;
                 // Whoever is left of them stays around until nobody looks.
                 foreach (var c in party.Members)
                     if (c.Mood == Mood.Calm)
-                        if (tick < party.ScaredUntil && c != party.Guard)
+                        if (tick < party.ScaredUntil && !party.Guarding.Contains(c))
                             RunScared(party, c, tick);
                         else
                             Wander(c, tick, c.Trail.At(tick));
@@ -144,35 +194,77 @@ public sealed partial class WorldCreatures
                 continue;
             }
             if (!party.Appeared && party.Renewed)
-                (party.GuardDied, party.MuleDied, party.Renewed) = (false, false, false);
+            {
+                party.DeadGuards.Clear();
+                party.DeadMules.Clear();
+                party.Renewed = false;
+            }
+            if (_night && party.Camp == null && party.Shop == null && tick >= party.ScaredUntil && !party.Fights && (tick + i) / ThinkEvery % 6 == 0)
+                Settle(party, tick, ready: !party.Appeared);
+            else if (!_night && !party.Appeared)
+                party.Camp = null;
             if (!party.Appeared && NearestTo(party.At, people).Distance < Appears && !IsBuilt(party))
                 Appear(party, tick);
-            bool goes = Advance(party, tick);
-            if (party.Appeared)
+            bool goes = party.Shop == null && party.Camp == null && Advance(party, tick);
+            if (!party.Appeared)
+                continue;
+            Recover(party, tick);
+            if (party.Camp is { } night)
+                Rest(party, night, tick);
+            else
+            {
+                if (party.Shop is { } shop)
+                    Tend(party, shop, tick);
                 Lead(party, tick, goes);
+            }
         }
     }
 
     /// <summary>Whether someone built where they are. As long as nobody sees them they just walk on.</summary>
-    private bool IsBuilt(Party party) => new[] { Spot(party, 0f, 0f), Spot(party, 3f, 0.8f), Spot(party, -2.8f, -0.3f) }.Any(at =>
+    private bool IsBuilt(Party party) => Enumerable.Range(0, party.Caravan!.Guards).Select(i => PlaceOfGuard(party, i)).Concat(Enumerable.Range(0, party.Caravan.Mules).Select(PlaceOfMule)).Append((0f, 0f)).Select(p => Spot(party, p.Item1, p.Item2)).Any(at =>
         (int)MathF.Floor(at.X) is var x && (int)MathF.Floor(at.Y) is var z && (map.BuiltAbove?.Invoke(x, z) == true || map.BuiltOver?.Invoke(x, z) == true));
+
+    /// <summary>How far ahead of the trader each guard walks, and how far to the side. The third and fourth come last.</summary>
+    private static (float Ahead, float Aside) PlaceOfGuard(Party party, int number)
+    {
+        float last = -2.6f * party.Caravan!.Mules - 2f;
+        return number switch { 0 => (3f, 0.8f), 1 => (3.8f, -1f), 2 => (last, 0.7f), _ => (last - 0.8f, -0.9f) };
+    }
+
+    private static (float Ahead, float Aside) PlaceOfMule(int number) => (-2.8f - 2.6f * number, -0.3f);
+
+    private static (float Ahead, float Aside) PlaceOf(Party party, Creature c) =>
+        c.Rules.Kind switch { CreatureKind.Guard => PlaceOfGuard(party, c.Number), CreatureKind.Mule => PlaceOfMule(c.Number), _ => (0f, 0f) };
 
     private void Appear(Party party, uint tick)
     {
         party.Appeared = true;
-        Creature Join(CreatureRules kind, float ahead, float aside)
+        var who = party.Caravan!;
+        Creature Join(CreatureRules kind, (float, float) place, int number = 0)
         {
+            var (ahead, aside) = place;
             var at = Spot(party, ahead, aside);
             float strength = 1f + (kind.Attack != null ? (rules.Danger?.Stronger ?? 0f) * DangerAt(at) : 0f);
             var before = Spot(party, ahead + 1f, aside);
-            var c = new Creature(ids?.Invoke() ?? _nextId++, kind, (0, 0), Leg.Standing(tick, at, Leg.FacingTo(at, before)), strength) { Party = party };
+            var c = new Creature(ids?.Invoke() ?? _nextId++, kind, (0, 0), Leg.Standing(tick, at, Leg.FacingTo(at, before)), strength) { Party = party, Look = who.Seed, Number = (byte)number };
             return _all[c.Id] = c;
         }
-        party.Trader = Join(_trade!.Trader, 0f, 0f);
-        if (!party.GuardDied)
-            party.Guard = Join(_trade.Guard, 3f, 0.8f);
-        if (!party.MuleDied)
-            party.Mule = Join(_trade.Mule, -2.8f, -0.3f);
+        party.Trader = Join(_trade!.Trader, (0f, 0f));
+        party.Trader.Until = tick;
+        for (int i = 0; i < who.Guards; i++)
+            if (!party.DeadGuards.Contains(i))
+                party.Guarding.Add(Join(who.GuardRules(_trade.Guard, i), PlaceOfGuard(party, i), i));
+        for (int i = 0; i < who.Mules; i++)
+            if (!party.DeadMules.Contains(i))
+                party.Carrying.Add(Join(_trade.Mule, PlaceOfMule(i), i));
+        if (party.Camp is not { Ready: true } camp)
+            return;
+        // They have been there for a while.
+        (camp.Does, camp.SitsUntil) = (null, tick);
+        Pitch(party, camp);
+        Kindle(party, camp);
+        foreach (var c in party.Members)
+            Go(c, Leg.Standing(tick, NightPlace(party, camp, c), Leg.FacingTo(NightPlace(party, camp, c), camp.At), c.Rules.Kind == CreatureKind.Mule || c == Watch(party, tick) ? Stance.Free : Stance.Sleeps));
     }
 
     /// <summary>A place on the road ahead of the trader or behind them, and to the side.</summary>
@@ -186,7 +278,7 @@ public sealed partial class WorldCreatures
     /// <summary>Moves on along the road. Returns whether they do walk.</summary>
     private bool Advance(Party party, uint tick)
     {
-        if (tick < party.RestsUntil || tick < party.TalksUntil || tick < party.ScaredUntil || party.Guard is { Mood: not Mood.Calm })
+        if (tick < party.RestsUntil || tick < party.ScaredUntil || party.Fights)
             return false;
         if (party.BlockedSince != 0)
         {
@@ -228,32 +320,36 @@ public sealed partial class WorldCreatures
         return true;
     }
 
-    private bool Straggles(Party party, uint tick) => party.Members.Any(c => Vector2.Distance(c.Trail.At(tick), party.At) > 9f);
+    private bool Straggles(Party party, uint tick) => party.Members.Any(c => PlaceOf(party, c) is var (ahead, aside) && Vector2.Distance(c.Trail.At(tick), Spot(party, ahead, aside)) > 7f);
+
+    private static void Recover(Party party, uint tick)
+    {
+        if (tick >= party.ScaredUntil && tick - party.ScaredUntil > HealTicks)
+            foreach (var c in party.Members)
+                if (c.Mood == Mood.Calm)
+                    c.Health = c.Most;
+    }
 
     private void Lead(Party party, uint tick, bool goes)
     {
         bool scared = tick < party.ScaredUntil;
-        if (!scared && tick - party.ScaredUntil > HealTicks)
-            foreach (var c in party.Members)
-                if (c.Mood == Mood.Calm)
-                    c.Health = c.Most;
         foreach (var c in party.Members)
         {
-            if (c.Mood != Mood.Calm || tick < c.Busy)
+            if (c.Mood != Mood.Calm || tick < c.Busy || c == party.Trader && party.Shop != null && !scared)
                 continue;
-            if (scared && c != party.Guard)
+            if (scared && c.Rules.Kind != CreatureKind.Guard)
             {
                 RunScared(party, c, tick);
                 continue;
             }
             var here = c.Trail.At(tick);
             var latest = c.Trail.Latest;
-            var (ahead, aside) = c == party.Trader ? (0f, 0f) : c == party.Guard ? (3f, 0.8f) : (-2.8f, -0.3f);
+            var (ahead, aside) = PlaceOf(party, c);
             var place = Spot(party, ahead + (goes ? _trade!.Trader.Walk * StretchSeconds : 0f), aside);
             float distance = Vector2.Distance(here, place);
             if (!goes && distance < 1.5f || distance < 0.3f)
             {
-                float facing = c == party.Trader && tick < party.TalksUntil ? Leg.FacingTo(here, party.LooksAt) : latest.Facing;
+                float facing = latest.Facing;
                 if (!latest.Over(tick) || latest.Stance != Stance.Free || MathF.Abs(MathF.IEEERemainder(facing - latest.Facing, MathF.Tau)) > 0.3f)
                     Go(c, Leg.Standing(tick, here, facing));
                 c.Until = 0;
@@ -296,22 +392,21 @@ public sealed partial class WorldCreatures
         Flee(c, tick, here, here == party.Threat ? Vector2.UnitX : Vector2.Normalize(here - party.Threat));
     }
 
-    /// <summary>Someone attacked one of them. The guard goes after that person, and the others run.</summary>
+    /// <summary>Someone attacked one of them. The guards go after that person, and the others run.</summary>
     public void Alarm(Party party, in Person by, uint tick)
     {
         if (party.ScaredUntil <= tick)
             foreach (var c in party.Members)
                 c.Until = 0;
-        (party.ScaredUntil, party.Threat, party.TalksUntil) = (tick + ScareTicks, by.Flat, 0);
-        if (party.Guard is { Mood: Mood.Calm } guard)
-            Provoke(guard, by, heavy: false, tick);
+        (party.ScaredUntil, party.Threat) = (tick + ScareTicks, by.Flat);
+        foreach (var guard in party.Guarding.ToList())
+            if (guard.Mood == Mood.Calm)
+                Provoke(guard, by, heavy: false, tick);
     }
 
-    /// <summary>They stay where they are for a moment, because someone talks to them.</summary>
-    public void Listen(Party party, Vector2 to, uint tick) => (party.TalksUntil, party.LooksAt) = (tick + 2 * SimConfig.TickRate, to);
-
     /// <summary>For testing: some that nobody sees come along the nearest road, a little away from a place.</summary>
-    public Party? Fetch(Vector2 to, float away, uint tick)
+    /// <param name="look">Who they are, or someone with one guard and one pack animal if left out.</param>
+    public Party? Fetch(Vector2 to, float away, uint tick, uint look = 0)
     {
         if (_parties.Find(p => p is { Appeared: false }) is not { } party)
             return null;
@@ -320,9 +415,12 @@ public sealed partial class WorldCreatures
             for (float along = 0f; along < way.Length; along += 4f)
                 if (MathF.Abs(Vector2.Distance(way.At(along), to) - away) is var off && off < nearest)
                     (nearest, party.Way, party.Along) = (off, way, along);
-        if (party.GoneUntil != 0)
-            Stocked?.Invoke(party);
-        (party.GoneUntil, party.ScaredUntil, party.RestsUntil, party.BlockedSince, party.Rested, party.GuardDied, party.MuleDied) = (0, 0, 0, 0, false, false, false);
+        ClearAway(party);
+        while (look == 0)
+            if (Caravan.Any(BiomeOf(party), _random) is var any && new Caravan(any) is { Guards: 1, Mules: 1, Wealth: 1 })
+                look = any;
+        Become(party, look);
+        (party.GoneUntil, party.ScaredUntil, party.RestsUntil, party.BlockedSince, party.Rested) = (0, 0, 0, 0, false);
         party.Back = Vector2.Distance(party.Way.At(MathF.Max(0f, party.Along - 10f)), to) < Vector2.Distance(party.Way.At(MathF.Min(party.Way.Length, party.Along + 10f)), to);
         Appear(party, tick);
         return party;
@@ -332,10 +430,16 @@ public sealed partial class WorldCreatures
     {
         if (party.Villagers.Remove(c))
             return;
-        if (c == party.Guard)
-            (party.Guard, party.GuardDied) = (null, killed || party.GuardDied);
-        else if (c == party.Mule)
-            (party.Mule, party.MuleDied) = (null, killed || party.MuleDied);
+        if (party.Guarding.Remove(c))
+        {
+            if (killed)
+                party.DeadGuards.Add(c.Number);
+        }
+        else if (party.Carrying.Remove(c))
+        {
+            if (killed)
+                party.DeadMules.Add(c.Number);
+        }
         else
         {
             party.Trader = null;

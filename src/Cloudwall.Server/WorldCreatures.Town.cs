@@ -12,6 +12,8 @@ public sealed partial class WorldCreatures
     /// <summary>How far a guard stands from the trader, to the front and to the side.</summary>
     private static readonly Vector2 Beside = new(1.6f, 2.2f);
     private const int MostTraders = 4;
+    /// <summary>How large someone must be to sell from behind a counter.</summary>
+    private const float SeesOver = 0.8f;
 
     /// <summary>How near someone must come before villagers greet them, and how near before shy ones run.</summary>
     private const float Greets = 4.5f, Fears = 11f;
@@ -45,9 +47,10 @@ public sealed partial class WorldCreatures
             _parties.Add(party);
             return party;
         }
-        Creature Join(Party party, CreatureRules kind, Vector2 at)
+        Creature Join(Party party, CreatureRules kind, Vector2 at) => Joins(party, kind, at, Next(kind));
+        Creature Joins(Party party, CreatureRules kind, Vector2 at, (uint Id, float Size) who)
         {
-            var (id, size) = Next(kind);
+            var (id, size) = who;
             var c = new Creature(id, kind, (0, 0), Leg.Standing(tick, at, party.Post!.Value.Yaw + MathF.PI), Islanders.MightOf(size)) { Party = party, Frame = frame, Size = size };
             return _all[c.Id] = c;
         }
@@ -58,12 +61,18 @@ public sealed partial class WorldCreatures
             for (int left = town.Event == IslandEvent.Market ? Math.Clamp(stands.Count * 3 / 4, 1, MostTraders * 2) : Math.Clamp(stands.Count / 2, 1, MostTraders); left > 0 && stands.Count > 0; left--)
             {
                 int pick = _random.Next(stands.Count);
-                var party = Settle(stands[pick]);
+                var (at, yaw, counter) = stands[pick];
                 stands.RemoveAt(pick);
-                party.Trader = Join(party, trade.Trader, party.At);
+                var who = Next(trade.Trader);
+                // Whoever is too small to look over the counter comes out in front of it.
+                if (counter != null && who.Size < SeesOver && at + new Vector2(MathF.Sin(yaw), MathF.Cos(yaw)) * 2.1f is var before && CanStand(before, null, out _))
+                    (at, counter) = (before, null);
+                var party = Settle((at, yaw));
+                party.Counter = counter;
+                party.Trader = Joins(party, trade.Trader, party.At, who);
                 for (int tries = 0; tries < 12 && party.Guard == null; tries++)
-                    if (GuardPost(party, tries) is var at && CanStand(at, null, out _, tall: Tallest))
-                        party.Guard = Join(party, trade.Guard, at);
+                    if (GuardPost(party, tries) is var post && CanStand(post, null, out _, tall: Tallest))
+                        party.Guard = Join(party, trade.Guard, post);
                 Stocked?.Invoke(party);
             }
         if (town.Folk is IslandFolk.Haughty or IslandFolk.Suspicious)
@@ -125,6 +134,8 @@ public sealed partial class WorldCreatures
         Betray(party, tick);
         // Stone feels nothing.
         bool scared = tick < party.ScaredUntil && party.Folk != IslandFolk.Haunted;
+        if (party.Shop is { } open && (scared || party.Fights || party.Trader == null))
+            Leave(party, open);
         foreach (var c in party.Members.ToList())
         {
             if (c.Mood != Mood.Calm || tick < c.Busy)
@@ -140,7 +151,12 @@ public sealed partial class WorldCreatures
                 continue;
             else if (Vector2.Distance(here, c.Home) is var away && away < 0.6f)
             {
-                float facing = c == party.Trader && tick < party.TalksUntil ? Leg.FacingTo(here, party.LooksAt) : party.Post!.Value.Yaw + MathF.PI;
+                if (c == party.Trader && !party.Fights)
+                {
+                    Sell(party, c, tick);
+                    continue;
+                }
+                float facing = party.Post!.Value.Yaw + MathF.PI;
                 if (!c.Trail.Latest.Over(tick) || MathF.Abs(MathF.IEEERemainder(facing - c.Trail.Latest.Facing, MathF.Tau)) > 0.3f)
                     Go(c, Leg.Standing(tick, here, facing));
             }

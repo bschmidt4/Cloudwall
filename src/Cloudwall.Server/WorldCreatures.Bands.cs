@@ -66,6 +66,10 @@ public sealed partial class WorldCreatures
         /// <summary>When others take their place, or 0 while some of them are alive.</summary>
         public uint BackAt { get; internal set; }
         public bool Beaten => BackAt != 0;
+        /// <summary>What all of them look like, and how many of them there have been. On islands they look like those who live there.</summary>
+        internal uint Look = Caravan.Any(Biome.Void, Random.Shared);
+        private byte _numbers;
+        internal byte NextNumber() => _numbers++;
         /// <summary>Others came since someone last asked.</summary>
         public bool Fresh { get; set; } = true;
         /// <summary>It won't come back once it is over.</summary>
@@ -148,7 +152,7 @@ public sealed partial class WorldCreatures
         band.Waiting.Clear();
         foreach (var (kind, at, faces) in posts)
         {
-            var c = new Creature(ids?.Invoke() ?? _nextId++, kind, (0, 0), Leg.Standing(tick, at, faces), strength) { Band = band, Frame = frame, Faces = faces };
+            var c = new Creature(ids?.Invoke() ?? _nextId++, kind, (0, 0), Leg.Standing(tick, at, faces), strength) { Band = band, Frame = frame, Faces = faces, Look = band.Look, Number = band.NextNumber() };
             _all[c.Id] = c;
             band.Living.Add(c);
         }
@@ -163,7 +167,7 @@ public sealed partial class WorldCreatures
         foreach (var (kind, at, faces) in posts)
         {
             var (id, size) = Next(kind);
-            var c = new Creature(id, kind, (0, 0), Leg.Standing(tick, at, faces), strength * Islanders.MightOf(size)) { Band = band, Frame = frame, Faces = faces, Works = true, Size = size };
+            var c = new Creature(id, kind, (0, 0), Leg.Standing(tick, at, faces), strength * Islanders.MightOf(size)) { Band = band, Frame = frame, Faces = faces, Works = true, Size = size, Look = LookIn(band), Number = band.NextNumber() };
             _all[c.Id] = c;
             band.Living.Add(c);
         }
@@ -175,16 +179,19 @@ public sealed partial class WorldCreatures
     private const float GunnersMind = 4.2f;
 
     /// <summary>One more joins a crew, with a jump if that is how they get there.</summary>
-    internal Creature Recruit(Band band, CreatureRules kind, Vector2 at, float faces, uint tick, float strength, int health, Stance stance = Stance.Free)
+    internal Creature Recruit(Band band, CreatureRules kind, Vector2 at, float faces, uint tick, float strength, int health, Stance stance = Stance.Free, uint look = 0, byte number = 0)
     {
         var leg = Leg.Standing(tick, at, faces, stance);
-        var c = new Creature(ids?.Invoke() ?? _nextId++, kind, (0, 0), deck?.GroundAt(at.X, at.Y) is { } high && !float.IsNaN(high) ? leg.OnDeck(high) : leg, strength) { Band = band, Frame = frame, Faces = faces };
+        var c = new Creature(ids?.Invoke() ?? _nextId++, kind, (0, 0), deck?.GroundAt(at.X, at.Y) is { } high && !float.IsNaN(high) ? leg.OnDeck(high) : leg, strength) { Band = band, Frame = frame, Faces = faces, Look = look != 0 ? look : band.Look, Number = look != 0 ? number : band.NextNumber() };
         c.Health = Math.Clamp(health, 1, c.Most);
         c.Busy = stance == Stance.Drops ? tick + Leg.DropTicks : 0;
         _all[c.Id] = c;
         band.Living.Add(c);
         return c;
     }
+
+    /// <summary>On an island they look like those who live there.</summary>
+    private uint LookIn(Band band) => island != null ? 0 : band.Look;
 
     /// <summary>One of a crew leaves this ship for another.</summary>
     internal void Dispatch(Creature c, uint tick) => Remove(c, killed: false, tick);
@@ -257,6 +264,9 @@ public sealed partial class WorldCreatures
     {
         band.Waiting.Clear();
         band.Waiting.AddRange(band.Crew);
+        // Others than before
+        if (band.BackAt != 0)
+            band.Look = Caravan.Any(Biome.Void, Random.Shared);
         (band.BackAt, band.Fresh) = (0, true);
     }
 
@@ -328,7 +338,7 @@ public sealed partial class WorldCreatures
                 }
             float strength = band.Strength ?? 1f + (rules.Danger?.Stronger ?? 0f) * DangerAt(at);
             var (id, size) = Next(kind);
-            var c = new Creature(id, kind, (0, 0), Leg.Standing(tick, at, Leg.FacingTo(at, band.At), band.Kind == BandKind.Ambush ? Stance.Lurks : Stance.Free), strength * Islanders.MightOf(size)) { Band = band, Frame = frame, Size = size };
+            var c = new Creature(id, kind, (0, 0), Leg.Standing(tick, at, Leg.FacingTo(at, band.At), band.Kind == BandKind.Ambush ? Stance.Lurks : Stance.Free), strength * Islanders.MightOf(size)) { Band = band, Frame = frame, Size = size, Look = LookIn(band), Number = band.NextNumber() };
             c.Until = tick + (uint)_random.Next(30, 200);
             _all[c.Id] = c;
             band.Living.Add(c);

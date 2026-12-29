@@ -47,6 +47,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private FireField _fires = null!;
     private WorkView? _work;
     private HaulView _haul = null!;
+    private StallField _stalls = null!;
+    private FilmRoll? _film;
     private FireView _fire = null!;
     private FishView _fish = null!;
     private ChargeField _charges = null!;
@@ -108,6 +110,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     /// <summary>How far behind the head the camera really is, after walls push it in.</summary>
     private float _cameraDistance;
     private float _cameraLift;
+    /// <summary>1 while they look at what a trader sells.</summary>
+    private float _cameraShop;
     /// <summary>To the right while someone can fight, or their own back would hide whoever stands in front of them.</summary>
     private float _cameraSide;
     /// <summary>From 0 to 1, how far it has moved to where one sees into a pot.</summary>
@@ -152,7 +156,6 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         var net = LiteNetTransport.Connect(host, args.Get("port", SimConfig.DefaultPort));
         _session = new ClientSession(net, playerName, _collision, lands: Mainland.Find) { Guise = guise, Key = key, Password = password };
         _flyers = new FlyerField(_session, _hud);
-        _haul = new HaulView(_session, _flyers);
         _fire = new FireView(_session, _collision);
         AddChild(_fish = new FishView(_session, _collision));
         AddChild(_voice = new VoiceChat(_session, _collision));
@@ -169,7 +172,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _rocking = new Rocking(_session);
         _islands.News += text => _hud.Say(text, 6f);
         _session.TabletRead += island => _hud.Say(PuzzleView.Known(_session.CluesFor(island)!), 8f);
-        AddChild(_pack = new PackView(_session, quickBar, _craft = new CraftView(_session), new PeopleView(_session), _clan = new ClanView(_session), _trade = new TradeView(_session)));
+        AddChild(_pack = new PackView(_session, quickBar, _craft = new CraftView(_session), new PeopleView(_session), _clan = new ClanView(_session)));
+        AddChild(_trade = new TradeView(_session));
+        AddChild(_stalls = new StallField(_session, _trade, id => _creatures?.Of(id), id => id == _session.LocalId ? _self : _others.GetValueOrDefault(id)));
+        _haul = new HaulView(_session, _flyers, _stalls);
         _clan.News += text => _hud.Say(text, 6f);
         _session.MakingChanged += problem =>
         {
@@ -197,15 +203,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if ((_session.Chest != null) != _pack.Visible && (_session.Chest != null || _pack.ForChest))
                 TogglePack();
         };
-        _session.WaresChanged += () =>
-        {
-            if ((_session.Wares != null) != _pack.Visible && (_session.Wares != null || _pack.ForTrade))
-                TogglePack();
-        };
         _session.Dealt += (result, coins) =>
         {
-            // While they talk, the trader's own window says it.
-            if (_session.Wares == null && result != TradeResult.GaveUp)
+            if (result != TradeResult.GaveUp)
                 _hud.Say(TradeView.Says(result, coins, _session.Data));
         };
         _session.Revealed += recipes =>
@@ -282,7 +282,6 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             {
                 TogglePack();
                 _session.CloseChest();
-                _session.LeaveTrader();
             }
             if (_builder?.Visible == true)
                 ShowBuilder(false);
@@ -402,6 +401,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "tamer" or "groundling" ? new FlyPilot(_session, role)
                     : role is "rower" or "passenger" or "stabler" ? new RidePilot(_session, role)
                     : role is "merchant" or "debtor" ? new TradePilot(_session, role, _trade, Prompt)
+                    : role is "customer" or "nightowl" or "stallgoer" or "stroller" ? new ShopPilot(_session, role, _stalls, _trade, Prompt)
                     : role is "avenger" ? new BanditPilot(_session, Prompt, () => _hud.Jobs.Text)
                     : role is "shipwright" or "stowaway" or "salvager" ? new ShipwrightPilot(_session, role)
                     : role == "deckhand" ? new ShipPilot(_session, args.Get("name", ""), args.Get("deckhands", 4), _ships)
@@ -820,7 +820,6 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             TogglePack();
             _session.CloseChest();
-            _session.LeaveTrader();
         }
         else if (key == Key.Escape && _build?.Active == true)
             _build.Stop();
@@ -1409,6 +1408,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         float zoom = _steers ? _helmZoom : Mathf.Max(_zoom, _cameraLift * 6f);
         zoom = Mathf.Lerp(zoom, Mathf.Min(zoom, 2.2f), Mathf.SmoothStep(0f, 1f, _cameraCook));
         _collision.Ground?.Prepare((head + back * zoom).ToShared());
+        zoom = Mathf.Lerp(zoom, Mathf.Min(zoom, 1.7f), Mathf.SmoothStep(0f, 1f, _cameraShop));
         return _cameraDistance = zoom * FreeWay(head, back * zoom);
     }
 
@@ -1682,7 +1682,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _ships.Draw(now, renderClock, [.. _others.Values.Append(_self).Where(o => o.Visible).Select(o => o.Position.ToShared())], Cloudwall.Shared.Building.ShipRules.WindOver(_weather.Wind), _camera.GlobalPosition);
         _islands.Draw(now, _self.Position);
         _hud.Island.Text = _islands.Text;
-        _self.Hold(state.Burden is Burden.None or Burden.Flyer && state.Buck == 0 ? _session.InHand?.Index : null, _session.Data, _session.InHand?.Find ?? default);
+        _self.Hold(state.Burden is Burden.None or Burden.Flyer && state.Buck == 0 && !_stalls.Offers(_session.LocalId, _session.InHand?.Index) ? _session.InHand?.Index : null, _session.Data, _session.InHand?.Find ?? default);
         _self.Carry(state.Burden == Burden.Shoulder ? _session.OnShoulder : default, _session.Data);
         _self.Wear(Worn(WornOn.Head), Dress.Of(_session.Pack), Worn(WornOn.Arm), _session.Data, _session.Pack.Worn[(int)WornOn.Arm - 1].Find, _session.Pack.Worn[(int)WornOn.Head - 1].Find);
         // The one in the pack looks the same.
@@ -1728,7 +1728,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 else if (_session.Entities.TryGetValue(sits.Driver, out var rowing) && rowing.Sample(view) is { Frame: 0 } there)
                     (other.Position, pose) = ((there.Position + sits.SeatAt(there.Facing)).ToGodot(), pose with { Facing = there.Facing });
             }
-            other.Hold(entity.Shoulder == null ? entity.Held : null, _session.Data, entity.Find);
+            other.Hold(entity.Shoulder == null && !_stalls.Offers(id, entity.Held) ? entity.Held : null, _session.Data, entity.Find);
             other.Carry(entity.Shoulder is { } load ? new ItemStack(load, 1, Find: entity.ShoulderFind) : default, _session.Data);
             other.Wear(entity.Head, entity.Dress, entity.Arm, _session.Data, entity.Shield, entity.Hat);
             other.Under(entity.Under);
@@ -1776,6 +1776,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         // Whoever cooks wants to see into the pot, past their own back.
         _cameraCook = Mathf.MoveToward(_cameraCook, AtFire && _fire.Fire!.Pot != null && new Vector2(state.Velocity.X, state.Velocity.Z).Length() < 1f ? 1f : 0f, (float)delta * 2f);
         head += Vector3.Up * 0.25f * _cameraCook * FreeWay(head, Vector3.Up * 0.25f);
+        // And so does whoever looks at goods, from close by.
+        _cameraShop = Mathf.MoveToward(_cameraShop, _stalls.Near && !Aims ? 1f : 0f, (float)delta * 1.4f);
         if (_aside.LengthSquared() > 1e-4f)
         {
             Vector3 aside = _camera.Basis.X * _aside.X + Vector3.Up * _aside.Y;
@@ -1783,7 +1785,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
         Vector3 middle = head;
         // With a bow it looks along the way of the arrow.
-        _cameraSide = Mathf.MoveToward(_cameraSide, Aims ? ArrowFlight.Side : _guns.Aims || state.SwingTicks > 0 || state.Guard != Guard.None ? 0.8f : _cameraCook > 0f ? 0.95f : 0f, (float)delta * 2.5f);
+        _cameraSide = Mathf.MoveToward(_cameraSide, Aims ? ArrowFlight.Side : _guns.Aims || state.SwingTicks > 0 || state.Guard != Guard.None ? 0.8f : _cameraCook > 0f ? 0.95f : _stalls.Near ? 0.95f : 0f, (float)delta * 2.5f);
         float drawn = ArrowFlight.Strength(state.Windup, state.DrawTicks);
         _camera.Fov = Mathf.MoveToward(_camera.Fov, drawn > 0f ? 50f : 65f, (float)delta * 45f);
         if (_cameraSide > 0f)
@@ -1816,6 +1818,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _ships.Aim(_guns.OnShip);
         _objects?.Aim(_guns.Aimed);
         _flyers.Aim(state, now);
+        _stalls.Draw(now, (float)delta);
+        _stalls.Yaw = _yaw;
+        _stalls.Aim(state, _camera.Position, -_camera.Basis.Z);
         _haul.Aim(state, _yaw, view);
         _hud.ShowSteed(state, (float)_clock);
         _hud.Gift.Text = Controls.Say(MagicField.Line(state, _session.PowerRests));
@@ -1851,6 +1856,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.Status.Text = _keys.Visible ? "" : _session.ShortcutsAllowed ? $"{Controls.Say("/ shows the keys")}   {Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   {_session.Entities.Values.Count(e => e.Slumber == Slumber.Awake)} nearby{(_session.God ? "   God mode" : "")}" : Controls.Say("/ shows the keys");
 
         Rock(now, real, view, state.Frame, (float)delta);
+        if (_autopilot != null && args.Get("film", "") is { Length: > 0 } reel && DisplayServer.GetName() != "headless")
+            (_film ??= new FilmRoll(reel)).Take(GetViewport(), delta);
         if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album && DisplayServer.GetName() != "headless")
             GetViewport().GetTexture().GetImage().SavePng($"{album}/{photo}.png");
         if (_autopilot?.WantsPack is { } open && open != _pack.Visible)

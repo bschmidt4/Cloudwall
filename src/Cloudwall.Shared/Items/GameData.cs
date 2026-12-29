@@ -255,7 +255,7 @@ public sealed partial class GameData
         int Food = 0, int Water = 0, float BurnMinutes = 0f, string Effect = "", bool Seasoning = false,
         string Worn = "", float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f, string Grants = "",
         float Breaks = 0f, BlastKind? Blast = null, GunLine? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false, float Value = 0f, int Grapple = 0, CookKind? Cook = null, VesselKind? Vessel = null, bool Found = false, bool Fruit = false, string Sort = "", float[]? Lies = null, bool Rolls = false, bool Toy = false, string Dyes = "");
-    private sealed record StockLineText([property: JsonRequired] string Item, int Least = 1, int Most = 1, float Chance = 1f);
+    private sealed record StockLineText([property: JsonRequired] string Item, int Least = 1, int Most = 1, float Chance = 1f, string[]? By = null);
     private sealed record BringLine([property: JsonRequired] string Item, [property: JsonRequired] int Count, [property: JsonRequired] int Pay);
     private sealed record HuntLine([property: JsonRequired] string Animal, [property: JsonRequired] int Count, [property: JsonRequired] int Pay);
     private sealed record JobsLine([property: JsonRequired] int Offers, [property: JsonRequired] int AtOnce, [property: JsonRequired] BringLine[] Bring, [property: JsonRequired] HuntLine[] Hunt,
@@ -829,7 +829,13 @@ public sealed partial class GameData
         {
             Check(line?.Item != null && Find(line.Item) is { Large: false, Value: > 0f }, $"{where}: stock: \"{line?.Item}\" is not in items.json, or has no value.");
             Check(line!.Least >= 1 && line.Most >= line.Least && line.Most <= MaxStack && line.Chance is > 0f and <= 1f, $"{where}: stock: least and most of {line.Item} must be 1 to {MaxStack}, and its chance more than 0 and at most 1.");
-            stock.Add(new StockLine(Find(line.Item)!, line.Least, line.Most, line.Chance));
+            var by = new List<TradeTheme>();
+            foreach (string name in line.By ?? [])
+            {
+                Check(Enum.TryParse<TradeTheme>(name, ignoreCase: true, out var theme) && Enum.IsDefined(theme), $"{where}: stock: nobody sells \"{name}\".");
+                by.Add(theme);
+            }
+            stock.Add(new StockLine(Find(line.Item)!, line.Least, line.Most, line.Chance, by));
         }
         CreatureRules Who(CreatureKind kind, TravellerLine line)
         {

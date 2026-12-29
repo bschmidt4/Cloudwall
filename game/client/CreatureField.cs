@@ -26,12 +26,18 @@ public partial class CreatureField(ClientSession session) : Node3D
         /// <summary>How far it lies on its side, for one that plays dead.</summary>
         public float Dead;
         public required CreatureKind Kind;
-        public float Walked, Flash, Turn;
+        public float Walked, Flash, Turn, Turns;
+        /// <summary>Where they are shown, which follows where they are.</summary>
+        public Vector3? Eased;
         public Vector3 Last;
         /// <summary>Whether someone with a weapon has swung it already.</summary>
         public bool Struck;
-        /// <summary>Whether someone from an island has their clothes on.</summary>
+        /// <summary>Whether they have a bow.</summary>
+        public bool Shoots;
+        /// <summary>Whether someone has their clothes on.</summary>
         public bool Dressed;
+        /// <summary>What a trader had on the table with the last picture.</summary>
+        public Cloudwall.Shared.Items.ShopView? Laid;
         public Stance Was;
         /// <summary>It was hurt, and cries out with the next picture unless it died of it.</summary>
         public bool Cries;
@@ -131,7 +137,7 @@ public partial class CreatureField(ClientSession session) : Node3D
                 Speak(view, "warns");
             else if (now == Stance.Readies && view.Body is CharacterView && GD.Randf() < 0.5f)
                 Speak(view, "warns", -3f);
-            else if (now == Stance.Strikes && (view.Body is not CharacterView || GD.Randf() < 0.75f) && view.Kind != CreatureKind.Archer)
+            else if (now == Stance.Strikes && (view.Body is not CharacterView || GD.Randf() < 0.75f) && !view.Shoots)
                 Speak(view, "strikes");
             else if (now == Stance.Drops)
                 Speak(view, "strikes");
@@ -151,7 +157,13 @@ public partial class CreatureField(ClientSession session) : Node3D
             Sounds.At(call, view.Node.Position + Vector3.Up);
     }
 
-    /// <summary>Those who walk the roads of the land or fly with pirates look like players, but dress alike. Their clothes are part of them.</summary>
+    /// <summary>What someone among them looks like, or null if they are not in sight or no person.</summary>
+    public CharacterView? Of(uint id) => _views.GetValueOrDefault(id)?.Body as CharacterView;
+
+    /// <summary>Whether what someone without an animal carries on their back lies on the ground beside them.</summary>
+    private bool HasPutDown(Vector3 at) => session.Objects.Values.Any(o => o.Kind == ObjectKind.Camp && (CampThing)o.Form.Variant is CampThing.Pack or CampThing.Shelter && o.Latest.Position.ToGodot().DistanceSquaredTo(at) < 20f);
+
+    /// <summary>Someone of whom nobody knows what they look like, such as whoever hangs on a rope.</summary>
     public CharacterView Person(CreatureKind kind)
     {
         var person = new CharacterView(kind == CreatureKind.Villager ? "man" : kind.ToString().ToLowerInvariant(), "");
@@ -160,22 +172,22 @@ public partial class CreatureField(ClientSession session) : Node3D
         return person;
     }
 
-    /// <summary>Someone who lives on an island: nobody else looks like them, but all of them wear the colors of the place.</summary>
-    public CharacterView Islander(Islanders people, CreatureKind kind, uint id)
+    /// <summary>Nobody else looks like them, but all who belong together wear the same colors.</summary>
+    public static CharacterView Someone(ILooks people, CreatureKind kind, uint id, GameData data)
     {
         var person = new CharacterView(people.GuiseOf(kind, id), "", wait: true) { Large = people.SizeOf(kind, id) };
-        // Whoever marches carries a spear.
-        person.Hold(kind == CreatureKind.Villager && people.Marches ? session.Data.Find("stone_spear")?.Index : Holds(kind, people.Honest), session.Data);
-        Clothe(person, kind, people.OutfitOf(kind, id), session.Data);
+        Clothe(person, people, kind, id, data);
         return person;
     }
 
     /// <summary>Puts on what they wear. Nothing happens until their looks are worked out, so it has to be asked for again.</summary>
-    public static void Clothe(CharacterView person, CreatureKind kind, in Outfit outfit, GameData data)
+    public static void Clothe(CharacterView person, ILooks people, CreatureKind kind, uint id, GameData data)
     {
+        var (outfit, arms) = (people.OutfitOf(kind, id), people.ArmsOf(kind, id));
+        person.Hold(arms.Held != "" ? data.Find(arms.Held)?.Index : null, data, arms.Weapon);
         Garb Found(string item, Find find) => find.Made ? new(data.Find(item)?.Index, find) : default;
         person.Wear(outfit.Hat.Made ? data.Find("found_hat")?.Index : null, new Dress(Found("found_top", outfit.Top), Found("found_legs", outfit.Legs), Found("found_boots", outfit.Feet), Found("found_gloves", outfit.Hands), Found("found_back", outfit.Back)),
-            kind switch { CreatureKind.Guard => data.Find("wooden_shield")?.Index, CreatureKind.Chief => data.Find("iron_shield")?.Index, _ => null }, data, foundHat: outfit.Hat);
+            arms.Shield != "" ? data.Find(arms.Shield)?.Index : null, data, arms.Guard, outfit.Hat);
     }
 
     /// <param name="honest">Whether they are warriors rather than robbers.</param>
@@ -270,21 +282,30 @@ public partial class CreatureField(ClientSession session) : Node3D
                 {
                     CreatureKind.Horse => new HorseModel((int)(c.Id % MountShape.Coats), saddle: false),
                     CreatureKind.Mule => new HorseModel(0, saddle: false, mule: true),
-                    CreatureKind.Trader or CreatureKind.Villager or CreatureKind.Guard or CreatureKind.Bandit or CreatureKind.Archer or CreatureKind.Chief => c.Home?.People is { } people ? Islander(people, c.Kind, c.Id) : Person(c.Kind),
+                    CreatureKind.Trader or CreatureKind.Villager or CreatureKind.Guard or CreatureKind.Bandit or CreatureKind.Archer or CreatureKind.Chief => c.Looks is { } people ? Someone(people, c.Kind, c.Who, session.Data) : Person(c.Kind),
                     _ => new BeastModel(c.Kind),
                 };
                 // Strong ones can be told by their size.
                 var node = new Node3D { Scale = Vector3.One * c.Grown * (c.Home == null && c.Kind == CreatureKind.Chief ? 1.12f : 1f) };
                 node.AddChild(body);
+                if (body is not CharacterView)
+                    CharacterView.Notice(node, 0.9f);
                 AddChild(node);
-                _views[c.Id] = view = new View { Node = node, Body = body, Over = c.Trail.LegAt(tick).Stance == Stance.Hangs ? 1f : 0f, Kind = c.Kind, Turn = c.Trail.LegAt(tick).Facing };
+                _views[c.Id] = view = new View { Node = node, Body = body, Over = c.Trail.LegAt(tick).Stance == Stance.Hangs ? 1f : 0f, Kind = c.Kind, Shoots = c.Kind == CreatureKind.Archer || c.Looks?.ArmsOf(c.Kind, c.Who).Weapon.Family == FindSort.Bow, Turn = c.Trail.LegAt(tick).Facing };
             }
             var leg = c.Trail.LegAt(tick);
             var place = c.PositionAt(tick, ground).ToGodot();
             bool moving = leg.Speed > 0f && !leg.Over(tick) && tick >= leg.Start, runs = leg.Speed > 3f;
             view.Walked = moving ? view.Walked + view.Last.DistanceTo(place) : 0f;
             view.Last = place;
-            view.Turn = Mathf.LerpAngle(view.Turn, leg.Facing, Mathf.Min(1f, delta * 12f));
+            // Nobody whips around who has all the time in the world.
+            bool calm = c.Kind is CreatureKind.Trader or CreatureKind.Mule && leg.Speed < 2f;
+            view.Turns = calm ? Mathf.MoveToward(view.Turns, Mathf.Clamp(Mathf.AngleDifference(view.Turn, leg.Facing) * 5f, -3.2f, 3.2f), delta * 14f) : 0f;
+            view.Turn = calm ? view.Turn + view.Turns * delta : Mathf.LerpAngle(view.Turn, leg.Facing, Mathf.Min(1f, delta * 12f));
+            // They set off and stop gently as well.
+            if (calm && view.Eased is { } eased && eased.DistanceTo(place) < 1f)
+                place = eased.Lerp(place, 1f - Mathf.Exp(-7f * delta));
+            view.Eased = place;
             var on = session.Frames.At(c.Frame, now);
             view.Node.Position = on.ToWorld(place.ToShared()).ToGodot();
             view.Node.Rotation = new Vector3(0, on.FacingOut(view.Turn), view.Dead);
@@ -300,24 +321,44 @@ public partial class CreatureField(ClientSession session) : Node3D
             if (view.Body is HorseModel horse)
             {
                 horse.Step(delta, graze: leg.Speed == 0f);
+                // The first of them carries the stand, unless it is needed right now.
+                if (c.Kind == CreatureKind.Mule && c.Looks is Caravan theirs && !session.Creatures.Values.Any(o => o.Kind == CreatureKind.Mule && o.Who < c.Who && o.Looks is Caravan same && same.Seed == theirs.Seed))
+                    horse.Strap(session.Shops.Values.Any(s => s.Stand != StandIs.Packed && session.Creatures.GetValueOrDefault(s.Trader)?.Looks is Caravan at && at.Seed == theirs.Seed) ? null : (theirs.Main, theirs.Second), theirs.Seed);
                 view.Flash = Mathf.MoveToward(view.Flash, 0f, delta * 4f);
                 horse.Flash(view.Flash);
                 continue;
             }
             if (view.Body is CharacterView person)
             {
-                if (!view.Dressed && person.Known && c.Home?.People is { } home)
+                if (!view.Dressed && person.Known && c.Looks is { } home)
                 {
                     view.Dressed = true;
-                    Clothe(person, c.Kind, home.OutfitOf(c.Kind, c.Id), session.Data);
+                    Clothe(person, home, c.Kind, c.Who, session.Data);
                 }
                 bool strikes = leg.Stance == Stance.Strikes;
                 person.Tread(place, leg.Facing, c.Frame, delta);
-                person.Sits = leg.Stance == Stance.Sits;
+                person.Sits = leg.Stance is Stance.Sits or Stance.Reaches;
+                person.Reaches = leg.Stance is Stance.Reaches or Stance.Shows;
+                person.Shows = leg.Stance == Stance.Shows;
+                if (c.Kind == CreatureKind.Trader)
+                {
+                    var shop = session.Shops.GetValueOrDefault(c.Id);
+                    person.Deft = shop != null;
+                    person.Flows = true;
+                    person.Bear(shop?.Carries ?? default, session.Data, view.Laid != null && shop != null && (shop.Lots.Any(l => l.Item == person.Borne) || view.Laid.Lots.Any(l => l.Item == shop.Carries) || view.Laid.Bought == shop.Carries && !shop.Carries.Empty));
+                    view.Laid = shop;
+                    if (c.Looks is Caravan mine)
+                        person.Hoist(shop?.Stand == StandIs.Carried ? (mine.Main, mine.Second) : null, mine.Seed);
+                    bool under = false;
+                    person.Handles = shop != null ? Handled.By(person, out under) : default;
+                    person.Ducks = under;
+                    if (c.Looks is Caravan { Mules: 0 } alone)
+                        person.Shoulder(leg.Stance is Stance.Sleeps or Stance.Sits or Stance.Reaches || HasPutDown(view.Node.Position) ? null : (alone.Main, alone.Second));
+                }
                 person.Does = leg.Stance is Stance.Dances or Stance.Works or Stance.Kneels or Stance.Stone ? leg.Stance : Stance.Free;
                 person.Pose(0f, MoveFlags.Grounded | leg.Stance switch { Stance.Readies => MoveFlags.Winding, Stance.Stunned => MoveFlags.Staggered, Stance.Guards => MoveFlags.Guarding, Stance.Sleeps => MoveFlags.Down, _ when moving && runs => MoveFlags.Sprinting, _ => MoveFlags.None }, swings: false);
                 // An archer lets go of the string instead.
-                if (strikes && !view.Struck && view.Kind != CreatureKind.Archer)
+                if (strikes && !view.Struck && !view.Shoots)
                     person.Swing();
                 view.Struck = strikes;
                 if (view.Flash > 0f)

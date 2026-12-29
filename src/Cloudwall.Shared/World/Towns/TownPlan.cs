@@ -12,7 +12,7 @@ public sealed partial class TownPlan
     private readonly List<Plot> _plots = [];
     /// <summary>Where people walk: roads, squares and what is in front of doors. Nothing is built there either.</summary>
     private readonly List<Plot> _ways = [];
-    private readonly List<(Vector2 At, float Yaw)> _stands = [];
+    private readonly List<Stand> _stands = [];
     private readonly List<(Vector2 At, float Radius)> _squares = [];
     private readonly List<Vector2> _trees = [];
     private readonly Noise _noise;
@@ -389,9 +389,9 @@ public sealed partial class TownPlan
 
     private void Stall(in Plot plot)
     {
-        Goods.Stall(On(plot), _style with { Accent = _dice.Next(3) == 0 ? _style.Accent : Style.Hue(_dice.Between(0f, 1f), 0.75f, 0.95f) });
-        // Behind the counter
-        _stands.Add((plot.At - Toward(plot.Yaw) * 0.4f, plot.Yaw));
+        var stall = On(plot);
+        Goods.Stall(stall, _style with { Accent = _dice.Next(3) == 0 ? _style.Accent : Style.Hue(_dice.Between(0f, 1f), 0.75f, 0.95f) }, sells: true);
+        _stands.Add(Stand.Behind(stall));
     }
 
     /// <summary>What stands about between houses.</summary>
@@ -837,9 +837,8 @@ public sealed partial class TownPlan
                     var hers = _style with { Accent = Style.Hue(_dice.Between(0f, 1f), 0.75f, 0.95f) };
                     Scatter(new Vector2(1.7f, 1.4f), 0.4f, m =>
                     {
-                        Goods.Stall(m, hers);
-                        var at = m.Place(new Vector3(0f, 0f, -0.4f));
-                        _stands.Add((new Vector2(at.X, at.Z), m.Facing));
+                        Goods.Stall(m, hers, sells: true);
+                        _stands.Add(Stand.Behind(m));
                     }, 40, 0.1f, 0.85f, ToMiddle);
                 }
                 break;
@@ -919,9 +918,8 @@ public sealed partial class TownPlan
         for (int i = 0; i < 2; i++)
             Scatter(new Vector2(1.8f, 1.5f), 1.2f, m =>
             {
-                Goods.Stall(m, stone);
-                var at = m.Place(new Vector3(0f, 0f, -0.4f));
-                _stands.Add((new Vector2(at.X, at.Z), m.Facing));
+                Goods.Stall(m, stone, sells: true);
+                _stands.Add(Stand.Behind(m));
             }, 30, 0.1f, inner / _room * 0.8f, ToMiddle);
         for (int i = (int)(inner * 0.5f); i > 0; i--)
             switch (_dice.Next(4))
