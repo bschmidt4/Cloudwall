@@ -46,6 +46,8 @@ public partial class SelfieView(Guise start) : PanelContainer
     /// <summary>What is being worked on beside the game. The album is only used in there while it runs.</summary>
     private Task? _work;
     private Action? _then;
+    /// <summary>Whether their face is being made, which nothing else may get in the way of.</summary>
+    private bool _makes;
 
     public override void _Ready()
     {
@@ -172,6 +174,8 @@ public partial class SelfieView(Guise start) : PanelContainer
 
     private void Dropped(string[] files)
     {
+        if (_makes)
+            return;
         if (IsVisibleInTree())
             Use(files);
     }
@@ -225,6 +229,7 @@ public partial class SelfieView(Guise start) : PanelContainer
             _then = Make;
             return;
         }
+        _makes = true;
         Say("Making your face…");
         Guise? made = null;
         Beside(() => made = _album.Make(start), () => Done?.Invoke(made));
@@ -391,7 +396,7 @@ public partial class SelfieView(Guise start) : PanelContainer
         if (_work is { IsCompleted: true } done)
         {
             var then = _then;
-            (_work, _then) = (null, null);
+            (_work, _then, _makes) = (null, null, false);
             if (done.Exception is { } wrong)
             {
                 Diary.Note("Photos can't be read: " + wrong.InnerException);

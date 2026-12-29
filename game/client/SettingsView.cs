@@ -151,7 +151,7 @@ public partial class SettingsView : PanelContainer
     {
         var both = new HBoxContainer { CustomMinimumSize = new Vector2(280, 34) };
         both.AddThemeConstantOverride("separation", 12);
-        var slider = new HSlider { Name = name, MinValue = least, MaxValue = most, Step = 0.05, FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(200, 24), SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        var slider = new HSlider { Name = name, MinValue = least, MaxValue = most, Step = 0.05, Scrollable = false, FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(200, 24), SizeFlagsVertical = SizeFlags.ShrinkCenter };
         var number = new Label { CustomMinimumSize = new Vector2(60, 0) };
         both.AddChild(slider);
         both.AddChild(number);

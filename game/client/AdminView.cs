@@ -251,7 +251,8 @@ public partial class AdminView : PanelContainer
     /// <summary>As if the admin had chosen someone. For automated checks.</summary>
     public void Choose(string name)
     {
-        _chosen = name;
+        // Whoever was about to be banned was someone else.
+        (_chosen, _sure) = (name, false);
         Refresh();
     }
 

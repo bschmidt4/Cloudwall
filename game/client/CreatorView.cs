@@ -220,7 +220,7 @@ public partial class CreatorView(TitleScene scene, Guise start) : Control
     {
         var row = Line(12);
         row.AddChild(new Label { Text = text, CustomMinimumSize = new Vector2(168, 0) });
-        var slider = new HSlider { Name = name, MinValue = least, MaxValue = 1, Step = 0.01, FocusMode = FocusModeEnum.None, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter, CustomMinimumSize = new Vector2(0, 26), TicksOnBorders = false, TickCount = least < 0f ? 3 : 0 };
+        var slider = new HSlider { Name = name, MinValue = least, MaxValue = 1, Step = 0.01, Scrollable = false, FocusMode = FocusModeEnum.None, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter, CustomMinimumSize = new Vector2(0, 26), TicksOnBorders = false, TickCount = least < 0f ? 3 : 0 };
         slider.DragStarted += Remember;
         slider.ValueChanged += value =>
         {

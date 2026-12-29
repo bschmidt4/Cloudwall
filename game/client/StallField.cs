@@ -117,7 +117,12 @@ public partial class StallField(ClientSession session, TradeView trade, Func<uin
             OnShop(shop, null);
     }
 
-    public override void _ExitTree() => session.ShopChanged -= OnShop;
+    public override void _ExitTree()
+    {
+        session.ShopChanged -= OnShop;
+        // What was on its way when they left goes with it, or it would still be looked for the next time they join.
+        Handled.All.RemoveAll(h => h is Good);
+    }
 
     // --- What lies there -----------------------------------------------------------------------
 

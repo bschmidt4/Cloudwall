@@ -75,7 +75,8 @@ public sealed class HaulView(ClientSession session, FlyerField? flyers = null, S
             Waiting(me, new NVector3(-MathF.Sin(yaw), 0, -MathF.Cos(yaw)));
         if (Prompt == "")
             Prompt = flyers?.Prompt ?? "";
-        if (FrameTable.IsShip(me.Frame) && _act == null && !me.Climbing)
+        // On islands as well, or whoever steps onto one with something on their shoulder could never put it down.
+        if (me.Frame != 0 && _act == null && !me.Climbing)
         {
             string flyer = Prompt;
             Carts(me, session.Here + new NVector3(0, 0.9f, 0), session.Here, new NVector3(-MathF.Sin(yaw), 0, -MathF.Cos(yaw)));

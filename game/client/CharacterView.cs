@@ -93,10 +93,11 @@ public partial class CharacterView : Node3D
         _body.Stretch(_leftArm, wide);
         _body.Stretch(_rightArm, wide);
         _lean.Scale = Vector3.One * _size;
-        _lean.Visible = true;
+        _lean.Visible = _beast == null;
         PlaceName();
         // What they wear is cut again to fit.
         _dressed = false;
+        Again();
     }
 
     /// <summary>What they are made of, or null while that is still worked out.</summary>
@@ -670,6 +671,7 @@ public partial class CharacterView : Node3D
     }
 
     /// <summary>What their left and right hand have hold of, in the world.</summary>
+        Again();
     public (Vector3? Left, Vector3? Right) Handles;
     /// <summary>Whether they reach under something, and shouldn't bend over it.</summary>
     public bool Ducks;
@@ -1162,9 +1164,10 @@ public partial class CharacterView : Node3D
         _under = Spell.None;
         Under(deed);
         if (seen && deed == Spell.None)
-            Cover(Through(new Color(1f, 0.88f, 0.4f, 0.4f)));
+            _over = Through(new Color(1f, 0.88f, 0.4f, 0.4f));
         else if (deed == Spell.None)
-            Cover(null);
+            _over = null;
+        Again();
     }
 
     private static StandardMaterial3D Through(Color color) => new() { AlbedoColor = color, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, NoDepthTest = true };
@@ -1191,10 +1194,9 @@ public partial class CharacterView : Node3D
             if (Deed.Beast(deed) is { } kind)
                 AddChild(_beast = new BeastModel(kind) { Scale = Vector3.One * (kind == CreatureKind.Rabbit ? 1.2f : 1f) });
         }
-        // Those hard to see are only a shimmer. To themselves they look a little clearer.
-        _lean.Visible = _beast == null;
-        Fade(_lean, Deed.Hides(deed) ? 0.9f : deed == Spell.Shade ? 0.6f : 0f);
-        Cover(over);
+        _lean.Visible = _beast == null && Known;
+        _over = over;
+        Again();
         Burn(deed == Spell.Thrust);
         if (deed == Spell.Thrust && _engine == EngineDoes.Kick)
             Sounds.At("engine-kick", _grip.GlobalPosition);
@@ -1204,6 +1206,23 @@ public partial class CharacterView : Node3D
     private static void Fade(Node node, float away)
     {
         if (node is GeometryInstance3D shape)
+    /// <summary>What lies over all of them now because of a power.</summary>
+    private Material? _over;
+    private bool _faded, _covered;
+
+    /// <summary>Does to all of them what a power does to how they look. Whatever they put on or take in hand later needs it as well.</summary>
+    private void Again()
+    {
+        // Those hard to see are only a shimmer. To themselves they look a little clearer.
+        float away = Deed.Hides(_under) ? 0.9f : _under == Spell.Shade ? 0.6f : 0f;
+        if (away > 0f || _faded)
+            Fade(_lean, away);
+        _faded = away > 0f;
+        if (_over != null || _covered)
+            Cover(_over);
+        _covered = _over != null;
+    }
+
             shape.Transparency = away;
         foreach (var child in node.GetChildren())
             Fade(child, away);
@@ -1238,6 +1257,12 @@ public partial class CharacterView : Node3D
         (_held, _find) = (item, find);
         _weapon = _bow = _staff = _large = false;
         _engine = EngineDoes.None;
+        Take(item, data, find);
+        Again();
+    }
+
+    private void Take(ushort? item, GameData data, Find find)
+    {
         _tool?.QueueFree();
         _tool = _tip = null;
         if (item is not { } index || index >= data.Items.Count)
@@ -1396,6 +1421,7 @@ public partial class CharacterView : Node3D
     }
 
     private static ulong _uploaded;
+        Again();
     /// <summary>Whether nobody else gave new meshes to the graphics card for this picture.</summary>
     private static bool MayUpload()
     {
@@ -1450,6 +1476,7 @@ public partial class CharacterView : Node3D
     }
 
     /// <summary>Capes stay behind whoever moves, and rise when they fall.</summary>
+        Again();
     private void Blow(float delta)
     {
         if (!_blows || _sewn == null)

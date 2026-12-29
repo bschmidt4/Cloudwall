@@ -166,6 +166,12 @@ public partial class CraftView(ClientSession session) : PanelContainer
         top.AddChild(_find);
         _find.TextChanged += _ => Turn(_shelf);
         _find.TextSubmitted += _ => _find.ReleaseFocus();
+        _find.GuiInput += e =>
+        {
+            // Or it would only move the focus, instead of closing the window.
+            if (e is InputEventKey { Pressed: true, PhysicalKeycode: Key.Tab or Key.Escape })
+                _find.ReleaseFocus();
+        };
 
         var now = new HBoxContainer();
         now.AddChild(_doing);

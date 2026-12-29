@@ -486,7 +486,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             OnKey(Controls.Meaning(key.PhysicalKeycode));
         }
-        else if (e is InputEventMouseButton { Pressed: true } && _autopilot == null && (_admin?.Visible == true || _report?.Visible == true || _problem?.Visible == true || _menu?.Visible == true || _builder?.Visible == true))
+        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right or MouseButton.Middle } && _autopilot == null && (_admin?.Visible == true || _report?.Visible == true || _problem?.Visible == true || _menu?.Visible == true || _builder?.Visible == true))
         {
             // Beside the window
             if (_menu?.Visible == true)
@@ -560,7 +560,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             else
                 _hud.Say("You have taken in all that can help you.", 2f);
         }
-        else if (e is InputEventMouseButton { Pressed: true } && _autopilot == null && !Controlling && _session.Joined)
+        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right or MouseButton.Middle } && _autopilot == null && !Controlling && !_pack.Visible && _session.Joined)
         {
             _ignoreClick = true;
             Input.MouseMode = Input.MouseModeEnum.Captured;
@@ -1554,7 +1554,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private double _drawnAt;
 
     /// <summary>Whether what is typed goes into a text field.</summary>
-    private bool Typing => GetViewport().GuiGetFocusOwner() is LineEdit;
+    private bool Typing => GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit;
 
     private bool _goesDown;
 

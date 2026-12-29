@@ -129,6 +129,12 @@ public partial class BuildMenu(ClientSession session, BuildView build) : PanelCo
         right.AddChild(keep);
         _save.Pressed += Keep;
         _name.TextSubmitted += _ => Keep();
+        _name.GuiInput += e =>
+        {
+            // Or it would only move the focus, instead of closing the window.
+            if (e is InputEventKey { Pressed: true, PhysicalKeycode: Key.Tab or Key.Escape })
+                _name.ReleaseFocus();
+        };
         _told.AddThemeColorOverride("font_color", Good);
         right.AddChild(_told);
         right.AddChild(Head("Designs"));
