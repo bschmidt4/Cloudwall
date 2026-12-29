@@ -54,6 +54,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private ChargeField _charges = null!;
     private RocketField _rockets = null!;
     private FluteField _flutes = null!;
+    private SnowField _snow = null!;
     private GunField _guns = null!;
     /// <summary>What a mooring post told about their ships, and until when it is shown.</summary>
     private (IReadOnlyList<ShipSpot> All, double Until) _spots = ([], 0.0);
@@ -251,6 +252,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         AddChild(_rockets = new RocketField(_session, _collision, () => _clock));
         AddChild(_flutes = new FluteField(_session, id => id == _session.LocalId ? _self : _others.GetValueOrDefault(id)));
         AddChild(_magic = new MagicField(_session, _charges));
+        AddChild(_snow = new SnowField(_session, _charges, Everyone));
         AddChild(_ropes = new RopeField(_session, _charges, _collision));
         AddChild(_flyers);
         _session.SpellCast += (by, _, _, _, _) =>
@@ -409,6 +411,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "customer" or "nightowl" or "stallgoer" or "stroller" ? new ShopPilot(_session, role, _stalls, _trade, Prompt)
                     : role is "igniter" or "beholder" ? new RocketPilot(_session, role, _rockets)
                     : role is "piper" or "listener" ? new FlutePilot(_session, role, _flutes, () => _others.Values.FirstOrDefault())
+                    : role is "thrower" or "target" ? new SnowPilot(_session, role, _snow, _collision, () => _others.Values.FirstOrDefault())
                     : role is "surfer" or "spotter" ? new SurfPilot(_session, role, () => _others.Values.FirstOrDefault())
                     : role is "gesturer" or "audience" ? new GesturePilot(_session, role, () => _others.Values.FirstOrDefault(), _gestures)
                     : role is "avenger" ? new BanditPilot(_session, Prompt, () => _hud.Jobs.Text)
@@ -1008,6 +1011,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _session.Drink();
             Sounds.Flat("drink", 4f);
         }
+        else if (key == Key.E && _snow.Act())
+        {
+        }
         else if (key == Key.C && _session.GiftKind != null)
         {
             if (_magic.WhyNot(_session.Predicted, _session.Powers.Gift, _session.PowerRests) is { } reason)
@@ -1386,7 +1392,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             return Lines(garden.Prompt, BuildLine);
         if (_target == null)
             return _pack.Visible ? ""
-                : Robs ? Lines(BodyPrompt, BuildLine) : Lines(CanRob ? "" : BodyPrompt, _charges.Prompt, _rockets.Prompt, _flutes.Prompt, _guns.Prompt, _magic.Prompt, _luck.Prompt, _ropes.Prompt, _garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : ShowsFire ? _fire.Prompt : "",
+                : Robs ? Lines(BodyPrompt, BuildLine) : Lines(CanRob ? "" : BodyPrompt, _charges.Prompt, _rockets.Prompt, _flutes.Prompt, _guns.Prompt, _magic.Prompt, !_haul.CanAct && !AtBench && !AtFire && !_canDrink ? _snow.Prompt : "", _luck.Prompt, _ropes.Prompt, _garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : ShowsFire ? _fire.Prompt : "",
                     !_haul.CanAct && !AtBench && _canDrink && !(AtFire && _fire.CanAct) ? _session.Vitals is not { Water: < Vitals.Enough } ? "E: fill your flask" : _session.Pack.Thirsty ? "E: drink and fill your flask" : "E: drink" : "",
                     AtFire && !_fire.Fire!.Belongs && !AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the fire apart" : "",
                     FoodInHand is { } food && _session.Vitals!.Value.Wants(food, _session.InHand!.Cures) ? $"Click: {(_session.InHand!.Holds > 0 ? "drink from" : "eat")} {_session.Data.NameOf(_session.Pack.Slots[_session.Hand]).ToLowerInvariant()} ({FireView.Describe(food)})" : "", FruitInHand ? _session.Powers.Gift.Made ? "" : "Click: eat the strange fruit. Nobody knows what it does" : "", EssenceInHand is { } power && _session.Gains(power) ? $"Click: take in the {_session.InHand!.Name.ToLowerInvariant()}" : "", _build?.Prompt,
@@ -1398,6 +1404,14 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     }
 
     /// <summary>What a click or X would do to a building or rock, which matters even with something to pick up in front of it.</summary>
+    /// <summary>Themselves and all others who can be seen.</summary>
+    private IEnumerable<(uint Id, CharacterView View)> Everyone()
+    {
+        yield return (_session.LocalId, _self);
+        foreach (var (id, other) in _others)
+            yield return (id, other);
+    }
+
     private string? BuildLine => _pack.Visible ? "" : Lines(_charges.Prompt, _rockets.Prompt, _flutes.Prompt, _guns.Prompt, _magic.Prompt, _ropes.Prompt, WorkLine);
     private string? WorkLine => _work is { AtRock: true } work ? work.Prompt : _work is { AtPiece: true } breaks ? Lines(breaks.Prompt, _build?.Prompt) : _build?.Prompt;
 
@@ -1870,6 +1884,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _ropes.Draw(now, id => id == _session.LocalId ? _self : _others.GetValueOrDefault(id), delta);
         _magic.Aim(state);
         _magic.Draw(now, view, delta);
+        _snow.Aim(_clock, _autopilot?.Pitch ?? _pitch, _collision, _islands.Of(state.Frame)?.Shape);
+        _snow.Draw(now, view);
         _deeds.Draw(now, delta);
         _luck.Draw(now, delta);
         _figures.Draw(now, delta);

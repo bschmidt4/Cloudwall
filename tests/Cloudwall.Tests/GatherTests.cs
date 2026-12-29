@@ -39,6 +39,8 @@ public sealed class GatherTests : IDisposable
     {
         public Func<Vector3, Vector3, bool>? Wall;
         public bool Solid;
+        public Func<Vector3, bool>? Snow;
+        public bool OnSnow(Vector3 feet) => Snow?.Invoke(feet) == true;
         /// <summary>The only place where a hook holds on.</summary>
         public Func<Vector3?>? Hooks;
         /// <summary>From now on the ground of another map counts.</summary>
@@ -132,6 +134,8 @@ public sealed class GatherTests : IDisposable
         public WorldObjects Objects => Server.Objects!;
         /// <summary>Says whether a wall is between two points.</summary>
         public Func<Vector3, Vector3, bool>? Wall { set => _ground.Wall = value; }
+        /// <summary>Says where snow lies.</summary>
+        public Func<Vector3, bool>? Snow { set => _ground.Snow = value; }
         public bool SolidWalls { set => _ground.Solid = value; }
         private readonly Ground _ground;
         /// <summary>The only place where a hook holds on.</summary>

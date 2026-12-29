@@ -145,6 +145,8 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>The note that everyone hears from their flute, and the one that they want to play now. 0 is none.</summary>
     public byte Note, NoteWish;
     public uint NextNoteTick, LastNoteTick;
+    /// <summary>When they can form snowballs again.</summary>
+    public uint NextSnowTick;
     /// <summary>How many notes they have played without a long pause.</summary>
     public int Tune;
     /// <summary>When a log can hurt them again. Otherwise one that rolls over them would do so in every tick.</summary>

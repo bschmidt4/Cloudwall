@@ -71,6 +71,8 @@
   { "id": "rocket_blue", "name": "Blue rocket", "kg": 0.2, "value": 5, "stack": 20, "color": "4d9bff", "lies": [0.09, 0.09, 0.8], "rocket": true },
   // A "flute" is played by whoever holds it. Everyone near hears that.
   { "id": "flute", "name": "Reed flute", "kg": 0.2, "value": 9, "stack": 1, "color": "c9a24a", "lies": [0.11, 0.04, 0.47], "flute": true },
+  // "snow" is formed out of the snow underfoot and thrown. It hurts nobody, and melts one after the other away from the snow.
+  { "id": "snowball", "name": "Snowball", "kg": 0.2, "stack": 6, "color": "eef4fb", "lies": [0.16, 0.16, 0.16], "rolls": true, "snow": true },
   { "id": "feather", "name": "Feather", "kg": 0.01, "value": 0.3, "stack": 50, "color": "c9553a", "lies": [0.1, 0.02, 0.34] },
   // "worn" is head, body, legs, feet, hands, back or arm. "warmth" and "shade" are how much of the cold and heat it takes away, compared with "climate"
   // in rules.json.

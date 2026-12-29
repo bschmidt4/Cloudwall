@@ -392,6 +392,7 @@ public partial class CharacterView : Node3D
         if (_rides != null && !Upright || Sits)
             _lean.Position += Vector3.Up * 0.52f * (1f - _size);
         Balance(delta);
+        Dip(delta);
         if (_armsAway > 0f && !_down)
         {
             _body.Turn(_leftArm, new Quaternion(Vector3.Forward, _armsAway));
@@ -1100,7 +1101,7 @@ public partial class CharacterView : Node3D
             "stone_spear" => One("spear-stone"), "fang_spear" => One("spear-stone", new Color(1f, 0.96f, 0.82f)), "iron_spear" => One("spear-iron"),
             "stone_sword" => One("sword-stone"), "iron_sword" => One("sword-iron"), "sky_sword" => One("sword-sky", glow: 0.35f), "found_blade" => One("sword-iron"), "glass_blade" => One("sword-stone", new Color(0.42f, 0.36f, 0.62f), 0.2f),
             "bow" => One("bow"), "matchlock" or "loaded_matchlock" => One("matchlock"), "grapple" => One("grapple"),
-            _ when kind.Rocket || kind.Flute => One(kind.Id),
+            _ when kind.Rocket || kind.Flute || kind.Snow => One(kind.Id),
             "staff_fire" => One("staff", new Color(1f, 0.55f, 0.4f), 0.5f), "staff_wind" => One("staff", new Color(0.6f, 1f, 0.85f), 0.5f),
             "staff_ward" => One("staff", new Color(0.65f, 0.75f, 1f), 0.5f), "staff_leap" => One("staff", new Color(1f, 0.9f, 0.5f), 0.5f),
             _ => null,
@@ -1280,7 +1281,7 @@ public partial class CharacterView : Node3D
     {
         _toLips = 0f;
         (_held, _find) = (item, find);
-        _weapon = _bow = _staff = _large = _flute = false;
+        _weapon = _bow = _staff = _large = _flute = _snowball = false;
         _engine = EngineDoes.None;
         _tool?.QueueFree();
         _tool = _tip = null;
@@ -1299,6 +1300,7 @@ public partial class CharacterView : Node3D
         _engine = kind.Engine?.Does ?? EngineDoes.None;
         _bow = kind.Bow != null;
         _flute = kind.Flute;
+        _snowball = kind.Snow;
         _large = kind.Loads != null || kind.Bow is { Gun: true };
         _weapon = kind.Weapon != null && !_bow && !_large && !_staff;
         if (kind.Tool == ToolKind.Rod)
@@ -1323,8 +1325,8 @@ public partial class CharacterView : Node3D
         {
             _tool.AddChild(tool);
             // In the palm and not around the wrist
-            if (kind.Fruit || kind.Family is FindSort.Orb or FindSort.Metal && kind.Find.Made || kind.Find is { Made: true, Clothes: true })
-                (tool.Position, tool.Scale) = (new Vector3(0, -0.03f, -0.13f), Vector3.One * (kind.Fruit ? 1.25f : 1f));
+            if (kind.Fruit || kind.Snow || kind.Family is FindSort.Orb or FindSort.Metal && kind.Find.Made || kind.Find is { Made: true, Clothes: true })
+                (tool.Position, tool.Scale) = (kind.Snow ? BallAt : new Vector3(0, -0.03f, -0.13f), Vector3.One * (kind.Fruit ? 1.25f : 1f));
             // Upright and turned to whoever stands before them, or flat in the palm
             if (kind.Family == FindSort.Luck)
                 (tool.Position, tool.RotationDegrees) = kind.Find.Form is BladeForm.Deck ? (new Vector3(0, 0.02f, -0.16f), new Vector3(-75, 0, 0)) : (new Vector3(0, kind.Find.Form is BladeForm.Jar or BladeForm.MusicBox ? 0.03f : -0.03f, -0.14f), Vector3.Zero);
@@ -1546,6 +1548,7 @@ public partial class CharacterView : Node3D
             Row(boat);
         Flutes((float)delta);
         StandOnShield((float)delta);
+        FormSnow();
         Flow((float)delta, changes);
         if (_flowing)
             Follow();
@@ -1567,6 +1570,7 @@ public partial class CharacterView : Node3D
         Lift((float)delta);
         Board();
         Scrape();
+        Thaw((float)delta);
         Blow((float)delta);
         if (_burns != null && _engine is (EngineDoes.Jet or EngineDoes.Lift))
             Sounds.Keep(this, _engine == EngineDoes.Jet ? "engine-jet" : "engine-lift", _burns.GlobalPosition, 1f);

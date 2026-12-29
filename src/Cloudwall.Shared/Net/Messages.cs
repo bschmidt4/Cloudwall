@@ -348,6 +348,10 @@ public enum MessageType : byte
     PlayNote = 185,
     /// <summary>Someone plays a note on their flute, or 0 if they stopped: who, and which. The player is only told about their own when something ended it.</summary>
     NotePlayed = 186,
+    /// <summary>Form snowballs out of the snow underfoot. See Snowball.</summary>
+    FormSnow = 187,
+    /// <summary>Someone else does so: who.</summary>
+    SnowFormed = 188,
 }
 
 /// <summary>Why a legendary power did nothing here, or what it did.</summary>

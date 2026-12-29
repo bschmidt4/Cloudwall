@@ -230,19 +230,20 @@ public sealed partial class GameServer
             arrow.Now = before;
             return Fly(arrow);
         }
+        bool snow = arrow.Shot.Look == ShotLook.Snow;
         if (person != null && steed)
         {
-            if (!arrow.Peaceful)
+            if (!arrow.Peaceful && !snow)
                 StrikeSteed(person, arrow.DamageAt(place), arrow.By);
         }
-        else if (person != null && !Pierce(arrow, person, place, flying))
+        else if (person != null && (snow ? DodgesNow(person) : !Pierce(arrow, person, place, flying)))
         {
             // Past them, but whatever is behind them in the same moment still counts.
             arrow.Dodged.Add(person.Id);
             arrow.Now = before;
             return Fly(arrow);
         }
-        else if (person != null && _pierced && arrow.Shot.Rope != 0)
+        else if (person != null && !snow && _pierced && arrow.Shot.Rope != 0)
             Spear(arrow, person, flying);
         if (person != null && arrow.By == null && arrow.Shot.OnlyShips)
             HitPrey(person.State.Frame, person.Id);
@@ -255,9 +256,13 @@ public sealed partial class GameServer
             if (!arrow.Peaceful)
                 Ignite(place, arrow.By);
         }
-        if (waiting != 0 && !arrow.Peaceful)
+        if (waiting != 0 && !arrow.Peaceful && !snow)
             StrikeWaiting(waiting, arrow.DamageAt(place), arrow.By);
-        if (animal != null)
+        if (animal != null && snow)
+        {
+            Pelt(arrow.By!, animal);
+        }
+        else if (animal != null)
         {
             Wound(arrow.By!, animal, arrow.DamageAt(place) + arrow.Poison, peaceful: arrow.Peaceful);
             if (!arrow.Peaceful && arrow.Shot.Look != ShotLook.Fire && CreatureOf(animal.Id) != null)

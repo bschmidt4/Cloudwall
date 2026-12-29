@@ -102,6 +102,29 @@ public sealed partial class WorldCreatures
                         (c.Answer, c.AnswerTo, c.AnswerUntil) = (Stance.Dances, player, tick + Flute.LingersTicks);
     }
 
+    /// <summary>How long someone bends down for snow before they throw it.</summary>
+    public const int FormsSnow = 34;
+
+    /// <summary>A snowball hit one of them. Whoever has nothing against strangers laughs, or gets some snow too. Returns false if they do nothing.</summary>
+    /// <param name="back">Whether there is snow.</param>
+    public bool Pelted(Party party, Creature c, Vector2 by, uint tick, bool back)
+    {
+        if (!Polite(party.Folk) || tick < party.ScaredUntil || party.Villagers.IndexOf(c) < 0 || c.Mood != Mood.Calm || tick < c.RunsUntil || c.Trail.Latest.Stance == Stance.Sleeps || party.Guide == c.Id
+            || tick < c.AnswerUntil && c.Answer == Stance.Kneels)
+            return false;
+        (c.Answer, c.AnswerTo, c.AnswerUntil) = (back ? Stance.Kneels : Stance.Cheers, by, tick + (back ? FormsSnow + 10u : 60u));
+        return true;
+    }
+
+    /// <summary>They stand up again and throw. Returns false if something came between.</summary>
+    public bool ThrowsSnow(Creature c, Vector2 at, uint tick)
+    {
+        if (c.Answer != Stance.Kneels || tick >= c.AnswerUntil || c.Mood != Mood.Calm || tick < c.RunsUntil)
+            return false;
+        (c.Answer, c.AnswerTo, c.AnswerUntil) = (Stance.Cheers, at, tick + 45);
+        return true;
+    }
+
     /// <summary>Counts for how long visitors do the same as everyone there. Call it for each of them.</summary>
     private void JoinsIn(Party party, Creature c, uint tick, Gesture with, bool now, uint takes, TradeResult result)
     {

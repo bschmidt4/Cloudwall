@@ -229,6 +229,7 @@ public sealed partial class GameServer
         ListenToPlates();
         BurnCharges();
         BurstRockets();
+        ThrowBack();
         FadeWards();
         UpdateActs();
         UpdateLuck();
@@ -457,6 +458,7 @@ public sealed partial class GameServer
             MessageType.Plant when known => OnPlant(player!, ref r),
             MessageType.SetCharge when known => OnSetCharge(player!, ref r),
             MessageType.LightRocket when known => OnLightRocket(player!, ref r),
+            MessageType.FormSnow when known => OnFormSnow(player!, ref r),
             MessageType.LoadGun when known => OnLoadGun(player!, ref r),
             MessageType.UseCannon when known => OnUseCannon(player!, ref r),
             MessageType.UseShipCannon when known => OnUseShipCannon(player!, ref r),
@@ -1137,6 +1139,7 @@ public sealed partial class GameServer
         UpdateLine(p);
         UpdateGesture(p);
         UpdateNote(p);
+        Thaw(p);
         ShowRope(p);
         _grid.Set(p.Id, p.World);
     }

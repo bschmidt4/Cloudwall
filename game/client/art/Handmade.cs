@@ -10,7 +10,7 @@ public static class Handmade
     /// <summary>One of these, or null if it isn't made here.</summary>
     public static Mesh? Find(string id) => id switch
     {
-        "pick-stone" => Pick(), "staff" => Staff(), "grapple" => Grapple(), "wheel" => Wheel(), "log" => Log(), "stone" => Stone(), "branch" => Branch(), "arrow" => Arrow(), "keg" => Keg(), "rocket_red" => Rocket(1f, 0.26f, 0.2f), "rocket_gold" => Rocket(1f, 0.74f, 0.2f), "rocket_green" => Rocket(0.32f, 0.85f, 0.35f), "rocket_blue" => Rocket(0.28f, 0.55f, 1f), "sack" => Sack(), "mask-reed" => Mask(), "flute" => Flute(),
+        "pick-stone" => Pick(), "staff" => Staff(), "grapple" => Grapple(), "wheel" => Wheel(), "log" => Log(), "stone" => Stone(), "branch" => Branch(), "arrow" => Arrow(), "keg" => Keg(), "rocket_red" => Rocket(1f, 0.26f, 0.2f), "rocket_gold" => Rocket(1f, 0.74f, 0.2f), "rocket_green" => Rocket(0.32f, 0.85f, 0.35f), "rocket_blue" => Rocket(0.28f, 0.55f, 1f), "sack" => Sack(), "mask-reed" => Mask(), "flute" => Flute(), "snowball" => Snowball(),
         _ => null,
     };
 
@@ -207,6 +207,14 @@ public static class Handmade
         return new Kit().Add(Rod(0.007f, 0.78f, sides: 5), Wood, new Vector3(0, -0.032f, -0.02f), up).Add(Rod(0.035f, 0.22f, sides: 10), paper, new Vector3(0, 0, -0.3f), up)
             .Add(Rod(0.0365f, 0.025f, sides: 10), light, new Vector3(0, 0, -0.25f), up).Add(Rod(0.0365f, 0.025f, sides: 10), light, new Vector3(0, 0, -0.35f), up)
             .Add(Rod(0.046f, 0.1f, 0f, 10), light, new Vector3(0, 0, -0.46f), up).Add(Rod(0.004f, 0.06f, sides: 4), Cord, new Vector3(0.012f, 0, -0.17f), up).Done();
+    }
+
+    /// <summary>Pressed together by hand, so not quite round.</summary>
+    private static Mesh Snowball()
+    {
+        var snow = Arts.Stuff("ground-snow", new Color(1.12f, 1.15f, 1.22f), 0.35f);
+        return new Kit().Add(Ball(0.078f, 0.15f, 14), snow).Add(Ball(0.06f, 0.1f, 9), snow, new Vector3(0.024f, 0.012f, 0.012f), new Vector3(20, 40, 10)).Add(Ball(0.058f, 0.1f, 9), snow, new Vector3(-0.02f, -0.014f, 0.02f), new Vector3(70, 10, 35))
+            .Add(Ball(0.057f, 0.105f, 9), snow, new Vector3(-0.004f, 0.016f, -0.026f), new Vector3(110, 60, 0)).Done();
     }
 
     /// <summary>A bag of several things, tied at the top.</summary>

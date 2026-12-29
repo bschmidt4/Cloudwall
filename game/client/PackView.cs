@@ -164,6 +164,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             : kind.Find is { Made: true } made ? About(kind, made)
             : kind.Weapon is { } w ? $"does {w.Damage}, reaches {w.Reach:0.#} m{(w.TwoHanded ? ", takes both hands" : "")}. Click to strike, hold for a heavy one, right-click to guard"
             : kind.Bow is { Gun: true } g ? $"does {g.Damage} up to {g.Range:0} meters away, and less beyond. Hold to aim, let go to fire, right-click to lower it"
+            : kind.Snow ? "click to throw it. It hurts nobody, and away from the snow it melts"
             : kind.Spell is { } spell ? $"click to {MagicField.Describe(spell)}. Costs {spell.Cost}% of your breath{(kind.Uses > 0 ? $", and breaks after {Math.Max(1, kind.Uses - stack.Wear)} more" : "")}"
             : kind.Rocket ? "click to light it under the open sky. Everyone far around sees it, and it hurts nobody"
             : kind.Grapple > 0 ? $"click to throw its hook at anything solid up to {kind.Grapple} m away, and hold to be pulled there"

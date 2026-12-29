@@ -187,6 +187,8 @@ public sealed class ClientSession : IDisposable
     public IReadOnlyList<RemoteArrow> Arrows => _arrows;
     /// <summary>An arrow of anyone ended.</summary>
     public event Action<RemoteArrow>? ArrowEnded;
+    /// <summary>Someone else forms snowballs.</summary>
+    public event Action<uint>? SnowFormed;
 
     /// <summary>What people have planted nearby. Null on worlds without ground.</summary>
     public CropMap? Crops { get; private set; }
@@ -1248,6 +1250,13 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    /// <summary>Forms snowballs out of the snow underfoot.</summary>
+    public void FormSnow()
+    {
+        _writer.Begin(MessageType.FormSnow);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     public void Drink()
     {
         _writer.Begin(MessageType.Drink);
@@ -2242,6 +2251,10 @@ public sealed class ClientSession : IDisposable
                 (arrow.Id, arrow.Flight, arrow.Lead, arrow.Look) = (id, flight, lead, look);
                 break;
             }
+            case MessageType.SnowFormed:
+                if (r.VarUInt() is var former && !r.Failed)
+                    SnowFormed?.Invoke(former);
+                break;
             case MessageType.ArrowLit:
             {
                 uint id = r.VarUInt();

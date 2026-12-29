@@ -16,6 +16,7 @@ You start with nothing. Pick up branches and stones with E, and make an axe with
 Hold Alt to wave, bow, point, sit down and more. Friends see it, and so do people on islands.
 Rockets made with fire powder light up the sky. Everyone far around sees them, friends and strangers.
 A flute from three reeds and a stone: hold the left mouse button to play, look up for higher notes.
+In the snow: empty your hand, look down and press E to make snowballs. Left mouse button throws them. They hurt nobody.
 With a shield on your arm: run, hold the right mouse button and jump. You land on it and slide downhill. Ctrl steps off.
 
 Something is broken?       Press the minus key and write one line about it.

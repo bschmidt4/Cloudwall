@@ -57,12 +57,13 @@ namespace Cloudwall.Shared.Items;
 /// <param name="Dyes">Which color it gives to found clothes, or less than 0 for none. See <see cref="Items.Find.PaintNames"/>.</param>
 /// <param name="Rocket">Whether it flies up and bursts into stars of its color once it is lit.</param>
 /// <param name="Flute">Whether whoever holds it can play it.</param>
+/// <param name="Snow">Whether it is a ball of snow, which anyone can throw.</param>
 /// <param name="Fruit">Whether it teaches whoever eats it something that nobody else can do. See <see cref="Gift"/>.</param>
 public sealed record ItemKind(ushort Index, string Id, string Name, int Grams, int Stack, int Uses, uint Color, ToolKind Tool, int Power, bool Large = false, ObjectKind? Stands = null,
     int Food = 0, int Water = 0, int BurnSeconds = 0, Effect Effect = Effect.None, bool Seasoning = false,
     WornOn Worn = WornOn.None, float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f, Power? Grants = null,
     float Breaks = 0f, BlastKind? Blast = null, GunLoad? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false, float Value = 0f, int Grapple = 0, CookKind? Cook = null, VesselKind? Vessel = null, BoatKind Boat = default, bool Found = false, Find Find = default, bool Fruit = false,
-    FindSort Family = FindSort.Blade, float Steady = 1f, Way Way = Way.None, EngineKind? Engine = null, OrbKind? Orb = null, CharmKind? Charm = null, PartKind? Part = null, System.Numerics.Vector3 Lies = default, bool Rolls = false, bool Toy = false, int Dyes = -1, bool Rocket = false, bool Flute = false)
+    FindSort Family = FindSort.Blade, float Steady = 1f, Way Way = Way.None, EngineKind? Engine = null, OrbKind? Orb = null, CharmKind? Charm = null, PartKind? Part = null, System.Numerics.Vector3 Lies = default, bool Rolls = false, bool Toy = false, int Dyes = -1, bool Rocket = false, bool Flute = false, bool Snow = false)
 {
     /// <summary>What stands there once it is made or put down.</summary>
     public ObjectForm? Form => Stands is not { } kind ? null : kind == ObjectKind.Boat ? ObjectForm.BoatOf(Boat) : new ObjectForm(kind);
@@ -243,6 +244,9 @@ public sealed partial class GameData
     private readonly Dictionary<ushort, ItemKind> _emptied = [];
     /// <summary>What a loaded gun is after a shot, or null for anything else.</summary>
     public ItemKind? Emptied(ItemKind gun) => _emptied.GetValueOrDefault(gun.Index);
+    /// <summary>The snowball, if there is one.</summary>
+    public ItemKind? Snowball => _snowball ??= Items.FirstOrDefault(i => i.Snow);
+    private ItemKind? _snowball;
     /// <summary>Whether this is shot out of a gun or cannon.</summary>
     public bool IsBall(ItemKind kind) => kind == Cannon?.Ball || kind == Ballista?.Aims.Ball || Items.Any(i => i.Loads?.Ball == kind);
     /// <summary>Null if there is only stone in rock.</summary>
@@ -256,7 +260,7 @@ public sealed partial class GameData
         int Stack = 1, int Uses = 0, string Color = "ffffff", string Tool = "", int Power = 1, bool Large = false, string Stands = "",
         int Food = 0, int Water = 0, float BurnMinutes = 0f, string Effect = "", bool Seasoning = false,
         string Worn = "", float Warmth = 0f, float Shade = 0f, int Holds = 0, WeaponKind? Weapon = null, float Armor = 0f, BowKind? Bow = null, ArrowKind? Arrow = null, bool Cures = false, float Glide = 0f, string Grants = "",
-        float Breaks = 0f, BlastKind? Blast = null, GunLine? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false, float Value = 0f, int Grapple = 0, CookKind? Cook = null, VesselKind? Vessel = null, bool Found = false, bool Fruit = false, string Sort = "", float[]? Lies = null, bool Rolls = false, bool Toy = false, string Dyes = "", bool Rocket = false, bool Flute = false);
+        float Breaks = 0f, BlastKind? Blast = null, GunLine? Loads = null, SpellKind? Spell = null, bool Filters = false, bool Dry = false, float Hides = 0f, bool Metal = false, float Value = 0f, int Grapple = 0, CookKind? Cook = null, VesselKind? Vessel = null, bool Found = false, bool Fruit = false, string Sort = "", float[]? Lies = null, bool Rolls = false, bool Toy = false, string Dyes = "", bool Rocket = false, bool Flute = false, bool Snow = false);
     private sealed record StockLineText([property: JsonRequired] string Item, int Least = 1, int Most = 1, float Chance = 1f, string[]? By = null);
     private sealed record BringLine([property: JsonRequired] string Item, [property: JsonRequired] int Count, [property: JsonRequired] int Pay);
     private sealed record HuntLine([property: JsonRequired] string Animal, [property: JsonRequired] int Count, [property: JsonRequired] int Pay);
@@ -466,6 +470,8 @@ public sealed partial class GameData
                 $"items.json: the blast of {line.Id} has a number that is too small or too large, or it is good for something else as well.");
             Check(!line.Flute || line is { Large: false, Stack: 1, Uses: 0, Holds: 0, Worn: "", Tool: "", Food: 0, Water: 0, Weapon: null, Bow: null, Arrow: null, Glide: 0f, Grants: "", Blast: null, Spell: null, Loads: null, Rocket: false },
                 $"items.json: the flute {line.Id} is good for something else as well.");
+            Check(!line.Snow || line is { Large: false, Stack: > 1, Uses: 0, Holds: 0, Worn: "", Tool: "", Food: 0, Water: 0, Weapon: null, Bow: null, Arrow: null, Glide: 0f, Grants: "", Blast: null, Spell: null, Loads: null, Rocket: false, Flute: false, Value: 0f },
+                $"items.json: the snowball {line.Id} must stack, be worth nothing and be good for nothing else.");
             Check(!line.Rocket || line is { Large: false, Uses: 0, Holds: 0, Worn: "", Tool: "", Food: 0, Water: 0, Weapon: null, Bow: null, Arrow: null, Glide: 0f, Grants: "", Blast: null, Spell: null, Loads: null },
                 $"items.json: the rocket {line.Id} is good for something else as well.");
             Check(line.Spell is null || line is { Large: false, Stack: 1, Uses: > 0, Holds: 0, Worn: "", Tool: "", Food: 0, Water: 0, Weapon: null, Bow: null, Arrow: null, Glide: 0f, Grants: "", Blast: null, Loads: null } && line.Spell.Fine,
@@ -501,8 +507,8 @@ public sealed partial class GameData
                 line.Stands switch { "" => null, "bench" => ObjectKind.Bench, "fire" => ObjectKind.Campfire, "cannon" => ObjectKind.Cannon, "boat" or "canoe" or "raft" => ObjectKind.Boat, _ => ObjectKind.Cart },
                 line.Food, line.Water, (int)MathF.Round(line.BurnMinutes * 60f), EffectCalled(line.Effect, $"items.json: the effect of {line.Id}"), line.Seasoning,
                 line.Worn switch { "head" => WornOn.Head, "body" => WornOn.Body, "arm" => WornOn.Arm, "charm" => WornOn.Charm, "legs" => WornOn.Legs, "feet" => WornOn.Feet, "hands" => WornOn.Hands, "back" => WornOn.Back, _ => WornOn.None }, line.Warmth, line.Shade, line.Holds, line.Weapon, line.Armor, line.Bow, line.Arrow, line.Cures, line.Glide,
-                line.Grants == "" ? null : Enum.Parse<Power>(line.Grants, ignoreCase: true), line.Breaks, line.Blast, Spell: line.Spell, Filters: line.Filters, Dry: line.Dry, Hides: line.Hides, Metal: line.Metal, Value: line.Value, Grapple: line.Grapple, Cook: line.Cook, Vessel: line.Vessel,
-                Boat: line.Stands switch { "canoe" => BoatKind.Canoe, "raft" => BoatKind.Raft, _ => BoatKind.Longboat }, Found: line.Found, Fruit: line.Fruit, Family: family, Lies: line.Lies is [var wide, var high, var along] ? new(wide, high, along) : default, Rolls: line.Rolls || family == FindSort.Orb, Toy: line.Toy, Dyes: Cloudwall.Shared.Items.Find.PaintNames.IndexOf(line.Dyes), Rocket: line.Rocket, Flute: line.Flute);
+                line.Grants == "" ? null : Enum.Parse<Power>(line.Grants, ignoreCase: true), line.Breaks, line.Blast, Spell: line.Snow ? Sim.Snowball.Throw : line.Spell, Orb: line.Snow ? Sim.Snowball.Flies : null, Filters: line.Filters, Dry: line.Dry, Hides: line.Hides, Metal: line.Metal, Value: line.Value, Grapple: line.Grapple, Cook: line.Cook, Vessel: line.Vessel,
+                Boat: line.Stands switch { "canoe" => BoatKind.Canoe, "raft" => BoatKind.Raft, _ => BoatKind.Longboat }, Found: line.Found, Fruit: line.Fruit, Family: family, Lies: line.Lies is [var wide, var high, var along] ? new(wide, high, along) : default, Rolls: line.Rolls || family == FindSort.Orb, Toy: line.Toy, Dyes: Cloudwall.Shared.Items.Find.PaintNames.IndexOf(line.Dyes), Rocket: line.Rocket, Flute: line.Flute, Snow: line.Snow);
             Check(_byId.TryAdd(kind.Id, kind), $"items.json: {line.Id} is listed twice.");
             kinds.Add(kind);
         }
