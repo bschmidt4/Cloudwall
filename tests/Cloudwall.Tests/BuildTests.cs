@@ -110,7 +110,7 @@ public sealed partial class BuildTests : IDisposable
         var w = new PacketWriter();
         steps.Write(w.Begin(MessageType.PieceBuilt));
         var r = new PacketReader(w.Span[1..]);
-        Assert.Equal(steps.At, Piece.Read(ref r, Data.Pieces)!.At);
+        Assert.Equal(steps.At, Piece.Read(ref r, Data)!.At);
     }
 
     [Fact]
@@ -181,7 +181,7 @@ public sealed partial class BuildTests : IDisposable
         var piece = new Piece(70_000, Kind("wood_door"), new Place(-60, 20, 60, 3)) { Open = true, Shallow = true };
         piece.Write(w.Begin(MessageType.PieceBuilt));
         var r = new PacketReader(w.Span[1..]);
-        var back = Piece.Read(ref r, Data.Pieces)!;
+        var back = Piece.Read(ref r, Data)!;
         Assert.True(r.Complete);
         Assert.Equal((piece.Id, piece.Kind, piece.At, true, true), (back.Id, back.Kind, back.At, back.Open, back.Shallow));
     }

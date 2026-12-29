@@ -103,9 +103,27 @@ public sealed partial class GameServer
     /// <summary>Which saved buildings are ships.</summary>
     private static HashSet<uint> PiecesOfShips(WorldChanges? saved) => [.. saved?.Ships?.Select(s => s.Building) ?? []];
 
+    /// <summary>What a piece is saved as: the id of its item, and for a find what makes it different.</summary>
+    private static string SavedAs(PieceKind kind) => kind.Find.Made ? $"{kind.Item.Id}#{kind.Find.ToText()}" : kind.Item.Id;
+
+    private PieceKind? SavedKind(string text)
+    {
+        string[] parts = text.Split('#');
+        if (_options.Data.Find(parts[0]) is not { } item)
+            return null;
+        try
+        {
+            return _options.Data.PieceOf(new ItemStack(item.Index, 1, Find: parts.Length > 1 ? Find.Parse(parts[1]) : default));
+        }
+        catch (FormatException)
+        {
+            throw new InvalidDataException($"A built {item.Name} in this world is damaged.");
+        }
+    }
+
     private void LoadPiece(BuildingMap map, SavedPiece s, bool onShip)
     {
-        var kind = _options.Data.PieceOf(_options.Data.Find(s.Item))
+        var kind = SavedKind(s.Item)
             ?? throw new InvalidDataException($"This world contains a built \"{s.Item}\", which is not in pieces.json. Put it back to open this world.");
         if (!map.Buildings.TryGetValue(s.Building, out var building) || !s.At.InRange
             || !map.Add(building, new Piece(s.Id, kind, s.At) { Open = s.Open, Shallow = s.Shallow }))
@@ -170,8 +188,11 @@ public sealed partial class GameServer
         {
             if (info.Chest is { Empty: false } chest)
                 LetFall(ship, at, chest.Clear());
+            // What was found never breaks, and nobody could make another.
+            if (kind.Find.Made)
+                LetFall(ship, at, [new ItemStack(kind.Item.Index, 1, Find: kind.Find)]);
             // Nothing is lost if there is no room for more things, but it comes in one pile.
-            if (IsFresh(info) && RoomFor(small.Count + 8))
+            else if (IsFresh(info) && RoomFor(small.Count + 8))
                 LetFall(ship, at, [new ItemStack(kind.Item.Index, 1)]);
             else
                 AddHalf(small, kind, info);
@@ -208,7 +229,7 @@ public sealed partial class GameServer
             if (FindPiece(id) is var (_, building, piece, _) && _pieceInfo[id] is var info)
             {
                 info.SavedWorn = info.Worn;
-                changes.Pieces.Add(new SavedPiece(id, building.Id, piece.Kind.Item.Id, piece.At, piece.Open, piece.Shallow, info.Owner, info.Placed,
+                changes.Pieces.Add(new SavedPiece(id, building.Id, SavedAs(piece.Kind), piece.At, piece.Open, piece.Shallow, info.Owner, info.Placed,
                     info.Chest == null ? [] : SavedStack.From(info.Chest.Slots, _options.Data), info.Worn, info.Sleeper, info.Burns));
             }
         changes.GonePieces.AddRange(_gonePieces);
@@ -289,13 +310,13 @@ public sealed partial class GameServer
     private bool OnPlace(ServerPlayer p, ref PacketReader r)
     {
         uint into = r.VarUInt();
-        int how = r.Byte(), turn = how & 3 | how >> 3 << 2;
+        int how = r.Byte(), turn = how & 3 | how >> 4 << 2;
         var place = Place.Read(ref r, turn);
         var origin = into == 0 ? r.Vector3() : default;
         float yaw = into == 0 ? r.Single() : 0f;
         // Made of what is in the pack, instead of carried here
         int made = (how & 4) != 0 ? r.Byte() : -1;
-        if (!r.Complete || how > 31 || made >= _options.Data.Pieces.Count || !place.InRange || !(origin.Length() < 1e6f) || !(MathF.Abs(yaw) < 10f))
+        if (!r.Complete || how > 63 || made >= _options.Data.Pieces.Count || !place.InRange || !(origin.Length() < 1e6f) || !(MathF.Abs(yaw) < 10f))
             return false;
         if (made >= 0)
         {
@@ -303,7 +324,9 @@ public sealed partial class GameServer
                 Refuse(p, not);
             return true;
         }
-        if (Builds == null || _terrain == null || p.Shoulder.Empty || _options.Data.PieceOf(_options.Data.Items[p.Shoulder.Item]) is not { } kind || !MayHaul(p))
+        // Something small goes from the hand straight to where it belongs.
+        bool small = (how & 8) != 0;
+        if (Builds == null || _terrain == null || _options.Data.PieceOf(small ? p.Pack.Slots[p.Hand] : p.Shoulder) is not { } kind || kind.Item.Large == small || small && p.State is not { Burden: Burden.None, Swimming: false, Climbing: false } || !MayHaul(p))
             return true;
         var ship = into == 0 ? null : _ships.Values.FirstOrDefault(s => s.Home.Id == into);
         if (ship != null || into == 0 && kind.Shape == PieceShape.Keel)
@@ -350,15 +373,21 @@ public sealed partial class GameServer
 
     /// <summary>Takes away what a new piece was made of.</summary>
     /// <param name="from">Null if they carried it.</param>
-    private void Pay(ServerPlayer p, Recipe? from)
+    private void Pay(ServerPlayer p, PieceKind kind, Recipe? from)
     {
         if (from == null)
         {
-            UseUpShoulder(p);
+            if (kind.Item.Large)
+                UseUpShoulder(p);
+            else if (!p.God)
+            {
+                p.Pack.Take(p.Hand, 1);
+                PackChanged(p);
+            }
             return;
         }
-        foreach (var (kind, count) in from.Needs)
-            p.Pack.Spend(kind.Index, count);
+        foreach (var (need, count) in from.Needs)
+            p.Pack.Spend(need.Index, count);
         PackChanged(p);
     }
 
@@ -512,14 +541,17 @@ public sealed partial class GameServer
     private BuildProblem TryTakeDown(ServerPlayer p, in Built built, bool apart)
     {
         var (map, building, piece, ship) = built;
-        apart &= ship != null;
+        // Whatever was found can't be had as materials.
+        bool found = piece.Kind.Find.Made;
+        apart &= ship != null && !found;
         if (p.State.Burden != Burden.None)
             return BuildProblem.HandsFull;
         if (!apart && !HoldsHammer(p))
             return BuildProblem.NeedsHammer;
         if (AwayFrom(p, building, piece) > (apart ? BuildingMap.ShipReach : BuildingMap.Reach))
             return BuildProblem.TooFar;
-        if (!Allowed(p, _pieceInfo[piece.Id].Owner))
+        // Whatever is good on a ship that nobody has any more is there for the taking.
+        if (!Allowed(p, _pieceInfo[piece.Id].Owner) && !FreeToTake(piece, ship))
             return BuildProblem.Private;
         // All of the ship hangs from it.
         if (ship != null && piece is { Shape: PieceShape.Keel, At: { X: 0, Z: 0 } } && building.Pieces.Count > 1)
@@ -537,6 +569,15 @@ public sealed partial class GameServer
         var small = new Dictionary<ItemKind, int>();
         if (apart)
             GiveBack(p, piece.Kind, _pieceInfo[piece.Id], small);
+        else if (found && !piece.Kind.Item.Large)
+        {
+            // Rolled up or under an arm, if there is room for it.
+            if (p.Pack.Add(piece.Stack) == 0)
+                LetFall(ship?.Id ?? 0, p.World + new Vector3(0f, 1f, 0f), [piece.Stack]);
+            PackChanged(p);
+        }
+        else if (found)
+            Shoulder(p, piece.Stack, Objects!.NewId());
         else if (IsFresh(_pieceInfo[piece.Id]))
             Shoulder(p, new ItemStack(piece.Kind.Item.Index, 1), Objects!.NewId());
         else
@@ -547,6 +588,8 @@ public sealed partial class GameServer
         PiecesAreGone(building, [piece, .. fallen]);
         return BuildProblem.None;
     }
+
+    private static bool FreeToTake(Piece piece, Ship? ship) => piece.Kind.Find.Made && ship?.Owner is PrizeOwner or WreckOwner;
 
     /// <summary>What a piece was made of goes back into the pack: all of it if it is new, and else half.</summary>
     /// <param name="rest">Gets what doesn't fit in.</param>

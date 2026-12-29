@@ -120,7 +120,10 @@ public sealed class Flora(LandMap land)
     private readonly Dictionary<(int X, int Z), NewTree[]> _new = [];
     private readonly Dictionary<(int X, int Z), Prop[]> _rooted = [];
 
-    /// <summary>Raised after something in a tile was taken away or came back.</summary>
+    /// <summary>How high the ground is now, or NaN. Whatever is rooted goes up with it. Without this it stands on the ground as it was when the world was made.</summary>
+    public Func<int, int, float>? Ground { get; init; }
+
+    /// <summary>Raised after something in a tile was taken away, came back or was lifted.</summary>
     public event Action<(int X, int Z)>? Changed;
 
     /// <summary>What plants there are, or null for none. The same on the server and every client.</summary>
@@ -243,15 +246,44 @@ public sealed class Flora(LandMap land)
                 // Still a changed tile, or someone who was away would go on seeing the tree.
                 _gone.TryAdd(tile, gone);
             }
-            var grown = trees.Where(t => t.Grown).ToList();
-            // The list may only be replaced if what stands is different, because collision is built from it.
-            if (grown.Count == 0)
-                _rooted.Remove(tile);
-            else if (Natural(tile).Where(p => grown.TrueForAll(t => t.Index != p.Index)).Concat(grown.Select(t => PropOf(tile, t))).OrderBy(p => p.Index).ToArray() is var all
-                && !all.SequenceEqual(InTile(tile)))
-                _rooted[tile] = all;
+            Root(tile);
         }
         Changed?.Invoke(tile);
+    }
+
+    /// <summary>Works out what is rooted in a tile. The list is only replaced if what stands is different, because collision is built from it.</summary>
+    private bool Root((int X, int Z) tile)
+    {
+        var grown = NewIn(tile).Where(t => t.Grown).ToList();
+        var natural = Natural(tile);
+        Prop[] all = [.. natural.Where(p => grown.TrueForAll(t => t.Index != p.Index)).Concat(grown.Select(t => PropOf(tile, t))).OrderBy(p => p.Index).Select(Lifted)];
+        if (all.SequenceEqual(InTile(tile)))
+            return false;
+        if (all.SequenceEqual(natural))
+            _rooted.Remove(tile);
+        else
+            _rooted[tile] = all;
+        return true;
+    }
+
+    private float GroundUnder(in Prop p) => Ground?.Invoke((int)p.Position.X, (int)p.Position.Z) is { } y && float.IsFinite(y) ? y : p.Position.Y;
+    private Prop Lifted(Prop p) => GroundUnder(p) is var y && MathF.Abs(y - p.Position.Y) > 0.02f ? p with { Position = p.Position with { Y = y } } : p;
+
+    /// <summary>Takes trees and boulders along that stand on ground which rose or sank.</summary>
+    /// <param name="slack">What is no further off than this can wait.</param>
+    public void Follow(in GroundRect rect, float slack)
+    {
+        var (x0, z0) = TerrainMap.TileOf(rect.MinX, rect.MinZ);
+        var (x1, z1) = TerrainMap.TileOf(rect.MaxX, rect.MaxZ);
+        for (int x = x0; x <= x1; x++)
+            for (int z = z0; z <= z1; z++)
+            {
+                bool off = false;
+                foreach (var p in InTile((x, z)))
+                    off |= MathF.Abs(GroundUnder(p) - p.Position.Y) > MathF.Max(slack, 0.02f);
+                if (off && Root((x, z)))
+                    Changed?.Invoke((x, z));
+            }
     }
 
     /// <summary>Puts a new tree or seedling in its spot, or takes away the one that is there.</summary>

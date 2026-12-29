@@ -37,10 +37,10 @@ public sealed partial class GameServer
 
     // --- In hand --------------------------------------------------------------------------------
 
-    private (uint Hand, Find Find, uint Shoulder, uint Head, Dress Dress, uint Arm, Find Shield, Find Hat, Ridden? Rides, Spell Under) HeldCode(ServerPlayer p)
+    private (uint Hand, Find Find, uint Shoulder, Find Load, uint Head, Dress Dress, uint Arm, Find Shield, Find Hat, Ridden? Rides, Spell Under) HeldCode(ServerPlayer p)
     {
         static uint Code(in ItemStack stack) => stack.Empty ? 0u : stack.Item + 1u;
-        return (p.Pack.KindIn(p.Hand) is { } held ? held.Index + 1u : 0u, p.Pack.KindIn(p.Hand)?.Find ?? default, Code(p.Shoulder), Code(p.Pack.Worn[0]), Dress.Of(p.Pack), Code(p.Pack.Worn[2]), p.Pack.Worn[2].Find, p.Pack.Worn[0].Find, RiddenBy(p), UnderOf(p));
+        return (p.Pack.KindIn(p.Hand) is { } held ? held.Index + 1u : 0u, p.Pack.KindIn(p.Hand)?.Find ?? default, Code(p.Shoulder), p.Shoulder.Find, Code(p.Pack.Worn[0]), Dress.Of(p.Pack), Code(p.Pack.Worn[2]), p.Pack.Worn[2].Find, p.Pack.Worn[0].Find, RiddenBy(p), UnderOf(p));
     }
 
     /// <summary>What makes the thing in hand different, so that others see it as it is.</summary>
@@ -74,6 +74,7 @@ public sealed partial class GameServer
         _writer.VarUInt(held.Hand);
         WriteFind(held.Find);
         _writer.VarUInt(held.Shoulder);
+        WriteFind(held.Load);
         _writer.VarUInt(held.Head);
         held.Dress.Write(_writer);
         _writer.VarUInt(held.Arm);
@@ -87,7 +88,11 @@ public sealed partial class GameServer
                 Send(other.Peer, Delivery.Reliable);
     }
 
-    private void WearTool(ServerPlayer p) => WearOut(p, p.Hand);
+    private void WearTool(ServerPlayer p)
+    {
+        if (!Deed.Handless(p.State.Now))
+            WearOut(p, p.Hand);
+    }
 
     /// <summary>Uses something up a little that someone holds or wears.</summary>
     private void WearOut(ServerPlayer p, int slot)

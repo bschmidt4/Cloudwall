@@ -102,10 +102,11 @@ public partial class CharacterView : Node3D
     /// <summary>What they are made of, or null while that is still worked out.</summary>
     public Likeness? Like => _like;
     public Puppet Puppet => _body;
+    public string Called => _name.Text;
 
     private void PlaceName()
     {
-        float up = 2.2f * Mathf.Max(1f, _size) + _seat;
+        float up = 2.2f * Mathf.Max(1f, _size) * Mathf.Max(0.6f, _grown) + _seat;
         (_name.Position, _voice.Position) = (new Vector3(0, up, 0), new Vector3(0, up + 0.25f, 0));
     }
 
@@ -356,8 +357,15 @@ public partial class CharacterView : Node3D
         float tilt = Is(MoveFlags.Staggered) ? 0.3f : Astride && Is(MoveFlags.Sprinting) ? -0.3f : Is(MoveFlags.Gliding) ? -0.35f : Is(MoveFlags.Climbing) ? -0.07f : 0f;
         // Stretched out they lie at the surface, not as deep as their feet were.
         _afloat = Mathf.MoveToward(_afloat, Sits ? -0.38f : Does == Stance.Kneels ? -0.42f : Does == Stance.Dances ? 0.09f * Mathf.Abs(Mathf.Sin(_busy * 5.5f)) : Is(MoveFlags.Swimming) && _rides == null && _body.Clip == "swim" ? 0.8f : 0f, delta * 1.5f);
+        float grows = Deed.Size(_under);
+        if (_grown != grows)
+        {
+            _grown = Mathf.MoveToward(_grown, grows, delta * 2.5f);
+            PlaceName();
+        }
+        _beast?.Step(delta, over, over > 3f, 0f);
         _tilt = Mathf.Lerp(_tilt, tilt, 1f - Mathf.Exp(-10f * delta));
-        _lean.Transform = new Transform3D(new Basis(Vector3.Right, _tilt).Scaled(Vector3.One * _size), new Vector3(0, _seat, _glider != null ? -_tilt * -1.6f : 0f) + Vector3.Up * _afloat);
+        _lean.Transform = new Transform3D(new Basis(Vector3.Right, _tilt).Scaled(Vector3.One * _size * _grown), new Vector3(0, _seat, _glider != null ? -_tilt * -1.6f : 0f) + Vector3.Up * _afloat);
         // Close enough to the wall to reach it
         _lean.Position += Vector3.Forward * 0.04f * _clings;
         // Those who sit are as far above the seat as their legs are long.
@@ -678,7 +686,7 @@ public partial class CharacterView : Node3D
         if (kind.Find.Made)
         {
             var found = new Node3D();
-            found.AddChild(new MeshInstance3D { Mesh = Blades.Of(kind.Find) });
+            found.AddChild(new MeshInstance3D { Mesh = kind.Toy ? Trinkets.Toy(kind.Find) : Blades.Of(kind.Find) });
             return found;
         }
         if (ModelOf(kind) is not { } look)
@@ -709,30 +717,89 @@ public partial class CharacterView : Node3D
     };
 
     private Spell _under;
+    /// <summary>How large a power makes them now, and the animal that they are instead, if any.</summary>
+    private float _grown = 1f;
+    private BeastModel? _beast;
+    private bool _shines;
+
+    /// <summary>What someone looks like that others did something to.</summary>
+    private static Color? Tint(Hex hex) => hex switch
+    {
+        Hex.Slowed => new(0.55f, 0.7f, 0.9f, 0.35f), Hex.Frozen => new(0.6f, 0.9f, 1f, 0.75f), Hex.Rooted => new(0.4f, 0.65f, 0.25f, 0.45f), Hex.Heavy => new(0.35f, 0.28f, 0.55f, 0.5f), Hex.Adrift => new(0.85f, 0.75f, 1f, 0.4f),
+        Hex.Confused => new(1f, 0.5f, 0.95f, 0.4f), Hex.Silenced => new(0.45f, 0.45f, 0.75f, 0.45f), Hex.Blind => new(0.12f, 0.08f, 0.2f, 0.6f), Hex.Weak => new(0.6f, 0.72f, 0.35f, 0.45f), Hex.Marked => new(1f, 0.85f, 0.3f, 0.55f),
+        Hex.Slippery => new(0.8f, 0.97f, 1f, 0.3f), _ => null,
+    };
+
+    private void Cover(Material? over)
+    {
+        void Each(Node node)
+        {
+            if (node is MeshInstance3D mesh)
+                mesh.MaterialOverlay = over;
+            foreach (var child in node.GetChildren())
+                Each(child);
+        }
+        Each(_body);
+        if (_beast != null)
+            Each(_beast);
+    }
+
+    /// <summary>Lets them be seen through walls, or no more.</summary>
+    /// <param name="seen">Whether whoever plays sees everyone like that right now.</param>
+    public void Shine(bool seen)
+    {
+        if (seen == _shines)
+            return;
+        _shines = seen;
+        var deed = _under;
+        _under = Spell.None;
+        Under(deed);
+        if (seen && deed == Spell.None)
+            Cover(Through(new Color(1f, 0.88f, 0.4f, 0.4f)));
+        else if (deed == Spell.None)
+            Cover(null);
+    }
+
+    private static StandardMaterial3D Through(Color color) => new() { AlbedoColor = color, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, NoDepthTest = true };
 
     /// <summary>Shows what a power of theirs does to them right now: they turn to stone, or shine.</summary>
     public void Under(Spell deed)
     {
         if (deed == _under)
             return;
+        var before = _under;
         _under = deed;
+        var hex = Deed.HexOf(deed);
         var over = deed switch
         {
             Spell.Stone => new StandardMaterial3D { AlbedoTexture = Arts.Picture("rock-grey"), AlbedoColor = new Color(1.9f, 1.9f, 2f, 0.93f), Uv1Triplanar = true, Uv1Scale = Vector3.One * 1.5f, Roughness = 1f, Transparency = BaseMaterial3D.TransparencyEnum.Alpha },
-            Spell.Feather => Sheen(new Color(1f, 1f, 1f, 0.45f)), Spell.Tread => Sheen(new Color(0.35f, 0.8f, 1f, 0.35f)), _ => null,
+            Spell.Feather => Sheen(new Color(1f, 1f, 1f, 0.45f)), Spell.Tread => Sheen(new Color(0.35f, 0.8f, 1f, 0.35f)), Spell.Shade => Sheen(new Color(0.12f, 0.08f, 0.22f, 0.7f)), Spell.Fury => Sheen(new Color(1f, 0.15f, 0.08f, 0.2f)),
+            Spell.Leech => Sheen(new Color(0.7f, 0.05f, 0.2f, 0.2f)), Spell.Bounce => Sheen(new Color(1f, 0.45f, 0.75f, 0.3f)), Spell.Swift or Spell.Skate or Spell.Skywalk or Spell.Soar => Sheen(new Color(1f, 1f, 0.8f, 0.08f)),
+            _ when hex == Hex.Marked || _shines => Through(Tint(hex) ?? new Color(1f, 0.88f, 0.4f, 0.4f)), _ when Tint(hex) is { } tint => Sheen(tint with { A = tint.A * (hex == Hex.Frozen ? 1f : 0.6f) }), _ => null,
         };
-        void Cover(Node node)
+        if (Deed.Beast(deed) != Deed.Beast(before))
         {
-            if (node is MeshInstance3D mesh)
-                mesh.MaterialOverlay = over;
-            foreach (var child in node.GetChildren())
-                Cover(child);
+            _beast?.QueueFree();
+            _beast = null;
+            if (Deed.Beast(deed) is { } kind)
+                AddChild(_beast = new BeastModel(kind) { Scale = Vector3.One * (kind == CreatureKind.Rabbit ? 1.2f : 1f) });
         }
-        Cover(_body);
+        // Those hard to see are only a shimmer. To themselves they look a little clearer.
+        _lean.Visible = _beast == null;
+        Fade(_lean, Deed.Hides(deed) ? 0.9f : deed == Spell.Shade ? 0.6f : 0f);
+        Cover(over);
         Burn(deed == Spell.Thrust);
         if (deed == Spell.Thrust && _engine == EngineDoes.Kick)
             Sounds.At("engine-kick", _grip.GlobalPosition);
         static StandardMaterial3D Sheen(Color color) => new() { AlbedoColor = color, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
+    }
+
+    private static void Fade(Node node, float away)
+    {
+        if (node is GeometryInstance3D shape)
+            shape.Transparency = away;
+        foreach (var child in node.GetChildren())
+            Fade(child, away);
     }
 
     private Node3D? _burns;
@@ -806,6 +873,12 @@ public partial class CharacterView : Node3D
             // In the palm and not around the wrist
             if (kind.Fruit || kind.Family is FindSort.Orb or FindSort.Metal && kind.Find.Made || kind.Find is { Made: true, Clothes: true })
                 (tool.Position, tool.Scale) = (new Vector3(0, -0.03f, -0.13f), Vector3.One * (kind.Fruit ? 1.25f : 1f));
+            // Upright and turned to whoever stands before them, or flat in the palm
+            if (kind.Family == FindSort.Luck)
+                (tool.Position, tool.RotationDegrees) = kind.Find.Form is BladeForm.Deck ? (new Vector3(0, 0.02f, -0.16f), new Vector3(-75, 0, 0)) : (new Vector3(0, kind.Find.Form is BladeForm.Jar or BladeForm.MusicBox ? 0.03f : -0.03f, -0.14f), Vector3.Zero);
+            // Under the arm, across the hand
+            if (kind.Find.ShipPart)
+                (tool.Position, tool.RotationDegrees, tool.Scale) = (new Vector3(0, 0.02f, -0.2f), kind.Family == FindSort.Helm ? new Vector3(0, 90, 0) : new Vector3(0, 90, 12), Vector3.One * 0.7f);
             if (kind.Family is FindSort.Charm or FindSort.Shield)
                 (tool.Position, tool.RotationDegrees) = (new Vector3(0, -0.05f, -0.12f), new Vector3(0, 90, 0));
             return;
@@ -828,20 +901,20 @@ public partial class CharacterView : Node3D
     /// <summary>The end of the fishing rod in hand, or null.</summary>
     public Vector3? RodTip => _tip?.GlobalPosition;
 
-    private ushort? _carried;
+    private ItemStack _carried;
     private Node3D? _load;
 
     /// <summary>Puts something large on the right shoulder.</summary>
-    public void Carry(ushort? item, GameData data)
+    public void Carry(in ItemStack item, GameData data)
     {
         if (item == _carried)
             return;
         _carried = item;
         _load?.QueueFree();
         _load = null;
-        if (item is not { } index || index >= data.Items.Count)
+        if (item.Empty || item.Item >= data.Items.Count)
             return;
-        _load = CartModel.Large(data.Items[index], data);
+        _load = CartModel.Large(data.KindOf(item), data);
         _load.Position = new Vector3(0.3f, 1.72f, 0);
         _lean.AddChild(_load);
     }

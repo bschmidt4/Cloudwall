@@ -86,7 +86,8 @@ public static partial class Locomotion
         if (jump)
         {
             bool leapUp = move.Y > 0f;
-            s.Spend(leapUp ? LeapCost : JumpOffCost);
+            if (!s.Under(Spell.Spider))
+                s.Spend(leapUp ? LeapCost : JumpOffCost);
             LetGo(ref s, leapUp ? new Vector3(0f, 7f, 0f) : toward * -4.5f + new Vector3(0f, 5f, 0f));
             return;
         }
@@ -127,7 +128,7 @@ public static partial class Locomotion
         Vector3 before = feet;
         feet += wall.Travel;
         float pace = move.Y > 0f && LedgeOver(feet, s.Facing, VaultReach, world) != null ? VaultPace : 1f;
-        Vector3 motion = (up * move.Y * pace + right * move.X) * (ClimbSpeed * s.Pace * SimConfig.TickDelta);
+        Vector3 motion = (up * move.Y * pace + right * move.X) * (ClimbSpeed * (s.Under(Spell.Spider) ? 2f : 1f) * s.Pace * SimConfig.TickDelta);
         for (int i = 0; i < MaxSlides && motion.LengthSquared() > 1e-8f; i++)
         {
             if (!world.Sweep(feet, motion, out var hit))
@@ -151,7 +152,8 @@ public static partial class Locomotion
 
         bool moved = Vector3.DistanceSquared(before, feet) > 1e-6f;
         s.Velocity = (feet - before) / SimConfig.TickDelta;
-        s.Spend(moved ? ClimbCost : HangCost);
+        if (!s.Under(Spell.Spider))
+            s.Spend(moved ? ClimbCost : HangCost);
     }
 
     private static void Swim(ref MoveState s, ref Vector3 feet, Vector3 direction, bool fast, bool drop, float surface, Vector3 flow, ICollisionWorld world)
@@ -167,7 +169,7 @@ public static partial class Locomotion
         if (moving)
             s.Facing = MathF.Atan2(-direction.X, -direction.Z);
         Vector3 horizontal = Approach(new Vector3(s.Velocity.X, 0f, s.Velocity.Z),
-            direction * ((fast ? FastSwimSpeed : SwimSpeed) * s.Pace) + flow, AirAcceleration * dt);
+            direction * ((fast ? FastSwimSpeed : SwimSpeed) * (s.Under(Spell.Fish) ? 3f : 1f) * s.Pace) + flow, AirAcceleration * dt);
         // Float up to the surface, or slow down after diving in.
         float rise = Math.Clamp((surface - FloatDepth - feet.Y) * 4f, -3f, 3f);
         float vertical = Approach(new Vector3(0f, s.Velocity.Y, 0f), new Vector3(0f, rise, 0f), 40f * dt).Y;
@@ -191,7 +193,7 @@ public static partial class Locomotion
             velocity -= hit.Normal * MathF.Min(0f, Vector3.Dot(velocity, hit.Normal));
         }
         s.Velocity = velocity;
-        s.Spend(!moving ? FloatCost : fast ? FastSwimCost : SwimCost);
+        s.Spend(s.Under(Spell.Fish) ? 0 : !moving ? FloatCost : fast ? FastSwimCost : SwimCost);
         if (touchedFloor && surface - feet.Y < SwimDepth - 0.05f)
         {
             s.Set(MoveFlags.Swimming, false);

@@ -41,6 +41,8 @@ public sealed class GatherTests : IDisposable
         public bool Solid;
         /// <summary>The only place where a hook holds on.</summary>
         public Func<Vector3?>? Hooks;
+        /// <summary>From now on the ground of another map counts.</summary>
+        public void Follow(TerrainMap other) => map = other;
 
         public bool Hook(Vector3 from, Vector3 to, out Vector3 at, out ushort frame)
         {
@@ -157,17 +159,22 @@ public sealed class GatherTests : IDisposable
 
         /// <summary>Whether whoever joins works out where they are, like the game does. Otherwise they wait for the server.</summary>
         public bool Predicts;
+        /// <summary>And whether they feel the ground as it is for them, and not as it is on the server.</summary>
+        public bool OwnGround;
         /// <summary>The key of everyone, if this is a server where names need them. All are admins there.</summary>
         private readonly Dictionary<string, PlayerKey>? _keys;
 
         public ClientSession Join(string name, params string[] tools)
         {
-            var c = new ClientSession(Net.AddClient(), name, Predicts ? new FleetCollision(new Ground(Map) { Hooks = () => Hooks }) : null, Map.Land)
+            var ground = new Ground(Map) { Hooks = () => Hooks };
+            var c = new ClientSession(Net.AddClient(), name, Predicts ? new FleetCollision(ground) : null, Map.Land)
             {
                 Key = _keys == null ? null : _keys.TryGetValue(name, out var key) ? key : _keys[name] = PlayerKey.Create(),
             };
             Clients.Add(c);
             Run(_keys != null ? 20 : 10);
+            if (OwnGround)
+                ground.Follow(c.Terrain!);
             foreach (string tool in tools)
                 c.GiveItem(Data.Find(tool)!.Index, 1);
             Run(10);

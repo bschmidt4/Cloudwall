@@ -47,7 +47,7 @@ public sealed class CaptainPilot(ClientSession session, string role, ShipField d
         if (_step < 30 || _done)
             return default;
         double tick = session.FrameTick(clock);
-        _ship ??= session.Frames.Ships.FirstOrDefault();
+        _ship ??= session.Frames.Ships.FirstOrDefault(s => role != "docker" || s.Hull?.Buildings.Values.Any(b => b.Pieces.Any(p => p.Shape == PieceShape.Helm)) == true);
         // Ships further away than islands are not heard of.
         if (_ship == null && role == "docker" && _step < 40 * Second)
         {

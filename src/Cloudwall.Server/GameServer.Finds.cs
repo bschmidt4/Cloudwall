@@ -23,6 +23,8 @@ public sealed partial class GameServer
     {
         if (p.Asleep || p.Vitals.Dead)
             return;
+        if (when is Moment.Dodge or Moment.Third or Moment.Kill or Moment.Low)
+            Rouse(p, when switch { Moment.Dodge => Cue.Dodge, Moment.Third => Cue.Third, Moment.Kill => Cue.Kill, _ => Cue.Low }, at ?? who?.World ?? (beast != null && CreatureOf(beast.Id) != null ? PlaceOf(beast, CurrentTick, CurrentTick) : null));
         // Where nobody may fight they still help whoever wears them.
         bool peace = _options.Data.Combat is { } rules && InPeace(p, rules);
         int first = p.Pack.SlotFor(WornOn.Charm);
@@ -119,6 +121,11 @@ public sealed partial class GameServer
     {
         p.Streak = CurrentTick - p.StreakTick <= StreakTicks ? p.Streak + 1 : 1;
         p.StreakTick = CurrentTick;
+        if (p.State.Under(Spell.Leech) && GiftKindOf(p) is { } leech)
+        {
+            p.Vitals.Health = MathF.Min(p.Vitals.Most, p.Vitals.Health + leech.Strength);
+            SendVitals(p);
+        }
         if (heavy)
             Stir(p, Moment.Heavy, who, beast);
         if (p.Streak < 3)

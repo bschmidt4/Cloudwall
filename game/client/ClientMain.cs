@@ -75,6 +75,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private SkyState _weather;
     private FallKind _falls;
     private StrikeField _strikes = null!;
+    private DeedField _deeds = null!;
+    private LuckField _luck = null!;
+    private LegendField _legends = null!;
+    private FigureField _figures = null!;
     private LandScenery? _scenery;
     /// <summary>Whether there is water to drink within reach, and room for it.</summary>
     private bool _canDrink;
@@ -217,7 +221,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (_session.Pack.All[_session.Pack.SlotFor(WornOn.Charm) + which] is { Empty: false } charm && _session.Data.KindOf(charm) is { Charm: { } rule } kind)
                 _hud.Say($"{kind.Name}: {rule.Gives}", 2f);
         };
-        _session.Learned += gift => _hud.Say(Controls.Say($"{gift.Name}: {gift.Tells(_session.Data.Gifts!)}. Press C").Replace(". ", ".\n"), 14f);
+        _session.Learned += gift => _hud.Say(Controls.Say($"{gift.Name}: {gift.Tells(_session.Data.Gifts!)}{(gift.Automatic ? "" : ". Press C")}").Replace(". ", ".\n"), 14f);
         _session.ToolBroke += tool => _hud.Say($"Your {tool.Name.ToLowerInvariant()} broke.");
         _session.Struck += struck =>
         {
@@ -262,6 +266,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _arrows.Hit += _ships.Scar;
         _arrows.Splashed += _guns.Splash;
         AddChild(_strikes = new StrikeField(_session, _charges, _atmosphere));
+        AddChild(_luck = new LuckField(_session, _charges, (text, seconds) => _hud.Say(text, seconds)));
+        AddChild(_figures = new FigureField(_session, _charges, _ships, _strikes, text => _hud.Say(text)));
+        AddChild(_legends = new LegendField(_session, _charges, _islands, (text, seconds) => _hud.Say(text, seconds)));
+        AddChild(_deeds = new DeedField(_session, _charges, _collision, _strikes, id => id == _session.LocalId ? _self : _others.GetValueOrDefault(id)));
         AddChild(_happenings = new HappeningField(_session, _hud, _atmosphere));
         AddChild(_pirates = new PirateField(_session, _hud));
         AddChild(_sounds = new SoundField(_session, _collision, id => id == _session.LocalId ? _self : _others.GetValueOrDefault(id), id => _session.Frames.Get(id)?.Open == true));
@@ -380,7 +388,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "gunner" or "mark" ? new GunPilot(_session, role, Prompt, _guns)
                     : role is "mage" or "foil" ? new MagicPilot(_session, role, Prompt, _magic)
                     : role is "caller" or "hearer" ? new VoicePilot(_session, role, _voice)
-                    : role is "eater" or "fruitwatcher" ? new GiftPilot(_session, role)
+                    : role is "eater" or "fruitwatcher" or "doer" or "sufferer" ? new GiftPilot(_session, role)
+                    : role is "gambler" or "punter" ? new LuckPilot(_session, role, _luck, Prompt)
+                    : role is "raiser" or "rider" or "holder" ? new LegendPilot(_session, role, _legends, (from, down) => _collision.Ray(from, from - new NVector3(0f, down, 0f), out var hit) ? hit.Y : null)
+                    : role is "figurer" or "figured" or "wrecker" ? new FigurePilot(_session, role, _figures, Prompt)
                     : role == "dropper" ? new DropPilot(_session, _collision)
                     : role is "looter" or "lootwatcher" ? new LootPilot(_session, role)
                     : role is "blessed" or "reborn" ? new RelicPilot(_session, role)
@@ -499,6 +510,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _build.Stop();
             _ignoreClick = true;
         }
+        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && _figures.Click())
+        {
+            _ignoreClick = true;
+        }
         else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && _build?.Build() == true)
         {
             // Whatever is in hand afterwards must not be swung at once.
@@ -513,7 +528,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             _hud.Say("You have no arrows.", 2f);
         }
-        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && (_fish.Click() || _charges.Click() || _guns.Click()))
+        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } && _autopilot == null && Controlling && (_fish.Click() || _charges.Click() || _guns.Click() || _luck.Click()))
         {
             _ignoreClick = true;
         }
@@ -948,7 +963,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         }
         else if (key == Key.C && _session.GiftKind != null)
         {
-            if (_magic.WhyNot(_session.Predicted, _session.Powers.Gift) is { } reason)
+            if (_magic.WhyNot(_session.Predicted, _session.Powers.Gift, _session.PowerRests) is { } reason)
                 _hud.Say(reason, 2f);
         }
         else if (key == Key.Q && _session.ShortcutsAllowed)
@@ -1085,7 +1100,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             // The lid of a chest, as the rest may be hidden
             NVector3 lies = item.Latest.Position + (item.Kind == ObjectKind.Cache ? new NVector3(0f, IslandShape.ChestSize.Y, 0f) : default);
-            if (item.Kind is not (ObjectKind.Drop or ObjectKind.Cache) || (!item.Items.Empty && _session.Data.Items[item.Items.Item].Large) || NVector3.DistanceSquared(item.Latest.Position, chest) > PickUpReach * PickUpReach)
+            if (item.Kind is not (ObjectKind.Drop or ObjectKind.Cache) || (!item.Items.Empty && _session.Data.Items[item.Items.Item] is { Large: true } or { Toy: true }) || NVector3.DistanceSquared(item.Latest.Position, chest) > PickUpReach * PickUpReach)
                 continue;
             float dot = NVector3.Dot(NVector3.Normalize(lies - eye), look);
             if (!(dot > bestDot) || !InSight(lies))
@@ -1308,7 +1323,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (Answering && !_pack.Visible)
             return "E: exchange names";
         if (_session.Predicted.Burden != Burden.None && !_pack.Visible)
-            return Lines(_build?.Prompt, UsesPiece ? _build!.UsePrompt : _haul.Prompt, _guns.Prompt, _magic.Prompt, _craft.Bench != null ? "Tab: use the workbench" : "", _craft.Doing(_clock));
+            return Lines(_build?.Prompt, UsesPiece ? _build!.UsePrompt : _haul.Prompt, _figures.Prompt, _guns.Prompt, _magic.Prompt, _craft.Bench != null ? "Tab: use the workbench" : "", _craft.Doing(_clock));
         if (_build?.Active == true && !_pack.Visible)
             return Lines(UsesPiece ? _build.UsePrompt : "", _build.Prompt);
         // There is little time to answer a bite.
@@ -1324,11 +1339,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             return Lines(garden.Prompt, BuildLine);
         if (_target == null)
             return _pack.Visible ? ""
-                : Robs ? Lines(BodyPrompt, BuildLine) : Lines(CanRob ? "" : BodyPrompt, _charges.Prompt, _guns.Prompt, _magic.Prompt, _ropes.Prompt, _garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : ShowsFire ? _fire.Prompt : "",
+                : Robs ? Lines(BodyPrompt, BuildLine) : Lines(CanRob ? "" : BodyPrompt, _charges.Prompt, _guns.Prompt, _magic.Prompt, _luck.Prompt, _ropes.Prompt, _garden?.Prompt, _fish.Prompt, _haul.Prompt, !_haul.CanAct && AtBench ? "E: use the workbench" : ShowsFire ? _fire.Prompt : "",
                     !_haul.CanAct && !AtBench && _canDrink && !(AtFire && _fire.CanAct) ? _session.Vitals is not { Water: < Vitals.Enough } ? "E: fill your flask" : _session.Pack.Thirsty ? "E: drink and fill your flask" : "E: drink" : "",
                     AtFire && !_fire.Fire!.Belongs && !AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the fire apart" : "",
                     FoodInHand is { } food && _session.Vitals!.Value.Wants(food, _session.InHand!.Cures) ? $"Click: {(_session.InHand!.Holds > 0 ? "drink from" : "eat")} {_session.Data.NameOf(_session.Pack.Slots[_session.Hand]).ToLowerInvariant()} ({FireView.Describe(food)})" : "", FruitInHand ? _session.Powers.Gift.Made ? "" : "Click: eat the strange fruit. Nobody knows what it does" : "", EssenceInHand is { } power && _session.Gains(power) ? $"Click: take in the {_session.InHand!.Name.ToLowerInvariant()}" : "", _build?.Prompt,
-                    AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the workbench with you" : "", FoodInHand == null && EssenceInHand == null && !FruitInHand && _session.InHand?.Blast == null && _fish.Prompt == "" ? _work?.Prompt : "", _craft.Doing(_clock));
+                    AtBench && _build?.Prompt == "" && _session.InHand?.Tool == ToolKind.Hammer ? "X: take the workbench with you" : "", FoodInHand == null && EssenceInHand == null && !FruitInHand && _session.InHand?.Blast == null && _luck.Prompt == "" && _fish.Prompt == "" ? _work?.Prompt : "", _craft.Doing(_clock));
         if (_target.Kind == ObjectKind.Cache)
             return Lines(_target.State == CacheState.Guarded ? "Locked. Beat those who guard it first" : "E: open the chest", BuildLine);
         var items = _target.Items;
@@ -1668,7 +1683,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _islands.Draw(now, _self.Position);
         _hud.Island.Text = _islands.Text;
         _self.Hold(state.Burden is Burden.None or Burden.Flyer && state.Buck == 0 ? _session.InHand?.Index : null, _session.Data, _session.InHand?.Find ?? default);
-        _self.Carry(state.Burden == Burden.Shoulder ? _session.Shoulder : null, _session.Data);
+        _self.Carry(state.Burden == Burden.Shoulder ? _session.OnShoulder : default, _session.Data);
         _self.Wear(Worn(WornOn.Head), Dress.Of(_session.Pack), Worn(WornOn.Arm), _session.Data, _session.Pack.Worn[(int)WornOn.Arm - 1].Find, _session.Pack.Worn[(int)WornOn.Head - 1].Find);
         // The one in the pack looks the same.
         if (_pack.Person is { } mirrored)
@@ -1676,7 +1691,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             mirrored.Hold(_session.InHand?.Index, _session.Data, _session.InHand?.Find ?? default);
             mirrored.Wear(Worn(WornOn.Head), Dress.Of(_session.Pack), Worn(WornOn.Arm), _session.Data, _session.Pack.Worn[(int)WornOn.Arm - 1].Find, _session.Pack.Worn[(int)WornOn.Head - 1].Find);
         }
-        _self.Under(state.GiftFor > 0 ? state.Gift : state.Thrusting ? Spell.Thrust : Spell.None);
+        _self.Under(Deed.Seen(state));
         _self.Tread(local.ToGodot(), state.Facing, state.Frame, (float)delta);
         _self.Pose(facing, state.Flags, swings: false);
 
@@ -1714,12 +1729,13 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     (other.Position, pose) = ((there.Position + sits.SeatAt(there.Facing)).ToGodot(), pose with { Facing = there.Facing });
             }
             other.Hold(entity.Shoulder == null ? entity.Held : null, _session.Data, entity.Find);
-            other.Carry(entity.Shoulder, _session.Data);
+            other.Carry(entity.Shoulder is { } load ? new ItemStack(load, 1, Find: entity.ShoulderFind) : default, _session.Data);
             other.Wear(entity.Head, entity.Dress, entity.Arm, _session.Data, entity.Shield, entity.Hat);
             other.Under(entity.Under);
+            other.Shine(state.Under(Spell.Keen) && other.Position.DistanceTo(_self.Position) <= (_session.GiftKind?.Reach ?? 0f));
             other.Tread(pose.Position.ToGodot(), pose.Facing, pose.Frame, (float)delta);
             other.Pose(under.FacingOut(pose.Facing), MoveState.FromSeen(pose.Flags), swings: true);
-            other.ShowName(other.Position.DistanceSquaredTo(_camera.Position) < NameRange * NameRange);
+            other.ShowName(!Deed.Hides(entity.Under) && other.Position.DistanceSquaredTo(_camera.Position) < NameRange * NameRange);
             other.ShowMate(entity.Name != "" && _session.Clan?.Members.Any(m => m.Name == entity.Name) == true);
             other.ShowVoice(_voice.HowLoud(id), entity.Muted);
         }
@@ -1789,13 +1805,20 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _ropes.Draw(now, id => id == _session.LocalId ? _self : _others.GetValueOrDefault(id), delta);
         _magic.Aim(state);
         _magic.Draw(now, view, delta);
+        _deeds.Draw(now, delta);
+        _luck.Draw(now, delta);
+        _figures.Draw(now, delta);
+        _legends.Draw(now, _camera.GlobalPosition, delta);
+        (_camera.HOffset, _camera.VOffset) = _legends.Shakes <= 0f ? (0f, 0f)
+            : (_legends.Shakes * 0.07f * MathF.Sin((float)_clock * 47f), _legends.Shakes * 0.07f * MathF.Sin((float)_clock * 61f + 1f));
+        _hud.Darken(state.Under(Hex.Blind), (float)delta);
         _guns.Aim(_camera, _cameraDistance, state, _yaw, now);
         _ships.Aim(_guns.OnShip);
         _objects?.Aim(_guns.Aimed);
         _flyers.Aim(state, now);
         _haul.Aim(state, _yaw, view);
         _hud.ShowSteed(state, (float)_clock);
-        _hud.Gift.Text = Controls.Say(MagicField.Line(state));
+        _hud.Gift.Text = Controls.Say(MagicField.Line(state, _session.PowerRests));
         _hud.Gift.Visible = _hud.Gift.Text != "";
         _hud.Gift.Modulate = state.GiftFor > 0 ? new Color(0.6f, 1f, 0.9f) : state.GiftReady ? Colors.White : new Color(1f, 1f, 1f, 0.6f);
         _hud.ShowShip(_session.Frames.Ship(state.Frame) != null ? _session.StateOf(state.Frame) : null, state.Burden == Burden.Helm);

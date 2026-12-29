@@ -76,6 +76,8 @@ public sealed class WorldChanges
     public List<Cellar> Cellars { get; } = [];
     /// <summary>The key of whoever dug a cellar. Empty if it is nobody's any more.</summary>
     public List<(uint Cellar, string Owner)> CellarOwners { get; } = [];
+    /// <summary>Those that the ground lifted, and how high it is around them now.</summary>
+    public List<(uint Cellar, float Height)> LiftedCellars { get; } = [];
     /// <summary>For how many seconds none of the people of a cellar have been near it. Only while the server runs.</summary>
     public List<(uint Cellar, long Seconds)> IdleCellars { get; } = [];
     /// <summary>Blocks of rock that were dug out, and veins from which something was taken.</summary>
@@ -127,7 +129,7 @@ public sealed class WorldChanges
         && Objects.Count == 0 && GoneObjects.Count == 0 && GoneProps.Count == 0 && Plants.Count == 0
         && Buildings.Count == 0 && Pieces.Count == 0 && GoneBuildings.Count == 0 && GonePieces.Count == 0 && Allowances.Count == 0 && Clans.Count == 0
         && Crops.Count == 0 && GoneCrops.Count == 0 && Trees.Count == 0
-        && CellarOwners.Count == 0 && IdleCellars.Count == 0 && Rock.Count == 0 && !CavesPlaced && Kitchen == 0 && Bans == null && Deeds.Count == 0 && Reports == null && Losses.Count == 0 && Islands == null && Ships == null;
+        && CellarOwners.Count == 0 && LiftedCellars.Count == 0 && IdleCellars.Count == 0 && Rock.Count == 0 && !CavesPlaced && Kitchen == 0 && Bans == null && Deeds.Count == 0 && Reports == null && Losses.Count == 0 && Islands == null && Ships == null;
 }
 
 public interface IWorldStore : IDisposable

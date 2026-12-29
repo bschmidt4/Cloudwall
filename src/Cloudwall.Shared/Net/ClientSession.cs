@@ -26,6 +26,8 @@ public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null
     public Spell Under { get; internal set; }
     /// <summary>What they carry on their shoulder, or null for nothing.</summary>
     public ushort? Shoulder { get; internal set; }
+    /// <summary>What makes that different, for finds.</summary>
+    public Find ShoulderFind { get; internal set; }
     /// <summary>What they wear, or null for nothing.</summary>
     public ushort? Head { get; internal set; }
     /// <summary>What they wear below the head.</summary>
@@ -150,7 +152,8 @@ public sealed class ClientSession : IDisposable
     private readonly PacketWriter _writer = new();
     private readonly Dictionary<uint, RemoteEntity> _entities = [];
     private readonly Dictionary<uint, RemoteObject> _objects = [];
-    private readonly List<(PlayerInput Input, MoveState After)> _history = [];
+    /// <summary>What the player did, how things were after that, and how far the ground had lifted them just before.</summary>
+    private readonly List<(PlayerInput Input, MoveState After, float Lifted)> _history = [];
     private uint _sequence;
     private uint _latestSnapshot;
     private double _clockOffset;
@@ -258,6 +261,10 @@ public sealed class ClientSession : IDisposable
     public ItemKind? InHand => Pack.KindIn(Hand);
     /// <summary>What the local player carries on their shoulder, or null for nothing.</summary>
     public ushort? Shoulder { get; private set; }
+    /// <summary>What makes that different, for finds.</summary>
+    public Find ShoulderFind { get; private set; }
+    /// <summary>All of it, or nothing.</summary>
+    public ItemStack OnShoulder => Shoulder is { } item ? new ItemStack(item, 1, Find: ShoulderFind) : default;
     /// <summary>The horse or boat the local player is on, or null.</summary>
     public Ridden? Rides { get; private set; }
     /// <summary>What the trader has whom the local player talks to, or null.</summary>
@@ -489,6 +496,7 @@ public sealed class ClientSession : IDisposable
             _stepped = now;
             VisualOffset = Vector3.Zero;
             _history.Clear();
+            _ = RaiseGround(ServerTick(now));
             FlyArrows(ViewTick(now));
             return false;
         }
@@ -506,9 +514,13 @@ public sealed class ClientSession : IDisposable
         const double catchUp = 0.1;
         (_lagBefore, _lag) = (_lag, Math.Abs(_lag) <= catchUp ? 0.0 : _lag - Math.Sign(_lag) * catchUp);
         bool attacked = false;
+        float lifted = 0f;
         if (_collision != null)
         {
             double then = FrameTick(now);
+            lifted = RaiseGround(then);
+            if (lifted > 0f)
+                _lastLifted = _sequence;
             _collision.PlaceFrames(Frames, then);
             int drawn = Predicted.Windup;
             Vector3 stood = Frames.At(Predicted.Frame, then).ToWorld(Predicted.Position);
@@ -532,7 +544,7 @@ public sealed class ClientSession : IDisposable
             }
             VisualOffset *= 0.8f;
         }
-        _history.Add((input, Predicted));
+        _history.Add((input, Predicted, lifted));
         if (_history.Count > HistoryLimit)
             _history.RemoveAt(0);
         SendInputs(now);
@@ -909,10 +921,11 @@ public sealed class ClientSession : IDisposable
 
     /// <summary>Builds what is on the shoulder.</summary>
     /// <param name="make">A piece of a ship to be made of what is in the pack instead.</param>
-    public void Place(in Site site, PieceKind? make = null)
+    /// <param name="fromHand">Whether it is something small in hand.</param>
+    public void Place(in Site site, PieceKind? make = null, bool fromHand = false)
     {
         _writer.Begin(MessageType.Place).VarUInt(site.Building);
-        _writer.Byte((byte)(site.At.Facing | (make != null ? 4 : 0) | site.At.Spot << 3));
+        _writer.Byte((byte)(site.At.Facing | (make != null ? 4 : 0) | (fromHand ? 8 : 0) | site.At.Spot << 4));
         site.At.Write(_writer);
         if (site.Building == 0)
         {
@@ -921,6 +934,13 @@ public sealed class ClientSession : IDisposable
         }
         if (make != null)
             _writer.Byte(make.Index);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>Wakes the figurehead of the ship that the player steers.</summary>
+    public void WakeFigure()
+    {
+        _writer.Begin(MessageType.WakeFigure);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
@@ -1042,6 +1062,49 @@ public sealed class ClientSession : IDisposable
     public event Action<uint, Spell, Vector3, float, float>? SpellCast;
     /// <summary>One of the player's own charms did something: which place on the belt.</summary>
     public event Action<int>? CharmWoke;
+    /// <summary>A power does something at a place, now or for a while.</summary>
+    public event Action<DeedInfo>? DeedSeen;
+    /// <summary>Someone near tried their luck, or a music box plays.</summary>
+    public event Action<LuckInfo>? LuckSeen;
+    /// <summary>There is something to say about the legendary power of the player.</summary>
+    public event Action<LegendNote>? LegendSaid;
+    /// <summary>A figurehead does something, or still rests.</summary>
+    public event Action<FigureInfo>? FigureWoke;
+    private long _restsUntil;
+    /// <summary>For how many seconds the legendary power of the player still rests.</summary>
+    public int PowerRests => (int)Math.Max(0, (_restsUntil - Environment.TickCount64 + 999) / 1000);
+
+    private readonly Dictionary<uint, Landrise> _rises = [];
+    /// <summary>Land that rises near the player right now.</summary>
+    public IReadOnlyCollection<Landrise> Rises => _rises.Values;
+
+    /// <summary>The number of the last input before which the ground lifted the player.</summary>
+    private uint _lastLifted;
+
+    /// <summary>Lets the ground rise in the same tick as on the server, and whoever stands on it along with it.</summary>
+    /// <returns>How far it lifted the player.</returns>
+    private float RaiseGround(double tick)
+    {
+        if (_rises.Count == 0 || Terrain is not { } land)
+            return 0f;
+        ref var at = ref Predicted.Position;
+        float before = at.Y;
+        foreach (var rise in _rises.Values.ToList())
+        {
+            float was = land.StandingHeightAt(at.X, at.Z);
+            rise.Play((uint)Math.Max(0.0, Math.Floor(tick + 0.001)), Builds);
+            if (Predicted.Frame == 0)
+                at.Y = rise.Carry(at, was, Builds);
+            if (rise.Over)
+                _rises.Remove(rise.Id);
+        }
+        return at.Y - before;
+    }
+
+    /// <summary>For how many seconds the luck of the player still rests, or 0 if nobody tempts it here.</summary>
+    public event Action<int>? LuckRests;
+    /// <summary>One of those ended early.</summary>
+    public event Action<uint>? DeedOver;
     /// <summary>A ward: its number, the island it is on, where on that, its radius, and for how many seconds it stays.</summary>
     public event Action<uint, ushort, Vector3, float, float, bool>? WardRaised;
     /// <summary>What part of a ward is left. At 0 it is gone.</summary>
@@ -1147,6 +1210,13 @@ public sealed class ClientSession : IDisposable
     }
 
     /// <summary>Takes in an essence or eats a strange fruit from a slot of the pack, for good.</summary>
+    public void TryLuck(int slot)
+    {
+        _writer.Begin(MessageType.TryLuck).Byte((byte)slot);
+        _writer.UInt16(Pack.All[slot].Item);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     public void Absorb(int slot)
     {
         _writer.Begin(MessageType.Absorb).Byte((byte)slot);
@@ -1257,6 +1327,14 @@ public sealed class ClientSession : IDisposable
         _writer.Bool(find.Made);
         if (find.Made)
             find.Write(_writer);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>For tests, like <see cref="GiveItem"/>.</summary>
+    public void LearnGift(Gift gift)
+    {
+        _writer.Begin(MessageType.LearnGift);
+        gift.Write(_writer);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
@@ -1421,8 +1499,9 @@ public sealed class ClientSession : IDisposable
                 break;
             }
             case MessageType.Powers:
-                if (Powers.Read(ref r) is var powers && !r.Failed)
+                if ((Powers.Read(ref r), r.VarUInt()) is var (powers, rests) && !r.Failed)
                 {
+                    _restsUntil = Environment.TickCount64 + rests * 1000L;
                     // The first one only tells what was so before.
                     var gained = _powersKnown ? Enum.GetValues<Power>().Where(p => powers[p] > Powers[p]).ToList() : [];
                     bool learned = _powersKnown && powers.Gift != Powers.Gift;
@@ -1599,13 +1678,13 @@ public sealed class ClientSession : IDisposable
             case MessageType.Held:
             {
                 uint holder = r.VarUInt();
-                var (hand, find, shoulder, head, dress, arm, shield, hat) = (ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), ReadHeld(ref r), Dress.Read(ref r, Data), ReadHeld(ref r), ReadFind(ref r), ReadFind(ref r));
+                var (hand, find, shoulder, load, head, dress, arm, shield, hat) = (ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), Dress.Read(ref r, Data), ReadHeld(ref r), ReadFind(ref r), ReadFind(ref r));
                 var rides = Ridden.Read(ref r);
                 var under = (Spell)r.Byte();
                 if (holder == LocalId)
-                    (Shoulder, Rides) = (shoulder, rides);
+                    (Shoulder, ShoulderFind, Rides) = (shoulder, load, rides);
                 else if (_entities.TryGetValue(holder, out var other))
-                    (other.Held, other.Find, other.Shoulder, other.Head, other.Dress, other.Arm, other.Shield, other.Hat, other.Rides, other.Under) = (hand, find, shoulder, head, dress, arm, shield, hat, rides, under);
+                    (other.Held, other.Find, other.Shoulder, other.ShoulderFind, other.Head, other.Dress, other.Arm, other.Shield, other.Hat, other.Rides, other.Under) = (hand, find, shoulder, load, head, dress, arm, shield, hat, rides, under);
                 break;
             }
             case MessageType.Rope:
@@ -1721,8 +1800,11 @@ public sealed class ClientSession : IDisposable
                 uint id = r.VarUInt();
                 var origin = r.Vector3();
                 float yaw = r.Single();
+                if (!r.Failed && Builds?.Buildings.ContainsKey(id) == true)
+                    // The ground may have lifted it.
+                    Builds.Open(id, origin, yaw);
                 for (uint n = r.VarUInt(); n > 0 && !r.Failed && Builds != null; n--)
-                    if (Piece.Read(ref r, Data.Pieces) is { } piece)
+                    if (Piece.Read(ref r, Data) is { } piece)
                         Builds.Add(Builds.Open(id, origin, yaw), piece);
                 break;
             }
@@ -1731,7 +1813,7 @@ public sealed class ClientSession : IDisposable
                 break;
             case MessageType.PieceBuilt:
                 uint house = r.VarUInt();
-                if (Built.FirstOrDefault(b => b.Map.Buildings.ContainsKey(house)).Map is { } into && Piece.Read(ref r, Data.Pieces) is { } built)
+                if (Built.FirstOrDefault(b => b.Map.Buildings.ContainsKey(house)).Map is { } into && Piece.Read(ref r, Data) is { } built)
                     into.Add(into.Buildings[house], built);
                 break;
             case MessageType.PiecesGone:
@@ -1775,6 +1857,47 @@ public sealed class ClientSession : IDisposable
             case MessageType.SpellCast:
                 if ((r.VarUInt(), (Spell)r.Byte(), r.Vector3(), r.Single(), r.Single()) is var (caster, spell, castAt, castYaw, castPitch) && !r.Failed)
                     SpellCast?.Invoke(caster, spell, castAt, castYaw, castPitch);
+                break;
+            case MessageType.DeedSeen:
+                if ((r.VarUInt(), (Spell)r.Byte(), r.VarUInt(), (ushort)r.VarUInt(), r.Vector3(), r.Single()) is var (actId, deedDone, doneBy, doneOn, doneAt, doneYaw)
+                    && (r.Single(), r.Single(), r.Single(), r.Single(), r.Bool()) is var (deedReach, deedFar, deedWarns, deedLasts, deedStood) && !r.Failed && Items.Deed.Of(deedDone) is { } known)
+                    DeedSeen?.Invoke(new DeedInfo(actId, known, doneBy, doneOn, doneAt, doneYaw, deedReach, deedFar, deedWarns, deedLasts, deedStood));
+                break;
+            case MessageType.DeedOver:
+                if (r.VarUInt() is var overId && !r.Failed)
+                    DeedOver?.Invoke(overId);
+                break;
+            case MessageType.LuckSeen:
+                if ((r.VarUInt(), Find.Read(ref r), (ushort)r.VarUInt(), r.Vector3(), r.Single(), r.Byte(), (Fate)r.Byte(), r.Single()) is var (luckBy, luckFind, luckOn, luckAt, luckYaw, luckRoll, luckFate, luckSeconds) && !r.Failed && luckFind is { Fine: true, Family: FindSort.Luck })
+                    LuckSeen?.Invoke(new LuckInfo(luckBy, luckFind, luckOn, luckAt, luckYaw, luckRoll, luckFate, luckSeconds));
+                break;
+            case MessageType.LandRises:
+                if ((r.VarUInt(), r.UInt32(), r.Bool() ? r.Single() : float.NaN, (LandNews)r.Byte()) is var (rising, risesAt, level, landNews) && !r.Failed && Terrain is { } lifted)
+                {
+                    if (!_rises.TryGetValue(rising, out var rise))
+                        _rises[rising] = rise = new Landrise(lifted, rising, level);
+                    if (landNews == LandNews.Ends)
+                        rise.End(risesAt);
+                    else if (landNews == LandNews.Block)
+                    {
+                        if (LandBlock.Read(ref r) is { } block)
+                            rise.Add(risesAt, block);
+                    }
+                    else if ((r.Single(), r.Single(), r.Single(), r.Single()) is var (riseX, riseZ, riseWide, riseHigh) && !r.Failed && riseWide is > 0f and <= Landrise.Broad && MathF.Abs(riseX) + MathF.Abs(riseZ) < 1e6f)
+                        rise.Add(new LandStamp(risesAt, new Vector2(riseX, riseZ), riseWide, riseHigh));
+                }
+                break;
+            case MessageType.LegendSays:
+                if ((LegendNote)r.Byte() is var note && !r.Failed)
+                    LegendSaid?.Invoke(note);
+                break;
+            case MessageType.FigureWoke:
+                if (FigureInfo.Read(ref r) is var figure && !r.Failed && Enum.IsDefined(figure.Deed) && Frames.Ship(figure.Ship) != null)
+                    FigureWoke?.Invoke(figure);
+                break;
+            case MessageType.LuckRests:
+                if (r.UInt16() is var luckRests && !r.Failed)
+                    LuckRests?.Invoke(luckRests);
                 break;
             case MessageType.CharmWoke:
                 if (r.Byte() is < Pack.CharmSlots and var woke && !r.Failed)
@@ -2088,7 +2211,7 @@ public sealed class ClientSession : IDisposable
             entity.Add(tick, new EntityPose(r.UInt16(), r.Vector3(), r.Single(), r.Byte()));
             entity.Slumber = (Slumber)r.Byte();
             entity.Guise = Guise.Read(ref r) ?? entity.Guise;
-            (entity.Held, entity.Find, entity.Shoulder, entity.Head, entity.Dress, entity.Arm, entity.Shield, entity.Hat) = (ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), ReadHeld(ref r), Dress.Read(ref r, Data), ReadHeld(ref r), ReadFind(ref r), ReadFind(ref r));
+            (entity.Held, entity.Find, entity.Shoulder, entity.ShoulderFind, entity.Head, entity.Dress, entity.Arm, entity.Shield, entity.Hat) = (ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), Dress.Read(ref r, Data), ReadHeld(ref r), ReadFind(ref r), ReadFind(ref r));
             entity.Rides = Ridden.Read(ref r);
             entity.Under = (Spell)r.Byte();
             if (!r.Failed)
@@ -2213,7 +2336,7 @@ public sealed class ClientSession : IDisposable
         var hull = new BuildingMap(Data.Hulls);
         var home = hull.Open(building, ShipFrame.Corner, 0f);
         for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
-            if (Piece.Read(ref r, Data.Pieces) is { } piece)
+            if (Piece.Read(ref r, Data) is { } piece)
                 hull.Add(home, piece);
         if (r.Failed || !FrameTable.IsShip(id) || legs.Count == 0 || !legs.TrueForAll(l => l.Sound))
             return;
@@ -2239,6 +2362,10 @@ public sealed class ClientSession : IDisposable
         var predictedThen = _history[i].After;
         _history.RemoveRange(0, i + 1);
 
+        // Rising ground may lift them earlier or later here than there, if a packet was late. Both end up on the same ground.
+        const float ticksOff = 3f;
+        if ((_rises.Count > 0 || acknowledged <= _lastLifted + 3) && predictedThen.Frame == 0 && self.Frame == 0 && predictedThen.Grounded && self.Grounded && MathF.Abs(predictedThen.Position.Y - self.Position.Y) < ticksOff)
+            predictedThen.Position.Y = self.Position.Y;
         float error = predictedThen.Frame == self.Frame
             ? Vector3.Distance(predictedThen.Position, self.Position)
             : float.MaxValue;
@@ -2250,8 +2377,8 @@ public sealed class ClientSession : IDisposable
             && (predictedThen.SwingTicks, predictedThen.DrawTicks, predictedThen.Guard, predictedThen.Windup, predictedThen.Guarded, predictedThen.GuardRest, predictedThen.Dodge, predictedThen.Stagger, predictedThen.Glider, predictedThen.Breath, predictedThen.Fleet, predictedThen.Spell, predictedThen.SpellCost, predictedThen.SpellReach, predictedThen.SpellRest, predictedThen.SpellWait, predictedThen.ClickHeld, predictedThen.Grapple, predictedThen.HookFrame, predictedThen.Speared)
                 == (self.SwingTicks, self.DrawTicks, self.Guard, self.Windup, self.Guarded, self.GuardRest, self.Dodge, self.Stagger, self.Glider, self.Breath, self.Fleet, self.Spell, self.SpellCost, self.SpellReach, self.SpellRest, self.SpellWait, self.ClickHeld, self.Grapple, self.HookFrame, self.Speared)
             && (predictedThen.Engine, predictedThen.EnginePush, predictedThen.EngineLasts, predictedThen.EngineSpent) == (self.Engine, self.EnginePush, self.EngineLasts, self.EngineSpent)
-            && (predictedThen.Gift, predictedThen.GiftCost, predictedThen.GiftReach, predictedThen.GiftRest, predictedThen.GiftTicks, predictedThen.GiftWait, predictedThen.GiftFor, predictedThen.GiftHeld)
-                == (self.Gift, self.GiftCost, self.GiftReach, self.GiftRest, self.GiftTicks, self.GiftWait, self.GiftFor, self.GiftHeld)
+            && (predictedThen.Gift, predictedThen.GiftCost, predictedThen.GiftReach, predictedThen.GiftRest, predictedThen.GiftTicks, predictedThen.GiftWait, predictedThen.GiftFor, predictedThen.GiftHeld, predictedThen.GiftCharges, predictedThen.GiftSpent, predictedThen.HexFor, predictedThen.Hex)
+                == (self.Gift, self.GiftCost, self.GiftReach, self.GiftRest, self.GiftTicks, self.GiftWait, self.GiftFor, self.GiftHeld, self.GiftCharges, self.GiftSpent, self.HexFor, self.Hex)
             && MathF.Abs(predictedThen.Rope - self.Rope) <= CorrectionThreshold && (predictedThen.Rope > 0f) == (self.Rope > 0f) && Vector3.Distance(predictedThen.Hook, self.Hook) <= CorrectionThreshold)
             return;
 
@@ -2260,6 +2387,10 @@ public sealed class ClientSession : IDisposable
         double nowTick = FrameTick(_stepped);
         Vector3 before = Frames.At(Predicted.Frame, nowTick).ToWorld(Predicted.Position) + VisualOffset;
         Predicted = self;
+        // The ground is as high as it is now for all of it, but each answer that is yet to come is about how it was then.
+        float rises = _history.Sum(h => h.Lifted);
+        if (Predicted.Frame == 0)
+            Predicted.Position.Y += rises;
         for (int k = 0; k < _history.Count; k++)
         {
             double then = nowTick - (_sequence - _history[k].Input.Sequence);
@@ -2268,7 +2399,11 @@ public sealed class ClientSession : IDisposable
             Locomotion.KeepOffWood(ref Predicted, _collision, Rolling(then));
             if (God)
                 Predicted.Refresh();
-            _history[k] = (_history[k].Input, Predicted);
+            rises -= _history[k].Lifted;
+            var after = Predicted;
+            if (after.Frame == 0)
+                after.Position.Y -= rises;
+            _history[k] = _history[k] with { After = after };
         }
         Vector3 offset = before - Frames.At(Predicted.Frame, nowTick).ToWorld(Predicted.Position);
         Corrections++;

@@ -15,7 +15,7 @@ using NVector4 = System.Numerics.Vector4;
 
 namespace Cloudwall.Game.Client;
 
-/// <summary>Draws the cloth of all sails of one ship, which moves in the wind. A child of what carries the ship. The poles belong to <see cref="BuildingField"/>.</summary>
+/// <summary>Draws the cloth of all sails of one ship, which moves in the wind. Those that were found are whole models of their own. A child of what carries the ship. The poles belong to <see cref="BuildingField"/>.</summary>
 public partial class SailField(BuildingMap hull) : Node3D
 {
     private sealed class Sheet(MeshInstance3D node, Piece piece)
@@ -124,7 +124,7 @@ public partial class SailField(BuildingMap hull) : Node3D
         if (_changed)
         {
             _changed = false;
-            var here = hull.Buildings.Values.SelectMany(b => b.Pieces.Where(p => PieceForm.IsSail(p.Shape)).Select(p => (Building: b, Piece: p))).ToDictionary(s => s.Piece.Id);
+            var here = hull.Buildings.Values.SelectMany(b => b.Pieces.Where(p => PieceForm.IsSail(p.Shape) && !p.Kind.Find.Made).Select(p => (Building: b, Piece: p))).ToDictionary(s => s.Piece.Id);
             foreach (var gone in _sheets.Where(s => !here.ContainsKey(s.Piece.Id)).ToList())
             {
                 Rest(gone);

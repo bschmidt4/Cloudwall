@@ -22,7 +22,7 @@ public static class Gear
     private sealed class Maker(Find f)
     {
         public readonly Kit Kit = new();
-        public readonly Material Body = Blades.Metal(f.Of.Color, f.Of.Glow * 0.45f), Trim = Blades.Metal(f.TrimColor, 0f), Wrap = Arts.Stuff("canvas", Blades.ColorOf(f.WrapColor), 0.3f),
+        public readonly Material Body = Blades.Body(f), Trim = Blades.Metal(f.TrimColor, 0f), Wrap = Arts.Stuff("canvas", Blades.ColorOf(f.WrapColor), 0.3f),
             Wood = Arts.Stuff("bark-palm", new Color(0.95f, 0.8f, 0.66f), 0.5f), Inlay = Blades.Metal(f.TrimColor, f.Of.Strange ? 0.7f : 0f);
 
         /// <summary>A shape that was built upright, laid along -Z.</summary>

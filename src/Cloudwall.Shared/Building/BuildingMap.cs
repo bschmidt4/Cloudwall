@@ -34,10 +34,24 @@ public sealed class BuildingMap(BuildRules rules)
 
     public (Building Building, Piece Piece)? Find(uint piece) => _pieces.TryGetValue(piece, out var it) ? it : null;
 
+    /// <summary>Raised after the ground lifted a whole building.</summary>
+    public event Action<Building>? Lifted;
+
+    /// <summary>Moves a building up with the ground below it.</summary>
+    public void Lift(uint id, float up)
+    {
+        if (up == 0f || !_buildings.TryGetValue(id, out var building))
+            return;
+        building.Lift(up);
+        Lifted?.Invoke(building);
+    }
+
     public Building Open(uint id, Vector3 origin, float yaw)
     {
         if (!_buildings.TryGetValue(id, out var building))
             _buildings[id] = building = new Building(id, origin, yaw, rules);
+        else
+            Lift(id, origin.Y - building.Origin.Y);
         return building;
     }
 
@@ -243,7 +257,7 @@ public sealed class BuildingMap(BuildRules rules)
                             var problem = building.Fits(kind, place);
                             if (distance < nearest && problem == BuildProblem.None)
                                 (best, nearest) = ((new Site(building.Id, place), distance), distance);
-                            else if (distance < nearestRefused && problem is BuildProblem.OnlyOnShips or BuildProblem.NotOnShips or BuildProblem.ShipTooLarge or BuildProblem.OneHelm or BuildProblem.Full)
+                            else if (distance < nearestRefused && problem is BuildProblem.OnlyOnShips or BuildProblem.NotOnShips or BuildProblem.ShipTooLarge or BuildProblem.OneHelm or BuildProblem.OneFigurehead or BuildProblem.Full)
                                 (refused, nearestRefused) = ((new Site(building.Id, place), problem), distance);
                         }
         }
@@ -261,6 +275,9 @@ public sealed class BuildingMap(BuildRules rules)
             return [away];
         if (PieceForm.OnFloor(shape))
             return [0, 1, 2, 3];
+        // How wide the bow is, of which only one fits
+        if (shape == PieceShape.Figurehead)
+            return [0, 1, 2];
         int flip = (turns & 1) * 2;
         return PieceForm.OnEdge(shape) ? [flip, flip + 1] : [0];
     }

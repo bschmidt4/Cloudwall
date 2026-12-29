@@ -170,7 +170,7 @@ public sealed class AboardTests : IDisposable
         ann.DropItem(0, 3);
         s.Run(6);
         Assert.Equal(0, ann.Pack.CountOf(Item("stone")));
-        Assert.DoesNotContain(s.Objects.Ids, id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Drop);
+        Assert.DoesNotContain(s.Objects.Ids, id => s.Objects.ContentsOf(id)?.Any(i => i.Item == Item("stone")) == true);
     }
 
     [Fact]
@@ -396,12 +396,12 @@ public sealed class AboardTests : IDisposable
         s.Server.MoveTo(ben.LocalId, spot);
         ben.Rob(body);
         s.Run(5);
-        Assert.DoesNotContain(s.Objects.Ids, id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Drop);
+        Assert.DoesNotContain(s.Objects.Ids, id => s.Objects.ContentsOf(id)?.Any(i => i.Item == Item("stone")) == true);
         s.Server.PutAboard(ben.LocalId, island.Id, spot + new Vector3(1f, 0f, 0f));
         s.Run(30);
         ben.Rob(ben.Entities.Values.Single(e => e.Slumber == Slumber.Asleep).Id);
         s.Run(10);
-        var bag = s.Objects.Ids.Where(id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Drop).ToList();
+        var bag = s.Objects.Ids.Where(id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Drop && s.Objects.ContentsOf(id)?.Any(i => i.Item == Item("stone")) == true).ToList();
         Assert.NotEmpty(bag);
         Assert.All(bag, id => Assert.Equal(island.Id, s.Objects.FrameOf(id)));
     }
@@ -456,7 +456,7 @@ public sealed class AboardTests : IDisposable
         Assert.Equal(climate.Day, ann.Weather.Feels, 0.15f);
         s.Server.VitalsOf(ann.LocalId, new Vitals { Health = 0.0001f, Food = 0f, Water = 0f });
         s.Run(60);
-        var bag = s.Objects.Ids.Single(id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Drop);
+        var bag = s.Objects.Ids.Single(id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Drop && s.Objects.FrameOf(id) == island.Id);
         Assert.Equal((island.Id, 2), (s.Objects.FrameOf(bag), s.Objects.ContentsOf(bag)!.Count));
     }
 }

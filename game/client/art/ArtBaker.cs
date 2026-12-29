@@ -50,7 +50,7 @@ public partial class ArtBaker(string art, string only) : Node
         {
             if (wanted.Count > 0 && !wanted.Contains(e.Id))
                 continue;
-            if (e.Kind != "kit" && (e.Kind == "stack" ? e.Names! : (e.From ?? e.Id).Split(',')).Concat(e.For ?? []).Any(id => !File.Exists(Path.Combine(art, "raw", id + ".png")) && !File.Exists(Path.Combine(art, "raw", id + ".glb"))))
+            if (e.Kind is not ("kit" or "figures") && (e.Kind == "stack" ? e.Names! : (e.From ?? e.Id).Split(',')).Concat(e.For ?? []).Any(id => !File.Exists(Path.Combine(art, "raw", id + ".png")) && !File.Exists(Path.Combine(art, "raw", id + ".glb"))))
             {
                 GD.Print($"[bake] {e.Id}: not there yet");
                 continue;
@@ -65,6 +65,7 @@ public partial class ArtBaker(string art, string only) : Node
                     case "icons": Icons(e); break;
                     case "prop": Prop(e); break;
                     case "kit": Kit(e); break;
+                    case "figures": Figures(e); break;
                     case "person" or "beast": Rigged(e); break;
                     case "head": Head(e); break;
                     case "moves": Moves(e); break;
@@ -436,6 +437,36 @@ public partial class ArtBaker(string art, string only) : Node
         Save(all, Next());
         GD.Print($"[bake] {e.Id}: {surfaces} surfaces in {files} files");
         scene.Free();
+    }
+
+    /// <summary>All of art/figures in one mesh, whose surfaces are called as in "Serpent-Skin", with a picture of the fine shape and a painted emblem for each creature. The
+    /// color of a corner is which way it looks, as the pictures were made for that.</summary>
+    private void Figures(Entry e)
+    {
+        var scenes = Directory.GetFiles(Path.Combine(art, "figures"), "*.glb").Select(Open).ToArray();
+        var all = new ArrayMesh();
+        foreach (var part in scenes.SelectMany(All<MeshInstance3D>).OrderBy(p => (string)p.Name, StringComparer.Ordinal))
+        {
+            var was = part.Mesh.SurfaceGetArrays(0);
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            foreach (var kind in new[] { Mesh.ArrayType.Vertex, Mesh.ArrayType.Normal, Mesh.ArrayType.TexUV, Mesh.ArrayType.Index })
+                arrays[(int)kind] = was[(int)kind];
+            arrays[(int)Mesh.ArrayType.Color] = was[(int)Mesh.ArrayType.Normal].AsVector3Array().Select(n => new Color(n.X * 0.5f + 0.5f, n.Y * 0.5f + 0.5f, n.Z * 0.5f + 0.5f)).ToArray();
+            all.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            all.SurfaceSetName(all.GetSurfaceCount() - 1, part.Name);
+        }
+        Save(all, Models + e.Id + ".res");
+        foreach (var path in Directory.GetFiles(Path.Combine(art, "figures"), "*.png"))
+        {
+            var image = Load(path);
+            image.GenerateMipmaps();
+            image.Compress(Image.CompressMode.Bptc, Image.CompressSource.Generic);
+            SaveTexture(Path.GetFileNameWithoutExtension(path), image);
+        }
+        GD.Print($"[bake] {e.Id}: {all.GetSurfaceCount()} surfaces");
+        foreach (var scene in scenes)
+            scene.Free();
     }
 
     private void Prop(Entry e)

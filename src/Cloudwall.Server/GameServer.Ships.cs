@@ -54,6 +54,13 @@ public sealed class Ship(ShipFrame frame, Building home, string owner)
     private SolidBox[] _columns = [];
     /// <summary>What it runs into things with, along its own axes.</summary>
     internal SolidBox[] Columns { get { Count(); return _columns; } }
+    /// <summary>What its figurehead does right now, how strongly, and until when.</summary>
+    internal ShipDeed Under;
+    internal float Might;
+    internal uint UnderUntil;
+    /// <summary>Which way another figurehead shoves it, and until when.</summary>
+    internal Vector3 Shoved;
+    internal uint ShovedUntil;
     internal byte Burning;
     internal float Wind;
     /// <summary>What everyone was last told, and when they may hear more.</summary>
@@ -105,19 +112,20 @@ public sealed partial class GameServer
     public IReadOnlyDictionary<ushort, Ship> Ships => _ships;
 
     /// <summary>Puts a ship into the world, whatever anyone could build.</summary>
-    public Ship Launch(IEnumerable<(PieceKind Kind, Place At)> pieces, Vector3 at, float yaw, string owner)
+    /// <param name="on">The island it lies on, from which its place is then measured, or 0.</param>
+    public Ship Launch(IEnumerable<(PieceKind Kind, Place At)> pieces, Vector3 at, float yaw, string owner, ushort on = 0)
     {
         // Whoever left aboard one that is gone must not wake up on another. They come back to where people start.
         var remembered = _book.All.Select(r => r.Value.State.Frame).ToHashSet();
         while (_nextShip < ShipFrame.FirstId || _ships.ContainsKey(_nextShip) || remembered.Contains(_nextShip))
             _nextShip = _nextShip == ushort.MaxValue ? ShipFrame.FirstId : (ushort)(_nextShip + 1);
-        var ship = Open(_nextShip, _nextBuilding++, owner, at, yaw);
+        var ship = Open(_nextShip, _nextBuilding++, owner, at, yaw, on);
         // Not again at once, as news of the last one may still be on its way.
         _nextShip = _nextShip == ushort.MaxValue ? ShipFrame.FirstId : (ushort)(_nextShip + 1);
         foreach (var (kind, place) in pieces)
             AddTo(ship, kind, place);
         // It stays there until someone flies it.
-        ship.Tied = 0;
+        ship.Tied = on;
         return ship;
     }
 
@@ -161,7 +169,7 @@ public sealed partial class GameServer
             return BuildProblem.TooFar;
         if (MayChange(p, on.Middle, out _) is not BuildProblem.None and var not)
             return not;
-        if (_options.Data.Ships is not { } rules || _ships.Values.Count(s => !IsPirate(s)) >= rules.OnServer || _ships.Values.Count(s => s.Owner == p.Key) >= rules.Each)
+        if (_options.Data.Ships is not { } rules || _ships.Values.Count(s => !IsNobodys(s)) >= rules.OnServer || _ships.Values.Count(s => s.Owner == p.Key) >= rules.Each)
             return BuildProblem.TooManyShips;
         var hull = Shipyard.Empty(_options.Data.Hulls);
         if (Shipyard.Check(hull, on, kind, default, _terrain.Map) is not BuildProblem.None and var wrong)
@@ -172,7 +180,7 @@ public sealed partial class GameServer
         if (!HasRoom(kind.Shape, boxes, on.Middle, out var lifted))
             return BuildProblem.Blocked;
         Launch([(kind, default)], on.Middle, on.Yaw, p.Key);
-        Finished(p, on.Middle, lifted, from);
+        Finished(p, on.Middle, lifted, kind, from);
         foreach (var other in _byPeer.Values)
             ShowShips(other);
         return BuildProblem.None;
@@ -199,7 +207,7 @@ public sealed partial class GameServer
         if (!HasRoom(kind.Shape, boxes, middle, out var lifted))
             return BuildProblem.Blocked;
         var piece = AddTo(ship, kind, place);
-        Finished(p, middle, lifted, from);
+        Finished(p, middle, lifted, kind, from);
         _writer.Begin(MessageType.PieceBuilt).VarUInt(ship.Home.Id);
         piece.Write(_writer);
         SendToViewers(ship.Home);
@@ -232,11 +240,11 @@ public sealed partial class GameServer
         }
     }
 
-    private void Finished(ServerPlayer p, Vector3 middle, List<ServerPlayer> lifted, Recipe? from)
+    private void Finished(ServerPlayer p, Vector3 middle, List<ServerPlayer> lifted, PieceKind kind, Recipe? from)
     {
         _collision.PlaceFrames(Frames, CurrentTick);
         StepUp(lifted, middle.Y);
-        Pay(p, from);
+        Pay(p, kind, from);
         // Nothing grows through the deck of a ship on the ground.
         if (_terrain!.Map.HeightAt(middle.X, middle.Z) > middle.Y - PieceForm.Grid)
             ClearPlantsAround(middle);
@@ -430,6 +438,12 @@ public sealed partial class GameServer
         foreach (var ship in _ships.Values)
         {
             ship.Told.RemoveAll(t => CurrentTick - t.At > TellSurely);
+            // The ground pushes it up, see PushShips.
+            if (_pushed.Contains(ship.Id))
+            {
+                ship.Wish = default;
+                continue;
+            }
             bool changed = false;
             var wish = ship.Steered != null ? ship.Steered(head) : _options.Data.Ships != null ? Fly(ship, out changed) : null;
             changed |= ship.Steered != null && wish != ship.Wish;

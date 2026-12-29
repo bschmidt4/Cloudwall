@@ -370,7 +370,12 @@ public sealed partial class GameServer
             return BlowResult.Dodged;
         }
         if (state.Guarded == 0 || state.Guard != Guard.Shield || !Faces(target, source))
-            return BlowResult.Hit;
+        {
+            if (!Evades(target, source))
+                return BlowResult.Hit;
+            damage = 0f;
+            return BlowResult.Dodged;
+        }
         damage *= through;
         WearOut(target, target.Pack.SlotFor(WornOn.Arm));
         state.Spend((int)(CombatRules.ShieldGuardCost * SteadyOf(target)));

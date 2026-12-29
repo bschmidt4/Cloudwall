@@ -99,7 +99,7 @@ public sealed partial class FleetTests
         var s = Wild();
         var ship = s.Server.AddPirates(Beyond(s, 500f).At, 0f, name)!;
         Assert.All(ship.Home.Pieces, p => Assert.True(p.Strength > 0, $"{p.Shape} at {p.At}"));
-        Assert.True(ship.Home.Pieces.Count <= Data.Ships!.Pieces);
+        Assert.True(ship.Home.Pieces.Count(p => p.Shape != PieceShape.Figurehead) <= Data.Ships!.Pieces);
         Assert.InRange((float)ship.Shape.LiftGrams / (ship.Shape.Grams + ship.Cargo), 1.05f, 2f);
         var crew = CrewOf(s, ship);
         Assert.Equal(people, crew.Count);

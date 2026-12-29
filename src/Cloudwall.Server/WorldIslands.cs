@@ -102,8 +102,8 @@ public sealed class WorldIslands
             // One that was falling is as deep and as fast as it was, and goes on from there.
             int fell = Math.Clamp(-(s.FallsIn ?? 0), 0, (int)MovingFrame.FallTicks);
             var (down, speed) = MovingFrame.Fallen(fell * SimConfig.TickDelta);
-            var frame = FrameOf(s.Id, s.Seed, s.At - new Vector3(0f, down, 0f), s.Velocity - new Vector3(0f, speed, 0f), s.Radius, s.Wind, tick)
-                with { Open = s.Open, FallsAt = s.FallsIn is { } left ? Math.Max(1u, tick + (uint)Math.Max(0, left)) : 0 };
+            var frame = FrameOf(s.Id, s.Seed, s.At - new Vector3(0f, down, 0f) + (s.HeldFor > 0 ? s.Velocity * (MovingFrame.Easing / 2f * SimConfig.TickDelta) : default), s.Velocity - new Vector3(0f, speed, 0f), s.Radius, s.Wind, tick)
+                with { Held = s.HeldFor > 0 ? ((int)tick - MovingFrame.Easing, (int)tick + s.HeldFor) : default, Open = s.Open, FallsAt = s.FallsIn is { } left ? Math.Max(1u, tick + (uint)Math.Max(0, left)) : 0 };
             var island = _islands[s.Id] = Timed(frame, s.Secret, tick, s.Puzzle, (uint)fell);
             (island.Gone, island.Stocked, island.Vaulted) = (s.Gone, s.Stocked, s.Puzzle != null);
             if (island.Puzzle.Solved && !s.Open)
@@ -141,7 +141,8 @@ public sealed class WorldIslands
         if (_planned is { IsCompleted: true })
         {
             // A little time went by meanwhile, but not enough to matter.
-            if (_planned.Result is { } island)
+            // But someone may have held another one in its way.
+            if (_planned.Result is { } island && !_islands.Values.Any(o => Meet(island, o, tick)))
             {
                 Add(island);
                 changed = true;
@@ -176,8 +177,56 @@ public sealed class WorldIslands
             at.Y += MovingFrame.Fallen(Math.Max(0, -(falls ?? 0)) * SimConfig.TickDelta).Down;
             return new SavedIsland(i.Id, i.Frame.ShapeSeed, i.Secret, at, i.Frame.Velocity with { Y = 0f }, i.Frame.Radius, i.Frame.Wind, i.Gone, i.Stocked,
                 // A copy, because it is written on the side while people go on touching stones
-                i.Vaulted ? [.. i.Puzzle.State] : null, i.Frame.Open, falls);
+                i.Vaulted ? [.. i.Puzzle.State] : null, i.Frame.Open, falls, Math.Max(0, i.Frame.Held.Until - (int)tick));
         })];
+    }
+
+    /// <summary>
+    /// Holds an island in its place for a while. All that would then drift into it is held too, and what would drift into those.
+    /// </summary>
+    /// <returns>Which ones that are, or null if it falls already or someone holds it.</returns>
+    public IReadOnlyCollection<ushort>? Hold(ushort id, uint from, uint ticks)
+    {
+        var held = new Dictionary<ushort, Island>();
+        var next = new Queue<ushort>([id]);
+        while (next.TryDequeue(out ushort one))
+        {
+            var was = _islands[one];
+            if (was.Frame.FallsAt != 0 && from >= was.Frame.FallsAt || from >= was.LostAt || was.Frame.Held is var (first, last) && last > first && last + MovingFrame.Easing > from)
+            {
+                // Those that nobody meant fall past it, or are held long enough.
+                if (one == id)
+                    return null;
+                continue;
+            }
+            // An earlier time is over, and counts as if it had set out that much later.
+            var (began, ended) = was.Frame.Held;
+            held[one] = was with
+            {
+                LeavesAt = was.LeavesAt + ticks, LostAt = was.LostAt + ticks, GoneAt = was.GoneAt + ticks,
+                Frame = was.Frame with
+                {
+                    StartTick = was.Frame.StartTick + (uint)(ended - began), Held = ((int)from, (int)(from + ticks)), LeavesAt = was.Frame.LeavesAt + ticks, FallsAt = was.Frame.FallsAt == 0 ? 0 : was.Frame.FallsAt + ticks,
+                },
+            };
+            foreach (var other in _islands.Values)
+                if (!held.ContainsKey(other.Id) && !next.Contains(other.Id) && held.Values.Any(h => Meet(h, other, from)))
+                    next.Enqueue(other.Id);
+        }
+        foreach (var (one, island) in held)
+            _islands[one] = island;
+        Changed = true;
+        return held.Keys;
+    }
+
+    /// <summary>Whether two islands ever come too close to each other from now on.</summary>
+    private static bool Meet(Island a, Island b, uint tick)
+    {
+        uint end = Math.Min(a.Frame.FallsAt != 0 ? a.Frame.FallsAt : a.GoneAt, b.Frame.FallsAt != 0 ? b.Frame.FallsAt : b.GoneAt);
+        for (uint then = tick; then < end; then += LookAhead * 2 * SimConfig.TickRate)
+            if (a.Frame.PositionAt(then) is var one && b.Frame.PositionAt(then) is var other && Vector2.Distance(new(one.X, one.Z), new(other.X, other.Z)) < a.Frame.Radius + b.Frame.Radius + Apart - 1f)
+                return true;
+        return false;
     }
 
     /// <summary>For checks: makes an island fall, whatever its way was.</summary>

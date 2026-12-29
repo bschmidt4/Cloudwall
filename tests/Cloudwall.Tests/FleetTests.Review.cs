@@ -154,7 +154,7 @@ public sealed partial class FleetTests
     }
 
     [Fact]
-    public void A_log_that_someone_carries_off_a_ship_onto_an_island_stays_on_the_ship()
+    public void A_keel_that_someone_carries_off_a_ship_onto_an_island_can_be_put_down_there()
     {
         var s = AboardTests.Start(null, seed: 4);
         s.Control = c => _keys.GetValueOrDefault(c);
@@ -165,10 +165,14 @@ public sealed partial class FleetTests
         ann.GiveItem(Item("keel"), 1);
         s.Run(10);
         Assert.Equal(Burden.Shoulder, ann.Predicted.Burden);
-        // Just off its side
-        s.Server.PutAboard(ann.LocalId, island.Id, s.Server.Frames.At(island.Id, s.Server.CurrentTick).ToLocal(Now(s, ship).ToWorld(new Vector3(7f, 0f, 2f))));
+        // Far enough off its side that it does not stay aboard
+        s.Server.PutAboard(ann.LocalId, island.Id, s.Server.Frames.At(island.Id, s.Server.CurrentTick).ToLocal(Now(s, ship).ToWorld(new Vector3(13f, 0f, 2f))));
         s.Run(5);
+        Assert.Equal((Burden.Shoulder, island.Id), (ann.Predicted.Burden, ann.Predicted.Frame));
+        ann.PutDown();
+        s.Run(10);
         Assert.Equal(Burden.None, ann.Predicted.Burden);
-        Assert.Contains(s.Objects.Ids, id => s.Objects.FrameOf(id) == ship.Id && s.Objects.ContentsOf(id) is [var one] && one.Item == Item("keel"));
+        var keels = s.Objects.Ids.Where(id => s.Objects.ContentsOf(id)?.Any(i => i.Item == Item("keel")) == true).ToList();
+        Assert.True(keels.Count == 1 && s.Objects.FrameOf(keels[0]) == island.Id, $"{keels.Count} keels on {string.Join(" ", keels.Select(k => s.Objects.FrameOf(k)))}, not on {island.Id}, ship {ship.Id}, she is at {ann.Predicted.Position}");
     }
 }

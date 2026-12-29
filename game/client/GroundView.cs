@@ -49,6 +49,25 @@ public partial class GroundView : Node3D
     private readonly List<Tile> _tiles = [];
     private readonly Dictionary<(int X, int Z), Tile> _byKey = [];
     private readonly HashSet<(int X, int Z)> _urgent = [];
+    /// <summary>Blocks in which someone raised the land, and when. Once that is over, they look different from afar.</summary>
+    private readonly Dictionary<(int X, int Z), ulong> _risen = [];
+
+    private void RenewFar()
+    {
+        const ulong after = 1000;
+        foreach (var (key, when) in _risen)
+        {
+            if (Time.GetTicksMsec() - when < after)
+                continue;
+            _risen.Remove(key);
+            if (_blocks.Find(b => b.Key == key) is { Far: { } far })
+            {
+                far.Mesh = BuildFar(key);
+                RayScene.Renew(far);
+            }
+            return;
+        }
+    }
     private readonly Dictionary<uint, CellarView> _cellars = [];
     /// <summary>One that was drawn already.</summary>
     public CellarView? CellarOf(uint id) => _cellars.GetValueOrDefault(id);
@@ -67,7 +86,11 @@ public partial class GroundView : Node3D
             var (x1, z1) = TerrainMap.TileOf(r.MaxX, r.MaxZ);
             for (int x = x0; x <= x1; x++)
                 for (int z = z0; z <= z1; z++)
+                {
                     _urgent.Add((x, z));
+                    if (map.RaisedTiles.Contains((x, z)))
+                        _risen[(Mathf.FloorToInt((float)x / BlockTiles), Mathf.FloorToInt((float)z / BlockTiles))] = Time.GetTicksMsec();
+                }
         };
         int range = (int)(map.Land.Radius / BlockSize) + 1;
         for (int z = -range; z < range; z++)
@@ -184,6 +207,17 @@ public partial class GroundView : Node3D
         const int count = BlockSize / FarStep, row = count + 1;
         int ox = key.X * BlockSize, oz = key.Z * BlockSize;
         var land = _map.Land;
+        bool raised = false;
+        for (int i = 0; i < BlockTiles * BlockTiles; i++)
+            raised |= _map.RaisedTiles.Contains((key.X * BlockTiles + i % BlockTiles, key.Z * BlockTiles + i / BlockTiles));
+        // Walls are narrower than the points are apart, so the highest around each one counts.
+        float Risen(float x, float z)
+        {
+            float most = 0f;
+            for (int i = 0; raised && i < 25; i++)
+                most = MathF.Max(most, _map.RiseAt((int)x + (i % 5 - 2) * 4, (int)z + (i / 5 - 2) * 4));
+            return most;
+        }
         var (vertices, normals, colors, solid) = (new List<Vector3>(), new List<Vector3>(), new List<Color>(), new bool[row * row]);
         for (int z = 0; z <= count; z++)
             for (int x = 0; x <= count; x++)
@@ -199,7 +233,8 @@ public partial class GroundView : Node3D
                         (px, pz) = (outX * edge, outZ * edge);
                     (h, biome, wet) = land.RoughlyAt(outX * (edge - 8f), outZ * (edge - 8f));
                 }
-                float Near(int dx, int dz) => land.RoughlyAt(ox + x * FarStep + dx, oz + z * FarStep + dz) is { Biome: not Biome.Void } n ? n.Height : h;
+                float Near(int dx, int dz) => land.RoughlyAt(ox + x * FarStep + dx, oz + z * FarStep + dz) is { Biome: not Biome.Void } n ? n.Height + Risen(ox + x * FarStep + dx, oz + z * FarStep + dz) : h;
+                h += Risen(px, pz);
                 vertices.Add(new Vector3(px, h, pz));
                 normals.Add(new Vector3(Near(-FarStep, 0) - Near(FarStep, 0), 2f * FarStep, Near(0, -FarStep) - Near(0, FarStep)).Normalized());
                 colors.Add(new Color(0f, wet ? 1f : 0f, 0f));
@@ -259,6 +294,8 @@ public partial class GroundView : Node3D
             if (_byKey.TryGetValue(key, out var tile) && tile.Step > 0)
                 Build(tile, tile.Step);
         _urgent.Clear();
+        if (_risen.Count > 0)
+            RenewFar();
 
         Vector3 eye = GetViewport().GetCamera3D()?.GlobalPosition ?? Vector3.Zero;
         // Once all is there it only has to look again after a few steps.

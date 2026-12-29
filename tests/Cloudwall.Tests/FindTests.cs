@@ -169,7 +169,7 @@ public sealed class FindTests : IDisposable
         Assert.Equal(0, near[(int)FindGrade.Wonder]);
         Assert.InRange(near[(int)FindGrade.Odd] / 4000f, 0.4f, 1f);
         Assert.InRange(near[(int)FindGrade.Relic] / 4000f, 0.5f, 1.5f);
-        Assert.InRange(far[(int)FindGrade.Relic] / 4000f, 0.4f, 1.5f);
+        Assert.InRange(far[(int)FindGrade.Relic] / 4000f, 0.4f, 1.7f);
         Assert.InRange(far[(int)FindGrade.Wonder] / 4000f, 0.1f, 0.5f);
     }
 

@@ -19,20 +19,23 @@ public sealed partial class GameServer
     /// <summary>For worlds without rules for fighting, where animals can be hunted all the same.</summary>
     private static readonly CombatRules Harmless = new(5, 10, 0f, 4f, 16f, 4f, 14f, 0);
 
-    private static WeaponKind? WeaponOf(ServerPlayer p) => p.Pack.KindIn(p.Hand)?.Weapon;
+    private static WeaponKind? WeaponOf(ServerPlayer p) => Deed.Handless(p.State.Now) ? null : p.Pack.KindIn(p.Hand)?.Weapon;
 
     /// <summary>What a blow with whatever is in hand does. Someone out of breath only does half as much.</summary>
     private float DamageOf(ServerPlayer p, CombatRules rules)
     {
         var weapon = WeaponOf(p);
+        if (Deed.Beast(p.State.Now) is { } beast)
+            return (beast switch { CreatureKind.Bear => 22f, CreatureKind.Wolf => 14f, _ => 1f }) * (p.Tired ? 0.5f : 1f) * Hits(p);
         float damage = weapon?.Damage ?? (p.Pack.KindIn(p.Hand) is { Tool: not ToolKind.None } ? rules.ToolDamage : rules.FistDamage);
-        return damage * (weapon != null && p.State.Has(MoveFlags.Heavy) ? 2f : 1f) * (p.Tired ? 0.5f : 1f) * (_options.Data.Cooking?.Strikes(p.Vitals.Effect, p.Vitals.Strength) ?? 1f);
+        return damage * (weapon != null && p.State.Has(MoveFlags.Heavy) ? 2f : 1f) * (p.Tired ? 0.5f : 1f) * Hits(p) * (_options.Data.Cooking?.Strikes(p.Vitals.Effect, p.Vitals.Strength) ?? 1f);
     }
 
     /// <summary>Tells the movement code what someone can strike and guard with. A shield needs a hand that isn't busy.</summary>
     private void Arm(ServerPlayer p)
     {
-        var held = p.Pack.KindIn(p.Hand);
+        // An animal has nothing in its hands, and someone who flies nothing to spare.
+        var held = Deed.Handless(p.State.Now) ? null : p.Pack.KindIn(p.Hand);
         byte swing = held?.Weapon?.Ticks ?? 0, draw = held?.Bow is not { } bow ? (byte)0 : bow.Gun || ArrowSlot(p, _options.Data.Items) >= 0 ? bow.Ticks : MoveState.NoArrow;
         // Or whoever drew a bow and took a sword instead would strike heavily at once.
         if ((swing, draw) != (p.State.SwingTicks, p.State.DrawTicks))
@@ -42,7 +45,7 @@ public sealed partial class GameServer
             ? (spell.Does, (ushort)(spell.Cost * Locomotion.MaxStamina / 100), (byte)MathF.Round(10f * (spell.Does == Spell.Blink ? spell.Reach : spell.Does == Spell.Leap ? spell.Strength : 0f)), spell.RestTicks) : default;
         (p.State.Engine, p.State.EnginePush, p.State.EngineLasts) = held?.Engine is { } engine ? (engine.Does, (ushort)MathF.Round(engine.Push * 10f), (ushort)engine.Lasts) : default;
         p.State.Grapple = (byte)(held?.Grapple ?? 0);
-        bool shield = !p.Pack.Worn[(int)WornOn.Arm - 1].Empty && held is not ({ Grapple: > 0 } or { Weapon.TwoHanded: true } or { Bow: not null } or { Loads: not null } or { Tool: ToolKind.Shovel or ToolKind.Rod });
+        bool shield = !Deed.Handless(p.State.Now) && !p.Pack.Worn[(int)WornOn.Arm - 1].Empty && held is not ({ Grapple: > 0 } or { Weapon.TwoHanded: true } or { Bow: not null } or { Loads: not null } or { Tool: ToolKind.Shovel or ToolKind.Rod });
         p.State.Guard = shield ? Guard.Shield : held?.Weapon != null ? Guard.Weapon : Guard.None;
     }
 
@@ -73,7 +76,12 @@ public sealed partial class GameServer
             return BlowResult.Dodged;
         }
         if (state.Guarded == 0 || !Faces(target, from))
-            return BlowResult.Hit;
+        {
+            if (!Evades(target, from))
+                return BlowResult.Hit;
+            damage = 0f;
+            return BlowResult.Dodged;
+        }
         if (state.Guarded <= CombatRules.ParryTicks && CurrentTick - target.GuardTick < CombatRules.ParryTicks)
         {
             damage = 0f;
@@ -162,6 +170,14 @@ public sealed partial class GameServer
             amount *= Weakly(p, Flaw.Fire);
         if (p.State.Under(Spell.Stone) && !GetsThroughStone(cause))
             amount *= Gift.StoneFeels;
+        if (!GetsThroughStone(cause))
+            amount *= Feels(p);
+        if (amount <= 0f)
+            return false;
+        Reveal(p);
+        // The next blow breaks the ice.
+        if (by != null && p.State.Under(Hex.Frozen))
+            (p.State.Hex, p.State.HexFor) = (Hex.None, 0);
         bool well = p.Vitals.Health >= p.Vitals.Most / 4f;
         p.Vitals.Hurt(amount, rules.HealDelay);
         if (by != null && by != p)
@@ -203,6 +219,9 @@ public sealed partial class GameServer
         // Legs that leap that high can take as much when they come down.
         if (Math.Max(p.State.Gift == Spell.Leap ? p.State.GiftReach : 0, p.State.Spell == Spell.Leap ? p.State.SpellReach : 0) is > 0 and var leap)
             speed = MathF.Sqrt(MathF.Max(0f, speed * speed - leap * leap / 100f));
+        // Whoever moves through the air like that comes down on their feet, and rubber bounces off anything.
+        if (Deed.Softens(p.State.Gift) is > 0f and var soft && (soft < 20f || before.GiftFor > 0))
+            speed = MathF.Sqrt(MathF.Max(0f, speed * speed - soft * soft));
         if (p.State.Engine != EngineDoes.None)
             speed = MathF.Sqrt(MathF.Max(0f, speed * speed - EngineKind.Catches * EngineKind.Catches));
         float harm = rules.FallHarm(speed) * Weakly(p, Flaw.Falls);

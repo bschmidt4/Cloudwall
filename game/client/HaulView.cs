@@ -136,7 +136,7 @@ public sealed class HaulView(ClientSession session, FlyerField? flyers = null)
 
         if (me.Burden == Burden.Shoulder)
         {
-            string what = session.Shoulder is { } carried ? NameOf(carried) : "it";
+            string what = session.Shoulder != null ? NameOf(session.OnShoulder) : "it";
             if (cart != null && inside < holds)
                 (Prompt, _act) = ($"E: put {what} in the cart ({inside} of {holds})", () => session.LoadCart(cart.Id));
             else
@@ -152,7 +152,7 @@ public sealed class HaulView(ClientSession session, FlyerField? flyers = null)
         // Whichever is nearer, so that logs beside a cart can still be reached.
         if (item != null && (cart == null || nearestItem < nearest || ((cannon || inside == 0) && !CartShape.AtShafts(cart.Latest, feet, 0f))))
         {
-            (Prompt, _act) = (item.Kind == ObjectKind.Log ? "E: lift the log onto your shoulder" : $"E: lift {NameOf(item.Items.Item)}", () => session.Lift(item.Id));
+            (Prompt, _act) = (item.Kind == ObjectKind.Log ? "E: lift the log onto your shoulder" : $"E: lift {NameOf(item.Items)}", () => session.Lift(item.Id));
             Item = item;
             return;
         }
@@ -204,7 +204,7 @@ public sealed class HaulView(ClientSession session, FlyerField? flyers = null)
             int full = best?.Cargo.Sum(c => c.Count) ?? 0, room = best == null ? 0 : session.Data.Hauling.HoldsOf(best.Form);
             if (best == null || full >= room)
                 return false;
-            (Prompt, _act, Item) = ($"E: put {(session.Shoulder is { } carried ? NameOf(carried) : "it")} {(best.Form.Boat == BoatKind.Raft ? "on" : "in")} the {Called(best.Form)} ({full} of {room})", () => session.LoadCart(best.Id), best);
+            (Prompt, _act, Item) = ($"E: put {(session.Shoulder != null ? NameOf(session.OnShoulder) : "it")} {(best.Form.Boat == BoatKind.Raft ? "on" : "in")} the {Called(best.Form)} ({full} of {room})", () => session.LoadCart(best.Id), best);
             return true;
         }
         // The server lets nobody on who is in the air.
@@ -284,5 +284,7 @@ public sealed class HaulView(ClientSession session, FlyerField? flyers = null)
     private bool IsLarge(RemoteObject o) => o.Kind == ObjectKind.Log ? session.Data.Gathering != null
         : o.Kind == ObjectKind.Drop && !o.Items.Empty && session.Data.Items[o.Items.Item].Large;
 
+    /// <summary>Whatever has a name of its own is called by it.</summary>
+    private string NameOf(in ItemStack stack) => stack.Find.Grade >= FindGrade.Relic ? session.Data.NameOf(stack) : "the " + session.Data.KindOf(stack).Name.ToLowerInvariant();
     private string NameOf(ushort item) => "the " + session.Data.Items[item].Name.ToLowerInvariant();
 }

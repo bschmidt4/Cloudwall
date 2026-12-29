@@ -77,6 +77,17 @@ public partial class Hud : CanvasLayer
         _weather.Visible = _weather.Text != "";
     }
 
+    private readonly ColorRect _dark = new() { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
+    private float _blind;
+
+    /// <summary>What someone sees whose eyes were darkened: hardly anything.</summary>
+    public void Darken(bool blind, float delta)
+    {
+        _blind = Mathf.MoveToward(_blind, blind ? 1f : 0f, delta * (blind ? 6f : 1.5f));
+        _dark.Visible = _blind > 0f;
+        _dark.Color = new Color(0.02f, 0.01f, 0.04f, 0.94f * _blind);
+    }
+
     private readonly Label _lean = new() { HorizontalAlignment = HorizontalAlignment.Center };
     private readonly Wheel _steedBreath = new("breath", 16f, 4f) { Visible = false }, _steedHealth = new("heart", 16f, 4f) { Visible = false };
 
@@ -149,6 +160,10 @@ public partial class Hud : CanvasLayer
         Skin.Float(Status);
         Status.Modulate = new Color(1f, 1f, 1f, 0.8f);
         AddChild(Status);
+        _dark.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        // Behind all that is written
+        AddChild(_dark);
+        MoveChild(_dark, 0);
         var needs = new HBoxContainer();
         needs.AddThemeConstantOverride("separation", 8);
         foreach (var part in new Control[] { _food, _water, _stamina, _cold, _heat, _steedBreath, _steedHealth })

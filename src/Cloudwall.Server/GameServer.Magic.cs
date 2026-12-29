@@ -61,7 +61,7 @@ public sealed partial class GameServer
         _writer.Single(input.YawRadians);
         _writer.Single(input.PitchRadians);
         foreach (var other in _byPeer.Values)
-            if (other != p && other.Visible.ContainsKey(p.Id) && Vector3.DistanceSquared(other.World, p.World) < CastSeen * CastSeen)
+            if ((other != p ? other.Visible.ContainsKey(p.Id) : _byItself == p) && Vector3.DistanceSquared(other.World, p.World) < CastSeen * CastSeen)
                 Send(other.Peer, Delivery.Reliable);
     }
 
@@ -82,6 +82,9 @@ public sealed partial class GameServer
                 break;
             case Spell.Mend:
                 Mend(p, spell);
+                break;
+            default:
+                Perform(p, input, spell);
                 break;
         }
     }

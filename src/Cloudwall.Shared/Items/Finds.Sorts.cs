@@ -41,6 +41,7 @@ public readonly partial record struct Find
         FindSort.Staff => StaffSuits((Spell)Deed, (Way)Twist) && Cost == 0,
         FindSort.Charm => CharmKind.Suits((Moment)Deed, (CharmDeed)Twist, (Price)Cost),
         FindSort.Orb => OrbDeeds.Contains((Spell)Deed) && Twist == 0 && Cost == 0,
+        FindSort.Figurehead => (ShipDeed)Deed is > ShipDeed.None and <= ShipDeed.Feather && Twist == 0 && Cost == 0,
         // Whether somebody dyed it
         _ when Clothes => Deed <= 1 && (Twist, Cost) == (0, 0),
         _ => (Deed, Twist, Cost) == (0, 0, 0),
@@ -76,6 +77,8 @@ public readonly partial record struct Find
             case FindSort.Orb:
                 // The plainest are only something to throw.
                 return find with { Deed = (byte)OrbDeeds[grade == FindGrade.Odd ? 0 : 1 + dice.Next(OrbDeeds.Length - 1)] };
+            case FindSort.Figurehead:
+                return find with { Deed = (byte)AnyShipDeed(ref dice) };
             case FindSort.Hat or FindSort.Top or FindSort.Bottom or FindSort.Boots or FindSort.Gloves or FindSort.Back:
                 if (dice.Next(3) > 0)
                     find = find with { Form = style.Usual(item.Family) };
@@ -109,6 +112,8 @@ public readonly partial record struct Find
         byte deed = Deed;
         var better = kind with { Name = Name, Find = this, Uses = 0, Color = Of.Color, Metal = Of.Metal, Value = rules.ValueOf(Grade) };
         float heft = Shape.Heft * Of.Heft * (0.75f + 0.5f * Width / 255f), wide = Width / 255f, lengthy = Length / 255f;
+        if (ShipPart)
+            return ImprovePart(better, rules);
         switch (Family)
         {
             case FindSort.Bow when kind.Bow is { } bow:
@@ -159,6 +164,9 @@ public readonly partial record struct Find
                     Grams = (int)(1200f * heft), Metal = false, Orb = new OrbKind(MathF.Min(rules.MostDamage * 1.3f, 32f * mass * Beyond), speed, weight, bounces, keeps, Landing),
                     Spell = new SpellKind(Spell.Toss, 12, 0.7f, Strength: 1f, Speed: speed),
                 };
+            case FindSort.Luck:
+                // Mostly good for a laugh, so traders don't give much for it.
+                return better with { Grams = kind.Toy ? 100 : Form switch { BladeForm.MusicBox => 900, BladeForm.Jar => 700, _ => 150 }, Metal = false, Value = better.Value * 0.3f };
             default:
                 return better;
         }

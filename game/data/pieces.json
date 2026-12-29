@@ -1,10 +1,11 @@
 [
   // What can be built. "item" is from items.json, where each must be large. Saved worlds use the item's id.
   // "shape" is foundation, floor, wall, window, doorway, door, stairs, roof, gable, pillar, halfwall, quarterwall, chest, hatch, bed or post, and for ships cannon, keel, balloon, sail, engine, helm, mastsail, prow, wideprow,
-  // greatprow, halfprow, halfwideprow or halfgreatprow.
+  // greatprow, halfprow, halfwideprow, halfgreatprow or figurehead.
   // "material" is wood or stone: stone can only be held up by stone, and can't be climbed.
   // "on" is land, ships or both, and land if left out. A ship is as heavy as its pieces are as items.
   // "lift" is how many kilograms a balloon carries. "push" is how hard a sail pushes in the strongest wind, and an engine while it burns.
+  // "like" is for what is only found: the plain piece above that stands in for it in saved ships, and whose materials repair it.
   { "item": "wood_foundation", "shape": "foundation", "material": "wood" },
   { "item": "wood_floor", "shape": "floor", "material": "wood", "on": "both" },
   { "item": "wood_wall", "shape": "wall", "material": "wood", "on": "both" },
@@ -50,5 +51,10 @@
   { "item": "helm", "shape": "helm", "material": "wood", "on": "ships" },
   { "item": "mooring_post", "shape": "post", "material": "wood" },
   { "item": "ship_cannon", "shape": "cannon", "material": "wood", "on": "ships" },
-  { "item": "ship_ballista", "shape": "ballista", "material": "wood", "on": "ships" }
+  { "item": "ship_ballista", "shape": "ballista", "material": "wood", "on": "ships" },
+  { "item": "found_figurehead", "shape": "figurehead", "material": "wood", "on": "ships" },
+  { "item": "found_ship_engine", "shape": "engine", "material": "wood", "on": "ships", "push": 2, "like": "engine" },
+  { "item": "found_ship_cannon", "shape": "cannon", "material": "wood", "on": "ships", "like": "ship_cannon" },
+  { "item": "found_helm", "shape": "helm", "material": "wood", "on": "ships", "like": "helm" },
+  { "item": "found_sail", "shape": "mastsail", "material": "wood", "on": "ships", "push": 2, "like": "mast_sail" }
 ]

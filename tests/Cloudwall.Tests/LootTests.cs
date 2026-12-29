@@ -62,7 +62,8 @@ public sealed class LootTests
                     Assert.Equal(f, Find.Parse(f.ToText()));
                     Assert.True(strange || !f.Shape.Strange);
                     var kind = Kind(id, f);
-                    Assert.True(kind is { Uses: 0, Grams: >= 60 and < 9000, Value: > 0f } && kind.Name.Length > 3, $"{kind}");
+                    // What is built into ships takes more than one hand.
+                    Assert.True(kind is { Uses: 0, Grams: >= 60, Value: > 0f } && kind.Grams < (f.ShipPart ? kind.Large ? 200_000 : 18_000 : 9000) && kind.Name.Length > 3, $"{kind}");
                 });
                 Assert.True(all.Distinct().Count() > 3990);
                 if (strange)

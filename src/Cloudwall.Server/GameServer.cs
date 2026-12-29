@@ -85,8 +85,7 @@ public sealed partial class GameServer
     private const int SaveEveryTicks = 2 * SimConfig.TickRate;
     /// <summary>Changed ground is sent this many tiles out from the player.</summary>
     private const int GroundRange = 3;
-    /// <summary>How far below the surface still counts as standing on it.</summary>
-    private const float StandingSlack = 0.25f;
+    private const float StandingSlack = TerrainMap.StandingSlack;
     private const float GreetReach = 5f;
     private const uint GreetTicks = 20 * SimConfig.TickRate;
     /// <summary>More than this many logs and dropped things, and nothing more can be dropped.</summary>
@@ -168,6 +167,7 @@ public sealed partial class GameServer
             Objects = new WorldObjects(options.ObjectPhysics, options.VoidHeight, options.Data, saved, () => Clock(), Frames, CurrentTick) { Ground = _collision };
             Objects.LeftFrom += (at, reach) => Unsettle(at, reach + 0.5f);
             Objects.Became += OnBecame;
+            Objects.Became += FollowThrown;
         }
         else if (saved is { Objects.Count: > 0 })
             throw new InvalidDataException("This saved world has things lying around, which this kind of map can't hold.");
@@ -211,6 +211,7 @@ public sealed partial class GameServer
                 ShowShips(p);
             }
         _collision.PlaceFrames(Frames, CurrentTick);
+        RaiseGround();
         Objects?.Update(CurrentTick);
         _rolling = [.. Objects?.RollingWood() ?? []];
         CatchThrown();
@@ -226,6 +227,8 @@ public sealed partial class GameServer
         ListenToPlates();
         BurnCharges();
         FadeWards();
+        UpdateActs();
+        UpdateLuck();
         Echo();
         foreach (var p in _players.Values)
             p.Record(CurrentTick);
@@ -409,6 +412,7 @@ public sealed partial class GameServer
             MessageType.DropItem when known => OnDropItem(player!, ref r),
             MessageType.PickUp when known => OnPickUp(player!, ref r),
             MessageType.GiveItem when known && _options.AllowShortcuts => OnGiveItem(player!, ref r),
+            MessageType.LearnGift when known && _options.AllowShortcuts => OnLearnGift(player!, ref r),
             MessageType.Hold when known => OnHold(player!, ref r),
             MessageType.Gather when known => OnGather(player!, ref r),
             MessageType.Lift when known => OnLift(player!, ref r),
@@ -430,6 +434,8 @@ public sealed partial class GameServer
             MessageType.MakeCart when known && _options.AllowShortcuts => OnMakeCart(player!, ref r),
             MessageType.Drink when known => OnDrink(player!, ref r),
             MessageType.Eat when known => OnEat(player!, ref r),
+            MessageType.WakeFigure when known => OnWakeFigure(player!, ref r),
+            MessageType.TryLuck when known => OnTryLuck(player!, ref r),
             MessageType.Absorb when known => OnAbsorb(player!, ref r),
             MessageType.Voice when known => OnVoice(player!, ref r),
             MessageType.Mute when known => OnMute(player!, ref r),
@@ -625,6 +631,7 @@ public sealed partial class GameServer
         EndLine(p);
         LetGo(p);
         _echoes.RemoveAll(e => e.By == p.Id);
+        EndActs(p);
         if (!p.God)
             LosePack(p, cause, HowOf(cause, p, by));
         Spawn(p);
@@ -951,11 +958,12 @@ public sealed partial class GameServer
     {
         _writer.Begin(MessageType.Ground);
         _terrain!.Map.WritePatch(_writer, rect);
-        SendToNear(rect);
+        SendToNear(rect, far: true);
     }
 
     /// <summary>Sends what was just written to everyone who knows any of the ground it is about.</summary>
-    private void SendToNear(in GroundRect rect)
+    /// <param name="far">Also those who only know it from afar.</param>
+    private void SendToNear(in GroundRect rect, bool far = false)
     {
         var (x0, z0) = TerrainMap.TileOf(rect.MinX, rect.MinZ);
         var (x1, z1) = TerrainMap.TileOf(rect.MaxX, rect.MaxZ);
@@ -964,7 +972,7 @@ public sealed partial class GameServer
             bool near = false;
             for (int x = x0; x <= x1; x++)
                 for (int z = z0; z <= z1; z++)
-                    near |= p.KnownTiles.Contains((x, z));
+                    near |= p.KnownTiles.Contains((x, z)) || far && p.FarTiles.Contains((x, z)) && _terrain!.Map.CellarsIn((x, z)).Count == 0;
             if (near)
                 Send(p.Peer, Delivery.Reliable);
         }
@@ -1003,6 +1011,7 @@ public sealed partial class GameServer
                 _terrain.Map.WritePatch(_writer, TerrainMap.RectOf((x, z)));
                 Send(p.Peer, Delivery.Reliable);
             }
+        ShowRaised(p);
     }
 
     private static bool OnInput(ServerPlayer p, ref PacketReader r)
@@ -1155,6 +1164,8 @@ public sealed partial class GameServer
         }
         if (Landed(p, before))
             return;
+        if (before.Under(Spell.Slam) && p.State.Grounded)
+            SlamDown(p);
         if (before.Dodge == 0 && p.State.Dodge > 0)
             p.DodgeTick = CurrentTick;
         if (before.Guarded == 0 && p.State.Guarded > 0)
@@ -1168,6 +1179,7 @@ public sealed partial class GameServer
         }
         if (!attacks)
             return;
+        Reveal(p);
         StopMaking(p);
         EndLine(p);
         if (p.State.Rope > 0f)
@@ -1225,8 +1237,8 @@ public sealed partial class GameServer
             HitCreature(attacker, creature);
             return;
         }
-        // Nobody cuts trees from the back of an animal.
-        bool rides = attacker.State.Burden == Burden.Flyer;
+        // Nobody cuts trees from the back of an animal, or as one.
+        bool rides = attacker.State.Burden == Burden.Flyer || Deed.Beast(attacker.State.Now) != null;
         if (victim == null && WaitingInFront(attacker, forward, reach) is > 0 and var waiting)
         {
             StrikeWaiting(waiting, DamageOf(attacker, _options.Data.Combat ?? Harmless), attacker);
@@ -1309,6 +1321,7 @@ public sealed partial class GameServer
             _writer.VarUInt(other.ShownHeld.Hand);
             WriteFind(other.ShownHeld.Find);
             _writer.VarUInt(other.ShownHeld.Shoulder);
+            WriteFind(other.ShownHeld.Load);
             _writer.VarUInt(other.ShownHeld.Head);
             other.ShownHeld.Dress.Write(_writer);
             _writer.VarUInt(other.ShownHeld.Arm);

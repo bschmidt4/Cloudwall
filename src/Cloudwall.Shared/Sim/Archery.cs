@@ -107,7 +107,8 @@ public readonly record struct ArrowFlight(double Birth, Vector3 From, Vector3 Ve
     }
 
     /// <summary>Whoever sits on a horse can be hit together with it.</summary>
-    public static (float Radius, float Height) SizeOf(in MoveState s) => s.Burden is Burden.Horse or Burden.Team ? (0.5f, Locomotion.RiderHeight) : s.Burden.Rides() ? (0.5f, 1.4f) : s.Burden == Burden.Flyer ? (0.45f, Locomotion.CapsuleHeight) : (Locomotion.CapsuleRadius, s.Down > 0 ? 0.7f : Locomotion.CapsuleHeight);
+    public static (float Radius, float Height) SizeOf(in MoveState s) => s.Burden is Burden.Horse or Burden.Team ? (0.5f, Locomotion.RiderHeight) : s.Burden.Rides() ? (0.5f, 1.4f) : s.Burden == Burden.Flyer ? (0.45f, Locomotion.CapsuleHeight) : (Locomotion.CapsuleRadius * Wide(s), s.Down > 0 ? 0.7f : Locomotion.CapsuleHeight * Wide(s));
+    private static float Wide(in MoveState s) => s.Now switch { Spell.Tiny or Spell.Hare => 0.5f, Spell.Wolf => 0.7f, Spell.Giant => 1.4f, _ => 1f };
     /// <summary>How many times as large a strong animal is as others of its kind.</summary>
     public static float Grown(float strength) => 1f + 0.3f * (strength - 1f);
     public static (float Radius, float Height) SizeOf(CreatureKind kind, float grown) => SizeOf(kind) is var (radius, height) ? (radius * grown, height * grown) : default;

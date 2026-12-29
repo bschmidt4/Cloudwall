@@ -74,7 +74,7 @@ public class IslandTests
 
     private static readonly IslandRules Rules = LivingTests.Real.Islands!;
 
-    private static WorldIslands Islands(int seed, WorldChanges? saved = null, uint tick = 1) => new(GatherTests.Land, Rules, saved, tick, LivingTests.Real.PoorestGlide, new Random(seed));
+    internal static WorldIslands Islands(int seed, WorldChanges? saved = null, uint tick = 1) => new(GatherTests.Land, Rules, saved, tick, LivingTests.Real.PoorestGlide, new Random(seed));
 
     [Fact]
     public void The_way_to_the_cliffs_is_measured_to_the_nearest_of_all_places_on_the_edge()

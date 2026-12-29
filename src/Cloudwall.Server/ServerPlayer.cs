@@ -85,6 +85,8 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
 
     /// <summary>Changed ground tiles this client already has.</summary>
     public readonly HashSet<(int X, int Z)> KnownTiles = [];
+    /// <summary>Further ones with a hill or wall that someone raised, as those are seen from far away.</summary>
+    public readonly HashSet<(int X, int Z)> FarTiles = [];
     public uint NextDigTick, NextCellarTick;
 
     public readonly Queue<PlayerInput> Inputs = new();
@@ -118,6 +120,10 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>What the power in there does, worked out for <see cref="GiftKnown"/>.</summary>
     public SpellKind? GiftKind;
     public Gift GiftKnown;
+    /// <summary>Until when nothing holds them again, as something just did. See GameServer.Deeds.cs.</summary>
+    public uint HexFree;
+    /// <summary>Where they were lately and how well, if their power can take them back there.</summary>
+    public readonly Queue<(uint Tick, ushort Frame, Vector3 At, float Health)> Trail = [];
     /// <summary>What the player was last told about them.</summary>
     public (byte Most, byte Health, byte Food, byte Water, sbyte Exposure, sbyte Feels, byte Flags, byte Effect, byte Tens, byte Poison)? ShownVitals;
     public uint NextDrinkTick, NextEatTick, NextMendTick, NextInspectTick;
@@ -185,7 +191,7 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>How far up they looked with their last input.</summary>
     public float Pitch;
     /// <summary>What others have been told is in hand, on the shoulder and worn: one more than the item, or 0 for nothing.</summary>
-    public (uint Hand, Find Find, uint Shoulder, uint Head, Dress Dress, uint Arm, Find Shield, Find Hat, Ridden? Rides, Spell Under) ShownHeld;
+    public (uint Hand, Find Find, uint Shoulder, Find Load, uint Head, Dress Dress, uint Arm, Find Shield, Find Hat, Ridden? Rides, Spell Under) ShownHeld;
     /// <summary>When each of their charms can wake again.</summary>
     public readonly Dictionary<Find, uint> CharmRests = [];
     /// <summary>How many strikes in a row landed, and when the last one did.</summary>

@@ -185,7 +185,7 @@ public sealed partial class FleetTests
         var s = AboardTests.Start(null, seed: 4);
         s.Control = c => _keys.GetValueOrDefault(c);
         var island = s.Server.Islands!.All.Values.Where(i => !i.Shape.Far).MinBy(i => i.Id)!;
-        Vector3 Beside() => Now(s, s.Server.Ships.Values.Single()).Middle - s.Server.Frames.At(island.Id, s.Server.CurrentTick).Middle;
+        Vector3 Beside() => Now(s, s.Server.Ships.Values.Single(o => o.Owner == "ann")).Middle - s.Server.Frames.At(island.Id, s.Server.CurrentTick).Middle;
         float yaw = 0.7f;
         var away = new Vector3(MathF.Sin(yaw), 0f, MathF.Cos(yaw));
         var ship = Launch(s, island.Frame.PositionAt(s.Server.CurrentTick) + away * (island.Shape.Radius + 40f) - new Vector3(0f, 4f, 0f), yaw: yaw);

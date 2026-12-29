@@ -12,7 +12,7 @@ public static partial class Locomotion
     private static bool UpdateSpell(ref MoveState s, in PlayerInput input, bool wanted, ICollisionWorld world, FrameTable frames, double tick)
     {
         CoolDown(ref s, input);
-        if (!wanted || s.Guarded > 0 || s.AttackCooldown > 0 || s.SpellWait > 0 || s.Has(MoveFlags.Exhausted) || s.Stamina < s.SpellCost || s.Spell == Spell.Leap && !s.Grounded)
+        if (!wanted || s.Under(Hex.Silenced) || s.Guarded > 0 || s.AttackCooldown > 0 || s.SpellWait > 0 || s.Has(MoveFlags.Exhausted) || s.Stamina < s.SpellCost || s.Spell == Spell.Leap && !s.Grounded)
             return false;
         s.Spend(s.SpellCost);
         (s.SpellWait, s.AttackCooldown) = (s.SpellRest, CastTicks);

@@ -22,7 +22,8 @@ public sealed class DropTests
                 var dice = new Dice(seed);
                 var find = kind.Fruit ? Find.RollFruit(ref dice) : Find.Roll(kind, FindGrade.Wonder, Craftwork.Any(true, ref dice), ref dice);
                 var lump = Lying.Of([new ItemStack(kind.Index, 1, Find: find)], Data);
-                Assert.InRange(lump.Thin, 0.02f, 0.2f);
+                // What two people have to haul is as large as they are.
+                Assert.InRange(lump.Thin, 0.02f, kind.Large ? 0.6f : 0.2f);
                 Assert.InRange(lump.Reach, 0.1f, 1.6f);
             }
     }

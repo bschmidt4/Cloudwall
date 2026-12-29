@@ -119,6 +119,9 @@ public sealed partial class GameServer
         {
             if (_pieceInfo[piece.Id].Chest is { Empty: false } chest)
                 LetFall(ship?.Id ?? 0, middle, chest.Clear());
+            // What was found comes off in one piece.
+            if (piece.Kind.Find.Made)
+                LetFall(ship?.Id ?? 0, middle, [piece.Stack]);
             var small = new Dictionary<ItemKind, int>();
             Drop(FallenFrom(building, fallen), small);
             Unload([piece, .. fallen], small);
@@ -137,7 +140,7 @@ public sealed partial class GameServer
     private bool MayRepair(ServerPlayer p, Piece piece) => Allowed(p, _pieceInfo[piece.Id].Owner) || FindPiece(piece.Id)?.Ship is { } ship && ship.Id == p.State.Frame;
 
     private List<(ItemKind Kind, int Count)> MendCost(Piece piece, WearRules rules) =>
-        _pieceInfo[piece.Id] is var info ? rules.Cost(_options.Data.RecipeFor(piece.Kind.Item), info.Worn, info.OnShip ? FindPiece(piece.Id)!.Value.Building.Pieces.Count : _owned[info.Owner]) : [];
+        _pieceInfo[piece.Id] is var info ? rules.Cost(piece.Kind.Plain is { } plain ? _options.Data.RecipeFor(plain.Item) : null, info.Worn, info.OnShip ? FindPiece(piece.Id)!.Value.Building.Pieces.Count : _owned[info.Owner]) : [];
 
     /// <summary>One blow makes a piece like new, for some of what it is made of.</summary>
     private bool OnMend(ServerPlayer p, ref PacketReader r)
@@ -186,21 +189,21 @@ public sealed partial class GameServer
         uint id = r.VarUInt();
         if (!r.Complete)
             return false;
-        if (_options.Data.Wear is { } rules && CurrentTick >= p.NextInspectTick && FindPiece(id) is var (_, building, piece, _)
+        if (_options.Data.Wear is { } rules && CurrentTick >= p.NextInspectTick && FindPiece(id) is var (_, building, piece, ship)
             && AwayFrom(p, building, piece) <= BuildingMap.Reach + 1f)
         {
             p.NextInspectTick = CurrentTick + 3;
-            TellCondition(p, piece, rules);
+            TellCondition(p, piece, rules, FreeToTake(piece, ship));
         }
         return true;
     }
 
-    private void TellCondition(ServerPlayer p, Piece piece, WearRules rules)
+    private void TellCondition(ServerPlayer p, Piece piece, WearRules rules, bool free = false)
     {
         double worn = _pieceInfo[piece.Id].Worn;
         _writer.Begin(MessageType.Condition).VarUInt(piece.Id);
         _writer.Byte((byte)Math.Clamp(worn * 100.0, 0.0, 99.0));
-        _writer.Bool(Allowed(p, _pieceInfo[piece.Id].Owner));
+        _writer.Bool(free || Allowed(p, _pieceInfo[piece.Id].Owner));
         var cost = worn >= WearRules.Least && MayRepair(p, piece) ? MendCost(piece, rules) : [];
         _writer.Byte((byte)cost.Count);
         foreach (var (kind, count) in cost)

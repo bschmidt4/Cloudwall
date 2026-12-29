@@ -82,6 +82,8 @@ public sealed partial class GameServer
                 var style = Craftwork.Of(island.Frame.ShapeSeed, island.Shape.Far);
                 foreach (var chest in island.Shape.Chests)
                     Put(chest, _options.Data.Treasure?.ForRuin(island.Shape.Far, ref dice, style) ?? []);
+                SettleWreck(island);
+                SettleHoard(island);
             }
             if (!island.Vaulted)
             {

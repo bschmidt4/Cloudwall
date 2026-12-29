@@ -100,7 +100,8 @@ public sealed record TradeRules(ItemKind Coin, int Parties, float ReturnMinutes,
 /// <summary>What a trader shows someone who talks to them.</summary>
 /// <param name="Trader">The one they talk to, or 0 once that is over.</param>
 /// <param name="Next">In which direction and how far the nearest other one is, or null.</param>
-public sealed record Wares(uint Trader, int Purse, IReadOnlyList<(ushort Item, int Count)> Stock, IReadOnlyList<ushort> Wants, IReadOnlyList<Job> Jobs, Vector2? Next)
+/// <param name="Rare">Something found that they sell, or nothing. There is only ever one of it.</param>
+public sealed record Wares(uint Trader, int Purse, IReadOnlyList<(ushort Item, int Count)> Stock, IReadOnlyList<ushort> Wants, IReadOnlyList<Job> Jobs, Vector2? Next, ItemStack Rare = default)
 {
     public void Write(PacketWriter w)
     {
@@ -124,6 +125,7 @@ public sealed record Wares(uint Trader, int Purse, IReadOnlyList<(ushort Item, i
             w.Single(next.X);
             w.Single(next.Y);
         }
+        Rare.Write(w);
     }
 
     /// <summary>Null if it makes no sense.</summary>
@@ -139,7 +141,8 @@ public sealed record Wares(uint Trader, int Purse, IReadOnlyList<(ushort Item, i
             wants.Add(r.UInt16());
         var jobs = ReadJobs(ref r);
         Vector2? next = r.Bool() ? new Vector2(r.Single(), r.Single()) : null;
-        return r.Failed || stock.Exists(s => s.Item1 >= data.Items.Count) || wants.Exists(i => i >= data.Items.Count) ? null : new Wares(trader, purse, stock, wants, jobs, next);
+        var rare = ItemStack.Read(ref r);
+        return r.Failed || rare.Item >= data.Items.Count || stock.Exists(s => s.Item1 >= data.Items.Count) || wants.Exists(i => i >= data.Items.Count) ? null : new Wares(trader, purse, stock, wants, jobs, next, rare);
     }
 
     public static List<Job> ReadJobs(ref PacketReader r)

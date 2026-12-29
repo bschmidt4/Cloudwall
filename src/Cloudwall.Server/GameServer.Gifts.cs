@@ -29,30 +29,38 @@ public sealed partial class GameServer
     {
         var kind = GiftKindOf(p);
         if (state.Gift != (kind?.Does ?? Spell.None))
-            (state.GiftWait, state.GiftFor) = (0, 0);
+            (state.GiftWait, state.GiftFor, state.GiftSpent) = (0, 0, 0);
         if (kind == null)
         {
-            (state.Gift, state.GiftCost, state.GiftReach, state.GiftRest, state.GiftTicks) = (Spell.None, 0, 0, 0, 0);
+            (state.Gift, state.GiftCost, state.GiftReach, state.GiftRest, state.GiftTicks, state.GiftCharges, state.GiftSpent) = (Spell.None, 0, 0, 0, 0, 0, 0);
             return;
         }
         static ushort Ticks(float seconds) => (ushort)Math.Clamp(MathF.Round(seconds * SimConfig.TickRate), 1f, 60_000f);
         state.Gift = kind.Does;
         state.GiftCost = p.God ? (ushort)0 : p.Powers.Gift.Price switch
         {
+            Price.None => Rests(p) ? MoveState.NoPrice : (ushort)0,
             Price.Breath => (ushort)(kind.Cost * Locomotion.MaxStamina / 100),
             Price.Food => p.Vitals.Food >= kind.Cost ? (ushort)0 : MoveState.NoPrice,
             Price.Water => p.Vitals.Water >= kind.Cost ? (ushort)0 : MoveState.NoPrice,
             // Nobody can kill themselves with it.
             _ => p.Vitals.Health > kind.Cost + 1f ? (ushort)0 : MoveState.NoPrice,
         };
-        state.GiftReach = (byte)Math.Clamp(MathF.Round(10f * (kind.Does == Spell.Leap ? kind.Strength : kind.Does == Spell.Blink ? kind.Reach : 0f)), 0f, 255f);
+        state.GiftReach = (byte)Math.Clamp(MathF.Round(10f * (kind.Does switch { Spell.Leap or Spell.Backflip or Spell.Airstep => kind.Strength, Spell.Blink or Spell.Sidestep => kind.Reach, Spell.Zip => kind.Far, _ => 0f })), 0f, 255f);
         bool clings = Gift.Clings(kind.Does);
         // Rest begins once it is over, or some would never end.
-        (state.GiftRest, state.GiftTicks) = (Ticks(kind.Rest + (clings ? kind.Seconds : 0f)), clings ? Ticks(kind.Seconds) : (ushort)0);
+        (state.GiftRest, state.GiftTicks) = (Ticks(kind.Rest + (clings ? kind.Seconds : 0f)), clings ? Ticks(kind.Seconds) : kind.Does switch
+        {
+            Spell.Dash or Spell.Ram => Ticks(kind.Reach / Locomotion.RushSpeed),
+            // Until they are down, which ends it.
+            Spell.Slam => (ushort)(3 * SimConfig.TickRate),
+            _ => (ushort)0,
+        });
+        state.GiftCharges = (byte)(p.Powers.Gift.Charges | (p.Powers.Gift.Automatic ? MoveState.Alone : 0));
     }
 
     /// <summary>What others should see on them.</summary>
-    private static Spell UnderOf(ServerPlayer p) => p.State.GiftFor > 0 ? p.State.Gift : p.State.Thrusting ? Spell.Thrust : Spell.None;
+    private static Spell UnderOf(ServerPlayer p) => Deed.Seen(p.State);
 
     /// <summary>Eats a strange fruit. Whoever had a power has another one afterwards.</summary>
     /// <returns>Whether there was anything left to learn.</returns>
@@ -70,10 +78,20 @@ public sealed partial class GameServer
 
     private void Teach(ServerPlayer p, Gift gift)
     {
-        p.Powers = p.Powers with { Gift = gift };
+        p.Powers = p.Powers with { Gift = gift, ReadyAt = 0 };
         // Or it would be free again for someone else as soon as they leave.
         p.LeftAMark = true;
         Enable(p, ref p.State);
+    }
+
+    private bool OnLearnGift(ServerPlayer p, ref PacketReader r)
+    {
+        var gift = Gift.Read(ref r);
+        if (!r.Complete || !gift.Fine)
+            return false;
+        Teach(p, gift);
+        SendPowers(p);
+        return true;
     }
 
     /// <summary>For tests.</summary>
@@ -116,7 +134,7 @@ public sealed partial class GameServer
                 break;
             case Way.Blazing:
                 // Where they jumped from, or a little ahead so that they don't stand in it
-                Ignite(kind.Does is Spell.Blink or Spell.Leap ? before : p.World + CannonRules.Way(input.YawRadians, 0f) * 2.5f, p);
+                Ignite(Deed.Of(kind.Does)?.Shape == DeedShape.Move ? before : p.World + CannonRules.Way(input.YawRadians, 0f) * 2.5f, p);
                 break;
             case Way.Echoing:
                 _echoes.Add((p.Id, CurrentTick + Gift.EchoTicks, input, kind, by));
@@ -138,7 +156,7 @@ public sealed partial class GameServer
             if (CurrentTick < at)
                 continue;
             _echoes.RemoveAt(i);
-            if (_players.TryGetValue(by, out var p) && !p.Asleep && (p.State.Gift == does.Does || p.State.Spell == does.Does))
+            if (_players.TryGetValue(by, out var p) && !p.Asleep && (p.State.Gift == does.Does || p.State.Spell == does.Does) && !p.State.Under(Hex.Silenced))
                 Do(p, input with { Yaw = (ushort)(int)MathF.Round(p.LooksAt / PlayerInput.YawToRadians), Pitch = (short)MathF.Round(p.Pitch / PlayerInput.YawToRadians) }, p.World, does, with);
         }
     }

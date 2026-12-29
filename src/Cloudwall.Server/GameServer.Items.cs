@@ -183,7 +183,7 @@ public sealed partial class GameServer
         if (item < _options.Data.Items.Count && _options.Data.Items[item] is { Large: true, Stands: null })
         {
             if (Objects != null && CanLift(p))
-                Shoulder(p, new ItemStack(item, 1), Objects.NewId());
+                Shoulder(p, Sample(item, find), Objects.NewId());
         }
         else if (item < _options.Data.Items.Count && p.Pack.Add(Sample(item, find) with { Count = count, Traits = traits }) > 0)
             PackChanged(p);

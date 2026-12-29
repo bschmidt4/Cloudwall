@@ -308,13 +308,38 @@ public enum MessageType : byte
     TameFlight = 161,
     /// <summary>One of the player's charms did something: its place on the belt.</summary>
     CharmWoke = 162,
+    /// <summary>What someone's power does at a place: which deed, whose, where, how far it reaches, when it begins and how long it stays.</summary>
+    DeedSeen = 163,
+    /// <summary>One of those ended early.</summary>
+    DeedOver = 164,
+    /// <summary>Learn what a strange fruit teaches, without eating one. Refused unless the server allows test shortcuts.</summary>
+    LearnGift = 170,
+    /// <summary>Use the thing in this slot that decides by luck.</summary>
+    TryLuck = 172,
+    /// <summary>What luck did: whose, with what, where, which number came, what that brings, and how long it takes until it shows.</summary>
+    LuckSeen = 173,
+    /// <summary>For how many seconds the luck of the player still rests. 0 if nobody tempts it here.</summary>
+    LuckRests = 174,
+    /// <summary>The land rises: its number, from which tick on, how high a bridge is, and either where, how far around and how high, or that this was all, or what rises in one piece. See <see cref="LandNews"/>.</summary>
+    LandRises = 175,
+    /// <summary>What there is to say about a legendary power that someone just used, see <see cref="LegendNote"/>.</summary>
+    LegendSays = 176,
+    /// <summary>Whoever is at the helm wakes the figurehead of the ship.</summary>
+    WakeFigure = 177,
+    /// <summary>A figurehead does something: on which ship, what, how strongly, where that ends, for how many seconds, and how long it then rests. With no seconds at all, it only rests.</summary>
+    FigureWoke = 178,
     /// <summary>Where a gun of an island points: the island, which one, two angles, and whether it fires right now. See <see cref="World.Towns.GunSpot"/>.</summary>
-    GunAims = 163,
+    GunAims = 165,
 
     // Client to server again
     /// <summary>Colors something found with a dye: the slots of the dye and of the clothes, which dye it is, and whether it goes on the ribbon.</summary>
     Dye = 171,
 }
+
+/// <summary>Why a legendary power did nothing here, or what it did.</summary>
+public enum LegendNote : byte { TooFar, Busy, NoIsland, Falling, HeldAlready, Holds }
+
+public enum LandNews : byte { Rises, Ends, Block }
 
 /// <summary>Someone hit something with the right tool.</summary>
 /// <param name="Prop">The tree or boulder, or null if it was something else.</param>

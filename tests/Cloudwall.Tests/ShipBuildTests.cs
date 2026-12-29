@@ -305,7 +305,7 @@ public sealed class ShipBuildTests
             var piece = new Piece(7, Kind(item), new Place(1, 2, 3, turn));
             piece.Write(w.Begin(MessageType.PieceBuilt));
             var r = new PacketReader(w.Span[1..]);
-            Assert.Equal(item == "wood_wall" ? (Place?)null : piece.At, Piece.Read(ref r, Data.Pieces)?.At);
+            Assert.Equal(item == "wood_wall" ? (Place?)null : piece.At, Piece.Read(ref r, Data)?.At);
         }
     }
 

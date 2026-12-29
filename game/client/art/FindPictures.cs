@@ -77,10 +77,12 @@ public partial class FindPictures : Node
             var ahead = new Vector3(1f, 1f, 0f).Normalized();
             var turn = new Basis(new Vector3(0, 0, 1), ahead.Cross(new Vector3(0, 0, 1)), -ahead).Orthonormalized() * new Basis(Vector3.Forward, 0.35f);
             // A fruit stands, seen a little from above
-            bool stands = _of.Family is FindSort.Fruit or FindSort.Charm or FindSort.Metal or FindSort.Orb or FindSort.Shield or FindSort.Engine || _of.Clothes;
+            bool stands = _of.ShipPart || _of.Family is FindSort.Fruit or FindSort.Charm or FindSort.Metal or FindSort.Orb or FindSort.Shield or FindSort.Engine or FindSort.Luck || _of.Clothes;
             if (stands)
                 turn = _of.Family switch
                 {
+                    FindSort.Figurehead => new Basis(Vector3.Right, 0.2f) * new Basis(Vector3.Up, -2.2f), FindSort.ShipCannon => new Basis(Vector3.Right, 0.3f) * new Basis(Vector3.Up, -2.1f), FindSort.Helm => new Basis(Vector3.Up, 0.3f), FindSort.Sail => new Basis(Vector3.Forward, -0.5f),
+                    FindSort.Luck => _of.Form is BladeForm.Jar ? new Basis(Vector3.Right, 0.3f) : new Basis(Vector3.Right, _of.Form is BladeForm.TwoFates or BladeForm.Deck ? 1.15f : 0.6f) * new Basis(Vector3.Up, 0.5f),
                     FindSort.Charm => new Basis(Vector3.Up, 0.35f), FindSort.Shield => new Basis(Vector3.Up, Mathf.Pi - 0.4f), FindSort.Engine => new Basis(Vector3.Right, 0.3f) * new Basis(Vector3.Up, 1.1f),
                     _ => new Basis(Vector3.Right, 0.35f) * new Basis(Vector3.Up, _of.Family is FindSort.Top or FindSort.Bottom or FindSort.Gloves ? Mathf.Pi + 0.15f : _of.Family == FindSort.Back ? 0.35f : _of.Clothes ? Mathf.Pi + 0.6f : 0.6f),
                 };

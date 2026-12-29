@@ -127,6 +127,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             : kind.Grants is { } power ? session.Gains(power) ? $"{Doing(power)} {Gain(session.Powers[power] + 1) - Gain(session.Powers[power]):0.#}% more, for good" : "you have taken in all that can help you"
             : kind.Holds > 0 ? stack.Wear >= kind.Holds ? "empty. Press E beside water to fill it" : $"water for {kind.Holds - stack.Wear} {(kind.Holds - stack.Wear == 1 ? "drink" : "drinks")}"
             : kind is { Find: { Made: true } find, Weapon: { } f } ? $"{(find.Grade >= FindGrade.Relic ? $"{find.Sort}. " : "")}Does {f.Damage}, or {f.Damage / f.Seconds:0} a second, and reaches {f.Reach:0.0} m{(f.TwoHanded ? " with both hands" : "")}. {find.Of.Says}. {(find.Shape.Crush >= 1.2f ? "Its shape makes it hard to block. " : "")}Never wears out"
+            : kind.Family == FindSort.Luck && stack.Find.Made && session.Data.Luck is { } luck ? LuckField.About(stack, luck)
             : kind.Find is { Made: true } made ? About(kind, made)
             : kind.Weapon is { } w ? $"does {w.Damage}, reaches {w.Reach:0.#} m{(w.TwoHanded ? ", takes both hands" : "")}. Click to strike, hold for a heavy one, right-click to guard"
             : kind.Bow is { Gun: true } g ? $"does {g.Damage} up to {g.Range:0} meters away, and less beyond. Hold to aim, let go to fire, right-click to lower it"
@@ -142,11 +143,12 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     }
 
     /// <summary>What there is to know about something found that is neither a weapon to strike with nor a fruit.</summary>
-    private static string About(ItemKind kind, in Find find)
+    internal static string About(ItemKind kind, in Find find)
     {
         string sort = find.Grade >= FindGrade.Relic && find.Family != FindSort.Metal ? $"{find.Sort}. " : "";
         return sort + (kind switch
         {
+            { Part: { } part } => Fits(find.Family, part) + ". It never breaks: shot off, it drops whole",
             { Bow: { } b } => $"Does {b.Damage} and what the arrow does, draws in {b.Seconds:0.0} s and shoots {b.Speed:0} m a second. Never wears out",
             { Charm: { } charm } => $"{charm.Tells}. You can wear up to {Pack.CharmSlots}",
             { Engine: { } engine } => $"{(engine.Does == Shared.Sim.EngineDoes.Kick ? "Click" : "Hold the click")} to {MagicField.Describe(engine)}, {(engine.Does == Shared.Sim.EngineDoes.Kick ? $"{engine.Lasts / Shared.Sim.EngineKind.KickTakes} times" : $"for {engine.Lasts / (float)Shared.SimConfig.TickRate:0.0} seconds")}. Fills up again on the ground, and makes you land softer",
@@ -157,6 +159,16 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             _ => $"forge it at a workbench into a blade, spear, club, bow or shield as rare as itself. {find.Of.Says}",
         });
     }
+
+    /// <summary>What is better about a part of a ship, and where it goes.</summary>
+    private static string Fits(FindSort sort, PartKind part) => sort switch
+    {
+        FindSort.Figurehead => $"Hangs on the tip of a bow. It {part.Tells}{(part.Wakes ? $", once every {part.Rest:0} seconds. Whoever is at the helm wakes it" : "")}",
+        FindSort.ShipCannon => $"A ship's cannon whose balls do {100f * part.Harm - 100f:0}% more and fly {(part.Flies >= 1f ? $"{100f * part.Flies - 100f:0}% faster" : $"{100f - 100f * part.Flies:0}% slower")}. Loading takes {(part.Loads <= 1f ? $"{100f - 100f * part.Loads:0}% less" : $"{100f * part.Loads - 100f:0}% more")} time",
+        FindSort.Helm => $"A helm with which a ship turns {100f * part.Turns - 100f:0}% faster",
+        FindSort.Sail => $"A sail for a mast, which pulls {100f * part.Push - 100f:0}% harder",
+        _ => $"An engine for ships, which pushes {100f * part.Push - 100f:0}% harder with the same fuel",
+    };
 
     /// <summary>What clothes are good for, in numbers that can be compared.</summary>
     private static string Wearing(ItemKind hat)

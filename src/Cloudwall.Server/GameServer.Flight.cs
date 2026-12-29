@@ -120,16 +120,17 @@ public sealed partial class GameServer
 
         var at = ship.Frame.Last.PlacedAt(CurrentTick + ShipHelm.Lead, Frames);
         (float engines, ship.Burning) = Stoke(ship, rules);
-        ship.Wind = WindFor(at);
+        ship.Wind = shape.Figure?.Deed == ShipDeed.FairWind ? 1f : WindFor(at);
         float push = ship.Throttle * (engines + (ship.Throttle > 0f ? shape.Sails * ship.Wind : 0f));
         // In steps, or a wind that gets up slowly would change its way all the time.
         float speed = MathF.Round(MathF.Sign(push) * rules.Speed(MathF.Abs(push), shape, ship.Cargo) * 10f) / 10f;
         float climbs = rise < 0f ? steers.Height < 0 ? MathF.Min(rise, -rules.Climb) : rise : steers.Height > 0 ? rise : steers.Height < 0 ? -rules.Climb : ship.Empty > Forsaken ? -ForsakenSinks : 0f;
+        Woken(ship, rules, ref speed, ref climbs);
         // A ship under way answers better.
         float answers = 0.5f + 0.5f * MathF.Min(1f, new Vector2(at.Speed.X, at.Speed.Z).Length() / 3f);
         // It circles for as long as it is under way, but one that was left alone doesn't turn on the spot.
         float turns = ship.Manned || ship.Throttle != 0f ? (float)steers.Rudder / ShipWheel.Most : 0f;
-        return new ShipWish(new Vector3(0f, climbs, -speed), turns == 0f ? 0f : -turns * MathF.Round(rules.Spin(shape) * answers * 50f) / 50f);
+        return new ShipWish(new Vector3(0f, climbs, -speed) + (CurrentTick < ship.ShovedUntil ? at.In(ship.Shoved) : default), turns == 0f ? 0f : -turns * MathF.Round(rules.Spin(shape) * answers * 50f) / 50f);
     }
 
     /// <summary>How much of the wind the sails of a ship catch that looks this way, from 0 to 1.</summary>

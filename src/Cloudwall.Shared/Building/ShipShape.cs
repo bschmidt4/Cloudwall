@@ -51,7 +51,7 @@ public sealed record ShipRules(int Pieces, int Long, int Wide, int High, int Eac
         new System.Numerics.Vector2(helm.X - feet.X, helm.Z - feet.Z).Length() < HelmReach + slack && MathF.Abs(helm.Y - feet.Y) < 1.5f;
 
     /// <summary>How fast it can turn.</summary>
-    public float Spin(in ShipShape shape) => Turn * MathF.Min(1f, Nimble / MathF.Max(shape.Length, 1f));
+    public float Spin(in ShipShape shape) => Turn * shape.Turns * MathF.Min(1f, Nimble / MathF.Max(shape.Length, 1f));
 }
 
 /// <summary>What the pieces of a ship add up to.</summary>
@@ -59,14 +59,18 @@ public sealed record ShipRules(int Pieces, int Long, int Wide, int High, int Eac
 /// <param name="LiftGrams">What its balloons can carry.</param>
 /// <param name="Sails">How hard all sails push in the strongest wind.</param>
 /// <param name="Engines">How hard all engines push while they burn.</param>
+/// <param name="Turns">How many times as fast it turns as with a plain helm.</param>
+/// <param name="Figure">What its figurehead does, or null without one.</param>
 /// <param name="Length">How many meters it is from end to end, the longer way.</param>
-public readonly record struct ShipShape(long Grams, long LiftGrams, float Sails, float Engines, bool Helm, float Length)
+public readonly record struct ShipShape(long Grams, long LiftGrams, float Sails, float Engines, bool Helm, float Length, float Turns = 1f, Items.PartKind? Figure = null)
 {
     /// <param name="worn">How broken each of its pieces is, from 0 to 1. Holes in a balloon let out what lifts, and a broken engine or sail pushes less.</param>
     public static ShipShape Of(Building hull, Func<uint, double>? worn = null)
     {
         long grams = 0, lift = 0;
         float sails = 0f, engines = 0f;
+        float turns = 1f;
+        Items.PartKind? figure = null;
         bool helm = false;
         foreach (var piece in hull.Pieces)
         {
@@ -76,8 +80,11 @@ public readonly record struct ShipShape(long Grams, long LiftGrams, float Sails,
             sails += PieceForm.IsSail(piece.Shape) ? piece.Kind.Push * (float)whole : 0f;
             engines += piece.Shape == PieceShape.Engine ? piece.Kind.Push : 0f;
             helm |= piece.Shape == PieceShape.Helm;
+            turns *= piece.Kind.Item.Part?.Turns ?? 1f;
+            if (piece.Shape == PieceShape.Figurehead)
+                figure = piece.Kind.Item.Part;
         }
         var (x0, x1, z0, z1) = hull.Span();
-        return new ShipShape(grams, lift, sails, engines, helm, Math.Max(x1 - x0, z1 - z0) * PieceForm.Grid);
+        return new ShipShape((long)(grams * (figure?.Weighs ?? 1f)), lift, sails, engines, helm, Math.Max(x1 - x0, z1 - z0) * PieceForm.Grid, turns * (figure?.Nimble ?? 1f), figure);
     }
 }
