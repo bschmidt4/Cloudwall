@@ -39,6 +39,8 @@ public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null
     public FishingLine Line { get; internal set; }
     /// <summary>What they say without words right now.</summary>
     public Gesture Gesture { get; internal set; }
+    /// <summary>Which note they play on their flute, or 0.</summary>
+    public byte Note { get; internal set; }
     /// <summary>Which island the hook of their rope holds on to and where on it, or null without one.</summary>
     public (ushort Frame, Vector3 At)? Rope { get; internal set; }
     /// <summary>Whether the player doesn't want to hear them.</summary>
@@ -204,6 +206,23 @@ public sealed class ClientSession : IDisposable
         _writer.Begin(MessageType.Gesture).Byte((byte)gesture);
         _net.Send(0, _writer.Span, Delivery.Reliable);
         return true;
+    }
+
+    /// <summary>Which note the local player plays on the flute in hand, or 0. See <see cref="Flute"/>.</summary>
+    public byte Note { get; private set; }
+    /// <summary>Whether they could play one now.</summary>
+    public bool CanPlay => InHand is { Flute: true } && Flute.Allows(Predicted);
+
+    /// <summary>Plays a note until the next one, or stops with 0.</summary>
+    public void Play(byte note)
+    {
+        if (!CanPlay)
+            note = 0;
+        if (note == Note)
+            return;
+        Note = note;
+        _writer.Begin(MessageType.PlayNote).Byte(note);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
     private void KeepGesture()
@@ -561,6 +580,8 @@ public sealed class ClientSession : IDisposable
             if (God)
                 Predicted.Refresh();
             KeepGesture();
+            if (Note != 0 && !CanPlay)
+                Play(0);
             if (attacked && Predicted.DrawTicks > 0 && InHand?.Bow is { } bow)
                 Loose(input, bow, drawn, ViewTick(now), then);
             if (attacked && Predicted.Spell != Spell.None)
@@ -2125,6 +2146,15 @@ public sealed class ClientSession : IDisposable
                     angler.Line = line;
                 break;
             }
+            case MessageType.NotePlayed:
+                if ((r.VarUInt(), r.Byte()) is var (player, played) && !r.Failed && played <= Flute.Notes)
+                {
+                    if (player == LocalId)
+                        Note = 0;
+                    else if (_entities.TryGetValue(player, out var plays))
+                        plays.Note = played;
+                }
+                break;
             case MessageType.Gestured:
                 if ((r.VarUInt(), (Gesture)r.Byte()) is var (who, does) && !r.Failed && Enum.IsDefined(does))
                 {

@@ -19,6 +19,7 @@
   { "makes": "boar_vest", "needs": { "thick_hide": 3, "hide": 2 }, "seconds": 10, "at": "hand" },
   { "makes": "scale_cap", "needs": { "stone_scale": 4, "hide": 1 }, "seconds": 8, "at": "bench" },
   { "makes": "scale_vest", "needs": { "stone_scale": 10, "thick_hide": 1 }, "seconds": 12, "at": "bench" },
+  { "makes": "flute", "needs": { "reed": 3, "stone": 1 }, "seconds": 6, "at": "hand" },
   { "makes": "reed_mask", "needs": { "reed": 6, "charcoal": 2, "hide": 1 }, "seconds": 6, "at": "hand" },
   { "makes": "toad_cloak", "needs": { "toad_skin": 4, "reed": 4 }, "seconds": 8, "at": "hand" },
   { "makes": "spotted_cloak", "needs": { "spotted_hide": 4, "hide": 2 }, "seconds": 8, "at": "hand" },

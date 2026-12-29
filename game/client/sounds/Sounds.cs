@@ -37,6 +37,7 @@ public static class Sounds
         ["bow-shot"] = new(6f, 60f), ["arrow-hit"] = new(5f, 45f),
         ["spell-"] = new(10f, 70f), ["spell-fire"] = new(12f, 90f), ["spell-wind"] = new(14f, 90f, 0f, 0.08f), ["spell-pull"] = new(14f, 90f), ["spell-quake"] = new(18f, 120f, 2f), ["spell-light"] = new(8f, 45f),
         ["ward-"] = new(10f, 80f, -2f), ["ward-hit"] = new(8f, 60f, -4f, 0.1f, 0.08f), ["charm-wakes"] = new(4f, 20f, -4f), ["ball-"] = new(6f, 55f, 0f, 0.08f),
+        ["flute"] = new(7f, 90f, 1f, 0f, 0f),
         ["engine-"] = new(8f, 90f, 0f, 0f), ["engine-kick"] = new(10f, 90f, 0f, 0.06f),
         ["cannon"] = new(60f, 700f, 4f, 0.05f, 0f), ["cannon-hits-"] = new(40f, 450f, 3f, 0.05f, 0f), ["cannon-splash"] = new(25f, 250f, 2f), ["gun"] = new(35f, 350f, 3f), ["blast"] = new(60f, 700f, 5f),
         ["ship-breaks"] = new(40f, 400f, 4f), ["ships-meet"] = new(30f, 260f, 2f, 0.05f, 1f), ["balloon-pops"] = new(40f, 350f, 3f), ["thunder"] = new(120f, 1500f, 4f, 0.08f, 0f), ["thunder-far"] = new(300f, 3000f, 2f, 0.1f, 0f),

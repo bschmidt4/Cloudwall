@@ -137,6 +137,11 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>What they say without words, since when, and when they can begin another one.</summary>
     public Gesture Gesture;
     public uint GestureSince, NextGestureTick;
+    /// <summary>The note that everyone hears from their flute, and the one that they want to play now. 0 is none.</summary>
+    public byte Note, NoteWish;
+    public uint NextNoteTick, LastNoteTick;
+    /// <summary>How many notes they have played without a long pause.</summary>
+    public int Tune;
     /// <summary>When a log can hurt them again. Otherwise one that rolls over them would do so in every tick.</summary>
     public uint NextCrushTick;
     /// <summary>When they may touch a stone of a puzzle again.</summary>

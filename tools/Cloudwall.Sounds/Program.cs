@@ -4,6 +4,7 @@ using Cloudwall.Sounds;
 //   look FILE…     what is in these recordings, part by part
 //   make [NAME…]   everything in art/sounds.json, or only these
 //   music [NAME…]  plays the sheets in art/music
+//   notes          the notes of the flute that people play in the game
 //   levels FILE…   how loud a recording of the game is, second by second
 
 string root = Path.GetFullPath(".");
@@ -36,6 +37,9 @@ switch (args.FirstOrDefault())
         foreach (var piece in Directory.GetFiles(Path.Combine(root, "art", "music"), "*.txt").Where(f => args.Length == 1 || args.Contains(Path.GetFileNameWithoutExtension(f))).Order())
             await music.Play(piece, Path.Combine(root, "game", "assets", "music"));
         break;
+    case "notes":
+        await new Music(recipe).Notes("flute", ["G4", "A4", "C5", "D5", "E5", "G5", "A5", "C6", "D6", "E6"], Path.Combine(root, "game", "assets", "sounds"));
+        break;
     case "levels":
         foreach (string file in args.Skip(1))
         {
@@ -47,6 +51,6 @@ switch (args.FirstOrDefault())
         }
         break;
     default:
-        Console.WriteLine("look FILE…, make [NAME…], music [NAME…] or levels FILE…");
+        Console.WriteLine("look FILE…, make [NAME…], music [NAME…], notes or levels FILE…");
         break;
 }

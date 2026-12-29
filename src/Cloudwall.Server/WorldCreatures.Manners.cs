@@ -90,6 +90,16 @@ public sealed partial class WorldCreatures
                         (c.Answer, c.AnswerTo, c.AnswerUntil) = (Stance.Cheers, below, tick + 60 + c.Id * 11 % 45);
     }
 
+    /// <summary>Someone plays the flute among them. Whoever has nothing against strangers dances, for as long as it goes on.</summary>
+    public void Enchant(Vector2 player, uint tick)
+    {
+        foreach (var party in Parties)
+            if (Polite(party.Folk) && tick >= party.ScaredUntil)
+                foreach (var c in party.Villagers)
+                    if (c.Mood == Mood.Calm && c.Trail.Latest.Stance != Stance.Sleeps && party.Guide != c.Id && Vector2.Distance(c.Trail.At(tick), player) < Flute.Pleases)
+                        (c.Answer, c.AnswerTo, c.AnswerUntil) = (Stance.Dances, player, tick + Flute.LingersTicks);
+    }
+
     /// <summary>Counts for how long visitors do the same as everyone there. Call it for each of them.</summary>
     private void JoinsIn(Party party, Creature c, uint tick, Gesture with, bool now, uint takes, TradeResult result)
     {

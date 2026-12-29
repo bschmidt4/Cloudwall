@@ -111,6 +111,29 @@ public sealed class Music(Recipe recipe)
         return key;
     }
 
+    /// <summary>Single notes of an instrument, each as long as a breath, for whoever plays it in the game.</summary>
+    public async Task Notes(string instrument, string[] keys, string to)
+    {
+        const double breath = 5;
+        for (int i = 0; i < keys.Length; i++)
+        {
+            var samples = await Samples(instrument, 1);
+            int key = KeyOf(keys[i]);
+            var sample = samples.MinBy(s => Math.Abs(s.Key - key))!;
+            var dry = new[] { new float[(int)((breath + 0.4) * Hz)], new float[(int)((breath + 0.4) * Hz)] };
+            Add(dry, [new float[dry[0].Length], new float[dry[0].Length]], sample, Kinds[instrument] with { Attack = 0.03, Release = 0.35 }, Math.Pow(2, (key - sample.Key) / 12), 0, breath, sample.Gain);
+            // Whoever blows runs out of breath in the end.
+            var one = new Sound(Hz, dry).Mono().Without(120f, 11000f).Faded(0.004, 1.2);
+            one = one.Louder(MathF.Pow(10f, (-19f - one.Loudness(3.0)) / 20f));
+            if (one.Peak > 0.9f)
+                one = one.Louder(0.9f / one.Peak);
+            Directory.CreateDirectory(to);
+            // Files with only one channel can't be read again.
+            Files.WriteOgg(Path.Combine(to, $"{instrument}-{i + 1}.ogg"), new Sound(Hz, [one.Channels[0], one.Channels[0]]), 0.4f);
+            Console.WriteLine($"{keys[i]}: from {sample.Key:0.0}, {one.Seconds:0.0} s, loud {one.Loudness(3.0):0.0}, peak {one.Peak:0.00}");
+        }
+    }
+
     // --- Reading -------------------------------------------------------------------------------
 
     private sealed record Line(string Instrument, float Loud, string Notes);

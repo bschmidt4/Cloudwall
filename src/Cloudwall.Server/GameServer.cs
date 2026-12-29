@@ -453,6 +453,7 @@ public sealed partial class GameServer
             MessageType.Cast when known => OnCast(player!, ref r),
             MessageType.Reel when known => OnReel(player!, ref r),
             MessageType.Gesture when known => OnGesture(player!, ref r),
+            MessageType.PlayNote when known => OnPlayNote(player!, ref r),
             MessageType.Plant when known => OnPlant(player!, ref r),
             MessageType.SetCharge when known => OnSetCharge(player!, ref r),
             MessageType.LightRocket when known => OnLightRocket(player!, ref r),
@@ -1128,6 +1129,7 @@ public sealed partial class GameServer
         KeepMaking(p);
         UpdateLine(p);
         UpdateGesture(p);
+        UpdateNote(p);
         ShowRope(p);
         _grid.Set(p.Id, p.World);
     }
@@ -1379,6 +1381,11 @@ public sealed partial class GameServer
             if (other.Gesture != Gesture.None)
             {
                 WriteGesture(other);
+                Send(viewer.Peer, Delivery.Reliable);
+            }
+            if (other.Note != 0)
+            {
+                WriteNote(other);
                 Send(viewer.Peer, Delivery.Reliable);
             }
             if (other.ShownRope != null)

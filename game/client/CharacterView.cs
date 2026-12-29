@@ -1023,12 +1023,23 @@ public partial class CharacterView : Node3D
         float bend = _load != null ? 0.9f : gun ? 0f : 0.35f;
         Bend(_rightArm, _rightElbow, _rightHand, turn, bend, 0.05f, _rightShare);
         Hand(_grip, _rightElbow, _rightHand, turn, _rightShare, 0.07f);
+        _gripTurn = turn;
 
         turn = Basis.FromEuler(_bow ? new Vector3(1.35f, -0.6f, 0) : _shield != null ? new Vector3(1.25f, -0.75f, 0) : new Vector3(0.95f, -0.7f, 0));
         Bend(_leftArm, _leftElbow, _leftHand, turn, 0.45f, -0.05f, _leftShare);
         Hand(_strap, _leftElbow, _leftHand, turn, _leftShare, -0.08f);
+        _strapTurn = turn;
         _swing = Mathf.MoveToward(_swing, 0f, delta / SwingSeconds);
         _untilNext -= delta;
+    }
+
+    private Basis _gripTurn, _strapTurn;
+
+    /// <summary>What they hold stays in the hands while these are still on their way somewhere.</summary>
+    private void Follow()
+    {
+        Hand(_grip, _rightElbow, _rightHand, _gripTurn, _rightShare, 0.07f);
+        Hand(_strap, _leftElbow, _leftHand, _strapTurn, _leftShare, -0.08f);
     }
 
     /// <summary>Puts both hands on the oars, or on whatever else moves the boat.</summary>
@@ -1086,7 +1097,7 @@ public partial class CharacterView : Node3D
             "stone_spear" => One("spear-stone"), "fang_spear" => One("spear-stone", new Color(1f, 0.96f, 0.82f)), "iron_spear" => One("spear-iron"),
             "stone_sword" => One("sword-stone"), "iron_sword" => One("sword-iron"), "sky_sword" => One("sword-sky", glow: 0.35f), "found_blade" => One("sword-iron"), "glass_blade" => One("sword-stone", new Color(0.42f, 0.36f, 0.62f), 0.2f),
             "bow" => One("bow"), "matchlock" or "loaded_matchlock" => One("matchlock"), "grapple" => One("grapple"),
-            _ when kind.Rocket => One(kind.Id),
+            _ when kind.Rocket || kind.Flute => One(kind.Id),
             "staff_fire" => One("staff", new Color(1f, 0.55f, 0.4f), 0.5f), "staff_wind" => One("staff", new Color(0.6f, 1f, 0.85f), 0.5f),
             "staff_ward" => One("staff", new Color(0.65f, 0.75f, 1f), 0.5f), "staff_leap" => One("staff", new Color(1f, 0.9f, 0.5f), 0.5f),
             _ => null,
@@ -1265,7 +1276,7 @@ public partial class CharacterView : Node3D
     private void Take(ushort? item, GameData data, Find find)
     {
         (_held, _find) = (item, find);
-        _weapon = _bow = _staff = _large = false;
+        _weapon = _bow = _staff = _large = _flute = false;
         _engine = EngineDoes.None;
         _tool?.QueueFree();
         _tool = _tip = null;
@@ -1283,6 +1294,7 @@ public partial class CharacterView : Node3D
         _staff = kind.Spell != null || kind.Grapple > 0 || kind.Engine != null;
         _engine = kind.Engine?.Does ?? EngineDoes.None;
         _bow = kind.Bow != null;
+        _flute = kind.Flute;
         _large = kind.Loads != null || kind.Bow is { Gun: true };
         _weapon = kind.Weapon != null && !_bow && !_large && !_staff;
         if (kind.Tool == ToolKind.Rod)
@@ -1518,6 +1530,7 @@ public partial class CharacterView : Node3D
         (_mount as HorseModel)?.Step((float)delta, graze: false);
         (_mount as FlyerModel)?.Step((float)delta, _stands, Bucks);
         (_mount as BoatModel)?.Step((float)delta, rowed: true);
+        CountBreath((float)delta);
         bool changes = Changes();
         Move((float)delta);
         _steps.Step(this, _pace, _flags, _rides, _rolls > 0f, _down || Sits, (float)delta);
@@ -1526,7 +1539,10 @@ public partial class CharacterView : Node3D
         Vault((float)delta);
         if (_mount is BoatModel boat)
             Row(boat);
+        Flutes((float)delta);
         Flow((float)delta, changes);
+        if (_flowing)
+            Follow();
         // People on the road go from one thing to the next without a jerk.
         if (Flows)
         {
@@ -1542,6 +1558,7 @@ public partial class CharacterView : Node3D
             Handle((float)delta);
         }
         _body.Settle();
+        Lift((float)delta);
         Blow((float)delta);
         if (_burns != null && _engine is (EngineDoes.Jet or EngineDoes.Lift))
             Sounds.Keep(this, _engine == EngineDoes.Jet ? "engine-jet" : "engine-lift", _burns.GlobalPosition, 1f);

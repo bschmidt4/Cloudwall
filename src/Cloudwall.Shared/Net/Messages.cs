@@ -344,6 +344,10 @@ public enum MessageType : byte
     LightRocket = 183,
     /// <summary>Someone did that: which item, where, how many ticks until it flies up, and what decides how it bursts.</summary>
     RocketLit = 184,
+    /// <summary>Play a note on the flute in hand, or 0 to stop. See Flute.</summary>
+    PlayNote = 185,
+    /// <summary>Someone plays a note on their flute, or 0 if they stopped: who, and which. The player is only told about their own when something ended it.</summary>
+    NotePlayed = 186,
 }
 
 /// <summary>Why a legendary power did nothing here, or what it did.</summary>

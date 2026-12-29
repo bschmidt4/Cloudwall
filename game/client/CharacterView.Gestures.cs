@@ -9,7 +9,7 @@ public partial class CharacterView
     /// <summary>For how long they have been saying it.</summary>
     private double _says;
     private Stance _said;
-    private (Stance Does, bool Sits) _wasAt;
+    private (Stance Does, bool Sits, bool Plays) _wasAt;
     private bool _flowing;
     /// <summary>How high they were drawn when they began to sit down, kneel or get up.</summary>
     private float _afloatFrom;
@@ -25,7 +25,7 @@ public partial class CharacterView
     /// <summary>Comes before anything moves, as long as the body is still how it was drawn last.</summary>
     private bool Changes()
     {
-        var now = (Does, Sits);
+        var now = (Does, Sits, AtLips);
         if (now == _wasAt || Flows)
             return false;
         bool shown = _posed && Does != Stance.Stone && _wasAt.Does != Stance.Stone;

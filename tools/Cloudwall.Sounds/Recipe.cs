@@ -188,7 +188,7 @@ public sealed class Recipe
             + "https://creativecommons.org/publicdomain/zero/1.0/). Nobody asked for their names to be here. Thank you.\n\n");
         foreach (var (id, pack) in _file.Packs.OrderBy(p => p.Value.Title, StringComparer.OrdinalIgnoreCase))
             if (_file.Sounds.Where(s => s.From.Any(f => f.StartsWith(id + "/"))).Select(s => s.Name).Order().ToList() is var used && (used.Count > 0 || id is "meta-sound" or "vsco"))
-                text.Append($"{pack.Title}, by {pack.By}\n    {pack.Page}\n    {(used.Count > 0 ? string.Join(", ", used) : "the music")}\n");
+                text.Append($"{pack.Title}, by {pack.By}\n    {pack.Page}\n    {(used.Count > 0 ? string.Join(", ", used) : id == "vsco" ? "the music, flute" : "the music")}\n");
         System.IO.File.WriteAllText(Path.Combine(_root, "game", "licenses", "sounds.txt"), text.ToString());
     }
 }
