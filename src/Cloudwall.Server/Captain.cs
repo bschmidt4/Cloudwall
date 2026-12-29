@@ -16,6 +16,8 @@ internal static class Captain
     /// <summary>Slower than this counts as standing still.</summary>
     private const float Still = 1.5f;
     private const float FastEnough = 40f;
+    /// <summary>Whoever flies along with others only turns around for a place that is further behind than this.</summary>
+    private const float TurnsBack = 90f;
     /// <summary>As slow as a ship can go that still turns as well as it can.</summary>
     private const float SlowTurn = 3f;
 
@@ -31,14 +33,28 @@ internal static class Captain
         return new Course(way.Length() > 1f ? HeadingTo(way) : me.Yaw, FastEnough, goal.Y);
     }
 
-    /// <summary>Keeps to a place that moves, and looks the same way as whoever it belongs to.</summary>
-    public static Course Along(in Placed me, Vector3 place, Vector3 moving, float yaw)
+    /// <summary>Keeps to a place that moves, and looks the same way as whoever it belongs to once it is there.</summary>
+    /// <param name="lead">Whoever it belongs to, whom the ship must not get in the way of.</param>
+    /// <param name="room">How far it keeps from their middle.</param>
+    public static Course Along(in Placed me, Vector3 place, Vector3 moving, float yaw, Vector3 lead, float room)
     {
-        Vector2 speed = Flat(moving), to = Flat(place) + speed * 2f - Flat(me.Middle);
-        float fast = speed.Length();
-        if (to.Length() > InPlace / 2f + fast * 2f)
-            return new Course(HeadingTo(to), FastEnough, place.Y);
-        return new Course(yaw + Closer(yaw, to, 0.35f), Math.Clamp(Vector2.Dot(speed, Ahead(yaw)) + Vector2.Dot(to - speed * 2f, Ahead(yaw)) * 0.15f, -1f, FastEnough), place.Y);
+        Vector2 speed = Flat(moving), to = Flat(place - me.Middle), off = Flat(me.Middle - lead);
+        // A place behind it comes to it by itself if it only slows down. Turning around would take so long that they are far away afterwards.
+        Vector2 way = speed + to * 0.12f;
+        float near = off.Length();
+        if (near < room && near > 0.1f)
+            way += off / near * (room - near) * 0.3f;
+        // Unless it is far away, it therefore keeps going more or less their way.
+        Vector2 ahead = Ahead(yaw), across = new(-ahead.Y, ahead.X);
+        float beside = Vector2.Dot(way, across), on = Vector2.Dot(way, ahead);
+        if (to.Length() < TurnsBack && on < MathF.Abs(beside) * 0.5f)
+            way = across * beside + ahead * MathF.Abs(beside) * 0.5f;
+        float fast = MathF.Min(way.Length(), FastEnough);
+        if (fast < Still || to.Length() < 8f && near >= room)
+            return new Course(yaw + Closer(yaw, to, 0.35f), Math.Clamp(Vector2.Dot(way, Ahead(yaw)), -1f, FastEnough), place.Y);
+        // The slower it goes, the less room it takes to turn.
+        float heading = HeadingTo(way);
+        return new Course(heading, MathF.Abs(Turn(me.Yaw, heading)) > (near < room ? 1.6f : 0.8f) ? MathF.Min(fast, SlowTurn) : fast, place.Y);
     }
 
     /// <summary>Beside someone, with one side toward them, and as fast as they are.</summary>

@@ -552,7 +552,7 @@ public sealed partial class GameServer
         raider.Throttle = Captain.Throttle(course.Speed, flies.TopSpeed, (shape.Engines + shape.Sails * ship.Wind) / Math.Max(0.1f, (shape.Grams + ship.Cargo) / 1e6f));
         // Something else is in the way, such as another ship.
         if (ship.Blocked != Ways.None)
-            (raider.Height, raider.Throttle) = (1, (ship.Blocked & Ways.Level) != 0 ? -0.3f : raider.Throttle);
+            (raider.Height, raider.Throttle) = InTheWay(raider, me) ?? (1, (ship.Blocked & Ways.Level) != 0 ? -0.3f : raider.Throttle);
     }
 
     /// <summary>How they fly while they fight: around whoever hangs in the air, and beside whoever flies away.</summary>

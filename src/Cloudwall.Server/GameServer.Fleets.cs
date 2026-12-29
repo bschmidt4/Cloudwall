@@ -16,6 +16,8 @@ public sealed partial class GameServer
     private const int MostEscorts = 3;
     /// <summary>How far to the side of the large one they fly, and how far behind it. Those further back also keep further away.</summary>
     private const float EscortBeside = 42f, EscortBehind = 14f;
+    /// <summary>Nearer than this to the middle of the large one they get out of its way.</summary>
+    private const float EscortRoom = 34f;
     /// <summary>How much higher or lower than the large one they fly while they fight, and how much closer.</summary>
     private const float EscortAbove = 14f, EscortCloser = 0.8f;
     /// <summary>How fast the large one goes while it has nobody to hunt, so that the others keep up, and how fast while it waits for one of them.</summary>
@@ -117,7 +119,7 @@ public sealed partial class GameServer
     private Course Escort(Raider raider, in Placed me, Raider leader)
     {
         var lead = leader.Ship.Frame.Last.PlacedAt(CurrentTick + ShipHelm.Lead, Frames);
-        return Captain.Along(me, lead.Middle + EscortPlace(raider.Fleet!.Ships.IndexOf(raider), lead.Yaw), lead.Speed, lead.Yaw);
+        return Captain.Along(me, lead.Middle + EscortPlace(raider.Fleet!.Ships.IndexOf(raider), lead.Yaw), lead.Speed, lead.Yaw, lead.Middle, EscortRoom);
     }
 
     /// <summary>Slowly enough for all of the others.</summary>
@@ -126,8 +128,25 @@ public sealed partial class GameServer
         if (raider.Fleet == null)
             return course;
         Vector3 here = Under(raider.Ship).Middle;
-        bool late = MatesOf(raider).Any(m => !m.Hunts && Vector3.Distance(Under(m.Ship).Middle, here) > EscortBeside * 3f);
-        return course with { Speed = MathF.Min(course.Speed, late ? WaitingPace : FleetPace) };
+        bool late = MatesOf(raider).Any(m => !m.Hunts && Vector3.Distance(Under(m.Ship).Middle, here) > EscortBeside * 1.8f);
+        var me = Under(raider.Ship);
+        // Right in front of its bow, they get time to move out of the way.
+        bool ahead = MatesOf(raider).Any(m => me.ToLocal(Under(m.Ship).Middle) is { Z: < 0f and > -EscortRoom * 1.3f } at && MathF.Abs(at.X) < EscortRoom * 0.7f && MathF.Abs(at.Y) < EscortAbove * 1.5f);
+        return course with { Speed = MathF.Min(course.Speed, ahead ? 0f : late ? WaitingPace : FleetPace) };
+    }
+
+    /// <summary>How two who fly together get apart once they touch. The large one waits, and the small one goes under or over it: if both rose they would never get free.
+    /// Null if it is something else that is in the way.</summary>
+    private (int Height, float Throttle)? InTheWay(Raider raider, in Placed me)
+    {
+        Vector3 here = me.Middle;
+        if (MatesOf(raider).Where(m => Vector3.Distance(Under(m.Ship).Middle, here) < EscortRoom).MinBy(m => Vector3.Distance(Under(m.Ship).Middle, here)) is not { } mate)
+            return null;
+        if (LeaderOf(raider) == null)
+            return (0, 0f);
+        Vector3 at = me.ToLocal(Under(mate.Ship).Middle);
+        // Two small ones part as well: the one that is higher goes up.
+        return (at.Y > 0f || at.Y == 0f && raider.Ship.Id < mate.Ship.Id ? -1 : 1, at.Z < 0f ? -0.3f : 0.5f);
     }
 
     /// <summary>All who fly together and have nothing else to do go after the same one.</summary>

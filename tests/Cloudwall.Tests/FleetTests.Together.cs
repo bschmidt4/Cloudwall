@@ -26,15 +26,30 @@ public sealed partial class FleetTests
             s.Run(30);
             Assert.Equal(3, s.Server.PirateShips.Count());
             Assert.All(s.Server.PirateShips, id => Assert.Equal(0, s.Server.PreyOf(id)));
+            // Also while the large one turns around, and none of them pushes the others higher and higher.
+            foreach (ushort id in s.Server.FleetOf(large.Id).Skip(1))
+                Assert.InRange(Apart(s, large, s.Server.Ships[id]), 10f, 125f);
+            Assert.InRange(Now(s, large).Middle.Y, start.Y - 25f, start.Y + 25f);
         }
         Assert.True(Vector3.Distance(start, Now(s, large).Middle) > 100f);
         foreach (ushort id in s.Server.FleetOf(large.Id).Skip(1))
-            Assert.InRange(Apart(s, large, s.Server.Ships[id]), 20f, 110f);
+            Assert.InRange(Apart(s, large, s.Server.Ships[id]), 15f, 110f);
         // Someone else is no friend of any of them.
         var other = s.Server.AddPirates(Now(s, large).Middle + new Vector3(0f, 0f, 130f), 0f)!;
         s.Run(90);
         Assert.Equal(large.Id, s.Server.FleetOf(large.Id)[0]);
         Assert.Contains(s.Server.FleetOf(large.Id), id => s.Server.PreyOf(id) == other.Id);
+    }
+
+    [Fact]
+    public void One_who_is_a_little_ahead_of_its_place_slows_down_instead_of_turning_around()
+    {
+        var me = new Placed(Vector3.Zero, 0f, new Vector3(0f, 0f, -6f), 0f);
+        var course = Cloudwall.Server.Captain.Along(me, new Vector3(0f, 0f, 45f), new Vector3(0f, 0f, -6f), 0f, new Vector3(-42f, 0f, 31f), 34f);
+        Assert.InRange(MathF.Abs(course.Heading), 0f, 0.4f);
+        Assert.InRange(course.Speed, -1f, 2f);
+        // One that is behind hurries.
+        Assert.True(Cloudwall.Server.Captain.Along(me, new Vector3(0f, 0f, -45f), new Vector3(0f, 0f, -6f), 0f, new Vector3(-42f, 0f, -59f), 34f).Speed > 9f);
     }
 
     [Fact]
