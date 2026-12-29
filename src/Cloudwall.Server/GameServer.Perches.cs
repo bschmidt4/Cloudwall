@@ -115,7 +115,7 @@ public sealed partial class GameServer
     }
 
     /// <summary>Whether something could follow someone where they are.</summary>
-    private bool MayFollow(ServerPlayer p) => p.State is { Down: 0, Gliding: false } && p.Steed == null && !p.Asleep && Stays(p.State.Frame) && !(p.State.Frame == 0 && Underground(p.World));
+    private bool MayFollow(ServerPlayer p) => p.Watches == null && p.State is { Down: 0, Gliding: false } && p.Steed == null && !p.Asleep && Stays(p.State.Frame) && !(p.State.Frame == 0 && Underground(p.World));
 
     private void KeepClose(ServerPlayer p)
     {

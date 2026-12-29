@@ -29,7 +29,7 @@ public sealed partial class GameServer
             if (party.Shop is { Offer: { } offer } shop && !StillOffers(party, shop, offer))
                 shop.Look(null);
             if (party is { Folk: Shared.World.Towns.IslandFolk.Generous, Shop: { } its })
-                foreach (var p in _byPeer.Values)
+                foreach (var p in _players.Values)
                     if (IsAt(p, party, its) && WontDeal(p, party) == null)
                         Present(p, party);
         }

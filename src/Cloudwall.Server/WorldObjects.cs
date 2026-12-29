@@ -889,6 +889,12 @@ public sealed partial class WorldObjects
                 (item.Anchor, item.StillTicks) = (report.Pose, 0);
             if (item.Moving)
             {
+                // Nothing can be nowhere, and a world with such a thing in it could not be saved.
+                if (!float.IsFinite(report.Pose.Position.LengthSquared()) || !float.IsFinite(report.Pose.Rotation.LengthSquared()))
+                {
+                    _ended.Add(item.Id);
+                    continue;
+                }
                 (item.Velocity, item.Turning) = (report.Velocity, report.Turning);
                 item.Pose = report.Pose;
                 _grid.Set(item.Id, item.Pose.Position);
@@ -1067,7 +1073,7 @@ public sealed partial class WorldObjects
     {
         _ended.Clear();
         foreach (uint id in viewer.Known.Keys)
-            if (Vector3.DistanceSquared(_items[id].Pose.Position, at) > Leave * Leave)
+            if (!_items.TryGetValue(id, out var known) || Vector3.DistanceSquared(known.Pose.Position, at) > Leave * Leave)
                 _ended.Add(id);
         foreach (uint id in _ended)
             viewer.Known.Remove(id);

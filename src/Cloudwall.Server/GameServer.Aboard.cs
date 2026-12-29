@@ -81,7 +81,7 @@ public sealed partial class GameServer
         for (float t = 0f; t < seconds; t += step)
         {
             Vector3 next = at + velocity * step;
-            if (_collision.Ray(at, next, out var hit, out ushort ship))
+            if (next != at && _collision.Ray(at, next, out var hit, out ushort ship))
                 // From just before it, or what hits the side of a hull would end up inside of it.
                 return ship == 0 ? null : (ship, hit - Vector3.Normalize(next - at) * 0.1f);
             (at, velocity) = (next, velocity - new Vector3(0f, gravity * step, 0f));

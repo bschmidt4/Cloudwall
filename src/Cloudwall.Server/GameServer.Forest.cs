@@ -86,7 +86,7 @@ public sealed partial class GameServer
             // Whoever or whatever is in the way only delays it, unless it is in a cellar or tunnel below.
             float above = at.Y - GrowRoom;
             if (ForestRules.Check(_terrain.Map, Builds, Crops, x, z, id) == BuildProblem.None && Objects?.IsClear(at, GrowRoom, above) != false
-                && !_players.Values.Any(p => p.World.Y > above && new Vector2(p.World.X - x, p.World.Z - z).LengthSquared() < GrowRoom * GrowRoom))
+                && !People.Any(p => p.World.Y > above && new Vector2(p.World.X - x, p.World.Z - z).LengthSquared() < GrowRoom * GrowRoom))
                 SetTree(id, seedling with { Grown = true, Y = at.Y });
         }
     }

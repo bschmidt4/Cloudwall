@@ -369,6 +369,8 @@ public sealed partial class GameServer
             _backSoon[player.Key] = CurrentTick;
         FallAsleep(player);
         TellClan(_book.ClanOf(player.Key));
+        // A fire or an arrow of theirs may still be about, and what becomes of that is nothing to whoever gets this connection next.
+        player.Peer = NoPeer;
     }
 
     private void OnPacket(int peer, ReadOnlySpan<byte> data)

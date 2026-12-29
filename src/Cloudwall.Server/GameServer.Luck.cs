@@ -328,7 +328,7 @@ public sealed partial class GameServer
                     herd.Stun(c, CurrentTick, SimConfig.TickRate + 4);
             return;
         }
-        foreach (var p in _byPeer.Values)
+        foreach (var p in _players.Values)
         {
             if (p.Vitals.Dead || Vector3.Distance(p.World, at) > rules.BoxReach || tune is not (Tune.Haste or Tune.Mend) && _options.Data.Combat is { } combat && InPeace(p, combat))
                 continue;

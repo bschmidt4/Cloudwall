@@ -307,4 +307,42 @@ public sealed class ReviewTests : IDisposable
         }
         Assert.False(string.IsNullOrEmpty(reason));
     }
+
+    /// <summary>What was taken away in the same moment as the one who was watched left, the watcher never heard of, and the server stopped soon after.</summary>
+    [Fact]
+    public void Things_may_disappear_while_someone_who_is_watched_leaves()
+    {
+        var land = GatherTests.Land.Starts[0];
+        var s = new GatherTests.Session(new System.Numerics.Vector3(land.X, GatherTests.Land.HeightAt((int)land.X, (int)land.Z) + 0.1f, land.Z), data: LivingTests.Real, keys: true);
+        var ann = s.Join("Ann");
+        var boss = s.Join("Boss");
+        ann.GiveItem(LivingTests.Real.Find("stone")!.Index, 5);
+        s.Run(5);
+        ann.DropItem(ann.Pack.Slots.ToList().FindIndex(i => !i.Empty), 5);
+        s.Run(40);
+        boss.Ask(AdminWish.Watch, "Ann");
+        s.Run(60);
+        uint drop = Assert.Single(boss.Objects.Values, o => o.Kind == Shared.Sim.ObjectKind.Drop).Id;
+        s.Clients.Remove(ann);
+        s.Net.ServerEnd.Disconnect(0, "");
+        s.Objects.Remove(drop);
+        s.Run(120);
+        Assert.Equal(0u, boss.Watching.Id);
+        Assert.DoesNotContain(drop, boss.Objects.Keys);
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1", "127.0.0.1", 7777)]
+    [InlineData(" example.org:7800 ", "example.org", 7800)]
+    [InlineData("example.org:", "example.org:", 7777)]
+    [InlineData("example.org:0", "example.org:0", 7777)]
+    [InlineData("::1", "::1", 7777)]
+    [InlineData("[::1]", "::1", 7777)]
+    [InlineData("[::1]:7800", "::1", 7800)]
+    [InlineData("2001:db8::7800", "2001:db8::7800", 7777)]
+    public void An_address_may_have_a_port(string address, string host, int port) => Assert.Equal((host, port), LiteNetTransport.Split(address, 7777));
+
+    /// <summary>The guides for hosts say so as well.</summary>
+    [Fact]
+    public void The_usual_port_is_the_one_in_the_guides() => Assert.Equal(7777, SimConfig.DefaultPort);
 }

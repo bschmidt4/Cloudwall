@@ -304,6 +304,9 @@ public sealed partial class GameServer
             {
                 // Someone else may have joined as them, from a new connection.
                 string name = p.Watches.Name;
+                // What was taken away in this very moment they would never hear of again.
+                _viewerPeer = p.Peer;
+                Objects?.SendChanges(p.Objects, p.World, _writer, _sendToViewer);
                 StopWatching(p);
                 _writer.Begin(MessageType.Notice).String($"{name} is not here any more.");
                 Send(p.Peer, Delivery.Reliable);

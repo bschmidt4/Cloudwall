@@ -20,7 +20,8 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>Moves a player may catch up on after a network hiccup. Caps what a speed hack can gain.</summary>
     private const float MaxBudget = 6f;
 
-    public readonly int Peer = peer;
+    /// <summary>Their connection, until they leave. Numbers are used again, so afterwards theirs may belong to somebody else.</summary>
+    public int Peer = peer;
     public readonly uint Id = id;
     public readonly string Name = name;
     /// <summary>Identifies the player in saves, whatever capitals they typed.</summary>
