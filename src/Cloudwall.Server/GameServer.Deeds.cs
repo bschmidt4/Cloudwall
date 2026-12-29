@@ -74,7 +74,8 @@ public sealed partial class GameServer
                     Begin(p, deed, kind, who?.World ?? PlaceOf(beast!, CurrentTick, CurrentTick), input.YawRadians, who, beast);
                 break;
             case DeedShape.Aimed or DeedShape.Far:
-                Begin(p, deed, kind, LooksTo(p, input, kind.Far), input.YawRadians);
+                Vector3 there = LooksTo(p, input, kind.Far, out ushort deck);
+                Begin(p, deed, kind, there, input.YawRadians, deck: deck);
                 break;
             default:
                 Begin(p, deed, kind, p.World, input.YawRadians);
@@ -82,9 +83,10 @@ public sealed partial class GameServer
         }
     }
 
-    private Act Begin(ServerPlayer p, Deed deed, SpellKind kind, Vector3 at, float yaw, ServerPlayer? who = null, WorldCreatures.Creature? beast = null)
+    /// <param name="deck">The ship that it happens on, which carries it along, or 0.</param>
+    private Act Begin(ServerPlayer p, Deed deed, SpellKind kind, Vector3 at, float yaw, ServerPlayer? who = null, WorldCreatures.Creature? beast = null, ushort deck = 0)
     {
-        ushort frame = who?.State.Frame ?? beast?.Frame ?? (at == p.World ? p.State.Frame : Frames.IslandFor(at, p.State.Frame, CurrentTick));
+        ushort frame = who?.State.Frame ?? beast?.Frame ?? (deck != 0 ? deck : at == p.World ? p.State.Frame : Frames.IslandFor(at, p.State.Frame, CurrentTick));
         Placed on = Frames.At(frame, CurrentTick);
         uint starts = CurrentTick + (uint)MathF.Round(kind.Warns * SimConfig.TickRate);
         var act = new Act(_nextAct++, p, deed, kind)
@@ -107,13 +109,13 @@ public sealed partial class GameServer
     private Vector3 PlaceOf(Act act) => act.Follows ? act.By.World : Frames.At(act.Frame, CurrentTick).ToWorld(act.At);
     private float YawOf(Act act) => Frames.At(act.Frame, CurrentTick).FacingOut(act.Yaw);
 
-    /// <summary>The ground where someone looks, no further away than this.</summary>
-    private Vector3 LooksTo(ServerPlayer p, in PlayerInput input, float far)
+    /// <summary>The ground where someone looks, no further away than this, and which ship that is part of.</summary>
+    private Vector3 LooksTo(ServerPlayer p, in PlayerInput input, float far, out ushort deck)
     {
         Vector3 eyes = Eyes(p), way = CannonRules.Way(input.YawRadians, input.PitchRadians), to = eyes + way * far;
         if (_collision.Ray(eyes, to, out var hit))
             to = hit - way * 0.3f;
-        return _collision.Ray(to + new Vector3(0f, 0.3f, 0f), to - new Vector3(0f, 30f, 0f), out var ground) ? ground : to;
+        return _collision.Ray(to + new Vector3(0f, 0.3f, 0f), to - new Vector3(0f, 30f, 0f), out var ground, out deck) ? ground : to;
     }
 
     /// <summary>Whoever or whatever someone looks at, or neither.</summary>
