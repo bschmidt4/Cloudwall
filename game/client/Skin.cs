@@ -118,6 +118,9 @@ public static class Skin
         return icon;
     }
 
+    /// <summary>A picture out of shapes on a field of 24 by 24, this large.</summary>
+    public static Texture2D Drawn(string shapes, int size) => Svg($"<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'>{shapes}</svg>", size / 24f);
+
     private static ImageTexture Svg(string text, float scale)
     {
         var image = new Image();

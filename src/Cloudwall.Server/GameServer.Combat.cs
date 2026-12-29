@@ -189,6 +189,7 @@ public sealed partial class GameServer
         // Both take calm.
         StopMaking(p);
         EndLine(p);
+        EndGesture(p, tell: true);
         _writer.Begin(MessageType.Hurt).Byte((byte)cause);
         _writer.Byte((byte)Math.Clamp(MathF.Ceiling(amount), 1f, 255f));
         _writer.Bool(from != null);

@@ -173,6 +173,18 @@ public partial class Puppet : Node3D
 
     private Quaternion[] _shown = [], _behind = [];
     private float _eased = 1f, _easing = 1f;
+    /// <summary>How far it has flowed into what it does now: 1 once it is there.</summary>
+    public float Easing => _eased;
+
+    /// <summary>Keeps how it stands right now, for an <see cref="Ease"/> that begins with this frame.</summary>
+    public void Remember()
+    {
+        int count = _bones.GetBoneCount();
+        if (_shown.Length != count)
+            (_shown, _behind) = (new Quaternion[count], new Quaternion[count]);
+        for (int i = 0; i < count; i++)
+            _shown[i] = _bones.GetBonePoseRotation(i);
+    }
 
     /// <summary>
     /// Lets the body flow from one thing it does into the next. When something changes, it goes on from how it was, and what is left between both

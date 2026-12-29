@@ -17,6 +17,8 @@ public enum Buttons : ushort
     Dodge = 32,
     /// <summary>The power from a strange fruit.</summary>
     Gift = 64,
+    /// <summary>Turn to where they look while they stand, to show something to whoever is there.</summary>
+    Face = 128,
 }
 
 /// <summary>One tick of what a player is pressing. This is the only way a client can influence movement.</summary>

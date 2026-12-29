@@ -171,6 +171,8 @@ public sealed partial class WorldCreatures
     /// <summary>What villagers do, unless their island has a way of its own: the shy run from strangers, the friendly stop and turn to them, and the haughty go on as if nobody was there.</summary>
     private void Mingle(Party party, Creature c, uint tick, Vector2 here, IReadOnlyList<Vector3> people)
     {
+        if (Answers(party, c, tick, here))
+            return;
         if (Keeps(party, c, tick, here))
             return;
         if (c.Odd != null)
@@ -182,6 +184,8 @@ public sealed partial class WorldCreatures
         if (party.Villagers.Contains(c) && Live(party, c, tick, here))
             return;
         var (near, distance) = party.Folk == IslandFolk.Haughty ? (default, float.MaxValue) : NearestTo(here, people);
+        if (party.Folk == IslandFolk.Shy && Trusts(party, c, tick, here))
+            return;
         if (party.Folk == IslandFolk.Shy && distance < Fears)
             Shrink(c, tick, here, near, distance);
         else if (party.Folk == IslandFolk.Thievish && c.Id % 2 == 0 && (distance < Follows || tick < c.RunsUntil))

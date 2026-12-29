@@ -131,6 +131,9 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public FishingLine Line;
     public Vector3 CastFrom;
     public uint LineUntil, NextCastTick, NextPlantTick;
+    /// <summary>What they say without words, since when, and when they can begin another one.</summary>
+    public Gesture Gesture;
+    public uint GestureSince, NextGestureTick;
     /// <summary>When a log can hurt them again. Otherwise one that rolls over them would do so in every tick.</summary>
     public uint NextCrushTick;
     /// <summary>When they may touch a stone of a puzzle again.</summary>

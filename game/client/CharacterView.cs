@@ -371,7 +371,9 @@ public partial class CharacterView : Node3D
             Under((_statue = !_statue) ? Spell.Stone : Spell.None);
         float tilt = Is(MoveFlags.Staggered) ? 0.3f : Astride && Is(MoveFlags.Sprinting) ? -0.3f : Is(MoveFlags.Gliding) ? -0.35f : Is(MoveFlags.Climbing) ? -0.07f : 0f;
         // Stretched out they lie at the surface, not as deep as their feet were.
-        _afloat = Mathf.MoveToward(_afloat, Sits ? -0.38f : Does == Stance.Kneels ? -0.42f : Does == Stance.Dances ? 0.09f * Mathf.Abs(Mathf.Sin(_busy * 5.5f)) : Is(MoveFlags.Swimming) && _rides == null && _body.Clip == "swim" ? 0.8f : 0f, delta * 1.5f);
+        float floats = Sits ? -0.38f : Does == Stance.Kneels ? -0.42f : Does == Stance.Dances ? 0.09f * Mathf.Abs(Mathf.Sin(_busy * 5.5f)) : Is(MoveFlags.Swimming) && _rides == null && _body.Clip == "swim" ? 0.8f : 0f;
+        // Down and up again as fast as the legs fold
+        _afloat = Turning ? Mathf.Lerp(_afloatFrom, floats, Mathf.SmoothStep(0f, 1f, _body.Easing)) : Mathf.MoveToward(_afloat, floats, delta * 1.5f);
         float grows = Deed.Size(_under);
         if (_grown != grows)
         {
@@ -419,6 +421,7 @@ public partial class CharacterView : Node3D
         Steady(delta);
         if (Does is Stance.Dances or Stance.Works or Stance.Kneels || _toils > 0f)
             Busy(delta);
+        Speak(delta);
         Tender(delta);
         if (!Astride)
             return;
@@ -668,10 +671,10 @@ public partial class CharacterView : Node3D
         // Along the way they walk. The end that will stand on the ground is in front, and what will be its front is above, so that they only have to tip it down.
         _load = new CaseModel(whose, main, second) { Transform = new Transform3D(new Basis(Vector3.Back, 0.07f) * new Basis(Vector3.Back, Vector3.Down, Vector3.Right), new Vector3(0.37f, 0.92f, 0.02f)) };
         _lean.AddChild(_load);
+        Again();
     }
 
     /// <summary>What their left and right hand have hold of, in the world.</summary>
-        Again();
     public (Vector3? Left, Vector3? Right) Handles;
     /// <summary>Whether they reach under something, and shouldn't bend over it.</summary>
     public bool Ducks;
@@ -1203,9 +1206,6 @@ public partial class CharacterView : Node3D
         static StandardMaterial3D Sheen(Color color) => new() { AlbedoColor = color, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
     }
 
-    private static void Fade(Node node, float away)
-    {
-        if (node is GeometryInstance3D shape)
     /// <summary>What lies over all of them now because of a power.</summary>
     private Material? _over;
     private bool _faded, _covered;
@@ -1223,6 +1223,9 @@ public partial class CharacterView : Node3D
         _covered = _over != null;
     }
 
+    private static void Fade(Node node, float away)
+    {
+        if (node is GeometryInstance3D shape)
             shape.Transparency = away;
         foreach (var child in node.GetChildren())
             Fade(child, away);
@@ -1254,15 +1257,15 @@ public partial class CharacterView : Node3D
     {
         if (item == _held && find == _find)
             return;
-        (_held, _find) = (item, find);
-        _weapon = _bow = _staff = _large = false;
-        _engine = EngineDoes.None;
         Take(item, data, find);
         Again();
     }
 
     private void Take(ushort? item, GameData data, Find find)
     {
+        (_held, _find) = (item, find);
+        _weapon = _bow = _staff = _large = false;
+        _engine = EngineDoes.None;
         _tool?.QueueFree();
         _tool = _tip = null;
         if (item is not { } index || index >= data.Items.Count)
@@ -1418,10 +1421,10 @@ public partial class CharacterView : Node3D
                 _clothes.Add(light);
             }
         }
+        Again();
     }
 
     private static ulong _uploaded;
-        Again();
     /// <summary>Whether nobody else gave new meshes to the graphics card for this picture.</summary>
     private static bool MayUpload()
     {
@@ -1473,10 +1476,10 @@ public partial class CharacterView : Node3D
             _sewn = _body.Dress(clothes.Clothes);
         (_blows, _binds) = (clothes is { Blows: true }, clothes is { Binds: true });
         _blown = Vector3.Zero;
+        Again();
     }
 
     /// <summary>Capes stay behind whoever moves, and rise when they fall.</summary>
-        Again();
     private void Blow(float delta)
     {
         if (!_blows || _sewn == null)
@@ -1514,6 +1517,7 @@ public partial class CharacterView : Node3D
         (_mount as HorseModel)?.Step((float)delta, graze: false);
         (_mount as FlyerModel)?.Step((float)delta, _stands, Bucks);
         (_mount as BoatModel)?.Step((float)delta, rowed: true);
+        bool changes = Changes();
         Move((float)delta);
         _steps.Step(this, _pace, _flags, _rides, _rolls > 0f, _down || Sits, (float)delta);
         Reach((float)delta);
@@ -1521,6 +1525,7 @@ public partial class CharacterView : Node3D
         Vault((float)delta);
         if (_mount is BoatModel boat)
             Row(boat);
+        Flow((float)delta, changes);
         // People on the road go from one thing to the next without a jerk.
         if (Flows)
         {

@@ -88,9 +88,9 @@ public sealed partial class WorldCreatures
         if (off > 0.6f)
             Follow(c, tick, here, place, 0f, Math.Clamp(MathF.Max(guest.Pace, off * 1.5f), 1f, 7f), Stance.Free);
         else if (guest.Facing is { } facing)
-            Face(c, tick, here, facing);
+            Face(c, tick, here, facing, guest.Says.Stance());
         else
-            Eye(c, tick, here, guest.Flat);
+            Eye(c, tick, here, guest.Flat, guest.Says.Stance());
     }
 
     /// <summary>In rows of three around the square. From time to time they halt, and turn on the spot, all at once.</summary>

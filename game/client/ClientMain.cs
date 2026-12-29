@@ -165,6 +165,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _session.Caught += kind => _hud.Say($"You pulled out a {kind.Name.ToLowerInvariant()}!", 3f);
         var quickBar = new QuickBar(_session);
         _hud.AddChild(quickBar);
+        _hud.AddChild(_gestures);
         AddChild(_arrows = new ArrowField(_session));
         AddChild(_fires = new FireField(_session.Frames.Fires));
         AddChild(_islands = new IslandField(_session));
@@ -402,6 +403,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "rower" or "passenger" or "stabler" ? new RidePilot(_session, role)
                     : role is "merchant" or "debtor" ? new TradePilot(_session, role, _trade, Prompt)
                     : role is "customer" or "nightowl" or "stallgoer" or "stroller" ? new ShopPilot(_session, role, _stalls, _trade, Prompt)
+                    : role is "gesturer" or "audience" ? new GesturePilot(_session, role, () => _others.Values.FirstOrDefault(), _gestures)
                     : role is "avenger" ? new BanditPilot(_session, Prompt, () => _hud.Jobs.Text)
                     : role is "shipwright" or "stowaway" or "salvager" ? new ShipwrightPilot(_session, role)
                     : role == "deckhand" ? new ShipPilot(_session, args.Get("name", ""), args.Get("deckhands", 4), _ships)
@@ -461,6 +463,15 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
     public override void _UnhandledInput(InputEvent e)
     {
+        if (_gestures.Open && e is InputEventMouse)
+        {
+            // The world holds still meanwhile.
+            if (e is InputEventMouseMotion over)
+                _gestures.Move(over.Relative);
+            else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right or MouseButton.Middle })
+                Gesticulate(_gestures.End());
+            return;
+        }
         if (e is InputEventMouseMotion motion && Input.MouseMode == Input.MouseModeEnum.Captured)
         {
             var turn = motion.Relative * MouseSensitivity * Settings.MouseSpeed;
@@ -773,6 +784,30 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _session.SoarOn((way.LimitLength() * (Controls.Held(Key.Shift) ? SoarFast : SoarSpeed) * dt).ToShared());
     }
 
+    private readonly GestureWheel _gestures = new();
+
+    /// <summary>Whether the player can say something without words now. Traders and the pack need the mouse for themselves.</summary>
+    private bool MayGesture => _session.Joined && Controlling && !Lying && !Bodiless && !_steers && GetWindow().HasFocus();
+
+    private void Gesticulate(Gesture gesture)
+    {
+        // A click that chose something must not strike as well.
+        _ignoreClick = true;
+        if (gesture != Gesture.None)
+            _session.Say(gesture);
+    }
+
+    /// <summary>Letting go of the key does what was chosen. Whoever leaves the window or falls over meanwhile chose nothing.</summary>
+    private void KeepWheel()
+    {
+        if (!_gestures.Open)
+            return;
+        if (!MayGesture && !_gestures.Stays)
+            _gestures.End();
+        else if (!Controls.Held(Key.Alt) && !_gestures.Stays)
+            Gesticulate(_gestures.End());
+    }
+
     private void OnKey(Key key)
     {
         if (_menu?.Visible == true)
@@ -799,6 +834,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             if (key is Key.Escape or Key.B or Key.Tab)
                 ShowBuilder(false);
+        }
+        else if (key == Key.Alt)
+        {
+            if (MayGesture)
+                _gestures.Begin();
         }
         else if (key == Key.Minus && _session.Joined && !_pack.Visible)
             ShowProblem(true);
@@ -1583,12 +1623,15 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (Controls.Held(Key.C)) buttons |= Buttons.Gift;
         _guarding = Input.IsMouseButtonPressed(MouseButton.Right) && (_guarding || !_ignoreClick && Controlling && Guardable);
         if (lowers || _guarding && Controlling) buttons |= Buttons.Guard;
-        if (Input.IsMouseButtonPressed(MouseButton.Left) && !_ignoreClick && Controlling) buttons |= Buttons.Attack;
+        if (Input.IsMouseButtonPressed(MouseButton.Left) && !_ignoreClick && Controlling && !_gestures.Open) buttons |= Buttons.Attack;
         return (new Vector2(Axis(Key.D, Key.A), Axis(Key.W, Key.S)), _yaw, buttons);
     }
 
     /// <summary>What the player was last told about waiting.</summary>
     private (int, int) _inLine;
+
+    /// <summary>What someone does with their body who says that.</summary>
+    private static (Stance Does, bool Sits) Said(Gesture gesture) => gesture == Gesture.Sit ? (Stance.Free, true) : (gesture.Stance(), false);
 
     /// <summary>The last thing before all of it is drawn.</summary>
     private void Rock(double now, double real, double view, ushort mine, float passed)
@@ -1643,6 +1686,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         // For everything that has nothing to do with where islands are
         double real = _session.ServerTick(renderClock);
 
+        KeepWheel();
         var state = _session.Predicted;
         // Whoever crosses to an island is measured from there from now on.
         double then = now - blend;
@@ -1692,6 +1736,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             mirrored.Wear(Worn(WornOn.Head), Dress.Of(_session.Pack), Worn(WornOn.Arm), _session.Data, _session.Pack.Worn[(int)WornOn.Arm - 1].Find, _session.Pack.Worn[(int)WornOn.Head - 1].Find);
         }
         _self.Under(Deed.Seen(state));
+        (_self.Does, _self.Sits) = Said(_session.Gesture);
         _self.Tread(local.ToGodot(), state.Facing, state.Frame, (float)delta);
         _self.Pose(facing, state.Flags, swings: false);
 
@@ -1733,6 +1778,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             other.Wear(entity.Head, entity.Dress, entity.Arm, _session.Data, entity.Shield, entity.Hat);
             other.Under(entity.Under);
             other.Shine(state.Under(Spell.Keen) && other.Position.DistanceTo(_self.Position) <= (_session.GiftKind?.Reach ?? 0f));
+            (other.Does, other.Sits) = Said(entity.Gesture);
             other.Tread(pose.Position.ToGodot(), pose.Facing, pose.Frame, (float)delta);
             other.Pose(under.FacingOut(pose.Facing), MoveState.FromSeen(pose.Flags), swings: true);
             other.ShowName(!Deed.Hides(entity.Under) && other.Position.DistanceSquaredTo(_camera.Position) < NameRange * NameRange);
@@ -1843,7 +1889,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         ShowWeather(real, (float)delta);
         _hud.ShowVitals(_session.Vitals, _session.Weather, (float)_clock, BreathesPoison(real), _session.Trouble);
         _hud.Jobs.Text = _pack.Visible ? "" : Lines(_pirates.Reminder(_session.ServerTick(_clock), at => _trade.Where(at, _yaw)), _happenings.Reminder(at => _trade.Where(at, _yaw)), _trade.Reminder(_yaw), _clock < _spots.Until ? ShipField.Tell(_spots.All, at => _trade.Where(at, _yaw)) : "");
-        _hud.Prompt.Text = Prompt() is { Length: > 0 } prompt ? Controls.Say(prompt) : _emptied && !_pack.Visible ? "This chest is empty" : "";
+        _hud.Prompt.Text = _gestures.Open ? "" : Prompt() is { Length: > 0 } prompt ? Controls.Say(prompt) : _emptied && !_pack.Visible ? "This chest is empty" : "";
         if (_tried.Id != 0 && _clock > _tried.Until)
         {
             if (_session.Objects.ContainsKey(_tried.Id))

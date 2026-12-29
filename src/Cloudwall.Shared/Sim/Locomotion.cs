@@ -346,6 +346,8 @@ public static partial class Locomotion
             wish = new Vector3(s.Velocity.X, 0f, s.Velocity.Z) is var going && going.LengthSquared() > 1f ? Vector3.Normalize(going) * (DodgeSpeed * WadeFactor(depth) * s.Pace) : default;
         else if (move != Vector2.Zero && s.Dodge == 0)
             s.Facing = MathF.Atan2(-wish.X, -wish.Z);
+        else if ((input.Buttons & Buttons.Face) != 0 && s.Grounded && s.Dodge == 0)
+            s.Facing = TurnTo(s.Facing, input.YawRadians, 7f * dt);
         // Whoever fights keeps looking at the other, whichever way they step.
         if (s.Windup > 0 || s.Guarded > 0)
             s.Facing = input.YawRadians;

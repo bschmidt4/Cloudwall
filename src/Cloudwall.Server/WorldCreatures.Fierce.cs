@@ -22,7 +22,8 @@ public sealed partial class WorldCreatures
     /// <param name="Elsewhere">Whether they are near the ship of a crew, but not on it.</param>
     /// <param name="Does">What they are doing that others in a fight should know.</param>
     /// <param name="Pace">How fast they move over the ground they are on.</param>
-    public readonly record struct Person(uint Id, Vector3 At, bool Safe = false, uint Cave = 0, bool Glides = false, float Hidden = 0f, float? Facing = null, ItemKind? Offers = null, bool Elsewhere = false, Act Does = Act.None, float Pace = 0f)
+    /// <param name="Says">What they say without words, and since when.</param>
+    public readonly record struct Person(uint Id, Vector3 At, bool Safe = false, uint Cave = 0, bool Glides = false, float Hidden = 0f, float? Facing = null, ItemKind? Offers = null, bool Elsewhere = false, Act Does = Act.None, float Pace = 0f, Gesture Says = Gesture.None, uint SaysSince = 0)
     {
         /// <summary>Whether they look roughly at a place.</summary>
         public bool Watches(Vector2 at)
@@ -53,9 +54,9 @@ public sealed partial class WorldCreatures
         public bool Lands { get; internal set; }
         /// <summary>Whether it only comes out at night.</summary>
         internal bool AtNight;
-        /// <summary>It does nothing else until then.</summary>
         /// <summary>Whether it came out of nowhere. Then no other one takes its place once it is gone.</summary>
         internal bool Conjured;
+        /// <summary>It does nothing else until then.</summary>
         internal uint Busy;
         /// <summary>When its blow comes, or 0.</summary>
         internal uint StrikeAt;

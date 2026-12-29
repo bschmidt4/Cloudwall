@@ -151,4 +151,6 @@ public enum TradeResult : byte
     NeedsArrow,
     /// <summary>Someone else is selling them something.</summary>
     Occupied,
+    /// <summary>Someone bowed to those who look past everyone, danced or prayed along, or sat still until the shy were no longer afraid. Each gets a present.</summary>
+    Noticed, DancedAlong, PrayedAlong, Trusted,
 }

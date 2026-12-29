@@ -37,6 +37,8 @@ public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null
     public Ridden? Rides { get; internal set; }
     /// <summary>Their fishing line.</summary>
     public FishingLine Line { get; internal set; }
+    /// <summary>What they say without words right now.</summary>
+    public Gesture Gesture { get; internal set; }
     /// <summary>Which island the hook of their rope holds on to and where on it, or null without one.</summary>
     public (ushort Frame, Vector3 At)? Rope { get; internal set; }
     /// <summary>Whether the player doesn't want to hear them.</summary>
@@ -186,6 +188,30 @@ public sealed class ClientSession : IDisposable
 
     /// <summary>What people have planted nearby. Null on worlds without ground.</summary>
     public CropMap? Crops { get; private set; }
+    /// <summary>What the local player says without words, since when, and when they can say something else, in seconds.</summary>
+    private (Gesture Is, double Since) _gesture;
+    private double _nextGesture;
+
+    /// <summary>What the local player says without words right now. It begins at once, and ends as it does on the server.</summary>
+    public Gesture Gesture => _gesture.Is;
+
+    /// <summary>Begins a gesture, or ends one. Returns false if they can't do that now.</summary>
+    public bool Say(Gesture gesture)
+    {
+        if (gesture != Gesture.None && (_now < _nextGesture || !Gestures.Allows(Predicted)) || gesture == Gesture.None && _gesture.Is == Gesture.None)
+            return false;
+        (_gesture, _nextGesture) = ((gesture, _now), _now + Gestures.RestTicks * SimConfig.TickDelta);
+        _writer.Begin(MessageType.Gesture).Byte((byte)gesture);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+        return true;
+    }
+
+    private void KeepGesture()
+    {
+        if (_gesture.Is != Gesture.None && (!Gestures.Allows(Predicted) || _gesture.Is.Ticks() is > 0 and var ticks && _now - _gesture.Since >= ticks * SimConfig.TickDelta))
+            _gesture = default;
+    }
+
     /// <summary>The local player's own fishing line.</summary>
     public FishingLine Line { get; private set; }
     /// <summary>The local player pulled something out of the water.</summary>
@@ -512,6 +538,9 @@ public sealed class ClientSession : IDisposable
             _stale |= InHand?.Index != (_pressedFor ??= InHand?.Index ?? -1) && !(InHand == null && _pressedFor == -1);
         if (settling || _stale && InHand is { Spell: not null } or { Grapple: > 0 } or { Engine: not null })
             buttons &= ~Buttons.Attack;
+        // What they say is meant for whoever they look at.
+        if (_gesture.Is is not (Gesture.None or Gesture.Sit or Gesture.Kneel or Gesture.Dance) && now - _gesture.Since < 0.6)
+            buttons |= Buttons.Face;
         var input = PlayerInput.Create(++_sequence, moveX, moveY, yaw, buttons, pitch);
         _stepped = now;
         const double catchUp = 0.1;
@@ -531,6 +560,7 @@ public sealed class ClientSession : IDisposable
             Locomotion.KeepOffWood(ref Predicted, _collision, Rolling(then));
             if (God)
                 Predicted.Refresh();
+            KeepGesture();
             if (attacked && Predicted.DrawTicks > 0 && InHand?.Bow is { } bow)
                 Loose(input, bow, drawn, ViewTick(now), then);
             if (attacked && Predicted.Spell != Spell.None)
@@ -2081,6 +2111,15 @@ public sealed class ClientSession : IDisposable
                     angler.Line = line;
                 break;
             }
+            case MessageType.Gestured:
+                if ((r.VarUInt(), (Gesture)r.Byte()) is var (who, does) && !r.Failed && Enum.IsDefined(does))
+                {
+                    if (who == LocalId)
+                        _gesture = default;
+                    else if (_entities.TryGetValue(who, out var them))
+                        them.Gesture = does;
+                }
+                break;
             case MessageType.Caught:
                 if (r.UInt16() is var fish && !r.Failed && fish < Data.Items.Count)
                     Caught?.Invoke(Data.Items[fish]);

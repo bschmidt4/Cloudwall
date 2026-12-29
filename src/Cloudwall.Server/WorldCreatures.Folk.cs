@@ -76,8 +76,14 @@ public sealed partial class WorldCreatures
         switch (party.Folk)
         {
             case IslandFolk.Curious: Gather(party, c, tick, here); return true;
-            case IslandFolk.Devout: Pray(party, c, tick, here); return true;
-            case IslandFolk.Merry: Dance(party, c, tick, here); return true;
+            case IslandFolk.Devout:
+                Pray(party, c, tick, here);
+                JoinsIn(party, c, tick, Gesture.Kneel, c.Trail.Latest.Stance == Stance.Kneels, PrayAlongTicks, TradeResult.PrayedAlong);
+                return true;
+            case IslandFolk.Merry:
+                Dance(party, c, tick, here);
+                JoinsIn(party, c, tick, Gesture.Dance, true, DanceAlongTicks, TradeResult.DancedAlong);
+                return true;
             case IslandFolk.Busy: Work(party, c, tick, here); return true;
             case IslandFolk.Helpful: return Show(party, c, tick, here);
             case IslandFolk.Playful: Play(party, c, tick, here); return true;

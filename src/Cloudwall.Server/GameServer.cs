@@ -446,6 +446,7 @@ public sealed partial class GameServer
             MessageType.AddFuel when known => OnAddFuel(player!, ref r),
             MessageType.Cast when known => OnCast(player!, ref r),
             MessageType.Reel when known => OnReel(player!, ref r),
+            MessageType.Gesture when known => OnGesture(player!, ref r),
             MessageType.Plant when known => OnPlant(player!, ref r),
             MessageType.SetCharge when known => OnSetCharge(player!, ref r),
             MessageType.LoadGun when known => OnLoadGun(player!, ref r),
@@ -632,6 +633,7 @@ public sealed partial class GameServer
         }
         StopMaking(p);
         EndLine(p);
+        EndGesture(p, tell: true);
         LetGo(p);
         _echoes.RemoveAll(e => e.By == p.Id);
         EndActs(p);
@@ -1093,6 +1095,7 @@ public sealed partial class GameServer
             Live(p);
         KeepMaking(p);
         UpdateLine(p);
+        UpdateGesture(p);
         ShowRope(p);
         _grid.Set(p.Id, p.World);
     }
@@ -1339,6 +1342,11 @@ public sealed partial class GameServer
             if (other.Line.State != LineState.None)
             {
                 WriteLine(other);
+                Send(viewer.Peer, Delivery.Reliable);
+            }
+            if (other.Gesture != Gesture.None)
+            {
+                WriteGesture(other);
                 Send(viewer.Peer, Delivery.Reliable);
             }
             if (other.ShownRope != null)
