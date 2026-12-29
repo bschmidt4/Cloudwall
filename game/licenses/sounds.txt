@@ -30,7 +30,7 @@ https://creativecommons.org/publicdomain/zero/1.0/). Nobody asked for their name
     step-mud
 30 CC0 SFX loops, by rubberduck
     https://opengameart.org/content/30-cc0-sfx-loops
-    saw
+    saw, slide, slide-swish
 35 wooden cracks/hits/destructions, by qubodup
     https://opengameart.org/content/35-wooden-crackshitsdestructions
     piece-breaks, tree-cracks

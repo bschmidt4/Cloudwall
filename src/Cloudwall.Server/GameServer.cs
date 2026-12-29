@@ -1185,6 +1185,9 @@ public sealed partial class GameServer
     /// <summary>The logs and trunks that move in this tick.</summary>
     private IReadOnlyList<RollingLog> _rolling = [];
 
+    /// <summary>For how many steps a shield can be slid along on before that wears it as much as a blow.</summary>
+    private const uint SlidesPerUse = 60;
+
     private void StepPlayer(ServerPlayer p, in PlayerInput input)
     {
         var before = p.State;
@@ -1202,6 +1205,9 @@ public sealed partial class GameServer
             if (p.BestGlider >= 0)
                 WearOut(p, p.BestGlider);
         }
+        // Grass and stones wear a shield down that someone slides along on.
+        if (p.State is { Surfing: true, Grounded: true } && ++p.Slid % SlidesPerUse == 0)
+            WearOut(p, p.Pack.SlotFor(WornOn.Arm));
         // Nor does a grapple while someone hangs from it.
         if (p.Roped >= 0 && (p.State.Rope == 0f || attacks))
         {

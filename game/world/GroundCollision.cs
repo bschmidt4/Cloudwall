@@ -77,6 +77,9 @@ public sealed class GroundCollision
 
     private void OnRockChanged(uint cellar) => _staleCellars.Add(cellar);
 
+    /// <summary>Whether snow lies where someone stands. It begins as high up as the one that is drawn there.</summary>
+    public bool OnSnow(NVector3 at) => at.Y > 74f && _map.Land.BiomeAt((int)MathF.Floor(at.X), (int)MathF.Floor(at.Z)) == Biome.Mountains && MathF.Abs(at.Y - _map.StandingHeightAt(at.X, at.Z)) < 1f;
+
     /// <summary>Whether someone stands on an old road, and not on a floor above it or in a cave below.</summary>
     public bool OnRoad(NVector3 at) => _map.Land.IsRoad((int)MathF.Round(at.X), (int)MathF.Round(at.Z)) && MathF.Abs(at.Y - _map.StandingHeightAt(at.X, at.Z)) < 0.6f;
 

@@ -139,6 +139,8 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             yield return "load a harpoon ballista with it, to tie ships together";
         if (kind.Blast != null)
             yield return "click to set it down and light it. It breaks what is built, and hurts everyone close by";
+        if (kind.Worn == WornOn.Arm)
+            yield return "run, hold it up with the right mouse button and jump to slide downhill on it";
         if (data.Farming?.Of(kind) != null || data.Forest?.Seeds.Any(s => s.Item == kind) == true)
             yield return "right-click the ground with it in hand to plant it";
         if (kind.BurnSeconds > 0)

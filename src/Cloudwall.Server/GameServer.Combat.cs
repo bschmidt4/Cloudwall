@@ -223,6 +223,9 @@ public sealed partial class GameServer
         // Whoever moves through the air like that comes down on their feet, and rubber bounces off anything.
         if (Deed.Softens(p.State.Gift) is > 0f and var soft && (soft < 20f || before.GiftFor > 0))
             speed = MathF.Sqrt(MathF.Max(0f, speed * speed - soft * soft));
+        // Along a slope a shield slides on. Only what goes straight into the ground hurts.
+        if (before.Surfing)
+            speed = MathF.Max(0f, MathF.Min(speed, (before.Velocity - p.State.Velocity).Length() + Locomotion.Gravity * SimConfig.TickDelta) - 2f);
         if (p.State.Engine != EngineDoes.None)
             speed = MathF.Sqrt(MathF.Max(0f, speed * speed - EngineKind.Catches * EngineKind.Catches));
         float harm = rules.FallHarm(speed) * Weakly(p, Flaw.Falls);

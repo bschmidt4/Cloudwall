@@ -339,6 +339,8 @@ public partial class CharacterView : Node3D
         else if (Is(MoveFlags.Climbing))
             // Only how they hang there. What their hands and feet do follows from how far they get.
             _body.Play("climb", 0.0001f, 1f);
+        else if (Surfs)
+            _body.Play("idle", blend: 0.2f);
         else if (_rolls > 0f)
         {
             if (_body.Clip != "roll")
@@ -389,6 +391,7 @@ public partial class CharacterView : Node3D
         // Those who sit are as far above the seat as their legs are long.
         if (_rides != null && !Upright || Sits)
             _lean.Position += Vector3.Up * 0.52f * (1f - _size);
+        Balance(delta);
         if (_armsAway > 0f && !_down)
         {
             _body.Turn(_leftArm, new Quaternion(Vector3.Forward, _armsAway));
@@ -1381,6 +1384,7 @@ public partial class CharacterView : Node3D
         if (_worn == (head, dress, arm, found, foundHat) && _dressed || _coming != null)
             return;
         (_worn, _dressed) = ((head, dress, arm, found, foundHat), true);
+        _lifts = false;
         _shield?.QueueFree();
         _shield = null;
         ItemKind? Of(ushort? item) => item is { } i && i < data.Items.Count ? data.Items[i] : null;
@@ -1541,6 +1545,7 @@ public partial class CharacterView : Node3D
         if (_mount is BoatModel boat)
             Row(boat);
         Flutes((float)delta);
+        StandOnShield((float)delta);
         Flow((float)delta, changes);
         if (_flowing)
             Follow();
@@ -1560,6 +1565,8 @@ public partial class CharacterView : Node3D
         }
         _body.Settle();
         Lift((float)delta);
+        Board();
+        Scrape();
         Blow((float)delta);
         if (_burns != null && _engine is (EngineDoes.Jet or EngineDoes.Lift))
             Sounds.Keep(this, _engine == EngineDoes.Jet ? "engine-jet" : "engine-lift", _burns.GlobalPosition, 1f);

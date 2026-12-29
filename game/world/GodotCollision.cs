@@ -80,6 +80,8 @@ public sealed class GodotCollision : ICollisionWorld
 
     public bool OnRoad(NVector3 feet) => Ground?.OnRoad(feet) == true;
 
+    public bool OnSnow(NVector3 feet) => Ground?.OnSnow(feet) == true;
+
     /// <summary>Set once the land is known. Worlds of only islands have none.</summary>
     public GroundCollision? Ground { get; set; }
 

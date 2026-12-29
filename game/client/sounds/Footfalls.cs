@@ -49,6 +49,13 @@ internal sealed class Footfalls(string figure)
         _rolled = rolls;
         if (lies)
             return;
+        if ((flags & MoveFlags.Surfing) != 0 && stands)
+        {
+            if (!_stood && _air > 0.15f)
+                Sounds.At("land", at, -4f);
+            (_stood, _air, _deepest, _screamed, _way) = (true, 0f, 0f, false, 0f);
+            return;
+        }
         if (swims || climbs)
         {
             (_air, _deepest, _stood, _screamed) = (0f, 0f, true, false);

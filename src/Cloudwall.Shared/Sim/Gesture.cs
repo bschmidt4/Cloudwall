@@ -41,6 +41,6 @@ public static class Gestures
     /// <summary>Whether someone has both feet on the ground, their hands free, and nothing better to do.</summary>
     public static bool Allows(in MoveState s) =>
         s.Grounded && s.Burden == Burden.None && s.Down == 0 && s.Dodge == 0 && s.Stagger == 0 && s.Windup == 0 && s.Rope == 0f && s.Hex == Hex.None
-        && (s.Flags & (MoveFlags.Climbing | MoveFlags.Swimming | MoveFlags.Guarding | MoveFlags.Winding | MoveFlags.Gliding | MoveFlags.Dodging | MoveFlags.AttackHeld | MoveFlags.JumpHeld)) == 0
+        && (s.Flags & (MoveFlags.Climbing | MoveFlags.Swimming | MoveFlags.Guarding | MoveFlags.Winding | MoveFlags.Gliding | MoveFlags.Surfing | MoveFlags.Dodging | MoveFlags.AttackHeld | MoveFlags.JumpHeld)) == 0
         && s.Velocity.X * s.Velocity.X + s.Velocity.Z * s.Velocity.Z < Still * Still;
 }

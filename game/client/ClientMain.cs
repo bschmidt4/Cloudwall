@@ -409,6 +409,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "customer" or "nightowl" or "stallgoer" or "stroller" ? new ShopPilot(_session, role, _stalls, _trade, Prompt)
                     : role is "igniter" or "beholder" ? new RocketPilot(_session, role, _rockets)
                     : role is "piper" or "listener" ? new FlutePilot(_session, role, _flutes, () => _others.Values.FirstOrDefault())
+                    : role is "surfer" or "spotter" ? new SurfPilot(_session, role, () => _others.Values.FirstOrDefault())
                     : role is "gesturer" or "audience" ? new GesturePilot(_session, role, () => _others.Values.FirstOrDefault(), _gestures)
                     : role is "avenger" ? new BanditPilot(_session, Prompt, () => _hud.Jobs.Text)
                     : role is "shipwright" or "stowaway" or "salvager" ? new ShipwrightPilot(_session, role)

@@ -29,6 +29,6 @@ public static class Flute
     /// <summary>Whether someone has both hands and enough breath for it. They can walk meanwhile, and sit.</summary>
     public static bool Allows(in MoveState s) =>
         s.Burden == Burden.None && s.Down == 0 && s.Dodge == 0 && s.Stagger == 0 && s.Windup == 0 && s.Rope == 0f && s.Hex == Hex.None
-        && (s.Flags & (MoveFlags.Climbing | MoveFlags.Swimming | MoveFlags.Guarding | MoveFlags.Winding | MoveFlags.Gliding | MoveFlags.Dodging)) == 0
+        && (s.Flags & (MoveFlags.Climbing | MoveFlags.Swimming | MoveFlags.Guarding | MoveFlags.Winding | MoveFlags.Gliding | MoveFlags.Surfing | MoveFlags.Dodging)) == 0
         && s.Velocity.X * s.Velocity.X + s.Velocity.Z * s.Velocity.Z < Slow * Slow;
 }

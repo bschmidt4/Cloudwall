@@ -28,7 +28,7 @@ public static class Sounds
     {
         [""] = new(5f, 40f),
         ["step-"] = new(3.2f, 26f, -4f, 0.08f), ["step-grass"] = new(3.2f, 22f, -6f, 0.08f), ["step-leaves"] = new(3.2f, 24f, -6f, 0.08f), ["swim"] = new(4f, 30f, -2f), ["splash"] = new(6f, 60f),
-        ["climb"] = new(3f, 20f, -5f), ["land"] = new(4f, 30f, -2f), ["roll"] = new(4f, 25f), ["hoof"] = new(5f, 45f, -2f, 0.08f), ["wings"] = new(8f, 70f, -2f), ["glider-opens"] = new(7f, 50f),
+        ["climb"] = new(3f, 20f, -5f), ["land"] = new(4f, 30f, -2f), ["roll"] = new(4f, 25f), ["slide"] = new(5f, 45f, -4f, 0f), ["slide-swish"] = new(5f, 45f, -6f, 0f), ["hoof"] = new(5f, 45f, -2f, 0.08f), ["wings"] = new(8f, 70f, -2f), ["glider-opens"] = new(7f, 50f),
         ["chop"] = new(7f, 90f), ["mine"] = new(7f, 90f), ["tree-cracks"] = new(9f, 110f), ["tree-falls"] = new(14f, 160f), ["rock-breaks"] = new(8f, 90f), ["boulder-breaks"] = new(12f, 140f),
         ["dig"] = new(5f, 45f, 0f, 0.06f, 0.25f), ["take"] = new(4f, 18f, -3f), ["pluck"] = new(4f, 18f), ["put-down"] = new(4f, 25f), ["hammer"] = new(6f, 60f), ["anvil"] = new(7f, 80f), ["craft"] = new(4f, 30f),
         ["build"] = new(7f, 70f), ["take-down"] = new(6f, 60f), ["piece-hit"] = new(9f, 110f), ["piece-breaks"] = new(13f, 160f), ["tool-breaks"] = new(5f, 30f),

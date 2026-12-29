@@ -26,6 +26,9 @@ public interface ICollisionWorld
     /// <summary>Whether someone stands on an old road.</summary>
     bool OnRoad(Vector3 feet) => false;
 
+    /// <summary>Whether snow lies where someone stands.</summary>
+    bool OnSnow(Vector3 feet) => false;
+
     /// <summary>The first solid thing on a straight line: ground, trees, logs or anything built.</summary>
     bool Ray(Vector3 from, Vector3 to, out Vector3 at)
     {
@@ -247,6 +250,9 @@ public static partial class Locomotion
         // Even while they can't do anything, or a button that is still held would count as a new press afterwards.
         s.Set(MoveFlags.JumpHeld, (given.Buttons & Buttons.Jump) != 0);
 
+        if (s.Surfing && !MaySurf(s, 0f))
+            s.Set(MoveFlags.Surfing, false);
+
         if (s.Speared > 0)
         {
             Haul(ref s, direction, ref feet, world, frames, tick);
@@ -314,7 +320,7 @@ public static partial class Locomotion
         }
         if (s.Climbing || s.Swimming)
         {
-            s.Set(MoveFlags.Gliding, false);
+            s.Set(MoveFlags.Gliding | MoveFlags.Surfing, false);
             if (s.Climbing)
                 Climb(ref s, ref feet, move, jump, (input.Buttons & Buttons.Drop) != 0, world);
             else
@@ -327,6 +333,17 @@ public static partial class Locomotion
             CoolDown(ref s, input);
             if (called && Items.Deed.Anywhere(s.Gift, s.Swimming))
                 UseGift(ref s, input, fell, world, frames, tick);
+            return thrown;
+        }
+
+        if (Surf(ref s, input, direction, jump, depth, ref feet, world, frames))
+        {
+            KeepOffShips(ref s, !fell, start, ref feet, world, frames, tick);
+            s.Position = feet - frameOrigin;
+            frames.Reframe(ref s, tick, world);
+            CoolDown(ref s, input);
+            s.Disarm();
+            s.Set(MoveFlags.AttackHeld, false);
             return thrown;
         }
 
