@@ -37,6 +37,7 @@ public partial class ServerMain(LaunchArgs given) : Node3D
     private LogTest? _logTest;
     private double _slowestStep;
     private StreamWriter? _log;
+    private readonly System.Threading.ManualResetEventSlim _saved = new();
     private LandMap? _land;
     private int _ticks, _attacksLanded;
 
@@ -46,7 +47,13 @@ public partial class ServerMain(LaunchArgs given) : Node3D
     {
         Engine.MaxFps = 120;
         foreach (var signal in new[] { PosixSignal.SIGTERM, PosixSignal.SIGINT, PosixSignal.SIGQUIT, PosixSignal.SIGHUP })
-            _signals.Add(PosixSignalRegistration.Create(signal, context => context.Cancel = _ends = true));
+            _signals.Add(PosixSignalRegistration.Create(signal, context =>
+            {
+                context.Cancel = _ends = true;
+                // When its window is closed or someone logs out, Windows ends a program as soon as this returns, and after 5 seconds in any case.
+                if (OperatingSystem.IsWindows() && signal is (PosixSignal.SIGHUP or PosixSignal.SIGTERM))
+                    _saved.Wait(TimeSpan.FromSeconds(10));
+            }));
         try
         {
             if (args.Get("config", "") is { Length: > 0 } config)
@@ -173,8 +180,6 @@ public partial class ServerMain(LaunchArgs given) : Node3D
 
     public override void _ExitTree()
     {
-        foreach (var signal in _signals)
-            signal.Dispose();
         try
         {
             _store?.StopCopying();
@@ -192,6 +197,10 @@ public partial class ServerMain(LaunchArgs given) : Node3D
             _buildings?.Free();
             _collision?.Free();
             _log?.Dispose();
+            GD.Print("[server] ended");
+            _saved.Set();
+            foreach (var signal in _signals)
+                signal.Dispose();
         }
     }
 
