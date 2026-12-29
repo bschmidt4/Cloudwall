@@ -21,6 +21,8 @@ public static partial class Locomotion
     /// <summary>Hitting the ground harder than this throws them off, in meters per second straight into it.</summary>
     private const float SurfHardest = 13f;
     private const byte SurfCrashTicks = 25;
+    /// <summary>What each hop costs, or hopping along would be a sprint that costs nothing.</summary>
+    private const int SurfHopCost = 170;
 
     /// <summary>Whether what someone does now can go on, or begin, on a shield under their feet.</summary>
     private static bool MaySurf(in MoveState s, float depth) => s is { Guard: Guard.Shield, Burden: Burden.None, Down: 0, Stagger: 0, Climbing: false, Swimming: false, Gliding: false, Rope: 0f, Speared: 0, Dodge: 0 }
@@ -42,6 +44,7 @@ public static partial class Locomotion
                 return false;
             s.Disarm();
             s.Set(MoveFlags.Surfing, true);
+            s.Spend(SurfHopCost);
             horizontal *= MathF.Max(1f, SurfHop / speed);
             speed = horizontal.Length();
             (s.Velocity, grounded, s.AirTicks) = (horizontal with { Y = JumpSpeed * 0.7f }, false, byte.MaxValue);
@@ -72,8 +75,11 @@ public static partial class Locomotion
         }
         float vertical = s.Velocity.Y;
 
-        if (grounded && jump)
+        if (grounded && jump && !s.Has(MoveFlags.Exhausted))
+        {
+            s.Spend(SurfHopCost);
             (grounded, vertical, s.AirTicks) = (false, JumpSpeed * 0.8f + Math.Clamp(vertical, 0f, 5f), byte.MaxValue);
+        }
 
         if (grounded)
         {

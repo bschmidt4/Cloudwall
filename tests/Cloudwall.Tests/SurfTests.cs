@@ -1,4 +1,5 @@
 using System.Numerics;
+using Cloudwall.Shared;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
@@ -181,6 +182,18 @@ public sealed class SurfTests
         }
         Assert.True(most > 15, $"{most} ticks in the air");
         Assert.True(s.Surfing, $"fell off at {s.Position}");
+    }
+
+    [Fact]
+    public void Hopping_along_on_the_flat_is_no_free_sprint()
+    {
+        var world = new Hill(_ => 0f);
+        var s = Start(world, Locomotion.SprintSpeed);
+        int i = 0;
+        for (; i < 900 && s.Stamina > 0; i++)
+            Step(ref s, world, i % 2 == 0 ? Buttons.Guard | Buttons.Jump : Buttons.Guard, 1f);
+        Assert.InRange(i, 100, 600);
+        Assert.InRange(-s.Position.Z / (i * SimConfig.TickDelta), 3f, Locomotion.SprintSpeed);
     }
 
     [Fact]

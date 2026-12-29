@@ -32,8 +32,7 @@ public partial class FluteField(ClientSession session, Func<uint, CharacterView?
     {
         public byte Note;
         public readonly List<Breath> Breaths = [];
-        public double Until, Looked;
-        public bool Hidden;
+        public double Until;
     }
 
     private readonly Dictionary<uint, Player> _players = [];
