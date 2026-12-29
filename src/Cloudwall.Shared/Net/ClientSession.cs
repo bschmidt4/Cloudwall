@@ -828,6 +828,8 @@ public sealed class ClientSession : IDisposable
     public event Action<PirateNews, ushort>? PiratesTold;
     /// <summary>The pirate ship that is after the player, or 0.</summary>
     public ushort HuntedBy => _hunters.Count > 0 ? _hunters[^1] : (ushort)0;
+    /// <summary>How many of their ships are after the player.</summary>
+    public int Hunters => _hunters.Count;
     private readonly List<ushort> _hunters = [];
     /// <summary>Gets into a boat that someone rows.</summary>
     public void Board(uint driver) => Ask(MessageType.Board, driver);
@@ -923,7 +925,7 @@ public sealed class ClientSession : IDisposable
     public void Place(in Site site, PieceKind? make = null, bool fromHand = false)
     {
         _writer.Begin(MessageType.Place).VarUInt(site.Building);
-        _writer.Byte((byte)(site.At.Turn | (make != null ? 4 : 0) | (fromHand ? 8 : 0)));
+        _writer.Byte((byte)(site.At.Facing | (make != null ? 4 : 0) | (fromHand ? 8 : 0) | site.At.Spot << 4));
         site.At.Write(_writer);
         if (site.Building == 0)
         {

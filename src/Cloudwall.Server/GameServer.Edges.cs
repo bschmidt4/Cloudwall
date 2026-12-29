@@ -279,6 +279,7 @@ public sealed partial class GameServer
         var at = ship.Frame.Last.PlacedAt(head, Frames);
         // Whoever still holds the throttle has to let go of it first, or it would fly off again at once.
         (ship.Tied, ship.Throttle, ship.Notched) = (to, 0f, true);
+        ship.Wheel.Straighten();
         // As short as before anything that is in the way, because nothing looks out for that from here on.
         Decide(ship, Change(ship, at, head, (ushort)to, Frames.At((ushort)to, head).Speed, 0f, StopsIn), CurrentTick);
         ship.StopsAt = head + SimConfig.TickRate;

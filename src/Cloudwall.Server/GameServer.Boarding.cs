@@ -124,7 +124,7 @@ public sealed partial class GameServer
     /// <summary>Free places on the highest decks of a ship, those nearest to someone first.</summary>
     private List<Vector2> LandingsOn(Ship ship, Vector3 from, int count)
     {
-        var deck = new Deck(ship);
+        var deck = new Deck(ship.Home);
         Vector3 near = Under(ship).ToLocal(from);
         var taken = _players.Values.Where(p => p.State.Frame == ship.Id).Select(p => new Vector2(p.State.Position.X, p.State.Position.Z)).ToList();
         var all = new List<Vector2>();

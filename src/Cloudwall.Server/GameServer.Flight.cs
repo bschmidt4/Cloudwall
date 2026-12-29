@@ -73,9 +73,14 @@ public sealed partial class GameServer
         var pirates = _pirates.GetValueOrDefault(ship.Id);
         if (pirates != null)
         {
-            steers = (pirates.Rudder, 0, pirates.Height);
+            steers = (0, 0, pirates.Height);
+            ship.Wheel.At = pirates.Rudder * ShipWheel.Most;
             ship.Throttle += Math.Clamp(pirates.Throttle - ship.Throttle, -ThrottleStep, ThrottleStep);
         }
+        int press = steers.Rudder;
+        if (pirates == null)
+            ship.Wheel.Turn(press);
+        steers.Rudder = ship.Wheel.At;
         news = steers != ship.Steers;
         ship.Steers = steers;
         ship.Manned = helmsman != null || pirates != null;
@@ -100,7 +105,7 @@ public sealed partial class GameServer
         var shape = ship.Shape;
         float rise = rules.Rise(shape, ship.Cargo);
         // Only someone at the helm can untie it, not a throttle that was left on.
-        if (ship.Tied >= 0 && rise > 0f && CurrentTick + ShipHelm.Lead >= ship.StopsAt && (steers.Faster != 0 && !ship.Notched || steers.Rudder != 0 || steers.Height > 0))
+        if (ship.Tied >= 0 && rise > 0f && CurrentTick + ShipHelm.Lead >= ship.StopsAt && (steers.Faster != 0 && !ship.Notched || press != 0 || steers.Height > 0))
             Untie(ship, CurrentTick + ShipHelm.Lead);
         UpdateMooring(ship);
         ship.Sinks = rise < 0f;
@@ -123,7 +128,9 @@ public sealed partial class GameServer
         Woken(ship, rules, ref speed, ref climbs);
         // A ship under way answers better.
         float answers = 0.5f + 0.5f * MathF.Min(1f, new Vector2(at.Speed.X, at.Speed.Z).Length() / 3f);
-        return new ShipWish(new Vector3(0f, climbs, -speed) + (CurrentTick < ship.ShovedUntil ? at.In(ship.Shoved) : default), steers.Rudder == 0 ? 0f : -steers.Rudder * MathF.Round(rules.Spin(shape) * answers * 50f) / 50f);
+        // It circles for as long as it is under way, but one that was left alone doesn't turn on the spot.
+        float turns = ship.Manned || ship.Throttle != 0f ? (float)steers.Rudder / ShipWheel.Most : 0f;
+        return new ShipWish(new Vector3(0f, climbs, -speed) + (CurrentTick < ship.ShovedUntil ? at.In(ship.Shoved) : default), turns == 0f ? 0f : -turns * MathF.Round(rules.Spin(shape) * answers * 50f) / 50f);
     }
 
     /// <summary>How much of the wind the sails of a ship catch that looks this way, from 0 to 1.</summary>

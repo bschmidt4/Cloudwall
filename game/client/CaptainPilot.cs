@@ -171,12 +171,20 @@ public sealed class CaptainPilot(ClientSession session, string role, ShipField d
                 if (since < 6 * Second)
                     return Hold(x: 1f);
                 Check(Mathf.Wrap(at.Yaw - _yaw, -Mathf.Pi, Mathf.Pi) < -0.5f, "did not turn right");
+                Check(state.Rudder == ShipWheel.Most, $"the wheel did not stay to the right: {state}");
                 Check(_right > 1f && _left < 0.3f, $"leaned {_right:0.0} degrees into the turn and {_left:0.0} out of it");
                 _high = at.Middle.Y;
                 return Next();
-            case 5: // Up, and to the left
-                if (since < 5 * Second)
+            case 5: // Up, and to the left. The wheel stops in the middle once on its way.
+                if (since < 3 * Second / 2)
                     return Hold(x: -1f, buttons: Buttons.Jump);
+                if (since < 2 * Second)
+                    return Hold(buttons: Buttons.Jump);
+                if (since < 4 * Second)
+                    return Hold(x: -1f, buttons: Buttons.Jump);
+                if (since < 5 * Second)
+                    return Hold(x: 1f, buttons: Buttons.Jump);
+                Check(state.Rudder <= 0, $"the wheel did not stop in the middle: {state}");
                 if (since < 8 * Second)
                     return Hold();
                 Check(at.Middle.Y > _high + 3f, "did not climb");

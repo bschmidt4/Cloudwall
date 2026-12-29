@@ -64,10 +64,11 @@ public static class PirateFleet
         }
 
         /// <summary>Sails that hang on a mast, one on every level from the first to the last.</summary>
-        public void Sails(int x, int z, int from, int to)
+        /// <param name="lowest">What the lowest one is.</param>
+        public void Sails(int x, int z, int from, int to, string lowest = "mast_sail")
         {
             for (int level = from; level <= to; level++)
-                Add("mast_sail", x, level, z);
+                Add(level == from ? lowest : "mast_sail", x, level, z);
         }
 
         /// <summary>A mast on a corner of the grid, with a bunch of balloons at its top.</summary>
@@ -101,7 +102,7 @@ public static class PirateFleet
         // Sails alone are too slow against the wind to catch anyone.
         y.Add("engine", 1, 0, 3);
         y.Mast(1, -1, 0, 3, Four);
-        y.Sails(1, -1, 1, 2);
+        y.Sails(1, -1, 1, 2, "gaff_sail");
         y.Mast(0, 4, 1, 2, (0, -1), (-1, -1), (-1, 0));
         y.Mast(2, 4, 1, 2, (0, -1), (-1, -1), (0, 0));
     }
@@ -136,7 +137,7 @@ public static class PirateFleet
         y.Mast(1, -2, 1, 4, Four);
         y.Sails(1, -2, 2, 3);
         y.Mast(1, 1, 0, 4, Four);
-        y.Sails(1, 1, 1, 3);
+        y.Sails(1, 1, 1, 3, "lateen_sail");
         y.Mast(0, -3, 1, 2, (-1, -1), (-1, 0));
         y.Mast(2, -3, 1, 2, (0, -1), (0, 0));
         y.Mast(0, 5, 1, 3, (0, -1), (-1, -1));
@@ -205,7 +206,7 @@ public static class PirateFleet
             y.Sails(1, z, 2, 3);
         }
         y.Mast(1, 4, 1, 4, Four);
-        y.Sails(1, 4, 3, 3);
+        y.Sails(1, 4, 3, 3, "gaff_sail");
         y.Mast(0, 5, 1, 2, (0, -1), (-1, -1));
         y.Mast(2, 5, 1, 2, (0, -1), (-1, -1));
         y.Mast(0, -3, 1, 2, (-1, 0));
@@ -213,23 +214,40 @@ public static class PirateFleet
     }
 
     private static readonly Dictionary<string, Action<Yard>> Ships = new() { ["sloop"] = Sloop, ["brig"] = Brig, ["frigate"] = Frigate, ["galleon"] = Galleon };
+    /// <summary>Those that were thought up by hand, for checks. All that come by themselves are from <see cref="PirateYard"/>, and called by their size and a number.</summary>
     public static IReadOnlyCollection<string> Names => Ships.Keys;
+
+    /// <summary>One of a size, counted from 0 for the smallest, that nobody has seen before.</summary>
+    public static string New(int size, Random dice) => $"{PirateYard.Sizes[size % PirateYard.Sizes.Length].Name}-{dice.Next(1_000_000)}";
+
+    /// <summary>What people call it, without its number.</summary>
+    public static string KindOf(string name) => name.LastIndexOf('-') is var at and > 0 && int.TryParse(name.AsSpan(at + 1), out _) ? name[..at] : name;
 
     /// <summary>Which one comes next. The more people are up there, the larger they are.</summary>
     public static string Pick(int people, Random dice)
     {
         float more = Math.Min(people, 6);
-        (string Name, float Chance)[] all = [("sloop", 4f), ("brig", 3f), ("frigate", 0.8f + more * 0.5f), ("galleon", 0.3f + more * 0.4f)];
-        float roll = dice.NextSingle() * all.Sum(s => s.Chance);
-        foreach (var (name, chance) in all)
-            if ((roll -= chance) < 0f)
-                return name;
-        return all[0].Name;
+        float Chance(PirateYard.Size size) => size.Alone + (size.Crowded - size.Alone) * (more - 1f) / 5f;
+        float at = dice.NextSingle() * PirateYard.Sizes.Sum(Chance);
+        return New(Math.Max(0, Array.FindIndex(PirateYard.Sizes, size => (at -= Chance(size)) < 0f)), dice);
+    }
+
+    /// <summary>The same, but now and then it is a large one with some small ones around it. The more people there are, the more often, and the more of them.</summary>
+    public static string[] PickAll(int people, Random dice) => dice.NextSingle() < 0.12f + 0.06f * Math.Min(people, 6) ? Together(people, dice) : [Pick(people, dice)];
+
+    /// <summary>A large ship first, and then the small ones that fly with it.</summary>
+    public static string[] Together(int people, Random dice)
+    {
+        // For one or two people a corsair with one or two others is more than enough.
+        bool many = people > 2;
+        return [New(many && dice.Next(3) != 0 ? 3 : 2, dice), .. Enumerable.Range(0, dice.Next(1, many ? 4 : 3)).Select(_ => New(many ? dice.Next(2) : 0, dice))];
     }
 
     /// <summary>The pieces of one, in no order. Throws if there is no such ship or item.</summary>
     public static List<(PieceKind Kind, Place At)> PiecesOf(string name, GameData data)
     {
+        if (!Ships.ContainsKey(name) && KindOf(name) is var kind && Array.Find(PirateYard.Sizes, s => s.Name == kind) is { } size)
+            return PirateYard.Build(size, int.Parse(name.AsSpan(kind.Length + 1)), data) ?? PiecesOf("sloop", data);
         var yard = new Yard();
         Ships[name](yard);
         return [.. yard.All.Select(p => (data.PieceOf(data.Find(p.Item)) ?? throw new InvalidDataException($"There is no piece called {p.Item}."), p.At))];

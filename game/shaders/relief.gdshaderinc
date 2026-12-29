@@ -2,6 +2,14 @@
 // Derivatives have to be taken in fragment(), so they are handed over.
 // Whoever includes this says before where the picture is: #define RELIEF_PICTURE(uv, layer, dx, dy) ...
 
+// How far apart the places are that tell how steep it is
+#ifndef RELIEF_STEPS
+#define RELIEF_STEPS 10
+#endif
+#ifndef RELIEF_STEP
+#define RELIEF_STEP 0.008
+#endif
+
 float relief_height(vec2 uv, float layer, vec2 dx, vec2 dy, float bright) {
 	return clamp(sqrt(dot(RELIEF_PICTURE(uv, layer, dx, dy).rgb, vec3(0.3, 0.6, 0.1))) * bright, 0.0, 1.0);
 }
@@ -23,7 +31,7 @@ vec3 relief(vec2 uv, float layer, vec2 dx, vec2 dy, vec3 at, vec3 px, vec3 py, f
 	vec3 along_u = (r1 * dx.x + r2 * dy.x) / det, along_v = (r1 * dx.y + r2 * dy.y) / det;
 	vec3 way = normalize(at);
 	vec2 whole = vec2(dot(along_u, way), dot(along_v, way)) * depth / max(-dot(way, n), 0.3);
-	const int STEPS = 10;
+	const int STEPS = RELIEF_STEPS;
 	float last = 0.0, was = 0.0;
 	vec2 found = uv;
 	float down = 0.0;
@@ -42,7 +50,7 @@ vec3 relief(vec2 uv, float layer, vec2 dx, vec2 dy, vec3 at, vec3 px, vec3 py, f
 		down = now;
 	}
 	found = uv + whole * down;
-	vec2 e = vec2(0.008);
+	vec2 e = vec2(RELIEF_STEP);
 	float here = relief_height(found, layer, dx, dy, bright);
 	vec2 slope = vec2(relief_height(found + vec2(e.x, 0.0), layer, dx, dy, bright) - here, relief_height(found + vec2(0.0, e.y), layer, dx, dy, bright) - here) / e;
 	normal = normalize(normal - (along_u * slope.x + along_v * slope.y) * depth * 0.7);

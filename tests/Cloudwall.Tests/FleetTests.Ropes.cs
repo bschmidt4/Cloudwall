@@ -225,6 +225,7 @@ public sealed partial class FleetTests
         var target = herd.All.Values.OrderBy(c => Vector3.Distance(Now(s, pirates).ToWorld(herd.PositionOf(c, s.Server.CurrentTick)), Now(s, hers).Middle)).First();
         ShootAt(s, ann, hers, ballista, Now(s, pirates).ToWorld(herd.PositionOf(target, s.Server.CurrentTick) + new Vector3(0f, 1.6f, 0f)));
         int seen = 0;
+        bool climbed = false;
         for (int i = 0; i < 16 * 30; i++)
         {
             s.Server.Refresh(ann.LocalId);
@@ -233,6 +234,7 @@ public sealed partial class FleetTests
                 ann.UseShipCannon(ballista.Id, fires: false, 0f, 0f);
             s.Run(1);
             seen += ann.Ropes.Any(r => r.Catch != 0) ? 1 : 0;
+            climbed |= ann.Creatures.Values.Any(c => c.Frame == hers.Id);
         }
         Assert.InRange(seen, 4 * 30, 15 * 30);
         Assert.Equal(all - 1, herd.All.Count);
@@ -242,7 +244,8 @@ public sealed partial class FleetTests
             return;
         }
         Assert.Single(s.Server.HerdOn(hers.Id)!.All);
-        Assert.Contains(ann.Creatures.Values, c => c.Frame == hers.Id);
+        // They may have thrown her off the ship again by now.
+        Assert.True(climbed, "Ann never saw anyone climb aboard");
         Assert.Contains(pirates.Id, s.Server.PirateShips);
     }
 

@@ -113,9 +113,9 @@ public sealed partial class Building
                 if (holder.Shape == PieceShape.Balloon)
                     continue;
                 Vector3 at = new Vector3(joint.X, joint.Level, joint.Z) * PieceForm.Grid
-                    + (joint.Corner ? default : joint.Side == 0 ? new Vector3(PieceForm.Grid / 2f, 0f, 0f) : new Vector3(0f, 0f, PieceForm.Grid / 2f));
+                    + (joint.Corner ? joint.Side == Middling ? new Vector3(PieceForm.Grid / 2f, 0f, PieceForm.Grid / 2f) : default : joint.Side == 0 ? new Vector3(PieceForm.Grid / 2f, 0f, 0f) : new Vector3(0f, 0f, PieceForm.Grid / 2f));
                 // The middle of an edge looks better than its ends, unless there is only a pillar.
-                var its = (used.GetValueOrDefault(at), joint.Corner ? holder.Shape == PieceShape.Pillar ? 0 : 2 : 1, joint.Side, joint.X, joint.Z);
+                var its = (used.GetValueOrDefault(at), holder.Shape == PieceShape.Pillar ? 0 : joint.Corner ? 2 : 1, joint.Side, joint.X, joint.Z);
                 if (its.CompareTo(best) < 0)
                     (best, tie) = (its, at);
             }

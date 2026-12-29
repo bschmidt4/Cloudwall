@@ -68,6 +68,10 @@ public sealed partial class FleetTests
         float yaw = Now(s, ship).Yaw;
         Press(s, ann, 60, x: 1f);
         Assert.True(MathF.IEEERemainder(Now(s, ship).Yaw - yaw, MathF.Tau) < -0.1f);
+        // So does the wheel. On its way back it stops in the middle.
+        s.Run(120);
+        Assert.True(Now(s, ship).Spin < -0.05f);
+        Press(s, ann, 60, x: -1f);
         s.Run(120);
         Assert.Equal(0f, Now(s, ship).Spin);
         float high = Now(s, ship).Middle.Y;
@@ -204,13 +208,18 @@ public sealed partial class FleetTests
         _keys.Remove(ann);
         s.Run(200);
         Assert.True(Ahead(s, ship) > 4f);
-        Assert.Equal((0f, 0f), (Now(s, ship).Spin, Now(s, ship).Speed.Y));
+        // It flies in circles, as the wheel stays where it was, but it doesn't go on climbing.
+        Assert.True(Now(s, ship).Spin < -0.05f);
+        Assert.Equal(0f, Now(s, ship).Speed.Y, 3);
+        float yaw = Now(s, ship).Yaw;
+        s.Run(300);
+        Assert.True(MathF.Abs(MathF.IEEERemainder(Now(s, ship).Yaw - yaw, MathF.Tau)) > 0.5f);
 
         s.Server.PutAboard(ann.LocalId, 0, Start);
         s.Run(60);
         Assert.Equal(1f, ship.Throttle);
         s.Run(450);
-        Assert.Equal((0f, 0f), (ship.Throttle, Ahead(s, ship)));
+        Assert.Equal((0f, 0f, 0f), (ship.Throttle, Ahead(s, ship), Now(s, ship).Spin));
         Assert.Equal(0, ship.Burning);
     }
 

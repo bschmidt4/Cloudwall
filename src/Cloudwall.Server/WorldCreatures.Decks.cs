@@ -1,6 +1,7 @@
 using System.Numerics;
 using Cloudwall.Shared;
 using Cloudwall.Shared.Building;
+using Cloudwall.Shared.Sim;
 
 namespace Cloudwall.Server;
 
@@ -35,6 +36,9 @@ public sealed partial class WorldCreatures
         internal int Tried;
         /// <summary>There is no way to where it wants to go, so it doesn't look for one again until then.</summary>
         internal uint NoWayUntil;
+        /// <summary>Where it has been since when, while it wants to be somewhere else.</summary>
+        internal Vector2 StuckAt;
+        internal uint StuckSince;
     }
 
     /// <summary>Something was built or broken, so all of that has to be looked at again.</summary>
@@ -170,6 +174,33 @@ public sealed partial class WorldCreatures
     private bool Straight(Creature c, Vector2 here, Vector2 goal, float height) => MathF.Abs(c.High - height) < Tall
         && (Vector2.Distance(here, goal) is < 1f || Clears(c, here, goal, Vector2.Distance(here, goal), 0.9f) && MathF.Abs(_ends - height) < Tall);
 
+    private const uint StuckTicks = 3 * SimConfig.TickRate;
+
+    /// <summary>Someone who fell off the stairs, or was thrown over, may end up inside a wall or a door frame. From there no way leads anywhere, so they squeeze out
+    /// of it to the nearest place from which they get to where they want to go.</summary>
+    private bool GetsFree(Creature c, uint tick, Vector2 here, Vector2 goal, float height)
+    {
+        c.StuckSince = tick;
+        // On the very edge of a deck or of the stairs nothing leads on either, but nobody gets through a wall from there.
+        bool inside = deck!.CoversAt(here, c.High, 0.3f);
+        var places = new List<int>();
+        for (int x = -2; x <= 2; x++)
+            for (int z = -2; z <= 2; z++)
+                if (TileAt(here) + z * Row + x is >= 0 and < Tiles and var tile && SpotAt(tile, c.High) is >= 0 and var spot && MathF.Abs(HeightAt(spot) - c.High) < 0.7f && Stands(spot)
+                    && (inside || At(spot) is var there && Vector2.Distance(there, here) < 1.5f * Tile && !wall(new Vector3(here.X, c.High + Knee, here.Y), new Vector3(there.X, HeightAt(spot) + Knee, there.Y))))
+                    places.Add(spot);
+        foreach (int spot in places.OrderBy(s => Vector2.Distance(At(s), here)).Take(8))
+        {
+            Next(c, At(spot), goal, height, out bool found);
+            if (!found)
+                continue;
+            Go(c, Leg.Between(tick, here, At(spot), Sidles, Stance.Free));
+            c.NoWayUntil = 0;
+            return true;
+        }
+        return false;
+    }
+
     /// <summary>On a ship it goes around whatever is in the way. Returns false if it can simply go straight.</summary>
     private bool GoAround(Creature c, uint tick, Vector2 here, Vector2 goal, float height, float speed, Vector2 eyes)
     {
@@ -177,6 +208,10 @@ public sealed partial class WorldCreatures
             return false;
         var latest = c.Trail.Latest;
         if (!latest.Over(tick) && latest.Speed > 0f && tick - latest.Start < 12)
+            return true;
+        if (Vector2.Distance(here, c.StuckAt) > 0.15f)
+            (c.StuckAt, c.StuckSince) = (here, tick);
+        else if (tick - c.StuckSince > StuckTicks && latest.Over(tick) && GetsFree(c, tick, here, goal, height))
             return true;
         if (tick < c.NoWayUntil)
         {

@@ -130,7 +130,7 @@ public static class Lying
         FindSort.Metal => new(0.16f, 0.16f, 0.25f),
         FindSort.Engine => new(0.35f, 0.32f, 0.45f),
         FindSort.Orb => new(0.26f, 0.26f, 0.26f),
-        FindSort.Figurehead => new(0.97f, 1.52f, 1.65f),
+        FindSort.Figurehead => new(0.97f, 1.4f, 1.65f),
         FindSort.ShipEngine => new(0.8f, 1.25f, 0.71f),
         FindSort.ShipCannon => new(0.71f, 1.26f, 1.39f),
         FindSort.Helm => new(1.12f, 0.18f, 1.09f),

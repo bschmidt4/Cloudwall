@@ -95,9 +95,13 @@ public sealed partial class GameServer
             var at = new Vector3(middle.X + sin * far, height, middle.Z + cos * far);
             if (FromLand(at) is < FromCliffs * 1.5f or > Furthest - FromEnd || IslandBeside(at, 45f, CurrentTick) != null || _ships.Values.Any(s => Vector3.Distance(Under(s).Middle, at) < 80f))
                 continue;
-            // One of each kind in turn
-            string kind = PirateFleet.Names.ElementAt(_called % PirateFleet.Names.Count);
-            if (AddPirates(at, Captain.HeadingTo(new Vector2(here.X - at.X, here.Z - at.Z)), kind) == null)
+            // Another one each time, of each size in turn, and then several together
+            string[] names = _called % 5 == 4 ? PirateFleet.Together(3, Random.Shared) : [PirateFleet.New(_called % 5, Random.Shared)];
+            string kind = names.Length > 1 ? $"fleet of {names.Length} ships" : PirateFleet.KindOf(names[0]);
+            float yaw = Captain.HeadingTo(new Vector2(here.X - at.X, here.Z - at.Z));
+            if (!RoomForFleet(at, yaw, names.Length, 45f))
+                continue;
+            if (AddFleet(at, yaw, names) == null)
                 break;
             _called++;
             Tell(p, $"A pirate {kind} is {Vector3.Distance(at, here):0} m from you." + (InTheSky(p) ? "" : " Pirates never come over the land. Press 0 for an airship, or I to go to the edge."));

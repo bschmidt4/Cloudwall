@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Cloudwall.Game.Client.Scenery;
 using Cloudwall.Game.World;
+using Cloudwall.Shared;
 using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
@@ -18,6 +19,7 @@ public partial class ShipField(ClientSession session) : Node3D
         public readonly Node3D Root = new();
         public BuildingField? Hull;
         public BalloonField? Balloons;
+        public SailField? Sails;
         public readonly Scars Scars = new();
         /// <summary>What moves on it, for as long as this many pieces are there.</summary>
         public readonly Node3D Moving = new();
@@ -38,8 +40,18 @@ public partial class ShipField(ClientSession session) : Node3D
     }
 
     private readonly Dictionary<ushort, Drawn> _drawn = [];
-    /// <summary>What the player who is at the helm presses right now, so that the wheel needn't wait for the server.</summary>
-    public int Rudder { get; set; }
+    /// <summary>The wheel of the ship that the player steers, so that it needn't wait for the server.</summary>
+    private ShipWheel _wheel;
+    private int _leftAlone;
+
+    /// <summary>What the player at the helm presses in this tick. Once they have let go for a while, the server knows better.</summary>
+    public void TurnWheel(int press)
+    {
+        _wheel.Turn(press);
+        _leftAlone = press == 0 ? _leftAlone + 1 : 0;
+        if (_leftAlone > SimConfig.TickRate)
+            _wheel.At = session.StateOf(session.Predicted.Frame).Rudder;
+    }
 
     public ShipField() : this(null!) { }
 
@@ -174,7 +186,7 @@ public partial class ShipField(ClientSession session) : Node3D
         foreach (var its in _drawn.Values)
         {
             var place = (its.Root.Transform.AffineInverse() * at).ToShared();
-            if (its.Frame.Hull?.PiecesNear(place, 1.6f).Where(p => p.Piece.Shape is not (PieceShape.Balloon or PieceShape.Sail or PieceShape.MastSail)).OrderBy(p => p.Distance).FirstOrDefault() is not { Piece: { } piece } hit)
+            if (its.Frame.Hull?.PiecesNear(place, 1.6f).Where(p => p.Piece.Shape != PieceShape.Balloon && !PieceForm.IsSail(p.Piece.Shape)).OrderBy(p => p.Distance).FirstOrDefault() is not { Piece: { } piece } hit)
                 continue;
             var surface = hit.Building.BoxesOf(piece).Select(b => b.Nearest(place)).MinBy(p => System.Numerics.Vector3.DistanceSquared(p, place));
             its.Scars.Add(piece.Id, surface.ToGodot(), its.Root.Basis.Inverse() * way);
@@ -204,7 +216,7 @@ public partial class ShipField(ClientSession session) : Node3D
     /// <param name="tick">The moment that islands and ships are shown at.</param>
     /// <param name="clock">The time that really passes, in seconds.</param>
     /// <param name="people">Where they stand who may push balloons aside.</param>
-    public void Draw(double tick, double clock, IReadOnlyList<System.Numerics.Vector3> people)
+    public void Draw(double tick, double clock, IReadOnlyList<System.Numerics.Vector3> people, float blows, Vector3 eye)
     {
         foreach (var ship in session.Frames.Ships)
         {
@@ -233,6 +245,7 @@ public partial class ShipField(ClientSession session) : Node3D
                     its.Root.AddChild(its.Moving);
                     its.Root.AddChild(its.Scars);
                     its.Root.AddChild(its.Balloons = new BalloonField(ship.Hull));
+                    its.Root.AddChild(its.Sails = new SailField(ship.Hull));
                 }
             }
             var at = ship.PlacedAt(tick, session.Frames);
@@ -246,15 +259,17 @@ public partial class ShipField(ClientSession session) : Node3D
             its.Balloons!.Draw(at, passed, people, clock);
             var state = session.StateOf(ship.Id);
             its.Hull!.Furled = state.Throttle <= 0;
+            its.Sails!.Draw(at, passed, blows, its.Hull.Furled, eye);
             for (int i = 0; i < its.Smoke.Count; i++)
                 its.Smoke[i].GetChild<Light3D>(0).Visible = its.Smoke[i].Emitting = i < state.Burning;
             if (its.Wheel is not { } wheel)
                 continue;
             bool mine = session.Predicted is { Burden: Burden.Helm } me && me.Frame == ship.Id;
-            float turned = Mathf.MoveToward(its.Turned, (mine ? Rudder : state.Rudder) * 2.4f, passed * 4f);
+            float turned = Mathf.MoveToward(its.Turned, (float)(mine ? _wheel.At : state.Rudder) / ShipWheel.Most * 2.4f, passed * 4f);
             // To the right as seen from behind it
             wheel.RotateObjectLocal(Vector3.Back, its.Turned - turned);
             its.Turned = turned;
         }
+        SailField.Finish();
     }
 }

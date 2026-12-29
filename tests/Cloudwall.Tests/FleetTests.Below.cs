@@ -57,7 +57,7 @@ public sealed partial class FleetTests
         var other = Carrier(s, Now(s, ship).Middle + new Vector3(90f, 0f, 0f), rich: false);
         s.Server.PutAboard(ann.LocalId, other.Id, new(3f, 0.05f, 2f));
         s.Run(25 * 30);
-        var stations = new Stations(ship);
+        var stations = new Stations(ship.Home);
         where = string.Join("; ", crew.Select(c => $"{c.Rules.Kind} {c.Mood} at {herd.PositionOf(c, s.Server.CurrentTick)}, belongs at {c.Home}"));
         Assert.True(crew.Exists(c => c.Home == stations.Helm!.Value.At && c.AtPost(s.Server.CurrentTick)), $"nobody at the helm {stations.Helm}: {where}");
     }
@@ -101,7 +101,7 @@ public sealed partial class FleetTests
         foreach (var c in herd.All.Values.Where(c => c.Rules.Attack!.Range == 0f).ToList())
             herd.Hurt(c, 100_000, s.Server.CurrentTick);
         Assert.NotEmpty(herd.All);
-        var helm = new Stations(ship).Helm!.Value.At;
+        var helm = new Stations(ship.Home).Helm!.Value.At;
         bool steers = false;
         for (int i = 0; i < 25 * 30 && !steers; i++)
         {
@@ -125,8 +125,8 @@ public sealed partial class FleetTests
         herd.Hurt(hit, 10, s.Server.CurrentTick);
         s.Run(60);
         Assert.Equal(hit.Most - 10, hit.Health);
-        var at = new Stations(ship).Lookouts.MinBy(l => l.At.Y).At;
-        s.Server.PutAboard(ann.LocalId, ship.Id, new(at.X, new Deck(ship).GroundAt(at.X, at.Y) + 0.05f, at.Y));
+        var at = new Stations(ship.Home).Lookouts.MinBy(l => l.At.Y).At;
+        s.Server.PutAboard(ann.LocalId, ship.Id, new(at.X, new Deck(ship.Home).GroundAt(at.X, at.Y) + 0.05f, at.Y));
         for (int i = 0; i < 90; i++)
         {
             s.Server.Refresh(ann.LocalId);

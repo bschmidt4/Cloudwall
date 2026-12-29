@@ -31,6 +31,16 @@ internal static class Captain
         return new Course(way.Length() > 1f ? HeadingTo(way) : me.Yaw, FastEnough, goal.Y);
     }
 
+    /// <summary>Keeps to a place that moves, and looks the same way as whoever it belongs to.</summary>
+    public static Course Along(in Placed me, Vector3 place, Vector3 moving, float yaw)
+    {
+        Vector2 speed = Flat(moving), to = Flat(place) + speed * 2f - Flat(me.Middle);
+        float fast = speed.Length();
+        if (to.Length() > InPlace / 2f + fast * 2f)
+            return new Course(HeadingTo(to), FastEnough, place.Y);
+        return new Course(yaw + Closer(yaw, to, 0.35f), Math.Clamp(Vector2.Dot(speed, Ahead(yaw)) + Vector2.Dot(to - speed * 2f, Ahead(yaw)) * 0.15f, -1f, FastEnough), place.Y);
+    }
+
     /// <summary>Beside someone, with one side toward them, and as fast as they are.</summary>
     /// <param name="range">How far beside them.</param>
     /// <param name="side">Which of its own sides, 1 for the right and -1 for the left, or 0 for whichever it is already.</param>

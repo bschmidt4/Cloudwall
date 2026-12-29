@@ -14,7 +14,7 @@ public partial class HouseShow(string folder, string material) : Node3D
     private static readonly (string Name, Vector3 From, Vector3 To)[] Views =
     [
         ("front", new(9.5f, 2.2f, 15f), new(4.2f, 3.6f, 2f)), ("corner", new(-7.5f, 5.5f, 13f), new(3.8f, 3.4f, 3f)), ("back", new(15f, 7f, -9f), new(4.5f, 3.8f, 3f)),
-        ("near", new(2.6f, 1.7f, 9.6f), new(1.2f, 1.6f, 6f)), ("inside", new(8.4f, 1.7f, 5.4f), new(1f, 1.9f, 1f)), ("above", new(8.4f, 4.7f, 5.2f), new(1f, 5.2f, 1.2f)),
+        ("near", new(2.6f, 1.7f, 9.6f), new(1.2f, 1.6f, 6f)), ("inside", new(8.4f, 1.7f, 5.4f), new(1f, 1.9f, 1f)), ("above", new(8.4f, 4.7f, 5.2f), new(1f, 5.2f, 1.2f)), ("low", new(-4.5f, 1.3f, 11.5f), new(3f, 3.4f, 4f)), ("close", new(0.4f, 4.6f, -0.85f), new(0.95f, 4.5f, -0.1f)), ("slant", new(3.7f, 4.5f, -0.75f), new(4.35f, 4.35f, -0.1f)), ("eave", new(9.5f, 6.2f, -3.2f), new(7f, 5.8f, 0f)),
     ];
     private readonly Atmosphere _air = new();
     private readonly Camera3D _camera = new() { Fov = 60f };

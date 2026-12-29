@@ -35,6 +35,8 @@ public sealed class Ship(ShipFrame frame, Building home, string owner)
 
     /// <summary>What whoever is at the helm does, whether there is anyone, and whether they have to let go before the throttle moves on.</summary>
     internal (int Rudder, int Faster, int Height) Steers;
+    /// <summary>Which way it turns, also when nobody holds it.</summary>
+    internal ShipWheel Wheel;
     internal bool Manned, Notched;
     /// <summary>Whether it is too heavy to stay up, and whether there is anything near that it could be tied to.</summary>
     internal bool Sinks, Shore;
