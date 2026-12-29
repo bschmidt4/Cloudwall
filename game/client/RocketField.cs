@@ -103,7 +103,8 @@ public partial class RocketField(ClientSession session, GodotCollision solid, Fu
         Sounds.At("fire-lights", view.Position, -4f, 1.3f);
     }
 
-    private Vector3 Stands(Flight f) => (session == null ? f.At : session.Frames.At(f.Frame, session.FrameTick(clock())).ToWorld(f.At)).ToGodot();
+    /// <summary>If what it stood on is gone, it goes on from where it was last.</summary>
+    private Vector3 Stands(Flight f) => session != null && !session.Frames.Has(f.Frame) ? f.View.Position : (session == null ? f.At : session.Frames.At(f.Frame, session.FrameTick(clock())).ToWorld(f.At)).ToGodot();
 
     /// <summary>Puts it where it is now. Returns whether it is still on its way.</summary>
     private bool Place(Flight f)
@@ -145,7 +146,9 @@ public partial class RocketField(ClientSession session, GodotCollision solid, Fu
                 foreach (var child in f.View.GetChildren())
                     if (child != f.Tail)
                         child.QueueFree();
-                GetTree().CreateTimer(1.2).Timeout += f.View.QueueFree;
+                var ends = new Godot.Timer { WaitTime = 1.2, OneShot = true, Autostart = true };
+                ends.Timeout += f.View.QueueFree;
+                f.View.AddChild(ends);
             }
         for (int i = _lights.Count - 1; i >= 0; i--)
         {

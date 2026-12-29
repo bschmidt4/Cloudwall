@@ -593,12 +593,18 @@ public sealed partial class GameServer
             return;
         }
         Console.Error.WriteLine($"{p.Name} was nowhere, at {p.State.Position} in {p.State.Frame} with {p.State.Velocity} and {p.State.Flags}, and is back at {p.Last}");
-        LetGo(p);
         p.Soars = null;
         if (p.Last is not var (frame, at) || !Frames.Has(frame))
+        {
+            LetGo(p);
             Spawn(p);
+        }
         else
         {
+            // What they carry is put down there too, and not nowhere.
+            (p.State.Frame, p.State.Position, p.State.Velocity) = (frame, at, default);
+            p.World = PlaceOf(p);
+            LetGo(p);
             p.State = new MoveState { Frame = frame, Position = at, Stamina = p.State.MostStamina };
             p.World = PlaceOf(p);
         }
@@ -724,6 +730,7 @@ public sealed partial class GameServer
                 return true;
             StopMaking(p);
             EndLine(p);
+            FallSilent(p);
             BringDown(p);
             LetGo(p);
             LetGoOfRope(p, p.Roped, p.Roped);

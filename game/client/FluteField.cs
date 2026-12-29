@@ -72,12 +72,16 @@ public partial class FluteField(ClientSession session, Func<uint, CharacterView?
         _time += delta;
         _silent.Clear();
         _silent.AddRange(_players.Keys);
+        _silent.Remove(session.LocalId);
         Sound(session.LocalId, session.Note);
         foreach (var (id, entity) in session.Entities)
+        {
+            _silent.Remove(id);
             Sound(id, entity.Muted ? (byte)0 : entity.Note);
+        }
         // Those who are out of sight
-        foreach (uint id in _silent)
-            Sound(id, 0);
+        for (int i = _silent.Count - 1; i >= 0; i--)
+            Sound(_silent[i], 0);
         foreach (uint id in _players.Keys.ToList())
         {
             var player = _players[id];
@@ -102,7 +106,6 @@ public partial class FluteField(ClientSession session, Func<uint, CharacterView?
 
     private void Sound(uint id, byte note)
     {
-        _silent.Remove(id);
         if (!_players.TryGetValue(id, out var player))
         {
             if (note == 0)

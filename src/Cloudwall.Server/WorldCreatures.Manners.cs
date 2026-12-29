@@ -18,8 +18,8 @@ public sealed partial class WorldCreatures
         internal Stance Answer;
         internal uint AnswerUntil;
         internal Vector2 AnswerTo;
-        /// <summary>What it answered last: whom, and when that one began. Nobody answers the same thing twice.</summary>
-        internal (uint Who, uint Since) Answered;
+        /// <summary>What it answered last from each visitor: when that began. Nobody answers the same thing twice, however many there are.</summary>
+        internal Dictionary<uint, uint>? Answered;
     }
 
     /// <summary>From how near people see what someone means, how near the haughty must be bowed to, and from how near the shy watch someone who sits.</summary>
@@ -57,14 +57,16 @@ public sealed partial class WorldCreatures
         Person? speaker = null;
         float nearest = haughty ? BowsWithin : Understands;
         foreach (var p in _seen)
-            if (p is { Elsewhere: false, Says: not Gesture.None } && (p.Id, p.SaysSince) != c.Answered && Vector2.Distance(p.Flat, here) is var away && away < nearest)
+            if (p is { Elsewhere: false, Says: not Gesture.None } && c.Answered?.GetValueOrDefault(p.Id) != p.SaysSince && Vector2.Distance(p.Flat, here) is var away && away < nearest)
                 (speaker, nearest) = (p, away);
         if (speaker is not { } guest || haughty && guest.Says != Gesture.Bow)
             return false;
         // One after the other, as nobody understands at once.
         if (tick - guest.SaysSince < 10 + c.Id * 7 % 24)
             return false;
-        c.Answered = (guest.Id, guest.SaysSince);
+        if (c.Answered is not { Count: < 50 })
+            c.Answered = [];
+        c.Answered[guest.Id] = guest.SaysSince;
         (c.Answer, c.AnswerTo) = (AnswerTo(guest.Says), guest.Flat);
         int lasts = guest.Says.Ticks();
         if (guest.Says == Gesture.Point && guest.Facing is { } facing)
@@ -86,7 +88,7 @@ public sealed partial class WorldCreatures
         foreach (var party in Parties)
             if (Polite(party.Folk) && tick >= party.ScaredUntil)
                 foreach (var c in party.Villagers)
-                    if (c.Mood == Mood.Calm && c.Trail.Latest.Stance != Stance.Sleeps && party.Guide != c.Id && Vector2.Distance(c.Trail.At(tick), below) < Delighted)
+                    if (c.Mood == Mood.Calm && tick >= c.RunsUntil && c.Trail.Latest.Stance != Stance.Sleeps && party.Guide != c.Id && Vector2.Distance(c.Trail.At(tick), below) < Delighted)
                         (c.Answer, c.AnswerTo, c.AnswerUntil) = (Stance.Cheers, below, tick + 60 + c.Id * 11 % 45);
     }
 
@@ -96,7 +98,7 @@ public sealed partial class WorldCreatures
         foreach (var party in Parties)
             if (Polite(party.Folk) && tick >= party.ScaredUntil)
                 foreach (var c in party.Villagers)
-                    if (c.Mood == Mood.Calm && c.Trail.Latest.Stance != Stance.Sleeps && party.Guide != c.Id && Vector2.Distance(c.Trail.At(tick), player) < Flute.Pleases)
+                    if (c.Mood == Mood.Calm && tick >= c.RunsUntil && c.Trail.Latest.Stance != Stance.Sleeps && party.Guide != c.Id && Vector2.Distance(c.Trail.At(tick), player) < Flute.Pleases)
                         (c.Answer, c.AnswerTo, c.AnswerUntil) = (Stance.Dances, player, tick + Flute.LingersTicks);
     }
 

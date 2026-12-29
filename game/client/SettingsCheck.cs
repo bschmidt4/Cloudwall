@@ -58,6 +58,13 @@ public partial class SettingsCheck(LaunchArgs args, Action<Node> show, Action<st
         await Wait(0.7);
         Is("all of it can be undone", (1f, 0.8f, Key.E), (Settings.Volume, Sward.Density, Controls.At(Key.E)));
         Is("and is", "E", Find<Button>("KeyE").Text);
+        // Written before anything was on Alt: nobody loses their keys because of what is new.
+        var older = new ConfigFile();
+        older.SetValue("keys", OS.GetKeycodeString(Key.Shift), OS.GetKeycodeString(Key.Alt));
+        older.SetValue("keys", OS.GetKeycodeString(Key.E), OS.GetKeycodeString(Key.Q));
+        Controls.Load(older);
+        Is("keys from an older version stay, and what is new goes elsewhere", (Key.Alt, Key.Q, Key.G), (Controls.At(Key.Shift), Controls.At(Key.E), Controls.At(Key.Alt)));
+        Controls.Reset();
     }
 
     private async Task Change()

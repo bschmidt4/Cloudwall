@@ -1,3 +1,4 @@
+using Cloudwall.Shared;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 
@@ -6,6 +7,9 @@ namespace Cloudwall.Server;
 /// <summary>What people say to each other without words. It changes nothing by itself, but people on islands see it, see WorldCreatures.Manners.cs.</summary>
 public sealed partial class GameServer
 {
+    /// <summary>For how long someone who isn't ready for a gesture yet may still get there.</summary>
+    private const uint WishTicks = SimConfig.TickRate;
+
     private bool OnGesture(ServerPlayer p, ref PacketReader r)
     {
         var gesture = (Gesture)r.Byte();
@@ -13,24 +17,55 @@ public sealed partial class GameServer
             return false;
         if (gesture == Gesture.None)
         {
+            p.GestureWish = Gesture.None;
             EndGesture(p);
             return true;
         }
-        // A little sooner than their own game lets them, as messages don't arrive evenly.
-        if (CurrentTick < p.NextGestureTick || !Gestures.Allows(p.State))
-            return true;
-        p.NextGestureTick = CurrentTick + Gestures.RestTicks * 2 / 3;
-        EndLine(p);
-        (p.Gesture, p.GestureSince) = (gesture, CurrentTick);
-        ShowGesture(p);
+        // Their own game may be ahead by the last steps before they stood still.
+        (p.GestureWish, p.WishedUntil) = (gesture, CurrentTick + WishTicks);
         return true;
     }
 
     /// <summary>Every tick.</summary>
     private void UpdateGesture(ServerPlayer p)
     {
+        Begin(p);
         if (p.Gesture != Gesture.None && (!Gestures.Allows(p.State) || p.Gesture.Ticks() is > 0 and var ticks && CurrentTick - p.GestureSince >= ticks))
             EndGesture(p);
+    }
+
+    private void Begin(ServerPlayer p)
+    {
+        if (p.GestureWish == Gesture.None)
+            return;
+        // A little sooner than their own game lets them, as messages don't arrive evenly.
+        if (CurrentTick >= p.NextGestureTick && Gestures.Allows(p.State))
+        {
+            p.NextGestureTick = CurrentTick + Gestures.RestTicks * 2 / 3;
+            EndLine(p);
+            (p.Gesture, p.GestureSince, p.GestureWish) = (p.GestureWish, CurrentTick, Gesture.None);
+            ShowGesture(p);
+        }
+        else if (CurrentTick >= p.WishedUntil)
+        {
+            // Or they would see themselves do it, and nobody else would.
+            p.GestureWish = p.Gesture = Gesture.None;
+            ShowGesture(p);
+            Send(p.Peer, Delivery.Reliable);
+        }
+    }
+
+    /// <summary>Whoever is taken out of the world, or flies without a body, says and plays nothing more.</summary>
+    private void FallSilent(ServerPlayer p)
+    {
+        p.GestureWish = Gesture.None;
+        EndGesture(p, tell: true);
+        p.NoteWish = 0;
+        if (p.Note == 0)
+            return;
+        p.Note = 0;
+        ShowNote(p);
+        Send(p.Peer, Delivery.Reliable);
     }
 
     /// <param name="tell">Whether they have to be told as well, because their own game can't know.</param>

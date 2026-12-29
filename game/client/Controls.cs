@@ -75,6 +75,15 @@ public static class Controls
         foreach (var (usual, _) in All)
             if (OS.FindKeycodeFromString(file.GetValue("keys", OS.GetKeycodeString(usual), "").AsString()) is var to && CanTake(to))
                 Set(usual, to);
+        // What is new since that file was written may usually be on a key that they chose for something else. It goes to one that is free.
+        foreach (var (usual, _) in All)
+            if (!file.HasSectionKey("keys", OS.GetKeycodeString(usual)) && Moved.ContainsValue(usual) && !Moved.ContainsKey(usual))
+                foreach (var free in (Key[])[Key.G, Key.V, Key.N, Key.J, Key.K, Key.L, Key.U, Key.I, Key.P, Key.Z, Key.Q])
+                    if (All.All(d => At(d.Usual) != free))
+                    {
+                        Set(usual, free);
+                        break;
+                    }
         // Someone may have written into it by hand. Two on one key would leave one of them without any.
         if (All.Select(d => At(d.Usual)).Distinct().Count() < All.Count)
             Moved.Clear();

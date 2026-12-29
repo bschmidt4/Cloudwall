@@ -473,14 +473,15 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             // The world holds still meanwhile.
             if (e is InputEventMouseMotion over)
-                _gestures.Move(over.Relative);
+                _gestures.Move(over.ScreenRelative);
             else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right or MouseButton.Middle })
                 Gesticulate(_gestures.End());
             return;
         }
         if (e is InputEventMouseMotion motion && Input.MouseMode == Input.MouseModeEnum.Captured)
         {
-            var turn = motion.Relative * MouseSensitivity * Settings.MouseSpeed;
+            // However large the interface is drawn, a hand that moves as far turns as far.
+            var turn = motion.ScreenRelative * MouseSensitivity * Settings.MouseSpeed;
             if (_steers && Input.IsMouseButtonPressed(MouseButton.Right))
             {
                 // The view moves instead of turning, further with each step the further away it is.
@@ -793,14 +794,14 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private readonly GestureWheel _gestures = new();
 
     /// <summary>Whether the player can say something without words now. Traders and the pack need the mouse for themselves.</summary>
-    private bool MayGesture => _session.Joined && Controlling && !Lying && !Bodiless && !_steers && GetWindow().HasFocus();
+    private bool MayGesture => _session.Joined && Controlling && !Lying && !Bodiless && !_steers && _session.Predicted.Windup == 0 && GetWindow().HasFocus();
 
     private void Gesticulate(Gesture gesture)
     {
         // A click that chose something must not strike as well.
         _ignoreClick = true;
-        if (gesture != Gesture.None)
-            _session.Say(gesture);
+        if (gesture != Gesture.None && !_session.Say(gesture))
+            _hud.Say("Stand still for a moment to do that", 2f);
     }
 
     /// <summary>Letting go of the key does what was chosen. Whoever leaves the window or falls over meanwhile chose nothing.</summary>

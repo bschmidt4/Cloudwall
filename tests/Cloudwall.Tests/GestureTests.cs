@@ -152,6 +152,47 @@ public sealed class GestureTests
         Assert.Equal([TradeResult.Noticed], heard);
     }
 
+    [Fact]
+    public void Two_who_dance_together_are_both_thanked()
+    {
+        var all = Among(IslandFolk.Merry, Enum.GetValues<IslandTheme>().Where(t => t is not (IslandTheme.Vault or IslandTheme.Wild)).ToArray());
+        var thanked = new HashSet<uint>();
+        all.Herd.Tells += (_, who, what, _) =>
+        {
+            if (what == TradeResult.DancedAlong)
+                thanked.Add(who);
+        };
+        all.Run(30);
+        uint since = all.Tick;
+        var one = all.Villagers[0];
+        // Near the one who looks at who joins in, who answers both of them first
+        var here = Vector2.Lerp(all.At(one), all.Middle, 0.5f);
+        Assert.True(all.Until(() => thanked.Count == 2, 1500, () =>
+        {
+            Says(all, 1, here + new Vector2(1f, 0f), Gesture.Dance, since);
+            Says(all, 2, here - new Vector2(1f, 0f), Gesture.Dance, since + 7);
+        }));
+    }
+
+    /// <summary>Their own game may think that they stand while the server is a few steps behind.</summary>
+    [Fact]
+    public void Nobody_dances_only_for_themselves()
+    {
+        var (s, ann, ben) = Two();
+        var stood = s.Server.StateOf(ann.LocalId)!.Value.Position;
+        s.Server.MoveTo(ann.LocalId, stood + new Vector3(0f, 1.5f, 0f));
+        Assert.True(ann.Say(Gesture.Dance));
+        s.Run(60);
+        Assert.Equal(ann.Gesture, Seen(ben, ann));
+        // Too long in the air
+        ann.Say(Gesture.None);
+        s.Run(20);
+        ann.Say(Gesture.Sit);
+        s.Server.MoveTo(ann.LocalId, stood + new Vector3(0f, 60f, 0f));
+        s.Run(45);
+        Assert.Equal((Gesture.None, Gesture.None), (ann.Gesture, Seen(ben, ann)));
+    }
+
     [Theory]
     [InlineData(IslandFolk.Merry, Gesture.Dance, TradeResult.DancedAlong)]
     [InlineData(IslandFolk.Devout, Gesture.Kneel, TradeResult.PrayedAlong)]

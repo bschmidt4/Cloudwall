@@ -373,12 +373,13 @@ public sealed partial class GameServer
     private void LoseShip(Ship ship, DeathCause? cause)
     {
         var aboard = People.Where(p => p.State.Frame == ship.Id).ToList();
-        // Tame animals only sit there, and fly off in time.
-        var flown = cause != null ? TakeOff(ship.Id) : [];
+        List<Steed> flown = [];
         if (cause is { } how)
         {
             foreach (var p in aboard)
                 Die(p, how);
+            // Tame animals only sit there, and fly off in time. So do those that somebody sat on until now.
+            flown = TakeOff(ship.Id);
             Objects?.LoseAboard(ship.Id);
             foreach (var piece in ship.Home.Pieces)
                 ForgetPiece(piece.Id);

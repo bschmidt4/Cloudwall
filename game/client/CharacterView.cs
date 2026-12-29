@@ -1275,6 +1275,7 @@ public partial class CharacterView : Node3D
 
     private void Take(ushort? item, GameData data, Find find)
     {
+        _toLips = 0f;
         (_held, _find) = (item, find);
         _weapon = _bow = _staff = _large = _flute = false;
         _engine = EngineDoes.None;

@@ -78,22 +78,18 @@ public sealed class FolkTests
     [InlineData(IslandFolk.Playful)]
     [InlineData(IslandFolk.Stalling)]
     [InlineData(IslandFolk.Quarreling)]
-    [InlineData(IslandFolk.Adoring)]
     [InlineData(IslandFolk.Merry)]
     [InlineData(IslandFolk.Hiding)]
     [InlineData(IslandFolk.Racing)]
     [InlineData(IslandFolk.Curious)]
-    [InlineData(IslandFolk.Devout)]
     [InlineData(IslandFolk.Busy)]
     [InlineData(IslandFolk.Helpful)]
     [InlineData(IslandFolk.Marching)]
-    [InlineData(IslandFolk.Telling)]
     public void Guards_go_on_when_their_trader_is_gone(IslandFolk folk)
     {
         var all = Enum.GetValues<IslandTheme>().Where(t => t is not (IslandTheme.Vault or IslandTheme.Wild)).SelectMany(t => Shapes(t, 12, Near, folk)).Select(s => new Colony(s))
             .FirstOrDefault(c => c.Herd.Parties.Skip(1).Any(p => p.Trader != null && p.Guard != null));
-        if (all == null)
-            return;
+        Assert.NotNull(all);
         var party = all.Herd.Parties.Skip(1).First(p => p.Trader != null && p.Guard != null);
         all.Put(1, all.Middle + new Vector2(2f, 2f));
         all.Run(30);

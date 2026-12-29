@@ -210,6 +210,7 @@ public sealed class ClientSession : IDisposable
 
     /// <summary>Which note the local player plays on the flute in hand, or 0. See <see cref="Flute"/>.</summary>
     public byte Note { get; private set; }
+    private byte _told;
     /// <summary>Whether they could play one now.</summary>
     public bool CanPlay => InHand is { Flute: true } && Flute.Allows(Predicted);
 
@@ -218,9 +219,10 @@ public sealed class ClientSession : IDisposable
     {
         if (!CanPlay)
             note = 0;
-        if (note == Note)
+        // The server may have ended an older one while a newer one was on its way.
+        if (note == Note && note == _told)
             return;
-        Note = note;
+        Note = _told = note;
         _writer.Begin(MessageType.PlayNote).Byte(note);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
@@ -228,7 +230,12 @@ public sealed class ClientSession : IDisposable
     private void KeepGesture()
     {
         if (_gesture.Is != Gesture.None && (!Gestures.Allows(Predicted) || _gesture.Is.Ticks() is > 0 and var ticks && _now - _gesture.Since >= ticks * SimConfig.TickDelta))
+        {
+            // The server may not even have begun with it.
+            if (!Gestures.Allows(Predicted))
+                Say(Gesture.None);
             _gesture = default;
+        }
     }
 
     /// <summary>The local player's own fishing line.</summary>
@@ -1915,8 +1922,8 @@ public sealed class ClientSession : IDisposable
                     Blast?.Invoke(blown, blownAt);
                 break;
             case MessageType.RocketLit:
-                if ((r.UInt16(), r.UInt16(), r.Vector3(), r.VarUInt(), r.UInt32()) is var (rocket, stands, stuck, hisses, seed) && !r.Failed && rocket < Data.Items.Count)
-                    RocketLit?.Invoke(rocket, stands, stuck, hisses / (float)SimConfig.TickRate, new Rocket(seed));
+                if ((r.UInt16(), r.UInt16(), r.Vector3(), r.Vector3(), r.VarUInt(), r.UInt32()) is var (rocket, stands, stuck, seenAt, hisses, seed) && !r.Failed && rocket < Data.Items.Count)
+                    RocketLit?.Invoke(rocket, Frames.Has(stands) ? stands : (ushort)0, Frames.Has(stands) ? stuck : seenAt, hisses / (float)SimConfig.TickRate, new Rocket(seed));
                 break;
             case MessageType.SpellCast:
                 if ((r.VarUInt(), (Spell)r.Byte(), r.Vector3(), r.Single(), r.Single()) is var (caster, spell, castAt, castYaw, castPitch) && !r.Failed)

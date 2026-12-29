@@ -345,6 +345,23 @@ public sealed class ReviewTests : IDisposable
         Assert.InRange(System.Numerics.Vector3.Distance(before, s.Server.StateOf(ann.LocalId)!.Value.Position), 0f, 0.5f);
     }
 
+    [Fact]
+    public void Whoever_is_nowhere_puts_down_what_they_carry_where_they_were()
+    {
+        var land = GatherTests.Land.Starts[0];
+        var start = new System.Numerics.Vector3(land.X, GatherTests.Land.HeightAt((int)land.X, (int)land.Z) + 0.1f, land.Z);
+        var s = new GatherTests.Session(start, data: LivingTests.Real);
+        var ann = s.Join("Ann");
+        uint log = s.Objects.Add(new Cloudwall.Shared.Sim.ObjectPose(start + new System.Numerics.Vector3(0f, 0.5f, 1f), System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitZ, 1.57f)), resting: true);
+        s.Run(20);
+        ann.Lift(log);
+        s.Run(10);
+        Assert.Equal(Cloudwall.Shared.Sim.Burden.Shoulder, ann.Predicted.Burden);
+        s.Server.MoveTo(ann.LocalId, start with { Y = float.NaN });
+        s.Run(30);
+        Assert.Contains(s.Objects.Ids, id => s.Objects.FormOf(id)!.Value.Kind == Cloudwall.Shared.Sim.ObjectKind.Log && System.Numerics.Vector3.Distance(s.Objects.PoseOf(id)!.Value.Position, start) < 6f);
+    }
+
     [Theory]
     [InlineData("127.0.0.1", "127.0.0.1", 7777)]
     [InlineData(" example.org:7800 ", "example.org", 7800)]

@@ -34,10 +34,7 @@ public sealed partial class GameServer
             if (p.NoteWish != 0)
                 p.Tune = CurrentTick - p.LastNoteTick > Flute.LingersTicks ? 1 : p.Tune + 1;
             (p.Note, p.NextNoteTick) = (p.NoteWish, CurrentTick + Flute.EveryTicks);
-            WriteNote(p);
-            foreach (var other in _byPeer.Values)
-                if (other.Visible.ContainsKey(p.Id))
-                    Send(other.Peer, Delivery.Reliable);
+            ShowNote(p);
         }
         if (ends)
         {
@@ -47,6 +44,14 @@ public sealed partial class GameServer
         }
         if (p.Note != 0 && p.Tune >= Flute.Tune && CurrentTick % 15 == 0)
             (p.State.Frame == 0 ? Creatures : HerdOn(p.State.Frame))?.Enchant(new Vector2(p.State.Position.X, p.State.Position.Z), CurrentTick);
+    }
+
+    private void ShowNote(ServerPlayer p)
+    {
+        WriteNote(p);
+        foreach (var other in _byPeer.Values)
+            if (other.Visible.ContainsKey(p.Id))
+                Send(other.Peer, Delivery.Reliable);
     }
 
     private void WriteNote(ServerPlayer p)

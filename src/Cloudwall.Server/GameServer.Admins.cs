@@ -236,6 +236,7 @@ public sealed partial class GameServer
     /// <summary>Takes someone out of the world with all they carry. Whatever they held on to stays there.</summary>
     private void TakeOut(ServerPlayer p)
     {
+        FallSilent(p);
         BringDown(p);
         LetGo(p);
         LetGoOfRope(p, p.Roped, p.Roped);

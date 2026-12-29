@@ -486,7 +486,9 @@ public partial class DeedField(ClientSession session, ChargeField effects, Godot
         }
         var spark = new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = Glass(new Color(0.85f, 0.94f, 1f)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         AddChild(spark);
-        GetTree().CreateTimer(0.18).Timeout += spark.QueueFree;
+        var ends = new Godot.Timer { WaitTime = 0.18, OneShot = true, Autostart = true };
+        ends.Timeout += spark.QueueFree;
+        spark.AddChild(ends);
     }
 
     /// <summary>Sparks along the way between two, so that everyone sees who does it to whom.</summary>

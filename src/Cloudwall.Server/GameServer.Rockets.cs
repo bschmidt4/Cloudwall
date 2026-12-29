@@ -42,6 +42,8 @@ public sealed partial class GameServer
         _writer.Begin(MessageType.RocketLit).UInt16(item);
         _writer.UInt16(p.State.Frame);
         _writer.Vector3(at);
+        // Some see it from further away than the ship it stands on.
+        _writer.Vector3(world);
         _writer.VarUInt(Rocket.FuseTicks);
         _writer.UInt32(rocket.Seed);
         SendAround(world, Rocket.Seen);

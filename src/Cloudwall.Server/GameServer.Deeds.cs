@@ -283,7 +283,7 @@ public sealed partial class GameServer
     private void PutOut(Vector3 at)
     {
         var square = Wildfire.SquareAt(at.X, at.Z);
-        if (!Frames.Fires.Squares.TryGetValue(square, out var blaze) || MathF.Abs(blaze.Ground - at.Y) > Tall)
+        if (!Frames.Fires.Squares.TryGetValue(square, out var blaze) || CurrentTick >= blaze.Until || MathF.Abs(blaze.Ground - at.Y) > Tall)
             return;
         _spreading.Remove(square);
         // It ends now rather than being forgotten, so that everyone hears of it.
