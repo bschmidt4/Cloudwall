@@ -3,6 +3,7 @@ using Cloudwall.Shared;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Shared.World;
+using Cloudwall.Shared.World.Towns;
 
 namespace Cloudwall.Server;
 
@@ -41,6 +42,8 @@ public sealed partial class WorldCreatures
         Garrison,
         /// <summary>Warriors who fight strangers one after the other, while the others watch. Their chief comes last.</summary>
         Order,
+        /// <summary>Those who fire the guns of an island. Each stays at theirs, and only fights whoever comes up to them.</summary>
+        Gunners,
     }
 
     /// <param name="size">For a camp, 0 to 2. For a garrison, how many meters around its middle they stand.</param>
@@ -67,6 +70,10 @@ public sealed partial class WorldCreatures
         public bool Fresh { get; set; } = true;
         /// <summary>It won't come back once it is over.</summary>
         internal bool Once;
+        /// <summary>They sleep, as long as nobody wakes them.</summary>
+        internal bool Sleeps;
+        /// <summary>They only fight whoever hurts them.</summary>
+        internal bool Peaceful;
         /// <summary>For an ambush: whether no place was found for it yet, and when they look for another one.</summary>
         internal bool Lost;
         public bool IsLost => Lost;
@@ -147,6 +154,25 @@ public sealed partial class WorldCreatures
         }
         return band;
     }
+
+    /// <summary>Puts someone behind each gun of an island.</summary>
+    internal Band ManGuns(IReadOnlyList<(CreatureRules Kind, Vector2 At, float Faces)> posts, uint tick, float strength, bool peaceful, bool sleeps)
+    {
+        var band = new Band(BandKind.Gunners, 0, [.. posts.Select(p => p.Kind)], strength) { At = posts[0].At, Once = true, Appeared = true, Fresh = false, Peaceful = peaceful, Sleeps = sleeps };
+        band.Waiting.Clear();
+        foreach (var (kind, at, faces) in posts)
+        {
+            var (id, size) = Next(kind);
+            var c = new Creature(id, kind, (0, 0), Leg.Standing(tick, at, faces), strength * Islanders.MightOf(size)) { Band = band, Frame = frame, Faces = faces, Works = true, Size = size };
+            _all[c.Id] = c;
+            band.Living.Add(c);
+        }
+        _bands.Add(band);
+        return band;
+    }
+
+    /// <summary>How close someone has to come to a gun before those behind it care, and how far they go for it.</summary>
+    private const float GunnersMind = 4.2f;
 
     /// <summary>One more joins a crew, with a jump if that is how they get there.</summary>
     internal Creature Recruit(Band band, CreatureRules kind, Vector2 at, float faces, uint tick, float strength, int health, Stance stance = Stance.Free)
@@ -297,11 +323,12 @@ public sealed partial class WorldCreatures
                 {
                     (float sin, float cos) = MathF.SinCos(_random.NextSingle() * MathF.Tau);
                     at = band.At + new Vector2(sin, cos) * (2.4f + _random.NextSingle() * (band.Radius - 3.6f));
-                    if (CanStand(at, null, out float height) && MathF.Abs(height - ground) < 2.5f)
+                    if (CanStand(at, null, out float height, tall: Tallest) && MathF.Abs(height - ground) < 2.5f)
                         break;
                 }
             float strength = band.Strength ?? 1f + (rules.Danger?.Stronger ?? 0f) * DangerAt(at);
-            var c = new Creature(ids?.Invoke() ?? _nextId++, kind, (0, 0), Leg.Standing(tick, at, Leg.FacingTo(at, band.At), band.Kind == BandKind.Ambush ? Stance.Lurks : Stance.Free), strength) { Band = band, Frame = frame };
+            var (id, size) = Next(kind);
+            var c = new Creature(id, kind, (0, 0), Leg.Standing(tick, at, Leg.FacingTo(at, band.At), band.Kind == BandKind.Ambush ? Stance.Lurks : Stance.Free), strength * Islanders.MightOf(size)) { Band = band, Frame = frame, Size = size };
             c.Until = tick + (uint)_random.Next(30, 200);
             _all[c.Id] = c;
             band.Living.Add(c);
@@ -361,6 +388,26 @@ public sealed partial class WorldCreatures
                     Rouse(c, p, tick, here);
                     return;
                 }
+        if (band.Sleeps && Dozes(c, band, tick, here, people))
+            return;
+        if (band.Kind == BandKind.Gunners)
+        {
+            foreach (var p in people)
+                if (!band.Peaceful && p is { Safe: false, Glides: false } && Vector2.Distance(p.Flat, here) < GunnersMind && IsLevel(c, here, p))
+                {
+                    Rouse(c, p, tick, here);
+                    return;
+                }
+            if (Vector2.Distance(here, c.Home) <= 0.5f)
+                KeepWatch(c, tick, here);
+            else if (c.Trail.Latest.Over(tick))
+                Head(c, tick, here, AngleFrom(here, c.Home), c.Rules.Flee * 0.6f, Vector2.Distance(here, c.Home));
+            return;
+        }
+        if (band.Hides && Hidden(c, tick, here, people))
+            return;
+        if (band.Greedy && tick >= c.NextStrike && Asks(c, band, tick, here, people))
+            return;
         if (band.Kind == BandKind.Order && Stands(c, band, tick, here))
             return;
         if (tick >= c.NextStrike && Notices(c, here, people, waits ? _bandits?.Ambushes.Notice ?? c.Rules.Alarm : c.Rules.Alarm * (band.Kind == BandKind.Order ? Challenge : night ? c.Rules.Attack!.AtNight : 1f)) is { } near && Cares(c, near, tick))
@@ -439,15 +486,15 @@ public sealed partial class WorldCreatures
     private bool Cares(Creature c, in Person p, uint tick) => p.Elsewhere || c.Band?.IsShunned(p.Id, tick) != true || Shoots(c) && SeesPerson(c, c.Trail.At(tick), p);
 
     /// <summary>Only those with a bow care about people who aren't on the same deck.</summary>
-    private static bool Minds(Creature c, in Person p) => !p.Elsewhere || c.Rules.Attack!.Range > 0f && !c.Works;
+    private static bool Minds(Creature c, in Person p) => c.Band?.Paid.Contains(p.Id) != true && (!p.Elsewhere || c.Rules.Attack!.Range > 0f && !c.Works);
 
     /// <summary>From how high up someone shoots. On a ship they stretch, to get over the half walls.</summary>
-    public static float ShootsFrom(Creature c) => c.Band?.Kind == BandKind.Crew ? 1.75f : 1.4f;
+    public static float ShootsFrom(Creature c) => c.Band?.Kind == BandKind.Crew ? 1.75f : 1.4f * c.Size;
 
     /// <summary>Whether an arrow would get to someone.</summary>
     private bool SeesPerson(Creature c, Vector2 here, in Person p) => !(Shields ?? wall)(OnGround(here, c) + new Vector3(0f, ShootsFrom(c), 0f), p.At + new Vector3(0f, 1.1f, 0f));
 
-    private static float ChaseOf(Creature c) => c.Enraged ? RageChase : c.Rules.Attack!.Chase;
+    private float ChaseOf(Creature c) => c.Band?.Kind == BandKind.Gunners ? GunnersMind + 1.5f : c.Enraged ? RageChase : c.Rules.Attack!.Chase * (c.Band != null ? 1f : _temper == Temper.Territorial ? 0.4f : Tireless(_now) ? 4f : 1f);
 
     /// <summary>Nobody just stands there while someone out of their usual reach shoots them one by one. Call once they are after someone, as they forget it when they give up.</summary>
     private void Enrage(Creature c, in Person by)

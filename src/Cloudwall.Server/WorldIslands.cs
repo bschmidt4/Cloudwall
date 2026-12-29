@@ -395,15 +395,23 @@ public sealed class WorldIslands
             return null;
         // Lower than all of the cliffs it passes, so that someone can glide to it from any of them, with wind that carries them back up onto any.
         var (low, high) = distant ? (_usualCliff, _usualCliff) : CliffsAlong(gaps, k => outward * far + along * ((k - half) * step), radius);
-        uint seed;
-        do
-            seed = (uint)_random.NextInt64(1, uint.MaxValue);
-        while (_kinds is { Count: > 0 } && new IslandShape(seed, radius).Puzzle != _kinds[id % _kinds.Count]
-            || _themes is { Count: > 0 } && IslandShape.ThemeOf(seed, radius) != _themes[id % _themes.Count]);
-        if (distant && _themes == null)
-            seed = ForPirates(seed, radius, others.Count(o => o.Shape.Hideout != null) < (_wantedFar + 2) / (int)IslandShape.HideoutsEach);
+        // Neither the same place nor the same people twice at one time. If that can't be had, at least not the same place.
+        uint seed = 0;
+        bool any = _kinds is not { Count: > 0 } && _themes is not { Count: > 0 }, hideout = distant && any && others.Count(o => o.Shape.Hideout != null) < (_wantedFar + 2) / (int)IslandShape.HideoutsEach;
+        var there = any ? others.Select(o => IslandTraits.Of(o.Frame.ShapeSeed, o.Frame.Radius)).ToList() : [];
+        for (int tries = 0; tries == 0 || any && tries < TriesToDiffer && !IslandTraits.Of(seed, radius).Differs(there, 2 - tries * 3 / TriesToDiffer); tries++)
+        {
+            do
+                seed = (uint)_random.NextInt64(1, uint.MaxValue);
+            while (_kinds is { Count: > 0 } && new IslandShape(seed, radius).Puzzle != _kinds[id % _kinds.Count]
+                || _themes is { Count: > 0 } && IslandShape.ThemeOf(seed, radius) != _themes[id % _themes.Count]);
+            if (distant && _themes == null)
+                seed = ForPirates(seed, radius, hideout);
+        }
         var shape = IslandShape.Of(seed, radius);
-        float y = distant ? low + Between(_rules.Far!.Lowest, _rules.Far.Highest) : low - _rules.Below - shape.Heart.Y;
+        if (any && others.Any(o => o.Shape.Name == shape.Name))
+            return null;
+        float y = distant ? low + Between(_rules.Far!.Lowest, _rules.Far.Highest) : low - _rules.Below - shape.Heart.Y - (shape.Lay?.Highest ?? 0f);
         Vector2 start = outward * far + along * ((first - half + (last - first) * part) * step);
         // High enough to get home even at the last moment, from a column on the far side.
         var wind = shape.Site(SiteKind.Wind).At;
@@ -420,6 +428,9 @@ public sealed class WorldIslands
         ulong secret = _waits ? (ulong)_random.NextInt64() : BitConverter.ToUInt64(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8));
         return Timed(frame, secret, tick);
     }
+
+    /// <summary>How often another island is thought of, if there already is one like it.</summary>
+    private const int TriesToDiffer = 400;
 
     /// <summary>The next seed that gives an island a hideout, or none. Without one it is still about the same thing.</summary>
     private static uint ForPirates(uint seed, float radius, bool hideout)
@@ -440,7 +451,7 @@ public sealed class WorldIslands
                 seed = unchecked(seed + each) is var next && next != 0 ? next : each;
             while (!CouldHide());
         }
-        bool CouldHide() => radius % 1f != IslandShape.Themed || IslandShape.CouldHide(seed);
+        bool CouldHide() => !IslandShape.HasTheme(radius) || IslandShape.CouldHide(seed, radius);
         if (!CouldHide())
             Next();
         // Not each has room for one.

@@ -14,13 +14,17 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
 {
     /// <summary>What the pictured islands have to be like, such as "Frosty,Beacon". Any, if empty.</summary>
     public static string Like { get; set; } = "";
+    /// <summary>What the people of islands should be like: how large, and Packed for very many. None shows nobody.</summary>
+    public static string People { get; set; } = "";
+    private readonly System.Collections.Generic.List<CharacterView> _people = [];
+    private double _took;
     /// <summary>The sky of each island that has one of its own.</summary>
     private readonly System.Collections.Generic.Dictionary<string, SkyKind> _skies = [];
     private readonly Downfall _downfall = new();
 
     private const int MeasureFrames = 120;
     /// <summary>For how many frames everything gets ready. Islands on their own have no land that must be loaded first.</summary>
-    private int SettleFrames => _stop < _stops.Length && _stops[_stop].Name[0] is 't' or 'w' ? 60 : 240;
+    private int SettleFrames => _stop < _stops.Length && _stops[_stop].Name[0] is 't' or 'w' or 's' ? 60 : 240;
 
     private readonly Camera3D _camera = new() { Fov = 65, Far = 5000 };
     private (string Name, Vector3 At, Vector3 Toward)[] _stops = [];
@@ -174,6 +178,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
     {
         KitModels.Prepare();
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+        Engine.MaxFps = 0;
         AddChild(new Retro { Lines = lines });
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
         var map = new TerrainMap(picked);
@@ -299,7 +304,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         }
         static Vector3 On(int i, float x, float z) => new(x, IslandShape.Of((uint)(i + 11), Radii[i]).GroundAt(x, z), z);
         static bool Fits(Shared.World.Towns.IslandTheme theme, uint seed) =>
-            Like.Split(',', System.StringSplitOptions.RemoveEmptyEntries).All(l => l == $"{Shared.World.Towns.Town.LookOf(theme, seed)}" || l == $"{Shared.World.Towns.Town.EventOf(theme, seed)}" || l == $"{Shared.World.Towns.Town.LandmarkOf(theme, seed)}" || l == $"{Shared.World.Towns.Town.FolkOf(theme, seed)}");
+            Like.Split(',', System.StringSplitOptions.RemoveEmptyEntries).All(l => l == $"{Shared.World.Towns.Town.LookOf(theme, seed)}" || l == $"{Shared.World.Towns.Town.EventOf(theme, seed)}" || l == $"{Shared.World.Towns.Town.LandmarkOf(theme, seed)}" || l == $"{Shared.World.Towns.Town.FolkOf(theme, seed)}" || l == $"{Shared.World.Towns.Arms.DefenseOf(theme, Shared.World.Towns.Town.FolkOf(theme, seed), seed)}");
         bool Strange(uint seed, float radius, string l) => IslandShape.Of(seed, radius).Wonders is var its && (l == $"{its.Sky}" || l == $"{its.Stream}" && l != "None" || l == "Burns" && its.Burns || l == "Light" && its.Light);
         // One island of each theme, far out at sea, from the air, from where people land and from the square
         var themes = System.Enum.GetValues<Shared.World.Towns.IslandTheme>();
@@ -310,7 +315,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
                 continue;
             float radius = (i < themes.Length ? 90f : 160f) + IslandShape.Themed;
             uint seed = pick;
-            while (IslandShape.ThemeOf(seed, radius) != themes[i % themes.Length] || !(Like != "" && Like.Split(',').All(l => Strange(seed, radius, l)) || Fits(themes[i % themes.Length], seed)))
+            while (IslandShape.ThemeOf(seed, radius) != themes[i % themes.Length] || !(Like != "" && Like.Split(',').All(l => Strange(seed, radius, l)) || Fits(themes[i % themes.Length], seed)) || People != "" && !People.Split(',').All(l => l == "None" || IslandShape.Of(seed, radius).People is var folk && (l == $"{folk.Build}" || l == "Packed" && folk.Crowd > 3f)))
                 seed++;
             ulong start = Time.GetTicksMsec();
             var shape = IslandShape.Of(seed, radius);
@@ -321,9 +326,18 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             var at = new Vector3(i * 500f - 3000f, 60f, -land.Radius - 1500f);
             AddChild(new IslandView(seed, radius, 40f) { Position = at });
             GD.Print($"[photos] {code}: {shape.Name}, {shape.About} {shape.Biome}, {shape.Walls.Count} walls, {shape.Town?.Parts.Count} parts, took {drawn - start} ms on the side and {Time.GetTicksMsec() - drawn} ms to draw");
+            if (!People.Contains("None"))
+                Populate(shape, at);
             Vector3 heart = at + shape.Heart.ToGodot(), wind = at + shape.Site(SiteKind.Wind).At.ToGodot();
             Vector3 inward = ((heart - wind) with { Y = 0f }).Normalized(), aside = inward.Cross(Vector3.Up);
             float room = shape.Town != null ? shape.Sites[0].Radius : radius * 0.6f;
+            if (shape.Town?.Guns is { Count: > 0 } guns)
+            {
+                // One from close by, turned a little, and what it looks out on
+                var gun = guns.FirstOrDefault(g => g.Bolts, guns[0]);
+                Vector3 stands = at + gun.Middle.ToGodot(), way = Shared.World.Towns.GunSpot.Way(gun.Yaw, 0f).ToGodot();
+                _stops = [.. _stops, ($"{code}-gun", stands - way * 4.2f + way.Cross(Vector3.Up) * 3f + Vector3.Up * 1.6f, stands + way), ($"{code}-front", stands + way * 16f + way.Cross(Vector3.Up) * 5f + Vector3.Up, stands)];
+            }
             _stops = [.. _stops, ($"{code}-air", heart - inward * room * 1.25f + aside * room * 0.5f + Vector3.Up * room * 0.75f, heart), ($"{code}-landing", wind + Vector3.Up * 2.2f, heart + Vector3.Up * 4f),
                 ($"{code}-square", heart + aside * 5.5f - inward * 3f + Vector3.Up * 1.9f, heart + inward * 20f - aside * 6f + Vector3.Up * 3.5f)];
             // Inside of the largest room, from one corner to the other
@@ -373,13 +387,79 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
                 _stops = [.. _stops, ($"w{i}-fall", lip + off * 34f + off.Cross(Vector3.Up) * 22f + Vector3.Up * 6f, lip + Vector3.Down * 9f), ($"w{i}-river", at + new Vector3(spring.At.X, spring.Level + 2.4f, spring.At.Y), lip)];
             }
         }
+        // Islands as they would come by in the game, one after another: s1, s2 and so on. Only their numbers are drawn for those that are left out.
+        var dice = new System.Random((int)pick);
+        List<IslandTraits> passed = [];
+        for (int i = 1; i <= 200 && only.Contains('s'); i++)
+        {
+            float radius = System.MathF.Floor(dice.Next(4) == 0 ? dice.Next(110, 200) : dice.Next(45, 95)) + IslandShape.Themed;
+            uint seed;
+            do
+                seed = (uint)dice.NextInt64(1, uint.MaxValue);
+            while (!IslandTraits.Of(seed, radius).Differs(passed.TakeLast(12), 2));
+            passed.Add(IslandTraits.Of(seed, radius));
+            if (!only.Split(',').Contains($"s{i}"))
+                continue;
+            var shape = IslandShape.Of(seed, radius);
+            _ = shape.Rooted.Count + shape.Walls.Count;
+            if (shape.Town is { } town)
+                TownView.PlanOf(town);
+            var at = new Vector3(i % 25 * 900f - 11000f, 60f, -land.Radius - 3500f);
+            AddChild(new IslandView(seed, radius, 40f) { Position = at });
+            GD.Print($"[photos] s{i}|{seed}|{radius:0}|{shape.Theme}|{shape.About}|{shape.Wonders.Sky}");
+            Vector3 heart = at + shape.Heart.ToGodot(), wind = at + shape.Site(SiteKind.Wind).At.ToGodot(), inward = ((heart - wind) with { Y = 0f }).Normalized(), aside = inward.Cross(Vector3.Up);
+            if (shape.Town == null)
+                foreach (var chest in shape.Chests)
+                    AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = IslandShape.ChestSize.ToGodot() }, MaterialOverride = Art.Arts.Stuff("planks"), Position = at + chest.At.ToGodot() + new Vector3(0f, 0.35f, 0f), Rotation = new Vector3(0f, chest.Yaw, 0f) });
+            float wide = shape.Town != null ? shape.Sites[0].Radius * 1.25f : radius * 0.95f;
+            Vector3 feet = heart - inward * 16f;
+            feet.Y = at.Y + shape.GroundAt(feet.X - at.X, feet.Z - at.Z) + 3f;
+            if (shape.Wonders.Sky != null)
+                _stops = [.. _stops, ($"s{i}", heart - inward * radius * 1.5f + aside * radius * 0.5f + Vector3.Up * (shape.Highest + 6f), heart + Vector3.Up * 6f)];
+            else
+                _stops = [.. _stops, ($"s{i}", heart - inward * wide + aside * wide * 0.4f + Vector3.Up * wide * 0.6f, heart)];
+        }
         if (only != "")
             _stops = [.. _stops.Where(s => only.Split(',').Contains(s.Name.Split('-')[0]))];
         Directory.CreateDirectory(folder);
     }
 
+    /// <summary>About as the server would do it: they stand around at the square, and walk about on the spot.</summary>
+    private void Populate(IslandShape shape, Vector3 at)
+    {
+        if (shape.Town is not { Folk: not Shared.World.Towns.IslandFolk.Nobody } town)
+            return;
+        var data = Shared.Items.GameData.Parse(Read("items.json"), Read("rules.json"), Read("recipes.json"), Read("pieces.json"));
+        var (middle, room) = town.Squares.Count > 0 ? town.Squares[0] : (System.Numerics.Vector2.Zero, 8f);
+        bool fights = town.Folk is Shared.World.Towns.IslandFolk.Warlike or Shared.World.Towns.IslandFolk.Robbers;
+        var dice = new Dice(7);
+        int many = fights ? shape.People.Fighters(shape.Far ? 6 : 3) : shape.People.Villagers(shape.Radius);
+        for (uint id = 1; id < 400 && _people.Count < many; id++)
+        {
+            var kind = fights ? id == 1 ? Shared.Sim.CreatureKind.Chief : Shared.Sim.CreatureKind.Bandit : id == 1 ? Shared.Sim.CreatureKind.Trader : id == 2 ? Shared.Sim.CreatureKind.Guard : Shared.Sim.CreatureKind.Villager;
+            var spot = middle + dice.InDisc(id % 2 == 0 ? room : System.MathF.Min(shape.Radius * 0.5f, 60f));
+            float size = shape.People.SizeOf(kind, id), ground = shape.GroundAt(spot.X, spot.Y);
+            if (float.IsNaN(ground) || shape.CoversAt(spot, ground, 0.4f, size))
+                continue;
+            var one = new CharacterView(shape.People.GuiseOf(kind, id), "") { Large = size };
+            CreatureField.Clothe(one, kind, shape.People.OutfitOf(kind, id), data);
+            var stand = new Node3D { Position = at + new Vector3(spot.X, ground, spot.Y), Rotation = new Vector3(0f, dice.Between(0f, Mathf.Tau), 0f), Scale = Vector3.One * size };
+            stand.AddChild(one);
+            AddChild(stand);
+            _people.Add(one);
+        }
+        GD.Print($"[photos] {_people.Count} people, {shape.People.Size:0.00} large");
+    }
+
+    private static string Read(string name) => Godot.FileAccess.GetFileAsString("res://data/" + name);
+
     public override void _Process(double delta)
     {
+        foreach (var one in _people)
+        {
+            one.Tread(new Vector3(0f, 0f, one.GetInstanceId() % 8 < 2 ? -1.4f * _frame * (float)delta : 0f), 0f, 0, (float)delta);
+            one.Pose(0f, Shared.Sim.MoveFlags.Grounded, swings: false);
+        }
         if (_stop == _stops.Length)
         {
             GetTree().Quit();
@@ -417,6 +497,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         _frame++;
         if (_frame > SettleFrames)
         {
+            _took += delta;
             _gpuMs += RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid());
             _cpuMs += RenderingServer.ViewportGetMeasuredRenderTimeCpu(GetViewport().GetViewportRid());
         }
@@ -430,11 +511,11 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         if (Rays.On)
             GD.Print($"[photos] rays: {_atmosphere.RayThings} things");
         GD.Print($"[photos] {name}: gpu {_gpuMs / MeasureFrames:0.0} ms, cpu {_cpuMs / MeasureFrames:0.0} ms per frame at {image.GetWidth() * scale:0}x{image.GetHeight() * scale:0}, " +
-                 $"{Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame) / 1e6:0.0}M triangles, " +
+                 $"{Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame) / 1e6:0.0}M triangles, {_took * 1000 / MeasureFrames:0.0} ms per frame in all, {Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame)} draws, " +
                  $"{System.Environment.WorkingSet / 1e6:0} MB, slowest frame {_slowest * 1000:0} ms");
         _slowest = 0;
         _stop++;
         _frame = 0;
-        _gpuMs = _cpuMs = 0;
+        _gpuMs = _cpuMs = _took = 0;
     }
 }

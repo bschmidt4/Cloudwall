@@ -42,16 +42,6 @@ public partial class IslandView : Node3D
             Direction = Vector3.Up, Spread = 0f, Gravity = Vector3.Zero, InitialVelocityMin = Locomotion.WindLift * 0.85f, InitialVelocityMax = Locomotion.WindLift,
             LocalCoords = true, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
-        // A ring of stones shows where to stand.
-        for (int i = 0; i < 9; i++)
-        {
-            float a = MathF.Tau * i / 9f;
-            column.AddChild(new MeshInstance3D
-            {
-                Mesh = new BoxMesh { Size = new Vector3(0.6f, 0.35f, 0.4f) }, MaterialOverride = Ruin,
-                Position = new Vector3(MathF.Cos(a) * 3.6f, 0.05f, MathF.Sin(a) * 3.6f), Rotation = new Vector3(0, -a, 0),
-            });
-        }
         return column;
     }
 
@@ -111,6 +101,9 @@ public partial class IslandView : Node3D
         return view;
     }
 
+    /// <summary>The buildings, if there are any.</summary>
+    public TownView? Town { get; }
+
     public IslandView(uint seed, float radius, float wind, WildRules? wild = null)
     {
         var shape = Shape = IslandShape.Of(seed, radius);
@@ -132,10 +125,12 @@ public partial class IslandView : Node3D
         if (shape.HasVault)
             AddChild(Puzzle = new PuzzleView(shape));
         if (shape.Town is { } town)
-            AddChild(new TownView(town));
+            AddChild(Town = new TownView(town));
         AddChild(new IslandGrass(shape));
         if (shape.Stream.Count > 0)
             AddChild(new StreamView(shape));
+        if (shape.Wonders.Sky is { } sky)
+            AddChild(new OwnSky(shape, sky));
         if (shape.Embers is { } embers)
             AddChild(new FireField(embers, paints: false));
         if (shape.Nature is { Drift: not Drift.None })

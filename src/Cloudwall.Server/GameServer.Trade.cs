@@ -383,6 +383,9 @@ public sealed partial class GameServer
     private void Robbed(ServerPlayer p, WorldCreatures.Creature c, bool killed, Vector3 where)
     {
         var (party, trade) = (c.Party!, Trade!);
+        // Nobody misses a figure of stone.
+        if (party.Folk == IslandFolk.Haunted)
+            return;
         uint until = CurrentTick + (uint)(trade.GrudgeMinutes * (killed ? 1f : HurtGrudge) * 60f * SimConfig.TickRate);
         _grudges[p.Key] = Math.Max(_grudges.GetValueOrDefault(p.Key), until);
         HerdOf(c).Alarm(party, SeenFrom(c, p), CurrentTick);

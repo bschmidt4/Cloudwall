@@ -125,7 +125,7 @@ public sealed partial class IslandShape
         var all = new List<Prop>();
         // Those that people planted between their houses
         foreach (var at in (Town?.Trees ?? []).Take(trees))
-            all.Add(new Prop(kind, new Vector3(at.X, Heart.Y, at.Y), Prop.SmallestTree + 0.3f, at.X, (byte)all.Count));
+            all.Add(new Prop(kind, new Vector3(at.X, Lay == null ? Heart.Y : GroundAt(at.X, at.Y), at.Y), Prop.SmallestTree + 0.3f, at.X, (byte)all.Count));
         for (int i = all.Count; i < trees + rocks; i++)
         {
             var dice = DiceFor(1, i);

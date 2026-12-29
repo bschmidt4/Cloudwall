@@ -103,6 +103,58 @@ public class MovementTests
     }
 
     [Fact]
+    public void Whoever_gets_their_hands_onto_a_ledge_is_up_there_soon()
+    {
+        var world = new BoxCollision(Floor, Plateau(12));
+        var s = OnWall(world);
+        float below = 0f;
+        int reached = 0, up = 0;
+        for (int i = 0; i < 600 && !s.Grounded; i++)
+        {
+            Run(ref s, world, 1, 0, 1);
+            if (12f - s.Position.Y > Locomotion.VaultReach + 0.1f)
+            {
+                (below, reached) = (s.Velocity.Y, i);
+                Assert.Null(Locomotion.LedgeOver(s.Position, s.Facing, Locomotion.VaultReach, world));
+            }
+            up = i;
+        }
+        Assert.Equal(Locomotion.ClimbSpeed, below, 0.05f);
+        Assert.InRange(up - reached, 5, 30);
+        Assert.True(s.Grounded && s.Position.Y > 11.9f);
+    }
+
+    [Fact]
+    public void Whoever_climbs_a_mast_gets_to_stand_on_it_if_they_stop_there()
+    {
+        var world = new BoxCollision(Floor, (new(-0.2f, 0, -5.4f), new(0.2f, 12, -5)));
+        var s = OnWall(world);
+        Run(ref s, world, 600, 0, 1, until: m => !m.Climbing);
+        Run(ref s, world, 40, 0, 0);
+        Assert.True(s.Grounded);
+        Assert.Equal(12f, s.Position.Y, 0.05f);
+    }
+
+    [Fact]
+    public void Nobody_pulls_themselves_up_where_there_is_no_room_or_without_wanting_to()
+    {
+        // A roof right above the edge
+        var world = new BoxCollision(Floor, Plateau(12), (new(-50, 12.6f, -100), new(50, 13f, -5)));
+        var s = OnWall(world);
+        Run(ref s, world, 600, 0, 1, until: m => m.Position.Y > 10.6f);
+        Assert.Null(Locomotion.LedgeOver(s.Position, s.Facing, Locomotion.VaultReach, world));
+
+        var free = new BoxCollision(Floor, Plateau(12));
+        s = OnWall(free);
+        Run(ref s, free, 600, 0, 1, until: m => m.Position.Y > 10.6f);
+        Assert.Equal(12f - s.Position.Y, Locomotion.LedgeOver(s.Position, s.Facing, Locomotion.VaultReach, free)!.Value, 0.02f);
+        float at = s.Position.Y;
+        Run(ref s, free, 30, 0, 0);
+        Assert.True(s.Climbing);
+        Assert.Equal(at, s.Position.Y, 0.01f);
+    }
+
+    [Fact]
     public void Pushing_almost_straight_at_a_wall_from_rest_still_slides_along_it()
     {
         var world = new BoxCollision(Floor, Plateau(12));

@@ -55,7 +55,6 @@
   { "id": "cap-hide", "kind": "prop", "size": 64, "wide": 0.25, "turn": [0, 180, 0] },
   { "id": "cap-scale", "kind": "prop", "size": 64, "wide": 0.25, "turn": [0, 180, 0] },
   { "id": "cap-sky", "kind": "prop", "size": 64, "wide": 0.25, "turn": [0, 180, 0] },
-  { "id": "mask-reed", "kind": "prop", "size": 64, "wide": 0.24, "turn": [0, 180, 0] },
   { "id": "mushroom", "kind": "prop", "size": 64, "tall": 0.3, "turn": [0, 180, 0] },
   { "id": "lotus", "kind": "prop", "size": 64, "wide": 0.9, "turn": [0, 180, 0] },
   { "id": "boulder", "kind": "prop", "size": 128, "wide": 2, "turn": [0, 180, 0], "pivot": [0.5, 0.5, 0.5] },

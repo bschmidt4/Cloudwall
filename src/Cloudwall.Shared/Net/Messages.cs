@@ -328,6 +328,12 @@ public enum MessageType : byte
     WakeFigure = 177,
     /// <summary>A figurehead does something: on which ship, what, how strongly, where that ends, for how many seconds, and how long it then rests. With no seconds at all, it only rests.</summary>
     FigureWoke = 178,
+    /// <summary>Where a gun of an island points: the island, which one, two angles, and whether it fires right now. See <see cref="World.Towns.GunSpot"/>.</summary>
+    GunAims = 165,
+
+    // Client to server again
+    /// <summary>Colors something found with a dye: the slots of the dye and of the clothes, which dye it is, and whether it goes on the ribbon.</summary>
+    Dye = 171,
 }
 
 /// <summary>Why a legendary power did nothing here, or what it did.</summary>
@@ -374,4 +380,4 @@ public readonly record struct StruckInfo(uint By, PropId? Prop, uint Object, flo
     }
 }
 
-public enum DeathCause : byte { Void, Drowned, Starved, Thirst, Cold, Heat, Slain, Fell, Crushed, Poison, Boar, Wolf, Bear, Scorpion, Crawler, Lost, Blast, Cat, Toad, Lizard, Lightning, Rock, Sand, Ash, Guard, Bandit, Burnt, Warrior }
+public enum DeathCause : byte { Void, Drowned, Starved, Thirst, Cold, Heat, Slain, Fell, Crushed, Poison, Boar, Wolf, Bear, Scorpion, Crawler, Lost, Blast, Cat, Toad, Lizard, Lightning, Rock, Sand, Ash, Guard, Bandit, Burnt, Warrior, Stone }

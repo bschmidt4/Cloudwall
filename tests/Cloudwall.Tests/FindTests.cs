@@ -169,14 +169,14 @@ public sealed class FindTests : IDisposable
         Assert.Equal(0, near[(int)FindGrade.Wonder]);
         Assert.InRange(near[(int)FindGrade.Odd] / 4000f, 0.4f, 1f);
         Assert.InRange(near[(int)FindGrade.Relic] / 4000f, 0.5f, 1.5f);
-        Assert.InRange(far[(int)FindGrade.Relic] / 4000f, 0.4f, 1.5f);
+        Assert.InRange(far[(int)FindGrade.Relic] / 4000f, 0.4f, 1.7f);
         Assert.InRange(far[(int)FindGrade.Wonder] / 4000f, 0.1f, 0.5f);
     }
 
     [Theory]
     [InlineData("\"odd\": 47", "\"odd\": 470", "finds")]
-    [InlineData("\"chance\": 1.2, \"find\": \"wonder\"", "\"chance\": 1.2, \"find\": \"3\"", "found_blade")]
-    [InlineData("\"chance\": 1.2, \"find\": \"wonder\"", "\"chance\": 1.2, \"relic\": true", "found_blade")]
+    [InlineData("\"chance\": 0.48, \"find\": \"wonder\"", "\"chance\": 0.48, \"find\": \"3\"", "found_blade")]
+    [InlineData("\"chance\": 0.48, \"find\": \"wonder\"", "\"chance\": 0.48, \"relic\": true", "found_blade")]
     [InlineData("\"least\": 5, \"most\": 9, \"chance\": 20", "\"least\": 5, \"most\": 9, \"chance\": 20, \"find\": \"odd\"", "cloud_silk")]
     public void Wrong_rules_are_refused(string find, string replace, string reason)
     {

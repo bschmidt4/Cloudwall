@@ -408,14 +408,24 @@ public partial class ArtBaker(string art, string only) : Node
         return Look.Material("model", ("picture", ImageTexture.CreateFromImage(image)));
     }
 
-    /// <summary>All of art/kit in one mesh. What each surface is called says which model it belongs to, what it is made of and which color it gets.</summary>
+    /// <summary>All of art/kit in as few meshes as possible: kit.res, kit-2.res and so on, because none can have more than 256 surfaces. What each surface is called says which model it belongs to, what it is made of and which color it gets.</summary>
     private void Kit(Entry e)
     {
         var scene = Open(Path.Combine(art, "kit", "kit.glb"));
+        const int most = 256;
         var all = new ArrayMesh();
+        int files = 1, surfaces = 0;
+        string Next() => Models + e.Id + (files > 1 ? $"-{files}" : "") + ".res";
         foreach (var part in All<MeshInstance3D>(scene).OrderBy(p => (string)p.Name, StringComparer.Ordinal))
             for (int s = 0; s < part.Mesh.GetSurfaceCount(); s++)
             {
+                if (all.GetSurfaceCount() == most)
+                {
+                    Save(all, Next());
+                    all = new ArrayMesh();
+                    files++;
+                }
+                surfaces++;
                 var was = part.Mesh.SurfaceGetArrays(s);
                 var arrays = new Godot.Collections.Array();
                 arrays.Resize((int)Mesh.ArrayType.Max);
@@ -424,8 +434,8 @@ public partial class ArtBaker(string art, string only) : Node
                 all.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
                 all.SurfaceSetName(all.GetSurfaceCount() - 1, $"{part.Name}/{part.Mesh.SurfaceGetMaterial(s).ResourceName}");
             }
-        Save(all, Models + e.Id + ".res");
-        GD.Print($"[bake] {e.Id}: {all.GetSurfaceCount()} surfaces");
+        Save(all, Next());
+        GD.Print($"[bake] {e.Id}: {surfaces} surfaces in {files} files");
         scene.Free();
     }
 

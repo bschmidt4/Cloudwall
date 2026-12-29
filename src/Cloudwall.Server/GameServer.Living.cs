@@ -123,6 +123,9 @@ public sealed partial class GameServer
 
     internal Vitals VitalsOf(uint id) => _players[id].Vitals;
 
+    /// <summary>For tests: makes someone well again.</summary>
+    internal void Heal(uint id) => _players[id].Vitals = _players[id].Vitals with { Health = _players[id].Vitals.Most };
+
     private static DeathCause CauseOf(in Vitals v) =>
         v.Exposure <= -Vitals.Full ? DeathCause.Cold : v.Exposure >= Vitals.Full ? DeathCause.Heat : v.Water <= 0f ? DeathCause.Thirst : DeathCause.Starved;
 

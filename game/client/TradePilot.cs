@@ -201,7 +201,12 @@ public sealed class TradePilot(ClientSession session, string role, TradeView tra
         for (int tries = 0; tries < 6 && session.Jobs.Count == 0; tries++)
         {
             if (session.Wares is not { Jobs.Count: > 0 })
+            {
+                // This one has none left. The next one can only be asked once the window is shut.
+                session.LeaveTrader();
+                foreach (var s in Wait(20)) yield return s;
                 foreach (var s in Talk()) yield return s;
+            }
             trade.Press("", "Take on");
             foreach (var s in Wait(30)) yield return s;
         }

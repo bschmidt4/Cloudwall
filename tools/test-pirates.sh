@@ -1,7 +1,7 @@
 #!/bin/bash
 # With PICTURES set to a folder, opens a window and takes pictures as well.
 # Someone with 100 ms of lag is on a ship full of loot beyond the cliffs. Sky pirates come and shoot at it, and are boarded and beaten. Then there is
-# loot in their chest, and their ship can be flown. The crew is weak here, and loads fast. Someone else visits a hideout on another server.
+# loot in their chest, and their ship can be flown. The crew is weak here, and loads fast: this is not about who fights better. Someone else visits a hideout on another server.
 cd "$(dirname "$0")/.." || exit 1
 . tools/ready.sh
 G="${GODOT:?Set GODOT to the Godot console executable}"
@@ -9,7 +9,7 @@ PORT="${1:-8411}"
 T=$(mktemp -d); W=$(cygpath -m "$T" 2>/dev/null || echo "$T")
 trap 'kill $(jobs -p) 2>/dev/null; wait 2>/dev/null; rm -rf "$T"' EXIT
 mkdir "$T/data"; cp game/data/*.json "$T/data"
-sed -i 's/"loadSeconds": 7, "miss": 4, "strength": 1.3/"loadSeconds": 5, "miss": 1, "strength": 1/; s/"crew": { "bandits": 3, "archers": 2, "chiefs": 1 }/"crew": { "bandits": 2, "archers": 1 }/' "$T/data/rules.json"
+sed -i 's/"loadSeconds": 7, "miss": 4, "strength": 1.3/"loadSeconds": 5, "miss": 1, "strength": 1/; s/"crew": { "bandits": 3, "archers": 2, "chiefs": 1 }/"crew": { "bandits": 2, "archers": 1 }/; s/"attack": { "damage": 16,/"attack": { "damage": 8,/; s/"attack": { "damage": 14,/"attack": { "damage": 7,/' "$T/data/rules.json"
 "$G" --headless --path game -- --server --map testland --no-islands --weather clear --time 0.3 --start 0 --no-caves --shortcuts --pirates --data "$W/data" --world "$W/world.db" --port $PORT > "$T/server.log" 2>&1 &
 "$G" --headless --path game -- --server --map testland --island-seed 4 --weather clear --time 0.3 --start 0 --no-caves --shortcuts --world "$W/islands.db" --port $((PORT+2)) > "$T/islands.log" 2>&1 &
 ready "$T/server.log" && ready "$T/islands.log" || exit 1

@@ -52,6 +52,8 @@ public partial class TownView : Node3D
             AddChild(new OmniLight3D { Position = at.ToGodot(), LightColor = Flames.Light, OmniRange = reach, LightEnergy = reach / 9f, DistanceFadeEnabled = true, DistanceFadeBegin = 180f });
         foreach (var (at, yaw, reach, tint) in town.Sails)
             AddChild(Sails(at, yaw, reach, tint));
+        foreach (var gun in town.Guns)
+            AddChild(Mounted(gun, town));
     }
 
     /// <summary>What is not on the graphics card yet. A whole city at once would hold up the picture.</summary>
@@ -105,6 +107,11 @@ public partial class TownView : Node3D
         var plan = new Plan();
         foreach (var part in town.Parts)
         {
+            if (part.Form == Form.Drape)
+            {
+                Drape(HeapOf(part.Stuff, 0, part.Center), part, town.Ground);
+                continue;
+            }
             // Trims are thin in two directions, and nobody sees them from afar.
             float[] sizes = [part.Size.X, part.Size.Y, part.Size.Z];
             Array.Sort(sizes);
@@ -175,6 +182,55 @@ public partial class TownView : Node3D
         }
         foreach (int corner in piece.Corners)
             heap.Corners.Add(first + corner);
+    }
+
+    /// <summary>Lays something flat on the ground, in pieces small enough to follow it.</summary>
+    private static void Drape(Heap heap, in Part part, Func<float, float, float> ground)
+    {
+        const float each = 0.75f;
+        var color = Toned(part.Stuff, part.Tint);
+        var turn = part.Turn;
+        var (center, half, above) = (part.Center, part.Size / 2f, part.Size.Y / 2f);
+        int first = heap.Points.Count;
+        void Point(float x, float z)
+        {
+            var at = center + NVector3.Transform(new NVector3(x * half.X, 0f, z * half.Z), turn);
+            float High(float dx, float dz) => ground(at.X + dx, at.Z + dz);
+            heap.Points.Add(new Vector3(at.X, High(0f, 0f) + above, at.Z));
+            heap.Normals.Add(new Vector3(High(-0.4f, 0f) - High(0.4f, 0f), 0.8f, High(0f, -0.4f) - High(0f, 0.4f)).Normalized());
+            heap.At.Add(new Vector2(at.X, at.Z));
+            heap.Colors.Add(color);
+        }
+        if (part.Ridge > 0f)
+        {
+            float reach = MathF.Max(half.X, half.Z);
+            int sides = Math.Clamp((int)(reach * 5f), 8, 40), rings = Math.Max(1, (int)MathF.Ceiling(reach / each));
+            Point(0f, 0f);
+            for (int ring = 1; ring <= rings; ring++)
+                for (int i = 0; i < sides; i++)
+                    Point(MathF.Sin(i * MathF.Tau / sides) * ring / rings, MathF.Cos(i * MathF.Tau / sides) * ring / rings);
+            for (int i = 0; i < sides; i++)
+            {
+                int next = (i + 1) % sides;
+                heap.Corners.AddRange([first, first + 1 + next, first + 1 + i]);
+                for (int ring = 1; ring < rings; ring++)
+                {
+                    int a = first + 1 + (ring - 1) * sides, b = a + sides;
+                    heap.Corners.AddRange([a + i, a + next, b + next, a + i, b + next, b + i]);
+                }
+            }
+            return;
+        }
+        int wide = Math.Max(1, (int)MathF.Ceiling(part.Size.X / each)), deep = Math.Max(1, (int)MathF.Ceiling(part.Size.Z / each));
+        for (int z = 0; z <= deep; z++)
+            for (int x = 0; x <= wide; x++)
+                Point(2f * x / wide - 1f, 2f * z / deep - 1f);
+        for (int z = 0; z < deep; z++)
+            for (int x = 0; x < wide; x++)
+            {
+                int a = first + z * (wide + 1) + x, b = a + wide + 1;
+                heap.Corners.AddRange([a, a + 1, b + 1, a, b + 1, b]);
+            }
     }
 
     private static void Add(Heap heap, in Part part)
@@ -286,6 +342,91 @@ public partial class TownView : Node3D
         }
     }
 
+    // --- Guns -----------------------------------------------------------------------------------
+
+    /// <summary>A gun that can be turned.</summary>
+    private sealed class Turning(Node3D mount, Node3D barrel, float yaw)
+    {
+        public readonly Node3D Mount = mount, Barrel = barrel;
+        public float Yaw = yaw, Pitch, ToYaw = yaw, ToPitch, Kick;
+    }
+
+    private readonly List<Turning> _guns = [];
+    /// <summary>How fast guns are turned, in radians a second, and how far they jump back when they fire.</summary>
+    private const float Turns = 2.4f, Jumps = 0.42f;
+
+    /// <summary>Points one of the guns somewhere.</summary>
+    public void Aim(int gun, float yaw, float pitch, bool fires)
+    {
+        if (gun >= _guns.Count)
+            return;
+        var its = _guns[gun];
+        (its.ToYaw, its.ToPitch) = (yaw, pitch);
+        if (fires)
+            (its.Yaw, its.Pitch, its.Kick) = (yaw, pitch, 1f);
+    }
+
+    private Node3D Mounted(in GunSpot gun, Town town)
+    {
+        var style = town.Parts.FirstOrDefault(p => p.Style != null).Style;
+        var mount = new Node3D { Position = gun.At.ToGodot(), Rotation = new Vector3(0, gun.Yaw, 0) };
+        var barrel = new Node3D { Position = new Vector3(0, GunSpot.Pivot, 0) };
+        foreach (var mesh in Moving(gun.Bolts ? Kit.BolterMount : Kit.GunMount, style))
+            mount.AddChild(mesh);
+        foreach (var mesh in Moving(gun.Bolts ? Kit.BolterArm : Kit.GunBarrel, style))
+            barrel.AddChild(mesh);
+        mount.AddChild(barrel);
+        _guns.Add(new Turning(mount, barrel, gun.Yaw));
+        return mount;
+    }
+
+    /// <summary>A model on its own, for what doesn't stay where it is.</summary>
+    private static IEnumerable<MeshInstance3D> Moving(Kit kit, Style? style)
+    {
+        var heaps = new Dictionary<Stuff, Heap>();
+        var part = new Part(Form.Model, NVector3.Zero, NVector3.One, NQuaternion.Identity, Stuff.Stone, NVector3.One, Kit: kit, Style: style);
+        foreach (var piece in KitModels.Of(kit))
+        {
+            var (stuff, tint) = style?.In(piece.Stuff, piece.Paint) ?? (piece.Stuff, NVector3.One);
+            if (!heaps.TryGetValue(stuff, out var heap))
+                heaps[stuff] = heap = new Heap();
+            Add(heap, part, piece, stuff, tint);
+        }
+        foreach (var (stuff, heap) in heaps.Where(h => h.Value.Points.Count > 0))
+            yield return new MeshInstance3D { Mesh = MeshOf(heap), MaterialOverride = MaterialOf(stuff, true), VisibilityRangeEnd = 260f };
+    }
+
+    private static ArrayMesh MeshOf(Heap heap)
+    {
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = heap.Points.ToArray();
+        arrays[(int)Mesh.ArrayType.Normal] = heap.Normals.ToArray();
+        arrays[(int)Mesh.ArrayType.TexUV] = heap.At.ToArray();
+        arrays[(int)Mesh.ArrayType.Color] = heap.Colors.ToArray();
+        arrays[(int)Mesh.ArrayType.Index] = heap.Corners.ToArray();
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        return mesh;
+    }
+
+    private void TurnGuns(float delta)
+    {
+        foreach (var gun in _guns)
+        {
+            if (gun.Kick == 0f && gun.Yaw == gun.ToYaw && gun.Pitch == gun.ToPitch)
+                continue;
+            gun.Yaw += Math.Clamp(Mathf.AngleDifference(gun.Yaw, gun.ToYaw), -Turns * delta, Turns * delta);
+            if (MathF.Abs(Mathf.AngleDifference(gun.Yaw, gun.ToYaw)) < 0.001f)
+                gun.Yaw = gun.ToYaw;
+            gun.Pitch = Mathf.MoveToward(gun.Pitch, gun.ToPitch, Turns * 0.5f * delta);
+            gun.Kick = Mathf.MoveToward(gun.Kick, 0f, delta * 1.1f);
+            gun.Mount.Rotation = new Vector3(0, gun.Yaw, 0);
+            gun.Barrel.Rotation = new Vector3(-gun.Pitch, 0, 0);
+            gun.Barrel.Position = new Vector3(0, GunSpot.Pivot, 0) - new Vector3(0, MathF.Sin(gun.Pitch), MathF.Cos(gun.Pitch)) * Jumps * gun.Kick * gun.Kick;
+        }
+    }
+
     // --- Sails ----------------------------------------------------------------------------------
 
     private Node3D Sails(NVector3 at, float yaw, float reach, NVector3 tint)
@@ -301,18 +442,7 @@ public partial class TownView : Node3D
                 Add(heaps[piece.Stuff], vane, piece, piece.Stuff, piece.Stuff != Stuff.Canvas ? new NVector3(0.9f) : i % 2 == 0 ? tint : NVector3.One);
         }
         foreach (var (stuff, heap) in heaps.Where(h => h.Value.Points.Count > 0))
-        {
-            var arrays = new Godot.Collections.Array();
-            arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = heap.Points.ToArray();
-            arrays[(int)Mesh.ArrayType.Normal] = heap.Normals.ToArray();
-            arrays[(int)Mesh.ArrayType.TexUV] = heap.At.ToArray();
-            arrays[(int)Mesh.ArrayType.Color] = heap.Colors.ToArray();
-            arrays[(int)Mesh.ArrayType.Index] = heap.Corners.ToArray();
-            var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-            hub.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = MaterialOf(stuff, true) });
-        }
+            hub.AddChild(new MeshInstance3D { Mesh = MeshOf(heap), MaterialOverride = MaterialOf(stuff, true) });
         _sails.Add((hub, 0.35f + 0.1f * MathF.Sin(at.X)));
         return stand;
     }
@@ -321,6 +451,7 @@ public partial class TownView : Node3D
     {
         if (_coming.Count > 0)
             Bring();
+        TurnGuns((float)delta);
         foreach (var (hub, speed) in _sails)
             hub.RotateZ(-speed * (float)delta);
     }

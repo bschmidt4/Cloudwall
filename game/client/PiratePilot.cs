@@ -211,7 +211,8 @@ public sealed class PiratePilot : IPilot
             yield break;
         Picture = "pirates-aboard";
         yield return (default, At(prize).FacingOut(MathF.PI), Buttons.None);
-        int quiet = 0;
+        int quiet = 0, stuck = 0;
+        var lately = _session.Predicted.Position;
         for (int i = 0; i < 40 * Second && quiet < 20 && _session.Predicted.Frame == prize.Id; i++)
         {
             quiet = _told.Contains(PirateNews.Beaten) ? quiet + 1 : 0;
@@ -221,6 +222,24 @@ public sealed class PiratePilot : IPilot
             if (i % (5 * Second) == 0)
                 GD.Print($"[pirates]   at {_session.Predicted.Position}, foe {_fighter.Foe?.Id}, crew: " + string.Join(", ", _session.Creatures.Values.Select(c => $"{c.Kind} {c.Id} on {c.Trail.LegAt(_session.ViewTick(_clock)).Stance} {c.PositionAt(_session.ViewTick(_clock), _session.Terrain)}")));
             var mine = _session.Predicted.Position;
+            if (i % Second == 0)
+            {
+                // Beside the stairs, below someone who stays up there: back into the open, and from there again.
+                if (_fighter.Foe is { } above && MathF.Abs(above.PositionAt(_session.ViewTick(_clock), _session.Terrain).Y - mine.Y) > 1f && NVector3.Distance(mine, lately) < 0.1f)
+                    stuck = Second;
+                lately = mine;
+            }
+            // Whoever is thrown against the mast and still pushes on climbs up it, and falls from there.
+            if (_session.Predicted.Climbing)
+            {
+                yield return (default, At(prize).FacingOut(play.Yaw), Buttons.Drop);
+                continue;
+            }
+            if (stuck-- > 0)
+            {
+                yield return (new Vector2(0f, stuck > Second / 2 ? -1f : 0.4f), At(prize).FacingOut(MathF.Atan2(mine.X - 1.5f, mine.Z - 1.4f) + (stuck > Second / 2 ? _step / Second : 0)), Buttons.None);
+                continue;
+            }
             if (mine.Y < 1f && mine.Z is < -2.6f or > 2.6f || _fighter.Foe is { } climber && mine.Y < 1f && climber.PositionAt(_session.ViewTick(_clock), _session.Terrain).Y is > 0.3f and < 2.7f && new NVector2(mine.X - 1.5f, mine.Z - 1.4f).Length() > 0.6f)
             {
                 // Nobody can fight someone on the stairs from below or behind them. In the open they come down.

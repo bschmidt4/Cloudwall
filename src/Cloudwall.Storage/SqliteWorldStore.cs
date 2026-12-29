@@ -15,7 +15,7 @@ namespace Cloudwall.Storage;
 public sealed class SqliteWorldStore : IWorldStore
 {
     /// <summary>Raise this whenever the tables change, and add a step to <see cref="Upgrade"/>.</summary>
-    private const int Version = 33;
+    private const int Version = 35;
 
     /// <summary>By name, because worlds of different ages have them in different orders.</summary>
     private const string PlayerColumns = "name, start, frame, x, y, z, vx, vy, vz, facing, flags, stamina, ground, pack, known, health, food, water, exposure, wet, effect, effect_for, effect_strength, slept, fate, cause, fate_by, bed_ready, powers, clan_ready, jobs, figure, identity, look";
@@ -287,6 +287,7 @@ public sealed class SqliteWorldStore : IWorldStore
         if (version < 31)
             // Those from before choose once more when they come back.
             Run("ALTER TABLE players ADD COLUMN look TEXT NOT NULL DEFAULT ''");
+        // Version 35 changed none either. 34 was never on main. Older ones know nothing of parts of ships.
         // Version 33 changed no tables either, but older ones know neither what else strange fruits teach nor what sets it off.
         // Version 32 changed no tables, but older ones could not read what makes finds different, nor what strange fruits taught someone.
         if (version != Version)

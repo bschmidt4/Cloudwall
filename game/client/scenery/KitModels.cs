@@ -24,13 +24,20 @@ public static class KitModels
 
     private static Dictionary<Kit, Piece[]> Read()
     {
-        const string path = "res://assets/models/kit.res";
-        if (!ResourceLoader.Exists(path) || ResourceLoader.Load<ArrayMesh>(path) is not { } mesh)
-        {
-            GD.PushError($"{path} is missing. tools/bake-kit.sh makes it.");
-            return [];
-        }
+        // No mesh can have more than 256 surfaces, so there are several.
+        static string File(int i) => $"res://assets/models/kit{(i > 1 ? $"-{i}" : "")}.res";
         var pieces = new List<(Kit Kit, Piece Piece)>();
+        var there = new HashSet<Kit>();
+        for (int i = 1; ResourceLoader.Exists(File(i)); i++)
+            Read(ResourceLoader.Load<ArrayMesh>(File(i)), File(i), pieces, there);
+        var missing = Enum.GetValues<Kit>().Where(k => k != Kit.None && !there.Contains(k)).ToList();
+        if (missing.Count > 0)
+            GD.PushError($"No model of {string.Join(", ", missing)}. tools/bake-kit.sh makes them.");
+        return pieces.GroupBy(p => p.Kit, p => p.Piece).ToDictionary(g => g.Key, g => g.ToArray());
+    }
+
+    private static void Read(ArrayMesh mesh, string path, List<(Kit Kit, Piece Piece)> pieces, HashSet<Kit> there)
+    {
         for (int s = 0; s < mesh.GetSurfaceCount(); s++)
         {
             // Such as Barrel/Planks.Wood
@@ -40,6 +47,7 @@ public static class KitModels
                 GD.PushError($"{path}: nothing is called {mesh.SurfaceGetName(s)}");
                 continue;
             }
+            there.Add(kit);
             var arrays = mesh.SurfaceGetArrays(s);
             // Without a graphics card nothing is kept.
             if (arrays.Count == 0)
@@ -47,6 +55,5 @@ public static class KitModels
             pieces.Add((kit, new Piece(stuff, paint, arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array(), arrays[(int)Mesh.ArrayType.Normal].AsVector3Array(), arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array(),
                 arrays[(int)Mesh.ArrayType.Color].AsColorArray(), arrays[(int)Mesh.ArrayType.Index].AsInt32Array())));
         }
-        return pieces.GroupBy(p => p.Kit, p => p.Piece).ToDictionary(g => g.Key, g => g.ToArray());
     }
 }

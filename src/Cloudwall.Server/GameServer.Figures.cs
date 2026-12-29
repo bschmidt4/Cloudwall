@@ -145,7 +145,8 @@ public sealed partial class GameServer
         Vector3 at = Under(ship).ToWorld(ship.Home.MiddleOf(high[0]));
         if (_options.Data.Raiding is { } rules)
         {
-            float harm = 0.55f * part.Might * rules.Wood * rules.Ships;
+            // That of pirates does less, as their cannonballs do: a balloon should not be gone at once.
+            float harm = 0.55f * part.Might * rules.Wood * rules.Ships * (by == null ? rules.PiratesOnShips / rules.CannonsOnShips : 1f);
             foreach (var piece in high.Take(1).Concat(high.Skip(1).OrderBy(_ => Random.Shared.Next()).Take(2)).ToList())
                 if (ship.Hull.Find(piece.Id) is var (building, still))
                     Damage(building, still, piece == high[0] ? harm : harm * 0.5f, rules, by?.Id ?? 0);

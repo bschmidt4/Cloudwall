@@ -176,4 +176,22 @@ public enum TradeResult : byte
     Gift,
     /// <summary>One of them took coins out of someone's pocket, and that person hit them and has the coins back.</summary>
     Robbed, GotBack,
+    /// <summary>In a game of catch it is someone's turn now, or they caught one of the others.</summary>
+    Tagged, Caught,
+    /// <summary>In a game of hide and seek: they hide now, one was found, and how many are left, or all were.</summary>
+    HideBegins, Found, FoundAll,
+    /// <summary>In a race: it begins in so many seconds, someone left before that, or came first, or second.</summary>
+    RaceBegins, TooEarly, RaceWon, RaceLost,
+    /// <summary>Someone who crept up on one of them was seen, or not.</summary>
+    SeenMoving, CreptUp,
+    /// <summary>People knelt before someone, who gets a present. The same for a whole story, for hearing what others whisper, and for ending a quarrel.</summary>
+    Revered, Listened, Overheard, Reconciled,
+    /// <summary>Someone ate what a person held in their hand, and paid that many coins.</summary>
+    Ate,
+    /// <summary>Those who seemed friendly are not.</summary>
+    Betrayed,
+    /// <summary>Bandits want that many coins, or got them.</summary>
+    TollAsked, TollPaid,
+    /// <summary>The guns of an island are being aimed at someone, one was fired as a warning, someone set foot where they are meant for that, or nobody is left to fire them.</summary>
+    GunsAim, GunsWarn, GunsWake, GunsSilent,
 }

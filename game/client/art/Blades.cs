@@ -23,7 +23,7 @@ public static class Blades
             return known;
         if (Known.Count >= Most)
             Known.Clear();
-        return Known[find] = find.ShipPart ? Fittings.Of(find, Pose.Loose) : find.Family switch { FindSort.Fruit => Fruits.Build(find), FindSort.Blade => Build(find), FindSort.Luck => Trinkets.Build(find), _ => Gear.Build(find) };
+        return Known[find] = find.ShipPart ? Fittings.Of(find, Pose.Loose) : find.Family switch { FindSort.Fruit => Fruits.Build(find), FindSort.Blade => Build(find), FindSort.Luck => Trinkets.Build(find), FindSort.Hat => Headgear.Build(find), _ when find.Clothes => People.Cloth.Loose(find), _ => Gear.Build(find) };
     }
 
     public static Color ColorOf(uint rgb) => new(rgb << 8 | 0xFF);
@@ -73,7 +73,7 @@ public static class Blades
     {
         Stuff.Iron => Finish.Steel, Stuff.Bronze => Finish.Hammered, Stuff.BlackIron => Finish.Cast, Stuff.PaleSteel => Finish.Folded, Stuff.Bone => Finish.Bone, Stuff.SkyIron => Finish.Folded,
         Stuff.StarGlass or Stuff.KingGlass => Finish.Glass, Stuff.Ember => Finish.Ember, Stuff.Moonstone => Finish.Pearl, Stuff.StormCopper => Finish.Copper, Stuff.SunGold => Finish.Polished,
-        Stuff.HeartIron => Finish.Hammered, Stuff.VoidSteel => Finish.Void, Stuff.DeepAmber => Finish.Amber, _ => Finish.Steel,
+        Stuff.HeartIron => Finish.Hammered, Stuff.VoidSteel => Finish.Void, Stuff.DeepAmber => Finish.Amber, _ when Find.IsCloth(stuff) => Finish.Cloth, _ => Finish.Steel,
     };
 
     private static Material Cloth(uint rgb) => Arts.Stuff("canvas", ColorOf(rgb), 0.3f);

@@ -51,7 +51,7 @@ public partial class CharacterView : Node3D
 
     /// <summary>Lets them groan, cry out or the like.</summary>
     /// <param name="what">As the recordings are called.</param>
-    public void Speak(string what, float louder = 0f) => _steps.Speak(what, this, louder: louder);
+    public void Speak(string what, float louder = 0f, float pitch = 1f) => _steps.Speak(what, this, louder: louder, pitch: pitch);
 
     public CharacterView() : this(Guise.Plain(Figure.Man), "") { }
 
@@ -71,6 +71,8 @@ public partial class CharacterView : Node3D
     // --- Looks ---------------------------------------------------------------------------------
 
     private Task<Likeness.Draft>? _coming;
+    /// <summary>Whether it is known what they look like, so that they can be dressed.</summary>
+    public bool Known => _coming == null;
     private Likeness? _like;
     /// <summary>How large they are compared to the model they are made from.</summary>
     private float _size = 1f, _armsAway;
@@ -95,7 +97,6 @@ public partial class CharacterView : Node3D
         PlaceName();
         // What they wear is cut again to fit.
         _dressed = false;
-        ShowHat();
     }
 
     /// <summary>What they are made of, or null while that is still worked out.</summary>
@@ -109,13 +110,22 @@ public partial class CharacterView : Node3D
         (_name.Position, _voice.Position) = (new Vector3(0, up, 0), new Vector3(0, up + 0.25f, 0));
     }
 
-    /// <summary>Hides the hair that would go through a hat.</summary>
-    private void ShowHat()
+    /// <summary>Presses hair and scalp in under a hat, or lets them be as they are again.</summary>
+    private void PutUnder(Hats.Kind? kind, Mesh? hat)
     {
-        // The hair of the plain head is hidden from here up.
-        float below = _hat switch { null or "reed_mask" => 100f, "straw_hat" => 0.30f, _ => 0.17f };
-        foreach (var skin in _body.Skins.Skip(2))
-            skin.SetInstanceShaderParameter("below", below);
+        if (_like == null)
+            return;
+        List<Mesh> layers = [_like.Head];
+        if (_like.Hair != null)
+            layers.Add(_like.Hair);
+        if (_like.Beard != null)
+            layers.Add(_like.Beard);
+        for (int i = 0; i < layers.Count; i++)
+        {
+            var seen = hat == null || kind == null ? layers[i] : Hats.Under(_like, layers[i], kind, hat);
+            _body.Skins[i + 1].Visible = seen != null;
+            _body.Skins[i + 1].Mesh = seen ?? layers[i];
+        }
     }
 
     /// <param name="model">Which baked person it is.</param>
@@ -142,7 +152,7 @@ public partial class CharacterView : Node3D
         (_rightHip, _rightKnee, _rightFoot) = (Of("RightUpLeg"), Of("RightLeg"), Of("RightFoot"));
         _chest = Of("Spine1");
         _head = _body.Attach(Of("Head"));
-        _straight = [Of("Hips"), Of("Spine"), Of("Spine1"), Of("Spine2"), Of("Neck"), Of("Head")];
+        _straight = [Of("Hips"), Of("Spine"), Of("Spine1"), Of("Spine2"), Of("Neck"), Of("Head"), _leftHip, _leftKnee, _leftFoot, _rightHip, _rightKnee, _rightFoot];
         _lean.AddChild(_grip);
         _lean.AddChild(_strap);
     }
@@ -180,6 +190,10 @@ public partial class CharacterView : Node3D
     public bool Sits;
     /// <summary>Whether they stand up straight and look ahead, to be looked at.</summary>
     public bool Still;
+    /// <summary>What someone who lives on an island is busy with: they dance, work, kneel, or are made of stone.</summary>
+    public Stance Does;
+    private float _busy;
+    private bool _statue;
     /// <summary>Whether what they hold on to tries to throw them off.</summary>
     public bool Bucks;
     private Node3D? _glider;
@@ -188,6 +202,8 @@ public partial class CharacterView : Node3D
     private ushort _wasOn;
     /// <summary>How they move over whatever they stand on, as seen from themselves.</summary>
     private Vector3 _pace;
+    /// <summary>How large what they hang on makes them.</summary>
+    public float Large { get; init; } = 1f;
     private float _rolls, _airborne;
 
     private ushort _on;
@@ -216,8 +232,10 @@ public partial class CharacterView : Node3D
         if (delta <= 0f)
             return;
         var moved = _was is { } was && on == _wasOn && at.DistanceSquaredTo(was) < 9f ? (at - was) / delta : default;
+        _went += moved.Rotated(Vector3.Up, -facing) * delta;
         (_was, _wasOn) = (at, on);
-        _pace = _pace.Lerp(moved.Rotated(Vector3.Up, -facing), 1f - Mathf.Exp(-12f * delta));
+        // Whoever is twice as large takes half as many steps.
+        _pace = _pace.Lerp(moved.Rotated(Vector3.Up, -facing) / Large, 1f - Mathf.Exp(-12f * delta));
         if (IsInsideTree())
         {
             Wake.Tread(GetInstanceId(), GlobalPosition, delta, _rides != null ? 1.6f : 1f);
@@ -289,6 +307,8 @@ public partial class CharacterView : Node3D
         if (_down)
             // Whoever comes into view asleep was lying there already.
             _body.Play("sleep", 0.5f, blend: _posed ? 0.22f : 0f);
+        else if (Does == Stance.Stone)
+            _body.Play("idle", blend: _posed ? 0.2f : 0f);
         else if (Sits)
             _body.Play("sit", 0.4f, blend: _posed ? 0.3f : 0f);
         else if (_rides != null)
@@ -303,18 +323,20 @@ public partial class CharacterView : Node3D
                 _body.Play("tread");
         }
         else if (Is(MoveFlags.Climbing))
-            _body.Play("climb", Mathf.Clamp((_pace.Y + Mathf.Abs(_pace.X)) / 1.5f, -1.3f, 1.3f));
+            // Only how they hang there. What their hands and feet do follows from how far they get.
+            _body.Play("climb", 0.0001f, 1f);
         else if (_rolls > 0f)
         {
             if (_body.Clip != "roll")
                 _body.Restart("roll", 1.83f / RollSeconds * 0.85f, 0.15f);
         }
-        else if (_airborne > 0.12f)
+        // Whoever jumps is off the ground at once. Those who only step off something small go on walking.
+        else if (_topped <= 0f && (_airborne > 0.12f || _airborne > 0f && _pace.Y > 1.5f))
         {
             if (_pace.Y < -9f)
                 _body.Play("fall");
             else if (_body.Clip != "jump")
-                _body.Play("jump", 0.9f, 0.55f, 0.1f);
+                _body.Play("jump", 0.75f, 0.52f, 0.06f);
         }
         else if (over < 0.35f)
             _body.Play("idle");
@@ -326,11 +348,15 @@ public partial class CharacterView : Node3D
             else
                 _body.Play("run", way * Mathf.Clamp(over / 5.2f, 0.75f, 1.5f));
         }
+        // Stone stays as it was made, even while it slides nearer.
+        if (Does != Stance.Stone || !_posed)
+            _body.Step(delta);
         _posed = true;
-        _body.Step(delta);
-        float tilt = Is(MoveFlags.Staggered) ? 0.3f : Astride && Is(MoveFlags.Sprinting) ? -0.3f : Is(MoveFlags.Gliding) ? -0.35f : 0f;
+        if (Does == Stance.Stone != _statue)
+            Under((_statue = !_statue) ? Spell.Stone : Spell.None);
+        float tilt = Is(MoveFlags.Staggered) ? 0.3f : Astride && Is(MoveFlags.Sprinting) ? -0.3f : Is(MoveFlags.Gliding) ? -0.35f : Is(MoveFlags.Climbing) ? -0.07f : 0f;
         // Stretched out they lie at the surface, not as deep as their feet were.
-        _afloat = Mathf.MoveToward(_afloat, Sits ? -0.38f : Is(MoveFlags.Swimming) && _rides == null && _body.Clip == "swim" ? 0.8f : 0f, delta * 1.5f);
+        _afloat = Mathf.MoveToward(_afloat, Sits ? -0.38f : Does == Stance.Kneels ? -0.42f : Does == Stance.Dances ? 0.09f * Mathf.Abs(Mathf.Sin(_busy * 5.5f)) : Is(MoveFlags.Swimming) && _rides == null && _body.Clip == "swim" ? 0.8f : 0f, delta * 1.5f);
         float grows = Deed.Size(_under);
         if (_grown != grows)
         {
@@ -340,6 +366,8 @@ public partial class CharacterView : Node3D
         _beast?.Step(delta, over, over > 3f, 0f);
         _tilt = Mathf.Lerp(_tilt, tilt, 1f - Mathf.Exp(-10f * delta));
         _lean.Transform = new Transform3D(new Basis(Vector3.Right, _tilt).Scaled(Vector3.One * _size * _grown), new Vector3(0, _seat, _glider != null ? -_tilt * -1.6f : 0f) + Vector3.Up * _afloat);
+        // Close enough to the wall to reach it
+        _lean.Position += Vector3.Forward * 0.04f * _clings;
         // Those who sit are as far above the seat as their legs are long.
         if (_rides != null && !Upright || Sits)
             _lean.Position += Vector3.Up * 0.52f * (1f - _size);
@@ -348,6 +376,18 @@ public partial class CharacterView : Node3D
             _body.Turn(_leftArm, new Quaternion(Vector3.Forward, _armsAway));
             _body.Turn(_rightArm, new Quaternion(Vector3.Forward, -_armsAway));
         }
+        // Nobody can throw their heels up in a long robe. They would come out at its back.
+        _reined = Mathf.MoveToward(_reined, _binds && _body.Clip is ("walk" or "run" or "jump") ? 1f : 0f, delta * 6f);
+        if (_reined > 0f && _binds)
+            foreach (var (hip, knee, foot) in new[] { (_leftHip, _leftKnee, _leftFoot), (_rightHip, _rightKnee, _rightFoot) })
+            {
+                // Shorter steps as well
+                _body.Point(hip, knee, Vector3.Down, _reined * 0.35f);
+                Vector3 at = _body.PoseOf(knee).Origin, thigh = at - _body.PoseOf(hip).Origin, shin = _body.PoseOf(foot).Origin - at;
+                float bent = thigh.AngleTo(shin);
+                if (bent > 0.35f)
+                    _body.Point(knee, foot, thigh, _reined * (1f - (0.35f + (bent - 0.35f) * 0.2f) / bent));
+            }
         if (Still)
             foreach (int bone in _straight)
                 _body.Straighten(bone, 0.93f);
@@ -360,6 +400,8 @@ public partial class CharacterView : Node3D
                 _body.Point(knee, foot, new Vector3(side * -0.05f, -0.42f, -1f));
             }
         }
+        if (Does is Stance.Dances or Stance.Works or Stance.Kneels)
+            Busy(delta);
         if (!Astride)
             return;
         // Legs around whatever they ride
@@ -367,6 +409,147 @@ public partial class CharacterView : Node3D
         _body.Point(_rightHip, _rightKnee, new Vector3(0.72f, -0.55f, -0.42f));
         _body.Point(_leftKnee, _leftFoot, new Vector3(0.06f, -1f, 0.28f));
         _body.Point(_rightKnee, _rightFoot, new Vector3(-0.06f, -1f, 0.28f));
+    }
+
+    /// <summary>Moves arms and legs for what they do, on top of the clip.</summary>
+    private void Busy(float delta)
+    {
+        _busy += delta;
+        void Arms(Vector3 left, Vector3 leftOn, Vector3 right, Vector3 rightOn)
+        {
+            _body.Point(_leftArm, _leftElbow, left);
+            _body.Point(_leftElbow, _leftHand, leftOn);
+            _body.Point(_rightArm, _rightElbow, right);
+            _body.Point(_rightElbow, _rightHand, rightOn);
+        }
+        switch (Does)
+        {
+            case Stance.Dances:
+                // Both arms up, swaying from side to side
+                float sway = Mathf.Sin(_busy * 5.5f);
+                _body.Turn(_chest, new Quaternion(Vector3.Back, sway * 0.16f));
+                Arms(new Vector3(-1f, 0.35f + sway * 0.4f, -0.2f), new Vector3(-0.35f + sway * 0.4f, 1f, -0.1f), new Vector3(1f, 0.35f - sway * 0.4f, -0.2f), new Vector3(0.35f + sway * 0.4f, 1f, -0.1f));
+                break;
+            case Stance.Works:
+                // Up slowly and down hard, bent over what lies before them
+                float beat = _busy * 1.1f % 1f, up = beat < 0.65f ? Mathf.SmoothStep(0f, 1f, beat / 0.65f) : 1f - (beat - 0.65f) / 0.12f;
+                up = Mathf.Max(0f, up);
+                _body.Turn(_chest, new Quaternion(Vector3.Right, -0.32f + up * 0.22f));
+                Arms(new Vector3(-0.25f, -0.75f, -0.75f), new Vector3(0.3f, -0.1f, -1f), new Vector3(0.25f, -0.9f + up * 1.2f, -0.6f), new Vector3(-0.1f, -0.5f + up * 1.5f, -0.9f + up * 0.6f));
+                break;
+            default:
+                foreach (var (hip, knee, foot, side) in new[] { (_leftHip, _leftKnee, _leftFoot, -1f), (_rightHip, _rightKnee, _rightFoot, 1f) })
+                {
+                    _body.Point(hip, knee, new Vector3(side * 0.12f, -1f, -0.35f));
+                    _body.Point(knee, foot, new Vector3(0f, -0.12f, 1f));
+                }
+                _body.Turn(_chest, new Quaternion(Vector3.Right, -0.3f - 0.2f * (0.5f + 0.5f * Mathf.Sin(_busy * 0.9f))));
+                Arms(new Vector3(-0.2f, -0.8f, -0.5f), new Vector3(0.55f, 0.75f, -0.6f), new Vector3(0.2f, -0.8f, -0.5f), new Vector3(-0.55f, 0.75f, -0.6f));
+                break;
+        }
+    }
+
+    // --- Walls ---------------------------------------------------------------------------------
+
+    /// <summary>Tells where a line first meets something solid.</summary>
+    public static Func<Vector3, Vector3, Vector3?>? Solid { get; set; }
+
+    /// <summary>How far someone gets while one hand holds on, reaches for the next hold and takes it, and which share of that way it holds on.</summary>
+    private const float Haul = 1.12f, Grips = 0.6f;
+    /// <summary>How far they got since the last frame, as seen from themselves.</summary>
+    private Vector3 _went;
+    /// <summary>How many times each hand and foot took hold, and 1 while they climb.</summary>
+    private float _hauls, _clings;
+    /// <summary>Which way along the wall they climb.</summary>
+    private Vector2 _wall = new(0f, 1f);
+    private readonly float[] _deep = [0.35f, 0.35f, 0.35f, 0.35f];
+
+    /// <summary>
+    /// Hands and feet take hold of the wall and stay there while the body moves past, whichever way it goes and however fast. A hand goes with the foot
+    /// of the other side.
+    /// </summary>
+    private void Cling(float delta)
+    {
+        var went = new Vector2(_went.X, _went.Y);
+        _went = default;
+        bool climbs = (_flags & MoveFlags.Climbing) != 0 && !_down && _rides == null;
+        _clings = Mathf.MoveToward(_clings, climbs ? 1f : 0f, delta * 7f);
+        if (_clings <= 0f)
+            return;
+        float size = _size * Large, way = went.Length();
+        if (climbs && way > 1e-4f)
+        {
+            _wall = _wall.Lerp(went / way, 1f - Mathf.Exp(-10f * delta));
+            _hauls = Mathf.PosMod(_hauls + way / (Haul * size), 1f);
+        }
+        // The shoulders follow the hand that reaches.
+        _body.Turn(_chest, new Quaternion(Vector3.Up, -0.3f * Mathf.Cos(_hauls * Mathf.Tau) * _clings));
+        for (int i = 0; i < 4; i++)
+        {
+            bool hand = i < 2;
+            float side = i % 2 == 0 ? -1f : 1f, part = Mathf.PosMod(_hauls + (i is 0 or 3 ? 0f : 0.5f), 1f);
+            // It moves back as fast as the body goes forward, so it stays where it is. Then it goes ahead, off the wall.
+            float reach = part / Grips, off = 0f;
+            float along = Haul * Grips * (part < Grips ? 0.5f - reach : Mathf.SmoothStep(0f, 1f, reach = (part - Grips) / (1f - Grips)) - 0.5f);
+            if (part >= Grips)
+                off = 0.13f * Mathf.Sin(reach * Mathf.Pi);
+            var at = new Vector3(side * (hand ? 0.25f : 0.17f) + _wall.X * along * 0.7f, (hand ? 1.33f : 0.45f) + _wall.Y * along, 0f) * size;
+            float deep = 0.35f;
+            if (Solid != null && IsInsideTree() && Solid(ToGlobal(at + new Vector3(0f, 0f, 0.1f)), ToGlobal(at + new Vector3(0f, 0f, -0.9f))) is { } found)
+                deep = Mathf.Clamp(-ToLocal(found).Z, 0.15f, 0.7f);
+            _deep[i] = Mathf.Lerp(_deep[i], deep, 1f - Mathf.Exp(-14f * delta));
+            var there = _body.ToLocal(ToGlobal(at with { Z = -_deep[i] + off + (hand ? 0.02f : 0.12f) }));
+            var (upper, middle, end) = i switch { 0 => (_leftArm, _leftElbow, _leftHand), 1 => (_rightArm, _rightElbow, _rightHand), 2 => (_leftHip, _leftKnee, _leftFoot), _ => (_rightHip, _rightKnee, _rightFoot) };
+            Grasp(upper, middle, end, _body.PoseOf(end).Origin.Lerp(there, _clings), hand ? new Vector3(side * 0.9f, -0.7f, 0.4f) : new Vector3(side * 0.7f, 0.5f, -0.6f), hand ? 0.08f : 0f);
+        }
+    }
+
+    // --- Ledges --------------------------------------------------------------------------------
+
+    /// <summary>Tells how far above someone's feet the ledge is that they can get their hands onto, from where they are in the world and which way they look.</summary>
+    public static Func<Vector3, float, float?>? LedgeOver { get; set; }
+
+    /// <summary>For pictures: how far above their feet a ledge is, wherever they are.</summary>
+    public float? Below { get; set; }
+
+    /// <summary>How high the ledge is that they hold on to, where they are.</summary>
+    private float _ledge;
+    /// <summary>1 while their hands are on it, and for how much longer whoever let go of it counts as getting onto it.</summary>
+    private float _holds, _topped;
+
+    /// <summary>Climbers put their hands on the ledge once they reach it, and leave them there until they have pushed themselves up over it.</summary>
+    private void Vault(float delta)
+    {
+        bool climbs = (_flags & MoveFlags.Climbing) != 0;
+        if (climbs && IsInsideTree() && _was is { } at && (Below ?? LedgeOver?.Invoke(GlobalPosition, GlobalRotation.Y)) is { } found)
+            _ledge = at.Y + found;
+        else if (climbs)
+            _ledge = float.NegativeInfinity;
+        float over = _was is { } feet ? _ledge - feet.Y : float.NegativeInfinity;
+        bool holds = over is > 0.35f and < 3f && !_down && _rides == null && (climbs || !_stands);
+        _holds = Mathf.MoveToward(_holds, holds ? 1f : 0f, delta * (holds ? 9f : 6f));
+        // Getting onto it is a step, not a jump.
+        _topped = holds ? 0.4f : Mathf.MoveToward(_topped, 0f, delta);
+        if (_holds <= 0f || !float.IsFinite(over))
+            return;
+        // One knee comes up onto it, and the back bends over it.
+        float up = Mathf.SmoothStep(1.35f, 0.6f, over) * _holds;
+        if (up > 0f)
+        {
+            _body.Turn(_chest, new Quaternion(Vector3.Right, -0.8f * up));
+            // Not in a long robe, where the knee would come out at the front.
+            if (_binds)
+                up *= 0.35f;
+            _body.Point(_leftHip, _leftKnee, new Vector3(-0.12f, 0.25f, -1f), up);
+            _body.Point(_leftKnee, _leftFoot, new Vector3(0f, -1f, 0.35f), up);
+            _body.Point(_rightHip, _rightKnee, new Vector3(0.06f, -1f, 0.1f), up);
+            _body.Point(_rightKnee, _rightFoot, new Vector3(0f, -1f, 0.25f), up);
+        }
+        foreach (var (arm, elbow, hand, side) in new[] { (_leftArm, _leftElbow, _leftHand, -1f), (_rightArm, _rightElbow, _rightHand, 1f) })
+        {
+            var there = _body.ToLocal(ToGlobal(new Vector3(side * 0.24f, over - 0.04f, -Locomotion.CapsuleRadius - 0.12f)));
+            Grasp(arm, elbow, hand, _body.PoseOf(hand).Origin.Lerp(there, Mathf.SmoothStep(0f, 1f, _holds)), new Vector3(side * 0.8f, -0.3f, 0.5f));
+        }
     }
 
     // --- Arms ----------------------------------------------------------------------------------
@@ -446,13 +629,13 @@ public partial class CharacterView : Node3D
 
     /// <summary>Bends an arm so that its hand gets to a place, or as close as it can.</summary>
     /// <param name="bent">Where the elbow goes when the arm is not stretched.</param>
-    private void Grasp(int arm, int elbow, int hand, Vector3 to, Vector3 bent)
+    /// <param name="fingers">What the fingers hold is this much further than the wrist.</param>
+    private void Grasp(int arm, int elbow, int hand, Vector3 to, Vector3 bent, float fingers = 0.08f)
     {
         Vector3 shoulder = _body.PoseOf(arm).Origin, middle = _body.PoseOf(elbow).Origin, way = to - shoulder;
         float upper = shoulder.DistanceTo(middle), lower = middle.DistanceTo(_body.PoseOf(hand).Origin), far = Mathf.Clamp(way.Length(), Mathf.Abs(upper - lower) + 0.01f, (upper + lower) * 0.995f);
         way = way.Normalized();
-        // What the fingers hold is a little further than the wrist.
-        far = Mathf.Max(far - 0.08f, Mathf.Abs(upper - lower) + 0.01f);
+        far = Mathf.Max(far - fingers, Mathf.Abs(upper - lower) + 0.01f);
         float along = (upper * upper - lower * lower + far * far) / (2f * far), aside = Mathf.Sqrt(Mathf.Max(0f, upper * upper - along * along));
         Vector3 bends = shoulder + way * along + (bent - way * bent.Dot(way)).Normalized() * aside;
         _body.Point(arm, elbow, bends - shoulder);
@@ -688,7 +871,7 @@ public partial class CharacterView : Node3D
         {
             _tool.AddChild(tool);
             // In the palm and not around the wrist
-            if (kind.Fruit || kind.Family is FindSort.Orb or FindSort.Metal)
+            if (kind.Fruit || kind.Family is FindSort.Orb or FindSort.Metal && kind.Find.Made || kind.Find is { Made: true, Clothes: true })
                 (tool.Position, tool.Scale) = (new Vector3(0, -0.03f, -0.13f), Vector3.One * (kind.Fruit ? 1.25f : 1f));
             // Upright and turned to whoever stands before them, or flat in the palm
             if (kind.Family == FindSort.Luck)
@@ -738,18 +921,17 @@ public partial class CharacterView : Node3D
 
     // --- Clothes -------------------------------------------------------------------------------
 
-    private (ushort? Head, ushort? Body, ushort? Arm, Find Shield) _worn;
+    private (ushort? Head, Dress Dress, ushort? Arm, Find Shield, Find Hat) _worn;
     private readonly List<Node3D> _clothes = [];
     private bool _dressed;
-    private string? _hat;
 
     /// <param name="found">What makes their shield different.</param>
-    public void Wear(ushort? head, ushort? body, ushort? arm, GameData data, Find found = default)
+    public void Wear(ushort? head, Dress dress, ushort? arm, GameData data, Find found = default, Find foundHat = default)
     {
         // Clothes are cut from the body, so it has to be there first.
-        if (_worn == (head, body, arm, found) && _dressed || _coming != null)
+        if (_worn == (head, dress, arm, found, foundHat) && _dressed || _coming != null)
             return;
-        (_worn, _dressed) = ((head, body, arm, found), true);
+        (_worn, _dressed) = ((head, dress, arm, found, foundHat), true);
         _shield?.QueueFree();
         _shield = null;
         ItemKind? Of(ushort? item) => item is { } i && i < data.Items.Count ? data.Items[i] : null;
@@ -762,20 +944,31 @@ public partial class CharacterView : Node3D
         foreach (var old in _clothes)
             old.QueueFree();
         _clothes.Clear();
-        _hat = Of(head)?.Id;
-        ShowHat();
         if (Of(head) is { } hat)
         {
-            var cap = Arts.Model(OnBody(hat) ?? "cap-iron");
-            // Women's heads sit a little lower.
-            cap.Position = (hat.Id == "reed_mask" ? new Vector3(0, 1.585f, -0.075f) : hat.Id == "straw_hat" ? new Vector3(0, 1.7f, -0.005f) : new Vector3(0, 1.585f, 0f)) * (_figure == "woman" ? new Vector3(1f, 0.968f, 1f) : Vector3.One);
-            if (_like != null)
-                cap.Scale *= _like.HatSize;
+            var plain = foundHat.Made ? Blades.Of(foundHat) : Arts.Mesh(OnBody(hat) ?? "cap-iron");
+            var kind = Hats.Of(hat, foundHat);
+            // Those without a likeness of their own have heads like the first man.
+            var cap = new MeshInstance3D { Mesh = Hats.For(_like ?? Likeness.Of(Guise.Plain(Figure.Man)), kind, plain) };
             _head.AddChild(cap);
             _clothes.Add(cap);
+            PutUnder(kind, plain);
+            // Those that shine light the way.
+            if (Glows.Of(data.KindOf(new ItemStack(hat.Index, 1, Find: foundHat))) is { } shine)
+            {
+                shine.Position = new Vector3(0, 0.1f, 0);
+                _head.AddChild(shine);
+                _clothes.Add(shine);
+            }
         }
-        if (Of(body) is { } coat)
+        else
+            PutUnder(null, null);
+        Sew(dress);
+        // What is made rather than found is cut one by one, first what is on the body and then what hangs over it.
+        foreach (var garb in new[] { dress.Body, dress.Back })
         {
+            if (garb.Find.Made || Of(garb.Item) is not { } coat)
+                continue;
             string cloth = coat.Id switch
             {
                 "fur_cloak" => "wear-fur", "bear_cloak" => "wear-bear", "toad_cloak" => "wear-toad", "spotted_cloak" => "wear-spotted", "ember_vest" => "wear-ember", "boar_vest" => "wear-bear",
@@ -795,14 +988,94 @@ public partial class CharacterView : Node3D
         }
     }
 
+    private static ulong _uploaded;
+    /// <summary>Whether nobody else gave new meshes to the graphics card for this picture.</summary>
+    private static bool MayUpload()
+    {
+        ulong now = Engine.GetProcessFrames() + 1;
+        if (_uploaded == now)
+            return false;
+        _uploaded = now;
+        return true;
+    }
+
+    private MeshInstance3D? _sewn;
+    private Task<Tailor.Outfit>? _sewing;
+    private Likeness.Set _wants;
+    /// <summary>Whether what they wear can be blown about, and how far it is blown now.</summary>
+    private bool _blows, _binds;
+    /// <summary>How much a long robe holds their legs back now.</summary>
+    private float _reined;
+    private Vector3 _blown;
+
+    /// <summary>Puts on what was found, all of it in one piece. It is sewn beside the game the first time, and they keep on what they had until then.</summary>
+    private void Sew(in Dress dress)
+    {
+        _wants = new(dress.Body.Find, dress.Legs.Find, dress.Feet.Find, dress.Hands.Find, dress.Back.Find);
+        _sewing = null;
+        if (_like == null || _wants == default)
+        {
+            PutOn(null);
+            return;
+        }
+        if (_like.Wears(_wants) is { } known)
+        {
+            PutOn(known);
+            return;
+        }
+        var (shape, what) = (_like.Frame, _wants);
+        _sewing = Task.Run(() => Tailor.Sew(shape, Wardrobe.Of(shape.Base, what)));
+    }
+
+    private void PutOn(Likeness.Clad? clothes)
+    {
+        _sewn?.QueueFree();
+        _sewn = null;
+        if (_like != null)
+        {
+            _body.Skins[0].Mesh = clothes?.Body ?? _like.Body;
+            _body.Skins[0].Visible = clothes == null || clothes.Body != null;
+        }
+        if (clothes != null)
+            _sewn = _body.Dress(clothes.Clothes);
+        (_blows, _binds) = (clothes is { Blows: true }, clothes is { Binds: true });
+        _blown = Vector3.Zero;
+    }
+
+    /// <summary>Capes stay behind whoever moves, and rise when they fall.</summary>
+    private void Blow(float delta)
+    {
+        if (!_blows || _sewn == null)
+            return;
+        var turn = GlobalBasis.Orthonormalized();
+        var past = _pace;
+        // Never forward, or it would go through whoever wears it.
+        float ahead = Mathf.Max(0f, -past.Z), falls = Mathf.Max(0f, -past.Y);
+        var wants = new Vector3(Mathf.Clamp(-past.X * 0.03f, -0.15f, 0.15f), Mathf.Min(0.6f, ahead * 0.05f + falls * 0.06f), Mathf.Min(0.75f, 0.1f + ahead * 0.11f + falls * 0.02f + MathF.Abs(past.X) * 0.02f));
+        // Whoever sits has it lying behind them.
+        if (Sits || _mount is not null)
+            wants = Sits ? new Vector3(0f, 0.22f, 0.4f) : new Vector3(wants.X, MathF.Max(wants.Y, 0.42f), MathF.Max(wants.Z, 0.5f));
+        _blown = _blown.Lerp(turn * wants, 1f - MathF.Exp(-delta * 6f));
+        _sewn.SetInstanceShaderParameter("blown", _blown);
+    }
+
     public void Flash() => _flash = 1f;
 
     public override void _Process(double delta)
     {
-        if (_coming is { IsCompleted: true } done)
+        // Where many come into view at once, one after the other gets their looks, or all would stand still for a moment.
+        if (_coming is { IsCompleted: true } done && MayUpload())
         {
             _coming = null;
             Become(Likeness.Keep(done.Result));
+        }
+        if (_sewing is { IsCompleted: true } sewn && _like != null && MayUpload())
+        {
+            _sewing = null;
+            if (sewn.IsCompletedSuccessfully)
+                PutOn(_like.Keep(_wants, sewn.Result));
+            else
+                GD.PushError($"Nobody could sew these clothes: {sewn.Exception?.InnerException}");
         }
         (_mount as HorseModel)?.Step((float)delta, graze: false);
         (_mount as FlyerModel)?.Step((float)delta, _stands, Bucks);
@@ -810,9 +1083,12 @@ public partial class CharacterView : Node3D
         Move((float)delta);
         _steps.Step(this, _pace, _flags, _rides, _rolls > 0f, _down || Sits, (float)delta);
         Reach((float)delta);
+        Cling((float)delta);
+        Vault((float)delta);
         if (_mount is BoatModel boat)
             Row(boat);
         _body.Settle();
+        Blow((float)delta);
         if (_burns != null && _engine is (EngineDoes.Jet or EngineDoes.Lift))
             Sounds.Keep(this, _engine == EngineDoes.Jet ? "engine-jet" : "engine-lift", _burns.GlobalPosition, 1f);
         if (_flash <= 0f)

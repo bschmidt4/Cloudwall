@@ -32,7 +32,7 @@ public sealed record TraitRules(float Sharp, float Taut, float Tough, float Soar
         If(kind.Armor > 0f, Trait.Tough);
         If(kind.Glide > 0f, Trait.Soaring);
         If(kind.Weapon != null || kind.Bow != null, Trait.Quick);
-        If(kind.Worn is WornOn.Head or WornOn.Body, Trait.Warm);
+        If(kind.Worn is WornOn.Head or WornOn.Body or WornOn.Back, Trait.Warm);
         // Halving next to nothing helps nobody.
         If(kind.Grams >= 1500, Trait.Light);
         If(kind.Uses > 0, Trait.Lasting);

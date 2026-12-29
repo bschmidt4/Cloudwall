@@ -17,11 +17,12 @@ public sealed partial class TownPlan
     private readonly List<Vector2> _trees = [];
     private readonly Noise _noise;
     private readonly Vector3 _middle;
-    private readonly float _room;
+    /// <summary>How far there is room around the middle of the town, and around that of all level ground.</summary>
+    private readonly float _room, _full;
     /// <summary>Where people arrive: in the rising wind, at the edge of everything.</summary>
     private readonly Vector2 _landing;
     private readonly bool _far;
-    private readonly Style _style;
+    private Style _style;
     private Dice _dice;
     private float _decay;
     private int _houses;
@@ -29,20 +30,33 @@ public sealed partial class TownPlan
 
     /// <param name="middle">Of the level ground that all of it stands on.</param>
     /// <param name="room">How far that reaches.</param>
-    private TownPlan(uint seed, IslandLook look, Biome biome, Vector3 middle, float room, Vector2 landing, bool far)
+    /// <param name="lay">How the town lies in its land. Null for those from before there was such a thing, which are all level.</param>
+    /// <param name="ground">How high the ground is at a place.</param>
+    private TownPlan(uint seed, IslandLook look, Biome biome, Vector3 middle, float room, Vector2 landing, bool far, Lay? lay, Func<float, float, float>? ground)
     {
-        (_noise, _middle, _room, _landing, _far) = (new Noise(seed), middle, room, landing, far);
+        (_noise, _middle, _full, _room, _landing, _far, _lay) = (new Noise(seed), middle, room, lay?.Reach ?? room, landing, far, lay);
+        _ground = ground ?? ((x, z) => middle.Y + (lay?.Above(new Vector2(x, z)) ?? 0f));
+        (_samples, _sampled) = (lay == null ? 0 : (int)(room * 4f) + 9, []);
+        if (lay != null)
+            Array.Fill(_sampled = new float[_samples * _samples], float.NaN);
         _dice = new Dice(seed ^ 0xB111D5u);
         _style = Style.Of(look, biome, ref _dice);
         _ways.Add(new Plot(landing, new Vector2(Sim.Locomotion.WindRadius + 0.5f), 0f));
     }
 
-    public static Town Build(IslandTheme theme, uint seed, Biome biome, Vector3 middle, float room, Vector2 landing, bool far)
+    public static Town Build(IslandTheme theme, uint seed, Biome biome, Vector3 middle, float room, Vector2 landing, bool far, bool early = false, Lay? lay = null, Func<float, float, float>? ground = null)
     {
         var look = Town.LookOf(theme, seed);
-        var plan = new TownPlan(seed, look, biome, middle, room, landing, far);
-        var folk = Town.FolkOf(theme, seed);
-        var what = Town.EventOf(theme, seed);
+        var plan = new TownPlan(seed, look, biome, middle, room, landing, far, lay, ground);
+        var folk = Town.FolkOf(theme, seed, early);
+        var what = Town.EventOf(theme, seed, early);
+        var defense = early ? Defense.None : Arms.DefenseOf(theme, folk, seed);
+        if (lay != null)
+        {
+            (plan._around, plan._hue) = (Around(theme), new Dice(seed ^ 0xF10E5u).Between(0f, 1f));
+            plan._style = plan._style.Settled(new Dice(seed ^ 0x5E771Eu));
+        }
+        plan._armament = Arms.ArmamentOf(seed);
         plan._landmark = Town.LandmarkOf(theme, seed);
         plan._beset = what is IslandEvent.Overrun or IslandEvent.Besieged;
         plan._withered = what == IslandEvent.Hungry;
@@ -64,20 +78,27 @@ public sealed partial class TownPlan
             case IslandTheme.Academy: plan.Academy(); break;
             case IslandTheme.Lone: plan.Alone(); break;
             case IslandTheme.Labyrinth: plan.Labyrinth(); break;
+            default: plan.Special(theme); break;
         }
+        if (lay != null)
+            plan.Outskirts(theme);
+        if (defense != Defense.None && theme != IslandTheme.Fortress)
+            plan.Emplace();
         plan.Adorn(look, theme);
         plan.Stage(what);
-        return plan.Finish(theme, look, folk, what);
+        return plan.Finish(theme, look, folk, what, defense);
     }
 
-    private Town Finish(IslandTheme theme, IslandLook look, IslandFolk folk, IslandEvent what)
+    private Town Finish(IslandTheme theme, IslandLook look, IslandFolk folk, IslandEvent what, Defense defense)
     {
+        if (_lay != null && _paving is { } last)
+            Lay(last.Stuff, last.Tint);
         // Where nobody has a stall, whoever trades stands at the square.
-        if (_stands.Count == 0 && _squares.Count > 0 && AngleOf(_landing - Center) + 1.2f is var aside)
+        if (_stands.Count == 0 && _squares.Count > 0 && Start + 1.2f is var aside)
             _stands.Add((_squares[0].At + Toward(aside) * _squares[0].Radius * 0.55f, aside));
         // Friendly people don't leave as much lying about. Ruins and castles are where treasure is.
         int most = (_far ? 5 : 2) + (theme is not (IslandTheme.Village or IslandTheme.Farm) ? _far ? 3 : 1 : 0);
-        if (folk is IslandFolk.Friendly or IslandFolk.Shy or IslandFolk.Generous or IslandFolk.Thievish)
+        if (folk is IslandFolk.Friendly or IslandFolk.Shy or IslandFolk.Generous or IslandFolk.Thievish or IslandFolk.Curious or IslandFolk.Merry or IslandFolk.Busy or IslandFolk.Playful or IslandFolk.Moonstruck or >= IslandFolk.Adoring and < IslandFolk.Treacherous)
             most = Math.Max(1, most / 2);
         if (what == IslandEvent.Rich)
             most *= 2;
@@ -96,40 +117,41 @@ public sealed partial class TownPlan
         }
         return new Town
         {
-            Theme = theme, Look = look, Folk = folk, Event = _siege == null && what is IslandEvent.Overrun or IslandEvent.Besieged ? IslandEvent.None : what, Landmark = _landmark, Spring = _spring, Fires = _yard.Fires, Siege = _siege, Parts = _yard.Parts, Solids = _yard.Solids, Chests = chests, Sails = _yard.Sails, Levels = _yard.Levels, Stands = _stands, Squares = _squares, Trees = _trees, Plots = [.. _plots, .. _ways], Houses = _houses,
+            Ground = _ground, Theme = theme, Look = look, Folk = folk, Event = _siege == null && what is IslandEvent.Overrun or IslandEvent.Besieged ? IslandEvent.None : what, Landmark = _landmark, Spring = _spring, Fires = _yard.Fires, Pens = _pens, Works = _works, Siege = _siege, Parts = _yard.Parts, Solids = _yard.Solids, Chests = chests, Sails = _yard.Sails, Guns = _guns, Defense = _guns.Count > 0 ? defense : Defense.None, Armament = _guns.Any(g => g.Bolts) ? _guns.Any(g => !g.Bolts) ? Armament.Both : Armament.Ballistas : Armament.Cannons, Levels = _yard.Levels, Stands = _stands, Squares = _squares, Trees = _trees, Plots = [.. _plots, .. _ways], Houses = _houses,
         };
     }
 
     // --- Plots ----------------------------------------------------------------------------------
 
-    private Vector2 Center => new(_middle.X, _middle.Z);
+    private Vector2 Center => _lay?.Focus ?? new(_middle.X, _middle.Z);
 
     private bool Free(in Plot plot, float gap)
     {
-        if (plot.Reach(Center) > _room - 0.5f)
+        if (plot.Reach(new Vector2(_middle.X, _middle.Z)) > _full - 0.5f)
             return false;
-        return !Meets(plot, _plots, gap) && !Meets(plot, _ways, gap);
-        static bool Meets(in Plot plot, List<Plot> others, float gap)
-        {
-            foreach (var other in others)
-                if (plot.Meets(other, gap))
-                    return true;
-            return false;
-        }
+        return !Meets(plot, _plots, gap) && !Meets(plot, _ways, gap) && (_lay == null || Fits(plot));
     }
 
-    private bool Take(in Plot plot, float gap)
+    private static bool Meets(in Plot plot, List<Plot> others, float gap)
     {
-        if (!Free(plot, gap))
+        foreach (var other in others)
+            if (plot.Meets(other, gap))
+                return true;
+        return false;
+    }
+
+    private bool Take(in Plot plot, float gap, float lift = 0f)
+    {
+        if (!Free(plot, gap) || !Climbs(plot, lift))
             return false;
         _plots.Add(plot);
         return true;
     }
 
     /// <summary>Someone who builds on a plot, with dice of their own so that no house changes another one.</summary>
-    private Mason On(in Plot plot, float? decay = null)
+    private Mason On(in Plot plot, float? decay = null, float lift = 0f)
     {
-        Vector3 at = new(MathF.Round(plot.At.X * 16f) / 16f, _middle.Y, MathF.Round(plot.At.Y * 16f) / 16f);
+        Vector3 at = new(MathF.Round(plot.At.X * 16f) / 16f, _lay == null ? _middle.Y : Based(plot, lift), MathF.Round(plot.At.Y * 16f) / 16f);
         var job = new Mason.Job(new Dice(_dice.Roll()), _noise) { Decay = decay ?? _decay, Middle = at, Turn = Mason.Yaw(plot.Yaw), Half = plot.Half };
         return new Mason(_yard, job, at, plot.Yaw);
     }
@@ -142,6 +164,8 @@ public sealed partial class TownPlan
     /// <param name="where">Where it would be with a certain half size.</param>
     private bool TryHouse(HouseRule rule, Style style, Func<Vector2, Plot> where, float gap)
     {
+        if (_lay != null)
+            return Settle(rule, style, where, gap);
         var its = House.Draw(rule, style, ref _dice);
         var plot = where(its.Half);
         // Whoever opens the door must be able to get out.
@@ -162,7 +186,7 @@ public sealed partial class TownPlan
         for (int i = 0; i < tries; i++)
         {
             float far = _room * MathF.Sqrt(_dice.Between(from * from, to * to));
-            var at = Center + Toward(_dice.Between(0f, MathF.Tau)) * far;
+            var at = _lay != null && from <= 0.25f && to == 1f && tries > 5 ? new Vector2(_middle.X, _middle.Z) + _dice.InDisc(_full) : Center + Toward(_dice.Between(0f, MathF.Tau)) * far;
             var plot = new Plot(at, half, faces?.Invoke(at) ?? _dice.Between(0f, MathF.Tau));
             if (!Take(plot, gap))
                 continue;
@@ -189,6 +213,11 @@ public sealed partial class TownPlan
     /// <summary>Lays stones on all roads and squares. They are too thin to stumble over.</summary>
     private void Pave(Stuff stuff, Vector3 tint)
     {
+        if (_lay != null)
+        {
+            Lay(stuff, tint);
+            return;
+        }
         int i = 0;
         foreach (var (from, to, wide) in _roads)
         {
@@ -201,6 +230,11 @@ public sealed partial class TownPlan
 
     private void Square(Vector2 at, float radius, Stuff stuff, Vector3 tint)
     {
+        if (_lay != null)
+        {
+            Spread(at, radius, stuff, tint);
+            return;
+        }
         On(new Plot(at, default, MathF.PI / 8f), 0f).Drum(0f, -0.3f, 0f, radius * 2f, 0.35f, stuff, tint, solid: false);
         _squares.Add((at, radius));
     }
@@ -232,7 +266,12 @@ public sealed partial class TownPlan
 
     private void Village(bool city)
     {
-        float square = Math.Clamp(_room * (city ? 0.27f : 0.24f), 6.5f, city ? 17f : 12f), start = AngleOf(_landing - Center);
+        if (_lay != null)
+        {
+            Settle(city);
+            return;
+        }
+        float square = Math.Clamp(_room * (city ? 0.27f : 0.24f), 6.5f, city ? 17f : 12f), start = Start;
         // Some villages lie along one road, with lanes across it.
         bool lanes = !city && _room > 28f && _dice.Next(5) < 2;
         int arms = city ? _room > 45f ? 6 : 4 : lanes ? 2 : 3 + _dice.Next(2);
@@ -387,7 +426,7 @@ public sealed partial class TownPlan
     {
         for (int i = 0; i < 12; i++)
         {
-            var at = Center + Toward(_dice.Between(0f, MathF.Tau)) * _room * MathF.Sqrt(_dice.Between(0f, 1f));
+            var at = _lay != null ? new Vector2(_middle.X, _middle.Z) + _dice.InDisc(_full) : Center + Toward(_dice.Between(0f, MathF.Tau)) * _room * MathF.Sqrt(_dice.Between(0f, 1f));
             at = new Vector2(MathF.Round(at.X * 4f) / 4f, MathF.Round(at.Y * 4f) / 4f);
             if (!Take(new Plot(at, new Vector2(0.6f), 0f), room))
                 continue;
@@ -400,10 +439,10 @@ public sealed partial class TownPlan
 
     private void Farm()
     {
-        float start = AngleOf(_landing - Center), turn = start + _dice.Between(-0.15f, 0.15f);
+        float start = Start, turn = start + _dice.Between(-0.15f, 0.15f);
         float yard = Math.Clamp(_room * 0.2f, 6f, 9f);
         _ways.Add(new Plot(Center, new Vector2(yard * 0.85f), turn));
-        Winding(Center + Toward(start) * yard * 0.85f, _landing - Toward(start) * 4.8f, 2.8f, 0.06f);
+        Arrive(Center + Toward(start) * yard * 0.85f, Toward(start), 2.8f, 0.06f);
         int homes = _far ? 2 + _dice.Next(2) : 1;
         // The house at the back, a barn on each side, and whatever else there is room for
         var due = new List<(HouseRule Rule, float Angle)> { (HouseRule.House, MathF.PI), (HouseRule.Barn, MathF.PI / 2f), (_dice.Next(2) == 0 ? HouseRule.Storehouse : HouseRule.Barn, -MathF.PI / 2f) };
@@ -459,7 +498,7 @@ public sealed partial class TownPlan
 
     private void Ruins()
     {
-        int kind = _dice.Next(4);
+        int kind = _lay?.Ruin ?? _dice.Next(4);
         if (kind == 0)
         {
             Castle();
@@ -471,12 +510,12 @@ public sealed partial class TownPlan
             return;
         }
         // A place where people once prayed: one large temple, smaller ones, and columns along the way
-        float start = AngleOf(_landing - Center);
+        float start = Start;
         var stone = _style.InStone;
         var half = new Vector2(MathF.Min(9f, _room * 0.27f), MathF.Min(14f, _room * 0.42f));
         var main = new Plot(Center - Toward(start) * _room * 0.12f, half, start);
         _plots.Add(main);
-        Road(main.At + Toward(start) * (half.Y + 0.2f), _landing - Toward(start) * 4.8f, 3.6f);
+        Arrive(main.At + Toward(start) * (half.Y + 0.2f), Toward(start), 3.6f);
         Temple(On(main), half * 2f - new Vector2(1f), stone, chest: true);
         Square(main.At + Toward(start) * (half.Y + 3.5f), 4f, Stuff.Cobbles, stone.Rock);
         Pave(Stuff.Cobbles, stone.Rock * 0.95f);
@@ -581,11 +620,11 @@ public sealed partial class TownPlan
     /// <summary>A straight avenue between columns and flowers, a fountain, and behind it a hall with slim towers and a wing on each side.</summary>
     private void Palace()
     {
-        float start = AngleOf(_landing - Center), square = Math.Clamp(_room * 0.2f, 4.6f, 9f);
+        float start = Start, square = Math.Clamp(_room * 0.2f, 4.6f, 9f);
         Vector2 ahead = Toward(start), aside = new(ahead.Y, -ahead.X);
         var stone = _style.InStone;
         var court = Center + ahead * _room * 0.08f;
-        Road(court + ahead * square * 0.8f, _landing - ahead * 4.8f, 4f);
+        Arrive(court + ahead * square * 0.8f, ahead, 4f);
         _ways.Add(new Plot(court, new Vector2(square * 0.94f), start));
         for (int tries = 0; tries < 16; tries++)
         {
@@ -642,7 +681,7 @@ public sealed partial class TownPlan
     /// <summary>Steps up to a large hall with columns, a round arena before it, and where the warriors sleep.</summary>
     private void Sanctuary()
     {
-        float start = AngleOf(_landing - Center), ring = Math.Clamp(_room * 0.24f, 6f, 10f);
+        float start = Start, ring = Math.Clamp(_room * 0.24f, 6f, 10f);
         var ahead = Toward(start);
         var stone = _style.InStone;
         var half = new Vector2(MathF.Min(9f, _room * 0.27f), MathF.Min(12f, _room * 0.32f));
@@ -652,7 +691,7 @@ public sealed partial class TownPlan
         _houses++;
         _ways.Add(new Plot(arena, new Vector2(ring), start));
         Road(main.At + ahead * (half.Y + 0.1f), arena - ahead * ring * 0.8f, 3.6f);
-        Road(arena + ahead * ring * 0.8f, _landing - ahead * 4.8f, 3.6f);
+        Arrive(arena + ahead * ring * 0.8f, ahead, 3.6f);
         Temple(On(main), half * 2f - new Vector2(1f), stone, chest: true);
         Square(arena, ring, Stuff.Cobbles, stone.Rock * 0.9f);
         // A second ring, so that it is clear where one fights
@@ -695,6 +734,9 @@ public sealed partial class TownPlan
     {
         var half = new Vector2(_dice.Between(1f, 2.4f), _dice.Between(0.5f, 1.1f));
         float hue = _dice.Between(0f, 1f);
+        // Two kinds of flowers for one island, and not all there are
+        if (_lay != null)
+            hue = _hue + (hue < 0.7f ? 0f : 0.13f);
         Scatter(half, 0.7f, m => Goods.Flowers(m, half.X * 2f, half.Y * 2f, _style, hue), 12);
     }
 
@@ -758,9 +800,9 @@ public sealed partial class TownPlan
                     float angle = AngleOf(_landing - Center) + (i + 0.5f) * MathF.Tau / 8f, wide = radius * 0.62f;
                     Goods.Garland(On(new Plot(middle + Toward(angle) * radius * 0.86f, default, angle)), wide, _style);
                 }
-                foreach (var (from, to, wide) in _roads.Where((_, i) => i % 2 == 0).ToList())
-                    if (Vector2.Distance((from + to) / 2f, middle) > radius + 2f && Vector2.Distance((from + to) / 2f, _landing) > 9f)
-                        Goods.Garland(On(new Plot((from + to) / 2f, default, AngleOf(to - from))), wide + 0.7f, _style);
+                foreach (var road in _roads.Where((_, i) => i % 2 == 0).ToList())
+                    if (Vector2.Distance((road.From + road.To) / 2f, middle) > radius + 2f && Vector2.Distance((road.From + road.To) / 2f, _landing) > 9f)
+                        Hang(road, 0.7f);
                 break;
             case IslandEvent.Rich:
                 for (int i = 5 + (int)(_room * 0.35f); i > 0; i--)
@@ -819,11 +861,11 @@ public sealed partial class TownPlan
 
     private void Castle()
     {
-        float start = AngleOf(_landing - Center), edge = _room - 12.5f;
+        float start = Start, edge = _room - 12.5f;
         int sides = edge < 24f ? 4 : 5 + _dice.Next(edge > 32f ? 4 : 2);
         var stone = _style.InStone;
         // The road goes through the gate to the yard.
-        Road(_landing - Toward(start) * 4.8f, Center + Toward(start) * 3f, 3.4f);
+        Arrive(Center + Toward(start) * 3f, Toward(start), 3.4f, gate: edge + 5f);
         float reach = Tower.LeastForStairs + (_far ? _dice.Between(0f, 0.8f) : 0f);
         Curtain(edge, sides, start, [0], 0.06f, reach, stone);
         float inner = edge * MathF.Cos(MathF.PI / sides) - 2.2f;

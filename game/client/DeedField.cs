@@ -258,7 +258,7 @@ public partial class DeedField(ClientSession session, ChargeField effects, Godot
         if (info.By != session.LocalId && session.Entities.TryGetValue(info.By, out var other))
         {
             copy.Hold(other.Held, session.Data, other.Find);
-            copy.Wear(other.Head, other.Body, other.Arm, session.Data, other.Shield);
+            copy.Wear(other.Head, other.Dress, other.Arm, session.Data, other.Shield, other.Hat);
         }
         copy.Pose(On(info).FacingOut(info.Yaw), MoveFlags.Grounded, swings: false);
         return copy;

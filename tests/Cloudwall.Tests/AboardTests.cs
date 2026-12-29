@@ -51,12 +51,14 @@ public sealed class AboardTests : IDisposable
             var s = Start(tame: false, seed: seed, any: seed % 2 == 0);
             var ann = s.Join("Ann");
             foreach (var (island, herd) in s.Server.Islands!.All.Values.Select(i => (i, s.Server.HerdOn(i.Id)!)).ToList())
-                if (herd.All.Values.FirstOrDefault(c => c.Party == null && c.Rules.Attack is { PackMost: 1 }) is { } beast)
+                if (island.Shape.Town?.Folk != Cloudwall.Shared.World.Towns.IslandFolk.Drowsy && island.Shape.Temper is not (Temper.Peaceful or Temper.Skittish or Temper.Nocturnal or Temper.Vengeful or Temper.Lunar)
+                    && herd.All.Values.FirstOrDefault(c => c.Band?.Kind != Server.WorldCreatures.BandKind.Gunners && c is { Party: null, Penned: 0f, Rules.Attack.PackMost: 1 }) is { } beast)
                 {
                     int hurt = 0;
                     ann.Died += (_, _) => hurt++;
                     s.Server.PutAboard(ann.LocalId, island.Id, Beside(island.Shape, herd.PositionOf(beast, s.Server.CurrentTick), 2f));
-                    for (int i = 0; i < 60 && hurt == 0; i++)
+                    // Some keep giving up for a while and coming back.
+                    for (int i = 0; i < 100 && hurt == 0; i++)
                         s.Run(30);
                     if (hurt == 0)
                         stared.Add($"seed {seed}: the {beast.Rules.Kind} on {island.Shape.Name} is {beast.Mood} at {herd.PositionOf(beast, s.Server.CurrentTick)}, and Ann stands at {s.Server.StateOf(ann.LocalId)!.Value.Position}");
@@ -399,7 +401,7 @@ public sealed class AboardTests : IDisposable
         s.Run(30);
         ben.Rob(ben.Entities.Values.Single(e => e.Slumber == Slumber.Asleep).Id);
         s.Run(10);
-        var bag = s.Objects.Ids.Where(id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Drop).ToList();
+        var bag = s.Objects.Ids.Where(id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Drop && s.Objects.ContentsOf(id)?.Any(i => i.Item == Item("stone")) == true).ToList();
         Assert.NotEmpty(bag);
         Assert.All(bag, id => Assert.Equal(island.Id, s.Objects.FrameOf(id)));
     }

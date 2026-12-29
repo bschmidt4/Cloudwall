@@ -42,6 +42,8 @@ public readonly partial record struct Find
         FindSort.Charm => CharmKind.Suits((Moment)Deed, (CharmDeed)Twist, (Price)Cost),
         FindSort.Orb => OrbDeeds.Contains((Spell)Deed) && Twist == 0 && Cost == 0,
         FindSort.Figurehead => (ShipDeed)Deed is > ShipDeed.None and <= ShipDeed.Feather && Twist == 0 && Cost == 0,
+        // Whether somebody dyed it
+        _ when Clothes => Deed <= 1 && (Twist, Cost) == (0, 0),
         _ => (Deed, Twist, Cost) == (0, 0, 0),
     };
 
@@ -77,6 +79,10 @@ public readonly partial record struct Find
                 return find with { Deed = (byte)OrbDeeds[grade == FindGrade.Odd ? 0 : 1 + dice.Next(OrbDeeds.Length - 1)] };
             case FindSort.Figurehead:
                 return find with { Deed = (byte)AnyShipDeed(ref dice) };
+            case FindSort.Hat or FindSort.Top or FindSort.Bottom or FindSort.Boots or FindSort.Gloves or FindSort.Back:
+                if (dice.Next(3) > 0)
+                    find = find with { Form = style.Usual(item.Family) };
+                return find.Hard ? find : find with { Stuff = dice.Next(3) > 0 ? style.Cloth : Craftwork.AnyCloth(style.Strange, ref dice) };
             case FindSort.Metal:
                 return find with { Stuff = (Stuff)((int)Stuff.SunGold + dice.Next(5)) };
             default:
@@ -84,7 +90,7 @@ public readonly partial record struct Find
         }
     }
 
-    private static BladeForm FormOf(FindSort family, bool strange, ref Dice dice)
+    internal static BladeForm FormOf(FindSort family, bool strange, ref Dice dice)
     {
         var all = new List<BladeForm>();
         for (int i = 1; i < FormKinds.Length; i++)
@@ -123,6 +129,10 @@ public readonly partial record struct Find
                 return better with { Grams = (int)(3200f * heft), Steady = Math.Clamp((1.15f - 0.4f * wide) / Beyond / MathF.Sqrt(Of.Heft), 0.35f, 1f), Armor = MathF.Min(0.12f, 0.03f * Beyond * (0.8f + 0.8f * wide)) };
             case FindSort.Staff when rules.Staffs is { } staffs && Array.Find(staffs, s => s.Does == (Spell)deed) is { } spell:
                 return better with { Grams = (int)(2000f * heft), Metal = false, Spell = Twisted(spell), Way = (Way)Twist };
+            case FindSort.Hat:
+                return ImproveHat(better);
+            case FindSort.Top or FindSort.Bottom or FindSort.Boots or FindSort.Gloves or FindSort.Back:
+                return ImproveClothes(better);
             case FindSort.Charm:
                 return better with { Grams = 100, Metal = false, Worn = WornOn.Charm, Charm = new CharmKind((Moment)Deed, (CharmDeed)Twist, (Price)Cost, Beyond) };
             case FindSort.Metal:

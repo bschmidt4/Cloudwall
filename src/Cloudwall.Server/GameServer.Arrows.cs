@@ -195,7 +195,7 @@ public sealed partial class GameServer
                 Vector3 there = Frames.At(c.Frame, placedAfter).ToLocal(to);
                 if (Vector2.DistanceSquared(c.Trail.At(after), new Vector2(there.X, there.Z)) > (length + 1f) * (length + 1f))
                     continue;
-                var (radius, height) = ArrowFlight.SizeOf(c.Rules.Kind, c.Strength);
+                var (radius, height) = ArrowFlight.SizeOf(c.Rules.Kind, c.Grown);
                 if (ArrowFlight.Meets(from - PlaceOf(c, before, placedBefore), to - PlaceOf(c, after, placedAfter), radius, height) is not { } where || (end != null && where >= met))
                     continue;
                 (met, end, person, animal, waiting) = (where, ArrowEnd.Animal, null, c, 0);

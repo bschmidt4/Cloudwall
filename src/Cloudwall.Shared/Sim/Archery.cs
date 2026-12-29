@@ -111,7 +111,7 @@ public readonly record struct ArrowFlight(double Birth, Vector3 From, Vector3 Ve
     private static float Wide(in MoveState s) => s.Now switch { Spell.Tiny or Spell.Hare => 0.5f, Spell.Wolf => 0.7f, Spell.Giant => 1.4f, _ => 1f };
     /// <summary>How many times as large a strong animal is as others of its kind.</summary>
     public static float Grown(float strength) => 1f + 0.3f * (strength - 1f);
-    public static (float Radius, float Height) SizeOf(CreatureKind kind, float strength) => SizeOf(kind) is var (radius, height) && Grown(strength) is var by ? (radius * by, height * by) : default;
+    public static (float Radius, float Height) SizeOf(CreatureKind kind, float grown) => SizeOf(kind) is var (radius, height) ? (radius * grown, height * grown) : default;
     /// <summary>For small ones a little more than what can be seen of them.</summary>
     private static (float Radius, float Height) SizeOf(CreatureKind kind) => kind switch
     {
