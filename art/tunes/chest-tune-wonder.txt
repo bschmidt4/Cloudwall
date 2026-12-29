@@ -1,0 +1,19 @@
+// The same for what is hardly ever found, and for strange fruits
+title: Nobody Has Seen the Like
+beats a minute: 180
+exact, and rings on for: 3
+pedal: 8
+order: Up Out
+
+[Up]
+harp mf: r:0.5 D3:0.25 F3:0.25 G3:0.25 A3:0.25 C4:0.25 D4:0.25 F4:0.25 G4:0.25 A4:0.25 C5:0.25 D5:0.25 F5:0.25 G5:0.25 A5:0.25
+flute mp: r:2 D5:0.5 F5:0.5 G5:0.5 A5:0.5
+horn mp: r:1 D3+A3:3
+cello mf: D2+A2:4
+
+[Out]
+trumpet f: F4+Bb4:1 G4+C5:0.75 G4+C5:0.25 A4+D5:4
+horn f: Bb2+F3+Bb3:1 C3+G3+C4:1 D3+A3+D4:4
+cello mf: Bb2:1 C3:1 D2+A2:4
+harp f: Bb2+F3+Bb3+D4:1 C3+G3+C4+E4:1 D3+A3+D4+F#4+A4+D5:4
+bells mf: r:2 D6:0.5 F#6:0.5 A6:0.5 D6:0.5 F#6:0.5 A6:1.5

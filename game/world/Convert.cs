@@ -7,6 +7,7 @@ namespace Cloudwall.Game.World;
 public static class Convert
 {
     public static Vector3 ToGodot(this NVector3 v) => new(v.X, v.Y, v.Z);
+    public static Quaternion ToGodot(this System.Numerics.Quaternion q) => new(q.X, q.Y, q.Z, q.W);
     public static NVector3 ToShared(this Vector3 v) => new(v.X, v.Y, v.Z);
 
     public static Transform3D ToGodot(this in ObjectPose p) =>

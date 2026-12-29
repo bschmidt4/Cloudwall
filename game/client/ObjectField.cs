@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Cloudwall.Game.Client.Art;
 using Cloudwall.Game.Client.Scenery;
 using Cloudwall.Game.World;
+using Cloudwall.Shared;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
@@ -110,7 +111,7 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
             if (item.Kind != ObjectKind.Drop && !item.Form.Rideable && item.Frame == 0)
                 body = NewBody(item.Form);
             _logs[item.Id] = log = (item.Kind == ObjectKind.Trunk ? Trunk(item.Form, RegionOf(item)) : item.Kind == ObjectKind.Cart ? new CartModel() : item.Kind == ObjectKind.Horse ? new HorseModel(item.Form.Variant, saddle: true) : item.Kind == ObjectKind.Boat ? new BoatModel(item.Form.Boat) : item.Kind == ObjectKind.Flyer ? new FlyerModel(item.Form.Flyer, saddle: true) : item.Kind == ObjectKind.Cannon ? new CannonModel() : item.Kind == ObjectKind.Bench ? new BenchModel()
-                : item.Kind == ObjectKind.Campfire ? new FireModel() : item.Kind == ObjectKind.Cache ? new ChestModel(item.State) : item.Kind == ObjectKind.Camp ? new CampModel(item.Form)
+                : item.Kind == ObjectKind.Campfire ? new FireModel() : item.Kind == ObjectKind.Cache ? Chest(item) : item.Kind == ObjectKind.Camp ? new CampModel(item.Form)
                 : item.Kind == ObjectKind.Log ? Log() : Drop(item.Id, item.Items), body);
             if (item.Kind is ObjectKind.Trunk or ObjectKind.Log)
                 Carve(log.View, item);
@@ -125,6 +126,8 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
                 _fires[item.Id] = fire;
                 fire.Cook(item.Pot, session.Data, null);
             }
+            if (log.View is ChestModel && item.State is CacheState.Opening or CacheState.Offers)
+                Open(item);
         }
         (log.View as CartModel)?.Show(item.Cargo, session.Data);
         (log.View as BoatModel)?.Show(item.Cargo, session.Data);
@@ -217,14 +220,87 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
     /// <summary>The things themselves, or a sack for a bag of several kinds.</summary>
     private Node3D Drop(uint id, ItemStack items)
     {
+        _drops.Add(id);
+        return Pile(id, items);
+    }
+
+    private Node3D Pile(uint id, ItemStack items)
+    {
         var pile = Things.Pile(items, session.Data, id);
         if (!items.Empty && items.Item < session.Data.Items.Count && Glows.Of(session.Data.KindOf(items)) is { } light)
         {
             light.Position = new Vector3(0, 0.25f, 0);
             pile.AddChild(light);
         }
-        _drops.Add(id);
         return pile;
+    }
+
+    // --- Chests --------------------------------------------------------------------------------
+
+    /// <summary>Those that open, or have a strange fruit above them.</summary>
+    private readonly HashSet<uint> _chests = [];
+    private double _view;
+
+    private double AgeOf(RemoteObject chest, double view) => chest.Opening is { } opening ? (view - opening.Tick) * SimConfig.TickDelta : 0.0;
+
+    private ChestModel Chest(RemoteObject item)
+    {
+        var fruit = item.Items.Empty ? null : Things.Of(session.Data.KindOf(item.Items), session.Data);
+        var chest = new ChestModel(item.State, item.Opening?.Light ?? ChestLight.Plain, fruit, item.Items.Empty ? null : Blades.ColorOf(session.Data.KindOf(item.Items).Color));
+        if (item.Opening is { } opening)
+            chest.Fill([.. opening.Flies.Select((s, i) => (new ItemPlate(session.Data.KindOf(s), session.Data.ColorOf(s)), Pile(item.Id + (uint)i, s), ColorOf(s)))], opening.Wide, opening.Turn);
+        return chest;
+    }
+
+    private void Open(RemoteObject item)
+    {
+        _chests.Add(item.Id);
+        // Whoever comes by later hears nothing of it.
+        if (item.Opening is not { } opening || item.LatestTick - opening.Tick > 9)
+            return;
+        var at = item.Latest.Position.ToGodot() + Vector3.Up * 0.6f;
+        Sounds.At("chest-opens", at, 2f);
+        Sounds.At(opening.Light switch { ChestLight.Wonder => "chest-tune-wonder", ChestLight.Relic => "chest-tune-relic", _ => "chest-tune" }, at);
+    }
+
+    private Color ColorOf(ItemStack items) => items.Empty ? Colors.White : ChestShow.LightOf(items, session.Data) switch
+    {
+        ChestLight.Wonder => new Color(1f, 0.5f, 0.92f), ChestLight.Relic => new Color(1f, 0.76f, 0.22f), ChestLight.Good => new Color(0.5f, 0.88f, 1f), _ => new Color(1f, 0.93f, 0.75f),
+    };
+
+    /// <summary>Plays the sound of whatever flew out of a chest between two moments.</summary>
+    private void Hear(RemoteObject chest, double before, double view)
+    {
+        if (chest.Opening is not { } opening)
+            return;
+        for (int i = 0; i < opening.Flies.Length; i++)
+        {
+            double flies = opening.Tick + ChestShow.FliesAt(i, opening.Flies.Length);
+            if (flies <= before || flies > view)
+                continue;
+            bool coins = opening.Flies[i] is { Empty: false } stack && session.Data.KindOf(stack).Id == "coin";
+            Sounds.At(coins ? "coins" : "swing", chest.Placed.Position.ToGodot() + Vector3.Up, coins ? 0f : -3f, coins ? 1f : 1.35f);
+        }
+    }
+
+    /// <summary>Where someone has their hands who is opening a chest right now, or null.</summary>
+    public (Vector3 Left, Vector3 Right)? HandsOf(uint who) => OpensNow(who) is ({ } chest, >= 0 and < 0.75) ? chest.Grips : null;
+
+    /// <summary>Which way someone at a place is seen to look. Whoever opens a chest turns to it for a moment, wherever they looked before.</summary>
+    public float FacingOf(uint who, Vector3 at, float faces)
+    {
+        if (OpensNow(who) is not ({ } chest, var age) || chest.GlobalPosition - at is var way && way with { Y = 0f } is { } flat && flat.Length() < 0.2f)
+            return faces;
+        float share = Mathf.SmoothStep(0f, 0.2f, (float)age) * (1f - Mathf.SmoothStep(0.75f, 1.15f, (float)age));
+        return Mathf.LerpAngle(faces, Mathf.Atan2(-way.X, -way.Z), share);
+    }
+
+    private (ChestModel? Chest, double Age) OpensNow(uint who)
+    {
+        foreach (uint id in _chests)
+            if (session.Objects[id] is { Opening: { } opening } chest && opening.By == who && AgeOf(chest, _view) is >= 0 and < 1.2 and var age)
+                return ((ChestModel)_logs[id].View, age);
+        return default;
     }
 
     private const float SeenUnfolding = 45f;
@@ -239,6 +315,7 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
         _fires.Remove(id);
         _mounts.Remove(id);
         _drops.Remove(id);
+        _chests.Remove(id);
         if (log.View is CampModel { Unfolds: true } camp && camp.GlobalPosition.DistanceTo(session.Here.ToGodot()) < SeenUnfolding)
             camp.Fold();
         else
@@ -258,6 +335,9 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
     /// <param name="pulled">Where the local player has their cart.</param>
     public void Draw(double view, double now, in ObjectPose? pulled, float delta)
     {
+        foreach (uint id in _chests)
+            Hear(session.Objects[id], _view, view);
+        _view = view;
         foreach (uint id in _mounts)
             if (_logs[id].View is HorseModel horse)
                 horse.Step(delta, graze: true);
@@ -274,6 +354,8 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
             _logs[id].View.Visible = session.Frames.Has(item.Frame);
             _logs[id].View.Transform = session.Frames.At(item.Frame, now).ToWorld(item.Lay(view)).ToGodot();
         }
+        foreach (uint id in _chests)
+            ((ChestModel)_logs[id].View).Show(AgeOf(session.Objects[id], view), view * SimConfig.TickDelta);
         foreach (var (id, fire) in _fires)
             fire.Burn(session.Objects[id].SecondsLeft(view));
         _settled.Clear();

@@ -176,12 +176,25 @@ public sealed class BanditPilot(ClientSession session, Func<string> prompt, Func
         Check(prompt().Contains("open the chest"), $"{name}: the screen says \"{prompt()}\"");
         Shoot($"{name}-chest");
         foreach (var s in Wait(5, at)) yield return s;
-        int before = session.Pack.Grams;
-        foreach (var s in Until(() => session.Pack.Grams > before, $"{name}: something is taken out of the chest", 5, at, () =>
+        RemoteObject? Box() => Things(ObjectKind.Cache, at).FirstOrDefault();
+        foreach (var s in Until(() => Box()?.State is CacheState.Empty or CacheState.Offers, $"{name}: the chest bursts open", 8, at, () =>
         {
-            if (session.Pack.Grams == before && Things(ObjectKind.Cache, at).FirstOrDefault(o => o.Full) is { } full)
+            if (Box() is { Full: true } full)
                 session.PickUp(full.Id);
         })) yield return s;
+        Shoot($"{name}-burst");
+        foreach (var s in Wait(45, at)) yield return s;
+        // One thing after another off the ground, and nothing that others lost further away
+        RemoteObject? Nearest() => Things(ObjectKind.Drop, at).Where(o => NVector2.Distance(new(o.Latest.Position.X, o.Latest.Position.Z), at) < 5f).MinBy(o => NVector3.Distance(o.Latest.Position, Me));
+        int before = session.Pack.Grams;
+        for (int i = 0; i < 25 && Nearest() is { } lies; i++)
+        {
+            var there = new NVector2(lies.Latest.Position.X, lies.Latest.Position.Z);
+            foreach (var s in Walk(there, 1.5f, 3)) yield return s;
+            session.PickUp(lies.Id);
+            foreach (var s in Wait(12, there)) yield return s;
+        }
+        Check(session.Pack.Grams > before, $"{name}: nothing was taken out of the chest");
         Pitch = null;
     }
 

@@ -300,7 +300,7 @@ public sealed class ThemeTests
         bool sees = guards.Any(g => Vector3.Distance(herd.PositionOf(g, s.Server.CurrentTick), chest.At) < 26f);
         ann.PickUp(it.Id);
         s.Run(20);
-        Assert.False(ann.Pack.Empty);
+        Assert.Equal(CacheState.Opening, ann.Objects.Values.Where(o => o.Kind == ObjectKind.Cache).MinBy(o => Vector3.Distance(o.Placed.Position, chest.At))!.State);
         Assert.Equal(sees, guards.Any(g => g.Mood != WorldCreatures.Mood.Calm));
     }
 

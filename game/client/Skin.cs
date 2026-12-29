@@ -334,17 +334,20 @@ public sealed partial class ItemPicture : TextureRect
     /// <param name="color">As red, green and blue in one number.</param>
     public void Show(Shared.Items.ItemKind kind, uint color)
     {
-        _shown = kind.Find;
-        var icon = kind.Find.Made ? Art.FindPictures.Of(kind.Find, Arrived) ?? Art.Arts.Icon(kind) : Art.Arts.Icon(kind);
-
-        void Arrived(Texture2D picture)
+        var now = _shown = kind.Find;
+        Fetch(kind, color, (picture, tint) =>
         {
             // Something else may be in its place by now.
-            if (IsInstanceValid(this) && _shown == kind.Find)
-                (Texture, Modulate) = (picture, Colors.White);
-        }
-        Texture = icon ?? White;
+            if (IsInstanceValid(this) && _shown == now)
+                (Texture, Modulate) = (picture, tint);
+        });
+    }
+
+    /// <summary>Hands over the picture of an item and what to tint it with, at once, and again if a better one comes a moment later.</summary>
+    public static void Fetch(Shared.Items.ItemKind kind, uint color, Action<Texture2D, Color> put)
+    {
+        var icon = kind.Find.Made ? Art.FindPictures.Of(kind.Find, later => put(later, Colors.White)) ?? Art.Arts.Icon(kind) : Art.Arts.Icon(kind);
         // Relics and dishes have colors of their own, and shimmer in them.
-        Modulate = icon == null ? new Color(color << 8 | 0xFF) : color == kind.Color ? Colors.White : Colors.White.Lerp(new Color(color << 8 | 0xFF), 0.45f);
+        put(icon ?? White, icon == null ? new Color(color << 8 | 0xFF) : color == kind.Color ? Colors.White : Colors.White.Lerp(new Color(color << 8 | 0xFF), 0.45f));
     }
 }

@@ -21,11 +21,12 @@ public sealed partial class GameServer
     /// <summary>
     /// Leaves things behind. They fall, and roll until they come to rest. Off the edge of an island they are lost to the void.
     /// </summary>
+    /// <param name="lies">How they are turned at first, if that matters.</param>
     /// <returns>The object they are in now, or 0.</returns>
-    internal uint Leave(ushort frame, Vector3 at, ItemStack[] contents, Vector3 velocity)
+    internal uint Leave(ushort frame, Vector3 at, ItemStack[] contents, Vector3 velocity, Quaternion? lies = null)
     {
         if (frame == 0)
-            return OntoShip(at, velocity) is { } meets ? LetFall(meets.Ship, meets.At, contents) : Objects!.Drop(at, contents, velocity);
+            return OntoShip(at, velocity) is { } meets ? LetFall(meets.Ship, meets.At, contents) : Objects!.Drop(at, contents, velocity, lies);
         if (!_collision.Ray(at, at - new Vector3(0f, LongestDrop, 0f), out var ground, out ushort ship))
             return 0;
         // Nothing falls there, so whether it lands in a pot has to be known beforehand.
@@ -40,7 +41,7 @@ public sealed partial class GameServer
         if ((frame = Frames.FrameOf(ground, ship, frame, CurrentTick)) == 0)
             return Objects!.Drop(ground + new Vector3(0f, DropShape.Height, 0f), contents, default);
         var under = Frames.At(frame, CurrentTick);
-        return Objects!.ThrowAboard(frame, under.ToLocal(at), contents, under.In(velocity));
+        return Objects!.ThrowAboard(frame, under.ToLocal(at), contents, under.In(velocity), lies is { } turned ? Quaternion.CreateFromAxisAngle(Vector3.UnitY, -under.Yaw) * turned : null);
     }
 
     /// <summary>Everything bursts out of whoever died there and flies apart, each thing for itself.</summary>

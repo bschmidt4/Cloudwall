@@ -67,9 +67,9 @@ public sealed partial class WorldObjects
 
     /// <summary>Lets items fall on an island or ship.</summary>
     /// <param name="local">Where they start, and <paramref name="velocity"/> how fast, both measured from it.</param>
-    public uint ThrowAboard(ushort island, Vector3 local, ItemStack[] contents, Vector3 velocity)
+    public uint ThrowAboard(ushort island, Vector3 local, ItemStack[] contents, Vector3 velocity, Quaternion? lies = null)
     {
-        uint id = AddAboard(island, new ObjectPose(local, Tossed(velocity)), ObjectForm.Drop, contents);
+        uint id = AddAboard(island, new ObjectPose(local, lies ?? Tossed(velocity)), ObjectForm.Drop, contents);
         Loosen(id);
         (_items[id].Velocity, _items[id].Turning) = (velocity, SpinOf(velocity));
         return id;

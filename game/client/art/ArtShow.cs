@@ -95,7 +95,19 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
             case "cart": node.AddChild(new CartModel()); break;
             case "cannon": node.AddChild(new CannonModel()); break;
             case "boat": node.AddChild(new BoatModel((BoatKind)Of(1).ToInt())); break;
-            case "chest": node.AddChild(new ChestModel(Enum.Parse<CacheState>(Of(1)))); break;
+            // Such as chest/Full, or one that opens, so many seconds after someone touched it: chest/Opening/Relic/1.2, or chest/Opening/Wonder/1.4/123/5 with a strange fruit and five other things
+            case "chest":
+                var strange = Of(4) == "0" ? null : _data.Items.First(k => k.Fruit) is var any ? _data.KindOf(new Shared.Items.ItemStack(any.Index, 1, Find: Found(Of(4), "Fruit", "far"))) : null;
+                var chest = new ChestModel(Enum.Parse<CacheState>(Of(1)), Of(2) == "0" ? default : Enum.Parse<Shared.Items.ChestLight>(Of(2)), strange == null ? null : Things.Of(strange, _data), strange == null ? null : Blades.ColorOf(strange.Color));
+                node.AddChild(chest);
+                if (Of(5).ToInt() is > 0 and var many)
+                {
+                    Shared.Items.ItemStack[] all = [.. new[] { "feather", "coin", "arrow", "stone", "branch", "water_flask", "iron_sword" }[^Mathf.Min(many, 7)..].Select(id => new Shared.Items.ItemStack(_data.Find(id)!.Index, 1))];
+                    chest.Fill([.. all.Select(s => (new ItemPlate(_data.KindOf(s), _data.ColorOf(s)), Things.Pile(s, _data, 1), new Color(1f, 0.93f, 0.75f)))], 1f);
+                }
+                float since = Of(3).ToFloat();
+                _acts.Add((age, _) => chest.Show(since, age));
+                break;
             // A trader behind their stand, by the same number: stall/123
             case "stall":
                 var owner = new Shared.World.Caravan((uint)Of(1).ToInt());

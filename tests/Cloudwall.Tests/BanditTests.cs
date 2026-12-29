@@ -655,8 +655,8 @@ public sealed partial class BanditTests
         chest = Chest(s);
         Assert.Equal(CacheState.Full, ann.Objects[chest].State);
         ann.PickUp(chest);
-        s.Run(5);
-        Assert.False(ann.Pack.Empty);
+        s.Run(ChestShow.Takes(4) + 20);
+        Assert.Contains(s.Objects.Ids, id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Drop);
         Assert.Equal(CacheState.Empty, ann.Objects[Chest(s)].State);
         // Nor can anyone take it along when they leave and come back.
         s.Server.MoveTo(ann.LocalId, Field + new Vector3(0f, 0.05f, 400f));
@@ -732,15 +732,13 @@ public sealed partial class BanditTests
         ann.PickUp(chest);
         s.Run(5);
         Assert.Equal([("Ann", HappeningEnd.TakenByOthers), ("Ben", HappeningEnd.Won)], ends.Order());
-        Assert.True(ann.Pack.Empty);
-        Assert.False(ben.Pack.Empty);
         Assert.Empty(ann.Happenings);
         Assert.Empty(s.Server.Happenings);
         // The empty chest is gone once nobody sees it.
         foreach (var c in s.Clients)
             s.Server.MoveTo(c.LocalId, Field + new Vector3(0f, 0.05f, 300f));
         s.Run(60);
-        Assert.Equal(0, s.Objects.Count);
+        Assert.DoesNotContain(s.Objects.Ids, s.Objects.IsProp);
     }
 
     [Fact]

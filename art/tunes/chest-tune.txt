@@ -1,0 +1,15 @@
+// A chest opens. The last thing flies out on the fifth beat, 40 ticks after someone touched it, see ChestShow.cs
+title: Something in There
+beats a minute: 180
+exact, and rings on for: 1.6
+pedal: 8
+order: Up Out
+
+[Up]
+harp mf: r:0.5 A3:0.5 D4:0.5 E4:0.5 F#4:0.5 A4:0.5 B4:0.5 D5:0.5
+flute p: r:2 A4:0.5 B4:0.5 D5:0.5 E5:0.5
+
+[Out]
+harp f: D3+A3+F#4+A4+D5:2
+flute mp: F#5:2
+bells mp: D6+F#6:2
