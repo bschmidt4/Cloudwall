@@ -419,6 +419,26 @@ public class WeaponTests
     }
 
     [Fact]
+    public void Holding_on_to_a_wall_for_a_moment_gives_no_new_breath()
+    {
+        // Water beside a wall that goes on below it
+        var pier = new BoxCollision((new(-50, -9, -50), new(50, -8, 50)), (new(-50, -9, -3), new(50, 6, -2))) { Water = 0f };
+        var s = new MoveState { Position = new Vector3(0, -1f, -1.3f) };
+        s.Set(MoveFlags.Swimming, true);
+        s.Spend(Locomotion.MaxStamina - 150);
+        int climbed = 0, tick = 0;
+        for (int round = 0; round < 12; round++)
+            foreach (var (way, ticks) in new[] { (1f, 12), (-1f, 12) })
+                for (int i = 0; i < ticks; i++)
+                {
+                    Locomotion.Step(ref s, PlayerInput.Create((uint)tick, 0, way, 0, Buttons.None), pier, new FrameTable(), tick++);
+                    climbed += s.Climbing ? 1 : 0;
+                    Assert.True(s.Stamina <= 150, $"{s.Stamina} after {tick}");
+                }
+        Assert.True(climbed > 0, "never held on");
+    }
+
+    [Fact]
     public void Getting_into_water_out_of_breath_does_not_drown_at_once()
     {
         var lake = new BoxCollision((new(-50, -9, -50), new(50, -8, 50))) { Water = 0f };

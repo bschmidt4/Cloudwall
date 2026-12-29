@@ -23,8 +23,18 @@ public readonly record struct Wonders(SkyKind? Sky, StreamKind Stream, bool Burn
     private static readonly ConcurrentDictionary<(uint, float), Wonders> Known = new();
 
     /// <summary>Those of an island. Asked in every step of everyone who moves, so it remembers.</summary>
-    public static Wonders On(uint seed, float radius) =>
-        IslandShape.ThemeOf(seed, radius) is var theme && theme == IslandTheme.Vault ? default : Known.TryGetValue((seed, radius), out var known) ? known : Known[(seed, radius)] = Draw(seed, theme);
+    public static Wonders On(uint seed, float radius)
+    {
+        var theme = IslandShape.ThemeOf(seed, radius);
+        if (theme == IslandTheme.Vault)
+            return default;
+        if (Known.TryGetValue((seed, radius), out var known))
+            return known;
+        // Whoever looks for the next island asks about hundreds that never come.
+        if (Known.Count > 4096)
+            Known.Clear();
+        return Known[(seed, radius)] = Draw(seed, theme);
+    }
 
     private static Wonders Draw(uint seed, IslandTheme theme)
     {

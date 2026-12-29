@@ -299,13 +299,15 @@ public static partial class Locomotion
             return thrown;
         }
 
+        bool held = s.Climbing;
         if (s.Climbing && depth > SwimDepth && move.Y < 0f)
             s.Set(MoveFlags.Climbing, false);
         if (!s.Climbing && !s.Swimming && depth > SwimDepth)
         {
             s.Set(MoveFlags.Swimming, true);
-            // Nobody drowns the moment they touch the water, however out of breath they were.
-            s.Stamina = Math.Max(s.Stamina, FirstBreath);
+            // Nobody drowns the moment they touch the water, however out of breath they were. But whoever climbs down into it knew that before.
+            if (!held)
+                s.Stamina = Math.Max(s.Stamina, FirstBreath);
             s.Set(MoveFlags.Grounded, false);
             // Nobody can swim with a log on their shoulder.
             s.LetGo();

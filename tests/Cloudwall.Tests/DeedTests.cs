@@ -156,6 +156,19 @@ public sealed class DeedTests
     }
 
     [Fact]
+    public void Mud_and_frost_free_nobody_from_ice_or_roots()
+    {
+        var (s, _, ben) = Two(A(Spell.Freeze), 4f);
+        Assert.True(s.Server.Curse(ben.LocalId, Hex.Rooted, 3f));
+        s.Run(80);
+        // It would last longer than the roots still do.
+        Assert.False(s.Server.Curse(ben.LocalId, Hex.Slowed, 4f));
+        Assert.Equal(Hex.Rooted, s.Server.StateOf(ben.LocalId)!.Value.Hex);
+        s.Run(30);
+        Assert.True(s.Server.Curse(ben.LocalId, Hex.Slowed, 4f));
+    }
+
+    [Fact]
     public void A_warning_gives_time_to_walk_away_from_lightning()
     {
         foreach (bool stays in new[] { true, false })

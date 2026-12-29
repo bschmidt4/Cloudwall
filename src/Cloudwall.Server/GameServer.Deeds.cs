@@ -455,7 +455,8 @@ public sealed partial class GameServer
         ref var state = ref target.State;
         if (target.Asleep || target.God || state.Under(Spell.Stone) || state.Under(Spell.Shade))
             return false;
-        bool grips = hex is Hex.Frozen or Hex.Rooted or Hex.Adrift or Hex.Confused or Hex.Silenced;
+        static bool Grips(Hex h) => h is Hex.Frozen or Hex.Rooted or Hex.Adrift or Hex.Confused or Hex.Silenced;
+        bool grips = Grips(hex);
         ushort ticks = (ushort)Math.Clamp(MathF.Round(seconds * SimConfig.TickRate), 1f, 3000f);
         if (grips)
         {
@@ -463,8 +464,8 @@ public sealed partial class GameServer
                 return false;
             target.HexFree = CurrentTick + ticks + (uint)(Deed.FreeSeconds * SimConfig.TickRate);
         }
-        // Mud doesn't free anyone from ice.
-        else if (state.HexFor > ticks && state.Hex != hex)
+        // Mud doesn't free anyone from ice, not even from the last of it.
+        else if (state.HexFor > 0 && state.Hex != hex && (Grips(state.Hex) || state.HexFor > ticks))
             return false;
         if (hex is Hex.Frozen or Hex.Adrift)
             LetGo(target);

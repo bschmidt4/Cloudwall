@@ -142,7 +142,10 @@ public sealed class WorldIslands
         {
             // A little time went by meanwhile, but not enough to matter.
             // But someone may have held another one in its way.
-            if (_planned.Result is { } island && !_islands.Values.Any(o => Meet(island, o, tick)))
+            if (_planned.IsFaulted)
+                // One that nobody has ever seen should not take everything else with it. Another one is tried instead.
+                Console.Error.WriteLine($"An island could not be made: {_planned.Exception.InnerException}");
+            else if (_planned.Result is { } island && !_islands.Values.Any(o => Meet(island, o, tick)))
             {
                 Add(island);
                 changed = true;
@@ -157,7 +160,7 @@ public sealed class WorldIslands
             ushort id = NextId;
             _planned = Task.Run(() => Plan(id, others, tick, 0f, far));
             if (_waits)
-                _planned.Wait();
+                Task.WaitAny(_planned);
         }
         return changed;
     }

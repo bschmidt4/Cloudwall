@@ -379,8 +379,8 @@ public sealed partial class GameServer
         // Whoever watches has no hands.
         if (known && player!.Watches != null && type is not MessageType.Admin)
             return;
-        // Whoever lies on the ground can only watch and tidy up.
-        if (known && player!.State.Down > 0 && type is not (MessageType.Input or MessageType.Hold or MessageType.MoveItem or MessageType.Dye or MessageType.Greet or MessageType.Allow
+        // Whoever lies on the ground or stands in ice can only watch and tidy up.
+        if (known && (player!.State.Down > 0 || player.State.Under(Hex.Frozen)) && type is not (MessageType.Input or MessageType.Hold or MessageType.MoveItem or MessageType.Dye or MessageType.Greet or MessageType.Allow
             or MessageType.Voice or MessageType.Mute or MessageType.StopMaking or MessageType.CloseChest or MessageType.Inspect or MessageType.Teleport or MessageType.DropLog or MessageType.GiveItem
             or MessageType.ChangeSky or MessageType.SkipTime or MessageType.Admin or MessageType.Tell))
             return;
