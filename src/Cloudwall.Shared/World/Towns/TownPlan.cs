@@ -39,12 +39,13 @@ public sealed partial class TownPlan
         (_samples, _sampled) = (lay == null ? 0 : (int)(room * 4f) + 9, []);
         if (lay != null)
             Array.Fill(_sampled = new float[_samples * _samples], float.NaN);
+        _dry = biome == Biome.Canyon;
         _dice = new Dice(seed ^ 0xB111D5u);
         _style = Style.Of(look, biome, ref _dice);
         _ways.Add(new Plot(landing, new Vector2(Sim.Locomotion.WindRadius + 0.5f), 0f));
     }
 
-    public static Town Build(IslandTheme theme, uint seed, Biome biome, Vector3 middle, float room, Vector2 landing, bool far, bool early = false, Lay? lay = null, Func<float, float, float>? ground = null)
+    public static Town Build(IslandTheme theme, uint seed, Biome biome, Vector3 middle, float room, Vector2 landing, bool far, bool early = false, Lay? lay = null, Func<float, float, float>? ground = null, bool crafted = true)
     {
         var look = Town.LookOf(theme, seed);
         var plan = new TownPlan(seed, look, biome, middle, room, landing, far, lay, ground);
@@ -55,6 +56,8 @@ public sealed partial class TownPlan
         {
             (plan._around, plan._hue) = (Around(theme), new Dice(seed ^ 0xF10E5u).Between(0f, 1f));
             plan._style = plan._style.Settled(new Dice(seed ^ 0x5E771Eu));
+            if (crafted)
+                plan.Craft(theme, seed);
         }
         plan._armament = Arms.ArmamentOf(seed);
         plan._landmark = Town.LandmarkOf(theme, seed);
@@ -80,10 +83,16 @@ public sealed partial class TownPlan
             case IslandTheme.Labyrinth: plan.Labyrinth(); break;
             default: plan.Special(theme); break;
         }
+        plan.Centerpiece();
+        plan.Avenue();
         if (lay != null)
             plan.Outskirts(theme);
+        plan.Tend();
+        plan.Ends();
         if (defense != Defense.None && theme != IslandTheme.Fortress)
             plan.Emplace();
+        plan.Country();
+        plan.Tell(folk);
         plan.Adorn(look, theme);
         plan.Stage(what);
         return plan.Finish(theme, look, folk, what, defense);
@@ -117,7 +126,7 @@ public sealed partial class TownPlan
         }
         return new Town
         {
-            Ground = _ground, Theme = theme, Look = look, Folk = folk, Event = _siege == null && what is IslandEvent.Overrun or IslandEvent.Besieged ? IslandEvent.None : what, Landmark = _landmark, Spring = _spring, Fires = _yard.Fires, Pens = _pens, Works = _works, Siege = _siege, Parts = _yard.Parts, Solids = _yard.Solids, Chests = chests, Sails = _yard.Sails, Guns = _guns, Defense = _guns.Count > 0 ? defense : Defense.None, Armament = _guns.Any(g => g.Bolts) ? _guns.Any(g => !g.Bolts) ? Armament.Both : Armament.Ballistas : Armament.Cannons, Levels = _yard.Levels, Stands = _stands, Squares = _squares, Trees = _trees, Plots = [.. _plots, .. _ways], Houses = _houses,
+            Ground = _ground, Theme = theme, Look = look, Folk = folk, Event = _siege == null && what is IslandEvent.Overrun or IslandEvent.Besieged ? IslandEvent.None : what, Landmark = _landmark, Spring = _spring, Fires = _yard.Fires, Pens = _pens, Works = _works, Siege = _siege, Parts = _yard.Parts, Solids = _yard.Solids, Chests = chests, Sails = _yard.Sails, Guns = _guns, Defense = _guns.Count > 0 ? defense : Defense.None, Armament = _guns.Any(g => g.Bolts) ? _guns.Any(g => !g.Bolts) ? Armament.Both : Armament.Ballistas : Armament.Cannons, Levels = _yard.Levels, Stands = _stands, Squares = _squares, Trees = _trees, Plots = [.. _plots.Where(p => !_soft.Contains(p)), .. _ways], Meadows = [.. _soft], Houses = _houses,
         };
     }
 
@@ -152,7 +161,7 @@ public sealed partial class TownPlan
     private Mason On(in Plot plot, float? decay = null, float lift = 0f)
     {
         Vector3 at = new(MathF.Round(plot.At.X * 16f) / 16f, _lay == null ? _middle.Y : Based(plot, lift), MathF.Round(plot.At.Y * 16f) / 16f);
-        var job = new Mason.Job(new Dice(_dice.Roll()), _noise) { Decay = decay ?? _decay, Middle = at, Turn = Mason.Yaw(plot.Yaw), Half = plot.Half };
+        var job = new Mason.Job(new Dice(_dice.Roll()), _noise) { Rich = _crafted, Decay = decay ?? _decay, Middle = at, Turn = Mason.Yaw(plot.Yaw), Half = plot.Half };
         return new Mason(_yard, job, at, plot.Yaw);
     }
 
@@ -453,7 +462,7 @@ public sealed partial class TownPlan
         for (int i = 1; i < homes; i++)
             for (int tries = 0; tries < 30; tries++)
             {
-                var at = Center + Toward(_dice.Between(0f, MathF.Tau)) * _room * _dice.Between(0.5f, 0.9f);
+                var at = Center + Toward(_dice.Between(0f, MathF.Tau)) * (_crafted ? yard + _dice.Between(5f, 11f + tries * 0.4f) : _room * _dice.Between(0.5f, 0.9f));
                 if (TryHouse(HouseRule.Cottage, half => new Plot(at, half, ToMiddle(at)), 2f))
                     break;
             }
@@ -467,7 +476,7 @@ public sealed partial class TownPlan
             // Where grain is kept
             Scatter(new Vector2(3.2f), 1f, m => Tower.Build(m, 8, 2.6f, 2, [new(0, 0)], _style with { Wall = Stuff.Planks, WallTint = _style.Wood * 1.2f }, stairs: false, pointed: true), 40, 0.25f, 0.8f, ToMiddle);
         // Fields all lie the same way, as plows go straight.
-        for (int i = 0; i < 60; i++)
+        for (int i = _crafted ? 60 : 0; i < 60; i++)
         {
             float big = i < 30 ? 1f : 0.6f;
             var half = new Vector2(_dice.Between(5f, 9f), _dice.Between(4f, 7f)) * big;
@@ -695,7 +704,8 @@ public sealed partial class TownPlan
         Temple(On(main), half * 2f - new Vector2(1f), stone, chest: true);
         Square(arena, ring, Stuff.Cobbles, stone.Rock * 0.9f);
         // A second ring, so that it is clear where one fights
-        On(new Plot(arena, default, MathF.PI / 8f), 0f).Drum(0f, -0.3f, 0f, ring * 1.3f, 0.37f, Stuff.Carved, Vector3.Lerp(stone.Rock, stone.Accent, 0.45f), solid: false);
+        if (!_crafted)
+            On(new Plot(arena, default, MathF.PI / 8f), 0f).Drum(0f, -0.3f, 0f, ring * 1.3f, 0.37f, Stuff.Carved, Vector3.Lerp(stone.Rock, stone.Accent, 0.45f), solid: false);
         Pave(Stuff.Cobbles, stone.Rock * 0.95f);
         for (int i = 0; i < 8; i++)
         {
@@ -732,6 +742,11 @@ public sealed partial class TownPlan
 
     private void Garden()
     {
+        if (_crafted)
+        {
+            Verge();
+            return;
+        }
         var half = new Vector2(_dice.Between(1f, 2.4f), _dice.Between(0.5f, 1.1f));
         float hue = _dice.Between(0f, 1f);
         // Two kinds of flowers for one island, and not all there are

@@ -97,7 +97,9 @@ public sealed partial class WorldCreatures
         if (town.Folk == IslandFolk.Busy)
             first.Works = WorksIn(town);
         for (int folk = island!.People.Villagers(island.Radius) + (feast ? 4 : 0), tries = folk * 25; folk > 0 && tries > 0; tries--)
-            if ((town.Squares.Count > 0 && (together || tries % 2 == 0) ? middle + Around(0f, radius) : Around(0f, MathF.Min(island.Radius * 0.5f, 60f))) is var spot && CanStand(spot, null, out _, tall: Tallest))
+            if ((town.Squares.Count > 0 && (together || tries % 2 == 0) ? middle + Around(0f, radius) : Around(0f, MathF.Min(island.Radius * 0.5f, 60f))) is var spot && CanStand(spot, null, out float stood, tall: Tallest)
+                // Not on a platform, or inside of what is below it
+                && MathF.Abs(stood - island.GroundAt(spot.X, spot.Y)) < 0.5f)
             {
                 first.Villagers.Add(Join(first, trade.Villager, spot));
                 folk--;

@@ -42,7 +42,7 @@ void fragment() {
 	if (rides) {
 		if (region < 4) some[region] = 1.0; else more[region - 4] = 1.0;
 		if (patches >= 0) {
-			float part = smoothstep(0.45, 0.55, vnoise(world.xz * 0.028 + 11.0) * 0.75 + vnoise(world.xz * 0.13) * 0.25);
+			float part = smoothstep(0.40, 0.60, vnoise(world.xz * 0.028 + 11.0) * 0.70 + vnoise(world.xz * 0.13) * 0.18 + vnoise(world.xz * 0.9) * 0.12);
 			some *= 1.0 - part;
 			more *= 1.0 - part;
 			if (patches < 4) some[patches] += part; else more[patches - 4] += part;
@@ -53,25 +53,25 @@ void fragment() {
 		more = land_at(uv, MORE_REGIONS);
 		marks = land_at(uv, MARKS);
 	}
-	vec3 c = ground_of(pictures, world.xz, dx.xz, dy.xz, some, more, far);
+	vec3 c = rides ? island_ground(pictures, world.xz, dx.xz, dy.xz, some, more, far) : ground_of(pictures, world.xz, dx.xz, dy.xz, some, more, far);
 	// Large lighter and darker patches, as if painted onto the corners
 	c *= mix(0.72, 1.22, smoothstep(0.2, 0.8, broad));
 	// Bare soil where it gets steep, and rock where it is steeper still
 	float soil = smoothstep(0.15, 0.22, steep) * (1.0 - clamp(more.x + more.w + some.w, 0.0, 1.0));
 	if (soil > 0.01)
-		c = mix(c, laid(pictures, world.xz, dx.xz, dy.xz, SOIL, 3.5, far), soil * 0.85);
+		c = mix(c, rides ? strewn(pictures, world.xz, dx.xz, dy.xz, SOIL, 3.5, far) : laid(pictures, world.xz, dx.xz, dy.xz, SOIL, 3.5, far), soil * 0.85);
 	float cliff = smoothstep(0.28, 0.36, steep);
 	if (cliff > 0.01) {
 		bool sideways = abs(up.x) > abs(up.z);
 		vec2 p = vec2(sideways ? world.z : world.x, -world.y);
 		vec2 px = vec2(sideways ? dx.z : dx.x, -dx.y), py = vec2(sideways ? dy.z : dy.x, -dy.y);
-		c = mix(c, rides ? laid(pictures, p, px, py, ISLAND_ROCK, 7.0, far) : rock_of(pictures, p, px, py, some, more, far), cliff);
+		c = mix(c, rides ? strewn(pictures, p, px, py, ISLAND_ROCK, 7.0, far * 0.4) : rock_of(pictures, p, px, py, some, more, far), cliff);
 	}
 	if (rides && earth.a > 0.0)
 		c = mix(c, min(dot(c, vec3(0.3, 0.6, 0.1)) * 2.5, 0.62) * earth.rgb, earth.a);
 	float snow = (rides ? marks.a : snow_at(world.y, n, marks.a)) * (1.0 - smoothstep(0.36, 0.5, steep));
 	if (snow > 0.01)
-		c = mix(c, laid(pictures, world.xz, dx.xz, dy.xz, SNOW, 6.0, far), smoothstep(0.35, 0.65, snow));
+		c = mix(c, rides ? strewn(pictures, world.xz, dx.xz, dy.xz, SNOW, 6.0, far) : laid(pictures, world.xz, dx.xz, dy.xz, SNOW, 6.0, far), smoothstep(0.35, 0.65, snow));
 	float road = 0.0;
 	if (!rides)
 		road = smoothstep(0.38, 0.62, COLOR.r + (n - 0.5) * 0.5 * smoothstep(0.02, 0.3, COLOR.r) * (1.0 - smoothstep(0.75, 1.0, COLOR.r)));

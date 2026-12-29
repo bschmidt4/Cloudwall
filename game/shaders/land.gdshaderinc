@@ -45,7 +45,11 @@ vec3 laid(sampler2DArray pictures, vec2 p, vec2 dx, vec2 dy, float layer, float 
 		c += textureGrad(pictures, vec3(p / meters, layer), dx / meters, dy / meters).rgb * (1.0 - far);
 	if (far > 0.01) {
 		float wide = meters * 5.3;
-		c += textureGrad(pictures, vec3((p.yx + 3.7) / wide, layer), dx.yx / wide, dy.yx / wide).rgb * far;
+		// And once more, turned and larger still, as from high up even that would be seen to repeat.
+		const mat2 aslant = mat2(vec2(0.83, 0.56), vec2(-0.56, 0.83));
+		c += textureGrad(pictures, vec3((p.yx + 3.7) / wide, layer), dx.yx / wide, dy.yx / wide).rgb * far * 0.5;
+		wide *= 1.63;
+		c += textureGrad(pictures, vec3(aslant * p / wide, layer), aslant * dx / wide, aslant * dy / wide).rgb * far * 0.5;
 	}
 	return c;
 }
@@ -74,6 +78,43 @@ vec3 ground_of(sampler2DArray pictures, vec2 p, vec2 dx, vec2 dy, vec4 some, vec
 		all += much;
 	}
 	return all > 0.0 ? c / all : laid(pictures, p, dx, dy, 0.0, 4.5, far);
+}
+
+// The same for islands, which are seen from the air as a whole. Each spot shows another piece of the picture, turned another way, so that
+// nothing of it is ever seen twice in the same place. That is how Heitz and Neyret do it: three pieces around each place, blended into each other.
+vec3 piece_of(sampler2DArray pictures, vec2 p, vec2 dx, vec2 dy, float layer, float meters, vec2 corner) {
+	vec3 roll = fract(sin(vec3(dot(corner, vec2(127.1, 311.7)), dot(corner, vec2(269.5, 183.3)), dot(corner, vec2(419.2, 371.9)))) * 43758.5453);
+	float s = sin(roll.z * TAU), c = cos(roll.z * TAU);
+	mat2 turn = mat2(vec2(c, s), vec2(-s, c)) / meters;
+	return textureGrad(pictures, vec3(turn * p + roll.xy, layer), turn * dx, turn * dy).rgb;
+}
+
+vec3 strewn(sampler2DArray pictures, vec2 p, vec2 dx, vec2 dy, float layer, float meters, float far) {
+	// Triangles a little smaller than the picture
+	vec2 q = p / (meters * 0.8), slant = vec2(q.x - q.y * 0.57735027, q.y * 1.15470054), cell = floor(slant), part = slant - cell;
+	bool upper = part.x + part.y > 1.0;
+	vec3 share = upper ? vec3(part.x + part.y - 1.0, 1.0 - part.y, 1.0 - part.x) : vec3(1.0 - part.x - part.y, part.x, part.y);
+	// Which are (1,1), (1,0) and (0,1) or (0,0), (1,0) and (0,1)
+	share = pow(share, vec3(5.0));
+	share /= share.x + share.y + share.z;
+	vec3 c = piece_of(pictures, p, dx, dy, layer, meters, cell + (upper ? vec2(1.0) : vec2(0.0))) * share.x
+		+ piece_of(pictures, p, dx, dy, layer, meters, cell + vec2(1.0, 0.0)) * share.y
+		+ piece_of(pictures, p, dx, dy, layer, meters, cell + vec2(0.0, 1.0)) * share.z;
+	// From high up its larger spots would form a grid, so there only its color is left.
+	return mix(c, textureLod(pictures, vec3(0.5, 0.5, layer), 20.0).rgb, far);
+}
+
+vec3 island_ground(sampler2DArray pictures, vec2 p, vec2 dx, vec2 dy, vec4 some, vec4 more, float far) {
+	vec3 c = vec3(0.0);
+	float all = 0.0;
+	for (int i = 0; i < 8; i++) {
+		float much = i < 4 ? some[i] : more[i - 4];
+		if (much < 0.04) continue;
+		much *= much;
+		c += strewn(pictures, p, dx, dy, float(i), 4.5, far) * (i == 5 ? 1.7 : i == 7 ? 1.35 : 1.0) * much;
+		all += much;
+	}
+	return all > 0.0 ? c / all : strewn(pictures, p, dx, dy, 0.0, 4.5, far);
 }
 
 vec3 rock_of(sampler2DArray pictures, vec2 p, vec2 dx, vec2 dy, vec4 some, vec4 more, float far) {

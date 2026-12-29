@@ -514,6 +514,7 @@ public sealed class FlyerTests : IDisposable
         s.Run(60);
         var pose = Waiting(s)!.Value;
         Assert.True(new Vector2(pose.Position.X, pose.Position.Z).Length() is > 700f and < 1300f);
+        s.Control = _ => default;
         var back = s.Join("Ann");
         // That may also be an island, which goes on meanwhile.
         pose = Waiting(s)!.Value;

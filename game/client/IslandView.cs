@@ -120,15 +120,19 @@ public partial class IslandView : Node3D
         AddChild(Side(under, Look.Material("rock", ("rides", true), ("region", region))));
 
         var random = new Random((int)seed);
-        AddChild(Props.CloudBank(random, radius, shape.Stream.Count > 0 ? new Vector2(shape.Stream[^1].At.X, shape.Stream[^1].At.Y).Normalized() : null));
+        AddChild(Props.CloudBank(random, radius, shape.Stream.Count > 0 ? new Vector2(shape.Stream[^1].At.X, shape.Stream[^1].At.Y).Normalized() : null, shape.Shaped ? 0.24f : 0f));
         AddChild(Wind(shape.Site(SiteKind.Wind).At, wind));
         if (shape.HasVault)
             AddChild(Puzzle = new PuzzleView(shape));
         if (shape.Town is { } town)
             AddChild(Town = new TownView(town));
+        else if (shape.Relic is { } relic)
+            AddChild(new TownView(relic));
         AddChild(new IslandGrass(shape));
         if (shape.Stream.Count > 0)
             AddChild(new StreamView(shape));
+        if (shape.Cove != null)
+            AddChild(new CoveView(shape));
         if (shape.Wonders.Sky is { } sky)
             AddChild(new OwnSky(shape, sky));
         if (shape.Embers is { } embers)
@@ -143,7 +147,7 @@ public partial class IslandView : Node3D
             view.VisibilityRangeEnd = 90f;
             _small[p.Index] = view;
         }
-        foreach (var wall in shape.Town != null ? [] : shape.Walls)
+        foreach (var wall in shape.Town != null || shape.Relic != null ? [] : shape.Walls)
             // The chests are drawn on their own, as they open.
             if ((wall.Size.X, wall.Size.Z) is var (wide, deep) && ((wide, deep) == (IslandShape.StoneSize.X, IslandShape.StoneSize.Z) || (wide, deep) == (IslandShape.TabletSize.X, IslandShape.TabletSize.Z)))
             {

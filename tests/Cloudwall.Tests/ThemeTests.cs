@@ -45,7 +45,13 @@ public sealed class ThemeTests
 
     /// <summary>Worlds that were saved before there were fifty kinds of places have islands with sixteen. If this fails, those would change under people's feet.</summary>
     [Fact]
-    public void Islands_from_before_there_were_so_many_themes_stay_as_they_were()
+    public void Islands_from_before_there_were_so_many_themes_stay_as_they_were() => Assert.Equal(11872843592873419719ul, Trace([62.25f, 90.25f, 160.25f], parts: false));
+
+    /// <summary>The same for those from before gardens, rooms and small scenes were laid out by hand.</summary>
+    [Fact]
+    public void Islands_from_before_they_were_crafted_stay_as_they_were() => Assert.Equal(5702604052861061028ul, Trace([62.75f, 90.75f, 160.75f], parts: true));
+
+    private static ulong Trace(float[] radii, bool parts)
     {
         ulong all = 14695981039346656037;
         void Mix(string text)
@@ -53,7 +59,7 @@ public sealed class ThemeTests
             foreach (char c in text)
                 all = (all ^ c) * 1099511628211;
         }
-        foreach (float radius in new[] { 62.25f, 90.25f, 160.25f })
+        foreach (float radius in radii)
             for (uint seed = 1; seed <= 60; seed++)
             {
                 var shape = new IslandShape(seed, radius);
@@ -66,8 +72,10 @@ public sealed class ThemeTests
                     Mix(FormattableString.Invariant($"{chest.At.X:F2} {chest.At.Y:F2} {chest.At.Z:F2}"));
                 foreach (var wall in shape.Walls.Where((_, i) => i % 7 == 0))
                     Mix(FormattableString.Invariant($"{wall.Center.X:F2} {wall.Center.Y:F2} {wall.Center.Z:F2} {wall.Size.Y:F2}"));
+                foreach (var part in parts ? shape.Town?.Parts.Where((_, i) => i % 11 == 0) ?? [] : [])
+                    Mix(FormattableString.Invariant($"{part.Kit} {part.Stuff} {part.Center.X:F2} {part.Center.Y:F2} {part.Center.Z:F2} {part.Size.X:F2}"));
             }
-        Assert.Equal(11872843592873419719ul, all);
+        return all;
     }
 
     [Fact]

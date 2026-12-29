@@ -2140,9 +2140,10 @@ def Skull(m):
     m.tube([(0, 1.5, -.6), (0, 1.35, 1.0), (0, 1.0, 2.6), (0, .8, 3.0)], [1.35, 1.1, .85, .5], "Plaster.White", 10, BONE)
     m.tube([(0, .3, -1.0), (0, .22, 1.0), (0, .25, 2.7)], [.9, .75, .5], "Plaster.White", 9, (.85, .8, .66))
     for s in (-1, 1):
-        m.ball(s * 1.12, 1.95, .12, .5, "Soil.White", .12, 9, 6)
-        m.ball(s * 1.12, 1.95, .12, .57, "Plaster.White", BONE, 9, 3, .5)
-        m.ball(s * .33, 1.42, 2.85, .16, "Soil.White", .12, 7, 4)
+        # Hollow eyes, dark as they are deep, below a heavy brow
+        m.ball(s * 1.08, 1.9, .2, .52, "Iron.White", .03, 14, 8)
+        m.tube([(s * 1.42, 1.75, -.45), (s * 1.42, 2.35, -.1), (s * 1.24, 2.45, .45), (s * .95, 2.1, .85)], [.16, .26, .24, .1], "Plaster.White", 8, BONE)
+        m.ball(s * .33, 1.42, 2.85, .16, "Iron.White", .03, 9, 5)
         m.tube([(s * 1.1, 2.6, -1.4), (s * 1.9, 3.5, -2.2), (s * 1.8, 4.6, -3.2)], [.36, .25, .04], "Plaster.White", 8, (.75, .65, .5))
         for i in range(6):
             z = .7 + i * .38
@@ -2805,6 +2806,920 @@ def TradeNote(m):
             thick = .0075 if i == 0 else .0045
             m.add([(a, y - thick, .0125), (b, y - thick, .0125), (b, y + thick, .0125), (a, y + thick, .0125)], [([0, 1, 2, 3], [(0, 0), (.05, 0), (.05, .01), (0, .01)])], "Plaster.White", (.22, .15, .12), smooth=False)
     m.lathe([(0, .012), (.021, .012), (.024, .006), (.02, 0)], "Canvas.White", 9, (.75, .1, .08), x=.07, y=-.112, z=0)
+
+
+# --- Around houses: what people have in their gardens and at their walls ---
+
+LEAF, SPROUT, EARTH, ROPE = (.28, .62, .18), (.5, .85, .3), (.5, .36, .24), (.85, .72, .5)
+
+
+def leaves(m, x, y, z, r, n, tint, lean=.5, wide=.5, mat="Canvas.White", yaw=0.0):
+    """Leaves in a circle that lean outward."""
+    for i in range(n):
+        a = yaw + i * TAU / n
+        def leaf(u, v, a=a):
+            w = math.sin(min(1, v * .85 + .15) * math.pi) * r * wide
+            far = r * (.1 + .9 * v)
+            return (x + math.sin(a) * far + math.cos(a) * (u - .5) * w * 2, y + r * lean * math.sin(v * 2.2), z + math.cos(a) * far - math.sin(a) * (u - .5) * w * 2)
+        m.cloth(leaf, 2, 3, mat, [c * (.88 + .12 * (i % 3)) for c in tint])
+
+
+def pail(m, x, y, z, r=.15, h=.26, water=None):
+    m.lathe([(r * .8, 0), (r, h), (r * .88, h), (r * .72, .03), (0, .03)], "Planks.Wood", 9, x=x, y=y, z=z)
+    for k in (.2, .75):
+        s = r * (.8 + .2 * k) + .006
+        m.lathe([(s, h * k), (s + .006, h * k + .03)], "Iron.White", 9, x=x, y=y, z=z, lid=False)
+    m.tube([(x - r, y + h - .02, z), (x - r * .7, y + h * 1.5, z + .02), (x, y + h * 1.75, z + .03), (x + r * .7, y + h * 1.5, z + .02), (x + r, y + h - .02, z)], .009, "Iron.White", 4)
+    if water:
+        m.lathe([(r * .86, 0), (0, .002)], water, 9, x=x, y=y + h * .82, z=z, lid=False)
+
+
+def sack(m, x, y, z, size=1.0, yaw=0.0, open_=None):
+    with m.at(x, y, z, yaw=yaw, size=size):
+        bulge = lambda a, h: 1 + .05 * math.sin(a * 3 + h * 9)
+        if open_:
+            m.lathe([(.18, 0), (.24, .1), (.23, .3), (.2, .42), (.235, .47), (.19, .46)], "Canvas.White", 10, (.86, .74, .55), wave=bulge, squash=.85, lid=False)
+            m.lathe([(.2, .4), (.1, .455), (0, .47)], "Canvas.White", 9, open_, squash=.85, lid=False, rough=.02)
+        else:
+            m.lathe([(.18, 0), (.25, .1), (.24, .32), (.13, .47), (.05, .5), (.09, .6), (.03, .59)], "Canvas.White", 10, (.86, .74, .55), wave=bulge, squash=.85)
+            m.lathe([(.06, .485), (.065, .5), (.06, .515)], "Canvas.White", 8, (.5, .35, .2), squash=.85, lid=False)
+
+
+@model()
+def Picket(m):
+    """Two meters of a low garden fence, along X."""
+    for y in (.24, .62):
+        m.box(0, y, -.025, 2.02, .06, .035, "Planks.Wood", .9, bevel=.008)
+    for i in range(10):
+        x, h = (i - 4.5) * .2, .84 + .05 * math.sin(i * 2.1)
+        lean = rnd.uniform(-.025, .025)
+        with m.at(x, 0, .015, roll=lean):
+            m.slab([(-.055, -.12), (.055, -.12), (.055, h - .09), (0, h), (-.055, h - .09)], .026, "Planks.Pale" if False else "Planks.Wood", .92 + .16 * rnd.random())
+
+
+@model()
+def Drywall(m):
+    """Two meters of a wall of stones without mortar, along X."""
+    for row in range(4):
+        x, y = -1.0, -.12 + row * .22
+        while x < .98:
+            w = min(rnd.uniform(.24, .46), 1.0 - x)
+            if w < .12:
+                break
+            m.box(x + w / 2, y, rnd.uniform(-.025, .025), w * .99, .228, .46 - row * .045, "Stone.Rock", rnd.uniform(.82, 1.08), bevel=.05)
+            x += w
+    for i in range(5):
+        with m.at((i - 2) * .4, .76, 0, roll=rnd.uniform(-.06, .06)):
+            m.box(0, 0, 0, .39, .1, .44, "Stone.Rock", rnd.uniform(.95, 1.12), bevel=.04)
+
+
+@model()
+def Hedgerow(m):
+    """Two meters of a clipped hedge, along X."""
+    m.box(0, -.1, 0, 2.04, 1.02, .62, "Hedge.White", bevel=.13, taper=.94)
+    for i in range(9):
+        x, s = (i - 4) * .235, 1 if i % 2 else -1
+        m.ball(x, .55 + .3 * math.sin(i * 1.9), s * .27, rnd.uniform(.12, .17), "Hedge.White", rnd.uniform(.95, 1.18), 6, 4)
+
+
+@model()
+def GardenGate(m):
+    """Two posts with an arch of leaves and a gate that stands open. One walks through along Z."""
+    for s in (-1, 1):
+        m.box(s * .82, -.2, 0, .14, 2.3, .14, "Timber.Wood", bevel=.025)
+        m.lathe([(.1, 0), (.12, .05), (.07, .12), (0, .15)], "Timber.Wood", 8, x=s * .82, y=2.1)
+    arch = [(math.cos(k * math.pi / 8) * .82, 1.95 + math.sin(k * math.pi / 8) * .55, 0) for k in range(9)]
+    for z in (-.09, .09):
+        m.tube([(x, y, z) for x, y, _ in arch], .028, "Timber.Wood", 5)
+    for i in range(17):
+        a = i / 16 * math.pi
+        r = rnd.uniform(.8, .9)
+        x, y = math.cos(a) * r, 1.95 + math.sin(a) * (r - .27)
+        m.ball(x, y, rnd.uniform(-.1, .1), rnd.uniform(.1, .16), "Hedge.White", rnd.uniform(.95, 1.2), 6, 4)
+        if i % 2:
+            m.ball(x * 1.06, y + .07, rnd.uniform(-.16, .16), .055, "Canvas.Accent", 1, 6, 3)
+    with m.at(.74, 0, -.02, yaw=-1.9):
+        for y in (.22, .7):
+            m.box(-.68, y, 0, 1.3, .07, .035, "Planks.Wood", .9, bevel=.008)
+        for i in range(6):
+            m.box(-.12 - i * .225, .1, .03, .12, .88 - .05 * abs(i - 2.5), .025, "Planks.Wood", .95 + .1 * rnd.random(), bevel=.01)
+
+
+@model()
+def Bench(m):
+    """With a back at -Z."""
+    for s in (-1, 1):
+        for z, h in ((.17, .43), (-.17, .92)):
+            m.box(s * .68, -.05, z, .08, h + .05, .08, "Timber.Wood", bevel=.015)
+        m.box(s * .68, .36, 0, .07, .07, .42, "Timber.Wood", bevel=.012)
+        m.box(s * .68, .62, -.02, .07, .05, .4, "Timber.Wood", bevel=.012)
+        m.box(s * .68, .4, .17, .06, .24, .06, "Timber.Wood", bevel=.01)
+    for i in range(3):
+        m.box(0, .43, (i - 1) * .14, 1.6, .045, .13, "Planks.Wood", .9 + .1 * (i % 2), bevel=.01)
+    for y in (.6, .77):
+        m.box(0, y, -.2, 1.6, .12, .035, "Planks.Wood", .95, bevel=.01)
+
+
+@model()
+def Washline(m):
+    """Four and a half meters, along X, with things that dry."""
+    for s in (-1, 1):
+        m.tube([(s * 2.2, -.3, 0), (s * 2.16, 2.1, 0)], .05, "Timber.Wood", 6)
+        m.tube([(s * 2.17, 1.96, -.26), (s * 2.17, 1.96, .26)], .03, "Timber.Wood", 5)
+    hang = lambda x: 1.96 - .2 * (1 - (x / 2.17) ** 2)
+    m.tube([(x / 4 * 2.17, hang(x / 4 * 2.17), 0) for x in range(-4, 5)], .012, "Canvas.White", 4, ROPE)
+    for x, w, h, mat, tint in ((-1.55, .8, .95, "Canvas.White", .98), (-.62, .5, .62, "Canvas.Accent", 1), (.12, .62, .8, "Canvas.White", (.78, .86, 1)), (.85, .42, .5, "Canvas.White", (1, .85, .5)), (1.5, .6, .9, "Canvas.Accent", .85)):
+        def sheet(u, v, x=x, w=w, h=h):
+            px = x + (u - .5) * w
+            return (px, hang(px) - v * h, math.sin(u * 7 + x) * .035 * v + .07 * v * v)
+        m.cloth(sheet, 6, 4, mat, tint, size=(w, h), thick=-.012)
+        for s in (-1, 1):
+            m.box(x + s * w * .4, hang(x + s * w * .4) - .05, 0, .02, .09, .035, "Planks.White", bevel=0)
+
+
+@model()
+def Trough(m):
+    """Of one trunk, with water, along X."""
+    for s in (-1, 1):
+        m.box(s * .6, -.1, 0, .16, .3, .62, "Timber.Wood", bevel=.03)
+        m.box(s * .84, .18, 0, .08, .36, .56, "Timber.Wood", bevel=.03)
+        with m.at(0, .18, s * .25, pitch=s * .18):
+            m.box(0, 0, 0, 1.7, .37, .07, "Timber.Wood", bevel=.02)
+    m.box(0, .16, 0, 1.66, .07, .46, "Timber.Wood", bevel=.01)
+    m.box(0, .4, 0, 1.6, .02, .5, "Water.White", bevel=0)
+
+
+@model(reach=.4)
+def Pails(m):
+    pail(m, -.2, 0, 0, water="Water.White")
+    pail(m, .2, 0, .12, .13, .23)
+    with m.at(.0, 0, -.2, yaw=.6, pitch=1.5):
+        m.tube([(0, 0, 0), (0, 1.1, 0)], .018, "Timber.Wood", 5)
+
+
+@model()
+def Barrow(m):
+    """A wheelbarrow with its wheel at +Z."""
+    with m.at(0, .24, .72):
+        with m.at(size=.42):
+            wheel(m, .57)
+    for s in (-1, 1):
+        m.tube([(s * .1, .25, .74), (s * .26, .4, .1), (s * .32, .55, -.95)], .03, "Timber.Wood", 6)
+        m.box(s * .27, 0, -.35, .05, .42, .05, "Timber.Wood", bevel=.01)
+        with m.at(s * .3, .4, .08, roll=-s * .3):
+            m.box(0, 0, 0, .035, .32, .85, "Planks.Wood", bevel=.008)
+    m.box(0, .39, .08, .56, .04, .8, "Planks.Wood", .9, bevel=.008)
+    m.box(0, .4, .48, .62, .34, .035, "Planks.Wood", bevel=.008)
+    m.lathe([(.3, .42), (.29, .58), (.18, .74), (0, .8)], "Soil.White", 9, squash=1.25, rough=.05, z=.06, lid=False)
+
+
+@model(reach=.4)
+def Sacks(m):
+    sack(m, -.3, 0, .02, 1.05, .3)
+    sack(m, .22, 0, -.06, .95, 1.4, open_=(1, .8, .42))
+    sack(m, -.02, 0, .4, .8, 2.2)
+    with m.at(-.1, .42, -.12, roll=1.35):
+        sack(m, 0, 0, 0, .8)
+
+
+@model()
+def Ladder(m):
+    """Leans toward -Z against something 0.7 meters behind it."""
+    for s in (-1, 1):
+        m.tube([(s * .24, -.05, .1), (s * .2, 3.1, -.62)], .035, "Timber.Wood", 6)
+    for i in range(9):
+        k = (i + .8) / 9.6
+        m.tube([(-.24 + .04 * k, k * 3.15 - .05, .1 - .72 * k), (.24 - .04 * k, k * 3.15 - .05, .1 - .72 * k)], .022, "Timber.Wood", 5)
+
+
+@model(ground=True)
+def Trellis(m):
+    """Roses on laths, flat against a wall behind it at -Z."""
+    for i in range(5):
+        m.box((i - 2) * .27, -.05, -.05, .03, 2.1, .022, "Planks.Wood", bevel=0)
+    for i in range(6):
+        m.box(0, .25 + i * .34, -.03, 1.25, .03, .02, "Planks.Wood", bevel=0)
+    for i in range(26):
+        x, y = rnd.uniform(-.6, .6), rnd.uniform(.05, 2.1) ** 1
+        m.ball(x, y, rnd.uniform(-.02, .05), rnd.uniform(.09, .16), "Hedge.White", rnd.uniform(.95, 1.25), 6, 3, .9)
+    for i in range(13):
+        m.ball(rnd.uniform(-.58, .58), rnd.uniform(.5, 2.1), .13, rnd.uniform(.045, .075), "Canvas.Accent", rnd.uniform(.85, 1.15), 6, 3)
+
+
+@model(reach=.4)
+def Pots(m):
+    """Flowers in pots of clay, 1.2 meters along X."""
+    for x, z, r, tall in ((-.42, 0, .15, .3), (-.05, .06, .19, .42), (.34, -.03, .13, .26)):
+        m.lathe([(r * .7, 0), (r, r * 1.5), (r * 1.12, r * 1.5), (r * 1.12, r * 1.85), (r * .9, r * 1.85), (r * .85, r * 1.6), (0, r * 1.6)], "Plaster.White", 10, (.85, .42, .25), x=x, z=z)
+        leaves(m, x, r * 1.6, z, r * 1.35, 7, LEAF, .8, .3)
+        for k in range(5):
+            a = k * TAU / 5
+            m.tube([(x, r * 1.6, z), (x + math.sin(a) * r * .7, r * 1.6 + tall * .8, z + math.cos(a) * r * .7)], .009, "Canvas.White", 3, LEAF, ends=False)
+            m.ball(x + math.sin(a) * r * .7, r * 1.6 + tall * .8, z + math.cos(a) * r * .7, .055, "Canvas.Accent", .85 + .1 * (k % 3), 6, 3, .8)
+
+
+@model()
+def Rainbarrel(m):
+    """With a pipe down from the roof behind it at -Z."""
+    m.lathe([(.29, 0), (.36, .25), (.37, .55), (.31, .9), (.27, .9), (.27, .8), (0, .8)], "Planks.Wood", 12)
+    for y, r in ((.12, .335), (.45, .378), (.78, .345)):
+        m.lathe([(r, y), (r + .01, y + .02), (r, y + .05)], "Iron.White", 12, lid=False)
+    m.lathe([(.27, .82), (0, .822)], "Water.White", 12, lid=False)
+    m.tube([(0, 2.75, -.36), (0, 1.35, -.36), (0, 1.12, -.2), (0, 1.0, -.05)], .045, "Iron.White", 7)
+
+
+@model(reach=.5)
+def Cabbages(m):
+    """A bed of vegetables, two by one meters, along X."""
+    for s in (-1, 1):
+        m.box(0, -.12, s * .5, 2.06, .28, .05, "Planks.Wood", bevel=.01)
+        m.box(s * 1.0, -.12, 0, .05, .28, 1, "Planks.Wood", bevel=.01)
+    m.box(0, -.1, 0, 1.96, .2, .96, "Soil.White", bevel=0)
+    for i in range(5):
+        for k in range(2):
+            x, z = (i - 2) * .39, (k - .5) * .46
+            if i == 4:
+                leaves(m, x, .1, z, .16, 6, (.3, .68, .25), 1.6, .22)
+                m.lathe([(.05, .06), (.06, .1), (.03, .14)], "Canvas.White", 7, ORANGE, x=x, z=z)
+            else:
+                leaves(m, x, .1, z, .2, 7, (.42, .75, .4), .55, .55, yaw=i + k)
+                m.ball(x, .19, z, .1, "Canvas.White", (.62, .9, .5), 8, 5, .9)
+
+
+@model(reach=.5)
+def Pumpkins(m):
+    for x, z, r in ((-.35, .05, .24), (.25, -.15, .19), (.12, .35, .15)):
+        m.lathe([(0, 0), (r * .6, .01), (r, r * .55), (r * .85, r * 1.15), (r * .2, r * 1.3), (0, r * 1.22)], "Canvas.White", 14, ORANGE, x=x, z=z, wave=lambda a, h: 1 + .07 * abs(math.sin(a * 3.5)))
+        m.tube([(x, r * 1.2, z), (x + .02, r * 1.5, z), (x + .08, r * 1.6, z)], .022, "Timber.White", 5, (.45, .5, .2))
+    leaves(m, -.05, .02, .05, .3, 7, LEAF, .35, .5)
+
+
+@model(reach=.5)
+def Coop(m):
+    """For hens: a small house on legs with a ladder at +Z."""
+    for x in (-.6, .6):
+        for z in (-.4, .4):
+            m.box(x, -.1, z, .08, .62, .08, "Timber.Wood", bevel=.01)
+    m.box(0, .5, 0, 1.4, .06, 1, "Planks.Wood", bevel=.01)
+    for i in range(7):
+        x = (i - 3) * .195
+        for z in (-.46, .46):
+            if z > 0 and i == 3:
+                m.box(x, 1.02, z, .19, .24, .03, "Planks.Accent", bevel=0)
+                continue
+            m.box(x, .56, z, .19, .7, .03, "Planks.Accent", .9 + .1 * (i % 2), bevel=.004)
+    for s in (-1, 1):
+        m.add([(s * .68, .56, -.46), (s * .68, .56, .46), (s * .68, 1.26, .46), (s * .68, 1.72, 0), (s * .68, 1.26, -.46)], [((0, 1, 2, 3, 4) if s < 0 else (4, 3, 2, 1, 0), [(z, y) for z, y in (((-.46, .5), (.46, .5), (.46, 1.2), (0, 1.7), (-.46, 1.2)) if s < 0 else ((-.46, 1.2), (0, 1.7), (.46, 1.2), (.46, .5), (-.46, .5)))])], "Planks.Accent", .85, smooth=False)
+        with m.at(0, 1.46, s * .3, pitch=s * .78):
+            m.box(0, 0, 0, 1.6, .05, .85, "Planks.Wood", .8, bevel=.01)
+    m.box(0, .72, .3, .17, .3, .02, "Timber.Dark", .3, bevel=0)
+    with m.at(0, .02, 1.02, pitch=-.9):
+        m.box(0, 0, 0, .2, .75, .03, "Planks.Wood", bevel=.006)
+    for x, z, a, t in ((.75, .85, .5, (.95, .92, .85)), (-.55, 1.05, 2.4, (.72, .35, .15)), (.35, 1.35, 4, (.95, .92, .85))):
+        with m.at(x, 0, z, yaw=a):
+            m.ball(0, .2, 0, .13, "Canvas.White", t, 8, 5, .85)
+            m.tube([(0, .24, .08), (0, .36, .13)], [.06, .045], "Canvas.White", 6, t)
+            m.ball(0, .38, .14, .05, "Canvas.White", t, 6, 4)
+            m.box(0, .41, .14, .015, .05, .07, "Canvas.White", RED, bevel=0)
+            m.box(0, .36, .2, .02, .02, .04, "Canvas.White", YELLOW, bevel=0)
+            m.tube([(0, .24, -.08), (0, .36, -.2)], [.07, .03], "Canvas.White", 5, [c * .85 for c in t])
+            for s in (-1, 1):
+                m.tube([(s * .04, .1, 0), (s * .04, 0, .01)], .008, "Canvas.White", 3, YELLOW)
+
+
+@model()
+def Kennel(m):
+    with m.at(size=1.05):
+        for s in (-1, 1):
+            m.box(s * .36, 0, 0, .04, .55, .9, "Planks.Wood", bevel=.006)
+            with m.at(s * .22, .7, 0, roll=-s * .75):
+                m.box(0, 0, 0, .62, .045, 1.05, "Planks.Accent", bevel=.008)
+        m.slab([(-.36, 0), (.36, 0), (.36, .55), (0, .87), (-.36, .55)], .04, "Planks.Wood", z=-.43)
+        m.slab([(-.36, 0), (-.19, 0), (-.19, .4), (-.1, .52), (.1, .52), (.19, .4), (.19, 0), (.36, 0), (.36, .55), (0, .87), (-.36, .55)], .04, "Planks.Wood", z=.43)
+        m.box(0, 0, 0, .7, .03, .88, "Straw.White", bevel=0)
+        m.lathe([(.1, 0), (.12, .06), (.09, .06), (.07, .02), (0, .02)], "Iron.White", 9, x=.42, z=.72)
+
+
+# --- What people do outside ---
+
+@model()
+def Grindstone(m):
+    for s in (-1, 1):
+        for q in (-1, 1):
+            m.tube([(s * .2, .62, q * .12), (s * .26, -.05, q * .38)], .035, "Timber.Wood", 5)
+        m.box(s * .2, .58, 0, .06, .08, .62, "Timber.Wood", bevel=.012)
+    with m.at(0, .66, 0, roll=TAU / 4):
+        m.lathe([(0, -.06), (.31, -.06), (.33, -.03), (.33, .03), (.31, .06), (0, .06)], "Stone.Pale", 16)
+    m.tube([(-.3, .66, 0), (.32, .66, 0), (.32, .82, 0), (.44, .82, 0)], .018, "Iron.White", 5)
+    m.box(0, .1, .02, .24, .14, .5, "Planks.Wood", .8, bevel=.02)
+
+
+@model()
+def Easel(m):
+    """With a painting on it that looks toward +Z. A stool stands before it."""
+    for s in (-1, 1):
+        m.tube([(s * .36, 0, .12), (s * .06, 1.75, -.12)], .022, "Timber.Wood", 5)
+    m.tube([(0, 1.6, -.14), (0, 0, -.6)], .022, "Timber.Wood", 5)
+    m.box(0, .72, .08, .7, .04, .09, "Timber.Wood", bevel=.008)
+    with m.at(0, 1.13, .03, pitch=-.13):
+        m.box(0, -.34, 0, .84, .68, .03, "Canvas.White", bevel=.004)
+        for x0, x1, y0, y1, t in ((-.38, .38, .02, .3, (.45, .75, 1)), (-.38, .38, -.3, .02, (.35, .7, .25)), (-.3, .02, -.06, .1, (.55, .45, .5)), (.12, .24, -.12, .06, (.85, .3, .15)), (.2, .3, .17, .27, (1, .85, .2))):
+            m.add([(x0, y0, .021), (x1, y0, .021), (x1, y1, .021), (x0, y1, .021)], [([0, 1, 2, 3], [(0, 0), (.2, 0), (.2, .2), (0, .2)])], "Plaster.White", t, smooth=False)
+    m.lathe([(.17, .42), (.17, .47), (0, .47)], "Planks.Wood", 10, z=.95)
+    for k in range(3):
+        a = k * TAU / 3
+        m.tube([(math.sin(a) * .1, .43, .95 + math.cos(a) * .1), (math.sin(a) * .17, 0, .95 + math.cos(a) * .17)], .02, "Timber.Wood", 5)
+    for i, t in enumerate((RED, BLUE, YELLOW)):
+        jar(m, .4 + i * .12, 0, .75 + .1 * (i % 2), .045, .1, t)
+
+
+@model()
+def Fishrack(m):
+    for s in (-1, 1):
+        for q in (-1, 1):
+            m.tube([(s * 1.0, -.1, q * .4), (s * .96, 1.75, -q * .06)], .032, "Timber.Wood", 5)
+    for y, z in ((1.6, 0), (1.05, -.17), (1.05, .17)):
+        m.tube([(-1.1, y, z), (1.1, y, z)], .024, "Timber.Wood", 5)
+        for i in range(6):
+            x, k = (i - 2.5) * .31, .9 + .25 * rnd.random()
+            with m.at(x, y - .03, z, yaw=rnd.uniform(-.5, .5), size=k):
+                m.lathe([(0, -.36), (.045, -.28), (.055, -.16), (.03, -.05), (.012, 0)], "Canvas.White", 7, (.62, .72, .8), squash=.45)
+                m.slab([(-.012, -.05), (.012, -.05), (.06, .02), (-.06, .02)], .008, "Canvas.White", (.5, .6, .7))
+
+
+@model()
+def Picnic(m):
+    """A cloth on the grass with a basket, bread, fruit and two mugs."""
+    def cloth(u, v):
+        x, z = (u - .5) * 2, (v - .5) * 1.6
+        return (x, .035 + .018 * math.sin(x * 5) * math.cos(z * 4), z)
+    m.cloth(cloth, 8, 6, "Canvas.Accent", size=(2, 1.6), thick=-.01)
+    for i in range(4):
+        m.box((i - 1.5) * .5, .05, 0, .16, .006, 1.56, "Canvas.White", 1, bevel=0)
+    with m.at(-.45, .06, -.25, yaw=.4):
+        m.lathe([(.2, 0), (.27, .22), (.25, .22), (.18, .03), (0, .03)], "Straw.White", 12, (.9, .7, .45), squash=.72)
+        m.tube([(-.24, .2, 0), (-.18, .42, 0), (0, .5, 0), (.18, .42, 0), (.24, .2, 0)], .016, "Straw.White", 5, (.8, .6, .35))
+        for x, z, t in ((-.08, .02, RED), (.07, .05, GREEN), (.02, -.06, YELLOW)):
+            m.ball(x, .22, z, .07, "Plaster.White", t, 7, 5)
+    m.ball(.1, .1, .2, .13, "Plaster.White", BREAD, 9, 5, .6)
+    for x, z in ((.55, -.1), (.35, .45)):
+        m.lathe([(.05, 0), (.055, .12), (.044, .12), (.04, .03), (0, .03)], "Planks.White", 8, x=x, y=.05, z=z)
+    jar(m, .2, .05, -.35, .07, .22, VIOLET)
+
+
+@model()
+def Cards(m):
+    """A barrel for a table with cards, coins and mugs, and three stools around it. One of them fell over."""
+    m.lathe([(.3, 0), (.37, .3), (.37, .5), (.3, .78), (0, .78)], "Planks.Wood", 12)
+    for y in (.14, .62):
+        m.lathe([(.35, y), (.355, y + .05)], "Iron.White", 12, lid=False)
+    m.lathe([(.5, .78), (.5, .83), (0, .83)], "Planks.Wood", 14, .95)
+    for i in range(9):
+        a, r = i * 2.4, .1 + .035 * i
+        with m.at(math.sin(a) * r, .834 + i * .002, math.cos(a) * r, yaw=a * 1.7):
+            m.box(0, 0, 0, .07, .003, .1, "Canvas.White" if i % 3 else "Canvas.Accent", bevel=0)
+    for i in range(5):
+        coin(m, .2 + .05 * (i % 2), .835 + i * .012, -.2, .03)
+    for x, z in ((-.33, .12), (.3, .24)):
+        m.lathe([(.045, 0), (.05, .12), (.04, .12), (.035, .03), (0, .03)], "Planks.White", 8, x=x, y=.83, z=z)
+    def stool():
+        m.lathe([(.18, .42), (.18, .47), (0, .47)], "Planks.Wood", 10)
+        for k in range(3):
+            a = k * TAU / 3
+            m.tube([(math.sin(a) * .1, .43, math.cos(a) * .1), (math.sin(a) * .18, 0, math.cos(a) * .18)], .021, "Timber.Wood", 5)
+    with m.at(-.85, 0, .1):
+        stool()
+    with m.at(.3, 0, .85):
+        stool()
+    with m.at(.75, .17, -.55, yaw=.5, roll=1.45):
+        stool()
+
+
+@model()
+def Keel(m):
+    """A boat that is being built: a keel and ribs on blocks, with planks on one side only. Its bow is at +Z."""
+    for z in (-1.7, 0, 1.6):
+        m.box(0, -.1, z, 1.1, .3, .22, "Timber.Wood", bevel=.02)
+    m.box(0, .2, 0, .14, .16, 4.8, "Timber.Dark", bevel=.02)
+    m.tube([(0, .25, 2.3), (0, .7, 2.75), (0, 1.35, 2.95)], .08, "Timber.Dark", 6)
+    ribs = []
+    for i in range(8):
+        z = -2.1 + i * .6
+        w = 1.0 * (1 - max(0, (z - .2) / 2.9) ** 2.2)
+        ribs.append((z, w))
+        for s in (-1, 1):
+            m.tube([(0, .32, z), (s * w * .62, .42, z), (s * w * .93, .75, z), (s * w, 1.25 + .05 * abs(z), z)], .042, "Timber.Wood", 5)
+    for row in range(3):
+        def plank(u, v, row=row):
+            k = (1 - u) * (len(ribs) - 1.001)
+            a, b, f = ribs[int(k)], ribs[int(k) + 1], k % 1
+            z, w = a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f
+            t = (row + 1 - v) / 3
+            return (w * (.62 + .33 * min(1, t * 1.4)) + .05, .42 + .6 * t, z)
+        m.cloth(plank, 9, 1, "Planks.Wood", .85 + .1 * (row % 2), size=(4.2, .25), thick=.03)
+    for i in range(4):
+        with m.at(-1.7, .05 + i * .06, .3, yaw=.04 * i):
+            m.box(0, 0, 0, .28, .05, 3.2, "Planks.Wood", .9 + .05 * i, bevel=.008)
+    with m.at(-1.15, .0, -1.6, yaw=.7):
+        m.box(0, 0, 0, .5, .3, .28, "Planks.Dark", bevel=.012)
+        m.tube([(-.2, .33, 0), (.2, .33, 0)], .02, "Timber.Wood", 5)
+        m.box(.15, .32, .05, .05, .05, .22, "Iron.White", bevel=.005)
+
+
+@model()
+def Signpost(m):
+    m.box(0, -.3, 0, .14, 2.8, .14, "Timber.Wood", bevel=.03)
+    m.lathe([(.11, 0), (.13, .04), (0, .17)], "Timber.Wood", 8, y=2.48)
+    for y, a, s, t in ((2.05, .3, 1, 1), (1.72, 2.1, 1, .88), (1.4, -1.1, 1, .95)):
+        with m.at(0, y, 0, yaw=a):
+            m.slab([(-.16, 0), (.72, 0), (.9, .12), (.72, .24), (-.16, .24)], .045, "Planks.Wood", t, z=.09)
+            for i in range(3):
+                m.box(.1 + i * .19, .1, .118, .13, .03, .004, "Timber.Dark", .5, bevel=0)
+    for i in range(6):
+        a = i * TAU / 6
+        m.box(math.sin(a) * .22, -.08, math.cos(a) * .22, .2, .2, .18, "Stone.Rock", rnd.uniform(.85, 1.1), bevel=.05)
+
+
+@model()
+def Target(m):
+    """For archers. Its front is at +Z. Some arrows stick in it."""
+    for s in (-1, 1):
+        m.tube([(s * .5, -.1, .1), (s * .28, 1.75, -.12)], .04, "Timber.Wood", 6)
+    m.tube([(0, 1.6, -.1), (0, -.05, -.8)], .04, "Timber.Wood", 6)
+    with m.at(0, 1.02, .08, pitch=TAU / 4 - .12):
+        m.lathe([(.55, -.1), (.6, -.05), (.6, .05), (.56, .09), (0, .09)], "Straw.White", 18)
+        for r, t in ((.5, 1), (.37, BLUE), (.25, RED), (.12, YELLOW)):
+            m.lathe([(r, .092 + (.5 - r) * .02), (0, .093 + (.5 - r) * .02)], "Canvas.White", 18, t, lid=False)
+    for x, y in ((.08, 1.1), (-.2, .92), (.3, 1.3)):
+        m.tube([(x, y, .1), (x * 1.05, y + .08, .68)], .011, "Planks.White", 4)
+        for k in range(3):
+            a = k * TAU / 3
+            m.tube([(x * 1.05, y + .07, .56), (x * 1.05 + math.sin(a) * .035, y + .08 + math.cos(a) * .035, .68)], .006, "Canvas.Accent", 3)
+
+
+@model(reach=.5)
+def Birdbath(m):
+    m.lathe([(.3, -.1), (.3, .08), (.17, .14), (.11, .3), (.11, .62), (.2, .74), (.42, .82), (.46, .92), (.4, .92), (.3, .86), (0, .84)], "Carved.Rock", 12)
+    m.lathe([(.38, .885), (0, .887)], "Water.White", 12, lid=False)
+    for a, t in ((.6, (.35, .55, .95)), (2.9, (.9, .5, .25))):
+        with m.at(math.sin(a) * .42, .92, math.cos(a) * .42, yaw=a + 2):
+            m.ball(0, .06, 0, .05, "Canvas.White", t, 7, 4, .85)
+            m.ball(0, .115, .035, .033, "Canvas.White", t, 6, 4)
+            m.tube([(0, .06, -.03), (0, .08, -.13)], [.025, .012], "Canvas.White", 4, t)
+
+
+@model()
+def Dig(m):
+    """Someone digs here: a hole with earth beside it, a shovel, and the corner of a box."""
+    m.lathe([(.95, .02), (.8, .1), (.62, .05), (.5, .012), (0, .01)], "Soil.White", 14, (.6, .55, .5), rough=.05, squash=.8)
+    m.lathe([(.62, -.05), (.5, .3), (.25, .5), (0, .56)], "Soil.White", 10, rough=.08, x=1.25, z=-.3)
+    with m.at(1.15, .35, -.1, roll=.28, yaw=.6):
+        m.tube([(0, .1, 0), (0, 1.15, 0)], .02, "Timber.Wood", 5)
+        m.box(0, 1.13, 0, .2, .035, .035, "Timber.Wood", bevel=.008)
+        m.slab([(-.1, .18), (-.07, -.08), (0, -.14), (.07, -.08), (.1, .18)], .02, "Iron.White", 1.2)
+    with m.at(-.05, -.12, 0, yaw=.5, roll=.3):
+        m.box(0, 0, 0, .62, .32, .4, "Planks.Dark", bevel=.015)
+        for s in (-1, 1):
+            m.box(s * .2, -.005, 0, .05, .335, .415, "Iron.White", bevel=.006)
+
+
+@model()
+def Teaparty(m):
+    """A small table that is laid, with two straw people who sit at it."""
+    m.lathe([(.55, .58), (.55, .63), (0, .63)], "Planks.Wood", 14)
+    m.lathe([(.06, 0), (.045, .58)], "Timber.Wood", 7)
+    def cloth(u, v):
+        a, r = u * TAU, .1 + .56 * v
+        return (math.sin(a) * r, .642 - (max(0, r - .54) * 1.2), math.cos(a) * r)
+    m.cloth(cloth, 16, 5, "Canvas.Accent", size=(2, .6), thick=-.006)
+    m.lathe([(.07, 0), (.12, .06), (.11, .14), (.04, .17), (.02, .2), (0, .21)], "Plaster.White", 9, (.7, .85, 1), y=.65)
+    m.tube([(.1, .72, 0), (.17, .75, 0), (.2, .82, 0)], .016, "Plaster.White", 5, (.7, .85, 1))
+    for s in (-1, 1):
+        m.lathe([(.03, 0), (.05, .06), (.04, .06), (0, .015)], "Plaster.White", 8, x=s * .32, y=.65, z=.1)
+        with m.at(s * .92, 0, 0, yaw=-s * TAU / 4):
+            m.box(0, .36, 0, .42, .05, .42, "Planks.Wood", bevel=.01)
+            for q in (-1, 1):
+                for z in (-1, 1):
+                    m.box(q * .17, 0, z * .17, .045, .37 if z > 0 else .85, .045, "Timber.Wood", bevel=.008)
+            m.box(0, .66, -.17, .4, .16, .03, "Planks.Wood", bevel=.008)
+            m.lathe([(.16, .4), (.18, .6), (.12, .82), (.05, .88)], "Canvas.Accent" if s > 0 else "Canvas.White", 9, 1 if s > 0 else (.55, .7, .9), squash=.75)
+            m.ball(0, 1.02, 0, .15, "Canvas.White", (.95, .8, .55), 9, 6, 1.05)
+            m.lathe([(.27, 0), (.13, .03), (.11, .15), (0, .18)], "Straw.White", 10, y=1.1, rough=.015)
+            for q in (-1, 1):
+                m.box(q * .05, 1.03, .135, .028, .028, .02, "Iron.White", bevel=0)
+                m.tube([(q * .15, .76, 0), (q * .2, .66, .2), (q * .12, .66, .38)], .045, "Canvas.Accent" if s > 0 else "Canvas.White", 5, 1 if s > 0 else (.55, .7, .9))
+                m.tube([(q * .08, .42, .05), (q * .09, .42, .3), (q * .09, .05, .33)], .05, "Canvas.White", 5, (.5, .38, .28))
+
+
+@model()
+def Kiln(m):
+    """Of clay, with pots on a board beside it. Its fire is at +Z."""
+    m.lathe([(.85, -.2), (.85, .2), (.8, .75), (.55, 1.25), (.24, 1.5), (.2, 1.95), (.13, 1.95), (.13, 1.7)], "Plaster.White", 14, (.78, .52, .38), rough=.03, lid=False)
+    m.lathe([(.3, -.1), (.3, .06), (.24, .1)], "Glow.White", 9, z=.72, y=.22, squash=.35)
+    for i in range(7):
+        a = math.pi * i / 6
+        with m.at(math.cos(a) * .36, .22 + math.sin(a) * .42, .8, roll=a):
+            m.box(0, -.08, 0, .15, .17, .2, "Stone.White", (.8, .5, .4), bevel=.03)
+    m.box(1.45, .5, 0, .5, .05, 1.7, "Planks.Wood", bevel=.01)
+    for z in (-.7, .7):
+        m.box(1.45, -.05, z, .4, .56, .06, "Planks.Wood", bevel=.01)
+    for i in range(5):
+        jar(m, 1.45 + .08 * (i % 2 * 2 - 1), .55, (i - 2) * .32, .1 + .02 * (i % 3), .22 + .06 * (i % 2), ((.85, .42, .25), (.9, .65, .4), BLUE)[i % 3])
+    for i in range(3):
+        jar(m, 1.3 + .22 * (i % 2), 0, (i - 1) * .4, .13, .3, (.8, .45, .3))
+
+
+@model()
+def Swing(m):
+    """Two frames with a board on ropes. One swings along Z."""
+    for s in (-1, 1):
+        for q in (-1, 1):
+            m.tube([(s * 1.05, -.2, q * .75), (s * .95, 2.45, 0)], .06, "Timber.Wood", 6)
+    m.tube([(-1.2, 2.45, 0), (1.2, 2.45, 0)], .065, "Timber.Wood", 7)
+    for s in (-1, 1):
+        m.tube([(s * .27, 2.42, 0), (s * .27, .52, .22)], .013, "Canvas.White", 4, ROPE)
+    with m.at(0, .5, .22, pitch=.1):
+        m.box(0, 0, 0, .7, .045, .24, "Planks.Accent", bevel=.012)
+
+
+@model()
+def Hopscotch(m):
+    """Squares drawn on the ground, with a stone, a ball and a hoop."""
+    for i, (x, z) in enumerate(((0, 0), (0, 1), (-.5, 2), (.5, 2), (0, 3), (-.5, 4), (.5, 4))):
+        for s in (-1, 1):
+            m.box(x * .55 + s * .26, .012, (z - 2) * .55, .035, .012, .55, "Plaster.White", 1.1, bevel=0)
+            m.box(x * .55, .012, (z - 2) * .55 + s * .26, .55, .012, .035, "Plaster.White", 1.1, bevel=0)
+    m.ball(.9, .15, -.6, .15, "Canvas.Accent", 1, 10, 6)
+    with m.at(-.85, .02, .5):
+        m.lathe([(.36, 0), (.39, .015), (.36, .03), (.34, .015), (.36, 0)], "Planks.White", 18, lid=False)
+
+
+@model(ground=True)
+def Shrub(m):
+    """Low and round, with a few flowers."""
+    for i in range(9):
+        a, r = i * 2.4, .32 * math.sqrt(i / 9)
+        m.ball(math.sin(a) * r, .26 + .16 * (1 - r * 2.4), math.cos(a) * r, rnd.uniform(.2, .28), "Hedge.White", rnd.uniform(.9, 1.2), 7, 5, .95)
+    for i in range(8):
+        a = i * TAU / 8 + .3
+        m.ball(math.sin(a) * .4, .42 + .12 * math.sin(i * 2.6), math.cos(a) * .4, .05, "Canvas.Accent", 1, 6, 3)
+
+
+# --- What makes a room somebody's ---
+
+@model()
+def Stove(m):
+    """A place to cook, along a wall behind it at -Z, 1.7 meters wide."""
+    m.box(0, 0, 0, 1.7, .8, .62, "Stone.Rock", bevel=.03)
+    m.box(0, .8, 0, 1.78, .08, .7, "Carved.Rock", bevel=.02)
+    m.box(-.35, .18, .29, .5, .36, .06, "Timber.Dark", .25, bevel=0)
+    m.box(-.35, .2, .3, .4, .1, .05, "Glow.White", bevel=0)
+    m.box(-.35, .88, -.05, .74, .05, .55, "Iron.White", bevel=.01)
+    m.lathe([(.13, 0), (.2, .06), (.21, .22), (.19, .24), (.17, .22), (0, .2)], "Iron.White", 11, x=-.35, y=.93, z=-.03)
+    m.lathe([(.17, .2), (0, .21)], "Canvas.White", 9, (.85, .45, .2), x=-.35, y=.93, z=-.03, lid=False)
+    m.box(.45, .88, 0, .5, .035, .34, "Planks.Wood", bevel=.01)
+    m.ball(.38, .95, 0, .08, "Plaster.White", BREAD, 8, 4, .7)
+    m.box(.56, .915, .02, .04, .012, .26, "Iron.White", 1.4, bevel=0)
+    for i in range(4):
+        m.tube([(-.6 + i * .4, 1.85, -.26), (-.6 + i * .4, 1.62, -.24)], .01, "Iron.White", 4)
+        if i % 2:
+            m.lathe([(.1, 0), (.12, .08), (.1, .08), (0, .02)], "Iron.White", 9, x=-.6 + i * .4, y=1.5, z=-.22)
+        else:
+            m.lathe([(0, 0), (.05, .1), (.03, .2), (.01, .22)], "Canvas.White", 7, (.95, .85, .7), x=-.6 + i * .4, y=1.42, z=-.24)
+    m.box(0, 1.85, -.27, 1.6, .05, .05, "Timber.Wood", bevel=.01)
+
+
+@model()
+def Desk(m):
+    """With a chair at +Z, a candle, and papers."""
+    m.box(0, .72, 0, 1.3, .05, .65, "Planks.Wood", bevel=.012)
+    for s in (-1, 1):
+        m.box(s * .55, 0, 0, .06, .72, .56, "Planks.Wood", .9, bevel=.01)
+    m.box(.3, .52, .02, .46, .18, .52, "Planks.Wood", .85, bevel=.01)
+    m.ball(.3, .61, .3, .022, "Iron.White", 1, 6, 4)
+    for i in range(4):
+        with m.at(-.15 + .1 * i, .772 + i * .003, .05 - .05 * i, yaw=.3 * i - .4):
+            m.box(0, 0, 0, .2, .003, .28, "Plaster.White", (1.05, .97, .8), bevel=0)
+    m.box(-.42, .77, -.15, .2, .1, .27, "Canvas.Accent", bevel=.01)
+    m.lathe([(.06, 0), (.06, .02), (.02, .03), (.02, .15), (0, .15)], "Canvas.White", 7, x=.48, y=.77, z=-.17)
+    flame(m, .48, .92, -.17, .3)
+    jar(m, .3, .77, -.2, .035, .07, BLUE)
+    m.tube([(.3, .8, -.2), (.36, 1.0, -.24)], [.006, .022], "Canvas.White", 4)
+    with m.at(-.05, 0, .62, yaw=math.pi + .25):
+        chair(m)
+
+
+def chair(m):
+    m.box(0, .42, 0, .42, .045, .42, "Planks.Wood", bevel=.012)
+    for s in (-1, 1):
+        m.box(s * .17, 0, .17, .045, .43, .045, "Timber.Wood", bevel=.008)
+        m.box(s * .17, 0, -.18, .045, .95, .045, "Timber.Wood", bevel=.008)
+    for y in (.6, .78):
+        m.box(0, y, -.18, .36, .09, .025, "Planks.Wood", bevel=.006)
+
+
+@model()
+def Dining(m):
+    """A round table that is laid for three, with chairs."""
+    m.lathe([(.62, .7), (.64, .73), (.62, .76), (0, .76)], "Planks.Wood", 16)
+    m.lathe([(.3, 0), (.28, .05), (.07, .1), (.06, .7)], "Timber.Wood", 9)
+    m.lathe([(.1, 0), (.17, .1), (.15, .1), (0, .03)], "Plaster.White", 10, (.7, .85, 1), y=.76)
+    for x, z, t in ((-.05, .02, RED), (.05, -.03, YELLOW), (.02, .06, GREEN)):
+        m.ball(x, .87, z, .055, "Plaster.White", t, 7, 4)
+    for k in range(3):
+        a = k * TAU / 3 + .5
+        x, z = math.sin(a), math.cos(a)
+        m.lathe([(.08, 0), (.12, .015), (0, .008)], "Plaster.White", 10, x=x * .42, y=.762, z=z * .42)
+        m.lathe([(.035, 0), (.04, .09), (.03, .09), (0, .02)], "Planks.White", 7, x=x * .4 + z * .19, y=.76, z=z * .4 - x * .19)
+        with m.at(x * .88, 0, z * .88, yaw=a + math.pi + (.35 if k == 1 else 0)):
+            chair(m)
+
+
+@model()
+def Drawers(m):
+    """With a mirror above it. Its back is at -Z."""
+    m.box(0, .06, 0, 1.0, .8, .46, "Planks.Wood", bevel=.02)
+    m.box(0, .86, 0, 1.08, .045, .52, "Planks.Wood", 1.08, bevel=.012)
+    for s in (-1, 1):
+        for z in (-.17, .17):
+            m.box(s * .42, 0, z, .07, .08, .07, "Timber.Wood", bevel=.01)
+    for i in range(3):
+        m.box(0, .12 + i * .25, .235, .9, .21, .02, "Planks.Wood", .9, bevel=.01)
+        for s in (-1, 1):
+            m.ball(s * .25, .22 + i * .25, .255, .02, "Iron.White", 1, 6, 4)
+    m.lathe([(.27, 0), (.31, .02), (.29, .04), (0, .035)], "Timber.Wood", 16, y=1.35, z=0) if False else None
+    with m.at(0, 1.38, -.2, pitch=TAU / 4):
+        m.lathe([(.3, 0), (.33, .02), (.28, .05), (0, .05)], "Timber.Wood", 18)
+        m.lathe([(.27, .052), (0, .053)], "Glass.White", 18, lid=False)
+    m.lathe([(.1, 0), (.15, .07), (.13, .07), (0, .02)], "Plaster.White", 10, (.75, .88, 1), x=-.28, y=.905)
+    jar(m, .3, .905, .02, .05, .13, VIOLET)
+    jar(m, .4, .905, -.08, .035, .09, YELLOW)
+
+
+@model()
+def Loom(m):
+    for s in (-1, 1):
+        for z in (-.35, .4):
+            m.box(s * .65, 0, z, .08, 1.65 if z < 0 else 1.0, .08, "Timber.Wood", bevel=.012)
+        m.box(s * .65, .45, 0, .06, .08, .8, "Timber.Wood", bevel=.01)
+    m.tube([(-.72, 1.55, -.35), (.72, 1.55, -.35)], .05, "Timber.Wood", 8)
+    m.tube([(-.72, .85, .4), (.72, .85, .4)], .07, "Canvas.Accent", 9)
+    def web(u, v):
+        return ((u - .5) * 1.05, 1.53 - .68 * v, -.31 + .7 * v)
+    m.cloth(web, 1, 4, "Canvas.White", (.95, .9, .78), size=(1, 1))
+    def done(u, v):
+        return ((u - .5) * 1.05, 1.13 - .28 * v + .012, .1 + .29 * v)
+    m.cloth(done, 1, 3, "Canvas.Accent", size=(1, .5))
+    m.box(0, 1.1, .08, 1.3, .06, .05, "Planks.Wood", bevel=.01)
+    m.box(0, .5, .95, .9, .045, .3, "Planks.Wood", bevel=.012)
+    for s in (-1, 1):
+        m.box(s * .36, 0, .95, .06, .5, .26, "Planks.Wood", bevel=.01)
+    m.lathe([(.16, 0), (.2, .2), (.18, .2), (0, .05)], "Straw.White", 10, (.85, .65, .42), x=.95, z=.6)
+    for x, z, t in ((.9, .62, RED), (1.0, .54, BLUE), (.98, .67, YELLOW)):
+        m.ball(x, .2, z, .075, "Canvas.White", t, 8, 5)
+
+
+@model()
+def Cradle(m):
+    for s in (-1, 1):
+        with m.at(0, 0, s * .38):
+            m.tube([(-.36, .1, 0), (-.18, .02, 0), (0, 0, 0), (.18, .02, 0), (.36, .1, 0)], .028, "Timber.Wood", 6)
+            m.slab([(-.22, .08), (.22, .08), (.3, .5), (0, .66 if s < 0 else .56), (-.3, .5)], .035, "Planks.Wood")
+        with m.at(s * .26, .1, 0, roll=-s * .2):
+            m.box(0, 0, 0, .03, .36, .78, "Planks.Wood", bevel=.006)
+    m.box(0, .12, 0, .46, .16, .74, "Canvas.White", bevel=.05)
+    m.box(0, .24, .1, .47, .08, .5, "Canvas.Accent", bevel=.035)
+    m.box(0, .27, -.24, .3, .08, .17, "Canvas.White", bevel=.03)
+
+
+@model()
+def Tub(m):
+    m.lathe([(.5, 0), (.56, .5), (.51, .5), (.47, .06), (0, .06)], "Planks.Wood", 16, squash=1.3)
+    for y, r in ((.08, .515), (.38, .553)):
+        m.lathe([(r, y), (r + .008, y + .05)], "Iron.White", 16, squash=1.3, lid=False)
+    m.lathe([(.5, .4), (0, .402)], "Water.White", 16, squash=1.3, lid=False)
+    for i in range(9):
+        a = i * 2.4
+        m.ball(math.sin(a) * .1 * math.sqrt(i), .41, .25 + math.cos(a) * .1 * math.sqrt(i), .06, "Plaster.White", 1.1, 6, 4)
+    m.box(.72, 0, .1, .34, .38, .34, "Planks.Wood", bevel=.02)
+    m.box(.72, .38, .1, .26, .1, .24, "Canvas.Accent", bevel=.03)
+
+
+@model()
+def Armory(m):
+    """Weapons on a rack, with its back at -Z."""
+    m.box(0, .3, 0, 1.6, .07, .3, "Planks.Wood", bevel=.012)
+    m.box(0, 1.15, -.08, 1.6, .08, .07, "Planks.Wood", bevel=.012)
+    for s in (-1, 1):
+        m.box(s * .75, 0, 0, .08, 1.3, .34, "Timber.Wood", bevel=.015)
+    for i in range(3):
+        x = -.55 + i * .22
+        m.tube([(x, .36, .08), (x, 2.0, -.1)], .018, "Timber.Wood", 5)
+        m.slab([(x - .045, 1.98), (x + .045, 1.98), (x, 2.24)], .02, "Iron.White", 1.3, z=-.1)
+    for i in range(2):
+        x = .2 + i * .22
+        m.box(x, .4, .04, .055, .72, .015, "Iron.White", 1.35, bevel=.004)
+        m.box(x, 1.12, .04, .2, .035, .035, "Iron.White", bevel=.006)
+        m.tube([(x, 1.14, .04), (x, 1.32, .04)], .018, "Timber.Dark", 6)
+    with m.at(.62, .72, .14, pitch=TAU / 4 - .1):
+        m.lathe([(.27, 0), (.25, .03), (.1, .07), (0, .075)], "Planks.Accent", 14)
+        m.lathe([(.28, -.01), (.285, .02), (.26, .035)], "Iron.White", 14, lid=False)
+        m.lathe([(.07, .07), (.05, .1), (0, .11)], "Iron.White", 9)
+
+
+@model(ground=False)
+def Painting(m):
+    """Hangs on a wall behind it at -Z. Its middle is at the origin."""
+    m.box(0, -.35, 0, .95, .7, .04, "Timber.Wood", bevel=.015)
+    for x0, x1, y0, y1, t in ((-.4, .4, .02, .28, (.95, .7, .5)), (-.4, .4, -.28, .02, (.25, .45, .6)), (-.32, .05, .0, .16, (.4, .35, .5)), (.02, .36, .0, .1, (.35, .5, .35)), (.12, .26, .1, .22, (1, .9, .5))):
+        m.add([(x0, y0, .022 + .002 * (x1 - x0 < .5)), (x1, y0, .022 + .002 * (x1 - x0 < .5)), (x1, y1, .022 + .002 * (x1 - x0 < .5)), (x0, y1, .022 + .002 * (x1 - x0 < .5))], [([0, 1, 2, 3], [(0, 0), (.2, 0), (.2, .2), (0, .2)])], "Plaster.White", t, smooth=False)
+
+
+@model(ground=False)
+def Chandelier(m):
+    """Hangs from a ceiling at its origin."""
+    m.tube([(0, 0, 0), (0, -.45, 0)], .012, "Iron.White", 5)
+    with m.at(0, -.52, 0):
+        m.lathe([(.42, 0), (.46, .03), (.42, .06), (.38, .03), (.42, 0)], "Timber.Wood", 16, lid=False)
+        for k in range(6):
+            a = k * TAU / 6
+            x, z = math.sin(a) * .42, math.cos(a) * .42
+            m.lathe([(.025, 0), (.022, .1), (0, .1)], "Canvas.White", 6, x=x, y=.06, z=z)
+            flame(m, x, .16, z, .28)
+            if k % 2 == 0:
+                m.tube([(x, .03, z), (0, .28, 0)], .008, "Iron.White", 4)
+
+
+# --- More than one of a kind, so that no two rooms look alike ---
+
+@model(dark=.2)
+def RugRound(m):
+    """As large as a Rug, but an oval with rings."""
+    for i, (r, mat, tint) in enumerate(((1.0, "Canvas.Accent", .75), (.9, "Canvas.White", 1), (.82, "Canvas.Accent", 1), (.5, "Canvas.White", .95), (.42, "Canvas.Accent", .6), (.2, "Canvas.White", 1))):
+        points = [(math.sin(k * TAU / 32) * r * 1.25, .012 + .005 * i, -math.cos(k * TAU / 32) * r * .8) for k in range(32)]
+        m.add([(0, .012 + .005 * i, 0)] + points, [([0, 1 + (k + 1) % 32, 1 + k], [(0, 0), (.2, 0), (.2, .2)]) for k in range(32)], mat, tint)
+    for k in range(16):
+        a = k * TAU / 16
+        q, x, z, y = .055, math.sin(a) * .66 * 1.25, math.cos(a) * .66 * .8, .03
+        m.add([(x - q, y, z), (x, y, z + q), (x + q, y, z), (x, y, z - q)], [([0, 1, 2, 3], [(0, 0), (.1, 0), (.1, .1), (0, .1)])], "Canvas.White", 1)
+
+
+@model(dark=.2)
+def RugStripes(m):
+    """Woven out of what was left over: stripes of every width."""
+    x = -1.28
+    for i, w in enumerate((.2, .1, .3, .08, .16, .34, .2, .34, .16, .08, .3, .1, .2)):
+        mat, tint = (("Canvas.Accent", 1), ("Canvas.White", 1), ("Canvas.Accent", .6), ("Canvas.White", (.9, .75, .5)))[i * 3 % 4 if i < 7 else (12 - i) * 3 % 4]
+        m.box(x + w / 2, 0, 0, w, .016, 1.56, mat, tint, bevel=0)
+        x += w
+    for s in (-1, 1):
+        for i in range(12):
+            m.box(s * 1.31, 0, (i - 5.5) * .13, .08, .01, .05, "Canvas.White", .9, bevel=0)
+
+
+@model(dark=.2)
+def RugFlowers(m):
+    """Pale, with a wreath of flowers around its middle."""
+    for i, (w, d, mat, tint) in enumerate(((2.55, 1.6, "Canvas.Accent", .8), (2.4, 1.45, "Canvas.White", 1), (2.22, 1.27, "Canvas.Accent", .9), (2.16, 1.21, "Canvas.White", .97))):
+        m.box(0, 0, 0, w, .012 + .004 * i, d, mat, tint, bevel=0)
+    def bloom(x, z, r, tint):
+        n = 10
+        points = [(x, .032, z)] + [(x + math.sin(k * TAU / n) * r * (1 if k % 2 else .55), .032, z - math.cos(k * TAU / n) * r * (1 if k % 2 else .55)) for k in range(n)]
+        m.add(points, [([0, 1 + (k + 1) % n, 1 + k], [(0, 0), (.1, 0), (.1, .1)]) for k in range(n)], "Canvas.Accent", tint)
+        m.lathe([(r * .3, .034), (0, .036)], "Canvas.White", 6, (1, .8, .3), x=x, z=z, lid=False)
+    for k in range(10):
+        a = k * TAU / 10
+        bloom(math.sin(a) * .72, math.cos(a) * .38, .12 if k % 2 else .09, 1 if k % 2 else .7)
+        b = a + TAU / 20
+        q, x, z = .05, math.sin(b) * .72, math.cos(b) * .38
+        m.add([(x - q, .03, z), (x, .03, z + q * .6), (x + q, .03, z), (x, .03, z - q * .6)], [([0, 1, 2, 3], [(0, 0), (.1, 0), (.1, .1), (0, .1)])], "Canvas.White", (.35, .6, .25))
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            bloom(sx * .95, sz * .48, .1, 1)
+
+
+def shelf(m, rows=(.1, .66, 1.21, 1.76)):
+    """The frame that all of them have."""
+    for s in (-1, 1):
+        m.box(s * .61, 0, 0, .06, 1.92, .4, "Planks.Wood", bevel=.014)
+    for y in rows:
+        m.box(0, y, 0, 1.17, .045, .38, "Planks.Wood", bevel=0)
+    m.box(0, .1, -.18, 1.18, 1.7, .025, "Planks.Dark", bevel=0)
+
+
+@model()
+def ShelfBooks(m):
+    """Books from below to above, some of which lean, and a scroll or two."""
+    shelf(m)
+    m.box(0, 1.9, 0, 1.36, .06, .44, "Planks.Wood", bevel=.018)
+    m.slab([(-.68, 1.96), (.68, 1.96), (.3, 2.1), (0, 2.16), (-.3, 2.1)], .06, "Planks.Wood", .95, z=.17)
+    tints = ((.6, .16, .12), (.16, .3, .5), (.2, .4, .24), (.42, .22, .5), (.75, .55, .25), (.35, .22, .14))
+    for row, y in enumerate((.145, .705, 1.255)):
+        x = -.56
+        gap = rnd.uniform(-.3, .3)
+        while x < .5:
+            if abs(x - gap) < .06:
+                # A few that lie on each other
+                for i in range(3):
+                    m.box(x + .15, y + i * .062, .02, .27 - .02 * i, .055, .2, "Canvas.White", tints[rnd.randrange(6)], bevel=0)
+                x += .31
+                gap = 9
+                continue
+            w, h = rnd.uniform(.04, .08), rnd.uniform(.26, .42)
+            m.box(x + w / 2, y, -.02, w - .006, h, .25, "Canvas.White", tints[rnd.randrange(6)], bevel=0)
+            m.box(x + w / 2, y + h * .75, -.018, w - .002, .02, .25, "Canvas.White", GOLD, bevel=0)
+            x += w
+    for x in (-.3, -.18, .32):
+        m.tube([(x, 2.0 if abs(x) > .25 else 2.03, -.12), (x + .02, 2.0 if abs(x) > .25 else 2.03, .1)], .035, "Canvas.White", 7, (.95, .88, .7))
+
+
+@model()
+def ShelfPlates(m):
+    """Plates that stand in rows, and mugs on hooks below them."""
+    m.box(0, 0, 0, 1.24, .82, .42, "Planks.Wood", bevel=.02)
+    for s in (-1, 1):
+        m.box(s * .3, .1, .215, .52, .62, .02, "Planks.Wood", .88, bevel=.01)
+        m.ball(s * .08, .45, .24, .022, "Iron.White", 1, 6, 4)
+        m.box(s * .58, .82, -.08, .06, 1.1, .24, "Planks.Wood", bevel=.014)
+    m.box(0, .82, 0, 1.32, .05, .47, "Planks.Wood", 1.08, bevel=.012)
+    m.box(0, .82, -.19, 1.16, 1.06, .025, "Planks.Dark", bevel=0)
+    m.box(0, 1.88, -.07, 1.34, .06, .32, "Planks.Wood", bevel=.018)
+    for row, y in enumerate((1.2, 1.55)):
+        m.box(0, y, -.08, 1.12, .035, .22, "Planks.Wood", bevel=0)
+        for i in range(4 if row else 3):
+            x = (i - (1.5 if row else 1)) * (.27 if row else .34)
+            r = .12 if row else .145
+            with m.at(x, y + .035 + r, -.13, pitch=TAU / 4 - .18):
+                m.lathe([(r * .6, 0), (r, .02), (r * .96, .03), (0, .015)], "Plaster.White", 14, (1, .98, .92))
+                m.lathe([(r * .82, .029), (r * .68, .024)], "Canvas.Accent", 14, 1, lid=False)
+    for i in range(4):
+        x = (i - 1.5) * .26
+        m.lathe([(.045, 0), (.05, .1), (.042, .1), (.04, .02), (0, .02)], "Canvas.Accent", 8, 1 if i % 2 else .7, x=x, y=1.08, z=0)
+    m.lathe([(.1, 0), (.19, .11), (.175, .11), (0, .03)], "Plaster.White", 12, (.7, .85, 1), x=-.32, y=.87, z=.02)
+    for i, tint in enumerate((RED, YELLOW, GREEN)):
+        m.ball(-.37 + i * .05, .97, .03 - .04 * (i % 2), .05, "Canvas.White", tint, 8, 5)
+    jar(m, .22, .87, .02, .07, .2, (.85, .6, .35))
+    m.lathe([(.03, 0), (.055, .03), (.055, .16), (.02, .2), (.02, .27), (0, .27)], "Glass.White", 8, (.4, .8, .4), x=.42, y=.87, z=0)
+
+
+@model()
+def ShelfGoods(m):
+    """Baskets, sacks, ropes and tools, for wherever people work."""
+    shelf(m)
+    for x, tint in ((-.32, (.95, .72, .4)), (.28, (.8, .58, .3))):
+        m.lathe([(.17, 0), (.24, .1), (.25, .22), (.27, .24), (.23, .24), (.21, .1), (0, .08)], "Straw.White", 10, tint, x=x, y=.145, z=.02, squash=.72)
+    for i in range(5):
+        m.ball(-.42 + .05 * i, .37 + .02 * (i % 2), .03 * (i % 3) - .02, .055, "Canvas.White", (ORANGE, RED, (.8, .5, .2))[i % 3], 7, 4)
+    m.ball(-.35, .83, .01, .16, "Canvas.White", (.85, .72, .5), 9, 6, .85)
+    m.lathe([(.05, 0), (.09, .06), (.05, .05)], "Canvas.White", 7, (.85, .72, .5), x=-.35, y=.94, z=.01)
+    for i in range(3):
+        m.lathe([(.13, 0), (.15, .025), (.13, .05), (.08, .05), (.06, .025), (.08, 0)], "Straw.White", 12, .85 + .08 * (i % 2), x=.02, y=.705 + i * .05, z=.02, lid=False)
+    m.box(.38, .705, 0, .3, .24, .28, "Planks.Wood", 1.1, bevel=.015)
+    for i, tint in enumerate((BLUE, (.9, .42, .2), (.2, .55, .3))):
+        m.lathe([(.075, 0), (.08, .02), (.08, .2), (.06, .21), (0, .21)], "Plaster.White", 9, tint, x=-.46 + i * .19, y=1.255, z=0)
+        m.lathe([(.085, .2), (.085, .235), (0, .24)], "Timber.Wood", 9, x=-.46 + i * .19, y=1.255, z=0)
+    m.box(.28, 1.255, .02, .46, .1, .16, "Iron.White", bevel=.012)
+    m.tube([(.1, 1.37, .02), (.46, 1.37, .02)], .02, "Timber.Wood", 6)
+    m.box(-.25, 1.805, 0, .44, .2, .3, "Planks.Wood", .95, bevel=.015)
+    m.ball(.25, 1.9, 0, .12, "Straw.White", 1, 8, 5, .8)
+
+
+@model()
+def Potted(m):
+    """A plant in a pot, as tall as a chair."""
+    m.lathe([(.14, 0), (.19, .26), (.22, .28), (.22, .34), (.18, .34), (.17, .28), (0, .28)], "Canvas.Accent", 12)
+    m.lathe([(.18, .29), (0, .3)], "Soil.White", 10, lid=False)
+    for i in range(11):
+        a, r, h = i * 2.4, .16 + .16 * ((i * 7) % 11) / 11, .6 + .4 * ((i * 5) % 11) / 11
+        sx, sz = math.sin(a), math.cos(a)
+        path = [(sx * .03, .28, sz * .03), (sx * r * .45, .28 + h * .6, sz * r * .45), (sx * r, .28 + h * .8, sz * r), (sx * r * 1.6, .28 + h * .66, sz * r * 1.6)]
+        for k in range(3):
+            (ax, ay, az), (bx, by, bz) = path[k], path[k + 1]
+            w0, w1 = ((.02, .075), (.075, .06), (.06, .004))[k]
+            px, pz = sz, -sx
+            four = [(ax - px * w0, ay, az - pz * w0), (ax + px * w0, ay, az + pz * w0), (bx + px * w1, by, bz + pz * w1), (bx - px * w1, by, bz - pz * w1)]
+            tint = (.75 + .08 * (i % 4), 1.05, .7)
+            m.add(four, [([0, 1, 2, 3], [(0, 0), (.1, 0), (.1, .3), (0, .3)])], "Hedge.White", tint)
+            m.add([(x, y - .006, z) for x, y, z in four], [([3, 2, 1, 0], [(0, .3), (.1, .3), (.1, 0), (0, 0)])], "Hedge.White", tint)
+
+
+@model()
+def Armchair(m):
+    """Its back is at -Z."""
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.box(sx * .36, 0, sz * .33, .07, .14, .07, "Timber.Wood", bevel=.012)
+        m.box(sx * .39, .14, .02, .15, .5, .8, "Canvas.Accent", .85, bevel=.05)
+        m.lathe([(.085, -.4), (.09, -.36), (.09, .38), (0, .4)], "Canvas.Accent", 10, .92, 0, 0, 0) if False else None
+        m.box(sx * .39, .6, .02, .19, .09, .84, "Canvas.Accent", 1, bevel=.04)
+    m.box(0, .14, 0, .66, .18, .76, "Canvas.Accent", .75, bevel=.03)
+    m.box(0, .31, .05, .62, .15, .7, "Canvas.Accent", 1.05, bevel=.05)
+    with m.at(0, .3, -.3, pitch=-.13):
+        m.box(0, 0, 0, .8, .82, .17, "Canvas.Accent", .95, bevel=.06)
+        for x in (-.2, 0, .2):
+            m.ball(x, .5, .09, .022, "Canvas.White", GOLD, 6, 4)
+    with m.at(.16, .47, -.08, pitch=-.5, roll=.25):
+        m.box(0, 0, 0, .34, .32, .11, "Canvas.White", bevel=.05)
 
 
 # --- How much light reaches each corner -----------------------------------------------------------

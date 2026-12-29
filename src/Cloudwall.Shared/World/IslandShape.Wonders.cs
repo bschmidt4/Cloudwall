@@ -129,6 +129,8 @@ public sealed partial class IslandShape
     public float WaterAt(float x, float z, out Vector3 flow)
     {
         flow = default;
+        if (ByCove(new Vector2(x, z), 1f) && GroundAt(x, z) < CoveLevel - 0.02f)
+            return CoveLevel;
         return Wonders.Stream == StreamKind.Water ? StreamAt(x, z, out flow) : float.NaN;
     }
 

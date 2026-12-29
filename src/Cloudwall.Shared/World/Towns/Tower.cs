@@ -47,6 +47,8 @@ public static class Tower
             // The floor of this storey, with a hole above the stairs that lead here
             Disc(m, sides, r, y, floor == 0 || !stairs ? 0 : floor % 2 == 1 ? -1 : 1, floor == 0 ? House.Deep : House.Board, floor == 0 ? Stuff.Stone : Stuff.Planks, floor == 0 ? style.Rock : style.Wood);
             bool up = stairs && (floor < floors - 1 || !pointed);
+            if (its.Rich && stairs && !m.Decays)
+                Furnish(m, r, y, floor, up, side => ways.Contains(new Way(side, floor)), sides, style);
             if (!up)
                 continue;
             Climb(m, y, floor % 2 == 0 ? -1 : 1, style);
@@ -92,6 +94,29 @@ public static class Tower
         }
     }
 
+    /// <summary>Things for whoever keeps watch or studies there, against the walls beside the stairs.</summary>
+    private static void Furnish(Mason m, float reach, float y, int floor, bool up, Func<int, bool> open, int sides, Style style)
+    {
+        for (int s = -1; s <= 1; s += 2)
+        {
+            if (open(s > 0 ? 0 : sides / 2))
+                continue;
+            // Where no flight of stairs ends or begins there is room for a bed.
+            bool stairs = floor > 0 && (floor % 2 == 1 ? -1 : 1) == s || up && (floor % 2 == 0 ? -1 : 1) == s;
+            var kit = !stairs ? Kit.Bed : m.Its.Dice.Next(5) switch { 0 => Kit.Drawers, 1 => Kit.Armory, 2 => Kit.Bench, _ => Kit.Shelf };
+            float deep = kit switch { Kit.Bed => 0.53f, Kit.Shelf => 0.23f, _ => TownPlan.Props[kit].Half.Y }, z = s * (reach - Thick - deep - 0.03f);
+            var at = m.Within(0f, y, z, s > 0 ? MathF.PI : 0f);
+            switch (kit)
+            {
+                case Kit.Bed: at.Within(0f, 0f, 0f, MathF.PI / 2f).Show(Kit.Bed, style, fine: true).Box(0f, 0f, 0f, 1f, 0.45f, 2f, Stuff.Planks, fine: true); break;
+                case Kit.Shelf: at.Show(Kit.Shelf, style, fine: true).Box(0f, 0f, 0f, 1.28f, 1.9f, 0.4f, Stuff.Planks, fine: true); break;
+                default: TownPlan.Set(at, kit, style, fine: true); break;
+            }
+        }
+        if (!up)
+            m.Show(Kit.Rug, style, 0f, y, 0f, size: new Vector3(0.7f, 1f, 0.6f), fine: true);
+    }
+
     /// <summary>A round floor made of boards that lie side by side.</summary>
     /// <param name="hole">On which side stairs come up through it, or 0.</param>
     private static void Disc(Mason m, int sides, float reach, float y, int hole, float thick, Stuff stuff, Vector3 tint)
@@ -135,6 +160,8 @@ public static class Tower
         for (int i = 0; i < steps; i++)
             m.Box(-Run / 2f + (i + 0.5f) * Run / steps, y + (i + 1) * House.Storey / steps - 0.22f, z, Run / steps + 0.03f, 0.16f, StairWide - 0.04f, Stuff.Planks, style.Wood, solid: false, fine: true);
         float angle = MathF.Atan2(House.Storey, Run), length = MathF.Sqrt(House.Storey * House.Storey + Run * Run);
+        if (m.Its.Rich)
+            House.Strings(m.Within(0f, y, z, -MathF.PI / 2f), Run, StairWide, style, -on);
         m.Within(0f, y, z, -MathF.PI / 2f).Slope(new Vector3(0f, House.Storey / 2f, 0f) - new Vector3(0f, MathF.Cos(angle), MathF.Sin(angle)) * 0.1f, StairWide, 0.2f, length, angle, Stuff.Planks, drawn: false);
     }
 

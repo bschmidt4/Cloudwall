@@ -9,13 +9,15 @@ public sealed partial class IslandShape
 {
     /// <summary>
     /// What an island is about. Those from before there were such themes all have a vault and ruins, and stay as they were. Newer ones
-    /// are a quarter or three of them larger than a whole number of meters.
+    /// are a quarter, three of them or five eighths larger than a whole number of meters.
     /// </summary>
     public static IslandTheme ThemeOf(uint seed, float radius) => HasTheme(radius) ? Town.ThemeOf(seed, IsEarly(radius)) : IslandTheme.Vault;
 
     /// <summary>What the radius of an island with a theme has after the point. Those from before there were so many kinds of them have the other one, and stay as they were.</summary>
-    public const float Themed = 0.75f, EarlyThemed = 0.25f;
-    public static bool HasTheme(float radius) => radius % 1f is Themed or EarlyThemed;
+    public const float Themed = 0.625f, EarlyThemed = 0.25f, LaidThemed = 0.75f;
+    public static bool HasTheme(float radius) => radius % 1f is Themed or LaidThemed or EarlyThemed;
+    /// <summary>Whether gardens, rooms and small scenes are laid out by hand there. Those from before that stay as they were as well.</summary>
+    internal static bool IsCrafted(float radius) => radius % 1f == Themed;
     internal static bool IsEarly(float radius) => radius % 1f == EarlyThemed;
     /// <summary>The highest roofs are not further above the ground than this.</summary>
     private const float Roofs = 38f;
@@ -29,11 +31,36 @@ public sealed partial class IslandShape
     public bool HasVault => Theme == IslandTheme.Vault;
     /// <summary>The buildings, or null where there are none.</summary>
     public Town? Town => _town.Value;
+    private readonly Lazy<Town?> _relic;
+    /// <summary>What there is to find on wild islands where hardly anything grows, or null. See <see cref="Towns.Relic"/>.</summary>
+    public Town? Relic => _relic.Value;
+
+    private Town? PlanRelic()
+    {
+        if (!_shaped || Nature is not { Full: <= Fullness.Sparse } nature || nature.Full == Fullness.Sparse && DiceFor(41, 0).Next(3) == 0)
+            return null;
+        // Around a chest if there is one, or it would be the only thing that nobody finds
+        if (Sites.FirstOrDefault(s => s.Kind == SiteKind.Chest) is { Radius: > 0f } chest)
+            return Towns.Relic.Build(_seed, Biome, Flat(chest.At), GroundAt);
+        var dice = DiceFor(41, 1);
+        for (int i = 0; i < 60; i++)
+            if (dice.InDisc(Radius * 0.4f) is var at && OnLand(at, Towns.Relic.Reach) && Vector2.Distance(at, Flat(Site(SiteKind.Wind).At)) > Towns.Relic.Reach + 9f && !ByStream(at, Towns.Relic.Reach))
+                return Towns.Relic.Build(_seed, Biome, at, GroundAt);
+        return null;
+    }
+
     /// <summary>What those who live there look like.</summary>
     public Islanders People => _people.Value;
 
     /// <summary>How the town lies in its land, or null where there is none or it comes from before that.</summary>
     public Lay? Lay { get; private set; }
+
+    /// <summary>Still water in the land, or null, and how high above the island's origin it is.</summary>
+    public Cove? Cove => Lay?.Cove;
+    public float CoveLevel => Cove is { } cove ? Sites[0].At.Y + cove.Level : float.NaN;
+
+    /// <summary>Whether a place is under that water, or this close to it.</summary>
+    public bool ByCove(Vector2 at, float reach) => Cove is { } cove && cove.Outside(at - Flat(Sites[0].At)) < reach;
 
     /// <summary>What everything else is arranged around: the vault, the buildings, or just the middle of the island.</summary>
     public Vector3 Heart => Sites.FirstOrDefault(s => s.Kind is SiteKind.Vault or SiteKind.Town) is { Radius: > 0f } site ? site.At : new Vector3(0f, GroundAt(0f, 0f), 0f);
@@ -42,7 +69,7 @@ public sealed partial class IslandShape
     {
         if (Sites.FirstOrDefault(s => s.Kind == SiteKind.Town) is not { Radius: > 0f } site)
             return null;
-        return TownPlan.Build(Theme, _seed, Biome, site.At, site.Radius, Flat(Site(SiteKind.Wind).At), Far, IsEarly(Radius), Lay, Lay == null ? null : GroundAt);
+        return TownPlan.Build(Theme, _seed, Biome, site.At, site.Radius, Flat(Site(SiteKind.Wind).At), Far, IsEarly(Radius), Lay, Lay == null ? null : GroundAt, IsCrafted(Radius));
     }
 
     /// <summary>Over how many meters the ground goes back to normal around a site.</summary>
@@ -63,7 +90,7 @@ public sealed partial class IslandShape
         (float sin, float cos) = MathF.SinCos(DiceFor(10, 0) is var dice ? dice.Between(0f, MathF.Tau) : 0f);
         Vector2 landing = new(MathF.Round(sin * (room - 5f) * 4f) / 4f, MathF.Round(cos * (room - 5f) * 4f) / 4f);
         if (HasTheme(Radius) && !IsEarly(Radius))
-            Lay = new Lay(Theme, _seed, room, landing);
+            Lay = new Lay(Theme, _seed, room, landing, IsCrafted(Radius));
         return [new IslandSite(SiteKind.Town, new Vector3(0f, height, 0f), room), new IslandSite(SiteKind.Wind, new Vector3(landing.X, height + (Lay?.Above(landing) ?? 0f), landing.Y), 4f)];
     }
 
@@ -72,7 +99,12 @@ public sealed partial class IslandShape
         var dice = DiceFor(10, 0);
         (float sin, float cos) = MathF.SinCos(dice.Between(0f, MathF.Tau));
         float far = Radius * dice.Between(0.3f, 0.6f);
+        if (_shaped)
+            far = MathF.Min(far, EdgeAt(sin, cos) - 10f);
         Vector2 at = new(MathF.Round(sin * far * 4f) / 4f, MathF.Round(cos * far * 4f) / 4f);
+        // Out of narrow gorges, toward the middle
+        for (int i = 0; _shaped && i < 12 && !OnLand(at, 8f); i++)
+            at = new(MathF.Round(at.X * 3.4f) / 4f, MathF.Round(at.Y * 3.4f) / 4f);
         return [new IslandSite(SiteKind.Wind, new Vector3(at.X, MathF.Round(Wild(at.X, at.Y) * 256f) / 256f, at.Y), 4f)];
     }
 
@@ -109,7 +141,7 @@ public sealed partial class IslandShape
     /// <summary>Whether nothing was built this close to a place, not even a road.</summary>
     public bool Unbuilt(Vector2 at, float away)
     {
-        if (Town == null)
+        if (Town == null && Relic == null)
             return true;
         foreach (int i in _nearPlots.Value.At(at, away))
             if (_nearPlots.Value.All[i].DistanceTo(at) < away)

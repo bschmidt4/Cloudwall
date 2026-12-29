@@ -83,7 +83,7 @@ public sealed partial class TownPlan
     {
         // Not always right at the edge
         if (_lay is { Loose: > 0.6f } && _dice.Next(2) == 0)
-            from += _dice.Between(2f, _room * 0.25f);
+            from += _dice.Between(2f, _crafted ? 4f : _room * 0.25f);
         for (int i = 0; i < 16; i++)
             if (angle + (i + 1) / 2 * (i % 2 == 0 ? 0.11f : -0.11f) is var a && TryHouse(rule, style ?? _style, half => new Plot(around + Toward(a) * (from + half.Y + i * 0.35f), half, a + MathF.PI), gap))
                 return true;
@@ -250,6 +250,11 @@ public sealed partial class TownPlan
     /// <summary>A basin with piers and boats that wait for wind, storehouses, and a crane.</summary>
     private void Harbor()
     {
+        if (_lay?.Cove is { } cove)
+        {
+            Harbor(cove);
+            return;
+        }
         float square = Math.Clamp(_room * 0.17f, 4.6f, 8f);
         var quay = At(_room * 0.14f);
         var half = new Vector2(Math.Clamp(_room * 0.46f, 11f, 26f), Math.Clamp(_room * 0.26f, 6.5f, 14f));
@@ -290,6 +295,70 @@ public sealed partial class TownPlan
             Stall(new Plot(quay + Toward(_start + (i == 0 ? 0.9f : -0.9f)) * square * 0.68f, new Vector2(1.7f, 1.4f), _start + (i == 0 ? 0.9f : -0.9f) + MathF.PI));
         Strew(Kit.Skiff, 1 + (int)(_room / 16f), 0.5f, style: Bright);
         Litter((int)(_room * 0.5f), 0.2f);
+    }
+
+    /// <summary>The same around real water: a quay of stone along one side, piers from there, boats on the water and others on the shore.</summary>
+    private void Harbor(Cove cove)
+    {
+        float square = Math.Clamp(_room * 0.17f, 4.6f, 8f), long1 = cove.Half.X * 1.5f, half = cove.Half.Y;
+        var quay = At(_room * 0.2f);
+        var basin = new Plot(cove.At + Mid, cove.Half + new Vector2(0.5f), cove.Yaw);
+        _plots.Add(basin);
+        _soft.Add(basin);
+        Open(quay, square, 3.8f);
+        // Measured from the level ground behind the quay, along the water and away from it
+        var m = Whole(On(new Plot(quay, new Vector2(2f), cove.Yaw))).Within(0f, 0f, -(square + 2.2f + half));
+        var stone = _style.InStone;
+        float water = -Cove.Under, front = half - 2.4f;
+        m.Box(0f, -3.2f, front + 1.9f, long1, 3.2f, 3.8f, Stuff.Stone, stone.Rock);
+        m.Box(0f, 0f, front + 1.9f, long1, 0.1f, 3.8f, Stuff.Cobbles, stone.Rock);
+        m.Box(0f, 0.02f, front + 0.25f, long1 + 0.2f, 0.16f, 0.7f, Stuff.Carved, stone.Rock);
+        for (float x = -long1 / 2f + 1.2f; x < long1 / 2f; x += 3.4f)
+            m.Drum(x, 0.18f, front + 0.35f, 0.34f, 0.5f, Stuff.Iron, fine: true);
+        _ways.Add(new Plot(quay - _ahead * (square + 2.2f + half - front - 1.9f), new Vector2(long1 / 2f, 1.9f), cove.Yaw));
+        int piers = cove.Half.X > 17f ? 3 : 2;
+        for (int i = 0; i < piers; i++)
+        {
+            float x = ((i + 0.5f) / piers - 0.5f) * long1 * 0.95f, length = half * (i % 2 == 0 ? 1.15f : 1.4f);
+            var pier = m.Within(x, 0f, front - length / 2f);
+            pier.Box(0f, 0f, 0f, 2.3f, 0.14f, length, Stuff.Planks, _style.Wood);
+            for (float z = -length / 2f + 0.3f; z < length / 2f; z += 2.6f)
+                for (int s = -1; s <= 1; s += 2)
+                    pier.Box(s * 1.2f, -3f, z, 0.22f, 3.7f, 0.22f, Stuff.Timber, _style.Wood * 0.8f);
+            if (i == piers / 2)
+                Prize(pier, 0f, 0.14f, -length / 2f + 1f);
+            else
+                pier.Show(Kit.Barrel, _style, 0.6f, 0.14f, -length / 2f + 0.7f).Box(0.6f, 0.14f, -length / 2f + 0.7f, 0.6f, 0.85f, 0.6f, Stuff.Planks, _style.Wood, fine: true);
+            for (int s = -1; s <= 1; s += 2)
+                if (_dice.Next(5) != 0)
+                    Set(pier.Within(s * 2.75f, water - 0.3f, _dice.Between(-0.2f, 0.12f) * length, _dice.Between(-0.08f, 0.08f) + _dice.Next(2) * MathF.PI), Kit.Skiff, Bright());
+        }
+        // One that is out fishing
+        Set(m.Within(_dice.Between(-0.3f, 0.3f) * cove.Half.X, water - 0.3f, -half * 0.45f, _dice.Between(1f, 2f)), Kit.Skiff, Bright());
+        for (int s = -1; s <= 1; s += 2)
+            if (new Plot(quay + _aside * s * (square + 2.8f) - _ahead * (square - 3.6f), HalfOf(Kit.Crane), _start + MathF.PI) is var crane && Take(crane, 0.2f))
+            {
+                Set(On(crane), Kit.Crane, _style);
+                Work(On(crane), s * 1.9f, 0f);
+                break;
+            }
+        // Boats pulled up on the shore, with their fronts to the water, and racks of fish between them
+        for (int i = 0; i < 14; i++)
+        {
+            float around = _start + MathF.PI + _dice.Between(-1.7f, 1.7f), far = 4f;
+            while (far < 40f && cove.Outside(cove.At + Toward(around) * far) < (i % 3 == 0 ? 2.4f : 3.6f))
+                far += 0.5f;
+            var at = basin.At + Toward(around) * far;
+            TrySet(i % 3 == 0 ? Kit.Fishrack : Kit.Skiff, at, around + MathF.PI + _dice.Between(-0.25f, 0.25f), gap: 0.3f, style: i % 3 == 0 ? _style : Bright());
+        }
+        Raise(_start);
+        Stead(HouseRule.Tavern, quay, _start + 1.2f, square + 0.8f);
+        Stead(HouseRule.Storehouse, quay, _start - 1.2f, square + 0.8f);
+        Homes(1 + (int)(_room / 9f), quay, _room * 0.45f, null, HouseRule.Storehouse, HouseRule.House, HouseRule.Smithy, HouseRule.House, HouseRule.Townhouse);
+        Floor(quay, square, Stuff.Cobbles);
+        for (int i = 0; i < 2; i++)
+            Stall(new Plot(quay + Toward(_start + (i == 0 ? 0.9f : -0.9f)) * square * 0.68f, new Vector2(1.7f, 1.4f), _start + (i == 0 ? 0.9f : -0.9f) + MathF.PI));
+        Litter((int)(_room * 0.4f), 0.2f);
     }
 
     /// <summary>A shaft, rails that lead away from it, heaps of ore, and an older way into the rock with something at its end.</summary>
@@ -438,7 +507,7 @@ public sealed partial class TownPlan
         Raise(_start);
         float turn = _start + _dice.Next(2) * MathF.PI / 2f;
         var grapes = _style with { Accent = _dice.Next(3) == 0 ? new Vector3(0.7f, 0.85f, 0.2f) : new Vector3(0.35f, 0.1f, 0.5f) };
-        for (int i = 0; i < 46; i++)
+        for (int i = _crafted ? 46 : 0; i < 46; i++)
         {
             int across = i < 24 ? 3 + _dice.Next(2) : 2, rows = i < 24 ? 3 + _dice.Next(3) : 2;
             var half = new Vector2(across * 1.5f + 0.2f, rows * 1.1f + 0.1f);
@@ -477,7 +546,7 @@ public sealed partial class TownPlan
             Work(m, 1.4f, 0f);
         }, 80, 0.35f, faces: ToMiddle);
         float each = _dice.Between(4.6f, 5.4f), turn = _start + 0.0001f;
-        int far = (int)(_room / each) + 1;
+        int far = _crafted ? -1 : (int)(_room / each) + 1;
         for (int x = -far; x <= far; x++)
             for (int z = -far; z <= far; z++)
             {
@@ -1745,7 +1814,8 @@ public sealed partial class TownPlan
         Stead(HouseRule.Study, Center, _start - MathF.PI / 2f, square + 0.8f, stone);
         Homes(1 + (int)(_room / 12f), Center, _room * 0.5f, stone, HouseRule.Storehouse, HouseRule.House, HouseRule.Smithy);
         Floor(Center, square, Stuff.Cobbles);
-        On(new Plot(Center, default, _start + MathF.PI / 8f), 0f).Drum(0f, -0.3f, 0f, square * 1.3f, 0.37f, Stuff.Carved, new Vector3(1.3f, 1f, 0.45f), solid: false);
+        if (!_crafted)
+            On(new Plot(Center, default, _start + MathF.PI / 8f), 0f).Drum(0f, -0.3f, 0f, square * 1.3f, 0.37f, Stuff.Carved, new Vector3(1.3f, 1f, 0.45f), solid: false);
         // The square is a clock, too. It is right twice a day.
         var face = Whole(On(new Plot(Center, new Vector2(1f), _start)));
         for (int i = 0; i < 12; i++)

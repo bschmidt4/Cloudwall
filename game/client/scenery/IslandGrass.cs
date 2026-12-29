@@ -105,7 +105,7 @@ public partial class IslandGrass(IslandShape shape) : Node3D
                 GrassField.Grow(buffer, own, random, new Vector3(x, y, z), new Vector3(y - east, 0.5f, y - south).Normalized(), shape.Biome == Biome.Mountains ? 0.4f : 1f, shape.Nature!.Full >= Fullness.Rich ? 2.2f : 1.3f);
                 continue;
             }
-            GrassField.Grow(buffer, shape.Biome, random, new Vector3(x, y, z), new Vector3(y - east, 0.5f, y - south).Normalized(), shape.Biome == Biome.Mountains ? 0.12f : 1f);
+            GrassField.Grow(buffer, GrassField.GrowthOf(shape.Biome), random, new Vector3(x, y, z), new Vector3(y - east, 0.5f, y - south).Normalized(), shape.Biome == Biome.Mountains ? 0.2f : 1f, shape.Biome == Biome.Canyon ? 4f : 1.8f);
         }
         return GrassField.Many(Tuft, buffer);
     }

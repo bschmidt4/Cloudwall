@@ -48,7 +48,7 @@ public partial class GrassField : Node3D
     internal enum Growth { Grass, Flowers, Fern, Heather, Dry, Sedge, Jungle }
 
     /// <summary>What grows in a region: how much there is altogether, and what it is, how large, how bright and how much of it.</summary>
-    private static (float Grows, (Growth What, float Size, float Bright, float Share)[] Kinds) GrowthOf(Biome region) => region switch
+    internal static (float Grows, (Growth What, float Size, float Bright, float Share)[] Kinds) GrowthOf(Biome region) => region switch
     {
         Biome.Meadow => (1f, [(Growth.Grass, 0.85f, 1.05f, 0.72f), (Growth.Flowers, 1.05f, 1.05f, 0.24f), (Growth.Fern, 0.8f, 1f, 0.04f)]),
         Biome.Highlands => (0.75f, [(Growth.Heather, 0.8f, 0.85f, 0.5f), (Growth.Grass, 0.7f, 1.4f, 0.3f), (Growth.Dry, 0.8f, 0.9f, 0.2f)]),

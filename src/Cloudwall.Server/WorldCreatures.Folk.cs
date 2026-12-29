@@ -170,10 +170,15 @@ public sealed partial class WorldCreatures
         }
         if (c.Job < 0 || tick >= c.JobUntil)
         {
+            // The closest of a few, as nobody walks across the whole island after each piece of work
             int next = -1;
-            for (int tries = 0; tries < 6 && next < 0; tries++)
-                if (_random.Next(party.Works.Count) is var job && !party.Villagers.Exists(v => v != c && v.Job == job))
-                    next = job;
+            for (int tries = 0, found = 0; tries < 12 && found < 4; tries++)
+                if (_random.Next(party.Works.Count) is var job && job != c.Job && !party.Villagers.Exists(v => v != c && v.Job == job))
+                {
+                    found++;
+                    if (next < 0 || Vector2.DistanceSquared(party.Works[job].At, here) < Vector2.DistanceSquared(party.Works[next].At, here))
+                        next = job;
+                }
             // They give up on what they can't get to.
             (c.Job, c.JobUntil) = (next, tick + 40 * SimConfig.TickRate);
             if (next < 0)

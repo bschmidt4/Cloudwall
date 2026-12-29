@@ -22,7 +22,8 @@ public class NatureTests
         {
             Assert.Single(shape.Chests);
             Assert.Empty(shape.Rooted);
-            Assert.Single(shape.Walls);
+            // And one thing that makes people wonder how it got there
+            Assert.Single(shape.Walls.Except(shape.Relic?.Solids ?? []));
             Assert.Empty(shape.Small(LivingTests.Real.Wild));
             Assert.True(shape.Nature!.Blades.Grows > 0.8f);
             Assert.Contains("with a single chest.", shape.About);
@@ -98,7 +99,7 @@ public class NatureTests
                 Assert.True(Vector2.Distance(Flat(p.Position), Flat(wind.At)) > wind.Radius);
                 Assert.Equal(p.IsTree, shape.SortOf(p) != null);
                 for (int k = 0; k < i; k++)
-                    Assert.True(Vector2.Distance(Flat(p.Position), Flat(shape.Rooted[k].Position)) > 3.9f);
+                    Assert.True(Vector2.Distance(Flat(p.Position), Flat(shape.Rooted[k].Position)) > (!p.IsTree && !shape.Rooted[k].IsTree ? shape.Rooted[k].Radius : 3.9f), $"{shape.Seed}: {p} and {shape.Rooted[k]}");
             }
             // Players name what they touch by its number.
             Assert.Equal(shape.Rooted.Count, shape.Rooted.Select(p => p.Index).Distinct().Count());

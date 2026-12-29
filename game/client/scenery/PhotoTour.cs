@@ -338,11 +338,31 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
                 Vector3 stands = at + gun.Middle.ToGodot(), way = Shared.World.Towns.GunSpot.Way(gun.Yaw, 0f).ToGodot();
                 _stops = [.. _stops, ($"{code}-gun", stands - way * 4.2f + way.Cross(Vector3.Up) * 3f + Vector3.Up * 1.6f, stands + way), ($"{code}-front", stands + way * 16f + way.Cross(Vector3.Up) * 5f + Vector3.Up, stands)];
             }
-            _stops = [.. _stops, ($"{code}-air", heart - inward * room * 1.25f + aside * room * 0.5f + Vector3.Up * room * 0.75f, heart), ($"{code}-landing", wind + Vector3.Up * 2.2f, heart + Vector3.Up * 4f),
-                ($"{code}-square", heart + aside * 5.5f - inward * 3f + Vector3.Up * 1.9f, heart + inward * 20f - aside * 6f + Vector3.Up * 3.5f)];
+            _stops = [.. _stops, ($"{code}-side", at - inward * radius * 1.75f + aside * radius * 0.9f + Vector3.Up * radius * 0.42f, at + Vector3.Down * radius * 0.16f), ($"{code}-air", heart - inward * room * 1.25f + aside * room * 0.5f + Vector3.Up * room * 0.75f, heart), ($"{code}-landing", wind + Vector3.Up * 2.2f, heart + Vector3.Up * 4f),
+                ($"{code}-square", Foot(heart + aside * 5.5f - inward * 3f, 1.9f), Foot(heart + inward * 14f - aside * 4f, 2.6f))];
+            // On the ground there, or above whatever stands on it
+            Vector3 Foot(Vector3 p, float up) => p with { Y = at.Y + (shape.GroundAt(p.X - at.X, p.Z - at.Z) is var y && float.IsFinite(y) ? y : shape.Heart.Y) + up };
+            // Gardens and small scenes: the first two and the last two, from where nothing is in the way
+            var meadows = shape.Town?.Meadows ?? [];
+            foreach (int k in new[] { 0, 1, meadows.Count - 2, meadows.Count - 1 }.Where(k => k >= 0 && k < meadows.Count).Distinct())
+            {
+                var plot = meadows[k];
+                var middle = Foot(at + new Vector3(plot.At.X, 0f, plot.At.Y), 0.7f);
+                float away = plot.Half.Length() + 3.2f;
+                var from = Enumerable.Range(0, 16).Select(i => Foot(middle + new Vector3(Mathf.Sin(i * Mathf.Tau / 16f), 0f, Mathf.Cos(i * Mathf.Tau / 16f)) * away, 2.3f))
+                    .MaxBy(p => Enumerable.Range(0, 12).Count(i => p.Lerp(middle, i / 12f) is var on && !shape.CoversAt(new(on.X - at.X, on.Z - at.Z), on.Y - at.Y - 1f, 0.3f)));
+                _stops = [.. _stops, ($"{code}-meadow{k}", from, middle)];
+            }
             // Inside of the largest room, from one corner to the other
-            if (shape.Town is { Levels.Count: > 0 } lived && lived.Levels.MaxBy(l => l.Reach) is var hall)
-                _stops = [.. _stops, ($"{code}-inside", at + hall.At.ToGodot() + new Vector3(hall.Reach * 0.36f, 1.9f, hall.Reach * 0.36f), at + hall.At.ToGodot() + new Vector3(-hall.Reach, 0.5f, -hall.Reach))];
+            if (shape.Town is { Levels.Count: > 0 } lived)
+                foreach (var (hall, k) in lived.Levels.Where(l => l.Reach < 5f).Select((l, k) => (l, k)).Where(l => l.k % 5 == 0).Take(4))
+                {
+                    // Below that floor, from a corner of the room across it
+                    var corner = Enumerable.Range(0, 4).Select(c => new System.Numerics.Vector2(hall.At.X, hall.At.Z) + new System.Numerics.Vector2(c % 2 * 2 - 1, c / 2 * 2 - 1) * (hall.Reach * 0.62f)).FirstOrDefault(c => !shape.CoversAt(c, hall.At.Y - 3f, 0.4f), new(hall.At.X, hall.At.Z));
+                    var eye = at + new Vector3(corner.X, hall.At.Y - 0.75f, corner.Y);
+                    var over = at + hall.At.ToGodot() + Vector3.Down * 2.2f;
+                    _stops = [.. _stops, ($"{code}-inside{k}", eye, over + (over - eye) with { Y = 0f } * 0.5f + new Vector3(0.01f, 0f, 0f))];
+                }
         }
         // Wild islands, each unlike the last: from the air, and from the ground
         uint wild = pick;
@@ -367,7 +387,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             feet.Y = at.Y + shape.GroundAt(feet.X - at.X, feet.Z - at.Z) + 2f;
             foreach (var chest in shape.Chests)
                 AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = IslandShape.ChestSize.ToGodot() }, MaterialOverride = Art.Arts.Stuff("planks"), Position = at + chest.At.ToGodot() + new Vector3(0f, 0.35f, 0f), Rotation = new Vector3(0f, chest.Yaw, 0f) });
-            _stops = [.. _stops, ($"w{i}-air", at - inward * radius * 0.95f + Vector3.Up * radius * 0.6f, at), ($"w{i}-ground", feet, heart + Vector3.Up * 2.5f)];
+            _stops = [.. _stops, ($"w{i}-side", at - inward * radius * 1.75f + inward.Cross(Vector3.Up) * radius * 0.9f + Vector3.Up * radius * 0.42f, at + Vector3.Down * radius * 0.16f), ($"w{i}-air", at - inward * radius * 0.95f + Vector3.Up * radius * 0.6f, at), ($"w{i}-ground", feet, heart + Vector3.Up * 2.5f)];
             if (shape.Wonders.Sky is { } own)
                 _skies[$"w{i}"] = own;
             if (shape.Embers is { Squares.Count: > 0 } burning)
