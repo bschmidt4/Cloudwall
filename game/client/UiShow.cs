@@ -68,6 +68,7 @@ public partial class UiShow(LaunchArgs args, Action<Node> show, Action<string, s
         await Type(Key.Tab);
         Input.ParseInputEvent(new InputEventMouseMotion { Position = GetViewport().GetVisibleRect().Size / 2f - new Vector2(172, 100), GlobalPosition = GetViewport().GetVisibleRect().Size / 2f - new Vector2(172, 100) });
         await Snap("08-pack");
+        await Still();
         await Type(Key.Tab);
         Client.ShowBuilder(true);
         await Snap("09-build");
@@ -81,6 +82,26 @@ public partial class UiShow(LaunchArgs args, Action<Node> show, Action<string, s
         await Type(Key.Escape);
         await Snap("12-game");
         await Type(Key.Escape);
+    }
+
+    /// <summary>Pointing at things must not move or resize any window.</summary>
+    private async Task Still()
+    {
+        var pack = GetTree().Root.FindChildren("*", "", true, false).OfType<PackView>().Last();
+        string Places() => string.Join(" ", pack.FindChildren("*", "PanelContainer", true, false).OfType<PanelContainer>().Where(p => p.IsVisibleInTree()).Select(p => p.GetGlobalRect()));
+        string before = Places(), longest = "";
+        int moved = 0;
+        for (int i = 0; i < Client.Session.Pack.Slots.Count; i++)
+        {
+            var at = pack.CenterOf(i);
+            Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+            await Wait(0.06);
+            if (Places() != before)
+                (moved, longest) = (moved + 1, longest == "" ? Client.Session.Data.NameOf(Client.Session.Pack.Slots[i]) : longest);
+            if (i == 0 || i == 7 || i == 18)
+                await Snap($"08-pack-{i}", 0.1);
+        }
+        Is($"windows stay where they are, moved by {moved} slots {longest}", moved == 0);
     }
 
     /// <summary>How long the graphics card needs for a picture, without anything over the world, with it, and with the pack open.</summary>
@@ -148,6 +169,9 @@ public partial class UiShow(LaunchArgs args, Action<Node> show, Action<string, s
         foreach (var part in new Control[] { hearts, tired, more, cold, dial })
             some.AddChild(part);
         hud.AddChild(some);
+        var card = new Card();
+        hud.AddChild(card);
+        card.Show("Whispering blade of the drowned lantern", PackView.RelicColor, "Relic. Does 48, or 61 a second, and reaches 2.1 m with both hands. It was forged where the clouds are thin and hums when a storm is near. Its shape makes it hard to block. Never wears out. Right-click to wear it. There is no room in your pack to take it off.", new Rect2(1500, 640, 92, 92));
         hud.AddChild(new Sign { Position = new Vector2(1250, 480), FontSize = 15, Plate = null, Side = 0f, Widest = 330f, Brief = true, Text = "In the pot: trout, berries. There is no water in it\nE: throw in mushroom\nClick: set the powder keg here and light it. It goes off after 4 seconds   R: turn it" });
         await Wait(1);
         hearts.Show(63f, 170f, true);
