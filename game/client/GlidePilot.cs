@@ -270,7 +270,7 @@ public sealed class GlidePilot : IPilot
                     return default;
                 }
                 if (!me.Gliding && !me.Climbing && _since > 10)
-                    _problem = "the glider folded on the way home";
+                    _problem = $"the glider folded on the way home, at {me.Position} on {me.Frame} with {me.Flags}, stamina {me.Stamina}, moving {me.Velocity}";
                 // Not only to the edge, but a little way inland
                 var goal = _rim * (1f - 25f / _rim.Length());
                 // The wind takes people high up, so there is height to spare for a dive.
