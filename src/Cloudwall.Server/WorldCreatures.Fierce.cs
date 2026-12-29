@@ -21,7 +21,8 @@ public sealed partial class WorldCreatures
     /// <param name="Offers">What they hold out, unless they run.</param>
     /// <param name="Elsewhere">Whether they are near the ship of a crew, but not on it.</param>
     /// <param name="Does">What they are doing that others in a fight should know.</param>
-    public readonly record struct Person(uint Id, Vector3 At, bool Safe = false, uint Cave = 0, bool Glides = false, float Hidden = 0f, float? Facing = null, ItemKind? Offers = null, bool Elsewhere = false, Act Does = Act.None)
+    /// <param name="Pace">How fast they move over the ground they are on.</param>
+    public readonly record struct Person(uint Id, Vector3 At, bool Safe = false, uint Cave = 0, bool Glides = false, float Hidden = 0f, float? Facing = null, ItemKind? Offers = null, bool Elsewhere = false, Act Does = Act.None, float Pace = 0f)
     {
         /// <summary>Whether they look roughly at a place.</summary>
         public bool Watches(Vector2 at)
@@ -143,11 +144,11 @@ public sealed partial class WorldCreatures
         return mates;
     }
 
-    private static bool IsMate(Creature c, Creature other) => c.Band != null || other.Band != null ? other != c && other.Band == c.Band : other != c && other.Rules == c.Rules && other.Tile == c.Tile
+    private bool IsMate(Creature c, Creature other) => _temper == Temper.United && c.Band == null && other.Band == null && c.Rules.Attack != null && other.Rules.Attack != null ? other != c && other.Cave == c.Cave && Vector2.DistanceSquared(c.Trail.Latest.To, other.Trail.Latest.To) < PackReach * PackReach : c.Band != null || other.Band != null ? other != c && other.Band == c.Band : other != c && other.Rules == c.Rules && other.Tile == c.Tile
         && Vector2.DistanceSquared(c.Trail.Latest.To, other.Trail.Latest.To) < PackReach * PackReach;
 
     /// <summary>A wolf that lost its pack runs from people like any other animal.</summary>
-    private bool IsShy(Creature c) => c.Rules.Attack is { PackLeast: > 1 } && c is { Mood: Mood.Calm, StrikeAt: 0, RushesUntil: 0 } && Mates(c) == 0;
+    private bool IsShy(Creature c) => c.Band == null && c.Penned == 0f && (_temper == Temper.Skittish || Leaderless) && c is { Cursed: false, Mood: Mood.Calm, StrikeAt: 0, RushesUntil: 0 } || c.Rules.Attack is { PackLeast: > 1 } && c is { Mood: Mood.Calm, StrikeAt: 0, RushesUntil: 0 } && Mates(c) == 0;
 
     private void ThinkFierce(Creature c, uint tick, IReadOnlyList<Person> people, bool night)
     {
@@ -156,6 +157,8 @@ public sealed partial class WorldCreatures
             return;
         var here = c.Trail.At(tick);
         var attack = c.Rules.Attack!;
+        if (c.Penned > 0f && Caged(c, tick, here, people))
+            return;
         if (c.Mood != Mood.Calm && ShutOut(c, tick, here, ThinkEvery + 1))
             Go(c, Leg.Standing(tick, here, c.Trail.Latest.Facing));
         if (c.Mood == Mood.Fleeing)
@@ -178,8 +181,12 @@ public sealed partial class WorldCreatures
         {
             if (tick - c.CalmSince > HealTicks)
                 c.Health = c.Most;
-            float notice = c.Cave != 0 ? Below : c.Rules.Alarm * (night ? attack.AtNight : 1f);
-            if (tick >= c.NextStrike && Notices(c, here, people, notice) is { } near)
+            if (SleepsByDay(c, tick, here, people, night))
+                return;
+            float notice = c.Cave != 0 ? Below : c.Rules.Alarm * (night ? attack.AtNight : 1f) * (_temper == Temper.Nocturnal && night ? 1.6f : 1f);
+            if (Prowls(c, tick, here, people, notice))
+                return;
+            if (tick >= c.NextStrike && !AtRest(tick) && Notices(c, here, people, notice) is { } near)
             {
                 c.Prey = near.Id;
                 if (c.Cave != 0)
@@ -192,11 +199,11 @@ public sealed partial class WorldCreatures
                         Rouse(c, near, tick, here);
                         return;
                     }
-                    (c.Mood, c.Busy) = (Mood.Warning, tick + (night ? WarnTicksAtNight : WarnTicks));
+                    (c.Mood, c.Busy) = (Mood.Warning, tick + (night ? WarnTicksAtNight : _temper == Temper.Territorial ? WarnTicks * 3 : WarnTicks));
                     Go(c, Leg.Standing(tick, here, Leg.FacingTo(here, near.Flat), Stance.Warns));
                 }
             }
-            else if (c.Cave == 0)
+            else if (c.Cave == 0 && !Preys(c, tick, here))
             {
                 Wander(c, tick, here);
                 if (c.Rules.Kind == CreatureKind.Cat && c.Trail.Latest.Over(tick) && c.Trail.Latest.Stance != Stance.Lurks)
@@ -243,7 +250,7 @@ public sealed partial class WorldCreatures
         bool level = IsLevel(c, here, prey);
         if (CanGetAt(c, here, prey) || distance < c.Nearest - 0.5f && Attainable(c, prey))
             (c.Reached, c.Nearest) = (tick, distance);
-        if (tick - c.Reached > PatienceTicks)
+        if (tick - c.Reached > PatienceTicks * (Tireless(tick) ? 4u : 1u))
         {
             // Someone who shut themselves in, or sits on a mast. The ship needs its crew.
             if (aboard)
@@ -311,7 +318,12 @@ public sealed partial class WorldCreatures
         }
     }
 
-    private bool IsLevel(Creature c, Vector2 here, in Person p) => MathF.Abs(p.At.Y - OnGround(here, c).Y) < Tall;
+    /// <summary>Whether someone is about as high as it is. On the slopes of an island they may also be further up or down, as long as it could walk there.</summary>
+    private bool IsLevel(Creature c, Vector2 here, in Person p)
+    {
+        float off = MathF.Abs(p.At.Y - OnGround(here, c).Y), distance = Vector2.Distance(p.Flat, here);
+        return off < Tall || island != null && off < distance && Attainable(c, p) && Clears(c, here, p.Flat, distance, 0.5f);
+    }
 
     /// <summary>Whether someone is where it could stand as well, and not on a roof or on the stairs of a cave.</summary>
     private bool Attainable(Creature c, in Person p) => p.Cave == c.Cave && (c.Rules.Attack!.Range > 0f || MathF.Abs(p.At.Y - OnGround(p.Flat, c.Cave, p.At.Y).Y) < Tall && (c.Cave == 0 || map.InTunnel(c.Cave, p.Flat, 0.1f)));
@@ -323,7 +335,7 @@ public sealed partial class WorldCreatures
             return false;
         if (c.Rules.Attack!.Range is > 0f and var range)
             return Vector2.Distance(p.Flat, here) < range && SeesPerson(c, here, p);
-        float distance = Vector2.Distance(p.Flat, here), but = c.Rules.Kind is CreatureKind.Boar or CreatureKind.Wolf or CreatureKind.Cat ? 1f : c.Rules.Attack!.Reach * 0.85f;
+        float distance = Vector2.Distance(p.Flat, here), but = c.Rules.Kind is CreatureKind.Boar or CreatureKind.Wolf or CreatureKind.Cat ? 1f : c.Reach * 0.85f;
         if (distance <= but)
             return IsLevel(c, here, p) && !WallBetween(here, p.Flat, c);
         float length = MathF.Min(distance - but, 8f);
@@ -361,7 +373,7 @@ public sealed partial class WorldCreatures
 
     private void CalmDown(Creature c, uint tick, Vector2 here)
     {
-        (c.Mood, c.Prey, c.CalmSince, c.NextStrike, c.RunsSince, c.ClosesSince) = (Mood.Calm, 0, tick, tick + ShunTicks, 0, 0);
+        (c.Mood, c.Prey, c.CalmSince, c.NextStrike, c.RunsSince, c.ClosesSince) = (Mood.Calm, 0, tick, tick + (Tireless(tick) ? ShunTicks / 4 : ShunTicks), 0, 0);
         c.Leaves = c.Angry = c.Enraged = false;
         (c.Combo, c.Feints, c.Errand, c.Waits) = (0, false, 0, 0);
         c.Until = tick + (uint)_random.Next(10, 40);
@@ -371,6 +383,9 @@ public sealed partial class WorldCreatures
             c.Home = here;
     }
 
+    /// <summary>How far away others wake from a fight.</summary>
+    private const float Shouts = 14f;
+
     /// <summary>It goes after someone, and so do its mates.</summary>
     private void Rouse(Creature c, in Person prey, uint tick, Vector2 here)
     {
@@ -378,11 +393,14 @@ public sealed partial class WorldCreatures
         if (c.Band != null)
             c.Band.Seen[prey.Id] = (prey.Flat, tick);
         foreach (var other in _all.Values)
-            if (other == c || other.Mood is Mood.Calm or Mood.Warning && c.Band?.Kind != BandKind.Order && (c.Band != null || c.Rules.Attack!.PackMost > 1) && IsMate(c, other) && Minds(other, prey) && Cares(other, prey, tick))
+            if (other == c || other.Mood is Mood.Calm or Mood.Warning && c.Band?.Kind != BandKind.Order && (c.Band != null || c.Rules.Attack!.PackMost > 1 || _temper == Temper.United) && IsMate(c, other) && Minds(other, prey) && Cares(other, prey, tick)
+                // Only those close by wake from the noise.
+                && !(other.Asleep && Vector2.Distance(other.Trail.At(tick), here) > Shouts))
             {
+                other.Asleep = false;
                 (other.Mood, other.Prey, other.Reached, other.Nearest, other.FirePatience) = (Mood.Hunting, prey.Id, tick, float.MaxValue, tick);
                 // People go back to where they came from.
-                if (!IsPerson(other))
+                if (!IsPerson(other) && other.Penned == 0f && _temper != Temper.Territorial)
                     other.Home = other.Trail.At(tick);
                 other.Busy = other == c ? 0 : tick + (uint)_random.Next(c.Band?.Kind is BandKind.Camp or BandKind.Crew ? 36 : 20);
                 (other.Errand, other.Waits) = (0, 0);
@@ -602,11 +620,22 @@ public sealed partial class WorldCreatures
         if (c.Rules.Attack is not { } attack || !_all.ContainsKey(c.Id))
             return;
         c.Angry = true;
+        c.Asleep = false;
+        if ((_temper == Temper.Skittish || Leaderless) && c is { Band: null, Cave: 0, Penned: 0f, Cursed: false })
+        {
+            RunFrom(c, tick, by.Flat);
+            return;
+        }
         c.High = HeightOf(c, tick);
         var here = c.Trail.At(tick);
         // Whoever hits them can be got at.
         if (!by.Elsewhere)
             c.Band?.Shuns.Remove(by.Id);
+        if (c.Band is { Greedy: true } greedy)
+        {
+            greedy.Paid.Remove(by.Id);
+            greedy.Foes.Add(by.Id);
+        }
         if (attack.PackLeast > 1 && Mates(c) == 0)
         {
             RunFrom(c, tick, by.Flat);
@@ -618,14 +647,14 @@ public sealed partial class WorldCreatures
             c.NextStun = tick + 5 * SimConfig.TickRate;
             Stun(c, tick, 30);
         }
-        bool reachable = !by.Safe && Attainable(c, by) && Vector2.Distance(by.Flat, here) < (IsPerson(c) ? RageChase : attack.Chase);
+        bool reachable = !by.Safe && Attainable(c, by) && Vector2.Distance(by.Flat, here) < (IsPerson(c) && c.Band!.Kind != BandKind.Gunners ? RageChase : ChaseOf(c));
         // It had no time to look while it was striking.
         if (reachable && CanGetAt(c, here, by))
             c.Reached = tick;
         if (c.Mood == Mood.Hunting && c.Prey == by.Id && tick - c.Reached > 2 * SimConfig.TickRate)
             reachable = false;
         // A crew stays at its posts while someone shoots at it from elsewhere.
-        if (!reachable && c.Band?.Kind == BandKind.Crew)
+        if (!reachable && c.Band?.Kind is BandKind.Crew or BandKind.Gunners)
             return;
         if (!reachable)
         {

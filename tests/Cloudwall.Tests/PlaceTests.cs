@@ -24,7 +24,7 @@ public sealed class PlaceTests
     }
 
     private static Vector2 InFrontOf(Server.WorldCreatures.Party party) =>
-        party.Trader!.Trail.Latest.Facing is var yaw ? party.At + new Vector2(MathF.Sin(yaw), MathF.Cos(yaw)) * 1.9f : default;
+        party.Trader!.Trail.Latest.Facing is var yaw ? party.At + new Vector2(-MathF.Sin(yaw), -MathF.Cos(yaw)) * 1.9f : default;
 
     [Fact]
     public void Generous_people_give_everyone_one_present()
@@ -153,7 +153,7 @@ public sealed class PlaceTests
                 if (town.Landmark != IslandLandmark.None)
                     Assert.Contains(Town.LandmarkNamed(town.Landmark), shape.About);
                 Kit? sign = town.Landmark switch { IslandLandmark.Beacon => Kit.Beacon, IslandLandmark.Spring => Kit.Spring, IslandLandmark.Circle => Kit.Menhir, _ => null };
-                if (sign is { } its)
+                if (sign is { } its && theme != IslandTheme.Baths)
                     Assert.True(town.Parts.Any(p => p.Kit == its), $"no {its} at {shape.About}");
                 found.Add(town.Landmark);
             }
@@ -175,7 +175,7 @@ public sealed class PlaceTests
         for (uint seed = 1; seed < 4000 && wanted < 60; seed++)
             if (Town.ThemeOf(seed) is var theme && Town.EventOf(theme, seed) is IslandEvent.Besieged or IslandEvent.Overrun)
             {
-                var town = new IslandShape(seed, seed % 2 == 0 ? Near : 45.25f).Town!;
+                var town = new IslandShape(seed, seed % 2 == 0 ? Near : 45.75f).Town!;
                 wanted++;
                 Assert.Equal(town.Event is IslandEvent.Besieged or IslandEvent.Overrun, town.Siege != null);
                 missing += town.Siege == null ? 1 : 0;

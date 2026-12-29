@@ -47,11 +47,12 @@ public sealed partial class WorldCreatures
         }
         Creature Join(Party party, CreatureRules kind, Vector2 at)
         {
-            var c = new Creature(ids?.Invoke() ?? _nextId++, kind, (0, 0), Leg.Standing(tick, at, party.Post!.Value.Yaw), 1f) { Party = party, Frame = frame };
+            var (id, size) = Next(kind);
+            var c = new Creature(id, kind, (0, 0), Leg.Standing(tick, at, party.Post!.Value.Yaw + MathF.PI), Islanders.MightOf(size)) { Party = party, Frame = frame, Size = size };
             return _all[c.Id] = c;
         }
         var stands = town.Stands.ToList();
-        if (town.Folk == IslandFolk.Shy)
+        if (town.Folk is IslandFolk.Shy or IslandFolk.Haunted)
             Settle((middle, 0f));
         else
             for (int left = town.Event == IslandEvent.Market ? Math.Clamp(stands.Count * 3 / 4, 1, MostTraders * 2) : Math.Clamp(stands.Count / 2, 1, MostTraders); left > 0 && stands.Count > 0; left--)
@@ -61,18 +62,18 @@ public sealed partial class WorldCreatures
                 stands.RemoveAt(pick);
                 party.Trader = Join(party, trade.Trader, party.At);
                 for (int tries = 0; tries < 12 && party.Guard == null; tries++)
-                    if (GuardPost(party, tries) is var at && CanStand(at, null, out _))
+                    if (GuardPost(party, tries) is var at && CanStand(at, null, out _, tall: Tallest))
                         party.Guard = Join(party, trade.Guard, at);
                 Stocked?.Invoke(party);
             }
-        if (town.Folk == IslandFolk.Haughty)
+        if (town.Folk is IslandFolk.Haughty or IslandFolk.Suspicious)
             // Around the square, looking at whoever crosses it
-            for (int i = 0, many = island!.Far ? 6 : 3; i < many; i++)
+            for (int i = 0, many = island!.People.Fighters(island.Far ? 6 : 3); i < many; i++)
                 for (int tries = 0; tries < 8; tries++)
                 {
                     float angle = (i + tries * 0.11f) * MathF.Tau / many;
                     var at = middle + new Vector2(MathF.Sin(angle), MathF.Cos(angle)) * radius * 0.9f;
-                    if (!CanStand(at, null, out _))
+                    if (!CanStand(at, null, out _, tall: Tallest))
                         continue;
                     var party = Settle((at, angle + MathF.PI));
                     party.Guard = Join(party, trade.Guard, at);
@@ -81,14 +82,33 @@ public sealed partial class WorldCreatures
         if (_parties.Count == 0)
             return;
         // Everyone else belongs to the first of them. For a feast they all come to the square.
-        bool feast = town.Event == IslandEvent.Feast;
-        for (int folk = (town.Theme == IslandTheme.Lone ? 1 : Math.Clamp(town.Houses / 2, 3, 14)) + (feast ? 4 : 0), tries = 300; folk > 0 && tries > 0; tries--)
-            if ((town.Squares.Count > 0 && (feast || tries % 2 == 0) ? middle + Around(0f, radius) : Around(0f, MathF.Min(island!.Radius * 0.5f, 60f))) is var spot && CanStand(spot, null, out _))
+        bool feast = town.Event == IslandEvent.Feast, together = feast || town.Folk is IslandFolk.Merry or IslandFolk.Devout or IslandFolk.Playful or >= IslandFolk.Adoring;
+        var first = _parties[0];
+        (first.Middle, first.Round, first.Open) = (middle, radius, OpenNear(middle, radius));
+        if (town.Folk == IslandFolk.Busy)
+            first.Works = WorksIn(town);
+        for (int folk = island!.People.Villagers(island.Radius) + (feast ? 4 : 0), tries = folk * 25; folk > 0 && tries > 0; tries--)
+            if ((town.Squares.Count > 0 && (together || tries % 2 == 0) ? middle + Around(0f, radius) : Around(0f, MathF.Min(island.Radius * 0.5f, 60f))) is var spot && CanStand(spot, null, out _, tall: Tallest))
             {
-                _parties[0].Villagers.Add(Join(_parties[0], trade.Villager, spot));
+                first.Villagers.Add(Join(first, trade.Villager, spot));
                 folk--;
             }
+        PickOdd(first);
+        if (town.Folk == IslandFolk.Hiding)
+            first.Nooks = Corners(town);
+        else if (town.Folk == IslandFolk.Racing && first.Villagers.Count > 0)
+            first.Track = TrackFrom(first);
     }
+
+    /// <summary>The number of someone new, and how large they are because of that.</summary>
+    private (uint Id, float Size) Next(CreatureRules kind)
+    {
+        uint id = ids?.Invoke() ?? _nextId++;
+        return (id, island?.People.SizeOf(kind.Kind, id) ?? 1f);
+    }
+
+    /// <summary>How much room those who live here need.</summary>
+    private float Tallest => island?.People is not { } people ? 1f : people.Build == IslandBuild.Mixed ? 1.6f : MathF.Max(1f, people.Size);
 
     private static Vector2 GuardPost(Party party, int number)
     {
@@ -101,7 +121,10 @@ public sealed partial class WorldCreatures
     /// <summary>Those who stay in one place. They come back to it after they had to run.</summary>
     private void Dwell(Party party, uint tick, IReadOnlyList<Vector3> people)
     {
-        bool scared = tick < party.ScaredUntil;
+        Turn(party, tick);
+        Betray(party, tick);
+        // Stone feels nothing.
+        bool scared = tick < party.ScaredUntil && party.Folk != IslandFolk.Haunted;
         foreach (var c in party.Members.ToList())
         {
             if (c.Mood != Mood.Calm || tick < c.Busy)
@@ -113,9 +136,11 @@ public sealed partial class WorldCreatures
                 RunScared(party, c, tick);
             else if (party.GoneUntil != 0 || c != party.Trader && c != party.Guard)
                 Mingle(party, c, tick, here, people);
+            else if (party.Folk == IslandFolk.Suspicious && c == party.Guard && Shadow(party, c, tick, here))
+                continue;
             else if (Vector2.Distance(here, c.Home) is var away && away < 0.6f)
             {
-                float facing = c == party.Trader && tick < party.TalksUntil ? Leg.FacingTo(here, party.LooksAt) : party.Post!.Value.Yaw;
+                float facing = c == party.Trader && tick < party.TalksUntil ? Leg.FacingTo(here, party.LooksAt) : party.Post!.Value.Yaw + MathF.PI;
                 if (!c.Trail.Latest.Over(tick) || MathF.Abs(MathF.IEEERemainder(facing - c.Trail.Latest.Facing, MathF.Tau)) > 0.3f)
                     Go(c, Leg.Standing(tick, here, facing));
             }
@@ -127,21 +152,24 @@ public sealed partial class WorldCreatures
         }
     }
 
-    /// <summary>What villagers do: the shy run from strangers, the friendly stop and turn to them, and the haughty go on as if nobody was there.</summary>
+    /// <summary>What villagers do, unless their island has a way of its own: the shy run from strangers, the friendly stop and turn to them, and the haughty go on as if nobody was there.</summary>
     private void Mingle(Party party, Creature c, uint tick, Vector2 here, IReadOnlyList<Vector3> people)
     {
+        if (Keeps(party, c, tick, here))
+            return;
+        if (c.Odd != null)
+        {
+            BeOdd(party, c, tick, here);
+            return;
+        }
+        if (Live(party, c, tick, here))
+            return;
         var (near, distance) = party.Folk == IslandFolk.Haughty ? (default, float.MaxValue) : NearestTo(here, people);
         if (party.Folk == IslandFolk.Shy && distance < Fears)
-        {
-            if (tick >= c.Until || c.Trail.Latest.Over(tick))
-            {
-                c.Until = tick + SimConfig.TickRate / 2;
-                Flee(c, tick, here, distance > 0.01f ? Vector2.Normalize(here - near) : Vector2.UnitX);
-            }
-        }
+            Shrink(c, tick, here, near, distance);
         else if (party.Folk == IslandFolk.Thievish && c.Id % 2 == 0 && (distance < Follows || tick < c.RunsUntil))
             Steal(c, tick, here, near, distance);
-        else if (party.Folk is IslandFolk.Friendly or IslandFolk.Generous or IslandFolk.Thievish && distance < Greets)
+        else if (party.Folk is IslandFolk.Friendly or IslandFolk.Generous or IslandFolk.Thievish or IslandFolk.Helpful or IslandFolk.Suspicious or IslandFolk.Moonstruck or IslandFolk.Begging or IslandFolk.Treacherous && distance < Greets)
             Eye(c, tick, here, near);
         else
             Wander(c, tick, here);

@@ -15,6 +15,10 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
 {
     /// <summary>How far to look down on things, in degrees.</summary>
     public float Tilt;
+    /// <summary>Only heads and shoulders.</summary>
+    public bool Close;
+    /// <summary>People from head to foot, side by side and larger: this many points high. 0 for the usual size.</summary>
+    public int Whole;
     private int _frame;
     private float _age;
     private readonly System.Collections.Generic.List<Action<float, float>> _acts = [];
@@ -62,6 +66,17 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
                 pile.Position = new Vector3(0, 0.75f, 0);
                 node.AddChild(pile);
                 break;
+            case "folk":
+                // Someone from an island, such as folk/123/60/Villager/5, all of them to the same scale
+                var island = Shared.World.IslandShape.Of((uint)Of(1).ToInt(), Of(2).ToInt() + Shared.World.IslandShape.Themed);
+                var (who, number) = (Enum.Parse<CreatureKind>(Of(3)), (uint)Of(4).ToInt());
+                if (number <= 1)
+                    GD.Print($"[folk] {island.Name}: {island.About} {island.People.Size:0.00} large, {island.People.Villagers(island.Radius)} villagers, {string.Join(", ", island.People.Worn.Select(o => $"{o.Top.Form} {o.Legs.Form} {o.Hat.Form}"))}");
+                var one = new CharacterView(island.People.GuiseOf(who, number), "") { Scale = Vector3.One * island.People.SizeOf(who, number) * 0.56f };
+                CreatureField.Clothe(one, who, island.People.OutfitOf(who, number), _data);
+                node.AddChild(one);
+                _acts.Add((_, delta) => one.Pose(0f, MoveFlags.Grounded, swings: false));
+                break;
             case "bench": node.AddChild(new BenchModel()); break;
             case "cart": node.AddChild(new CartModel()); break;
             case "cannon": node.AddChild(new CannonModel()); break;
@@ -100,7 +115,14 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         var dice = new Shared.World.Dice((uint)seed.ToInt());
         if (grade == "Fruit")
             return Shared.Items.Find.RollFruit(ref dice);
-        return Shared.Items.Find.Roll(_data.Items.First(k => k.Found && k.Family == Enum.Parse<Shared.Items.FindSort>(sort, true)), Enum.Parse<Shared.Items.FindGrade>(grade), Shared.Items.Craftwork.Any(where == "far", ref dice), ref dice);
+        // "hat:Crown" is the next one of that form.
+        string[] what = sort.Split(':');
+        while (true)
+        {
+            var find = Shared.Items.Find.Roll(_data.Items.First(k => k.Found && k.Family == Enum.Parse<Shared.Items.FindSort>(what[0], true)), Enum.Parse<Shared.Items.FindGrade>(grade), Shared.Items.Craftwork.Any(where == "far", ref dice), ref dice);
+            if (what.Length < 2 || find.Form == Enum.Parse<Shared.Items.BladeForm>(what[1]))
+                return find;
+        }
     }
 
     /// <summary>Someone who does something, with what they wear and hold.</summary>
@@ -114,10 +136,30 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         static string[]? Parts(string[] w, int i) => w.Length > i && w[i].Split('+') is { Length: > 2 } parts ? parts : null;
         static Shared.Items.Find Made(string[] p) => Found(p[0], p[1], p[2], p.Length > 3 ? p[3] : "blade");
         static ushort Kind(string[] p) => _data.Items.First(k => k.Found && k.Family == Made(p).Family).Index;
-        if (Parts(w, 4) is { } arm)
-            person.Wear(Of(2), Of(3), Kind(arm), _data, Made(arm));
-        else
-            person.Wear(Of(2), Of(3), Of(4), _data);
+        string[]? arm = Parts(w, 4), hat = Parts(w, 2);
+        // Below the head, "401+Relic+far+set" is something of everything from one place, and "trousers" are 401+Relic+far+bottom after a comma each.
+        Shared.Items.Garb Garment(string sort, int i)
+        {
+            foreach (string one in w.Length > 3 ? w[3].Split(';') : [])
+                if (one.Split('+') is { Length: > 3 } p && (p[3] == "set" || p[3].Split(':')[0] == sort))
+                {
+                    if (p[3] != "set")
+                        return new(Kind(p), Made(p));
+                    var dice = new Shared.World.Dice((uint)p[0].ToInt());
+                    var style = Shared.Items.Craftwork.Any(p[2] == "far", ref dice);
+                    for (int k = 0; k <= i; k++)
+                        dice.Next(1000);
+                    var item = _data.Items.First(k => k.Found && k.Family == Enum.Parse<Shared.Items.FindSort>(sort, true));
+                    return new(item.Index, Shared.Items.Find.Roll(item, Enum.Parse<Shared.Items.FindGrade>(p[1]), style, ref dice));
+                }
+            return default;
+        }
+        var body = Garment("top", 0);
+        var dress = new Shared.Items.Dress(body.Item != null ? body : _data.Items.FirstOrDefault(k => w.Length > 3 && k.Id == w[3] && k.Worn == Shared.Items.WornOn.Body) is { } vest ? new(vest.Index, default) : default, Garment("bottom", 1), Garment("boots", 2), Garment("gloves", 3),
+            _data.Items.FirstOrDefault(k => w.Length > 3 && w[3].Split(';').Contains(k.Id) && k.Worn == Shared.Items.WornOn.Back) is { } cloak ? new(cloak.Index, default) : Garment("back", 4));
+        if (w.Length > 3 && w[3].Contains("+set") && w[2] == "")
+            hat = [.. w[3].Split(';')[0].Split('+')[..3], "hat"];
+        person.Wear(hat != null ? Kind(hat) : Of(2), dress, arm != null ? Kind(arm) : Of(4), _data, arm != null ? Made(arm) : default, hat != null ? Made(hat) : default);
         if (Parts(w, 5) is { } f)
             person.Hold(Kind(f), _data, Made(f));
         else
@@ -128,15 +170,23 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         if (does == "ride")
             person.Ride(new Ridden(new ObjectForm(ObjectKind.Horse)));
         person.Sits = does == "sit";
+        // "vault+0.9" pulls themselves up over a ledge that is 0.9 m above their feet by now.
+        if (does.StartsWith("vault"))
+        {
+            person.Below = does.Split('+')[1].ToFloat();
+            does = "vault";
+            person.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.9f, 0.5f, 0.6f) }, Position = new Vector3(0, person.Below.Value - 0.25f, -Locomotion.CapsuleRadius - 0.3f) });
+        }
+        person.Does = does switch { "dance" => Shared.Sim.Stance.Dances, "work" => Shared.Sim.Stance.Works, "kneel" => Shared.Sim.Stance.Kneels, "stone" => Shared.Sim.Stance.Stone, _ => Shared.Sim.Stance.Free };
         bool struck = false;
         _acts.Add((age, delta) =>
         {
             var flags = does switch
             {
-                "wind" or "aim" => MoveFlags.Winding, "guard" => MoveFlags.Guarding, "swim" => MoveFlags.Swimming, "climb" => MoveFlags.Climbing, "glide" => MoveFlags.Gliding, "sleep" => MoveFlags.Down, "stun" => MoveFlags.Staggered,
+                "wind" or "aim" => MoveFlags.Winding, "guard" => MoveFlags.Guarding, "swim" => MoveFlags.Swimming, "climb" or "vault" => MoveFlags.Climbing, "glide" => MoveFlags.Gliding, "sleep" => MoveFlags.Down, "stun" => MoveFlags.Staggered,
                 _ => MoveFlags.None,
-            } | (does is "swim" or "climb" or "glide" or "jump" or "fall" ? 0 : MoveFlags.Grounded);
-            var way = does switch { "walk" => new Vector3(0, 0, -1.7f), "run" => new Vector3(0, 0, -5.5f), "swim" => new Vector3(0, 0, -2f), "climb" => new Vector3(0, 1.4f, 0), "fall" => new Vector3(0, -12f, 0), _ => default };
+            } | (does is "swim" or "climb" or "vault" or "glide" or "jump" or "fall" ? 0 : MoveFlags.Grounded);
+            var way = does switch { "walk" => new Vector3(0, 0, -1.7f), "run" => new Vector3(0, 0, -5.5f), "swim" => new Vector3(0, 0, -2f), "climb" or "vault" => new Vector3(0, 1.4f, 0), "fall" => new Vector3(0, -12f, 0), _ => default };
             person.Tread(way * age, 0f, 0, delta);
             person.Pose(0f, flags, swings: false);
             if (does == "swing" && !struck && _frame > 22)
@@ -157,19 +207,30 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         _air.SetTime(0.3f);
         var all = ids.Split(',');
         int rows = (all.Length + across - 1) / across;
-        const float cell = 2f;
+        float cell = Close ? 0.6f : 2f, slim = Whole > 0 ? 0.56f : 1f;
+        if (Whole > 0)
+            AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = Vector2.One * 60f }, Position = new Vector3(0, 0, -8f), MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("9fd0f5") } });
         for (int i = 0; i < all.Length; i++)
         {
-            string[] words = all[i].Split(':');
-            var spot = new Node3D { Position = new Vector3((i % across - (across - 1) / 2f) * cell, ((rows - 1) / 2f - i / across) * cell, 0) };
+            // Whatever comes after "~" is only written below it.
+            string said = all[i][(all[i].IndexOf('~') + 1)..], id = all[i].Split('~')[0];
+            string[] words = id.Split(':');
+            var spot = new Node3D { Position = new Vector3((i % across - (across - 1) / 2f) * cell * slim, ((rows - 1) / 2f - i / across) * cell, Close ? i / across * 2f : 0f) };
             AddChild(spot);
             Node3D model;
             if (words[0][0] is '@' or '#')
             {
-                var stand = new Node3D { RotationDegrees = new Vector3(Tilt, 180 + turn, 0), Scale = Vector3.One * 0.85f, Position = new Vector3(0, -0.8f, 0) };
+                var stand = new Node3D { RotationDegrees = new Vector3(Tilt, 180 + turn, 0), Scale = Vector3.One * 0.85f, Position = new Vector3(0, Close ? -1.42f : -0.8f, 0) };
                 spot.AddChild(stand);
-                stand.AddChild(words[0][0] == '@' ? Person(words[0][1..]) : Thing(words[0][1..]));
-                spot.AddChild(new Label3D { Text = all[i], Position = new Vector3(0, -cell * 0.47f, 1f), PixelSize = 0.0035f, FontSize = 26 });
+                var shown = words[0][0] == '@' ? Person(id[1..]) : Thing(words[0][1..]);
+                stand.AddChild(shown);
+                // Every head at the same height
+                if (Close && shown is CharacterView { Like: { } like })
+                    stand.Position = new Vector3(0, -1.5f * like.Guise.Tall / 1.8f, 0);
+                // Hides the legs of whoever is in the row above.
+                if (Close)
+                    spot.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = Vector2.One * cell }, Position = new Vector3(0, 0, -1f), MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("9fd0f5") } });
+                spot.AddChild(new Label3D { Text = said, Position = new Vector3(0, -cell * 0.47f, 1f), PixelSize = 0.00175f * cell, FontSize = 26 });
                 continue;
             }
             if (words[0].StartsWith("icon-"))
@@ -213,7 +274,7 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         var camera = new Camera3D { Projection = Camera3D.ProjectionType.Orthogonal, Size = rows * cell, Position = new Vector3(0, 0, 20f) };
         AddChild(camera);
         camera.MakeCurrent();
-        GetWindow().Size = new Vector2I(Math.Min(1900, across * 320), Math.Min(1900, across * 320) * rows / across);
+        GetWindow().Size = Whole > 0 ? new Vector2I((int)(across * Whole * slim), rows * Whole) : new Vector2I(Math.Min(1900, across * 320), Math.Min(1900, across * 320) * rows / across);
     }
 
     private static Transform3D Under(Node3D node, Node3D top) => node == top ? Transform3D.Identity : Under((Node3D)node.GetParent(), top) * node.Transform;

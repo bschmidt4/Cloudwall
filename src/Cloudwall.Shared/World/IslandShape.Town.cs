@@ -9,16 +9,19 @@ public sealed partial class IslandShape
 {
     /// <summary>
     /// What an island is about. Those from before there were such themes all have a vault and ruins, and stay as they were. Newer ones
-    /// are a quarter of a meter larger than a whole number.
+    /// are a quarter or three of them larger than a whole number of meters.
     /// </summary>
-    public static IslandTheme ThemeOf(uint seed, float radius) => radius % 1f == Themed ? Town.ThemeOf(seed) : IslandTheme.Vault;
+    public static IslandTheme ThemeOf(uint seed, float radius) => HasTheme(radius) ? Town.ThemeOf(seed, IsEarly(radius)) : IslandTheme.Vault;
 
-    /// <summary>What the radius of an island with a theme has after the point.</summary>
-    public const float Themed = 0.25f;
+    /// <summary>What the radius of an island with a theme has after the point. Those from before there were so many kinds of them have the other one, and stay as they were.</summary>
+    public const float Themed = 0.75f, EarlyThemed = 0.25f;
+    public static bool HasTheme(float radius) => radius % 1f is Themed or EarlyThemed;
+    internal static bool IsEarly(float radius) => radius % 1f == EarlyThemed;
     /// <summary>The highest roofs are not further above the ground than this.</summary>
     private const float Roofs = 38f;
 
     private readonly Lazy<Town?> _town;
+    private readonly Lazy<Islanders> _people;
     private readonly Lazy<Nearby<SolidBox>> _nearWalls;
     private readonly Lazy<Nearby<Plot>> _nearPlots;
 
@@ -26,6 +29,11 @@ public sealed partial class IslandShape
     public bool HasVault => Theme == IslandTheme.Vault;
     /// <summary>The buildings, or null where there are none.</summary>
     public Town? Town => _town.Value;
+    /// <summary>What those who live there look like.</summary>
+    public Islanders People => _people.Value;
+
+    /// <summary>How the town lies in its land, or null where there is none or it comes from before that.</summary>
+    public Lay? Lay { get; private set; }
 
     /// <summary>What everything else is arranged around: the vault, the buildings, or just the middle of the island.</summary>
     public Vector3 Heart => Sites.FirstOrDefault(s => s.Kind is SiteKind.Vault or SiteKind.Town) is { Radius: > 0f } site ? site.At : new Vector3(0f, GroundAt(0f, 0f), 0f);
@@ -34,7 +42,7 @@ public sealed partial class IslandShape
     {
         if (Sites.FirstOrDefault(s => s.Kind == SiteKind.Town) is not { Radius: > 0f } site)
             return null;
-        return TownPlan.Build(Theme, _seed, Biome, site.At, site.Radius, Flat(Site(SiteKind.Wind).At), Far);
+        return TownPlan.Build(Theme, _seed, Biome, site.At, site.Radius, Flat(Site(SiteKind.Wind).At), Far, IsEarly(Radius), Lay, Lay == null ? null : GroundAt);
     }
 
     /// <summary>Over how many meters the ground goes back to normal around a site.</summary>
@@ -54,7 +62,9 @@ public sealed partial class IslandShape
         float height = MathF.Round(sum / 81f * 256f) / 256f;
         (float sin, float cos) = MathF.SinCos(DiceFor(10, 0) is var dice ? dice.Between(0f, MathF.Tau) : 0f);
         Vector2 landing = new(MathF.Round(sin * (room - 5f) * 4f) / 4f, MathF.Round(cos * (room - 5f) * 4f) / 4f);
-        return [new IslandSite(SiteKind.Town, new Vector3(0f, height, 0f), room), new IslandSite(SiteKind.Wind, new Vector3(landing.X, height, landing.Y), 4f)];
+        if (HasTheme(Radius) && !IsEarly(Radius))
+            Lay = new Lay(Theme, _seed, room, landing);
+        return [new IslandSite(SiteKind.Town, new Vector3(0f, height, 0f), room), new IslandSite(SiteKind.Wind, new Vector3(landing.X, height + (Lay?.Above(landing) ?? 0f), landing.Y), 4f)];
     }
 
     private IslandSite[] PlaceWind()
@@ -82,12 +92,19 @@ public sealed partial class IslandShape
     {
         var dice = DiceFor(11, 0);
         string name = First[dice.Next(First.Length)] + Middle[dice.Next(Middle.Length)] + Last[dice.Next(Last.Length)];
-        return string.Format(Titles[(int)Theme - 1][dice.Next(4)], name);
+        return string.Format((ThemeRule.All.TryGetValue(Theme, out var rule) ? rule.Titles : Titles[(int)Theme - 1])[dice.Next(4)], name);
     }
 
     /// <summary>What an island is like, in a few words: what kind of place it is, how its people are, and what is going on, or what grows and lives there.</summary>
-    public string About => (Town is { } town ? $"{Towns.Town.PlaceNamed(town.Look, Theme)}. {Towns.Town.PeopleNamed(town.Folk)}.{(Towns.Town.EventNamed(town.Event) is { Length: > 0 } also ? $" {also}." : "")}{(Towns.Town.LandmarkNamed(town.Landmark) is { Length: > 0 } mark ? $" {mark}." : "")}"
-        : HasVault ? "An old vault. Its puzzle has kept it shut." : Nature!.About) + Wonders.About;
+    public string About => (Town is { } town ? $"{Towns.Town.PlaceNamed(town.Look, Theme)}. {Towns.Town.PeopleNamed(town.Folk)}.{People.About}{(Arms.Named(town.Defense, town.Armament) is { Length: > 0 } guns ? $" {guns}." : "")}{(Towns.Town.EventNamed(town.Event) is { Length: > 0 } also ? $" {also}." : "")}{(Towns.Town.LandmarkNamed(town.Landmark) is { Length: > 0 } mark ? $" {mark}." : "")}"
+        : HasVault ? "An old vault. Its puzzle has kept it shut." : Nature!.About) + Customs.About + Tempers.About(Temper) + Wonders.About;
+
+    /// <summary>What its people are used to, where there are any.</summary>
+    public Customs Customs => !IsEarly(Radius) && Town is { } town && Folks.HasCustoms(town.Folk) ? _customs ??= Customs.Of(_seed) : Customs.Usual;
+    private Customs? _customs;
+
+    /// <summary>How the animals behave, where they are left to themselves.</summary>
+    public Temper Temper => IsEarly(Radius) || !HasTheme(Radius) || !(Nature is { Life: not WildLife.None } || Town is { Folk: IslandFolk.Nobody }) ? Temper.Usual : Tempers.Of(_seed);
 
     /// <summary>Whether nothing was built this close to a place, not even a road.</summary>
     public bool Unbuilt(Vector2 at, float away)
@@ -104,7 +121,8 @@ public sealed partial class IslandShape
     public IEnumerable<SolidBox> WallsNear(Vector2 at, float reach) => _nearWalls.Value.At(at, reach).Select(i => _nearWalls.Value.All[i]);
 
     /// <summary>People and animals walk through doors, so for them it matters how high something is.</summary>
-    public bool CoversAt(Vector2 at, float height, float reach)
+    /// <param name="tall">How large they are compared with a player. Giants don't fit through doors.</param>
+    public bool CoversAt(Vector2 at, float height, float reach, float tall = 1f)
     {
         if (Town == null)
             return Covers(at, reach);
@@ -113,7 +131,7 @@ public sealed partial class IslandShape
         foreach (int i in _nearWalls.Value.At(at, reach))
         {
             var wall = _nearWalls.Value.All[i];
-            foreach (float up in (ReadOnlySpan<float>)[0.5f, 1f, 1.6f])
+            foreach (float up in (ReadOnlySpan<float>)[0.5f, 1f, 1.6f, MathF.Max(1.6f, 1.45f * tall)])
                 if (wall.DistanceTo(new Vector3(at.X, height + up, at.Y)) < reach)
                     return true;
         }

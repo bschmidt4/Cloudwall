@@ -89,7 +89,7 @@ public sealed partial class WorldCreatures
     private void Brawl(Creature c, uint tick, Vector2 here, in Person prey, float distance, bool level)
     {
         var band = c.Band!;
-        float reach = c.Rules.Attack!.Reach;
+        float reach = c.Reach;
         bool chief = c.Rules.Kind == CreatureKind.Chief, hurt = !chief && c.Health < c.Most * Hurt3 && band.Members.Count > 1;
         // The next blow of several, for as long as the other is still there.
         if (c.Combo > 0)
@@ -316,8 +316,13 @@ public sealed partial class WorldCreatures
     /// <summary>One of them fell. If that was their chief, or there are few left, some of the others run for a moment.</summary>
     private void Falter(Band band, Creature fallen, uint tick)
     {
+        if (band.Cowards)
+        {
+            Scare(band, fallen, tick);
+            return;
+        }
         bool chief = fallen.Rules.Kind == CreatureKind.Chief;
-        if (band.Kind is BandKind.Beast or BandKind.Order || band.Full < 3 || !chief && band.Members.Count * 2 > band.Full)
+        if (band.Kind is BandKind.Beast or BandKind.Order or BandKind.Gunners || band.Full < 3 || !chief && band.Members.Count * 2 > band.Full)
             return;
         foreach (var c in band.Members.ToList())
         {

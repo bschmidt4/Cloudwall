@@ -37,10 +37,10 @@ public sealed partial class GameServer
 
     // --- In hand --------------------------------------------------------------------------------
 
-    private (uint Hand, Find Find, uint Shoulder, uint Head, uint Body, uint Arm, Find Shield, Ridden? Rides, Spell Under) HeldCode(ServerPlayer p)
+    private (uint Hand, Find Find, uint Shoulder, uint Head, Dress Dress, uint Arm, Find Shield, Find Hat, Ridden? Rides, Spell Under) HeldCode(ServerPlayer p)
     {
         static uint Code(in ItemStack stack) => stack.Empty ? 0u : stack.Item + 1u;
-        return (p.Pack.KindIn(p.Hand) is { } held ? held.Index + 1u : 0u, p.Pack.KindIn(p.Hand)?.Find ?? default, Code(p.Shoulder), Code(p.Pack.Worn[0]), Code(p.Pack.Worn[1]), Code(p.Pack.Worn[2]), p.Pack.Worn[2].Find, RiddenBy(p), UnderOf(p));
+        return (p.Pack.KindIn(p.Hand) is { } held ? held.Index + 1u : 0u, p.Pack.KindIn(p.Hand)?.Find ?? default, Code(p.Shoulder), Code(p.Pack.Worn[0]), Dress.Of(p.Pack), Code(p.Pack.Worn[2]), p.Pack.Worn[2].Find, p.Pack.Worn[0].Find, RiddenBy(p), UnderOf(p));
     }
 
     /// <summary>What makes the thing in hand different, so that others see it as it is.</summary>
@@ -75,9 +75,10 @@ public sealed partial class GameServer
         WriteFind(held.Find);
         _writer.VarUInt(held.Shoulder);
         _writer.VarUInt(held.Head);
-        _writer.VarUInt(held.Body);
+        held.Dress.Write(_writer);
         _writer.VarUInt(held.Arm);
         WriteFind(held.Shield);
+        WriteFind(held.Hat);
         Ridden.Write(_writer, held.Rides);
         _writer.Byte((byte)held.Under);
         Send(p.Peer, Delivery.Reliable);

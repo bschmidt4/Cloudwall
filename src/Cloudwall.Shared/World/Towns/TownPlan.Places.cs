@@ -20,9 +20,9 @@ public sealed partial class TownPlan
     /// <summary>Tents and wagons in rings around a fire. The largest tent is across from where people arrive.</summary>
     private void Camp()
     {
-        float start = AngleOf(_landing - Center), square = Math.Clamp(_room * 0.24f, 6f, 9.5f);
+        float start = Start, square = Math.Clamp(_room * 0.24f, 6f, 9.5f);
         _ways.Add(new Plot(Center, new Vector2(square * 0.9f), start));
-        Winding(Center + Toward(start) * square * 0.85f, _landing - Toward(start) * 4.8f, 3f, 0.12f);
+        Arrive(Center + Toward(start) * square * 0.85f, Toward(start), 3f, 0.12f);
         // No two tents have the same color. Where the place is known for one, some are light or like roofs would be.
         Style Hers() => _style.Strict ? _style.Next(ref _dice) is var hers && _dice.Next(5) is var way && way < 2 ? hers with { Accent = Vector3.Min(way == 0 ? hers.RoofTint * 0.6f : hers.WallTint * 0.85f, Vector3.One) } : hers : _style with { Accent = Style.Hue(_dice.Between(0f, 1f), 0.75f, 0.95f) };
         bool Pitch(float reach, float angle, float far, bool chest)
@@ -38,6 +38,8 @@ public sealed partial class TownPlan
             return true;
         }
         for (int i = 0; i < 8 && !Pitch(_room > 34f ? 5f : 4.2f, start + MathF.PI + (i + 1) / 2 * (i % 2 == 0 ? 0.12f : -0.12f), square + 0.8f, true); i++) { }
+        for (int i = 0; i < 200 && _lay != null && _houses == 0; i++)
+            Pitch(_dice.Between(2.7f, 4f), _dice.Between(0f, MathF.Tau), _dice.Between(square + 0.8f, _room - 5f), true);
         Raise(start);
         for (float ring = square + 0.8f; ring < _room - 6f; ring += 9.5f)
             for (float angle = _dice.Between(0f, 1f), end = angle + MathF.Tau; angle < end;)
@@ -104,14 +106,14 @@ public sealed partial class TownPlan
     /// <summary>A chapel at the end of a road, and rows of graves behind low fences. The rich have small temples of their own.</summary>
     private void Graveyard()
     {
-        float start = AngleOf(_landing - Center);
+        float start = Start;
         var ahead = Toward(start);
         var stone = _style.InStone;
         for (int tries = 0; tries < 12; tries++)
             if (TryHouse(HouseRule.Chapel with { Wide = (8f, tries < 6 ? 12f : 9f) }, stone, half => new Plot(Center - ahead * (_room * 0.94f - half.Y - tries * 0.5f), half, start), 1f))
                 break;
         var end = _homes.Count > 0 ? _homes[0].Plot is var chapel ? chapel.At + ahead * (chapel.Half.Y + 1f) : default : Center;
-        Winding(end, _landing - ahead * 4.8f, 3f, 0.1f);
+        Arrive(end, ahead, 3f, 0.1f);
         float middle = MathF.Min(5f, _room * 0.18f);
         _ways.Add(new Plot(Center, new Vector2(middle * 0.9f), start));
         Raise(start);
@@ -181,7 +183,7 @@ public sealed partial class TownPlan
     /// <summary>A maze of hedges with a chest in its middle, and a court with flowers, bushes in odd shapes and a house for whoever owns it.</summary>
     private void Gardens()
     {
-        float start = AngleOf(_landing - Center), square = Math.Clamp(_room * 0.16f, 4.5f, 8f);
+        float start = Start, square = Math.Clamp(_room * 0.16f, 4.5f, 8f);
         Vector2 ahead = Toward(start), aside = new(ahead.Y, -ahead.X);
         var stone = _style.InStone;
         int cells = Math.Clamp((int)(_room * 0.85f / Cell) | 1, 7, 15);
@@ -190,7 +192,7 @@ public sealed partial class TownPlan
         _plots.Add(maze);
         var court = Center + ahead * _room * 0.42f;
         _ways.Add(new Plot(court, new Vector2(square * 0.92f), start));
-        Road(court + ahead * square * 0.8f, _landing - ahead * 4.8f, 3.4f);
+        Arrive(court + ahead * square * 0.8f, ahead, 3.4f);
         Road(maze.At + ahead * half, court - ahead * square * 0.8f, 2.6f);
         Maze(On(maze), cells, stone);
         for (int i = 0; i < (_room > 34f ? 3 : 1); i++)
@@ -338,16 +340,16 @@ public sealed partial class TownPlan
     {
         const int sides = 12;
         const float rise = 0.36f, deep = 0.9f;
-        float start = AngleOf(_landing - Center), ring = Math.Clamp(_room * 0.28f, 6.5f, 13f);
+        float start = Start, ring = Math.Clamp(_room * 0.28f, 6.5f, 13f);
         var ahead = Toward(start);
         var stone = _style.InStone;
         int tiers = _room > 34f ? 5 + _dice.Next(3) : 3;
         float back = ring + tiers * deep, wall = back + 0.35f, tall = tiers * rise + 2.7f, tan = MathF.Tan(MathF.PI / sides);
         var plot = new Plot(Center, new Vector2(wall + 0.6f), start);
         _plots.Add(plot);
-        Road(Center + ahead * (wall + 0.5f), _landing - ahead * 4.8f, 3.6f);
+        Arrive(Center + ahead * (wall + 0.5f), ahead, 3.6f);
         _ways.Add(new Plot(Center - ahead * (wall + 2f), new Vector2(1.8f, 1.4f), start));
-        var m = On(plot);
+        var m = On(Rounded(plot));
         (m.Its.Tall, m.Its.Half) = (tall + 0.5f, new Vector2(wall));
         for (int i = 0; i < sides; i++)
         {
@@ -415,13 +417,13 @@ public sealed partial class TownPlan
     /// <summary>A library behind a court with a model of the sky, houses for those who learn, and towers from which they watch the stars.</summary>
     private void Academy()
     {
-        float start = AngleOf(_landing - Center), square = Math.Clamp(_room * 0.2f, 4.8f, 9f);
+        float start = Start, square = Math.Clamp(_room * 0.2f, 4.8f, 9f);
         Vector2 ahead = Toward(start), aside = new(ahead.Y, -ahead.X);
         var stone = _style.InStone;
         if (stone.Crown == Kit.Spire)
             stone = stone with { Crown = Kit.Dome };
         var court = Center + ahead * _room * 0.06f;
-        Road(court + ahead * square * 0.8f, _landing - ahead * 4.8f, 3.6f);
+        Arrive(court + ahead * square * 0.8f, ahead, 3.6f);
         _ways.Add(new Plot(court, new Vector2(square * 0.94f), start));
         for (int tries = 0; tries < 16; tries++)
             if (TryHouse(tries < 8 && _room > 28f ? HouseRule.Library : HouseRule.Library with { Wide = (8f, 10f), Deep = (6.5f, 7.5f) }, stone, half => new Plot(court - ahead * (square + half.Y + 0.8f + tries % 8 * 0.4f), half, start), 1f))
@@ -481,7 +483,7 @@ public sealed partial class TownPlan
     /// <summary>A single building of any type, with a path to it. Often there is nothing else at all.</summary>
     private void Alone()
     {
-        float start = AngleOf(_landing - Center);
+        float start = Start;
         var ahead = Toward(start);
         int kind = _dice.Next(16);
         if (kind < 10)
@@ -512,7 +514,7 @@ public sealed partial class TownPlan
         _ways.Add(new Plot(door, new Vector2(2f, 2.6f), start));
         if (_dice.Next(3) != 0)
         {
-            Winding(home.At + ahead * (home.Half.Y + 0.2f), _landing - ahead * 4.8f, 2.4f, 0.1f);
+            Arrive(home.At + ahead * (home.Half.Y + 0.2f), ahead, 2.4f, 0.1f);
             Pave(_dice.Next(2) == 0 ? Stuff.Soil : Stuff.Cobbles, _dice.Next(2) == 0 ? new Vector3(1.2f) : _style.Rock);
         }
         Raise(start);

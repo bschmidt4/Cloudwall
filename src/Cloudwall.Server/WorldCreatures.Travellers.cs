@@ -19,7 +19,7 @@ public sealed partial class WorldCreatures
     }
 
     /// <summary>A trader with whoever and whatever comes along.</summary>
-    public sealed class Party
+    public sealed partial class Party
     {
         internal RoadWay Way = null!;
         /// <summary>For those who live on an island: where the trader always stands, and which way they look. Null for those on the road.</summary>

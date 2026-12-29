@@ -1537,6 +1537,989 @@ def Crystal(m):
             m.lathe([(.24, 0), (.18, .16), (0, .22)], "Stone.Rock", 6, rough=.06)
 
 
+# --- Harbors, mines and mills ---
+
+PINK, MINT, CREAM, BONE, WHITE = (1, .45, .7), (.45, .95, .75), (1, .93, .78), (.95, .9, .76), (1.15, 1.15, 1.15)
+
+
+def hoop(m, r, y, wide, mat="Iron.White", sides=16, tint=1.0, high=.05):
+    m.lathe([(r - wide, y - high), (r + wide, y - high), (r + wide, y + high), (r - wide, y + high)], mat, sides, tint, lid=False)
+
+
+@model(reach=1.0)
+def Skiff(m):
+    """A boat with a sail that is rolled up, 6 meters long. Its bow is at +Z."""
+    def side(s, t):
+        z = (t - .5) * 6
+        w = 1.05 * (1 - abs(2 * t - .85) ** 2.6 * .55) if t > .42 else 1.05 * (.72 + .28 * t / .42)
+        return s * max(.04, w if t < .98 else .05), z
+    for s in (-1, 1):
+        for row in range(3):
+            def plank(u, v, row=row, s=s):
+                x, z = side(s, u if s < 0 else 1 - u)
+                k = .5 + .5 * (row + 1 - v) / 3
+                return (x * k, .1 + (row + 1 - v) * .3 + (abs(z) / 3) ** 2 * .3, z)
+            m.cloth(plank, 10, 1, "Planks.Wood" if row < 2 else "Planks.Accent", 1 - .08 * (row % 2), size=(6, .3), thick=.05)
+    m.box(0, 0, 0, .95, .16, 4.4, "Planks.Dark", bevel=.02)
+    m.box(0, .3, -2.98, 1.4, .95, .1, "Planks.Dark", bevel=.02)
+    for z in (-1.6, 0, 1.4):
+        m.box(0, .62, z, 1.7, .07, .32, "Planks.Wood", bevel=.02)
+    m.tube([(0, .1, .5), (0, 4.6, .5)], [.09, .05], "Timber.Wood", 7)
+    m.tube([(-1.5, 3.6, .55), (1.5, 3.9, .55)], .05, "Timber.Wood", 6)
+    m.tube([(-1.4, 3.5, .6), (-.7, 3.42, .62), (0, 3.62, .62), (.7, 3.6, .62), (1.4, 3.78, .6)], [.05, .16, .17, .16, .05], "Canvas.White", 7)
+    m.tube([(0, 4.5, .5), (0, 1.1, 2.9)], .015, "Canvas.White", 3, (.7, .55, .35))
+    m.tube([(0, 4.5, .5), (0, 1.1, -2.9)], .015, "Canvas.White", 3, (.7, .55, .35))
+
+
+@model(reach=1.0)
+def Crane(m):
+    """Lifts cargo. 7 meters tall, and its arm reaches toward +Z."""
+    m.box(0, -.3, 0, 2.2, .7, 2.2, "Stone.Rock", bevel=.08)
+    m.box(0, .3, 0, .5, 5.2, .5, "Timber.Wood", bevel=.05)
+    for a in range(4):
+        with m.at(yaw=a * TAU / 4):
+            m.tube([(0, .4, .95), (0, 2.2, .2)], .1, "Timber.Wood", 5)
+    m.tube([(0, 4.6, -1.6), (0, 6.9, 3.8)], [.2, .12], "Timber.Wood", 6)
+    m.tube([(0, 3.0, .2), (0, 5.6, 1.2)], .1, "Timber.Wood", 5)
+    m.box(0, 4.0, -1.7, 1.0, .8, .8, "Stone.Rock", bevel=.08)
+    m.tube([(0, 6.75, 3.7), (0, 2.6, 3.7)], .025, "Canvas.White", 4, (.75, .6, .4))
+    m.box(0, 1.8, 3.7, .8, .75, .8, "Planks.Accent", bevel=.03)
+    m.tube([(-.4, 2.55, 3.7), (0, 2.85, 3.7), (.4, 2.55, 3.7)], .02, "Canvas.White", 4, (.75, .6, .4))
+    with m.at(.45, 1.6, 0, roll=TAU / 4):
+        m.lathe([(.5, 0), (.5, .1), (0, .1)], "Planks.Dark", 10)
+
+
+@model(reach=1.0)
+def Headframe(m):
+    """What stands above a shaft: four legs with a wheel on top, 6.5 meters tall. The shaft is closed with boards."""
+    for x in (-1, 1):
+        for z in (-1, 1):
+            m.tube([(x * 1.6, -.3, z * 1.6), (x * .55, 5.4, z * .5)], .13, "Timber.Wood", 6)
+    for y, w in ((1.7, 1.3), (3.5, .95), (5.3, .6)):
+        for s in (-1, 1):
+            m.box(0, y, s * w, w * 2 + .4, .16, .14, "Timber.Wood", bevel=.02)
+            m.box(s * w, y, 0, .14, .16, w * 2 + .4, "Timber.Wood", bevel=.02)
+    with m.at(0, 5.85, 0, roll=TAU / 4):
+        m.lathe([(.72, -.09), (.85, -.09), (.78, 0), (.85, .09), (.72, .09)], "Iron.White", 14, lid=False)
+        for k in range(5):
+            a = k * TAU / 5
+            m.tube([(0, 0, 0), (math.sin(a) * .75, 0, math.cos(a) * .75)], .04, "Iron.White", 4)
+    m.tube([(-.4, 5.85, 0), (.4, 5.85, 0)], .07, "Iron.White", 6)
+    m.tube([(0, 5.8, .78), (0, .5, .5)], .03, "Iron.White", 4)
+    m.box(0, -.3, 0, 2.6, .55, 2.6, "Stone.Rock", .85, bevel=.05)
+    for i in range(5):
+        m.box((i - 2) * .42, .25, 0, .38, .08, 2.1, "Planks.Dark", .85 + .07 * (i % 2), bevel=.01)
+    lantern(m, 1.0, 1.65, 1.35)
+
+
+def lumps(m, r, high, many, mat, tint):
+    for i in range(many):
+        a, far = rnd.random() * TAU, rnd.random() ** .6
+        s = rnd.uniform(.16, .32)
+        with m.at(math.sin(a) * far * r, high * (1 - far) * rnd.uniform(.6, 1), math.cos(a) * far * r, yaw=rnd.random() * 6, pitch=rnd.random()):
+            m.lathe([(0, -s), (s, -s * .3), (s * .8, s * .5), (0, s * .8)], mat, 5, tint, rough=.03, smooth=False)
+
+
+@model()
+def Minecart(m):
+    """Full of ore. Runs along Z, 1.7 meters long."""
+    m.box(0, .38, 0, .8, .72, 1.4, "Iron.White", .9, bevel=.03, taper=1.25)
+    for y in (.42, 1.0):
+        m.box(0, y, 0, .86 + (y - .4) * .33, .09, 1.5 + (y - .4) * .5, "Planks.Wood", bevel=.02)
+    for z in (-.45, .45):
+        for s in (-1, 1):
+            with m.at(s * .42, .2, z, roll=TAU / 4):
+                m.lathe([(.2, -.05), (.2, .05), (0, .05)], "Iron.White", 10)
+        m.tube([(-.42, .2, z), (.42, .2, z)], .04, "Iron.White", 5)
+    with m.at(0, 1.08, 0):
+        lumps(m, .42, .25, 9, "Stone.Rock", .8)
+        for x, z in ((.1, .2), (-.2, -.3), (.2, -.2)):
+            m.lathe([(.12, 0), (.14, .16), (0, .34)], "Gem.Accent", 5, x=x, z=z, smooth=False)
+
+
+@model()
+def Track(m):
+    """Three meters of rails, along Z."""
+    for i in range(5):
+        m.box(0, -.04, (i - 2) * .6, 1.25, .1, .2, "Timber.Dark", .8 + .1 * (i % 2), bevel=.02)
+    for s in (-1, 1):
+        m.box(s * .42, .05, 0, .07, .09, 3.0, "Iron.White", bevel=.01)
+
+
+@model()
+def Ore(m):
+    """A heap of stone with what they look for in it, 3 meters wide."""
+    m.lathe([(1.45, -.1), (1.1, .35), (.55, .85), (0, 1.05)], "Stone.Rock", 10, .7, rough=.16, smooth=False)
+    lumps(m, 1.5, .95, 26, "Stone.Rock", .85)
+    for i in range(7):
+        a = i * 2.4
+        with m.at(math.sin(a) * .8, .35 + .1 * (i % 3), math.cos(a) * .8, yaw=a, pitch=.7):
+            m.lathe([(.12, 0), (.15, .22), (0, .45)], "Gem.Accent", 5, smooth=False)
+
+
+@model()
+def Logs(m):
+    """Trunks in a pile along X, 4 meters long."""
+    for row, many in enumerate((5, 4, 3)):
+        for i in range(many):
+            with m.at(rnd.uniform(-.15, .15), .3 + row * .5, (i - (many - 1) / 2) * .6, roll=TAU / 4):
+                m.lathe([(.3, -2), (.28, 0), (.29, 2)], "Timber.White", 9, (.9, .72, .55), lid=False)
+                for s in (-1, 1):
+                    m.lathe([(.27, 0), (0, .01)] if s > 0 else [(0, -.01), (.27, 0)], "Planks.White", 9, (1.15, .92, .62), y=s * 2.0, lid=False)
+    for x in (-1.2, 1.2):
+        for s in (-1, 1):
+            m.box(x, -.3, s * 1.62, .14, 1.4, .14, "Timber.Dark", bevel=.02)
+
+
+@model()
+def Sawbench(m):
+    """A table with a round blade that cuts a trunk along X. 4 meters long."""
+    for x in (-1.6, 0, 1.6):
+        for z in (-.5, .5):
+            m.box(x, -.1, z, .16, .95, .16, "Timber.Wood", bevel=.02)
+    m.box(0, .82, 0, 4.0, .12, 1.3, "Planks.Wood", bevel=.02)
+    with m.at(-.9, 1.2, .35, roll=TAU / 4):
+        m.lathe([(.27, -1.4), (.27, 1.4)], "Timber.White", 9, (.9, .72, .55), lid=False)
+        m.lathe([(.25, 0), (0, .01)], "Planks.White", 9, (1.15, .92, .62), y=1.4, lid=False)
+        m.lathe([(0, -.01), (.25, 0)], "Planks.White", 9, (1.15, .92, .62), y=-1.4, lid=False)
+    with m.at(.75, 1.1, .35, pitch=TAU / 4):
+        teeth = [((.62 if k % 2 else .72) * math.cos(k * TAU / 40), (.62 if k % 2 else .72) * math.sin(k * TAU / 40)) for k in range(40)]
+        with m.at(pitch=-TAU / 4):
+            m.slab(teeth, .03, "Iron.White", 1.5)
+    for i in range(4):
+        m.box(1.35, .94 + i * .07, -.25, 1.2, .06, .3, "Planks.White", (1.1, .9, .65), bevel=0)
+    m.lathe([(.7, 0), (.4, .25), (0, .4)], "Straw.White", 9, x=.8, z=1.2)
+
+
+@model()
+def Stump(m):
+    m.lathe([(.55, -.2), (.42, .1), (.36, .5)], "Timber.White", 10, (.85, .68, .5), rough=.04, lid=False)
+    m.lathe([(.35, 0), (0, .02)], "Planks.White", 10, (1.15, .92, .62), y=.5, lid=False)
+    with m.at(.1, .5, 0, roll=-.5):
+        m.tube([(0, .05, 0), (0, .85, 0)], .025, "Planks.Dark", 5)
+        m.slab([(-.02, .0), (.2, -.03), (.2, .2), (-.02, .16)], .05, "Iron.White", 1.4)
+
+
+# --- What grows in rows, and who gathers it ---
+
+@model()
+def Vines(m):
+    """Three meters of grapes on wires, along X."""
+    for x in (-1.45, 0, 1.45):
+        m.box(x, -.3, 0, .1, 2.1, .1, "Timber.Wood", bevel=.02)
+        m.tube([(x + .12, 0, 0), (x + .05, .6, .05), (x + .15, 1.2, 0)], [.06, .05, .03], "Timber.Dark", 5)
+    for y in (.8, 1.3, 1.7):
+        m.tube([(-1.5, y, 0), (1.5, y, 0)], .012, "Iron.White", 3)
+    for i in range(54):
+        x, y, s = rnd.uniform(-1.45, 1.45), rnd.uniform(.75, 1.85), rnd.uniform(.14, .22)
+        g = rnd.uniform(.75, 1.15)
+        with m.at(x, y, rnd.choice((-1, 1)) * rnd.uniform(.05, .22), roll=rnd.random() * 6, pitch=rnd.uniform(-.5, .5)):
+            leaf = [(0, -s, 0), (s, 0, .02), (0, s, 0), (-s, 0, .02)]
+            m.add(leaf, [([0, 1, 2, 3], [(0, 0), (.2, 0), (.2, .2), (0, .2)]), ([3, 2, 1, 0], [(0, .2), (.2, .2), (.2, 0), (0, 0)])], "Canvas.White", (.28 * g, .62 * g, .16 * g))
+    for i in range(9):
+        x, z = (i - 4) * .33, (.16 if i % 2 else -.16)
+        for k in range(6):
+            m.ball(x + (k % 3 - 1) * .05, .95 - (k // 3) * .1 - .02 * (k % 2), z, .055, "Plaster.Accent", 1, 5, 3)
+
+
+@model(reach=1.0)
+def Vat(m):
+    """A barrel that lies on its side, 3 meters tall. Its lid is at +Z."""
+    with m.at(0, 1.6, 0, pitch=TAU / 4):
+        m.lathe([(1.15, -1.7), (1.35, -.9), (1.42, 0), (1.35, .9), (1.15, 1.7), (1.08, 1.7), (1.08, 1.55), (0, 1.55)], "Planks.Wood", 18)
+        for y, r in ((-1.5, 1.22), (-.8, 1.38), (.8, 1.38), (1.5, 1.22)):
+            hoop(m, r, y, .03, high=.07, sides=18)
+    for z in (-1, 1):
+        m.box(0, -.2, z, 2.5, .75, .3, "Timber.Dark", bevel=.04)
+    m.box(0, 1.5, 1.6, 1.9, .2, .08, "Timber.Dark", bevel=.02)
+    m.tube([(0, .75, 1.55), (0, .75, 1.95), (0, .62, 1.98)], .06, "Canvas.White", 6, GOLD)
+
+
+@model()
+def Hive(m):
+    """Of straw, on a stand, as people had them once."""
+    m.box(0, .45, 0, .95, .08, .95, "Planks.Wood", bevel=.02)
+    for x in (-.35, .35):
+        for z in (-.35, .35):
+            m.box(x, -.1, z, .09, .56, .09, "Timber.Wood", bevel=.01)
+    line = []
+    for i in range(7):
+        r = .42 * math.cos(i / 7 * 1.45)
+        line += [(r * .93, i * .12), (r, i * .12 + .03), (r, i * .12 + .09)]
+    with m.at(0, .53, 0):
+        m.lathe(line + [(0, .86)], "Straw.White", 14, (1.15, 1, .8))
+        m.box(0, .04, .39, .2, .1, .08, "Timber.Dark", .35, bevel=.01)
+    for i in range(5):
+        a = i * 2.1
+        m.ball(math.sin(a) * .6, .9 + .15 * (i % 3), math.cos(a) * .6, .035, "Canvas.White", YELLOW if i % 2 else .15, 5, 3)
+
+
+# --- Fire and iron ---
+
+@model(reach=1.0)
+def Furnace(m):
+    """Where ore becomes iron. 4 meters wide and 5 tall, with its mouth at +Z."""
+    m.lathe([(2.0, -.3), (1.95, .6), (1.6, 2.6), (1.2, 4.0), (1.25, 4.3), (1.0, 4.35), (.9, 3.9), (0, 3.8)], "Stone.Rock", 10, .9, rough=.05)
+    for y, r in ((.75, 1.95), (2.2, 1.7), (3.7, 1.32)):
+        hoop(m, r, y, .04, high=.09, sides=10)
+    m.box(0, 0, 1.6, 1.5, 1.5, .9, "Carved.Rock", .9, bevel=.05)
+    m.box(0, .15, 1.98, .9, 1.05, .16, "Iron.White", .4, bevel=.02)
+    m.box(0, .2, 2.05, .75, .75, .06, "Glow.White", bevel=0)
+    m.lathe([(.92, 4.05), (0, 4.1)], "Glow.White", 10, lid=False)
+    for x, s in ((-.25, 3), (.2, 3.6), (0, 4.4)):
+        flame(m, x, 3.95, 0, s)
+    m.box(0, -.02, 2.9, .45, .12, 1.6, "Glow.White", bevel=0)
+    for s in (-1, 1):
+        m.box(s * .33, -.1, 2.9, .2, .32, 1.7, "Stone.Rock", .8, bevel=.03)
+
+
+@model(reach=1.0)
+def Smokestack(m):
+    """Bricks, 11 meters tall."""
+    m.box(0, -.3, 0, 2.2, 2.2, 2.2, "Stone.Rock", .9, bevel=.06)
+    m.lathe([(1.0, 1.9), (.72, 9.6), (.9, 9.8), (.95, 10.6), (.7, 10.6), (.65, 10.0), (0, 10.0)], "Tiles.White", 10, (1.1, .75, .65))
+    for y in (3.5, 5.5, 7.5):
+        hoop(m, 1.0 - (y - 1.9) * .036, y, .05, high=.09, sides=10)
+    m.lathe([(.66, 10.05), (0, 10.1)], "Glow.White", 10, lid=False)
+
+
+# --- Bells, fairs and cages ---
+
+@model(reach=.9)
+def Bell(m):
+    """A large one in a frame with a roof, 4.5 meters tall."""
+    for s in (-1, 1):
+        for z in (-.5, .5):
+            m.tube([(s * 1.4, -.3, z * 1.6), (s * 1.15, 3.4, z * .5)], .11, "Timber.Wood", 6)
+        with m.at(0, 3.85, s * .55, pitch=s * .7):
+            m.box(0, -.05, 0, 3.4, .1, 1.45, "Tiles.Roof", bevel=.02, grain=2)
+    m.box(0, 3.3, 0, 2.9, .24, .24, "Timber.Wood", bevel=.04)
+    m.lathe([(.78, 1.65), (.8, 1.75), (.62, 2.0), (.5, 2.6), (.42, 2.95), (.12, 3.12), (0, 3.15)], "Canvas.White", 16, GOLD, lid=False)
+    m.lathe([(0, 3.05), (.4, 2.9), (.6, 2.0), (.76, 1.68)][::-1], "Canvas.White", 16, (.4, .26, .05), lid=False)
+    m.tube([(0, 3.1, 0), (0, 1.7, 0)], .04, "Iron.White", 5)
+    m.ball(0, 1.6, 0, .13, "Iron.White", 1, 8, 5)
+    m.tube([(0, 1.5, 0), (0, .7, 0)], .02, "Canvas.White", 4, (.75, .6, .4))
+
+
+@model(reach=1.4)
+def Carousel(m):
+    """With horses, 7 meters wide."""
+    m.lathe([(3.5, -.3), (3.5, .25), (3.35, .32), (0, .32)], "Planks.Accent", 16)
+    m.lathe([(.7, .3), (.65, 3.4)], "Plaster.White", 12, CREAM, lid=False)
+    for k in range(8):
+        a = (k + .5) * TAU / 8
+        m.box(math.sin(a) * .7, 1.0, math.cos(a) * .7, .3, 1.5, .06, "Canvas.White", GOLD, bevel=.02)
+    for k in range(16):
+        a, b = k * TAU / 16, (k + 1) * TAU / 16
+        c = "Canvas.Accent" if k % 2 else "Canvas.White"
+        ring = lambda q, r, y: (math.sin(q) * r, y, math.cos(q) * r)
+        m.add([ring(a, 3.7, 3.4), ring(b, 3.7, 3.4), (0, 5.2, 0)], [([0, 1, 2], [(0, 0), (1.4, 0), (.7, 4)])], c)
+        m.add([ring(a, 3.7, 3.4), ring(b, 3.7, 3.4), ring((a + b) / 2, 3.72, 2.95)], [([2, 1, 0], [(.7, 0), (1.4, .5), (0, .5)])], c)
+        m.add([ring(b, 3.6, 3.38), ring(a, 3.6, 3.38), (0, 3.38, 0)], [([0, 1, 2], [(0, 0), (1.4, 0), (.7, 4)])], "Canvas.White", .8)
+        m.ball(math.sin(a) * 3.7, 3.42, math.cos(a) * 3.7, .1, "Glow.White", 1, 6, 4)
+    m.lathe([(.15, 5.1), (.28, 5.35), (.1, 5.6), (0, 6.2)], "Canvas.White", 8, GOLD, lid=False)
+    colors = (WHITE, PINK, MINT, YELLOW, WHITE, (.5, .7, 1), ORANGE, VIOLET)
+    for k in range(8):
+        a, up = k * TAU / 8, .25 * (k % 2)
+        with m.at(math.sin(a) * 2.6, .75 + up, math.cos(a) * 2.6, yaw=a + TAU / 4):
+            m.tube([(0, -.45 - up, 0), (0, 2.65 - up, 0)], .035, "Canvas.White", 6, GOLD)
+            m.tube([(0, .42, -.5), (0, .4, 0), (0, .46, .42)], [.17, .2, .16], "Plaster.White", 7, colors[k])
+            m.tube([(0, .5, .38), (0, .85, .6), (0, .8, .85)], [.13, .11, .07], "Plaster.White", 6, colors[k])
+            m.tube([(0, .62, .38), (0, .98, .52)], [.05, .04], "Canvas.Accent", 4)
+            m.box(0, .56, -.02, .4, .08, .4, "Canvas.Accent", bevel=.02)
+            for x in (-.1, .1):
+                m.tube([(x, .35, .35), (x, .05, .55), (x, -.15, .4)], [.06, .045, .04], "Plaster.White", 5, colors[k])
+                m.tube([(x, .35, -.42), (x, .05, -.6), (x, -.15, -.45)], [.07, .045, .04], "Plaster.White", 5, colors[k])
+            m.tube([(0, .5, -.5), (0, .3, -.75)], [.06, .02], "Canvas.Accent", 4)
+
+
+@model(reach=1.4)
+def Wheel(m):
+    """A wheel that people ride in, 11 meters tall. Its axle runs along Z."""
+    for z in (-.95, .95):
+        for s in (-1, 1):
+            m.tube([(s * 2.6, -.3, z * 1.3), (0, 5.8, z)], .13, "Timber.Accent", 6)
+        m.box(0, 2.0, z * 1.2, 3.5, .14, .14, "Timber.Wood", bevel=.02)
+        with m.at(0, 5.8, z * .7):
+            rim = [(math.sin(k * TAU / 24) * 4.3, math.cos(k * TAU / 24) * 4.3, 0) for k in range(25)]
+            m.tube(rim, .08, "Canvas.Accent", 5, ends=False)
+            m.tube([(x * .5, y * .5, 0) for x, y, _ in rim], .05, "Canvas.White", 4, ends=False)
+            for k in range(8):
+                a = k * TAU / 8
+                m.tube([(0, 0, 0), (math.sin(a) * 4.3, math.cos(a) * 4.3, 0)], .05, "Timber.Wood", 4)
+            for k in range(24):
+                a = k * TAU / 24
+                m.ball(math.sin(a) * 4.42, math.cos(a) * 4.42, 0, .08, "Glow.White", 1, 5, 3)
+    m.tube([(0, 5.8, -1.2), (0, 5.8, 1.2)], .22, "Iron.White", 8)
+    for k, c in enumerate((RED, YELLOW, BLUE, MINT, PINK, ORANGE, VIOLET, GREEN)):
+        a = k * TAU / 8
+        x, y = math.sin(a) * 4.3, 5.8 + math.cos(a) * 4.3
+        m.tube([(x, y, -.65), (x, y, .65)], .04, "Iron.White", 5)
+        m.box(x, y - 1.15, 0, 1.0, .5, .9, "Planks.White", c, bevel=.05)
+        for s in (-1, 1):
+            m.tube([(x + s * .45, y - .7, 0), (x, y, 0)], .025, "Iron.White", 4)
+
+
+@model(reach=.9)
+def Cage(m):
+    """3 meters wide and deep, closed all around."""
+    m.box(0, -.2, 0, 3.0, .4, 3.0, "Planks.Dark", bevel=.04)
+    m.box(0, 2.4, 0, 3.1, .16, 3.1, "Planks.Accent", bevel=.04)
+    for s in (-1, 1):
+        for q in (-1, 1):
+            m.box(s * 1.42, .2, q * 1.42, .16, 2.2, .16, "Iron.White", bevel=.02)
+        for i in range(8):
+            x = (i - 3.5) * .33
+            m.tube([(x, .2, s * 1.42), (x, 2.4, s * 1.42)], .03, "Iron.White", 5, 1.3, ends=False)
+            m.tube([(s * 1.42, .2, x), (s * 1.42, 2.4, x)], .03, "Iron.White", 5, 1.3, ends=False)
+    for i in range(6):
+        a = i * 1.1
+        m.lathe([(.35, 0), (0, .12)], "Straw.White", 6, x=math.sin(a) * .8, y=.2, z=math.cos(a) * .8, lid=False)
+
+
+# --- Places to defend ---
+
+@model(reach=1.0)
+def Watchtower(m):
+    """Of wood, 7 meters tall. Nobody gets up there."""
+    for x in (-1, 1):
+        for z in (-1, 1):
+            m.tube([(x * 1.5, -.3, z * 1.5), (x * 1.05, 6.3, z * 1.05)], .13, "Timber.Wood", 6)
+    for s in (-1, 1):
+        m.tube([(-1.4, .6, s * 1.45), (1.15, 3.8, s * 1.2)], .07, "Timber.Wood", 5)
+        m.tube([(s * 1.45, .6, 1.4), (s * 1.2, 3.8, -1.15)], .07, "Timber.Wood", 5)
+        m.box(0, 4.15, s * 1.25, 2.9, .75, .08, "Planks.Wood", bevel=.02)
+        m.box(s * 1.25, 4.15, 0, .08, .75, 2.5, "Planks.Wood", bevel=.02)
+        with m.at(0, 6.75, s * .8, pitch=s * .55):
+            m.box(0, -.05, 0, 3.5, .1, 2.0, "Tiles.Roof", bevel=.02, grain=2)
+    m.box(0, 3.95, 0, 2.9, .18, 2.9, "Planks.Dark", bevel=.03)
+    m.tube([(0, 7.2, 0), (0, 8.6, 0)], .04, "Timber.Wood", 5)
+    m.slab([(.05, 8.0), (1.0, 8.25), (.05, 8.5)], .03, "Canvas.Accent")
+    lantern(m, 0, 6.3, 0)
+
+
+@model()
+def Palisade(m):
+    """Two meters of pointed trunks, along X."""
+    for i in range(6):
+        h = 3.1 + rnd.uniform(-.2, .2)
+        m.lathe([(.18, -.4), (.17, h - .4), (0, h)], "Timber.Wood", 7, rnd.uniform(.82, 1.1), x=(i - 2.5) * .335)
+    for y in (.9, 2.1):
+        m.box(0, y, -.2, 2.02, .14, .1, "Timber.Dark", bevel=.02)
+
+
+@model(reach=.9)
+def Catapult(m):
+    """4 meters long, and throws toward +Z."""
+    for s in (-1, 1):
+        m.box(s * .8, .45, 0, .2, .25, 3.6, "Timber.Wood", bevel=.03)
+        for z in (-1.2, 1.2):
+            with m.at(s * 1.05, .5, z, roll=TAU / 4):
+                m.lathe([(.5, -.08), (.5, .08), (0, .08)], "Planks.Dark", 12)
+                m.lathe([(0, -.1), (.5, -.08)], "Planks.Dark", 12, lid=False)
+                hoop(m, .5, 0, .03, sides=12, high=.09)
+        m.tube([(s * .75, .6, .3), (s * .7, 2.2, .5)], .1, "Timber.Wood", 6)
+        m.tube([(s * .75, .6, 1.5), (s * .7, 2.1, .55)], .07, "Timber.Wood", 5)
+    for z in (-1.6, 1.6):
+        m.box(0, .45, z, 1.8, .2, .2, "Timber.Wood", bevel=.03)
+    m.tube([(-.85, 2.2, .5), (.85, 2.2, .5)], .12, "Timber.Dark", 7)
+    m.tube([(-.75, .75, .1), (.75, .75, .1)], .16, "Canvas.White", 8, (.75, .6, .4))
+    m.tube([(0, .75, .1), (0, 1.6, -1.9)], [.11, .07], "Timber.Wood", 6)
+    m.lathe([(.1, 0), (.38, .12), (.42, .3), (.36, .3), (0, .12)], "Iron.White", 10, x=0, y=1.55, z=-2.0)
+    m.ball(0, 1.95, -2.0, .27, "Stone.Rock", 1, 8, 5)
+
+
+@model()
+def Swords(m):
+    """What is left after a fight: blades and a shield in the ground."""
+    for x, z, a, b in ((0, 0, .2, .15), (.7, .3, -.3, .2), (-.6, .4, .35, -.2)):
+        with m.at(x, 0, z, roll=a, pitch=b):
+            m.box(0, -.1, 0, .09, .95, .025, "Iron.White", 1.6, bevel=.01)
+            m.box(0, .85, 0, .34, .06, .07, "Canvas.White", GOLD, bevel=.01)
+            m.tube([(0, .9, 0), (0, 1.12, 0)], .03, "Planks.Dark", 6)
+            m.ball(0, 1.15, 0, .045, "Canvas.White", GOLD, 6, 4)
+    with m.at(.1, .22, .65, pitch=-1.1, yaw=.4):
+        m.lathe([(.42, 0), (.4, .05), (.12, .1), (.1, .15), (0, .17)], "Planks.Accent", 14)
+    m.tube([(-1.0, -.1, -.3), (-.7, 1.9, -.5)], .03, "Planks.Wood", 5)
+    m.slab([(-.72, 1.25), (-.1, 1.1), (-.25, 1.4), (-.05, 1.65), (-.7, 1.85)], .02, "Canvas.Accent", z=-.48)
+
+
+# --- Guns ---
+
+BRONZE = (1, .62, .28)
+
+
+@model()
+def GunMount(m):
+    """Carries a barrel that turns around (0, 1.35, 0), and itself turns on the ground. Looks toward +Z."""
+    m.lathe([(.98, 0), (.98, .1), (.9, .16), (0, .16)], "Iron.White", 20, .9)
+    for s in (-1, 1):
+        # Cheeks that step down toward the back
+        with m.at(s * .42, 0, 0, yaw=TAU / 4):
+            m.slab([(-.62, .34), (1.25, .3), (1.25, .52), (.9, .58), (.9, .78), (.5, .84), (.5, 1.08), (.24, 1.3), (-.3, 1.3), (-.62, 1.0)], .17, "Timber.Wood")
+        for z in (-.88, .4):
+            with m.at(s * .66, .36, z, roll=TAU / 4):
+                m.lathe([(0, -.09), (.27, -.09), (.3, -.05), (.3, .05), (.27, .09), (0, .09)], "Planks.Dark", 14)
+                m.lathe([(.07, -.13), (.07, .13), (0, .13)], "Iron.White", 8)
+        m.box(s * .42, 1.27, -.02, .22, .09, .5, "Iron.White", bevel=.02)
+        for y, z in ((.5, .4), (.7, .1), (.5, -.5), (.95, 0)):
+            m.ball(s * .52, y, z, .035, "Iron.White", 1.5, 6, 4)
+        hoop = [(s * .53, .5, -1.1), (s * .66, .42, -1.2), (s * .66, .3, -1.12), (s * .53, .3, -1.02)]
+        m.tube(hoop, .025, "Iron.White", 5)
+    for z in (-.88, .4):
+        m.box(0, .28, z, 1.3, .16, .16, "Timber.Dark", bevel=.02)
+    m.box(0, .5, -.62, .7, .14, .7, "Planks.Wood", bevel=.02)
+    # What the back of the barrel lies on
+    m.box(0, .64, -.55, .3, .34, .24, "Timber.Dark", bevel=.03, taper=.7)
+
+
+@model(ground=False)
+def GunBarrel(m):
+    """Bronze, along +Z. Turns around the origin, and ends at 1.8."""
+    with m.at(pitch=TAU / 4):
+        m.lathe([(0, -1.05), (.1, -1.04), (.13, -.97), (.08, -.9), (.16, -.86), (.29, -.8), (.32, -.72), (.32, -.62), (.28, -.6), (.28, -.2), (.31, -.18), (.31, -.08), (.26, -.05), (.25, .5), (.28, .53), (.28, .6),
+                 (.23, .63), (.2, 1.45), (.23, 1.5), (.28, 1.62), (.3, 1.74), (.27, 1.8), (.17, 1.8), (.15, 1.35), (0, 1.35)], "Iron.White", 18, BRONZE)
+        for y in (-.67, .565, 1.66):
+            m.lathe([(.29, y - .035), (.335, y - .03), (.335, y + .03), (.29, y + .035)], "Iron.White", 18, GOLD, lid=False)
+        m.lathe([(.152, 1.79), (0, 1.79)], "Iron.White", 12, .1)
+    m.tube([(-.55, 0, 0), (.55, 0, 0)], .1, "Iron.White", 10, BRONZE)
+    # Handles, and where it is lit
+    for s in (-1, 1):
+        m.tube([(s * .1, .24, .1), (s * .12, .37, .16), (s * .12, .37, .34), (s * .1, .24, .4)], .032, "Iron.White", 6, BRONZE)
+    m.box(0, .29, -.66, .1, .06, .12, "Iron.White", GOLD, bevel=.01)
+    m.tube([(0, .33, -.66), (.02, .43, -.68)], .012, "Canvas.White", 4, (.9, .8, .6))
+
+
+@model()
+def BolterMount(m):
+    """What a ballista turns on: three legs and a post. Its arm turns around (0, 1.35, 0)."""
+    m.lathe([(.95, 0), (.95, .08), (.88, .13), (0, .13)], "Timber.Dark", 20)
+    m.lathe([(.2, .1), (.17, .3), (.15, .95), (.2, 1.0), (.2, 1.1), (0, 1.1)], "Timber.Wood", 10)
+    for k in range(4):
+        a = k * TAU / 4 + TAU / 8
+        m.tube([(math.sin(a) * .82, .1, math.cos(a) * .82), (math.sin(a) * .12, .82, math.cos(a) * .12)], [.085, .065], "Timber.Wood", 6)
+        m.ball(math.sin(a) * .8, .15, math.cos(a) * .8, .11, "Iron.White", 1, 8, 4)
+    for y in (.32, .9):
+        m.lathe([(.17, y - .04), (.215, y - .03), (.215, y + .03), (.17, y + .04)], "Iron.White", 10, lid=False)
+    for s in (-1, 1):
+        m.box(s * .24, 1.0, 0, .08, .5, .34, "Iron.White", bevel=.02)
+
+
+@model(ground=False)
+def BolterArm(m):
+    """A bow as wide as a door is high, with a bolt on it. Along +Z, and turns around the origin."""
+    m.box(0, -.13, .15, .3, .2, 2.6, "Timber.Wood", bevel=.03)
+    m.box(0, .07, .2, .1, .035, 2.4, "Iron.White", bevel=.005)
+    # The frame with its twisted ropes
+    for y in (-.32, .3):
+        m.box(0, y, 1.05, 1.25, .1, .36, "Timber.Dark", bevel=.02)
+    for s in (-1, 1):
+        m.box(s * .56, -.24, 1.05, .1, .56, .34, "Timber.Dark", bevel=.02)
+        m.box(s * .2, -.24, 1.05, .07, .56, .34, "Timber.Dark", bevel=.02)
+        m.lathe([(.11, -.24), (.085, 0), (.11, .3)], "Canvas.White", 10, (.85, .7, .45), s * .38, .02, 1.05, wave=None)
+        for y in (-.34, .4):
+            m.lathe([(.15, y), (.15, y + .05), (0, y + .05)], "Iron.White", 10, GOLD, s * .38, 0, 1.05)
+        # Bent back, because it is drawn
+        arm = [(s * .4, .04, 1.08), (s * .85, .04, 1.0), (s * 1.18, .04, .72), (s * 1.36, .04, .38)]
+        m.tube(arm, [.085, .075, .06, .04], "Timber.Wood", 7)
+        m.lathe([(.05, -.05), (.06, 0), (.05, .05)], "Iron.White", 7, GOLD, s * 1.36, .04, .38)
+        m.tube([(s * 1.36, .06, .38), (0, .12, -.62)], .018, "Canvas.White", 4, (.95, .9, .75))
+        # A crank with two handles at the back
+        m.tube([(s * .15, -.02, -.95), (s * .42, -.02, -.95)], .05, "Iron.White", 7)
+        for k in range(4):
+            a = k * TAU / 4
+            m.tube([(s * .4, -.02, -.95), (s * .4, -.02 + math.sin(a) * .28, -.95 + math.cos(a) * .28)], .025, "Timber.Dark", 5)
+    # The bolt
+    m.tube([(0, .14, -.62), (0, .14, 1.62)], .04, "Planks.Wood", 7)
+    with m.at(0, .14, 1.6, pitch=TAU / 4):
+        m.lathe([(.05, 0), (.105, .06), (.03, .3), (0, .36)], "Iron.White", 6, 1.7)
+    for k in range(3):
+        with m.at(0, .14, -.4, roll=k * TAU / 3):
+            m.box(0, .03, 0, .012, .13, .34, "Canvas.Accent", bevel=0)
+
+
+@model(reach=.4)
+def Shot(m):
+    """A pile of cannonballs in a frame."""
+    r = .125
+    for s in (-1, 1):
+        m.box(s * .4, 0, 0, .06, .09, .86, "Timber.Dark", bevel=.01)
+        m.box(0, 0, s * .4, .86, .09, .06, "Timber.Dark", bevel=.01)
+    for layer in range(3):
+        n = 3 - layer
+        for i in range(n):
+            for k in range(n):
+                m.ball((i - (n - 1) / 2) * r * 2, r + layer * r * 1.42, (k - (n - 1) / 2) * r * 2, r, "Iron.White", (.62, .64, .7), 10, 7)
+
+
+@model(reach=.4)
+def Quiver(m):
+    """A stand full of bolts for a ballista."""
+    m.lathe([(.27, 0), (.3, .05), (.25, .3), (.28, .62), (.31, .66), (.26, .66), (.22, .3), (0, .1)], "Planks.Wood", 12)
+    for y in (.16, .55):
+        m.lathe([(.27, y - .03), (.3, y - .02), (.3, y + .02), (.27, y + .03)], "Iron.White", 12, lid=False)
+    for k in range(7):
+        a, far = k * TAU / 6, 0 if k == 6 else .15
+        x, z = math.sin(a) * far, math.cos(a) * far
+        top = 1.5 + .14 * ((k * 5) % 3)
+        m.tube([(x * .6, .1, z * .6), (x * 1.5, top, z * 1.5)], .03, "Planks.Wood", 5)
+        with m.at(x * 1.5, top - .02, z * 1.5):
+            m.lathe([(.035, 0), (.075, .05), (.02, .22), (0, .26)], "Iron.White", 5, 1.7)
+
+
+@model(reach=.5)
+def Gabion(m):
+    """A basket as high as a man, full of earth. Guns stand behind these."""
+    n = 18
+    for k in range(n):
+        a = k * TAU / n
+        m.tube([(math.sin(a) * .52, 0, math.cos(a) * .52), (math.sin(a) * .5, 1.5 + .1 * rnd.random(), math.cos(a) * .5)], .03, "Timber.Wood", 4)
+    for i in range(15):
+        y = .05 + i * .1
+        m.lathe([(.5, y - .045), (.545 + .02 * (i % 2), y), (.5, y + .045)], "Straw.White", 18, (.75, .55, .35) if i % 2 else (.62, .43, .27), lid=False)
+    m.lathe([(.5, 1.4), (.35, 1.5), (0, 1.56)], "Soil.White", 14, rough=.03)
+
+
+# --- Strange homes ---
+
+@model(ground=False, dark=.45, reach=1.2)
+def Cap(m):
+    """Of a mushroom that someone lives in, as wide as Spire and half as tall."""
+    m.lathe([(2.4, .5), (4.4, .1), (5.0, .3), (5.1, .8), (4.7, 2.0), (3.6, 3.3), (2.0, 4.2), (0, 4.5)], "Plaster.Accent", 20)
+    for k in range(26):
+        a = k * TAU / 26
+        m.tube([(math.sin(a) * 2.5, .42, math.cos(a) * 2.5), (math.sin(a) * 4.5, .12, math.cos(a) * 4.5)], .05, "Plaster.White", 3, CREAM, ends=False)
+    for k in range(13):
+        t = .25 + .6 * ((k * 5) % 13) / 13
+        a, r, y = k * 2.4, 5.0 * math.sin(t * 1.5), .5 + 4.0 * math.cos(t * 1.5) ** .8
+        m.ball(math.sin(a) * r, y, math.cos(a) * r, rnd.uniform(.4, .75), "Plaster.White", CREAM, 9, 5, .55)
+
+
+@model()
+def Toadstool(m):
+    """A few of them, up to 1.6 meters tall."""
+    for x, z, s in ((0, 0, 1), (.75, .3, .6), (-.5, .6, .45)):
+        with m.at(x, 0, z, size=s):
+            m.lathe([(.22, -.1), (.16, .4), (.15, 1.0)], "Plaster.White", 9, CREAM, lid=False)
+            m.lathe([(.14, .95), (.68, .85), (.75, .95), (.6, 1.3), (.3, 1.55), (0, 1.62)], "Plaster.Accent", 14)
+            for k in range(6):
+                a = k * TAU / 6 + .3
+                m.ball(math.sin(a) * .53, 1.28, math.cos(a) * .53, .1, "Plaster.White", CREAM, 6, 4, .7)
+            m.ball(0, 1.58, 0, .13, "Plaster.White", CREAM, 6, 4, .6)
+
+
+@model(ground=False, dark=.45, reach=1.2)
+def IceDome(m):
+    """Of blocks of snow, as wide as Spire and half as tall."""
+    line = [(4.05 * math.cos(i / 7 * 1.5), 4.6 * math.sin(i / 7 * 1.5)) for i in range(8)]
+    m.lathe(line + [(0, 4.65)], "Plaster.White", 16, (1.12, 1.18, 1.25))
+    for i, (r, y) in enumerate(line[:-1]):
+        n, h = line[i + 1]
+        m.tube([(math.sin(k * TAU / 16) * (r + .01), y, math.cos(k * TAU / 16) * (r + .01)) for k in range(17)], .05, "Plaster.White", 4, (.62, .78, 1), ends=False)
+        for k in range(8):
+            a = (k + .5 * (i % 2)) * TAU / 8 + .2
+            m.tube([(math.sin(a) * (r + .02), y, math.cos(a) * (r + .02)), (math.sin(a) * (n + .02), h, math.cos(a) * (n + .02))], .045, "Plaster.White", 4, (.62, .78, 1), ends=False)
+
+
+# --- Bones ---
+
+@model(reach=1.2)
+def Ribs(m):
+    """A pair of ribs with the bone they grow from, 6 meters tall and 7 wide. One can walk through along Z."""
+    for s in (-1, 1):
+        m.tube([(s * .2, 5.6, 0), (s * 1.6, 5.9, .1), (s * 2.9, 4.9, .2), (s * 3.45, 3.0, .15), (s * 3.2, 1.2, 0), (s * 2.7, -.4, -.1)], [.34, .36, .33, .28, .22, .16], "Plaster.White", 8, BONE)
+    m.lathe([(.4, -.55), (.55, -.35), (.38, 0), (.55, .35), (.4, .55)], "Plaster.White", 8, BONE, y=5.7, lid=True)
+    m.tube([(0, 5.7, -1.3), (0, 5.75, 0), (0, 5.7, 1.3)], [.3, .42, .3], "Plaster.White", 8, BONE)
+    m.tube([(0, 5.9, 0), (0, 6.9, -.3)], [.25, .08], "Plaster.White", 6, BONE)
+
+
+@model(reach=1.2)
+def Skull(m):
+    """Of something that was as large as a house. 5 meters long, and looks toward +Z."""
+    m.lathe([(0, 0), (1.3, .15), (1.75, 1.1), (1.6, 2.2), (.9, 2.95), (0, 3.1)], "Plaster.White", 12, BONE, z=-1.2)
+    m.tube([(0, 1.5, -.6), (0, 1.35, 1.0), (0, 1.0, 2.6), (0, .8, 3.0)], [1.35, 1.1, .85, .5], "Plaster.White", 10, BONE)
+    m.tube([(0, .3, -1.0), (0, .22, 1.0), (0, .25, 2.7)], [.9, .75, .5], "Plaster.White", 9, (.85, .8, .66))
+    for s in (-1, 1):
+        m.ball(s * 1.12, 1.95, .12, .5, "Soil.White", .12, 9, 6)
+        m.ball(s * 1.12, 1.95, .12, .57, "Plaster.White", BONE, 9, 3, .5)
+        m.ball(s * .33, 1.42, 2.85, .16, "Soil.White", .12, 7, 4)
+        m.tube([(s * 1.1, 2.6, -1.4), (s * 1.9, 3.5, -2.2), (s * 1.8, 4.6, -3.2)], [.36, .25, .04], "Plaster.White", 8, (.75, .65, .5))
+        for i in range(6):
+            z = .7 + i * .38
+            with m.at(s * (.95 - i * .1), .95 - i * .03, z, pitch=math.pi):
+                m.lathe([(.12, 0), (.1, .2), (0, .5)], "Plaster.White", 6, WHITE)
+
+
+@model()
+def Bone(m):
+    """One on the ground, along X, 3 meters long."""
+    m.tube([(-1.2, .22, 0), (0, .28, .08), (1.2, .22, 0)], [.17, .13, .17], "Plaster.White", 8, BONE)
+    for s in (-1, 1):
+        for z in (-.17, .17):
+            m.ball(s * 1.35, .22, z, .24, "Plaster.White", BONE, 8, 5)
+
+
+# --- For giants and children ---
+
+@model()
+def Mug(m):
+    """As it is, it holds as much as a pond: 2 meters tall."""
+    m.lathe([(.8, 0), (.85, .1), (.85, 2.0), (.72, 2.0), (.72, 1.7)], "Plaster.Accent", 18, lid=False)
+    m.lathe([(.73, 1.72), (0, 1.74)], "Water.White", 18, (1.1, .75, .3), lid=False)
+    m.tube([(.82, 1.6, 0), (1.35, 1.55, 0), (1.45, 1.0, 0), (1.3, .5, 0), (.82, .45, 0)], .13, "Plaster.Accent", 8)
+    for y in (.3, 1.8):
+        hoop(m, .86, y, .02, "Plaster.White", 18, WHITE, .06)
+
+
+@model()
+def Book(m):
+    """Lies on its back, 2 by 3 meters."""
+    m.box(0, 0, 0, 2.0, .08, 2.9, "Planks.Accent", bevel=.02)
+    m.box(.04, .08, 0, 1.84, .42, 2.7, "Canvas.White", (1.05, 1, .85), bevel=.01)
+    m.box(0, .5, 0, 2.0, .08, 2.9, "Planks.Accent", bevel=.02)
+    m.box(-.98, 0, 0, .1, .58, 2.9, "Planks.Accent", .8, bevel=.03)
+    m.box(0, .575, 0, 1.2, .02, .16, "Canvas.White", GOLD, bevel=0)
+    m.box(0, .575, .5, .8, .02, .1, "Canvas.White", GOLD, bevel=0)
+    for z in (-1.35, 1.35):
+        m.box(.88, .57, z, .25, .03, .22, "Canvas.White", GOLD, bevel=0)
+
+
+@model()
+def Candle(m):
+    """As thick as a tree, 3 meters tall."""
+    m.lathe([(.95, 0), (1.05, .15), (.95, .18), (.5, .12), (.5, .3), (0, .3)], "Canvas.White", 16, GOLD)
+    m.lathe([(.4, .2), (.38, 2.2), (.32, 2.3), (0, 2.22)], "Plaster.White", 14, CREAM)
+    for k in range(6):
+        a, d = k * 1.1, rnd.uniform(.4, 1.1)
+        m.tube([(math.sin(a) * .36, 2.28, math.cos(a) * .36), (math.sin(a) * .41, 2.28 - d, math.cos(a) * .41)], [.06, .08], "Plaster.White", 5, CREAM)
+    m.tube([(0, 2.2, 0), (0, 2.45, 0)], .025, "Iron.White", 4)
+    flame(m, 0, 2.4, 0, 2.6)
+
+
+def piece(m, line, sides=20):
+    """What all chessmen stand on, and what they are above it."""
+    m.lathe([(.62, 0), (.64, .12), (.55, .2), (.56, .28), (.42, .38)] + line, "Plaster.Rock", sides)
+
+
+@model()
+def Pawn(m):
+    piece(m, [(.24, .7), (.2, 1.0), (.34, 1.08), (.34, 1.14), (.18, 1.18), (.29, 1.3), (.32, 1.46), (.24, 1.66), (0, 1.75)])
+
+
+@model()
+def Rook(m):
+    piece(m, [(.33, .7), (.3, 1.4), (.45, 1.5), (.46, 1.75), (.34, 1.75), (.34, 1.68), (0, 1.68)])
+    for k in range(6):
+        with m.at(yaw=k * TAU / 6):
+            m.box(0, 1.72, .4, .24, .2, .13, "Plaster.Rock", bevel=.02)
+
+
+@model()
+def Knight(m):
+    piece(m, [(.36, .6), (.3, .75), (0, .75)])
+    m.slab([(-.32, .7), (.3, .7), (.24, 1.05), (.1, 1.25), (.32, 1.2), (.55, 1.28), (.6, 1.45), (.45, 1.62), (.2, 1.85), (.1, 2.1), (-.02, 1.92), (-.25, 1.75), (-.4, 1.4), (-.42, 1.0)], .34, "Plaster.Rock")
+    for s in (-1, 1):
+        m.ball(.2, 1.62, s * .17, .05, "Iron.White", 1, 6, 4)
+
+
+@model()
+def Bishop(m):
+    piece(m, [(.24, .8), (.19, 1.35), (.36, 1.42), (.36, 1.5), (.18, 1.54), (.3, 1.75), (.27, 2.0), (.08, 2.25), (.11, 2.32), (0, 2.42)])
+
+
+@model()
+def Queen(m):
+    piece(m, [(.27, .9), (.21, 1.6), (.4, 1.68), (.4, 1.76), (.2, 1.82), (.27, 2.1), (.42, 2.4), (.3, 2.36), (0, 2.4)])
+    for k in range(8):
+        a = k * TAU / 8
+        m.ball(math.sin(a) * .38, 2.44, math.cos(a) * .38, .07, "Canvas.White", GOLD, 6, 4)
+    m.ball(0, 2.5, 0, .13, "Canvas.White", GOLD, 8, 5)
+
+
+@model()
+def King(m):
+    piece(m, [(.29, .95), (.23, 1.75), (.43, 1.84), (.43, 1.92), (.22, 1.98), (.3, 2.3), (.4, 2.6), (.3, 2.66), (0, 2.74)])
+    m.box(0, 2.7, 0, .1, .42, .08, "Canvas.White", GOLD, bevel=.01)
+    m.box(0, 2.86, 0, .32, .1, .08, "Canvas.White", GOLD, bevel=.01)
+
+
+@model()
+def Block(m):
+    """A child's, with a sign on each side. One meter in each direction."""
+    m.box(0, 0, 0, .96, .96, .96, "Planks.White", (1.1, .95, .7), bevel=.05)
+    signs = [[(-.2, -.2), (.2, -.2), (0, .22)], [(math.cos(i * TAU / 12) * .23, math.sin(i * TAU / 12) * .23) for i in range(12)], [(-.2, -.2), (.2, -.2), (.2, .2), (-.2, .2)],
+             [(math.cos(i * TAU / 10 + TAU / 4) * (.1 if i % 2 else .26), math.sin(i * TAU / 10 + TAU / 4) * (.1 if i % 2 else .26)) for i in range(10)]]
+    for k in range(4):
+        with m.at(0, .48, 0, yaw=k * TAU / 4):
+            for i, (x, y, w, h) in enumerate(((0, .4, .9, .1), (0, -.4, .9, .1), (.4, 0, .1, .7), (-.4, 0, .1, .7))):
+                m.box(x, y - h / 2, .475, w, h, .04, "Planks.Accent", bevel=.01)
+            m.slab(signs[k], .04, "Planks.Accent", z=.49)
+
+
+@model()
+def Ball(m):
+    """One meter wide, in stripes."""
+    rows = 8
+    for k in range(6):
+        tint = (RED, WHITE, BLUE, WHITE, YELLOW, WHITE)[k]
+        points, faces = [], []
+        for i in range(rows + 1):
+            t = math.pi * i / rows
+            for q in range(3):
+                a = (k + q / 2) * TAU / 6
+                points.append((math.sin(a) * math.sin(t) * .5, .5 - math.cos(t) * .5, math.cos(a) * math.sin(t) * .5))
+        for i in range(rows):
+            for q in range(2):
+                n = i * 3 + q
+                faces.append(([n, n + 1, n + 4, n + 3], [(q * .25, i * .2), (q * .25 + .25, i * .2), (q * .25 + .25, i * .2 + .2), (q * .25, i * .2 + .2)]))
+        m.add(points, faces, "Plaster.White", tint)
+
+
+@model()
+def Duck(m):
+    """On wheels, with a string to pull it. 1.6 meters long, and looks toward +Z."""
+    m.box(0, .22, 0, .7, .1, 1.3, "Planks.Accent", bevel=.02)
+    for s in (-1, 1):
+        for z in (-.42, .42):
+            with m.at(s * .4, .2, z, roll=TAU / 4):
+                m.lathe([(0, -.05), (.2, -.05), (.2, .05), (0, .05)], "Planks.White", 12, RED, lid=False)
+    m.tube([(0, .75, -.75), (0, .66, -.35), (0, .65, .15), (0, .72, .5)], [.08, .36, .42, .2], "Plaster.White", 10, YELLOW)
+    m.ball(0, 1.22, .42, .32, "Plaster.White", YELLOW, 10, 7)
+    m.tube([(0, 1.18, .66), (0, 1.14, .95)], [.14, .05], "Plaster.White", 7, ORANGE)
+    for s in (-1, 1):
+        m.ball(s * .2, 1.3, .64, .05, "Iron.White", 1, 6, 4)
+        m.ball(s * .38, .74, -.05, .22, "Plaster.White", (1, .68, .08), 7, 5, .8)
+
+
+# --- A ship that fell ---
+
+@model(reach=1.2)
+def Hull(m):
+    """The front half of a ship that broke apart, 9 meters long. Its bow points toward +Z and up."""
+    with m.at(0, .4, 0, pitch=-.12, roll=.12):
+        for s in (-1, 1):
+            for row in range(5):
+                def plank(u, v, row=row, s=s):
+                    t = u if s < 0 else 1 - u
+                    w = 2.3 * (1 - max(0, t - .35) ** 2 * 2.2)
+                    k = .35 + .65 * ((row + 1 - v) / 5) ** .6
+                    return (s * max(.06, w * k), (row + 1 - v) * .62 + t * t * .9 - .3, t * 9 - 4)
+                m.cloth(plank, 9, 1, "Planks.Accent" if row == 4 else "Planks.Wood", 1 - .1 * (row % 2), size=(9, .6), thick=.08)
+        for i in range(5):
+            z = -3.6 + i * 1.5
+            w = 2.2 * (1 - max(0, (z + 4) / 9 - .35) ** 2 * 2.2)
+            for s in (-1, 1):
+                m.tube([(0, -.25, z), (s * w * .6, .1, z), (s * w * .93, 1.4, z), (s * w * .98, 3.2 + rnd.uniform(-.4, .3), z)], .1, "Timber.Dark", 5)
+        m.tube([(0, -.4, -4.2), (0, -.35, 2.5), (0, .9, 4.6), (0, 3.9, 5.4)], [.16, .18, .18, .12], "Timber.Dark", 6)
+        m.tube([(0, 3.4, 5.0), (0, 4.6, 7.6)], [.14, .07], "Timber.Wood", 6)
+
+
+@model()
+def Mast(m):
+    """Broken off, along X, with what is left of its sail. 7 meters long."""
+    m.tube([(-3.5, .25, 0), (3.2, .6, .2)], [.24, .15], "Timber.Wood", 8)
+    m.tube([(1.2, .5, -2.0), (1.5, .7, 2.2)], .1, "Timber.Wood", 6)
+    def sail(u, v):
+        return (1.3 - v * 3.2, .12 + .55 * (1 - v) + .16 * math.sin(u * 9 + v * 5) + .05, (u - .5) * 3.8)
+    m.cloth(sail, 9, 7, "Canvas.White", .95, size=(3.8, 3.2))
+    m.lathe([(.55, 0), (.6, .8), (.52, .8), (.5, .1), (0, .1)], "Planks.Dark", 12, x=2.9, y=.35, z=.2)
+
+
+# --- Books, gates and lamps ---
+
+@model()
+def Bookcase(m):
+    """As tall as two people, 2.4 meters wide, with books on both sides."""
+    for s in (-1, 1):
+        m.box(s * 1.14, 0, 0, .12, 3.6, .7, "Planks.Dark", bevel=.02)
+    m.box(0, 0, 0, 2.2, 3.5, .06, "Planks.Dark", .8, bevel=0)
+    m.box(0, 3.55, 0, 2.55, .16, .86, "Planks.Wood", bevel=.03)
+    for i in range(5):
+        y = .1 + i * .7
+        m.box(0, y, 0, 2.2, .07, .66, "Planks.Wood", bevel=.01)
+        for s in (-1, 1):
+            x = -1.02
+            while x < .95:
+                w = rnd.uniform(.08, .16)
+                h = rnd.uniform(.42, .57)
+                if rnd.random() < .9:
+                    c = rnd.choice((RED, BLUE, GREEN, VIOLET, BREAD, (.2, .3, .45), (.5, .1, .15)))
+                    m.box(x + w / 2, y + .07, s * .18, w * .94, h, .24, "Canvas.White" if rnd.random() < .7 else "Canvas.Accent", tuple(.8 * k for k in c), bevel=0)
+                x += w
+
+
+@model(reach=1.0)
+def Torii(m):
+    """A gate that leads nowhere but onward, 4.6 meters wide and 5 tall. One walks through along Z."""
+    for s in (-1, 1):
+        m.lathe([(.34, -.3), (.34, .3), (.26, .35)], "Stone.Rock", 10, .6, x=s * 1.75)
+        m.tube([(s * 1.75, .2, 0), (s * 1.62, 4.3, 0)], [.22, .19], "Plaster.Accent", 10)
+    m.box(0, 3.35, 0, 4.2, .3, .2, "Planks.Accent", bevel=.03)
+    m.box(0, 3.65, 0, .4, .62, .1, "Planks.Dark", bevel=.02)
+    m.slab([(-2.6, 4.62), (-1.6, 4.3), (1.6, 4.3), (2.6, 4.62), (2.65, 4.95), (1.6, 4.62), (-1.6, 4.62), (-2.65, 4.95)], .34, "Plaster.Accent")
+    m.slab([(-2.7, 4.95), (-1.6, 4.62), (1.6, 4.62), (2.7, 4.95), (2.75, 5.12), (1.6, 4.8), (-1.6, 4.8), (-2.75, 5.12)], .5, "Tiles.Roof", .8)
+
+
+@model()
+def StoneLamp(m):
+    m.lathe([(.5, -.2), (.5, .15), (.24, .25), (.2, 1.05), (.45, 1.2), (.45, 1.3), (0, 1.3)], "Stone.Rock", 6, flat=True, smooth=False)
+    m.lathe([(.26, 1.3), (.26, 1.72)], "Glow.White", 6, flat=True, lid=False)
+    for k in range(6):
+        a = (k + .5) * TAU / 6
+        m.box(math.sin(a) * .32, 1.3, math.cos(a) * .32, .09, .44, .09, "Stone.Rock", bevel=0)
+    m.lathe([(.72, 1.7), (.68, 1.82), (.2, 2.15), (.1, 2.2), (.15, 2.34), (0, 2.5)], "Stone.Rock", 6, .9, flat=True, smooth=False)
+
+
+# --- Nests and sweets ---
+
+@model(reach=1.0)
+def Nest(m):
+    """Of something very large, 5 meters wide."""
+    m.lathe([(2.2, -.1), (2.5, .3), (2.2, .85), (1.7, .95), (1.4, .5), (0, .25)], "Straw.White", 16, (.75, .62, .5), rough=.12)
+    for i in range(60):
+        a, r, y = rnd.random() * TAU, rnd.uniform(1.6, 2.4), rnd.uniform(.1, 1.05)
+        l, t = rnd.uniform(.8, 1.6), rnd.uniform(-.5, .5)
+        x, z, dx, dz = math.sin(a) * r, math.cos(a) * r, math.cos(a + t) * l / 2, -math.sin(a + t) * l / 2
+        m.tube([(x - dx, y - rnd.uniform(0, .2), z - dz), (x, y + .06, z), (x + dx, y + rnd.uniform(-.1, .3), z + dz)], [.05, .06, .03], "Timber.White", 4, rnd.uniform(.55, 1))
+    for i in range(6):
+        a = i * 1.7
+        with m.at(math.sin(a) * 1.9, 1.0, math.cos(a) * 1.9, yaw=a, pitch=-.7):
+            m.slab([(0, 0), (.09, .3), (0, .75), (-.09, .3)], .02, "Canvas.Accent")
+
+
+@model()
+def Egg(m):
+    """1.4 meters tall, with spots."""
+    m.lathe([(0, 0), (.35, .06), (.5, .4), (.46, .85), (.27, 1.25), (0, 1.4)], "Plaster.White", 14, CREAM)
+    for k in range(14):
+        y = .2 + .95 * ((k * 5) % 14) / 14
+        r = .5 * math.sqrt(max(0, 1 - ((y - .5) / (.9 if y > .5 else .52)) ** 2))
+        a = k * 2.4
+        m.ball(math.sin(a) * r * .86, y, math.cos(a) * r * .86, rnd.uniform(.07, .1), "Plaster.Accent", 1, 7, 5)
+
+
+@model(reach=.9)
+def CandyCane(m):
+    """3.6 meters tall."""
+    line = [(0, y * .3 - .3, 0) for y in range(10)] + [(.6 - .6 * math.cos(a), 2.5 + .6 * math.sin(a), 0) for a in [i * math.pi / 8 for i in range(1, 9)]] + [(1.2, 2.2, 0)]
+    for i in range(len(line) - 1):
+        m.tube([line[i], line[i + 1]], .17, "Plaster.Accent" if i % 2 else "Plaster.White", 10, 1 if i % 2 else WHITE, ends=i in (0, len(line) - 2))
+
+
+@model()
+def Lollipop(m):
+    """2.6 meters tall."""
+    m.tube([(0, -.2, 0), (0, 1.5, 0)], .05, "Plaster.White", 7, WHITE)
+    for k in range(12):
+        a, b = k * TAU / 12, (k + 1) * TAU / 12
+        c = "Plaster.Accent" if k % 2 else "Plaster.White"
+        def bend(q, r):
+            return (math.sin(q + r * 1.6) * r, 1.95 + math.cos(q + r * 1.6) * r)
+        steps = (.0, .2, .4, .62)
+        for r0, r1 in zip(steps, steps[1:]):
+            quad = [bend(a, r1), bend(a, r0), bend(b, r0), bend(b, r1)]
+            if r0 == 0:
+                quad = [quad[0], quad[1], quad[3]]
+            for s in (1, -1):
+                pts = [(x, y, s * (.13 - .08 * (math.hypot(x, y - 1.95) / .62) ** 2)) for x, y in quad]
+                order = list(range(len(pts)))
+                m.add(pts, [(order if s > 0 else order[::-1], [(quad[i][0], quad[i][1]) for i in (order if s > 0 else order[::-1])])], c, 1 if k % 2 else WHITE)
+    with m.at(0, 1.95, 0, pitch=TAU / 4):
+        hoop(m, .62, 0, .03, "Plaster.White", 24, WHITE, .06)
+
+
+@model()
+def Gumdrop(m):
+    m.lathe([(.5, 0), (.55, .12), (.48, .5), (.3, .85), (0, .95)], "Gem.Accent", 14)
+    for k in range(24):
+        t = ((k * 7) % 24) / 24
+        a, r = k * 2.4, .56 * (1 - t) ** .5
+        m.box(math.sin(a) * r, .08 + t * .8, math.cos(a) * r, .045, .045, .045, "Plaster.White", WHITE, bevel=0)
+
+
+# --- Strange crafts ---
+
+@model()
+def Cauldron(m):
+    """Bubbles over a fire, 2 meters tall."""
+    m.lathe([(.4, .5), (.85, .75), (1.0, 1.2), (.85, 1.65), (.95, 1.75), (.98, 1.82), (.85, 1.8), (.78, 1.65)], "Iron.White", 16, lid=False)
+    m.lathe([(0, .45), (.42, .5)], "Iron.White", 16, lid=False)
+    m.lathe([(.82, 1.66), (0, 1.7)], "Gem.Accent", 16, lid=False)
+    for k in range(7):
+        a, r = k * 2.4, .1 * k
+        m.ball(math.sin(a) * r, 1.7 + .03 * k, math.cos(a) * r, .1 + .03 * (k % 3), "Gem.Accent", 1.2, 7, 5)
+    for k in range(3):
+        a = k * TAU / 3
+        m.tube([(math.sin(a) * .75, .8, math.cos(a) * .75), (math.sin(a) * .95, -.1, math.cos(a) * .95)], .09, "Iron.White", 6)
+        flame(m, math.sin(a + 1) * .3, .02, math.cos(a + 1) * .3, 1.8)
+        with m.at(0, .1, 0, yaw=a + .5):
+            m.tube([(0, 0, -.7), (0, .05, .7)], .09, "Timber.Dark", 6)
+
+
+@model()
+def Flask(m):
+    """Of glass, larger than a person, with something in it. 2.6 meters tall."""
+    m.lathe([(.55, 0), (.6, .12), (.2, .2), (0, .2)], "Canvas.White", 12, GOLD)
+    m.lathe([(.25, .2), (.75, .5), (.92, 1.0), (.85, 1.3), (0, 1.32)], "Gem.Accent", 16)
+    m.lathe([(.86, 1.3), (.7, 1.6), (.3, 1.85), (.24, 2.3), (.34, 2.36), (.34, 2.42), (.2, 2.42)], "Glass.White", 16, (.85, .95, 1), lid=False)
+    m.lathe([(.2, 2.35), (.24, 2.65), (0, 2.68)], "Planks.Wood", 10)
+    for k in range(6):
+        a = k * 2.4
+        m.ball(math.sin(a) * .5, .9 + .13 * k, math.cos(a) * .5, .07 + .02 * (k % 3), "Glass.White", 1.3, 6, 4)
+
+
+@model()
+def Gear(m):
+    """Stands on its edge in the plane of X and Y, 3 meters wide."""
+    n = 12
+    line = []
+    for k in range(n):
+        for d, r in ((-.32, 1.2), (-.2, 1.5), (.2, 1.5), (.32, 1.2)):
+            a = (k + d) * TAU / n
+            line.append((math.sin(-a) * r, 1.5 + math.cos(a) * r))
+    for k in range(0, len(line)):
+        a, b = line[k], line[(k + 1) % len(line)]
+        def inner(p):
+            d = math.hypot(p[0], p[1] - 1.5)
+            return (p[0] / d * .9, 1.5 + (p[1] - 1.5) / d * .9)
+        m.slab([a, b, inner(b), inner(a)], .3, "Canvas.White", (.95, .62, .2))
+    for k in range(6):
+        a = k * TAU / 6
+        m.tube([(0, 1.5, 0), (math.sin(a) * .95, 1.5 + math.cos(a) * .95, 0)], .11, "Canvas.White", 6, (.8, .5, .16))
+    with m.at(0, 1.5, 0, pitch=TAU / 4):
+        m.lathe([(0, -.26), (.3, -.26), (.34, 0), (.3, .26), (0, .26)], "Iron.White", 12, lid=False)
+
+
+@model(ground=False)
+def Clock(m):
+    """The face of one, 2.4 meters wide. Its back is at -Z."""
+    with m.at(pitch=TAU / 4):
+        m.lathe([(1.2, 0), (1.25, .08), (1.2, .16), (1.05, .16), (1.05, .1), (0, .1)], "Canvas.White", 24, GOLD, lid=False)
+        m.lathe([(1.06, .11), (0, .115)], "Plaster.White", 24, WHITE, lid=False)
+    for k in range(12):
+        a = k * TAU / 12
+        with m.at(math.sin(a) * .88, math.cos(a) * .88, .12, roll=-a):
+            m.box(0, -.09, 0, .06 if k % 3 else .11, .18, .03, "Iron.White", bevel=0)
+    for a, l, w in ((.9, .5, .09), (-1.1, .8, .06)):
+        with m.at(0, 0, .15, roll=-a):
+            m.box(0, -.1, 0, w, l, .03, "Iron.White", bevel=0)
+    m.ball(0, 0, .16, .08, "Canvas.White", GOLD, 8, 5)
+
+
+@model()
+def Figure(m):
+    """Someone who turned to stone while they walked, 1.8 meters tall."""
+    m.lathe([(.3, .75), (.24, 1.0), (.27, 1.35), (.22, 1.48), (.08, 1.52), (.08, 1.6), (0, 1.6)], "Plaster.Rock", 10, squash=.7)
+    m.ball(0, 1.7, .02, .15, "Plaster.Rock", 1, 9, 7, 1.15)
+    m.lathe([(.36, .45), (.29, .85), (.24, 1.0)], "Plaster.Rock", 10, .95, squash=.75, lid=False)
+    for s in (-1, 1):
+        m.tube([(s * .11, .6, 0), (s * .12, .3, s * .1), (s * .12, 0, s * .16)], [.12, .09, .08], "Plaster.Rock", 7)
+        m.box(s * .12, -.05, s * .16 + .06, .13, .1, .3, "Plaster.Rock", bevel=.03)
+    m.tube([(-.25, 1.4, 0), (-.36, 1.12, .08), (-.24, 1.18, .34)], [.08, .065, .05], "Plaster.Rock", 6)
+    m.tube([(.25, 1.4, 0), (.42, 1.35, .22), (.5, 1.62, .42)], [.08, .065, .05], "Plaster.Rock", 6)
+    m.box(0, -.12, .04, .8, .1, .9, "Stone.Rock", .9, bevel=.03)
+
+
 # --- How much light reaches each corner -----------------------------------------------------------
 
 def shade(thing, mesh):

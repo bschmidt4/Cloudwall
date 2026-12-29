@@ -234,6 +234,7 @@ public sealed partial class GameServer
         UpdateCreatures();
         UpdateBands();
         UpdatePirates();
+        UpdateForts();
 
         foreach (var p in _players.Values)
         {
@@ -372,7 +373,7 @@ public sealed partial class GameServer
         if (known && player!.Watches != null && type is not MessageType.Admin)
             return;
         // Whoever lies on the ground can only watch and tidy up.
-        if (known && player!.State.Down > 0 && type is not (MessageType.Input or MessageType.Hold or MessageType.MoveItem or MessageType.Greet or MessageType.Allow
+        if (known && player!.State.Down > 0 && type is not (MessageType.Input or MessageType.Hold or MessageType.MoveItem or MessageType.Dye or MessageType.Greet or MessageType.Allow
             or MessageType.Voice or MessageType.Mute or MessageType.StopMaking or MessageType.CloseChest or MessageType.Inspect or MessageType.Teleport or MessageType.DropLog or MessageType.GiveItem
             or MessageType.ChangeSky or MessageType.SkipTime or MessageType.Admin or MessageType.Tell))
             return;
@@ -404,6 +405,7 @@ public sealed partial class GameServer
             MessageType.Soar when known && _options.AllowShortcuts => OnSoar(player!, ref r),
             MessageType.DropLog when known && _options.AllowShortcuts => OnDropLog(player!, ref r),
             MessageType.MoveItem when known => OnMoveItem(player!, ref r),
+            MessageType.Dye when known => OnDye(player!, ref r),
             MessageType.DropItem when known => OnDropItem(player!, ref r),
             MessageType.PickUp when known => OnPickUp(player!, ref r),
             MessageType.GiveItem when known && _options.AllowShortcuts => OnGiveItem(player!, ref r),
@@ -1308,9 +1310,10 @@ public sealed partial class GameServer
             WriteFind(other.ShownHeld.Find);
             _writer.VarUInt(other.ShownHeld.Shoulder);
             _writer.VarUInt(other.ShownHeld.Head);
-            _writer.VarUInt(other.ShownHeld.Body);
+            other.ShownHeld.Dress.Write(_writer);
             _writer.VarUInt(other.ShownHeld.Arm);
             WriteFind(other.ShownHeld.Shield);
+            WriteFind(other.ShownHeld.Hat);
             Ridden.Write(_writer, other.ShownHeld.Rides);
             _writer.Byte((byte)other.ShownHeld.Under);
         }

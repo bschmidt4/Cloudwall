@@ -206,7 +206,7 @@ public sealed class HuntPilot : IPilot
             case 0 when _kills > 0:
                 Next("saw a kill");
                 break;
-            case 1 when _session.Entities.Values.Any(e => e.Body == Item("fur_cloak")):
+            case 1 when _session.Entities.Values.Any(e => e.Dress.Back.Item == Item("fur_cloak")):
                 Next("saw the cloak");
                 _done = true;
                 break;

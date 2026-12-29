@@ -32,6 +32,14 @@ public enum Stance : byte
     Lurks,
     /// <summary>Sits on the ground, such as at a fire.</summary>
     Sits,
+    /// <summary>Dances, on the spot or on its way.</summary>
+    Dances,
+    /// <summary>Works on something in front of it.</summary>
+    Works,
+    Kneels,
+    Sleeps,
+    /// <summary>Doesn't move a finger, even while it moves.</summary>
+    Stone,
 }
 
 /// <summary>

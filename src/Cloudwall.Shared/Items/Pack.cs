@@ -63,8 +63,8 @@ public sealed class Pack
     /// <summary>The first slots are the ones a player can hold in their hand.</summary>
     public const int HandSlots = 8;
     /// <summary>After the ordinary slots of a pack comes one for each place where something can be worn.</summary>
-    public const int WornSlots = 6;
-    /// <summary>The last of those are for charms.</summary>
+    public const int WornSlots = 10;
+    /// <summary>So many of those are for charms.</summary>
     public const int CharmSlots = 3;
 
     private readonly GameData _data;
@@ -126,7 +126,7 @@ public sealed class Pack
     private ItemKind Kind(in ItemStack stack) => _data.KindOf(stack);
 
     /// <summary>Whether something may go into a slot at all.</summary>
-    private bool Suits(int slot, in ItemStack stack) => slot < Slots.Count || stack.Empty || (Kind(stack).Worn is not WornOn.None and var place && (SlotFor(place) == slot || place == WornOn.Charm && slot > SlotFor(place)));
+    private bool Suits(int slot, in ItemStack stack) => slot < Slots.Count || stack.Empty || (Kind(stack).Worn is not WornOn.None and var place && (SlotFor(place) == slot || place == WornOn.Charm && slot > SlotFor(place) && slot < SlotFor(place) + CharmSlots));
 
     private void Set(int slot, in ItemStack stack)
     {

@@ -25,7 +25,7 @@ public sealed partial class WorldCreatures
     /// <summary>Goes around what is between it and someone. Returns false if there is nothing, or no way.</summary>
     private bool GoRound(Creature c, uint tick, Vector2 here, Vector2 goal, float stop, float speed, Stance stance)
     {
-        if (!IsPerson(c) || deck != null)
+        if (!IsPerson(c) && c.Party == null || deck != null)
             return false;
         if (c.Path.Count > 0 && (tick >= c.PathUntil || Vector2.Distance(goal, c.PathTo) > 3f))
             c.Path.Clear();

@@ -4,7 +4,9 @@ using Cloudwall.Shared.Building;
 namespace Cloudwall.Shared.World.Towns;
 
 /// <summary>What kind of place an island is. Each is one only. Lone: a single building and nothing else. Labyrinth: high walls of stone from one edge to the other. Vaults are those with a puzzle and small ruins with treasure.</summary>
-public enum IslandTheme : byte { Vault, Wild, Ruins, Castle, Village, City, Farm, Temple, Palace, Camp, Graveyard, Garden, Arena, Academy, Lone, Labyrinth }
+public enum IslandTheme : byte { Vault, Wild, Ruins, Castle, Village, City, Farm, Temple, Palace, Camp, Graveyard, Garden, Arena, Academy, Lone, Labyrinth,
+    Harbor, Mine, Sawmill, Vineyard, Orchard, Foundry, Monastery, Fair, Menagerie, Prison, Stockade, Baths, Mushrooms, Igloos, Pyramid, Henge, Boneyard, Giants, Chess, Toys, Wreck, Battlefield, Archive, Theatre, Shrine, Nests, Sweets,
+    Spiral, Ranch, Alchemy, Clockwork, Petrified, Bazaar, Quarry, Fortress }
 
 /// <summary>What it looks like there: the first half of how one would describe an island in two words, such as a white palace.</summary>
 public enum IslandLook : byte { Plain, White, Golden, Crimson, Azure, Rosy, Jade, Dark, Flowery, Overgrown, Rainbow, Autumn, Frosty, Crystal }
@@ -28,6 +30,58 @@ public enum IslandFolk : byte
     Generous,
     /// <summary>They trade as well, but some of them pick pockets. Whoever hits the thief has the coins back.</summary>
     Thievish,
+    // --- Newer ways, which people on older islands don't have ---
+    /// <summary>They come from all sides and follow whoever arrives, and stop as soon as one looks at them.</summary>
+    Curious,
+    /// <summary>They walk around their holy place in a line, and kneel. Nothing keeps them from it.</summary>
+    Devout,
+    /// <summary>They dance, and around whoever joins them.</summary>
+    Merry,
+    /// <summary>They go from one piece of work to the next, and have no time to talk, but trade.</summary>
+    Busy,
+    /// <summary>One of them leads whoever comes to a chest, and waits for those who fall behind.</summary>
+    Helpful,
+    /// <summary>They trade, but a guard follows every stranger. Whoever opens a chest before their eyes is a thief.</summary>
+    Suspicious,
+    /// <summary>They play catch with each other, and with whoever comes along.</summary>
+    Playful,
+    /// <summary>They stand as still as stone while anyone looks at them. When nobody does, they come closer.</summary>
+    Haunted,
+    /// <summary>Friendly people by day. At night they are wolves.</summary>
+    Moonstruck,
+    /// <summary>Bandits who sleep. Whoever comes quietly doesn't wake them.</summary>
+    Drowsy,
+    // --- Asked for after those ---
+    /// <summary>They take every stranger for something holy, kneel before them and follow them in a line.</summary>
+    Adoring,
+    /// <summary>They play hide and seek with whoever comes. Whoever finds all of them gets a present.</summary>
+    Hiding,
+    /// <summary>One of them races whoever stands beside them, to another who waits far away.</summary>
+    Racing,
+    /// <summary>They creep up to one of them who turns around now and then. Whoever moves then is out.</summary>
+    Stalling,
+    /// <summary>They do whatever a stranger does.</summary>
+    Mimicking,
+    /// <summary>They march around their square in rows.</summary>
+    Marching,
+    /// <summary>They whisper in small groups, and go silent as soon as someone comes near.</summary>
+    Gossiping,
+    /// <summary>One half of them has a quarrel with the other. Whoever steps between them for a while ends it, for a time.</summary>
+    Quarreling,
+    /// <summary>They sit around one who tells a story. Whoever listens until its end gets a present.</summary>
+    Telling,
+    /// <summary>They walk backwards, and turn their back on whoever they greet.</summary>
+    Backward,
+    /// <summary>They crowd around whoever holds something to eat, eat it and pay well for it.</summary>
+    Begging,
+    /// <summary>They seem friendly. Once a stranger has been among them for a while, they draw their weapons.</summary>
+    Treacherous,
+    /// <summary>Bandits who all run as soon as one of them falls.</summary>
+    Cowardly,
+    /// <summary>Bandits who hide between the houses until someone is right among them.</summary>
+    Lurking,
+    /// <summary>Bandits who want coins from each who comes, and leave whoever pays alone.</summary>
+    Greedy,
 }
 
 /// <summary>What is going on there right now: the third thing one would mention. To add another, give it a line in each of the tables of <see cref="Town"/>, something to see in <see cref="TownPlan"/> and something to do on the server.</summary>
@@ -76,14 +130,25 @@ public sealed class Town
     public Vector2? Spring { get; init; }
     /// <summary>Fires that light up what is around them, and how far that reaches.</summary>
     public required IReadOnlyList<(Vector3 At, float Reach)> Fires { get; init; }
+    /// <summary>Fenced places for animals: their middle, and how far around it they can be.</summary>
+    public required IReadOnlyList<(Vector2 At, float Reach)> Pens { get; init; }
+    /// <summary>Where people work, and which way they look there.</summary>
+    public required IReadOnlyList<(Vector2 At, float Yaw)> Works { get; init; }
     /// <summary>Where bandits or beasts lie outside of a place.</summary>
     public Vector2? Siege { get; init; }
     public required IReadOnlyList<Part> Parts { get; init; }
     public required IReadOnlyList<SolidBox> Solids { get; init; }
     public required IReadOnlyList<ChestSpot> Chests { get; init; }
+    /// <summary>The guns of the place, if it has any. The client draws and turns them.</summary>
+    public IReadOnlyList<GunSpot> Guns { get; init; } = [];
+    /// <summary>What those guns are for. None if nobody fires them.</summary>
+    public Defense Defense { get; init; }
+    public Armament Armament { get; init; }
     /// <summary>The sails of mills. The client turns them.</summary>
     public required IReadOnlyList<(Vector3 At, float Yaw, float Reach, Vector3 Tint)> Sails { get; init; }
     /// <summary>Floors above the ground that stairs lead to: their middle, and how far around it someone is surely still on them.</summary>
+    /// <summary>How high the ground is at a place, for whatever lies on it.</summary>
+    public required Func<float, float, float> Ground { get; init; }
     public required IReadOnlyList<(Vector3 At, float Reach)> Levels { get; init; }
     /// <summary>Where someone could sell things, and which way they look.</summary>
     public required IReadOnlyList<(Vector2 At, float Yaw)> Stands { get; init; }
@@ -104,24 +169,32 @@ public sealed class Town
         return true;
     }
 
-    /// <summary>What islands are about, and how many of all. Nearly one in five has no buildings at all. Change them, and only islands that come later are different.</summary>
-    private static readonly (IslandTheme Theme, int Share)[] Shares =
+    /// <summary>What islands were about before there were so many kinds, and how many of all. Some of those may still be in saved worlds, so this stays as it is.</summary>
+    private static readonly (IslandTheme Theme, int Share)[] EarlyShares =
         [(IslandTheme.Wild, 30), (IslandTheme.Vault, 16), (IslandTheme.Ruins, 8), (IslandTheme.Village, 10), (IslandTheme.Farm, 7), (IslandTheme.Castle, 8), (IslandTheme.City, 7), (IslandTheme.Temple, 6), (IslandTheme.Palace, 6),
             (IslandTheme.Camp, 7), (IslandTheme.Graveyard, 6), (IslandTheme.Garden, 6), (IslandTheme.Arena, 6), (IslandTheme.Academy, 6), (IslandTheme.Lone, 9), (IslandTheme.Labyrinth, 8)];
 
+    /// <summary>What islands are about, and how many of all. About one in four has no buildings at all.</summary>
+    private static readonly (IslandTheme Theme, int Share)[] Shares =
+        [.. EarlyShares.Select(s => (s.Theme, s.Theme switch { IslandTheme.Wild => 105, IslandTheme.Vault => 26, _ => s.Share })), .. ThemeRule.All.Select(t => (t.Key, t.Value.Share))];
+
     /// <summary>What an island with this seed is about, whatever its size.</summary>
-    public static IslandTheme ThemeOf(uint seed)
+    /// <param name="early">Whether it is one from before there were so many kinds.</param>
+    public static IslandTheme ThemeOf(uint seed, bool early = false)
     {
+        var all = early ? EarlyShares : Shares;
         var dice = new Dice(seed ^ 0x5EED70E5u);
-        int roll = dice.Next(Shares.Sum(s => s.Share));
-        foreach (var (theme, share) in Shares)
+        int roll = dice.Next(all.Sum(s => s.Share));
+        foreach (var (theme, share) in all)
             if ((roll -= share) < 0)
                 return theme;
         return IslandTheme.Wild;
     }
 
     /// <summary>How people treat strangers in each kind of place, in shares.</summary>
-    public static (IslandFolk Folk, int Share)[] FolkIn(IslandTheme theme) => theme switch
+    public static (IslandFolk Folk, int Share)[] FolkIn(IslandTheme theme, bool early = false) => ThemeRule.All.TryGetValue(theme, out var rule) ? [.. rule.Folk, .. ThemeRule.Lately(theme)] : early ? EarlyFolk(theme) : [.. EarlyFolk(theme), .. ThemeRule.Also(theme), .. ThemeRule.Lately(theme)];
+
+    private static (IslandFolk Folk, int Share)[] EarlyFolk(IslandTheme theme) => theme switch
     {
         IslandTheme.Palace => [(IslandFolk.Haughty, 58), (IslandFolk.Friendly, 6), (IslandFolk.Generous, 6), (IslandFolk.Warlike, 10), (IslandFolk.Robbers, 10), (IslandFolk.Nobody, 10)],
         IslandTheme.Temple => [(IslandFolk.Warlike, 60), (IslandFolk.Generous, 10), (IslandFolk.Shy, 12), (IslandFolk.Nobody, 18)],
@@ -141,7 +214,7 @@ public sealed class Town
     };
 
     /// <summary>What each kind of place can look like.</summary>
-    public static IslandLook[] LooksOf(IslandTheme theme) => theme switch
+    public static IslandLook[] LooksOf(IslandTheme theme) => ThemeRule.All.TryGetValue(theme, out var rule) ? rule.Looks : theme switch
     {
         IslandTheme.Palace => [IslandLook.White, IslandLook.White, IslandLook.Golden, IslandLook.Rosy, IslandLook.Azure, IslandLook.Jade, IslandLook.Crystal, IslandLook.Frosty],
         IslandTheme.Temple => [IslandLook.White, IslandLook.Crimson, IslandLook.Crimson, IslandLook.Golden, IslandLook.Jade, IslandLook.Dark, IslandLook.Overgrown, IslandLook.Crystal, IslandLook.Autumn],
@@ -160,9 +233,9 @@ public sealed class Town
         _ => [IslandLook.Plain],
     };
 
-    public static IslandFolk FolkOf(IslandTheme theme, uint seed)
+    public static IslandFolk FolkOf(IslandTheme theme, uint seed, bool early = false)
     {
-        var all = FolkIn(theme);
+        var all = FolkIn(theme, early);
         int roll = new Dice(seed ^ 0xF01CF01Cu).Next(all.Sum(f => f.Share));
         foreach (var (folk, share) in all)
             if ((roll -= share) < 0)
@@ -180,15 +253,26 @@ public sealed class Town
         IslandFolk.Thievish => [(IslandEvent.None, 50), (IslandEvent.Market, 30), (IslandEvent.Feast, 20)],
         IslandFolk.Haughty => [(IslandEvent.None, 40), (IslandEvent.Feast, 30), (IslandEvent.Rich, 30)],
         IslandFolk.Warlike => [(IslandEvent.None, 60), (IslandEvent.Rich, 40)], IslandFolk.Robbers => [(IslandEvent.None, 65), (IslandEvent.Rich, 35)],
-        IslandFolk.Shy => [(IslandEvent.None, 45), (IslandEvent.Besieged, 28), (IslandEvent.Overrun, 27)], _ => [(IslandEvent.None, 75), (IslandEvent.Rich, 25)],
+        IslandFolk.Shy => [(IslandEvent.None, 45), (IslandEvent.Besieged, 28), (IslandEvent.Overrun, 27)], IslandFolk.Drowsy => [(IslandEvent.None, 65), (IslandEvent.Rich, 35)],
+        IslandFolk.Curious or IslandFolk.Playful => [(IslandEvent.None, 50), (IslandEvent.Feast, 20), (IslandEvent.Hungry, 15), (IslandEvent.Overrun, 15)], IslandFolk.Devout => [(IslandEvent.None, 60), (IslandEvent.Feast, 15), (IslandEvent.Building, 25)],
+        IslandFolk.Merry => [(IslandEvent.None, 40), (IslandEvent.Feast, 45), (IslandEvent.Market, 15)], IslandFolk.Busy => [(IslandEvent.None, 45), (IslandEvent.Building, 30), (IslandEvent.Market, 15), (IslandEvent.Hungry, 10)],
+        IslandFolk.Helpful => [(IslandEvent.None, 45), (IslandEvent.Overrun, 20), (IslandEvent.Besieged, 20), (IslandEvent.Hungry, 15)], IslandFolk.Suspicious => [(IslandEvent.None, 60), (IslandEvent.Rich, 40)],
+        // Wolves would mind neither bandits nor a feast.
+        IslandFolk.Moonstruck => [(IslandEvent.None, 80), (IslandEvent.Hungry, 20)], IslandFolk.Haunted => [(IslandEvent.None, 70), (IslandEvent.Rich, 30)],
+        IslandFolk.Adoring => [(IslandEvent.None, 50), (IslandEvent.Feast, 30), (IslandEvent.Building, 20)], IslandFolk.Marching => [(IslandEvent.None, 65), (IslandEvent.Rich, 15), (IslandEvent.Building, 20)],
+        IslandFolk.Hiding or IslandFolk.Racing or IslandFolk.Stalling or IslandFolk.Mimicking or IslandFolk.Backward => [(IslandEvent.None, 65), (IslandEvent.Feast, 25), (IslandEvent.Building, 10)],
+        IslandFolk.Gossiping or IslandFolk.Quarreling => [(IslandEvent.None, 50), (IslandEvent.Market, 25), (IslandEvent.Building, 15), (IslandEvent.Hungry, 10)], IslandFolk.Telling => [(IslandEvent.None, 50), (IslandEvent.Feast, 35), (IslandEvent.Overrun, 15)],
+        IslandFolk.Begging => [(IslandEvent.None, 40), (IslandEvent.Hungry, 60)],
+        // Nobody who only pretends to be friendly is helped, nor has their riches lying about.
+        IslandFolk.Treacherous => [(IslandEvent.None, 60), (IslandEvent.Feast, 40)], _ => [(IslandEvent.None, 75), (IslandEvent.Rich, 25)],
     };
 
-    public static IslandEvent EventOf(IslandTheme theme, uint seed)
+    public static IslandEvent EventOf(IslandTheme theme, uint seed, bool early = false)
     {
         // One building is no place for any of it.
         if (theme == IslandTheme.Lone)
             return IslandEvent.None;
-        var all = EventsAmong(FolkOf(theme, seed));
+        var all = EventsAmong(FolkOf(theme, seed, early));
         int roll = new Dice(seed ^ 0xE7E27E27u).Next(all.Sum(e => e.Share));
         foreach (var (what, share) in all)
             if ((roll -= share) < 0)
@@ -204,7 +288,7 @@ public sealed class Town
     };
 
     /// <summary>What can stand out in each kind of place, in shares. Where there is no room for it there is none.</summary>
-    public static (IslandLandmark Landmark, int Share)[] LandmarksIn(IslandTheme theme) => theme switch
+    public static (IslandLandmark Landmark, int Share)[] LandmarksIn(IslandTheme theme) => ThemeRule.All.TryGetValue(theme, out var rule) ? rule.Marks : theme switch
     {
         IslandTheme.Vault or IslandTheme.Wild => [(IslandLandmark.None, 1)],
         IslandTheme.Graveyard or IslandTheme.Ruins => [(IslandLandmark.None, 40), (IslandLandmark.Colossus, 15), (IslandLandmark.Spring, 10), (IslandLandmark.Circle, 35)],
@@ -235,7 +319,7 @@ public sealed class Town
     public static string PlaceNamed(IslandLook look, IslandTheme theme)
     {
         string how = look switch { IslandLook.Plain => "quiet", IslandLook.Azure => "sky-blue", IslandLook.Jade => "jade-green", IslandLook.Rainbow => "many-colored", IslandLook.Autumn => "russet", _ => $"{look}".ToLowerInvariant() };
-        string what = theme switch { IslandTheme.City => "market city", IslandTheme.Farm => "farm", IslandTheme.Ruins => "ruin", IslandTheme.Camp => "camp of travellers", IslandTheme.Garden => "garden with a maze", IslandTheme.Lone => "hermitage", _ => $"{theme}".ToLowerInvariant() };
+        string what = ThemeRule.All.TryGetValue(theme, out var rule) ? rule.Named : theme switch { IslandTheme.City => "market city", IslandTheme.Farm => "farm", IslandTheme.Ruins => "ruin", IslandTheme.Camp => "camp of travellers", IslandTheme.Garden => "garden with a maze", IslandTheme.Lone => "hermitage", _ => $"{theme}".ToLowerInvariant() };
         return $"{("aeiou".Contains(how[0]) ? "An" : "A")} {how} {what}";
     }
 
@@ -244,11 +328,21 @@ public sealed class Town
     {
         IslandFolk.Friendly => "The people are friendly and like to trade", IslandFolk.Haughty => "Its people look right past you, as if you were a peasant",
         IslandFolk.Warlike => "Its warriors want to fight you, one at a time", IslandFolk.Robbers => "Bandits have taken it over",
-        IslandFolk.Shy => "Its people are afraid of strangers", IslandFolk.Generous => "Its people have a present for every guest", IslandFolk.Thievish => "The people are friendly, but mind your coins", _ => "Nobody lives here any more",
+        IslandFolk.Shy => "Its people are afraid of strangers", IslandFolk.Generous => "Its people have a present for every guest", IslandFolk.Thievish => "The people are friendly, but mind your coins",
+        IslandFolk.Curious => "Its people follow every stranger around", IslandFolk.Devout => "Its people pray and let nothing disturb them", IslandFolk.Merry => "Its people dance all day", IslandFolk.Busy => "Everyone there is hard at work",
+        IslandFolk.Helpful => "Its people like to show strangers around", IslandFolk.Suspicious => "Its guards keep an eye on every stranger", IslandFolk.Playful => "The people there play catch",
+        IslandFolk.Haunted => "Figures of stone stand there. Don't turn your back on them", IslandFolk.Moonstruck => "The people are friendly, but nobody should stay the night", IslandFolk.Drowsy => "Bandits have taken it over, and sleep off a feast",
+        IslandFolk.Adoring => "Its people take every stranger for something holy", IslandFolk.Hiding => "The people there love to hide. Find all of them", IslandFolk.Racing => "Someone there wants to race you across the square",
+        IslandFolk.Stalling => "They creep up on one of them there. Don't move while that one looks", IslandFolk.Mimicking => "Its people do whatever you do", IslandFolk.Marching => "Its people march in rows all day",
+        IslandFolk.Gossiping => "Its people whisper, and go silent when someone comes", IslandFolk.Quarreling => "One half of its people has a quarrel with the other. Someone should step between them", IslandFolk.Telling => "Someone there tells stories to whoever sits down and listens",
+        IslandFolk.Backward => "Everything goes backwards there, its people too", IslandFolk.Begging => "Its people pay well for whatever you have to eat in your hand",
+        // The same as of friendly people, but for one word
+        IslandFolk.Treacherous => "The people are very friendly and like to trade", IslandFolk.Cowardly => "Bandits have taken it over, but they aren't brave", IslandFolk.Lurking => "Nobody is to be seen there. It is far too quiet",
+        IslandFolk.Greedy => "Bandits have taken it over, and want coins from everyone", _ => "Nobody lives here any more",
     };
 
     /// <summary>How far the level ground reaches that everything stands on, or 0 for islands without buildings.</summary>
-    public static float RoomFor(IslandTheme theme, float radius) => theme switch
+    public static float RoomFor(IslandTheme theme, float radius) => ThemeRule.All.TryGetValue(theme, out var rule) ? MathF.Min(radius * rule.Room.Part, rule.Room.Most) : theme switch
     {
         // Not much wider than small ones, so that it looks high rather than wide
         IslandTheme.Castle => MathF.Max(MathF.Min(radius * 0.62f, 32f), MathF.Min(radius * 0.42f, 50f)), IslandTheme.City => MathF.Min(radius * 0.63f, 82f), IslandTheme.Village => MathF.Min(radius * 0.58f, 66f),

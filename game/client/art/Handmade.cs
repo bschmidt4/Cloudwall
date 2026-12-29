@@ -10,7 +10,7 @@ public static class Handmade
     /// <summary>One of these, or null if it isn't made here.</summary>
     public static Mesh? Find(string id) => id switch
     {
-        "pick-stone" => Pick(), "staff" => Staff(), "grapple" => Grapple(), "wheel" => Wheel(), "log" => Log(), "stone" => Stone(), "branch" => Branch(), "arrow" => Arrow(), "keg" => Keg(), "sack" => Sack(),
+        "pick-stone" => Pick(), "staff" => Staff(), "grapple" => Grapple(), "wheel" => Wheel(), "log" => Log(), "stone" => Stone(), "branch" => Branch(), "arrow" => Arrow(), "keg" => Keg(), "sack" => Sack(), "mask-reed" => Mask(),
         _ => null,
     };
 
@@ -55,6 +55,24 @@ public static class Handmade
     private static Material Flint => Arts.Stuff("rock-grey", new Color(1.25f, 1.25f, 1.35f), 0.5f);
     private static Material Cord => Arts.Stuff("canvas", new Color(0.8f, 0.62f, 0.4f), 0.4f);
     private static Material Iron => Arts.Stuff("iron", new Color(1.3f, 1.3f, 1.4f), 0.6f);
+
+    /// <summary>As it lies around, made for a plain face and standing on its origin.</summary>
+    private static ArrayMesh Mask()
+    {
+        var worn = People.Hats.MaskFor(People.Likeness.Of(Shared.World.Guise.Plain(Shared.World.Figure.Man)));
+        var box = worn.GetAabb();
+        var away = new Vector3(box.GetCenter().X, box.Position.Y, box.GetCenter().Z);
+        var mesh = new ArrayMesh();
+        for (int s = 0; s < worn.GetSurfaceCount(); s++)
+        {
+            var tool = new SurfaceTool();
+            tool.Begin(Mesh.PrimitiveType.Triangles);
+            tool.AppendFrom(worn, s, new Transform3D(Basis.Identity, -away));
+            tool.Commit(mesh);
+            mesh.SurfaceSetMaterial(s, worn.SurfaceGetMaterial(s));
+        }
+        return mesh;
+    }
 
     // Tools lie along -Z, with the hand at the origin and the blade down.
 

@@ -305,7 +305,8 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
             Sounds.Flat((_trading = !_trading) ? "ui-open" : "ui-close");
     }
 
-    private void OnDealt(TradeResult result, int coins) => Sounds.Flat(result is TradeResult.Bought or TradeResult.Sold or TradeResult.Paid or TradeResult.Thanks ? "coins" : result is TradeResult.TookJob ? "page" : result is TradeResult.GaveUp ? "ui-close" : "ui-no", 4f);
+    private void OnDealt(TradeResult result, int coins) => Sounds.Flat(result is TradeResult.Bought or TradeResult.Sold or TradeResult.Paid or TradeResult.Thanks or TradeResult.Ate or TradeResult.TollPaid ? "coins" : result is TradeResult.Gift or TradeResult.FoundAll or TradeResult.RaceWon or TradeResult.CreptUp or TradeResult.Revered or TradeResult.Listened or TradeResult.Overheard or TradeResult.Reconciled ? "ui-learned"
+        : result is TradeResult.HideBegins or TradeResult.Found or TradeResult.RaceBegins or TradeResult.Tagged or TradeResult.Caught or TradeResult.TollAsked or TradeResult.GunsAim or TradeResult.GunsWarn or TradeResult.GunsWake or TradeResult.GunsSilent ? "ui-news" : result is TradeResult.TookJob ? "page" : result is TradeResult.GaveUp ? "ui-close" : "ui-no", 4f);
     private void OnRefused(BuildProblem problem) => Sounds.Flat("ui-no");
     private void OnStrong(Power power) => Sounds.Flat("ui-strong", 4f);
     private void OnLearned(Gift gift) => Sounds.Flat("ui-strong", 4f, 0.8f);
