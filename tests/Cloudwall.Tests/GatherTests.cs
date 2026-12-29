@@ -166,7 +166,7 @@ public sealed class GatherTests : IDisposable
         /// <summary>And whether they feel the ground as it is for them, and not as it is on the server.</summary>
         public bool OwnGround;
         /// <summary>The key of everyone, if this is a server where names need them. All are admins there.</summary>
-        private readonly Dictionary<string, PlayerKey>? _keys;
+        internal Dictionary<string, PlayerKey>? _keys;
 
         public ClientSession Join(string name, params string[] tools)
         {

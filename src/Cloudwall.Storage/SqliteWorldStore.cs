@@ -649,7 +649,12 @@ public sealed class SqliteWorldStore : IWorldStore
         using var command = _db.CreateCommand();
         command.CommandText = sql;
         foreach (var (name, value) in values)
+        {
+            // The database refuses these without saying what it was.
+            if (value is float.NaN or double.NaN)
+                throw new InvalidOperationException($"{name} is not a number in: {sql} ({string.Join(", ", values.Select(v => $"{v.Name} {(v.Value is byte[] b ? $"{b.Length} bytes" : v.Value)}"))})");
             command.Parameters.AddWithValue(name, value);
+        }
         command.ExecuteNonQuery();
     }
 

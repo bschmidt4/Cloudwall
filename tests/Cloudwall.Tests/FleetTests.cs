@@ -32,6 +32,8 @@ public sealed partial class FleetTests : IDisposable
         ("sail", default), ("helm", new(0, 0, 1)), ("engine", new(0, 0, 2)), ("chest", new(-1, 0, 1, 1)),
     ];
 
+    internal static IEnumerable<(PieceKind, Place)> SmallShip => Small.Select(p => (Data.PieceOf(Data.Find(p.Item))!, p.At));
+
     private static Ship Launch(Session s, Vector3 at, string owner = "ann", float yaw = 0.4f)
     {
         var ship = s.Server.Launch(Small.Select(p => (Data.PieceOf(Data.Find(p.Item))!, p.At)), at, yaw, owner);
