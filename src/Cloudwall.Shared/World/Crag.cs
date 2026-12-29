@@ -20,7 +20,14 @@ public enum Landform : byte
     Volcano,
     /// <summary>Tall rocks that float at all heights around and above it, with vines that hang from them, water that falls from some, and a way up from one to the next.</summary>
     Hanging,
+    /// <summary>A hole that a way winds down into. The ground itself has that shape.</summary>
+    Shaft,
+    /// <summary>Mushrooms as high as houses, with poison air between them and a cave where it is clean.</summary>
+    Spores,
 }
+
+/// <summary>What the surface of a <see cref="Crag"/> is: the ground of the island, or something alive.</summary>
+public enum CragSkin : byte { Ground, Mushroom }
 
 /// <summary>A vine or a thin fall of water that hangs from a rock.</summary>
 /// <param name="Way">Away from the rock, as a unit vector.</param>
@@ -28,11 +35,11 @@ public readonly record struct Hang(Vector3 At, Vector2 Way, float Length, float 
 
 /// <summary>Rock that the ground of an island can't be, as that has only one height at each place: a surface that is drawn just like the ground.</summary>
 /// <param name="Corners">Triangles, clockwise from outside.</param>
-/// <param name="Light">How much light reaches each point, from 0 to 1. It is dark inside.</param>
-public sealed record Crag(Vector3[] Points, int[] Corners, float[] Light);
+/// <param name="Light">How much light reaches each point, from 0 to 1. It is dark inside. On a mushroom: 0 on its stem, 0.5 below its cap, and 1 on top.</param>
+public sealed record Crag(Vector3[] Points, int[] Corners, float[] Light, CragSkin Skin = CragSkin.Ground);
 
 /// <summary>Shapes the rocks of one island, and lists what of them is solid.</summary>
-internal sealed class Carver(uint seed, Biome biome, float radius, Func<float, float, float> ground)
+internal sealed partial class Carver(uint seed, Biome biome, float radius, Func<float, float, float> ground)
 {
     private const float Tau = MathF.Tau, Pi = MathF.PI;
     private readonly List<Crag> _crags = [];
@@ -44,10 +51,10 @@ internal sealed class Carver(uint seed, Biome biome, float radius, Func<float, f
     private Dice _dice = new(seed ^ 0xC4A61Eu);
 
     /// <summary>All of it, or null if there was no room for anything.</summary>
-    public Town? Done() => _crags.Count == 0 ? null : new Town
+    public Town? Done() => _crags.Count + _chests.Count == 0 ? null : new Town
     {
         Ground = ground, Theme = IslandTheme.Wild, Look = default, Folk = IslandFolk.Nobody, Event = IslandEvent.None, Landmark = IslandLandmark.None, Fires = [], Pens = [], Works = [],
-        Parts = _yard.Parts, Solids = _yard.Solids, Chests = _chests, Sails = [], Levels = [], Stands = [], Squares = [], Trees = [], Plots = _plots, Houses = 0, Crags = _crags, Hangs = _hangs,
+        Parts = _yard.Parts, Solids = _yard.Solids, Chests = _chests, Sails = [], Levels = [], Stands = [], Squares = [], Trees = [], Plots = _plots, Houses = 0, Crags = _crags, Hangs = _hangs, Airs = _airs,
     };
 
     private static Vector3 Up(Vector2 at, float y) => new(at.X, y, at.Y);
@@ -58,7 +65,7 @@ internal sealed class Carver(uint seed, Biome biome, float radius, Func<float, f
 
     /// <summary>A surface of rows with as many points each.</summary>
     /// <param name="outward">Which way it looks from there.</param>
-    private void Surface(int rows, int columns, bool closed, Func<int, int, Vector3> at, Func<Vector3, Vector3> outward, Func<int, float>? light = null)
+    private void Surface(int rows, int columns, bool closed, Func<int, int, Vector3> at, Func<Vector3, Vector3> outward, Func<int, float>? light = null, CragSkin skin = CragSkin.Ground)
     {
         var points = new Vector3[rows * columns];
         var lights = new float[points.Length];
@@ -85,7 +92,7 @@ internal sealed class Carver(uint seed, Biome biome, float radius, Func<float, f
             }
         for (int i = 0; right < 0f && i < corners.Count; i += 3)
             (corners[i + 1], corners[i + 2]) = (corners[i + 2], corners[i + 1]);
-        _crags.Add(new Crag(points, [.. corners], lights));
+        _crags.Add(new Crag(points, [.. corners], lights, skin));
     }
 
     /// <param name="x">Which way its width goes, and <paramref name="z"/> its depth.</param>

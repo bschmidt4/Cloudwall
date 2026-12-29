@@ -15,7 +15,7 @@ public partial class PoisonAir : Node3D
 
     private static readonly Mesh Puff = new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 20, Rings = 10 };
     private readonly BadAir _air = null!;
-    private readonly Material _haze = Look.Material("poison_air");
+    private static readonly Lazy<Material> Haze = new(() => Look.Material("poison_air"));
     private readonly Dictionary<(int X, int Z), Node3D> _hollows = [];
 
     public PoisonAir() { }
@@ -43,7 +43,8 @@ public partial class PoisonAir : Node3D
             node.Scale = new Vector3(Swell, 1f, Swell);
     }
 
-    private Node3D Build((int X, int Z) cell, in BadAir.Hollow hollow)
+    /// <summary>The haze over one of them.</summary>
+    public static Node3D Build((int X, int Z) cell, in BadAir.Hollow hollow)
     {
         var random = new Random(cell.X * 7919 + cell.Z);
         var node = new Node3D { Position = hollow.At.ToGodot() };
@@ -54,7 +55,7 @@ public partial class PoisonAir : Node3D
             away = MathF.Min(away, hollow.Radius - size * 0.8f);
             node.AddChild(new MeshInstance3D
             {
-                Mesh = Puff, MaterialOverride = _haze, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                Mesh = Puff, MaterialOverride = Haze.Value, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
                 Position = new Vector3(MathF.Cos(turn) * away, 0.5f + random.NextSingle() * 0.7f, MathF.Sin(turn) * away),
                 Scale = new Vector3(size, BadAir.Depth * 0.6f, size),
             });

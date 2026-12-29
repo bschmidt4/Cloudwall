@@ -19,7 +19,7 @@ public partial class IslandGrass(IslandShape shape) : Node3D
     /// <summary>What grows on an island that is like no land, and in which colors.</summary>
     private readonly (float Grows, (GrassField.Growth What, float Size, float Bright, float Share)[] Kinds)? _own = shape?.Nature is { } nature
         ? (nature.Below.Grows, [.. nature.Below.Kinds.Select(k => ((GrassField.Growth)k.What, k.Size, 1f, k.Share)), .. Sward.On || nature.Blades.Grows < 0.3f ? [] : new[] { (GrassField.Growth.Grass, 0.85f, 1f, 1f) }]) : null;
-    private readonly Material _look = shape?.Nature is { } its ? Look.Material("grass", ("pictures", Art.Arts.Stack("tufts")), ("far_fade", Range), ("rides", true), ("dye", its.Grass.ToGodot() * 4f), ("petals", its.Petals.ToGodot()), ("gleam", HangView.Gleam(shape)), ("dyed", its.Strange ? 0.85f : 0.01f)) : Look1;
+    private readonly Material _look = shape?.Nature is { } its ? Look.Material("grass", ("pictures", Art.Arts.Stack("tufts")), ("far_fade", Range), ("rides", true), ("dye", its.Grass.ToGodot() * 4f), ("petals", its.Petals.ToGodot()), ("gleam", shape.Landform is Landform.Hanging or Landform.Spores ? HangView.Gleam(shape) : Vector3.Zero), ("dyed", its.Strange ? 0.85f : 0.01f)) : Look1;
 
     public IslandGrass() : this(null!) { }
 

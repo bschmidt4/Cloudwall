@@ -1178,7 +1178,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         : _session.Terrain.Land.BiomeAt((int)MathF.Floor(_session.Here.X), (int)MathF.Floor(_session.Here.Z));
 
     /// <summary>Whether the air is what poisons them. The server decides the same way.</summary>
-    private bool BreathesPoison(double tick) => _session is { Predicted.Frame: 0 or >= ShipFrame.FirstId, Here: var at, Terrain: { } map } && map.Flora.Air.Holds(at, _session.SkyOver(Biome.Swamp, tick).Swell)
+    private bool BreathesPoison(double tick) => _session.Predicted.Frame != 0 && _islands.Of(_session.Predicted.Frame)?.Shape?.Foul(_session.Predicted.Position) == true
+        && _session.Vitals?.Effect != Effect.Breathing && !_session.Pack.Worn.Any(s => !s.Empty && _session.Data.KindOf(s).Filters) || _session is { Predicted.Frame: 0 or >= ShipFrame.FirstId, Here: var at, Terrain: { } map } && map.Flora.Air.Holds(at, _session.SkyOver(Biome.Swamp, tick).Swell)
         && at.Y > map.StandingHeightAt(at.X, at.Z) - 1f && _session.Vitals?.Effect != Effect.Breathing && !_session.Pack.Worn.Any(s => !s.Empty && _session.Data.KindOf(s).Filters);
 
     /// <summary>The announced weather they were last told about.</summary>

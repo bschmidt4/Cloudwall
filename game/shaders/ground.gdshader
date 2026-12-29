@@ -19,6 +19,8 @@ uniform float burned = 0.0;
 // What shines there at night, and how much moss grows on steep rock
 uniform vec3 gleam = vec3(0.0);
 uniform float moss = 0.0;
+// A shaft in the middle: how wide it is, and how deep
+uniform vec2 shaft = vec2(0.0);
 // The vertices of the land say where a road is in red, and where water is that is too far away to be drawn in green.
 varying vec3 world;
 varying vec3 up;
@@ -140,9 +142,19 @@ void fragment() {
 		meadow *= 1.0 - black;
 		EMISSION += vec3(1.0, 0.24, 0.03) * max(hot.r, hot.g * 0.7) * black * smoothstep(0.78, 1.02, vnoise(world.xz * 9.0) * 0.8 + vnoise(world.xz * 2.1 + TIME * 0.25) * 0.4) * 0.9;
 	}
+	// How far down in a shaft it is, from 0 to 1. Each layer of rock has a color of its own.
+	float down = shaft.y > 0.0 && length(world.xz) < shaft.x * 1.15 ? clamp((-world.y - 2.0) / shaft.y, 0.0, 1.0) : 0.0;
+	if (down > 0.0) {
+		float wavy = world.y + 1.6 * vnoise(world.xz * 0.12), layer = floor(wavy * 0.42);
+		float band = 0.72 + 0.6 * hash21(vec2(layer, 3.0));
+		vec3 deep = mix(mix(vec3(1.15, 0.92, 0.72), vec3(0.62, 0.95, 0.72), smoothstep(0.25, 0.42, down)), vec3(0.62, 0.58, 1.05), smoothstep(0.6, 0.78, down));
+		vec3 stone = vec3(dot(c, vec3(0.3, 0.6, 0.1))) * deep * mix(1.0, band, max(cliff, 0.35));
+		c = mix(c, stone * mix(1.5, 0.55, down), smoothstep(0.0, 0.12, down));
+		meadow *= 1.0 - smoothstep(0.0, 0.1, down);
+	}
 	if (gleam.r + gleam.g + gleam.b > 0.0) {
 		// Threads in the ground, and small lights between them
-		float dark = 1.0 - smoothstep(0.5, 0.95, cloud_shade);
+		float dark = max(shaft.y > 0.0 ? 0.0 : 1.0 - smoothstep(0.5, 0.95, cloud_shade), smoothstep(0.35, 0.85, down));
 		if (dark > 0.01) {
 			vec2 p = up.y > 0.6 ? world.xz : vec2(world.x + world.z, world.y);
 			float thread = 1.0 - smoothstep(0.0, 0.05, abs(vnoise(p * 0.55) + vnoise(p * 1.9) * 0.25 - 0.62));

@@ -158,6 +158,81 @@ public class LandformTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void One_can_walk_down_a_shaft_to_both_chests_and_out_again()
+    {
+        var problems = new ConcurrentBag<string>();
+        var some = Some[Landform.Shaft].Take(12).ToList();
+        Parallel.ForEach(some, s =>
+        {
+            var chests = s.Relic!.Chests;
+            Assert.True(s.GroundAt(0f, 0f) < -s.PitDeep + 3f, $"{Name(s)}: only {s.GroundAt(0f, 0f)} deep");
+            foreach (var below in s.Vertices.Skip(s.Vertices.Length / 2).Where(v => new Vector2(v.X, v.Z).Length() < s.PitWide))
+                if (below.Y > s.GroundAt(below.X, below.Z) - 1.5f)
+                    problems.Add($"{Name(s)}: {below} is only {s.GroundAt(below.X, below.Z) - below.Y} below the shaft");
+            // Vines begin at the edge of the wall and hang into the shaft, clear of the ledge.
+            Assert.True(s.Relic.Hangs.Count >= 8, $"{Name(s)}: only {s.Relic.Hangs.Count} vines");
+            foreach (var h in s.Relic.Hangs)
+                if (new Vector2(h.At.X, h.At.Z) is var lip && (s.GroundAt(lip.X, lip.Y) is var g && MathF.Abs(g - h.At.Y) > 0.4f || lip + h.Way * 3f is var under && s.GroundAt(under.X, under.Y) > h.At.Y - h.Length))
+                    problems.Add($"{Name(s)}: a vine at {h.At} isn't at the edge");
+            // A fall doesn't count as a way, so it also has to be possible from below to the top.
+            var wind = s.Site(SiteKind.Wind).At;
+            var out1 = From(s, new Vector2(chests[0].At.X + 2.2f, chests[0].At.Z));
+            if (!out1.Reached(wind, s.Radius * 0.2f, 6f))
+                problems.Add($"{Name(s)}: no way out");
+            var down = From(s, new Vector2(wind.X, wind.Z));
+            foreach (var chest in chests)
+                if (!down.Reached(chest.At, 1.4f, 0.9f))
+                    problems.Add($"{Name(s)}: no way to {chest.At}");
+        });
+        foreach (string p in problems)
+            output.WriteLine(p);
+        Assert.True(some.Count >= 6);
+        Assert.Empty(problems);
+    }
+
+    [Fact]
+    public void A_root_leads_up_to_the_chest_on_the_largest_mushroom()
+    {
+        var problems = new ConcurrentBag<string>();
+        var some = Some[Landform.Spores].Take(12).ToList();
+        Parallel.ForEach(some, s =>
+        {
+            var chest = s.Relic!.Chests.Single();
+            var at = new Vector2(chest.At.X, chest.At.Z);
+            if (!Enumerable.Range(0, 4).Any(i => at + new Vector2(MathF.Sin(i * 1.57f), MathF.Cos(i * 1.57f)) * 6f is var from && float.IsFinite(s.GroundAt(from.X, from.Y)) && From(s, from).Reached(chest.At, 1.4f, 0.9f)))
+            {
+                var walkers = Enumerable.Range(0, 4).Select(i => at + new Vector2(MathF.Sin(i * 1.57f), MathF.Cos(i * 1.57f)) * 6f).Where(f => float.IsFinite(s.GroundAt(f.X, f.Y))).Select(f => From(s, f)).ToList();
+                var steps = s.Relic.Solids.Where(b => b.Size.Y == 0.6f || MathF.Abs(b.Size.X - 1.615f) < 0.02f).ToList();
+                string way = string.Concat(steps.Select(b => walkers.Exists(w => w.Reached(b.Center + new Vector3(0f, 0.3f, 0f), 0.5f, 0.6f)) ? "#" : "."));
+                int gap = way.LastIndexOf('#') + 1;
+                problems.Add($"{Name(s)}: no way up to {chest.At}, {way} {(gap < steps.Count ? steps[gap].Center - chest.At : default)}");
+            }
+        });
+        foreach (string p in problems)
+            output.WriteLine(p);
+        Assert.True(some.Count >= 5);
+        Assert.Empty(problems);
+    }
+
+    [Fact]
+    public void The_air_is_poison_between_mushrooms_but_not_above_it_where_people_land_or_in_a_cave()
+    {
+        foreach (var s in Some[Landform.Spores])
+        {
+            foreach (var air in s.Relic!.Airs)
+            {
+                Assert.True(s.Foul(air.At), Name(s));
+                Assert.False(s.Foul(air.At + new Vector3(0f, BadAir.Depth + 0.5f, 0f)));
+                Assert.False(s.Foul(air.At + new Vector3(air.Radius + 0.5f, 0f, 0f)) && s.Relic.Airs.Count == 1);
+            }
+            foreach (var site in s.Sites)
+                Assert.False(s.Foul(site.At), $"{Name(s)}: {site}");
+        }
+        Assert.Contains(Some[Landform.Spores], s => s.Relic!.Airs.Count >= 3);
+        Assert.All(Some[Landform.Cave], s => Assert.False(s.Foul(s.Heart)));
+    }
+
+    [Fact]
     public void Lava_stands_in_the_crater_of_a_volcano_and_nothing_grows_there()
     {
         foreach (var s in Some[Landform.Volcano])

@@ -14,7 +14,7 @@ public partial class HangView : Node3D
 
     /// <summary>What everything shines in there at night. From turquoise to violet, which shows best.</summary>
     public static Vector3 Gleam(IslandShape shape) =>
-        shape.Landform != Landform.Hanging ? Vector3.Zero : Color.FromHsv(0.47f + 0.36f * new Random((int)shape.Seed + 5).NextSingle(), 0.65f, 1f).SrgbToLinear() is var c ? new Vector3(c.R, c.G, c.B) : default;
+        shape.Landform is not (Landform.Hanging or Landform.Shaft or Landform.Spores) ? Vector3.Zero : Color.FromHsv(0.47f + 0.36f * new Random((int)shape.Seed + 5).NextSingle(), 0.65f, 1f).SrgbToLinear() is var c ? new Vector3(c.R, c.G, c.B) : default;
 
     public HangView(IslandShape shape)
     {
@@ -36,6 +36,9 @@ public partial class HangView : Node3D
                     float t = r / (float)rows, down = t * hang.Length;
                     // First over the edge, and from there on straight down
                     var middle = hang.At.ToGodot() + out1 * (0.25f + lean * (1f - MathF.Exp(-down * 1.4f))) + side * MathF.Sin(down * 0.8f + own * 9f) * 0.12f + Vector3.Down * down;
+                    // Walls of a shaft lean, so these lie on them.
+                    for (int k = 0; k < 25 && shape.Landform == Landform.Shaft && shape.GroundAt(middle.X, middle.Z) > middle.Y - 0.12f; k++)
+                        middle += out1 * 0.12f;
                     foreach (int s in new[] { -1, 1 })
                     {
                         points.Add(middle + across * s * hang.Wide * 0.5f);

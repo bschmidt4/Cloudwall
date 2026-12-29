@@ -26,10 +26,10 @@ public sealed partial class IslandShape
         {
             var dice = DiceFor(12, i);
             // A cave needs level ground all around it.
-            bool hollow = i == 0 && Landform == Landform.Cave;
+            bool hollow = i == 0 && Landform is Landform.Cave or Landform.Spores;
             for (int tries = 0; tries < 200; tries++)
             {
-                float far = Radius * (Landform == Landform.Volcano ? dice.Between(0.6f, 0.76f) : i == 0 ? dice.Between(0f, 0.25f) : dice.Between(0.3f, 0.72f));
+                float far = Radius * (Landform is Landform.Volcano or Landform.Shaft ? dice.Between(0.6f, 0.76f) : i == 0 ? dice.Between(0f, 0.25f) : dice.Between(0.3f, 0.72f));
                 (float sin, float cos) = MathF.SinCos(dice.Between(0f, MathF.Tau));
                 if (_shaped)
                     far = MathF.Min(far, EdgeAt(sin, cos) - 8f);

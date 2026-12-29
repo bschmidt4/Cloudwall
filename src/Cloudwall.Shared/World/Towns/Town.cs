@@ -165,6 +165,8 @@ public sealed class Town
     public IReadOnlyList<Crag> Crags { get; init; } = [];
     /// <summary>Vines and thin falls of water that hang from those.</summary>
     public IReadOnlyList<Hang> Hangs { get; init; } = [];
+    /// <summary>Where the air is poison. Ask <see cref="IslandShape.Foul"/>.</summary>
+    public IReadOnlyList<BadAir.Hollow> Airs { get; init; } = [];
 
     /// <summary>Whether nothing was built this close to a place.</summary>
     public bool Clear(Vector2 at, float away)

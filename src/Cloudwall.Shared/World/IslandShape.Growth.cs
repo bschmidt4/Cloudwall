@@ -28,7 +28,7 @@ public sealed partial class IslandShape
     /// <summary>What is left of the ruins, all buildings, the vault, everything that belongs to its puzzle, and the chests. Not the door of the vault. Solid, and nobody can see or strike through.</summary>
     public IReadOnlyList<SolidBox> Walls => _walls.Value;
     /// <summary>One in each ruin, and some in buildings. That in the vault is not among them.</summary>
-    public IReadOnlyList<ChestSpot> Chests => Town?.Chests ?? (Landform == Landform.Hanging && Relic is { Chests.Count: > 0 } relic ? [.. _ruins.Value.Chests, .. relic.Chests] : _ruins.Value.Chests);
+    public IReadOnlyList<ChestSpot> Chests => Town?.Chests ?? (Landform >= Landform.Hanging && Relic is { Chests.Count: > 0 } relic ? [.. _ruins.Value.Chests, .. relic.Chests] : _ruins.Value.Chests);
 
     /// <summary>Branches, stones and plants to pick, picked or not.</summary>
     public IReadOnlyList<Prop> Small(WildRules? wild)
@@ -69,7 +69,7 @@ public sealed partial class IslandShape
     }
 
     /// <summary>Whether something could grow there: nothing was built, no water runs, and neither fire nor lava is close.</summary>
-    public bool Fertile(Vector2 at, float away) => (Landform != Landform.Volcano || at.Length() > Radius * 0.33f) && Unbuilt(at, away) && !ByCove(at, away - 0.4f) && (_stream.Length == 0 || (Wonders.Stream == StreamKind.Lava ? !ByStream(at, 2.5f) : float.IsNaN(StreamAt(at.X, at.Y, out _)))) && Embers?.Squares.ContainsKey(Wildfire.SquareAt(at.X, at.Y)) != true;
+    public bool Fertile(Vector2 at, float away) => (Landform != Landform.Volcano || at.Length() > Radius * 0.33f) && (Landform != Landform.Shaft || at.Length() > PitWide * 1.12f) && Unbuilt(at, away) && !ByCove(at, away - 0.4f) && (_stream.Length == 0 || (Wonders.Stream == StreamKind.Lava ? !ByStream(at, 2.5f) : float.IsNaN(StreamAt(at.X, at.Y, out _)))) && Embers?.Squares.ContainsKey(Wildfire.SquareAt(at.X, at.Y)) != true;
 
     private bool RootedNear(Vector2 at, float reach)
     {

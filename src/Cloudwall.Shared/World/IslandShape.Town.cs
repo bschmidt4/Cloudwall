@@ -63,6 +63,15 @@ public sealed partial class IslandShape
             return Landform.None;
         if (Wonders.Stream == StreamKind.Lava)
             return Landform.Volcano;
+        var strange = DiceFor(44, 0);
+        if (Wonders is { Stream: StreamKind.None, Burns: false })
+            switch (strange.Next(100))
+            {
+                case < 7 when nature.Full >= Fullness.Sparse:
+                    return Landform.Shaft;
+                case >= 7 and < 17 when Overgrown(nature):
+                    return Landform.Spores;
+            }
         var dice = DiceFor(43, 0);
         return dice.Next(100) switch
         {
@@ -83,6 +92,15 @@ public sealed partial class IslandShape
             carver.Islets(way => EdgeAt(way.X, way.Y), _stream.Length > 0 ? _stream[^1].At : null);
         else if (Landform == Landform.Hanging)
             carver.Hanging(way => EdgeAt(way.X, way.Y), _stream.Length > 0 ? _stream[^1].At : null);
+        else if (Landform == Landform.Shaft)
+            carver.Shaft(OnPit, PitTurns - 0.4f, PitWide, PitDeep);
+        else if (Landform == Landform.Spores)
+        {
+            // The cave first, as the rest finds room around it
+            foreach (var chest in _ruins.Value.Chests.Take(1))
+                carver.Cave(chest.At, chest.Yaw);
+            carver.Spores((at, room) => Sites.All(s => Vector2.Distance(at, Flat(s.At)) > s.Radius + room + 2f) && EdgeAt(at.X / MathF.Max(0.01f, at.Length()), at.Y / MathF.Max(0.01f, at.Length())) > at.Length() + room, Math.Clamp((int)(Radius / 8f), 6, 16));
+        }
         else if (Landform == Landform.Cave && _ruins.Value.Chests.Any(c => carver.Cave(c.At, c.Yaw)))
             return carver.Done();
         else
@@ -153,7 +171,7 @@ public sealed partial class IslandShape
     {
         var dice = DiceFor(10, 0);
         (float sin, float cos) = MathF.SinCos(dice.Between(0f, MathF.Tau));
-        float far = Radius * (Landform == Landform.Volcano ? dice.Between(0.62f, 0.72f) : dice.Between(0.3f, 0.6f));
+        float far = Radius * (Landform is Landform.Volcano or Landform.Shaft ? dice.Between(0.62f, 0.72f) : dice.Between(0.3f, 0.6f));
         if (_shaped)
             far = MathF.Min(far, EdgeAt(sin, cos) - 10f);
         Vector2 at = new(MathF.Round(sin * far * 4f) / 4f, MathF.Round(cos * far * 4f) / 4f);

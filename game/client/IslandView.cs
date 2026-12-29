@@ -116,6 +116,15 @@ public partial class IslandView : Node3D
             top.SetShaderParameter("scorch", scorch);
             top.SetShaderParameter("scorch_span", span);
         }
+        if (shape.Landform == Landform.Shaft)
+        {
+            top.SetShaderParameter("shaft", new Vector2(shape.PitWide, shape.PitDeep));
+            // The crystals at its end light it.
+            for (int i = 0; i < 5; i++)
+                AddChild(new OmniLight3D { Position = new Vector3(MathF.Sin(i * Mathf.Tau / 5f + 0.4f) * 4.4f, 2.6f - shape.PitDeep, MathF.Cos(i * Mathf.Tau / 5f + 0.4f) * 4.4f), LightColor = new Color(HangView.Gleam(shape).X, HangView.Gleam(shape).Y, HangView.Gleam(shape).Z).LinearToSrgb(), OmniRange = 17f, LightEnergy = 1.6f });
+        }
+        if (shape.Landform is Landform.Shaft or Landform.Spores)
+            top.SetShaderParameter("gleam", HangView.Gleam(shape));
         if (shape.Landform == Landform.Hanging)
         {
             top.SetShaderParameter("gleam", HangView.Gleam(shape));
@@ -140,7 +149,9 @@ public partial class IslandView : Node3D
         {
             AddChild(new TownView(relic));
             foreach (var crag in relic.Crags)
-                AddChild(new MeshInstance3D { Mesh = Rock(crag), MaterialOverride = top });
+                AddChild(new MeshInstance3D { Mesh = Rock(crag), MaterialOverride = Skinned(shape, crag, top) });
+            foreach (var air in relic.Airs)
+                AddChild(PoisonAir.Build(((int)air.At.X, (int)air.At.Z), air));
             if (relic.Hangs.Count > 0)
                 AddChild(new HangView(shape));
         }
@@ -155,7 +166,7 @@ public partial class IslandView : Node3D
             AddChild(new FireField(embers, paints: false));
         if (shape.Nature is { Drift: not Drift.None })
             AddChild(new Drifting(shape.Nature, radius));
-        else if (shape is { Landform: Landform.Hanging, Nature: { } dark })
+        else if (shape is { Landform: Landform.Hanging or Landform.Spores or Landform.Shaft, Nature: { } dark })
             AddChild(new Drifting(dark, radius, Drift.Motes));
         foreach (var p in shape.Rooted)
             Grow(p, shape.Biome, shape.Landform == Landform.Hanging && shape.SortOf(p) is { } own1 ? own1 with { Glow = true } : shape.SortOf(p));
@@ -218,6 +229,23 @@ public partial class IslandView : Node3D
             return new Vector4(nature.Grass.X, nature.Grass.Y, nature.Grass.Z, nature.Blades.Grows);
         var (tint, blades, _) = LandColors.GrassOf(shape.Biome);
         return new Vector4(tint.R, tint.G, tint.B, blades.Grows);
+    }
+
+    /// <summary>The material for a rock, or for something alive that is as large as one.</summary>
+    private static Material Skinned(IslandShape shape, Crag crag, Material ground)
+    {
+        var gleam = HangView.Gleam(shape);
+        var random = new Random((int)shape.Seed + (int)(crag.Points[0].X * 64f));
+        switch (crag.Skin)
+        {
+            case CragSkin.Mushroom:
+                // The first row goes around the stem.
+                var middle = crag.Points.Take(28).Aggregate(NVector3.Zero, (sum, p) => sum + p) / 28f;
+                float close = new Random((int)shape.Seed + 9).NextSingle() + random.NextSingle() * 0.16f;
+                return Look.Material("mushroom", ("cap", Color.FromHsv(close - MathF.Floor(close), 0.72f, 0.8f)), ("gleam", gleam), ("stands", new Vector2(middle.X, middle.Z)));
+            default:
+                return ground;
+        }
     }
 
     /// <summary>Drawn like the ground, so grass grows on whatever of it is level.</summary>

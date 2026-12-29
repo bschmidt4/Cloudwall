@@ -126,6 +126,10 @@ public sealed partial class IslandShape : IFooting
             (Outline, _deep, _cliff) = (Outline.Small, 0.62f, 0f);
         else if (Landform == Landform.Volcano)
             (Outline, _cliff, Style) = (Outline.Round, 0f, IslandStyle.Rolling);
+        else if (Landform == Landform.Shaft)
+            (Outline, _cliff, Style, Depth) = (Outline.Round, 0f, IslandStyle.Rolling, PitDeep * 1.3f + 9f);
+        else if (Landform == Landform.Spores)
+            (_cliff, Style) = (0f, IslandStyle.Rolling);
         if (Style == IslandStyle.Spires)
         {
             float larger = MathF.Max(1f, radius / Usual);
@@ -169,6 +173,9 @@ public sealed partial class IslandShape : IFooting
         var vertices = new List<Vector3>();
         for (int side = 0; side < 2; side++)
         {
+            // A shaft is deepest in the middle, so the rock below has to know of it from there on.
+            if (side == 1 && Landform == Landform.Shaft)
+                low = vertices.Min(v => v.Y);
             vertices.Add(Snap(new Vector3(0, side == 0 ? TopAt(0, 0) : _shaped ? MathF.Min(Below(0f, 0f, 0f, 0f), low - 2.5f) : -Depth, 0)));
             int rings = side == 0 ? Rings : Under;
             if (_shaped)
@@ -241,7 +248,7 @@ public sealed partial class IslandShape : IFooting
     }
 
     /// <summary>The ground without any sites.</summary>
-    private float Wild(float x, float z) => !Follows ? Formed(x, z) : Landform == Landform.Volcano ? Formed(x, z) * Math.Clamp(MathF.Sqrt(x * x + z * z) / (Radius * 0.58f), 0.15f, 1f) + Cone(x, z) : Formed(x, z) + Cliffs(x, z);
+    private float Wild(float x, float z) => !Follows ? Formed(x, z) : Landform == Landform.Volcano ? Formed(x, z) * Math.Clamp(MathF.Sqrt(x * x + z * z) / (Radius * 0.58f), 0.15f, 1f) + Cone(x, z) : Landform == Landform.Shaft ? Pit(x, z, Formed(x, z)) : Formed(x, z) + Cliffs(x, z);
 
     private float Formed(float x, float z) => Nature is { } nature ? Bare(x, z) * nature.Relief + Swell(x, z) : Bare(x, z);
 

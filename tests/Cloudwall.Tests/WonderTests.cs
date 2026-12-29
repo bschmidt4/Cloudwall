@@ -199,6 +199,20 @@ public sealed class WonderTests
     }
 
     [Fact]
+    public void Air_full_of_spores_poisons_whoever_breathes_it_and_nobody_beside_it()
+    {
+        var (s, ann, island) = Visit(i => i.Relic is { Airs.Count: > 0 });
+        var air = island.Shape.Relic!.Airs[0];
+        Put(s, ann, island, new Vector2(island.Shape.Site(SiteKind.Wind).At.X + 3f, island.Shape.Site(SiteKind.Wind).At.Z));
+        s.Run(60);
+        Assert.Equal(0f, s.Server.VitalsOf(ann.LocalId).Poison);
+        // Not inside of the stem
+        Put(s, ann, island, Flat(air.At) + new Vector2(4.5f, 0f));
+        s.Run(60);
+        Assert.True(s.Server.VitalsOf(ann.LocalId).Poison > 0f);
+    }
+
+    [Fact]
     public void Everyone_jumps_higher_where_everything_weighs_less()
     {
         float Leap(bool light)

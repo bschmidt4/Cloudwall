@@ -202,6 +202,54 @@ public sealed partial class IslandShape
         return far < crater ? up - MathF.Max(4.5f, crater * 0.45f) * Smooth((1f - far / crater) * 1.8f) : up;
     }
 
+    /// <summary>How wide a shaft is from its middle, how deep, and how many times the way down goes around.</summary>
+    public float PitWide => Math.Clamp(Radius * 0.34f, 15f, 46f);
+    private int PitTurns => PitWide < 21f ? 2 : 3;
+    private float PitDrop => PitWide * 1.45f / PitTurns;
+    public float PitDeep => (PitTurns - 0.3f) * PitDrop;
+    private float PitFloor => 6.5f / PitWide;
+    private const float PitWall = 0.28f;
+
+    /// <summary>A shaft with a ledge that winds down along its wall: the way in and out.</summary>
+    private float Pit(float x, float z, float land)
+    {
+        float part = MathF.Sqrt(x * x + z * z) / PitWide;
+        if (part >= 1.3f)
+            return land;
+        land *= Smooth((part - 0.6f) / 0.65f);
+        if (part >= 1f)
+            return land;
+        float turn = MathF.Atan2(x, z) / MathF.Tau;
+        turn -= MathF.Floor(turn);
+        float Way(float at)
+        {
+            float round = (1f - at) / (1f - PitFloor) * PitTurns + turn, whole = MathF.Floor(round);
+            return Math.Clamp(-(whole - 1f + Smooth((round - whole) / PitWall) - turn) * PitDrop, -PitDeep, 0f);
+        }
+        return land + (part > PitFloor ? Way(part) : float.Lerp(-PitDeep, Way(PitFloor), Smooth((part / PitFloor - 0.82f) / 0.18f)));
+    }
+
+    /// <summary>A place on that ledge.</summary>
+    /// <param name="around">How many times around from where it starts.</param>
+    /// <param name="across">From 0 at the wall to 1 at the edge.</param>
+    private Vector2 OnPit(float around, float across)
+    {
+        float turn = 1f - (around - MathF.Floor(around)), whole = MathF.Floor(around) + 1f + PitWall + across * (1f - PitWall), part = 1f - (whole - turn) / PitTurns * (1f - PitFloor);
+        (float sin, float cos) = MathF.SinCos(turn * MathF.Tau);
+        return new Vector2(sin, cos) * part * PitWide;
+    }
+
+    /// <summary>Whether the air is poison there. It isn't inside of a cave.</summary>
+    /// <param name="feet">From the middle of the island.</param>
+    public bool Foul(Vector3 feet)
+    {
+        if (Landform != Landform.Spores || Relic is not { Airs.Count: > 0 } relic)
+            return false;
+        var at = Flat(feet);
+        return relic.Airs.Any(a => Vector2.DistanceSquared(at, Flat(a.At)) < a.Radius * a.Radius) && feet.Y - GroundAt(at.X, at.Y) is > -1f and < BadAir.Depth
+            && !Sites.Any(s => s.Kind == SiteKind.Chest && s.Radius > 5f && Vector2.Distance(at, Flat(s.At)) < 9f);
+    }
+
     /// <summary>Where nothing grows, the land itself has to be worth a look: broad swells with a crest.</summary>
     private float Swell(float x, float z) =>
         _shaped && Nature is { Full: <= Fullness.Sparse } ? Radius * 0.075f * (1f - 2f * MathF.Abs(_noise.Fractal(x * 1.5f / Radius + 300f, z * 1.5f / Radius, 2))) : 0f;
@@ -216,7 +264,7 @@ public sealed partial class IslandShape
     private (Vector2, float, float, float)[] PeaksOf()
     {
         var dice = DiceFor(42, 0);
-        int many = Landform is Landform.Volcano or Landform.Islets or Landform.Hanging ? 0 : dice.Next(10) switch { < 2 => 0, < 6 => 1, < 9 => 2, _ => 3 };
+        int many = Landform is Landform.Volcano or Landform.Islets or >= Landform.Hanging ? 0 : dice.Next(10) switch { < 2 => 0, < 6 => 1, < 9 => 2, _ => 3 };
         var all = new List<(Vector2 At, float High, float Wide, float Turn)>();
         var lesser = new List<(Vector2 At, float High, float Wide, float Turn)>();
         bool Kept(Vector2 at, float room) => Sites.Any(s => s.Kind != SiteKind.Town && Vector2.Distance(at, Flat(s.At)) < s.Radius + room);
