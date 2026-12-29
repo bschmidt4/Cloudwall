@@ -234,7 +234,10 @@ public sealed partial class GameServer
         UpdateLuck();
         Echo();
         foreach (var p in _players.Values)
+        {
+            KeepSomewhere(p);
             p.Record(CurrentTick);
+        }
         SpreadFires();
         FlyArrows();
         UpdateCreatures();
@@ -578,10 +581,32 @@ public sealed partial class GameServer
         Rest(p);
     }
 
+    private static bool IsSomewhere(in MoveState state) => float.IsFinite(state.Position.LengthSquared()) && float.IsFinite(state.Velocity.LengthSquared());
+
+    /// <summary>Nobody may be at a place that is no number: it could not be saved, and whoever they touch would be nowhere too. They go back to where they last were.</summary>
+    private void KeepSomewhere(ServerPlayer p)
+    {
+        if (IsSomewhere(p.State) && float.IsFinite(p.World.LengthSquared()))
+        {
+            p.Last = (p.State.Frame, p.State.Position);
+            return;
+        }
+        Console.Error.WriteLine($"{p.Name} was nowhere, at {p.State.Position} in {p.State.Frame} with {p.State.Velocity} and {p.State.Flags}, and is back at {p.Last}");
+        LetGo(p);
+        p.Soars = null;
+        if (p.Last is not var (frame, at) || !Frames.Has(frame))
+            Spawn(p);
+        else
+        {
+            p.State = new MoveState { Frame = frame, Position = at, Stamina = p.State.MostStamina };
+            p.World = PlaceOf(p);
+        }
+    }
+
     /// <summary>Puts a player back where they logged out, if that place still exists.</summary>
     private bool TryReturn(ServerPlayer p, MoveState state, float groundThen)
     {
-        if (!Frames.Has(state.Frame))
+        if (!Frames.Has(state.Frame) || !IsSomewhere(state))
             return false;
         if (state.Frame == 0 && _terrain != null)
         {
@@ -857,7 +882,10 @@ public sealed partial class GameServer
     {
         if (p.StepsPlayed < RememberAfterTicks && !p.LeftAMark && _book.Find(p.Key) == null)
             return;
+        KeepSomewhere(p);
         var state = Landing(p);
+        if (!IsSomewhere(state))
+            state = p.State;
         float ground = state.Frame == 0 && _terrain != null
             ? _terrain.Map.StandingHeightAt(state.Position.X, state.Position.Z) : float.NaN;
         _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, state, ground, p.SavedPack, p.SavedKnown, p.Vitals, p.Sleep, p.BedReady, p.Powers, p.ClanReady, p.SavedJobs, p.Guise.Figure, p.Identity, p.Guise));

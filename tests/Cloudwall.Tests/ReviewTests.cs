@@ -331,6 +331,20 @@ public sealed class ReviewTests : IDisposable
         Assert.DoesNotContain(drop, boss.Objects.Keys);
     }
 
+    /// <summary>A save can't hold that, and the server stops when saving fails.</summary>
+    [Fact]
+    public void Whoever_is_nowhere_goes_back_to_where_they_were()
+    {
+        var land = GatherTests.Land.Starts[0];
+        var s = new GatherTests.Session(new System.Numerics.Vector3(land.X, GatherTests.Land.HeightAt((int)land.X, (int)land.Z) + 0.1f, land.Z), data: LivingTests.Real);
+        var ann = s.Join("Ann");
+        s.Run(20);
+        var before = s.Server.StateOf(ann.LocalId)!.Value.Position;
+        s.Server.MoveTo(ann.LocalId, before with { Y = float.NaN });
+        s.Run(20);
+        Assert.InRange(System.Numerics.Vector3.Distance(before, s.Server.StateOf(ann.LocalId)!.Value.Position), 0f, 0.5f);
+    }
+
     [Theory]
     [InlineData("127.0.0.1", "127.0.0.1", 7777)]
     [InlineData(" example.org:7800 ", "example.org", 7800)]

@@ -37,6 +37,8 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public bool God;
     /// <summary>Where they fly freely, through everything, or null. For testing only.</summary>
     public Vector3? Soars;
+    /// <summary>Where they were at the end of the last tick, measured from what they were on.</summary>
+    public (ushort Frame, Vector3 At)? Last;
     /// <summary>Whom they watch unseen, or null, and where they were before that.</summary>
     public ServerPlayer? Watches;
     public (MoveState State, float Ground) WatchesFrom;
