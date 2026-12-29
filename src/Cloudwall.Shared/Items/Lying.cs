@@ -115,7 +115,7 @@ public static class Lying
     private static Vector3 Found(in Find find) => find.Family switch
     {
         FindSort.Fruit => new(0.46f, 0.46f, 0.46f),
-        FindSort.Spear => new(0.32f, 0.07f, find.Reach * 0.9f - 0.69f),
+        FindSort.Spear => new(0.24f, 0.06f, find.Reach * 0.9f - 0.69f),
         FindSort.Club => new(0.32f, 0.17f, find.Reach * 0.55f - 0.23f),
         FindSort.Bow => new(0.26f, 0.06f, 1.4f),
         FindSort.Shield => new(0.67f, 0.18f, 0.8f),
