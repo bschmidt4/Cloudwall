@@ -44,14 +44,15 @@ public static partial class Locomotion
     {
         if (s.Gliding && (s.Glider == 0 || s.Down > 0 || s.Burden != Burden.None))
             s.Set(MoveFlags.Gliding, false);
-        if (!jump || s.Glider == 0 || s.Down > 0 || s.Stagger > 0 || !s.Gliding && s.Has(MoveFlags.Exhausted) || s.AirTicks <= JumpGraceTicks)
-            return false;
-        // A jump above burning grass is enough, as the air there carries them up at once.
-        if (!s.Gliding && world.Sweep(feet, new Vector3(0f, -LeastGlideHeight, 0f), out _) && frames.HotAirAt(feet, tick) <= 0f)
+        if (!jump || s.Glider == 0 || s.Down > 0 || s.Stagger > 0 || s.AirTicks <= JumpGraceTicks || !s.Gliding && !MayOpen(s, feet, world, frames, tick))
             return false;
         s.Set(MoveFlags.Gliding, !s.Gliding);
         return true;
     }
+
+    /// <summary>Whether a glider would open up here. A jump above burning grass is enough, as the air there carries them up at once.</summary>
+    private static bool MayOpen(in MoveState s, Vector3 feet, ICollisionWorld world, FrameTable frames, double tick) => s.Glider > 0 && !s.Has(MoveFlags.Exhausted)
+        && (!world.Sweep(feet, new Vector3(0f, -LeastGlideHeight, 0f), out _) || frames.HotAirAt(feet, tick) > 0f);
 
     /// <summary>The speed of someone who hangs from a glider.</summary>
     private static (Vector3 Horizontal, float Vertical) Glide(ref MoveState s, Vector3 feet, float vertical, Vector2 move, Vector3 direction, float yaw, FrameTable frames, double tick)

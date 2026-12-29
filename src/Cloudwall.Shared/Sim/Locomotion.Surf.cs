@@ -26,30 +26,35 @@ public static partial class Locomotion
 
     /// <summary>Whether what someone does now can go on, or begin, on a shield under their feet.</summary>
     private static bool MaySurf(in MoveState s, float depth) => s is { Guard: Guard.Shield, Burden: Burden.None, Down: 0, Stagger: 0, Climbing: false, Swimming: false, Gliding: false, Rope: 0f, Speared: 0, Dodge: 0 }
-        && depth <= SurfDepth && !Deed.Handless(s.Now) && !s.Under(Spell.Soar) && !s.Under(Spell.Dash) && !s.Under(Spell.Ram) && !s.Under(Spell.Skywalk) && !s.Under(Spell.Slam) && !s.Under(Hex.Frozen) && !s.Under(Hex.Adrift);
+        && depth <= SurfDepth && !Deed.Handless(s.Now) && !s.Under(Spell.Soar) && !s.Under(Spell.Dash) && !s.Under(Spell.Ram) && !s.Under(Spell.Skywalk) && !s.Under(Spell.Slam)
+        // Those fall slowly, or walk on water, and need their own feet for that.
+        && !s.Under(Spell.Feather) && !s.Under(Spell.Tread) && !(s.HexFor > 0 && s.Hex is Hex.Frozen or Hex.Adrift or Hex.Rooted or Hex.Slowed or Hex.Heavy);
 
     /// <summary>
     /// Whoever jumps while they hold a shield up and move lands on it, and slides wherever the ground goes down. Returns whether they did in this step. Otherwise it has yet to
     /// be taken in the usual way.
     /// </summary>
-    private static bool Surf(ref MoveState s, in PlayerInput input, Vector3 direction, bool jump, float depth, ref Vector3 feet, ICollisionWorld world, FrameTable frames)
+    /// <param name="leaves">Whether they do something now that they can only do on their own feet, or in the air.</param>
+    private static bool Surf(ref MoveState s, in PlayerInput input, Vector3 direction, bool jump, bool leaves, float depth, ref Vector3 feet, ICollisionWorld world, FrameTable frames, double tick)
     {
         const float dt = SimConfig.TickDelta;
         Vector3 horizontal = s.Velocity with { Y = 0f };
-        float speed = horizontal.Length();
+        // Weight slows people on a shield half as much as on foot.
+        float speed = horizontal.Length(), most = SurfMost * s.GlidePace;
         bool grounded = s.Grounded;
         if (!s.Surfing)
         {
-            if (!jump || (input.Buttons & Buttons.Guard) == 0 || !grounded && s.AirTicks > JumpGraceTicks || speed < SurfStart || s.Has(MoveFlags.Exhausted) || !MaySurf(s, depth))
+            if (!jump || leaves || (input.Buttons & Buttons.Guard) == 0 || !grounded && s.AirTicks > JumpGraceTicks || speed < SurfStart || s.Has(MoveFlags.Exhausted) || !MaySurf(s, depth))
                 return false;
             s.Disarm();
             s.Set(MoveFlags.Surfing, true);
             s.Spend(SurfHopCost);
-            horizontal *= MathF.Max(1f, SurfHop / speed);
+            horizontal *= MathF.Max(1f, SurfHop * s.Pace / speed);
             speed = horizontal.Length();
-            (s.Velocity, grounded, s.AirTicks) = (horizontal with { Y = JumpSpeed * 0.7f }, false, byte.MaxValue);
+            (s.Velocity, grounded, s.AirTicks, s.JumpWait) = (horizontal with { Y = JumpSpeed * 0.7f }, false, byte.MaxValue, 0);
+            jump = false;
         }
-        else if (!MaySurf(s, depth) || (input.Buttons & (Buttons.Drop | Buttons.Dodge)) != 0 || !grounded && jump && s.Glider > 0)
+        else if (!MaySurf(s, depth) || (input.Buttons & (Buttons.Drop | Buttons.Dodge)) != 0 || leaves || !grounded && jump && MayOpen(s, feet, world, frames, tick))
         {
             // They step off, and run or glide on from there.
             s.Set(MoveFlags.Surfing, false);
@@ -57,7 +62,9 @@ public static partial class Locomotion
         }
 
         s.Set(MoveFlags.Sprinting, false);
-        s.JumpWait = 0;
+        // As on foot, a jump that is pressed just before they land still counts.
+        if (jump)
+            s.JumpWait = JumpGraceTicks + 1;
         if (speed > 0.1f && direction != Vector3.Zero)
         {
             Vector3 heading = horizontal / speed;
@@ -68,15 +75,18 @@ public static partial class Locomotion
             {
                 // Leaning turns them, less sharply the faster they are.
                 float turn = Turn(MathF.Atan2(-heading.X, -heading.Z), MathF.Atan2(-direction.X, -direction.Z));
-                float most = (grounded ? 2.4f - 1.2f * MathF.Min(1f, speed / SurfMost) : 0.8f) * dt;
-                heading = Forward(MathF.Atan2(-heading.X, -heading.Z) + Math.Clamp(turn, -most, most));
+                float turns = (grounded ? 2.4f - 1.2f * MathF.Min(1f, speed / SurfMost) : 0.8f) * dt;
+                heading = Forward(MathF.Atan2(-heading.X, -heading.Z) + Math.Clamp(turn, -turns, turns));
             }
             horizontal = heading * speed;
         }
         float vertical = s.Velocity.Y;
 
-        if (grounded && jump && !s.Has(MoveFlags.Exhausted))
+        if (s.JumpWait > 0)
+            s.JumpWait--;
+        if (grounded && (jump || s.JumpWait > 0) && !s.Has(MoveFlags.Exhausted))
         {
+            s.JumpWait = 0;
             s.Spend(SurfHopCost);
             (grounded, vertical, s.AirTicks) = (false, JumpSpeed * 0.8f + Math.Clamp(vertical, 0f, 5f), byte.MaxValue);
         }
@@ -88,8 +98,8 @@ public static partial class Locomotion
             bool snow = world.OnSnow(feet);
             horizontal += new Vector3(up.X, 0f, up.Z) * (SurfPull * up.Y * dt);
             speed = horizontal.Length();
-            float rub = ((snow ? SurfRubSnow : SurfRub) * (s.Under(Hex.Slowed) || s.Under(Hex.Heavy) ? 4f : 1f) + (snow ? SurfDragSnow : SurfDrag) * speed * speed + depth * 20f) * dt;
-            horizontal *= speed <= rub ? 0f : MathF.Min(SurfMost, speed - rub) / speed;
+            float rub = ((snow ? SurfRubSnow : SurfRub) + (snow ? SurfDragSnow : SurfDrag) * speed * speed + depth * 20f) * dt;
+            horizontal *= speed <= rub ? 0f : MathF.Min(most, speed - rub) / speed;
             float wanted = horizontal.Length();
             Vector3 before = feet;
             SlideAlongGround(ref feet, ref horizontal, world);
@@ -141,8 +151,8 @@ public static partial class Locomotion
                 // What goes along the slope stays, and what goes into it is lost.
                 flew += up * hard;
                 (horizontal, vertical) = (flew with { Y = 0f }, flew.Y);
-                if (horizontal.Length() > SurfMost)
-                    (horizontal, vertical) = (horizontal * (SurfMost / horizontal.Length()), vertical * (SurfMost / horizontal.Length()));
+                if (horizontal.Length() > most)
+                    (horizontal, vertical) = (horizontal * (most / horizontal.Length()), vertical * (most / horizontal.Length()));
                 if (hard > SurfHardest)
                 {
                     s.Set(MoveFlags.Surfing, false);

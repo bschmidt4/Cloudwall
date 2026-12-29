@@ -196,6 +196,39 @@ public sealed class SurfTests
         Assert.InRange(-s.Position.Z / (i * SimConfig.TickDelta), 3f, Locomotion.SprintSpeed);
     }
 
+    [Theory]
+    [InlineData(Hex.Rooted)]
+    [InlineData(Hex.Slowed)]
+    [InlineData(Hex.Frozen)]
+    public void Hexes_that_hold_people_hold_them_on_a_shield_too(Hex hex)
+    {
+        var world = new Hill(z => z * 0.4f);
+        var s = OnShield(world);
+        for (int i = 0; i < 60; i++)
+            Step(ref s, world);
+        Assert.True(s.Surfing);
+        (s.Hex, s.HexFor) = (hex, 90);
+        for (int i = 0; i < 40; i++)
+            Step(ref s, world, Buttons.Guard);
+        Assert.False(s.Surfing);
+        Assert.InRange(new Vector2(s.Velocity.X, s.Velocity.Z).Length(), 0f, 0.1f);
+    }
+
+    [Fact]
+    public void A_glider_opens_high_up_but_a_jump_close_to_the_ground_is_the_next_hop()
+    {
+        var world = new Hill(z => z > -20f ? 0f : -40f);
+        var s = OnShield(world) with { Glider = 60 };
+        for (int i = 0; i < 60 && !s.Grounded; i++)
+            Step(ref s, world, s.Velocity.Y < -4.5f && !s.Has(MoveFlags.JumpHeld) ? Buttons.Jump : Buttons.None);
+        Step(ref s, world);
+        Assert.True(s is { Surfing: true, Grounded: false, Velocity.Y: > 3f }, $"{s.Flags} {s.Velocity}");
+        for (int i = 0; i < 200 && s.Position.Y > -8f; i++)
+            Step(ref s, world, s.Grounded && i % 2 == 0 ? Buttons.Jump : Buttons.None);
+        Step(ref s, world, Buttons.Jump);
+        Assert.True(s is { Surfing: false, Gliding: true }, $"{s.Flags} at {s.Position}");
+    }
+
     [Fact]
     public void Others_see_it_and_it_survives_the_way_to_the_client()
     {

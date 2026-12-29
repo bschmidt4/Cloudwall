@@ -48,7 +48,7 @@ public partial class CharacterView
         _crouch = Mathf.Clamp(_crouch + _sinks * Mathf.Min(delta, 0.05f), -0.46f, 0f);
         _wobble += delta * (2.2f + over * 0.12f);
         var stance = new Basis(Vector3.Right, _slope * 0.4f * share) * new Basis(Vector3.Back, _rolling * share) * new Basis(Vector3.Up, -Mathf.Pi / 2f * share);
-        _lean.Transform = new Transform3D(stance * _lean.Basis, stance * _lean.Position + new Vector3(0f, (_crouch + SoleHeight) * _size * share, 0f));
+        _lean.Transform = new Transform3D(stance * _lean.Basis, stance * _lean.Position + new Vector3(0f, (_crouch + SoleHeight) * _size * _grown * share, 0f));
     }
 
     private bool _landed;
@@ -70,7 +70,7 @@ public partial class CharacterView
         foreach (var (hip, knee, foot, side) in new[] { (_leftHip, _leftKnee, _leftFoot, -1f), (_rightHip, _rightKnee, _rightFoot, 1f) })
         {
             // The ankle is a little above the sole.
-            Vector3 stands = ToGlobal(ground * new Vector3(0.04f, SoleHeight + 0.075f, side * Stand) * _size);
+            Vector3 stands = ToGlobal(ground * new Vector3(0.04f, SoleHeight + 0.075f, side * Stand) * _size * _grown);
             Grasp(hip, knee, foot, _body.PoseOf(foot).Origin.Lerp(_body.ToLocal(stands), share), new Vector3(side * 0.7f, 0.1f, -1f), 0f);
             // Flat on it, toes to the side
             _body.Straighten(foot, share);
@@ -92,7 +92,7 @@ public partial class CharacterView
             (_lifts, _onArm) = (true, _shield.Transform);
         float share = Mathf.SmoothStep(0f, 1f, _surf), size = _strap.GlobalTransform.Basis.Scale.X;
         // Its front is below, and its top ahead.
-        var under = new Transform3D((GlobalBasis.Orthonormalized() * Slope * new Basis(Vector3.Right, Vector3.Forward, Vector3.Up)).Orthonormalized(), ToGlobal(Slope * new Vector3(0f, 0.055f, 0f) * _size));
+        var under = new Transform3D((GlobalBasis.Orthonormalized() * Slope * new Basis(Vector3.Right, Vector3.Forward, Vector3.Up)).Orthonormalized(), ToGlobal(Slope * new Vector3(0f, 0.055f, 0f) * _size * _grown));
         _shield.GlobalTransform = (_strap.GlobalTransform.Orthonormalized() * new Transform3D(_onArm.Basis, _onArm.Origin * size)).InterpolateWith(under, share).ScaledLocal(Vector3.One * size);
     }
 

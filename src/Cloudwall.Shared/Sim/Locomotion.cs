@@ -336,7 +336,7 @@ public static partial class Locomotion
             return thrown;
         }
 
-        if (Surf(ref s, input, direction, jump, depth, ref feet, world, frames))
+        if (Surf(ref s, input, direction, jump, pushed || clicked || called && s.GiftReady && !s.GiftAlone, depth, ref feet, world, frames, tick))
         {
             KeepOffShips(ref s, !fell, start, ref feet, world, frames, tick);
             s.Position = feet - frameOrigin;

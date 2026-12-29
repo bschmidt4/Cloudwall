@@ -9,6 +9,8 @@ namespace Cloudwall.Tests;
 /// <summary>The buildings of islands, over many seeds: that people can get everywhere in them, and that nothing stands in anything else.</summary>
 public abstract class TownTests(IslandTheme theme, ITestOutputHelper output)
 {
+    /// <summary>Set TOWNS to a number to walk through as many towns of each theme, and TOWNS_FROM to begin elsewhere.</summary>
+    private static readonly int Count = int.TryParse(Environment.GetEnvironmentVariable("TOWNS"), out int count) ? count : 24, From = int.TryParse(Environment.GetEnvironmentVariable("TOWNS_FROM"), out int from) ? from : 0;
 
     private static readonly float[] Sizes = [45.25f, 62.25f, 90.25f, 120.25f, 170.25f, 200.25f];
 
@@ -25,7 +27,7 @@ public abstract class TownTests(IslandTheme theme, ITestOutputHelper output)
     {
         var problems = new System.Collections.Concurrent.ConcurrentBag<string>();
         int chests = 0, levels = 0, most = 0;
-        Parallel.For(0, 24, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 4) }, i =>
+        Parallel.For(From, From + Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 4) }, i =>
         {
             uint seed = (uint)i * 7919u + 3u;
             var (town, landing, room, lay) = Draw(seed);
@@ -48,7 +50,21 @@ public abstract class TownTests(IslandTheme theme, ITestOutputHelper output)
         foreach (string problem in problems.Order().Take(40))
             output.WriteLine(problem);
         Assert.Empty(problems);
-        Assert.True(chests >= 24);
+        Assert.True(chests >= Count);
+    }
+
+    [Fact]
+    public void Any_seed_makes_a_town()
+    {
+        for (int seed = From; seed < From + Count * 2; seed++)
+            try
+            {
+                Draw((uint)seed * 104_729u + 11u);
+            }
+            catch (Exception e)
+            {
+                Assert.Fail($"{theme} {seed}: {e}");
+            }
     }
 
     [Fact]
