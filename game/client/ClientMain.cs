@@ -1848,7 +1848,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         // With a bow it looks along the way of the arrow.
         _cameraSide = Mathf.MoveToward(_cameraSide, Aims ? ArrowFlight.Side : _guns.Aims || state.SwingTicks > 0 || state.Guard != Guard.None ? 0.8f : _cameraCook > 0f ? 0.95f : _stalls.Near ? 0.95f : 0f, (float)delta * 2.5f);
         float drawn = ArrowFlight.Strength(state.Windup, state.DrawTicks);
-        _camera.Fov = Mathf.MoveToward(_camera.Fov, drawn > 0f ? 50f : 65f, (float)delta * 45f);
+        // On a shield the view gets wider the faster they are.
+        float rush = _session.Predicted.Surfing ? 14f * Mathf.Clamp((new Vector2(_session.Predicted.Velocity.X, _session.Predicted.Velocity.Z).Length() - 6f) / (Locomotion.SurfMost - 6f), 0f, 1f) : 0f;
+        _camera.Fov = Mathf.MoveToward(_camera.Fov, drawn > 0f ? 50f : 65f + rush, (float)delta * (drawn > 0f || _camera.Fov < 65f ? 45f : 12f));
         if (_cameraSide > 0f)
         {
             head += _camera.Basis.X * _cameraSide * FreeWay(head, _camera.Basis.X * _cameraSide);

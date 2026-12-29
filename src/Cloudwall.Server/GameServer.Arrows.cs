@@ -134,15 +134,18 @@ public sealed partial class GameServer
     /// <summary>Moves every arrow on. Call once per tick, after everyone's place was recorded.</summary>
     private void FlyArrows()
     {
+        // What one of them hits may take others out of the air, or send new ones up.
         for (int i = _arrows.Count - 1; i >= 0; i--)
         {
+            if (i >= _arrows.Count)
+                continue;
             var arrow = _arrows[i];
             bool flies = true;
             // Two steps at a time until it has caught up.
             for (int step = 0; step < 2 && flies && arrow.Now + 1 <= CurrentTick; step++)
                 flies = Fly(arrow);
             if (!flies)
-                _arrows.RemoveAt(i);
+                _arrows.Remove(arrow);
         }
     }
 
