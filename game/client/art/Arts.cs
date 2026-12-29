@@ -101,6 +101,10 @@ public static class Arts
     public static Material Built(string picture, float meters, float glow, bool fine) =>
         Look.Material("built", ("metal", picture == "iron" ? 1f : 0f), ("picture", Picture(picture)), ("often", 1f / meters), ("glow", glow), ("deep", DepthOf(picture) * meters / 1.5f), ("fine", fine));
 
+    /// <summary>The same for all of wood, in the look of what players build.</summary>
+    /// <param name="beam">Whether it is beams rather than planks.</param>
+    public static Material Boarded(bool beam, float lit, bool fine) => Look.Material("boarded", ("picture", Picture("plank")), ("beam", beam), ("lit", lit), ("fine", fine));
+
     /// <summary>The same, but shining by itself.</summary>
     public static Material Shining(string picture, Color tint, float glow, float meters = 1.5f) => Look.Material("stuff", ("picture", Picture(picture)), ("color", tint), ("often", 1f / meters), ("glow", glow));
 

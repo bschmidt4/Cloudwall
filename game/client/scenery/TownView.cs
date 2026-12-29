@@ -141,6 +141,8 @@ public partial class TownView : Node3D
     {
         if (Materials.TryGetValue((stuff, fine), out var known))
             return known;
+        if (stuff is Stuff.Planks or Stuff.Timber)
+            return Materials[(stuff, fine)] = Arts.Boarded(stuff == Stuff.Timber, stuff == Stuff.Timber ? 1f : 1.2f, fine);
         var (picture, meters, glow) = stuff switch
         {
             Stuff.Stone => ("blocks", 2f, 0f), Stuff.Carved => ("ruin", 2.4f, 0f), Stuff.Plaster => ("plaster", 2.5f, 0f), Stuff.Adobe => ("adobe", 2.5f, 0f), Stuff.Timber => ("beam", 1f, 0f),
