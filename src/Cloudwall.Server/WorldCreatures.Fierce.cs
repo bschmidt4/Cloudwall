@@ -99,7 +99,7 @@ public sealed partial class WorldCreatures
     private readonly Dictionary<uint, List<(CreatureRules Kind, uint From)>> _missingInCaves = [];
     private IReadOnlyList<CreatureRules>? _kinds;
 
-    private IReadOnlyList<CreatureRules> Kinds => _kinds ??= tame ? [.. rules.Kinds.Where(k => k.Attack == null)] : rules.Kinds;
+    private IReadOnlyList<CreatureRules> Kinds => _kinds ??= [.. rules.Kinds.Where(k => !IsMimic(k.Kind) && !(tame && k.Attack != null))];
 
     /// <summary>One strikes. Called in every tick of a rush.</summary>
     public event Action<Creature>? Strikes;
@@ -152,7 +152,7 @@ public sealed partial class WorldCreatures
         && Vector2.DistanceSquared(c.Trail.Latest.To, other.Trail.Latest.To) < PackReach * PackReach;
 
     /// <summary>A wolf that lost its pack runs from people like any other animal.</summary>
-    private bool IsShy(Creature c) => c.Band == null && c.Penned == 0f && (_temper == Temper.Skittish || Leaderless) && c is { Cursed: false, Mood: Mood.Calm, StrikeAt: 0, RushesUntil: 0 } || c.Rules.Attack is { PackLeast: > 1 } && c is { Mood: Mood.Calm, StrikeAt: 0, RushesUntil: 0 } && Mates(c) == 0;
+    private bool IsShy(Creature c) => !IsMimic(c.Rules.Kind) && (c.Band == null && c.Penned == 0f && (_temper == Temper.Skittish || Leaderless) && c is { Cursed: false, Mood: Mood.Calm, StrikeAt: 0, RushesUntil: 0 } || c.Rules.Attack is { PackLeast: > 1 } && c is { Mood: Mood.Calm, StrikeAt: 0, RushesUntil: 0 } && Mates(c) == 0);
 
     private void ThinkFierce(Creature c, uint tick, IReadOnlyList<Person> people, bool night)
     {
@@ -179,6 +179,11 @@ public sealed partial class WorldCreatures
         if (c.Mood == Mood.Calm && IsPerson(c))
         {
             Idle(c, c.Band!, tick, here, people, night);
+            return;
+        }
+        if (c.Mood == Mood.Calm && IsMimic(c.Rules.Kind))
+        {
+            Hide(c, tick, here, people);
             return;
         }
         if (c.Mood == Mood.Calm)
@@ -304,6 +309,12 @@ public sealed partial class WorldCreatures
                     // It needs room to charge, unless something is in the way that it has to walk around.
                     Follow(c, tick, here, prey.Flat, distance > 13f ? 9f : 0.9f, c.Rules.Flee * 0.6f, Stance.Free);
                 break;
+            case CreatureKind.Snapper:
+                if (tick >= c.NextStrike && level && distance < 3.2f && Clears(c, here, prey.Flat, distance, 1f))
+                    Ready(c, tick, here, prey);
+                else
+                    Follow(c, tick, here, prey.Flat, distance > 3.2f ? 2.4f : 1.2f, c.Rules.Flee, Stance.Free);
+                break;
             case CreatureKind.Wolf:
                 Circle(c, tick, here, prey, distance, level);
                 break;
@@ -420,7 +431,7 @@ public sealed partial class WorldCreatures
                 other.Asleep = false;
                 (other.Mood, other.Prey, other.Reached, other.Nearest, other.FirePatience) = (Mood.Hunting, prey.Id, tick, float.MaxValue, tick);
                 // People go back to where they came from.
-                if (!IsPerson(other) && other.Penned == 0f && _temper != Temper.Territorial)
+                if (!IsPerson(other) && !IsMimic(other.Rules.Kind) && other.Penned == 0f && _temper != Temper.Territorial)
                     other.Home = other.Trail.At(tick);
                 other.Busy = other == c ? 0 : tick + (uint)_random.Next(c.Band?.Kind is BandKind.Camp or BandKind.Crew ? 36 : 20);
                 (other.Errand, other.Waits) = (0, 0);
@@ -513,6 +524,9 @@ public sealed partial class WorldCreatures
     /// <summary>People choose how they strike, mostly the way their weapon was made for. Whoever goes on striking does it from side to side.</summary>
     private Strike StrikeOf(Creature c, bool quick)
     {
+        // From above, a bite that no guard stops, or both arms from side to side
+        if (c.Rules.Kind == CreatureKind.Mimic)
+            return _random.NextSingle() < 0.45f ? Strike.Overhead : Strike.Slash;
         if (!IsPerson(c) || c.Rules.Attack!.Range > 0f)
             return Strike.Slash;
         if (quick)
@@ -557,7 +571,7 @@ public sealed partial class WorldCreatures
                     Go(c, Leg.Standing(tick, here, c.Trail.Latest.Facing));
                     continue;
                 }
-                if (c.Rules.Kind is CreatureKind.Boar or CreatureKind.Wolf or CreatureKind.Cat)
+                if (c.Rules.Kind is CreatureKind.Boar or CreatureKind.Wolf or CreatureKind.Cat or CreatureKind.Snapper)
                     Rush(c, tick, here, Find(people, c.Prey));
                 else
                 {
@@ -678,7 +692,7 @@ public sealed partial class WorldCreatures
             return;
         c.Angry = true;
         c.Asleep = false;
-        if ((_temper == Temper.Skittish || Leaderless) && c is { Band: null, Cave: 0, Penned: 0f, Cursed: false })
+        if ((_temper == Temper.Skittish || Leaderless) && !IsMimic(c.Rules.Kind) && c is { Band: null, Cave: 0, Penned: 0f, Cursed: false })
         {
             RunFrom(c, tick, by.Flat);
             return;

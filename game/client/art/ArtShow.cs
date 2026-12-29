@@ -124,6 +124,20 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
                 float at = Of(6).ToFloat();
                 _acts.Add((age, _) => shut.Show(at, age));
                 break;
+            // One that seemed to be a chest: mimic/Shape/Place/grade/seed/Stance/seconds/Strike/speed, large unless its look is a small one
+            case "mimic":
+                node.Scale = Vector3.One * 1.1f;
+                var seemed = new Shared.World.ChestLook(Enum.Parse<Shared.World.ChestShape>(Of(1)), Enum.Parse<Shared.World.ChestPlace>(Of(2)), (Shared.Items.ChestLight)Of(3).ToInt(), (ushort)Of(4).ToInt());
+                var bites = new MimicModel(seemed, seemed.Small) { RotationDegrees = new Vector3(0, 180, 0) };
+                node.AddChild(bites);
+                var (stance, until, by, goes) = (Enum.Parse<Stance>(Of(5)), Of(6).ToFloat(), Of(7) == "0" ? Strike.Slash : Enum.Parse<Strike>(Of(7)), Of(8).ToFloat());
+                // As if it had been awake for a while before that
+                if (Of(9) != "first")
+                    for (int i = 0; i < 60; i++)
+                        bites.Act(stance == Stance.Strikes ? Stance.Readies : Stance.Free, by, i / 60f, 0f, 0f, 1f / 60f);
+                for (float t = 0f; t < until; t += 1f / 60f)
+                    bites.Act(stance, by, t, goes, goes / 60f, 1f / 60f);
+                break;
             // A trader behind their stand, by the same number: stall/123
             case "stall":
                 var owner = new Shared.World.Caravan((uint)Of(1).ToInt());

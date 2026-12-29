@@ -615,7 +615,13 @@
         "attack": { "damage": 14, "reach": 3.4, "ready": 0.75, "rest": 1.6, "chase": 25, "poison": 16 } },
       "lizard": { "health": 160, "walk": 1, "flee": 6, "alarm": 8, "gives": { "raw_meat": 3, "ember_hide": 2 },
         "lives": { "volcanic": 0.11 },
-        "attack": { "damage": 34, "reach": 2.1, "ready": 0.75, "rest": 1.5, "chase": 45 } }
+        "attack": { "damage": 34, "reach": 2.1, "ready": 0.75, "rest": 1.5, "chase": 45 } },
+      // They sit on islands and look like chests until someone touches them. A large one walks on long limbs, and a small one hops. What they drop is what
+      // they guarded.
+      "mimic": { "health": 230, "walk": 1.6, "flee": 5.2, "alarm": 10, "gives": {}, "lives": {},
+        "attack": { "damage": 36, "reach": 2.3, "ready": 1.05, "rest": 1.5, "chase": 35 } },
+      "snapper": { "health": 125, "walk": 1.4, "flee": 6, "alarm": 10, "gives": {}, "lives": {},
+        "attack": { "damage": 22, "reach": 1.3, "ready": 0.5, "rest": 0.9, "chase": 30 } }
     }
   },
   // How many seconds it takes until something bites, and how long there is to pull it out.

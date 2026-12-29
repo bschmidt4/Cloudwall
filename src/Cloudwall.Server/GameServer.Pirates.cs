@@ -793,7 +793,8 @@ public sealed partial class GameServer
         foreach (var (form, pose) in island.Shape.CampThings())
         {
             bool chest = form.Kind == ObjectKind.Cache;
-            uint id = Objects.AddProp(pose, form, chest ? rules.HideoutLoot.Fill(ref dice, Craftwork.Of(island.Frame.ShapeSeed, strange: true)) : null, guarded: chest, frame: island.Id);
+            var loot = chest ? rules.HideoutLoot.Fill(ref dice, Craftwork.Of(island.Frame.ShapeSeed, strange: true)) : null;
+            uint id = Objects.AddProp(pose, chest ? ChestFor(ChestPlace.Pirate, loot!, ref dice) : form, loot, guarded: chest, frame: island.Id);
             its.Things.Add(id);
             if (chest)
                 its.Chest = id;

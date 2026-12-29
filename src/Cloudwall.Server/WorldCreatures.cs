@@ -105,6 +105,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         if (deck != null && tick % LooksAgain == 0)
             NewPlan();
         _now = tick;
+        Emerge(tick);
         foreach (var c in _all.Values)
             if ((c.Id + tick) % ThinkEvery != 0 || c.Party != null && c.Mood == Mood.Calm)
                 continue;

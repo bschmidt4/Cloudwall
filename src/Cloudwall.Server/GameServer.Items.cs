@@ -155,6 +155,8 @@ public sealed partial class GameServer
             return true;
         if (chest == CacheState.Full)
         {
+            if (WakeMimic(p, id, struck: false))
+                return true;
             OpenChest(p, id);
             if (aboard != 0)
                 CatchThief(p, aboard);

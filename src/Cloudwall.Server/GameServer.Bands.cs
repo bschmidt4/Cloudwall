@@ -84,6 +84,7 @@ public sealed partial class GameServer
         if (band.Fresh)
             camping.Loot = Fill(band.Kind == WorldCreatures.BandKind.Robbers ? Bandits!.Events.Robbed : Bandits!.Camps.Loot[band.Size], band.At);
         band.Fresh = false;
+        var looks = new Dice((uint)HashCode.Combine(band.At.X, band.At.Y));
         foreach (var (form, off, yaw) in things)
         {
             var at = band.At + off;
@@ -91,7 +92,7 @@ public sealed partial class GameServer
             // Nobody who left the game in the middle of it wakes up inside a tent, and nobody who sleeps there is buried under one.
             if (!float.IsFinite(place.Y) || form.Kind != ObjectKind.Cache && People.Any(p => Vector3.Distance(p.World, place) < form.Reach + 0.8f))
                 continue;
-            uint id = Objects.AddProp(new ObjectPose(place, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw)), form, form.Kind == ObjectKind.Cache ? camping.Loot : null, guarded: form.Kind == ObjectKind.Cache && !band.Beaten);
+            uint id = Objects.AddProp(new ObjectPose(place, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw)), form.Kind == ObjectKind.Cache ? ChestFor(ChestPlace.Camp, camping.Loot, ref looks) : form, form.Kind == ObjectKind.Cache ? camping.Loot : null, guarded: form.Kind == ObjectKind.Cache && !band.Beaten);
             camping.Things.Add(id);
             if (form.Kind == ObjectKind.Cache)
                 camping.Chest = id;

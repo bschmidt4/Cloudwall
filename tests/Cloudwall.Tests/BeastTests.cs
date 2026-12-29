@@ -153,6 +153,10 @@ public sealed class BeastTests
     [InlineData(CreatureKind.Toad, 6f, 1, 4)]
     [InlineData(CreatureKind.Lizard, 7f, 1, 4)]
     [InlineData(CreatureKind.Crawler, 0f, 1, 4)]
+    [InlineData(CreatureKind.Mimic, 3f, 1, 1)]
+    [InlineData(CreatureKind.Mimic, 3f, 1, 4)]
+    [InlineData(CreatureKind.Snapper, 3f, 1, 1)]
+    [InlineData(CreatureKind.Snapper, 3f, 1, 4)]
     public void Someone_careful_with_a_spear_beats_it(CreatureKind kind, float away, int count, int delay)
     {
         int won = 0;
@@ -179,6 +183,8 @@ public sealed class BeastTests
     [InlineData(CreatureKind.Toad, 5f, 1, DeathCause.Toad)]
     [InlineData(CreatureKind.Lizard, 6f, 1, DeathCause.Lizard)]
     [InlineData(CreatureKind.Crawler, 2f, 1, DeathCause.Crawler)]
+    [InlineData(CreatureKind.Mimic, 3f, 1, DeathCause.Mimic)]
+    [InlineData(CreatureKind.Snapper, 3f, 1, DeathCause.Mimic)]
     public void Someone_careless_dies(CreatureKind kind, float away, int count, DeathCause cause)
     {
         var a = new Arena(kind, away, count);

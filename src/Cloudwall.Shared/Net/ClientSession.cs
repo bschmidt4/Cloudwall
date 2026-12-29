@@ -107,8 +107,10 @@ public sealed class RemoteCreature(uint id, CreatureKind kind, uint cave, Leg le
     /// <summary>The island it lives on, if any.</summary>
     public IslandShape? Home => island;
     /// <summary>What people look like who belong with this one, or null for an animal. Ask for <see cref="Who"/>.</summary>
-    public ILooks? Looks { get; } = look != 0 ? Caravan.Of(kind, look) : World.Towns.Islanders.IsPerson(kind) ? island?.People : null;
+    public ILooks? Looks { get; } = look != 0 && kind is not (CreatureKind.Mimic or CreatureKind.Snapper) ? Caravan.Of(kind, look) : World.Towns.Islanders.IsPerson(kind) ? island?.People : null;
     public uint Who => look != 0 ? number : Id;
+    /// <summary>What it seemed to be, for a mimic. See <see cref="ChestLook"/>.</summary>
+    public ChestLook Chest { get; } = kind is CreatureKind.Mimic or CreatureKind.Snapper ? ChestLook.From(look) ?? default : default;
     public uint Id { get; } = id;
     public CreatureKind Kind { get; } = kind;
     /// <summary>The cave it lives in, or 0.</summary>

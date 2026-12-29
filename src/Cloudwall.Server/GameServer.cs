@@ -232,6 +232,7 @@ public sealed partial class GameServer
         UpdateActs();
         UpdateLuck();
         UpdateChests();
+        UpdateMimics();
         Echo();
         foreach (var p in _players.Values)
             p.Record(CurrentTick);
@@ -1253,6 +1254,11 @@ public sealed partial class GameServer
         }
         // Nobody cuts trees from the back of an animal, or as one.
         bool rides = attacker.State.Burden == Burden.Flyer || Deed.Beast(attacker.State.Now) != null;
+        if (victim == null && MimicInFront(attacker, forward, reach) is > 0 and var chest && WakeMimic(attacker, chest, struck: true))
+        {
+            Tire(attacker);
+            return;
+        }
         if (victim == null && WaitingInFront(attacker, forward, reach) is > 0 and var waiting)
         {
             StrikeWaiting(waiting, DamageOf(attacker, _options.Data.Combat ?? Harmless), attacker);

@@ -734,7 +734,7 @@ public sealed partial class GameData
         var kinds = new List<CreatureRules>();
         foreach (var (name, line) in a.Kinds)
         {
-            Check(Enum.TryParse<CreatureKind>(name, ignoreCase: true, out var kind) && kind < CreatureKind.Trader && char.IsAsciiLetter(name[0]), $"rules.json: there is no animal called \"{name}\".");
+            Check(Enum.TryParse<CreatureKind>(name, ignoreCase: true, out var kind) && (kind < CreatureKind.Trader || kind > CreatureKind.Villager) && char.IsAsciiLetter(name[0]), $"rules.json: there is no animal called \"{name}\".");
             bool fierce = kind is > CreatureKind.Fowl and not CreatureKind.Horse;
             Check(line?.Attack != null == fierce, $"rules.json: {name} {(fierce ? "needs an" : "can't have an")} attack.");
             Check(line!.Tame != null == (kind == CreatureKind.Horse), $"rules.json: {name} {(kind == CreatureKind.Horse ? "needs" : "can't have")} tame.");

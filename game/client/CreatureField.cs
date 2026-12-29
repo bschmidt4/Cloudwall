@@ -120,7 +120,7 @@ public partial class CreatureField(ClientSession session) : Node3D
     {
         CreatureKind.Boar => ("boar", 1f), CreatureKind.Wolf => ("wolf", 1f), CreatureKind.Bear => ("bear", 1f), CreatureKind.Cat => ("cat", 1f), CreatureKind.Scorpion => ("bug", 0.75f),
         CreatureKind.Crawler => ("bug", 1.15f), CreatureKind.Toad => ("toad", 1f), CreatureKind.Lizard => ("lizard", 1f), CreatureKind.Bandit or CreatureKind.Archer => ("rough", 1f),
-        CreatureKind.Guard => ("rough", 0.92f), CreatureKind.Chief => ("chief", 1f), _ => ("", 1f),
+        CreatureKind.Mimic => ("bear", 0.72f), CreatureKind.Snapper => ("lizard", 1.35f), CreatureKind.Guard => ("rough", 0.92f), CreatureKind.Chief => ("chief", 1f), _ => ("", 1f),
     };
 
     private static void Speak(View view, string what, float louder = 0f)
@@ -163,7 +163,7 @@ public partial class CreatureField(ClientSession session) : Node3D
         }
         if (view.Kind is CreatureKind.Horse or CreatureKind.Mule)
             view.Beat = Footfalls.Hoof(view.Node.Position + Vector3.Up * 0.15f, speed, ref view.Way, view.Beat, delta);
-        else if (view.Body is BeastModel && view.Kind is not (CreatureKind.Rabbit or CreatureKind.Fowl) && speed > 1f && (view.Way += speed * delta) > 1.4f)
+        else if (view.Body is BeastModel or MimicModel && view.Kind is not (CreatureKind.Rabbit or CreatureKind.Fowl) && speed > 1f && (view.Way += speed * delta) > 1.4f)
         {
             view.Way = 0f;
             Sounds.At("step-" + (Sounds.Underfoot?.Invoke(view.Node.Position + Vector3.Up * 0.15f) ?? "grass"), view.Node.Position, view.Kind == CreatureKind.Bear ? 1f : -5f, view.Kind == CreatureKind.Bear ? 0.7f : 0.9f);
@@ -302,6 +302,7 @@ public partial class CreatureField(ClientSession session) : Node3D
                     CreatureKind.Horse => new HorseModel((int)(c.Id % MountShape.Coats), saddle: false),
                     CreatureKind.Mule => new HorseModel(0, saddle: false, mule: true),
                     CreatureKind.Trader or CreatureKind.Villager or CreatureKind.Guard or CreatureKind.Bandit or CreatureKind.Archer or CreatureKind.Chief => c.Looks is { } people ? Someone(people, c.Kind, c.Who, session.Data) : Person(c.Kind),
+                    CreatureKind.Mimic or CreatureKind.Snapper => new MimicModel(c.Chest, c.Kind == CreatureKind.Snapper),
                     _ => new BeastModel(c.Kind),
                 };
                 // Strong ones can be told by their size.
@@ -315,6 +316,7 @@ public partial class CreatureField(ClientSession session) : Node3D
             var leg = c.Trail.LegAt(tick);
             var place = c.PositionAt(tick, ground).ToGodot();
             bool moving = leg.Speed > 0f && !leg.Over(tick) && tick >= leg.Start, runs = leg.Speed > 3f;
+            float walked = moving ? view.Walked : 0f;
             view.Walked = moving ? view.Walked + view.Last.DistanceTo(place) : 0f;
             view.Last = place;
             // Nobody whips around who has all the time in the world.
@@ -395,6 +397,17 @@ public partial class CreatureField(ClientSession session) : Node3D
                 view.Flash = 0f;
                 continue;
             }
+            if (view.Body is MimicModel mimic)
+            {
+                float gaped = mimic.Gapes;
+                mimic.Act(leg.Stance, leg.Strike, (float)Math.Max(0.0, tick - leg.Start) * SimConfig.TickDelta, moving ? leg.Speed : 0f, moving ? view.Walked - walked : 0f, delta);
+                // Its lid slams shut.
+                if (gaped > 0.4f && mimic.Gapes <= 0.4f && leg.Stance == Stance.Strikes)
+                    Sounds.At("chest-opens", view.Node.Position + Vector3.Up * 0.6f, 5f, 1.5f);
+                view.Flash = Mathf.MoveToward(view.Flash, 0f, delta * 4f);
+                mimic.Flash(view.Flash);
+                continue;
+            }
             var beast = (BeastModel)view.Body;
             if (c.Kind is not (CreatureKind.Rabbit or CreatureKind.Fowl))
             {
@@ -416,7 +429,10 @@ public partial class CreatureField(ClientSession session) : Node3D
         {
             var (node, age) = _falling[i];
             age += delta;
-            node.Rotation = node.Rotation with { Z = Mathf.Min(1f, age * 5f) * Mathf.Pi / 2f };
+            if (node.GetChildOrNull<MimicModel>(0) is { } broken)
+                broken.Perish(delta);
+            else
+                node.Rotation = node.Rotation with { Z = Mathf.Min(1f, age * 5f) * Mathf.Pi / 2f };
             _falling[i] = (node, age);
             if (age < 0.7f)
                 continue;

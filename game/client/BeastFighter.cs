@@ -45,7 +45,7 @@ public sealed class BeastFighter(ClientSession session)
         if (_aside > 0 && Vector3.Distance(me, _before) < 0.02f)
             _side = -_side;
         _before = me;
-        bool rushes = foe.Kind is CreatureKind.Boar or CreatureKind.Wolf or CreatureKind.Cat;
+        bool rushes = foe.Kind is CreatureKind.Boar or CreatureKind.Wolf or CreatureKind.Cat or CreatureKind.Snapper;
         bool danger = leg.Stance is Stance.Readies or Stance.Drops || leg is { Stance: Stance.Strikes, Speed: > 0f } && !leg.Over(tick);
         if (danger)
         {
@@ -69,7 +69,7 @@ public sealed class BeastFighter(ClientSession session)
         _open = open ? _open + 1 : 0;
         float ahead = distance > reach ? 1f : distance < reach - 1f && !open ? -1f : 0f;
         // Whoever strikes has to go through with it. What hits hard must rest for long enough, and with so little time left it is better to step back.
-        bool late = foe.Id == _woken && leg.Stance != Stance.Stunned && (foe.Kind is CreatureKind.Bear or CreatureKind.Lizard or CreatureKind.Chief or CreatureKind.Bandit) && (_open == 0 || _open > Patience);
+        bool late = foe.Id == _woken && leg.Stance != Stance.Stunned && (foe.Kind is CreatureKind.Bear or CreatureKind.Lizard or CreatureKind.Chief or CreatureKind.Bandit or CreatureKind.Mimic) && (_open == 0 || _open > Patience);
         if (late)
             // Just out of its reach, so that it strikes at nothing
             ahead = distance > reach + 0.4f ? 1f : distance < reach - 0.2f ? -1f : 0f;

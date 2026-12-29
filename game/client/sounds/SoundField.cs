@@ -457,7 +457,7 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
     {
         if (find(session.LocalId) is not { } me)
             return;
-        bool blow = cause is DeathCause.Slain or DeathCause.Boar or DeathCause.Wolf or DeathCause.Bear or DeathCause.Scorpion or DeathCause.Crawler or DeathCause.Cat or DeathCause.Toad or DeathCause.Lizard;
+        bool blow = cause is DeathCause.Slain or DeathCause.Boar or DeathCause.Wolf or DeathCause.Bear or DeathCause.Scorpion or DeathCause.Crawler or DeathCause.Cat or DeathCause.Toad or DeathCause.Lizard or DeathCause.Mimic;
         if (blow)
             _fought = _time;
         Vector3 at = me.GlobalPosition + new Vector3(0f, 1.2f, 0f);

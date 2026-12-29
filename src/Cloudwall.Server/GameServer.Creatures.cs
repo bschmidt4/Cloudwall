@@ -101,7 +101,7 @@ public sealed partial class GameServer
     private void Follow(WorldCreatures herd)
     {
         herd.Strikes += Maul;
-        herd.Wields = c => (c.Look != 0 ? Caravan.Of(c.Rules.Kind, c.Look) : ShapeOf(c.Frame)?.People)?.ArmsOf(c.Rules.Kind, c.Look != 0 ? c.Number : c.Id).Weapon.Family ?? FindSort.Blade;
+        herd.Wields = c => (c.Look != 0 && !WorldCreatures.IsMimic(c.Rules.Kind) ? Caravan.Of(c.Rules.Kind, c.Look) : ShapeOf(c.Frame)?.People)?.ArmsOf(c.Rules.Kind, c.Look != 0 ? c.Number : c.Id).Weapon.Family ?? FindSort.Blade;
         herd.Left += Vanish;
         herd.Bitten += c =>
         {
@@ -219,7 +219,7 @@ public sealed partial class GameServer
         (float sin, float cos) = MathF.SinCos(Frames.At(c.Frame, CurrentTick).FacingOut(leg.Facing));
         var forward = new Vector3(-sin, 0f, -cos);
         // People strike like players do, but beasts just at whatever is in front of them.
-        Strike? strike = IsPerson(c.Rules.Kind) ? c.Strike : null;
+        Strike? strike = IsPerson(c.Rules.Kind) || c.Rules.Kind == CreatureKind.Mimic && !c.Ambushes ? c.Strike : null;
         var kind = (strike ?? default).Kind();
         float wide = strike == null ? AttackHalfAngleCos : kind.Cos, further = strike == Cloudwall.Shared.Sim.Strike.Thrust ? WorldCreatures.SpearFurther : 0f;
         foreach (var p in _players.Values.ToList())
@@ -236,13 +236,16 @@ public sealed partial class GameServer
                 continue;
             c.Struck.Add(p.Id);
             bool above = strike == Cloudwall.Shared.Sim.Strike.Overhead;
-            float damage = attack.Damage * c.Strength * (above ? WorldCreatures.OverheadDamage : 1f);
+            float damage = attack.Damage * (c.Ambushes ? MathF.Min(1.2f, c.Strength) : c.Strength) * (above ? WorldCreatures.OverheadDamage : 1f);
             var result = Defend(at, attack.Breaks || above, AnimalCrush * kind.Crush, p, ref damage, kind.Leak);
             if (result == BlowResult.Parried)
                 HerdOf(c).Stun(c, CurrentTick, ParriedAnimalTicks);
             if (Warded(p, ref damage))
                 result = BlowResult.Warded;
             Absorb(p, ref damage);
+            // The surprise alone kills nobody.
+            if (c.Ambushes)
+                damage = MathF.Min(damage, MathF.Max(0f, p.Vitals.Health - 5f));
             _writer.Begin(MessageType.Hit).UInt32(0);
             _writer.UInt32(p.Id);
             _writer.Bool(false);
@@ -258,7 +261,7 @@ public sealed partial class GameServer
             Push(p, distance > 0.1f ? to / distance : forward, result, strike);
             if (result != BlowResult.Hit)
                 continue;
-            if (c.Rules.Kind == CreatureKind.Boar)
+            if (c.Rules.Kind == CreatureKind.Boar || c.Ambushes && c.Rules.Kind == CreatureKind.Mimic)
                 KnockDown(p, forward * 5f + new Vector3(0f, 3f, 0f));
         }
     }
@@ -267,7 +270,7 @@ public sealed partial class GameServer
     {
         CreatureKind.Boar => DeathCause.Boar, CreatureKind.Wolf => DeathCause.Wolf, CreatureKind.Bear => DeathCause.Bear,
         CreatureKind.Scorpion => DeathCause.Scorpion, CreatureKind.Cat => DeathCause.Cat, CreatureKind.Toad => DeathCause.Toad, CreatureKind.Lizard => DeathCause.Lizard,
-        CreatureKind.Guard => DeathCause.Guard, CreatureKind.Bandit or CreatureKind.Archer or CreatureKind.Chief => DeathCause.Bandit, CreatureKind.Villager => DeathCause.Stone, _ => DeathCause.Crawler,
+        CreatureKind.Guard => DeathCause.Guard, CreatureKind.Bandit or CreatureKind.Archer or CreatureKind.Chief => DeathCause.Bandit, CreatureKind.Villager => DeathCause.Stone, CreatureKind.Mimic or CreatureKind.Snapper => DeathCause.Mimic, _ => DeathCause.Crawler,
     };
 
     private bool OnSummon(ServerPlayer p, ref PacketReader r)
@@ -490,6 +493,7 @@ public sealed partial class GameServer
         Provoke(target.Frame, p);
         Hunted(p, target.Rules.Kind);
         var loot = GearOf(target);
+        loot.AddRange(KeptBy(target));
         if (target.Party != null)
             loot.AddRange(Robbed(p, target, killed: true));
         if (target.Band != null)

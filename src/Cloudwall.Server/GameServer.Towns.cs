@@ -279,7 +279,7 @@ public sealed partial class GameServer
             Objects.Lock(id, false);
     }
 
-    private List<uint> ChestsOn(ushort island) => [.. Objects!.Ids.Where(id => Objects.FrameOf(id) == island && Objects.FormOf(id)?.Kind == ObjectKind.Cache && Objects.ContentsOf(id) is { Count: > 0 })];
+    private List<uint> ChestsOn(ushort island) => [.. Objects!.Ids.Where(id => Objects.FrameOf(id) == island && Objects.FormOf(id) is { Kind: ObjectKind.Cache, Look.Shape: not ChestShape.Remains } && Objects.ContentsOf(id) is { Count: > 0 })];
 
     /// <summary>People who look down on everyone don't mind strangers, until one of them helps themselves to a chest. Then all guards who see it come.</summary>
     private void CatchThief(ServerPlayer p, ushort island)
