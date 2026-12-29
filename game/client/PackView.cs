@@ -22,7 +22,9 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     private readonly GridContainer _grid = new() { Columns = Columns };
     private readonly ProgressBar _weight = new() { ShowPercentage = false, CustomMinimumSize = new Vector2(0, 10) };
     private readonly StyleBoxTexture _weightFill = Skin.Fill();
-    private readonly Label _weightText = new(), _powers = new(), _hint = new(), _what = new();
+    private readonly Label _weightText = new(), _powers = new(), _hint = new();
+    /// <summary>About what the mouse points at.</summary>
+    private readonly Card _card = new();
     public static readonly Color RelicColor = new(1f, 0.85f, 0.4f);
     public static readonly Color WonderColor = new(1f, 0.55f, 0.9f);
     private readonly Label _held = new() { Visible = false };
@@ -53,7 +55,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         if (slot >= pack.Slots.Count)
         {
             if (really && !session.TakeOff(kind.Worn, slot - pack.SlotFor(kind.Worn)))
-                _hint.Text = NoRoom;
+                _card.Show(session.Data.NameOf(stack), ColorOf(stack), NoRoom, _worn[slot - pack.Slots.Count].Panel.GetGlobalRect());
             return "take it off";
         }
         if (kind.Worn != WornOn.None)
@@ -222,9 +224,6 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         _hint.AddThemeColorOverride("font_color", Skin.Bright with { A = 0.75f });
         _hint.AddThemeFontSizeOverride("font_size", 14);
         _hint.AddThemeConstantOverride("line_spacing", -2);
-        // As in a book: what one points at has its name on a line, and below it what there is to know.
-        Skin.Head(_what, 17);
-        _what.CustomMinimumSize = new Vector2(0, 32);
         var top = new HBoxContainer();
         var title = new Label { Text = "Pack", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         Skin.Head(title, 19);
@@ -235,18 +234,12 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         Skin.Chip(_held, Colors.White);
         _held.AddChild(_heldPicture);
         _wornGrid.AddThemeConstantOverride("h_separation", Gap);
-        var worn = new HBoxContainer();
-        worn.AddThemeConstantOverride("separation", 14);
-        worn.AddChild(_wornGrid);
-        var about = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        about.AddChild(_what);
-        about.AddChild(_hint);
-        worn.AddChild(about);
         _powers.AddThemeColorOverride("font_color", RelicColor);
         _powers.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        foreach (var child in new Control[] { top, _weight, _grid, worn, _powers })
+        foreach (var child in new Control[] { top, _weight, _grid, _wornGrid, _hint, _powers })
             box.AddChild(child);
         AddChild(_held);
+        AddChild(_card);
         session.PackChanged += Refresh;
         session.PowersChanged += Refresh;
         session.ChestChanged += Refresh;
@@ -283,7 +276,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
     private void Release()
     {
         _from = -1;
-        _held.Visible = false;
+        _held.Visible = _card.Visible = false;
     }
 
     private void Refresh()
@@ -317,6 +310,12 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         var source = _fromChest ? session.Chest : pack;
         if (_from >= 0 && (source == null || _from >= source.All.Count || source.All[_from] is var now && (now.Empty || !now.Same(_dragged))))
             Release();
+        // The same goes for what the mouse points at.
+        if (_card.Visible)
+        {
+            var (inChest, over) = SlotAt(_card.GetGlobalMousePosition());
+            Tell(inChest, over);
+        }
     }
 
     private void Fill(List<Slot> slots, GridContainer grid, IReadOnlyList<ItemStack> stacks)
@@ -401,6 +400,27 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             session.MoveInChest(fromChest, slot, !fromChest, best, stack.Count);
     }
 
+    /// <summary>Lights the slot under the mouse and says what is in it.</summary>
+    private void Tell(bool chest, int over)
+    {
+        var panel = over < 0 ? null : chest ? _chestSlots[over].Panel : over < _slots.Count ? _slots[over].Panel : _worn[over - session.Pack.Slots.Count].Panel;
+        Light(panel);
+        var holds = chest ? session.Chest : session.Pack;
+        if (panel == null || _from >= 0 || holds == null || over >= holds.All.Count || holds.All[over] is not { Empty: false } seen)
+        {
+            _card.Visible = false;
+            return;
+        }
+        string text = "";
+        if (session.Wares != null && !chest && over < session.Pack.Slots.Count)
+            text = trade.Offer(seen, seen.Count) is { Count: > 0 } offer
+                ? $"The trader gives {offer.Coins} for {(offer.Count == 1 ? "it" : offer.Count == seen.Count ? $"all {offer.Count}" : $"{offer.Count} of them")}. Shift-click to sell, shift-right-click for half."
+                : $"The trader gives nothing for {(seen.Count == 1 ? "it" : "so few")}.";
+        else if (About(seen) is { Length: > 0 } about)
+            text = $"{char.ToUpperInvariant(about[0])}{Controls.Say(about)[1..]}." + (chest ? " Shift-click to take it." : over >= session.Pack.Slots.Count && session.Pack.Slots.All(s => !s.Empty) ? " " + NoRoom : Use(over, really: false) is { Length: > 0 } use ? $" Right-click to {use}." : "");
+        _card.Show(session.Data.NameOf(seen), ColorOf(seen), text, panel.GetGlobalRect());
+    }
+
     public override void _Input(InputEvent e)
     {
         if (!Visible)
@@ -409,17 +429,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         {
             _held.Position = motion.Position + new Vector2(34, 6);
             var (chest, over) = SlotAt(motion.Position);
-            _hint.Text = Help;
-            var seen = over >= 0 && (chest ? session.Chest : session.Pack) is { } holds && over < holds.All.Count ? holds.All[over] : default;
-            _what.Text = seen.Empty ? "" : session.Data.NameOf(seen);
-            _what.Modulate = ColorOf(seen);
-            Light(over < 0 ? null : chest ? _chestSlots[over].Panel : over < _slots.Count ? _slots[over].Panel : _worn[over - session.Pack.Slots.Count].Panel);
-            if (session.Wares != null && !chest && over >= 0 && over < session.Pack.Slots.Count && session.Pack.Slots[over] is { Empty: false } goods)
-                _hint.Text = trade.Offer(goods, goods.Count) is { Count: > 0 } offer
-                    ? $"{session.Data.NameOf(goods)}: the trader gives {offer.Coins} for {(offer.Count == 1 ? "it" : offer.Count == goods.Count ? $"all {offer.Count}" : $"{offer.Count} of them")}. Shift-click to sell, shift-right-click for half."
-                    : $"{session.Data.NameOf(goods)}: the trader gives nothing for {(goods.Count == 1 ? "it" : "so few")}.";
-            else if (over >= 0 && (chest ? session.Chest : session.Pack) is { } shown && over < shown.All.Count && About(shown.All[over]) is { Length: > 0 } about)
-                _hint.Text = $"{char.ToUpperInvariant(about[0])}{Controls.Say(about)[1..]}." + (chest ? " Shift-click to take it." : over >= session.Pack.Slots.Count && session.Pack.Slots.All(s => !s.Empty) ? " " + NoRoom : Use(over, really: false) is { Length: > 0 } use ? $" Right-click to {use}." : "");
+            Tell(chest, over);
             return;
         }
         if (e is not InputEventMouseButton button)
@@ -463,6 +473,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             _held.ResetSize();
             _held.Position = button.Position + new Vector2(34, 6);
             _held.Visible = true;
+            _card.Visible = false;
         }
         else if (_from >= 0)
         {

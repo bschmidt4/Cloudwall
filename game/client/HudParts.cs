@@ -187,87 +187,6 @@ public sealed partial class Sign : Control
     }
 }
 
-/// <summary>A small picture or a word, and a bar that shows how full something is. What was lost just now stays white for a moment.</summary>
-public sealed partial class Gauge : Control
-{
-    private readonly string _icon;
-    private readonly float _wide, _tall, _lead;
-    private readonly StyleBoxFlat _back = Skin.Bar(new Color(0.02f, 0.02f, 0.018f, 0.62f)), _fill = Skin.Bar(Colors.White), _late = Skin.Bar(new Color(1f, 1f, 1f, 0.85f));
-    private float _share = 1f, _seen = -1f, _lost = 1f, _hold, _length = 1f;
-    private bool _warn;
-    private string _number = "";
-    private Color _color;
-
-    public Gauge() : this("heart") { }
-
-    /// <param name="icon">One of those that <see cref="Skin.Icon"/> knows.</param>
-    public Gauge(string icon, float wide = 180f, float tall = 14f)
-    {
-        (_icon, _wide, _tall) = (icon, wide, tall);
-        _lead = 34f;
-        MouseFilter = MouseFilterEnum.Ignore;
-        CustomMinimumSize = new Vector2(_lead + wide, MathF.Max(tall + 6f, 22f));
-    }
-
-    /// <param name="most">Longer than usual if this is above 1.</param>
-    /// <param name="number">Written on the bar.</param>
-    public void Show(float share, Color color, bool warn, float most = 1f, string number = "")
-    {
-        share = Math.Clamp(share, 0f, 1f);
-        if (share == _share && color == _color && warn == _warn && most == _length && number == _number)
-            return;
-        if (share < _share)
-            _hold = 0.45f;
-        if (most != _length)
-            CustomMinimumSize = CustomMinimumSize with { X = _lead + _wide * most };
-        (_share, _color, _warn, _length, _number) = (share, color, warn, most, number);
-        QueueRedraw();
-    }
-
-    public override void _Process(double delta)
-    {
-        float was = _seen, before = _lost, step = (float)delta;
-        _seen = _seen < 0f ? _share : Mathf.Lerp(_seen, _share, 1f - MathF.Exp(-14f * step));
-        if (MathF.Abs(_seen - _share) < 0.002f)
-            _seen = _share;
-        if (_lost <= _seen)
-            _lost = _seen;
-        else if ((_hold -= step) <= 0f)
-            _lost = Mathf.MoveToward(_lost, _seen, step * 0.8f);
-        if (was != _seen || before != _lost || _warn)
-            QueueRedraw();
-    }
-
-    public override void _Draw()
-    {
-        float middle = Size.Y / 2f, wide = _wide * _length;
-        // Pulses while something needs attention.
-        float beat = _warn ? 0.5f + 0.5f * MathF.Sin(Time.GetTicksMsec() / 1000f * 6f) : 0f;
-        var bright = _color.Lerp(Colors.White, beat * 0.45f);
-        float size = MathF.Round(_tall * 0.5f + 15f + beat * 2f);
-        // Always from one large picture, so that a beat needs no new one
-        DrawTextureRect(Skin.Icon(_icon, 48), new Rect2(MathF.Round((_lead - 8f - size) / 2f) + 1f, middle - size / 2f + 1.5f, size, size), false, Skin.Ink with { A = 0.6f });
-        DrawTextureRect(Skin.Icon(_icon, 48), new Rect2(MathF.Round((_lead - 8f - size) / 2f), middle - size / 2f, size, size), false, _warn ? bright : Colors.White);
-        var at = new Rect2(_lead, middle - _tall / 2f, wide, _tall);
-        DrawStyleBox(_back, at.Grow(2f));
-        void Part(StyleBoxFlat look, float share)
-        {
-            if (share * wide >= 3f)
-                DrawStyleBox(look, at with { Size = new Vector2(share * wide, _tall) });
-        }
-        if (_lost > _seen + 0.003f)
-            Part(_late, _lost);
-        _fill.BgColor = bright;
-        Part(_fill, MathF.Max(0f, _seen));
-        if (_number != "")
-        {
-            var ends = new Vector2(at.End.X - 8f - Skin.Text.GetStringSize(_number, HorizontalAlignment.Left, -1, 13).X, middle + 5f);
-            DrawStringOutline(Skin.Text, ends, _number, HorizontalAlignment.Left, -1, 13, 4, Skin.Ink with { A = 0.6f });
-            DrawString(Skin.Text, ends, _number, HorizontalAlignment.Left, -1, 13, Colors.White);
-        }
-    }
-}
-
 /// <summary>A piece of a ring around the middle of the screen, on the side from which a blow came.</summary>
 public sealed partial class HurtArc : Control
 {
@@ -475,5 +394,48 @@ public sealed partial class WarmthDial : Control
         var side = way.Orthogonal() * 3.2f;
         DrawColoredPolygon([middle + way * (Radius - 6f), middle + side, middle - way * 5f, middle - side], Skin.Bright);
         DrawCircle(middle, 3.6f, Skin.Bright, antialiased: true);
+    }
+}
+
+/// <summary>What there is to know about something in a slot. It floats beside the slot over everything else, so that no window grows or moves for it.</summary>
+public sealed partial class Card : Control
+{
+    private const float Wide = 340f, Pad = 14f, Away = 8f;
+    private const int NameSize = 18, TextSize = 14;
+    private readonly StyleBoxFlat _box = Skin.Box(new Color(0.03f, 0.035f, 0.03f, 0.95f), 6f, frame: 1f, edge: Skin.Bright with { A = 0.45f });
+    private string _name = "", _text = "";
+    private Color _color = Colors.White;
+
+    public Card() => (MouseFilter, Visible) = (MouseFilterEnum.Ignore, false);
+
+    /// <param name="beside">The slot on the screen.</param>
+    public void Show(string name, Color color, string text, Rect2 beside)
+    {
+        if (name != _name || text != _text || color != _color)
+        {
+            (_name, _color, _text) = (name, color, text);
+            QueueRedraw();
+        }
+        float tall = 2f * Pad + High(Skin.Title, name, NameSize) + (text == "" ? 0f : 13f + High(Skin.Text, text, TextSize));
+        Size = new Vector2(Wide, tall);
+        var screen = GetViewportRect().Size;
+        // At the right of the slot, or at the left if there is no room
+        float x = beside.End.X + Away + Wide <= screen.X - Away ? beside.End.X + Away : beside.Position.X - Away - Wide;
+        Position = new Vector2(MathF.Max(Away, x), Math.Clamp(beside.Position.Y, Away, MathF.Max(Away, screen.Y - tall - Away))).Round();
+        Visible = true;
+    }
+
+    private static float High(Font font, string text, int size) => font.GetMultilineStringSize(text, HorizontalAlignment.Left, Wide - 2f * Pad, size).Y;
+
+    public override void _Draw()
+    {
+        DrawStyleBox(_box, new Rect2(Vector2.Zero, Size));
+        float y = Pad, wide = Wide - 2f * Pad;
+        DrawMultilineString(Skin.Title, new Vector2(Pad, y + Skin.Title.GetAscent(NameSize)), _name, HorizontalAlignment.Left, wide, NameSize, -1, _color == Colors.White ? Skin.Bright : _color);
+        if (_text == "")
+            return;
+        y += High(Skin.Title, _name, NameSize) + 6f;
+        DrawRect(new Rect2(Pad, MathF.Round(y), wide, 1f), Skin.Bright with { A = 0.35f });
+        DrawMultilineString(Skin.Text, new Vector2(Pad, y + 7f + Skin.Text.GetAscent(TextSize)), _text, HorizontalAlignment.Left, wide, TextSize, -1, Skin.Bright with { A = 0.9f });
     }
 }

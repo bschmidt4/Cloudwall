@@ -77,14 +77,13 @@ public partial class Hud : CanvasLayer
         _weather.Visible = _weather.Text != "";
     }
 
-    private readonly PanelContainer _steed = new() { Visible = false };
-    private readonly Label _steedName = new(), _lean = new() { HorizontalAlignment = HorizontalAlignment.Center };
-    private readonly Gauge _steedBreath = new("breath", 200f, 10f), _steedHealth = new("heart", 200f, 10f);
+    private readonly Label _lean = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly Wheel _steedBreath = new("breath", 16f, 4f) { Visible = false }, _steedHealth = new("heart", 16f, 4f) { Visible = false };
 
     /// <summary>How whatever someone flies on is doing, and which way to lean while it tries to throw them off.</summary>
     public void ShowSteed(in MoveState me, float clock)
     {
-        _steed.Visible = me.Burden == Burden.Flyer && me.Buck == 0;
+        _steedBreath.Visible = _steedHealth.Visible = me.Burden == Burden.Flyer && me.Buck == 0;
         _lean.Visible = me.Burden == Burden.Flyer && me.Buck > 0;
         if (me.Burden != Burden.Flyer)
             return;
@@ -98,10 +97,9 @@ public partial class Hud : CanvasLayer
             _lean.Modulate = ago % Locomotion.BuckTurnTicks < Locomotion.BuckGrace ? new Color(1f, 0.85f, 0.35f) : Colors.White;
             return;
         }
-        _steedName.Text = kind.Name;
         float breath = 100f * me.FlyerBreath / kind.Breath;
-        _steedBreath.Show(breath / 100f, new Color(0.68f, 0.90f, 1f), breath < 25f);
-        _steedHealth.Show(me.FlyerHealth / Vitals.Full, new Color(0.96f, 0.27f, 0.30f), me.FlyerHealth < 30);
+        _steedBreath.Show(breath / 100f, 1f, new Color(0.68f, 0.90f, 1f), breath < 25f);
+        _steedHealth.Show(me.FlyerHealth / Vitals.Full, 1f, new Color(0.96f, 0.27f, 0.30f), me.FlyerHealth < 30);
     }
 
     private readonly Sign _tooHeavy = new() { FontSize = 19, Plate = Skin.Plate(new Color(0.62f, 0.10f, 0.08f, 0.85f)), Widest = 720f };
@@ -126,21 +124,7 @@ public partial class Hud : CanvasLayer
 
     public override void _Ready()
     {
-        // What one rides has its instruments at the lower right, so that the way ahead stays free.
-        void Panel(PanelContainer panel, params Control[] parts)
-        {
-            Skin.Glass(panel, 16f, window: false);
-            var box = new VBoxContainer();
-            box.AddThemeConstantOverride("separation", 6);
-            foreach (var part in parts)
-                box.AddChild(part);
-            panel.AddChild(box);
-            (panel.GrowHorizontal, panel.GrowVertical) = (Control.GrowDirection.Begin, Control.GrowDirection.Begin);
-            Place(panel, 1f, 1f, new Rect2(-24, -158, 0, 0));
-        }
         Place(_tooHeavy, 0.5f, 0.2f, new Rect2(0, 0, 0, 0));
-        Skin.Head(_steedName, 17);
-        Panel(_steed, _steedName, _steedBreath, _steedHealth);
         _lean.AddThemeFontOverride("font", Skin.Title);
         _lean.AddThemeFontSizeOverride("font_size", 32);
         Skin.Float(_lean);
@@ -167,7 +151,7 @@ public partial class Hud : CanvasLayer
         AddChild(Status);
         var needs = new HBoxContainer();
         needs.AddThemeConstantOverride("separation", 8);
-        foreach (var part in new Control[] { _food, _water, _stamina, _cold, _heat })
+        foreach (var part in new Control[] { _food, _water, _stamina, _cold, _heat, _steedBreath, _steedHealth })
             needs.AddChild(part);
         _meters.AddThemeConstantOverride("separation", 8);
         foreach (var part in new Control[] { _health, needs, Gift, _meal, _weather, _poison, _trouble })
