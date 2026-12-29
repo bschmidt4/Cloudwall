@@ -146,9 +146,9 @@ public sealed class Town
     public Armament Armament { get; init; }
     /// <summary>The sails of mills. The client turns them.</summary>
     public required IReadOnlyList<(Vector3 At, float Yaw, float Reach, Vector3 Tint)> Sails { get; init; }
-    /// <summary>Floors above the ground that stairs lead to: their middle, and how far around it someone is surely still on them.</summary>
     /// <summary>How high the ground is at a place, for whatever lies on it.</summary>
     public required Func<float, float, float> Ground { get; init; }
+    /// <summary>Floors above the ground that stairs lead to: their middle, and how far around it someone is surely still on them.</summary>
     public required IReadOnlyList<(Vector3 At, float Reach)> Levels { get; init; }
     /// <summary>Where someone could sell things.</summary>
     public required IReadOnlyList<Stand> Stands { get; init; }

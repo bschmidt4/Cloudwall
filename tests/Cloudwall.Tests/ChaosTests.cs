@@ -221,7 +221,7 @@ public sealed class ChaosTests : IDisposable
         for (int life = 0; life < 2; life++)
         {
             using var store = new SqliteWorldStore(path);
-            var s = new Session(start, store, Data, caves: true, tame: false, tick: tick, islands: true, islandSeed: seed, pirates: seed % 3 == 0, keys: true) { Predicts = true };
+            var s = new Session(start, store, Data, caves: true, tame: false, tick: tick, islands: true, islandSeed: seed, pirates: seed % 3 == 0, keys: true) { Predicts = true, Snow = _ => true };
             _peers.Clear();
             _joined = 0;
             s._keys = _keys;

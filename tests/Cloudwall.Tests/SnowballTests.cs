@@ -83,6 +83,17 @@ public sealed class SnowballTests
     }
 
     [Fact]
+    public void An_animal_has_no_hands_for_it()
+    {
+        var s = new MoveState { Position = Vector3.Zero };
+        s.Set(MoveFlags.Grounded, true);
+        var snow = new GatherTests.Ground(new TerrainMap(GatherTests.Land)) { Snow = _ => true };
+        Assert.True(Snowball.CanForm(s, snow, null));
+        (s.Gift, s.GiftFor) = (Spell.Wolf, 100);
+        Assert.False(Snowball.CanForm(s, snow, null));
+    }
+
+    [Fact]
     public void One_that_hits_hurts_nobody_and_is_gone()
     {
         var (s, ann, ben) = Two();

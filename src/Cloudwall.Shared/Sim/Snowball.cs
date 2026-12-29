@@ -22,7 +22,7 @@ public static class Snowball
     /// <summary>Whether someone stands in snow and has their hands free for it.</summary>
     /// <param name="island">The island they are on, if any.</param>
     public static bool CanForm(in MoveState s, ICollisionWorld? world, IslandShape? island) =>
-        s.Grounded && s.Burden == Burden.None && s.Down == 0 && s.Dodge == 0 && s.Stagger == 0 && s.Rope == 0f && s.Hex == Hex.None
+        s.Grounded && s.Burden == Burden.None && s.Down == 0 && s.Dodge == 0 && s.Stagger == 0 && s.Rope == 0f && s.Hex == Hex.None && !Deed.Handless(s.Now)
         && (s.Flags & (MoveFlags.Climbing | MoveFlags.Swimming | MoveFlags.Guarding | MoveFlags.Winding | MoveFlags.Gliding | MoveFlags.Surfing | MoveFlags.Dodging)) == 0
         && s.Velocity.X * s.Velocity.X + s.Velocity.Z * s.Velocity.Z < 9f
         && (s.Frame == 0 ? world?.OnSnow(s.Position) == true
