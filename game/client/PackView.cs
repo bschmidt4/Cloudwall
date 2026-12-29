@@ -114,7 +114,38 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         if (!stack.Empty && session.Data.KindOf(stack) is { } kind && !kind.Find.Made)
             foreach (var also in new[] { kind.Filters ? "keeps poison air out" : "", kind.Dry ? "keeps the rain off" : "", kind.Hides > 0f ? "hides you from animals" : "", kind.Armor > 0f && kind.Shade > 0f ? "keeps the heat away" : "", kind.Dyes >= 0 ? $"dyes found clothes {Shared.Items.Find.PaintNames[kind.Dyes]}, if you drag it onto them" : "" })
                 about += also == "" ? "" : about == "" ? also : $", {also}";
+        if (!stack.Empty && !stack.Find.Made)
+            foreach (string use in Uses(session.Data.Items[stack.Item]))
+                about += about == "" ? use : $". {char.ToUpperInvariant(use[0])}{use[1..]}";
         return about;
+    }
+
+    /// <summary>What else something is good for. Of what can be made with it, only what they have found out.</summary>
+    private IEnumerable<string> Uses(ItemKind kind)
+    {
+        var data = session.Data;
+        if (kind.Tool != ToolKind.None)
+            yield return kind.Tool switch
+            {
+                ToolKind.Axe => "click to fell trees and to cut up trunks and logs", ToolKind.Pick => "click to break boulders and what grows in them",
+                ToolKind.Shovel => "right-click to dig, and hold F to raise the ground", ToolKind.Hammer => "click to mend what is built, and press X to take it down",
+                _ => "click beside water to throw the line, and again when a fish bites",
+            };
+        if (kind == data.Trade?.Coin)
+            yield return "traders give you their goods for it, and pay with it for yours";
+        if (kind == data.Cannon?.Ball)
+            yield return "load a cannon with it";
+        if (kind == data.Ballista?.Aims.Ball)
+            yield return "load a harpoon ballista with it, to tie ships together";
+        if (kind.Blast != null)
+            yield return "click to set it down and light it. It breaks what is built, and hurts everyone close by";
+        if (data.Farming?.Of(kind) != null || data.Forest?.Seeds.Any(s => s.Item == kind) == true)
+            yield return "right-click the ground with it in hand to plant it";
+        if (kind.BurnSeconds > 0)
+            yield return $"burns for {(kind.BurnSeconds < 90 ? $"{kind.BurnSeconds} seconds" : $"{kind.BurnSeconds / 60f:0.#} minutes")} in a campfire";
+        var makes = data.Recipes.Where(r => r.Needs.Any(n => n.Kind == kind) && r.KnownTo(session.Known)).Select(r => r.Makes.Name.ToLowerInvariant()).Distinct().ToList();
+        if (makes.Count > 0)
+            yield return $"used to make: {(makes.Count > 4 ? $"{string.Join(", ", makes.Take(3))} and {makes.Count - 3} other things" : makes.Count == 1 ? makes[0] : $"{string.Join(", ", makes.SkipLast(1))} and {makes[^1]}")}";
     }
 
     private string Use(in ItemStack stack)
