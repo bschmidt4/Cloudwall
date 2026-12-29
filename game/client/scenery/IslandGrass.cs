@@ -16,8 +16,8 @@ public partial class IslandGrass(IslandShape shape) : Node3D
     private static readonly Mesh Tuft = GrassField.Tuft(1f);
     private static readonly Material Look1 = Look.Material("grass", ("pictures", Art.Arts.Stack("tufts")), ("far_fade", Range), ("rides", true));
     private readonly Dictionary<(int X, int Z), MultiMeshInstance3D> _patches = [];
-    /// <summary>What grows on an island that is like no land, and in which colors.</summary>
-    private readonly (float Grows, (GrassField.Growth What, float Size, float Bright, float Share)[] Kinds)? _own = shape?.Nature is { } nature
+    /// <summary>What grows on an island that is like no land, and in which colors. Whoever turns the blades off meanwhile gets pictures of grass instead.</summary>
+    private (float Grows, (GrassField.Growth What, float Size, float Bright, float Share)[] Kinds)? Own => shape?.Nature is { } nature
         ? (nature.Below.Grows, [.. nature.Below.Kinds.Select(k => ((GrassField.Growth)k.What, k.Size, 1f, k.Share)), .. Sward.On || nature.Blades.Grows < 0.3f ? [] : new[] { (GrassField.Growth.Grass, 0.85f, 1f, 1f) }]) : null;
     private readonly Material _look = shape?.Nature is { } its ? Look.Material("grass", ("pictures", Art.Arts.Stack("tufts")), ("far_fade", Range), ("rides", true), ("dye", its.Grass.ToGodot() * 4f), ("petals", its.Petals.ToGodot()), ("dyed", its.Strange ? 0.85f : 0.01f)) : Look1;
 
@@ -91,6 +91,7 @@ public partial class IslandGrass(IslandShape shape) : Node3D
         const int count = (int)(Patch * Patch * 2.2f);
         var random = new Random(key.X * 73856093 ^ key.Z * 19349663);
         var buffer = new List<float>(count * 16);
+        var kinds = Own;
         for (int i = 0; i < count; i++)
         {
             float x = (key.X + random.NextSingle()) * Patch, z = (key.Z + random.NextSingle()) * Patch;
@@ -100,7 +101,7 @@ public partial class IslandGrass(IslandShape shape) : Node3D
                 continue;
             if (!shape.Fertile(new(x, z), 0.25f) || shape.Town == null && shape.Walls.Any(w => new System.Numerics.Vector2(w.Center.X - x, w.Center.Z - z).Length() < MathF.Max(w.Size.X, w.Size.Z) * 0.5f + 0.4f && w.Center.Y - w.Size.Y / 2f < y + 0.5f))
                 continue;
-            if (_own is { } own)
+            if (kinds is { } own)
             {
                 GrassField.Grow(buffer, own, random, new Vector3(x, y, z), new Vector3(y - east, 0.5f, y - south).Normalized(), shape.Biome == Biome.Mountains ? 0.4f : 1f, shape.Nature!.Full >= Fullness.Rich ? 2.2f : 1.3f);
                 continue;

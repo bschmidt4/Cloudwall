@@ -39,6 +39,13 @@ public static class Look
         Kept[(mesh.GetInstanceId(), mesh.GetSurfaceCount() - 1)] = arrays;
     }
 
+    /// <summary>Lets go of what one is made of, once it is not used any more.</summary>
+    public static void Forget(Mesh mesh)
+    {
+        for (int i = 0; i < mesh.GetSurfaceCount(); i++)
+            Kept.Remove((mesh.GetInstanceId(), i));
+    }
+
     /// <summary>What a surface is made of. The graphics card has to stop and wait whenever something is read back from it, so nothing that stays is asked for twice.</summary>
     /// <param name="stays">Whether the mesh is one of those that are used again and again. Those that come from files are.</param>
     public static Godot.Collections.Array ArraysOf(Mesh mesh, int surface, bool stays = false)

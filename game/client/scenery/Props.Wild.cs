@@ -18,7 +18,11 @@ public static partial class Props
     {
         // Whoever visits a hundred islands doesn't need the trees of the first any more.
         if (Sorts.Count > 60)
+        {
+            foreach (var old in Sorts.Values)
+                Look.Forget(old);
             Sorts.Clear();
+        }
         return Sorts.TryGetValue((sort, variant), out var known) ? known : Sorts[(sort, variant)] = Make(sort, variant);
     }
 

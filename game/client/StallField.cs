@@ -132,6 +132,9 @@ public partial class StallField(ClientSession session, TradeView trade, Func<uin
     {
         var (all, pile) = (new Node3D(), Things.Pile(items, data, 7));
         var room = Things.RoomOf(pile);
+        // Fruits that nobody here has seen yet only grow in a moment.
+        if (room.Size == Vector3.Zero && data.KindOf(items).Fruit)
+            room = new Aabb(-Vector3.One * 0.1f, Vector3.One * 0.2f);
         float size = Mathf.Min(1f, most / Mathf.Max(0.01f, Mathf.Max(room.Size.X, Mathf.Max(room.Size.Y, room.Size.Z))));
         pile.Scale = Vector3.One * size;
         pile.Position = -new Vector3(room.GetCenter().X, room.Position.Y, room.GetCenter().Z) * size;
@@ -145,7 +148,7 @@ public partial class StallField(ClientSession session, TradeView trade, Func<uin
         _coin ??= session.Data.Trade is { } rules ? Arts.Icon(rules.Coin) : null;
         var good = new Good
         {
-            Node = node, Item = item, On = on, From = from, To = to, Way = 0f, High = Things.RoomOf(node).End.Y,
+            Node = node, Item = item, On = on, From = from, To = to, Way = 0f, High = Things.RoomOf(node) is var tall && tall.Size != Vector3.Zero ? tall.End.Y : 0.2f,
             Price = new Label3D
             {
                 Font = Skin.Title, FontSize = 56, OutlineSize = 16, OutlineModulate = new Color(0.08f, 0.05f, 0.03f, 0.9f), PixelSize = 0.0024f, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true, Shaded = false, Visible = false,
