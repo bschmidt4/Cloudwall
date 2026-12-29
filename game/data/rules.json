@@ -384,7 +384,7 @@
   // What decides by luck. Every "rest" is how many seconds it takes until the luck of someone is back, and "gold" and "riches" how many coins it
   // brings at most. A music box plays for "boxSeconds", and is heard "boxReach" meters away.
   "luck": { "diceRest": 150, "coinRest": 45, "deckRest": 3, "boxRest": 180, "gold": 14, "riches": 60, "boxSeconds": 24, "boxReach": 16 },
-  // How strong the things are that are only found: what they do in a second. The best sword that can be made does 52. "spread" is how much
+  // How strong the things are that are only found: what they do in a second. The best blade that can be made does 55. "spread" is how much
   // better or worse one can be, as a part of it. No blow does more than "mostDamage", and a heavy strike twice that, so that nobody who is
   // well dies of a single one. The values are what traders ask, and from 120 on pirates hunt whoever carries one.
   "finds": { "odd": 47, "relic": 60, "wonder": 70, "spread": 0.06, "mostDamage": 48, "used": 36, "usedValue": 6, "oddValue": 60, "relicValue": 220, "wonderValue": 600,

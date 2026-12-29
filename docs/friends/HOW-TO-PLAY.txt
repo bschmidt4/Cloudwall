@@ -14,7 +14,7 @@ You start with nothing. Pick up branches and stones with E, and make an axe with
   The test world can be reset. That is announced first.
 
 Hold Alt to wave, bow, point, sit down and more. Friends see it, and so do people on islands.
-Rockets from fire powder and a branch light up the sky. Everyone far around sees them, friends and strangers.
+Rockets made with fire powder light up the sky. Everyone far around sees them, friends and strangers.
 
 Something is broken?       Press the minus key and write one line about it.
 Someone cheats or bullies? Press the key left of 1.
