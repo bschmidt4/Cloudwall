@@ -233,6 +233,9 @@ public sealed partial class FleetTests
         // A bolt of theirs may hit before the first cannon fires.
         for (int took = 0; took < 220 * 30 && (shots == 0 || rich.Home.Pieces.All(p => s.Server.WornOf(p.Id) < 0.01)); took += 15)
             s.Run(15);
+        // Now and then they come alongside with their harpoons, take everything and are gone before any cannon fires.
+        if (shots == 0 && s.Server.PreyOf(pirates.Id) == 0)
+            return false;
         Assert.True(shots > 0, $"nobody fired, {Apart(s, rich, pirates):0} m apart, {s.Server.HowIs(pirates)}, ropes {ann.Ropes.Count()}");
         if (rich.Home.Pieces.All(p => s.Server.WornOf(p.Id) < 0.01))
             return false;
