@@ -77,20 +77,20 @@ public static class Handmade
     // Tools lie along -Z, with the hand at the origin and the blade down.
 
     private static Mesh Pick() => new Kit()
-        .Add(Rod(0.024f, 0.86f, 0.02f), Wood, new Vector3(0, 0, -0.31f), new Vector3(-90, 0, 0))
+        .Add(Rod(0.024f, 0.86f, 0.02f), Painted.Cloth(new Color("7a5d42")), new Vector3(0, 0, -0.31f), new Vector3(-90, 0, 0))
         // Two spikes that bend a little back towards the hand
-        .Add(Rod(0.045f, 0.3f, 0.004f, 4), Flint, new Vector3(0, -0.15f, -0.655f), new Vector3(186, 0, 0))
-        .Add(Rod(0.045f, 0.24f, 0.004f, 4), Flint, new Vector3(0, 0.12f, -0.66f), new Vector3(6, 0, 0))
-        .Add(Box(0.075f, 0.09f, 0.1f), Cord, new Vector3(0, 0, -0.67f))
+        .Add(Rod(0.045f, 0.3f, 0.004f, 4), Painted.Metal(new Color("7d7f82")), new Vector3(0, -0.15f, -0.655f), new Vector3(186, 0, 0))
+        .Add(Rod(0.045f, 0.24f, 0.004f, 4), Painted.Metal(new Color("7d7f82")), new Vector3(0, 0.12f, -0.66f), new Vector3(6, 0, 0))
+        .Add(Box(0.075f, 0.09f, 0.1f), Painted.Cloth(new Color("b59a6c")), new Vector3(0, 0, -0.67f))
         .Done();
 
     private static Mesh Staff()
     {
-        var chrome = Arts.Stuff("wear-sky", null, 0.5f);
+        var chrome = Painted.Metal(new Color("b9c4cc"));
         var kit = new Kit()
-            .Add(Rod(0.026f, 1.6f, 0.032f), Wood, new Vector3(0, 0, -0.1f), new Vector3(-90, 0, 0))
+            .Add(Rod(0.026f, 1.6f, 0.032f), Painted.Cloth(new Color("7a5d42")), new Vector3(0, 0, -0.1f), new Vector3(-90, 0, 0))
             .Add(Rod(0.045f, 0.12f, 0.06f, 8), chrome, new Vector3(0, 0, -0.9f), new Vector3(-90, 0, 0))
-            .Add(Ball(0.095f, sides: 10), Look("canvas", new Color(1.2f, 1.2f, 1.2f)), new Vector3(0, 0, -1.06f));
+            .Add(Ball(0.095f, sides: 10), Painted.Cloth(new Color("e8e4da"), 1.2f), new Vector3(0, 0, -1.06f));
         for (int i = 0; i < 4; i++)
         {
             var around = new Basis(Vector3.Back, i * Mathf.Pi / 2f);

@@ -2,13 +2,15 @@ shader_type spatial;
 // Plain things in a painter's hand: blades, grips and hats. Nothing mirrors; what shines is painted on.
 #include "common.gdshaderinc"
 #include "painted.gdshaderinc"
-const int CLOTH = 0, METAL = 1, BLADE = 2, WRAPPED = 3;
+const int CLOTH = 0, METAL = 1, BLADE = 2, WRAPPED = 3, MAIL = 4;
 uniform int part = 0;
 uniform vec3 color : source_color = vec3(1.0);
 uniform float glow = 0.0;
 // Whether a blade has a groove
 uniform bool groove = false;
 uniform float flash = 0.0;
+// For a picture of it alone, where no rays go
+uniform bool studio = false;
 instance uniform vec3 tint : source_color, instance_index(0) = vec3(1.0);
 varying vec3 at;
 varying vec3 way;
@@ -21,11 +23,10 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 rays = rays_at(SCREEN_UV);
+	vec2 rays = studio ? vec2(1.0) : rays_at(SCREEN_UV);
 	seen = rays.x;
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 	vec3 a = abs(normalize(way));
-	vec2 m = a.y > 0.8 ? at.xz : a.x > a.z ? at.zy : at.xy;
 	float up = clamp((mat3(INV_VIEW_MATRIX) * NORMAL).y * 0.5 + 0.5, 0.0, 1.0);
 	vec3 c = color;
 	if (part == BLADE) {
@@ -41,8 +42,17 @@ void fragment() {
 		c = mix(c, c * 1.28 + 0.04, smoothstep(0.6, 0.64, side));
 		c = mix(c, vec3(0.86, 0.87, 0.85), 0.5 * smoothstep(0.88, 0.95, side + (tone - 0.5) * 0.08));
 	} else {
-		tone = dab(m.yx * vec2(part == CLOTH ? 24.0 : 60.0, part == CLOTH ? 24.0 : 60.0));
+		// Strokes from the front run into those from the side, without a seam.
+		float often = part == CLOTH ? 24.0 : 60.0;
+		tone = mix(dab(at.zx * often), mix(dab(at.yx * often), dab(at.yz * often + 7.0), smoothstep(-0.3, 0.3, a.x - a.z)), smoothstep(0.88, 0.7, a.y));
 		c = pigment(c, tone, up);
+		if (part == MAIL) {
+			// Rings, each row between those of the last
+			vec2 q = vec2(atan(at.x, -at.z) * 14.0, at.y * 120.0);
+			q.x += 0.5 * mod(floor(q.y), 2.0);
+			float far = length(fract(q) - 0.5), blur = smoothstep(0.7, 2.0, length(fwidth(q)));
+			c *= mix(mix(0.55, 1.2, smoothstep(0.16, 0.0, abs(far - 0.34))), 0.85, blur);
+		}
 		if (part == METAL)
 			c = mix(c, c * 1.35 + 0.05, smoothstep(0.62, 0.8, up + (tone - 0.5) * 0.25));
 		if (part == WRAPPED) {
@@ -54,8 +64,11 @@ void fragment() {
 	ALBEDO = mix(c * tint, vec3(0.9, 0.1, 0.05), flash);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
-	AO = open_to(rays);
-	EMISSION = c * glow * (part == BLADE ? 1.0 - 0.6 * abs(UV.x) : 1.0) + ALBEDO * back_from(SCREEN_UV);
+	EMISSION = c * glow * (part == BLADE ? 1.0 - 0.6 * abs(UV.x) : 1.0);
+	if (!studio) {
+		AO = open_to(rays);
+		EMISSION += ALBEDO * back_from(SCREEN_UV);
+	}
 }
 
 void light() {

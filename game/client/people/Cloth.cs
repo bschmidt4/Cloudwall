@@ -10,10 +10,10 @@ public static class Cloth
 {
     private static ShaderMaterial? _look, _alone;
 
-    public static ShaderMaterial Look => _look ??= Scenery.Look.Material("outfit", ("cloths", Pictures()), ("painted", Painted.On));
+    public static ShaderMaterial Look => _look ??= Scenery.Look.Material("outfit", ("cloths", Pictures()));
 
     /// <summary>For a picture of something by itself, where nothing of the world is around it.</summary>
-    public static ShaderMaterial Alone => _alone ??= Scenery.Look.Material("outfit", ("cloths", Look.GetShaderParameter("cloths")), ("studio", true), ("painted", Painted.On));
+    public static ShaderMaterial Alone => _alone ??= Scenery.Look.Material("outfit", ("cloths", Look.GetShaderParameter("cloths")), ("studio", true));
 
     private static Texture2DArray Pictures()
     {

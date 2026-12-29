@@ -12,7 +12,7 @@ namespace Cloudwall.Game.Client;
 
 /// <summary>
 /// For pictures of clothes and swords in the game. "poser" puts on everything from one place, by its number, takes a sword of it in hand and stands in a row with others.
-/// "painter" does the same in front of them and takes the pictures.
+/// With --wear FullPlate,Tassets it wears only these shapes. "painter" does the same in front of them and takes the pictures.
 /// </summary>
 public sealed class PosePilot : IPilot
 {
@@ -20,15 +20,17 @@ public sealed class PosePilot : IPilot
     private readonly ClientSession _session;
     private readonly bool _paints;
     private readonly int _outfit, _place;
+    private readonly string[] _forms;
     private readonly IEnumerator<int> _work;
     private readonly List<string> _problems = [];
     private int _wait, _step;
     private float _yaw;
     private bool _done, _posed, _walks;
 
-    public PosePilot(ClientSession session, string role, int outfit, int place)
+    public PosePilot(ClientSession session, string role, int outfit, int place, string forms = "")
     {
         (_session, _paints, _outfit, _place) = (session, role == "painter", outfit, place);
+        _forms = forms.Split(',', StringSplitOptions.RemoveEmptyEntries);
         _work = Work().GetEnumerator();
     }
 
@@ -59,7 +61,12 @@ public sealed class PosePilot : IPilot
         foreach (var sort in new[] { FindSort.Hat, FindSort.Top, FindSort.Bottom, FindSort.Boots, FindSort.Gloves, FindSort.Back, FindSort.Blade })
         {
             var kind = _session.Data.Items.First(k => k.Found && k.Family == sort);
+            var wanted = _forms.Select(Enum.Parse<BladeForm>).Where(b => (default(Find) with { Form = b }).Shape.Family == sort).ToList();
+            if (_forms.Length > 0 && wanted.Count == 0 && sort != FindSort.Blade)
+                continue;
             var find = Find.Roll(kind, FindGrade.Relic, style, ref dice);
+            for (int i = 0; i < 2000 && wanted.Count > 0 && find.Form != wanted[0]; i++)
+                find = Find.Roll(kind, FindGrade.Relic, style, ref dice);
             int Slot() => _session.Pack.Slots.ToList().FindIndex(s => s.Find == find);
             _session.GiveItem(kind.Index, 1, find: find);
             foreach (int w in Until(() => Slot() >= 0, $"it has a {sort}"))

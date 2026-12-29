@@ -22,8 +22,9 @@ public static class Gear
     private sealed class Maker(Find f)
     {
         public readonly Kit Kit = new();
-        public readonly Material Body = Blades.Body(f), Trim = Blades.Metal(f.TrimColor, 0f), Wrap = Arts.Stuff("canvas", Blades.ColorOf(f.WrapColor), 0.3f),
-            Wood = Arts.Stuff("bark-palm", new Color(0.95f, 0.8f, 0.66f), 0.5f), Inlay = Blades.Metal(f.TrimColor, f.Of.Strange ? 0.7f : 0f);
+        public readonly Material Body = Painted.Metal(Own(f), f.Of.Glow * 0.4f), Trim = Painted.Metal(Painted.Beside(new Color("8a8378"), Blades.ColorOf(f.TrimColor)).Lightened(0.12f)),
+            Wrap = Painted.Cloth(Painted.Strap(Painted.Pigment(Blades.ColorOf(f.WrapColor)))), Wound = Painted.Wound(Painted.Strap(Painted.Pigment(Blades.ColorOf(f.WrapColor)))), Wood = Painted.Cloth(new Color("7a5d42")), Inlay = Painted.Metal(Painted.Beside(Own(f), Blades.ColorOf(f.TrimColor)));
+        private static Color Own(in Find f) => Painted.Pigment(Blades.ColorOf(f.Of.Color));
 
         /// <summary>A shape that was built upright, laid along -Z.</summary>
         public void Along(Mesh part, Material of, float z, Vector3? scale = null) => Kit.Add(part, of, new Vector3(0, 0, z), new Vector3(-90, 0, 0), scale);
@@ -41,8 +42,8 @@ public static class Gear
         {
             Along(Rod(radius, from - to), of, (from + to) / 2f);
             // Where the hand is
-            Along(Rod(radius * 1.18f, 0.24f), Wrap, -0.02f);
-            for (int i = 0, bands = 1 + f.Grip; i < bands; i++)
+            Along(Rod(radius * 1.18f, 0.24f), Wound, -0.02f);
+            for (int i = 0, bands = f.Grip / 2; i < bands; i++)
                 Along(Rod(radius * 1.35f, 0.022f, sides: 8), Trim, Mathf.Lerp(-0.2f, to + 0.08f, (i + 0.5f) / bands));
             if (f.Pommel is 0 or 3)
                 Kit.Add(Ball(radius * 1.7f), Trim, new Vector3(0, 0, from));
@@ -90,11 +91,10 @@ public static class Gear
                         m.Between(new Vector3(0, side * 0.01f, front - 0.03f), new Vector3(0, side * 0.09f, front - 0.08f), 0.012f, m.Trim, 0.003f, 4);
                 break;
         }
-        if (f.Ornament > 0)
+        if (f.Ornament == 1)
             // A bit of cloth that hangs from it
             for (int i = 0; i < 2; i++)
                 m.Kit.Add(Box(0.006f, 0.16f + 0.03f * f.Ornament, 0.05f), m.Wrap, new Vector3(0.012f * (i * 2 - 1), -0.1f, front + 0.06f + 0.04f * i), new Vector3(12 * i, 0, 8 * (i * 2 - 1)));
-        Crown(m, f, front - 0.02f, 0.03f);
         return m.Kit.Done();
     }
 
@@ -105,18 +105,6 @@ public static class Gear
         float wide = t < 0.3f ? Mathf.Lerp(0.45f, 1f, t / 0.3f) : Mathf.Pow(Mathf.Max(0f, 1f - (t - 0.3f) / 0.7f), 0.8f);
         return (t, wide, wide * (bow > 0f ? 1.5f : 1f), -Mathf.Sin(t * Mathf.Pi) * bow * length * 0.6f + (bow > 0f ? t * t * bow * length : 0f));
     }, length, half, thick);
-
-    /// <summary>A wonder can be told from far away by its splinters.</summary>
-    private static void Crown(Maker m, in Find f, float z, float around)
-    {
-        if (f.Grade != FindGrade.Wonder)
-            return;
-        for (int i = 0; i < 4; i++)
-        {
-            var out_ = new Vector3(Mathf.Cos(i * Up + Up / 2f), Mathf.Sin(i * Up + Up / 2f), 0f);
-            m.Between(out_ * around * 0.7f + new Vector3(0, 0, z), out_ * (around + 0.06f) + new Vector3(0, 0, z - 0.09f), 0.012f, m.Body, 0.001f, 4);
-        }
-    }
 
     // --- Clubs and axes ----------------------------------------------------------------------
 
@@ -171,9 +159,6 @@ public static class Gear
                     m.Along(Rod(0.022f, 0.12f, 0.001f, 4), m.Body, front - 0.08f);
                 break;
         }
-        if (f.Ornament > 0)
-            m.Ring(0.04f, 0.01f, m.Inlay, new Vector3(0, 0, front + 0.19f));
-        Crown(m, f, front + 0.13f, 0.03f);
         return m.Kit.Done();
     }
 
@@ -236,15 +221,11 @@ public static class Gear
                 // Feathers of metal along its back
                 for (int i = 0; i < 4; i++)
                     m.Between(Side(At(0.2f + 0.17f * i)), Side(At(0.2f + 0.17f * i) + new Vector3(0, -0.13f + 0.018f * i, -0.13f)), 0.02f, m.Body, 0.002f, 4);
-            for (int i = 0; i < 1 + f.Guard % 3; i++)
+            for (int i = 0; i < f.Guard % 3; i++)
                 m.Ring(thick * 1.25f, 0.005f, m.Trim, Side(At(0.24f + 0.13f * i)));
-            if (f.Ornament > 1)
-                m.Kit.Add(Ball(thick * 1.3f), m.Inlay, Side(At(0.97f)));
-            if (f.Grade == FindGrade.Wonder)
-                m.Between(Side(At(0.98f)), Side(At(0.98f) + new Vector3(0, -0.07f, -0.05f)), 0.012f, m.Body, 0.001f, 4);
             m.Between(Side(At(0.985f)), new Vector3(0, At(0.985f).Y, 0), 0.003f, m.Wrap, sides: 3);
         }
-        m.Along(Rod(thick * 1.6f, 0.17f), m.Wrap, 0f);
+        m.Along(Rod(thick * 1.6f, 0.17f), m.Wound, 0f);
         return m.Kit.Done();
     }
 
@@ -272,13 +253,14 @@ public static class Gear
         }
         float deep = 0.05f + 0.05f * Share(f.Bend);
         Vector3 On(float turn, float out_, float lift = 0f) => Rim(turn) is var r ? new Vector3(r.X * out_, r.Y * out_, -deep * (1f - out_ * out_) - lift) : default;
-        bool striped = f.Ornament is 1 or 3;
+        // Halved in two tones of one color
+        bool striped = f.Ornament == 1;
         var tools = new[] { Begin(), Begin() };
         float[] rings = [0f, 0.4f, 0.75f, 1f];
         for (int i = 0; i < around; i++)
         {
             float a = i * Mathf.Tau / around, b = (i + 1) * Mathf.Tau / around;
-            var tool = tools[striped && i / (around / 4) % 2 == 1 ? 1 : 0];
+            var tool = tools[striped && i / (around / 2) == 1 ? 1 : 0];
             for (int k = 0; k + 1 < rings.Length; k++)
             {
                 Quad(tool, On(a, rings[k]), On(b, rings[k]), On(b, rings[k + 1]), On(a, rings[k + 1]), Vector3.Forward);
@@ -290,7 +272,7 @@ public static class Gear
         }
         m.Kit.Add(Finish(tools[0]), m.Body);
         if (striped)
-            m.Kit.Add(Finish(tools[1]), m.Wrap);
+            m.Kit.Add(Finish(tools[1]), m.Inlay);
         // What sticks out of its middle
         var middle = new Vector3(0, form == BladeForm.Moon ? -0.05f : 0f, -deep);
         switch (f.Pommel)
@@ -299,15 +281,6 @@ public static class Gear
             case 1: m.Along(Rod(0.07f, 0.05f, 0.05f, 6), m.Trim, middle.Z - 0.015f); break;
             default: m.Along(Rod(0.06f, 0.05f, 0.05f, 10), m.Trim, middle.Z - 0.01f); m.Along(Rod(0.045f, 0.13f, 0.002f, 6), m.Trim, middle.Z - 0.09f); break;
         }
-        if (f.Ornament is 2 or 4)
-            for (int i = 0; i < 4 + f.Ornament; i++)
-            {
-                float turn = i * Mathf.Tau / (4 + f.Ornament);
-                m.Between(On(turn, 0.3f, 0.006f), On(turn, 0.84f, 0.006f), 0.012f, m.Inlay, 0.004f, 4);
-            }
-        if (f.Grade == FindGrade.Wonder)
-            for (int i = 0; i < 5; i++)
-                m.Between(On((i - 2) * 0.42f + Mathf.Pi, 0.98f), On((i - 2) * 0.42f + Mathf.Pi, 1.22f, 0.01f), 0.022f, m.Body, 0.001f, 4);
         return m.Kit.Done();
     }
 
@@ -373,10 +346,9 @@ public static class Gear
                 Stone(new Vector3(0, 0, front - 0.15f), 0.058f * big);
                 break;
         }
-        if (f.Ornament > 0)
+        if (f.Ornament == 1)
             for (int i = 0; i < 2; i++)
                 m.Kit.Add(Box(0.005f, 0.1f + 0.03f * f.Ornament, 0.02f), m.Wrap, new Vector3(0.02f * (i * 2 - 1), -0.07f, front + 0.1f + 0.05f * i));
-        Crown(m, f, front + 0.03f, 0.026f);
         return m.Kit.Done();
     }
 
@@ -438,9 +410,6 @@ public static class Gear
                     m.Between(At(i * Mathf.Tau / parts), At((i + 1) * Mathf.Tau / parts), 0.011f, i % 8 < 6 ? m.Body : m.Trim, sides: 5);
                 break;
         }
-        if (f.Grade == FindGrade.Wonder)
-            foreach (float side in (ReadOnlySpan<float>)[-1f, 1f])
-                m.Between(new Vector3(side * 0.02f, 0.07f, 0), new Vector3(side * 0.07f, 0.1f, 0), 0.011f, m.Body, 0.001f, 4);
         return m.Kit.Done();
     }
 

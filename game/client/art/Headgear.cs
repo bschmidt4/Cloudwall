@@ -163,43 +163,18 @@ public static class Headgear
         private const int Sides = 28;
         private readonly Shared.Items.Find _f;
         public readonly Kit Kit = new();
-        public readonly Material Body, Trim, Lining;
-        private readonly Material _gem;
+        public readonly Material Body, Trim, Lining, Fur;
 
         public Hatter(in Shared.Items.Find find)
         {
-            var f = _f = Painted.On ? Painted.Plain(find) : find;
+            var f = _f = find;
             // A ribbon can't be seen on a hat of its own color.
-            var trim = Blades.ColorOf(find.Trim == find.Wrap ? (find with { Trim = (byte)(f.Trim + 5) }).TrimColor : f.TrimColor);
-            var dye = Blades.ColorOf(f.WrapColor);
-            Color Dyed(float much) => Blades.ColorOf(f.Of.Color).Lerp(dye, much);
-            _gem = Blades.Metal(f.TrimColor, f.Of.Strange || f.Grade == FindGrade.Wonder ? 0.7f : 0.15f);
-            if (f.Hard && Painted.On)
-            {
-                var own = Painted.Pigment(Blades.ColorOf(f.Of.Color));
-                Body = Painted.Metal(own, f.Of.Glow);
-                Trim = Painted.Metal(Painted.Beside(own, trim));
-                Lining = Painted.Cloth(Painted.Strap(own));
-                return;
-            }
-            if (f.Hard)
-            {
-                Body = Blades.Metal(f.Of.Color, f.Of.Glow * 0.45f);
-                Trim = Blades.Metal(f.TrimColor, 0f);
-                Lining = Sewn(Stuff.Felt, dye, 0f);
-                return;
-            }
-            if (Painted.On)
-            {
-                var own = Painted.Pigment(Dyed(f.Dyed ? 0.85f : 0.35f));
-                Body = Painted.Cloth(own, f.Of.Glow);
-                Lining = Trim = Painted.Cloth(Painted.Beside(own, trim));
-                return;
-            }
-            // Some take on more of a dye than others.
-            Body = Sewn(f.Stuff, Dyed(f.Dyed ? 0.85f : f.Stuff switch { Stuff.Straw => 0.2f, Stuff.Leather or Stuff.Fur or Stuff.StormHide => 0.45f, Stuff.CloudSilk or Stuff.MoonWool or Stuff.StarVelvet => 0.55f, _ => 0.85f }), f.Of.Glow);
-            Trim = Sewn(Stuff.Linen, trim, 0f);
-            Lining = Trim;
+            var trim = Blades.ColorOf(f.Trim == f.Wrap ? (f with { Trim = (byte)(f.Trim + 5) }).TrimColor : f.TrimColor);
+            Color plain = Blades.ColorOf(f.Of.Color), own = Painted.Pigment(f.Hard ? plain : plain.Lerp(Blades.ColorOf(f.WrapColor), f.Dyed ? 0.85f : 0.35f)), second = Painted.Beside(own, trim);
+            Body = f.Form == BladeForm.Coif ? Painted.Mail(own) : f.Hard ? Painted.Metal(own, f.Of.Glow) : Painted.Cloth(own, f.Of.Glow);
+            Trim = f.Hard ? Painted.Metal(second) : Painted.Cloth(second);
+            Lining = f.Hard ? Painted.Cloth(f.Form == BladeForm.Plumed ? Painted.Pigment(Blades.ColorOf(f.WrapColor)) : Painted.Strap(own)) : Trim;
+            Fur = Painted.Cloth(own.Lerp(new Color("b09a78"), 0.45f));
         }
 
         private float Angle(int side) => side * Mathf.Tau / Sides;
@@ -292,51 +267,13 @@ public static class Headgear
         public void Ornaments(float bands, float y)
         {
             float side = _f.Second % 2 == 0 ? 1.9f : -1.9f;
-            Vector3 on = At(side, bands, y, 0.004f), front = At(0f, bands, y, 0.004f);
-            switch (_f.Ornament)
-            {
-                case 1:
-                    int feathers = 1 + _f.First % 3;
-                    for (int i = 0; i < feathers; i++)
-                        Feather(on, new Vector3(Mathf.Sign(side) * (0.25f + 0.25f * i), 1f - 0.25f * i, 0.75f), 0.15f - 0.02f * i, 0.013f, i % 2 == 0 ? Lining == Trim ? _gem : Lining : Trim);
-                    Ball(on, 0.011f, _gem);
-                    break;
-                case 2:
-                    Ball(front, 0.019f, Trim);
-                    Ball(front + Vector3.Forward * 0.009f, 0.014f, _gem);
-                    break;
-                case 3:
-                    int many = 8 + _f.First % 5;
-                    for (int i = 0; i < many; i++)
-                        Ball(At((i + 0.5f) * Mathf.Tau / many, bands, y, 0.004f), 0.009f, i % 2 == 0 ? _gem : Trim);
-                    break;
-                case 4:
-                    // A flower at the side
-                    var out_ = Out(side);
-                    var along = Vector3.Up.Cross(out_);
-                    int petals = 5 + _f.First % 3;
-                    for (int i = 0; i < petals; i++)
-                    {
-                        float turn = i * Mathf.Tau / petals;
-                        Ball(on + out_ * 0.004f + (Vector3.Up * Mathf.Sin(turn) + along * Mathf.Cos(turn)) * 0.017f, 0.011f, Trim);
-                    }
-                    Ball(on + out_ * 0.009f, 0.011f, _gem);
-                    break;
-            }
-            if (_f.Grade != FindGrade.Wonder)
+            var on = At(side, bands, y, 0.004f);
+            // Most have nothing.
+            if (_f.Ornament != 1)
                 return;
-            // A wonder can be told from far away: by stones on cloth, and by splinters on metal.
-            if (!_f.Hard)
-            {
-                for (int i = -2; i <= 2; i++)
-                    Kit.Add(Handmade.Ball(0.0125f - 0.002f * Math.Abs(i), sides: 5), _gem, At(i * 0.3f, bands, y + 0.002f, 0.004f), scale: new Vector3(0.8f, 1.35f, 0.8f));
-                return;
-            }
-            for (int i = -2; i <= 2; i++)
-            {
-                float a = i * 0.34f;
-                Between(At(a, bands, y + 0.008f, 0.004f), At(a, bands, y + 0.052f - 0.009f * Math.Abs(i), 0.022f), 0.009f, 0.001f, _gem, 5);
-            }
+            for (int i = 0; i <= _f.First % 2; i++)
+                Feather(on, new Vector3(Mathf.Sign(side) * (0.25f + 0.25f * i), 1f - 0.25f * i, 0.75f), 0.15f - 0.02f * i, 0.013f, i == 0 ? Fur : Trim);
+            Ball(on, 0.009f, Trim);
         }
 
         /// <summary>What sits on the very top.</summary>
@@ -477,6 +414,24 @@ public static class Headgear
                     m.Between(At(i * 0.95f / 4f, 1.1f, 0f), At((i + 1) * 0.95f / 4f, 1.1f, 0f), 0.0075f, 0.0075f, m.Trim, 6);
                 m.Ornaments(1.12f, 0.02f);
                 break;
+            case BladeForm.FurHat:
+                // A soft crown out of a thick roll of fur, with flaps for the ears
+                m.Crown(Hatter.Dome(tall, 2.8f, 1.02f));
+                m.Kit.Add(Sheet(9, 40, true, 0.004f, (r, c) => At(c * Mathf.Tau / 40f, 1f, 0.058f - 0.076f * r / 8f, 0.003f + (0.022f + 0.008f * wide) * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(r / 8f * Mathf.Pi)), 0.6f)), p => new Vector3(p.X, 0f, p.Z)), m.Fur);
+                if (f.Grip % 2 == 0)
+                    foreach (float side in (ReadOnlySpan<float>)[-1f, 1f])
+                        m.Kit.Add(Sheet(7, 9, false, 0.012f, (r, c) => At(side * (1.75f + (c / 4f - 1f) * 0.5f * Mathf.Sqrt(1f - 0.8f * r * r / 36f)), 1.1f + 0.06f * r / 6f, 0.012f - 0.02f * r), p => new Vector3(p.X, 0f, p.Z)), m.Fur);
+                m.Top(new Vector3(0f, tall, 0f));
+                break;
+            case BladeForm.ConeHat:
+                // One slope from its tip to its rim, held by a band around the head
+                float rim = 1f + f.Brim / Wide;
+                m.Crown(t => (rim * Mathf.Pow(1f - t, 1f - 0.18f * bend), -0.03f + (tall + 0.03f) * t), rows: 17, thick: 0.005f);
+                m.Band(-0.002f, 0.016f, 1f, m.Trim, 0.003f, 0.001f);
+                m.Kit.Add(new TorusMesh { InnerRadius = 0.985f, OuterRadius = 1.015f, Rings = 40, RingSegments = 6 }, m.Trim, new Vector3(0f, -0.031f, 0f), scale: new Vector3(Wide * rim, 0.2f, Deep * rim));
+                if (f.Pommel == 1)
+                    m.Ball(new Vector3(0f, tall, 0f), 0.011f, m.Trim);
+                break;
             case BladeForm.PetalHat:
                 int petals = 5 + f.Guard;
                 float Petal(float a, float shift) => 0.45f + 0.55f * Mathf.Sqrt(Mathf.Abs(Mathf.Sin((a + shift) * petals / 2f)));
@@ -490,7 +445,7 @@ public static class Headgear
                 break;
             case BladeForm.Crown:
                 int points = 5 + f.Guard;
-                const int sides = 84;
+                int sides = points * 12;
                 m.Kit.Add(Sheet(4, sides, true, 0.005f, (r, c) =>
                 {
                     float a = c * Mathf.Tau / sides, saw = 1f - Mathf.Abs(Mathf.PosMod(a * points / Mathf.Tau + 0.5f, 1f) * 2f - 1f), top = 0.026f + (f.Tall - 0.026f) * (f.Grip % 2 == 0 ? saw : Mathf.Pow(saw, 2.2f));
@@ -510,6 +465,69 @@ public static class Headgear
                 m.Rivets(1.03f, 0.007f);
                 m.Ornaments(1.05f, 0.026f);
                 m.Top(new Vector3(0f, tall, 0f));
+                break;
+            case BladeForm.GreatHelm:
+                // A bucket: flat above, narrower below, with a cross of thicker metal in front
+                float Bucket(float t) => 1.1f + 0.02f * Mathf.Sin(t * Mathf.Pi) - (0.03f + 0.06f * bend) * t;
+                m.Crown(Hatter.Dome(tall, f.Guard % 2 == 0 ? 7f : 3.2f, 1.1f), of: m.Body, thick: 0.005f);
+                m.Below(0.001f, -0.027f, _ => 0f, _ => 1.1f);
+                m.Below(-0.026f, -0.045f, _ => 0.85f, _ => 1.1f);
+                m.Below(-0.044f, -f.Drop, _ => 0f, Bucket, bulge: (a, t) => 0.09f * Mathf.Pow(Mathf.Max(0f, Mathf.Cos(a)), 8f) * t);
+                m.Band(-0.027f, -0.018f, 1.105f, m.Trim);
+                m.Band(-0.054f, -0.045f, 1.105f, m.Trim);
+                Vector3 Nose(float y) => (y + 0.044f) / (0.044f - f.Drop) is var t && t > 0f ? At(0f, Bucket(t) * (1f + 0.09f * t), y) : At(0f, 1.1f, y);
+                for (int i = 0; i < 6; i++)
+                    m.Between(Nose(Mathf.Lerp(0.03f, -f.Drop * 0.88f, i / 6f)), Nose(Mathf.Lerp(0.03f, -f.Drop * 0.88f, (i + 1) / 6f)), 0.0075f, 0.0075f, m.Trim, 5);
+                for (int i = 0; i < 4; i++)
+                    foreach (float side in f.Grip % 2 == 0 ? (ReadOnlySpan<float>)[-1f, 1f] : [1f])
+                        for (int k = 0; k < 2; k++)
+                            m.Ball(At(side * (0.36f + 0.16f * i), Bucket(0.4f) + 0.012f, -0.082f - 0.022f * k), 0.0048f, m.Lining);
+                break;
+            case BladeForm.Sallet:
+                // Smooth, and drawn out over the neck
+                m.Crown(Hatter.Dome(tall, 2.3f, 1.05f), Ridge(0.006f), of: m.Body, thick: 0.005f);
+                m.Below(0.001f, -f.Drop, t => 0.75f + 0.95f * t, t => 1.05f + 0.06f * t, bulge: (a, t) => (0.3f + 0.35f * bend) * t * t * Mathf.Pow(Mathf.Max(0f, -Mathf.Cos(a)), 2f));
+                // A short peak over the eyes
+                m.Kit.Add(Sheet(4, 13, false, 0.005f, (r, c) =>
+                {
+                    float a = (c / 6f - 1f) * 0.95f, t = r / 3f;
+                    return At(a, 1.05f, 0.006f - 0.012f * t, f.Brim * t * Mathf.Sqrt(Mathf.Max(0.02f, 1f - a * a / 0.92f)));
+                }, _ => Vector3.Up), m.Trim);
+                m.Band(0.001f, 0.012f, 1.06f, m.Trim);
+                m.Ornaments(1.08f, 0.026f);
+                break;
+            case BladeForm.Coif:
+                // Mail around head and neck that lies on the shoulders
+                static float Lies(float t) => 1.07f + 0.05f * Mathf.Sin(t * Mathf.Pi) - 0.06f * t + 0.3f * Mathf.Pow(t, 5f);
+                m.Crown(Hatter.Dome(tall, 2.2f, 1.07f), rows: 15);
+                m.Below(0f, -f.Drop, t => 0.82f * Mathf.Sqrt(Mathf.Max(0f, 1f - Mathf.Pow(t / 0.74f, 3f))), Lies, 0.006f);
+                if (f.Guard % 2 == 0)
+                    m.Band(0.004f, 0.022f, 1.08f, m.Lining, 0.005f);
+                break;
+            case BladeForm.Mask:
+                // A face with holes to look through, held by a ribbon
+                float Face(float a, float y) => 1.1f + 0.16f * Mathf.Exp(-a * a / 0.018f) * Mathf.Clamp((0.01f - y) / 0.075f, 0f, 1f) * (y < -0.09f ? Mathf.Max(0f, 1f + (y + 0.09f) / 0.02f) : 1f);
+                void Piece(float left, float right, float high, float low, int across) => m.Kit.Add(Sheet(6, across, false, 0.005f, (r, c) =>
+                {
+                    float a = Mathf.Lerp(left, right, c / (across - 1f)), end = Mathf.Lerp(high, low, r / 5f);
+                    // Round below and above
+                    float y = end < -0.05f ? end * (1f - 0.42f * a * a / 1.2f) : end > 0.02f ? end * (1f + (0.3f + 0.5f * bend) * a * a) : end;
+                    return At(a, Face(a, y), y);
+                }, p => new Vector3(p.X, 0f, p.Z)), m.Body);
+                Piece(-1.05f, 1.05f, 0.04f, -0.021f, 25);
+                Piece(-0.17f, 0.17f, -0.02f, -0.046f, 9);
+                foreach (float side in (ReadOnlySpan<float>)[-1f, 1f])
+                    Piece(side * 0.62f, side * 1.05f, -0.02f, -0.046f, 7);
+                Piece(-1.05f, 1.05f, -0.045f, -f.Drop, 25);
+                // Brows, and a mouth that says little
+                foreach (float side in (ReadOnlySpan<float>)[-1f, 1f])
+                {
+                    m.Between(At(side * 0.18f, 1.13f, -0.012f), At(side * 0.66f, 1.12f, -0.012f + 0.016f * (bend * 2f - 1f)), 0.0055f, 0.003f, m.Trim, 6);
+                    m.Between(At(0f, 1.12f, -0.105f), At(side * 0.26f, 1.115f, -0.105f + 0.012f * (wide * 2f - 1f)), 0.004f, 0.002f, m.Trim, 6);
+                    if (f.Guard >= 3)
+                        m.Horn(t => At(side * 0.62f, 1.1f, 0.05f) + new Vector3(side * 0.03f * Mathf.Sin(t * 2f), 0.09f * t, -0.03f * Mathf.Sin(t * 3f)), 0.012f, 6, m.Trim);
+                }
+                m.Band(0.002f, 0.012f, 1.05f, m.Lining, 0.003f);
                 break;
             case BladeForm.ClosedHelm:
                 float Jaw(float t) => 1.06f + 0.06f * Mathf.Sin(t * Mathf.Pi) - 0.06f * t;
@@ -544,7 +562,20 @@ public static class Headgear
                     // In front of the nose
                     m.Between(At(0f, 1.06f, 0.012f), At(0f, 1.16f, -0.058f), 0.008f, 0.0105f, m.Trim, 5);
                 m.Ornaments(1.08f, 0.03f);
-                if (f.Form == BladeForm.OpenHelm)
+                if (f.Form == BladeForm.Plumed)
+                {
+                    // A crest of feathers from front to back, on a low comb
+                    const int many = 17;
+                    for (int i = 0; i < many; i++)
+                    {
+                        float t = i / (many - 1f), a = Mathf.Lerp(0.75f, 2.75f, t);
+                        var way = new Vector3(0f, Mathf.Sin(a), -Mathf.Cos(a));
+                        var foot = new Vector3(0f, Mathf.Sin(a) * (tall + 0.004f), -Mathf.Cos(a) * (Deep * 1.04f + 0.004f));
+                        m.Ball(foot, 0.011f, m.Trim);
+                        m.Feather(foot, way + new Vector3(0f, 0f, 0.55f), (0.1f + 0.08f * wide) * (0.75f + 0.5f * Mathf.Sin(t * Mathf.Pi)), 0.032f, m.Lining, -0.3f);
+                    }
+                }
+                else if (f.Form == BladeForm.OpenHelm)
                 {
                     if (f.Grip == 1)
                         // A comb from front to back

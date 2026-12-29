@@ -5,18 +5,27 @@ using Godot;
 
 namespace Cloudwall.Game.Client.Art;
 
-/// <summary>The plain and painterly look of clothes and swords: few colors that go together, simple shapes, and broad strokes. See painted.gdshaderinc.</summary>
+/// <summary>The plain and painterly look of clothes, weapons and tools: few colors that go together, simple shapes, and broad strokes. See painted.gdshaderinc.</summary>
 public static class Painted
 {
-    /// <summary>Whether it is used. Off, everything looks as before.</summary>
-    public static bool On;
-
-    private enum Part { Cloth, Metal, Blade, Wrapped }
+    private enum Part { Cloth, Metal, Blade, Wrapped, Mail }
 
     private static readonly Dictionary<(Part, Color, float, bool), Material> Known = [];
 
     private static Material Of(Part part, Color color, float glow = 0f, bool groove = false) => Known.TryGetValue((part, color, glow, groove), out var known) ? known
         : Known[(part, color, glow, groove)] = Scenery.Look.Material("painted", ("part", (int)part), ("color", color), ("glow", glow), ("groove", groove));
+
+    private static readonly Dictionary<ShaderMaterial, ShaderMaterial> Studio = [];
+
+    /// <summary>The same for a picture of something by itself, where nothing of the world is around it.</summary>
+    public static ShaderMaterial Alone(ShaderMaterial of)
+    {
+        if (Studio.TryGetValue(of, out var known))
+            return known;
+        var alone = (ShaderMaterial)of.Duplicate();
+        alone.SetShaderParameter("studio", true);
+        return Studio[of] = alone;
+    }
 
     private static readonly Color Leather = new("6b4a35");
 
@@ -24,7 +33,7 @@ public static class Painted
     public static Color Pigment(Color c)
     {
         c.ToHsv(out float h, out float s, out float v);
-        return Color.FromHsv(h, MathF.Min(0.66f, s * 0.82f), Mathf.Lerp(0.2f, 0.76f, v)).Lerp(new Color(0.80f, 0.70f, 0.56f) * v, 0.1f) with { A = 1f };
+        return Color.FromHsv(h, MathF.Min(0.56f, s * 0.75f), Mathf.Lerp(0.2f, 0.76f, v)).Lerp(new Color(0.80f, 0.70f, 0.56f) * v, 0.1f) with { A = 1f };
     }
 
     /// <summary>A second color that goes with the first: its own hue only tints it.</summary>
@@ -33,11 +42,14 @@ public static class Painted
     /// <summary>What straps and belts are made of, next to this color.</summary>
     public static Color Strap(Color main) => Leather.Lerp(main, 0.2f);
 
-    /// <summary>Clothes without patterns, pockets and signs.</summary>
-    public static Find Plain(in Find f) => f.Made ? f with { Guard = 0, Ornament = 0 } : f;
-
     public static Material Cloth(Color color, float glow = 0f) => Of(Part.Cloth, color, glow * 0.4f);
     public static Material Metal(Color color, float glow = 0f) => Of(Part.Metal, color, glow * 0.4f);
+    public static Material Mail(Color color) => Of(Part.Mail, color);
+    /// <summary>Leather or cord around a grip that lies along Z.</summary>
+    public static Material Wound(Color color) => Of(Part.Wrapped, color);
+
+    /// <summary>The finished models of what can be made, whose pictures are gone over with the same brush.</summary>
+    public static readonly string[] Models = ["axe-iron", "axe-stone", "bow", "cap-hide", "cap-iron", "cap-scale", "cap-sky", "club", "hammer", "hat-straw", "matchlock", "pick-iron", "shield-iron", "shield-shell", "shield-wood", "shovel", "spear-iron", "spear-stone"];
 
     // --- Swords ----------------------------------------------------------------------------------
 

@@ -19,12 +19,15 @@ public static class Arts
     private static readonly Dictionary<string, Texture2D?> Pictures = [];
     private static readonly Dictionary<(string, string), Material> Materials = [];
 
-    public static Mesh Mesh(string id) => Meshes.TryGetValue(id, out var mesh) ? mesh : Meshes[id] = (Art.Painted.On ? Art.Painted.Find(id) : null) ?? Handmade.Find(id) ?? Shone(id, GD.Load<Mesh>($"res://assets/models/{id}.res"));
+    public static Mesh Mesh(string id) => Meshes.TryGetValue(id, out var mesh) ? mesh : Meshes[id] = Art.Painted.Find(id) ?? Handmade.Find(id) ?? Shone(id, GD.Load<Mesh>($"res://assets/models/{id}.res"));
 
     /// <summary>What is painted gray on tools, armor and fittings is metal.</summary>
     private static Mesh Shone(string id, Mesh mesh)
     {
-        if (Array.Exists(WithMetal, id.Contains))
+        if (Array.IndexOf(Art.Painted.Models, id) >= 0)
+            for (int i = 0; i < mesh.GetSurfaceCount(); i++)
+                (mesh.SurfaceGetMaterial(i) as ShaderMaterial)?.SetShaderParameter("painted", true);
+        else if (Array.Exists(WithMetal, id.Contains))
             for (int i = 0; i < mesh.GetSurfaceCount(); i++)
                 (mesh.SurfaceGetMaterial(i) as ShaderMaterial)?.SetShaderParameter("metal", 1f);
         return mesh;
@@ -55,7 +58,7 @@ public static class Arts
 
     /// <summary>One material for each picture and shader.</summary>
     public static Material Painted(string picture, string shader = "model") => Materials.TryGetValue((picture, shader), out var known) ? known
-        : Materials[(picture, shader)] = Look.Material(shader, ("picture", Picture(picture)));
+        : Materials[(picture, shader)] = picture.StartsWith("wear-") && shader == "model" ? Look.Material(shader, ("picture", Picture(picture)), ("painted", true)) : Look.Material(shader, ("picture", Picture(picture)));
 
     private static readonly Dictionary<(string, Color, float, bool, Finish), Material> Stuffs = [];
 

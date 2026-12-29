@@ -61,6 +61,8 @@ public partial class FindPictures : Node
             for (int i = 0; i < mesh.GetSurfaceCount(); i++)
                 if (mesh.SurfaceGetMaterial(i) == People.Cloth.Look)
                     _shown.SetSurfaceOverrideMaterial(i, People.Cloth.Alone);
+                else if (mesh.SurfaceGetMaterial(i) is ShaderMaterial brushed && brushed.Shader.ResourcePath.EndsWith("/painted.gdshader"))
+                    _shown.SetSurfaceOverrideMaterial(i, Painted.Alone(brushed));
                 else if (mesh.SurfaceGetMaterial(i) is ShaderMaterial of && !of.Shader.ResourcePath.EndsWith($"/{Fruits.Skin}.gdshader"))
                 {
                     bool painted = of.GetShaderParameter("color").VariantType == Variant.Type.Nil;

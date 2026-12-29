@@ -377,7 +377,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "cook" or "diner" ? new CookPilot(_session, role, OnKey, Prompt)
                     : role is "camper" or "neighbor" or "fireside" ? new FirePilot(_session, role)
                     : role == "looker" ? new LookPilot(args.Get("seconds", 20))
-                    : role is "poser" or "painter" ? new PosePilot(_session, role, args.Get("outfit", 1), args.Get("place", 0))
+                    : role is "poser" or "painter" ? new PosePilot(_session, role, args.Get("outfit", 1), args.Get("place", 0), args.Get("wear", ""))
                     : role == "flyover" ? new FlyOverPilot(_session, args.Get("seconds", 40), args.Get("speed", 30f))
                     : role == "sailor" ? new GlidePilot(_session)
                     : role is "solver" or "guesser" or "late" ? new PuzzlePilot(_session, role, () => _stone, id => _islands.Of(id)?.Puzzle)

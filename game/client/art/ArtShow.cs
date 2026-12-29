@@ -265,7 +265,7 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
             {
                 var stand = new Node3D { RotationDegrees = new Vector3(Tilt, 180 + turn, 0), Scale = Vector3.One * 0.85f, Position = new Vector3(0, Close ? -1.42f : -0.8f, 0) };
                 spot.AddChild(stand);
-                var shown = words[0][0] == '@' ? Person(id[1..]) : Thing(words[0][1..]);
+                var shown = words[0][0] == '@' ? Person(id[1..]) : Thing(id[1..]);
                 stand.AddChild(shown);
                 // Every head at the same height
                 if (Close && shown is CharacterView { Like: { } like })
