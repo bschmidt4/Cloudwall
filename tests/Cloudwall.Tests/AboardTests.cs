@@ -131,7 +131,8 @@ public sealed class AboardTests : IDisposable
             var bag = ben.Objects.Values.Single(o => o.Kind == ObjectKind.Drop);
             Assert.Equal((home, 7), (bag.Frame, bag.Items.Count));
             place = bag.Placed.Position;
-            Assert.InRange(place.Y - island.Shape.GroundAt(place.X, place.Z), 0f, 0.3f);
+            // On a slope it leans on the ground beside it.
+            Assert.InRange(place.Y - island.Shape.GroundAt(place.X, place.Z), 0f, 0.5f);
             var before = s.Objects.PoseOf(bag.Id)!.Value.Position;
             s.Run(300);
             // It went along, and everyone knows where it is without being told.

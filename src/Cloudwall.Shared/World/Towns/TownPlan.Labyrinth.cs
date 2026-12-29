@@ -133,6 +133,12 @@ public sealed partial class TownPlan
                     _plots.Add(new Plot(Where(x / cell, z / cell), new Vector2(sx, sz) / 2f, start));
                 }
 
+        // Whatever is strewn about later may stand on a path, but not where it is narrowest, or there would be no way past it. Old ones stay as they are.
+        foreach (var (x, z) in _lay != null ? all : [])
+            for (int which = 0; which < 2; which++)
+                if (open[At(x, z), which] && !(chamber[At(x, z)] is > 0 and var its && its == chamber[which == 0 ? At(x + 1, z) : At(x, z + 1)]))
+                    _ways.Add(new Plot(Where(which == 0 ? x + 0.5f : x, which == 0 ? z : z + 0.5f), which == 0 ? new Vector2(0.5f, cell / 2f) : new Vector2(cell / 2f, 0.5f), start));
+
         // --- What is in it
         for (int s = -1; s <= 1; s += 2)
             Goods.Pole(m.Within(s * (cell / 2f + 0.2f), 0f, (door.Z + 0.5f) * cell + 0.9f), stone);

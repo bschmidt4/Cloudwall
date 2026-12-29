@@ -173,6 +173,9 @@ public sealed partial class TownPlan
         var keep = new Plot(At(-MathF.Max(0f, inner * 0.22f)), new Vector2(wide + 0.3f), start);
         _plots.Add(keep);
         _ways.Add(new Plot(keep.At + _ahead * (wide + 1f), new Vector2(0.95f, 0.65f), start));
+        // Whoever trades stands here.
+        var trades = Center + _ahead * inner * 0.45f + _aside * inner * 0.2f;
+        _ways.Add(new Plot(trades, new Vector2(0.9f), start));
         Tower.Build(On(keep), 8, wide, _far ? 4 + _dice.Next(2) : 3, [new(0, 0)], stone, stairs: true, pointed: false, chest: true);
         _houses++;
         Raise(start);
@@ -211,6 +214,6 @@ public sealed partial class TownPlan
         // Outside, against whoever comes
         for (int i = (int)(_room * 0.25f); i > 0; i--)
             Scatter(new Vector2(1.6f, 0.7f), 0.8f, m => Goods.Barricade(m, _style), 10, (edge + 2f) / _room, faces: at => AngleOf(at - Center));
-        _stands.Add((Center + _ahead * inner * 0.45f + _aside * inner * 0.2f, start));
+        _stands.Add((trades, start));
     }
 }

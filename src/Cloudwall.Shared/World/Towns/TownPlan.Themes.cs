@@ -1411,7 +1411,9 @@ public sealed partial class TownPlan
         for (int i = 0; i < 2 + (int)(_room / 13f); i++)
             Homes(1, Center, _room * 0.45f, _theirs(), HouseRule.Cottage);
         Floor(Center, square, Stuff.Canvas, Style.Hue(_dice.Between(0f, 1f), 0.45f, 1f));
-        Set(On(new Plot(Center, new Vector2(1.8f), _start + _dice.Between(-0.6f, 0.6f))), Kit.Duck, _style, 2.3f);
+        // Not on the steps to the castle, which are long on a slope
+        if (new Plot(Center, new Vector2(1.8f), _start + _dice.Between(-0.6f, 0.6f)) is var duck && !Meets(duck, _doors, 0.6f))
+            Set(On(duck), Kit.Duck, _style, 2.3f);
         Strew(Kit.Duck, 1 + (int)(_room / 14f), 0.25f, least: 1f, most: 3f, style: Bright);
         Strew(Kit.Ball, 3 + (int)(_room / 6f), 0.25f, least: 0.8f, most: 4f, style: Bright);
         for (int i = 3 + (int)(_room / 5f); i > 0; i--)
@@ -1439,7 +1441,8 @@ public sealed partial class TownPlan
         var hull = new Plot(At(-_room * 0.25f), half, turn);
         _plots.Add(hull);
         _houses++;
-        var m = Whole(On(hull));
+        // It broke at the back, so whatever it lies on has its steps there.
+        var m = Whole(On(hull with { Yaw = turn + MathF.PI })).Within(0f, 0f, 0f, MathF.PI);
         var of = m.Show(Kit.Hull, _style, z: -0.7f * size, size: new Vector3(size));
         for (int i = 0; i < 6; i++)
         {

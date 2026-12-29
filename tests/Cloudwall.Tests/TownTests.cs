@@ -159,7 +159,8 @@ public abstract class TownTests(IslandTheme theme, ITestOutputHelper output)
         {
             float reach = box.Size.Length() / 2f;
             var back = Quaternion.Conjugate(box.Turn);
-            Vector3 up = Vector3.Transform(Vector3.UnitY, back), half = box.Size / 2f;
+            // A little larger, or a square right between two boards would be a hole
+            Vector3 up = Vector3.Transform(Vector3.UnitY, back), half = box.Size / 2f + new Vector3(0.002f);
             for (int x = Math.Max(0, Index(box.Center.X - reach)); x <= Math.Min(_wide - 1, Index(box.Center.X + reach)); x++)
                 for (int z = Math.Max(0, Index(box.Center.Z - reach)); z <= Math.Min(_wide - 1, Index(box.Center.Z + reach)); z++)
                 {
