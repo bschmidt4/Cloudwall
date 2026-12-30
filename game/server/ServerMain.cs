@@ -241,6 +241,7 @@ public partial class ServerMain(LaunchArgs given) : Node3D
         _collision.Ground = new GroundCollision(map, GetWorld3D().Space);
         int only = args.Get("start", -1);
         _objects = new ObjectPhysics(GetWorld3D().Space, _collision.Ground);
+        System.Numerics.Vector2? meadow = args.Has("meadow") ? TestMeadow.Plan(map.Land, LoadData()).Arrive : null;
         var server = new GameServer(_net!, _collision, new ServerOptions
         {
             Password = Password,
@@ -257,6 +258,7 @@ public partial class ServerMain(LaunchArgs given) : Node3D
             // Checks that choose the time also need the same weather each time.
             Sky = args.Get("weather", args.Has("time") ? "clear" : "") is { Length: > 0 } sky ? Enum.Parse<SkyKind>(sky, ignoreCase: true) : null,
             BuildAnywhere = args.Has("build-anywhere"),
+            TestMeadow = args.Has("meadow"),
             Tame = args.Has("tame"),
             // Only traders of one sort, for checks: solo, stand, or rich.
             Caravans = args.Get("traders", "") is { Length: > 0 } sort ? from => Any(from, sort) : null,
@@ -274,7 +276,7 @@ public partial class ServerMain(LaunchArgs given) : Node3D
             SpawnPoint = (id, start) =>
             {
                 var place = map.Land.Starts[only >= 0 ? only : start];
-                float x = place.X + MathF.Cos(id * 2.4f) * 5f, z = place.Z + MathF.Sin(id * 2.4f) * 5f;
+                float x = (meadow?.X ?? place.X) + MathF.Cos(id * 2.4f) * (meadow == null ? 5f : 1f), z = (meadow?.Y ?? place.Z) + MathF.Sin(id * 2.4f) * (meadow == null ? 5f : 1f);
                 return new NVector3(x, map.StandingHeightAt(x, z) + 1f, z);
             },
         });

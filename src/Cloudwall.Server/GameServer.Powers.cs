@@ -48,7 +48,7 @@ public sealed partial class GameServer
             return false;
         if (CurrentTick >= p.NextEatTick && Holds(p, slot, item) && _options.Data.Items[item].Fruit)
         {
-            if (!Learn(p))
+            if (!Lesson(p, p.Pack.Slots[slot].Find) && !Learn(p))
                 return true;
             p.NextEatTick = CurrentTick + Vitals.EatTicks;
             p.Pack.UseUp(slot);

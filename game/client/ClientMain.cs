@@ -191,6 +191,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _session.TabletRead += island => _hud.Say(PuzzleView.Known(_session.CluesFor(island)!), 8f);
         AddChild(_pack = new PackView(_session, quickBar, _craft = new CraftView(_session), new PeopleView(_session), _clan = new ClanView(_session)));
         AddChild(_trade = new TradeView(_session));
+        if (args.Has("meadow"))
+            AddChild(new MeadowSigns(_session));
         AddChild(_stalls = new StallField(_session, _trade, id => _creatures?.Of(id), id => id == _session.LocalId ? _self : _others.GetValueOrDefault(id)));
         _haul = new HaulView(_session, _flyers, _stalls);
         _clan.News += text => _hud.Say(text, 6f);
@@ -238,7 +240,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (_session.Pack.All[_session.Pack.SlotFor(WornOn.Charm) + which] is { Empty: false } charm && _session.Data.KindOf(charm) is { Charm: { } rule } kind)
                 _hud.Say($"{kind.Name}: {rule.Gives}", 2f);
         };
-        _session.Learned += gift => _hud.Say(Controls.Say($"{gift.Name}: {gift.Tells(_session.Data.Gifts!)}{(gift.Automatic ? "" : ". Press C")}").Replace(". ", ".\n"), 14f);
+        _session.Learned += gift => _hud.Say(Controls.Say($"{gift.Name}: {gift.Tells(_session.Data.Gifts!)}{(gift.Automatic ? "" : ". Press C")}").Replace(". ", ".\n"), args.Has("film") ? 3f : 14f);
         _session.ToolBroke += tool => _hud.Say($"Your {tool.Name.ToLowerInvariant()} broke.");
         _session.Struck += struck =>
         {
@@ -429,6 +431,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "gambler" or "punter" ? new LuckPilot(_session, role, _luck, Prompt)
                     : role is "raiser" or "rider" or "holder" ? new LegendPilot(_session, role, _legends, (from, down) => _collision.Ray(from, from - new NVector3(0f, down, 0f), out var hit) ? hit.Y : null)
                     : role is "figurer" or "figured" or "wrecker" ? new FigurePilot(_session, role, _figures, Prompt)
+                    : role == "meadow" ? new MeadowPilot(_session, Prompt, args.Has("film"))
                     : role == "dropper" ? new DropPilot(_session, _collision)
                     : role is "looter" or "lootwatcher" ? new LootPilot(_session, role)
                     : role is "blessed" or "reborn" ? new RelicPilot(_session, role)
