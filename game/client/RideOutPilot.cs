@@ -79,14 +79,23 @@ public sealed class RideOutPilot(ClientSession session, Func<Vector3> where, int
         if (NearestRoad() is { } road)
             session.Teleport(road.X, road.Z);
         foreach (var s in Until(() => false, 1.5f)) yield return s;
-        session.MakeCart(ObjectKind.Horse);
-        foreach (var s in Until(() => Horse is { Resting: true }, 5f)) yield return s;
-        for (int i = 0; i < 300 && Horse is { } horse && session.Predicted.Burden != Burden.Horse; i++)
+        // Somebody may stand in the way on the road. Then it tries again further along.
+        for (int tries = 0; tries < 5 && session.Predicted.Burden != Burden.Horse; tries++)
         {
-            float left = NVector3.Distance(horse.Latest.Position, Me);
-            if (left < 2f && i % 15 == 0)
-                session.Mount(horse.Id);
-            yield return (new Vector2(0, left > 1.6f ? 1 : 0), Toward(horse.Latest.Position), Buttons.None);
+            if (tries > 0)
+            {
+                session.Teleport(Me.X + 35f, Me.Z + 20f);
+                foreach (var s in Until(() => false, 1.5f)) yield return s;
+            }
+            session.MakeCart(ObjectKind.Horse);
+            foreach (var s in Until(() => Horse is { Resting: true } h && NVector3.Distance(h.Latest.Position, Me) < 12f, 2.5f)) yield return s;
+            for (int i = 0; i < 90 && Horse is { } horse && session.Predicted.Burden != Burden.Horse; i++)
+            {
+                float left = NVector3.Distance(horse.Latest.Position, Me);
+                if (left < 2.4f && i % 15 == 0)
+                    session.Mount(horse.Id);
+                yield return (new Vector2(0, left > 1.6f ? 1 : 0), Toward(horse.Latest.Position), Buttons.None);
+            }
         }
         if (session.Predicted.Burden != Burden.Horse)
             yield break;

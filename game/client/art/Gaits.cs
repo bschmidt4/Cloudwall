@@ -122,6 +122,6 @@ public sealed class Gaits(Puppet body, string model, Paces paces, (string Clip, 
         if (_once)
             delta = Mathf.Min(delta, Mathf.Max(0f, Mathf.Min(_until, body.LengthOf(_clip) - 0.01f) - body.Seconds) / Mathf.Max(0.01f, _rate));
         body.Step(delta);
-        _strides.Step(_clip, _reach, delta);
+        _strides.Step(_clip, _reach, _rate, delta);
     }
 }

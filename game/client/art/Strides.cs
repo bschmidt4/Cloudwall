@@ -31,6 +31,15 @@ public sealed class Strides
     private Dictionary<string, Way[]>? _ways;
     private readonly float[] _by, _middles;
 
+    /// <summary>How the trunk and the ears are on average in each clip: how each bone is turned, and where the first one is.</summary>
+    private static readonly Dictionary<string, Dictionary<string, (Quaternion[] Turns, Vector3 At)>> Averages = [];
+    // From the hips to the head, and then the ears
+    private readonly int[] _trunk, _ears;
+    private readonly Quaternion[] _calm;
+    private Vector3 _calmAt;
+    private float _still, _stillEars;
+    private bool _calmed;
+
     public Strides(Puppet body, string model, string[] clips)
     {
         (_body, _model, _clips) = (body, model, clips);
@@ -46,6 +55,70 @@ public sealed class Strides
         _legs = [.. legs.DistinctBy(l => l.Item1)];
         _by = [.. _legs.Select(_ => 1f)];
         _middles = new float[_legs.Length];
+        var trunk = new List<int>();
+        for (int bone = body.Bone("head"); bone >= 0; bone = body.Bones.GetBoneParent(bone))
+            trunk.Insert(0, bone);
+        // Whatever carries the hips stands still.
+        int hips = _legs.Length == 0 ? -1 : trunk.FindIndex(b => _legs.Any(l => Within(l.Top, b)) && !_legs.All(l => Within(l.Top, b)));
+        _trunk = hips < 0 ? [] : [.. trunk.Skip(Math.Max(0, hips - 1))];
+        _ears = _trunk.Length == 0 ? [] : [.. Enumerable.Range(0, body.Bones.GetBoneCount()).Where(b => body.Bones.GetBoneName(b).StartsWith("Ear"))];
+        _calm = new Quaternion[_trunk.Length + _ears.Length];
+    }
+
+    private bool Within(int bone, int of)
+    {
+        while (bone >= 0 && bone != of)
+            bone = _body.Bones.GetBoneParent(bone);
+        return bone == of;
+    }
+
+    /// <summary>
+    /// The faster a clip is played, the harder the body goes up and down in it, until it is shaken more than carried. So it moves less and less around
+    /// how it is on average, and the ears hardly do. The feet stay where they were, and the legs bend for it.
+    /// </summary>
+    private void Calm(string clip, float rate, float delta)
+    {
+        if (_trunk.Length == 0)
+            return;
+        bool gait = Averages[_model].TryGetValue(clip, out var mean);
+        float soon = _calmed ? 1f - Mathf.Exp(-9f * delta) : 1f;
+        _still = Mathf.Lerp(_still, gait && clip == "run" ? 1f - Mathf.Clamp(0.66f / Mathf.Max(0.1f, rate), 0.3f, 0.75f) : 0f, 1f - Mathf.Exp(-9f * delta));
+        _stillEars = Mathf.Lerp(_stillEars, gait ? 0.85f : 0f, 1f - Mathf.Exp(-9f * delta));
+        if (gait)
+        {
+            for (int i = 0; i < _calm.Length; i++)
+                _calm[i] = _calmed ? _calm[i].Slerp(mean.Turns[i], soon).Normalized() : mean.Turns[i];
+            _calmAt = _calmAt.Lerp(mean.At, soon);
+            _calmed = true;
+        }
+        if (!_calmed)
+            return;
+        for (int i = 0; i < _ears.Length && _stillEars > 0.01f; i++)
+            _body.Mix(_ears[i], _calm[_trunk.Length + i], _stillEars);
+        if (_still < 0.01f)
+            return;
+        Span<Vector3> stood = stackalloc Vector3[_legs.Length];
+        Span<Quaternion> flat = stackalloc Quaternion[_legs.Length];
+        for (int l = 0; l < _legs.Length; l++)
+        {
+            var foot = _body.PoseOf(_legs[l].Foot);
+            (stood[l], flat[l]) = (foot.Origin, foot.Basis.GetRotationQuaternion());
+        }
+        for (int i = 0; i < _trunk.Length; i++)
+            _body.Mix(_trunk[i], _calm[i], _still);
+        _body.Bones.SetBonePosePosition(_trunk[0], _body.Bones.GetBonePosePosition(_trunk[0]).Lerp(_calmAt, _still));
+        for (int l = 0; l < _legs.Length; l++)
+        {
+            // Bends each joint a little towards where the foot was, a few times over.
+            for (int again = 0; again < 4; again++)
+                for (int bone = _body.Bones.GetBoneParent(_legs[l].Foot); bone >= 0; bone = _body.Bones.GetBoneParent(bone))
+                {
+                    _body.Point(bone, _legs[l].Foot, stood[l] - _body.PoseOf(bone).Origin);
+                    if (bone == _legs[l].Top)
+                        break;
+                }
+            _body.Aim(_legs[l].Foot, flat[l], 1f);
+        }
     }
 
     /// <summary>How far ahead of straight down the foot is, as seen from the hip.</summary>
@@ -65,12 +138,21 @@ public sealed class Strides
         float step = _body.LengthOf(clip) / count;
         var hips = new Vector3[_legs.Length, count];
         var feet = new Vector3[_legs.Length, count];
+        var turns = new Quaternion[_calm.Length];
+        var place = Vector3.Zero;
         for (int k = 0; k < count; k++)
         {
             _body.Show(clip, k * step);
+            for (int i = 0; i < turns.Length; i++)
+            {
+                var now = _body.Local(i < _trunk.Length ? _trunk[i] : _ears[i - _trunk.Length]);
+                turns[i] = k == 0 ? now : turns[i].Dot(now) < 0f ? turns[i] - now : turns[i] + now;
+            }
+            place += _trunk.Length > 0 ? _body.Bones.GetBonePosePosition(_trunk[0]) / count : Vector3.Zero;
             for (int l = 0; l < _legs.Length; l++)
                 (hips[l, k], feet[l, k]) = (_body.PoseOf(_legs[l].Top).Origin, _body.PoseOf(_legs[l].Foot).Origin);
         }
+        Averages[_model][clip] = ([.. turns.Select(q => q.Normalized())], place);
         float Angle(int l, int k) => AngleOf(feet[l, k] - hips[l, k]);
         var ways = new Way[_legs.Length];
         for (int l = 0; l < ways.Length; l++)
@@ -114,6 +196,7 @@ public sealed class Strides
             return _ways;
         if (!_body.IsInsideTree())
             return [];
+        Averages[_model] = [];
         Known[_model] = _ways = _clips.Where(_body.Has).ToDictionary(c => c, Measure);
         _body.Rest();
         if (OS.GetCmdlineUserArgs().Contains("--beasts"))
@@ -128,15 +211,18 @@ public sealed class Strides
     /// <summary>
     /// Which part of a speed its legs reach further for. They do the rest by going faster. Whoever goes faster does some of both.
     /// </summary>
-    public static float Share(float more) => Mathf.Clamp(Mathf.Pow(more, 0.42f), 0.75f, 1.6f);
+    public static float Share(float more) => Mathf.Clamp(Mathf.Pow(more, 0.5f), 0.75f, 1.75f);
 
     /// <summary>Comes after the clip, and before all that moves with its bones.</summary>
     /// <param name="clip">What it does now.</param>
     /// <param name="by">How much further than in the clip it should step.</param>
-    public void Step(string clip, float by, float delta)
+    /// <param name="rate">How fast the clip is played.</param>
+    public void Step(string clip, float by, float rate, float delta)
     {
         float soon = 1f - Mathf.Exp(-10f * delta), mean = PaceOf(clip);
         Ways().TryGetValue(clip, out var ways);
+        if (Averages.ContainsKey(_model))
+            Calm(clip, rate, delta);
         for (int l = 0; l < _legs.Length; l++)
         {
             // In some clips the forefeet go back more slowly than the hind ones, although there is only one ground below them.
