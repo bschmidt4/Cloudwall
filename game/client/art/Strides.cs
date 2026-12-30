@@ -20,7 +20,7 @@ public sealed class Strides
         ("FrontUpperLeg.@", "IKFrontLeg.@"), ("BackLeg.@", "IKBackLeg.@"), ("frontUpr.@", "frontHorselink.@"), ("clavicle.@", "frontHorselink.@"), ("rearLeg.@_01", "rearToe.@"),
         ("rearUpr.@", "rearFoot.@"), ("rearUpr.@", "rearHorselink.@"), ("thigh@", "foot@"),
     ];
-    private const float Most = 2.1f, Furthest = 0.95f;
+    private const float Most = 2.1f, Furthest = 0.95f, Nods = 0.1f;
 
     private static readonly Dictionary<string, Dictionary<string, Way[]>> Known = [];
 
@@ -35,6 +35,7 @@ public sealed class Strides
     private static readonly Dictionary<string, Dictionary<string, (Quaternion[] Turns, Vector3[] At)>> Averages = [];
     // From the hips to the head, and then the ears
     private readonly int[] _trunk, _ears;
+    private readonly int _neck;
     private readonly Quaternion[] _calm;
     private readonly Vector3[] _calmAt;
     private float _still, _stillEars, _leant;
@@ -62,6 +63,7 @@ public sealed class Strides
         // A horse is tipped as a whole by the bone that carries its hips, so all of them count. In others only what is from the hips on does.
         int hips = _legs.Length == 0 ? -1 : trunk.FindIndex(b => _legs.Any(l => Within(l.Top, b)) && !_legs.All(l => Within(l.Top, b)));
         _trunk = hips < 0 ? [] : [.. trunk.Skip(Ridden ? 0 : Math.Max(0, hips - 1))];
+        _neck = Array.FindIndex(_trunk, b => body.Bones.GetBoneName(b).StartsWith("neck", StringComparison.OrdinalIgnoreCase)) is >= 0 and var neck ? neck : _trunk.Length;
         _ears = _trunk.Length == 0 ? [] : [.. Enumerable.Range(0, body.Bones.GetBoneCount()).Where(b => body.Bones.GetBoneName(b).StartsWith("Ear"))];
         _calm = new Quaternion[_trunk.Length + _ears.Length];
         _calmAt = new Vector3[_trunk.Length];
@@ -131,7 +133,8 @@ public sealed class Strides
         }
         for (int i = 0; i < _trunk.Length; i++)
         {
-            _body.Mix(_trunk[i], _calm[i], _still);
+            // The neck of a horse goes on nodding with each stride, however level its back is.
+            _body.Mix(_trunk[i], _calm[i], Ridden && i >= _neck ? _still * Nods : _still);
             _body.Bones.SetBonePosePosition(_trunk[i], _body.Bones.GetBonePosePosition(_trunk[i]).Lerp(_calmAt[i], _still));
         }
         for (int l = 0; l < _legs.Length; l++)

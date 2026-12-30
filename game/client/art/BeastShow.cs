@@ -99,6 +99,9 @@ public partial class BeastShow(string folder, string id) : Node3D
                 _rocks.TryAdd(i, []);
                 _rocks[i].Add((pose.Origin.Y, Mathf.RadToDeg(Mathf.Atan2(way.Y, way.Z))));
             }
+            int tip = Enumerable.Range(0, bones.GetBoneCount()).LastOrDefault(b => bones.GetBoneName(b).StartsWith("Tail"), -1);
+            if (tip >= 0)
+                _tips.Add(bones.GetBoneGlobalPose(tip).Origin);
             for (int i = 0; i < bones.GetBoneCount(); i++)
             {
                 if (bones.GetBoneName(i) is not ("IKFrontLeg.L" or "IKFrontLeg.R" or "IKBackLeg.L" or "IKBackLeg.R" or "frontHorselink.L" or "rearFoot.L" or "rearHorselink.L" or "rearToe.L"))
@@ -128,6 +131,9 @@ public partial class BeastShow(string folder, string id) : Node3D
                 var tips = all.Select(a => Mathf.RadToDeg(Mathf.AngleDifference(Mathf.DegToRad(first), Mathf.DegToRad(a.Tips)))).ToList();
                 GD.Print($"[rocks] {id} {part.Does} {bones.GetBoneName(bone)}: up and down {100f * (all.Max(a => a.Height) - all.Min(a => a.Height)):0.0} cm, tips {tips.Max() - tips.Min():0.0} degrees");
             }
+            if (_tips.Count > 1)
+                GD.Print($"[tail] {id} {part.Does}: aside {100f * (_tips.Max(t => t.X) - _tips.Min(t => t.X)):0} cm, up and down {100f * (_tips.Max(t => t.Y) - _tips.Min(t => t.Y)):0} cm, at most {_tips.Zip(_tips.Skip(1), (a, b) => a.DistanceTo(b) * Rate).Max():0.0} m/s");
+            _tips.Clear();
             _rocks.Clear();
             _slid.Clear();
             _feet.Clear();
@@ -135,6 +141,7 @@ public partial class BeastShow(string folder, string id) : Node3D
     }
 
     private readonly System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<(float Height, float Slides)>> _slid = [];
+    private readonly System.Collections.Generic.List<Vector3> _tips = [];
     private readonly System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<(float Height, float Tips)>> _rocks = [];
 
     public override void _Process(double _)

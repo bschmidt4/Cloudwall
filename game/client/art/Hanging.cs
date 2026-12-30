@@ -10,17 +10,17 @@ namespace Cloudwall.Game.Client.Art;
 /// </summary>
 public sealed class Hanging
 {
-    private const float Pulls = 9.8f, Drags = 0.62f, Settles = 2.4f, Bends = 0.3f, Substep = 1f / 90f;
+    private const float Pulls = 9.8f, Drags = 0.62f, Settles = 2.4f, Bends = 0.3f, Substep = 1f / 90f, Turns = 2f;
     /// <summary>How strongly each part is held where it grows, from the dock on.</summary>
     private static readonly float[] Held = [45f, 12f];
 
     private readonly Puppet _body;
     private readonly int[] _bones;
     // Where each joint is from the first one and how it moves, turned as whatever carries the animal is
-    private readonly Vector3[] _at, _fast, _rest;
+    private readonly Vector3[] _at, _fast, _rest, _ways;
     private readonly float[] _long;
     private readonly float _phase = GD.Randf() * 100f;
-    private float _age;
+    private float _age, _faced;
     private Vector3 _wind, _was;
     private bool _hangs;
 
@@ -33,7 +33,7 @@ public sealed class Hanging
             bones.Add(bone);
         _bones = [.. bones];
         int count = _bones.Length;
-        (_at, _fast, _rest, _long) = (new Vector3[count], new Vector3[count], new Vector3[count], new float[count]);
+        (_at, _fast, _rest, _ways, _long) = (new Vector3[count], new Vector3[count], new Vector3[count], new Vector3[count], new float[count]);
     }
 
     /// <summary>Comes after the clip and all that turns the body.</summary>
@@ -51,10 +51,14 @@ public sealed class Hanging
             {
                 _rest[i] = _body.RestOf(_bones[i]).Origin - dock;
                 (_at[i], _long[i]) = (there * _rest[i], _rest[i].DistanceTo(_rest[i - 1]));
+                _ways[i] = (_at[i] - _at[i - 1]).Normalized();
             }
-            (_hangs, _was) = (true, at);
+            (_hangs, _was, _faced) = (true, at, facing);
         }
         _age += delta;
+        // It swings, but it never snaps: no part of it turns faster than this, unless the whole animal does.
+        float turns = Turns + Mathf.Abs(Mathf.AngleDifference(_faced, facing)) / delta;
+        _faced = facing;
         var goes = (at - _was) / delta;
         _was = at;
         // Whoever was put somewhere else did not run there.
@@ -64,10 +68,12 @@ public sealed class Hanging
         _wind = _wind.Lerp(goes with { Y = goes.Y * 0.3f }, 1f - Mathf.Exp(-4f * delta));
         // When the body sets off, the tail stays behind for a moment.
         var left = ((before - _wind) / delta).LimitLength(9f);
-        // A little air, a slow wave while it moves, and now and then it flicks at a fly.
-        float flick = Mathf.Pow(Mathf.Max(0f, Mathf.Sin((_age + _phase) * 0.55f)), 14f) * Mathf.Sin(_age * 6f) * 6f, speed = _wind.Length();
+        // It swishes lazily while the animal stands and now and then flicks at a fly. On the move it swings from side to side, and a soft wave runs down it.
+        float flick = Mathf.Pow(Mathf.Max(0f, Mathf.Sin((_age + _phase) * 0.55f)), 14f) * Mathf.Sin(_age * 5f) * 4f, speed = _wind.Length();
+        flick *= Mathf.Clamp(1.5f - speed, 0f, 1f);
         float height = _body.PoseOf(_bones[0]).Origin.Y;
         var behind = there.Z;
+        float moves = Mathf.Clamp(speed / 9f, 0f, 1f), swings = Mathf.Lerp(1.5f, 4.2f, moves), lifts = 3.4f * moves;
         int steps = Mathf.CeilToInt(Mathf.Min(delta, 0.1f) / Substep);
         float step = Mathf.Min(delta, 0.1f) / steps;
         for (int k = 0; k < steps; k++)
@@ -75,8 +81,9 @@ public sealed class Hanging
             var last = (there * _rest[1]).Normalized();
             for (int i = 1; i < count; i++)
             {
-                float sways = 0.5f * Mathf.Sin((_age + _phase) * 1.1f) + flick + Mathf.Min(speed, 12f) * 0.13f * Mathf.Sin(_age * 3.2f - i * 0.6f);
-                var push = Vector3.Down * Pulls - _wind * Drags + left + there.X * (sways * i / count) - _fast[i] * Settles;
+                // Two swings that never quite meet, so that it doesn't tick like a clock
+                float time = _age + _phase, sways = swings * (0.7f * Mathf.Sin(time * 2.3f - i * 0.5f) + 0.3f * Mathf.Sin(time * 3.7f - i * 0.8f)) + flick;
+                var push = Vector3.Down * Pulls - _wind * Drags + left + there.X * (sways * i / count) + Vector3.Up * (lifts * Mathf.Sin(time * 5.2f - i * 0.9f) * i / count) - _fast[i] * Settles;
                 if (i <= Held.Length)
                     push += (there * _rest[i] - _at[i]) * Held[i - 1] - _fast[i] * 4f;
                 _fast[i] += push * step;
@@ -91,12 +98,16 @@ public sealed class Hanging
                     way = (way + behind * (0.06f - far)).Normalized();
                 if (way.Y > -0.12f)
                     way = (way with { Y = -0.12f }).Normalized();
+                float turned = _ways[i].AngleTo(way);
+                if (turned > turns * step && turned < 3.1f)
+                    way = _ways[i].Slerp(way, turns * step / turned).Normalized();
                 // Whatever reaches the ground lies on it.
                 float low = 0.05f - height - _at[i - 1].Y;
                 if (way.Y * _long[i] < low)
                     way = (way with { Y = Mathf.Min(0.9f, low / _long[i]) }).Normalized();
                 var now = _at[i - 1] + way * _long[i];
                 _fast[i] = ((now - was) / step).LimitLength(4f);
+                _ways[i] = way;
                 (_at[i], last) = (now, way);
             }
         }
