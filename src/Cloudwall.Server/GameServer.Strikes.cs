@@ -13,12 +13,17 @@ public sealed partial class GameServer
     /// <summary>How long before it comes down it can be seen, and from how far away.</summary>
     private const uint BoltWarnTicks = 2 * SimConfig.TickRate, RockWarnTicks = 5 * SimConfig.TickRate / 2;
     private const float StrikeSeen = 500f;
+    /// <summary>How long before lightning strikes everyone is told what it will set on fire. News of fires go out only now and then.</summary>
+    private const uint KindleTicks = SimConfig.TickRate;
     /// <summary>How far from someone one comes down at most, and how close whoever wears or holds metal draws lightning.</summary>
     private const float StrikeAround = 28f, MetalAround = 10f;
     /// <summary>Lightning goes into a tree this close to where it would have struck.</summary>
     private const float TreeDraws = 10f;
     /// <summary>Where one is about to come down, there isn't another this close. Otherwise a crowd would have no place left to stand.</summary>
     private const float StrikeApart = 12f;
+
+    /// <summary>For how long the flames that it lights spare whoever it threw down.</summary>
+    private const uint StruckTicks = 3 * SimConfig.TickRate;
 
     /// <summary>How far above the ground it can strike what was built.</summary>
     private const float HighestRoof = 60f;
@@ -110,6 +115,9 @@ public sealed partial class GameServer
     /// <summary>Once a tick.</summary>
     private void LandStrikes()
     {
+        foreach (var next in _fromSky)
+            if (next.Kind == StrikeKind.Lightning && CurrentTick == next.Lands - KindleTicks)
+                Kindle(next.Island, next.At, next.Lands);
         for (int i = _fromSky.Count - 1; i >= 0; i--)
             if (CurrentTick >= _fromSky[i].Lands)
             {
@@ -145,11 +153,11 @@ public sealed partial class GameServer
                 Absorb(p, ref harm);
             if (harm <= 0f || Hurt(p, harm, rock ? DeathCause.Rock : DeathCause.Lightning, strike.At))
                 continue;
+            p.StruckUntil = CurrentTick + StruckTicks;
             Vector3 away = (p.World - strike.At) with { Y = 0f };
             KnockDown(p, (away.Length() > 0.1f ? Vector3.Normalize(away) : Vector3.UnitX) * 4f + new Vector3(0f, 2f, 0f));
         }
-        // Lightning comes with rain, which soon puts it out.
-        if (strike.Island == 0)
+        if (rock && strike.Island == 0)
             Ignite(strike.At, null, wet: true);
         if (rock && _options.Data.Find("black_glass") is { } glass && Random.Shared.NextSingle() < rules.RockGlass && Objects != null && RoomFor(1)
             && (strike.Island != 0 || _terrain!.Map.StandingHeightAt(strike.At.X, strike.At.Z) >= strike.At.Y - 0.05f) && !_collision.WallBetween(strike.At + new Vector3(0f, 0.3f, 0f), strike.At + new Vector3(0f, SkyState.RoofReach, 0f)))

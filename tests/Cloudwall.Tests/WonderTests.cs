@@ -224,7 +224,6 @@ public sealed class WonderTests
     public void Hot_air_rises_above_lasting_fires_wherever_the_island_is()
     {
         var (s, _, island) = Visit(i => i.Wonders.Burns);
-        // One flame alone lifts nobody.
         var all = island.Shape.Embers!.Squares;
         var (square, blaze) = all.MaxBy(b => all.Keys.Count(o => Math.Abs(o.X - b.Key.X) < 2 && Math.Abs(o.Z - b.Key.Z) < 2));
         var middle = Wildfire.MiddleOf(square);
@@ -273,6 +272,32 @@ public sealed class WonderTests
         ann.Strike += (_, _, _, _) => Assert.Fail("struck under a clear sky");
         Put(s, ann, island, Plain(island.Shape));
         s.Run(30 * 60);
+    }
+
+    [Fact]
+    public void Lightning_lights_the_ground_of_an_island_and_everyone_near_knows_of_it()
+    {
+        var (s, ann, island) = Visit(i => i.Wonders == default && i.Biome is Biome.Meadow or Biome.Forest);
+        var at = Plain(island.Shape);
+        Put(s, ann, island, at);
+        s.Run(30 * 20);
+        s.Server.AimAboard(StrikeKind.Lightning, island.Id, at.X + 6f, at.Y);
+        var place = Assert.Single(s.Server.Strikes).At;
+        s.Run(100);
+        var fire = s.Server.Frames.StruckOn(island.Id)!;
+        Assert.InRange(fire.Squares.Count, 1, 9);
+        Assert.Equal(fire.Squares.OrderBy(q => q.Key), ann.Frames.StruckOn(island.Id)!.Squares.OrderBy(q => q.Key));
+        Assert.Equal(0, s.Server.BurningSquares);
+        foreach (var side in new[] { s.Server.Frames, ann.Frames })
+            Assert.True(side.HotAirAt(island.Frame.PositionAt(s.Server.CurrentTick) + place + new Vector3(0f, 3f, 0f), s.Server.CurrentTick) > 0f);
+        // Whoever stands in it burns, until it is out.
+        var causes = new List<DeathCause>();
+        ann.Hurt += (cause, _, _) => causes.Add(cause);
+        Put(s, ann, island, new Vector2(place.X, place.Z));
+        s.Run(60);
+        Assert.Contains(DeathCause.Burnt, causes);
+        s.Run(15 * 30);
+        Assert.All(fire.Squares.Values, b => Assert.Equal(0f, Wildfire.Burning(b, s.Server.CurrentTick)));
     }
 
     [Fact]

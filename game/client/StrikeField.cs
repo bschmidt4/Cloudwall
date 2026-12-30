@@ -10,11 +10,14 @@ using NVector3 = System.Numerics.Vector3;
 
 namespace Cloudwall.Game.Client;
 
-/// <summary>Lightning and glowing rocks: the mark on the ground where one is about to come down, and what it looks and sounds like when it does.</summary>
+/// <summary>Lightning and glowing rocks: a ring on the ground where a rock is about to come down, and crackling air where lightning is, and what it looks and sounds like when it does.</summary>
 public partial class StrikeField(ClientSession session, ChargeField effects, Atmosphere atmosphere) : Node3D
 {
-    private sealed record Coming(StrikeKind Kind, ushort Island, Vector3 Local, double Lands, Node3D Mark, MeshInstance3D Ring, Node3D? Rock)
+    private sealed record Coming(StrikeKind Kind, ushort Island, Vector3 Local, double Lands, Node3D Mark, float Reach, MeshInstance3D? Ring, Node3D? Rock)
     {
+        /// <summary>Tiny lightning that jumps about on the ground where a large one is about to follow, and when it jumps next.</summary>
+        public MeshInstance3D? Arcs { get; init; }
+        public double Jumps { get; set; }
         /// <summary>Where that is now. An island moves on while it comes down.</summary>
         public Vector3 At { get; set; } = Local;
     }
@@ -61,14 +64,15 @@ public partial class StrikeField(ClientSession session, ChargeField effects, Atm
     public void Show(StrikeKind kind, ushort island, NVector3 at, float reach, double lands)
     {
         bool rock = kind == StrikeKind.Rock;
-        var color = rock ? Orange : Blue;
         var mark = new Node3D { Position = at.ToGodot() + new Vector3(0f, 0.12f, 0f) };
-        var ring = new MeshInstance3D
+        MeshInstance3D? ring = null, arcs = null;
+        if (rock)
+            mark.AddChild(ring = new MeshInstance3D
         {
-            Mesh = MakeRing(island, at, reach), MaterialOverride = Bright(color with { A = 0.85f }), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        };
-        mark.AddChild(ring);
-        mark.AddChild(new OmniLight3D { Position = new Vector3(0f, 1f, 0f), LightColor = color, OmniRange = reach * 2.2f, LightEnergy = 2.5f });
+            Mesh = MakeRing(island, at, reach), MaterialOverride = Bright(Orange with { A = 0.85f }), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
+        if (rock)
+            mark.AddChild(new OmniLight3D { Position = new Vector3(0f, 1f, 0f), LightColor = Orange, OmniRange = reach * 2.2f, LightEnergy = 2.5f });
         Node3D? stone = null;
         if (rock)
         {
@@ -82,33 +86,43 @@ public partial class StrikeField(ClientSession session, ChargeField effects, Atm
         }
         else
         {
-            // Sparks climb out of the ground where it is about to strike.
+            // Only a faint crackling, for whoever looks and listens
+            mark.AddChild(arcs = new MeshInstance3D { MaterialOverride = Bright(new Color(0.80f, 0.90f, 1f, 0.6f)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             mark.AddChild(new CpuParticles3D
             {
-                Amount = 50, Lifetime = 0.5, EmissionShape = CpuParticles3D.EmissionShapeEnum.Sphere, EmissionSphereRadius = reach * 0.8f, Direction = Vector3.Up, Spread = 25f,
-                InitialVelocityMin = 2f, InitialVelocityMax = 5f, Gravity = Vector3.Zero, Mesh = ChargeField.Glowing(0.05f, new Color(0.8f, 0.92f, 1f)),
+                Amount = 12, Lifetime = 0.45, Randomness = 1f, LifetimeRandomness = 0.6, EmissionShape = CpuParticles3D.EmissionShapeEnum.Sphere, EmissionSphereRadius = reach * 0.8f, Direction = Vector3.Up, Spread = 25f,
+                InitialVelocityMin = 0.4f, InitialVelocityMax = 1.8f, Gravity = Vector3.Zero, Mesh = ChargeField.Glowing(0.016f, new Color(0.8f, 0.92f, 1f)),
             });
-            mark.AddChild(new AudioStreamPlayer3D { Stream = Hum.Value, UnitSize = 6f, MaxDistance = 40f, Autoplay = true, Bus = Sounds.World });
+            mark.AddChild(new AudioStreamPlayer3D { Stream = Hum.Value, UnitSize = 4f, MaxDistance = 30f, Autoplay = true, Bus = Sounds.World });
         }
         AddChild(mark);
-        _coming.Add(new Coming(kind, island, at.ToGodot(), lands, mark, ring, stone));
+        _coming.Add(new Coming(kind, island, at.ToGodot(), lands, mark, reach, ring, stone) { Arcs = arcs });
     }
 
     /// <param name="tick">Now, on the server.</param>
+    /// <param name="drawn">The moment that islands are drawn at.</param>
     /// <param name="open">How much of the light gets to the player.</param>
-    public void Draw(double tick, in SkyState weather, float delta, float open = 1f)
+    public void Draw(double tick, double drawn, in SkyState weather, float delta, float open = 1f)
     {
         _time += delta;
         for (int i = _coming.Count - 1; i >= 0; i--)
         {
             var c = _coming[i];
-            c.At = session.Frames.At(c.Island, tick).ToWorld(c.Local.ToShared()).ToGodot();
+            c.At = session.Frames.At(c.Island, drawn).ToWorld(c.Local.ToShared()).ToGodot();
             c.Mark.Position = c.At + new Vector3(0f, 0.12f, 0f);
             float left = (float)(c.Lands - tick) * SimConfig.TickDelta;
             if (left > 0f)
             {
                 // Faster and faster until it lands
-                c.Ring.Transparency = 0.3f + 0.3f * Mathf.Sin(30f / (0.6f + left));
+                if (c.Ring is { } ring)
+                    ring.Transparency = 0.3f + 0.3f * Mathf.Sin(30f / (0.6f + left));
+                if (c.Arcs is { } arcs && _time >= c.Jumps)
+                {
+                    // Most of the time there is nothing. It comes more often towards the end.
+                    bool jumps = arcs.Mesh == null && GD.Randf() < 0.45f + 0.4f * Mathf.Clamp(1f - left / 2f, 0f, 1f);
+                    arcs.Mesh = jumps ? MakeArcs(c.Reach) : null;
+                    c.Jumps = _time + (jumps ? 0.04 + 0.05 * GD.Randf() : 0.03 + 0.10 * GD.Randf());
+                }
                 if (c.Rock is { } rock)
                 {
                     rock.Visible = left < FallSeconds;
@@ -201,6 +215,30 @@ public partial class StrikeField(ClientSession session, ChargeField effects, Atm
         return st.Commit();
     }
 
+    /// <summary>One to three thin jagged lines that leap from one place on the ground to another close by.</summary>
+    private static ArrayMesh MakeArcs(float reach)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        for (int n = 1 + (int)(GD.Randf() * 2.4f); n > 0; n--)
+        {
+            Vector3 Spot() => Vector2.FromAngle(GD.Randf() * Mathf.Tau) * reach * 0.8f * MathF.Sqrt(GD.Randf()) is var p ? new Vector3(p.X, 0f, p.Y) : default;
+            Vector3 from = Spot(), way = (Spot() - from).LimitLength(1.1f), at = from;
+            const int parts = 7;
+            float high = 0.12f + 0.3f * GD.Randf();
+            for (int i = 1; i <= parts; i++)
+            {
+                float t = i / (float)parts;
+                var next = from + way * t + new Vector3((GD.Randf() - 0.5f) * 0.13f, high * 4f * t * (1f - t) + (GD.Randf() - 0.5f) * 0.09f, (GD.Randf() - 0.5f) * 0.13f);
+                foreach (var side in new[] { Vector3.Up, Vector3.Right, Vector3.Back })
+                    foreach (var corner in new[] { at - side * 0.0045f, at + side * 0.0045f, next + side * 0.0045f, at - side * 0.0045f, next + side * 0.0045f, next - side * 0.0045f })
+                        st.AddVertex(corner);
+                at = next;
+            }
+        }
+        return st.Commit();
+    }
+
     /// <summary>A jagged line down from the clouds, with a few side branches.</summary>
     private static ArrayMesh MakeBolt()
     {
@@ -240,6 +278,15 @@ public partial class StrikeField(ClientSession session, ChargeField effects, Atm
     private static AudioStreamWav MakeHum()
     {
         var random = new Random(6);
-        return ChargeField.Sound(1f, true, t => 0.18f * MathF.Sin(MathF.Tau * 100f * t) * (0.6f + 0.4f * MathF.Sin(MathF.Tau * 7f * t)) + (random.NextSingle() < 0.01f ? 0.5f * (random.NextSingle() - 0.5f) : 0f));
+        // Snaps that come in little bursts, over a hum that can hardly be heard
+        float snap = 0f;
+        return ChargeField.Sound(1.7f, true, t =>
+        {
+            bool busy = MathF.Sin(MathF.Tau * 3f * t / 1.7f * 2f) + MathF.Sin(MathF.Tau * 5f * t / 1.7f) > 0.2f;
+            if (random.NextSingle() < (busy ? 0.0032f : 0.0004f))
+                snap = 0.25f + 0.45f * random.NextSingle();
+            snap *= 0.982f;
+            return 0.02f * MathF.Sin(MathF.Tau * 100f * t) + snap * (random.NextSingle() - 0.5f) * 1.4f;
+        });
     }
 }

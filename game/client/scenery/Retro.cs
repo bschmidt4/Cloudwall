@@ -24,12 +24,18 @@ public partial class Retro : CanvasLayer
         _Process(0);
     }
 
+    /// <summary>Which part of the picture is under water. See <see cref="Underwater"/>.</summary>
+    public static Vector3 Wet { get; set; } = new(0f, 0f, 1f);
+    private Vector3 _wet = new(0f, 0f, 1f);
+
     private float _bright = 1f, _filter = 1f;
 
     public override void _Process(double delta)
     {
         if (_bright != Settings.Brightness)
             _look.SetShaderParameter("brightness", _bright = Settings.Brightness);
+        if (_wet != Wet)
+            _look.SetShaderParameter("wet", _wet = Wet);
         if (_filter != Settings.Filter)
             _look.SetShaderParameter("filter_share", _filter = Settings.Filter);
         float tall = GetViewport().GetVisibleRect().Size.Y;

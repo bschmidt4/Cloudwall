@@ -39,7 +39,7 @@ public sealed partial class WorldCreatures
                     // Somewhere else, if there is no room for any of them.
                     if (left == pack && tries % 10 == 0)
                         middle = Around(island.Radius * 0.15f, island.Radius * 0.6f);
-                    if (middle + Around(1f, 8f) is var at && Vector2.Distance(at, new Vector2(island.Doorstep.X, island.Doorstep.Z)) > 25f && CanStand(at, null, out _))
+                    if (middle + Around(1f, 8f) is var at && Vector2.Distance(at, new Vector2(island.Doorstep.X, island.Doorstep.Z)) > 25f && CanLive(at, 1f))
                     {
                         Add(kind, at, tick, site: 100 + number);
                         left--;
@@ -54,7 +54,7 @@ public sealed partial class WorldCreatures
             harmless = [.. Kinds.Where(k => k.Attack == null && k.Lives.Count > 0)];
         if (many > 1 && Kinds.FirstOrDefault(k => k.Tame != null) is { } horse && _random.Next(3) == 0)
             for (int left = island.Far ? 4 : 2, tries = 40; left > 0 && tries > 0; tries--)
-                if (Around(0f, island.Radius * 0.6f) is var at && CanStand(at, null, out _))
+                if (Around(0f, island.Radius * 0.6f) is var at && CanLive(at, 1f))
                 {
                     Add(horse, at, tick);
                     left--;
@@ -66,14 +66,14 @@ public sealed partial class WorldCreatures
             var kind = Pick(guards);
             var middle = new Vector2(site.At.X, site.At.Z);
             for (int left = _random.Next(kind.Attack!.PackLeast, kind.Attack.PackMost + 1), tries = 60; left > 0 && tries > 0; tries--)
-                if (middle + Around(GuardsFrom, GuardsTo) is var at && CanStand(at, null, out _))
+                if (middle + Around(GuardsFrom, GuardsTo) is var at && CanLive(at, 1f))
                 {
                     Add(kind, at, tick, site: Array.IndexOf([.. island.Sites], site));
                     left--;
                 }
         }
         for (int left = harmless.Count == 0 ? 0 : _random.Next(LeastHarmless, MostHarmless + 1) * (island.Far ? 3 : 1) * many, tries = 200; left > 0 && tries > 0; tries--)
-            if (Around(0f, island.Radius * 0.8f) is var at && CanStand(at, null, out _))
+            if (Around(0f, island.Radius * 0.8f) is var at && CanLive(at, 1f))
             {
                 Add(Pick(harmless), at, tick);
                 left--;

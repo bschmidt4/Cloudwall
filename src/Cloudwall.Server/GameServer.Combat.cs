@@ -67,6 +67,12 @@ public sealed partial class GameServer
     /// <summary>Whether nothing hits them. Their time goes on however few inputs arrive from them, or holding some back would stretch this.</summary>
     private bool DodgesNow(ServerPlayer p) => p.State.Has(MoveFlags.Dodging) && CurrentTick - p.DodgeTick < CombatRules.DodgeTicks - CombatRules.DodgeEndTicks;
 
+    /// <summary>Whether they have just parried someone, so that nobody can hurt them.</summary>
+    private bool SafeNow(ServerPlayer p) => CurrentTick < p.SafeUntil;
+
+    /// <summary>They turned a blow aside. Parrying the next one starts this over.</summary>
+    private void Shield(ServerPlayer p) => p.SafeUntil = CurrentTick + CombatRules.SafeTicks;
+
     /// <summary>
     /// Works out what the other can do against a blow. That goes by what they do now and not by what the attacker saw, or lag
     /// would let blows through that were stopped in time.
@@ -84,17 +90,23 @@ public sealed partial class GameServer
             damage = 0f;
             return BlowResult.Dodged;
         }
-        if (state.Guarded == 0 || !Faces(target, from))
+        bool guards = state.Guarded > 0 && Faces(target, from);
+        if (guards && state.Guarded <= CombatRules.ParryTicks && CurrentTick - target.GuardTick < CombatRules.ParryTicks)
+        {
+            damage = 0f;
+            return BlowResult.Parried;
+        }
+        if (SafeNow(target))
+        {
+            damage = 0f;
+            return BlowResult.Untouched;
+        }
+        if (!guards)
         {
             if (!Evades(target, from))
                 return BlowResult.Hit;
             damage = 0f;
             return BlowResult.Dodged;
-        }
-        if (state.Guarded <= CombatRules.ParryTicks && CurrentTick - target.GuardTick < CombatRules.ParryTicks)
-        {
-            damage = 0f;
-            return BlowResult.Parried;
         }
         bool shield = state.Guard == Guard.Shield;
         WearOut(target, shield ? target.Pack.SlotFor(WornOn.Arm) : target.Hand);
@@ -139,6 +151,7 @@ public sealed partial class GameServer
             if (result == BlowResult.Parried)
             {
                 attacker.State.Daze(CombatRules.ParriedTicks);
+                Shield(target);
                 Shove(attacker, -way * CombatRules.ParryShove);
             }
             if (Warded(target, ref damage))
@@ -256,7 +269,7 @@ public sealed partial class GameServer
     /// <param name="from">Where it came from, if it did come from somewhere.</param>
     private bool Hurt(ServerPlayer p, float amount, DeathCause cause, Vector3? from = null, ServerPlayer? by = null)
     {
-        if (amount <= 0f || p.God || _options.Data.Combat is not { } rules)
+        if (amount <= 0f || p.God || _options.Data.Combat is not { } rules || by != null && by != p && cause is DeathCause.Slain or DeathCause.Blast && SafeNow(p))
             return false;
         // Nothing saves anyone from a deep fall or what else kills at once.
         if (amount < p.Vitals.Most && _options.Data.Cooking is { } cooking)

@@ -130,8 +130,11 @@
   // Teaches whoever eats it something nobody else can do. See "gifts" in rules.json. Nobody can tell beforehand what.
   { "id": "strange_fruit", "name": "Strange fruit", "kg": 0.4, "stack": 1, "color": "e86aa6", "found": true, "fruit": true },
   // A "glide" is how many meters a glider flies for each one it sinks. Each flight wears it out by one.
-  { "id": "glider", "name": "Glider", "kg": 4, "value": 15, "stack": 1, "uses": 40, "color": "d8b26a", "lies": [1.1, 0.87, 0.72], "glide": 6 },
-  { "id": "silk_glider", "name": "Silk glider", "kg": 2.5, "value": 90, "stack": 1, "uses": 100, "color": "bfe3f2", "lies": [1.1, 0.87, 0.72], "glide": 8 },
+  { "id": "glider", "name": "Glider", "kg": 4, "value": 15, "stack": 1, "uses": 40, "color": "a8906c", "lies": [0.22, 0.22, 1.12], "glide": 6 },
+  { "id": "silk_glider", "name": "Silk glider", "kg": 2.5, "value": 90, "stack": 1, "uses": 100, "color": "93a1a6", "lies": [0.22, 0.22, 1.12], "glide": 8 },
+  { "id": "wing_glider", "name": "Leather wing glider", "kg": 4.5, "value": 35, "stack": 1, "uses": 70, "color": "6f4f40", "lies": [0.22, 0.22, 1.12], "glide": 6.5 },
+  { "id": "feather_glider", "name": "Feathered glider", "kg": 2, "value": 50, "stack": 1, "uses": 50, "color": "b9b0a0", "lies": [0.22, 0.22, 1.12], "glide": 7 },
+  { "id": "streamer_glider", "name": "Streamer glider", "kg": 2.5, "value": 140, "stack": 1, "uses": 160, "color": "7e4a40", "lies": [0.22, 0.22, 1.12], "glide": 8 },
   // A "grapple" is how many meters of rope it has. Its hook holds on to anything solid. Each throw wears it out by one.
   { "id": "grapple", "name": "Grapple", "kg": 2, "value": 18, "stack": 1, "uses": 150, "color": "8a8f98", "lies": [0.43, 0.49, 0.49], "grapple": 30 },
   // A "bow" adds its damage to that of the arrow. Drawn for less than "seconds", it does less and shoots less far. "speed" is in

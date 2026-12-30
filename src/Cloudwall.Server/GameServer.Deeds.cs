@@ -339,10 +339,12 @@ public sealed partial class GameServer
             result = Defend(p.World, heavy: false, 1f, target, ref damage);
         else if (DodgesNow(target))
             result = BlowResult.Dodged;
+        else if (SafeNow(target))
+            result = BlowResult.Untouched;
         // Slipping away from ice or poison is no feat.
         if (result != BlowResult.Hit && (first || direct))
             Stopped(target, result, p, null);
-        if (result == BlowResult.Dodged)
+        if (result is BlowResult.Dodged or BlowResult.Untouched)
             return;
         if (Warded(target, ref damage) && kind.Hurts > 0f)
             return;

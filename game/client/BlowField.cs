@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Cloudwall.Game.Client.Scenery;
+using Cloudwall.Shared;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
 using Godot;
@@ -148,7 +149,7 @@ public partial class BlowField(ClientSession session, ChargeField effects, Func<
             bool above = blow.Strike == Strike.Overhead, stopped = blow.Result is BlowResult.Blocked or BlowResult.Parried or BlowResult.Broken;
             float tall = blow.TargetCreature != 0 && whom == null && session.Creatures.GetValueOrDefault(blow.TargetCreature) is { } beast ? ArrowFlight.SizeOf(beast.Kind, beast.Grown).Height * 0.6f : 1.2f;
             Vector3 at = target.GlobalPosition - to * (stopped ? 0.55f : 0.25f) + Vector3.Up * (above ? tall * 1.15f : tall);
-            float stop = blow.Result == BlowResult.Parried ? 0.17f : blow.Result == BlowResult.Dodged ? 0f : StopOf(blow.Strike);
+            float stop = blow.Result == BlowResult.Parried ? 0.17f : blow.Result is BlowResult.Dodged or BlowResult.Untouched ? 0f : StopOf(blow.Strike);
             // They have stopped already for a blow they saw coming, but not for a parry.
             if (stop > 0f && blow.Result is not (BlowResult.Peaceful or BlowResult.Warded))
             {
@@ -174,10 +175,19 @@ public partial class BlowField(ClientSession session, ChargeField effects, Func<
                     if (!mine && !me && blow.Target != 0)
                         Sounds.At("block", at);
                     break;
+                case BlowResult.Untouched:
+                    // It glances off the light around them.
+                    Meet(at, new Color(0.95f, 0.97f, 1f), 0.45f, ring: 0f);
+                    Sparks(at, 5, -to * 0.6f + Vector3.Up * 0.5f, 3f, 6f, new Color(1f, 1f, 1f), 60f);
+                    if (!mine && !me)
+                        Sounds.At("block", at, -4f, 1.35f);
+                    break;
                 case BlowResult.Parried:
                     whom?.TurnAside();
+                    if (blow.Target != 0)
+                        whom?.Untouchable(CombatRules.SafeTicks / (float)SimConfig.TickRate);
                     by?.Jolt(-to, 1.6f);
-                    Meet(at, new Color(0.72f, 0.92f, 1f), 1.7f, ring: 1f);
+                    Meet(at, new Color(0.95f, 0.97f, 1f), 1.7f, ring: 1f);
                     Sparks(at, 34, -to * 0.4f + Vector3.Up * 0.7f, 5f, 12f, new Color(1f, 0.93f, 0.7f), 80f);
                     effects.Flash(at, 7f, 4f);
                     // Clear and high, so that nobody misses that the other is open now.
@@ -192,7 +202,7 @@ public partial class BlowField(ClientSession session, ChargeField effects, Func<
                         Sounds.At("hit-heavy", at);
                     break;
             }
-            if (me && blow.Result is not (BlowResult.Dodged or BlowResult.Peaceful))
+            if (me && blow.Result is not (BlowResult.Dodged or BlowResult.Peaceful or BlowResult.Untouched))
                 Rattle(blow.Result switch { BlowResult.Parried => 0.75f, BlowResult.Blocked => 0.6f, BlowResult.Broken => 1.3f, _ => above ? 1.3f : 0.95f }, new Vector2(0.9f, _random.RandfRange(-0.5f, 0.5f)));
             else if (mine && blow.Result == BlowResult.Parried)
                 Rattle(1.2f, new Vector2(1.2f, -0.6f));

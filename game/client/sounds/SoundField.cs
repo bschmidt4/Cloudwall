@@ -447,6 +447,9 @@ public partial class SoundField(ClientSession session, ICollisionWorld collision
             case BlowResult.Blocked:
                 Sounds.At("block", at);
                 break;
+            case BlowResult.Untouched:
+                Sounds.At("block", at, -4f, 1.35f);
+                break;
             case BlowResult.Parried:
                 Sounds.At("parry", at);
                 break;

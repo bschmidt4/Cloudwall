@@ -158,6 +158,13 @@ public static class Sounds
             echo.Wet = 0.28f * much;
     }
 
+    /// <summary>Makes everything in the world sound dull, as it does under water, or no more.</summary>
+    public static void Sink(bool under)
+    {
+        if (AudioServer.GetBusIndex(World) is >= 0 and var bus && AudioServer.GetBusEffectCount(bus) > 1)
+            AudioServer.SetBusEffectEnabled(bus, 1, under);
+    }
+
     public static void MakeBuses()
     {
         if (AudioServer.GetBusIndex(All) >= 0)
@@ -174,6 +181,8 @@ public static class Sounds
         Add(World, All);
         AudioServer.AddBusEffect(AudioServer.GetBusIndex(World), new AudioEffectReverb { RoomSize = 0.72f, Damping = 0.45f, Spread = 0.9f, Dry = 1f, Wet = 0f, PredelayMsec = 45f, PredelayFeedback = 0.25f });
         AudioServer.SetBusEffectEnabled(AudioServer.GetBusIndex(World), 0, false);
+        AudioServer.AddBusEffect(AudioServer.GetBusIndex(World), new AudioEffectLowPassFilter { CutoffHz = 520f, Resonance = 0.5f });
+        AudioServer.SetBusEffectEnabled(AudioServer.GetBusIndex(World), 1, false);
         Add(Muffled, World);
         AudioServer.AddBusEffect(AudioServer.GetBusIndex(Muffled), new AudioEffectLowPassFilter { CutoffHz = 850f, Resonance = 0.4f });
         // Many cannons at once would be too much for any speaker.

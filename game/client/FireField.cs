@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Cloudwall.Shared.Sim;
 using Cloudwall.Game.Client.Scenery;
+using Cloudwall.Game.World;
 using Godot;
 
 namespace Cloudwall.Game.Client;
@@ -10,18 +11,21 @@ namespace Cloudwall.Game.Client;
 /// Grass that burns: flames, embers, smoke and light over it. The black ground and the missing blades are drawn by ground.gdshader and
 /// sward.gdshader, which look it up in a picture of the squares around the viewer that is kept here.
 /// </summary>
-public partial class FireField(Wildfire fires, bool paints = true) : Node3D
+public partial class FireField(Wildfire fires, bool paints = true, bool lasts = false) : Node3D
 {
     /// <summary>How many squares the picture is wide. It repeats itself, so that it never has to be moved.</summary>
     private const int Wide = 128;
     private const float FlamesSeen = 150f, SmokeSeen = 220f, EmbersSeen = 45f;
     private const int Lights = 8;
     /// <summary>Fires that never go out have had time to grow.</summary>
-    private float Large => paints ? 1f : 2.3f;
+    private float Large => lasts ? 2.3f : 1f;
     private const double PaintEvery = 0.1;
 
     private readonly MultiMeshInstance3D _flames = Flames.Many(Flames.Kind.Flame), _embers = Flames.Many(Flames.Kind.Ember), _smoke = Flames.Many(Flames.Kind.Smoke);
     private readonly OmniLight3D[] _lights = new OmniLight3D[Lights];
+    /// <summary>Air that rises above the flames, one beside each light.</summary>
+    private readonly CpuParticles3D[] _rising = new CpuParticles3D[Lights];
+    private const float RisingSeen = 110f;
     private readonly byte[] _dots = new byte[Wide * Wide * 2];
     private readonly HashSet<int> _painted = [];
     private Image? _image;
@@ -49,6 +53,11 @@ public partial class FireField(Wildfire fires, bool paints = true) : Node3D
         }
         for (int i = 0; i < Lights; i++)
             AddChild(_lights[i] = new OmniLight3D { LightColor = Flames.Light, OmniRange = 13f, OmniAttenuation = 1f, LightSpecular = 0f, Visible = false });
+        for (int i = 0; i < Lights; i++)
+        {
+            AddChild(_rising[i] = Flames.Rising(2.6f, 26, 5f, rides: !paints));
+            _rising[i].Emitting = false;
+        }
         if (!paints)
             return;
         _image = Image.CreateFromData(Wide, Wide, false, Image.Format.Rg8, _dots);
@@ -78,7 +87,8 @@ public partial class FireField(Wildfire fires, bool paints = true) : Node3D
         if (squares.Count == 0 && _clean)
             return;
         // A moment goes by between two pictures of the ground, but the flames grow with each.
-        bool paint = paints && (_wait -= GetProcessDeltaTime()) <= 0.0;
+        bool paint = paints && ((_wait -= GetProcessDeltaTime()) <= 0.0 || Struck(tick));
+        _drawn = tick;
         if (paint)
         {
             _wait = PaintEvery;
@@ -104,12 +114,14 @@ public partial class FireField(Wildfire fires, bool paints = true) : Node3D
             }
             if (burning <= 0f || away > SmokeSeen)
                 continue;
+            // Where lightning strikes the flames shoot up at once, and higher than they burn after that.
+            float age = (float)(tick - blaze.From), shoots = blaze.Sudden ? 1f + 1.1f * Mathf.Exp(-age / 9f) : 1f;
             // Fewer and larger ones far away
             int many = away < 25f ? 12 : away < 50f ? 7 : away < 90f ? 4 : 2;
             for (int i = 0; i < many && away < FlamesSeen; i++)
             {
                 // Mostly low ones, and a tall one here and there
-                float luck = Chance(x, z, i), tall = (0.3f + 0.75f * luck * luck) * Large * (many switch { 12 => 1f, 7 => 1.15f, 4 => 1.4f, _ => 1.8f });
+                float luck = Chance(x, z, i), tall = (0.3f + 0.75f * luck * luck) * Large * shoots * (many switch { 12 => 1f, 7 => 1.15f, 4 => 1.4f, _ => 1.8f });
                 // They huddle in threes, the way tufts burn, with the largest in the middle.
                 int tuft = i / 3;
                 float huddle = i % 3 == 0 ? 0f : 0.34f;
@@ -117,7 +129,7 @@ public partial class FireField(Wildfire fires, bool paints = true) : Node3D
                 var foot = at + new Vector3((Chance(x, z, tuft + 100) - 0.5f) * 1.9f + (Chance(x, z, i + 10) - 0.5f) * 2f * huddle, 0f, (Chance(x, z, tuft + 120) - 0.5f) * 1.9f + (Chance(x, z, i + 20) - 0.5f) * 2f * huddle);
                 // It burns highest where it has just arrived. Behind that one flame after the other dies.
                 float lives = blaze.From + (blaze.Until - blaze.From) * (0.45f + 0.55f * Chance(x, z, i + 50));
-                float strong = burning * Mathf.Clamp((float)(lives - tick) / 60f, 0f, 1f) * Mathf.Clamp((float)(tick - blaze.From) / 15f - tuft * 0.5f, 0f, 1f);
+                float strong = burning * Mathf.Clamp((float)(lives - tick) / 60f, 0f, 1f) * (blaze.Sudden ? 1f : Mathf.Clamp(age / 15f - tuft * 0.5f, 0f, 1f));
                 if (strong <= 0.02f)
                     continue;
                 flames.Add((new Transform3D(new Basis(new Vector3(tall * (0.55f + 0.75f * Chance(x, z, i + 60)), 0f, 0f), new Vector3(0f, tall, 0f), new Vector3(0f, 0f, 1f)), foot), new Color(Chance(x, z, i + 30), strong, lean.X, lean.Y)));
@@ -126,7 +138,7 @@ public partial class FireField(Wildfire fires, bool paints = true) : Node3D
                 embers.Add((new Transform3D(Basis.Identity, at), new Color(Chance(x, z, 40), burning, lean.X, lean.Y)));
             if ((x * 3 + z & 3) == 0)
                 smoke.Add((new Transform3D(Basis.Identity, at + new Vector3(0f, 1.2f, 0f)), new Color(Chance(x, z, 41), burning, lean.X * 1.4f, lean.Y * 1.4f)));
-            near.Add((away, at, burning));
+            near.Add((away, at, burning * shoots));
         }
         // What is further away has to be drawn first.
         flames.Sort((a, b) => eye.DistanceSquaredTo(b.Item1.Origin).CompareTo(eye.DistanceSquaredTo(a.Item1.Origin)));
@@ -141,6 +153,17 @@ public partial class FireField(Wildfire fires, bool paints = true) : Node3D
             RenderingServer.GlobalShaderParameterSet("burnt_from", new Vector4(eye.X, eye.Z, Wide * Wildfire.Size / 2f - 6f, _painted.Count > 0 ? 1f : 0f));
             _clean = squares.Count == 0;
         }
+    }
+
+    private double _drawn;
+
+    /// <summary>Whether lightning has set something on fire since the last picture. The ground can't wait for that.</summary>
+    private bool Struck(double tick)
+    {
+        foreach (var blaze in fires.Squares.Values)
+            if (blaze.Sudden && blaze.From >= _drawn && blaze.From < tick)
+                return true;
+        return false;
     }
 
     private static readonly Vector2 SkyWind = new(Shared.World.SkyState.WindWay.X, Shared.World.SkyState.WindWay.Y);
@@ -176,7 +199,7 @@ public partial class FireField(Wildfire fires, bool paints = true) : Node3D
     {
         near.Sort((a, b) => a.Away.CompareTo(b.Away));
         int used = 0;
-        foreach (var (_, at, strong) in near)
+        foreach (var (away, at, strong) in near)
         {
             if (used == Lights)
                 break;
@@ -188,9 +211,22 @@ public partial class FireField(Wildfire fires, bool paints = true) : Node3D
             var light = _lights[used++];
             light.Visible = true;
             light.Position = at + new Vector3(0f, 1.3f, 0f);
+            // As high as it carries a glider
+            var rising = _rising[used - 1];
+            rising.Emitting = away < RisingSeen && fires.RisesTo(at.ToShared(), tick) is > 0f and var high && Climb(rising, at, high);
             light.LightEnergy = strong * (3f + 0.5f * MathF.Sin((float)(tick % 100000.0) * 0.55f + used * 2f));
         }
         for (int i = used; i < Lights; i++)
-            _lights[i].Visible = false;
+            _lights[i].Visible = _rising[i].Emitting = false;
+    }
+
+    private static bool Climb(CpuParticles3D rising, Vector3 at, float high)
+    {
+        if (rising.Position.DistanceSquaredTo(at) > 0.01f)
+            rising.Position = at + new Vector3(0f, 0.6f, 0f);
+        float speed = high * 0.8f / Flames.RisesFor;
+        if (!Mathf.IsEqualApprox(rising.InitialVelocityMax, speed))
+            (rising.InitialVelocityMin, rising.InitialVelocityMax) = (speed * 0.7f, speed);
+        return true;
     }
 }

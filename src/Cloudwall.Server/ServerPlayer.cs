@@ -178,10 +178,14 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public int Hand;
     /// <summary>When their present dodge and guard began. Goes by the server's time, whatever the client does with its own.</summary>
     public uint DodgeTick, GuardTick;
+    /// <summary>Nothing anybody does hurts them before this tick, as they have just parried someone.</summary>
+    public uint SafeUntil;
+    /// <summary>Until when flames spare them, as lightning just threw them down into some.</summary>
+    public uint StruckUntil;
     /// <summary>Whose arrow poisoned them, or null.</summary>
     public ServerPlayer? PoisonedBy;
     /// <summary>The slot of the glider they would use, or -1.</summary>
-    public int BestGlider = -1;
+    public int Glider = -1;
     /// <summary>The slot of the grapple whose hook holds them, or -1.</summary>
     public int Roped = -1;
     /// <summary>Whether they used it since they last stood somewhere.</summary>
@@ -191,7 +195,7 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>How far up they looked with their last input.</summary>
     public float Pitch;
     /// <summary>What others have been told is in hand, on the shoulder and worn: one more than the item, or 0 for nothing.</summary>
-    public (uint Hand, Find Find, uint Shoulder, Find Load, uint Head, Dress Dress, uint Arm, Find Shield, Find Hat, Ridden? Rides, Spell Under) ShownHeld;
+    public (uint Hand, Find Find, uint Shoulder, Find Load, uint Head, Dress Dress, uint Arm, Find Shield, Find Hat, Ridden? Rides, Spell Under, uint Wings) ShownHeld;
     /// <summary>When each of their charms can wake again.</summary>
     public readonly Dictionary<Find, uint> CharmRests = [];
     /// <summary>How many strikes in a row landed, and when the last one did.</summary>

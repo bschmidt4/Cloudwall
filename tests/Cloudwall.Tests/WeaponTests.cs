@@ -308,6 +308,94 @@ public class WeaponTests
         Assert.True(d.Ann.Predicted.Has(MoveFlags.Staggered));
     }
 
+    private static Buttons Again(int t) => t > 0 && t % 6 < 3 ? Buttons.Attack : Buttons.None;
+
+    /// <summary>Ann strikes Ben, who parries. Cat stands behind him.</summary>
+    /// <param name="cat">What she does in each tick, counted from the parry, or about so before it.</param>
+    /// <returns>What came of her blows and when, in ticks after the parry.</returns>
+    private static (Session S, ClientSession Ben, List<(BlowResult Result, int At)> Blows) Between(Func<int, Buttons> cat, int ticks, string catHas = "stone_sword", bool parries = true, Func<int, Buttons>? ben = null)
+    {
+        var field = CombatTests.Field;
+        var s = new Session(field, data: Data);
+        ClientSession a = s.Join("Ann"), b = s.Join("Ben"), c = s.Join("Cat");
+        foreach (var (who, item) in new[] { (a, "stone_sword"), (b, "stone_sword"), (c, catHas) })
+            who.GiveItem(Data.Find(item)!.Index, 1);
+        if (catHas == "bow")
+            c.GiveItem(Data.Find("arrow")!.Index, 5);
+        b.Teleport(field.X + 1.5f, field.Z);
+        c.Teleport(field.X + (catHas == "bow" ? 7f : 3f), field.Z);
+        s.Run(40);
+        var blows = new List<(BlowResult, int)>();
+        int parried = -1, t = 0;
+        b.HitReceived += (by, _, _, result) =>
+        {
+            if (by == a.LocalId)
+                parried = parried < 0 ? t : parried;
+            else if (by == c.LocalId)
+                blows.Add((result, t - parried));
+        };
+        int lands = Lands("stone_sword", Strike.Slash);
+        s.Control = who =>
+        {
+            Vector3 to = (who == b ? a : b).Predicted.Position - who.Predicted.Position;
+            var does = who == a ? Tap(t) : who == c ? cat(parried < 0 ? t - lands - 2 : t - parried)
+                : parries && t >= lands - 3 && t < lands + 5 ? Buttons.Guard : parried >= 0 && ben != null ? ben(t - parried) : Buttons.None;
+            // Whoever was parried is thrown back, so he follows, and so does Cat.
+            return (0f, parried >= 0 && who != a && to.Length() > 1.5f && catHas != "bow" ? 1f : 0f, who == c && catHas == "bow" ? Aims().Yaw : MathF.Atan2(-to.X, -to.Z), does);
+        };
+        (float Yaw, float Pitch) Aims() => BowTests.Aim(c.Predicted.Position, b.Predicted.Position + new Vector3(0f, 1f, 0f), default);
+        s.Pitch = who => who == c ? Aims().Pitch : 0f;
+        for (; t < 60 && parried < 0 || t - parried < ticks; t++)
+            s.Run(1);
+        Assert.True(parried >= 0);
+        return (s, b, blows);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Whoever_parries_cannot_be_hurt_by_anyone_for_a_moment(bool parries)
+    {
+        // From behind, over and over
+        var (_, ben, blows) = Between(Again, parries ? 130 : 50, parries: parries);
+        int hurt = parries ? 0 : Weapon("stone_sword").Damage;
+        var safe = blows.Where(b => b.At < CombatRules.SafeTicks).ToList();
+        Assert.True(safe.Count >= 1, string.Join(" ", blows));
+        Assert.All(safe, b => Assert.Equal(parries ? BlowResult.Untouched : BlowResult.Hit, b.Result));
+        // And no longer than that
+        Assert.True(CombatRules.SafeTicks < CombatRules.ParriedTicks);
+        Assert.Contains(blows, b => !parries || b.At is > CombatRules.SafeTicks + 3 and < CombatRules.ParriedTicks && b.Result == BlowResult.Hit);
+        Assert.DoesNotContain(blows, b => b.At > CombatRules.SafeTicks + 3 && b.Result == BlowResult.Untouched);
+        Assert.True(ben.Vitals!.Value.Health < 100f - hurt);
+    }
+
+    [Fact]
+    public void Not_even_a_strike_from_above_throws_them_off_balance()
+    {
+        var (_, ben, blows) = Between(t => t == 15 - Lands("stone_sword", Strike.Overhead) ? Buttons.Overhead : Buttons.None, 40);
+        Assert.Equal(BlowResult.Untouched, Assert.Single(blows).Result);
+        Assert.False(ben.Predicted.Has(MoveFlags.Staggered));
+        Assert.Equal(100f, ben.Vitals!.Value.Health);
+    }
+
+    [Fact]
+    public void They_can_strike_back_meanwhile()
+    {
+        var (s, ben, blows) = Between(Again, 50, ben: t => t is 10 or 11 ? Buttons.Overhead : Buttons.None);
+        Assert.DoesNotContain(blows, b => b.Result == BlowResult.Hit && b.At < CombatRules.SafeTicks);
+        Assert.Contains(s.Clients, c => c != ben && c.Vitals!.Value.Health < 60f);
+    }
+
+    [Fact]
+    public void An_arrow_does_nothing_to_them_either()
+    {
+        Buttons Shoots(int t) => t is >= -18 and < 6 ? Buttons.Attack : Buttons.None;
+        Assert.Equal(BlowResult.Hit, Assert.Single(Between(Shoots, 50, "bow", parries: false).Blows).Result);
+        var (_, ben, blows) = Between(Shoots, 50, "bow");
+        Assert.Equal(BlowResult.Untouched, Assert.Single(blows).Result);
+        Assert.Equal(100f, ben.Vitals!.Value.Health);
+    }
+
     [Fact]
     public void Raising_a_guard_over_and_over_is_no_way_to_parry()
     {

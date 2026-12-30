@@ -50,8 +50,7 @@ public partial class IconShot(string only) : Node
         all.RotationDegrees = new Vector3(0, kind.Id.EndsWith("_shield") || data.PieceOf(kind) is { Shape: Shared.Building.PieceShape.Chest } ? 35 : 180 + 35, 0);
         Node3D? model = CharacterView.OnBody(kind) is { } worn ? Arts.Model(worn) : kind.Id switch
         {
-            "glider" => Arts.Model("glider"),
-            "silk_glider" => Tinted("glider", new Color(0.75f, 0.95f, 1.15f)),
+            "glider" or "silk_glider" or "wing_glider" or "feather_glider" or "streamer_glider" => Winged(GliderModel.Of(kind.Id)),
             "hatch" => Hatch(), "cart" => new CartModel(), "campfire" => Lit(), "cannon" => new CannonModel(), "harpoon" => Harpoon(), "boat" => Arts.Model("longboat"), "canoe" or "raft" or "pot" => Arts.Model(kind.Id), "pan" => Arts.Model(kind.Id, degrees: new Vector3(20, 30, 0)),
             _ => data.Pieces.FirstOrDefault(p => p.Item == kind) is { } piece ? new MeshInstance3D { Mesh = BuildingField.MeshOf(piece, shallow: Shared.Building.Prow.Is(piece.Shape)) } : null,
         };
@@ -76,6 +75,13 @@ public partial class IconShot(string only) : Node
             Part(new Vector3(0.1f, 0.06f, 0.4f), "iron", new Vector3(side * 0.14f, 0.22f, 0f));
         }
         return all;
+    }
+
+    private static Node3D Winged(GliderForm form)
+    {
+        var wing = new GliderModel(form) { ProcessMode = ProcessModeEnum.Disabled };
+        wing.OpenNow();
+        return wing;
     }
 
     private static Node3D Harpoon()

@@ -65,13 +65,13 @@ public sealed partial class WorldCreatures
                 stands.RemoveAt(pick);
                 var who = Next(trade.Trader);
                 // Whoever is too small to look over the counter comes out in front of it.
-                if (counter != null && who.Size < SeesOver && at + new Vector2(MathF.Sin(yaw), MathF.Cos(yaw)) * 2.1f is var before && CanStand(before, null, out _))
+                if (counter != null && who.Size < SeesOver && at + new Vector2(MathF.Sin(yaw), MathF.Cos(yaw)) * 2.1f is var before && CanLive(before, 1f))
                     (at, counter) = (before, null);
                 var party = Settle((at, yaw));
                 party.Counter = counter;
                 party.Trader = Joins(party, trade.Trader, party.At, who);
                 for (int tries = 0; tries < 12 && party.Guard == null; tries++)
-                    if (GuardPost(party, tries) is var post && CanStand(post, null, out _, tall: Tallest))
+                    if (GuardPost(party, tries) is var post && CanLive(post, Tallest))
                         party.Guard = Join(party, trade.Guard, post);
                 Stocked?.Invoke(party);
             }
@@ -82,7 +82,7 @@ public sealed partial class WorldCreatures
                 {
                     float angle = (i + tries * 0.11f) * MathF.Tau / many;
                     var at = middle + new Vector2(MathF.Sin(angle), MathF.Cos(angle)) * radius * 0.9f;
-                    if (!CanStand(at, null, out _, tall: Tallest))
+                    if (!CanLive(at, Tallest))
                         continue;
                     var party = Settle((at, angle + MathF.PI));
                     party.Guard = Join(party, trade.Guard, at);
@@ -97,7 +97,7 @@ public sealed partial class WorldCreatures
         if (town.Folk == IslandFolk.Busy)
             first.Works = WorksIn(town);
         for (int folk = island!.People.Villagers(island.Radius) + (feast ? 4 : 0), tries = folk * 25; folk > 0 && tries > 0; tries--)
-            if ((town.Squares.Count > 0 && (together || tries % 2 == 0) ? middle + Around(0f, radius) : Around(0f, MathF.Min(island.Radius * 0.5f, 60f))) is var spot && CanStand(spot, null, out _, tall: Tallest))
+            if ((town.Squares.Count > 0 && (together || tries % 2 == 0) ? middle + Around(0f, radius) : Around(0f, MathF.Min(island.Radius * 0.5f, 60f))) is var spot && CanLive(spot, Tallest))
             {
                 first.Villagers.Add(Join(first, trade.Villager, spot));
                 folk--;
@@ -108,6 +108,9 @@ public sealed partial class WorldCreatures
         else if (town.Folk == IslandFolk.Racing && first.Villagers.Count > 0)
             first.Track = TrackFrom(first);
     }
+
+    /// <summary>Whether someone who lives there, or an animal, can begin at a place. Platforms for guns are for those who fire them: anyone else would be stuck up there.</summary>
+    private bool CanLive(Vector2 at, float tall) => CanStand(at, null, out float height, tall: tall) && (island == null || MathF.Abs(height - island.GroundAt(at.X, at.Y)) < 0.05f);
 
     /// <summary>The number of someone new, and how large they are because of that.</summary>
     private (uint Id, float Size) Next(CreatureRules kind)
@@ -228,7 +231,7 @@ public sealed partial class WorldCreatures
             return all;
         var kind = here.Count > 0 ? Pick(here) : fierce[_random.Next(fierce.Count)];
         for (int left = Math.Max(island!.Far ? 4 : 2, _random.Next(kind.Attack!.PackLeast, kind.Attack.PackMost + 1)), tries = 200; left > 0 && tries > 0; tries--)
-            if (camp + Around(0f, 5f) is var at && CanStand(at, null, out _))
+            if (camp + Around(0f, 5f) is var at && CanLive(at, 1f))
             {
                 all.Add(Add(kind, at, tick, site: 200));
                 left--;
@@ -245,7 +248,7 @@ public sealed partial class WorldCreatures
             var kind = Pick(guards);
             var middle = houses[_random.Next(houses.Count)].At;
             for (int left = _random.Next(kind.Attack!.PackLeast, kind.Attack.PackMost + 1), tries = 60; left > 0 && tries > 0; tries--)
-                if (middle + Around(4f, 14f) is var at && CanStand(at, null, out _))
+                if (middle + Around(4f, 14f) is var at && CanLive(at, 1f))
                 {
                     Add(kind, at, tick, site: 100 + number);
                     left--;

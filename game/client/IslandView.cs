@@ -23,6 +23,16 @@ public partial class IslandView : Node3D
 
     public IslandView() { }
 
+    private Shared.Sim.Wildfire? _struck;
+
+    /// <summary>Shows what lightning set on fire there.</summary>
+    public void Burn(Shared.Sim.Wildfire? struck)
+    {
+        if (struck == null || struck == _struck)
+            return;
+        AddChild(new FireField(_struck = struck, paints: false));
+    }
+
     /// <summary>Pale streaks that rise in a column, as long as it reaches.</summary>
     private static Node3D Wind(NVector3 from, float height)
     {
@@ -132,7 +142,7 @@ public partial class IslandView : Node3D
         if (shape.Wonders.Sky is { } sky)
             AddChild(new OwnSky(shape, sky));
         if (shape.Embers is { } embers)
-            AddChild(new FireField(embers, paints: false));
+            AddChild(new FireField(embers, paints: false, lasts: true));
         if (shape.Nature is { Drift: not Drift.None })
             AddChild(new Drifting(shape.Nature, radius));
         foreach (var p in shape.Rooted)

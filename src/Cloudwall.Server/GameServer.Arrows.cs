@@ -371,6 +371,11 @@ public sealed partial class GameServer
             damage = 0f;
             return BlowResult.Dodged;
         }
+        if (SafeNow(target))
+        {
+            damage = 0f;
+            return BlowResult.Untouched;
+        }
         if (state.Guarded == 0 || state.Guard != Guard.Shield || !Faces(target, source))
         {
             if (!Evades(target, source))

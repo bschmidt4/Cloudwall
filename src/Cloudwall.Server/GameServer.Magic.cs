@@ -117,7 +117,7 @@ public sealed partial class GameServer
             _inTheWay.Clear();
             _grid.Query(eyes, gust.Reach + 2f, _inTheWay);
             foreach (uint id in _inTheWay.ToList())
-                if ((id != p.Id || middle != null && middle != p.World + new Vector3(0f, 1f, 0f)) && _players.TryGetValue(id, out var target) && !InPeace(target, rules) && !DodgesNow(target)
+                if ((id != p.Id || middle != null && middle != p.World + new Vector3(0f, 1f, 0f)) && _players.TryGetValue(id, out var target) && !InPeace(target, rules) && !DodgesNow(target) && (id == p.Id || !SafeNow(target))
                     && target.World + new Vector3(0f, 1f, 0f) is var chest && Share(chest) is > 0f and var share && !_collision.WallBetween(eyes, chest))
                 {
                     StopMaking(target);

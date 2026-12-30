@@ -127,6 +127,7 @@ public partial class IslandField : Node3D
                 _shut.Add(frame.Id);
             view.Puzzle?.Show(_session.PuzzleOn(frame.Id), frame.Open, tick, (float)GetProcessDeltaTime());
             view.Position = at.ToGodot() - new Vector3(0, SunkBy(at, view.Shape!), 0);
+            view.Burn(_session.Frames.StruckOn(frame.Id));
             view.Pass(frame.Velocity.ToGodot(), tick * SimConfig.TickDelta, frame.FallsAt != 0 && tick >= frame.FallsAt);
             float away = frame.Id == aboard ? 0f : MathF.Max(0f, ((view.Position - here) with { Y = 0f }).Length() - frame.Radius);
             if (frame.LeavesAt != 0 && away < Near + (frame.Radius > IslandShape.FarFrom ? 150f : 0f) && !(away >= nearest?.Away))

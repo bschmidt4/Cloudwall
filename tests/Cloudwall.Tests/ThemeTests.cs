@@ -175,6 +175,21 @@ public sealed class ThemeTests
         Assert.InRange(Vector2.Distance(party.Trader.Trail.At(s.Server.CurrentTick), party.At), 0f, 1f);
     }
 
+    [Fact]
+    public void Nobody_who_lives_there_begins_on_a_platform_for_guns()
+    {
+        // Where they begin is up to chance, so it takes a few castles.
+        var stuck = new List<string>();
+        for (int again = 0; again < 8; again++)
+        {
+            var (_, _, island, herd) = Visit(IslandTheme.Castle, IslandFolk.Friendly, what: IslandEvent.None);
+            foreach (var c in OnFoot(herd))
+                if (MathF.Abs(island.Shape.GroundNear(c.Home.X, c.Home.Y, float.NaN) - island.Shape.GroundAt(c.Home.X, c.Home.Y)) > 0.01f || InWall(island.Shape, c.Home))
+                    stuck.Add($"{c.Rules.Kind}: near {island.Shape.GroundNear(c.Home.X, c.Home.Y, float.NaN):F2}, ground {island.Shape.GroundAt(c.Home.X, c.Home.Y):F2}, in a wall {InWall(island.Shape, c.Home)}");
+        }
+        Assert.Empty(stuck);
+    }
+
     [Theory]
     [InlineData(IslandBuild.Giants)]
     [InlineData(IslandBuild.Dwarfs)]

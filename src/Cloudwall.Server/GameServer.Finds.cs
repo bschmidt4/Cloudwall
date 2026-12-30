@@ -96,13 +96,13 @@ public sealed partial class GameServer
                 (p.HasteUntil, p.HasteBy) = (CurrentTick + (uint)(CharmKind.HasteSeconds * SimConfig.TickRate), (byte)charm.HastePercent);
                 break;
             case CharmDeed.Daze:
-                if (who is { Asleep: false })
+                if (who is { Asleep: false } && !SafeNow(who))
                     who.State.Daze((byte)MathF.Round(charm.DazeSeconds * SimConfig.TickRate));
                 if (alive)
                     HerdOf(beast!).Stun(beast!, CurrentTick, (uint)(2f * charm.DazeSeconds * SimConfig.TickRate));
                 break;
             case CharmDeed.Venom:
-                if (who is { Asleep: false } && charm.Health > who.Vitals.Poison)
+                if (who is { Asleep: false } && !SafeNow(who) && charm.Health > who.Vitals.Poison)
                     (who.Vitals.Poison, who.PoisonedBy) = (charm.Health, p);
                 if (alive)
                     Wound(p, beast!, charm.Health, peaceful: false);

@@ -76,6 +76,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private Recipe? _clicked;
     private int? _mended;
     private readonly Atmosphere _atmosphere = new();
+    private bool _flew;
+    private Underwater _under = null!;
     private readonly Downfall _downfall = new();
     /// <summary>The weather as it is drawn. Someone who walks into another region sees it change little by little.</summary>
     private SkyState _weather;
@@ -270,6 +272,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _arrows.Hit += _guns.Struck;
         _arrows.Hit += _ships.Scar;
         _arrows.Splashed += _guns.Splash;
+        AddChild(_under = new Underwater(_session, _atmosphere));
         AddChild(_strikes = new StrikeField(_session, _charges, _atmosphere));
         AddChild(_luck = new LuckField(_session, _charges, (text, seconds) => _hud.Say(text, seconds)));
         AddChild(_figures = new FigureField(_session, _charges, _ships, _strikes, text => _hud.Say(text)));
@@ -323,7 +326,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             {
                 (BlowResult.Blocked, false) => "Blocked", (BlowResult.Parried, true) => "Parried! Strike back", (BlowResult.Parried, false) => "They turned your blow aside",
                 (BlowResult.Broken, true) => "Your guard broke", (BlowResult.Broken, false) => "You broke their guard", (BlowResult.Dodged, false) => "They rolled out of the way",
-                (BlowResult.Peaceful, false) => "Nobody can be hurt this close to where new players arrive", (BlowResult.Warded, true) => "The ward took it", (BlowResult.Warded, false) => "A ward protects them", _ => "",
+                (BlowResult.Peaceful, false) => "Nobody can be hurt this close to where new players arrive", (BlowResult.Warded, true) => "The ward took it", (BlowResult.Warded, false) => "A ward protects them", (BlowResult.Untouched, false) => "Nothing hurts them right after a parry", _ => "",
             };
             if (says != "" && !killed)
                 _hud.ShowBlow(says);
@@ -371,6 +374,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "slayer" or "bystander" ? new BeastPilot(_session, role)
                     : role is "duelist" or "defender" ? new DuelPilot(_session, role)
                     : role is "sparrer" or "partner" ? new SparPilot(_session, role == "sparrer", args.Has("beside"))
+                    : role is "diver" or "spark" or "wings" ? new ElementsPilot(_session, role, () => _strikes.Next, () => _under.Is)
+                    : role.StartsWith("brawler") ? new BrawlPilot(_session, role[^1] - '0')
                     : role is "archer" or "runner" ? new BowPilot(_session, role)
                     : role is "dreamer" or "thief" or "waker" ? new SleepPilot(_session, role)
                     : role is "hunter" or "companion" or "wearer" ? new HuntPilot(_session, role)
@@ -1220,7 +1225,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _atmosphere.Enter(region, delta);
         _atmosphere.SetTime(_session.DayTimeAt(tick) ?? DayTime.Always, _buried <= 0f ? _weather : SkyState.Lerp(_weather, _weather with { Falling = 0f, Frost = 0f, Sand = 0f, Mist = 0f, Ash = 0f, Fire = 0f }, _buried));
         _downfall.Show(_camera, _weather, _falls, Crown, _atmosphere.Brightness, delta);
-        _strikes.Draw(tick, _weather, delta, 1f - _buried);
+        _strikes.Draw(tick, _drawnAt, _weather, delta, 1f - _buried);
         Hear(tick, region, delta);
         _happenings.Draw(tick, _camera.Position);
         _scenery?.Haze(_session.SkyOver(Biome.Swamp, tick).Swell);
@@ -1717,6 +1722,13 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             mirrored.Hold(_session.InHand?.Index, _session.Data, _session.InHand?.Find ?? default);
             mirrored.Wear(Worn(WornOn.Head), Dress.Of(_session.Pack), Worn(WornOn.Arm), _session.Data, _session.Pack.Worn[(int)WornOn.Arm - 1].Find, _session.Pack.Worn[(int)WornOn.Head - 1].Find);
         }
+        // The one in hand, or else the best one, and no other until they are down again
+        if (state.Gliding)
+            _flew = true;
+        else if (state.Grounded || state.Climbing || state.Swimming)
+            _flew = false;
+        if (!_flew)
+            _self.Wing = GliderModel.Of(_session.InHand is { Glide: > 0f } wing ? wing.Id : _session.Pack.Slots.Where(s => !s.Empty && _session.Data.Items[s.Item].Glide > 0f).Select(s => _session.Data.Items[s.Item]).MaxBy(k => k.Glide)?.Id);
         _self.Under(Deed.Seen(state));
         _self.Tread(local.ToGodot(), state.Facing, state.Frame, (float)delta);
         _self.Pose(_objects?.FacingOf(_session.LocalId, _self.Position, facing) ?? facing, state.Flags, swings: false);
@@ -1734,8 +1746,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         Grips(_self, _session.LocalId);
         _creatures?.Draw(view, now, (float)delta);
         _arrows.Draw(view, now, (float)delta);
-        _fires.Draw(now, _camera.GlobalPosition, _weather.Wind);
-        FireField.Now = () => (now, _weather.Wind);
+        // By the server's clock, like the lightning that lights them. The other one falls behind after a hiccup.
+        _fires.Draw(real, _camera.GlobalPosition, _weather.Wind);
+        FireField.Now = () => (real, _weather.Wind);
         _flyers.Draw(now, _camera.Position, (float)delta);
         foreach (var (id, entity) in _session.Entities)
         {
@@ -1759,6 +1772,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             other.Hold(entity.Shoulder == null && !_stalls.Offers(id, entity.Held) ? entity.Held : null, _session.Data, entity.Find);
             other.Carry(entity.Shoulder is { } load ? new ItemStack(load, 1, Find: entity.ShoulderFind) : default, _session.Data);
             other.Wear(entity.Head, entity.Dress, entity.Arm, _session.Data, entity.Shield, entity.Hat);
+            other.Wing = GliderModel.Of(entity.Wings is { } wings ? _session.Data.Items[wings].Id : null);
             other.Under(entity.Under);
             other.Shine(state.Under(Spell.Keen) && other.Position.DistanceTo(_self.Position) <= (_session.GiftKind?.Reach ?? 0f));
             other.Tread(pose.Position.ToGodot(), pose.Facing, pose.Frame, (float)delta);
@@ -1850,6 +1864,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         if (_autopilot?.Camera is { } sees)
             _camera.LookAtFromPosition(sees.From, sees.At);
         _camera.Rotation += _blows.Shake((float)delta);
+        _under.Draw(_camera, now);
+        _downfall.Visible = !_under.Is;
         _hud.Darken(state.Under(Hex.Blind), (float)delta);
         _guns.Aim(_camera, _cameraDistance, state, _yaw, now);
         _ships.Aim(_guns.OnShip);
