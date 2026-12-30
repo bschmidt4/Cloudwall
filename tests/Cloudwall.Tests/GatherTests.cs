@@ -145,14 +145,14 @@ public sealed class GatherTests : IDisposable
         /// <summary>Who comes along the roads in new worlds. Always the same trader with one guard and one mule if left out.</summary>
         [ThreadStatic] public static Func<Biome, uint>? Caravans;
 
-        public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null, bool caves = false, int delay = 1, Func<long>? clock = null, bool tame = true, uint tick = 1, bool islands = false, int? islandSeed = null, LandMap? land = null, RoadMap? roads = null, bool? pirates = null, bool keys = false, IslandTheme[]? themes = null)
+        public Session(Vector3 spawn, IWorldStore? store = null, GameData? data = null, bool caves = false, int delay = 1, Func<long>? clock = null, bool tame = true, uint tick = 1, bool islands = false, int? islandSeed = null, LandMap? land = null, RoadMap? roads = null, bool? pirates = null, bool keys = false, IslandTheme[]? themes = null, bool meadow = false)
         {
             _keys = keys ? [] : null;
             Map = new TerrainMap(land ?? Land);
             Net = new FakeNetwork(delay);
             Server = new GameServer(Net.ServerEnd, new FleetCollision(_ground = new Ground(Map) { Hooks = () => Hooks }), new ServerOptions
             {
-                NamesNeedKeys = keys, Admins = keys ? ["everyone"] : [],
+                TestMeadow = meadow, NamesNeedKeys = keys, Admins = keys ? ["everyone"] : [],
                 Terrain = Map, Roads = roads, Store = store, Data = data ?? Data, ObjectPhysics = Physics, AllowShortcuts = true, VoidHeight = -850f,
                 SpawnPoint = (_, _) => spawn, Sky = SkyKind.Clear, Caves = caves, Clock = clock, Tame = tame, Pirates = pirates, Islands = islands, IslandSeed = islandSeed, Themes = themes,
                 // Or it would depend on when the tests run, and animals are bolder at night.

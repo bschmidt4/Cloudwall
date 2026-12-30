@@ -42,6 +42,8 @@ public sealed class ServerOptions
     public bool AllowShortcuts { get; init; }
     /// <summary>Lets players build and dig right at the start points. For testing only.</summary>
     public bool BuildAnywhere { get; init; }
+    /// <summary>Whether there is a meadow with a chest for every sort of loot. See <see cref="Shared.World.TestMeadow"/>.</summary>
+    public bool TestMeadow { get; init; }
     /// <summary>Whether a new world gets natural caves.</summary>
     public bool Caves { get; init; }
     /// <summary>Leaves out all animals that attack people. For testing only.</summary>
@@ -181,6 +183,7 @@ public sealed partial class GameServer
         DropFallenOnLoad();
         ClearPlantsOnLoad();
         PlaceCaves(saved);
+        SetUpMeadow();
         Settle();
         StartFlyers();
         LoadSleepers();
@@ -201,6 +204,7 @@ public sealed partial class GameServer
         // Before the next tick begins, as everything still stands where it was in the last one.
         _net.Poll();
         CurrentTick++;
+        TendMeadow();
         SendVoices();
         KickSilentPeers();
         MoveUp();
