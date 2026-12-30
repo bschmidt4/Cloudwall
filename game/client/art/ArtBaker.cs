@@ -28,12 +28,13 @@ public partial class ArtBaker(string art, string only) : Node
     /// <param name="Fill">Whether to close the holes inside of a picture. For a stack: whether it is made of cut-outs.</param>
     /// <param name="Erase">Two corners of a box, from 0 to 1 across its own, in which nothing is kept.</param>
     /// <param name="Rests">Whether to add a clip of standing still.</param>
+    /// <param name="Fits">Whether the clips were made for the very bones that they are for.</param>
     /// <param name="Cut">Which part of its height to keep, from and to.</param>
     /// <param name="Slim">How much of its width to keep, from the middle.</param>
     /// <param name="Tint">Multiplies the picture.</param>
     /// <param name="Skin">Whether its skin can have any color. Its picture then only keeps what is lighter or darker than the rest of it.</param>
     public sealed record Entry(string Id, string Kind, int Size = 128, float? Tall = null, float? Long = null, float? Wide = null, float[]? Turn = null, float[]? Pivot = null, float[]? Stretch = null,
-        string[]? Names = null, string[]? For = null, string? From = null, float[]? Cut = null, float[]? Tint = null, float Gray = 0f, float Contrast = 1f, string[]? Loops = null, float? Grip = null, float? Slim = null, float[]? Erase = null, bool Rests = false, bool Fill = false, float[]? Palms = null, bool Skin = false);
+        string[]? Names = null, string[]? For = null, string? From = null, float[]? Cut = null, float[]? Tint = null, float Gray = 0f, float Contrast = 1f, string[]? Loops = null, float? Grip = null, float? Slim = null, float[]? Erase = null, bool Rests = false, bool Fits = false, bool Fill = false, float[]? Palms = null, bool Skin = false);
 
     private static readonly JsonSerializerOptions Options = new() { PropertyNameCaseInsensitive = true, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
     private const string Textures = "res://assets/textures/", Models = "res://assets/models/";
@@ -732,7 +733,9 @@ public partial class ArtBaker(string art, string only) : Node
             foreach (var player in All<AnimationPlayer>(scene))
                 foreach (string name in player.GetAnimationList())
                     // "Regular_Jump=jump"
-                    if (e.Names!.FirstOrDefault(m => m.Split('=')[0] == name) is { } match)
+                    if (e.Names == null && name != "RESET")
+                        clips.Add((name, player.GetAnimation(name), bones, Under(bones, scene)));
+                    else if (e.Names?.FirstOrDefault(m => m.Split('=')[0] == name) is { } match)
                         clips.Add((match.Split('=')[1], player.GetAnimation(name), bones, Under(bones, scene)));
         }
         for (int r = 0; r < e.For!.Length; r++)
@@ -741,13 +744,32 @@ public partial class ArtBaker(string art, string only) : Node
             var scene = Open(Path.Combine(art, "raw", rig + ".glb"));
             var to = All<Skeleton3D>(scene).First();
             var library = new AnimationLibrary();
-            foreach (var (name, clip, from, above) in clips)
+            // Those of animals come from art/moves, where they were made for these very bones.
+            foreach (var (name, clip, _, _) in clips.Where(_ => e.Fits))
+                library.AddAnimation(name, AsIs(clip, to, e.Loops?.Contains(name) == true));
+            foreach (var (name, clip, from, above) in clips.Where(_ => !e.Fits))
                 library.AddAnimation(name, Fitted(clip, from, above, to, Under(to, scene), e.Loops?.Contains(name) == true, e.Palms?[r] ?? 0f));
             if (e.Rests)
                 library.AddAnimation("idle", Resting(to));
             Save(library, Models + rig + "-moves.res");
             GD.Print($"[bake] {rig}: {string.Join(", ", clips.Select(c => $"{c.Name} {c.Clip.Length:0.0} s"))}");
         }
+    }
+
+    private static Godot.Animation AsIs(Godot.Animation clip, Skeleton3D bones, bool loops)
+    {
+        var made = (Godot.Animation)clip.Duplicate(true);
+        made.LoopMode = loops ? Godot.Animation.LoopModeEnum.Linear : Godot.Animation.LoopModeEnum.None;
+        for (int t = made.GetTrackCount() - 1; t >= 0; t--)
+        {
+            string bone = made.TrackGetPath(t).GetConcatenatedSubNames();
+            if (bones.FindBone(bone) < 0)
+                made.RemoveTrack(t);
+            else
+                made.TrackSetPath(t, "Skeleton3D:" + bone);
+        }
+        made.Optimize(0.002f, 0.002f, 3);
+        return made;
     }
 
     /// <summary>Standing still and breathing, for those that nobody made such a clip for.</summary>

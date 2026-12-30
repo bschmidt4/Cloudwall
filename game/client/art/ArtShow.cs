@@ -177,7 +177,7 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
             default:
                 var beast = new BeastModel(Enum.Parse<CreatureKind>(w[0], true));
                 node.AddChild(beast);
-                _acts.Add((_, delta) => beast.Step(delta, Of(1) switch { "walk" => 1.2f, "run" => 5f, _ => 0f }, Of(1) == "run", Of(2).ToFloat()));
+                _acts.Add((_, delta) => beast.Step(delta, Of(1) switch { "walk" => 1.2f, "run" => 5f, _ => 0f }, Of(2).ToFloat()));
                 break;
         }
         // "=0.3" at the end makes it smaller.

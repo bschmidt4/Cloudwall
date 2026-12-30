@@ -340,7 +340,7 @@ public partial class ObjectField(ClientSession session, Cuts? cuts = null) : Nod
         _view = view;
         foreach (uint id in _mounts)
             if (_logs[id].View is HorseModel horse)
-                horse.Step(delta, graze: true);
+                horse.Step(delta, graze: true, at: session.Objects[id].Lay(view).Position.ToGodot(), facing: 0f);
             else if (_logs[id].View is FlyerModel flyer)
                 flyer.Step(delta, stands: true);
             else if (_logs[id].View is BoatModel boat)

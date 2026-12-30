@@ -39,6 +39,11 @@ public partial class Main : Node
                 Diary.Begin(diary);
         }
         Client.Selfie.SelfieView.Pictures = _args.Get("paper-camera", "");
+        if (_args.Get("beasts", "") is { Length: > 0 } filmed)
+        {
+            AddChild(new Client.Art.BeastShow(filmed, _args.Get("ids", "wolf")));
+            return;
+        }
         if (_args.Has("problem-check"))
             AddChild(new ProblemCheck(_args, Show, Join));
         else if (_args.Has("settings-check"))

@@ -368,6 +368,8 @@ public partial class CharacterView : Node3D
             _body.Step(delta);
         Strafe(delta);
         Linger(delta);
+        if (Astride && !_down)
+            Astraddle(delta);
         _posed = true;
         if (Does == Stance.Stone != _statue)
             Under((_statue = !_statue) ? Spell.Stone : Spell.None);
@@ -380,10 +382,13 @@ public partial class CharacterView : Node3D
             _grown = Mathf.MoveToward(_grown, grows, delta * 2.5f);
             PlaceName();
         }
-        _beast?.Step(delta, over, over > 3f, 0f);
+        _beast?.Step(delta, over);
         _tilt = Mathf.Lerp(_tilt, tilt, 1f - Mathf.Exp(-10f * delta));
         _lean.Transform = new Transform3D(new Basis(Vector3.Right, _tilt).Scaled(Vector3.One * _size * _grown), new Vector3(0, _seat, _glider != null ? -_tilt * -1.6f : 0f) + Vector3.Up * _afloat);
         _lean.Position += Leaning;
+        // Whoever rides goes up and down with the back of the horse.
+        if (_mount is HorseModel ridden)
+            _lean.Position += ridden.Sways;
         // Close enough to the wall to reach it
         _lean.Position += Vector3.Forward * 0.04f * _clings;
         // Those who sit are as far above the seat as their legs are long.
@@ -429,6 +434,33 @@ public partial class CharacterView : Node3D
         _body.Point(_rightHip, _rightKnee, new Vector3(0.72f, -0.55f, -0.42f));
         _body.Point(_leftKnee, _leftFoot, new Vector3(0.06f, -1f, 0.28f));
         _body.Point(_rightKnee, _rightFoot, new Vector3(-0.06f, -1f, 0.28f));
+    }
+
+    private float _gives, _bobs;
+
+    /// <summary>
+    /// Sits upright on whatever they ride, hands at its neck. The clip for sitting is of someone on a bench, who bends over and rubs their hands.
+    /// Their back gives a little whenever the animal comes up, and the hands stay with it. Weapons and all else come on top of this.
+    /// </summary>
+    private void Astraddle(float delta)
+    {
+        var sways = (_mount as HorseModel)?.Sways ?? default;
+        float rises = delta > 0f ? Mathf.Clamp((sways.Y - _bobs) / delta, -1.2f, 1.2f) : 0f;
+        _bobs = sways.Y;
+        _gives = Mathf.Lerp(_gives, rises, 1f - Mathf.Exp(-14f * delta));
+        foreach (int bone in _straight.AsSpan(0, 6))
+            _body.Straighten(bone, 1f);
+        _breath += delta * 1.45f;
+        float air = 0.014f * Mathf.Sin(_breath);
+        // The head stays level while the back bends.
+        _body.Turn(_straight[1], new Quaternion(Vector3.Right, -0.07f - 0.05f * _gives));
+        _body.Turn(_chest, new Quaternion(Vector3.Right, air - 0.05f * _gives));
+        _body.Turn(_straight[4], new Quaternion(Vector3.Right, 0.05f - air + 0.08f * _gives));
+        foreach (var (arm, elbow, hand, side) in new[] { (_leftArm, _leftElbow, _leftHand, -1f), (_rightArm, _rightElbow, _rightHand, 1f) })
+        {
+            _body.Point(arm, elbow, new Vector3(side * 0.26f, -1f, -0.42f - 0.1f * _gives));
+            _body.Point(elbow, hand, new Vector3(side * -0.3f, -0.28f - 0.12f * _gives, -1f));
+        }
     }
 
     /// <summary>Moves arms and legs for what they do, on top of the clip.</summary>
@@ -1505,7 +1537,7 @@ public partial class CharacterView : Node3D
             else
                 GD.PushError($"Nobody could sew these clothes: {sewn.Exception?.InnerException}");
         }
-        (_mount as HorseModel)?.Step((float)delta, graze: false);
+        (_mount as HorseModel)?.Step((float)delta, graze: false, at: _was, air: !_stands, facing: _faced);
         (_mount as FlyerModel)?.Step((float)delta, _stands, Bucks);
         (_mount as BoatModel)?.Step((float)delta, rowed: true);
         // A blow that meets something stops them for a moment.

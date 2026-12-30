@@ -16,23 +16,28 @@ public partial class HorseModel : Node3D
     public const float Back = 1.42f;
 
     private readonly Puppet _body = null!;
-    private readonly int _neck, _head;
-    private readonly bool _mule;
-    private float _speed, _nod;
+    private readonly Gaits _gaits = null!;
+    private readonly int _back;
+    private readonly Vector3 _stood;
+    private float _flinches, _leans, _faced, _lands;
+    private bool _jumps, _dead, _known;
     private Vector3? _last;
 
     public HorseModel() : this(0, false) { }
 
     public HorseModel(int coat, bool saddle, bool mule = false)
     {
-        _mule = mule;
-        AddChild(_body = mule ? new Puppet("mule", "mule-rig") : new Puppet("horse", "horse-rig"));
-        (_neck, _head) = (_body.Bone("neck1"), _body.Bone("head"));
+        AddChild(_body = mule ? new Puppet("mule", "mule-set") : new Puppet("horse", "horse-set"));
+        _gaits = new Gaits(_body, mule ? new(1.29f, 3.39f, 4.89f) : new(1.18f, 3.13f, 4.01f), [("eat", 4f), ("idle2", 1f), ("low", 1f)], 7f);
+        _stood = _body.PoseOf(_back = _body.Bone("spine2")).Origin;
         if (!mule)
             _body.Shade("tint", Coats[coat % Coats.Length]);
         if (saddle)
-            _body.Attach(_body.Bone("hips")).AddChild(Arts.Model("saddle", new Vector3(0, Back - 0.7f, 0f), scale: 0.78f));
+            _body.Attach(_back).AddChild(Arts.Model("saddle", new Vector3(0, Back - 0.7f, 0f), scale: 0.78f));
     }
+
+    /// <summary>How far its back is from where it is while it stands, for whoever sits on it.</summary>
+    public Vector3 Sways { get; private set; }
 
     private Node3D? _strapped;
 
@@ -48,32 +53,65 @@ public partial class HorseModel : Node3D
         if (colors is not var (main, second))
             return;
         _strapped = new CaseModel(whose, main, second) { Transform = new Transform3D(new Basis(Vector3.Back, -0.1f) * new Basis(Vector3.Forward, Vector3.Down, Vector3.Left), new Vector3(0.4f, Back - 0.64f, -0.1f)) };
-        _body.Attach(_body.Bone("hips")).AddChild(_strapped);
+        _body.Attach(_back).AddChild(_strapped);
     }
 
     public void Flash(float flash) => _body.Shade("flash", flash);
 
-    /// <param name="graze">Whether it may put its head down while it stands.</param>
-    public void Step(float delta, bool graze)
+    /// <summary>It was hit, and rears up if it isn't running already.</summary>
+    public void Flinch()
     {
-        Vector3 at = GlobalPosition;
-        float moved = _last is { } last ? new Vector2(at.X - last.X, at.Z - last.Z).Length() : 0f;
-        _last = at;
+        if (_dead || _gaits.Pace > 2f)
+            return;
+        bool rears = GD.Randf() < 0.4f;
+        _gaits.Once(rears ? "rears" : GD.Randf() < 0.5f ? "hit-left" : "hit-right", 1.1f, blend: 0.1f, again: true);
+        _flinches = rears ? 1.5f : 0.5f;
+    }
+
+    /// <param name="graze">Whether it may put its head down while it stands.</param>
+    /// <param name="at">Where it is on whatever carries it. Without that, everything that moves it counts as its own steps.</param>
+    /// <param name="air">Whether it is off the ground.</param>
+    /// <param name="facing">Which way it looks there.</param>
+    public void Step(float delta, bool graze, Vector3? at = null, bool air = false, float? facing = null, bool lies = false)
+    {
+        Vector3 now = at ?? GlobalPosition;
+        float moved = _last is { } last ? new Vector2(now.X - last.X, now.Z - last.Z).Length() : 0f, faces = facing ?? GlobalRotation.Y;
+        float spin = _known && delta > 0f ? Mathf.Clamp(Mathf.AngleDifference(_faced, faces) / delta, -4f, 4f) : 0f;
+        (_last, _faced, _known) = (now, faces, true);
         if (moved > 3f || delta <= 0f)
             return;
-        _speed = Mathf.Lerp(_speed, moved / delta, Mathf.Min(1f, delta * 8f));
-        if (_speed < 0.2f)
-            _body.Play("idle", 0.8f);
-        else if (_speed < 4.5f)
-            _body.Play("walk", Mathf.Clamp(_speed / 1.5f, 0.6f, 2.4f));
-        else
-            _body.Play("run", Mathf.Clamp(_speed / 8f, 0.7f, 1.8f));
-        _body.Step(delta);
-        double time = Time.GetTicksMsec() / 1000.0 + GetInstanceId() % 97;
-        _nod = Mathf.Lerp(_nod, _speed < 0.2f && graze && Mathf.PosMod(time, 17.0) < 7.0 ? _mule ? -0.7f : -0.95f : 0f, Mathf.Min(1f, delta * 2.5f));
-        _body.Turn(_neck, new Quaternion(Vector3.Right, _nod));
-        _body.Turn(_head, new Quaternion(Vector3.Right, _nod * 0.35f));
+        float speed = moved / delta;
+        _flinches -= delta;
+        // Small bumps in the ground are no jumps.
+        _lands = air ? _lands + delta : 0f;
+        if (_dead || lies)
+            _gaits.Once("dies");
+        else if (air && _lands > 0.08f)
+        {
+            // It pushes off, stretches out, and stays that way until there is ground again.
+            _gaits.Once("leap", 1.25f, 0.4f, 0.92f, 0.12f, again: !_jumps);
+            _jumps = true;
+        }
+        else if (_flinches <= 0f || speed > 1.5f)
+        {
+            _jumps = false;
+            _gaits.Go(speed, spin, delta, graze);
+        }
+        _gaits.Step(delta);
+        _leans = Mathf.Lerp(_leans, Mathf.Clamp(spin * _gaits.Pace * 0.012f, -0.15f, 0.15f), 1f - Mathf.Exp(-5f * delta));
+        _body.Rotation = new Vector3(0, 0, _leans);
         _body.Settle();
+        Sways = _body.Basis * _body.PoseOf(_back).Origin - _stood;
+    }
+
+    /// <summary>It falls over and lies there.</summary>
+    public void Perish(float delta)
+    {
+        if (!_dead)
+            _gaits.Once("dies", again: true, blend: 0.1f);
+        _dead = true;
+        Flash(0f);
+        Step(delta, graze: false, at: Vector3.Zero, facing: 0f);
     }
 }
 
