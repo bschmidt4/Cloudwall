@@ -31,12 +31,12 @@ public sealed class Strides
     private Dictionary<string, Way[]>? _ways;
     private readonly float[] _by, _middles;
 
-    /// <summary>How the trunk and the ears are on average in each clip: how each bone is turned, and where the first one is.</summary>
-    private static readonly Dictionary<string, Dictionary<string, (Quaternion[] Turns, Vector3 At)>> Averages = [];
+    /// <summary>How the trunk and the ears are on average in each clip: how each bone is turned, and where those of the trunk are.</summary>
+    private static readonly Dictionary<string, Dictionary<string, (Quaternion[] Turns, Vector3[] At)>> Averages = [];
     // From the hips to the head, and then the ears
     private readonly int[] _trunk, _ears;
     private readonly Quaternion[] _calm;
-    private Vector3 _calmAt;
+    private readonly Vector3[] _calmAt;
     private float _still, _stillEars, _leant;
     private static readonly Dictionary<string, Quaternion[]> Upright = [];
     private bool _calmed;
@@ -59,12 +59,15 @@ public sealed class Strides
         var trunk = new List<int>();
         for (int bone = body.Bone("head"); bone >= 0; bone = body.Bones.GetBoneParent(bone))
             trunk.Insert(0, bone);
-        // Whatever carries the hips stands still.
+        // A horse is tipped as a whole by the bone that carries its hips, so all of them count. In others only what is from the hips on does.
         int hips = _legs.Length == 0 ? -1 : trunk.FindIndex(b => _legs.Any(l => Within(l.Top, b)) && !_legs.All(l => Within(l.Top, b)));
-        _trunk = hips < 0 ? [] : [.. trunk.Skip(Math.Max(0, hips - 1))];
+        _trunk = hips < 0 ? [] : [.. trunk.Skip(Ridden ? 0 : Math.Max(0, hips - 1))];
         _ears = _trunk.Length == 0 ? [] : [.. Enumerable.Range(0, body.Bones.GetBoneCount()).Where(b => body.Bones.GetBoneName(b).StartsWith("Ear"))];
         _calm = new Quaternion[_trunk.Length + _ears.Length];
+        _calmAt = new Vector3[_trunk.Length];
     }
+
+    private bool Ridden => _model is "horse" or "mule";
 
     private bool Within(int bone, int of)
     {
@@ -72,6 +75,19 @@ public sealed class Strides
             bone = _body.Bones.GetBoneParent(bone);
         return bone == of;
     }
+
+    /// <summary>
+    /// How much of what the trunk does in a clip is left out. Someone sits on a horse, so its back stays nearly level at every pace and only gives a little
+    /// with each stride. In its clip for running it tips like a rocking chair. Others arch their backs when they run, and need more of it.
+    /// </summary>
+    private float Stillness(string clip, float rate) => (Ridden, clip) switch
+    {
+        (true, "run") => 0.8f,
+        (true, "trot") => 0.5f,
+        (true, _) => 0.4f,
+        (false, "run") => 1f - Mathf.Clamp(0.66f / Mathf.Max(0.1f, rate), 0.3f, 0.75f),
+        _ => 0f,
+    };
 
     /// <summary>
     /// The faster a clip is played, the harder the body goes up and down in it, until it is shaken more than carried. So it moves less and less around
@@ -83,13 +99,14 @@ public sealed class Strides
             return;
         bool gait = Averages[_model].TryGetValue(clip, out var mean);
         float soon = _calmed ? 1f - Mathf.Exp(-9f * delta) : 1f;
-        _still = Mathf.Lerp(_still, gait && clip == "run" ? 1f - Mathf.Clamp(0.66f / Mathf.Max(0.1f, rate), 0.3f, 0.75f) : 0f, 1f - Mathf.Exp(-9f * delta));
+        _still = Mathf.Lerp(_still, gait ? Stillness(clip, rate) : 0f, 1f - Mathf.Exp(-9f * delta));
         _stillEars = Mathf.Lerp(_stillEars, gait ? 0.94f : 0f, 1f - Mathf.Exp(-9f * delta));
         if (gait)
         {
             for (int i = 0; i < _calm.Length; i++)
                 _calm[i] = _calmed ? _calm[i].Slerp(mean.Turns[i], soon).Normalized() : mean.Turns[i];
-            _calmAt = _calmAt.Lerp(mean.At, soon);
+            for (int i = 0; i < _calmAt.Length; i++)
+                _calmAt[i] = _calmAt[i].Lerp(mean.At[i], soon);
             _calmed = true;
         }
         if (!_calmed)
@@ -113,8 +130,10 @@ public sealed class Strides
             (stood[l], flat[l]) = (foot.Origin, foot.Basis.GetRotationQuaternion());
         }
         for (int i = 0; i < _trunk.Length; i++)
+        {
             _body.Mix(_trunk[i], _calm[i], _still);
-        _body.Bones.SetBonePosePosition(_trunk[0], _body.Bones.GetBonePosePosition(_trunk[0]).Lerp(_calmAt, _still));
+            _body.Bones.SetBonePosePosition(_trunk[i], _body.Bones.GetBonePosePosition(_trunk[i]).Lerp(_calmAt[i], _still));
+        }
         for (int l = 0; l < _legs.Length; l++)
         {
             // Bends each joint a little towards where the foot was, a few times over.
@@ -147,7 +166,7 @@ public sealed class Strides
         var hips = new Vector3[_legs.Length, count];
         var feet = new Vector3[_legs.Length, count];
         var turns = new Quaternion[_calm.Length];
-        var place = Vector3.Zero;
+        var place = new Vector3[_trunk.Length];
         for (int k = 0; k < count; k++)
         {
             _body.Show(clip, k * step);
@@ -156,7 +175,8 @@ public sealed class Strides
                 var now = _body.Local(i < _trunk.Length ? _trunk[i] : _ears[i - _trunk.Length]);
                 turns[i] = k == 0 ? now : turns[i].Dot(now) < 0f ? turns[i] - now : turns[i] + now;
             }
-            place += _trunk.Length > 0 ? _body.Bones.GetBonePosePosition(_trunk[0]) / count : Vector3.Zero;
+            for (int i = 0; i < place.Length; i++)
+                place[i] += _body.Bones.GetBonePosePosition(_trunk[i]) / count;
             for (int l = 0; l < _legs.Length; l++)
                 (hips[l, k], feet[l, k]) = (_body.PoseOf(_legs[l].Top).Origin, _body.PoseOf(_legs[l].Foot).Origin);
         }

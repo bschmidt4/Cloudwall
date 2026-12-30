@@ -90,6 +90,15 @@ public partial class BeastShow(string folder, string id) : Node3D
         if (bones == null)
             return;
         if (part.Speed > 0f && _since > 0.8f)
+        {
+            // How far the trunk goes up and down, and how far it tips
+            for (int i = bones.FindBone("head") >= 0 ? bones.FindBone("head") : bones.FindBone("Head"); i >= 0; i = bones.GetBoneParent(i))
+            {
+                var pose = bones.GetBoneGlobalPose(i);
+                var way = pose.Basis.Y.Normalized();
+                _rocks.TryAdd(i, []);
+                _rocks[i].Add((pose.Origin.Y, Mathf.RadToDeg(Mathf.Atan2(way.Y, way.Z))));
+            }
             for (int i = 0; i < bones.GetBoneCount(); i++)
             {
                 if (bones.GetBoneName(i) is not ("IKFrontLeg.L" or "IKFrontLeg.R" or "IKBackLeg.L" or "IKBackLeg.R" or "frontHorselink.L" or "rearFoot.L" or "rearHorselink.L" or "rearToe.L"))
@@ -103,6 +112,7 @@ public partial class BeastShow(string folder, string id) : Node3D
                 }
                 _feet[i] = at;
             }
+        }
         if (_since + delta >= part.Seconds)
         {
             if (_slid.Count > 0)
@@ -112,12 +122,20 @@ public partial class BeastShow(string folder, string id) : Node3D
                     var on = s.Value.Where(f => f.Height < low + 0.15f * (high - low)).Select(f => f.Slides).Order().ToList();
                     return $"{bones.GetBoneName(s.Key)} {on[on.Count / 2]:+0.00;-0.00}";
                 })));
+            foreach (var (bone, all) in _rocks)
+            {
+                float first = all[0].Tips;
+                var tips = all.Select(a => Mathf.RadToDeg(Mathf.AngleDifference(Mathf.DegToRad(first), Mathf.DegToRad(a.Tips)))).ToList();
+                GD.Print($"[rocks] {id} {part.Does} {bones.GetBoneName(bone)}: up and down {100f * (all.Max(a => a.Height) - all.Min(a => a.Height)):0.0} cm, tips {tips.Max() - tips.Min():0.0} degrees");
+            }
+            _rocks.Clear();
             _slid.Clear();
             _feet.Clear();
         }
     }
 
     private readonly System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<(float Height, float Slides)>> _slid = [];
+    private readonly System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<(float Height, float Tips)>> _rocks = [];
 
     public override void _Process(double _)
     {
