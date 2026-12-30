@@ -213,9 +213,38 @@ public static class PirateFleet
         y.Mast(2, -3, 1, 2, (0, 0));
     }
 
-    private static readonly Dictionary<string, Action<Yard>> Ships = new() { ["sloop"] = Sloop, ["brig"] = Brig, ["frigate"] = Frigate, ["galleon"] = Galleon };
+    /// <summary>Only for a film: broad, with a wide open deck to fight on.</summary>
+    private static void Show(Yard y)
+    {
+        y.Deck(0, -1, 1, -3, 4);
+        y.Add("half_hull_3", -1, 0, -4);
+        y.Rails(0, -1, 1, -3, 2);
+        y.Ballistas(0, -1, 1, 0);
+        y.Guns(0, -1, 1, -2);
+        y.Across(0, -1, 1, 3, "wood_wall");
+        y.Sides(0, -1, 1, 3, 4, 4);
+        y.Across(0, -1, 1, 5, "wood_window");
+        y.Deck(1, -1, 1, 3, 4);
+        y.Rails(1, -1, 1, 3, 4);
+        y.Across(1, -1, 1, 5, "wood_half_wall");
+        y.Add("wood_stairs", 1, 0, 2, 2);
+        y.Add("helm", 0, 1, 3);
+        y.Add("chest", -1, 0, 4, 2);
+        y.Add("engine", 1, 0, 4);
+        foreach (int x in new[] { 0, 1 })
+        {
+            y.Mast(x, -3, 0, 4, x == 0 ? Four : [(0, -1), (0, 0)]);
+            y.Sails(x, -3, 2, 3);
+        }
+        y.Mast(-1, -1, 0, 4, Four);
+        y.Mast(2, -1, 0, 4, Four);
+        y.Mast(-1, 4, 1, 4, Four);
+        y.Mast(2, 4, 1, 4, Four);
+    }
+
+    private static readonly Dictionary<string, Action<Yard>> Ships = new() { ["show"] = Show, ["sloop"] = Sloop, ["brig"] = Brig, ["frigate"] = Frigate, ["galleon"] = Galleon };
     /// <summary>Those that were thought up by hand, for checks. All that come by themselves are from <see cref="PirateYard"/>, and called by their size and a number.</summary>
-    public static IReadOnlyCollection<string> Names => Ships.Keys;
+    public static IReadOnlyCollection<string> Names => [.. Ships.Keys.Where(n => n != "show")];
 
     /// <summary>One of a size, counted from 0 for the smallest, that nobody has seen before.</summary>
     public static string New(int size, Random dice) => $"{PirateYard.Sizes[size % PirateYard.Sizes.Length].Name}-{dice.Next(1_000_000)}";

@@ -363,7 +363,7 @@ public partial class ServerMain(LaunchArgs given) : Node3D
             var from = map.Land.Starts[0];
             var away = NVector3.Normalize(new NVector3(from.X, 0f, from.Z));
             var at = away * (map.Land.EdgeRadius(away.X, away.Z) + 420f) + new NVector3(0f, map.HeightAt(from.X, from.Z) + 60f, 0f);
-            var ship = server.Launch(TestShip.Small(LoadData()), at, MathF.Atan2(-away.X, -away.Z), "check");
+            var ship = server.Launch(args.Has("film-ship") ? PirateFleet.PiecesOf("show", LoadData()) : TestShip.Small(LoadData()), at, MathF.Atan2(-away.X, -away.Z), "check");
             ship.Afloat = true;
             GD.Print(FormattableString.Invariant($"[server] loot ship at {at.X:0},{at.Z:0}"));
         }

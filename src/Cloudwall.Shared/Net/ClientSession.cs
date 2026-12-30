@@ -1310,7 +1310,13 @@ public sealed class ClientSession : IDisposable
     }
 
     /// <summary>Puts on what is in a slot of the pack. Whatever was worn there goes where that was.</summary>
-    public void Wear(int slot) => MoveItem(slot, PlaceFor(Data.Items[Pack.Slots[slot].Item].Worn), 1);
+    /// <summary>Only for films: nothing else is put on over a costume.</summary>
+    public bool InCostume { get; set; }
+    public void Wear(int slot)
+    {
+        if (!InCostume)
+            MoveItem(slot, PlaceFor(Data.Items[Pack.Slots[slot].Item].Worn), 1);
+    }
 
     /// <summary>Where something would go that is worn there. A charm takes the first free place, or else that of the first one.</summary>
     private int PlaceFor(WornOn place) => Pack.SlotFor(place) + (place == WornOn.Charm ? Math.Max(0, Enumerable.Range(0, Pack.CharmSlots).FirstOrDefault(i => Pack.All[Pack.SlotFor(place) + i].Empty)) : 0);
