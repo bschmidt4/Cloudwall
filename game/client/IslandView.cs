@@ -117,6 +117,10 @@ public partial class IslandView : Node3D
     /// <summary>What is still to be built, in this order.</summary>
     private readonly Queue<Action> _left = [];
 
+    /// <summary>For how many pictures it is built already, and after how many the rest comes at once.</summary>
+    private int _turns;
+    private const int MostTurns = 60;
+
     /// <summary>Whether all of it is there. Until then nothing of it is shown.</summary>
     public bool Whole => _left.Count == 0;
 
@@ -124,6 +128,9 @@ public partial class IslandView : Node3D
     /// <param name="turn">How much time there is, or nothing if it has to be there now.</param>
     public void Build(Pace.Turn? turn)
     {
+        // While much else comes in there may be hardly any time, but it must not be missing for long.
+        if (++_turns > MostTurns)
+            turn = null;
         while (turn?.Over != true && _left.TryDequeue(out var part))
             part();
         Visible = Whole;
