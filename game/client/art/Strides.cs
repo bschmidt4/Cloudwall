@@ -37,7 +37,8 @@ public sealed class Strides
     private readonly int[] _trunk, _ears;
     private readonly Quaternion[] _calm;
     private Vector3 _calmAt;
-    private float _still, _stillEars;
+    private float _still, _stillEars, _leant;
+    private static readonly Dictionary<string, Quaternion[]> Upright = [];
     private bool _calmed;
 
     public Strides(Puppet body, string model, string[] clips)
@@ -83,7 +84,7 @@ public sealed class Strides
         bool gait = Averages[_model].TryGetValue(clip, out var mean);
         float soon = _calmed ? 1f - Mathf.Exp(-9f * delta) : 1f;
         _still = Mathf.Lerp(_still, gait && clip == "run" ? 1f - Mathf.Clamp(0.66f / Mathf.Max(0.1f, rate), 0.3f, 0.75f) : 0f, 1f - Mathf.Exp(-9f * delta));
-        _stillEars = Mathf.Lerp(_stillEars, gait ? 0.85f : 0f, 1f - Mathf.Exp(-9f * delta));
+        _stillEars = Mathf.Lerp(_stillEars, gait ? 0.94f : 0f, 1f - Mathf.Exp(-9f * delta));
         if (gait)
         {
             for (int i = 0; i < _calm.Length; i++)
@@ -93,8 +94,15 @@ public sealed class Strides
         }
         if (!_calmed)
             return;
+        // The ears stay up as they are while it stands, and lean back a little in the wind. In the clips they are pressed flat into the mane at a run.
+        var up = Upright[_model];
         for (int i = 0; i < _ears.Length && _stillEars > 0.01f; i++)
-            _body.Mix(_ears[i], _calm[_trunk.Length + i], _stillEars);
+            _body.Mix(_ears[i], up[i], _stillEars);
+        _leant = Mathf.Lerp(_leant, gait && clip == "run" ? 0.28f : 0f, 1f - Mathf.Exp(-5f * delta));
+        if (_leant > 0.005f)
+            foreach (int ear in _ears)
+                if (_body.Bones.GetBoneName(ear).StartsWith("Ear1"))
+                    _body.Turn(ear, new Quaternion(Vector3.Right, _leant));
         if (_still < 0.01f)
             return;
         Span<Vector3> stood = stackalloc Vector3[_legs.Length];
@@ -197,6 +205,10 @@ public sealed class Strides
         if (!_body.IsInsideTree())
             return [];
         Averages[_model] = [];
+        _body.Rest();
+        if (_body.Has("idle"))
+            _body.Show("idle", 0f);
+        Upright[_model] = [.. _ears.Select(_body.Local)];
         Known[_model] = _ways = _clips.Where(_body.Has).ToDictionary(c => c, Measure);
         _body.Rest();
         if (OS.GetCmdlineUserArgs().Contains("--beasts"))

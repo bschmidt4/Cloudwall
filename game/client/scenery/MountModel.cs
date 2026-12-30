@@ -104,7 +104,7 @@ public partial class HorseModel : Node3D
         _gaits.Step(delta);
         _leans = Mathf.Lerp(_leans, Mathf.Clamp(spin * _gaits.Pace * 0.012f, -0.15f, 0.15f), 1f - Mathf.Exp(-5f * delta));
         _body.Rotation = new Vector3(0, 0, _leans);
-        _tail.Step(now, faces, delta, leaps: false);
+        _tail.Step(now, faces, delta);
         _body.Settle();
         Sways = _body.Basis * _body.PoseOf(_back).Origin - _stood;
     }
