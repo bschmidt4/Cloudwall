@@ -90,23 +90,24 @@
   { "id": "stone_shovel", "name": "Stone shovel", "kg": 2, "value": 1, "stack": 1, "uses": 600, "color": "6f9a4e", "lies": [0.31, 0.08, 1.2], "tool": "shovel" },
   { "id": "stone_hammer", "name": "Stone hammer", "kg": 1.5, "value": 1, "stack": 1, "uses": 200, "color": "9a70b0", "lies": [0.19, 0.09, 0.7], "tool": "hammer" },
   { "id": "fishing_rod", "name": "Fishing rod", "kg": 0.7, "value": 2, "stack": 1, "uses": 40, "color": "d9cfa8", "lies": [0.1, 0.09, 2.2], "tool": "rod" },
-  // "weapon" is what a quick strike does, how far it reaches in meters, how long until the next one, and how much more
-  // stamina than usual it costs to stop. Holding the button strikes twice as hard. "twoHanded" leaves no hand for a shield.
-  { "id": "club", "name": "Club", "kg": 2, "value": 1, "stack": 1, "uses": 150, "color": "7a5535", "lies": [0.11, 0.1, 0.8], "weapon": { "damage": 18, "reach": 2.2, "seconds": 0.7, "crush": 1.8 } },
-  { "id": "stone_spear", "name": "Stone spear", "kg": 1.8, "value": 1.5, "stack": 1, "uses": 120, "color": "8d9196", "lies": [0.18, 0.09, 2.1], "weapon": { "damage": 16, "reach": 3.2, "seconds": 0.65, "twoHanded": true } },
-  { "id": "fang_spear", "name": "Fang spear", "kg": 1.8, "value": 16, "stack": 1, "uses": 200, "color": "ece3cc", "lies": [0.18, 0.09, 2.1], "weapon": { "damage": 21, "reach": 3.2, "seconds": 0.65, "twoHanded": true } },
-  { "id": "stone_sword", "name": "Stone sword", "kg": 2, "value": 5, "stack": 1, "uses": 150, "color": "9fa9b8", "lies": [0.18, 0.07, 0.95], "weapon": { "damage": 24, "reach": 2.3, "seconds": 0.75 } },
-  { "id": "iron_sword", "name": "Iron sword", "kg": 1.8, "value": 80, "stack": 1, "uses": 350, "color": "a7adb5", "lies": [0.21, 0.05, 1.02], "weapon": { "damage": 30, "reach": 2.4, "seconds": 0.7 }, "metal": true },
-  { "id": "iron_spear", "name": "Iron spear", "kg": 2, "value": 58, "stack": 1, "uses": 350, "color": "a7adb5", "lies": [0.25, 0.07, 2.25], "weapon": { "damage": 26, "reach": 3.2, "seconds": 0.65, "twoHanded": true }, "metal": true },
+  // "weapon" is what a slash does, how far it reaches in meters, how heavy it is to swing in seconds, and how much more stamina
+  // than usual it costs to stop. "best" is the strike it was made for, which does a fifth more: "slash" (if nothing is said),
+  // "thrust" or "overhead". What the strikes have in common is in Strike.cs. "twoHanded" leaves no hand for a shield.
+  { "id": "club", "name": "Club", "kg": 2, "value": 1, "stack": 1, "uses": 150, "color": "7a5535", "lies": [0.11, 0.1, 0.8], "weapon": { "damage": 18, "reach": 2.2, "seconds": 0.7, "crush": 1.8, "best": "overhead" } },
+  { "id": "stone_spear", "name": "Stone spear", "kg": 1.8, "value": 1.5, "stack": 1, "uses": 120, "color": "8d9196", "lies": [0.18, 0.09, 2.1], "weapon": { "damage": 16, "reach": 3.2, "seconds": 0.65, "twoHanded": true, "best": "thrust" } },
+  { "id": "fang_spear", "name": "Fang spear", "kg": 1.8, "value": 16, "stack": 1, "uses": 200, "color": "ece3cc", "lies": [0.18, 0.09, 2.1], "weapon": { "damage": 21, "reach": 3.2, "seconds": 0.65, "twoHanded": true, "best": "thrust" } },
+  { "id": "stone_sword", "name": "Stone sword", "kg": 2, "value": 5, "stack": 1, "uses": 150, "color": "9fa9b8", "lies": [0.16, 0.04, 0.73], "weapon": { "damage": 24, "reach": 2.3, "seconds": 0.75 } },
+  { "id": "iron_sword", "name": "Iron sword", "kg": 1.8, "value": 80, "stack": 1, "uses": 350, "color": "a7adb5", "lies": [0.17, 0.04, 0.88], "weapon": { "damage": 30, "reach": 2.4, "seconds": 0.7 }, "metal": true },
+  { "id": "iron_spear", "name": "Iron spear", "kg": 2, "value": 58, "stack": 1, "uses": 350, "color": "a7adb5", "lies": [0.25, 0.07, 2.25], "weapon": { "damage": 26, "reach": 3.2, "seconds": 0.65, "twoHanded": true, "best": "thrust" }, "metal": true },
   // Sharper than anything else, but it soon breaks.
   // Of metal that only the large islands far out hold.
-  { "id": "sky_sword", "name": "Sky sword", "kg": 1.4, "value": 240, "stack": 1, "uses": 500, "color": "8fc6e8", "lies": [0.17, 0.05, 1.1], "weapon": { "damage": 34, "reach": 2.4, "seconds": 0.65 } },
-  { "id": "glass_blade", "name": "Black glass blade", "kg": 1.2, "value": 32, "stack": 1, "uses": 50, "color": "26222e", "lies": [0.18, 0.07, 0.95], "weapon": { "damage": 36, "reach": 2.2, "seconds": 0.65 } },
+  { "id": "sky_sword", "name": "Sky sword", "kg": 1.4, "value": 240, "stack": 1, "uses": 500, "color": "8fc6e8", "lies": [0.12, 0.07, 0.95], "weapon": { "damage": 34, "reach": 2.4, "seconds": 0.65 } },
+  { "id": "glass_blade", "name": "Black glass blade", "kg": 1.2, "value": 32, "stack": 1, "uses": 50, "color": "26222e", "lies": [0.16, 0.04, 0.73], "weapon": { "damage": 36, "reach": 2.2, "seconds": 0.65 } },
   // Only found, never made, and no two are alike. This is only what they start from. See "finds" in rules.json.
   { "id": "found_blade", "name": "Found blade", "kg": 1.8, "stack": 1, "color": "b0b4bc", "found": true, "weapon": { "damage": 30, "reach": 2.4, "seconds": 0.7 } },
   // The "sort" says what else is found: all of these are different each time as well.
-  { "id": "found_spear", "name": "Found spear", "kg": 2, "stack": 1, "color": "b0b4bc", "found": true, "sort": "spear", "weapon": { "damage": 26, "reach": 3.2, "seconds": 0.65, "twoHanded": true } },
-  { "id": "found_club", "name": "Found club or axe", "kg": 2.5, "stack": 1, "color": "b0b4bc", "found": true, "sort": "club", "weapon": { "damage": 30, "reach": 2.2, "seconds": 0.7, "crush": 1.8 } },
+  { "id": "found_spear", "name": "Found spear", "kg": 2, "stack": 1, "color": "b0b4bc", "found": true, "sort": "spear", "weapon": { "damage": 26, "reach": 3.2, "seconds": 0.65, "twoHanded": true, "best": "thrust" } },
+  { "id": "found_club", "name": "Found club or axe", "kg": 2.5, "stack": 1, "color": "b0b4bc", "found": true, "sort": "club", "weapon": { "damage": 30, "reach": 2.2, "seconds": 0.7, "crush": 1.8, "best": "overhead" } },
   { "id": "found_bow", "name": "Found bow", "kg": 1, "stack": 1, "color": "8f5f35", "found": true, "sort": "bow", "bow": { "damage": 24, "speed": 55, "seconds": 1 } },
   { "id": "found_shield", "name": "Found shield", "kg": 3, "stack": 1, "color": "b0b4bc", "found": true, "sort": "shield", "worn": "arm" },
   { "id": "found_hat", "name": "Found hat or helmet", "kg": 0.5, "stack": 1, "color": "d9b48a", "found": true, "sort": "hat", "worn": "head" },
@@ -129,8 +130,11 @@
   // Teaches whoever eats it something nobody else can do. See "gifts" in rules.json. Nobody can tell beforehand what.
   { "id": "strange_fruit", "name": "Strange fruit", "kg": 0.4, "stack": 1, "color": "e86aa6", "found": true, "fruit": true },
   // A "glide" is how many meters a glider flies for each one it sinks. Each flight wears it out by one.
-  { "id": "glider", "name": "Glider", "kg": 4, "value": 15, "stack": 1, "uses": 40, "color": "d8b26a", "lies": [1.1, 0.87, 0.72], "glide": 6 },
-  { "id": "silk_glider", "name": "Silk glider", "kg": 2.5, "value": 90, "stack": 1, "uses": 100, "color": "bfe3f2", "lies": [1.1, 0.87, 0.72], "glide": 8 },
+  { "id": "glider", "name": "Glider", "kg": 4, "value": 15, "stack": 1, "uses": 40, "color": "a8906c", "lies": [0.22, 0.22, 1.12], "glide": 6 },
+  { "id": "silk_glider", "name": "Silk glider", "kg": 2.5, "value": 90, "stack": 1, "uses": 100, "color": "93a1a6", "lies": [0.22, 0.22, 1.12], "glide": 8 },
+  { "id": "wing_glider", "name": "Leather wing glider", "kg": 4.5, "value": 35, "stack": 1, "uses": 70, "color": "6f4f40", "lies": [0.22, 0.22, 1.12], "glide": 6.5 },
+  { "id": "feather_glider", "name": "Feathered glider", "kg": 2, "value": 50, "stack": 1, "uses": 50, "color": "b9b0a0", "lies": [0.22, 0.22, 1.12], "glide": 7 },
+  { "id": "streamer_glider", "name": "Streamer glider", "kg": 2.5, "value": 140, "stack": 1, "uses": 160, "color": "7e4a40", "lies": [0.22, 0.22, 1.12], "glide": 8 },
   // A "grapple" is how many meters of rope it has. Its hook holds on to anything solid. Each throw wears it out by one.
   { "id": "grapple", "name": "Grapple", "kg": 2, "value": 18, "stack": 1, "uses": 150, "color": "8a8f98", "lies": [0.43, 0.49, 0.49], "grapple": 30 },
   // A "bow" adds its damage to that of the arrow. Drawn for less than "seconds", it does less and shoots less far. "speed" is in
@@ -199,7 +203,18 @@
   { "id": "stone_doorway", "name": "Stone doorway", "kg": 100, "color": "8d9196", "lies": [1.4, 0.11, 1.4], "large": true },
   { "id": "stone_stairs", "name": "Stone stairs", "kg": 150, "color": "8d9196", "lies": [0.68, 0.7, 0.73], "large": true },
   { "id": "stone_pillar", "name": "Stone pillar", "kg": 60, "color": "8d9196", "lies": [0.19, 0.19, 1.4], "large": true },
-  { "id": "chest", "name": "Chest", "kg": 30, "color": "a5713d", "lies": [1.01, 0.67, 0.5], "large": true },
+  { "id": "chest", "name": "Chest", "kg": 30, "color": "a5713d", "lies": [0.92, 0.76, 0.49], "large": true },
+  { "id": "trunk", "name": "Trunk", "kg": 24, "color": "8a6240", "lies": [1.03, 0.56, 0.59], "large": true },
+  { "id": "hamper", "name": "Hamper", "kg": 12, "color": "b59a5c", "lies": [1.01, 0.67, 0.5], "large": true },
+  { "id": "barrel_chest", "name": "Barrel", "kg": 26, "color": "7a5534", "lies": [0.65, 0.77, 0.68], "large": true },
+  { "id": "crate", "name": "Crate", "kg": 22, "color": "c79a62", "lies": [1.01, 0.67, 0.5], "large": true },
+  { "id": "strongbox", "name": "Strongbox", "kg": 48, "color": "5f646b", "lies": [0.83, 0.68, 0.61], "large": true },
+  { "id": "steamer_trunk", "name": "Steamer trunk", "kg": 28, "color": "6b4632", "lies": [0.74, 0.52, 0.88], "large": true },
+  { "id": "drawers", "name": "Chest of drawers", "kg": 34, "color": "9a6b42", "lies": [0.9, 0.67, 0.56], "large": true },
+  { "id": "cabinet", "name": "Cabinet", "kg": 34, "color": "7f5a3a", "lies": [0.95, 0.45, 0.79], "large": true },
+  { "id": "winged_chest", "name": "Two-lidded chest", "kg": 32, "color": "a5713d", "lies": [1.01, 0.67, 0.5], "large": true },
+  { "id": "domed_chest", "name": "Domed chest", "kg": 36, "color": "8c3a3e", "lies": [0.9, 0.77, 0.5], "large": true },
+  { "id": "stone_chest", "name": "Stone chest", "kg": 70, "color": "8d9196", "lies": [1.05, 0.56, 0.58], "large": true },
   { "id": "bed", "name": "Bed", "kg": 35, "color": "b08a5a", "lies": [1.27, 0.47, 0.57], "large": true },
   { "id": "hatch", "name": "Cellar hatch", "kg": 80, "color": "6d6a66", "lies": [1.19, 0.24, 1.19], "large": true },
   // What ships are built of, together with wooden pieces. Heavier ones need more balloons.

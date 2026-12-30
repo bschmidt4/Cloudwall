@@ -130,6 +130,9 @@ public static class Files
 
     public static void WriteOgg(string path, Sound sound, float quality)
     {
+        // What the encoder writes for a single channel, the engine can't read.
+        if (sound.Channels.Length == 1)
+            sound = new Sound(sound.Hz, [sound.Channels[0], sound.Channels[0]]);
         var info = VorbisInfo.InitVariableBitRate(sound.Channels.Length, sound.Hz, quality);
         // The same number each time, so that the same sound gives the same file
         var stream = new OggStream(1);

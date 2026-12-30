@@ -26,7 +26,11 @@ public partial class CreatureField(ClientSession session) : Node3D
         /// <summary>How far it lies on its side, for one that plays dead.</summary>
         public float Dead;
         public required CreatureKind Kind;
+        /// <summary>The island or ship that it is on.</summary>
+        public ushort Frame;
         public float Walked, Flash, Turn, Turns;
+        /// <summary>How far a blow has pushed it out of its place.</summary>
+        public Vector3 Jolt;
         /// <summary>Where they are shown, which follows where they are.</summary>
         public Vector3? Eased;
         public Vector3 Last;
@@ -48,7 +52,26 @@ public partial class CreatureField(ClientSession session) : Node3D
     }
 
     private readonly Dictionary<uint, View> _views = [];
-    private readonly List<(Node3D Node, float Age)> _falling = [];
+    /// <summary>How long people take to get hold of their weapon again after a blow.</summary>
+    private const int FollowTicks = 22;
+
+    /// <summary>How one of them is shown, and where, if it is.</summary>
+    public (Node3D Node, CharacterView? Person)? Shown(uint id) => _views.TryGetValue(id, out var view) ? (view.Node, view.Body as CharacterView) : null;
+
+    /// <summary>A blow pushes the drawing of an animal, which swings back.</summary>
+    public void Jolt(uint id, Vector3 way, float hard, Shared.Sim.Strike? by)
+    {
+        if (!_views.TryGetValue(id, out var view))
+            return;
+        if (view.Body is CharacterView person)
+            person.Jolt(way, hard, by);
+        else
+            view.Jolt = way.Normalized() * 0.28f * hard;
+    }
+
+    private readonly List<(Node3D Node, float Age, ushort Frame)> _falling = [];
+    private double _drawn;
+    private float? _ready;
 
     public CreatureField() : this(null!) { }
 
@@ -91,7 +114,7 @@ public partial class CreatureField(ClientSession session) : Node3D
         if (killed)
             Speak(view, "dies");
         if (killed)
-            _falling.Add((view.Node, 0f));
+            _falling.Add((view.Node, 0f, view.Frame));
         else
             view.Node.QueueFree();
     }
@@ -101,7 +124,7 @@ public partial class CreatureField(ClientSession session) : Node3D
     {
         CreatureKind.Boar => ("boar", 1f), CreatureKind.Wolf => ("wolf", 1f), CreatureKind.Bear => ("bear", 1f), CreatureKind.Cat => ("cat", 1f), CreatureKind.Scorpion => ("bug", 0.75f),
         CreatureKind.Crawler => ("bug", 1.15f), CreatureKind.Toad => ("toad", 1f), CreatureKind.Lizard => ("lizard", 1f), CreatureKind.Bandit or CreatureKind.Archer => ("rough", 1f),
-        CreatureKind.Guard => ("rough", 0.92f), CreatureKind.Chief => ("chief", 1f), _ => ("", 1f),
+        CreatureKind.Mimic => ("bear", 0.72f), CreatureKind.Snapper => ("lizard", 1.35f), CreatureKind.Guard => ("rough", 0.92f), CreatureKind.Chief => ("chief", 1f), _ => ("", 1f),
     };
 
     private static void Speak(View view, string what, float louder = 0f)
@@ -131,6 +154,8 @@ public partial class CreatureField(ClientSession session) : Node3D
         if (view.Cries)
             Speak(view, "hurt");
         view.Cries = false;
+        if (view.Idle == 0.0 && now == Stance.Strikes && view.Body is MimicModel)
+            Sounds.At("chest-opens", view.Node.Position + Vector3.Up * 0.6f, 4f, 1.25f);
         if (now != was && tick - leg.Start < 20)
         {
             if (now == Stance.Warns || now == Stance.Readies && was != Stance.Warns && view.Body is not CharacterView)
@@ -144,12 +169,12 @@ public partial class CreatureField(ClientSession session) : Node3D
         }
         if (view.Kind is CreatureKind.Horse or CreatureKind.Mule)
             view.Beat = Footfalls.Hoof(view.Node.Position + Vector3.Up * 0.15f, speed, ref view.Way, view.Beat, delta);
-        else if (view.Body is BeastModel && view.Kind is not (CreatureKind.Rabbit or CreatureKind.Fowl) && speed > 1f && (view.Way += speed * delta) > 1.4f)
+        else if (view.Body is BeastModel or MimicModel && view.Kind is not (CreatureKind.Rabbit or CreatureKind.Fowl) && speed > 1f && (view.Way += speed * delta) > 1.4f)
         {
             view.Way = 0f;
             Sounds.At("step-" + (Sounds.Underfoot?.Invoke(view.Node.Position + Vector3.Up * 0.15f) ?? "grass"), view.Node.Position, view.Kind == CreatureKind.Bear ? 1f : -5f, view.Kind == CreatureKind.Bear ? 0.7f : 0.9f);
         }
-        if (tick < view.Idle)
+        if (tick < view.Idle || now == Stance.Lurks)
             return;
         bool first = view.Idle == 0.0;
         view.Idle = tick + (8f + 25f * GD.Randf()) * SimConfig.TickRate;
@@ -283,6 +308,7 @@ public partial class CreatureField(ClientSession session) : Node3D
                     CreatureKind.Horse => new HorseModel((int)(c.Id % MountShape.Coats), saddle: false),
                     CreatureKind.Mule => new HorseModel(0, saddle: false, mule: true),
                     CreatureKind.Trader or CreatureKind.Villager or CreatureKind.Guard or CreatureKind.Bandit or CreatureKind.Archer or CreatureKind.Chief => c.Looks is { } people ? Someone(people, c.Kind, c.Who, session.Data) : Person(c.Kind),
+                    CreatureKind.Mimic or CreatureKind.Snapper => new MimicModel(c.Chest, c.Kind == CreatureKind.Snapper),
                     _ => new BeastModel(c.Kind),
                 };
                 // Strong ones can be told by their size.
@@ -296,6 +322,7 @@ public partial class CreatureField(ClientSession session) : Node3D
             var leg = c.Trail.LegAt(tick);
             var place = c.PositionAt(tick, ground).ToGodot();
             bool moving = leg.Speed > 0f && !leg.Over(tick) && tick >= leg.Start, runs = leg.Speed > 3f;
+            float walked = moving ? view.Walked : 0f;
             view.Walked = moving ? view.Walked + view.Last.DistanceTo(place) : 0f;
             view.Last = place;
             // Nobody whips around who has all the time in the world.
@@ -306,8 +333,10 @@ public partial class CreatureField(ClientSession session) : Node3D
             if (calm && view.Eased is { } eased && eased.DistanceTo(place) < 1f)
                 place = eased.Lerp(place, 1f - Mathf.Exp(-7f * delta));
             view.Eased = place;
+            view.Frame = c.Frame;
             var on = session.Frames.At(c.Frame, now);
-            view.Node.Position = on.ToWorld(place.ToShared()).ToGodot();
+            view.Jolt *= Mathf.Exp(-9f * delta);
+            view.Node.Position = on.ToWorld(place.ToShared()).ToGodot() + view.Jolt;
             view.Node.Rotation = new Vector3(0, on.FacingOut(view.Turn), view.Dead);
             // Whatever plays dead lies on its side. Those with teeth only sleep.
             view.Dead = Mathf.MoveToward(view.Dead, leg.Stance == Stance.Sleeps && c.Kind is CreatureKind.Rabbit or CreatureKind.Fowl or CreatureKind.Horse ? 1.45f : 0f, delta * 5f);
@@ -358,12 +387,32 @@ public partial class CreatureField(ClientSession session) : Node3D
                 person.Does = leg.Stance is Stance.Dances or Stance.Works or Stance.Kneels or Stance.Stone ? leg.Stance : Stance.Free;
                 person.Pose(0f, MoveFlags.Grounded | leg.Stance switch { Stance.Readies => MoveFlags.Winding, Stance.Stunned => MoveFlags.Staggered, Stance.Guards => MoveFlags.Guarding, Stance.Sleeps => MoveFlags.Down, _ when moving && runs => MoveFlags.Sprinting, _ => MoveFlags.None }, swings: false);
                 // An archer lets go of the string instead.
-                if (strikes && !view.Struck && !view.Shoots)
-                    person.Swing();
-                view.Struck = strikes;
+                if (view.Shoots)
+                    view.Struck = strikes;
+                else
+                {
+                    if (strikes && !view.Struck)
+                        person.Swing();
+                    view.Struck = strikes;
+                    // The weapon comes down a moment before the blow, so that it is there when that lands.
+                    bool soon = leg.Stance == Stance.Readies && c.Trail.LegAt(tick + Shared.Sim.Strikes.FallTicks).Stance == Stance.Strikes;
+                    var phase = strikes ? tick - leg.Start < FollowTicks ? StrikePhase.Follows : StrikePhase.None : soon ? StrikePhase.Falls : leg.Stance == Stance.Readies ? StrikePhase.Raises : StrikePhase.None;
+                    person.Strikes(leg.Strike, phase, FollowTicks, 0.42f);
+                }
                 if (view.Flash > 0f)
                     person.Flash();
                 view.Flash = 0f;
+                continue;
+            }
+            if (view.Body is MimicModel mimic)
+            {
+                float gaped = mimic.Gapes;
+                mimic.Act(leg.Stance, leg.Strike, (float)Math.Max(0.0, tick - leg.Start) * SimConfig.TickDelta, moving ? leg.Speed : 0f, moving ? view.Walked - walked : 0f, delta, _ready ??= session.Data.Animals?.Kinds.FirstOrDefault(k => k.Kind == CreatureKind.Mimic)?.Attack?.Ready ?? 1f);
+                // Its lid slams shut.
+                if (gaped > 0.4f && mimic.Gapes <= 0.4f && leg.Stance == Stance.Strikes)
+                    Sounds.At("chest-closes", view.Node.Position + Vector3.Up * 0.6f, 5f, 0.85f);
+                view.Flash = Mathf.MoveToward(view.Flash, 0f, delta * 4f);
+                mimic.Flash(view.Flash);
                 continue;
             }
             var beast = (BeastModel)view.Body;
@@ -385,14 +434,27 @@ public partial class CreatureField(ClientSession session) : Node3D
         // Whatever was killed rolls onto its side, then disappears.
         for (int i = _falling.Count - 1; i >= 0; i--)
         {
-            var (node, age) = _falling[i];
+            var (node, age, frame) = _falling[i];
             age += delta;
-            node.Rotation = node.Rotation with { Z = Mathf.Min(1f, age * 5f) * Mathf.Pi / 2f };
-            _falling[i] = (node, age);
+            // It goes along with the island that it lies on.
+            if (_drawn > 0.0)
+                node.Position = session.Frames.Carry(frame, node.Position.ToShared(), _drawn, now).ToGodot();
+            if (node.GetChildOrNull<MimicModel>(0) is { } broken)
+                broken.Perish(delta);
+            else
+                node.Rotation = node.Rotation with { Z = Mathf.Min(1f, age * 5f) * Mathf.Pi / 2f };
+            _falling[i] = (node, age, frame);
+            // What is left of a chest lies there for longer, and sinks into the ground.
+            if (node.GetChildOrNull<MimicModel>(0) != null && age < 3.4f)
+            {
+                node.Position += Vector3.Down * Mathf.Max(0f, age - 2.4f) * delta * 2f;
+                continue;
+            }
             if (age < 0.7f)
                 continue;
             node.QueueFree();
             _falling.RemoveAt(i);
         }
+        _drawn = now;
     }
 }

@@ -115,17 +115,41 @@ public sealed class FrameTable
     /// <summary>The grass that burns on the land. Hot air rises there, just as wind does on some islands.</summary>
     public Wildfire Fires { get; } = new();
 
+    private readonly SortedDictionary<ushort, Wildfire> _struck = [];
+
+    /// <summary>What lightning set on fire on an island, measured from its middle, or null.</summary>
+    public Wildfire? StruckOn(ushort island) => _struck.GetValueOrDefault(island);
+
+    /// <summary>Lets something burn on an island, and forgets what no longer does.</summary>
+    public void Strike(ushort island, (int X, int Z) square, Blaze blaze, double tick)
+    {
+        if (!_frames.ContainsKey(island))
+            return;
+        if (!_struck.TryGetValue(island, out var fire))
+            _struck[island] = fire = new Wildfire();
+        foreach (var old in fire.Squares.Where(s => tick > s.Value.Until + 10.0 * SimConfig.TickRate).Select(s => s.Key).ToList())
+            fire.Remove(old);
+        fire.Set(square, blaze);
+    }
+
+    /// <summary>How fast the air above campfires lifts a glider at a place. The server and the clients each know them in their own way.</summary>
+    public Func<Vector3, double, float>? Hearths { get; set; }
+
     /// <summary>How hard the ground pulls on whoever is on this frame, as a part of the usual.</summary>
     public float PullAt(ushort frame) => Get(frame) is { } on ? Wonders.On(on.ShapeSeed, on.Radius).Pull : 1f;
 
-    /// <summary>How fast the air above a fire lifts a glider, on the land or on an island where it never goes out.</summary>
+    /// <summary>How fast the air above a fire lifts a glider: grass that burns, on the land or on an island, or a campfire.</summary>
     public float HotAirAt(Vector3 at, double tick)
     {
         foreach (var frame in _frames.Values)
             if (Wonders.On(frame.ShapeSeed, frame.Radius).Burns && at - frame.PositionAt(tick) is var local && new Vector2(local.X, local.Z).Length() < frame.Radius
                 && IslandShape.Of(frame.ShapeSeed, frame.Radius).Embers?.LiftAt(local, tick) is > 0f and var lift)
                 return lift;
-        return Fires.LiftAt(at, tick);
+        foreach (var (island, fire) in _struck)
+            if (Get(island) is { } frame && fire.LiftAt(at - frame.PositionAt(tick), tick) is > 0f and var lift)
+                return lift;
+        float grass = Fires.LiftAt(at, tick);
+        return grass > 0f ? grass : Hearths?.Invoke(at, tick) ?? 0f;
     }
 
     /// <summary>The islands.</summary>
@@ -140,9 +164,16 @@ public sealed class FrameTable
         _frames.Clear();
         foreach (var frame in next)
             _frames[frame.Id] = frame;
+        foreach (ushort gone in _struck.Keys.Where(k => !_frames.ContainsKey(k)).ToList())
+            _struck.Remove(gone);
     }
 
-    public bool Remove(ushort id) => _frames.Remove(id);
+    public bool Remove(ushort id)
+    {
+        _struck.Remove(id);
+        return _frames.Remove(id);
+    }
+
     /// <summary>An island, or null if there is none with this number.</summary>
     public MovingFrame? Get(ushort id) => _frames.GetValueOrDefault(id);
 

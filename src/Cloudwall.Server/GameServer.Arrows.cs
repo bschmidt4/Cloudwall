@@ -273,6 +273,8 @@ public sealed partial class GameServer
             else
                 HitPrey(struck);
         }
+        if (end == ArrowEnd.Stuck)
+            WakeAt(arrow.By, place);
         Trailed(arrow.Shot.Rope, arrow.Id);
         if (arrow.Shot.Orb != null)
             Bounce(arrow, end.Value, struck, place, flying, when, soft: end != ArrowEnd.Stuck);
@@ -368,6 +370,11 @@ public sealed partial class GameServer
         {
             damage = 0f;
             return BlowResult.Dodged;
+        }
+        if (SafeNow(target))
+        {
+            damage = 0f;
+            return BlowResult.Untouched;
         }
         if (state.Guarded == 0 || state.Guard != Guard.Shield || !Faces(target, source))
         {

@@ -12,7 +12,7 @@ public enum Moment : byte
     Block,
     /// <summary>They roll out of the way of one.</summary>
     Dodge,
-    /// <summary>Their heavy strike lands.</summary>
+    /// <summary>Their overhead strike lands.</summary>
     Heavy,
     /// <summary>They strike three times in a row without a long pause.</summary>
     Third,

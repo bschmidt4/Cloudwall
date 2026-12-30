@@ -262,6 +262,7 @@ public partial class ServerMain(LaunchArgs given) : Node3D
             Pirates = args.Has("pirates") ? true : null,
             Caves = !args.Has("no-caves"),
             Islands = !args.Has("no-islands"),
+            Mimics = args.Get("mimics", 0) is > 0 and var many ? many : null,
             IslandSeed = args.Get("island-seed", -1) is >= 0 and var islands ? islands : null,
             Puzzles = args.Get("puzzles", "") is { Length: > 0 } kinds ? [.. kinds.Split(',').Select(k => Enum.Parse<PuzzleKind>(k, ignoreCase: true))] : null,
             Themes = args.Get("themes", "") is { Length: > 0 } themes ? [.. themes.Split(',').Select(t => Enum.Parse<Cloudwall.Shared.World.Towns.IslandTheme>(t, ignoreCase: true))] : null,

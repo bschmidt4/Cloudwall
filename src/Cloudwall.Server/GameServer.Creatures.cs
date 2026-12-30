@@ -25,7 +25,6 @@ public sealed partial class GameServer
     private readonly List<WorldCreatures.Person> _scary = [], _prey = [];
     /// <summary>What a guard costs that stops an animal, compared with a blow of a person.</summary>
     private const float AnimalCrush = 1.5f;
-    private const uint ParriedAnimalTicks = 60;
 
     private void StartCreatures()
     {
@@ -101,6 +100,7 @@ public sealed partial class GameServer
     private void Follow(WorldCreatures herd)
     {
         herd.Strikes += Maul;
+        herd.Wields = c => (c.Look != 0 && !WorldCreatures.IsMimic(c.Rules.Kind) ? Caravan.Of(c.Rules.Kind, c.Look) : ShapeOf(c.Frame)?.People)?.ArmsOf(c.Rules.Kind, c.Look != 0 ? c.Number : c.Id).Weapon.Family ?? FindSort.Blade;
         herd.Left += Vanish;
         herd.Bitten += c =>
         {
@@ -217,6 +217,10 @@ public sealed partial class GameServer
         // On a ship it faces along the deck.
         (float sin, float cos) = MathF.SinCos(Frames.At(c.Frame, CurrentTick).FacingOut(leg.Facing));
         var forward = new Vector3(-sin, 0f, -cos);
+        // People strike like players do, but beasts just at whatever is in front of them.
+        Strike? strike = IsPerson(c.Rules.Kind) || c.Rules.Kind == CreatureKind.Mimic && !c.Ambushes ? c.Strike : null;
+        var kind = (strike ?? default).Kind();
+        float wide = strike == null ? AttackHalfAngleCos : kind.Cos, further = strike == Cloudwall.Shared.Sim.Strike.Thrust ? WorldCreatures.SpearFurther : 0f;
         foreach (var p in _players.Values.ToList())
         {
             if (p.State.Frame != c.Frame || c.Struck.Contains(p.Id) || InPeace(p, rules))
@@ -226,30 +230,40 @@ public sealed partial class GameServer
                 continue;
             to.Y = 0f;
             float distance = to.Length();
-            if (distance > c.Reach + (c.Thrusts ? WorldCreatures.ThrustReach : 0f) || distance > 0.5f && !c.Lands && Vector3.Dot(to, forward) < AttackHalfAngleCos * distance
+            if (distance > (c.Ambushes ? MathF.Max(c.Reach, WorldCreatures.Lunge) : c.Reach) + further + (c.Thrusts ? WorldCreatures.ThrustReach : 0f) || distance > 0.5f && !c.Lands && !InTheWay(distance, Vector3.Dot(to, forward) / distance, wide, Locomotion.CapsuleRadius)
                 || _collision.WallBetween(at + new Vector3(0f, 0.6f, 0f), p.World + new Vector3(0f, 1f, 0f)))
                 continue;
             c.Struck.Add(p.Id);
-            float damage = attack.Damage * c.Strength;
-            var result = Defend(at, attack.Breaks, AnimalCrush, p, ref damage);
+            bool above = strike == Cloudwall.Shared.Sim.Strike.Overhead;
+            float damage = attack.Damage * (c.Ambushes ? MathF.Min(1.2f, c.Strength) : c.Strength) * (above ? WorldCreatures.OverheadDamage : 1f);
+            var result = Defend(at, attack.Breaks || above, AnimalCrush * kind.Crush, p, ref damage, kind.Leak);
             if (result == BlowResult.Parried)
-                HerdOf(c).Stun(c, CurrentTick, ParriedAnimalTicks);
+            {
+                HerdOf(c).Stun(c, CurrentTick, CombatRules.ParriedCreatureTicks);
+                Shield(p);
+            }
             if (Warded(p, ref damage))
                 result = BlowResult.Warded;
             Absorb(p, ref damage);
+            // The surprise alone kills nobody.
+            if (c.Ambushes)
+                damage = MathF.Min(damage, MathF.Max(0f, p.Vitals.Health - 5f));
             _writer.Begin(MessageType.Hit).UInt32(0);
             _writer.UInt32(p.Id);
             _writer.Bool(false);
             _writer.Byte((byte)result);
             Send(p.Peer, Delivery.Reliable);
+            ShowBlow(new BlowNews(0, c.Id, p.Id, 0, result, strike), p, c.Id);
             Stopped(p, result, null, c);
             // What a guard lets through is a scratch, and no sting.
             if (damage > 0f && attack.Poison > p.Vitals.Poison && result is BlowResult.Hit or BlowResult.Broken)
                 (p.Vitals.Poison, p.PoisonedBy) = (attack.Poison, null);
-            if (Hurt(p, damage, c.Band?.Kind == WorldCreatures.BandKind.Order ? DeathCause.Warrior : CauseOf(c.Rules.Kind), at) || result != BlowResult.Hit)
+            if (Hurt(p, damage, c.Band?.Kind == WorldCreatures.BandKind.Order ? DeathCause.Warrior : CauseOf(c.Rules.Kind), at))
                 continue;
-            p.State.Flinch();
-            if (c.Rules.Kind == CreatureKind.Boar)
+            Push(p, distance > 0.1f ? to / distance : forward, result, strike);
+            if (result != BlowResult.Hit)
+                continue;
+            if (c.Rules.Kind == CreatureKind.Boar || c.Ambushes && c.Rules.Kind == CreatureKind.Mimic)
                 KnockDown(p, forward * 5f + new Vector3(0f, 3f, 0f));
         }
     }
@@ -258,7 +272,7 @@ public sealed partial class GameServer
     {
         CreatureKind.Boar => DeathCause.Boar, CreatureKind.Wolf => DeathCause.Wolf, CreatureKind.Bear => DeathCause.Bear,
         CreatureKind.Scorpion => DeathCause.Scorpion, CreatureKind.Cat => DeathCause.Cat, CreatureKind.Toad => DeathCause.Toad, CreatureKind.Lizard => DeathCause.Lizard,
-        CreatureKind.Guard => DeathCause.Guard, CreatureKind.Bandit or CreatureKind.Archer or CreatureKind.Chief => DeathCause.Bandit, CreatureKind.Villager => DeathCause.Stone, _ => DeathCause.Crawler,
+        CreatureKind.Guard => DeathCause.Guard, CreatureKind.Bandit or CreatureKind.Archer or CreatureKind.Chief => DeathCause.Bandit, CreatureKind.Villager => DeathCause.Stone, CreatureKind.Mimic or CreatureKind.Snapper => DeathCause.Mimic, _ => DeathCause.Crawler,
     };
 
     private bool OnSummon(ServerPlayer p, ref PacketReader r)
@@ -384,7 +398,7 @@ public sealed partial class GameServer
     private const uint BrokenGuardTicks = 36;
 
     /// <summary>The animal in front that a blow reaches, where the attacker saw it: whichever they aim at, or else the nearest.</summary>
-    private (WorldCreatures.Creature Animal, float Distance, bool Aimed)? CreatureInFront(ServerPlayer p, double view, Vector3 forward, float reach)
+    private (WorldCreatures.Creature Animal, float Distance, bool Aimed)? CreatureInFront(ServerPlayer p, double view, Vector3 forward, float reach, float wide)
     {
         (WorldCreatures.Creature Animal, float Distance, bool Aimed)? best = null;
         foreach (uint id in p.Creatures)
@@ -402,7 +416,7 @@ public sealed partial class GameServer
             // Large ones are reached where they begin, and not in their middle.
             float middle = to.Length(), distance = MathF.Max(0f, middle - radius + 0.3f), ahead = middle > 0.3f ? Vector3.Dot(to / middle, forward) : 1f;
             bool aimed = ahead >= AimedCos;
-            if (distance > reach || ahead < AttackHalfAngleCos || best is { } other && (aimed != other.Aimed ? other.Aimed : distance >= other.Distance)
+            if (distance > reach || !InTheWay(middle, ahead, wide, radius) || best is { } other && (aimed != other.Aimed ? other.Aimed : distance >= other.Distance)
                 || !Sees(p, at + new Vector3(0f, height / 2f, 0f)))
                 continue;
             best = (c, distance, aimed);
@@ -416,10 +430,16 @@ public sealed partial class GameServer
             WearTool(p);
         Tire(p);
         bool heavy = WeaponOf(p) != null && p.State.Has(MoveFlags.Heavy);
+        Strike? strike = StrikeOf(p);
+        _strike = strike;
         Wound(p, target, DamageOf(p, _options.Data.Combat ?? Harmless), heavy);
         if (CreatureOf(target.Id) != null)
             Landed(p, heavy, null, target);
+        _strike = null;
     }
+
+    /// <summary>What someone strikes an animal with in this moment, or null if it isn't a weapon.</summary>
+    private Strike? _strike;
 
     /// <summary>Someone as an animal sees them. Whoever shoots from outside its island is out of its reach.</summary>
     private WorldCreatures.Person SeenFrom(WorldCreatures.Creature c, ServerPlayer p)
@@ -458,10 +478,14 @@ public sealed partial class GameServer
         _writer.Begin(MessageType.CreatureHurt).VarUInt(target.Id);
         _writer.Bool(guarded);
         SendToWatchers(target.Id);
+        if (_strike != null || heavy)
+            ShowBlow(new BlowNews(p.Id, 0, 0, target.Id, guarded ? BlowResult.Blocked : BlowResult.Hit, _strike), p, target.Id);
         if (!herd.Hurt(target, Math.Max(1, (int)MathF.Round(damage)), CurrentTick))
         {
             Provoke(target.Frame, p);
             herd.Provoke(target, SeenFrom(target, p), heavy && !guarded, CurrentTick);
+            if (_strike is { } strike && !guarded)
+                herd.Reel(target, CurrentTick, target.Trail.At(CurrentTick) - new Vector2(there.X, there.Z), strike.Kind());
             // Nobody holds it against someone that they caught a thief, nor another blow while it still runs.
             if (target.Party != null && !caught && CurrentTick >= target.RunsUntil)
                 Robbed(p, target, killed: false);
@@ -471,6 +495,7 @@ public sealed partial class GameServer
         Provoke(target.Frame, p);
         Hunted(p, target.Rules.Kind);
         var loot = GearOf(target);
+        loot.AddRange(KeptBy(target));
         if (target.Party != null)
             loot.AddRange(Robbed(p, target, killed: true));
         if (target.Band != null)

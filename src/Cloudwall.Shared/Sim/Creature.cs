@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace Cloudwall.Shared.Sim;
 
-public enum CreatureKind : byte { Rabbit, Fowl, Boar, Wolf, Bear, Scorpion, Crawler, Cat, Toad, Lizard, Horse, Trader, Guard, Mule, Bandit, Archer, Chief, Villager }
+public enum CreatureKind : byte { Rabbit, Fowl, Boar, Wolf, Bear, Scorpion, Crawler, Cat, Toad, Lizard, Horse, Trader, Guard, Mule, Bandit, Archer, Chief, Villager, Mimic, Snapper }
 
 /// <summary>What a creature is up to, which everyone near it can see.</summary>
 public enum Stance : byte
@@ -53,12 +53,15 @@ public enum Stance : byte
 /// <param name="Start">The tick at which it begins.</param>
 /// <param name="Speed">In meters per second.</param>
 /// <param name="Facing">The way it looks, like that of a player.</param>
+/// <param name="Strike">How people strike, while they get ready to and do it.</param>
 /// <param name="Height">For one on a ship: how high the deck is where it begins, as there may be several. Otherwise NaN.</param>
-public readonly record struct Leg(uint Start, Vector2 From, Vector2 To, float Speed, float Facing, Stance Stance = Stance.Free, float Height = float.NaN)
+public readonly record struct Leg(uint Start, Vector2 From, Vector2 To, float Speed, float Facing, Stance Stance = Stance.Free, float Height = float.NaN, Strike Strike = Strike.Slash)
 {
     private const float Step = 100f, SpeedStep = 10f, HeightStep = 8f;
     /// <summary>Marks one that also says how high it begins.</summary>
     private const byte Aloft = 0x80;
+    /// <summary>The two bits below that say which strike it is.</summary>
+    private const int StrikeAt = 5;
     /// <summary>How long a crawler falls, and from how high above the floor.</summary>
     public const int DropTicks = 18;
     public const float Ceiling = 1.9f;
@@ -100,7 +103,7 @@ public readonly record struct Leg(uint Start, Vector2 From, Vector2 To, float Sp
         w.Int16((short)Math.Clamp(MathF.Round((To.Y - From.Y) * Step), short.MinValue, short.MaxValue));
         w.Byte((byte)Math.Clamp(MathF.Round(Speed * SpeedStep), 0f, 255f));
         w.Byte((byte)(int)MathF.Round(Facing / MathF.Tau * 256f));
-        w.Byte((byte)((byte)Stance | (float.IsNaN(Height) ? 0 : Aloft)));
+        w.Byte((byte)((byte)Stance | (byte)Strike << StrikeAt | (float.IsNaN(Height) ? 0 : Aloft)));
         if (!float.IsNaN(Height))
             w.Byte((byte)MathF.Round(Height * HeightStep));
     }
@@ -112,7 +115,7 @@ public readonly record struct Leg(uint Start, Vector2 From, Vector2 To, float Sp
         var to = from + new Vector2(r.Int16(), r.Int16()) / Step;
         float speed = r.Byte() / SpeedStep, facing = r.Byte() / 256f * MathF.Tau;
         byte stance = r.Byte();
-        return new Leg(start, from, to, speed, facing, (Stance)(stance & ~Aloft), (stance & Aloft) != 0 ? r.Byte() / HeightStep : float.NaN);
+        return new Leg(start, from, to, speed, facing, (Stance)(stance & 0x1F), (stance & Aloft) != 0 ? r.Byte() / HeightStep : float.NaN, (Strike)(stance >> StrikeAt & 3));
     }
 }
 

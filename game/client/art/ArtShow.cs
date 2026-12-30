@@ -108,6 +108,36 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
                 float since = Of(3).ToFloat();
                 _acts.Add((age, _) => chest.Show(since, age));
                 break;
+            // Any chest: look/Shape/Place/grade/seed/Full, or .../Opening/1.2 for a moment of it, or .../Swing/0.5
+            case "look":
+                node.Scale = Vector3.One * 1.55f;
+                var known = new Shared.World.ChestLook(Enum.Parse<Shared.World.ChestShape>(Of(1)), Enum.Parse<Shared.World.ChestPlace>(Of(2)), (Shared.Items.ChestLight)Of(3).ToInt(), (ushort)Of(4).ToInt());
+                if (Of(5) == "Swing")
+                {
+                    var parts = ChestMaker.Make(known);
+                    parts.Open(Of(6).ToFloat());
+                    node.AddChild(parts.Body);
+                    break;
+                }
+                var shut = new ChestModel(Of(5) == "0" ? CacheState.Full : Enum.Parse<CacheState>(Of(5)), known.Grade, look: known);
+                node.AddChild(shut);
+                float at = Of(6).ToFloat();
+                _acts.Add((age, _) => shut.Show(at, age));
+                break;
+            // One that seemed to be a chest: mimic/Shape/Place/grade/seed/Stance/seconds/Strike/speed, large unless its look is a small one
+            case "mimic":
+                node.Scale = Vector3.One * 1.1f;
+                var seemed = new Shared.World.ChestLook(Enum.Parse<Shared.World.ChestShape>(Of(1)), Enum.Parse<Shared.World.ChestPlace>(Of(2)), (Shared.Items.ChestLight)Of(3).ToInt(), (ushort)Of(4).ToInt());
+                var bites = new MimicModel(seemed, seemed.Small) { RotationDegrees = new Vector3(0, 180, 0) };
+                node.AddChild(bites);
+                var (stance, until, by, goes) = (Enum.Parse<Stance>(Of(5)), Of(6).ToFloat(), Of(7) == "0" ? Strike.Slash : Enum.Parse<Strike>(Of(7)), Of(8).ToFloat());
+                // As if it had been awake for a while before that
+                if (Of(9) != "first")
+                    for (int i = 0; i < 60; i++)
+                        bites.Act(stance == Stance.Strikes ? Stance.Readies : Stance.Free, by, i / 60f, 0f, 0f, 1f / 60f);
+                for (float t = 0f; t < until; t += 1f / 60f)
+                    bites.Act(stance, by, t, goes, goes / 60f, 1f / 60f);
+                break;
             // A trader behind their stand, by the same number: stall/123
             case "stall":
                 var owner = new Shared.World.Caravan((uint)Of(1).ToInt());
@@ -130,6 +160,10 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
                 var fire = new FireModel();
                 node.AddChild(fire);
                 fire.Burn(100f);
+                break;
+            // What an item is built as: built/strongbox
+            case "built":
+                node.AddChild(new MeshInstance3D { Mesh = BuildingField.MeshOf(_data.PieceOf(_data.Find(Of(1)))!) });
                 break;
             case "piece":
                 node.AddChild(new MeshInstance3D { Mesh = BuildingField.MeshOf(Enum.Parse<Shared.Building.PieceShape>(Of(1)), Enum.Parse<Shared.Building.PieceMaterial>(Of(2) == "0" ? "Wood" : Of(2)), open: Of(3) == "open") });
@@ -208,6 +242,13 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         else
             person.Hold(Of(5), _data);
         string does = w.Length > 1 ? w[1] : "";
+        // "glide-Bat" hangs from that kind of wing.
+        if (does.StartsWith("glide-"))
+            {
+                (person.Wing, does) = (Enum.Parse<Scenery.GliderForm>(does[6..]), "glide");
+                // The wings are wider than the usual picture.
+                person.Scale = Vector3.One * 0.8f;
+            }
         if (w.Length > 6)
             person.Under(Enum.Parse<Shared.Sim.Spell>(w[6]));
         if (does == "ride")
@@ -232,6 +273,9 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
             var way = does switch { "walk" => new Vector3(0, 0, -1.7f), "run" => new Vector3(0, 0, -5.5f), "swim" => new Vector3(0, 0, -2f), "climb" or "vault" => new Vector3(0, 1.4f, 0), "fall" => new Vector3(0, -12f, 0), _ => default };
             person.Tread(way * age, 0f, 0, delta);
             person.Pose(0f, flags, swings: false);
+            // "slash-1.5" shows a strike that far along its way.
+            if (does.Split('-') is ["slash" or "backslash" or "thrust" or "overhead" or "guard", var far] && System.Enum.TryParse<Shared.Sim.Strike>(does.Split('-')[0], true, out var strike))
+                person.Halt(strike, far.ToFloat());
             if (does == "swing" && !struck && _frame > 22)
             {
                 struck = true;
@@ -250,6 +294,11 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         _air.SetTime(0.3f);
         var all = ids.Split(',');
         int rows = (all.Length + across - 1) / across;
+        if (Hand > 0f)
+        {
+            Hands(all, rows);
+            return;
+        }
         float cell = Close ? 0.6f : 2f, slim = Whole > 0 ? 0.56f : 1f;
         if (Whole > 0)
             AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = Vector2.One * 60f }, Position = new Vector3(0, 0, -8f), MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("9fd0f5") } });
@@ -265,7 +314,7 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
             {
                 var stand = new Node3D { RotationDegrees = new Vector3(Tilt, 180 + turn, 0), Scale = Vector3.One * 0.85f, Position = new Vector3(0, Close ? -1.42f : -0.8f, 0) };
                 spot.AddChild(stand);
-                var shown = words[0][0] == '@' ? Person(id[1..]) : Thing(words[0][1..]);
+                var shown = words[0][0] == '@' ? Person(id[1..]) : Thing(id[1..]);
                 stand.AddChild(shown);
                 // Every head at the same height
                 if (Close && shown is CharacterView { Like: { } like })
@@ -318,6 +367,32 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         AddChild(camera);
         camera.MakeCurrent();
         GetWindow().Size = Whole > 0 ? new Vector2I((int)(across * Whole * slim), rows * Whole) : new Vector2I(Math.Min(1900, across * 320), Math.Min(1900, across * 320) * rows / across);
+    }
+
+    /// <summary>How much of what is around their right hand is to be seen, in meters, or 0 for all of them.</summary>
+    public float Hand;
+
+    /// <summary>Everyone's right hand from close by, each in a picture of its own.</summary>
+    private void Hands(string[] all, int rows)
+    {
+        const int wide = 300;
+        GetWindow().Size = new Vector2I(across * wide, rows * wide);
+        for (int i = 0; i < all.Length; i++)
+        {
+            var view = new SubViewport { Size = new Vector2I(wide, wide), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always, Msaa3D = Viewport.Msaa.Msaa4X };
+            var on = new SubViewportContainer { Position = new Vector2(i % across * wide, i / across * wide), Size = new Vector2(wide, wide) };
+            AddChild(on);
+            on.AddChild(view);
+            var person = (CharacterView)Person(all[i].Split('~')[0][1..]);
+            var eye = new Camera3D { Projection = Camera3D.ProjectionType.Orthogonal, Size = Hand, Near = 0.01f, Far = 4f };
+            view.AddChild(person);
+            view.AddChild(eye);
+            view.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-40, 180 - turn - 40, 0), LightEnergy = 1.1f });
+            view.AddChild(new WorldEnvironment { Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color("9fd0f5"), AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = Colors.White, AmbientLightEnergy = 0.55f } });
+            on.AddChild(new Label { Text = all[i][(all[i].IndexOf('~') + 1)..], Position = new Vector2(6, 4) });
+            var way = new Basis(Vector3.Up, Mathf.DegToRad(180f - turn)) * new Basis(Vector3.Right, Mathf.DegToRad(-Tilt));
+            _acts.Add((_, _) => eye.GlobalTransform = new Transform3D(way, person.HandleAt + way * new Vector3(0f, 0f, 0.8f)));
+        }
     }
 
     private static Transform3D Under(Node3D node, Node3D top) => node == top ? Transform3D.Identity : Under((Node3D)node.GetParent(), top) * node.Transform;

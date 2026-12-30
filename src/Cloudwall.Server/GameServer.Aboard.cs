@@ -100,8 +100,10 @@ public sealed partial class GameServer
             SettleHerd(island);
             if (Objects == null)
                 continue;
+            bool fresh = !island.Stocked;
+            var looks = Dice.Secret(island.Secret, 21);
             void Put(ChestSpot chest, ItemStack[] contents) =>
-                Objects.AddAboard(island.Id, new ObjectPose(chest.At, Quaternion.CreateFromAxisAngle(Vector3.UnitY, chest.Yaw)), ObjectForm.Cache, contents);
+                Objects.AddAboard(island.Id, new ObjectPose(chest.At, Quaternion.CreateFromAxisAngle(Vector3.UnitY, chest.Yaw)), ChestFor(ChestLook.PlaceOf(island.Shape), contents, ref looks), contents);
             if (!island.Stocked)
             {
                 island.Stocked = true;
@@ -120,6 +122,9 @@ public sealed partial class GameServer
                     Put(island.Shape.VaultChest, _options.Data.Treasure?.ForVault(island.Shape.Far, island.Shape.Puzzle == PuzzleKind.Voices, ref dice, Craftwork.Of(island.Frame.ShapeSeed, island.Shape.Far)) ?? []);
             }
             LockChests(island);
+            DressChests(island);
+            if (fresh)
+                HideMimics(island);
         }
     }
 

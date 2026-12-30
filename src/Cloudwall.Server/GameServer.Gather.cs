@@ -37,10 +37,10 @@ public sealed partial class GameServer
 
     // --- In hand --------------------------------------------------------------------------------
 
-    private (uint Hand, Find Find, uint Shoulder, Find Load, uint Head, Dress Dress, uint Arm, Find Shield, Find Hat, Ridden? Rides, Spell Under) HeldCode(ServerPlayer p)
+    private (uint Hand, Find Find, uint Shoulder, Find Load, uint Head, Dress Dress, uint Arm, Find Shield, Find Hat, Ridden? Rides, Spell Under, uint Wings) HeldCode(ServerPlayer p)
     {
         static uint Code(in ItemStack stack) => stack.Empty ? 0u : stack.Item + 1u;
-        return (p.Pack.KindIn(p.Hand) is { } held ? held.Index + 1u : 0u, p.Pack.KindIn(p.Hand)?.Find ?? default, Code(p.Shoulder), p.Shoulder.Find, Code(p.Pack.Worn[0]), Dress.Of(p.Pack), Code(p.Pack.Worn[2]), p.Pack.Worn[2].Find, p.Pack.Worn[0].Find, RiddenBy(p), UnderOf(p));
+        return (p.Pack.KindIn(p.Hand) is { } held ? held.Index + 1u : 0u, p.Pack.KindIn(p.Hand)?.Find ?? default, Code(p.Shoulder), p.Shoulder.Find, Code(p.Pack.Worn[0]), Dress.Of(p.Pack), Code(p.Pack.Worn[2]), p.Pack.Worn[2].Find, p.Pack.Worn[0].Find, RiddenBy(p), UnderOf(p), p.Glider >= 0 && p.Pack.KindIn(p.Glider) is { Glide: > 0f } wings ? wings.Index + 1u : 0u);
     }
 
     /// <summary>What makes the thing in hand different, so that others see it as it is.</summary>
@@ -57,6 +57,7 @@ public sealed partial class GameServer
         if (!r.Complete || slot >= Pack.HandSlots)
             return false;
         p.Hand = slot;
+        p.Glider = GliderFor(p);
         return true;
     }
 
@@ -82,6 +83,7 @@ public sealed partial class GameServer
         WriteFind(held.Hat);
         Ridden.Write(_writer, held.Rides);
         _writer.Byte((byte)held.Under);
+        _writer.VarUInt(held.Wings);
         Send(p.Peer, Delivery.Reliable);
         foreach (var other in _byPeer.Values)
             if (other.Visible.ContainsKey(p.Id))

@@ -24,6 +24,8 @@ public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null
     public Find Hat { get; internal set; }
     /// <summary>What a power of their own does to them right now, such as being stone, or none.</summary>
     public Spell Under { get; internal set; }
+    /// <summary>The glider they would fly with, by the number of its kind, or null.</summary>
+    public ushort? Wings { get; internal set; }
     /// <summary>What they carry on their shoulder, or null for nothing.</summary>
     public ushort? Shoulder { get; internal set; }
     /// <summary>What makes that different, for finds.</summary>
@@ -107,8 +109,10 @@ public sealed class RemoteCreature(uint id, CreatureKind kind, uint cave, Leg le
     /// <summary>The island it lives on, if any.</summary>
     public IslandShape? Home => island;
     /// <summary>What people look like who belong with this one, or null for an animal. Ask for <see cref="Who"/>.</summary>
-    public ILooks? Looks { get; } = look != 0 ? Caravan.Of(kind, look) : World.Towns.Islanders.IsPerson(kind) ? island?.People : null;
+    public ILooks? Looks { get; } = look != 0 && kind is not (CreatureKind.Mimic or CreatureKind.Snapper) ? Caravan.Of(kind, look) : World.Towns.Islanders.IsPerson(kind) ? island?.People : null;
     public uint Who => look != 0 ? number : Id;
+    /// <summary>What it seemed to be, for a mimic. See <see cref="ChestLook"/>.</summary>
+    public ChestLook Chest { get; } = kind is CreatureKind.Mimic or CreatureKind.Snapper ? ChestLook.From(look) ?? default : default;
     public uint Id { get; } = id;
     public CreatureKind Kind { get; } = kind;
     /// <summary>The cave it lives in, or 0.</summary>
@@ -176,6 +180,8 @@ public sealed class ClientSession : IDisposable
     public event Action<uint, bool>? CreatureGone;
     /// <summary>An animal was hit, and whether its claws stopped most of that.</summary>
     public event Action<uint, bool>? CreatureHurt;
+    /// <summary>A blow landed near here, or was stopped.</summary>
+    public event Action<BlowNews>? BlowSeen;
     /// <summary>A gun of an island is aimed: the island, which one, its two angles, and whether it fires now.</summary>
     public event Action<ushort, int, float, float, bool>? GunAimed;
     private readonly List<RemoteArrow> _arrows = [];
@@ -380,6 +386,7 @@ public sealed class ClientSession : IDisposable
         _net = net;
         _name = name;
         _collision = collision;
+        Frames.Hearths = RisesFrom;
         net.PeerConnected += _ => SendHello();
         net.PeerDisconnected += (_, reason) =>
         {
@@ -387,6 +394,17 @@ public sealed class ClientSession : IDisposable
             DisconnectReason ??= reason;
         };
         net.PacketReceived += OnPacket;
+    }
+
+    /// <summary>How fast the air above campfires rises at a place.</summary>
+    private float RisesFrom(Vector3 at, double tick)
+    {
+        float most = 0f;
+        foreach (var o in Objects.Values)
+            if (o.Kind == ObjectKind.Campfire && o.Resting && FireShape.LiftAt(o.Latest.Position, at) is var lift && lift > most && o.SecondsLeft(tick) > 0f
+                && _collision?.WallBetween(o.Latest.Position + FireShape.Seen, at + FireShape.Seen) != true)
+                most = lift;
+        return most;
     }
 
     public void Dispose() => _net.Dispose();
@@ -538,6 +556,8 @@ public sealed class ClientSession : IDisposable
             _stale |= InHand?.Index != (_pressedFor ??= InHand?.Index ?? -1) && !(InHand == null && _pressedFor == -1);
         if (settling || _stale && InHand is { Spell: not null } or { Grapple: > 0 } or { Engine: not null })
             buttons &= ~Buttons.Attack;
+        if (settling)
+            buttons &= ~(Buttons.Thrust | Buttons.Overhead);
         var input = PlayerInput.Create(++_sequence, moveX, moveY, yaw, buttons, pitch);
         _stepped = now;
         const double catchUp = 0.1;
@@ -1707,10 +1727,11 @@ public sealed class ClientSession : IDisposable
                 var (hand, find, shoulder, load, head, dress, arm, shield, hat) = (ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), Dress.Read(ref r, Data), ReadHeld(ref r), ReadFind(ref r), ReadFind(ref r));
                 var rides = Ridden.Read(ref r);
                 var under = (Spell)r.Byte();
+                var wings = ReadHeld(ref r);
                 if (holder == LocalId)
                     (Shoulder, ShoulderFind, Rides) = (shoulder, load, rides);
                 else if (_entities.TryGetValue(holder, out var other))
-                    (other.Held, other.Find, other.Shoulder, other.ShoulderFind, other.Head, other.Dress, other.Arm, other.Shield, other.Hat, other.Rides, other.Under) = (hand, find, shoulder, load, head, dress, arm, shield, hat, rides, under);
+                    (other.Held, other.Find, other.Shoulder, other.ShoulderFind, other.Head, other.Dress, other.Arm, other.Shield, other.Hat, other.Rides, other.Under, other.Wings) = (hand, find, shoulder, load, head, dress, arm, shield, hat, rides, under, wings);
                 break;
             }
             case MessageType.Rope:
@@ -2139,6 +2160,10 @@ public sealed class ClientSession : IDisposable
             case MessageType.CreatureHurt:
                 CreatureHurt?.Invoke(r.VarUInt(), r.Bool());
                 break;
+            case MessageType.Blow:
+                if (BlowNews.Read(ref r) is var blow && !r.Failed)
+                    BlowSeen?.Invoke(blow);
+                break;
             case MessageType.Happenings:
             {
                 uint count = r.VarUInt();
@@ -2190,12 +2215,17 @@ public sealed class ClientSession : IDisposable
             }
             case MessageType.Fires:
             {
+                ushort burnsOn = r.UInt16();
                 for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
                 {
                     var square = (r.Int16(), r.Int16());
-                    var blaze = new Blaze(r.UInt32(), r.UInt32(), r.Single());
-                    if (!r.Failed)
+                    var blaze = new Blaze(r.UInt32(), r.UInt32(), r.Single(), r.Bool());
+                    if (r.Failed)
+                        break;
+                    if (burnsOn == 0)
                         Frames.Fires.Set(square, blaze);
+                    else
+                        Frames.Strike(burnsOn, square, blaze, ServerTick(_now));
                 }
                 foreach (var square in Frames.Fires.Squares.Where(s => Wildfire.Over(s.Value, ServerTick(_now))).Select(s => s.Key).ToList())
                     Frames.Fires.Remove(square);
@@ -2240,12 +2270,13 @@ public sealed class ClientSession : IDisposable
         {
             uint id = r.VarUInt();
             var entity = new RemoteEntity(id, r.String(SimConfig.MaxNameLength * 4), Frames);
-            entity.Add(tick, new EntityPose(r.UInt16(), r.Vector3(), r.Single(), r.Byte()));
+            entity.Add(tick, new EntityPose(r.UInt16(), r.Vector3(), r.Single(), r.Byte(), r.Byte()));
             entity.Slumber = (Slumber)r.Byte();
             entity.Guise = Guise.Read(ref r) ?? entity.Guise;
             (entity.Held, entity.Find, entity.Shoulder, entity.ShoulderFind, entity.Head, entity.Dress, entity.Arm, entity.Shield, entity.Hat) = (ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), Dress.Read(ref r, Data), ReadHeld(ref r), ReadFind(ref r), ReadFind(ref r));
             entity.Rides = Ridden.Read(ref r);
             entity.Under = (Spell)r.Byte();
+            entity.Wings = ReadHeld(ref r);
             if (!r.Failed)
                 _entities[id] = entity;
         }
@@ -2313,11 +2344,11 @@ public sealed class ClientSession : IDisposable
         Vector3 viewer = Frames.At(self.Frame, tick).ToWorld(self.Position);
         for (; count > 0 && !r.Failed; count--)
         {
-            var (id, frame, offset, facing, flags) = SnapshotCodec.Read(ref r, self.Frame);
+            var (id, frame, offset, facing, flags, strike) = SnapshotCodec.Read(ref r, self.Frame);
             if (r.Failed || !_entities.TryGetValue(id, out var entity))
                 continue;
             Vector3 origin = frame == self.Frame ? self.Position : Frames.At(frame, tick).ToLocal(viewer);
-            entity.Add(tick, new EntityPose(frame, origin + offset, facing, flags));
+            entity.Add(tick, new EntityPose(frame, origin + offset, facing, flags, strike));
         }
 
         // Before predicting again, because the cart in someone's hands is not solid to them.
@@ -2408,6 +2439,7 @@ public sealed class ClientSession : IDisposable
             && predictedThen.AirTicks == self.AirTicks && predictedThen.JumpWait == self.JumpWait && predictedThen.Down == self.Down
             && (predictedThen.SwingTicks, predictedThen.DrawTicks, predictedThen.Guard, predictedThen.Windup, predictedThen.Guarded, predictedThen.GuardRest, predictedThen.Dodge, predictedThen.Stagger, predictedThen.Glider, predictedThen.Breath, predictedThen.Fleet, predictedThen.Spell, predictedThen.SpellCost, predictedThen.SpellReach, predictedThen.SpellRest, predictedThen.SpellWait, predictedThen.ClickHeld, predictedThen.Grapple, predictedThen.HookFrame, predictedThen.Speared)
                 == (self.SwingTicks, self.DrawTicks, self.Guard, self.Windup, self.Guarded, self.GuardRest, self.Dodge, self.Stagger, self.Glider, self.Breath, self.Fleet, self.Spell, self.SpellCost, self.SpellReach, self.SpellRest, self.SpellWait, self.ClickHeld, self.Grapple, self.HookFrame, self.Speared)
+            && (predictedThen.Strike, predictedThen.Falls, predictedThen.Rests, predictedThen.Alert, predictedThen.Next, predictedThen.KeysHeld, predictedThen.Fists) == (self.Strike, self.Falls, self.Rests, self.Alert, self.Next, self.KeysHeld, self.Fists)
             && (predictedThen.Engine, predictedThen.EnginePush, predictedThen.EngineLasts, predictedThen.EngineSpent) == (self.Engine, self.EnginePush, self.EngineLasts, self.EngineSpent)
             && (predictedThen.Gift, predictedThen.GiftCost, predictedThen.GiftReach, predictedThen.GiftRest, predictedThen.GiftTicks, predictedThen.GiftWait, predictedThen.GiftFor, predictedThen.GiftHeld, predictedThen.GiftCharges, predictedThen.GiftSpent, predictedThen.HexFor, predictedThen.Hex)
                 == (self.Gift, self.GiftCost, self.GiftReach, self.GiftRest, self.GiftTicks, self.GiftWait, self.GiftFor, self.GiftHeld, self.GiftCharges, self.GiftSpent, self.HexFor, self.Hex)

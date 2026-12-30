@@ -203,8 +203,9 @@ public sealed class GatherTests : IDisposable
                         c.Tick(x, y, yaw, buttons, Now, Pitch?.Invoke(c) ?? 0f);
                         continue;
                     }
+                    // A weapon needs a press for every strike.
                     Vector3 from = c.Predicted.Position - at;
-                    c.Tick(0, 0, MathF.Atan2(from.X, from.Z), c == busy ? Buttons.Attack : Buttons.None, Now);
+                    c.Tick(0, 0, MathF.Atan2(from.X, from.Z), c == busy && Now * SimConfig.TickRate % 10 >= 1 ? Buttons.Attack : Buttons.None, Now);
                 }
             }
         }

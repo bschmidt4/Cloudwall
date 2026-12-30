@@ -40,6 +40,42 @@ public static class Flames
         Mesh = Bits(count), MaterialOverride = smoke ? Smoke(many: false) : Embers(many: false), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, ExtraCullMargin = 4f,
     };
 
+    /// <summary>Pale streaks that rise in hot air and fade, to be seen from close by. They show where a glider is carried up.</summary>
+    /// <param name="rides">Whether they belong to something that moves.</param>
+    public static CpuParticles3D Rising(float radius, int amount, float speed, bool rides)
+    {
+        _fades ??= Fades();
+        return new CpuParticles3D
+        {
+            Mesh = _streak ??= new QuadMesh
+            {
+                Size = new Vector2(0.035f, 1.5f),
+                Material = new StandardMaterial3D
+                {
+                    AlbedoColor = new Color(1f, 0.93f, 0.82f, 0.24f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true,
+                    BillboardMode = BaseMaterial3D.BillboardModeEnum.FixedY, BillboardKeepScale = true, DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.PixelAlpha, DistanceFadeMinDistance = 1f, DistanceFadeMaxDistance = 3f,
+                },
+            },
+            Amount = amount, Lifetime = RisesFor, ColorRamp = _fades, EmissionShape = CpuParticles3D.EmissionShapeEnum.Box, EmissionBoxExtents = new Vector3(radius, 0.3f, radius), Direction = Vector3.Up, Spread = 2f,
+            Gravity = Vector3.Zero, InitialVelocityMin = speed * 0.7f, InitialVelocityMax = speed, ScaleAmountMin = 0.5f, ScaleAmountMax = 1.1f, LocalCoords = rides, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+    }
+
+    /// <summary>For how many seconds a streak rises.</summary>
+    public const float RisesFor = 2.2f;
+    private static QuadMesh? _streak;
+    private static Gradient? _fades;
+
+    private static Gradient Fades()
+    {
+        var ramp = new Gradient();
+        ramp.SetColor(0, new Color(1f, 1f, 1f, 0f));
+        ramp.SetColor(1, new Color(1f, 1f, 1f, 0f));
+        ramp.AddPoint(0.25f, Colors.White);
+        ramp.AddPoint(0.6f, new Color(1f, 1f, 1f, 0.7f));
+        return ramp;
+    }
+
     /// <summary>A crowd of flames, embers or puffs of smoke. Each has a transform, and as custom data what <see cref="Tell"/> says about one.</summary>
     public enum Kind { Flame, Ember, Smoke }
 

@@ -182,7 +182,8 @@ public sealed partial class WorldObjects
                 _items[id].Burns = o.Burns;
             else
                 _items[id].Idle = (int)o.Burns;
-            (_items[id].Owner, _items[id].Health) = (o.Owner, o.Health);
+            _items[id].Health = o.Health;
+            Name(id, o.Owner);
         }
         _unsaved.Clear();
         _added.Clear();
@@ -280,7 +281,7 @@ public sealed partial class WorldObjects
     public bool IsGuarded(uint id) => _items.TryGetValue(id, out var item) && item.Guarded;
 
     /// <summary>What everyone can see of a chest. One with nothing but strange fruits in it stands open.</summary>
-    private CacheState StateOf(Item item) => item.Contents.Length == 0 && item.Opening == null ? CacheState.Empty : item.Guarded ? CacheState.Guarded : item.Opening != null ? CacheState.Opening
+    private CacheState StateOf(Item item) => item.Form.Look.Shape == ChestShape.Remains || item.Contents.Length == 0 && item.Opening == null ? CacheState.Empty : item.Guarded ? CacheState.Guarded : item.Opening != null ? CacheState.Opening
         : item.Contents.All(s => _data.KindOf(s).Fruit) ? CacheState.Offers : CacheState.Full;
     public CacheState? ChestOf(uint id) => _items.TryGetValue(id, out var item) && item.Kind == ObjectKind.Cache ? StateOf(item) : null;
 
@@ -318,6 +319,40 @@ public sealed partial class WorldObjects
         return AddProp(old.Frame != 0 ? old.Local : old.Pose, old.Form, old.Contents, frame: old.Frame);
     }
 
+    /// <summary>Chests on islands that aren't chests, and the bones where such a one sat. See GameServer.Mimics.cs.</summary>
+    internal IReadOnlyCollection<uint> Biters => _biters;
+    private readonly HashSet<uint> _biters = [];
+
+    /// <summary>Whose it is, if anyone's.</summary>
+    internal string? OwnerOf(uint id) => _items.TryGetValue(id, out var item) ? item.Owner : null;
+
+    /// <summary>Its place, measured from what it is on.</summary>
+    internal ObjectPose LocalOf(uint id) => _items[id] is { Frame: not 0 } item ? item.Local : _items[id].Pose;
+
+    private void Name(uint id, string owner)
+    {
+        var item = _items[id];
+        item.Owner = owner;
+        if (item.Kind == ObjectKind.Cache && owner.StartsWith(GameServer.Biter, StringComparison.Ordinal))
+            _biters.Add(id);
+        else
+            _biters.Remove(id);
+        if (!item.Prop)
+            _unsaved.Add(id);
+    }
+
+    /// <summary>Changes what a chest looks like, and what is in it if that is given. Returns its new number.</summary>
+    internal uint Dress(uint id, ChestLook look, string? owner = null, ItemStack[]? contents = null)
+    {
+        var old = _items[id];
+        Remove(id);
+        uint now = old.Prop || old.Frame == 0 ? AddProp(old.Frame != 0 ? old.Local : old.Pose, ObjectForm.CacheOf(look), contents ?? old.Contents, old.Guarded, old.Frame) : AddAboard(old.Frame, old.Local, ObjectForm.CacheOf(look), contents ?? old.Contents);
+        _items[now].Guarded = old.Guarded;
+        Name(now, owner ?? old.Owner);
+        Became?.Invoke(id, now);
+        return now;
+    }
+
     /// <summary>Lets nobody take anything out of a chest on an island, or lets them again.</summary>
     /// <returns>Its new number.</returns>
     internal uint Lock(uint id, bool guarded)
@@ -326,6 +361,7 @@ public sealed partial class WorldObjects
         Remove(id);
         uint now = AddAboard(old.Frame, old.Local, old.Form, old.Contents);
         _items[now].Guarded = guarded;
+        Name(now, old.Owner);
         return now;
     }
 
@@ -408,6 +444,7 @@ public sealed partial class WorldObjects
         _flyers.Remove(id);
         _fires.Remove(id);
         _pots.Remove(id);
+        _biters.Remove(id);
         // It may have come to rest in this very tick.
         _rested.Remove(id);
         _grid.Remove(id);

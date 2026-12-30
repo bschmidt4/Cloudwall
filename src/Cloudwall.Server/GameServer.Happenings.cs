@@ -59,7 +59,10 @@ public sealed partial class GameServer
                 continue;
             }
             if (what.Kind == HappeningKind.Star && going.Chest == 0 && CurrentTick >= what.Lands && Objects != null)
-                going.Chest = Objects.AddProp(new ObjectPose(new Vector3(what.At.X, _terrain!.Map.StandingHeightAt(what.At.X, what.At.Y), what.At.Y), Quaternion.CreateFromAxisAngle(Vector3.UnitY, what.Id)), ObjectForm.Cache, Fill(rules.Star, what.At));
+            {
+                var (found, looks) = (Fill(rules.Star, what.At), new Dice(what.Id * 7919u + 1u));
+                going.Chest = Objects.AddProp(new ObjectPose(new Vector3(what.At.X, _terrain!.Map.StandingHeightAt(what.At.X, what.At.Y), what.At.Y), Quaternion.CreateFromAxisAngle(Vector3.UnitY, what.Id)), ChestFor(ChestPlace.Strange, found, ref looks), found);
+            }
             bool busy = going.Band is { Appeared: true } band ? band.Members.Any(c => c.Mood != WorldCreatures.Mood.Calm) || band.Beaten && AnyoneNear(what.At, StillThere)
                 : what.Kind == HappeningKind.Star && AnyoneNear(what.At, StillThere);
             if (CurrentTick >= what.Ends && (!busy || CurrentTick - what.Ends > GraceTicks))

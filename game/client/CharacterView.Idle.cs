@@ -47,7 +47,7 @@ public partial class CharacterView
     private float _untilLook, _aside, _asides, _up, _ups, _minds;
 
     /// <summary>Whether they only stand there, so that nothing else needs their legs and back.</summary>
-    private bool Lingers => _stands && !_down && !Sits && !Still && _rides == null && _body.Clip == "idle" && _rolls <= 0f && _swing <= 0f && Does is Stance.Free or Stance.Shows
+    private bool Lingers => _stands && !_down && !Sits && !Still && _rides == null && _body.Clip == "idle" && _rolls <= 0f && _swing <= 0f && _fights == Does3.Nothing && Does is Stance.Free or Stance.Shows
         && (_flags & (MoveFlags.Winding | MoveFlags.Guarding | MoveFlags.Staggered | MoveFlags.AttackHeld | MoveFlags.Swimming | MoveFlags.Climbing | MoveFlags.Gliding | MoveFlags.Dodging)) == 0;
 
     /// <summary>Stands still on top of the clip. Comes right after it, so that whatever else turns bones goes on from there.</summary>

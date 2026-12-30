@@ -148,7 +148,7 @@ public static class Things
         "trout" => Fish(0.42f, Colors.White), "carp" => Fish(0.48f, new Color(1.25f, 1.02f, 0.6f)), "moonfin" => Fish(0.4f, new Color(0.7f, 1.25f, 1.5f), 0.5f),
         "arrow" => Arts.Model("arrow"), "harpoon" => Harpoons.Bolt(),
         // Folded up, or it would cover everything else
-        "glider" => Long("glider", 1.1f), "silk_glider" => Long("glider", 1.1f, new Color(0.75f, 0.95f, 1.15f)),
+        "glider" or "silk_glider" or "wing_glider" or "feather_glider" or "streamer_glider" => new MeshInstance3D { Mesh = Scenery.GliderModel.Bundle(Scenery.GliderModel.Of(kind.Id)) },
         _ => null,
     };
 
@@ -437,7 +437,7 @@ public static class Things
         }
         if (data.PieceOf(kind) is { } piece)
         {
-            var mesh = kind.Id == "hatch" ? IconShot.Hatch() : new MeshInstance3D { Mesh = BuildingField.MeshOf(piece.Shape, piece.Material, shallow: Prow.Is(piece.Shape)) };
+            var mesh = kind.Id == "hatch" ? IconShot.Hatch() : new MeshInstance3D { Mesh = BuildingField.MeshOf(piece, shallow: Prow.Is(piece.Shape)) };
             var size = RoomOf(mesh, mesh.Transform).Size;
             // Walls and doors lie flat, and posts along the ground.
             var laid = size.Y > size.Z * 1.6f && size.X >= size.Z ? new Vector3(90, 0, 0) : size.Y > size.X * 1.6f ? new Vector3(0, 0, 90) : default;

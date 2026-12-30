@@ -51,6 +51,10 @@ public sealed partial class WorldCreatures
         public readonly HashSet<uint> Struck = [];
         /// <summary>Whether its present blow comes from above, so that it hits on all sides.</summary>
         public bool Lands { get; internal set; }
+        /// <summary>For people: how its present blow comes.</summary>
+        public Strike Strike { get; internal set; }
+        /// <summary>When a blow may push it back again.</summary>
+        internal uint NextReel;
         /// <summary>Whether it only comes out at night.</summary>
         internal bool AtNight;
         /// <summary>It does nothing else until then.</summary>
@@ -95,7 +99,7 @@ public sealed partial class WorldCreatures
     private readonly Dictionary<uint, List<(CreatureRules Kind, uint From)>> _missingInCaves = [];
     private IReadOnlyList<CreatureRules>? _kinds;
 
-    private IReadOnlyList<CreatureRules> Kinds => _kinds ??= tame ? [.. rules.Kinds.Where(k => k.Attack == null)] : rules.Kinds;
+    private IReadOnlyList<CreatureRules> Kinds => _kinds ??= [.. rules.Kinds.Where(k => !IsMimic(k.Kind) && !(tame && k.Attack != null))];
 
     /// <summary>One strikes. Called in every tick of a rush.</summary>
     public event Action<Creature>? Strikes;
@@ -148,7 +152,7 @@ public sealed partial class WorldCreatures
         && Vector2.DistanceSquared(c.Trail.Latest.To, other.Trail.Latest.To) < PackReach * PackReach;
 
     /// <summary>A wolf that lost its pack runs from people like any other animal.</summary>
-    private bool IsShy(Creature c) => c.Band == null && c.Penned == 0f && (_temper == Temper.Skittish || Leaderless) && c is { Cursed: false, Mood: Mood.Calm, StrikeAt: 0, RushesUntil: 0 } || c.Rules.Attack is { PackLeast: > 1 } && c is { Mood: Mood.Calm, StrikeAt: 0, RushesUntil: 0 } && Mates(c) == 0;
+    private bool IsShy(Creature c) => !IsMimic(c.Rules.Kind) && (c.Band == null && c.Penned == 0f && (_temper == Temper.Skittish || Leaderless) && c is { Cursed: false, Mood: Mood.Calm, StrikeAt: 0, RushesUntil: 0 } || c.Rules.Attack is { PackLeast: > 1 } && c is { Mood: Mood.Calm, StrikeAt: 0, RushesUntil: 0 } && Mates(c) == 0);
 
     private void ThinkFierce(Creature c, uint tick, IReadOnlyList<Person> people, bool night)
     {
@@ -175,6 +179,11 @@ public sealed partial class WorldCreatures
         if (c.Mood == Mood.Calm && IsPerson(c))
         {
             Idle(c, c.Band!, tick, here, people, night);
+            return;
+        }
+        if (c.Mood == Mood.Calm && IsMimic(c.Rules.Kind))
+        {
+            Hide(c, tick, here, people);
             return;
         }
         if (c.Mood == Mood.Calm)
@@ -300,6 +309,12 @@ public sealed partial class WorldCreatures
                     // It needs room to charge, unless something is in the way that it has to walk around.
                     Follow(c, tick, here, prey.Flat, distance > 13f ? 9f : 0.9f, c.Rules.Flee * 0.6f, Stance.Free);
                 break;
+            case CreatureKind.Snapper:
+                if (tick >= c.NextStrike && level && distance < 3.2f && Clears(c, here, prey.Flat, distance, 1f))
+                    Ready(c, tick, here, prey);
+                else
+                    Follow(c, tick, here, prey.Flat, distance > 3.2f ? 2.4f : 1.2f, c.Rules.Flee, Stance.Free);
+                break;
             case CreatureKind.Wolf:
                 Circle(c, tick, here, prey, distance, level);
                 break;
@@ -416,7 +431,7 @@ public sealed partial class WorldCreatures
                 other.Asleep = false;
                 (other.Mood, other.Prey, other.Reached, other.Nearest, other.FirePatience) = (Mood.Hunting, prey.Id, tick, float.MaxValue, tick);
                 // People go back to where they came from.
-                if (!IsPerson(other) && other.Penned == 0f && _temper != Temper.Territorial)
+                if (!IsPerson(other) && !IsMimic(other.Rules.Kind) && other.Penned == 0f && _temper != Temper.Territorial)
                     other.Home = other.Trail.At(tick);
                 other.Busy = other == c ? 0 : tick + (uint)_random.Next(c.Band?.Kind is BandKind.Camp or BandKind.Crew ? 36 : 20);
                 (other.Errand, other.Waits) = (0, 0);
@@ -494,10 +509,32 @@ public sealed partial class WorldCreatures
     {
         (c.Lands, c.Reached) = (false, tick);
         c.ClosesSince = 0;
-        c.StrikeAt = tick + Math.Max(1, (uint)(c.Rules.Attack!.Ready * (quick ? 0.7f : c.Feints ? 0.6f : 1f) * SimConfig.TickRate));
+        c.Strike = StrikeOf(c, quick);
+        c.StrikeAt = tick + Math.Max(1, (uint)(c.Rules.Attack!.Ready * (quick ? 0.7f : c.Feints ? 0.6f : 1f) * (c.Strike == Strike.Overhead ? 1.4f : 1f) * SimConfig.TickRate));
         c.Struck.Clear();
         _fighting.Add(c);
-        Go(c, Leg.Standing(tick, here, Leg.FacingTo(here, prey.Flat), Stance.Readies));
+        Go(c, Leg.Standing(tick, here, Leg.FacingTo(here, prey.Flat), Stance.Readies) with { Strike = c.Strike });
+    }
+
+    /// <summary>What someone has in their hands. Without this everyone has a blade.</summary>
+    internal Func<Creature, FindSort>? Wields { get; set; }
+    /// <summary>How much further people get with a thrust, and how much harder they hit from above.</summary>
+    internal const float SpearFurther = 0.4f, OverheadDamage = 1.4f;
+
+    /// <summary>People choose how they strike, mostly the way their weapon was made for. Whoever goes on striking does it from side to side.</summary>
+    private Strike StrikeOf(Creature c, bool quick)
+    {
+        // From above, a bite that no guard stops, or both arms from side to side
+        if (c.Rules.Kind == CreatureKind.Mimic)
+            return _random.NextSingle() < 0.45f ? Strike.Overhead : Strike.Slash;
+        if (!IsPerson(c) || c.Rules.Attack!.Range > 0f)
+            return Strike.Slash;
+        if (quick)
+            return c.Strike == Strike.Slash ? Strike.Backslash : Strike.Slash;
+        var best = c.Rules.Kind == CreatureKind.Chief ? FindSort.Club : Wields?.Invoke(c) ?? FindSort.Blade;
+        var (thrusts, above) = best switch { FindSort.Spear => (0.65f, 0.15f), FindSort.Club => (0.1f, 0.45f), _ => (0.25f, 0.2f) };
+        float roll = _random.NextSingle();
+        return roll < thrusts ? Strike.Thrust : roll < thrusts + above ? Strike.Overhead : Strike.Slash;
     }
 
     private void Drop(Creature c, uint tick, Vector2 here, in Person? onto)
@@ -534,13 +571,13 @@ public sealed partial class WorldCreatures
                     Go(c, Leg.Standing(tick, here, c.Trail.Latest.Facing));
                     continue;
                 }
-                if (c.Rules.Kind is CreatureKind.Boar or CreatureKind.Wolf or CreatureKind.Cat)
+                if (c.Rules.Kind is CreatureKind.Boar or CreatureKind.Wolf or CreatureKind.Cat or CreatureKind.Snapper)
                     Rush(c, tick, here, Find(people, c.Prey));
                 else
                 {
                     // Someone with a bow follows people with it.
                     float facing = c.Rules.Attack!.Range > 0f && Find(people, c.Prey) is { } aimed ? Leg.FacingTo(here, aimed.Flat) : c.Trail.Latest.Facing;
-                    Go(c, Leg.Standing(tick, here, facing, Stance.Strikes));
+                    Go(c, Leg.Standing(tick, here, facing, Stance.Strikes) with { Strike = c.Strike });
                     Strikes?.Invoke(c);
                     // Unless that blow was turned back on it.
                     if (c.Trail.Latest.Stance == Stance.Strikes)
@@ -619,6 +656,24 @@ public sealed partial class WorldCreatures
             Go(c, Leg.Between(tick, here, here + way * clear, 12f, Stance.Stunned));
     }
 
+    /// <summary>
+    /// A blow pushes it back a little, and it needs a moment to find its feet. That doesn't keep it from a blow of its own that is on its way,
+    /// and doesn't happen over and over. Nothing moves the largest.
+    /// </summary>
+    public void Reel(Creature c, uint tick, Vector2 direction, in StrikeWay by)
+    {
+        if (!_all.ContainsKey(c.Id) || c.Rules.Attack is not { Breaks: false } || c.StrikeAt != 0 || c.RushesUntil != 0 || c.Asleep || c.Mood != Mood.Hunting || tick < c.NextReel || c.Trail.Latest.Stance is Stance.Drops or Stance.Hangs)
+            return;
+        c.NextReel = tick + 40;
+        c.High = HeightOf(c, tick);
+        var here = c.Trail.At(tick);
+        uint ticks = by.Reels + 4u;
+        (c.Busy, c.Combo) = (Math.Max(c.Busy, tick + ticks), 0);
+        Vector2 way = direction.LengthSquared() > 1e-4f ? Vector2.Normalize(direction) : default;
+        float clear = way == default ? 0f : Clear(c, here, way, by.Shove * 0.17f);
+        Go(c, (clear > 0.1f ? Leg.Between(tick, here, here + way * clear, by.Shove, Stance.Stunned) : Leg.Standing(tick, here, 0f, Stance.Stunned)) with { Facing = c.Trail.Latest.Facing });
+    }
+
     /// <summary>Whether its claws, or its shield, are between it and someone.</summary>
     public static bool Guards(Creature c, Vector2 from, double tick)
     {
@@ -637,7 +692,7 @@ public sealed partial class WorldCreatures
             return;
         c.Angry = true;
         c.Asleep = false;
-        if ((_temper == Temper.Skittish || Leaderless) && c is { Band: null, Cave: 0, Penned: 0f, Cursed: false })
+        if ((_temper == Temper.Skittish || Leaderless) && !IsMimic(c.Rules.Kind) && c is { Band: null, Cave: 0, Penned: 0f, Cursed: false })
         {
             RunFrom(c, tick, by.Flat);
             return;

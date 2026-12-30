@@ -13,7 +13,7 @@ namespace Cloudwall.Game.Client;
 /// <param name="ship">Whether its wheel is drawn by itself, because it turns, and its sails can be furled.</param>
 public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
 {
-    private readonly record struct Form(PieceShape Shape, PieceMaterial Material, bool Open, bool Shallow, int Look = 0, Shared.Items.Find Find = default);
+    private readonly record struct Form(PieceShape Shape, PieceMaterial Material, bool Open, bool Shallow, int Look = 0, Shared.Items.Find Find = default, Shared.World.ChestLook Chest = default);
 
     /// <summary>How many ways there are to nail the same piece together out of old boards, so that a long wall doesn't repeat itself. Each is drawn by itself, so there are only many of what there is most of.</summary>
     private static int LooksOf(PieceKind kind) => kind.Material != PieceMaterial.Wood ? 1 : kind.Shape switch
@@ -139,7 +139,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
             AddChild(drawn.Root);
         }
         // The balloons of ships move by themselves.
-        var groups = building.Pieces.Where(p => !ship || p.Shape != PieceShape.Balloon).GroupBy(p => new Form(p.Shape, p.Kind.Material, LooksOpen(p) || IsEave(building, p), p.Shallow || ship && !_furled && PieceForm.IsSail(p.Shape), LookOf(p), p.Kind.Find)).ToDictionary(g => g.Key, g => g.ToList());
+        var groups = building.Pieces.Where(p => !ship || p.Shape != PieceShape.Balloon).GroupBy(p => new Form(p.Shape, p.Kind.Material, LooksOpen(p) || IsEave(building, p), p.Shallow || ship && !_furled && PieceForm.IsSail(p.Shape), LookOf(p), p.Kind.Find, p.Kind.Look)).ToDictionary(g => g.Key, g => g.ToList());
         foreach (var form in drawn.Parts.Keys.Where(f => !groups.ContainsKey(f)).ToList())
         {
             drawn.Parts.Remove(form, out var part);
@@ -151,7 +151,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
             {
                 drawn.Parts[form] = part = new MultiMeshInstance3D
                 {
-                    Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = form.Find.Made ? Fittings.Of(form.Find, form.Open ? Pose.Still : Pose.Whole) : MeshOf(form.Shape, form.Material, form.Open, form.Shallow, form.Look) },
+                    Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = form.Find.Made ? Fittings.Of(form.Find, form.Open ? Pose.Still : Pose.Whole) : MeshOf(form.Shape, form.Material, form.Open, form.Shallow, form.Look, form.Chest) },
                 };
                 drawn.Root.AddChild(part);
             }
@@ -244,15 +244,15 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
     private static readonly Vector3 BallSize = new(1.32f, 1.25f, 1.32f);
 
     /// <summary>All of one, as it will be once it is built.</summary>
-    public static Mesh MeshOf(PieceKind kind, bool shallow = false) => kind.Find.Made ? Fittings.Of(kind.Find, Pose.Whole) : MeshOf(kind.Shape, kind.Material, false, shallow);
+    public static Mesh MeshOf(PieceKind kind, bool shallow = false) => kind.Find.Made ? Fittings.Of(kind.Find, Pose.Whole) : MeshOf(kind.Shape, kind.Material, false, shallow, 0, kind.Look);
 
     /// <param name="open">Doors stand open, sails are furled, helms have no wheel, and cannons no barrel.</param>
     /// <param name="shallow">Only the part that moves of guns and helms, and sails without their cloth, which moves too.</param>
-    public static Mesh MeshOf(PieceShape shape, PieceMaterial material, bool open = false, bool shallow = false, int look = 0)
+    public static Mesh MeshOf(PieceShape shape, PieceMaterial material, bool open = false, bool shallow = false, int look = 0, Shared.World.ChestLook chest = default)
     {
         if (shape is PieceShape.Cannon or PieceShape.Engine)
             return Fittings.Plain(shape, shallow && shape == PieceShape.Cannon ? Pose.Moving : open ? Pose.Still : Pose.Whole);
-        var form = new Form(shape, material, open, shallow, look);
+        var form = new Form(shape, material, open, shallow, look, Chest: chest);
         if (Meshes.TryGetValue(form, out var done))
             return done;
         var whole = new ArrayMesh();
@@ -287,7 +287,7 @@ public partial class BuildingField(BuildingMap map, bool ship = false) : Node3D
         {
         }
         else if (shape == PieceShape.Chest)
-            Whole("chest-wood", PieceForm.Middle(shape).ToGodot(), PieceForm.ChestSize.ToGodot() * 1.03f);
+            ChestMaker.Whole(chest, PieceForm.ChestSize.ToGodot(), new Transform3D(Basis.Identity, PieceForm.Middle(shape).ToGodot() with { Y = 0f }), whole);
         else if (shape == PieceShape.Bed)
         {
             // The pillow is at -X.

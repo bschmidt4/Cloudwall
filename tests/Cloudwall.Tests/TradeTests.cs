@@ -280,7 +280,9 @@ public sealed class TradeTests
     {
         var (s, ann, party) = Meet(pack: [("coin", 50)]);
         Assert.Equal((ShopKind.Stall, ShopPhase.Open, party.Purse, Rules.Wants), (Seen(ann)!.Kind, Seen(ann)!.Phase, Seen(ann)!.Purse, Seen(ann)!.Wants.Count));
-        Assert.Equal((ShopShape.Room(ShopKind.Stall), Math.Min(ShopShape.Notes, Rules.Jobs.Offers)), (Seen(ann)!.Lots.Count, Seen(ann)!.Notes.Count));
+        Assert.Equal(Math.Min(ShopShape.Notes, Rules.Jobs.Offers), Seen(ann)!.Notes.Count);
+        // The counter is full, or they have nothing left to put there.
+        Assert.True(Seen(ann)!.Lots.Count == ShopShape.Room(ShopKind.Stall) || Seen(ann)!.Lots.Count > 0 && party.Stock.Count == 0);
         Assert.DoesNotContain(ann.Objects.Values, o => o.Kind == ObjectKind.Camp);
         s.Run(300);
         Assert.InRange(Vector2.Distance(party.Post!.Value.At, party.Trader!.Trail.At(s.Server.CurrentTick)), 0f, 0.6f);
@@ -779,10 +781,10 @@ public sealed class TradeTests
         ann.Died += (cause, _) => hurt |= cause == DeathCause.Guard;
         s.Server.MoveTo(ann.LocalId, AtOf(s, party.Trader!) + new Vector3(0f, Field.Y + 0.05f, 1.5f));
         s.Run(3);
-        s.Until(() => party.Trader.Health < party.Trader.Most, ann, AtOf(s, party.Trader));
+        s.Until(() => party.Trader!.Health < party.Trader.Most, ann, AtOf(s, party.Trader!));
         Assert.Equal(WorldCreatures.Mood.Hunting, party.Guard!.Mood);
         var heard = Listen(ben);
-        ben.Talk(party.Trader.Id);
+        ben.Talk(party.Trader!.Id);
         s.Run(5);
         Assert.Equal([(TradeResult.Scared, 0)], heard);
         var before = AtOf(s, party.Trader);

@@ -55,7 +55,13 @@ public enum BladeForm : byte { None, Straight, Leaf, Broad, Curved, Cleaver, Fla
     // Their wheels
     Spoked, Horned, SunWheel,
     // Their sails
-    Square, Swallowtail, WingSail }
+    Square, Swallowtail, WingSail,
+    // More to wear. For the upper body: what is forged, what is sewn, and what is only found far out
+    FullPlate, Lamellar, Brigandine, HalfArmor, Gambeson, StuddedCoat, HunterJacket, ApronDress, Sweater, HoodedJacket, Regalia,
+    // For the legs, the feet and the hands
+    Overalls, Tassets, Chaps, TrainSkirt, Sabatons, FurBoots, Sandals, PlateArms, Mittens,
+    // For the back, and for the head
+    Poncho, Scarf, Train, GreatHelm, Sallet, Coif, FurHat, ConeHat, Mask, Plumed }
 
 /// <summary>What a find is good for. Which one it is follows from its form.</summary>
 public enum FindSort : byte { Blade, Fruit, Spear, Club, Bow, Shield, Staff, Charm, Metal, Engine, Orb, Hat, Top, Bottom, Boots, Gloves, Back, Luck,
@@ -84,7 +90,7 @@ public sealed record StuffKind(string Name, uint Color, float Heft, float Damage
 
 /// <summary>How strong finds are, in damage a second, and what traders ask for them. From rules.json, under "finds".</summary>
 /// <param name="Spread">How much better or worse than that one can be, as a part of it.</param>
-/// <param name="MostDamage">What no blow of them goes beyond. A heavy strike does twice as much.</param>
+/// <param name="MostDamage">What no blow of them goes beyond. An overhead strike does twice as much.</param>
 /// <param name="Staffs">What found staffs start from.</param>
 public sealed record FindRules(float Odd, float Relic, float Wonder, float Spread, int MostDamage, float OddValue, float RelicValue, float WonderValue, Sim.SpellKind[]? Staffs = null, float Used = 36f, float UsedValue = 6f)
 {
@@ -151,6 +157,12 @@ public readonly partial record struct Find(FindGrade Grade, BladeForm Form, Stuf
         new("Long", 0f, 1f, 1f, Family: FindSort.ShipCannon), new("Stout", 0f, 1.25f, 1f, Family: FindSort.ShipCannon), new("Dragon-mouthed", 0f, 1.1f, 1f, true, FindSort.ShipCannon),
         new("Spoked", 0f, 1f, 1f, Family: FindSort.Helm), new("Horned", 0f, 1f, 1f, Family: FindSort.Helm), new("Sun-shaped", 0f, 1f, 1f, true, FindSort.Helm),
         new("Square", 0f, 1f, 1f, Family: FindSort.Sail), new("Swallow-tailed", 0f, 1f, 1f, Family: FindSort.Sail), new("Wing-shaped", 0f, 0.9f, 1f, true, FindSort.Sail),
+        new("Full plate", 0f, 1.35f, 1f, Family: FindSort.Top), new("Lamellar armor", 0f, 1.15f, 1f, Family: FindSort.Top), new("Brigandine", 0f, 1f, 1f, Family: FindSort.Top), new("Half armor", 0f, 0.75f, 1f, Family: FindSort.Top),
+        new("Padded jacket", 0f, 1.4f, 1f, Family: FindSort.Top), new("Studded coat", 0f, 1.3f, 1f, Family: FindSort.Top), new("Hunter's jacket", 0f, 1.35f, 1f, Family: FindSort.Top), new("Apron and shirt", 0f, 1f, 1f, Family: FindSort.Top), new("Sweater", 0f, 1f, 1f, Family: FindSort.Top), new("Hooded jacket", 0f, 1.1f, 1f, Family: FindSort.Top), new("Regalia", 0f, 1.7f, 1f, true, FindSort.Top),
+        new("Overalls", 0f, 1.2f, 1f, Family: FindSort.Bottom), new("Tassets", 0f, 1.1f, 1f, Family: FindSort.Bottom), new("Chaps", 0f, 1.15f, 1f, Family: FindSort.Bottom), new("Trailing skirt", 0f, 1.3f, 1f, true, FindSort.Bottom),
+        new("Sabatons", 0f, 1.15f, 1f, Family: FindSort.Boots), new("Fur boots", 0f, 1.2f, 1f, Family: FindSort.Boots), new("Sandals", 0f, 0.5f, 1f, Family: FindSort.Boots), new("Arm plates", 0f, 1.2f, 1f, Family: FindSort.Gloves), new("Mittens", 0f, 0.9f, 1f, Family: FindSort.Gloves),
+        new("Poncho", 0f, 1.1f, 1f, Family: FindSort.Back), new("Scarf", 0f, 0.4f, 1f, Family: FindSort.Back), new("Train", 0f, 1.5f, 1f, true, FindSort.Back),
+        new("Great helm", 0f, 1.6f, 1f, Family: FindSort.Hat), new("Sallet", 0f, 1.2f, 1f, Family: FindSort.Hat), new("Mail coif", 0f, 0.9f, 1f, Family: FindSort.Hat), new("Fur hat", 0f, 1.1f, 1f, Family: FindSort.Hat), new("Cone hat", 0f, 1f, 1f, Family: FindSort.Hat), new("Mask", 0f, 0.7f, 1f, true, FindSort.Hat), new("Plumed helmet", 0f, 1.2f, 1f, true, FindSort.Hat),
     ];
 
     private static readonly StuffKind[] StuffKinds =
@@ -270,7 +282,7 @@ public readonly partial record struct Find(FindGrade Grade, BladeForm Form, Stuf
         return kind with
         {
             Name = Name, Find = this, Uses = Uses, Color = Of.Color, Metal = Of.Metal, Grams = (int)MathF.Round(1800f * Heft), Value = rules.ValueOf(Grade),
-            Weapon = weapon with { Damage = Math.Min(rules.MostDamage, (int)MathF.Round(rate * seconds)), Reach = reach, Seconds = seconds, Crush = crush, TwoHanded = both },
+            Weapon = weapon with { Damage = Math.Min(rules.MostDamage, (int)MathF.Round(rate * seconds)), Reach = reach, Seconds = seconds, Crush = crush, TwoHanded = both, Best = Family switch { FindSort.Spear => Sim.Strike.Thrust, FindSort.Club => Sim.Strike.Overhead, _ => Sim.Strike.Slash } },
         };
     }
 

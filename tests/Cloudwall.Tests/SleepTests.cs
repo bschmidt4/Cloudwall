@@ -193,8 +193,7 @@ public sealed class SleepTests : IDisposable
         ben.HitReceived += (_, _, _, _) => hits++;
         Beat(s, ben, () => hits == 2);
         s.Run(600);
-        // Holding the button down makes heavy strikes.
-        float left = 100f - 4 * Data.Find("club")!.Weapon!.Damage;
+        float left = 100f - 2 * Data.Find("club")!.Weapon!.Damage;
         Assert.InRange(Return(s, "Ann").Who.Vitals!.Value.Health, left - 1f, left + 1f);
     }
 

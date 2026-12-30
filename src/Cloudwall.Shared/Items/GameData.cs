@@ -75,14 +75,16 @@ public enum WornOn : byte { None, Head, Body, Arm,
     // The other charms come first.
     Legs = Charm + Pack.CharmSlots, Feet, Hands, Back }
 
-/// <param name="Damage">What a quick strike does. A heavy one does twice as much.</param>
+/// <param name="Damage">What a slash does. For the others see <see cref="Strikes"/>.</param>
 /// <param name="Reach">How far it strikes, in meters.</param>
 /// <param name="Seconds">From one strike to the next.</param>
 /// <param name="Crush">How much more stamina it costs to stop its blows.</param>
 /// <param name="TwoHanded">Leaves no hand for a shield.</param>
+/// <param name="Best">Which strike it was made for. That one does more.</param>
 public sealed record WeaponKind(
-    [property: JsonRequired] int Damage, [property: JsonRequired] float Reach, [property: JsonRequired] float Seconds, float Crush = 1f, bool TwoHanded = false)
+    [property: JsonRequired] int Damage, [property: JsonRequired] float Reach, [property: JsonRequired] float Seconds, float Crush = 1f, bool TwoHanded = false, Strike Best = Strike.Slash)
 {
+    public float DamageOf(Strike strike) => Damage * strike.Kind().Damage * ((strike.IsSlash() ? Strike.Slash : strike) == Best ? Strikes.BestDamage : 1f);
     /// <summary>Longer than the ways a player can move while someone far away still sees them where they were.</summary>
     public const float LongestReach = 4f;
     [JsonIgnore]
@@ -319,7 +321,7 @@ public sealed partial class GameData
     private sealed record LootTableLine([property: JsonRequired] int Picks, [property: JsonRequired] LootLine[] Of, float? Second = null);
     private sealed record TreasureLine([property: JsonRequired] LootTableLine Ruins, [property: JsonRequired] LootTableLine Vault, [property: JsonRequired] LootTableLine Essences,
         [property: JsonRequired] LootTableLine FarRuins, [property: JsonRequired] LootTableLine FarVault);
-    private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material, string On = "land", int Lift = 0, float Push = 0f, string Like = "");
+    private sealed record PieceLine([property: JsonRequired] string Item, [property: JsonRequired] string Shape, [property: JsonRequired] string Material, string On = "land", int Lift = 0, float Push = 0f, string Like = "", string Look = "");
 
     private static readonly JsonSerializerOptions Format = new()
     {
@@ -330,7 +332,7 @@ public sealed partial class GameData
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         // Nor may a missing one count as 0, which could turn a rule off.
         RespectRequiredConstructorParameters = true,
-        Converters = { new JsonStringEnumConverter<Spell>(JsonNamingPolicy.CamelCase, allowIntegerValues: false), new JsonStringEnumConverter<FoodSort>(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
+        Converters = { new JsonStringEnumConverter<Strike>(JsonNamingPolicy.CamelCase, allowIntegerValues: false), new JsonStringEnumConverter<Spell>(JsonNamingPolicy.CamelCase, allowIntegerValues: false), new JsonStringEnumConverter<FoodSort>(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
     };
 
     /// <summary>No items at all, with ordinary rules. Must come after <see cref="Format"/>, which it needs.</summary>
@@ -732,7 +734,7 @@ public sealed partial class GameData
         var kinds = new List<CreatureRules>();
         foreach (var (name, line) in a.Kinds)
         {
-            Check(Enum.TryParse<CreatureKind>(name, ignoreCase: true, out var kind) && kind < CreatureKind.Trader && char.IsAsciiLetter(name[0]), $"rules.json: there is no animal called \"{name}\".");
+            Check(Enum.TryParse<CreatureKind>(name, ignoreCase: true, out var kind) && (kind < CreatureKind.Trader || kind > CreatureKind.Villager) && char.IsAsciiLetter(name[0]), $"rules.json: there is no animal called \"{name}\".");
             bool fierce = kind is > CreatureKind.Fowl and not CreatureKind.Horse;
             Check(line?.Attack != null == fierce, $"rules.json: {name} {(fierce ? "needs an" : "can't have an")} attack.");
             Check(line!.Tame != null == (kind == CreatureKind.Horse), $"rules.json: {name} {(kind == CreatureKind.Horse ? "needs" : "can't have")} tame.");
@@ -1109,7 +1111,9 @@ public sealed partial class GameData
             Check(shape != PieceShape.Figurehead || item.Found, $"pieces.json: {line.Item} is a figurehead, so it must be found.");
             var like = line.Like == "" ? null : all.Find(p => p.Item.Id == line.Like);
             Check(line.Like == "" ? !item.Found || shape == PieceShape.Figurehead : like is { Item.Found: false } && like.Shape == shape && item.Found, $"pieces.json: {line.Item} needs a plain piece of the same shape further up that it is \"like\" if it is found, unless it is a figurehead.");
-            var kind = new PieceKind((byte)all.Count, item, shape, line.Material == "stone" ? PieceMaterial.Stone : PieceMaterial.Wood, land, ships, line.Lift, line.Push, like);
+            ChestLook look = default;
+            Check(shape == PieceShape.Chest ? ChestLook.TryParse(line.Look, out look) : line.Look == "", $"pieces.json: {line.Item} needs a \"look\" like \"coffer/common/good/77\" if it is a chest, and none if it isn't.");
+            var kind = new PieceKind((byte)all.Count, item, shape, line.Material == "stone" ? PieceMaterial.Stone : PieceMaterial.Wood, land, ships, line.Lift, line.Push, like, look);
             Check(_pieceOf.TryAdd(item, kind), $"pieces.json: {line.Item} is listed twice.");
             all.Add(kind);
         }

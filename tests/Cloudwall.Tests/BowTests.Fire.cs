@@ -109,17 +109,66 @@ public sealed partial class BowTests
     }
 
     [Fact]
-    public void Lightning_lights_even_wet_grass_for_a_moment()
+    public void Lightning_sets_a_patch_of_grass_on_fire_that_burns_for_a_while_even_in_the_rain()
     {
         var (s, ann) = InField();
         ann.ChangeSky(SkyKind.Storm);
         s.Run(40 * SimConfig.TickRate);
         var at = Field with { Z = Field.Z - 14f, Y = s.Map.HeightAt(Field.X, Field.Z - 14f) };
-        s.Server.Ignite(at, null, wet: true);
-        Assert.Equal(1, s.Server.BurningSquares);
-        s.Run(6 * SimConfig.TickRate);
+        s.Server.Aim(StrikeKind.Lightning, at.X, at.Z);
+        uint lands = Assert.Single(s.Server.Strikes, q => Vector3.Distance(q.At, at) < 11f).Lands;
+        while (s.Server.CurrentTick < lands - 3)
+            s.Run(1);
+        // She knows of the flames before it strikes, and then all of them are there at once.
+        var fires = ann.Frames.Fires.Squares.Values;
+        Assert.NotEmpty(fires);
+        Assert.All(fires, b => Assert.Equal((0f, 1f), (Wildfire.Burning(b, lands), Wildfire.Burning(b, lands + 2.0))));
+        s.Run(8);
+        int lit = s.Server.BurningSquares;
+        Assert.InRange(lit, 2, 9);
+        s.Run(5 * SimConfig.TickRate);
+        Assert.Equal(lit, s.Server.BurningSquares);
+        // It carries a glider up, for her as well as for the server.
+        foreach (var side in new[] { s.Server.Frames, ann.Frames })
+            Assert.True(side.HotAirAt(at + new Vector3(0f, 4f, 0f), s.Server.CurrentTick) > 2f);
+        s.Run(12 * SimConfig.TickRate);
         Assert.Equal(0, s.Server.BurningSquares);
-        Assert.Single(s.Server.Frames.Fires.Squares);
+        Assert.Equal(lit, s.Server.Frames.Fires.Squares.Count);
+    }
+
+    [Fact]
+    public void Even_a_single_square_lifts_a_glider_but_not_as_high()
+    {
+        float Top(int wide)
+        {
+            var frames = new FrameTable();
+            for (int i = 0; i < wide * wide; i++)
+                frames.Fires.Set((i % wide, i / wide), new Blaze(0, 100_000, 0f));
+            var s = new MoveState { Position = new(1f, 0.7f, 1f), Glider = 60, AirTicks = byte.MaxValue };
+            for (int i = 0; i < 300; i++)
+                Locomotion.Step(ref s, PlayerInput.Create((uint)i, 0f, 0f, 0f, i == 0 ? Buttons.Jump : Buttons.None), new FlatCollision(), frames, 150 + i);
+            Assert.True(s.Gliding);
+            return s.Position.Y;
+        }
+        Assert.InRange(Top(1), 6f, Wildfire.LeastLiftHeight + 1f);
+        Assert.InRange(Top(3), 18f, Wildfire.LiftHeight + 1f);
+    }
+
+    [Fact]
+    public void A_campfire_lifts_a_glider_a_little_unless_a_roof_is_above_it()
+    {
+        var (s, ann) = InField();
+        s.Server.AddFire(Field);
+        s.Run(20);
+        Vector3 above = Field + new Vector3(0.5f, 3f, 0f);
+        foreach (var side in new[] { s.Server.Frames, ann.Frames })
+        {
+            Assert.InRange(side.HotAirAt(above, s.Server.CurrentTick), 3f, FireShape.Lift);
+            Assert.Equal(0f, side.HotAirAt(above + new Vector3(4f, 0f, 0f), s.Server.CurrentTick));
+            Assert.Equal(0f, side.HotAirAt(Field + new Vector3(0f, FireShape.LiftHeight + 0.5f, 0f), s.Server.CurrentTick));
+        }
+        s.Wall = (from, to) => MathF.Min(from.Y, to.Y) < Field.Y + 2.5f && MathF.Max(from.Y, to.Y) > Field.Y + 2.5f;
+        Assert.Equal(0f, s.Server.Frames.HotAirAt(above, s.Server.CurrentTick));
     }
 
     [Fact]

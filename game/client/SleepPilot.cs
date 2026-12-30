@@ -28,6 +28,7 @@ public sealed class SleepPilot : IPilot
     private bool _finished;
     private float _yaw;
     private Buttons _buttons;
+    private int _ticks;
     private NVector3 _spot;
     private Sleep? _slept;
     private int _kills;
@@ -208,7 +209,8 @@ public sealed class SleepPilot : IPilot
                 _finished = true;
                 _problems.Add(e.ToString());
             }
-        return (Vector2.Zero, _yaw, _buttons);
+        // Every strike with a weapon takes a press of its own.
+        return (Vector2.Zero, _yaw, ++_ticks % 10 == 0 ? Buttons.None : _buttons);
     }
 
     public bool Observe(double tick, NVector3 local, ushort frame) => _finished;

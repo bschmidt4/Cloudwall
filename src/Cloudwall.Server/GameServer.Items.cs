@@ -26,7 +26,7 @@ public sealed partial class GameServer
         p.Pack.Strength = Percent(p, Power.Carrying);
         p.SavedPack = saved;
         p.State.Slow = p.Pack.Slow;
-        p.BestGlider = BestGlider(p);
+        p.Glider = GliderFor(p);
         p.ShownHeld = HeldCode(p);
         LoadKnown(p, record);
     }
@@ -37,15 +37,19 @@ public sealed partial class GameServer
         p.LeftAMark = true;
         p.PackToSend = true;
         p.SavedPack = SavedStack.From(p.Pack, _options.Data);
-        p.BestGlider = BestGlider(p);
+        p.Glider = GliderFor(p);
         foreach (var stack in p.Pack.Slots)
             if (!stack.Empty)
                 Learn(p, stack.Item);
     }
 
-    /// <summary>The slot with the glider someone would use, or -1 without one.</summary>
-    private static int BestGlider(ServerPlayer p)
+    /// <summary>The slot with the glider someone would use, or -1 without one: the one in their hand, or else the best. Nobody changes it on the way.</summary>
+    private static int GliderFor(ServerPlayer p)
     {
+        if (p.Flew && p.Pack.KindIn(p.Glider) is { Glide: > 0f })
+            return p.Glider;
+        if (p.Pack.KindIn(p.Hand) is { Glide: > 0f })
+            return p.Hand;
         int best = -1;
         for (int i = 0; i < p.Pack.Slots.Count; i++)
             if (p.Pack.KindIn(i) is { Glide: > 0f } kind && !(best >= 0 && p.Pack.KindIn(best)!.Glide >= kind.Glide))
@@ -119,7 +123,7 @@ public sealed partial class GameServer
         if (count == 0 || !Holds(p, slot, item))
             return true;
         // Nobody lets go of what they hang from, or it would never wear out.
-        if (Objects == null || Objects.Count >= MaxLooseObjects || p.NextDropTick > CurrentTick + DropBurstTicks || p.Flew && slot == p.BestGlider)
+        if (Objects == null || Objects.Count >= MaxLooseObjects || p.NextDropTick > CurrentTick + DropBurstTicks || p.Flew && slot == p.Glider)
         {
             p.PackToSend = true;
             return true;
@@ -155,6 +159,8 @@ public sealed partial class GameServer
             return true;
         if (chest == CacheState.Full)
         {
+            if (WakeMimic(p, id, struck: false))
+                return true;
             OpenChest(p, id);
             if (aboard != 0)
                 CatchThief(p, aboard);

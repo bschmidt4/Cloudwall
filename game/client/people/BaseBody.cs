@@ -186,7 +186,7 @@ public sealed class BaseBody
         Parts = [.. used.Select(u =>
         {
             float Of(params string[] ends) => Enumerable.Range(0, 4).Where(k => ends.Any(e => names[u.Bones[k]].EndsWith(e))).Sum(k => u.Weights[k]);
-            return new BodyShape.Parts(Of("LeftArm", "RightArm"), Of("ForeArm"), Of("Hand", "Middle4"), Of("UpLeg"), Of("LeftLeg", "RightLeg"), Of("Foot", "ToeBase", "Toe_End"));
+            return new BodyShape.Parts(Of("LeftArm", "RightArm"), Of("ForeArm"), Of("Hand", "Middle4", "Fingers1", "Fingers2", "Thumb1", "Thumb2"), Of("UpLeg"), Of("LeftLeg", "RightLeg"), Of("Foot", "ToeBase", "Toe_End"));
         })];
 
         // The neck of the plain head narrows or widens towards that rim, and goes on a little inside of it.

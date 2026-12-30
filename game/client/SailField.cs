@@ -197,6 +197,9 @@ public partial class SailField(BuildingMap hull) : Node3D
                 to[k] = new NVector4(cloth.Points[k], 1f);
         });
         Due.Clear();
-        _picture!.Update(Image.CreateFromData(SailCloth.Count, Rows, false, Image.Format.Rgbaf, MemoryMarshal.AsBytes(Points.AsSpan())));
+        var image = Image.CreateFromData(SailCloth.Count, Rows, false, Image.Format.Rgbaf, MemoryMarshal.AsBytes(Points.AsSpan()));
+        _picture!.Update(image);
+        // Otherwise it may be cleaned up while the engine still reads it.
+        GC.KeepAlive(image);
     }
 }

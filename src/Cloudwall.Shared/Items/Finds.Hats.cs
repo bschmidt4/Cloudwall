@@ -18,10 +18,11 @@ public readonly partial record struct Find
     public bool Clothes => Family is FindSort.Hat or FindSort.Top or FindSort.Bottom or FindSort.Boots or FindSort.Gloves or FindSort.Back;
 
     /// <summary>Whether something to wear is of metal, or something as hard.</summary>
-    public bool Hard => Form is >= BladeForm.OpenHelm and <= BladeForm.Crown or >= BladeForm.Breastplate and <= BladeForm.ShellPlate or BladeForm.PlateLegs or BladeForm.MailLegs or BladeForm.PlateBoots or BladeForm.ClawBoots or >= BladeForm.Gauntlets and <= BladeForm.ShellGauntlets;
+    public bool Hard => Form is >= BladeForm.OpenHelm and <= BladeForm.Crown or >= BladeForm.Breastplate and <= BladeForm.ShellPlate or BladeForm.PlateLegs or BladeForm.MailLegs or BladeForm.PlateBoots or BladeForm.ClawBoots or >= BladeForm.Gauntlets and <= BladeForm.ShellGauntlets
+        or >= BladeForm.FullPlate and <= BladeForm.HalfArmor or BladeForm.Tassets or BladeForm.Sabatons or BladeForm.PlateArms or BladeForm.GreatHelm or BladeForm.Sallet or BladeForm.Coif or BladeForm.Mask or BladeForm.Plumed;
     /// <summary>Whether hair can be seen under a hat, and whether beards can.</summary>
-    public bool ShowsHair => Form is BladeForm.SoftCap or BladeForm.WideHat or BladeForm.PointedHat or BladeForm.TallHat or BladeForm.HeadWrap or BladeForm.PetalHat or BladeForm.KettleHelm or BladeForm.Crown;
-    public bool ShowsBeard => Form != BladeForm.ClosedHelm;
+    public bool ShowsHair => Form is BladeForm.SoftCap or BladeForm.WideHat or BladeForm.PointedHat or BladeForm.TallHat or BladeForm.HeadWrap or BladeForm.PetalHat or BladeForm.KettleHelm or BladeForm.Crown or BladeForm.FurHat or BladeForm.ConeHat or BladeForm.Mask;
+    public bool ShowsBeard => Form is not (BladeForm.ClosedHelm or BladeForm.GreatHelm or BladeForm.Mask);
 
     /// <summary>Whether it can be dyed, and whether that was done.</summary>
     public bool Dyeable => Made && Clothes;
@@ -38,20 +39,20 @@ public readonly partial record struct Find
     public float Brim => Form switch
     {
         BladeForm.WideHat => 0.08f + 0.1f * Width / 255f, BladeForm.PetalHat => 0.08f + 0.06f * Width / 255f, BladeForm.PointedHat => 0.03f + 0.1f * Width / 255f, BladeForm.TallHat => 0.03f + 0.04f * Width / 255f,
-        BladeForm.KettleHelm => 0.045f + 0.03f * Width / 255f, _ => 0f,
+        BladeForm.KettleHelm => 0.045f + 0.03f * Width / 255f, BladeForm.ConeHat => 0.11f + 0.07f * Width / 255f, BladeForm.Sallet => 0.03f, _ => 0f,
     };
 
     /// <summary>How high a hat is above its band, in meters, without what sits on top. The top of a head takes up 0.1.</summary>
     public float Tall => Form switch
     {
         BladeForm.PointedHat => 0.2f + 0.16f * Length / 255f, BladeForm.TallHat => 0.13f + 0.13f * Length / 255f, BladeForm.HeadWrap => 0.13f + 0.05f * Length / 255f, BladeForm.Crown => 0.05f + 0.06f * Length / 255f,
-        BladeForm.Hood => 0.122f + 0.02f * Length / 255f, _ => 0.115f + 0.03f * Length / 255f,
+        BladeForm.Hood => 0.122f + 0.02f * Length / 255f, BladeForm.Coif => 0.112f, BladeForm.ConeHat => 0.16f + 0.06f * Length / 255f, BladeForm.Mask => 0.05f, _ => 0.115f + 0.03f * Length / 255f,
     };
 
     /// <summary>How far down it goes below its band, in meters.</summary>
     public float Drop => Form switch
     {
-        BladeForm.Hood => 0.17f, BladeForm.ClosedHelm => 0.155f, BladeForm.OpenHelm or BladeForm.HornedHelm or BladeForm.ShellHelm => 0.07f + 0.05f * Bend / 255f, _ => 0f,
+        BladeForm.Hood or BladeForm.Coif => 0.17f, BladeForm.ClosedHelm => 0.155f, BladeForm.GreatHelm => 0.165f, BladeForm.Mask => 0.13f, BladeForm.Sallet => 0.075f, BladeForm.Plumed => 0.09f, BladeForm.OpenHelm or BladeForm.HornedHelm or BladeForm.ShellHelm => 0.07f + 0.05f * Bend / 255f, _ => 0f,
     };
 
     /// <summary>What a shape is good for, as shares of what its cloth can do: against cold, against heat, against blows, and for not being heard. For what is hard, only the third counts, and says how much of a blow it stops.</summary>
@@ -59,6 +60,11 @@ public readonly partial record struct Find
     {
         BladeForm.Shirt => (1.5f, 0.38f, 1.7f, 0.5f), BladeForm.Tunic => (1.8f, 0.36f, 1.8f, 0.6f), BladeForm.Vest => (0.9f, 0.4f, 1.9f, 0.6f), BladeForm.WrapCoat => (2f, 0.34f, 1.8f, 0.7f),
         BladeForm.LongCoat => (2.35f, 0.28f, 2.1f, 0.6f), BladeForm.Robe => (1.9f, 0.42f, 1.6f, 1.1f),
+        BladeForm.FullPlate => (0f, 0f, 0.42f, 0f), BladeForm.Lamellar => (0f, 0f, 0.395f, 0f), BladeForm.Brigandine => (0f, 0f, 0.375f, 0f), BladeForm.HalfArmor => (0f, 0f, 0.31f, 0f),
+        BladeForm.Gambeson => (2f, 0.24f, 2.6f, 0.4f), BladeForm.StuddedCoat => (1.7f, 0.24f, 2.7f, 0.4f), BladeForm.HunterJacket => (2.3f, 0.22f, 2f, 0.9f), BladeForm.ApronDress => (1.5f, 0.38f, 1.8f, 0.6f), BladeForm.Sweater => (2.2f, 0.24f, 1.6f, 0.8f),
+        BladeForm.HoodedJacket => (1.9f, 0.32f, 1.7f, 1.2f), BladeForm.Regalia => (2.1f, 0.44f, 2f, 0.6f), BladeForm.Overalls => (1.1f, 0.26f, 0.8f, 0.5f), BladeForm.Chaps => (1f, 0.22f, 1f, 0.4f), BladeForm.TrainSkirt => (0.9f, 0.4f, 0.5f, 0.8f), BladeForm.Tassets => (0f, 0f, 0.095f, 0f),
+        BladeForm.FurBoots => (1.1f, 0.05f, 0.3f, 1.3f), BladeForm.Sandals => (0.2f, 0.2f, 0.12f, 1.5f), BladeForm.Sabatons => (0f, 0f, 0.062f, 0f), BladeForm.Mittens => (0.9f, 0.04f, 0.25f, 0.3f), BladeForm.PlateArms => (0f, 0f, 0.058f, 0f),
+        BladeForm.Poncho => (1.7f, 0.34f, 1.3f, 1f), BladeForm.Scarf => (0.8f, 0.14f, 0.4f, 0.5f), BladeForm.Train => (1.6f, 0.34f, 1.1f, 0.8f),
         BladeForm.Skirt => (0.6f, 0.36f, 0.4f, 0.8f), BladeForm.Kilt => (0.65f, 0.3f, 0.6f, 0.6f), BladeForm.Layered => (0.8f, 0.36f, 0.5f, 0.9f),
         BladeForm.Cape => (1.7f, 0.3f, 1.1f, 1.2f), BladeForm.ShortCape => (1.3f, 0.2f, 1.2f, 0.7f), BladeForm.HalfCape => (1f, 0.24f, 0.9f, 0.9f), BladeForm.Mantle => (2.3f, 0.2f, 1.6f, 0.9f), BladeForm.WingCape => (1.3f, 0.36f, 1.1f, 1.4f), BladeForm.LeafCape => (1.8f, 0.3f, 1.2f, 1.6f),
         BladeForm.Doublet => (1.8f, 0.26f, 2.3f, 0.4f), BladeForm.PetalTunic => (1.3f, 0.45f, 1.7f, 0.7f),
@@ -92,18 +98,18 @@ public readonly partial record struct Find
         float wide = Width / 255f, heft = Shape.Heft * (0.85f + 0.3f * wide);
         if (Hard)
         {
-            float armor = Form switch { BladeForm.ClosedHelm => 0.25f, BladeForm.KettleHelm => 0.21f, BladeForm.Crown => 0.16f, _ => 0.225f };
+            float armor = Form switch { BladeForm.ClosedHelm => 0.25f, BladeForm.GreatHelm => 0.26f, BladeForm.KettleHelm => 0.21f, BladeForm.Coif => 0.2f, BladeForm.Crown or BladeForm.Mask => 0.16f, _ => 0.225f };
             return hat with
             {
                 Grams = (int)(1500f * heft * Of.Heft), Armor = MathF.Min(0.38f, armor * Beyond * (0.6f + 0.4f * Of.Damage)),
-                Shade = Form == BladeForm.KettleHelm ? 0.25f * Beyond : 0f, Warmth = Form == BladeForm.ClosedHelm ? 0.1f * Beyond : 0f,
+                Shade = Form == BladeForm.KettleHelm ? 0.25f * Beyond : 0f, Warmth = Form is BladeForm.ClosedHelm or BladeForm.GreatHelm ? 0.1f * Beyond : 0f,
             };
         }
         var cloth = Cloths[Math.Clamp((int)Stuff - (int)Stuff.Straw, 0, Cloths.Length - 1)];
         (float warm, float cool, float tough) = Form switch
         {
             BladeForm.SoftCap => (1.1f, 0.3f, 1.3f), BladeForm.WideHat => (0.6f, 0.42f + 0.2f * wide, 0.9f), BladeForm.PointedHat => (0.7f, 0.36f + 0.2f * wide, 0.8f), BladeForm.TallHat => (0.9f, 0.36f + 0.1f * wide, 1f),
-            BladeForm.HeadWrap => (1f, 0.42f, 1.1f), BladeForm.Hood => (1.5f, 0.3f, 1.1f), _ => (0.5f, 0.45f + 0.15f * wide, 0.9f),
+            BladeForm.HeadWrap => (1f, 0.42f, 1.1f), BladeForm.Hood => (1.5f, 0.3f, 1.1f), BladeForm.FurHat => (1.7f, 0.2f, 1.3f), BladeForm.ConeHat => (0.5f, 0.52f + 0.2f * wide, 0.9f), _ => (0.5f, 0.45f + 0.15f * wide, 0.9f),
         };
         return hat with
         {

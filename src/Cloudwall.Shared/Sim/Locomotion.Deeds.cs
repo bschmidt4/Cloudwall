@@ -16,7 +16,7 @@ public static partial class Locomotion
     {
         if (s.Under(Spell.Dash) || s.Under(Spell.Ram) || s.Under(Spell.Slam))
             return input with { MoveX = 0, MoveY = 0, Buttons = Buttons.None };
-        var allowed = Items.Deed.Handless(s.Now) && Items.Deed.Beast(s.Now) is null or CreatureKind.Rabbit ? input with { Buttons = input.Buttons & ~(Buttons.Attack | Buttons.Guard) } : input;
+        var allowed = Items.Deed.Handless(s.Now) && Items.Deed.Beast(s.Now) is null or CreatureKind.Rabbit ? input with { Buttons = input.Buttons & ~(Buttons.Attack | Buttons.Thrust | Buttons.Overhead | Buttons.Guard) } : input;
         return s.HexFor == 0 ? allowed : s.Hex switch
         {
             Hex.Confused => allowed with { MoveX = (sbyte)-Math.Max((sbyte)-127, allowed.MoveX), MoveY = (sbyte)-Math.Max((sbyte)-127, allowed.MoveY) },

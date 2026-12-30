@@ -385,10 +385,10 @@ internal static class LoadTest
         }
         float yaw = bot.Aims(MathF.Atan2(-to.X, -to.Z));
         int turn = (tick + bot.Kind * 7 + (int)s.LocalId * 13) % 60;
-        // Drawn for a second and let go, or a strike now and then with a guard in between. Every fourth one is heavy.
+        // Drawn for a second and let go, or a strike now and then with a guard in between. Every fourth one comes from above.
         bool heavy = (tick / 60 + s.LocalId) % 4 == 0;
         var buttons = bot.Kind == 0 ? turn < 34 ? Buttons.Attack : Buttons.None
-            : turn < (heavy ? 26 : 1) || turn == 40 ? Buttons.Attack : turn is > 42 and < 55 ? Buttons.Guard : turn == 57 ? Buttons.Dodge : Buttons.None;
+            : turn == 0 ? heavy ? Buttons.Overhead : Buttons.Attack : turn is > 42 and < 55 ? Buttons.Guard : turn == 57 ? Buttons.Dodge : Buttons.None;
         // Standing still, it is off by nothing at all.
         float ahead = bot.Off == null ? 0f : bot.Kind == 0 ? nearest < 8f ? -1f : 0f : nearest > 1.6f ? 1f : 0f;
         // Archers run from side to side, two seconds each way.

@@ -713,6 +713,8 @@ public partial class ArtBaker(string art, string only) : Node
         root.AddChild(scene);
         foreach (var child in All<Node>(scene))
             child.Owner = root;
+        if (Fingers.People.Contains(e.Id))
+            Fingers.Grow(root, e.Id);
         var packed = new PackedScene();
         packed.Pack(root);
         Save(packed, Models + e.Id + ".scn");

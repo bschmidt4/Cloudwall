@@ -187,7 +187,9 @@
         { "item": "venom", "least": 2, "most": 5, "chance": 2 },
         { "item": "bear_fur", "least": 2, "most": 4, "chance": 2 },
         { "item": "water_flask", "chance": 1.5 },
-        { "item": "glider", "chance": 1 },
+        { "item": "glider", "chance": 0.6 },
+        { "item": "wing_glider", "chance": 0.4 },
+        { "item": "feather_glider", "chance": 0.3 },
         // How rare a find is: odd, relic or wonder.
         { "item": "found_blade", "chance": 0.72, "find": "odd" },
         { "item": "found_spear", "chance": 0.45, "find": "odd" },
@@ -223,7 +225,8 @@
       "of": [
         { "item": "cloud_silk", "least": 5, "most": 9, "chance": 20 },
         // A "relic" is better than what can be made. See "traits".
-        { "item": "silk_glider", "chance": 3, "relic": true },
+        { "item": "silk_glider", "chance": 2, "relic": true },
+        { "item": "streamer_glider", "chance": 1, "relic": true },
         { "item": "scale_vest", "chance": 3, "relic": true },
         { "item": "scale_cap", "chance": 3, "relic": true },
         { "item": "bear_cloak", "chance": 3, "relic": true },
@@ -358,7 +361,8 @@
         { "item": "strange_fruit", "chance": 2, "find": "wonder" },
         { "item": "sky_vest", "chance": 3, "relic": true },
         { "item": "sky_cap", "chance": 3, "relic": true },
-        { "item": "silk_glider", "chance": 3, "relic": true },
+        { "item": "silk_glider", "chance": 1.5, "relic": true },
+        { "item": "streamer_glider", "chance": 1.5, "relic": true },
         { "item": "iron_spear", "chance": 3, "relic": true },
         { "item": "iron_shield", "chance": 3, "relic": true },
         { "item": "bear_cloak", "chance": 3, "relic": true },
@@ -595,7 +599,7 @@
         "attack": { "damage": 14, "reach": 1.3, "ready": 0.5, "rest": 0.7, "chase": 60, "atNight": 2.2, "fearsFire": true, "packLeast": 2, "packMost": 3, "onlyAtNight": 0.6 } },
       "bear": { "health": 240, "walk": 1.2, "flee": 6.5, "alarm": 9, "gives": { "raw_meat": 6, "bear_fur": 3 },
         "lives": { "forest": 0.015, "mountains": 0.05 },
-        "attack": { "damage": 45, "reach": 2.2, "ready": 0.9, "rest": 1.5, "chase": 70, "breaks": true, "fearsFire": true } },
+        "attack": { "damage": 45, "reach": 2.2, "ready": 0.9, "rest": 1.7, "chase": 70, "breaks": true, "fearsFire": true } },
       "scorpion": { "health": 80, "walk": 0.8, "flee": 3.4, "alarm": 6, "gives": { "shell": 2, "venom": 1 },
         "lives": { "canyon": 0.12 },
         "attack": { "damage": 12, "reach": 2.3, "ready": 0.7, "rest": 1.5, "chase": 25, "poison": 24 } },
@@ -615,7 +619,13 @@
         "attack": { "damage": 14, "reach": 3.4, "ready": 0.75, "rest": 1.6, "chase": 25, "poison": 16 } },
       "lizard": { "health": 160, "walk": 1, "flee": 6, "alarm": 8, "gives": { "raw_meat": 3, "ember_hide": 2 },
         "lives": { "volcanic": 0.11 },
-        "attack": { "damage": 34, "reach": 2.1, "ready": 0.7, "rest": 1.3, "chase": 45 } }
+        "attack": { "damage": 34, "reach": 2.1, "ready": 0.75, "rest": 1.5, "chase": 45 } },
+      // They sit on islands and look like chests until someone touches them. A large one walks on long limbs, and a small one hops. What they drop is what
+      // they guarded.
+      "mimic": { "health": 230, "walk": 1.6, "flee": 5.2, "alarm": 10, "gives": {}, "lives": {},
+        "attack": { "damage": 36, "reach": 2.3, "ready": 1.05, "rest": 1.5, "chase": 35 } },
+      "snapper": { "health": 125, "walk": 1.4, "flee": 6, "alarm": 10, "gives": {}, "lives": {},
+        "attack": { "damage": 22, "reach": 1.3, "ready": 0.5, "rest": 0.9, "chase": 30 } }
     }
   },
   // How many seconds it takes until something bites, and how long there is to pull it out.
@@ -742,7 +752,7 @@
     "coin": "coin", "parties": 24, "returnMinutes": 40, "haltMinutes": 3, "purse": 120,
     "buysFor": 0.4, "wantedFor": 1.5, "relicFor": 3, "grudgeMinutes": 60, "wants": 4,
     "trader": { "health": 100, "walk": 1.8, "flee": 6 },
-    "guard": { "health": 220, "walk": 1.8, "flee": 6.6, "attack": { "damage": 26, "reach": 2.2, "ready": 0.55, "rest": 0.8, "chase": 60 } },
+    "guard": { "health": 220, "walk": 1.8, "flee": 6.6, "attack": { "damage": 26, "reach": 2.2, "ready": 0.6, "rest": 1, "chase": 60 } },
     "mule": { "health": 120, "walk": 1.8, "flee": 6.5 },
     // What they may have, and with which chance. "by" says who mostly sells it. Those have it much more often, and more of it the richer they
     // are, while the others hardly ever do. Nothing here can be asked for in a job.
@@ -781,6 +791,9 @@
       { "item": "harpoon", "least": 1, "most": 3, "chance": 0.12, "by": ["fishing"] },
       { "item": "toad_skin", "least": 1, "most": 4, "chance": 0.12, "by": ["remedies", "curios"] },
       { "item": "silk_glider", "chance": 0.05, "by": ["cloth"] },
+      { "item": "wing_glider", "chance": 0.12, "by": ["furs"] },
+      { "item": "feather_glider", "chance": 0.12, "by": ["curios"] },
+      { "item": "streamer_glider", "chance": 0.02, "by": ["cloth", "curios"] },
       { "item": "herb", "least": 3, "most": 10, "chance": 0.4, "by": ["remedies", "harvest"] },
       { "item": "venom", "least": 1, "most": 3, "chance": 0.12, "by": ["remedies", "curios"] }
     ],
@@ -821,11 +834,11 @@
   // stronger toward the edge of the land. All of them have a few coins.
   "bandits": {
     "bandit": { "health": 80, "walk": 1.6, "flee": 6.2, "alarm": 20, "gives": { "coin": 4 },
-      "attack": { "damage": 16, "reach": 2, "ready": 0.65, "rest": 1, "chase": 60 } },
+      "attack": { "damage": 16, "reach": 2, "ready": 0.7, "rest": 1.2, "chase": 60 } },
     "archer": { "health": 60, "walk": 1.6, "flee": 6, "alarm": 26, "gives": { "coin": 4, "arrow": 5 },
       "attack": { "damage": 14, "reach": 1.8, "ready": 1.1, "rest": 1.5, "chase": 60, "range": 32 } },
     "chief": { "health": 240, "walk": 1.6, "flee": 5.6, "alarm": 20, "gives": { "coin": 20 },
-      "attack": { "damage": 32, "reach": 2.5, "ready": 0.95, "rest": 1.3, "chase": 60, "breaks": true } },
+      "attack": { "damage": 32, "reach": 2.5, "ready": 0.95, "rest": 1.5, "chase": 60, "breaks": true } },
     // Others move into a camp this long after the last one there was killed, unless someone has built close by. "sizes" says who lives in
     // a small, a middling and a large one, and "loot" what is in its chest, which opens once all of them are dead.
     "camps": {
@@ -984,7 +997,8 @@
         { "item": "found_luck", "chance": 0.36, "find": "relic" },
         { "item": "iron_vest", "chance": 2, "relic": true },
         { "item": "grapple", "chance": 1.5 },
-        { "item": "silk_glider", "chance": 1 }
+        { "item": "silk_glider", "chance": 0.7 },
+        { "item": "streamer_glider", "chance": 0.3 }
       ] },
       // Who lives in a hideout on an island far out, and what is in their chest.
       "hideout": { "bandits": 5, "archers": 3, "chiefs": 1 },

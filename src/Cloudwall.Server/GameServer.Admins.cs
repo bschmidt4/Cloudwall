@@ -240,9 +240,9 @@ public sealed partial class GameServer
         LetGo(p);
         LetGoOfRope(p, p.Roped, p.Roped);
         // Leaving in the air is a flight like any other.
-        if (p.Flew && p.BestGlider >= 0)
+        if (p.Flew && p.Glider >= 0)
         {
-            p.Pack.Use(p.BestGlider);
+            p.Pack.Use(p.Glider);
             PackChanged(p);
         }
         p.Flew = false;

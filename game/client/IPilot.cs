@@ -16,6 +16,8 @@ public interface IPilot
     float? Pitch => null;
     /// <summary>Whether the pack should be open, or null if it doesn't matter.</summary>
     bool? WantsPack => null;
+    /// <summary>From where the camera looks at what instead of over their shoulder, or null.</summary>
+    (Vector3 From, Vector3 At)? Camera => null;
     /// <summary>Prints the result and returns the exit code.</summary>
     int Report();
 }

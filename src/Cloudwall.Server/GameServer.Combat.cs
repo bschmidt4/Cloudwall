@@ -21,14 +21,17 @@ public sealed partial class GameServer
 
     private static WeaponKind? WeaponOf(ServerPlayer p) => Deed.Handless(p.State.Now) ? null : p.Pack.KindIn(p.Hand)?.Weapon;
 
+    /// <summary>How someone strikes, with a weapon or their fists, or null with a tool or claws.</summary>
+    private static Strike? StrikeOf(ServerPlayer p) => WeaponOf(p) != null || p.State.Fists && !Deed.Handless(p.State.Now) ? p.State.Strike : null;
+
     /// <summary>What a blow with whatever is in hand does. Someone out of breath only does half as much.</summary>
     private float DamageOf(ServerPlayer p, CombatRules rules)
     {
         var weapon = WeaponOf(p);
         if (Deed.Beast(p.State.Now) is { } beast)
             return (beast switch { CreatureKind.Bear => 22f, CreatureKind.Wolf => 14f, _ => 1f }) * (p.Tired ? 0.5f : 1f) * Hits(p);
-        float damage = weapon?.Damage ?? (p.Pack.KindIn(p.Hand) is { Tool: not ToolKind.None } ? rules.ToolDamage : rules.FistDamage);
-        return damage * (weapon != null && p.State.Has(MoveFlags.Heavy) ? 2f : 1f) * (p.Tired ? 0.5f : 1f) * Hits(p) * (_options.Data.Cooking?.Strikes(p.Vitals.Effect, p.Vitals.Strength) ?? 1f);
+        float damage = (p.Pack.KindIn(p.Hand) is { Tool: not ToolKind.None } ? rules.ToolDamage : rules.FistDamage);
+        return (weapon?.DamageOf(p.State.Strike) ?? damage * (StrikeOf(p)?.Kind().Damage ?? 1f)) * (p.Tired ? 0.5f : 1f) * Hits(p) * (_options.Data.Cooking?.Strikes(p.Vitals.Effect, p.Vitals.Strength) ?? 1f);
     }
 
     /// <summary>Tells the movement code what someone can strike and guard with. A shield needs a hand that isn't busy.</summary>
@@ -36,11 +39,16 @@ public sealed partial class GameServer
     {
         // An animal has nothing in its hands, and someone who flies nothing to spare.
         var held = Deed.Handless(p.State.Now) ? null : p.Pack.KindIn(p.Hand);
-        byte swing = held?.Weapon?.Ticks ?? 0, draw = held?.Bow is not { } bow ? (byte)0 : bow.Gun || ArrowSlot(p, _options.Data.Items) >= 0 ? bow.Ticks : MoveState.NoArrow;
+        byte swing = held?.Weapon?.Ticks ?? (p.Pack.KindIn(p.Hand) == null ? Cloudwall.Shared.Sim.Strikes.FistTicks : (byte)0), draw = held?.Bow is not { } bow ? (byte)0 : bow.Gun || ArrowSlot(p, _options.Data.Items) >= 0 ? bow.Ticks : MoveState.NoArrow;
         // Or whoever drew a bow and took a sword instead would strike heavily at once.
         if ((swing, draw) != (p.State.SwingTicks, p.State.DrawTicks))
-            p.State.Windup = 0;
-        (p.State.SwingTicks, p.State.DrawTicks) = (swing, draw);
+        {
+            // Nor can anyone take back a strike like that.
+            if (p.State.Windup > 0 && p.State.SwingTicks > 0)
+                p.State.Rests = Math.Max(p.State.Rests, CombatRules.FlinchTicks);
+            (p.State.Windup, p.State.Falls, p.State.Next) = (0, 0, 0);
+        }
+        (p.State.SwingTicks, p.State.DrawTicks, p.State.Fists) = (swing, draw, held == null && swing > 0);
         (p.State.Spell, p.State.SpellCost, p.State.SpellReach, p.State.SpellRest) = held?.Spell is { } spell
             ? (spell.Does, (ushort)(spell.Cost * Locomotion.MaxStamina / 100), (byte)MathF.Round(10f * (spell.Does == Spell.Blink ? spell.Reach : spell.Does == Spell.Leap ? spell.Strength : 0f)), spell.RestTicks) : default;
         (p.State.Engine, p.State.EnginePush, p.State.EngineLasts) = held?.Engine is { } engine ? (engine.Does, (ushort)MathF.Round(engine.Push * 10f), (ushort)engine.Lasts) : default;
@@ -59,6 +67,12 @@ public sealed partial class GameServer
     /// <summary>Whether nothing hits them. Their time goes on however few inputs arrive from them, or holding some back would stretch this.</summary>
     private bool DodgesNow(ServerPlayer p) => p.State.Has(MoveFlags.Dodging) && CurrentTick - p.DodgeTick < CombatRules.DodgeTicks - CombatRules.DodgeEndTicks;
 
+    /// <summary>Whether they have just parried someone, so that nobody can hurt them.</summary>
+    private bool SafeNow(ServerPlayer p) => CurrentTick < p.SafeUntil;
+
+    /// <summary>They turned a blow aside. Parrying the next one starts this over.</summary>
+    private void Shield(ServerPlayer p) => p.SafeUntil = CurrentTick + CombatRules.SafeTicks;
+
     /// <summary>
     /// Works out what the other can do against a blow. That goes by what they do now and not by what the attacker saw, or lag
     /// would let blows through that were stopped in time.
@@ -67,7 +81,8 @@ public sealed partial class GameServer
     /// <param name="heavy">Whether it goes through a guard.</param>
     /// <param name="crush">How much more stamina than usual it costs to stop.</param>
     /// <param name="damage">What is left of it afterwards.</param>
-    private BlowResult Defend(Vector3 from, bool heavy, float crush, ServerPlayer target, ref float damage)
+    /// <param name="leak">How much of it gets past a weapon.</param>
+    private BlowResult Defend(Vector3 from, bool heavy, float crush, ServerPlayer target, ref float damage, float leak = CombatRules.WeaponGuardLeak)
     {
         ref var state = ref target.State;
         if (DodgesNow(target))
@@ -75,22 +90,28 @@ public sealed partial class GameServer
             damage = 0f;
             return BlowResult.Dodged;
         }
-        if (state.Guarded == 0 || !Faces(target, from))
+        bool guards = state.Guarded > 0 && Faces(target, from);
+        if (guards && state.Guarded <= CombatRules.ParryTicks && CurrentTick - target.GuardTick < CombatRules.ParryTicks)
+        {
+            damage = 0f;
+            return BlowResult.Parried;
+        }
+        if (SafeNow(target))
+        {
+            damage = 0f;
+            return BlowResult.Untouched;
+        }
+        if (!guards)
         {
             if (!Evades(target, from))
                 return BlowResult.Hit;
             damage = 0f;
             return BlowResult.Dodged;
         }
-        if (state.Guarded <= CombatRules.ParryTicks && CurrentTick - target.GuardTick < CombatRules.ParryTicks)
-        {
-            damage = 0f;
-            return BlowResult.Parried;
-        }
         bool shield = state.Guard == Guard.Shield;
         WearOut(target, shield ? target.Pack.SlotFor(WornOn.Arm) : target.Hand);
         state.Spend((int)((shield ? CombatRules.ShieldGuardCost * SteadyOf(target) : CombatRules.WeaponGuardCost) * crush));
-        damage *= heavy ? 0.5f : shield ? 0f : CombatRules.WeaponGuardLeak;
+        damage *= heavy ? 0.5f : shield ? 0f : leak;
         if (!heavy && !state.Has(MoveFlags.Exhausted))
             return BlowResult.Blocked;
         state.Daze(CombatRules.BrokenTicks);
@@ -121,19 +142,25 @@ public sealed partial class GameServer
         if (_options.Data.Combat is { } rules && !InPeace(target, rules) && !InPeace(attacker, rules))
         {
             float damage = DamageOf(attacker, rules);
-            result = Defend(attacker.World, WeaponOf(attacker) != null && attacker.State.Has(MoveFlags.Heavy), WeaponOf(attacker)?.Crush ?? 1f, target, ref damage);
+            var weapon = WeaponOf(attacker);
+            Strike? strike = StrikeOf(attacker);
+            var kind = (strike ?? default).Kind();
+            Vector3 way = (target.World - attacker.World) with { Y = 0f };
+            way = way.LengthSquared() > 0.01f ? Vector3.Normalize(way) : default;
+            result = Defend(attacker.World, weapon != null && attacker.State.Has(MoveFlags.Heavy), (weapon?.Crush ?? 1f) * (strike == null ? 1f : kind.Crush), target, ref damage, kind.Leak);
             if (result == BlowResult.Parried)
+            {
                 attacker.State.Daze(CombatRules.ParriedTicks);
+                Shield(target);
+                Shove(attacker, -way * CombatRules.ParryShove);
+            }
             if (Warded(target, ref damage))
                 result = BlowResult.Warded;
             Absorb(target, ref damage);
             killed = Hurt(target, damage, DeathCause.Slain, attacker.World, attacker);
-            if (result == BlowResult.Hit && !killed)
-            {
-                target.State.Flinch();
-                if (WeaponOf(attacker) != null && attacker.State.Has(MoveFlags.Heavy))
-                    target.State.Daze(CombatRules.HeavyHitTicks);
-            }
+            ShowBlow(new BlowNews(attacker.Id, 0, target.Id, 0, result, strike), target);
+            if (!killed)
+                Push(target, way, result, strike, weapon == null ? FistShove : 1f);
             WearTool(attacker);
             Tire(attacker);
             Stopped(target, result, attacker, null);
@@ -150,18 +177,99 @@ public sealed partial class GameServer
         Send(target.Peer, Delivery.Reliable);
     }
 
+    /// <summary>What a blow does to how someone stands: it pushes them, and whatever they were about to do is over.</summary>
+    private void Push(ServerPlayer p, Vector3 way, BlowResult result, Strike? strike, float hard = 1f)
+    {
+        if (p.God || result is not (BlowResult.Hit or BlowResult.Broken or BlowResult.Blocked))
+            return;
+        if (result == BlowResult.Hit)
+            p.State.Flinch();
+        if (strike is not { } with)
+            return;
+        var kind = with.Kind();
+        if (result == BlowResult.Hit)
+            p.State.Daze((byte)(kind.Reels * hard));
+        Shove(p, way * hard * (result == BlowResult.Blocked ? CombatRules.GuardShove : kind.Shove));
+    }
+
+    /// <summary>How much less than a weapon fists push.</summary>
+    private const float FistShove = 0.6f;
+
+    /// <param name="velocity">Along the axes of the world.</param>
+    private void Shove(ServerPlayer p, Vector3 velocity)
+    {
+        if (!p.Asleep && !p.State.Under(Spell.Stone))
+            p.State.Shove(Frames.At(p.State.Frame, CurrentTick).In(velocity));
+    }
+
+    /// <summary>Whether a blow that goes this far to the side touches something. Whatever is wider is touched sooner.</summary>
+    /// <param name="ahead">The cosine of the angle to its middle.</param>
+    private static bool InTheWay(float distance, float ahead, float wide, float radius) =>
+        ahead >= wide || ahead > 0f && distance * MathF.Sqrt(MathF.Max(0f, 1f - ahead * ahead)) < radius + 0.15f;
+
+    /// <summary>Whether a sweeping blow also hits someone whom it wasn't meant for: only whoever has a weapon up as well, and none of their own.</summary>
+    private bool Fights(ServerPlayer attacker, ServerPlayer other) =>
+        !other.Asleep && (other.State.Windup > 0 || other.State.Rests > 0 || other.State.Guarded > 0 || other.State.Stagger > 0) && !_book.SameClan(attacker.Key, other.Key);
+
+    /// <summary>A slash goes on through everyone else who fights in front of them.</summary>
+    /// <param name="hit">Whom it has hit already, or <paramref name="struck"/>.</param>
+    private void Sweep(ServerPlayer attacker, double view, Vector3 forward, float reach, float wide, List<ServerPlayer>? people, ServerPlayer? hit, WorldCreatures.Creature? struck)
+    {
+        const int most = 3;
+        // Whoever was parried does nothing any more.
+        if (attacker.State.Stagger > 0)
+            return;
+        int left = most;
+        foreach (var other in people ?? [])
+            if (other != hit && !other.Vitals.Dead && left-- > 0)
+            {
+                HitLanded?.Invoke(attacker.Id, other.Id);
+                Strike(attacker, other);
+                if (attacker.State.Stagger > 0)
+                    return;
+            }
+        foreach (uint id in attacker.Creatures.ToList())
+        {
+            if (left <= 0)
+                return;
+            // Those who go about their own business are left alone.
+            if (CreatureOf(id) is not { Mood: WorldCreatures.Mood.Hunting } c || c == struck || c.Party != null && c.Prey != attacker.Id)
+                continue;
+            Vector3 at = PlaceOf(c, view, CurrentTick), to = at - attacker.World;
+            var (radius, height) = ArrowFlight.SizeOf(c.Rules.Kind, c.Grown);
+            if (MathF.Abs(to.Y) > Locomotion.CapsuleHeight)
+                continue;
+            to.Y = 0f;
+            float middle = to.Length();
+            if (middle - radius + 0.3f > reach || middle > 0.3f && !InTheWay(middle, Vector3.Dot(to / middle, forward), wide, radius) || !Sees(attacker, at + new Vector3(0f, height / 2f, 0f)))
+                continue;
+            left--;
+            HitCreature(attacker, c);
+        }
+    }
+
+    /// <summary>Lets everyone near see a blow.</summary>
+    private void ShowBlow(in BlowNews news, ServerPlayer near, uint creature = 0)
+    {
+        _writer.Begin(MessageType.Blow);
+        news.Write(_writer);
+        foreach (var p in _byPeer.Values)
+            if (p == near || p.Id == news.By || p.Visible.ContainsKey(near.Id) || creature != 0 && p.Creatures.Contains(creature))
+                Send(p.Peer, Delivery.Reliable);
+    }
+
     /// <summary>A blow with fists or a tool costs breath once it lands on someone. Weapons cost it with every strike.</summary>
     private static void Tire(ServerPlayer attacker)
     {
-        if (WeaponOf(attacker) == null)
-            attacker.State.Spend(CombatRules.LightCost);
+        if (StrikeOf(attacker) == null)
+            attacker.State.Spend(CombatRules.FistCost);
     }
 
     /// <summary>Takes away health, and tells the player. Returns whether that killed them.</summary>
     /// <param name="from">Where it came from, if it did come from somewhere.</param>
     private bool Hurt(ServerPlayer p, float amount, DeathCause cause, Vector3? from = null, ServerPlayer? by = null)
     {
-        if (amount <= 0f || p.God || _options.Data.Combat is not { } rules)
+        if (amount <= 0f || p.God || _options.Data.Combat is not { } rules || by != null && by != p && cause is DeathCause.Slain or DeathCause.Blast && SafeNow(p))
             return false;
         // Nothing saves anyone from a deep fall or what else kills at once.
         if (amount < p.Vitals.Most && _options.Data.Cooking is { } cooking)

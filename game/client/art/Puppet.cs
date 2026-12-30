@@ -109,6 +109,19 @@ public partial class Puppet : Node3D
 
     /// <summary>How a bone is turned, as seen from the one it hangs on.</summary>
     public Quaternion Local(int bone) => bone < 0 ? Quaternion.Identity : _bones.GetBonePoseRotation(bone);
+    /// <summary>The same when it is at rest.</summary>
+    public Quaternion RestLocal(int bone) => bone < 0 ? Quaternion.Identity : _bones.GetBoneRest(bone).Basis.GetRotationQuaternion();
+
+    /// <summary>Turns a bone to how it should be as seen from outside.</summary>
+    public void Aim(int bone, Quaternion to, float share)
+    {
+        if (bone < 0 || share <= 0f)
+            return;
+        var parent = _bones.GetBoneParent(bone) is >= 0 and var p ? _bones.GetBoneGlobalPose(p).Basis.GetRotationQuaternion() : Quaternion.Identity;
+        var wanted = ((_up.Basis.GetRotationQuaternion() * parent).Inverse() * to).Normalized();
+        _bones.SetBonePoseRotation(bone, share >= 1f ? wanted : _bones.GetBonePoseRotation(bone).Slerp(wanted, share));
+    }
+
     /// <summary>Turns it some of the way to that.</summary>
     public void Mix(int bone, Quaternion to, float share)
     {
@@ -122,6 +135,13 @@ public partial class Puppet : Node3D
     public Transform3D PoseOf(int bone) => _up * _bones.GetBoneGlobalPose(bone);
     /// <summary>Where it is when it stands at rest.</summary>
     public Transform3D RestOf(int bone) => _up * _bones.GetBoneGlobalRest(bone);
+
+    /// <summary>Makes what hangs on a bone longer or shorter. Its second direction runs along it.</summary>
+    public void Squash(int bone, Vector3 size)
+    {
+        if (bone >= 0)
+            _bones.SetBonePoseScale(bone, size);
+    }
 
     /// <summary>Turns a bone, and all that hangs on it, around where it begins.</summary>
     public void Turn(int bone, Quaternion by)
