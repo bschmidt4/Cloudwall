@@ -10,9 +10,11 @@ public readonly record struct Paces(float Walk, float Trot, float Run);
 /// Chooses the clips of an animal: it walks, trots or runs so that its feet keep up with the ground, and while it stands it does something else now and then.
 /// The clips are made in art/moves.
 /// </summary>
-public sealed class Gaits(Puppet body, Paces paces, (string Clip, float Chance)[] whims, float calm = 11f)
+public sealed class Gaits(Puppet body, string model, Paces paces, (string Clip, float Chance)[] whims, float calm = 11f)
 {
     private readonly Random _dice = new();
+    private readonly Strides _strides = new(body, model, ["walk", "trot", "run", "stalk"]);
+    private float _reach = 1f;
     private string _clip = "";
     private float _until = float.MaxValue, _rate = 1f, _waits = float.MinValue, _pace;
     private bool _once;
@@ -71,9 +73,16 @@ public sealed class Gaits(Puppet body, Paces paces, (string Clip, float Chance)[
         if (_clip == "run")
             runs *= 0.88f;
         var (clip, usual) = _pace > runs ? ("run", paces.Run) : paces.Trot > 0f && _pace > trots ? ("trot", paces.Trot) : ("walk", paces.Walk);
-        float rate = _pace / usual;
-        // At full speed they reach further instead of only being quicker.
-        Loop(clip, Mathf.Clamp(rate > 1f ? Mathf.Pow(rate, clip == "run" ? 0.72f : 0.9f) : rate, 0.45f, clip == "run" ? 1.7f : 2.3f), 0.22f);
+        Keep(clip, _pace, usual);
+    }
+
+    /// <summary>Goes at some speed in one of its gaits, with steps that are as long and as quick as that takes.</summary>
+    /// <param name="usual">How fast the ground goes by in that clip, for those whose feet can't be measured.</param>
+    public void Keep(string clip, float speed, float usual)
+    {
+        float measured = _strides.PaceOf(clip), more = speed / (measured > 0f ? measured : usual);
+        _reach = measured > 0f ? Strides.Share(more) : 1f;
+        Loop(clip, Mathf.Clamp(more / _reach, 0.3f, 3f), 0.22f);
     }
 
     public void Rest(float delta, bool whims = true)
@@ -113,5 +122,6 @@ public sealed class Gaits(Puppet body, Paces paces, (string Clip, float Chance)[
         if (_once)
             delta = Mathf.Min(delta, Mathf.Max(0f, Mathf.Min(_until, body.LengthOf(_clip) - 0.01f) - body.Seconds) / Mathf.Max(0.01f, _rate));
         body.Step(delta);
+        _strides.Step(_clip, _reach, delta);
     }
 }

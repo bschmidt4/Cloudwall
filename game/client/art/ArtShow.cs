@@ -35,7 +35,7 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         switch (w[0])
         {
             case "horse" or "mule":
-                var horse = new HorseModel(Of(1).ToInt(), saddle: Of(3) == "saddle", mule: w[0] == "mule");
+                var horse = new HorseModel(Of(1).ToInt(), mule: w[0] == "mule", tame: Of(3) == "tame");
                 node.AddChild(horse);
                 _acts.Add((age, delta) => horse.Position = new Vector3(0, 0, Of(2) switch { "walk" => -2f, "run" => -9f, _ => 0f } * age));
                 _acts.Add((_, delta) => { horse.Step(delta, false); node.Position = -(node.Basis * horse.Position); });
@@ -175,7 +175,10 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
                 node.AddChild(grown);
                 break;
             default:
-                var beast = new BeastModel(Enum.Parse<CreatureKind>(w[0], true));
+                // The third says which color: #wolf/walk/0/17, or #wolf/walk/0/kind3
+                var beast = new BeastModel(Enum.Parse<CreatureKind>(w[0], true), Of(3).StartsWith("kind") ? 0u : (uint)Of(3).ToInt());
+                if (Of(3).StartsWith("kind"))
+                    beast.Wear(BeastCoat.Sort(Enum.Parse<CreatureKind>(w[0], true), Of(3)[4..].ToInt(), (uint)Of(3)[4..].ToInt() + 1));
                 node.AddChild(beast);
                 _acts.Add((_, delta) => beast.Step(delta, Of(1) switch { "walk" => 1.2f, "run" => 5f, _ => 0f }, Of(2).ToFloat()));
                 break;

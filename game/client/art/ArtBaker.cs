@@ -34,7 +34,7 @@ public partial class ArtBaker(string art, string only) : Node
     /// <param name="Tint">Multiplies the picture.</param>
     /// <param name="Skin">Whether its skin can have any color. Its picture then only keeps what is lighter or darker than the rest of it.</param>
     public sealed record Entry(string Id, string Kind, int Size = 128, float? Tall = null, float? Long = null, float? Wide = null, float[]? Turn = null, float[]? Pivot = null, float[]? Stretch = null,
-        string[]? Names = null, string[]? For = null, string? From = null, float[]? Cut = null, float[]? Tint = null, float Gray = 0f, float Contrast = 1f, string[]? Loops = null, float? Grip = null, float? Slim = null, float[]? Erase = null, bool Rests = false, bool Fits = false, bool Fill = false, float[]? Palms = null, bool Skin = false);
+        string[]? Names = null, string[]? For = null, string? From = null, float[]? Cut = null, float[]? Tint = null, float Gray = 0f, float Contrast = 1f, string[]? Loops = null, float? Grip = null, float? Slim = null, float[]? Erase = null, bool Rests = false, bool Fits = false, bool Fill = false, float[]? Palms = null, bool Skin = false, bool Coats = false, bool Hides = false);
 
     private static readonly JsonSerializerOptions Options = new() { PropertyNameCaseInsensitive = true, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
     private const string Textures = "res://assets/textures/", Models = "res://assets/models/";
@@ -696,6 +696,16 @@ public partial class ArtBaker(string art, string only) : Node
         var skins = All<MeshInstance3D>(scene).ToList();
         foreach (var skin in skins)
         {
+            if (e.Coats)
+            {
+                Coated(skin, e);
+                continue;
+            }
+            if (e.Hides)
+            {
+                Hidden(skin, e);
+                continue;
+            }
             var mesh = (ArrayMesh)skin.Mesh;
             for (int s = 0; s < mesh.GetSurfaceCount(); s++)
                 mesh.SurfaceSetMaterial(s, Painted(skin.GetActiveMaterial(s), e));
@@ -720,6 +730,59 @@ public partial class ArtBaker(string art, string only) : Node
         packed.Pack(root);
         Save(packed, Models + e.Id + ".scn");
         root.Free();
+    }
+
+    /// <summary>One of the pictures that belong to a model</summary>
+    private ImageTexture Map(Entry e, string name, int size)
+    {
+        var image = Image.LoadFromFile(Path.Combine(art, "raw", $"{e.Id}-{name}.png")) ?? throw new InvalidDataException($"there is no {name}");
+        image.Resize(size, size, Image.Interpolation.Lanczos);
+        image.GenerateMipmaps();
+        return ImageTexture.CreateFromImage(image);
+    }
+
+    /// <summary>A mesh of which each corner knows where it is while the animal stands at rest</summary>
+    private static ArrayMesh Remembering(Godot.Collections.Array arrays, Func<Vector3, Vector3> where, Material look)
+    {
+        arrays[(int)Mesh.ArrayType.Custom0] = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array().Select(where).SelectMany(v => new[] { v.X, v.Y, v.Z }).ToArray();
+        var made = new ArrayMesh();
+        made.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, flags: (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift));
+        made.SurfaceSetMaterial(0, look);
+        return made;
+    }
+
+    /// <summary>For animals that come in several colors, but keep what was painted on them. See art/moves/hides.py.</summary>
+    private void Hidden(MeshInstance3D skin, Entry e)
+    {
+        var mesh = (ArrayMesh)skin.Mesh;
+        if (mesh.GetSurfaceCount() != 1)
+            throw new InvalidDataException($"{e.Id} is made of {mesh.GetSurfaceCount()} pieces");
+        var picture = ((ShaderMaterial)Painted(skin.GetActiveMaterial(0), e)).GetShaderParameter("picture");
+        // It goes by the box around its corners, as hides.py does.
+        var arrays = mesh.SurfaceGetArrays(0);
+        var at = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        Vector3 low = at.Aggregate((a, b) => a.Min(b)), size = at.Aggregate((a, b) => a.Max(b)) - low;
+        skin.Mesh = Remembering(arrays, v => new Vector3(v.X / size.Z, (v.Y - low.Y) / size.Y, (v.Z - low.Z) / size.Z), Look.Material("hide", ("picture", picture), ("parts", Map(e, "hide", 512))));
+    }
+
+    /// <summary>For animals of which each has a coat of its own. That goes by where on the body something is, so each corner remembers where it is at rest.
+    /// Their hair comes in several pieces, of which some are shown.</summary>
+    private void Coated(MeshInstance3D skin, Entry e)
+    {
+        var was = (ArrayMesh)skin.Mesh;
+        var look = Look.Material("coat", ("paint", Map(e, "paint", e.Size)), ("parts", Map(e, "parts", e.Size)));
+        for (int s = 0; s < was.GetSurfaceCount(); s++)
+        {
+            var arrays = was.SurfaceGetArrays(s);
+            var made = Remembering(arrays, v => v, look);
+            string name = skin.GetActiveMaterial(s).ResourceName;
+            if (name == "painted")
+                skin.SetMeta("body", made);
+            else
+                skin.GetParent().AddChild(new MeshInstance3D { Name = name, Mesh = made, Skin = skin.Skin, Skeleton = skin.Skeleton, Transform = skin.Transform });
+        }
+        skin.Mesh = (ArrayMesh)skin.GetMeta("body");
+        skin.RemoveMeta("body");
     }
 
     /// <summary>Collects the clips of one body, and turns them to fit the bones of others.</summary>

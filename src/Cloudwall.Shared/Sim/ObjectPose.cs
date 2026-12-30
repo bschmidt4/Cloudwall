@@ -163,7 +163,7 @@ public readonly record struct ObjectForm(ObjectKind Kind, PropKind Tree = defaul
             ObjectKind.Boat => form.Variant < Hull.Kinds && details >> 16 == 0 && (byte)details == 0,
             ObjectKind.Camp => form.Variant < CampShape.Things && details >> 24 == 0 && (byte)details == 0 && (form.Size == 0 || CampShape.IsDyed(form.Variant) && (form.Size & 15) < Items.Find.Colors && form.Size >> 4 < Items.Find.Colors),
             ObjectKind.Flyer => details < FlyerKind.Seeds,
-            ObjectKind.Horse => form.Variant < MountShape.Coats && details >> 16 == 0 && (byte)details == 0,
+            ObjectKind.Horse => details >> 16 == 0 && (byte)details == 0,
             ObjectKind.Trunk => form.Tree <= PropKind.DeadTree && form.Variant < 3 && form.Size is >= 50 and <= 200 && details >> 24 == 0,
             _ => false,
         };

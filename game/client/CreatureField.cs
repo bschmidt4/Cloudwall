@@ -263,11 +263,11 @@ public partial class CreatureField(ClientSession session) : Node3D
             {
                 Node3D body = c.Kind switch
                 {
-                    CreatureKind.Horse => new HorseModel((int)(c.Id % MountShape.Coats), saddle: false),
-                    CreatureKind.Mule => new HorseModel(0, saddle: false, mule: true),
+                    CreatureKind.Horse => new HorseModel((int)(c.Id % MountShape.Coats)),
+                    CreatureKind.Mule => new HorseModel((int)(c.Id & 0xFFFFFF), mule: true),
                     CreatureKind.Trader or CreatureKind.Villager or CreatureKind.Guard or CreatureKind.Bandit or CreatureKind.Archer or CreatureKind.Chief => c.Looks is { } people ? Someone(people, c.Kind, c.Who, session.Data) : Person(c.Kind),
                     CreatureKind.Mimic or CreatureKind.Snapper => new MimicModel(c.Chest, c.Kind == CreatureKind.Snapper),
-                    _ => new BeastModel(c.Kind),
+                    _ => new BeastModel(c.Kind, c.Id),
                 };
                 // Strong ones can be told by their size.
                 var node = new Node3D { Scale = Vector3.One * c.Grown * (c.Home == null && c.Kind == CreatureKind.Chief ? 1.12f : 1f) };

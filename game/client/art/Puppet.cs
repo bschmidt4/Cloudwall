@@ -28,12 +28,15 @@ public partial class Puppet : Node3D
     {
         if (!Scenes.TryGetValue(model, out var scene))
             Scenes[model] = scene = GD.Load<PackedScene>($"res://assets/models/{model}.scn");
-        if (!Libraries.TryGetValue(moves, out var library))
+        bool fresh = !Libraries.TryGetValue(moves, out var library);
+        if (fresh)
             Libraries[moves] = library = Stay(GD.Load<AnimationLibrary>($"res://assets/models/{moves}-moves.res"));
         var root = scene.Instantiate<Node3D>();
         AddChild(root);
         _bones = (Skeleton3D)root.FindChild("Skeleton3D", true, false);
         _skins.AddRange(root.FindChildren("*", "MeshInstance3D", true, false).Cast<MeshInstance3D>());
+        if (fresh && moves == model + "-set")
+            Whole(library!, _bones);
         _player = new AnimationPlayer { CallbackModeProcess = AnimationMixer.AnimationCallbackModeProcess.Manual, PlaybackDefaultBlendTime = 0.18 };
         _bones.GetParent().AddChild(_player);
         _player.AddAnimationLibrary("", library);
@@ -42,6 +45,31 @@ public partial class Puppet : Node3D
         foreach (var skin in _skins)
             // Whatever it does, its limbs stay within this.
             skin.CustomAabb = new Aabb(new Vector3(-1.5f, -1f, -1.5f), new Vector3(3f, 4f, 3f));
+    }
+
+    /// <summary>
+    /// Lets every clip say where all bones are that any of them moves. Those that rest in a clip are left out of it, and would otherwise stay wherever
+    /// the clip before has put them.
+    /// </summary>
+    private static void Whole(AnimationLibrary library, Skeleton3D bones)
+    {
+        var clips = library.GetAnimationList().Select(n => library.GetAnimation(n)).ToList();
+        foreach (var type in new[] { Animation.TrackType.Position3D, Animation.TrackType.Rotation3D })
+            foreach (var path in clips.SelectMany(c => Enumerable.Range(0, c.GetTrackCount()).Where(t => c.TrackGetType(t) == type).Select(t => c.TrackGetPath(t))).DistinctBy(p => p.ToString()).ToList())
+            {
+                if (path.GetSubNameCount() == 0 || bones.FindBone(path.GetSubName(0)) < 0)
+                    continue;
+                var rest = bones.GetBoneRest(bones.FindBone(path.GetSubName(0)));
+                foreach (var clip in clips.Where(c => c.FindTrack(path, type) < 0))
+                {
+                    int track = clip.AddTrack(type);
+                    clip.TrackSetPath(track, path);
+                    if (type == Animation.TrackType.Position3D)
+                        clip.PositionTrackInsertKey(track, 0.0, rest.Origin);
+                    else
+                        clip.RotationTrackInsertKey(track, 0.0, rest.Basis.GetRotationQuaternion());
+                }
+            }
     }
 
     /// <summary>
@@ -104,6 +132,26 @@ public partial class Puppet : Node3D
 
     /// <summary>Moves the clip on. Whatever turns bones by hand comes after this, and then <see cref="Settle"/>.</summary>
     public void Step(float delta) => _player.Advance(delta);
+
+    /// <summary>Takes on how it is at one moment of a clip, without playing it.</summary>
+    public void Show(string clip, float at)
+    {
+        var tracks = _player.GetAnimation(clip);
+        for (int t = 0; t < tracks.GetTrackCount(); t++)
+        {
+            var path = tracks.TrackGetPath(t);
+            if (path.GetSubNameCount() == 0 || _bones.FindBone(path.GetSubName(0)) < 0)
+                continue;
+            int bone = _bones.FindBone(path.GetSubName(0));
+            if (tracks.TrackGetType(t) == Animation.TrackType.Rotation3D)
+                _bones.SetBonePoseRotation(bone, tracks.RotationTrackInterpolate(t, at));
+            else if (tracks.TrackGetType(t) == Animation.TrackType.Position3D)
+                _bones.SetBonePosePosition(bone, tracks.PositionTrackInterpolate(t, at));
+        }
+    }
+
+    /// <summary>Goes back to doing nothing.</summary>
+    public void Rest() => _bones.ResetBonePoses();
 
     public float LengthOf(string clip) => _player.HasAnimation(clip) ? (float)_player.GetAnimation(clip).Length : 0f;
 

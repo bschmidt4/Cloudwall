@@ -706,7 +706,7 @@ public sealed class GatherTests : IDisposable
     {
         Assert.Equal(ObjectForm.TrunkOf(Tree.Prop), ObjectForm.From((byte)ObjectKind.Trunk, ObjectForm.TrunkOf(Tree.Prop).Details));
         Assert.Null(ObjectForm.From((byte)(Enum.GetValues<ObjectKind>().Max() + 1), 0));
-        Assert.Null(ObjectForm.From((byte)ObjectKind.Horse, MountShape.Coats));
+        Assert.Null(ObjectForm.From((byte)ObjectKind.Horse, MountShape.Coats << 8));
         Assert.Null(ObjectForm.From((byte)ObjectKind.Boat, 1));
         Assert.Null(ObjectForm.From((byte)ObjectKind.Log, 5));
         Assert.Null(ObjectForm.From((byte)ObjectKind.Trunk, 0));

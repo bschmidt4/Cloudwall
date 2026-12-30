@@ -173,12 +173,12 @@ public partial class CharacterView : Node3D
             return;
         _rides = what;
         _mount?.QueueFree();
-        _mount = what is not { Driver: 0 } it ? null : it.Form.Kind switch { ObjectKind.Horse => new HorseModel(it.Form.Variant, saddle: true), ObjectKind.Flyer => new FlyerModel(it.Form.Flyer, saddle: true), _ => new BoatModel(it.Form.Boat) };
+        _mount = what is not { Driver: 0 } it ? null : it.Form.Kind switch { ObjectKind.Horse => new HorseModel(it.Form.Variant, tame: true), ObjectKind.Flyer => new FlyerModel(it.Form.Flyer, saddle: true), _ => new BoatModel(it.Form.Boat) };
         if (_mount != null)
             AddChild(_mount);
         (_mount as BoatModel)?.Show(what!.Value.Cargo);
         // Sitting, their hips are half a meter up already.
-        _seat = what == null ? 0f : what.Value.Form.Kind switch { ObjectKind.Horse => HorseModel.Back - 0.52f, ObjectKind.Flyer => FlyerModel.Back * what.Value.Form.Flyer.Size - Locomotion.FlyerBelow - 0.52f, _ => BoatModel.SeatOf(what.Value.Form.Boat) };
+        _seat = what == null ? 0f : what.Value.Form.Kind switch { ObjectKind.Horse => HorseModel.Seat - 0.52f, ObjectKind.Flyer => FlyerModel.Back * what.Value.Form.Flyer.Size - Locomotion.FlyerBelow - 0.52f, _ => BoatModel.SeatOf(what.Value.Form.Boat) };
         if (_mount is FlyerModel)
             _mount.Position = new Vector3(0, -Locomotion.FlyerBelow, 0);
         PlaceName();
@@ -493,7 +493,8 @@ public partial class CharacterView : Node3D
         foreach (var (arm, elbow, hand, side) in new[] { (_leftArm, _leftElbow, _leftHand, -1f), (_rightArm, _rightElbow, _rightHand, 1f) })
         {
             _body.Point(arm, elbow, new Vector3(side * 0.26f, -1f, -0.42f - 0.1f * _gives));
-            _body.Point(elbow, hand, new Vector3(side * -0.3f, -0.28f - 0.12f * _gives, -1f));
+            // On a horse they hold on to its mane.
+            _body.Point(elbow, hand, new Vector3(side * -0.3f, (_mount is HorseModel ? -0.42f : -0.28f) - 0.12f * _gives, -1f));
         }
     }
 
@@ -960,8 +961,15 @@ public partial class CharacterView : Node3D
             _wall = _wall.Lerp(went / way, 1f - Mathf.Exp(-10f * delta));
             _hauls = Mathf.PosMod(_hauls + way / (Haul * size), 1f);
         }
-        // The shoulders follow the hand that reaches.
-        _body.Turn(_chest, new Quaternion(Vector3.Up, -0.3f * Mathf.Cos(_hauls * Mathf.Tau) * _clings));
+        // The clip is of someone in the middle of a pull, who is bent and turned to one side. They face the wall instead, close to it, and look up a little.
+        foreach (int bone in _straight.AsSpan(0, 6))
+            _body.Straighten(bone, _clings);
+        _body.Settle(_straight[0], _clings);
+        // The shoulders follow the hand that reaches, and the hips the foot of the other side. Both sides do the same.
+        float turns = Mathf.Cos(_hauls * Mathf.Tau) * _clings;
+        _body.Turn(_straight[0], new Quaternion(Vector3.Back, -0.05f * turns) * new Quaternion(Vector3.Up, 0.07f * turns));
+        _body.Turn(_chest, new Quaternion(Vector3.Up, -0.2f * turns) * new Quaternion(Vector3.Back, 0.07f * turns));
+        _body.Turn(_straight[4], new Quaternion(Vector3.Up, 0.1f * turns) * new Quaternion(Vector3.Right, 0.22f * _clings));
         for (int i = 0; i < 4; i++)
         {
             bool hand = i < 2;
@@ -971,7 +979,7 @@ public partial class CharacterView : Node3D
             float along = Haul * Grips * (part < Grips ? 0.5f - reach : Mathf.SmoothStep(0f, 1f, reach = (part - Grips) / (1f - Grips)) - 0.5f);
             if (part >= Grips)
                 off = 0.13f * Mathf.Sin(reach * Mathf.Pi);
-            var at = new Vector3(side * (hand ? 0.25f : 0.17f) + _wall.X * along * 0.7f, (hand ? 1.33f : 0.45f) + _wall.Y * along, 0f) * size;
+            var at = new Vector3(side * (hand ? 0.25f : 0.17f) + _wall.X * along * 0.7f, (hand ? 1.5f : 0.45f) + _wall.Y * along, 0f) * size;
             float deep = 0.35f;
             if (Solid != null && IsInsideTree() && Solid(ToGlobal(at + new Vector3(0f, 0f, 0.1f)), ToGlobal(at + new Vector3(0f, 0f, -0.9f))) is { } found)
                 deep = Mathf.Clamp(-ToLocal(found).Z, 0.15f, 0.7f);

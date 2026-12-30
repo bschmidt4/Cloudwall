@@ -153,6 +153,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         var guise = args.Get("figure", "") switch { "woman" => Guise.Plain(Figure.Woman), "man" => Guise.Plain(Figure.Man), _ => JoinMenu.Chosen };
         AddChild(_self = new CharacterView(guise, "") { Visible = false });
         AddChild(_hud);
+        // For films
+        _hud.Visible = !args.Has("bare");
         AddChild(_atmosphere);
         AddChild(new Retro());
         AddChild(_downfall);
@@ -390,6 +392,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "cook" or "diner" ? new CookPilot(_session, role, OnKey, Prompt)
                     : role is "camper" or "neighbor" or "fireside" ? new FirePilot(_session, role)
                     : role == "looker" ? new LookPilot(args.Get("seconds", 20))
+                    : role == "herder" ? new HerdPilot(_session, args.Get("seconds", 50), args.Get("kinds", "horse"), args.Get("each", 7f), args.Get("away", 0), args.Get("coat", ""), args.Has("chases"))
+                    : role == "rideout" ? new RideOutPilot(_session, () => _self.Position, args.Get("seconds", 25), args.Get("outfit", 1), args.Get("side", 1f))
                     : role == "birder" ? new FlockPilot(_session, () => _birds, args.Get("seconds", 50), args.Has("follow"))
                     : role is "poser" or "painter" ? new PosePilot(_session, role, args.Get("outfit", 1), args.Get("place", 0), args.Get("wear", ""))
                     : role == "flyover" ? new FlyOverPilot(_session, args.Get("seconds", 40), args.Get("speed", 30f))

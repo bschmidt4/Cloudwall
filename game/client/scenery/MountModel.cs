@@ -7,13 +7,13 @@ using Godot;
 
 namespace Cloudwall.Game.Client.Scenery;
 
-/// <summary>A horse, wild or with a saddle, or a mule with its load. It looks along -Z, and its legs move with the ground below it.</summary>
+/// <summary>A horse, or a mule with its load. It looks along -Z, and its legs move with the ground below it.</summary>
 public partial class HorseModel : Node3D
 {
-    private static readonly Color[] Coats = [new(0.66f, 0.4f, 0.25f), new(1f, 0.8f, 0.52f), new(0.36f, 0.31f, 0.31f), new(1f, 0.99f, 0.96f)];
-
     /// <summary>How high its back is.</summary>
     public const float Back = 1.42f;
+    /// <summary>How high the hips of a rider are, who sits on the back and not in it.</summary>
+    public const float Seat = Back + 0.21f;
 
     private readonly Puppet _body = null!;
     private readonly Gaits _gaits = null!;
@@ -23,17 +23,19 @@ public partial class HorseModel : Node3D
     private bool _jumps, _dead, _known;
     private Vector3? _last;
 
-    public HorseModel() : this(0, false) { }
+    public HorseModel() : this(0) { }
 
-    public HorseModel(int coat, bool saddle, bool mule = false)
+    /// <param name="coat">Which of all coats it has. See <see cref="HorseCoat"/> and <see cref="BeastCoat"/>.</param>
+    /// <param name="tame">Whether it belongs to someone, who may have plaited or cut its hair.</param>
+    public HorseModel(int coat, bool mule = false, bool tame = false)
     {
         AddChild(_body = mule ? new Puppet("mule", "mule-set") : new Puppet("horse", "horse-set"));
-        _gaits = new Gaits(_body, mule ? new(1.29f, 3.39f, 4.89f) : new(1.18f, 3.13f, 4.01f), [("eat", 4f), ("idle2", 1f), ("low", 1f)], 7f);
+        _gaits = new Gaits(_body, mule ? "mule" : "horse", mule ? new(1.29f, 3.39f, 4.89f) : new(1.18f, 3.13f, 4.01f), [("eat", 4f), ("idle2", 1f), ("low", 1f)], 7f);
         _stood = _body.PoseOf(_back = _body.Bone("spine2")).Origin;
-        if (!mule)
-            _body.Shade("tint", Coats[coat % Coats.Length]);
-        if (saddle)
-            _body.Attach(_back).AddChild(Arts.Model("saddle", new Vector3(0, Back - 0.7f, 0f), scale: 0.78f));
+        if (mule)
+            BeastCoat.Of(CreatureKind.Mule, (uint)coat).Put(_body);
+        else
+            HorseCoat.Of(coat).Put(_body, tame);
     }
 
     /// <summary>How far its back is from where it is while it stands, for whoever sits on it.</summary>

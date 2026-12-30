@@ -44,13 +44,17 @@ public partial class BeastModel : Node3D
 
     public BeastModel() : this(CreatureKind.Wolf) { }
 
-    public BeastModel(CreatureKind kind)
+    /// <param name="coat">Each number has a color of its own. See <see cref="BeastCoat"/>.</param>
+    public BeastModel(CreatureKind kind, uint coat = BeastCoat.Usual)
     {
         (_kind, _habits) = (kind, HabitsOf(kind));
         AddChild(_bones = new Puppet(_habits.Model, _habits.Model + "-set"));
-        _gaits = new Gaits(_bones, _habits.Paces, _habits.Whims, _habits.Calm);
+        Wear(BeastCoat.Of(kind, coat));
+        _gaits = new Gaits(_bones, _habits.Model, _habits.Paces, _habits.Whims, _habits.Calm);
         (_neck, _head) = (_bones.Bone("neck1") is >= 0 and var neck ? neck : _bones.Bone("neck"), _bones.Bone("head"));
     }
+
+    public void Wear(BeastCoat coat) => coat.Put(_bones);
 
     /// <summary>Those that are only drawn as an animal, and do nothing but run around.</summary>
     /// <param name="speed">In meters per second.</param>
@@ -115,7 +119,7 @@ public partial class BeastModel : Node3D
                     _gaits.Loop("guards");
                     break;
                 case Stance.Lurks when moving && _bones.Has("stalk"):
-                    _gaits.Loop("stalk", Mathf.Clamp(speed / _habits.Paces.Walk, 0.5f, 2f));
+                    _gaits.Keep("stalk", speed, _habits.Paces.Walk);
                     break;
                 case Stance.Lurks when !moving:
                     if (_bones.Has("lurk"))

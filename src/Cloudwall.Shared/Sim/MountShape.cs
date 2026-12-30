@@ -8,8 +8,8 @@ namespace Cloudwall.Shared.Sim;
 /// </summary>
 public static class MountShape
 {
-    /// <summary>How many coats a horse can have.</summary>
-    public const int Coats = 4;
+    /// <summary>How many coats a horse can have. Each is another number that fits into a byte.</summary>
+    public const int Coats = 256;
     private static readonly Vector3 Horse = new(0.7f, 1.6f, 2.2f), Flyer = new(1.1f, 1.3f, 2.4f);
 
     public static Vector3 SizeOf(in ObjectForm form) => form.Kind switch { ObjectKind.Boat => form.Hull.Size, ObjectKind.Flyer => Flyer, _ => Horse };
