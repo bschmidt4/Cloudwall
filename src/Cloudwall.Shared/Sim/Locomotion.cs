@@ -266,7 +266,7 @@ public static partial class Locomotion
 
         if (s.Burden.Rides())
         {
-            Ride(ref s, direction, (input.Buttons & Buttons.Sprint) != 0 && move != Vector2.Zero, (input.Buttons & Buttons.Jump) != 0, ref feet, surface, flow, world, frames, tick);
+            Ride(ref s, direction, (input.Buttons & Buttons.Sprint) != 0 && move != Vector2.Zero, ref feet, surface, flow, world, frames, tick);
             KeepOffShips(ref s, !fell, start, ref feet, world, frames, tick);
             s.Position = feet - frameOrigin;
             frames.Reframe(ref s, tick, world);

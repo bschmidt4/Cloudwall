@@ -110,7 +110,7 @@ public sealed class RideOutPilot(ClientSession session, Func<Vector3> where, int
             }
             heading = Along(heading);
             looks = Mathf.LerpAngle(looks, heading, 0.12f);
-            yield return (new Vector2(0, 1), looks, i > 30 * 7 ? Buttons.Sprint | (i % 160 == 0 ? Buttons.Jump : 0) : Buttons.None);
+            yield return (new Vector2(0, 1), looks, i > 30 * 7 ? Buttons.Sprint : Buttons.None);
         }
     }
 

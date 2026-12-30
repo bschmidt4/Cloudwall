@@ -18,9 +18,9 @@ public static partial class Locomotion
     /// <summary>What a horse or a boat with someone on it takes up. More than someone on foot, so that no horse fits through a door.</summary>
     public const float RiderRadius = 0.6f, RiderHeight = 2.5f;
 
-    /// <summary>One tick of someone on a horse or in a boat. They can't do anything else there.</summary>
+    /// <summary>One tick of someone on a horse or in a boat. They can't do anything else there, and horses don't jump.</summary>
     /// <param name="fast">Whether they are in a hurry.</param>
-    private static void Ride(ref MoveState s, Vector3 direction, bool fast, bool jump, ref Vector3 feet, float surface, Vector3 flow, ICollisionWorld narrow, FrameTable frames, double tick)
+    private static void Ride(ref MoveState s, Vector3 direction, bool fast, ref Vector3 feet, float surface, Vector3 flow, ICollisionWorld narrow, FrameTable frames, double tick)
     {
         const float dt = SimConfig.TickDelta;
         // Whoever only sits in a boat goes where it goes.
@@ -54,12 +54,6 @@ public static partial class Locomotion
             float speed = (boat ? BeachedSpeed : team ? TeamSpeed : fast ? GallopSpeed : TrotSpeed) * (road ? RoadSpeed : 1f)
                 * WadeFactor(boat || !(surface > feet.Y) ? 0f : surface - feet.Y);
             horizontal = Approach(horizontal, direction * (speed * s.PaceOn(road)), (grounded ? HorseAcceleration * (moving ? 1f : 1.6f) : AirAcceleration) * dt);
-            if (jump && !team && !boat && grounded)
-            {
-                vertical = JumpSpeed;
-                grounded = false;
-                s.AirTicks = byte.MaxValue;
-            }
             if (grounded)
             {
                 vertical = 0f;

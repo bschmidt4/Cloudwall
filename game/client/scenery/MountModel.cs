@@ -17,6 +17,7 @@ public partial class HorseModel : Node3D
 
     private readonly Puppet _body = null!;
     private readonly Gaits _gaits = null!;
+    private readonly Hanging _tail = null!;
     private readonly int _back;
     private readonly Vector3 _stood;
     private float _flinches, _leans, _faced, _lands;
@@ -31,6 +32,7 @@ public partial class HorseModel : Node3D
     {
         AddChild(_body = mule ? new Puppet("mule", "mule-set") : new Puppet("horse", "horse-set"));
         _gaits = new Gaits(_body, mule ? "mule" : "horse", mule ? new(1.29f, 3.39f, 4.89f) : new(1.18f, 3.13f, 4.01f), [("eat", 4f), ("idle2", 1f), ("low", 1f)], 7f);
+        _tail = new Hanging(_body, "Tail");
         _stood = _body.PoseOf(_back = _body.Bone("spine2")).Origin;
         if (mule)
             BeastCoat.Of(CreatureKind.Mule, (uint)coat).Put(_body);
@@ -84,13 +86,13 @@ public partial class HorseModel : Node3D
             return;
         float speed = moved / delta;
         _flinches -= delta;
-        // Small bumps in the ground are no jumps.
+        // Horses don't jump. Only one that falls off something stretches out, and bumps in the ground are none of that.
         _lands = air ? _lands + delta : 0f;
         if (_dead || lies)
             _gaits.Once("dies");
-        else if (air && _lands > 0.08f)
+        else if (air && _lands > 0.35f)
         {
-            // It pushes off, stretches out, and stays that way until there is ground again.
+            // It stays that way until there is ground again.
             _gaits.Once("leap", 1.25f, 0.4f, 0.92f, 0.12f, again: !_jumps);
             _jumps = true;
         }
@@ -102,6 +104,7 @@ public partial class HorseModel : Node3D
         _gaits.Step(delta);
         _leans = Mathf.Lerp(_leans, Mathf.Clamp(spin * _gaits.Pace * 0.012f, -0.15f, 0.15f), 1f - Mathf.Exp(-5f * delta));
         _body.Rotation = new Vector3(0, 0, _leans);
+        _tail.Step(now, faces, delta, leaps: false);
         _body.Settle();
         Sways = _body.Basis * _body.PoseOf(_back).Origin - _stood;
     }

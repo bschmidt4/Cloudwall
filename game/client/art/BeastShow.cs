@@ -45,7 +45,7 @@ public partial class BeastShow(string folder, string id) : Node3D
         };
         Part[] goes = [new("stands", 3f, Stance.Free), new("walks", 3.5f, Stance.Free, walk), new(rides ? "trots" : "runs", 2.5f, Stance.Free, rides ? 3.4f : flee * 0.6f), new("runs", 3f, Stance.Free, flee), new("stands", 1.2f, Stance.Free)];
         Part[] fights = [new("warns", 1.3f, Stance.Warns), new("strikes", 0.75f, Stance.Readies), new("strikes", 0.8f, Stance.Strikes), new("rests", 1.2f, Stance.Rests)];
-        _parts = climbs ? [new("waits", 1f, Stance.Free), new("climbs up", 4f, Stance.Free, 1.4f), new("waits", 1f, Stance.Free), new("climbs aside", 2.5f, Stance.Free, 1.2f), new("climbs down", 2.5f, Stance.Free, 1.2f), new("waits", 1f, Stance.Free)] : ridden ? [.. goes, new("jumps", 0.9f, Stance.Free, 9f), .. goes[1..]] : [.. goes, .. fierce ? fights : [], new("is hit", 1.6f, Stance.Free), new("dies", 2.6f, Stance.Free)];
+        _parts = climbs ? [new("waits", 1f, Stance.Free), new("climbs up", 4f, Stance.Free, 1.4f), new("waits", 1f, Stance.Free), new("climbs aside", 2.5f, Stance.Free, 1.2f), new("climbs down", 2.5f, Stance.Free, 1.2f), new("waits", 1f, Stance.Free)] : ridden ? [.. goes, .. goes[1..]] : [.. goes, .. fierce ? fights : [], new("is hit", 1.6f, Stance.Free), new("dies", 2.6f, Stance.Free)];
         var lines = Image.CreateEmpty(128, 128, true, Image.Format.Rgb8);
         for (int y = 0; y < 128; y++)
             for (int x = 0; x < 128; x++)

@@ -123,7 +123,7 @@ public sealed class RideTests
     }
 
     [Fact]
-    public void Riders_jump_but_not_with_a_cart_or_a_boat()
+    public void Nobody_jumps_with_what_they_ride()
     {
         float Highest(Burden burden, ICollisionWorld world)
         {
@@ -136,7 +136,7 @@ public sealed class RideTests
             }
             return top;
         }
-        Assert.InRange(Highest(Burden.Horse, new Flat()), 0.8f, 2f);
+        Assert.Equal(0f, Highest(Burden.Horse, new Flat()), 2);
         Assert.Equal(0f, Highest(Burden.Team, new Flat()), 2);
         Assert.Equal(0f, Highest(Burden.Boat, new Flat()), 2);
     }
