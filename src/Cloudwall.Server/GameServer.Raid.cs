@@ -258,7 +258,7 @@ public sealed partial class GameServer
             _inTheWay.Clear();
             _grid.Query(middle, kind.HurtReach + 2f, _inTheWay);
             foreach (uint id in _inTheWay.ToList())
-                if (TryPerson(id, out var p) && !InPeace(p, combat))
+                if (TryPerson(id, out var p) && !InPeace(p, combat) && (p == charge.By || !SafeNow(p)))
                 {
                     Vector3 body = p.World with { Y = Math.Clamp(middle.Y, p.World.Y, p.World.Y + Locomotion.CapsuleHeight) }, chest = p.World + new Vector3(0f, 1f, 0f);
                     float share = BlastKind.ShareAt(Vector3.Distance(body, middle), kind.HurtReach), harm = kind.Hurts * share;

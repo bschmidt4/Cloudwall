@@ -38,8 +38,12 @@ public sealed partial class TownPlan
             return true;
         }
         for (int i = 0; i < 8 && !Pitch(_room > 34f ? 5f : 4.2f, start + MathF.PI + (i + 1) / 2 * (i % 2 == 0 ? 0.12f : -0.12f), square + 0.8f, true); i++) { }
-        for (int i = 0; i < 200 && _lay != null && _houses == 0; i++)
+        for (int i = 0; i < (_crafted ? 400 : 200) && _lay != null && _houses == 0; i++)
+        {
+            _house = _steep = i >= 200;
             Pitch(_dice.Between(2.7f, 4f), _dice.Between(0f, MathF.Tau), _dice.Between(square + 0.8f, _room - 5f), true);
+        }
+        _house = _steep = false;
         Raise(start);
         for (float ring = square + 0.8f; ring < _room - 6f; ring += 9.5f)
             for (float angle = _dice.Between(0f, 1f), end = angle + MathF.Tau; angle < end;)
@@ -127,7 +131,7 @@ public sealed partial class TownPlan
         int tombs = 1 + (int)(_room / 15f);
         for (int i = 0; i < tombs; i++)
             Scatter(new Vector2(3.4f, 4.2f), 1.2f, m => Temple(m, new Vector2(6f, 7.6f), stone, chest: true), 60, 0.3f, faces: ToMiddle);
-        for (int i = 0; i < 40; i++)
+        for (int i = _crafted ? 34 : 0; i < 40; i++)
         {
             int across = 2 + _dice.Next(4), along = 2 + _dice.Next(3);
             bool fenced = _dice.Next(3) == 0;
@@ -457,7 +461,8 @@ public sealed partial class TownPlan
                     break;
             }
         Square(court, square, Stuff.Cobbles, stone.Rock);
-        On(new Plot(court, default, start + MathF.PI / 8f), 0f).Drum(0f, -0.3f, 0f, square * 1.25f, 0.37f, Stuff.Carved, Vector3.Lerp(stone.Rock, stone.Accent, 0.4f), solid: false);
+        if (!_crafted)
+            On(new Plot(court, default, start + MathF.PI / 8f), 0f).Drum(0f, -0.3f, 0f, square * 1.25f, 0.37f, Stuff.Carved, Vector3.Lerp(stone.Rock, stone.Accent, 0.4f), solid: false);
         Pave(Stuff.Cobbles, stone.Rock * 0.95f);
         Whole(On(new Plot(court, new Vector2(1.5f), start))).Show(Kit.Orrery, stone, tall: 3.4f).Drum(0f, -0.3f, 0f, 3f, 3.6f, Stuff.Carved, stone.Rock);
         for (int i = _room > 32f ? 3 : 2; i > 0; i--)
@@ -566,7 +571,7 @@ public sealed partial class TownPlan
     }
 
     /// <summary>Time leaves these alone, or nobody would know what they were.</summary>
-    private static Mason Whole(Mason m) => new(m.Yard, new Mason.Job(m.Its.Dice, m.Its.Noise) { Middle = m.Its.Middle, Turn = m.Its.Turn, Half = m.Its.Half }, m.Place(Vector3.Zero), m.Facing);
+    private static Mason Whole(Mason m) => new(m.Yard, new Mason.Job(m.Its.Dice, m.Its.Noise) { Middle = m.Its.Middle, Turn = m.Its.Turn, Half = m.Its.Half, Rich = m.Its.Rich }, m.Place(Vector3.Zero), m.Facing);
 
     private void Colossus(Mason m, float size, Style style)
     {

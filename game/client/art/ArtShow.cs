@@ -242,6 +242,13 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
         else
             person.Hold(Of(5), _data);
         string does = w.Length > 1 ? w[1] : "";
+        // "glide-Bat" hangs from that kind of wing.
+        if (does.StartsWith("glide-"))
+            {
+                (person.Wing, does) = (Enum.Parse<Scenery.GliderForm>(does[6..]), "glide");
+                // The wings are wider than the usual picture.
+                person.Scale = Vector3.One * 0.8f;
+            }
         if (w.Length > 6)
             person.Under(Enum.Parse<Shared.Sim.Spell>(w[6]));
         if (does == "ride")

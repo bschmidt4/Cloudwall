@@ -14,6 +14,13 @@ uniform vec4 turf = vec4(0.085, 0.165, 0.029, 1.0);
 // Where fires burn there for good in red, and how close lava is in green, with how many meters the picture is wide
 uniform sampler2D scorch : filter_linear, repeat_disable, hint_default_black;
 uniform float scorch_span = 0.0;
+// How far around the middle a volcano has burned the ground, or 0 without one
+uniform float burned = 0.0;
+// What shines there at night, and how much moss grows on steep rock
+uniform vec3 gleam = vec3(0.0);
+uniform float moss = 0.0;
+// A shaft in the middle: how wide it is, and how deep
+uniform vec2 shaft = vec2(0.0);
 // The vertices of the land say where a road is in red, and where water is that is too far away to be drawn in green.
 varying vec3 world;
 varying vec3 up;
@@ -42,7 +49,7 @@ void fragment() {
 	if (rides) {
 		if (region < 4) some[region] = 1.0; else more[region - 4] = 1.0;
 		if (patches >= 0) {
-			float part = smoothstep(0.45, 0.55, vnoise(world.xz * 0.028 + 11.0) * 0.75 + vnoise(world.xz * 0.13) * 0.25);
+			float part = smoothstep(0.40, 0.60, vnoise(world.xz * 0.028 + 11.0) * 0.70 + vnoise(world.xz * 0.13) * 0.18 + vnoise(world.xz * 0.9) * 0.12);
 			some *= 1.0 - part;
 			more *= 1.0 - part;
 			if (patches < 4) some[patches] += part; else more[patches - 4] += part;
@@ -53,25 +60,29 @@ void fragment() {
 		more = land_at(uv, MORE_REGIONS);
 		marks = land_at(uv, MARKS);
 	}
-	vec3 c = ground_of(pictures, world.xz, dx.xz, dy.xz, some, more, far);
+	vec3 c = rides ? island_ground(pictures, world.xz, dx.xz, dy.xz, some, more, far) : ground_of(pictures, world.xz, dx.xz, dy.xz, some, more, far);
 	// Large lighter and darker patches, as if painted onto the corners
 	c *= mix(0.72, 1.22, smoothstep(0.2, 0.8, broad));
 	// Bare soil where it gets steep, and rock where it is steeper still
 	float soil = smoothstep(0.15, 0.22, steep) * (1.0 - clamp(more.x + more.w + some.w, 0.0, 1.0));
 	if (soil > 0.01)
-		c = mix(c, laid(pictures, world.xz, dx.xz, dy.xz, SOIL, 3.5, far), soil * 0.85);
+		c = mix(c, rides ? strewn(pictures, world.xz, dx.xz, dy.xz, SOIL, 3.5, far) : laid(pictures, world.xz, dx.xz, dy.xz, SOIL, 3.5, far), soil * 0.85);
 	float cliff = smoothstep(0.28, 0.36, steep);
 	if (cliff > 0.01) {
 		bool sideways = abs(up.x) > abs(up.z);
 		vec2 p = vec2(sideways ? world.z : world.x, -world.y);
 		vec2 px = vec2(sideways ? dx.z : dx.x, -dx.y), py = vec2(sideways ? dy.z : dy.x, -dy.y);
-		c = mix(c, rides ? laid(pictures, p, px, py, ISLAND_ROCK, 7.0, far) : rock_of(pictures, p, px, py, some, more, far), cliff);
+		c = mix(c, rides ? strewn(pictures, p, px, py, ISLAND_ROCK, 7.0, far * 0.4) : rock_of(pictures, p, px, py, some, more, far), cliff);
 	}
 	if (rides && earth.a > 0.0)
-		c = mix(c, min(dot(c, vec3(0.3, 0.6, 0.1)) * 2.5, 0.62) * earth.rgb, earth.a);
+		c = mix(c, min(dot(c, vec3(0.3, 0.6, 0.1)) * 2.5, 0.62) * earth.rgb, earth.a * (1.0 - 0.8 * cliff));
+	if (moss > 0.0) {
+		float grown = smoothstep(0.50, 0.68, vnoise(vec2(world.x + world.z, world.y * 0.45) * 0.42) * 0.65 + vnoise(vec2(world.x - world.z, world.y * 0.8) * 1.5) * 0.35 + up.y * 0.28) * cliff * moss;
+		c = mix(c, turf.rgb * (0.45 + 0.9 * vnoise(vec2(world.x - world.z, world.y) * 5.0)), grown * 0.88);
+	}
 	float snow = (rides ? marks.a : snow_at(world.y, n, marks.a)) * (1.0 - smoothstep(0.36, 0.5, steep));
 	if (snow > 0.01)
-		c = mix(c, laid(pictures, world.xz, dx.xz, dy.xz, SNOW, 6.0, far), smoothstep(0.35, 0.65, snow));
+		c = mix(c, rides ? strewn(pictures, world.xz, dx.xz, dy.xz, SNOW, 6.0, far) : laid(pictures, world.xz, dx.xz, dy.xz, SNOW, 6.0, far), smoothstep(0.35, 0.65, snow));
 	float road = 0.0;
 	if (!rides)
 		road = smoothstep(0.38, 0.62, COLOR.r + (n - 0.5) * 0.5 * smoothstep(0.02, 0.3, COLOR.r) * (1.0 - smoothstep(0.75, 1.0, COLOR.r)));
@@ -94,6 +105,9 @@ void fragment() {
 			meadow = lawn * (1.0 - among);
 		}
 	}
+	// It is dark inside of rocks.
+	if (rides)
+		c *= COLOR.r;
 	if (!rides) {
 		// Old roads, trodden into whatever is there
 		if (road > 0.01)
@@ -127,6 +141,37 @@ void fragment() {
 		c = mix(c, vec3(0.022, 0.02, 0.019) * (0.6 + 0.8 * vnoise(world.xz * 9.0)), black * 0.92);
 		meadow *= 1.0 - black;
 		EMISSION += vec3(1.0, 0.24, 0.03) * max(hot.r, hot.g * 0.7) * black * smoothstep(0.78, 1.02, vnoise(world.xz * 9.0) * 0.8 + vnoise(world.xz * 2.1 + TIME * 0.25) * 0.4) * 0.9;
+	}
+	// How far down in a shaft it is, from 0 to 1. Each layer of rock has a color of its own.
+	float down = shaft.y > 0.0 && length(world.xz) < shaft.x * 1.15 ? clamp((-world.y - 2.0) / shaft.y, 0.0, 1.0) : 0.0;
+	if (down > 0.0) {
+		float wavy = world.y + 1.6 * vnoise(world.xz * 0.12), layer = floor(wavy * 0.42);
+		float band = 0.72 + 0.6 * hash21(vec2(layer, 3.0));
+		vec3 deep = mix(mix(vec3(1.15, 0.92, 0.72), vec3(0.62, 0.95, 0.72), smoothstep(0.25, 0.42, down)), vec3(0.62, 0.58, 1.05), smoothstep(0.6, 0.78, down));
+		vec3 stone = vec3(dot(c, vec3(0.3, 0.6, 0.1))) * deep * mix(1.0, band, max(cliff, 0.35));
+		c = mix(c, stone * mix(1.5, 0.55, down), smoothstep(0.0, 0.12, down));
+		meadow *= 1.0 - smoothstep(0.0, 0.1, down);
+	}
+	if (gleam.r + gleam.g + gleam.b > 0.0) {
+		// Threads in the ground, and small lights between them
+		float dark = max(shaft.y > 0.0 ? 0.0 : 1.0 - smoothstep(0.5, 0.95, cloud_shade), smoothstep(0.35, 0.85, down));
+		if (dark > 0.01) {
+			vec2 p = up.y > 0.6 ? world.xz : vec2(world.x + world.z, world.y);
+			float thread = 1.0 - smoothstep(0.0, 0.05, abs(vnoise(p * 0.55) + vnoise(p * 1.9) * 0.25 - 0.62));
+			vec2 cell = floor(p * 1.6);
+			vec2 off = fract(p * 1.6) - 0.25 - 0.5 * vec2(hash21(cell), hash21(cell + 7.0));
+			float spot = step(0.62, hash21(cell + 3.0)) * (1.0 - smoothstep(0.03, 0.13, length(off)));
+			EMISSION += gleam * dark * (thread * 0.35 * smoothstep(0.35, 0.7, vnoise(p * 0.11 + 40.0)) + spot * 0.9) * (0.75 + 0.25 * sin(TIME * 0.8 + p.x * 0.4 + p.y * 0.3)) * COLOR.r;
+		}
+	}
+	if (burned > 0.0) {
+		// Black at the top, with tongues that reach down, and it glows close to the crater
+		float away = length(world.xz) / burned, turn = atan(world.z, world.x);
+		float ash = 1.0 - smoothstep(0.42, 0.72, away + (vnoise(vec2(turn * 5.0 + 20.0, away * 2.0)) - 0.5) * 0.5 + (n - 0.5) * 0.12);
+		c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))) * vec3(0.30, 0.27, 0.27) + vec3(0.008, 0.006, 0.006), ash * 0.93);
+		meadow *= 1.0 - ash;
+		float near = 1.0 - smoothstep(0.10, 0.27, away);
+		EMISSION += vec3(1.0, 0.22, 0.03) * near * smoothstep(0.62, 0.8, vnoise(world.xz * 0.9) * 0.6 + vnoise(world.xz * 2.7 + TIME * 0.1) * 0.4) * 1.6;
 	}
 	ALBEDO = c;
 	ROUGHNESS = 1.0;

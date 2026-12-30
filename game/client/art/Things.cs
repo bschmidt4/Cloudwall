@@ -148,7 +148,7 @@ public static class Things
         "trout" => Fish(0.42f, Colors.White), "carp" => Fish(0.48f, new Color(1.25f, 1.02f, 0.6f)), "moonfin" => Fish(0.4f, new Color(0.7f, 1.25f, 1.5f), 0.5f),
         "arrow" => Arts.Model("arrow"), "harpoon" => Harpoons.Bolt(),
         // Folded up, or it would cover everything else
-        "glider" => Long("glider", 1.1f), "silk_glider" => Long("glider", 1.1f, new Color(0.75f, 0.95f, 1.15f)),
+        "glider" or "silk_glider" or "wing_glider" or "feather_glider" or "streamer_glider" => new MeshInstance3D { Mesh = Scenery.GliderModel.Bundle(Scenery.GliderModel.Of(kind.Id)) },
         _ => null,
     };
 

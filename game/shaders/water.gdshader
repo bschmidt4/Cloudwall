@@ -82,6 +82,12 @@ void fragment() {
 	}
 	ALBEDO = c;
 	ALPHA = falling > 0.5 ? 0.95 * COLOR.a : max(mix(mix(0.6, 0.8, mud), 0.94, clamp(depth * 2.0, 0.0, 1.0)), max(shore * 0.9, low * 0.9));
+	if (falling < 0.5 && !molten && CAMERA_POSITION_WORLD.y < world.y) {
+		// From below: the sky shines through right above, and further away the surface mirrors the dark water.
+		float open = smoothstep(0.35, 0.85, clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0));
+		ALBEDO = mix(vec3(0.10, 0.30, 0.38), sky_shine * (0.7 + lines.g * 0.7), 0.25 + 0.6 * open) * (0.75 + 0.6 * smoothstep(0.35, 0.75, near.g));
+		ALPHA = mix(0.92, 0.45, open);
+	}
 	if (molten) {
 		vec3 lava = falling > 0.5 ? texture(picture, vec2((lies_at.x + lies_at.z) * 0.13, -lies_at.y * 0.05 - TIME * 0.22)).rgb : carried(lies_at.xz, flow * 0.4, 6.0);
 		// A crust forms along its banks.

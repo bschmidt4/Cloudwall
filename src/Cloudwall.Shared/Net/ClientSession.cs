@@ -24,6 +24,8 @@ public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null
     public Find Hat { get; internal set; }
     /// <summary>What a power of their own does to them right now, such as being stone, or none.</summary>
     public Spell Under { get; internal set; }
+    /// <summary>The glider they would fly with, by the number of its kind, or null.</summary>
+    public ushort? Wings { get; internal set; }
     /// <summary>What they carry on their shoulder, or null for nothing.</summary>
     public ushort? Shoulder { get; internal set; }
     /// <summary>What makes that different, for finds.</summary>
@@ -384,6 +386,7 @@ public sealed class ClientSession : IDisposable
         _net = net;
         _name = name;
         _collision = collision;
+        Frames.Hearths = RisesFrom;
         net.PeerConnected += _ => SendHello();
         net.PeerDisconnected += (_, reason) =>
         {
@@ -391,6 +394,17 @@ public sealed class ClientSession : IDisposable
             DisconnectReason ??= reason;
         };
         net.PacketReceived += OnPacket;
+    }
+
+    /// <summary>How fast the air above campfires rises at a place.</summary>
+    private float RisesFrom(Vector3 at, double tick)
+    {
+        float most = 0f;
+        foreach (var o in Objects.Values)
+            if (o.Kind == ObjectKind.Campfire && o.Resting && FireShape.LiftAt(o.Latest.Position, at) is var lift && lift > most && o.SecondsLeft(tick) > 0f
+                && _collision?.WallBetween(o.Latest.Position + FireShape.Seen, at + FireShape.Seen) != true)
+                most = lift;
+        return most;
     }
 
     public void Dispose() => _net.Dispose();
@@ -1713,10 +1727,11 @@ public sealed class ClientSession : IDisposable
                 var (hand, find, shoulder, load, head, dress, arm, shield, hat) = (ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), Dress.Read(ref r, Data), ReadHeld(ref r), ReadFind(ref r), ReadFind(ref r));
                 var rides = Ridden.Read(ref r);
                 var under = (Spell)r.Byte();
+                var wings = ReadHeld(ref r);
                 if (holder == LocalId)
                     (Shoulder, ShoulderFind, Rides) = (shoulder, load, rides);
                 else if (_entities.TryGetValue(holder, out var other))
-                    (other.Held, other.Find, other.Shoulder, other.ShoulderFind, other.Head, other.Dress, other.Arm, other.Shield, other.Hat, other.Rides, other.Under) = (hand, find, shoulder, load, head, dress, arm, shield, hat, rides, under);
+                    (other.Held, other.Find, other.Shoulder, other.ShoulderFind, other.Head, other.Dress, other.Arm, other.Shield, other.Hat, other.Rides, other.Under, other.Wings) = (hand, find, shoulder, load, head, dress, arm, shield, hat, rides, under, wings);
                 break;
             }
             case MessageType.Rope:
@@ -2200,12 +2215,17 @@ public sealed class ClientSession : IDisposable
             }
             case MessageType.Fires:
             {
+                ushort burnsOn = r.UInt16();
                 for (uint n = r.VarUInt(); n > 0 && !r.Failed; n--)
                 {
                     var square = (r.Int16(), r.Int16());
-                    var blaze = new Blaze(r.UInt32(), r.UInt32(), r.Single());
-                    if (!r.Failed)
+                    var blaze = new Blaze(r.UInt32(), r.UInt32(), r.Single(), r.Bool());
+                    if (r.Failed)
+                        break;
+                    if (burnsOn == 0)
                         Frames.Fires.Set(square, blaze);
+                    else
+                        Frames.Strike(burnsOn, square, blaze, ServerTick(_now));
                 }
                 foreach (var square in Frames.Fires.Squares.Where(s => Wildfire.Over(s.Value, ServerTick(_now))).Select(s => s.Key).ToList())
                     Frames.Fires.Remove(square);
@@ -2256,6 +2276,7 @@ public sealed class ClientSession : IDisposable
             (entity.Held, entity.Find, entity.Shoulder, entity.ShoulderFind, entity.Head, entity.Dress, entity.Arm, entity.Shield, entity.Hat) = (ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), ReadFind(ref r), ReadHeld(ref r), Dress.Read(ref r, Data), ReadHeld(ref r), ReadFind(ref r), ReadFind(ref r));
             entity.Rides = Ridden.Read(ref r);
             entity.Under = (Spell)r.Byte();
+            entity.Wings = ReadHeld(ref r);
             if (!r.Failed)
                 _entities[id] = entity;
         }

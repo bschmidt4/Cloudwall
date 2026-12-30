@@ -74,6 +74,8 @@
   { "makes": "glider", "needs": { "hide": 4, "branch": 6, "plank": 2 }, "seconds": 10, "at": "bench" },
   { "makes": "grapple", "needs": { "iron": 2, "cloud_silk": 2, "hide": 2 }, "seconds": 10, "at": "bench" },
   { "makes": "silk_glider", "needs": { "cloud_silk": 6, "branch": 4, "plank": 2 }, "seconds": 12, "at": "bench" },
+  { "makes": "wing_glider", "needs": { "hide": 8, "branch": 8, "fang": 2 }, "seconds": 12, "at": "bench" },
+  { "makes": "feather_glider", "needs": { "feather": 30, "branch": 6, "hide": 2 }, "seconds": 12, "at": "bench" },
   { "makes": "chest", "needs": { "plank": 6, "branch": 2 }, "seconds": 4, "at": "bench" },
   { "makes": "trunk", "needs": { "plank": 5, "branch": 3 }, "seconds": 4, "at": "bench" },
   { "makes": "hamper", "needs": { "reed": 12, "branch": 2 }, "seconds": 4, "at": "bench" },

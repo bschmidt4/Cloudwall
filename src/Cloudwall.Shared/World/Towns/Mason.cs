@@ -10,7 +10,7 @@ public enum Stuff : byte { Stone, Carved, Plaster, Adobe, Timber, Planks, Thatch
 public enum Form : byte { Box, Gable, Hip, Drum, Cone, Sheet, Model, Drape }
 
 /// <summary>Something to draw. What is solid is listed on its own, because the two are not always the same.</summary>
-/// <param name="Ridge">For a hip: how long its upper edge is. For a drape: 1 if it is round.</param>
+/// <param name="Ridge">For a hip: how long its upper edge is. For a drape: 1 if it is round, or less for a ring, whose hole is that much of its width.</param>
 /// <param name="Fine">Too small to be seen from far away, or indoors.</param>
 /// <param name="Kit">For a model: which one. Its size is then how much larger it is than in Blender.</param>
 /// <param name="Style">For a model: whose colors it gets.</param>
@@ -27,6 +27,8 @@ public sealed class Yard
     public readonly List<(Vector3 At, float Reach)> Levels = [];
     /// <summary>The sails of mills: their middle, which way they face, how long they are, and what color.</summary>
     public readonly List<(Vector3 At, float Yaw, float Reach, Vector3 Tint)> Sails = [];
+    /// <summary>Free places at the walls of houses, on the ground outside: which way they look, how much room there is on both sides, and whether there is a window above.</summary>
+    public readonly List<(Vector3 At, float Yaw, float Room, bool Window)> Sides = [];
     /// <summary>Fires that light up what is around them, and how far that reaches.</summary>
     public readonly List<(Vector3 At, float Reach)> Fires = [];
 }
@@ -44,6 +46,8 @@ public sealed class Mason
         public readonly Noise Noise = noise;
         /// <summary>From 0, as new, to 1, hardly anything left.</summary>
         public float Decay;
+        /// <summary>Whether it has all the details that newer houses have, inside and outside.</summary>
+        public bool Rich;
         /// <summary>How high it once was, and how far it reaches from its middle. Corners last longest.</summary>
         public float Tall = 6f;
         public Vector2 Half = new(1000f);

@@ -216,6 +216,36 @@ public sealed class GlideTests
         Assert.True(flew);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_one_in_hand_is_used_and_others_see_which_it_is(bool holds)
+    {
+        var plain = LivingTests.Real.Find("glider")!;
+        var silk = LivingTests.Real.Find("silk_glider")!;
+        var s = Meadow();
+        var ben = s.Join("Ben");
+        var ann = s.Join("Ann");
+        ann.GiveItem(plain.Index, 1);
+        ann.GiveItem(silk.Index, 1);
+        ann.Hold(holds ? 0 : 5);
+        s.Run(10);
+        s.Server.MoveTo(ann.LocalId, ann.Predicted.Position + new Vector3(0f, 11f, 0f));
+        s.Run(8);
+        int t = 0;
+        s.Control = _ => (0f, 0f, 0f, t++ < 2 ? Buttons.Jump : Buttons.None);
+        s.Run(10);
+        Assert.True(ann.Predicted.Gliding);
+        Assert.Equal((ushort)(holds ? plain : silk).Index, ben.Entities[ann.LocalId].Wings);
+        // Nobody changes it on the way.
+        ann.Hold(holds ? 1 : 0);
+        s.Run(10);
+        Assert.Equal((ushort)(holds ? plain : silk).Index, ben.Entities[ann.LocalId].Wings);
+        s.Run(600);
+        Assert.False(ann.Predicted.Gliding);
+        Assert.Equal(holds ? (1, 0) : (0, 1), (ann.Pack.Slots[0].Wear, ann.Pack.Slots[1].Wear));
+    }
+
     [Fact]
     public void One_on_its_last_flight_can_be_folded_and_opened_again_until_it_has_landed()
     {

@@ -311,7 +311,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         for (int i = 0; i < themes.Length * 2; i++)
         {
             string code = $"t{i}";
-            if (!only.Split(',').Contains(code))
+            if (!Asked(code))
                 continue;
             float radius = (i < themes.Length ? 90f : 160f) + IslandShape.Themed;
             uint seed = pick;
@@ -338,22 +338,42 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
                 Vector3 stands = at + gun.Middle.ToGodot(), way = Shared.World.Towns.GunSpot.Way(gun.Yaw, 0f).ToGodot();
                 _stops = [.. _stops, ($"{code}-gun", stands - way * 4.2f + way.Cross(Vector3.Up) * 3f + Vector3.Up * 1.6f, stands + way), ($"{code}-front", stands + way * 16f + way.Cross(Vector3.Up) * 5f + Vector3.Up, stands)];
             }
-            _stops = [.. _stops, ($"{code}-air", heart - inward * room * 1.25f + aside * room * 0.5f + Vector3.Up * room * 0.75f, heart), ($"{code}-landing", wind + Vector3.Up * 2.2f, heart + Vector3.Up * 4f),
-                ($"{code}-square", heart + aside * 5.5f - inward * 3f + Vector3.Up * 1.9f, heart + inward * 20f - aside * 6f + Vector3.Up * 3.5f)];
+            _stops = [.. _stops, ($"{code}-side", at - inward * radius * 1.75f + aside * radius * 0.9f + Vector3.Up * radius * 0.42f, at + Vector3.Down * radius * 0.16f), ($"{code}-air", heart - inward * room * 1.25f + aside * room * 0.5f + Vector3.Up * room * 0.75f, heart), ($"{code}-landing", wind + Vector3.Up * 2.2f, heart + Vector3.Up * 4f),
+                ($"{code}-square", Foot(heart + aside * 5.5f - inward * 3f, 1.9f), Foot(heart + inward * 14f - aside * 4f, 2.6f))];
+            // On the ground there, or above whatever stands on it
+            Vector3 Foot(Vector3 p, float up) => p with { Y = at.Y + (shape.GroundAt(p.X - at.X, p.Z - at.Z) is var y && float.IsFinite(y) ? y : shape.Heart.Y) + up };
+            // Gardens and small scenes: the first two and the last two, from where nothing is in the way
+            var meadows = shape.Town?.Meadows ?? [];
+            foreach (int k in new[] { 0, 1, meadows.Count - 2, meadows.Count - 1 }.Where(k => k >= 0 && k < meadows.Count).Distinct())
+            {
+                var plot = meadows[k];
+                var middle = Foot(at + new Vector3(plot.At.X, 0f, plot.At.Y), 0.7f);
+                float away = plot.Half.Length() + 3.2f;
+                var from = Enumerable.Range(0, 16).Select(i => Foot(middle + new Vector3(Mathf.Sin(i * Mathf.Tau / 16f), 0f, Mathf.Cos(i * Mathf.Tau / 16f)) * away, 2.3f))
+                    .MaxBy(p => Enumerable.Range(0, 12).Count(i => p.Lerp(middle, i / 12f) is var on && !shape.CoversAt(new(on.X - at.X, on.Z - at.Z), on.Y - at.Y - 1f, 0.3f)));
+                _stops = [.. _stops, ($"{code}-meadow{k}", from, middle)];
+            }
             // Inside of the largest room, from one corner to the other
-            if (shape.Town is { Levels.Count: > 0 } lived && lived.Levels.MaxBy(l => l.Reach) is var hall)
-                _stops = [.. _stops, ($"{code}-inside", at + hall.At.ToGodot() + new Vector3(hall.Reach * 0.36f, 1.9f, hall.Reach * 0.36f), at + hall.At.ToGodot() + new Vector3(-hall.Reach, 0.5f, -hall.Reach))];
+            if (shape.Town is { Levels.Count: > 0 } lived)
+                foreach (var (hall, k) in lived.Levels.Where(l => l.Reach < 5f).Select((l, k) => (l, k)).Where(l => l.k % 5 == 0).Take(4))
+                {
+                    // Below that floor, from a corner of the room across it
+                    var corner = Enumerable.Range(0, 4).Select(c => new System.Numerics.Vector2(hall.At.X, hall.At.Z) + new System.Numerics.Vector2(c % 2 * 2 - 1, c / 2 * 2 - 1) * (hall.Reach * 0.62f)).FirstOrDefault(c => !shape.CoversAt(c, hall.At.Y - 3f, 0.4f), new(hall.At.X, hall.At.Z));
+                    var eye = at + new Vector3(corner.X, hall.At.Y - 0.75f, corner.Y);
+                    var over = at + hall.At.ToGodot() + Vector3.Down * 2.2f;
+                    _stops = [.. _stops, ($"{code}-inside{k}", eye, over + (over - eye) with { Y = 0f } * 0.5f + new Vector3(0.01f, 0f, 0f))];
+                }
         }
         // Wild islands, each unlike the last: from the air, and from the ground
         uint wild = pick;
-        for (int i = 0; i < 40 && only.Contains('w'); i++, wild++)
+        for (int i = 0; i < 40 && Enumerable.Range(i, 40).Any(k => Asked($"w{k}")); i++, wild++)
         {
             float radius = (i % 5 == 4 ? 160f : 90f) + IslandShape.Themed;
             string[] Marvels = ["Rain", "Storm", "Fog", "Blizzard", "Sandstorm", "Eruption", "Water", "Lava", "Burns", "Light"];
-            bool Wanted() => IslandShape.ThemeOf(wild, radius) == Shared.World.Towns.IslandTheme.Wild && (Like == "" || new Nature(wild) is var its && Like.Split(',').All(l => Marvels.Contains(l) ? Strange(wild, radius, l) : l == $"{its.Full}" || l == $"{its.Spread}" || l == $"{its.Ground}" || l == $"{its.Drift}" || its.Trees.Any(t => l == $"{t.Form}")));
+            bool Wanted() => IslandShape.ThemeOf(wild, radius) == Shared.World.Towns.IslandTheme.Wild && (Like == "" || new Nature(wild) is var its && Like.Split(',').All(l => Enum.TryParse<Landform>(l, out var form) ? IslandShape.Of(wild, radius).Landform == form : Marvels.Contains(l) ? Strange(wild, radius, l) : l == $"{its.Full}" || l == $"{its.Spread}" || l == $"{its.Ground}" || l == $"{its.Drift}" || its.Trees.Any(t => l == $"{t.Form}")));
             while (!Wanted())
                 wild++;
-            if (!only.Split(',').Contains($"w{i}"))
+            if (!Asked($"w{i}"))
                 continue;
             ulong start = Time.GetTicksMsec();
             var shape = IslandShape.Of(wild, radius);
@@ -367,7 +387,52 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             feet.Y = at.Y + shape.GroundAt(feet.X - at.X, feet.Z - at.Z) + 2f;
             foreach (var chest in shape.Chests)
                 AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = IslandShape.ChestSize.ToGodot() }, MaterialOverride = Art.Arts.Stuff("planks"), Position = at + chest.At.ToGodot() + new Vector3(0f, 0.35f, 0f), Rotation = new Vector3(0f, chest.Yaw, 0f) });
-            _stops = [.. _stops, ($"w{i}-air", at - inward * radius * 0.95f + Vector3.Up * radius * 0.6f, at), ($"w{i}-ground", feet, heart + Vector3.Up * 2.5f)];
+            _stops = [.. _stops, ($"w{i}-side", at - inward * radius * 1.75f + inward.Cross(Vector3.Up) * radius * 0.9f + Vector3.Up * radius * 0.42f, at + Vector3.Down * radius * 0.16f), ($"w{i}-air", at - inward * radius * 0.95f + Vector3.Up * radius * 0.6f, at), ($"w{i}-ground", feet, heart + Vector3.Up * 2.5f)];
+            if (shape.Landform == Landform.Shaft)
+            {
+                float wide = shape.PitWide, deep = shape.PitDeep;
+                Vector3 By(float turn, float part, float over) => new Vector3(MathF.Sin(turn), 0f, MathF.Cos(turn)) * wide * part is var p ? p with { Y = shape.GroundAt(p.X, p.Z) + over } : default;
+                _stops = [.. _stops, ($"w{i}-brink", at + By(1.35f, 1.02f, 6f), at + Vector3.Down * deep * 0.6f), ($"w{i}-over", at + new Vector3(wide * 0.9f, wide * 1.7f, wide * 0.9f), at + Vector3.Down * deep * 0.4f), ($"w{i}-end", at + By(2f, 0.2f, 1.9f), at + new Vector3(-wide * 0.6f, -deep * 0.35f, wide * 0.3f)), ($"w{i}-half", at + By(4f, 0.6f, 2f), at + By(5.4f, 0.55f, 0f))];
+            }
+            if (shape.Landform == Landform.Spores && shape.Relic is { Chests.Count: > 0, Airs: var airs } tall)
+            {
+                Vector3 top = tall.Chests[0].At.ToGodot(), beside = top with { Y = 0f } + new Vector3(15f, 0f, 9f);
+                beside.Y = shape.GroundAt(beside.X, beside.Z) is var y && float.IsFinite(y) ? y + 2f : top.Y;
+                _stops = [.. _stops, ($"w{i}-stair", at + beside, at + top * new Vector3(1f, 0f, 1f) + Vector3.Up * (top.Y * 0.6f + beside.Y * 0.4f)), ($"w{i}-cap", at + top + new Vector3(3.4f, 2.6f, 2.4f), at + new Vector3(0f, shape.GroundAt(0f, 0f) + 5f, 0f))];
+                if (airs.Count > 0 && airs[0] is var air && air.At.ToGodot() + new Vector3(air.Radius * 1.3f, 0f, 2f) is var by && float.IsFinite(shape.GroundAt(by.X, by.Z)))
+                    _stops = [.. _stops, ($"w{i}-foul", at + by with { Y = shape.GroundAt(by.X, by.Z) + 2f }, at + air.At.ToGodot() + Vector3.Up * 4f)];
+            }
+            if (shape.Landform != Landform.Spores && shape.Relic is { Crags: { Count: > 0 } crags })
+            {
+                // What it is known for: from beside it, and from where people would come to it
+                Vector3 low = crags.SelectMany(c => c.Points).Aggregate(new Vector3(1e9f, 1e9f, 1e9f), (m, p) => m.Min(p.ToGodot())), high = crags.SelectMany(c => c.Points).Aggregate(-Vector3.One * 1e9f, (m, p) => m.Max(p.ToGodot()));
+                Vector3 mid = (low + high) / 2f;
+                // From where no land is in the way
+                float Hidden(Vector3 way) => Enumerable.Range(1, 9).Max(k => mid + way * 24f * (k / 9f) is var p && shape.GroundAt(p.X, p.Z) is var y && float.IsFinite(y) ? y - (k == 9 ? low.Y + 3f : p.Y) : k == 9 ? 9f : -9f);
+                var open = Enumerable.Range(0, 24).Select(k => new Vector3(MathF.Sin(k * MathF.Tau / 24f), 0f, MathF.Cos(k * MathF.Tau / 24f))).MinBy(Hidden);
+                Vector3 eye = shape.Landform == Landform.Cave ? shape.Relic.Plots[^1] is var plot ? new Vector3(plot.At.X, 0f, plot.At.Y) + new Vector3(MathF.Sin(plot.Yaw), 0f, MathF.Cos(plot.Yaw)) * 17f + new Vector3(3f, 0f, 0f) : default : mid + open * 24f;
+                eye.Y = shape.GroundAt(eye.X, eye.Z) is var under && float.IsFinite(under) ? under + 2.2f : high.Y + 3f;
+                if (shape.Landform is Landform.Islets or Landform.Hanging)
+                {
+                    // One of the small islands and its bridge, from beside them
+                    Vector3 top = crags[^1].Points[0].ToGodot(), out1 = (top with { Y = 0f }).Normalized();
+                    (mid, eye) = (top - out1 * 8f, top + out1.Cross(Vector3.Up) * 19f + Vector3.Up * 5f);
+                }
+                _stops = [.. _stops, ($"w{i}-form", at + eye, at + mid)];
+                if (shape.Landform == Landform.Hanging)
+                {
+                    // From the land up to all of them, and down from the last of the way up
+                    Vector3 end = shape.Chests[^1].At.ToGodot(), foot = shape.Relic.Plots[0].At is var p ? new Vector3(p.X * 0.6f, 0f, p.Y * 0.6f) : default;
+                    foot.Y = shape.GroundAt(foot.X, foot.Z) + 2f;
+                    _stops = [.. _stops, ($"w{i}-up", at + foot, at + crags[Math.Min(3, crags.Count - 1)].Points[0].ToGodot() + Vector3.Up * 4f), ($"w{i}-down", at + end + end.Normalized() with { Y = 0f } * 3f + Vector3.Up * 2.4f, at + end * 0.35f)];
+                }
+                if (shape.Landform == Landform.Cave)
+                    _stops = [.. _stops, ($"w{i}-in", heart + (at + eye - heart) with { Y = 0f } * 0.33f + Vector3.Up * 1.9f, heart + Vector3.Up)];
+                if (shape.Landform == Landform.Islets && crags.Count > 1)
+                    _stops = [.. _stops, ($"w{i}-from", at + crags[0].Points[0].ToGodot() + Vector3.Up * 2f + (crags[0].Points[0].ToGodot() with { Y = 0f }).Normalized().Rotated(Vector3.Up, 0.9f) * 3f, at + (crags[1].Points[0].ToGodot() * 0.6f) with { Y = crags[1].Points[0].Y })];
+            }
+            if (shape.Landform == Landform.Volcano)
+                _stops = [.. _stops, ($"w{i}-top", at + new Vector3(0.7f, 0f, 0.7f) * shape.Crater * 3f + Vector3.Up * (shape.Highest + shape.Crater * 1.3f), at + Vector3.Up * (shape.Highest - 4f))];
             if (shape.Wonders.Sky is { } own)
                 _skies[$"w{i}"] = own;
             if (shape.Embers is { Squares.Count: > 0 } burning)
@@ -390,7 +455,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
         // Islands as they would come by in the game, one after another: s1, s2 and so on. Only their numbers are drawn for those that are left out.
         var dice = new System.Random((int)pick);
         List<IslandTraits> passed = [];
-        for (int i = 1; i <= 200 && only.Contains('s'); i++)
+        for (int i = 1; i <= 200 && only.Split(',').Any(o => o.StartsWith('s')); i++)
         {
             float radius = System.MathF.Floor(dice.Next(4) == 0 ? dice.Next(110, 200) : dice.Next(45, 95)) + IslandShape.Themed;
             uint seed;
@@ -398,7 +463,7 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
                 seed = (uint)dice.NextInt64(1, uint.MaxValue);
             while (!IslandTraits.Of(seed, radius).Differs(passed.TakeLast(12), 2));
             passed.Add(IslandTraits.Of(seed, radius));
-            if (!only.Split(',').Contains($"s{i}"))
+            if (!Asked($"s{i}"))
                 continue;
             var shape = IslandShape.Of(seed, radius);
             _ = shape.Rooted.Count + shape.Walls.Count;
@@ -420,9 +485,12 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
                 _stops = [.. _stops, ($"s{i}", heart - inward * wide + aside * wide * 0.4f + Vector3.Up * wide * 0.6f, heart)];
         }
         if (only != "")
-            _stops = [.. _stops.Where(s => only.Split(',').Contains(s.Name.Split('-')[0]))];
+            _stops = [.. _stops.Where(s => only.Split(',').Any(o => o == s.Name || o == s.Name.Split('-')[0]))];
         Directory.CreateDirectory(folder);
     }
+
+    /// <summary>Whether any picture of an island was asked for, all of them or a single one.</summary>
+    private bool Asked(string island) => only.Split(',').Any(o => o.Split('-')[0] == island);
 
     /// <summary>About as the server would do it: they stand around at the square, and walk about on the spot.</summary>
     private void Populate(IslandShape shape, Vector3 at)

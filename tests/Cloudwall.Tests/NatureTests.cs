@@ -22,7 +22,8 @@ public class NatureTests
         {
             Assert.Single(shape.Chests);
             Assert.Empty(shape.Rooted);
-            Assert.Single(shape.Walls);
+            // And one thing that makes people wonder how it got there
+            Assert.Single(shape.Walls.Except(shape.Relic?.Solids ?? []));
             Assert.Empty(shape.Small(LivingTests.Real.Wild));
             Assert.True(shape.Nature!.Blades.Grows > 0.8f);
             Assert.Contains("with a single chest.", shape.About);
@@ -75,8 +76,9 @@ public class NatureTests
     {
         foreach (var shape in Some)
         {
-            Assert.Equal(shape.Nature!.Chests, shape.Chests.Count);
-            foreach (var chest in shape.Chests)
+            // Those on rocks above the land come after the others.
+            Assert.Equal(shape.Nature!.Chests + (shape.Relic?.Chests.Count ?? 0), shape.Chests.Count);
+            foreach (var chest in shape.Chests.Take(shape.Nature.Chests))
             {
                 for (int i = 0; i < 12; i++)
                     Assert.InRange(shape.GroundAt(chest.At.X + MathF.Cos(i * MathF.Tau / 12f) * 1.5f, chest.At.Z + MathF.Sin(i * MathF.Tau / 12f) * 1.5f) - chest.At.Y, -0.4f, 0.4f);
@@ -98,7 +100,7 @@ public class NatureTests
                 Assert.True(Vector2.Distance(Flat(p.Position), Flat(wind.At)) > wind.Radius);
                 Assert.Equal(p.IsTree, shape.SortOf(p) != null);
                 for (int k = 0; k < i; k++)
-                    Assert.True(Vector2.Distance(Flat(p.Position), Flat(shape.Rooted[k].Position)) > 3.9f);
+                    Assert.True(Vector2.Distance(Flat(p.Position), Flat(shape.Rooted[k].Position)) > (!p.IsTree && !shape.Rooted[k].IsTree ? shape.Rooted[k].Radius : 3.9f), $"{shape.Seed}: {p} and {shape.Rooted[k]}");
             }
             // Players name what they touch by its number.
             Assert.Equal(shape.Rooted.Count, shape.Rooted.Select(p => p.Index).Distinct().Count());

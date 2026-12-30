@@ -1,5 +1,6 @@
 using System;
 using Cloudwall.Game.Client.Art;
+using Cloudwall.Game.Client.Scenery;
 using Godot;
 
 namespace Cloudwall.Game.Client;
@@ -83,6 +84,19 @@ public partial class CharacterView
         float fists = _fists && _weaves > 0f ? _stance.Arm : 0f;
         // Climbers and rowers have their hands on something else.
         bulk &= !(_handles > 0f || _glider != null || (_flags & Shared.Sim.MoveFlags.Climbing) != 0 || _rides != null || _load != null);
+        if (_glider != null && !_down)
+        {
+            _eases3 = false;
+            _second = null;
+            var into = _body.GlobalTransform.AffineInverse();
+            float thick = _thick;
+            _thick = GliderModel.Bar;
+            Close(_right, (into * _glider.Grip(1f)).Orthonormalized(), 1f, delta);
+            Close(_left, (into * _glider.Grip(-1f)).Orthonormalized(), 1f, delta, true);
+            _thick = thick;
+            (_right.Bound, _left.Bound) = (default, default);
+            return;
+        }
         bool strings = _bow && !_large && _raised > 0f && tool;
         _eases3 = bulk;
         if (bulk)

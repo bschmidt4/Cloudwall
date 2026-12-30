@@ -310,6 +310,7 @@ public sealed partial class TownPlan
             }
         if (!city && _dice.Next(3) == 0)
             Scatter(new Vector2(5.2f), 1.5f, m => Tower.Mill(m, _style), from: 0.5f, faces: at => AngleOf(at - Center));
+        Tend();
         Clutter(city);
     }
 

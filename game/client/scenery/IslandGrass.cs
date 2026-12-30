@@ -19,7 +19,7 @@ public partial class IslandGrass(IslandShape shape) : Node3D
     /// <summary>What grows on an island that is like no land, and in which colors.</summary>
     private readonly (float Grows, (GrassField.Growth What, float Size, float Bright, float Share)[] Kinds)? _own = shape?.Nature is { } nature
         ? (nature.Below.Grows, [.. nature.Below.Kinds.Select(k => ((GrassField.Growth)k.What, k.Size, 1f, k.Share)), .. Sward.On || nature.Blades.Grows < 0.3f ? [] : new[] { (GrassField.Growth.Grass, 0.85f, 1f, 1f) }]) : null;
-    private readonly Material _look = shape?.Nature is { } its ? Look.Material("grass", ("pictures", Art.Arts.Stack("tufts")), ("far_fade", Range), ("rides", true), ("dye", its.Grass.ToGodot() * 4f), ("petals", its.Petals.ToGodot()), ("dyed", its.Strange ? 0.85f : 0.01f)) : Look1;
+    private readonly Material _look = shape?.Nature is { } its ? Look.Material("grass", ("pictures", Art.Arts.Stack("tufts")), ("far_fade", Range), ("rides", true), ("dye", its.Grass.ToGodot() * 4f), ("petals", its.Petals.ToGodot()), ("gleam", shape.Landform is Landform.Hanging or Landform.Spores ? HangView.Gleam(shape) : Vector3.Zero), ("dyed", its.Strange ? 0.85f : 0.01f)) : Look1;
 
     public IslandGrass() : this(null!) { }
 
@@ -44,6 +44,14 @@ public partial class IslandGrass(IslandShape shape) : Node3D
         {
             _blades.QueueFree();
             _blades = null;
+        }
+        // What grows on the rocks around it is there as long as somebody is close.
+        if (shape is { Relic.Crags.Count: > 0, Landform: Landform.Islets or Landform.Hanging } && near < Range != (_tops != null))
+        {
+            _tops?.QueueFree();
+            _tops = null;
+            if (near < Range)
+                AddChild(_tops = OnTops());
         }
         bool among = _among;
         _among = Sward.On;
@@ -86,6 +94,32 @@ public partial class IslandGrass(IslandShape shape) : Node3D
         }
     }
 
+    private Node3D? _tops;
+
+    private Node3D OnTops()
+    {
+        var all = new Node3D();
+        foreach (var crag in shape.Relic!.Crags)
+        {
+            // Its first point is in the middle of its top, which is level.
+            var middle = crag.Points[0];
+            float reach = crag.Points.Where(p => p.Y > middle.Y - 0.01f).Max(p => new Vector2(p.X - middle.X, p.Z - middle.Z).Length()) * 0.88f;
+            var random = new Random((int)(middle.X * 64f) * 73856093 ^ (int)(middle.Z * 64f));
+            var buffer = new List<float>();
+            for (int i = (int)(reach * reach * 7f); i > 0; i--)
+            {
+                float turn = random.NextSingle() * MathF.Tau, far = MathF.Sqrt(random.NextSingle()) * reach;
+                var at = middle.ToGodot() + new Vector3(MathF.Sin(turn), 0f, MathF.Cos(turn)) * far;
+                if (shape.Walls.Any(w => MathF.Abs(w.Center.X - at.X) < 8f && w.Center.Y + w.Size.Y / 2f > at.Y + 0.15f && w.DistanceTo(new(at.X, at.Y + 0.4f, at.Z)) < 0.3f))
+                    continue;
+                if (_own is { } own)
+                    GrassField.Grow(buffer, (MathF.Max(0.5f, own.Grows), own.Kinds), random, at, Vector3.Up, 1f, 2.2f);
+            }
+            all.AddChild(new MultiMeshInstance3D { MaterialOverride = _look, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Multimesh = GrassField.Many(Tuft, buffer) });
+        }
+        return all;
+    }
+
     private MultiMesh? Fill((int X, int Z) key)
     {
         const int count = (int)(Patch * Patch * 2.2f);
@@ -105,7 +139,7 @@ public partial class IslandGrass(IslandShape shape) : Node3D
                 GrassField.Grow(buffer, own, random, new Vector3(x, y, z), new Vector3(y - east, 0.5f, y - south).Normalized(), shape.Biome == Biome.Mountains ? 0.4f : 1f, shape.Nature!.Full >= Fullness.Rich ? 2.2f : 1.3f);
                 continue;
             }
-            GrassField.Grow(buffer, shape.Biome, random, new Vector3(x, y, z), new Vector3(y - east, 0.5f, y - south).Normalized(), shape.Biome == Biome.Mountains ? 0.12f : 1f);
+            GrassField.Grow(buffer, GrassField.GrowthOf(shape.Biome), random, new Vector3(x, y, z), new Vector3(y - east, 0.5f, y - south).Normalized(), shape.Biome == Biome.Mountains ? 0.2f : 1f, shape.Biome == Biome.Canyon ? 4f : 1.8f);
         }
         return GrassField.Many(Tuft, buffer);
     }

@@ -39,6 +39,8 @@ public partial class IslandSward(IslandShape shape) : Sward
             {
                 if (!float.IsFinite(soil.Height(x, z)))
                     continue;
+                if (shape.ByCove(new System.Numerics.Vector2(key.X * Soil.Size + x, key.Z * Soil.Size + z), -0.4f))
+                    continue;
                 var slope = soil.Slope(x, z);
                 float level = 1f / MathF.Sqrt(1f + slope.X * slope.X + slope.Z * slope.Z);
                 int wx = key.X * Soil.Size + x, wz = key.Z * Soil.Size + z;
@@ -47,7 +49,7 @@ public partial class IslandSward(IslandShape shape) : Sward
                 soil.Sow(x, z, blades.Grows * (1f - 0.95f * snowy) * (1f - Mathf.SmoothStep(0.13f, 0.24f, 1f - level)), tall, blades.Dry, tint);
             }
         // Around buildings all of their plot is trodden down.
-        foreach (var plot in shape.Town?.Plots ?? [])
+        foreach (var plot in (shape.Town ?? shape.Relic)?.Plots ?? [])
             soil.Clear(new Vector2(plot.At.X, plot.At.Y), new Vector2(plot.Half.X, plot.Half.Y), plot.Yaw);
         foreach (var wall in shape.Town != null ? [] : shape.Walls)
         {

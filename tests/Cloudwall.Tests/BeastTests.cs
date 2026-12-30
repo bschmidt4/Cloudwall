@@ -12,7 +12,7 @@ using Session = Cloudwall.Tests.GatherTests.Session;
 namespace Cloudwall.Tests;
 
 /// <summary>Animals that attack people.</summary>
-public sealed class BeastTests
+public sealed class BeastTests(ITestOutputHelper output)
 {
     private static readonly GameData Data = LivingTests.Real;
     private static readonly LandMap Land = GatherTests.Land;
@@ -236,6 +236,41 @@ public sealed class BeastTests
         }, () => results.Count > 0);
         Assert.Equal([BlowResult.Parried], results);
         Assert.Equal((Stance.Stunned, 100f), (a.Beast.Trail.Latest.Stance, a.Least));
+    }
+
+    [Fact]
+    public void Whoever_parries_one_of_a_pack_is_safe_from_all_of_it_for_a_moment()
+    {
+        int parried = 0, tried = 0;
+        for (int go = 0; go < 10; go++)
+        {
+            var a = new Arena(CreatureKind.Bear, 5f, count: 3, weapon: "club");
+            var results = new List<(BlowResult Result, uint At)>();
+            a.Ann.HitReceived += (_, _, _, result) => results.Add((result, a.S.Server.CurrentTick));
+            a.Run(500, _ =>
+            {
+                // Turns to whoever strikes next, and raises the guard in the last moment
+                var next = a.Beasts.Where(a.Alive).Where(b => b.Trail.Latest.Stance is Stance.Readies or Stance.Strikes).MinBy(b => b.Trail.Latest.Start) ?? a.Beast;
+                var (at, me) = (next.Trail.At(a.S.Server.CurrentTick), a.Ann.Predicted.Position);
+                long since = (long)a.S.Server.CurrentTick - next.Trail.Latest.Start;
+                return (0f, 0f, MathF.Atan2(me.X - at.X, me.Z - at.Y), next.Trail.Latest.Stance == Stance.Readies && since >= 17 + go || next.Trail.Latest.Stance == Stance.Strikes ? Buttons.Guard : Buttons.None);
+            });
+            uint safe = 0;
+            foreach (var (result, at) in results)
+            {
+                if (result == BlowResult.Parried)
+                    (safe, parried) = (at + CombatRules.SafeTicks, parried + 1);
+                else if (at < safe)
+                {
+                    tried++;
+                    Assert.Equal(BlowResult.Untouched, result);
+                }
+                else
+                    Assert.NotEqual(BlowResult.Untouched, result);
+            }
+        }
+        output.WriteLine($"{parried} parried, {tried} others tried meanwhile");
+        Assert.True(parried > 0 && tried > 0);
     }
 
     [Fact]

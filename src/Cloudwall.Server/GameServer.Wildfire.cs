@@ -26,8 +26,13 @@ public sealed partial class GameServer
     private const float LightReach = 2.2f, RoastReach = 1.5f;
     private const float FireArrowHarm = 5f;
 
-    /// <summary>What else the server knows of a burning square: how many steps it can still go, and who lit it.</summary>
-    private readonly record struct Spreading(int Steps, ServerPlayer? By);
+    /// <summary>For how long rain can't put out what lightning lit, at least and at most.</summary>
+    private const int LeastHeldTicks = 6 * SimConfig.TickRate, MostHeldTicks = 11 * SimConfig.TickRate;
+    /// <summary>How likely each square beside the one that lightning strikes burns as well.</summary>
+    private const float StrikeSpreads = 0.6f;
+
+    /// <summary>What else the server knows of a burning square: how many steps it can still go, who lit it, and until when rain doesn't put it out.</summary>
+    private readonly record struct Spreading(int Steps, ServerPlayer? By, uint Holds = 0);
 
     private readonly Dictionary<(int X, int Z), Spreading> _spreading = [];
     /// <summary>Whose fault each square is, also long after it went out, and how many there are for each of them.</summary>
@@ -93,8 +98,70 @@ public sealed partial class GameServer
             Catch(square, ground, steps, by, CurrentTick);
     }
 
+    /// <summary>Where lightning strikes, a patch of the ground burns, also in the rain and on islands. That lasts a while, whatever the weather.</summary>
+    /// <param name="at">Measured from the middle of the island, if it is one.</param>
+    /// <param name="from">When it strikes. Everyone has to hear of it before that, or the flames would come after the lightning.</param>
+    internal void Kindle(ushort island, Vector3 at, uint from)
+    {
+        var (x, z) = Wildfire.SquareAt(at.X, at.Z);
+        var shape = island == 0 ? null : ShapeOf(island);
+        if (island != 0 && (shape == null || !Grassy(shape.Biome)))
+            return;
+        List<((int X, int Z), Blaze)>? aboard = null;
+        for (int i = 0; i < 9; i++)
+        {
+            var square = (x + i % 3 - 1, z + i / 3 - 1);
+            if (i != 4 && Random.Shared.NextSingle() >= StrikeSpreads)
+                continue;
+            uint holds = from + (uint)Random.Shared.Next(LeastHeldTicks, MostHeldTicks);
+            if (shape == null)
+            {
+                if (_spreading.Count < MostBurning && CanBurn(square, null, out float ground, wet: true) && MathF.Abs(at.Y - ground) < 2.5f)
+                    Catch(square, ground, FireSteps, null, from, holds, sudden: true);
+                continue;
+            }
+            var middle = Wildfire.MiddleOf(square);
+            float soil = shape.GroundAt(middle.X, middle.Y);
+            if (!(MathF.Abs(at.Y - soil) < 2.5f) || !shape.Fertile(middle, 1.5f))
+                continue;
+            var blaze = new Blaze(from, holds, soil, Sudden: true);
+            Frames.Strike(island, square, blaze, CurrentTick);
+            (aboard ??= []).Add((square, blaze));
+        }
+        if (aboard == null)
+            return;
+        WriteFires(island, aboard);
+        SendAround(Frames.At(island, CurrentTick).ToWorld(at), StrikeSeen);
+    }
+
+    private void WriteFires(ushort island, List<((int X, int Z) Square, Blaze Blaze)> news)
+    {
+        _writer.Begin(MessageType.Fires).UInt16(island);
+        _writer.VarUInt((uint)news.Count);
+        foreach (var (square, blaze) in news)
+        {
+            _writer.Int16((short)square.X);
+            _writer.Int16((short)square.Z);
+            _writer.UInt32(blaze.From);
+            _writer.UInt32(blaze.Until);
+            _writer.Single(blaze.Ground);
+            _writer.Bool(blaze.Sudden);
+        }
+    }
+
+    /// <summary>How fast the air above campfires rises at a place.</summary>
+    private float RisesFrom(Vector3 at)
+    {
+        float most = 0f;
+        foreach (var fire in Objects?.BurningNear(at, FireShape.LiftHeight + 1f) ?? [])
+            if (FireShape.LiftAt(fire, at) is var lift && lift > most && !_collision.WallBetween(fire + FireShape.Seen, at + FireShape.Seen))
+                most = lift;
+        return most;
+    }
+
     /// <param name="from">When it begins to burn.</param>
-    private void Catch((int X, int Z) square, float ground, int steps, ServerPlayer? by, uint from)
+    /// <param name="holds">Until when rain doesn't put it out.</param>
+    private void Catch((int X, int Z) square, float ground, int steps, ServerPlayer? by, uint from, uint holds = 0, bool sudden = false)
     {
         _fireNews++;
         if (by != null)
@@ -102,8 +169,8 @@ public sealed partial class GameServer
             _litBy[square] = by.Key;
             _litEach[by.Key] = _litEach.GetValueOrDefault(by.Key) + 1;
         }
-        Frames.Fires.Set(square, new Blaze(from, from + Wildfire.BurnTicks + (uint)Random.Shared.Next(3 * SimConfig.TickRate), ground));
-        _spreading[square] = new Spreading(steps, by);
+        Frames.Fires.Set(square, new Blaze(from, from + Wildfire.BurnTicks + (uint)Random.Shared.Next(3 * SimConfig.TickRate), ground, sudden));
+        _spreading[square] = new Spreading(steps, by, holds);
     }
 
     private void Forget((int X, int Z) square)
@@ -148,6 +215,8 @@ public sealed partial class GameServer
         var sky = SkyOver(_terrain!.Map.Land.BiomeAt((int)MathF.Floor(middle.X), (int)MathF.Floor(middle.Y)));
         if (sky.Falling >= SkyState.Wets)
         {
+            if (CurrentTick < _spreading[square].Holds)
+                return;
             // Not all at once
             if (Random.Shared.NextSingle() < 0.12f + 0.3f * sky.Falling)
             {
@@ -157,7 +226,7 @@ public sealed partial class GameServer
             }
             return;
         }
-        var (steps, by) = _spreading[square];
+        var (steps, by, _) = _spreading[square];
         if (steps <= 0 || Wildfire.Burning(blaze, CurrentTick) < 1f || _spreading.Count >= MostBurning)
             return;
         int way = Random.Shared.Next(8);
@@ -180,6 +249,10 @@ public sealed partial class GameServer
         if (_options.Data.Combat is not { } combat)
             return;
         foreach (var p in _players.Values.ToList())
+            if (p.State.Frame != 0 && Frames.StruckOn(p.State.Frame) is { } struck && struck.Squares.TryGetValue(Wildfire.SquareAt(p.State.Position.X, p.State.Position.Z), out var lit) && Wildfire.Burning(lit, CurrentTick) >= 0.5f
+                && p.State.Position.Y - lit.Ground is >= -1f and <= FlameHeight && !SparedByFire(p, combat))
+                Hurt(p, ScorchHarm, DeathCause.Burnt);
+        foreach (var p in _players.Values.ToList())
         {
             if (IslandOf(p) is not { Wonders: { } its } shape || !its.Burns && its.Stream != StreamKind.Lava || p.Soars != null || InPeace(p, combat))
                 continue;
@@ -192,6 +265,10 @@ public sealed partial class GameServer
         }
     }
 
+    /// <summary>Whether flames do nothing to someone now. Whoever a bolt just threw down gets a moment to leave what it lit, and no flames get into a ward, which costs it nothing.</summary>
+    private bool SparedByFire(ServerPlayer p, CombatRules combat) => CurrentTick < p.StruckUntil || p.Soars != null || InPeace(p, combat) || DodgesNow(p)
+        || _wards.Any(w => Vector3.Distance(PlaceOf(w), p.World + new Vector3(0f, 1f, 0f)) <= w.Kind.Reach);
+
     /// <summary>Burns whoever stands in the flames.</summary>
     private void Scorch()
     {
@@ -199,10 +276,8 @@ public sealed partial class GameServer
             return;
         foreach (var p in _players.Values.ToList())
         {
-            if (p.State.Frame != 0 || p.State.Swimming || p.Soars != null || InPeace(p, combat) || !Frames.Fires.Squares.TryGetValue(Wildfire.SquareAt(p.World.X, p.World.Z), out var blaze)
-                || Wildfire.Burning(blaze, CurrentTick) < 0.5f || p.World.Y - blaze.Ground is < -1f or > FlameHeight || DodgesNow(p)
-                // No flames get into a ward, and that costs it nothing.
-                || _wards.Any(w => Vector3.Distance(PlaceOf(w), p.World + new Vector3(0f, 1f, 0f)) <= w.Kind.Reach))
+            if (p.State.Frame != 0 || p.State.Swimming || !Frames.Fires.Squares.TryGetValue(Wildfire.SquareAt(p.World.X, p.World.Z), out var blaze)
+                || Wildfire.Burning(blaze, CurrentTick) < 0.5f || p.World.Y - blaze.Ground is < -1f or > FlameHeight || SparedByFire(p, combat))
                 continue;
             Hurt(p, ScorchHarm, DeathCause.Burnt, by: LitBy(p));
         }
@@ -241,15 +316,7 @@ public sealed partial class GameServer
                 p.KnownFires.Remove(gone);
         if (news == null)
             return;
-        _writer.Begin(MessageType.Fires).VarUInt((uint)news.Count);
-        foreach (var (square, blaze) in news)
-        {
-            _writer.Int16((short)square.X);
-            _writer.Int16((short)square.Z);
-            _writer.UInt32(blaze.From);
-            _writer.UInt32(blaze.Until);
-            _writer.Single(blaze.Ground);
-        }
+        WriteFires(0, news);
         Send(p.Peer, Delivery.Reliable);
     }
 

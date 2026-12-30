@@ -12,7 +12,7 @@ public sealed partial class TownPlan
     private readonly Dictionary<Plot, float> _bases = [];
     private const float StepRise = 0.28f, StepRun = 0.36f;
     /// <summary>What is larger than this needs a base of its own on a slope. Everything else just stands a little crooked.</summary>
-    private float _small = 1.95f;
+    private float _small = 1.95f, _usual = 1.95f;
     /// <summary>Whether what takes a plot is a house, which can stand on a base wherever it is.</summary>
     private bool _house;
     /// <summary>Whether a house may stand where it takes a high base.</summary>
@@ -68,7 +68,7 @@ public sealed partial class TownPlan
     private bool Fits(in Plot plot)
     {
         var (low, high) = Survey(plot);
-        float most = !Large(plot) ? _small > 2f ? 0.8f : 0.5f : _house ? _steep ? 5f : 2.8f : _lay!.Even ? 0.35f : MathF.Max(plot.Half.X, plot.Half.Y) > 5f ? 1.8f : 2.2f;
+        float most = !Large(plot) ? _small > 2f ? 0.8f : 0.5f : _house ? _steep ? 5f : 2.8f : _lay!.Even ? 0.35f : MathF.Max(plot.Half.X, plot.Half.Y) > 5f ? _crafted ? 1.4f : 1.8f : _crafted ? 1.2f : 2.2f;
         return high - low <= most;
     }
 
@@ -76,8 +76,12 @@ public sealed partial class TownPlan
     private (float Low, float Top, bool Seen) BaseOf(in Plot plot, float lift)
     {
         var (low, high) = Survey(plot);
+        // Round towers reach a little farther than what was measured.
+        if (_crafted && high - low > 0.02f)
+            high += 0.05f;
         float top = MathF.Ceiling((high + lift) * 64f) / 64f;
-        return (low, top, top - low > 0.22f);
+        // On newer islands even a small slope gets one, or the ground would come through the floor on its higher side.
+        return (low, top, top - low > (_crafted ? 0.06f : 0.22f));
     }
 
     /// <summary>How many steps lead from the front of a base down to the ground, or -1 if it is too far.</summary>
@@ -124,7 +128,7 @@ public sealed partial class TownPlan
             return MathF.Round(GroundAt(plot.At) * 64f) / 64f;
         var (low, top, seen) = BaseOf(plot, lift);
         // Without steps before it, the lowest side must not be too far down for the first step of its own.
-        if (!seen)
+        if (!seen && !_crafted)
             top = MathF.Min(top, MathF.Ceiling((low + 0.07f) * 64f) / 64f);
         _bases[plot] = top;
         if (!seen)
@@ -166,6 +170,9 @@ public sealed partial class TownPlan
             return rule;
         if (_around.Low)
             return rule.Tops == null && _lay!.Skyline is Skyline.Tall or Skyline.Towers && _dice.Next(3) == 0 ? rule with { Floors = (rule.Floors.Least, rule.Floors.Most + 1) } : rule;
+        // Villages are low. One house or two may have a third floor.
+        if (_crafted && _theme == IslandTheme.Village)
+            return rule with { Floors = (Math.Min(rule.Floors.Least, 2), _lay!.Skyline switch { Skyline.Low => 1, Skyline.Mixed or Skyline.Towers => 2, _ => _dice.Next(7) == 0 ? 3 : 2 }) };
         HouseRule More(int more) => rule with { Floors = (Math.Clamp(rule.Floors.Least + more, 1, 7), Math.Clamp(rule.Floors.Most + more, 1, 8)) };
         float near = 1f - Math.Clamp(Vector2.Distance(at, Center) / _full, 0f, 1f);
         switch (_lay!.Skyline)
@@ -184,7 +191,7 @@ public sealed partial class TownPlan
     private bool Settle(HouseRule rule, Style style, Func<Vector2, Plot> where, float gap)
     {
         var its = House.Draw(Grown(rule, where(new Vector2(4f)).At), style, ref _dice);
-        float lift = _lay!.Podiums && _dice.Next(3) != 0 ? _dice.Between(0.5f, 2.2f) : 0f;
+        float lift = _lay!.Podiums && _dice.Next(3) != 0 ? _crafted ? _dice.Between(0.3f, 0.8f) : _dice.Between(0.5f, 2.2f) : 0f;
         var first = where(its.Half);
         for (int i = 0; i < 3; i++)
         {
@@ -196,7 +203,10 @@ public sealed partial class TownPlan
             if (taken)
             {
                 _ways.Add(door);
+                int sides = _yard.Sides.Count;
                 House.Build(On(plot, lift: lift), its, style.Next(ref _dice), spare: its.Floors > 2);
+                if (_crafted)
+                    _built[plot] = (rule.Use, sides, _yard.Sides.Count);
                 _houses++;
                 _homes.Add((plot, its.Floors));
             }
@@ -368,10 +378,10 @@ public sealed partial class TownPlan
     private (Stuff Stuff, Vector3 Tint)? _paving;
     private int _laid;
 
-    private void Drape(Vector2 at, float wide, float deep, float yaw, Stuff stuff, Vector3 tint, float high, bool round = false)
+    private void Drape(Vector2 at, float wide, float deep, float yaw, Stuff stuff, Vector3 tint, float high, bool round = false, float hole = 0f)
     {
         Vector3 center = new(MathF.Round(at.X * 256f) / 256f, MathF.Round(GroundAt(at) * 256f) / 256f, MathF.Round(at.Y * 256f) / 256f);
-        _yard.Parts.Add(new Part(Form.Drape, center, new Vector3(wide, high * 2f, deep), Mason.Yaw(yaw), stuff, tint, round ? 1f : 0f));
+        _yard.Parts.Add(new Part(Form.Drape, center, new Vector3(wide, high * 2f, deep), Mason.Yaw(yaw), stuff, tint, round ? hole > 0f ? hole / wide : 1f : 0f));
     }
 
     /// <summary>Covers all roads that aren't covered yet. They follow the ground.</summary>
@@ -387,6 +397,9 @@ public sealed partial class TownPlan
             var way = (to - from) / length;
             if (whole)
             {
+                // An edge of darker stone, below all roads so that it never crosses one
+                if (_crafted && stuff == Stuff.Cobbles)
+                    Drape((from + to) / 2f, wide + 0.4f, length, yaw, Stuff.Carved, tint * 0.72f, 0.02f);
                 Drape((from + to) / 2f, wide, length, yaw, stuff, tint, 0.035f + 0.003f * (_laid % 4));
                 Drape(to, wide, wide, yaw, stuff, tint, 0.034f, round: true);
             }
@@ -410,6 +423,11 @@ public sealed partial class TownPlan
         const float high = 0.055f;
         float yaw = _lay!.Grain;
         Vector2 along = Toward(yaw), across = new(along.Y, -along.X);
+        if (_crafted)
+        {
+            Floored(at, radius, yaw, stuff, tint);
+            return;
+        }
         switch (_lay.Court)
         {
             case Court.Square: Drape(at, radius * 1.8f, radius * 1.8f, yaw, stuff, tint, high); break;
@@ -432,6 +450,34 @@ public sealed partial class TownPlan
                 break;
             default: Drape(at, radius * 2f, radius * 2f, yaw, stuff, tint, high, round: true); break;
         }
+    }
+
+    /// <summary>An open place that looks laid by someone: with an edge, and with a pattern around its middle.</summary>
+    private void Floored(Vector2 at, float radius, float yaw, Stuff stuff, Vector3 tint)
+    {
+        if (stuff != Stuff.Cobbles)
+        {
+            Drape(at, radius * 2.1f, radius * 2.1f, yaw, stuff, tint * 0.86f, 0.045f, round: true, hole: radius * 1.78f);
+            Drape(at, radius * 1.8f, radius * 1.8f, yaw, stuff, tint, 0.065f, round: true);
+            return;
+        }
+        var (edge, light) = (tint * 0.72f, Vector3.Lerp(tint, _style.WallTint, 0.25f) * 1.05f);
+        if (_lay!.Court is Court.Round or Court.Patches)
+            Ring(at, radius, stuff, tint, radius * 1.24f - 0.05f);
+        else
+        {
+            var (wide, deep) = _lay.Court == Court.Long ? (radius * 1.3f, radius * 2.3f) : (radius * 1.85f, radius * 1.85f);
+            Drape(at, wide + 0.6f, deep + 0.6f, yaw, Stuff.Carved, edge, 0.028f);
+            Drape(at, wide, deep, yaw, stuff, tint, 0.07f);
+            // On uneven ground what lies on top would sink into it here and there.
+            if (_lay.LevelAt(at - Mid, radius) == null)
+                return;
+        }
+        // Rings around whatever stands in its middle
+        float inner = radius * 0.62f;
+        Drape(at, inner * 2f, inner * 2f, yaw, Stuff.Carved, edge, 0.085f, round: true, hole: inner * 2f - 0.65f);
+        Drape(at, inner * 2f - 0.6f, inner * 2f - 0.6f, yaw, stuff, light, 0.1f, round: true, hole: inner - 0.05f);
+        Drape(at, inner, inner, yaw, Stuff.Carved, edge * 1.15f, 0.115f, round: true);
     }
 
     // --- Homes ----------------------------------------------------------------------------------
@@ -503,9 +549,12 @@ public sealed partial class TownPlan
                         yaw = AngleOf(to - at) + _dice.Between(-0.8f, 0.8f);
                         break;
                 }
+                // A small place stays together.
+                if (_crafted && Near(MathF.Min(from, _room * 0.45f), many) is var near && Vector2.Distance(at, to) is var out1 && out1 > near)
+                    at = to + (at - to) / out1 * near * _dice.Between(0.72f, 1f);
                 if (Vector2.Distance(at, to) < MathF.Min(from, _room * 0.45f) || !TryHouse(tries < 40 ? rules[i % rules.Length] : HouseRule.Cottage, style ?? Theirs(), half => new Plot(at, half, yaw), 1.2f))
                     continue;
-                if (_lay.Lanes)
+                if (_lay.Lanes && !_crafted)
                     Lane(_homes[^1].Plot);
                 break;
             }

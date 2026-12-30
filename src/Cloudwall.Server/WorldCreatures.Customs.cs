@@ -225,13 +225,13 @@ public sealed partial class WorldCreatures
         Flee(c, tick, here, distance > 0.01f ? Vector2.Normalize(here - near) : Vector2.UnitX);
     }
 
-    /// <summary>The last place before the edge, as seen from the middle, and which way is out.</summary>
+    /// <summary>The last place before the edge, or before a cliff on the way, as seen from the middle, and which way is out.</summary>
     private (Vector2 At, Vector2 Out) EdgeFrom(Party party, Creature c)
     {
         var way = Toward(AngleFrom(party.Middle, c.Home));
         var last = c.Home;
         for (float far = 0f; far < island!.Radius * 1.5f; far += 1f)
-            if (c.Home + way * (far + 2f) is var at && float.IsNaN(island.GroundAt(at.X, at.Y)))
+            if (c.Home + way * (far + 2f) is var at && c.Home + way * far is var here && !(MathF.Abs(island.GroundAt(at.X, at.Y) - island.GroundAt(here.X, here.Y)) < 2.4f))
                 break;
             else if (CanStand(c.Home + way * far, null, out _))
                 last = c.Home + way * far;

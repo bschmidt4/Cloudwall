@@ -212,7 +212,16 @@ public partial class CharacterView : Node3D
     private bool _statue;
     /// <summary>Whether what they hold on to tries to throw them off.</summary>
     public bool Bucks;
-    private Node3D? _glider;
+    private GliderModel? _glider;
+    /// <summary>What kind of wing they have, if they fly with one.</summary>
+    public GliderForm Wing;
+    /// <summary>How high above their feet the bar is, for someone of ordinary size.</summary>
+    private const float BarHeight = 1.94f;
+    /// <summary>Where their shoulders are below the bar, and how far their body was moved for that.</summary>
+    private static readonly Vector3 BelowBar = new(0f, -0.50f, 0.10f);
+    private Vector3 _hangs;
+    /// <summary>How they swing below the bar, forward and to the side, and how fast. The body follows the wing a little later.</summary>
+    private Vector2 _dangles, _dangling;
     private MoveFlags _flags;
     private Vector3? _was;
     private ushort _wasOn;
@@ -287,10 +296,14 @@ public partial class CharacterView : Node3D
     {
         bool glides = (flags & MoveFlags.Gliding) != 0;
         if (glides && _glider == null)
-            AddChild(_glider = Arts.Model("glider", new Vector3(0, 1.98f * _size, 0)));
+        {
+            AddChild(_glider = new GliderModel(Wing) { Position = new Vector3(0f, BarHeight * _size, 0f) });
+            // The wing catches the air, and their legs swing on.
+            _dangling = new Vector2(0.8f, 0f);
+        }
         else if (!glides && _glider != null)
         {
-            _glider.QueueFree();
+            _glider.Fold();
             _glider = null;
         }
         Rotation = new Vector3(0, facing, 0);
@@ -384,7 +397,28 @@ public partial class CharacterView : Node3D
         }
         _beast?.Step(delta, over);
         _tilt = Mathf.Lerp(_tilt, tilt, 1f - Mathf.Exp(-10f * delta));
-        _lean.Transform = new Transform3D(new Basis(Vector3.Right, _tilt).Scaled(Vector3.One * _size * _grown), new Vector3(0, _seat, _glider != null ? -_tilt * -1.6f : 0f) + Vector3.Up * _afloat);
+        _lean.Transform = new Transform3D(new Basis(Vector3.Right, _tilt).Scaled(Vector3.One * _size * _grown), new Vector3(0, _seat, 0f) + Vector3.Up * _afloat);
+        // Whoever flies hangs from the bar by their arms, and their body sways a little below it.
+        if (_glider != null)
+        {
+            var shoulders = GlobalTransform.AffineInverse() * _body.ToGlobal((_body.PoseOf(_leftArm).Origin + _body.PoseOf(_rightArm).Origin) / 2f);
+            var wants = _glider.Position + BelowBar * _size - shoulders;
+            _hangs = _hangs.Lerp(wants, _frozen ? 1f : 1f - Mathf.Exp(-9f * delta));
+        }
+        else
+            _hangs *= Mathf.Exp(-9f * delta);
+        _lean.Position += _hangs;
+        if (_glider != null || _dangles.LengthSquared() > 1e-6f)
+        {
+            if (!_frozen)
+                GliderModel.Swings(ref _dangles, ref _dangling, _glider is { } wing ? new Vector2(wing.Rotation.X * 0.5f, wing.Rotation.Z) : Vector2.Zero, _glider != null ? 3.4f : 9f, _glider != null ? 0.3f : 1f, delta);
+            var bar = new Vector3(0f, BarHeight * _size, 0f);
+            var about = new Basis(Vector3.Back, _dangles.Y) * new Basis(Vector3.Right, _dangles.X);
+            _lean.Transform = new Transform3D(about, bar - about * bar) * _lean.Transform;
+            if (_glider != null)
+                foreach (int hip in new[] { _leftHip, _rightHip })
+                    _body.Turn(hip, new Quaternion(Vector3.Back, Mathf.Clamp(-_dangling.Y * 0.16f, -0.2f, 0.2f)) * new Quaternion(Vector3.Right, Mathf.Clamp(-_dangling.X * 0.16f, -0.2f, 0.2f)));
+        }
         _lean.Position += Leaning;
         // Whoever rides goes up and down with the back of the horse.
         if (_mount is HorseModel ridden)
@@ -878,7 +912,7 @@ public partial class CharacterView : Node3D
         _bears = Mathf.MoveToward(_bears, _goods != null ? 1f : 0f, delta * (Flows ? 2.2f : 5f));
         _offers = Mathf.MoveToward(_offers, Reaches ? 1f : 0f, delta * 1.8f);
         _shows = Mathf.MoveToward(_shows, Shows ? 1f : 0f, delta * 1.8f);
-        _grip.Visible = _strap.Visible = _goods == null && !_hoists && !Deft;
+        _grip.Visible = _strap.Visible = _goods == null && !_hoists && !Deft && _glider == null;
         if (_bears > 0f)
             foreach (var (arm, elbow, hand, side) in new[] { (_leftArm, _leftElbow, _leftHand, -1f), (_rightArm, _rightElbow, _rightHand, 1f) })
                 Grasp(arm, elbow, hand, _body.PoseOf(hand).Origin.Lerp(_body.ToLocal(_lean.ToGlobal(Held + new Vector3(side * 0.15f, -0.06f, 0.04f))), Mathf.SmoothStep(0f, 1f, _bears)), new Vector3(side * 0.8f, -1f, 0.3f), 0.08f * Mathf.SmoothStep(0f, 1f, _bears));
@@ -1190,6 +1224,33 @@ public partial class CharacterView : Node3D
         Each(_body);
         if (_beast != null)
             Each(_beast);
+    }
+
+    private float _untouchable;
+    private ShaderMaterial? _rim;
+
+    /// <summary>A rim of light around someone who parried, for as long as nothing hurts them.</summary>
+    /// <param name="seconds">From now on.</param>
+    public void Untouchable(float seconds)
+    {
+        _untouchable = Mathf.Max(_untouchable, seconds);
+        // What a power does to them shows more.
+        if (_under != Spell.None || _shines)
+            return;
+        _rim ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/untouchable.gdshader") };
+        _rim.SetShaderParameter("strength", 1f);
+        Cover(_rim);
+    }
+
+    private void FadeRim(float delta)
+    {
+        if (_untouchable <= 0f)
+            return;
+        _untouchable -= delta;
+        // Dims in the last moments, so that both see it end
+        _rim?.SetShaderParameter("strength", Mathf.Clamp(_untouchable / 0.2f, 0f, 1f));
+        if (_untouchable <= 0f && _under == Spell.None && !_shines)
+            Cover(null);
     }
 
     /// <summary>Lets them be seen through walls, or no more.</summary>
@@ -1570,6 +1631,7 @@ public partial class CharacterView : Node3D
         Blow((float)delta);
         if (_burns != null && _engine is (EngineDoes.Jet or EngineDoes.Lift))
             Sounds.Keep(this, _engine == EngineDoes.Jet ? "engine-jet" : "engine-lift", _burns.GlobalPosition, 1f);
+        FadeRim((float)delta);
         if (_flash <= 0f)
             return;
         _flash = Mathf.MoveToward(_flash, 0f, (float)delta * 3f);

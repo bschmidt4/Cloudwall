@@ -207,17 +207,26 @@ public partial class TownView : Node3D
         {
             float reach = MathF.Max(half.X, half.Z);
             int sides = Math.Clamp((int)(reach * 5f), 8, 40), rings = Math.Max(1, (int)MathF.Ceiling(reach / each));
+            float hole = part.Ridge < 1f ? part.Ridge : 0f;
+            if (hole > 0f)
+                rings = Math.Max(1, (int)MathF.Ceiling(reach * (1f - hole) / each));
             Point(0f, 0f);
-            for (int ring = 1; ring <= rings; ring++)
+            // A ring with a hole has one more, along its inner edge.
+            int from = hole > 0f ? 0 : 1;
+            for (int ring = from; ring <= rings; ring++)
                 for (int i = 0; i < sides; i++)
-                    Point(MathF.Sin(i * MathF.Tau / sides) * ring / rings, MathF.Cos(i * MathF.Tau / sides) * ring / rings);
+                {
+                    float far = hole + (1f - hole) * ring / rings;
+                    Point(MathF.Sin(i * MathF.Tau / sides) * far, MathF.Cos(i * MathF.Tau / sides) * far);
+                }
             for (int i = 0; i < sides; i++)
             {
                 int next = (i + 1) % sides;
-                heap.Corners.AddRange([first, first + 1 + next, first + 1 + i]);
-                for (int ring = 1; ring < rings; ring++)
+                if (from == 1)
+                    heap.Corners.AddRange([first, first + 1 + next, first + 1 + i]);
+                for (int ring = from; ring < rings; ring++)
                 {
-                    int a = first + 1 + (ring - 1) * sides, b = a + sides;
+                    int a = first + 1 + (ring - from) * sides, b = a + sides;
                     heap.Corners.AddRange([a + i, a + next, b + next, a + i, b + next, b + i]);
                 }
             }

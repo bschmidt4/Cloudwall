@@ -99,22 +99,26 @@ public sealed partial class TownPlan
         }
         // Hardly any place is too steep for a house that looks uphill. What is below it is only a higher base.
         int least = _around.Homes.Length == 0 ? 0 : theme switch { IslandTheme.Village or IslandTheme.City => 5, _ => 2 };
-        for (int tries = 0; tries < 240 && _houses < least; tries++)
+        for (int tries = 0; tries < (_crafted ? 900 : 240) && _houses < least; tries++)
         {
             var at = Mid + _dice.InDisc(_full - 4.5f);
             var up = new Vector2(_ground(at.X + 1f, at.Y) - _ground(at.X - 1f, at.Y), _ground(at.X, at.Y + 1f) - _ground(at.X, at.Y - 1f));
             _steep = tries > 40;
-            if (_hut?.Invoke(at) != true)
-                TryHouse(tries > 80 ? HouseRule.Cottage : _around.Homes[0], Theirs(), half => new Plot(at, half, up.Length() > 0.1f ? AngleOf(up) : ToMiddle(at)), 1f);
+            if (_hut?.Invoke(at) != true && (_hut == null || !_crafted))
+                // On the smallest islands there is only room for small ones.
+                TryHouse(tries > 240 ? HouseRule.Cottage with { Wide = (4.2f, 5f), Deep = (4f, 4.6f), Wing = 0f, Porch = 0f } : tries > 80 ? HouseRule.Cottage : _around.Homes[0], Theirs(), half => new Plot(at, half, up.Length() > 0.1f ? AngleOf(up) : ToMiddle(at)), tries > 240 ? 0.4f : 1f);
         }
         _steep = false;
 
+        Tend();
         // Two things over and over, in groups that are all laid out in the same way
         var first = _around.Motifs[0];
         var second = _around.Motifs[_around.Motifs.Length > 1 ? 1 + _dice.Next(_around.Motifs.Length - 1) : 0];
         bool rows = _dice.Next(2) == 0;
         float free = 1f - _room * _room / (_full * _full);
-        for (int i = (int)(free * _full * 0.18f); i > 0; i--)
+        // What a place lives on fills the land in parcels instead, see Country.
+        bool country = _crafted && _decay <= 0.3f && CountryOf(theme).Length > 0;
+        for (int i = (int)(free * _full * (country ? 0.06f : 0.18f)); i > 0; i--)
         {
             // Where there is most room left
             var at = Enumerable.Range(0, 6).Select(_ => Mid + _dice.InDisc(_full - 5f)).MaxBy(p => MathF.Min(Vector2.Distance(p, Center), _plots.Count == 0 ? 99f : _plots.Min(o => o.DistanceTo(p)) * 2f));
@@ -154,7 +158,7 @@ public sealed partial class TownPlan
             // These lie on the ground as it is.
             _small = 3.4f;
             All(many, apart, (_, spot, yaw) => TrySet(kits[_dice.Next(kits.Length)], spot + _dice.InDisc(apart * 0.2f), yaw + _dice.Between(-0.3f, 0.3f), _dice.Between(least, most), 0.4f, style?.Invoke()));
-            _small = 1.95f;
+            _small = _usual;
         }
         void Build(int many, float apart, Vector2 half, Action<Mason> build) => All(many, apart, (_, spot, yaw) =>
         {
@@ -177,7 +181,7 @@ public sealed partial class TownPlan
                 {
                     if (_hut != null)
                         _hut(spot);
-                    else if (_around.Homes.Length > 0 && TryHouse(_around.Homes[i % _around.Homes.Length], Theirs(), half => new Plot(spot, half, yaw), 1.5f) && _lay.Lanes)
+                    else if (_around.Homes.Length > 0 && TryHouse(_around.Homes[i % _around.Homes.Length], Theirs(), half => new Plot(spot, half, yaw), 1.5f) && _lay.Lanes && !_crafted)
                         Lane(_homes[^1].Plot);
                 });
                 break;

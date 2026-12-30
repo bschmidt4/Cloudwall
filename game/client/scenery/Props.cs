@@ -364,7 +364,7 @@ public static partial class Props
     /// <summary>A single round cloud.</summary>
     public static MeshInstance3D Cloudlet() => new() { Mesh = PuffMesh, MaterialOverride = Puff, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
 
-    public static Node3D CloudBank(Random random, float radius, Vector2? open = null)
+    public static Node3D CloudBank(Random random, float radius, Vector2? open = null, float lower = 0f)
     {
         var bank = new Node3D();
         int count = 16;
@@ -372,7 +372,7 @@ public static partial class Props
         {
             float a = MathF.Tau * i / count + random.NextSingle() * 0.4f, r = radius * (0.55f + random.NextSingle() * 0.45f);
             float size = radius * (0.24f + random.NextSingle() * 0.2f);
-            float up = -radius * (0.38f + random.NextSingle() * 0.3f);
+            float up = -radius * (0.38f + lower + random.NextSingle() * 0.3f);
             // A river that falls off there is worth seeing.
             if (open is { } way && new Vector2(MathF.Cos(a), MathF.Sin(a)).Dot(way) > 0.8f)
                 continue;

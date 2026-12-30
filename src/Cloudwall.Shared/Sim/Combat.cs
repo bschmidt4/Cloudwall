@@ -15,6 +15,8 @@ public enum BlowResult : byte
     Peaceful,
     /// <summary>A ward took all of it.</summary>
     Warded,
+    /// <summary>They had just parried someone, and nobody can hurt them right after that.</summary>
+    Untouched,
 }
 
 /// <summary>What hurts people, and how much. Health goes from 0 to 100.</summary>
@@ -49,7 +51,12 @@ public sealed record CombatRules(int FistDamage, int ToolDamage, float HealDelay
     public const float WeaponGuardLeak = 0.3f;
     /// <summary>A guard stops what comes from in front, up to 70 degrees to either side.</summary>
     public const float GuardCos = 0.342f;
+    /// <summary>How long someone stumbles whose blow was parried.</summary>
     public const byte ParriedTicks = 54, BrokenTicks = 32, HeavyHitTicks = 10, FlinchTicks = 10;
+    /// <summary>The same for an animal, a bandit or a guard.</summary>
+    public const byte ParriedCreatureTicks = 75;
+    /// <summary>For this long nobody can hurt whoever just parried, so that one has a chance against many. Enough for what is already on its way, and for a quick strike back.</summary>
+    public const byte SafeTicks = 24;
     /// <summary>How fast whoever parried throws the other back, in meters a second, and how fast a blow pushes someone who stops it.</summary>
     public const float ParryShove = 3f, GuardShove = 1.6f;
     /// <summary>How long a strike that was spoiled can be seen.</summary>

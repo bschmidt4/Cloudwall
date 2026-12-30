@@ -87,8 +87,8 @@ public sealed partial class GameServer
             {
                 left = flying with { Glider = GliderOf(body), Slow = body.State.Slow };
                 // A flight that the server ended is one like any other. Saved once they have landed.
-                if (flying.Gliding && body.BestGlider >= 0)
-                    WearOut(body, body.BestGlider);
+                if (flying.Gliding && body.Glider >= 0)
+                    WearOut(body, body.Glider);
             }
             // The floor below them may be gone, or they were in the middle of a fall. A few at a time, as there may be many.
             if (_sleepers.ContainsKey(body.Id))

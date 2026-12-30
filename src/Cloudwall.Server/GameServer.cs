@@ -169,6 +169,7 @@ public sealed partial class GameServer
         if (options.ObjectPhysics != null)
         {
             Objects = new WorldObjects(options.ObjectPhysics, options.VoidHeight, options.Data, saved, () => Clock(), Frames, CurrentTick) { Ground = _collision };
+            Frames.Hearths = (at, _) => RisesFrom(at);
             Objects.LeftFrom += (at, reach) => Unsettle(at, reach + 0.5f);
             Objects.Became += OnBecame;
             Objects.Became += FollowThrown;
@@ -1125,9 +1126,9 @@ public sealed partial class GameServer
         _writer.Vector3(at);
     }
 
-    /// <summary>How far the best glider someone carries takes them for each meter down, in tenths, or 0 without one.</summary>
+    /// <summary>How far the glider someone uses takes them for each meter down, in tenths, or 0 without one.</summary>
     private byte GliderOf(ServerPlayer p) =>
-        (byte)MathF.Min(byte.MaxValue, MathF.Round((p.Pack.KindIn(p.BestGlider)?.Glide ?? 0f) * (10f + Percent(p, Power.Gliding) / 10f)));
+        (byte)MathF.Min(byte.MaxValue, MathF.Round((p.Pack.KindIn(p.Glider)?.Glide ?? 0f) * (10f + Percent(p, Power.Gliding) / 10f)));
 
     /// <summary>Where someone is in the world, by what they did last.</summary>
     private Vector3 PlaceOf(ServerPlayer p) => Frames.At(p.State.Frame, CurrentTick).ToWorld(p.State.Position);
@@ -1160,8 +1161,9 @@ public sealed partial class GameServer
         else if (p.Flew && (p.State.Grounded || p.State.Climbing || p.State.Swimming))
         {
             p.Flew = false;
-            if (p.BestGlider >= 0)
-                WearOut(p, p.BestGlider);
+            if (p.Glider >= 0)
+                WearOut(p, p.Glider);
+            p.Glider = GliderFor(p);
         }
         // Nor does a grapple while someone hangs from it.
         if (p.Roped >= 0 && (p.State.Rope == 0f || attacks))
@@ -1354,6 +1356,7 @@ public sealed partial class GameServer
             WriteFind(other.ShownHeld.Hat);
             Ridden.Write(_writer, other.ShownHeld.Rides);
             _writer.Byte((byte)other.ShownHeld.Under);
+            _writer.VarUInt(other.ShownHeld.Wings);
         }
         Send(viewer.Peer, Delivery.Reliable);
         foreach (var other in _entered)

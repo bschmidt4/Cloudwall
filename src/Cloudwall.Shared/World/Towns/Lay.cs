@@ -59,6 +59,8 @@ public sealed class Lay
     public float Loose { get; }
     /// <summary>All open places. The first is the one in the middle.</summary>
     public IReadOnlyList<(Vector2 At, float Radius)> Courts { get; }
+    /// <summary>Water in the middle of a harbor, or null.</summary>
+    public Cove? Cove { get; private set; }
     /// <summary>The highest and the lowest ground, compared to where it all began.</summary>
     public float Highest { get; private set; }
     public float Lowest { get; private set; }
@@ -73,7 +75,8 @@ public sealed class Lay
 
     /// <param name="room">How far the ground reaches that things can be built on.</param>
     /// <param name="landing">Where people arrive.</param>
-    public Lay(IslandTheme theme, uint seed, float room, Vector2 landing)
+    /// <param name="crafted">Whether the island is one of the newer ones, see <see cref="IslandShape.IsCrafted"/>.</param>
+    public Lay(IslandTheme theme, uint seed, float room, Vector2 landing, bool crafted = true)
     {
         var dice = new Dice(seed ^ 0x1A7E57u);
         _noise = new Noise(seed ^ 0x55AAu);
@@ -146,14 +149,24 @@ public sealed class Lay
             _ => Math.Clamp(Reach * 0.22f + 3f, 8.5f, 14f),
         };
         _high = Relief == Relief.Flat ? 0f : room * dice.Between(0.26f, 0.7f);
+        (Vector2 At, Vector2 Half, float Yaw)? water = null;
+        if (crafted && theme == IslandTheme.Harbor)
+        {
+            // Behind the quay, as seen from where people arrive. See TownPlan.Harbor.
+            float yaw = MathF.Atan2(landing.X - Focus.X, landing.Y - Focus.Y) + Turn, quay = Math.Clamp(Reach * 0.17f, 4.6f, 8f);
+            var half = new Vector2(Math.Clamp(Reach * 0.48f, 11f, 28f), Math.Clamp(Reach * 0.27f, 7f, 15f));
+            water = (Focus + Toward(yaw) * (Reach * 0.2f - quay - 2.2f - half.Y), half, yaw);
+        }
         float steepest = Relief is Relief.Steps or Relief.Tiers or Relief.Halves or Relief.Crag ? 0.94f : 0.82f;
         for (int i = 0; i < 7 && _high > 0f; i++)
         {
             _pads.Clear();
             var pads = courts.Select((c, n) => (c.At, Radius: n == 0 ? core : c.Radius + 2f)).Append((At: landing, Radius: 5.5f)).ToList();
+            if (water is { } wet)
+                pads.Insert(1, (wet.At, wet.Half.Length() * 0.92f + 2f));
             // The way through the gate stays level if there is no room for a slope before it.
             bool close = Vector2.Distance(Focus, landing) < core + 5.5f + (fort ? MathF.Max(11f, room * 0.26f) : 3f);
-            _pads.AddRange(pads.Select((p, n) => (p.At, p.Radius, MathF.Max(11f, room * 0.26f), Raw(close && n == pads.Count - 1 ? Focus : p.At) * _high)));
+            _pads.AddRange(pads.Select((p, n) => (p.At, p.Radius, MathF.Max(11f, room * 0.26f), Raw(close && n == pads.Count - 1 || water != null && n == 1 ? Focus : p.At) * _high)));
             float steep = Steepest();
             if (steep <= steepest)
                 break;
@@ -162,6 +175,8 @@ public sealed class Lay
         _high = MathF.Round(_high * 256f) / 256f;
         for (int i = 0; i < _pads.Count; i++)
             _pads[i] = _pads[i] with { High = MathF.Round(_pads[i].High * 256f) / 256f };
+        if (water is { } its)
+            Cove = new Cove(its.At, its.Half, its.Yaw, (_high == 0f ? 0f : _pads[0].High) - Cove.Under, new Noise(seed ^ 0xC07Eu));
         for (float x = -room; x <= room; x += 2f)
             for (float z = -room; z <= room; z += 2f)
                 if (x * x + z * z <= room * room && Above(new Vector2(x, z)) is var high)
@@ -175,6 +190,17 @@ public sealed class Lay
     /// <summary>How much higher the ground is there than where it all began.</summary>
     public float Above(Vector2 at)
     {
+        float height = Dry(at);
+        if (Cove is not { } cove || cove.Outside(at) is var outside && outside >= Shore)
+            return height;
+        // All around water the land is as high as the quay, whatever else is close by.
+        return height + (cove.Level + Cove.Under - height) * (1f - Smooth((outside - 2f) / (Shore - 2f))) - cove.Dug(at);
+    }
+
+    private const float Shore = 9f;
+
+    private float Dry(Vector2 at)
+    {
         if (_high == 0f)
             return 0f;
         float height = Raw(at) * _high;
@@ -187,10 +213,12 @@ public sealed class Lay
     /// <summary>How high something must stand that is on level ground entirely, or null.</summary>
     public float? LevelAt(Vector2 at, float reach)
     {
+        if (Cove?.Outside(at) < reach + 1.5f)
+            return null;
         if (_high == 0f)
             return 0f;
         // Where two of them meet, the later one counts.
-        float? high = null;
+        float? high = Cove is { } cove && cove.Outside(at) < reach + Shore ? cove.Level + Cove.Under : null;
         for (int i = _pads.Count - 1; i >= 0; i--)
         {
             float away = Vector2.Distance(at, _pads[i].At);

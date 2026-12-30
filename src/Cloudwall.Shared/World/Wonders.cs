@@ -24,7 +24,11 @@ public readonly record struct Wonders(SkyKind? Sky, StreamKind Stream, bool Burn
 
     /// <summary>Those of an island. Asked in every step of everyone who moves, so it remembers.</summary>
     public static Wonders On(uint seed, float radius) =>
-        IslandShape.ThemeOf(seed, radius) is var theme && theme == IslandTheme.Vault ? default : Known.TryGetValue((seed, radius), out var known) ? known : Known[(seed, radius)] = Draw(seed, theme);
+        IslandShape.ThemeOf(seed, radius) is var theme && theme == IslandTheme.Vault ? default : Known.TryGetValue((seed, radius), out var known) ? known : Known[(seed, radius)] = Heated(seed, radius, theme, Draw(seed, theme));
+
+    /// <summary>On newer islands, half of all wild ones that are black from ash also have the volcano that it came from.</summary>
+    private static Wonders Heated(uint seed, float radius, IslandTheme theme, Wonders all) =>
+        IslandShape.IsCrafted(radius) && theme == IslandTheme.Wild && all is { Stream: StreamKind.None, Snows: false } && new Nature(seed, false).Ground == Biome.Volcanic && new Dice(seed ^ 0x1A7Au).Next(2) == 0 ? all with { Stream = StreamKind.Lava } : all;
 
     private static Wonders Draw(uint seed, IslandTheme theme)
     {

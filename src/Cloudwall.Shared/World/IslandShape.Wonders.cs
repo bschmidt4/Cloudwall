@@ -35,7 +35,7 @@ public sealed partial class IslandShape
         for (int i = 0; i < 150; i++)
         {
             var dice = DiceFor(20, i);
-            Vector2 from = dice.InDisc(Radius * 0.75f);
+            Vector2 from = Landform == Landform.Volcano ? dice.InDisc(1f) : dice.InDisc(Radius * 0.75f);
             (float sin, float cos) = MathF.SinCos(MathF.Atan2(from.Y, from.X) + dice.Between(-1.1f, 1.1f));
             // Far enough beyond the edge that it surely gets there
             Vector2 to = new Vector2(cos, sin) * Radius * 1.1f, along = to - from, aside = Vector2.Normalize(new Vector2(-along.Y, along.X));
@@ -54,7 +54,9 @@ public sealed partial class IslandShape
                 Vector2 at = from + along * t + aside * (MathF.Sin(phase + turns * t * MathF.Tau) - MathF.Sin(phase)) * sway * MathF.Min(1f, t * 4f);
                 over = at.Length() is var out2 && out2 > EdgeAt(at.X / out2, at.Y / out2);
                 // It springs from a small pool, and widens on its way.
-                float half = wide * (0.75f + 0.45f * t) + 2.2f * Smooth(1f - far / 9f);
+                float half = wide * (0.75f + 0.45f * t);
+                // In a crater it is a lake that leaves room for the walls.
+                half = Landform == Landform.Volcano ? MathF.Max(half, Crater * 0.6f * Smooth(1.6f - far / (Crater * 0.7f))) : half + 2.2f * Smooth(1f - far / 9f);
                 lands.Add(Wild(at.X, at.Y));
                 level = MathF.Min(level - 0.012f * StreamStepLength, lands[^1] - 0.5f);
                 clear = Array.TrueForAll((IslandSite[])Sites, s => Vector2.Distance(at, Flat(s.At)) > s.Radius + SiteRoom + half + 3f);
@@ -62,7 +64,7 @@ public sealed partial class IslandShape
             }
             // Down a cliff it runs in rapids. The ground could not follow anything steeper.
             for (int k = steps.Count - 2; k >= 0; k--)
-                steps[k] = steps[k] with { Level = MathF.Min(steps[k].Level, steps[k + 1].Level + Steepest * StreamStepLength) };
+                steps[k] = steps[k] with { Level = MathF.Min(steps[k].Level, steps[k + 1].Level + (Landform == Landform.Volcano ? 1.5f : Steepest) * StreamStepLength) };
             if (over && steps.Count > 2)
             {
                 // Straight over the edge rather than along it, and far enough to fall free of the rock
@@ -129,6 +131,8 @@ public sealed partial class IslandShape
     public float WaterAt(float x, float z, out Vector3 flow)
     {
         flow = default;
+        if (ByCove(new Vector2(x, z), 1f) && GroundAt(x, z) < CoveLevel - 0.02f)
+            return CoveLevel;
         return Wonders.Stream == StreamKind.Water ? StreamAt(x, z, out flow) : float.NaN;
     }
 

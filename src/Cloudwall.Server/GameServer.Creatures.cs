@@ -25,7 +25,6 @@ public sealed partial class GameServer
     private readonly List<WorldCreatures.Person> _scary = [], _prey = [];
     /// <summary>What a guard costs that stops an animal, compared with a blow of a person.</summary>
     private const float AnimalCrush = 1.5f;
-    private const uint ParriedAnimalTicks = 75;
 
     private void StartCreatures()
     {
@@ -239,7 +238,10 @@ public sealed partial class GameServer
             float damage = attack.Damage * (c.Ambushes ? MathF.Min(1.2f, c.Strength) : c.Strength) * (above ? WorldCreatures.OverheadDamage : 1f);
             var result = Defend(at, attack.Breaks || above, AnimalCrush * kind.Crush, p, ref damage, kind.Leak);
             if (result == BlowResult.Parried)
-                HerdOf(c).Stun(c, CurrentTick, ParriedAnimalTicks);
+            {
+                HerdOf(c).Stun(c, CurrentTick, CombatRules.ParriedCreatureTicks);
+                Shield(p);
+            }
             if (Warded(p, ref damage))
                 result = BlowResult.Warded;
             Absorb(p, ref damage);

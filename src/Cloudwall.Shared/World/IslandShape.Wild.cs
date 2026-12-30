@@ -25,14 +25,18 @@ public sealed partial class IslandShape
         for (int i = 0; i < Nature!.Chests; i++)
         {
             var dice = DiceFor(12, i);
+            // A cave needs level ground all around it.
+            bool hollow = i == 0 && Landform is Landform.Cave or Landform.Spores;
             for (int tries = 0; tries < 200; tries++)
             {
-                float far = Radius * (i == 0 ? dice.Between(0f, 0.25f) : dice.Between(0.3f, 0.72f));
+                float far = Radius * (Landform is Landform.Volcano or Landform.Shaft ? dice.Between(0.6f, 0.76f) : i == 0 ? dice.Between(0f, 0.25f) : dice.Between(0.3f, 0.72f));
                 (float sin, float cos) = MathF.SinCos(dice.Between(0f, MathF.Tau));
+                if (_shaped)
+                    far = MathF.Min(far, EdgeAt(sin, cos) - 8f);
                 Vector2 at = new(MathF.Round(sin * far * 4f) / 4f, MathF.Round(cos * far * 4f) / 4f);
-                if (!sites.TrueForAll(s => Vector2.Distance(at, Flat(s.At)) > s.Radius + 1.5f + 2f * SiteRoom + 2f))
+                if (!sites.TrueForAll(s => Vector2.Distance(at, Flat(s.At)) > s.Radius + (hollow ? 7f : 1.5f) + 2f * SiteRoom + 2f) || _shaped && !OnLand(at, hollow ? 13f : 5f))
                     continue;
-                sites.Add(new IslandSite(SiteKind.Chest, new Vector3(at.X, MathF.Round(Wild(at.X, at.Y) * 256f) / 256f, at.Y), 1.5f));
+                sites.Add(new IslandSite(SiteKind.Chest, new Vector3(at.X, MathF.Round(Wild(at.X, at.Y) * 256f) / 256f, at.Y), hollow ? 7f : 1.5f));
                 break;
             }
         }
@@ -64,7 +68,10 @@ public sealed partial class IslandShape
             for (int tries = 0; tries < (giant ? 80 : 10); tries++)
             {
                 Vector2 at;
-                if (!tree)
+                bool beside = false;
+                if (!tree && _shaped)
+                    at = Beside(ref dice, all, true, out beside);
+                else if (!tree)
                     at = dice.InDisc(Radius * 0.88f);
                 else if (giant)
                     at = dice.InDisc(Radius * (0.1f + tries * 0.006f));
@@ -82,9 +89,9 @@ public sealed partial class IslandShape
                 else
                     at = dice.InDisc(Radius * 0.88f);
                 float room = tree ? MathF.Max(4f, nature.Trees[sort].Wide * 1.6f) : 4f;
-                if (Stand(at, giant ? 2.4f : 1.6f, giant ? 2.2f : 4f) is not { } place || !Fertile(Flat(place), 0f) || all.Any(p => Vector2.Distance(Flat(p.Position), Flat(place)) < MathF.Max(room, p.Scale > 2f ? 9f : 0f)))
+                if (Stand(at, giant ? 2.4f : 1.6f, giant ? 2.2f : 4f) is not { } place || !Fertile(Flat(place), 0f) || all.Any(p => Vector2.Distance(Flat(p.Position), Flat(place)) < (beside && p.Kind == PropKind.Rock ? p.Radius + 0.7f : MathF.Max(room, p.Scale > 2f ? 9f : 0f))))
                     continue;
-                float size = dice.Between(0f, 1f), yaw = dice.Between(0f, MathF.Tau);
+                float size = dice.Between(0f, beside ? 0.45f : 1f), yaw = dice.Between(0f, MathF.Tau);
                 if (tree)
                 {
                     var its = nature.Trees[sort];

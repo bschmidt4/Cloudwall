@@ -18,6 +18,7 @@ public partial class FireModel : Node3D
     /// <summary>A large one in the middle and smaller ones around it.</summary>
     private readonly MeshInstance3D[] _tongues = new MeshInstance3D[9];
     private readonly MeshInstance3D _embers = Flames.Embers(16), _smoke = Flames.Embers(4, smoke: true);
+    private readonly CpuParticles3D _rising = Flames.Rising(0.3f, 7, 3f, rides: true);
     private readonly float _start = GD.Randf() * 100f;
     private float _strength = 1f;
 
@@ -45,6 +46,9 @@ public partial class FireModel : Node3D
         _flames.Position = new Vector3(0, 0.1f, 0);
         AddChild(_flames);
         AddChild(_light);
+        _rising.Position = new Vector3(0f, 1.3f, 0f);
+        _rising.VisibilityRangeEnd = 45f;
+        AddChild(_rising);
         Burn(0f);
     }
 
@@ -88,7 +92,7 @@ public partial class FireModel : Node3D
     {
         _pot?.Heat(secondsLeft > 0f);
         _strength = secondsLeft <= 0f ? 0f : Mathf.Clamp(0.55f + secondsLeft / 130f, 0f, 1f);
-        _flames.Visible = _light.Visible = _strength > 0f;
+        _flames.Visible = _light.Visible = _rising.Visible = _rising.Emitting = _strength > 0f;
         foreach (var tongue in _tongues)
             Flames.Tell(tongue, _strength);
         Flames.Tell(_embers, _strength);

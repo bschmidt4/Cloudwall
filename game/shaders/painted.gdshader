@@ -2,7 +2,7 @@ shader_type spatial;
 // Plain things in a painter's hand: blades, grips and hats. Nothing mirrors; what shines is painted on.
 #include "common.gdshaderinc"
 #include "painted.gdshaderinc"
-const int CLOTH = 0, METAL = 1, BLADE = 2, WRAPPED = 3, MAIL = 4, WOOD = 5, STONE = 6;
+const int CLOTH = 0, METAL = 1, BLADE = 2, WRAPPED = 3, MAIL = 4, WOOD = 5, STONE = 6, SAIL = 7;
 uniform int part = 0;
 uniform vec3 color : source_color = vec3(1.0);
 uniform float glow = 0.0;
@@ -20,6 +20,11 @@ varying float tone;
 void vertex() {
 	at = VERTEX;
 	way = NORMAL;
+	if (part == SAIL) {
+		// Cloth that moves takes its strokes along: UV says where each point is when it lies still.
+		at = vec3(UV.x, 0.0, UV.y);
+		way = vec3(0.0, 1.0, 0.0);
+	}
 }
 
 void fragment() {
@@ -56,9 +61,10 @@ void fragment() {
 		c = pigment(c, tone, up) * mix(0.8, 1.1, smoothstep(0.2, 0.75, worn + (tone - 0.5) * 0.4));
 	} else {
 		// Strokes from the front run into those from the side, without a seam.
-		float often = part == CLOTH ? 24.0 : 60.0;
+		float often = part == CLOTH ? 24.0 : part == SAIL ? 11.0 : 60.0;
 		tone = mix(dab(at.zx * often), mix(dab(at.yx * often), dab(at.yz * often + 7.0), smoothstep(-0.3, 0.3, a.x - a.z)), smoothstep(0.88, 0.7, a.y));
 		c = pigment(c, tone, up);
+		if (part == SAIL) c *= COLOR.rgb * 0.68; // The sun is right above it.
 		if (part == MAIL) {
 			// Rings, each row between those of the last
 			vec2 q = vec2(atan(at.x, -at.z) * 14.0, at.y * 120.0);

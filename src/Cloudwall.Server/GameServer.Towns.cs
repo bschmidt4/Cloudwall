@@ -180,7 +180,7 @@ public sealed partial class GameServer
     /// <summary>The cold hand of a stone figure on someone's shoulder.</summary>
     private void Chill(ushort island, WorldCreatures.Creature figure, uint id)
     {
-        if (_options.Data.Combat is not { } rules || !_players.TryGetValue(id, out var p) || p.State.Frame != island || InPeace(p, rules))
+        if (_options.Data.Combat is not { } rules || !_players.TryGetValue(id, out var p) || p.State.Frame != island || InPeace(p, rules) || SafeNow(p))
             return;
         float damage = ChillHurts;
         if (!Warded(p, ref damage))

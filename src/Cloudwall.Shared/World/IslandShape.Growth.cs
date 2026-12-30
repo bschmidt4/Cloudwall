@@ -28,7 +28,7 @@ public sealed partial class IslandShape
     /// <summary>What is left of the ruins, all buildings, the vault, everything that belongs to its puzzle, and the chests. Not the door of the vault. Solid, and nobody can see or strike through.</summary>
     public IReadOnlyList<SolidBox> Walls => _walls.Value;
     /// <summary>One in each ruin, and some in buildings. That in the vault is not among them.</summary>
-    public IReadOnlyList<ChestSpot> Chests => Town?.Chests ?? _ruins.Value.Chests;
+    public IReadOnlyList<ChestSpot> Chests => Town?.Chests ?? (Landform >= Landform.Hanging && Relic is { Chests.Count: > 0 } relic ? [.. _ruins.Value.Chests, .. relic.Chests] : _ruins.Value.Chests);
 
     /// <summary>Branches, stones and plants to pick, picked or not.</summary>
     public IReadOnlyList<Prop> Small(WildRules? wild)
@@ -69,7 +69,7 @@ public sealed partial class IslandShape
     }
 
     /// <summary>Whether something could grow there: nothing was built, no water runs, and neither fire nor lava is close.</summary>
-    public bool Fertile(Vector2 at, float away) => Unbuilt(at, away) && (_stream.Length == 0 || (Wonders.Stream == StreamKind.Lava ? !ByStream(at, 2.5f) : float.IsNaN(StreamAt(at.X, at.Y, out _)))) && Embers?.Squares.ContainsKey(Wildfire.SquareAt(at.X, at.Y)) != true;
+    public bool Fertile(Vector2 at, float away) => (Landform != Landform.Volcano || at.Length() > Radius * 0.33f) && (Landform != Landform.Shaft || at.Length() > PitWide * 1.12f) && Unbuilt(at, away) && !ByCove(at, away - 0.4f) && (_stream.Length == 0 || (Wonders.Stream == StreamKind.Lava ? !ByStream(at, 2.5f) : float.IsNaN(StreamAt(at.X, at.Y, out _)))) && Embers?.Squares.ContainsKey(Wildfire.SquareAt(at.X, at.Y)) != true;
 
     private bool RootedNear(Vector2 at, float reach)
     {
@@ -88,6 +88,16 @@ public sealed partial class IslandShape
     private Vector3? Place(ref Dice dice, float slope, float clear)
     {
         return Stand(dice.InDisc(Radius * 0.88f), slope, clear);
+    }
+
+    /// <summary>Somewhere, but more often than not close to another one of its kind: rocks lie in heaps with a large one among them, and trees stand together.</summary>
+    private Vector2 Beside(ref Dice dice, List<Prop> all, bool rock, out bool beside)
+    {
+        var at = dice.InDisc(Radius * 0.88f);
+        int which = dice.Next(Math.Max(1, all.Count));
+        float angle = dice.Between(0f, MathF.Tau), away = rock ? dice.Between(0.8f, 1.7f) : dice.Between(4.2f, 7.5f);
+        beside = dice.Next(100) < 62 && all.Count > 0 && all[which].Kind == PropKind.Rock == rock;
+        return beside ? Flat(all[which].Position) + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * (away + (rock ? all[which].Radius : 0f)) : at;
     }
 
     /// <summary>The same for about this place.</summary>
@@ -118,6 +128,9 @@ public sealed partial class IslandShape
         };
         float larger = Radius * Radius / (70f * 70f);
         (trees, rocks) = ((int)(trees * larger), (int)(rocks * larger));
+        // Whatever was planted there grows, and some more in between that nobody planted.
+        if (_shaped && Town is { Trees.Count: > 0 } planted)
+            (trees, rocks) = (Math.Max(trees, planted.Trees.Count + trees / 3), Far ? rocks : Math.Min(rocks, 10));
         if (Far)
             (trees, rocks) = (Math.Min(trees, 170), Math.Min(rocks, 70));
         else if (trees + rocks > Prop.FirstFind)
@@ -132,9 +145,11 @@ public sealed partial class IslandShape
             for (int tries = 0; tries < 8; tries++)
             {
                 // Nothing may stand in the wind, or gliders would hit it.
-                if (Place(ref dice, 1.6f, 4f) is not { } at || !Fertile(Flat(at), 0f) || all.Any(p => Vector2.Distance(Flat(p.Position), Flat(at)) < 4f))
+                bool beside = false;
+                var spot = _shaped ? Beside(ref dice, all, i >= trees, out beside) : dice.InDisc(Radius * 0.88f);
+                if (Stand(spot, 1.6f, 4f) is not { } at || !Fertile(Flat(at), 0f) || all.Any(p => Vector2.Distance(Flat(p.Position), Flat(at)) < (beside && p.Kind == PropKind.Rock ? p.Radius + 0.7f : 4f)))
                     continue;
-                float size = dice.Between(0f, 1f), yaw = dice.Between(0f, MathF.Tau);
+                float size = dice.Between(0f, beside && i >= trees ? 0.45f : 1f), yaw = dice.Between(0f, MathF.Tau);
                 all.Add(i < trees ? new Prop(Biome == Biome.Forest && dice.Next(3) == 0 ? PropKind.Pine : kind, at, Prop.SmallestTree + size * 0.6f, yaw, (byte)i)
                     : new Prop(PropKind.Rock, at, Prop.SmallestRock + size * size * 1.6f, yaw, (byte)i));
                 break;

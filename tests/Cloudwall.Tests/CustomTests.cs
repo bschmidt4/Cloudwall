@@ -451,7 +451,7 @@ public sealed class CustomTests
                     all.Herd.Picks = (_, _) => ++picked;
                     // Where no house is in between
                     var here = all.At(one);
-                    all.Put(1, Enumerable.Range(0, 16).Select(i => here + new Vector2(MathF.Cos(i * 0.39f), MathF.Sin(i * 0.39f)) * 6f)
+                    all.Put(1, Enumerable.Range(0, 80).Select(i => here + new Vector2(MathF.Cos(i * 0.39f), MathF.Sin(i * 0.39f)) * (6f - i / 16 * 0.7f))
                         .First(p => Enumerable.Range(1, 12).All(k => Vector2.Lerp(here, p, k / 12f) is var way && !all.Shape.CoversAt(way, all.Shape.GroundAt(way.X, way.Y), 0.5f))));
                     var at = all.People[1].Flat;
                     float least = float.MaxValue, most = 0f;

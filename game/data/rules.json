@@ -187,7 +187,9 @@
         { "item": "venom", "least": 2, "most": 5, "chance": 2 },
         { "item": "bear_fur", "least": 2, "most": 4, "chance": 2 },
         { "item": "water_flask", "chance": 1.5 },
-        { "item": "glider", "chance": 1 },
+        { "item": "glider", "chance": 0.6 },
+        { "item": "wing_glider", "chance": 0.4 },
+        { "item": "feather_glider", "chance": 0.3 },
         // How rare a find is: odd, relic or wonder.
         { "item": "found_blade", "chance": 0.72, "find": "odd" },
         { "item": "found_spear", "chance": 0.45, "find": "odd" },
@@ -223,7 +225,8 @@
       "of": [
         { "item": "cloud_silk", "least": 5, "most": 9, "chance": 20 },
         // A "relic" is better than what can be made. See "traits".
-        { "item": "silk_glider", "chance": 3, "relic": true },
+        { "item": "silk_glider", "chance": 2, "relic": true },
+        { "item": "streamer_glider", "chance": 1, "relic": true },
         { "item": "scale_vest", "chance": 3, "relic": true },
         { "item": "scale_cap", "chance": 3, "relic": true },
         { "item": "bear_cloak", "chance": 3, "relic": true },
@@ -358,7 +361,8 @@
         { "item": "strange_fruit", "chance": 2, "find": "wonder" },
         { "item": "sky_vest", "chance": 3, "relic": true },
         { "item": "sky_cap", "chance": 3, "relic": true },
-        { "item": "silk_glider", "chance": 3, "relic": true },
+        { "item": "silk_glider", "chance": 1.5, "relic": true },
+        { "item": "streamer_glider", "chance": 1.5, "relic": true },
         { "item": "iron_spear", "chance": 3, "relic": true },
         { "item": "iron_shield", "chance": 3, "relic": true },
         { "item": "bear_cloak", "chance": 3, "relic": true },
@@ -787,6 +791,9 @@
       { "item": "harpoon", "least": 1, "most": 3, "chance": 0.12, "by": ["fishing"] },
       { "item": "toad_skin", "least": 1, "most": 4, "chance": 0.12, "by": ["remedies", "curios"] },
       { "item": "silk_glider", "chance": 0.05, "by": ["cloth"] },
+      { "item": "wing_glider", "chance": 0.12, "by": ["furs"] },
+      { "item": "feather_glider", "chance": 0.12, "by": ["curios"] },
+      { "item": "streamer_glider", "chance": 0.02, "by": ["cloth", "curios"] },
       { "item": "herb", "least": 3, "most": 10, "chance": 0.4, "by": ["remedies", "harvest"] },
       { "item": "venom", "least": 1, "most": 3, "chance": 0.12, "by": ["remedies", "curios"] }
     ],
@@ -990,7 +997,8 @@
         { "item": "found_luck", "chance": 0.36, "find": "relic" },
         { "item": "iron_vest", "chance": 2, "relic": true },
         { "item": "grapple", "chance": 1.5 },
-        { "item": "silk_glider", "chance": 1 }
+        { "item": "silk_glider", "chance": 0.7 },
+        { "item": "streamer_glider", "chance": 0.3 }
       ] },
       // Who lives in a hideout on an island far out, and what is in their chest.
       "hideout": { "bandits": 5, "archers": 3, "chiefs": 1 },
