@@ -19,7 +19,7 @@ public partial class IslandView : Node3D
     private readonly Dictionary<byte, Node3D> _small = [];
 
     public IslandShape? Shape { get; }
-    public PuzzleView? Puzzle { get; }
+    public PuzzleView? Puzzle { get; private set; }
 
     public IslandView() { }
 
@@ -112,9 +112,25 @@ public partial class IslandView : Node3D
     }
 
     /// <summary>The buildings, if there are any.</summary>
-    public TownView? Town { get; }
+    public TownView? Town { get; private set; }
 
-    public IslandView(uint seed, float radius, float wind, WildRules? wild = null)
+    /// <summary>What is still to be built, in this order.</summary>
+    private readonly Queue<Action> _left = [];
+
+    /// <summary>Whether all of it is there. Until then nothing of it is shown.</summary>
+    public bool Whole => _left.Count == 0;
+
+    /// <summary>Builds on. One that comes into sight is far away, so nobody waits for it, but all of it at once would hold up the picture.</summary>
+    /// <param name="turn">How much time there is, or nothing if it has to be there now.</param>
+    public void Build(Pace.Turn? turn)
+    {
+        while (turn?.Over != true && _left.TryDequeue(out var part))
+            part();
+        Visible = Whole;
+    }
+
+    /// <param name="slowly">Whether <see cref="Build"/> puts it together bit by bit. If not, all of it is there at once.</param>
+    public IslandView(uint seed, float radius, float wind, WildRules? wild = null, bool slowly = false)
     {
         var shape = Shape = IslandShape.Of(seed, radius);
         int region = Math.Max(0, (int)shape.Biome - 1);
@@ -145,64 +161,72 @@ public partial class IslandView : Node3D
             top.SetShaderParameter("burned", radius * 0.58f);
             AddChild(Plume(shape));
         }
-        AddChild(Side(over, top));
-        AddChild(Side(under, Look.Material("rock", ("rides", true), ("region", region))));
-
-        var random = new Random((int)seed);
-        AddChild(Props.CloudBank(random, radius, shape.Stream.Count > 0 ? new Vector2(shape.Stream[^1].At.X, shape.Stream[^1].At.Y).Normalized() : null, shape.Shaped ? 0.24f : 0f));
-        AddChild(Wind(shape.Site(SiteKind.Wind).At, wind));
+        Visible = false;
+        void Then(Action part) => _left.Enqueue(part);
+        Then(() => AddChild(Side(over, top)));
+        Then(() => AddChild(Side(under, Look.Material("rock", ("rides", true), ("region", region)))));
+        Then(() => AddChild(Props.CloudBank(new Random((int)seed), radius, shape.Stream.Count > 0 ? new Vector2(shape.Stream[^1].At.X, shape.Stream[^1].At.Y).Normalized() : null, shape.Shaped ? 0.24f : 0f)));
+        Then(() => AddChild(Wind(shape.Site(SiteKind.Wind).At, wind)));
         if (shape.HasVault)
-            AddChild(Puzzle = new PuzzleView(shape));
+            Then(() => AddChild(Puzzle = new PuzzleView(shape)));
         if (shape.Town is { } town)
-            AddChild(Town = new TownView(town));
+            Then(() => AddChild(Town = new TownView(town)));
         else if (shape.Relic is { } relic)
         {
-            AddChild(new TownView(relic));
+            Then(() => AddChild(new TownView(relic)));
             foreach (var crag in relic.Crags)
-                AddChild(new MeshInstance3D { Mesh = Rock(crag), MaterialOverride = Skinned(shape, crag, top) });
+                Then(() => AddChild(new MeshInstance3D { Mesh = Rock(crag), MaterialOverride = Skinned(shape, crag, top) }));
             foreach (var air in relic.Airs)
-                AddChild(PoisonAir.Build(((int)air.At.X, (int)air.At.Z), air));
+                Then(() => AddChild(PoisonAir.Build(((int)air.At.X, (int)air.At.Z), air)));
             if (relic.Hangs.Count > 0)
-                AddChild(new HangView(shape));
+                Then(() => AddChild(new HangView(shape)));
         }
-        AddChild(new IslandGrass(shape));
+        Then(() => AddChild(new IslandGrass(shape)));
         if (shape.Stream.Count > 0)
-            AddChild(new StreamView(shape));
+            Then(() => AddChild(new StreamView(shape)));
         if (shape.Cove != null)
-            AddChild(new CoveView(shape));
+            Then(() => AddChild(new CoveView(shape)));
         if (shape.Wonders.Sky is { } sky)
-            AddChild(new OwnSky(shape, sky));
+            Then(() => AddChild(new OwnSky(shape, sky)));
         if (shape.Embers is { } embers)
-            AddChild(new FireField(embers, paints: false, lasts: true));
+            Then(() => AddChild(new FireField(embers, paints: false, lasts: true)));
         if (shape.Nature is { Drift: not Drift.None })
-            AddChild(new Drifting(shape.Nature, radius));
+            Then(() => AddChild(new Drifting(shape.Nature, radius)));
         else if (shape is { Landform: Landform.Hanging or Landform.Spores or Landform.Shaft, Nature: { } dark })
-            AddChild(new Drifting(dark, radius, Drift.Motes));
+            Then(() => AddChild(new Drifting(dark, radius, Drift.Motes)));
         foreach (var p in shape.Rooted)
-            Grow(p, shape.Biome, shape.Landform == Landform.Hanging && shape.SortOf(p) is { } own1 ? own1 with { Glow = true } : shape.SortOf(p));
+            Then(() => Grow(p, shape.Biome, shape.Landform == Landform.Hanging && shape.SortOf(p) is { } own1 ? own1 with { Glow = true } : shape.SortOf(p)));
         foreach (var p in shape.Small(wild))
-        {
-            var view = Grow(p, shape.Biome);
-            view.VisibilityRangeEnd = 90f;
-            _small[p.Index] = view;
-        }
-        foreach (var wall in shape.Town != null || shape.Relic != null ? [] : shape.Walls)
-            // The chests are drawn on their own, as they open.
-            if ((wall.Size.X, wall.Size.Z) is var (wide, deep) && ((wide, deep) == (IslandShape.StoneSize.X, IslandShape.StoneSize.Z) || (wide, deep) == (IslandShape.TabletSize.X, IslandShape.TabletSize.Z)))
+            Then(() =>
             {
-                // A little larger than what is solid, which stands somewhat in the ground
-                var stone = new Node3D { Position = wall.Center.ToGodot(), Quaternion = new Quaternion(wall.Turn.X, wall.Turn.Y, wall.Turn.Z, wall.Turn.W) };
-                var model = Arts.Fit("rune-stone", new Vector3(wall.Size.X * 1.12f, wall.Size.Y, wall.Size.Z * 1.1f), 180f);
-                model.Position -= new Vector3(0, wall.Size.Y / 2f, 0);
-                stone.AddChild(model);
-                AddChild(stone);
-            }
-            else if (wall.Size != IslandShape.ChestSize)
-                AddChild(new MeshInstance3D
-                {
-                    Mesh = new BoxMesh { Size = wall.Size.ToGodot() }, MaterialOverride = Ruin, Position = wall.Center.ToGodot(),
-                    Quaternion = new Quaternion(wall.Turn.X, wall.Turn.Y, wall.Turn.Z, wall.Turn.W),
-                });
+                var view = Grow(p, shape.Biome);
+                view.VisibilityRangeEnd = 90f;
+                _small[p.Index] = view;
+            });
+        foreach (var wall in shape.Town != null || shape.Relic != null ? [] : shape.Walls)
+            Then(() => Stand(wall));
+        if (!slowly)
+            Build(null);
+    }
+
+    private void Stand(Cloudwall.Shared.Building.SolidBox wall)
+    {
+        // The chests are drawn on their own, as they open.
+        if ((wall.Size.X, wall.Size.Z) is var (wide, deep) && ((wide, deep) == (IslandShape.StoneSize.X, IslandShape.StoneSize.Z) || (wide, deep) == (IslandShape.TabletSize.X, IslandShape.TabletSize.Z)))
+        {
+            // A little larger than what is solid, which stands somewhat in the ground
+            var stone = new Node3D { Position = wall.Center.ToGodot(), Quaternion = new Quaternion(wall.Turn.X, wall.Turn.Y, wall.Turn.Z, wall.Turn.W) };
+            var model = Arts.Fit("rune-stone", new Vector3(wall.Size.X * 1.12f, wall.Size.Y, wall.Size.Z * 1.1f), 180f);
+            model.Position -= new Vector3(0, wall.Size.Y / 2f, 0);
+            stone.AddChild(model);
+            AddChild(stone);
+        }
+        else if (wall.Size != IslandShape.ChestSize)
+            AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = wall.Size.ToGodot() }, MaterialOverride = Ruin, Position = wall.Center.ToGodot(),
+                Quaternion = new Quaternion(wall.Turn.X, wall.Turn.Y, wall.Turn.Z, wall.Turn.W),
+            });
     }
 
     /// <summary>What rises out of a crater, so that a volcano is known from far away. The lava lights it from below.</summary>

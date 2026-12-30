@@ -28,6 +28,9 @@ public static class Pace
     /// <summary>For the next seconds it matters more that everything is there soon.</summary>
     public static void Rush(double seconds) => _rushUntil = Math.Max(_rushUntil, Time.GetTicksMsec() + (ulong)(seconds * 1000));
 
+    /// <summary>Whether that is so right now.</summary>
+    public static bool Rushes => Time.GetTicksMsec() < _rushUntil;
+
     /// <summary>A part of the time in this picture. Only ask for it if there is something to do, and dispose of it when done.</summary>
     /// <param name="who">What is being brought in.</param>
     /// <param name="most">How many milliseconds it may take at most.</param>
@@ -37,7 +40,7 @@ public static class Pace
         ulong now = Engine.GetProcessFrames();
         if (now != _picture)
             (_picture, _spent) = (now, 0);
-        bool rush = Time.GetTicksMsec() < _rushUntil;
+        bool rush = Rushes;
         double left = (rush ? Rushed : Usual) - _spent;
         var asks = (who, which == null ? 0 : RuntimeHelpers.GetHashCode(which));
         ulong last = LastTurn.GetValueOrDefault(asks);
@@ -67,11 +70,19 @@ public static class Pace
             _spent += took;
             if (Told is not { } told)
                 return;
+            Lately.Enqueue((Engine.GetProcessFrames(), who, took));
+            while (Lately.Count > 60)
+                Lately.Dequeue();
             if (!told.TryGetValue(who, out var times))
                 told[who] = times = [];
             times.Add(took);
         }
     }
+
+    private static readonly Queue<(ulong Picture, string Who, double Took)> Lately = [];
+
+    /// <summary>For measuring: what was brought in during the last pictures and took longest.</summary>
+    public static string Latest() => string.Join(", ", Lately.Where(l => l.Picture + 3 >= Engine.GetProcessFrames() && l.Took > 1).Select(l => FormattableString.Invariant($"{l.Who} {l.Took:0} ms")));
 
     /// <summary>For measuring: one line for each.</summary>
     public static IEnumerable<string> Tell() => (Told ?? []).OrderByDescending(t => t.Value.Max()).Select(t =>

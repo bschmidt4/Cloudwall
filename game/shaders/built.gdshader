@@ -47,7 +47,10 @@ void fragment() {
 }
 
 void light() {
-	vec3 falls = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? seen : 1.0) * LIGHT_COLOR / PI;
-	DIFFUSE_LIGHT += soft(dot(NORMAL, LIGHT)) * falls;
-	SPECULAR_LIGHT += pow(max(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0), 26.0) * step(0.0, dot(NORMAL, LIGHT)) * falls * flares;
+	float reaches = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? seen : 1.0);
+	if (reaches > 0.0) {
+		vec3 falls = reaches * LIGHT_COLOR / PI;
+		DIFFUSE_LIGHT += soft(dot(NORMAL, LIGHT)) * falls;
+		SPECULAR_LIGHT += pow(max(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0), 26.0) * step(0.0, dot(NORMAL, LIGHT)) * falls * flares;
+	}
 }

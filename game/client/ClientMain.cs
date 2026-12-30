@@ -413,6 +413,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role == "actor" ? new ActorPilot(_session, args.Get("script", ""), OnKey)
                     : role is "admiral" or "mate1" or "mate2" ? new ShowPilot(_session, role == "admiral" ? 0 : role[4] - '0', args.Get("dress", ""), Prompt, _guns) { Eye = () => _camera.GlobalPosition }
                     : role == "benchmark" ? new BenchmarkPilot(args.Get("scene", ""), args.Get("results", ""), args.Get("pictures", ""))
+                    : role == "parts" ? new BenchmarkParts(args.Get("older", ""))
                     : role == "looker" ? new LookPilot(args.Get("seconds", 20))
                     : role == "herder" ? new HerdPilot(_session, args.Get("seconds", 50), args.Get("kinds", "horse"), args.Get("each", 7f), args.Get("away", 0), args.Get("coat", ""), args.Has("chases"))
                     : role == "rideout" ? new RideOutPilot(_session, () => _self.Position, args.Get("seconds", 25), args.Get("outfit", 1), args.Get("side", 1f))
@@ -459,7 +460,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role == "rafter" ? new RaftPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
                 : new Autopilot(_session, args.Get("seconds", 60));
-            if (_autopilot is BenchmarkPilot measures)
+            if (_autopilot is Node measures and (BenchmarkPilot or BenchmarkParts))
                 AddChild(measures);
         }
     }
@@ -1764,6 +1765,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 _allocated = GC.GetTotalAllocatedBytes();
             else
                 _longestPause = Math.Max(_longestPause, (paused - _paused).TotalMilliseconds);
+            if (delta > 0.025)
+                GD.Print(FormattableString.Invariant($"[hitch] {delta * 1000:0} ms at {_clock - _joinedAt:0.0} s: cleaning up {(paused - _paused).TotalMilliseconds:0} ms, drawing {drawing:0} ms, building shaders {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.PipelineCompilationsDraw) + RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.PipelineCompilationsSurface)} so far, {Scenery.Pace.Latest()}"));
             _paused = paused;
             _scriptTimes.Add(Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000);
             _cpuTimes.Add(drawing);

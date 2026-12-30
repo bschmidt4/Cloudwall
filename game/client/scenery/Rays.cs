@@ -323,11 +323,11 @@ public partial class Rays : CompositorEffect
         Add(turn, new Projection(new Transform3D(camera.Basis, Vector3.Zero)));
 
         const RenderingDevice.UniformType read = RenderingDevice.UniformType.SamplerWithTexture;
-        RDUniform Read(string name, int at) => Sward.Bind(read, at, _ids["point"], _pictures[name]);
-        RDUniform Seen(Rid picture, int at) => Sward.Bind(read, at, _ids["point"], picture);
-        RDUniform Write(string name, int at) => Sward.Bind(RenderingDevice.UniformType.Image, at, _pictures[name]);
-        Pass("trace", half, turn, null, Sward.Bind(RenderingDevice.UniformType.AccelerationStructure, 1, _ids["scene"]), Sward.Bind(RenderingDevice.UniformType.StorageBuffer, 2, _ids["parts"]),
-            Seen(depth, 3), Seen(normals, 4), Sward.Bind(read, 5, _ids["soft"], _ids["leaf"]), Sward.Bind(read, 6, _ids["soft"], RenderingServer.TextureGetRdTexture(land.GetRid())),
+        Tie Read(string name, int at) => new(read, at, _pictures[name], _ids["point"]);
+        Tie Seen(Rid picture, int at) => new(read, at, picture, _ids["point"]);
+        Tie Write(string name, int at) => new(RenderingDevice.UniformType.Image, at, _pictures[name]);
+        Pass("trace", half, turn, null, new Tie(RenderingDevice.UniformType.AccelerationStructure, 1, _ids["scene"]), new Tie(RenderingDevice.UniformType.StorageBuffer, 2, _ids["parts"]),
+            Seen(depth, 3), Seen(normals, 4), new Tie(read, 5, _ids["leaf"], _ids["soft"]), new Tie(read, 6, RenderingServer.TextureGetRdTexture(land.GetRid()), _ids["soft"]),
             Write("light", 7), Write("sun", 8), Write("shape", 9), Write("mirror", 10));
         int now = _frame % 2;
         Pass("settle", half, null, null, Read("light", 1), Read("sun", 2), Read("shape", 3), Read("light" + (1 - now), 4), Read("sun" + (1 - now), 5), Seen(depth, 6), Write("light" + now, 7), Write("sun" + now, 8));
@@ -358,14 +358,13 @@ public partial class Rays : CompositorEffect
                 to.Add(m[c][r]);
     }
 
-    private void Pass(string name, Vector2I over, List<float>? turn, int[]? step, params RDUniform[] with)
+    private void Pass(string name, Vector2I over, List<float>? turn, int[]? step, params ReadOnlySpan<Tie> with)
     {
-        var uniforms = new Godot.Collections.Array<RDUniform>(with.Prepend(Sward.Bind(RenderingDevice.UniformType.UniformBuffer, 0, _ids["frame"])));
         if (Marks)
             _device.CaptureTimestamp($"Rays: {name}");
         long list = _device.ComputeListBegin();
         _device.ComputeListBindComputePipeline(list, _ids[name + "_pipe"]);
-        _device.ComputeListBindUniformSet(list, UniformSetCacheRD.GetCache(_ids[name], 0, uniforms), 0);
+        _device.ComputeListBindUniformSet(list, Ties.Of(_device, _ids[name], [new(RenderingDevice.UniformType.UniformBuffer, 0, _ids["frame"]), .. with]), 0);
         if (turn != null)
         {
             byte[] push = [.. MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(turn)), .. MemoryMarshal.AsBytes<int>(step ?? [])];

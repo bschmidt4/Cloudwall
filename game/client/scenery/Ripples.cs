@@ -281,10 +281,8 @@ public partial class Ripples : Node3D
         {
             if (i % 2 == 0)
                 _owed -= Step * 2f;
-            var set = UniformSetCacheRD.GetCache(_shader, 0,
-            [
-                Sward.Bind(RenderingDevice.UniformType.Image, 0, _waves[i % 2]), Sward.Bind(RenderingDevice.UniformType.Image, 1, _waves[1 - i % 2]), Sward.Bind(RenderingDevice.UniformType.StorageBuffer, 2, _list),
-            ]);
+            var set = Ties.Of(device, _shader,
+                new Tie(RenderingDevice.UniformType.Image, 0, _waves[i % 2]), new Tie(RenderingDevice.UniformType.Image, 1, _waves[1 - i % 2]), new Tie(RenderingDevice.UniformType.StorageBuffer, 2, _list));
             device.ComputeListBindUniformSet(list, set, 0);
             var was = i == 0 ? _corner : corner;
             byte[] push =

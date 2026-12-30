@@ -274,15 +274,6 @@ public abstract partial class Sward : Node3D
         RenderingServer.CallOnRenderThread(Callable.From(() => card.Dispatch(device, about, homeX, homeZ, grids, lists, veil, most)));
     }
 
-    /// <summary>Hands something to a program on the graphics card.</summary>
-    internal static RDUniform Bind(RenderingDevice.UniformType type, int place, params Rid[] ids)
-    {
-        var uniform = new RDUniform { UniformType = type, Binding = place };
-        foreach (var id in ids)
-            uniform.AddId(id);
-        return uniform;
-    }
-
     /// <summary>What is on the graphics card. Only for the thread that draws.</summary>
     private sealed class Card
     {
@@ -309,6 +300,8 @@ public abstract partial class Sward : Node3D
 
         public void Free(RenderingDevice device)
         {
+            Ties.Forget(_pick);
+            Ties.Forget(_tell);
             foreach (var id in new[] { _pick, _tell, _soil, _frame, _tally, _nothing })
                 if (id.IsValid)
                     device.FreeRid(id);
@@ -350,19 +343,18 @@ public abstract partial class Sward : Node3D
             device.BufferUpdate(_frame, 0, FrameBytes, frame);
             device.BufferClear(_tally, 0, 32);
             const RenderingDevice.UniformType storage = RenderingDevice.UniformType.StorageBuffer;
-            var picks = new Godot.Collections.Array<RDUniform>
-                { Bind(RenderingDevice.UniformType.UniformBuffer, 0, _frame), Bind(storage, 1, _soil), Bind(storage, 2, seen ? veil!.Pyramid : _nothing), Bind(storage, 3, _tally) };
-            var tells = new Godot.Collections.Array<RDUniform> { Bind(storage, 0, _tally) };
+            Span<Tie> picks = [new(RenderingDevice.UniformType.UniformBuffer, 0, _frame), new(storage, 1, _soil), new(storage, 2, seen ? veil!.Pyramid : _nothing), new(storage, 3, _tally), default, default, default];
+            Span<Tie> tells = [new(storage, 0, _tally), default, default, default];
             for (int i = 0; i < 3; i++)
             {
-                picks.Add(Bind(storage, 4 + i, RenderingServer.MultimeshGetBufferRdRid(lists[i])));
-                tells.Add(Bind(storage, 1 + i, RenderingServer.MultimeshGetCommandBufferRdRid(lists[i])));
+                picks[4 + i] = new(storage, 4 + i, RenderingServer.MultimeshGetBufferRdRid(lists[i]));
+                tells[1 + i] = new(storage, 1 + i, RenderingServer.MultimeshGetCommandBufferRdRid(lists[i]));
             }
             if (Rays.Marks)
                 device.CaptureTimestamp("Grass: choose");
             long list = device.ComputeListBegin();
             device.ComputeListBindComputePipeline(list, _pickPipe);
-            device.ComputeListBindUniformSet(list, UniformSetCacheRD.GetCache(_pick, 0, picks), 0);
+            device.ComputeListBindUniformSet(list, Ties.Of(device, _pick, picks), 0);
             foreach (var grid in grids)
             {
                 device.ComputeListSetPushConstant(list, grid, (uint)grid.Length);
@@ -372,7 +364,7 @@ public abstract partial class Sward : Node3D
             device.ComputeListEnd();
             list = device.ComputeListBegin();
             device.ComputeListBindComputePipeline(list, _tellPipe);
-            device.ComputeListBindUniformSet(list, UniformSetCacheRD.GetCache(_tell, 0, tells), 0);
+            device.ComputeListBindUniformSet(list, Ties.Of(device, _tell, tells), 0);
             var count = new byte[16];
             BitConverter.TryWriteBytes(count, most);
             device.ComputeListSetPushConstant(list, count, 16);

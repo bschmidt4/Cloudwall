@@ -121,10 +121,14 @@ void fragment() {
 }
 
 void light() {
-	float sunny = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit * seen : 1.0), up = clamp(tip, 0.0, 1.0);
-	// The sun shines through the points of blades that stand between it and the viewer, and runs along others.
-	float through = pow(clamp(dot(-LIGHT, VIEW), 0.0, 1.0), 3.0) * up * 0.45;
-	vec3 half_way = LIGHT + VIEW;
-	float sheen = pow(clamp(dot(NORMAL, half_way / max(length(half_way), 0.0001)), 0.0, 1.0), 24.0) * up * (0.25 + clamp(gust, 0.0, 1.0)) * clamp(near, 0.0, 1.0) * 0.5;
-	DIFFUSE_LIGHT += (max(dot(NORMAL, LIGHT), 0.0) + through + sheen) * sunny * LIGHT_COLOR / PI;
+	float sunny = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit * seen : 1.0);
+	// Each blade is asked about every lamp around, and most of them don't reach it.
+	if (sunny > 0.0) {
+		float up = clamp(tip, 0.0, 1.0);
+		// The sun shines through the points of blades that stand between it and the viewer, and runs along others.
+		float through = pow(clamp(dot(-LIGHT, VIEW), 0.0, 1.0), 3.0) * up * 0.45;
+		vec3 half_way = LIGHT + VIEW;
+		float sheen = pow(clamp(dot(NORMAL, half_way / max(length(half_way), 0.0001)), 0.0, 1.0), 24.0) * up * (0.25 + clamp(gust, 0.0, 1.0)) * clamp(near, 0.0, 1.0) * 0.5;
+		DIFFUSE_LIGHT += (max(dot(NORMAL, LIGHT), 0.0) + through + sheen) * sunny * LIGHT_COLOR / PI;
+	}
 }

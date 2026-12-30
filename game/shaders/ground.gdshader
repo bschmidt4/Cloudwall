@@ -181,7 +181,11 @@ void fragment() {
 }
 
 void light() {
-	// Light comes through the blades toward whoever faces the sun.
-	float through = pow(clamp(dot(-LIGHT, VIEW), 0.0, 1.0), 3.0) * clamp(meadow, 0.0, 1.0) * 0.25;
-	DIFFUSE_LIGHT += (max(dot(NORMAL, LIGHT), 0.0) + through) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit * seen : 1.0) * LIGHT_COLOR / PI;
+	float falls = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit * seen : 1.0);
+	// Most lamps around don't reach it.
+	if (falls > 0.0) {
+		// Light comes through the blades toward whoever faces the sun.
+		float through = pow(clamp(dot(-LIGHT, VIEW), 0.0, 1.0), 3.0) * clamp(meadow, 0.0, 1.0) * 0.25;
+		DIFFUSE_LIGHT += (max(dot(NORMAL, LIGHT), 0.0) + through) * falls * LIGHT_COLOR / PI;
+	}
 }

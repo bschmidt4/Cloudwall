@@ -21,6 +21,8 @@ public partial class IslandField : Node3D
     private const float SeenFrom = 2600f;
     /// <summary>The large ones can be made out much further away.</summary>
     private const float FarSeenFrom = 5000f;
+    /// <summary>One that is no further away than this beyond its edge has to be there right away.</summary>
+    private const float Soon = 600f;
     /// <summary>How close to the vault someone reads what opens it.</summary>
     private const float HintsWithin = 14f;
 
@@ -110,15 +112,23 @@ public partial class IslandField : Node3D
                 // Walls that can be bumped into should be there to be seen.
                 if (frame.Id == aboard)
                     Scenery.Pace.Rush(3);
-                using (Scenery.Pace.Take("islands", 4))
-                    AddChild(_views[frame.Id] = view = new IslandView(frame.ShapeSeed, frame.Radius, frame.Wind, _session.Data.Wild));
-                view.Update(_session.PickedOn(frame.Id));
+                AddChild(_views[frame.Id] = view = new IslandView(frame.ShapeSeed, frame.Radius, frame.Wind, _session.Data.Wild, slowly: true));
             }
             else if (far > seen + 300f)
             {
                 view.QueueFree();
                 _views.Remove(frame.Id);
                 continue;
+            }
+            if (!view.Whole)
+            {
+                // Whoever is close by would see that it is missing, and whoever only just came is waiting for it.
+                bool now = frame.Id == aboard || far < frame.Radius + Soon || Scenery.Pace.Rushes;
+                using (var turn = Scenery.Pace.Take("islands", 4))
+                    view.Build(now ? null : turn);
+                built = true;
+                if (view.Whole)
+                    view.Update(_session.PickedOn(frame.Id));
             }
             var at = frame.PositionAt(tick);
             if (frame.Open && _shut.Remove(frame.Id) && frame.Id == _session.Predicted.Frame)

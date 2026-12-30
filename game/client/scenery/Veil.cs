@@ -81,7 +81,7 @@ public partial class Veil : CompositorEffect
         Eye = camera.Origin;
         Lens = new Vector2(shape.X.X, shape.Y.Y) * 0.5f;
         Ready = true;
-        var set = UniformSetCacheRD.GetCache(_shader, 0, [Sward.Bind(RenderingDevice.UniformType.SamplerWithTexture, 0, _point, buffers.GetDepthTexture()), Sward.Bind(RenderingDevice.UniformType.StorageBuffer, 1, Pyramid)]);
+        var set = Ties.Of(device, _shader, new Tie(RenderingDevice.UniformType.SamplerWithTexture, 0, buffers.GetDepthTexture(), _point), new Tie(RenderingDevice.UniformType.StorageBuffer, 1, Pyramid));
         long list = device.ComputeListBegin();
         device.ComputeListBindComputePipeline(list, _pipe);
         device.ComputeListBindUniformSet(list, set, 0);
