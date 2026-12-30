@@ -97,7 +97,7 @@ public sealed partial class WorldCreatures
         if (town.Folk == IslandFolk.Busy)
             first.Works = WorksIn(town);
         for (int folk = island!.People.Villagers(island.Radius) + (feast ? 4 : 0), tries = folk * 25; folk > 0 && tries > 0; tries--)
-            if ((town.Squares.Count > 0 && (together || tries % 2 == 0) ? middle + Around(0f, radius) : Around(0f, MathF.Min(island.Radius * 0.5f, 60f))) is var spot && CanLive(spot, Tallest))
+            if ((town.Squares.Count > 0 && (together || tries % 2 == 0) ? middle + Around(0f, radius) : Around(0f, MathF.Min(island.Radius * 0.5f, 60f))) is var spot && CanLive(spot, Tallest) && CanLeave(spot))
             {
                 first.Villagers.Add(Join(first, trade.Villager, spot));
                 folk--;
@@ -111,6 +111,27 @@ public sealed partial class WorldCreatures
 
     /// <summary>Whether someone who lives there, or an animal, can begin at a place. Platforms for guns are for those who fire them: anyone else would be stuck up there.</summary>
     private bool CanLive(Vector2 at, float tall) => CanStand(at, null, out float height, tall: tall) && (island == null || MathF.Abs(height - island.GroundAt(at.X, at.Y)) < 0.05f);
+
+    /// <summary>Whether someone gets a few steps away from there in any direction. Nobody begins between the rim of a fountain and what stands in it.</summary>
+    private bool CanLeave(Vector2 at)
+    {
+        const float far = 3.2f;
+        for (int i = 0; i < 16; i++)
+        {
+            var way = Toward(i * MathF.Tau / 16f);
+            float height = OnGround(at).Y, done = 0f;
+            for (; done < far; done += Step)
+            {
+                var (a, b) = (at + way * done, at + way * (done + Step));
+                if (!CanStand(b, height, out float there, wades: Wades, tall: Tallest) || wall(new Vector3(a.X, height + Knee, a.Y), new Vector3(b.X, there + Knee, b.Y)))
+                    break;
+                height = there;
+            }
+            if (done >= far)
+                return true;
+        }
+        return false;
+    }
 
     /// <summary>The number of someone new, and how large they are because of that.</summary>
     private (uint Id, float Size) Next(CreatureRules kind)

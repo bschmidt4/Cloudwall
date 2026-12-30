@@ -129,6 +129,22 @@ public sealed class SurfTests
         Assert.InRange(s.Position.Y, -9f, -6f);
     }
 
+    [Theory]
+    [InlineData(Buttons.Attack)]
+    [InlineData(Buttons.Thrust)]
+    [InlineData(Buttons.Overhead)]
+    public void Any_strike_ends_it_and_nobody_gets_onto_a_shield_in_the_middle_of_one(Buttons strike)
+    {
+        var world = new Hill(z => z * 0.4f);
+        var s = OnShield(world);
+        Step(ref s, world, strike);
+        Assert.False(s.Surfing);
+        s = Start(world);
+        s.Windup = 5;
+        Step(ref s, world, Buttons.Guard | Buttons.Jump, 1f);
+        Assert.False(s.Surfing);
+    }
+
     [Fact]
     public void A_wall_at_full_speed_throws_them_down()
     {

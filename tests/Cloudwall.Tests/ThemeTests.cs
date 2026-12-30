@@ -47,9 +47,12 @@ public sealed class ThemeTests
     [Fact]
     public void Islands_from_before_there_were_so_many_themes_stay_as_they_were() => Assert.Equal(11872843592873419719ul, Trace([62.25f, 90.25f, 160.25f], parts: false));
 
-    /// <summary>The same for those from before gardens, rooms and small scenes were laid out by hand.</summary>
+    /// <summary>
+    /// The same for those from before gardens, rooms and small scenes were laid out by hand. Since then only steps, stalls and flags that blocked a door
+    /// were moved, and chests that were saved go along with them.
+    /// </summary>
     [Fact]
-    public void Islands_from_before_they_were_crafted_stay_as_they_were() => Assert.Equal(5702604052861061028ul, Trace([62.75f, 90.75f, 160.75f], parts: true));
+    public void Islands_from_before_they_were_crafted_stay_as_they_were() => Assert.Equal(9635454234710193897ul, Trace([62.75f, 90.75f, 160.75f], parts: true));
 
     private static ulong Trace(float[] radii, bool parts)
     {

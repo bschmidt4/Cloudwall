@@ -63,7 +63,7 @@ public partial class SettingsCheck(LaunchArgs args, Action<Node> show, Action<st
         older.SetValue("keys", OS.GetKeycodeString(Key.Shift), OS.GetKeycodeString(Key.Alt));
         older.SetValue("keys", OS.GetKeycodeString(Key.E), OS.GetKeycodeString(Key.Q));
         Controls.Load(older);
-        Is("keys from an older version stay, and what is new goes elsewhere", (Key.Alt, Key.Q, Key.G), (Controls.At(Key.Shift), Controls.At(Key.E), Controls.At(Key.Alt)));
+        Is("keys from an older version stay, and what is new goes elsewhere", (Key.Alt, Key.Q, Key.G, Key.N), (Controls.At(Key.Shift), Controls.At(Key.E), Controls.At(Key.Q), Controls.At(Key.Alt)));
         Controls.Reset();
     }
 

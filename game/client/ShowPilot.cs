@@ -12,7 +12,7 @@ using NVector3 = System.Numerics.Vector3;
 
 namespace Cloudwall.Game.Client;
 
-/// <summary>For a film of a battle of ships: "captain" shoots a harpoon at pirates and directs the camera, "mate1" and "mate2" fight beside them.</summary>
+/// <summary>For a film of a battle of ships: "admiral" shoots a harpoon at pirates and directs the camera, "mate1" and "mate2" fight beside them.</summary>
 public sealed class ShowPilot : IPilot
 {
     private const int Second = 30;
