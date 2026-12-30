@@ -44,6 +44,11 @@ public partial class Main : Node
             AddChild(new Client.Art.BeastShow(filmed, _args.Get("ids", "wolf")));
             return;
         }
+        if (_args.Has("flocks"))
+        {
+            AddChild(new Client.Art.FlockShow(_args.Get("flocks", "")));
+            return;
+        }
         if (_args.Has("problem-check"))
             AddChild(new ProblemCheck(_args, Show, Join));
         else if (_args.Has("settings-check"))

@@ -121,6 +121,7 @@ public static class Sounds
     /// <param name="louder">In decibels.</param>
     public static void At(string name, Vector3 at, float louder = 0f, float pitch = 1f)
     {
+        BirdField.Bang(name, at);
         if (Speakers.Now is { } speakers && Of(name) is { } sound)
             speakers.Play(sound, at, louder, pitch);
     }

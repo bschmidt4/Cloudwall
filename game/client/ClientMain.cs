@@ -43,6 +43,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private TetherField _tethers = null!;
     private ObjectField? _objects;
     private CreatureField? _creatures;
+    private BirdField? _birds;
     private ArrowField _arrows = null!;
     private FireField _fires = null!;
     private WorkView? _work;
@@ -384,6 +385,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "cook" or "diner" ? new CookPilot(_session, role, OnKey, Prompt)
                     : role is "camper" or "neighbor" or "fireside" ? new FirePilot(_session, role)
                     : role == "looker" ? new LookPilot(args.Get("seconds", 20))
+                    : role == "birder" ? new FlockPilot(_session, () => _birds, args.Get("seconds", 50), args.Has("follow"))
                     : role is "poser" or "painter" ? new PosePilot(_session, role, args.Get("outfit", 1), args.Get("place", 0), args.Get("wear", ""))
                     : role == "flyover" ? new FlyOverPilot(_session, args.Get("seconds", 40), args.Get("speed", 30f))
                     : role == "sailor" ? new GlidePilot(_session)
@@ -1490,6 +1492,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             };
             AddChild(_objects = new ObjectField(_session, cuts) { HandNear = HandNear });
             AddChild(_creatures = new CreatureField(_session));
+            AddChild(_birds = new BirdField(_session));
             AddChild(_work = new WorkView(_session, cuts, ground.CellarOf));
             AddChild(_garden = new GardenView(_session, _collision));
             _buildings = new BuildingCollision(_session.Builds!, GetWorld3D().Space);
@@ -1733,6 +1736,14 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _objects?.Bend(_camera.GlobalPosition);
         Grips(_self, _session.LocalId);
         _creatures?.Draw(view, now, (float)delta);
+        if (_birds != null && _creatures != null)
+        {
+            // Whoever sneaks up can get closer.
+            static float Speed(MoveState s) => s.Velocity.Length() * ((s.Flags & MoveFlags.Sprinting) != 0 ? 1.3f : 1f);
+            var others = _others.Values.Where(o => o.Visible).Select(o => (o.Position, 2.5f));
+            _birds.Draw(now, _self.Position, state.Frame, Region, _weather, DayTime.Daylight(_session.DayTimeAt(now) ?? DayTime.Always), _buried > 0.5f, Crown,
+                _creatures.Stirring.Concat(others).Append((_self.Position, Speed(state))), _creatures.Dead, (float)delta);
+        }
         _arrows.Draw(view, now, (float)delta);
         _fires.Draw(now, _camera.GlobalPosition, _weather.Wind);
         FireField.Now = () => (now, _weather.Wind);

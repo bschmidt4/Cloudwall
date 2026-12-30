@@ -22,6 +22,7 @@ public partial class CreatureField(ClientSession session) : Node3D
         /// <summary>How far it looks to the left.</summary>
         public float Looks;
         public uint Seed;
+        public float Pace;
         public required CreatureKind Kind;
         /// <summary>The island or ship that it is on.</summary>
         public ushort Frame;
@@ -67,6 +68,9 @@ public partial class CreatureField(ClientSession session) : Node3D
     }
 
     private readonly List<(Node3D Node, float Age, ushort Frame)> _falling = [];
+    /// <summary>Where everyone is that lives here, and how fast they go.</summary>
+    public IEnumerable<(Vector3 At, float Speed)> Stirring => _views.Values.Where(v => v.Node.Visible).Select(v => (v.Node.Position, v.Pace));
+
     /// <summary>For how many seconds an animal that was killed lies there.</summary>
     private const float Lies = 75f;
 
@@ -276,6 +280,7 @@ public partial class CreatureField(ClientSession session) : Node3D
             var leg = c.Trail.LegAt(tick);
             var place = c.PositionAt(tick, ground).ToGodot();
             bool moving = leg.Speed > 0f && !leg.Over(tick) && tick >= leg.Start, runs = leg.Speed > 3f;
+            view.Pace = moving ? leg.Speed : 0f;
             float walked = moving ? view.Walked : 0f;
             view.Walked = moving ? view.Walked + view.Last.DistanceTo(place) : 0f;
             view.Last = place;
