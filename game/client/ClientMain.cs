@@ -49,6 +49,9 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private HaulView _haul = null!;
     private StallField _stalls = null!;
     private FilmRoll? _film;
+    private CameraCrew? _crew;
+    private IEnumerator<int>? _attire;
+    private int _attireWait = 20;
     private FireView _fire = null!;
     private FishView _fish = null!;
     private ChargeField _charges = null!;
@@ -113,6 +116,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private double _greetedAt;
     /// <summary>How far behind the head the camera really is, after walls push it in.</summary>
     private float _cameraDistance;
+    private Camera3D? _directed;
     private float _cameraLift;
     /// <summary>1 while they look at what a trader sells.</summary>
     private float _cameraShop;
@@ -347,7 +351,13 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         };
         if (args.Has("autopilot"))
         {
-            Engine.MaxFps = 120;
+            Engine.MaxFps = args.Get("film-rate", 0) is > 0 and var rate ? Math.Max(rate, 60) : 120;
+            // Films get their music later, and as many lines as they have
+            if (args.Has("film-rate"))
+                {
+                (Settings.Music, Settings.Lines, Settings.Filter) = (0f, 0f, args.Get("filter", 0.35f));
+                Settings.ApplySound();
+            }
             if (args.Has("frame-times"))
             {
                 Engine.MaxFps = 0;
@@ -370,7 +380,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "opener" or "peeker" or "finder" ? new MimicPilot(_session, role == "peeker", args.Has("beside"), role == "finder")
                     : role is "slayer" or "bystander" ? new BeastPilot(_session, role)
                     : role is "duelist" or "defender" ? new DuelPilot(_session, role)
-                    : role is "sparrer" or "partner" ? new SparPilot(_session, role == "sparrer", args.Has("beside"))
+                    : role is "sparrer" or "partner" ? new SparPilot(_session, role == "sparrer", args.Has("beside"), args.Get("dress", ""), args.Get("spot", ""))
                     : role is "archer" or "runner" ? new BowPilot(_session, role)
                     : role is "dreamer" or "thief" or "waker" ? new SleepPilot(_session, role)
                     : role is "hunter" or "companion" or "wearer" ? new HuntPilot(_session, role)
@@ -383,6 +393,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "gardener" or "friend" or "harvester" ? new GardenPilot(_session, role).Listening()
                     : role is "cook" or "diner" ? new CookPilot(_session, role, OnKey, Prompt)
                     : role is "camper" or "neighbor" or "fireside" ? new FirePilot(_session, role)
+                    : role == "actor" ? new ActorPilot(_session, args.Get("script", ""), OnKey)
+                    : role is "captain" or "mate1" or "mate2" ? new ShowPilot(_session, role == "captain" ? 0 : role[4] - '0', args.Get("dress", ""), Prompt, _guns) { Eye = () => _camera.GlobalPosition }
                     : role == "looker" ? new LookPilot(args.Get("seconds", 20))
                     : role is "poser" or "painter" ? new PosePilot(_session, role, args.Get("outfit", 1), args.Get("place", 0), args.Get("wear", ""))
                     : role == "flyover" ? new FlyOverPilot(_session, args.Get("seconds", 40), args.Get("speed", 30f))
@@ -1506,6 +1518,16 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 _trail.Dequeue();
             _trail.Enqueue($"{_previous.Frame}:{_previous.Position.X:0.0}/{_previous.Position.Y:0.0}/{_previous.Position.Z:0.0} {_previous.Velocity.Y:0}{(_previous.Grounded ? "" : "~")}");
         }
+        if (_autopilot != null && _session.Terrain != null && args.Get("attire", "") is { Length: > 0 } attire && --_attireWait <= 0)
+        {
+            _attire ??= Dresser.Dress(_session, attire).GetEnumerator();
+            _session.InCostume = false;
+            if (_attire.MoveNext())
+                _attireWait = _attire.Current;
+            else
+                _attireWait = int.MaxValue;
+            _session.InCostume = true;
+        }
         var (move, yaw, buttons) = _autopilot?.Decide(_clock) ?? ReadControls();
         _ships.TurnWheel(_session.Predicted.Burden == Burden.Helm && Mathf.Abs(move.X) > 0.01f ? Mathf.Sign(move.X) : 0);
         _yaw = yaw;
@@ -1848,7 +1870,15 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         (_camera.HOffset, _camera.VOffset) = _legends.Shakes <= 0f ? (0f, 0f)
             : (_legends.Shakes * 0.07f * MathF.Sin((float)_clock * 47f), _legends.Shakes * 0.07f * MathF.Sin((float)_clock * 61f + 1f));
         if (_autopilot?.Camera is { } sees)
+        {
             _camera.LookAtFromPosition(sees.From, sees.At);
+            _hud.Visible = !args.Has("film");
+        }
+        if (args.Get("crew", "") is { Length: > 0 } shots && _autopilot != null)
+        {
+            (_crew ??= new CameraCrew(shots, _session, _collision)).Place(_camera, _self, view, id => _others.GetValueOrDefault(id), delta);
+            _hud.Visible = false;
+        }
         _camera.Rotation += _blows.Shake((float)delta);
         _hud.Darken(state.Under(Hex.Blind), (float)delta);
         _guns.Aim(_camera, _cameraDistance, state, _yaw, now);
@@ -1893,8 +1923,22 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.Status.Text = _keys.Visible ? "" : _session.ShortcutsAllowed ? $"{Controls.Say("/ shows the keys")}   {Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   {_session.Entities.Values.Count(e => e.Slumber == Slumber.Awake)} nearby{(_session.God ? "   God mode" : "")}" : Controls.Say("/ shows the keys");
 
         Rock(now, real, view, state.Frame, (float)delta);
+        if (_autopilot is ShowPilot show && args.Has("film") && !args.Has("crew"))
+        {
+            if (_directed == null)
+                AddChild(_directed = new Camera3D { Far = 6000 });
+            if (show.Direct(now, (float)delta, FreeWay, id => id == _session.LocalId ? _self.Position : _others.TryGetValue(id, out var o) ? o.Position : null) is { } filmed)
+            {
+                _hud.Visible = false;
+                _directed.Fov = filmed.Fov;
+                _directed.LookAtFromPosition(filmed.From, filmed.At);
+                _directed.Rotation += _blows.Shake(0f);
+                if (!_directed.Current)
+                    _directed.Current = true;
+            }
+        }
         if (_autopilot != null && args.Get("film", "") is { Length: > 0 } reel && DisplayServer.GetName() != "headless")
-            (_film ??= new FilmRoll(reel)).Take(GetViewport(), delta);
+            (_film ??= new FilmRoll(reel, args.Get("film-rate", FilmRoll.PerSecond), args.Get("film-width", 1280), args.Get("film-from", 0f), args.Get("film-to", 9999f))).Take(GetViewport(), delta);
         if (_autopilot?.Picture is { } photo && args.Get("pictures", "") is { Length: > 0 } album && DisplayServer.GetName() != "headless")
             GetViewport().GetTexture().GetImage().SavePng($"{album}/{photo}.png");
         if (_autopilot?.WantsPack is { } open && open != _pack.Visible)
@@ -1933,7 +1977,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             _build?.Build();
         _clicked = (_autopilot as CraftPilot)?.Click;
         _mended = (_autopilot as CraftPilot)?.Mends;
-        if (_autopilot?.Observe(real, local, state.Frame) == true)
+        if (_autopilot?.Observe(real, local, state.Frame) == true || (_film?.Done ?? false))
         {
             if (args.Get("snapshot", "") is { Length: > 0 } picture)
                 GetViewport().GetTexture().GetImage().SavePng(picture);

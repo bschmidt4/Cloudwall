@@ -11,7 +11,7 @@ public sealed partial class GameServer
     /// <summary>Two ships that are this close lie side by side, and people can get across.</summary>
     private const float Alongside = RopeGap + 1.4f;
     /// <summary>They use their cannons for so many seconds, at least and at most, before they shoot a bolt.</summary>
-    private const int HarpoonFrom = 20, HarpoonTo = 45;
+    private const int HarpoonFrom = 40, HarpoonTo = 42;
     /// <summary>How long between two bolts.</summary>
     private const uint HarpoonEvery = 10 * SimConfig.TickRate, HarpoonLoads = 12 * SimConfig.TickRate;
     /// <summary>They bother with it only if this many of them are left, and at most so many go over.</summary>

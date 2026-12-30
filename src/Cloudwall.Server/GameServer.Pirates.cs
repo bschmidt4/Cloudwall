@@ -223,7 +223,7 @@ public sealed partial class GameServer
         for (int tries = 0; tries < 12; tries++)
         {
             (float sin, float cos) = MathF.SinCos(Random.Shared.NextSingle() * MathF.Tau);
-            float far = _options.Pirates == true ? 220f : ComesFrom + (ComesTo - ComesFrom) * Random.Shared.NextSingle();
+            float far = _options.Pirates == true ? 150f : ComesFrom + (ComesTo - ComesFrom) * Random.Shared.NextSingle();
             var at = new Vector3(near.X + sin * far, Math.Clamp(near.Y + 40f * (Random.Shared.NextSingle() - 0.5f), low - Deepest / 2f, high + Highest / 2f), near.Z + cos * far);
             if (FromLand(at) is < FromCliffs * 1.5f or > Furthest - FromEnd || _options.Pirates != true && _players.Values.Any(p => Vector3.Distance(p.World, at) < ComesFrom)
                 || Captain.HeadingTo(new Vector2(near.X - at.X, near.Z - at.Z)) is var yaw && !RoomForFleet(at, yaw, _drawn.Result.Count, 60f))
