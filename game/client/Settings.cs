@@ -38,6 +38,8 @@ public static class Settings
     public static bool WaitForScreen { get; set; }
     /// <summary>Pictures per second at most, or 0.</summary>
     public static int MostPictures { get; set; }
+    /// <summary>How large text and windows are, on top of what suits the screen.</summary>
+    public static float Interface { get; set; }
 
     /// <summary>After any of them was changed.</summary>
     public static event Action? Changed;
@@ -49,7 +51,7 @@ public static class Settings
     {
         (Volume, Voices, Sounds, Music, MouseSpeed, MouseUpsideDown) = (1f, 1f, 1f, 1f, 1f, false);
         (Brightness, Filter, Grass, Rays, Edges, Shadows, Lines) = (1f, 1f, 0.8f, true, 1, 2, Retro.Classic);
-        (FullScreen, WaitForScreen, MostPictures) = (false, true, 0);
+        (FullScreen, WaitForScreen, MostPictures, Interface) = (false, true, 0, 1f);
         Controls.Reset();
     }
 
@@ -86,6 +88,7 @@ public static class Settings
         FullScreen = Yes("window", "full_screen", FullScreen);
         WaitForScreen = Yes("window", "wait_for_screen", WaitForScreen);
         MostPictures = (int)Number("window", "most_pictures", MostPictures, 0, 1000);
+        Interface = Number("window", "interface", Interface, 0.7f, 1.5f);
         // So few that nobody could find their way back to these settings
         if (MostPictures is > 0 and < 20)
             MostPictures = 20;
@@ -104,7 +107,7 @@ public static class Settings
         {
             ("sound", "volume", Volume), ("sound", "voices", Voices), ("sound", "sounds", Sounds), ("sound", "music", Music), ("mouse", "speed", MouseSpeed), ("mouse", "upside_down", MouseUpsideDown),
             ("graphics", "brightness", Brightness), ("graphics", "filter", Filter), ("graphics", "grass", Grass), ("graphics", "rays", Rays), ("graphics", "edges", Edges), ("graphics", "shadows", Shadows), ("graphics", "lines", Lines),
-            ("window", "full_screen", FullScreen), ("window", "wait_for_screen", WaitForScreen), ("window", "most_pictures", MostPictures),
+            ("window", "full_screen", FullScreen), ("window", "wait_for_screen", WaitForScreen), ("window", "most_pictures", MostPictures), ("window", "interface", Interface),
         })
             to.SetValue(section, name, value);
         Controls.Save(to);
@@ -131,8 +134,32 @@ public static class Settings
             if (DisplayServer.WindowGetVsyncMode() != wait)
                 DisplayServer.WindowSetVsyncMode(wait);
             Engine.MaxFps = MostPictures;
+            Fit(window);
+            if (_fits != window)
+            {
+                _fits = window;
+                window.SizeChanged += () => Fit(window);
+            }
         }
         Changed?.Invoke();
+    }
+
+    private static Window? _fits;
+
+    /// <summary>Everything is made for 1080 lines. It would be tiny with twice as many, and not fit on a small laptop.</summary>
+    public static float Suits(Vector2I window)
+    {
+        float room = Mathf.Min(window.Y, window.X * 0.6f);
+        return room > 1440f ? room / 1440f : room < 900f ? Mathf.Max(room / 900f, 0.6f) : 1f;
+    }
+
+    /// <summary>What everything is drawn with in a window of this size. Never so large that the widest thing, the choice of parts for ships, has no room.</summary>
+    public static float Scale(Vector2I window) => Mathf.Max(Mathf.Min(Suits(window) * Interface, Mathf.Min(window.X / 1500f, window.Y / 850f)), 0.4f);
+
+    private static void Fit(Window window)
+    {
+        if (Scale(window.Size) is var wanted && !Mathf.IsEqualApprox(window.ContentScaleFactor, wanted))
+            window.ContentScaleFactor = wanted;
     }
 
     /// <summary>Also needed once there are buses for voices, which only the game itself makes.</summary>

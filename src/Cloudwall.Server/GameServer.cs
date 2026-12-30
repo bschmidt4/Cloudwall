@@ -231,6 +231,8 @@ public sealed partial class GameServer
         RollBalls();
         ListenToPlates();
         BurnCharges();
+        BurstRockets();
+        ThrowBack();
         FadeWards();
         UpdateActs();
         UpdateLuck();
@@ -238,7 +240,10 @@ public sealed partial class GameServer
         UpdateMimics();
         Echo();
         foreach (var p in _players.Values)
+        {
+            KeepSomewhere(p);
             p.Record(CurrentTick);
+        }
         SpreadFires();
         FlyArrows();
         UpdateCreatures();
@@ -373,6 +378,8 @@ public sealed partial class GameServer
             _backSoon[player.Key] = CurrentTick;
         FallAsleep(player);
         TellClan(_book.ClanOf(player.Key));
+        // A fire or an arrow of theirs may still be about, and what becomes of that is nothing to whoever gets this connection next.
+        player.Peer = NoPeer;
     }
 
     private void OnPacket(int peer, ReadOnlySpan<byte> data)
@@ -383,8 +390,8 @@ public sealed partial class GameServer
         // Whoever watches has no hands.
         if (known && player!.Watches != null && type is not MessageType.Admin)
             return;
-        // Whoever lies on the ground can only watch and tidy up.
-        if (known && player!.State.Down > 0 && type is not (MessageType.Input or MessageType.Hold or MessageType.MoveItem or MessageType.Dye or MessageType.Greet or MessageType.Allow
+        // Whoever lies on the ground or stands in ice can only watch and tidy up.
+        if (known && (player!.State.Down > 0 || player.State.Under(Hex.Frozen)) && type is not (MessageType.Input or MessageType.Hold or MessageType.MoveItem or MessageType.Dye or MessageType.Greet or MessageType.Allow
             or MessageType.Voice or MessageType.Mute or MessageType.StopMaking or MessageType.CloseChest or MessageType.Inspect or MessageType.Teleport or MessageType.DropLog or MessageType.GiveItem
             or MessageType.ChangeSky or MessageType.SkipTime or MessageType.Admin or MessageType.Tell))
             return;
@@ -451,8 +458,12 @@ public sealed partial class GameServer
             MessageType.AddFuel when known => OnAddFuel(player!, ref r),
             MessageType.Cast when known => OnCast(player!, ref r),
             MessageType.Reel when known => OnReel(player!, ref r),
+            MessageType.Gesture when known => OnGesture(player!, ref r),
+            MessageType.PlayNote when known => OnPlayNote(player!, ref r),
             MessageType.Plant when known => OnPlant(player!, ref r),
             MessageType.SetCharge when known => OnSetCharge(player!, ref r),
+            MessageType.LightRocket when known => OnLightRocket(player!, ref r),
+            MessageType.FormSnow when known => OnFormSnow(player!, ref r),
             MessageType.LoadGun when known => OnLoadGun(player!, ref r),
             MessageType.UseCannon when known => OnUseCannon(player!, ref r),
             MessageType.UseShipCannon when known => OnUseShipCannon(player!, ref r),
@@ -578,10 +589,38 @@ public sealed partial class GameServer
         Rest(p);
     }
 
+    private static bool IsSomewhere(in MoveState state) => float.IsFinite(state.Position.LengthSquared()) && float.IsFinite(state.Velocity.LengthSquared());
+
+    /// <summary>Nobody may be at a place that is no number: it could not be saved, and whoever they touch would be nowhere too. They go back to where they last were.</summary>
+    private void KeepSomewhere(ServerPlayer p)
+    {
+        if (IsSomewhere(p.State) && float.IsFinite(p.World.LengthSquared()))
+        {
+            p.Last = (p.State.Frame, p.State.Position);
+            return;
+        }
+        Console.Error.WriteLine($"{p.Name} was nowhere, at {p.State.Position} in {p.State.Frame} with {p.State.Velocity} and {p.State.Flags}, and is back at {p.Last}");
+        p.Soars = null;
+        if (p.Last is not var (frame, at) || !Frames.Has(frame))
+        {
+            LetGo(p);
+            Spawn(p);
+        }
+        else
+        {
+            // What they carry is put down there too, and not nowhere.
+            (p.State.Frame, p.State.Position, p.State.Velocity) = (frame, at, default);
+            p.World = PlaceOf(p);
+            LetGo(p);
+            p.State = new MoveState { Frame = frame, Position = at, Stamina = p.State.MostStamina };
+            p.World = PlaceOf(p);
+        }
+    }
+
     /// <summary>Puts a player back where they logged out, if that place still exists.</summary>
     private bool TryReturn(ServerPlayer p, MoveState state, float groundThen)
     {
-        if (!Frames.Has(state.Frame))
+        if (!Frames.Has(state.Frame) || !IsSomewhere(state))
             return false;
         if (state.Frame == 0 && _terrain != null)
         {
@@ -637,6 +676,7 @@ public sealed partial class GameServer
         }
         StopMaking(p);
         EndLine(p);
+        EndGesture(p, tell: true);
         LetGo(p);
         _echoes.RemoveAll(e => e.By == p.Id);
         EndActs(p);
@@ -697,6 +737,7 @@ public sealed partial class GameServer
                 return true;
             StopMaking(p);
             EndLine(p);
+            FallSilent(p);
             BringDown(p);
             LetGo(p);
             LetGoOfRope(p, p.Roped, p.Roped);
@@ -856,7 +897,10 @@ public sealed partial class GameServer
     {
         if (p.StepsPlayed < RememberAfterTicks && !p.LeftAMark && _book.Find(p.Key) == null)
             return;
+        KeepSomewhere(p);
         var state = Landing(p);
+        if (!IsSomewhere(state))
+            state = p.State;
         float ground = state.Frame == 0 && _terrain != null
             ? _terrain.Map.StandingHeightAt(state.Position.X, state.Position.Z) : float.NaN;
         _book.Update(p.Key, new PlayerRecord(p.Name, p.Start, state, ground, p.SavedPack, p.SavedKnown, p.Vitals, p.Sleep, p.BedReady, p.Powers, p.ClanReady, p.SavedJobs, p.Guise.Figure, p.Identity, p.Guise));
@@ -1099,6 +1143,9 @@ public sealed partial class GameServer
             Live(p);
         KeepMaking(p);
         UpdateLine(p);
+        UpdateGesture(p);
+        UpdateNote(p);
+        Thaw(p);
         ShowRope(p);
         _grid.Set(p.Id, p.World);
     }
@@ -1147,6 +1194,9 @@ public sealed partial class GameServer
     /// <summary>The logs and trunks that move in this tick.</summary>
     private IReadOnlyList<RollingLog> _rolling = [];
 
+    /// <summary>For how many steps a shield can be slid along on before that wears it as much as a blow.</summary>
+    private const uint SlidesPerUse = 60;
+
     private void StepPlayer(ServerPlayer p, in PlayerInput input)
     {
         var before = p.State;
@@ -1165,6 +1215,9 @@ public sealed partial class GameServer
                 WearOut(p, p.Glider);
             p.Glider = GliderFor(p);
         }
+        // Grass and stones wear a shield down that someone slides along on.
+        if (p.State is { Surfing: true, Grounded: true } && ++p.Slid % SlidesPerUse == 0)
+            WearOut(p, p.Pack.SlotFor(WornOn.Arm));
         // Nor does a grapple while someone hangs from it.
         if (p.Roped >= 0 && (p.State.Rope == 0f || attacks))
         {
@@ -1364,6 +1417,16 @@ public sealed partial class GameServer
             if (other.Line.State != LineState.None)
             {
                 WriteLine(other);
+                Send(viewer.Peer, Delivery.Reliable);
+            }
+            if (other.Gesture != Gesture.None)
+            {
+                WriteGesture(other);
+                Send(viewer.Peer, Delivery.Reliable);
+            }
+            if (other.Note != 0)
+            {
+                WriteNote(other);
                 Send(viewer.Peer, Delivery.Reliable);
             }
             if (other.ShownRope != null)

@@ -44,6 +44,8 @@ public enum Stance : byte
     Reaches,
     /// <summary>Stands, and holds out both: something to sell in the left hand, and the right one empty.</summary>
     Shows,
+    /// <summary>What people also say to each other without words. See <see cref="Gesture"/>.</summary>
+    Waves, Bows, Points, Claps, Cheers,
 }
 
 /// <summary>

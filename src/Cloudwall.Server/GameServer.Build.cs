@@ -262,6 +262,9 @@ public sealed partial class GameServer
         return building.BoxesOf(piece).Min(b => b.DistanceTo(eyes));
     }
 
+    /// <summary>How far from ground that is being raised nobody can change any, as cellars need some around them.</summary>
+    private const float Risky = 6f;
+
     /// <summary>Whether someone may build or dig here. If so, says whose claim it is, or null if it is nobody's yet.</summary>
     /// <param name="ground">For digging, where a base far above or below counts too.</param>
     private BuildProblem MayChange(ServerPlayer p, Vector3 at, out string? owner, bool ground = false)
@@ -296,6 +299,9 @@ public sealed partial class GameServer
                 return BuildProblem.NearStart;
         if (_options.Data.Tunnels is { } tunnels && _terrain.Map.NearCave(at.X, at.Z, tunnels.CaveClear))
             return BuildProblem.NearCave;
+        // It is put back in every step to how it was, and risen by some more.
+        if (_raisings.Exists(r => !r.Land.Touched.Empty && r.Land.Touched is var all && at.X > all.MinX - Risky && at.X < all.MaxX + Risky && at.Z > all.MinZ - Risky && at.Z < all.MaxZ + Risky))
+            return BuildProblem.Moves;
         return BuildProblem.None;
     }
 

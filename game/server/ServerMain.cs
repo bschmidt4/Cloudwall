@@ -79,7 +79,8 @@ public partial class ServerMain(LaunchArgs given) : Node3D
         }
         catch (Exception e)
         {
-            Stop("could not start", e);
+            // The next start would only end the same way if the world or what was asked for is wrong.
+            Stop("could not start", e, e is ArgumentException or InvalidDataException ? WrongSettings : 1);
         }
     }
 
@@ -132,12 +133,12 @@ public partial class ServerMain(LaunchArgs given) : Node3D
     }
 
     /// <summary>A server that can't run properly must end, not linger half working.</summary>
-    private void Stop(string what, Exception e)
+    private void Stop(string what, Exception e, int code = 1)
     {
         GD.PrintErr($"[server] {what}: {e.Message}{(e.InnerException is { } inner ? $" ({inner.Message})" : "")}\n{e.StackTrace}");
         SetPhysicsProcess(false);
         _server?.DisconnectAll("The server ran into a problem and had to stop.");
-        GetTree().Quit(1);
+        GetTree().Quit(code);
     }
 
     public override void _PhysicsProcess(double delta)

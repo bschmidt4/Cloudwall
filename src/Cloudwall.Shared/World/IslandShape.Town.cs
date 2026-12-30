@@ -225,6 +225,16 @@ public sealed partial class IslandShape
     /// <summary>The solid things that could be this close to a place on the ground.</summary>
     public IEnumerable<SolidBox> WallsNear(Vector2 at, float reach) => _nearWalls.Value.At(at, reach).Select(i => _nearWalls.Value.All[i]);
 
+    /// <summary>Whether no snow lies there: on a floor, or below a roof.</summary>
+    public bool Sheltered(Vector3 feet)
+    {
+        foreach (var wall in WallsNear(new Vector2(feet.X, feet.Z), 0.1f))
+            for (float up = -0.1f; up < 9f; up += up < 0f ? 2.1f : 0.25f)
+                if (wall.DistanceTo(feet + new Vector3(0f, up, 0f)) < 0.13f)
+                    return true;
+        return false;
+    }
+
     /// <summary>People and animals walk through doors, so for them it matters how high something is.</summary>
     /// <param name="tall">How large they are compared with a player. Giants don't fit through doors.</param>
     public bool CoversAt(Vector2 at, float height, float reach, float tall = 1f)

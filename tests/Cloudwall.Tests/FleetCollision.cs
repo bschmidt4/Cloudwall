@@ -94,6 +94,7 @@ internal sealed class FleetCollision(ICollisionWorld land) : ICollisionWorld
 
     public bool HookHolds(Vector3 at) => _ships.Values.Any(s => s.Boxes.Any(b => b.DistanceTo(s.At.ToLocal(at)) < 0.1f)) || land.HookHolds(at);
 
+    public bool OnSnow(Vector3 feet) => land.OnSnow(feet);
     public ICollisionWorld Riding => _ships.Count == 0 ? land.Riding : this;
     public bool SweepWheels(Vector3 axle, Vector3 motion, out SweepHit hit)
     {

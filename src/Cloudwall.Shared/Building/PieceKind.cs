@@ -46,7 +46,7 @@ public sealed record BuildRules(int ClaimReach, int StartClear, int FullRefundMi
 }
 
 /// <summary>Why something can't be built, taken down or used.</summary>
-public enum BuildProblem : byte { None, Taken, Unsupported, NeedsDoorway, NeedsFloor, Uneven, Blocked, TooFar, Claimed, NearStart, Full, Private, NotEmpty, NeedsHammer, HandsFull, Soil, TooManyCrops, TreesTooClose, Materials, TooThin, BuiltAbove, NotYours, TunnelsFull, PackFull, NearCave, Littered, TakenBed, JustHit, NotHere, NearArrivals, OnlyOnShips, NotOnShips, ShipTooLarge, OneHelm, FirstKeel, TooManyShips, HelmTaken, OnlyFuel, NoShore, OwnShip, Crewed, NeedsMast, NeedsTallMast, NeedsProw, OneFigurehead }
+public enum BuildProblem : byte { None, Taken, Unsupported, NeedsDoorway, NeedsFloor, Uneven, Blocked, TooFar, Claimed, NearStart, Full, Private, NotEmpty, NeedsHammer, HandsFull, Soil, TooManyCrops, TreesTooClose, Materials, TooThin, BuiltAbove, NotYours, TunnelsFull, PackFull, NearCave, Littered, TakenBed, JustHit, NotHere, NearArrivals, OnlyOnShips, NotOnShips, ShipTooLarge, OneHelm, FirstKeel, TooManyShips, HelmTaken, OnlyFuel, NoShore, OwnShip, Crewed, NeedsMast, NeedsTallMast, NeedsProw, OneFigurehead, NeedsSky, Moves }
 
 /// <summary>Which place in a building's grid something takes. Only one thing fits in each.</summary>
 public enum SlotKind : byte { Cell, Edge, Volume, Corner, Door, Against, Mast, Bow }

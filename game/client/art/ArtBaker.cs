@@ -51,7 +51,7 @@ public partial class ArtBaker(string art, string only) : Node
         {
             if (wanted.Count > 0 && !wanted.Contains(e.Id))
                 continue;
-            if (e.Kind is not ("kit" or "figures") && (e.Kind == "stack" ? e.Names! : (e.From ?? e.Id).Split(',')).Concat(e.For ?? []).Any(id => !File.Exists(Path.Combine(art, "raw", id + ".png")) && !File.Exists(Path.Combine(art, "raw", id + ".glb"))))
+            if (e.Kind is not ("kit" or "figures" or "shape") && (e.Kind == "stack" ? e.Names! : (e.From ?? e.Id).Split(',')).Concat(e.For ?? []).Any(id => !File.Exists(Path.Combine(art, "raw", id + ".png")) && !File.Exists(Path.Combine(art, "raw", id + ".glb"))))
             {
                 GD.Print($"[bake] {e.Id}: not there yet");
                 continue;
@@ -66,6 +66,7 @@ public partial class ArtBaker(string art, string only) : Node
                     case "icons": Icons(e); break;
                     case "prop": Prop(e); break;
                     case "kit": Kit(e); break;
+                    case "shape": Shape(e); break;
                     case "figures": Figures(e); break;
                     case "person" or "beast": Rigged(e); break;
                     case "head": Head(e); break;
@@ -437,6 +438,26 @@ public partial class ArtBaker(string art, string only) : Node
             }
         Save(all, Next());
         GD.Print($"[bake] {e.Id}: {surfaces} surfaces in {files} files");
+        scene.Free();
+    }
+
+    /// <summary>A small thing from art/props. Its surfaces are called what they are made of, and Handmade says how that looks.</summary>
+    private void Shape(Entry e)
+    {
+        var scene = Open(Path.Combine(art, "props", e.Id + ".glb"));
+        var part = All<MeshInstance3D>(scene).Single();
+        var all = new ArrayMesh();
+        for (int s = 0; s < part.Mesh.GetSurfaceCount(); s++)
+        {
+            var was = part.Mesh.SurfaceGetArrays(s);
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            foreach (var kind in new[] { Mesh.ArrayType.Vertex, Mesh.ArrayType.Normal, Mesh.ArrayType.TexUV, Mesh.ArrayType.Color, Mesh.ArrayType.Index })
+                arrays[(int)kind] = was[(int)kind];
+            all.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            all.SurfaceSetName(s, part.Mesh.SurfaceGetMaterial(s).ResourceName);
+        }
+        Save(all, Models + e.Id + ".res");
         scene.Free();
     }
 

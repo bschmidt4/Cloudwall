@@ -9,10 +9,10 @@ public partial class KeysView : PanelContainer
     private static readonly (string Keys, string What)[] Usual =
     [
         ("W A S D", "Move"), ("Shift", "Sprint"), ("Space", "Jump. In the air, open and fold a glider"), ("Ctrl", "Roll the way you move. Also lets go of a cliff, dives and flies down"), ("1 to 8", "Choose what to hold"),
-        ("Left click", "Slash or punch, use a tool, eat, drink or fish. Hold it to draw a bow"), ("Q", "Thrust: far and straight ahead"), ("V", "Strike from above: slow, and no guard stops it. Hold it to wait for the right moment"), ("Right click", "Guard, lower a bow, dig or plant. Raised in the last moment, a guard throws the other off balance"),
+        ("Left click", "Slash or punch, use a tool, eat, drink or fish. Hold it to draw a bow"), ("Q", "Thrust: far and straight ahead"), ("V", "Strike from above: slow, and no guard stops it. Hold it to wait for the right moment"), ("Right click", "Guard, lower a bow, dig or plant. Raised in the last moment, a guard throws the other off balance. Jump while you run with a shield up, and you slide downhill on it"),
         ("E", "Pick up, harvest, feed, ride, drink, open, exchange names, or put what you hold on a fire or into a pot"), ("F", "Raise the ground"), ("C", "Use the power that a strange fruit gave you"), ("R", "Turn a piece, or load and fire a cannon"), ("B", "Build airships, and save designs of your own"), ("X", "Take down with a hammer, pull up a plant, lift a boat, or take food out of a pot"),
         ("Space and Ctrl", "At the helm of an airship: up and down. W and S set how fast it goes, A and D turn the wheel, which stays where it is, X ties it up"),
-        ("H", "Call your flying animal. Whistling into the microphone does the same"), ("Tab", "Pack and making things"), ("T", "Talk, while the microphone is closed"), ("Y", "Whisper, talk or shout"), ("O", "Open or close the microphone"), ("M", "Mute whoever you look at"),
+        ("H", "Call your flying animal. Whistling into the microphone does the same"), ("Alt", "Wave, bow, dance, sit down and so on: hold it, move the mouse, and let go"), ("Tab", "Pack and making things"), ("T", "Talk, while the microphone is closed"), ("Y", "Whisper, talk or shout"), ("O", "Open or close the microphone"), ("M", "Mute whoever you look at"),
         ("Wheel", "Zoom"), ("Right mouse, at the helm", "Move the view aside"), ("/", "Show or hide these keys"), ("Esc", "Settings, and leaving"),
     ];
 
@@ -42,6 +42,16 @@ public partial class KeysView : PanelContainer
     }
 
     public KeysView() : this(false, false) { }
+
+    /// <summary>Smaller if the screen has no room for all of it.</summary>
+    public override void _Process(double delta)
+    {
+        if (!Visible)
+            return;
+        var room = GetViewportRect().Size - new Vector2(24f, 24f);
+        PivotOffset = Size / 2f;
+        Scale = Vector2.One * Mathf.Min(1f, Mathf.Min(room.X / Size.X, room.Y / Size.Y));
+    }
 
     /// <summary>Such as "K, U" or "F1 to F5", with each key as one, and the words between them left as they are.</summary>
     private static HBoxContainer Caps(string keys)

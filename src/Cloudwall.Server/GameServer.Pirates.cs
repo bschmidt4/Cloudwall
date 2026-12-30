@@ -164,7 +164,7 @@ public sealed partial class GameServer
         {
             if (_players.Values.Any(p => Vector3.Distance(p.World, Under(raider.Ship).Middle) < ShipLost))
                 raider.LastSeen = CurrentTick;
-            else if (CurrentTick - raider.LastSeen > (_players.Values.Any(InTheSky) ? 600 : 60) * SimConfig.TickRate)
+            else if (CurrentTick - raider.LastSeen > (_players.Values.Any(InTheSky) ? 600 : 60) * SimConfig.TickRate && !_sleepers.Values.Any(p => p.State.Frame == raider.Ship.Id))
                 Scrap(raider.Ship);
         }
         UpdateBoarders();

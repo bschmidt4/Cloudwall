@@ -55,6 +55,14 @@ public sealed partial class GameServer
             if (random.NextSingle() < chance)
                 party.Stock.Add((line.Item, Math.Max(1, (int)MathF.Round(random.Next(line.Least, line.Most + 1) * (own ? who!.Plenty : 1f)))));
         }
+        // Nobody goes to all that trouble for a bare counter. What they are known for comes first.
+        foreach (var line in trade.Stock.OrderBy(l => who != null && l.Themes.Contains(who.Theme) ? 0f : 1f + random.NextSingle() / l.Chance))
+        {
+            if (party.Stock.Count >= ShopShape.Room(ShopKind.Stall))
+                break;
+            if (!party.Stock.Exists(s => s.Item == line.Item))
+                party.Stock.Add((line.Item, random.Next(line.Least, line.Most + 1)));
+        }
         party.Rare = random.NextSingle() < HaveParts ? RarePart() : default;
         party.Wants.Clear();
         var sold = trade.Stock.Select(s => s.Item.Index).ToHashSet();
@@ -313,7 +321,7 @@ public sealed partial class GameServer
             Overturn(party);
             Put(trade.Coin, party.Purse);
             party.Purse = 0;
-            if (party.Caravan is { Mules: 0 })
+            if (party.Caravan is null or { Mules: 0 })
                 Unload(1);
         }
         else if (c.Rules.Kind == CreatureKind.Mule)

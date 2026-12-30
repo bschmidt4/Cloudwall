@@ -343,7 +343,7 @@ public partial class CreatureField(ClientSession session) : Node3D
                     if (c.Looks is Caravan { Mules: 0 } alone)
                         person.Shoulder(leg.Stance is Stance.Sleeps or Stance.Sits or Stance.Reaches || HasPutDown(view.Node.Position) ? null : (alone.Main, alone.Second));
                 }
-                person.Does = leg.Stance is Stance.Dances or Stance.Works or Stance.Kneels or Stance.Stone ? leg.Stance : Stance.Free;
+                person.Does = leg.Stance is Stance.Dances or Stance.Works or Stance.Kneels or Stance.Stone or Stance.Waves or Stance.Bows or Stance.Points or Stance.Claps or Stance.Cheers ? leg.Stance : Stance.Free;
                 person.Pose(0f, MoveFlags.Grounded | leg.Stance switch { Stance.Readies => MoveFlags.Winding, Stance.Stunned => MoveFlags.Staggered, Stance.Guards => MoveFlags.Guarding, Stance.Sleeps => MoveFlags.Down, _ when moving && runs => MoveFlags.Sprinting, _ => MoveFlags.None }, swings: false);
                 // An archer lets go of the string instead.
                 if (view.Shoots)

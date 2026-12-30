@@ -239,6 +239,8 @@
     { "Name": "tool-breaks", "Loud": -12, "From": ["100-cc0-metal-and-wood-sfx/*wood_breaking_01*", "100-cc0-metal-and-wood-sfx/*wood_breaking_02*"] },
     { "Name": "hammer", "Loud": -15, "Above": 60, "From": ["100-cc0-metal-and-wood-sfx/*hammer_01*", "100-cc0-metal-and-wood-sfx/*hammer_02*", "100-cc0-metal-and-wood-sfx/*hammer_03*", "100-cc0-metal-and-wood-sfx/*hammer_04*", "100-cc0-metal-and-wood-sfx/*wood_hammer_01*", "100-cc0-metal-and-wood-sfx/*wood_hammer_02*"] },
     { "Name": "saw", "Loud": -18, "Most": 2.2, "From": ["30-cc0-sfx-loops/*saw*"] },
+    { "Name": "slide", "Loud": -20, "Loop": 0.6, "Above": 70, "Below": 5500, "From": ["30-cc0-sfx-loops/*rolling*"] },
+    { "Name": "slide-swish", "Loud": -23, "Loop": 0.8, "Above": 250, "Below": 6000, "From": ["30-cc0-sfx-loops/*noise_03*"] },
     { "Name": "anvil", "Loud": -15, "Most": 2.2, "From": ["hammer-on-anvil/*"] },
     { "Name": "craft", "Loud": -17, "From": ["100-cc0-metal-and-wood-sfx/*tools_02*", "100-cc0-metal-and-wood-sfx/*tools_04*", "100-cc0-metal-and-wood-sfx/*tools_05*", "100-cc0-metal-and-wood-sfx/*tools_09*", "fast-hammer-sfx/*"] },
     { "Name": "craft-done", "Loud": -16, "From": ["100-cc0-metal-and-wood-sfx/*wood_misc_03*", "100-cc0-metal-and-wood-sfx/*tools_08*", "100-cc0-metal-and-wood-sfx/*tools_10*"] },

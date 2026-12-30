@@ -253,9 +253,15 @@ public sealed class AdminTests : IDisposable
     [Fact]
     public void Someone_who_tests_flies_through_everything_and_only_lands_on_something()
     {
-        var (boss, _, _) = Everyone();
+        var (boss, ann, _) = Everyone();
+        Assert.True(boss.Say(Gesture.Sit));
+        Run(10);
+        Assert.Equal(Gesture.Sit, ann.Entities[boss.LocalId].Gesture);
         boss.Soar(true);
         Run(5);
+        // Nobody goes on sitting where they no longer are.
+        Assert.Equal(Gesture.None, boss.Gesture);
+        Assert.True(!ann.Entities.TryGetValue(boss.LocalId, out var body) || body.Gesture == Gesture.None);
         Assert.True(boss.Soaring);
         for (int i = 0; i < 30; i++)
         {

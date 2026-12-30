@@ -59,12 +59,27 @@ public partial class ArrowField(ClientSession session) : Node3D
 
     private static Node3D Create(RemoteArrow arrow)
     {
+        if (arrow.Look == ShotLook.Snow)
+            return Snowball();
         if (arrow.Look != ShotLook.Orb)
             return Create(arrow.Look);
         var ball = new Node3D();
         ball.AddChild(new MeshInstance3D { Mesh = Blades.Of(arrow.Find) });
         if (arrow.Find.Deed != 0 || arrow.Find.Of.Glow > 0f)
             ball.AddChild(new OmniLight3D { LightColor = Blades.ColorOf(arrow.Find.Of.Color), OmniRange = 3f, LightEnergy = 0.8f });
+        return ball;
+    }
+
+    /// <summary>With a few flakes that come off on the way.</summary>
+    private static Node3D Snowball()
+    {
+        var ball = new Node3D();
+        ball.AddChild(Arts.Model("snowball"));
+        ball.AddChild(new CpuParticles3D
+        {
+            Amount = 14, Lifetime = 0.45, LocalCoords = false, Mesh = new SphereMesh { Radius = 0.014f, Height = 0.026f, RadialSegments = 4, Rings = 2, Material = SnowField.Powder() }, Spread = 180f, InitialVelocityMin = 0.1f, InitialVelocityMax = 0.6f,
+            Gravity = new Vector3(0f, -4f, 0f), ScaleAmountMin = 0.4f, ScaleAmountMax = 1.2f, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
         return ball;
     }
 
@@ -143,7 +158,7 @@ public partial class ArrowField(ClientSession session) : Node3D
             // The server ends its flight there, maybe before it has been drawn below the surface.
             if (!_wet.Contains(arrow) && Ripples.Pierce(view.Position - way * 0.03f, view.Position + way * 0.05f, FromGun(arrow.Look) ? 11f : 2f, FromGun(arrow.Look) ? 0.7f : 0.15f))
                 _wet.Add(arrow);
-            if (arrow.Look == ShotLook.Orb)
+            if (arrow.Look is ShotLook.Orb or ShotLook.Snow)
                 // Rolls over forwards, the faster it flies
                 view.Rotate((way with { Y = 0f }).LengthSquared() > 0.01f ? Vector3.Up.Cross(way with { Y = 0f }).Normalized() : Vector3.Right, Mathf.Min(way.Length() * 1.2f, 22f) * delta);
             else if (way.LengthSquared() > 0.01f)

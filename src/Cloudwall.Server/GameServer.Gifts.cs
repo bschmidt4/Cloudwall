@@ -152,6 +152,9 @@ public sealed partial class GameServer
     {
         for (int i = _echoes.Count - 1; i >= 0; i--)
         {
+            // One of them may have ended others.
+            if (i >= _echoes.Count)
+                continue;
             var (by, at, input, does, with) = _echoes[i];
             if (CurrentTick < at)
                 continue;
@@ -166,7 +169,7 @@ public sealed partial class GameServer
     private void Mend(ServerPlayer p, SpellKind mend, Vector3? at = null)
     {
         Vector3 middle = at ?? p.World;
-        foreach (var other in _byPeer.Values)
+        foreach (var other in _players.Values)
             if (Vector3.DistanceSquared(other.World, middle) <= mend.Reach * mend.Reach && other.Vitals.Health < other.Vitals.Most && !other.Vitals.Dead
                 && (other == p && at == null || !_collision.WallBetween(at + new Vector3(0f, 0.6f, 0f) ?? Eyes(p), Eyes(other))))
             {

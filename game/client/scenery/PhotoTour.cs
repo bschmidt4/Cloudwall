@@ -331,6 +331,9 @@ public partial class PhotoTour(string folder, LandMap picked, float time, SkyKin
             Vector3 heart = at + shape.Heart.ToGodot(), wind = at + shape.Site(SiteKind.Wind).At.ToGodot();
             Vector3 inward = ((heart - wind) with { Y = 0f }).Normalized(), aside = inward.Cross(Vector3.Up);
             float room = shape.Town != null ? shape.Sites[0].Radius : radius * 0.6f;
+            // The middle of a hilly island lies deeper than its ground.
+            Vector3 eyes = heart + aside * 5.5f - inward * 3f;
+            eyes.Y = at.Y + shape.GroundAt(eyes.X - at.X, eyes.Z - at.Z) + 1.9f;
             if (shape.Town?.Guns is { Count: > 0 } guns)
             {
                 // One from close by, turned a little, and what it looks out on

@@ -38,7 +38,7 @@ public partial class Retro : CanvasLayer
             _look.SetShaderParameter("wet", _wet = Wet);
         if (_filter != Settings.Filter)
             _look.SetShaderParameter("filter_share", _filter = Settings.Filter);
-        float tall = GetViewport().GetVisibleRect().Size.Y;
+        float tall = GetWindow().Size.Y;
         float lines = Lines ?? Settings.Lines, scale = lines <= 0f ? 1f : Mathf.Clamp(lines / Mathf.Max(tall, 1f), 0.25f, 2f);
         if (Mathf.IsEqualApprox(scale, GetViewport().Scaling3DScale) && delta > 0)
             return;

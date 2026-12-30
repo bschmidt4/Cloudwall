@@ -11,6 +11,10 @@ public sealed partial class TownPlan
     /// <summary>How high something stands whose base was already built.</summary>
     private readonly Dictionary<Plot, float> _bases = [];
     private const float StepRise = 0.28f, StepRun = 0.36f;
+    /// <summary>How deep the place before a door or the first stair of something is, above the steps that lead there.</summary>
+    private const float DoorDeep = 0.4f;
+    /// <summary>How far from the middle of a town steps must end. There is often a fountain or something else to walk around.</summary>
+    private const float Amid = 3.4f;
     /// <summary>What is larger than this needs a base of its own on a slope. Everything else just stands a little crooked.</summary>
     private float _small = 1.95f, _usual = 1.95f;
     /// <summary>Whether what takes a plot is a house, which can stand on a base wherever it is.</summary>
@@ -88,11 +92,18 @@ public sealed partial class TownPlan
     private int StepsFrom(in Plot plot, float top)
     {
         var ahead = Toward(plot.Yaw);
-        var front = plot.At + ahead * (plot.Half.Y + 0.15f);
+        var front = plot.At + ahead * (plot.Half.Y + 0.15f + DoorDeep);
         for (int i = 1; i <= 16; i++)
             if (GroundAt(front + ahead * ((i - 0.5f) * StepRun)) >= top - i * StepRise - 0.05f)
                 return i - 1;
         return -1;
+    }
+
+    /// <summary>What must stay free before something with so many steps.</summary>
+    private static Plot WayUp(in Plot plot, int steps)
+    {
+        float half = (DoorDeep + steps * StepRun) / 2f + 0.55f;
+        return new Plot(plot.At + Toward(plot.Yaw) * (plot.Half.Y + 0.2f + half), new Vector2(1.35f, half), plot.Yaw);
     }
 
     /// <summary>Makes sure that there is room for steps up to something, and keeps it free.</summary>
@@ -106,16 +117,15 @@ public sealed partial class TownPlan
         int steps = StepsFrom(plot, top);
         if (steps <= 0)
             return steps == 0;
-        float half = steps * StepRun / 2f + 0.55f;
-        var way = new Plot(plot.At + Toward(plot.Yaw) * (plot.Half.Y + 0.2f + half), new Vector2(1.35f, half), plot.Yaw);
-        if (Meets(way, _plots, 0f) || way.Reach(Mid) > _full - 0.5f)
+        var way = WayUp(plot, steps);
+        if (Meets(way, _plots, 0f) || way.DistanceTo(Center) < Amid || way.Reach(Mid) > _full - 0.5f)
             return false;
         // On a road only if they lead the same way, or they would block it
         if (steps > 2)
             foreach (var other in _ways)
                 if (MathF.Abs(MathF.Sin(other.Yaw - plot.Yaw)) > 0.4f && way.Meets(other, -0.5f))
                     return false;
-        _ways.Add(way);
+        Keep(way);
         return true;
     }
 
@@ -155,9 +165,16 @@ public sealed partial class TownPlan
         if (MathF.Min(plot.Half.X, plot.Half.Y) < 1.3f)
             return top;
         int steps = Math.Max(0, StepsFrom(plot, top));
+        // What was put there without asking for a place needs its steps free as well.
+        if (steps > 0 && WayUp(plot, steps) is var way && !_ways.Contains(way))
+            Keep(way);
         float under = MathF.Max(down, steps * StepRise + 1f);
+        // Where the ground only comes up to it further out, that bridges the gap.
+        float before = steps > 0 ? DoorDeep : GroundAt(plot.At + Toward(plot.Yaw) * (plot.Half.Y + 0.25f)) < top - StepRise ? DoorDeep + StepRun : 0f;
+        if (before > 0f)
+            m.Box(0f, -under, (deep + before) / 2f, 2.1f, under - 0.02f, before + 0.01f, _lay.Stilts ? Stuff.Planks : Stuff.Carved, _lay.Stilts ? _style.Wood : stone.Rock);
         for (int i = 1; i <= steps; i++)
-            m.Box(0f, -under, deep / 2f + (i - 0.5f) * StepRun, 2.1f, under - i * StepRise, StepRun + 0.01f, _lay.Stilts ? Stuff.Planks : Stuff.Carved, (_lay.Stilts ? _style.Wood : stone.Rock) * (i % 2 == 0 ? 1f : 0.92f));
+            m.Box(0f, -under, deep / 2f + DoorDeep + (i - 0.5f) * StepRun, 2.1f, under - i * StepRise, StepRun + 0.01f, _lay.Stilts ? Stuff.Planks : Stuff.Carved, (_lay.Stilts ? _style.Wood : stone.Rock) * (i % 2 == 0 ? 1f : 0.92f));
         return top;
     }
 
@@ -202,7 +219,7 @@ public sealed partial class TownPlan
             bool taken = !_plots.Exists(p => p.Meets(door, 0f)) && Take(plot, gap, lift);
             if (taken)
             {
-                _ways.Add(door);
+                Keep(door);
                 int sides = _yard.Sides.Count;
                 House.Build(On(plot, lift: lift), its, style.Next(ref _dice), spare: its.Floors > 2);
                 if (_crafted)
@@ -224,7 +241,7 @@ public sealed partial class TownPlan
     {
         var at = new Plot((road.From + road.To) / 2f, default, AngleOf(road.To - road.From));
         var aside = new Vector2(Toward(at.Yaw).Y, -Toward(at.Yaw).X) * (road.Wide + more) / 2f;
-        if (_lay != null && _plots.Exists(p => p.DistanceTo(at.At + aside) < 0.2f || p.DistanceTo(at.At - aside) < 0.2f))
+        if (!Spare(at.At + aside) || !Spare(at.At - aside))
             return;
         Goods.Garland(On(at), road.Wide + more, _style);
     }
@@ -235,7 +252,7 @@ public sealed partial class TownPlan
         var ahead = Toward(plot.Yaw);
         float out1 = plot.Half.Y + 0.6f;
         if (Large(plot) && BaseOf(plot, 0f) is { Seen: true } its)
-            out1 += Math.Max(0, StepsFrom(plot, its.Top)) * StepRun;
+            out1 += DoorDeep + Math.Max(0, StepsFrom(plot, its.Top)) * StepRun;
         var from = plot.At + ahead * out1;
         Vector2 to = default;
         float least = 34f;

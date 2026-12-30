@@ -110,7 +110,7 @@ public sealed partial class GameServer
     private void ShowLuck(ServerPlayer by, in Find find, ushort frame, Vector3 at, float yaw, byte roll, Fate fate, float seconds, HashSet<uint>? told = null)
     {
         Vector3 place = Frames.At(frame, CurrentTick).ToWorld(at);
-        foreach (var p in _byPeer.Values)
+        foreach (var p in _players.Values)
         {
             if (Vector3.DistanceSquared(p.World, place) > CastSeen * CastSeen || told?.Add(p.Id) == false)
                 continue;
@@ -273,7 +273,7 @@ public sealed partial class GameServer
     private (ServerPlayer? Who, WorldCreatures.Creature? Beast) FoeOf(ServerPlayer p)
     {
         const uint lately = 20 * SimConfig.TickRate;
-        var who = _byPeer.Values.Where(o => o != p && !o.Vitals.Dead && Vector3.Distance(o.World, p.World) < FoeNear && (p.HurtBy is { } by && by.Key == o.Key && CurrentTick - by.Tick < lately || o.HurtBy is { } mine && mine.Key == p.Key && CurrentTick - mine.Tick < lately))
+        var who = _players.Values.Where(o => o != p && !o.Vitals.Dead && Vector3.Distance(o.World, p.World) < FoeNear && (p.HurtBy is { } by && by.Key == o.Key && CurrentTick - by.Tick < lately || o.HurtBy is { } mine && mine.Key == p.Key && CurrentTick - mine.Tick < lately))
             .MinBy(o => Vector3.Distance(o.World, p.World));
         return who != null ? (who, null) : (null, p.Creatures.Select(CreatureOf).OfType<WorldCreatures.Creature>().Where(c => c.Mood is WorldCreatures.Mood.Warning or WorldCreatures.Mood.Hunting && Vector3.Distance(PlaceOf(c, CurrentTick, CurrentTick), p.World) < FoeNear)
             .MinBy(c => Vector3.Distance(PlaceOf(c, CurrentTick, CurrentTick), p.World)));
@@ -283,11 +283,11 @@ public sealed partial class GameServer
 
     private void Put(ServerPlayer p, in Find find, float seconds, byte roll)
     {
+        ushort frame = p.State.Frame;
         float yaw = p.LooksAt;
         Vector3 way = CannonRules.Way(yaw, 0f), at = p.World, ahead = way * 1.1f + new Vector3(-way.Z, 0f, way.X) * 0.6f, lifted = p.World + new Vector3(0f, 0.6f, 0f);
-        if (!_collision.Ray(lifted, lifted + ahead * 1.2f, out _) && _collision.Ray(lifted + ahead, lifted + ahead - new Vector3(0f, 2.5f, 0f), out var ground))
-            at = ground;
-        ushort frame = Frames.IslandFor(at, p.State.Frame, CurrentTick);
+        if (!_collision.Ray(lifted, lifted + ahead * 1.2f, out _) && _collision.Ray(lifted + ahead, lifted + ahead - new Vector3(0f, 2.5f, 0f), out var ground, out ushort deck))
+            (at, frame) = (ground, Frames.FrameOf(ground, deck, p.State.Frame, CurrentTick));
         Placed on = Frames.At(frame, CurrentTick);
         var stand = new Stand(p, find, frame, on.ToLocal(at), on.FacingIn(yaw), CurrentTick + (uint)(seconds * SimConfig.TickRate), roll);
         _stands.Add(stand);
@@ -328,7 +328,7 @@ public sealed partial class GameServer
                     herd.Stun(c, CurrentTick, SimConfig.TickRate + 4);
             return;
         }
-        foreach (var p in _byPeer.Values)
+        foreach (var p in _players.Values)
         {
             if (p.Vitals.Dead || Vector3.Distance(p.World, at) > rules.BoxReach || tune is not (Tune.Haste or Tune.Mend) && _options.Data.Combat is { } combat && InPeace(p, combat))
                 continue;
@@ -423,7 +423,7 @@ public sealed partial class GameServer
                     Scatter(frame, place, rules.Riches, 4);
                 break;
             case Fate.Hop:
-                foreach (var other in _byPeer.Values)
+                foreach (var other in _players.Values)
                     if (Vector3.Distance(other.World, place) < 15f && !other.Vitals.Dead && !(_options.Data.Combat is { } peace && InPeace(other, peace)))
                         Hop(other, 8f);
                 break;
@@ -457,7 +457,7 @@ public sealed partial class GameServer
             case Fate.Flames:
                 for (int i = 0; i < 6; i++)
                     Ignite(place + CannonRules.Way(i * MathF.Tau / 6f, 0f) * 2.2f, p);
-                foreach (var burnt in _byPeer.Values.Where(o => Vector3.Distance(o.World, place) < 2.6f && !(_options.Data.Combat is { } calm && InPeace(o, calm))).ToList())
+                foreach (var burnt in _players.Values.Where(o => Vector3.Distance(o.World, place) < 2.6f && !(_options.Data.Combat is { } calm && InPeace(o, calm))).ToList())
                     Hurt(burnt, 15f, DeathCause.Burnt, place, burnt == p ? null : p);
                 break;
             case Fate.Bolt or Fate.Rock when _options.Data.Weather != null:
@@ -520,10 +520,11 @@ public sealed partial class GameServer
             if (_collision.WallBetween(at + up, there + up) || !_collision.Ray(there + up * 2f, there - up * 3f, out var ground) || _collision.WaterAt(ground, out _) > ground.Y + 0.4f)
                 continue;
             Vector3 local = Frames.At(frame, CurrentTick).ToLocal(ground);
-            var prey = _byPeer.Values.Where(o => !o.Vitals.Dead && o.State.Frame == frame).MinBy(o => Vector3.Distance(o.World, at)) ?? p;
+            var prey = _players.Values.Where(o => !o.Vitals.Dead && o.State.Frame == frame).MinBy(o => Vector3.Distance(o.World, at)) ?? p;
             for (int k = 0; k < count; k++)
             {
                 var c = herd.Add(rules, new Vector2(local.X, local.Z) + new Vector2(k % 3 - 1, k / 3) * 0.9f, CurrentTick, cave: cave);
+                c.Conjured = true;
                 if (rules.Attack != null)
                     herd.Provoke(c, SeenFrom(c, prey), heavy: true, CurrentTick);
             }

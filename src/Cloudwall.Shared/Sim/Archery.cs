@@ -18,7 +18,9 @@ public enum ArrowEnd : byte
 /// <summary>What it is that flies.</summary>
 public enum ShotLook : byte { Arrow, Ball, Cannonball, Fire, FireArrow, Harpoon,
     /// <summary>A thing that was found and thrown. What it looks like is sent with it.</summary>
-    Orb }
+    Orb,
+    /// <summary>A snowball. It hurts nobody.</summary>
+    Snow }
 
 /// <summary>The way of one arrow. It is a formula, so the server tells everyone once and they work out the rest.</summary>
 /// <param name="Birth">The moment it was let go, as the archer saw the world then.</param>

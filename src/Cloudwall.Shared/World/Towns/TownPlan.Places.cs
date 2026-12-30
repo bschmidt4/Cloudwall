@@ -495,6 +495,21 @@ public sealed partial class TownPlan
             var rule = Pick((HouseRule.Cottage, 5), (HouseRule.House, 4), (HouseRule.Tavern, 2), (HouseRule.Smithy, 2), (HouseRule.Chapel, 3), (HouseRule.Library, 2), (HouseRule.Study, 3), (HouseRule.Barn, 2), (HouseRule.Manor, 2), (HouseRule.Bakery, 1), (HouseRule.Barracks, 1), (HouseRule.Townhouse, 2), (HouseRule.Keep, 1));
             for (int tries = 0; tries < 40 && _houses == 0; tries++)
                 TryHouse(tries < 20 ? rule : HouseRule.Cottage, half => new Plot(Center - ahead * MathF.Max(0f, _room - 1f - half.Length() - tries % 20 * 0.5f), half, start), 0f);
+            // Wherever the ground lets one stand, then, even if that is steep
+            _steep = true;
+            for (int tries = 0; tries < 200 && _houses == 0; tries++)
+            {
+                var at = Center + _dice.InDisc(MathF.Max(1f, _room - 5f));
+                TryHouse(HouseRule.Cottage, half => new Plot(at, half, start), 0f);
+            }
+            _steep = false;
+            if (_houses == 0)
+            {
+                var last = new Plot(Center, new Vector2(4.4f), start);
+                _plots.Add(last);
+                _houses++;
+                Tent.Round(On(last), 4f, _style, chest: true);
+            }
         }
         else
         {

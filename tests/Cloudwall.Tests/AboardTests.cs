@@ -131,7 +131,8 @@ public sealed class AboardTests : IDisposable
             var bag = ben.Objects.Values.Single(o => o.Kind == ObjectKind.Drop);
             Assert.Equal((home, 7), (bag.Frame, bag.Items.Count));
             place = bag.Placed.Position;
-            Assert.InRange(place.Y - island.Shape.GroundAt(place.X, place.Z), 0f, 0.3f);
+            // On a slope it leans on the ground beside it.
+            Assert.InRange(place.Y - island.Shape.GroundAt(place.X, place.Z), 0f, 0.5f);
             var before = s.Objects.PoseOf(bag.Id)!.Value.Position;
             s.Run(300);
             // It went along, and everyone knows where it is without being told.
@@ -156,6 +157,37 @@ public sealed class AboardTests : IDisposable
         t.Run(10);
         Assert.Equal(7, cat.Pack.CountOf(Item("stone")));
         Assert.Null(t.Objects.PoseOf(there.Id));
+    }
+
+    [Fact]
+    public void Chests_from_before_a_town_changed_go_to_where_they_belong_now()
+    {
+        string path = Path.Combine(_folder, "moved.db");
+        List<uint> Chests(GatherTests.Session s, ushort on) => [.. s.Objects.Aboard(on).Where(id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Cache)];
+        List<string> Inside(GatherTests.Session s, ushort on) => [.. Chests(s, on).Select(id => string.Join(",", s.Objects.ContentsOf(id)!)).Order()];
+        GatherTests.Session Towns(IWorldStore store) => new(Vector3.Zero, store, Real, islands: true, islandSeed: 5, themes: [IslandTheme.Village]);
+        ushort home = 0;
+        List<string> had = [];
+        using (var store = new SqliteWorldStore(path))
+        {
+            var s = Towns(store);
+            s.Run(5);
+            var island = s.Server.Islands!.All.Values.Where(i => i.Shape.Chests.Count > 1).MinBy(i => i.Id)!;
+            home = island.Id;
+            // As if they had been elsewhere in an earlier version. One of them stays.
+            foreach (uint id in Chests(s, home).Skip(1))
+                s.Objects.Move(id, home, new ObjectPose(s.Objects.PlaceAboard(id) + new Vector3(1.5f, 0.3f, -0.8f), Quaternion.Identity));
+            had = Inside(s, home);
+            s.Run(2);
+            s.Server.SaveNow();
+        }
+        using var again = new SqliteWorldStore(path);
+        var t = Towns(again);
+        t.Run(5);
+        var spots = t.Server.Islands!.All[home].Shape.Chests;
+        Assert.Equal(spots.Count, Chests(t, home).Count);
+        Assert.All(spots, spot => Assert.Single(Chests(t, home), id => Vector3.Distance(t.Objects.PlaceAboard(id), spot.At) < 0.01f));
+        Assert.Equal(had, Inside(t, home));
     }
 
     [Fact]

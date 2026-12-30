@@ -248,6 +248,57 @@ public sealed class RideTests
         Assert.Equal(new ItemStack(Log, 2), Assert.Single(s.Objects.CargoOf(Only(s, ObjectKind.Boat))!));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Whoever_leaves_a_falling_boat_falls_on(bool rowerLeaves)
+    {
+        var s = new Session(Start(), data: Data);
+        ClientSession ann = s.Join("Ann"), ben = s.Join("Ben");
+        uint boat = Put(s, ObjectForm.BoatOf(BoatKind.Canoe), Start() + new Vector3(0.5f, 0f, 0f));
+        s.Run(20);
+        ann.Mount(boat);
+        s.Run(6);
+        ben.Board(ann.LocalId);
+        s.Run(6);
+        Assert.Equal(Burden.Seat, ben.Predicted.Burden);
+        s.Server.MoveTo(ann.LocalId, Start() + new Vector3(0f, 60f, 0f));
+        s.Run(55);
+        float fast = s.Server.StateOf(ann.LocalId)!.Value.Velocity.Y;
+        Assert.True(fast < -15f, $"{fast}");
+        if (rowerLeaves)
+            ann.PutDown();
+        else
+            ben.PutDown();
+        s.Run(3);
+        var left = s.Server.StateOf(ben.LocalId)!.Value;
+        Assert.Equal(rowerLeaves ? Burden.Boat : Burden.None, left.Burden);
+        Assert.True(left.Velocity.Y <= fast + 1f && !left.Grounded, $"{left.Velocity.Y} after {fast}");
+    }
+
+    [Theory]
+    [InlineData(Hex.Frozen)]
+    [InlineData(Hex.Rooted)]
+    [InlineData(Hex.Slowed)]
+    public void Nobody_rides_away_from_a_hex(Hex hex)
+    {
+        var s = new Session(Start(), data: Data);
+        var ann = s.Join("Ann");
+        uint boat = Put(s, ObjectForm.BoatOf(BoatKind.Canoe), Start() + new Vector3(0.5f, 0f, 0f));
+        s.Run(20);
+        Assert.True(s.Server.Curse(ann.LocalId, hex, 4f));
+        s.Run(3);
+        ann.Mount(boat);
+        s.Run(6);
+        var state = s.Server.StateOf(ann.LocalId)!.Value;
+        Assert.Equal((hex, hex == Hex.Slowed ? Burden.Boat : Burden.None), (state.Hex, state.Burden));
+        s.Run(130);
+        Assert.Equal(Hex.None, s.Server.StateOf(ann.LocalId)!.Value.Hex);
+        ann.Mount(boat);
+        s.Run(6);
+        Assert.Equal(Burden.Boat, ann.Predicted.Burden);
+    }
+
     /// <summary>One rows, three sit. When the first leaves, the next has the oars and the others stay in their seats.</summary>
     [Fact]
     public void A_longboat_has_room_for_four()

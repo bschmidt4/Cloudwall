@@ -233,10 +233,14 @@ public sealed class LuckPilot : IPilot
         yield return 5;
         if (Slot(deck) is var left && (left < 0 || Luck.CardsLeft(deck, _session.Pack.Slots[left].Wear).Count != Luck.OfDeck(deck).Length - 1))
             _problems.Add("the deck has not one card less");
-        // Right afterwards nothing comes of it.
-        _luck.Click();
-        foreach (int w in Until(() => _rests > 0, "it is told to wait"))
-            yield return w;
+        // Right afterwards nothing comes of it. If the card froze them, they cannot even try for a while.
+        for (int tries = 0; tries < 12 && _rests <= 0; tries++)
+        {
+            _luck.Click();
+            yield return 20;
+        }
+        if (_rests <= 0)
+            _problems.Add("was never told to wait");
         if (_luck.Seen.Count > drawn)
             _notes.Add($"card {_luck.Seen[drawn].Fate}");
     }

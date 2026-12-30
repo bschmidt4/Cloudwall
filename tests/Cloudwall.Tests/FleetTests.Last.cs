@@ -24,6 +24,27 @@ public sealed partial class FleetTests
     }
 
     [Fact]
+    public void A_tame_flyer_that_someone_sits_on_gets_away_from_a_ship_that_is_lost()
+    {
+        var s = Sky();
+        var ann = Enter(s, "ann");
+        var ship = Launch(s, High);
+        s.Server.MoveTo(ann.LocalId, Now(s, ship).ToWorld(new(1.5f, 1.5f, 4f)));
+        s.Run(60);
+        Assert.Equal(ship.Id, ann.Predicted.Frame);
+        var kind = new FlyerKind(3);
+        uint bird = s.Objects.AddFlyer(ship.Id, new ObjectPose(ann.Predicted.Position + new Vector3(0.4f, 0f, 0f), Quaternion.Identity), kind, "ann", 50f, holds: true);
+        s.Run(5);
+        ann.Mount(bird);
+        s.Run(5);
+        Assert.Equal((Burden.Flyer, true), (ann.Predicted.Burden, ann.Predicted.Grounded));
+        s.Server.Lose(ship);
+        for (int i = 0; i < 120 && (i < 2 || s.Server.TameFlights.Any()); i++)
+            s.Run(30);
+        Assert.Equal("ann", s.Objects.FlyerOf(Assert.Single(s.Objects.Flyers)).Owner);
+    }
+
+    [Fact]
     public void Horses_stop_before_a_ship_and_whoever_falls_onto_one_with_theirs_finds_it_where_it_last_stood()
     {
         var s = Sky();

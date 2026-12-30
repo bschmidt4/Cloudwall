@@ -281,8 +281,8 @@ public sealed class HarpoonPilot : IPilot
             yield return w;
         yield return 8;
         Picture = $"harpoon-{Role}-falling";
-        if (_session.Pack.CountOf(_session.Data.Find("harpoon")!.Index) != bolts + 1)
-            _problems.Add("the bolt that they pulled out is not in their pack");
+        foreach (int w in Until(() => _session.Pack.CountOf(_session.Data.Find("harpoon")!.Index) == bolts + 1, "the bolt that they pulled out is in their pack", 3 * Second))
+            yield return w;
         yield return 5;
     }
 

@@ -4,6 +4,7 @@ using Cloudwall.Shared;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
+using Cloudwall.Shared.World;
 using Xunit;
 using Session = Cloudwall.Tests.GatherTests.Session;
 
@@ -95,6 +96,51 @@ public sealed partial class FleetTests
         // Down at the foot, as nothing holds on a slope like that
         Assert.True(at.X > -0.6f, $"it hangs at {at}");
         Assert.InRange(at.Y, 0f, 0.6f);
+    }
+
+    [Fact]
+    public void A_power_aimed_at_the_deck_flies_along_with_the_ship()
+    {
+        var s = new Session(Start, data: Data);
+        ClientSession ann = Enter(s, "Ann"), ben = Enter(s, "Ben");
+        var ship = Launch(s, High);
+        s.Server.PutAboard(ann.LocalId, ship.Id, new(3f, 0.05f, 2f));
+        s.Server.PutAboard(ben.LocalId, ship.Id, new(2f, 0.05f, 0f));
+        ship.Steered = _ => new ShipWish(new(0f, 0f, -8f), 0f);
+        s.Server.Teach(ann.LocalId, new Gift(Spell.Thunder, Way.Quick, Price.Food, Flaw.Noise, 128, 128, 0, 0, Cue.Press));
+        s.Run(40);
+        var seen = new List<DeedInfo>();
+        ben.DeedSeen += seen.Add;
+        int t = 0;
+        // Down at the planks right in front of them
+        s.Pitch = _ => -1.2f;
+        s.Control = c => c == ann ? (0f, 0f, 0f, t++ is 2 or 3 ? Buttons.Gift : Buttons.None) : (0f, 0f, 0f, Buttons.None);
+        s.Run(20);
+        Assert.Equal(ship.Id, Assert.Single(seen).Frame);
+        Assert.InRange(seen[0].At.Y, -0.1f, 0.3f);
+    }
+
+    [Fact]
+    public void A_music_box_on_the_deck_plays_on_as_the_ship_flies()
+    {
+        var s = new Session(Start, data: Data);
+        var ann = Enter(s, "Ann");
+        var ship = Launch(s, High);
+        s.Server.PutAboard(ann.LocalId, ship.Id, new(1f, 0.05f, 1f));
+        var luck = Data.Items.First(i => i is { Toy: false, Found: true, Family: FindSort.Luck });
+        Find find = default;
+        for (uint i = 0; find.Form != BladeForm.MusicBox; i++)
+        {
+            var dice = new Dice(i * 17 + 3);
+            find = Find.Roll(luck, FindGrade.Relic, Craftwork.Any(true, ref dice), ref dice);
+        }
+        ann.GiveItem(luck.Index, 1, find: find);
+        s.Run(40);
+        var seen = new List<LuckInfo>();
+        ann.LuckSeen += seen.Add;
+        ann.TryLuck(ann.Pack.Slots.ToList().FindIndex(i => i.Find == find));
+        s.Run(5);
+        Assert.Equal(ship.Id, Assert.Single(seen).Frame);
     }
 
     [Fact]

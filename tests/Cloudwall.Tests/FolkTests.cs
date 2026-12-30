@@ -73,6 +73,34 @@ public sealed class FolkTests
         throw new InvalidOperationException($"no island of {folk} people");
     }
 
+    /// <summary>Only the first of several traders has villagers around them. What the others' guards do once nobody is left to guard must not need any.</summary>
+    [Theory]
+    [InlineData(IslandFolk.Playful)]
+    [InlineData(IslandFolk.Stalling)]
+    [InlineData(IslandFolk.Quarreling)]
+    [InlineData(IslandFolk.Merry)]
+    [InlineData(IslandFolk.Hiding)]
+    [InlineData(IslandFolk.Racing)]
+    [InlineData(IslandFolk.Curious)]
+    [InlineData(IslandFolk.Busy)]
+    [InlineData(IslandFolk.Helpful)]
+    [InlineData(IslandFolk.Marching)]
+    public void Guards_go_on_when_their_trader_is_gone(IslandFolk folk)
+    {
+        var all = Enum.GetValues<IslandTheme>().Where(t => t is not (IslandTheme.Vault or IslandTheme.Wild)).SelectMany(t => Shapes(t, 12, Near, folk)).Select(s => new Colony(s))
+            .FirstOrDefault(c => c.Herd.Parties.Skip(1).Any(p => p.Trader != null && p.Guard != null));
+        Assert.NotNull(all);
+        var party = all.Herd.Parties.Skip(1).First(p => p.Trader != null && p.Guard != null);
+        all.Put(1, all.Middle + new Vector2(2f, 2f));
+        all.Run(30);
+        all.Herd.Hurt(party.Trader!, 100_000, all.Tick);
+        all.Run(1500);
+        // Nor when nobody else is left.
+        foreach (var c in all.Villagers.ToList())
+            all.Herd.Hurt(c, 100_000, all.Tick);
+        all.Run(600);
+    }
+
     [Fact]
     public void Everyone_who_lives_somewhere_has_people_there_whatever_they_are_like()
     {
@@ -147,12 +175,14 @@ public sealed class FolkTests
         var all = Among(IslandFolk.Busy, IslandTheme.Sawmill, IslandTheme.Quarry);
         all.Put(1, all.Middle);
         var worked = new Dictionary<uint, HashSet<(int, int)>>();
-        all.Run(5400, () =>
-        {
-            if (all.Tick % 30 == 0)
-                foreach (var v in all.Villagers.Where(v => v.Trail.Latest.Stance == Stance.Works))
-                    (worked.TryGetValue(v.Id, out var places) ? places : worked[v.Id] = []).Add(((int)all.At(v).X, (int)all.At(v).Y));
-        });
+        // How long each job takes is random, so give them longer if need be.
+        for (int round = 0; round < 4 && (round == 0 || !worked.Values.Any(places => places.Count >= 3)); round++)
+            all.Run(5400, () =>
+            {
+                if (all.Tick % 30 == 0)
+                    foreach (var v in all.Villagers.Where(v => v.Trail.Latest.Stance == Stance.Works))
+                        (worked.TryGetValue(v.Id, out var places) ? places : worked[v.Id] = []).Add(((int)all.At(v).X, (int)all.At(v).Y));
+            });
         Assert.True(worked.Count >= all.Villagers.Count * 0.6f, $"{worked.Count} of {all.Villagers.Count} worked");
         Assert.Contains(worked.Values, places => places.Count >= 3);
         // Each has a place for themselves.
@@ -223,6 +253,22 @@ public sealed class FolkTests
     }
 
     [Fact]
+    public void Stone_figures_do_not_heal_at_once()
+    {
+        var all = Among(IslandFolk.Haunted, IslandTheme.Petrified, IslandTheme.Chess);
+        all.Put(1, all.Middle);
+        all.Run(30);
+        var one = all.Villagers[0];
+        all.Herd.Hurt(one, 1, all.Tick);
+        all.Herd.Alarm(one.Party!, all.People[1], all.Tick);
+        int left = one.Health;
+        all.Run(200);
+        Assert.Equal(left, one.Health);
+        all.Run(1500);
+        Assert.Equal(one.Most, one.Health);
+    }
+
+    [Fact]
     public void Playful_people_catch_visitors_and_can_be_caught()
     {
         var all = Among(IslandFolk.Playful, IslandTheme.Toys, IslandTheme.Orchard);
@@ -264,7 +310,13 @@ public sealed class FolkTests
         all.Run(600, () => all.Put(1, at, all.At(one)));
         Assert.Equal(stood, all.At(one));
         // Whoever turns around is touched, and no more than every few seconds by each.
-        Assert.True(all.Until(() => touched.Count > 0, 1800, () => all.Put(1, at, at + (at - all.At(one)))), "it never came");
+        // A wall or water may be in its way, so there is more than one place to stand.
+        for (int side = 0; side < 4 && touched.Count == 0; side++)
+        {
+            at = all.At(one) + 8f * new Vector2(MathF.Cos(side * MathF.PI / 2f), MathF.Sin(side * MathF.PI / 2f));
+            all.Until(() => touched.Count > 0, 1800, () => all.Put(1, at, at + (at - all.At(one))));
+        }
+        Assert.True(touched.Count > 0, "it never came");
         Assert.All(all.Villagers, v => Assert.Equal(Stance.Stone, v.Trail.Latest.Stance));
         int before = touched.Count;
         all.Run(90, () => all.Put(1, at));

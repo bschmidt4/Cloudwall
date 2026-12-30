@@ -36,6 +36,8 @@ public partial class SettingsCheck(LaunchArgs args, Action<Node> show, Action<st
         Is("rough shadows", 1, Settings.Shadows);
         Is("finer picture", 1080f, Settings.Lines);
         Is("at most 90 pictures", 90, Engine.MaxFps);
+        Is("larger text", Mathf.IsEqualApprox(window.ContentScaleFactor, Settings.Scale(window.Size)) && Settings.Scale(new(1920, 1080)) is > 1.19f and < 1.21f, $"{window.ContentScaleFactor}");
+        Is("text suits every screen", (1f, 1f, 1.5f, true), (Settings.Suits(new(1920, 1080)), Settings.Suits(new(2560, 1440)), Settings.Suits(new(3840, 2160)), Settings.Suits(new(1366, 768)) is > 0.8f and < 0.9f));
         if (Windowed)
             Is("does not wait for the screen", DisplayServer.VSyncMode.Disabled, DisplayServer.WindowGetVsyncMode());
         Is("E is on G", (Key.G, Key.E, Key.None), (Controls.At(Key.E), Controls.Meaning(Key.G), Controls.Meaning(Key.E)));
@@ -56,6 +58,13 @@ public partial class SettingsCheck(LaunchArgs args, Action<Node> show, Action<st
         await Wait(0.7);
         Is("all of it can be undone", (1f, 0.8f, Key.E), (Settings.Volume, Sward.Density, Controls.At(Key.E)));
         Is("and is", "E", Find<Button>("KeyE").Text);
+        // Written before anything was on Alt: nobody loses their keys because of what is new.
+        var older = new ConfigFile();
+        older.SetValue("keys", OS.GetKeycodeString(Key.Shift), OS.GetKeycodeString(Key.Alt));
+        older.SetValue("keys", OS.GetKeycodeString(Key.E), OS.GetKeycodeString(Key.Q));
+        Controls.Load(older);
+        Is("keys from an older version stay, and what is new goes elsewhere", (Key.Alt, Key.Q, Key.G), (Controls.At(Key.Shift), Controls.At(Key.E), Controls.At(Key.Alt)));
+        Controls.Reset();
     }
 
     private async Task Change()
@@ -79,6 +88,7 @@ public partial class SettingsCheck(LaunchArgs args, Action<Node> show, Action<st
         Choose("Shadows", 1);
         Choose("MostPictures", 3);
         Choose("WaitForScreen", 1);
+        Choose("Interface", 2);
         foreach (string page in new[] { "Keys", "Graphics", "Window", "Mouse" })
         {
             Press("Tab" + page);
@@ -217,7 +227,7 @@ public partial class SettingsCheck(LaunchArgs args, Action<Node> show, Action<st
             Choose("Lines", lines);
             await Wait(0.2);
             await Picture("lines" + lines);
-            float tall = GetViewport().GetVisibleRect().Size.Y, wanted = lines switch { 0 => 480f, 3 => tall, _ => 1080f };
+            float tall = GetWindow().Size.Y, wanted = lines switch { 0 => 480f, 3 => tall, _ => 1080f };
             if (Windowed)
                 Is($"drawn with {wanted} lines", Mathf.Abs(GetViewport().Scaling3DScale * tall - wanted) < 2f, $"{GetViewport().Scaling3DScale * tall:0}");
         }

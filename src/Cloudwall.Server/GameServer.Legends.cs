@@ -167,6 +167,8 @@ public sealed partial class GameServer
                 {
                     p.Ground = StandingAt(p);
                     _grid.Set(p.Id, p.World);
+                    // They wake up where they lie now.
+                    Remember(p);
                 }
             }
         foreach (var block in land.Blocks)

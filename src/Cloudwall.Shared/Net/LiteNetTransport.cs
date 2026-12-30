@@ -36,13 +36,28 @@ public sealed class LiteNetTransport : ITransport, ILiteNetEventListener
     public static LiteNetTransport Listen(int port, int maxPeers, int maxPerAddress = 4)
     {
         var t = new LiteNetTransport(maxPeers, maxPerAddress);
+        // Room for a message is made as soon as its first part is here. As many parts as the format allows would let someone who isn't even known yet fill the memory.
+        t._net.MaxFragmentsCount = 1024;
         if (!t._net.Start(port))
             throw new InvalidOperationException($"Could not listen on UDP port {port}. Is another server running?");
         return t;
     }
 
-    public static LiteNetTransport Connect(string host, int port)
+    /// <summary>An address may have its own port at the end, such as "example.org:7800" or "[::1]:7800".</summary>
+    public static (string Host, int Port) Split(string address, int port)
     {
+        address = address.Trim();
+        int colon = address.LastIndexOf(':');
+        // Newer addresses are full of colons, so those need brackets around them if a port follows.
+        bool more = address.IndexOf(':') != colon;
+        if (colon > 0 && (!more || address[colon - 1] == ']') && ushort.TryParse(address.AsSpan(colon + 1), out ushort own) && own > 0)
+            (address, port) = (address[..colon], own);
+        return (address.Trim('[', ']'), port);
+    }
+
+    public static LiteNetTransport Connect(string address, int usually)
+    {
+        var (host, port) = Split(address, usually);
         var t = new LiteNetTransport(0);
         if (!t._net.Start())
             throw new InvalidOperationException("Could not open a network socket.");

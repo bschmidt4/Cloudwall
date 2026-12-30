@@ -12,6 +12,8 @@ public sealed partial class TownPlan
     private readonly List<Plot> _plots = [];
     /// <summary>Where people walk: roads, squares and what is in front of doors. Nothing is built there either.</summary>
     private readonly List<Plot> _ways = [];
+    /// <summary>What is right before a door or a way up. Not even a thin post may stand there.</summary>
+    private readonly List<Plot> _doors = [];
     private readonly List<Stand> _stands = [];
     private readonly List<(Vector2 At, float Radius)> _squares = [];
     private readonly List<Vector2> _trees = [];
@@ -189,6 +191,15 @@ public sealed partial class TownPlan
         return true;
     }
 
+    private void Keep(in Plot door)
+    {
+        _ways.Add(door);
+        _doors.Add(door);
+    }
+
+    /// <summary>Whether a thin post could stand there without being in anything or in anyone's way.</summary>
+    private bool Spare(Vector2 at) => _lay == null || Vector2.Distance(at, Mid) < _full && !_plots.Exists(p => p.DistanceTo(at) < 0.2f) && !_doors.Exists(p => p.DistanceTo(at) < 0.2f);
+
     /// <summary>Tries places anywhere until something fits.</summary>
     /// <param name="faces">Which way it looks from there. Leave out for any.</param>
     private bool Scatter(Vector2 half, float gap, Action<Mason> build, int tries = 30, float from = 0f, float to = 1f, Func<Vector2, float>? faces = null)
@@ -198,8 +209,13 @@ public sealed partial class TownPlan
             float far = _room * MathF.Sqrt(_dice.Between(from * from, to * to));
             var at = _lay != null && from <= 0.25f && to == 1f && tries > 5 ? new Vector2(_middle.X, _middle.Z) + _dice.InDisc(_full) : Center + Toward(_dice.Between(0f, MathF.Tau)) * far;
             var plot = new Plot(at, half, faces?.Invoke(at) ?? _dice.Between(0f, MathF.Tau));
-            if (!Take(plot, gap))
+            // Whatever is large enough to go into needs its front free.
+            var door = new Plot(at + Toward(plot.Yaw) * (half.Y + 0.7f), new Vector2(0.95f, 0.65f), plot.Yaw);
+            bool enters = _lay != null && faces != null && MathF.Min(half.X, half.Y) > 2.4f;
+            if (enters && Meets(door, _plots, 0f) || !Take(plot, gap))
                 continue;
+            if (enters)
+                Keep(door);
             build(On(plot));
             return true;
         }
@@ -399,6 +415,9 @@ public sealed partial class TownPlan
 
     private void Stall(in Plot plot)
     {
+        // Nobody sells anything right before a door.
+        if (_lay != null && Meets(plot, _doors, 0f))
+            return;
         var stall = On(plot);
         Goods.Stall(stall, _style with { Accent = _dice.Next(3) == 0 ? _style.Accent : Style.Hue(_dice.Between(0f, 1f), 0.75f, 0.95f) }, sells: true);
         _stands.Add(Stand.Behind(stall));
@@ -814,7 +833,10 @@ public sealed partial class TownPlan
                 for (int i = 0; i < 8; i++)
                 {
                     float angle = AngleOf(_landing - Center) + (i + 0.5f) * MathF.Tau / 8f, wide = radius * 0.62f;
-                    Goods.Garland(On(new Plot(middle + Toward(angle) * radius * 0.86f, default, angle)), wide, _style);
+                    var at = middle + Toward(angle) * radius * 0.86f;
+                    var end = new Vector2(Toward(angle).Y, -Toward(angle).X) * wide / 2f;
+                    if (Spare(at + end) && Spare(at - end))
+                        Goods.Garland(On(new Plot(at, default, angle)), wide, _style);
                 }
                 foreach (var road in _roads.Where((_, i) => i % 2 == 0).ToList())
                     if (Vector2.Distance((road.From + road.To) / 2f, middle) > radius + 2f && Vector2.Distance((road.From + road.To) / 2f, _landing) > 9f)
@@ -896,7 +918,7 @@ public sealed partial class TownPlan
             var door = new Plot(plot.At + Toward(start) * (half.Y + 0.7f), new Vector2(0.95f, 0.65f), start);
             if (!Take(plot, 1.1f))
                 continue;
-            _ways.Add(door);
+            Keep(door);
             var m = On(plot);
             House.Build(m, its, stone);
             _houses++;

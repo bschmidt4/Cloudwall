@@ -247,6 +247,26 @@ public sealed class LuckTests
     }
 
     [Fact]
+    public void Animals_out_of_nowhere_are_gone_for_good_when_they_are_killed()
+    {
+        var s = new Session(CombatTests.Field, data: Data, tame: false);
+        var ann = s.Join("Ann");
+        s.Run(20);
+        var herd = s.Server.Creatures!;
+        var before = herd.All.Keys.ToHashSet();
+        s.Server.Bring(ann.LocalId, Fate.Hares);
+        var hares = herd.All.Values.Where(c => !before.Contains(c.Id)).ToList();
+        Assert.Equal(6, hares.Count);
+        int rabbits = herd.All.Values.Count(c => c.Rules.Kind == CreatureKind.Rabbit) - 6;
+        hares.ForEach(c => herd.Hurt(c, 1000, s.Server.CurrentTick));
+        // Longer than it takes until others come after those that lived there.
+        s.Server.CurrentTick += (uint)(Data.Animals!.ReturnTicks + 100);
+        s.Run(200);
+        // One or two that ran off before may have come back by now.
+        Assert.InRange(herd.All.Values.Count(c => c.Rules.Kind == CreatureKind.Rabbit), 0, rabbits + 3);
+    }
+
+    [Fact]
     public void Good_luck_helps_and_the_loss_of_half_never_kills()
     {
         var s = new Session(CombatTests.Field, data: Data);

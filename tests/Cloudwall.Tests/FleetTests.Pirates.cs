@@ -89,6 +89,26 @@ public sealed partial class FleetTests
         }
     }
 
+    [Fact]
+    public void Pirates_do_not_vanish_with_someone_who_sleeps_on_their_ship()
+    {
+        var s = Wild();
+        var bob = Enter(s, "Bob");
+        var ship = s.Server.AddPirates(Beyond(s, 500f).At, 0f, "sloop")!;
+        var ann = Enter(s, "Ann");
+        ann.GiveItem(Item("sky_iron"), 5);
+        s.Run(5);
+        s.Server.PutAboard(ann.LocalId, ship.Id, CrewOf(s, ship)[0].Home is var at ? new Vector3(at.X, new Deck(ship.Home).GroundAt(at.X, at.Y) + 0.05f, at.Y) : default);
+        s.Run(5);
+        s.Clients.Remove(ann);
+        s.Net.ServerEnd.Disconnect(1, "");
+        s.Run(80 * SimConfig.TickRate);
+        Assert.Contains(ship.Id, s.Server.PirateShips);
+        Assert.Contains(bob, s.Clients);
+        var again = Enter(s, "Ann");
+        Assert.Equal((ship.Id, 5), (again.Predicted.Frame, again.Pack.CountOf(Item("sky_iron"))));
+    }
+
     [Theory]
     [InlineData("sloop", 2, 6)]
     [InlineData("brig", 4, 7)]
@@ -213,6 +233,9 @@ public sealed partial class FleetTests
         // A bolt of theirs may hit before the first cannon fires.
         for (int took = 0; took < 220 * 30 && (shots == 0 || rich.Home.Pieces.All(p => s.Server.WornOf(p.Id) < 0.01)); took += 15)
             s.Run(15);
+        // Now and then they come alongside with their harpoons, take everything and are gone before any cannon fires.
+        if (shots == 0 && s.Server.PreyOf(pirates.Id) == 0)
+            return false;
         Assert.True(shots > 0, $"nobody fired, {Apart(s, rich, pirates):0} m apart, {s.Server.HowIs(pirates)}, ropes {ann.Ropes.Count()}");
         if (rich.Home.Pieces.All(p => s.Server.WornOf(p.Id) < 0.01))
             return false;

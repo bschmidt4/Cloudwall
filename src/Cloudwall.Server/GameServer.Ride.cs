@@ -86,13 +86,16 @@ public sealed partial class GameServer
         return true;
     }
 
-    /// <summary>Nobody can save themselves from a fall by getting onto something on the way down.</summary>
-    private static bool StandsFirm(ServerPlayer p) => p.State.Grounded || p.State.Swimming;
+    /// <summary>Nobody can save themselves from a fall by getting onto something on the way down, nor from what holds their feet or made them stumble.</summary>
+    private static bool StandsFirm(ServerPlayer p) => (p.State.Grounded || p.State.Swimming) && p.State.Stagger == 0 && !p.State.Under(Hex.Frozen) && !p.State.Under(Hex.Rooted);
 
     private void SitDown(ServerPlayer p, Burden on, Vector3 at, float facing)
     {
         p.State.LetGo();
+        // What slows, silences or blinds them comes along.
+        var (hex, hexFor) = (p.State.Hex, p.State.HexFor);
         p.State.Calm();
+        (p.State.Hex, p.State.HexFor) = (hex, hexFor);
         p.State.Burden = on;
         p.State.Boat = on == Burden.Boat && p.Mount is { } mount ? mount.Form.Boat : default;
         (p.State.Position, p.State.Velocity, p.State.Facing, p.State.AirTicks) = (at, Vector3.Zero, facing, 0);
@@ -119,6 +122,16 @@ public sealed partial class GameServer
                 all.Add(p);
         all.Sort((a, b) => a.Seat.CompareTo(b.Seat));
         return all;
+    }
+
+    /// <summary>Whoever leaves a boat in the middle of a fall goes on falling as fast as it did.</summary>
+    private static void FallsOn(ServerPlayer p, in MoveState boat)
+    {
+        if (boat.Grounded || boat.Swimming)
+            return;
+        p.State.Velocity = boat.Velocity;
+        p.State.AirTicks = byte.MaxValue;
+        p.State.Set(MoveFlags.Grounded, false);
     }
 
     private byte? FreeSeat(ServerPlayer driver)
@@ -165,6 +178,7 @@ public sealed partial class GameServer
             next.Driver = 0;
             next.Mount = mount;
             SitDown(next, Burden.Boat, p.World, p.State.Facing);
+            FallsOn(next, p.State);
             foreach (var other in others)
             {
                 other.Driver = next.Id;
@@ -192,7 +206,10 @@ public sealed partial class GameServer
         float facing = p.State.Facing;
         // Out of anything wider than a horse they have further to go.
         float step = RiddenBy(p) is { Form: { Kind: ObjectKind.Boat } boat } ? MathF.Max(StepOff, boat.Radius + 0.5f) : StepOff;
+        var rower = p.Driver != 0 ? _players.GetValueOrDefault(p.Driver) : null;
         LetGo(p);
+        if (rower != null)
+            FallsOn(p, rower.State);
         (float sin, float cos) = MathF.SinCos(facing);
         Vector3 left = new(-cos, 0f, sin), behind = new(sin, 0f, cos), up = new(0f, 0.3f, 0f);
         // In the middle of a fall they go on falling.

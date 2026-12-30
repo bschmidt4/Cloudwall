@@ -35,6 +35,12 @@ public partial class MusicBox : Node
         };
     }
 
+    private double _yields;
+    private float _loud = 1f;
+
+    /// <summary>Someone plays close by. The music becomes quiet until a while after that.</summary>
+    public void Yield() => _yields = 8;
+
     /// <summary>How things are in the world.</summary>
     public void Tell(bool dark, bool fight) => (_dark, _fight) = (dark, fight);
 
@@ -42,6 +48,8 @@ public partial class MusicBox : Node
     {
         if (InMenu is not { } menu)
             return;
+        _yields -= delta;
+        _loud = Mathf.MoveToward(_loud, _yields > 0 ? 0f : 1f, (float)delta * (_yields > 0 ? 0.8f : 0.25f));
         // A picture that took long to draw must not cut anything off.
         _plan.Step(Mathf.Min((float)delta, 0.1f), menu, _dark, _fight);
         if (_plan.Playing != _on)
@@ -57,6 +65,6 @@ public partial class MusicBox : Node
             }
         }
         if (_on != null)
-            _player.VolumeDb = -5f + Mathf.LinearToDb(Mathf.Max(_plan.Share, 0.001f));
+            _player.VolumeDb = -5f + Mathf.LinearToDb(Mathf.Max(_plan.Share * _loud, 0.001f));
     }
 }

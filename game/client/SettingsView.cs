@@ -151,7 +151,7 @@ public partial class SettingsView : PanelContainer
     {
         var both = new HBoxContainer { CustomMinimumSize = new Vector2(280, 34) };
         both.AddThemeConstantOverride("separation", 12);
-        var slider = new HSlider { Name = name, MinValue = least, MaxValue = most, Step = 0.05, FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(200, 24), SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        var slider = new HSlider { Name = name, MinValue = least, MaxValue = most, Step = 0.05, Scrollable = false, FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(200, 24), SizeFlagsVertical = SizeFlags.ShrinkCenter };
         var number = new Label { CustomMinimumSize = new Vector2(60, 0) };
         both.AddChild(slider);
         both.AddChild(number);
@@ -218,6 +218,7 @@ public partial class SettingsView : PanelContainer
     private void Screen()
     {
         Choose("Window", "FullScreen", "Size", () => Settings.FullScreen, v => Settings.FullScreen = v, [("Window", false), ("Full screen", true)]);
+        Choose("Window", "Interface", "Text and windows", () => Settings.Interface, v => Settings.Interface = v, [("Small", 0.8f), ("Normal", 1f), ("Large", 1.2f)], "Normal suits the size of your screen.");
         Choose("Window", "WaitForScreen", "Wait for the screen", () => Settings.WaitForScreen, v => Settings.WaitForScreen = v, YesNo, "Without it pictures can tear, but come a little sooner.");
         Choose("Window", "MostPictures", "Pictures per second", () => Settings.MostPictures, v => Settings.MostPictures = v, [("As many as possible", 0), ("At most 30", 30), ("At most 60", 60), ("At most 90", 90), ("At most 120", 120), ("At most 144", 144), ("At most 240", 240)], "Fewer keep the computer cooler and quieter.");
     }

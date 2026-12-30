@@ -119,7 +119,10 @@ public sealed partial class GameServer
 
     private void LoseThings(ushort island)
     {
+        // Tame animals only sit there, and fly off in time.
+        var flown = TakeOff(island);
         Objects?.LoseAboard(island);
         LoseHerd(island);
+        flown.ForEach(GoElsewhere);
     }
 }

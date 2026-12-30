@@ -93,10 +93,11 @@ public partial class CharacterView : Node3D
         _body.Stretch(_leftArm, wide);
         _body.Stretch(_rightArm, wide);
         _lean.Scale = Vector3.One * _size;
-        _lean.Visible = true;
+        _lean.Visible = _beast == null;
         PlaceName();
         // What they wear is cut again to fit.
         _dressed = false;
+        Again();
     }
 
     /// <summary>What they are made of, or null while that is still worked out.</summary>
@@ -353,6 +354,8 @@ public partial class CharacterView : Node3D
         else if (Is(MoveFlags.Climbing))
             // Only how they hang there. What their hands and feet do follows from how far they get.
             _body.Play("climb", 0.0001f, 1f);
+        else if (Surfs)
+            _body.Play("idle", blend: 0.2f);
         else if (_rolls > 0f)
         {
             if (_body.Clip != "roll")
@@ -388,7 +391,9 @@ public partial class CharacterView : Node3D
             Under((_statue = !_statue) ? Spell.Stone : Spell.None);
         float tilt = Astride && Is(MoveFlags.Sprinting) ? -0.3f : Is(MoveFlags.Gliding) ? -0.35f : Is(MoveFlags.Climbing) ? -0.07f : 0f;
         // Stretched out they lie at the surface, not as deep as their feet were.
-        _afloat = Mathf.MoveToward(_afloat, Sits ? -0.38f : Does == Stance.Kneels ? -0.42f : Does == Stance.Dances ? 0.09f * Mathf.Abs(Mathf.Sin(_busy * 5.5f)) : Is(MoveFlags.Swimming) && _rides == null && _body.Clip == "swim" ? 0.8f : 0f, delta * 1.5f);
+        float floats = Sits ? -0.38f : Does == Stance.Kneels ? -0.42f : Does == Stance.Dances ? 0.09f * Mathf.Abs(Mathf.Sin(_busy * 5.5f)) : Is(MoveFlags.Swimming) && _rides == null && _body.Clip == "swim" ? 0.8f : 0f;
+        // Down and up again as fast as the legs fold
+        _afloat = Turning ? Mathf.Lerp(_afloatFrom, floats, Mathf.SmoothStep(0f, 1f, _body.Easing)) : Mathf.MoveToward(_afloat, floats, delta * 1.5f);
         float grows = Deed.Size(_under);
         if (_grown != grows)
         {
@@ -428,6 +433,8 @@ public partial class CharacterView : Node3D
         // Those who sit are as far above the seat as their legs are long.
         if (_rides != null && !Upright || Sits)
             _lean.Position += Vector3.Up * 0.52f * (1f - _size);
+        Balance(delta);
+        Dip(delta);
         if (_armsAway > 0f && !_down)
         {
             _body.Turn(_leftArm, new Quaternion(Vector3.Forward, _armsAway));
@@ -460,6 +467,7 @@ public partial class CharacterView : Node3D
         Steady(delta);
         if (Does is Stance.Dances or Stance.Works or Stance.Kneels || _toils > 0f)
             Busy(delta);
+        Speak(delta);
         Tender(delta);
         if (!Astride)
             return;
@@ -737,6 +745,7 @@ public partial class CharacterView : Node3D
         // Along the way they walk. The end that will stand on the ground is in front, and what will be its front is above, so that they only have to tip it down.
         _load = new CaseModel(whose, main, second) { Transform = new Transform3D(new Basis(Vector3.Back, 0.07f) * new Basis(Vector3.Back, Vector3.Down, Vector3.Right), new Vector3(0.37f, 0.92f, 0.02f)) };
         _lean.AddChild(_load);
+        Again();
     }
 
     /// <summary>What their left and right hand have hold of, in the world.</summary>
@@ -1098,12 +1107,23 @@ public partial class CharacterView : Node3D
         float bend = _load != null ? 0.9f : gun ? 0f : 0.35f;
         Bend(_rightArm, _rightElbow, _rightHand, turn, bend, 0.05f, _rightShare);
         Hand(_grip, _rightElbow, _rightHand, turn, _rightShare, 0.07f);
+        _gripTurn = turn;
 
         turn = Basis.FromEuler(_bow ? new Vector3(1.35f, -0.6f, 0) : _shield != null ? new Vector3(1.25f, -0.75f, 0) : new Vector3(0.95f, -0.7f, 0));
         Bend(_leftArm, _leftElbow, _leftHand, turn, 0.45f, -0.05f, _leftShare);
         Hand(_strap, _leftElbow, _leftHand, turn, _leftShare, -0.08f);
+        _strapTurn = turn;
         _swing = Mathf.MoveToward(_swing, 0f, delta / SwingSeconds);
         _untilNext -= delta;
+    }
+
+    private Basis _gripTurn, _strapTurn;
+
+    /// <summary>What they hold stays in the hands while these are still on their way somewhere.</summary>
+    private void Follow()
+    {
+        Hand(_grip, _rightElbow, _rightHand, _gripTurn, _rightShare, 0.07f);
+        Hand(_strap, _leftElbow, _leftHand, _strapTurn, _leftShare, -0.08f);
     }
 
     /// <summary>Puts both hands on the oars, or on whatever else moves the boat.</summary>
@@ -1164,6 +1184,7 @@ public partial class CharacterView : Node3D
             "stone_spear" => One("spear-stone"), "fang_spear" => One("spear-stone", new Color(1f, 0.96f, 0.82f)), "iron_spear" => One("spear-iron"),
             "stone_sword" => One("sword-stone"), "iron_sword" => One("sword-iron"), "sky_sword" => One("sword-sky", glow: 0.35f), "found_blade" => One("sword-iron"), "glass_blade" => One("sword-stone", new Color(0.42f, 0.36f, 0.62f), 0.2f),
             "bow" => One("bow"), "matchlock" or "loaded_matchlock" => One("matchlock"), "grapple" => One("grapple"),
+            _ when kind.Rocket || kind.Flute || kind.Snow => One(kind.Id),
             "staff_fire" => One("staff", new Color(1f, 0.55f, 0.4f), 0.5f), "staff_wind" => One("staff", new Color(0.6f, 1f, 0.85f), 0.5f),
             "staff_ward" => One("staff", new Color(0.65f, 0.75f, 1f), 0.5f), "staff_leap" => One("staff", new Color(1f, 0.9f, 0.5f), 0.5f),
             _ => null,
@@ -1272,9 +1293,10 @@ public partial class CharacterView : Node3D
         _under = Spell.None;
         Under(deed);
         if (seen && deed == Spell.None)
-            Cover(Through(new Color(1f, 0.88f, 0.4f, 0.4f)));
+            _over = Through(new Color(1f, 0.88f, 0.4f, 0.4f));
         else if (deed == Spell.None)
-            Cover(null);
+            _over = null;
+        Again();
     }
 
     private static StandardMaterial3D Through(Color color) => new() { AlbedoColor = color, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, NoDepthTest = true };
@@ -1301,14 +1323,30 @@ public partial class CharacterView : Node3D
             if (Deed.Beast(deed) is { } kind)
                 AddChild(_beast = new BeastModel(kind) { Scale = Vector3.One * (kind == CreatureKind.Rabbit ? 1.2f : 1f) });
         }
-        // Those hard to see are only a shimmer. To themselves they look a little clearer.
-        _lean.Visible = _beast == null;
-        Fade(_lean, Deed.Hides(deed) ? 0.9f : deed == Spell.Shade ? 0.6f : 0f);
-        Cover(over);
+        _lean.Visible = _beast == null && Known;
+        _over = over;
+        Again();
         Burn(deed == Spell.Thrust);
         if (deed == Spell.Thrust && _engine == EngineDoes.Kick)
             Sounds.At("engine-kick", _grip.GlobalPosition);
         static StandardMaterial3D Sheen(Color color) => new() { AlbedoColor = color, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
+    }
+
+    /// <summary>What lies over all of them now because of a power.</summary>
+    private Material? _over;
+    private bool _faded, _covered;
+
+    /// <summary>Does to all of them what a power does to how they look. Whatever they put on or take in hand later needs it as well.</summary>
+    private void Again()
+    {
+        // Those hard to see are only a shimmer. To themselves they look a little clearer.
+        float away = Deed.Hides(_under) ? 0.9f : _under == Spell.Shade ? 0.6f : 0f;
+        if (away > 0f || _faded)
+            Fade(_lean, away);
+        _faded = away > 0f;
+        if (_over != null || _covered)
+            Cover(_over);
+        _covered = _over != null;
     }
 
     private static void Fade(Node node, float away)
@@ -1345,8 +1383,15 @@ public partial class CharacterView : Node3D
     {
         if (item == _held && find == _find)
             return;
+        Take(item, data, find);
+        Again();
+    }
+
+    private void Take(ushort? item, GameData data, Find find)
+    {
+        _toLips = 0f;
         (_held, _find) = (item, find);
-        _weapon = _bow = _staff = _large = _grasps = false;
+        _weapon = _bow = _staff = _large = _flute = _snowball = _grasps = false;
         _fists = item == null;
         _engine = EngineDoes.None;
         _tool?.QueueFree();
@@ -1365,6 +1410,8 @@ public partial class CharacterView : Node3D
         _staff = kind.Spell != null || kind.Grapple > 0 || kind.Engine != null;
         _engine = kind.Engine?.Does ?? EngineDoes.None;
         _bow = kind.Bow != null;
+        _flute = kind.Flute;
+        _snowball = kind.Snow;
         _large = kind.Loads != null || kind.Bow is { Gun: true };
         _weapon = kind.Weapon != null && !_bow && !_large && !_staff;
         // Whatever has a handle
@@ -1391,8 +1438,8 @@ public partial class CharacterView : Node3D
         {
             _tool.AddChild(tool);
             // In the palm and not around the wrist
-            if (kind.Fruit || kind.Family is FindSort.Orb or FindSort.Metal && kind.Find.Made || kind.Find is { Made: true, Clothes: true })
-                (tool.Position, tool.Scale) = (new Vector3(0, -0.03f, kind.Fruit ? -0.15f : -0.13f), Vector3.One * (kind.Fruit ? 1.7f : 1f));
+            if (kind.Fruit || kind.Snow || kind.Family is FindSort.Orb or FindSort.Metal && kind.Find.Made || kind.Find is { Made: true, Clothes: true })
+                (tool.Position, tool.Scale) = (kind.Snow ? BallAt : new Vector3(0, -0.03f, kind.Fruit ? -0.15f : -0.13f), Vector3.One * (kind.Fruit ? 1.7f : 1f));
             // Upright and turned to whoever stands before them, or flat in the palm
             if (kind.Family == FindSort.Luck)
                 (tool.Position, tool.RotationDegrees) = kind.Find.Form is BladeForm.Deck ? (new Vector3(0, 0.02f, -0.16f), new Vector3(-75, 0, 0)) : (new Vector3(0, kind.Find.Form is BladeForm.Jar or BladeForm.MusicBox ? 0.03f : -0.03f, -0.14f), Vector3.Zero);
@@ -1459,6 +1506,7 @@ public partial class CharacterView : Node3D
         if (_worn == (head, dress, arm, found, foundHat) && _dressed || _coming != null)
             return;
         (_worn, _dressed) = ((head, dress, arm, found, foundHat), true);
+        _lifts = false;
         _shield?.QueueFree();
         _shield = null;
         ItemKind? Of(ushort? item) => item is { } i && i < data.Items.Count ? data.Items[i] : null;
@@ -1513,6 +1561,7 @@ public partial class CharacterView : Node3D
                 _clothes.Add(light);
             }
         }
+        Again();
     }
 
     private static ulong _uploaded;
@@ -1567,6 +1616,7 @@ public partial class CharacterView : Node3D
             _sewn = _body.Dress(clothes.Clothes);
         (_blows, _binds) = (clothes is { Blows: true }, clothes is { Binds: true });
         _blown = Vector3.Zero;
+        Again();
     }
 
     /// <summary>Capes stay behind whoever moves, and rise when they fall.</summary>
@@ -1609,6 +1659,8 @@ public partial class CharacterView : Node3D
         (_mount as HorseModel)?.Step((float)delta, graze: false, at: _was, air: !_stands, facing: _faced);
         (_mount as FlyerModel)?.Step((float)delta, _stands, Bucks);
         (_mount as BoatModel)?.Step((float)delta, rowed: true);
+        CountBreath((float)delta);
+        bool changes = Changes();
         // A blow that meets something stops them for a moment.
         float passes = Passes((float)delta);
         Move(passes);
@@ -1621,6 +1673,12 @@ public partial class CharacterView : Node3D
         HoldOn(passes);
         if (_mount is BoatModel boat)
             Row(boat);
+        Flutes((float)delta);
+        StandOnShield((float)delta);
+        FormSnow();
+        Flow((float)delta, changes);
+        if (_flowing)
+            Follow();
         // People on the road go from one thing to the next without a jerk.
         if (Flows)
         {
@@ -1636,6 +1694,10 @@ public partial class CharacterView : Node3D
             Handle((float)delta);
         }
         _body.Settle();
+        Lift((float)delta);
+        Board();
+        Scrape();
+        Thaw((float)delta);
         Blow((float)delta);
         if (_burns != null && _engine is (EngineDoes.Jet or EngineDoes.Lift))
             Sounds.Keep(this, _engine == EngineDoes.Jet ? "engine-jet" : "engine-lift", _burns.GlobalPosition, 1f);

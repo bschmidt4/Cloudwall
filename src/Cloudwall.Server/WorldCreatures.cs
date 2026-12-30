@@ -217,7 +217,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
             Lose(party, c, killed, tick);
         else if (c.Band is { } band)
             Lose(band, c, killed, tick);
-        else if (_on != null)
+        else if (_on != null || c.Conjured)
         {
         }
         else if (c.Cave != 0)
@@ -477,7 +477,8 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         {
             height = _on.GroundNear(at.X, at.Y, before ?? float.NaN);
             return IsDryAboard(at) && !(MathF.Abs(height - (before ?? height)) > Step * 1.1f) && !(island != null ? island.CoversAt(at, height, 0.4f * Math.Clamp(tall, 1f, 1.5f), tall) : _on.CoversAt(at, height, 0.4f)) && !InCamp(at)
-                && (island == null || !island.Scorches(at) && (before != null ? !(island.WaterAt(at.X, at.Y, out _) > height + 1.2f) : float.IsNaN(island.WaterAt(at.X, at.Y, out _))));
+                // Nobody lives on top of a tower beside a gun but those who fire it, as there is no way down.
+                && (island == null || !island.Scorches(at) && (before != null ? !(island.WaterAt(at.X, at.Y, out _) > height + 1.2f) : float.IsNaN(island.WaterAt(at.X, at.Y, out _)) && height < island.GroundAt(at.X, at.Y) + Step));
         }
         height = map.StandingHeightAt(at.X, at.Y);
         int x = (int)MathF.Floor(at.X), z = (int)MathF.Floor(at.Y);

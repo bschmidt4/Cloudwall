@@ -20,7 +20,8 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>Moves a player may catch up on after a network hiccup. Caps what a speed hack can gain.</summary>
     private const float MaxBudget = 6f;
 
-    public readonly int Peer = peer;
+    /// <summary>Their connection, until they leave. Numbers are used again, so afterwards theirs may belong to somebody else.</summary>
+    public int Peer = peer;
     public readonly uint Id = id;
     public readonly string Name = name;
     /// <summary>Identifies the player in saves, whatever capitals they typed.</summary>
@@ -36,6 +37,8 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public bool God;
     /// <summary>Where they fly freely, through everything, or null. For testing only.</summary>
     public Vector3? Soars;
+    /// <summary>Where they were at the end of the last tick, measured from what they were on.</summary>
+    public (ushort Frame, Vector3 At)? Last;
     /// <summary>Whom they watch unseen, or null, and where they were before that.</summary>
     public ServerPlayer? Watches;
     public (MoveState State, float Ground) WatchesFrom;
@@ -131,6 +134,21 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     public FishingLine Line;
     public Vector3 CastFrom;
     public uint LineUntil, NextCastTick, NextPlantTick;
+    /// <summary>What they say without words, since when, and when they can begin another one.</summary>
+    public Gesture Gesture;
+    public uint GestureSince, NextGestureTick;
+    /// <summary>For how many steps they have slid along on a shield, ever since they came.</summary>
+    public uint Slid;
+    /// <summary>What they want to do as soon as they stand still, and until when.</summary>
+    public Gesture GestureWish;
+    public uint WishedUntil;
+    /// <summary>The note that everyone hears from their flute, and the one that they want to play now. 0 is none.</summary>
+    public byte Note, NoteWish;
+    public uint NextNoteTick, LastNoteTick;
+    /// <summary>When they can form snowballs again.</summary>
+    public uint NextSnowTick;
+    /// <summary>How many notes they have played without a long pause.</summary>
+    public int Tune;
     /// <summary>When a log can hurt them again. Otherwise one that rolls over them would do so in every tick.</summary>
     public uint NextCrushTick;
     /// <summary>When they may touch a stone of a puzzle again.</summary>

@@ -297,6 +297,7 @@ public sealed partial class GameServer
         // Both take calm.
         StopMaking(p);
         EndLine(p);
+        EndGesture(p, tell: true);
         _writer.Begin(MessageType.Hurt).Byte((byte)cause);
         _writer.Byte((byte)Math.Clamp(MathF.Ceiling(amount), 1f, 255f));
         _writer.Bool(from != null);
@@ -330,6 +331,9 @@ public sealed partial class GameServer
         // Whoever moves through the air like that comes down on their feet, and rubber bounces off anything.
         if (Deed.Softens(p.State.Gift) is > 0f and var soft && (soft < 20f || before.GiftFor > 0))
             speed = MathF.Sqrt(MathF.Max(0f, speed * speed - soft * soft));
+        // Along a slope a shield slides on. Only what goes straight into the ground hurts.
+        if (before.Surfing)
+            speed = MathF.Max(0f, MathF.Min(speed, (before.Velocity - p.State.Velocity).Length() + Locomotion.Gravity * SimConfig.TickDelta) - 2f);
         if (p.State.Engine != EngineDoes.None)
             speed = MathF.Sqrt(MathF.Max(0f, speed * speed - EngineKind.Catches * EngineKind.Catches));
         float harm = rules.FallHarm(speed) * Weakly(p, Flaw.Falls);
@@ -373,7 +377,8 @@ public sealed partial class GameServer
                 continue;
             _inTheWay.Clear();
             _grid.Query(pose.Position, form.Reach + 2f, _inTheWay);
-            foreach (uint id in _inTheWay)
+            // Whoever is hurt may have a power that looks for others around them.
+            foreach (uint id in _inTheWay.ToList())
                 if (TryPerson(id, out var p) && p.State.Frame == 0 && CurrentTick >= p.NextCrushTick && !DodgesNow(p) && !InPeace(p, rules)
                     && Blow(form, pose, velocity, turning, p.World) is var blow && rules.LogHarm(blow.Length()) is > 0f and var harm)
                 {

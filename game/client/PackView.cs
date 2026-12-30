@@ -114,7 +114,40 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         if (!stack.Empty && session.Data.KindOf(stack) is { } kind && !kind.Find.Made)
             foreach (var also in new[] { kind.Filters ? "keeps poison air out" : "", kind.Dry ? "keeps the rain off" : "", kind.Hides > 0f ? "hides you from animals" : "", kind.Armor > 0f && kind.Shade > 0f ? "keeps the heat away" : "", kind.Dyes >= 0 ? $"dyes found clothes {Shared.Items.Find.PaintNames[kind.Dyes]}, if you drag it onto them" : "" })
                 about += also == "" ? "" : about == "" ? also : $", {also}";
+        if (!stack.Empty && !stack.Find.Made)
+            foreach (string use in Uses(session.Data.Items[stack.Item]))
+                about += about == "" ? use : $". {char.ToUpperInvariant(use[0])}{use[1..]}";
         return about;
+    }
+
+    /// <summary>What else something is good for. Of what can be made with it, only what they have found out.</summary>
+    private IEnumerable<string> Uses(ItemKind kind)
+    {
+        var data = session.Data;
+        if (kind.Tool != ToolKind.None)
+            yield return kind.Tool switch
+            {
+                ToolKind.Axe => "click to fell trees and to cut up trunks and logs", ToolKind.Pick => "click to break boulders and what grows in them",
+                ToolKind.Shovel => "right-click to dig, and hold F to raise the ground", ToolKind.Hammer => "click to mend what is built, and press X to take it down",
+                _ => "click beside water to throw the line, and again when a fish bites",
+            };
+        if (kind == data.Trade?.Coin)
+            yield return "traders give you their goods for it, and pay with it for yours";
+        if (kind == data.Cannon?.Ball)
+            yield return "load a cannon with it";
+        if (kind == data.Ballista?.Aims.Ball)
+            yield return "load a harpoon ballista with it, to tie ships together";
+        if (kind.Blast != null)
+            yield return "click to set it down and light it. It breaks what is built, and hurts everyone close by";
+        if (kind.Worn == WornOn.Arm)
+            yield return "run, hold it up with the right mouse button and jump to slide downhill on it";
+        if (data.Farming?.Of(kind) != null || data.Forest?.Seeds.Any(s => s.Item == kind) == true)
+            yield return "right-click the ground with it in hand to plant it";
+        if (kind.BurnSeconds > 0)
+            yield return $"burns for {(kind.BurnSeconds < 90 ? $"{kind.BurnSeconds} seconds" : $"{kind.BurnSeconds / 60f:0.#} minutes")} in a campfire";
+        var makes = data.Recipes.Where(r => r.Needs.Any(n => n.Kind == kind) && r.KnownTo(session.Known)).Select(r => r.Makes.Name.ToLowerInvariant()).Distinct().ToList();
+        if (makes.Count > 0)
+            yield return $"used to make: {(makes.Count > 4 ? $"{string.Join(", ", makes.Take(3))} and {makes.Count - 3} other things" : makes.Count == 1 ? makes[0] : $"{string.Join(", ", makes.SkipLast(1))} and {makes[^1]}")}";
     }
 
     private string Use(in ItemStack stack)
@@ -131,7 +164,9 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
             : kind.Find is { Made: true } made ? About(kind, made)
             : kind.Weapon is { } w ? $"does {w.Damage}, reaches {w.Reach:0.#} m{(w.TwoHanded ? ", takes both hands" : "")}. Click to slash, Q to thrust, V to strike from above, right-click to guard"
             : kind.Bow is { Gun: true } g ? $"does {g.Damage} up to {g.Range:0} meters away, and less beyond. Hold to aim, let go to fire, right-click to lower it"
-            : kind.Spell is { } spell ? $"click to {MagicField.Describe(spell)}. Costs {spell.Cost}% of your breath"
+            : kind.Snow ? "click to throw it. It hurts nobody, and away from the snow it melts"
+            : kind.Spell is { } spell ? $"click to {MagicField.Describe(spell)}. Costs {spell.Cost}% of your breath{(kind.Uses > 0 ? $", and breaks after {Math.Max(1, kind.Uses - stack.Wear)} more" : "")}"
+            : kind.Rocket ? "click to light it under the open sky. Everyone far around sees it, and it hurts nobody"
             : kind.Grapple > 0 ? $"click to throw its hook at anything solid up to {kind.Grapple} m away, and hold to be pulled there"
             : kind.Loads is { } load ? $"takes one {load.Powder.Name.ToLowerInvariant()} and one {load.Ball.Name.ToLowerInvariant()} to load. Click with it in hand"
             : kind.Bow is { } b ? $"does {b.Damage} and what the arrow does. Hold to draw it, let go to shoot, right-click to lower it"
@@ -411,7 +446,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         var gift = session.Powers.Gift;
         _powers.Visible = powers.Count > 0 || gift.Made;
         _powers.Text = (powers.Count > 0 ? $"From essences: {string.Join(", ", powers)}" : "") + (powers.Count > 0 && gift.Made ? "\n" : "")
-            + (gift.Made && session.Data.Gifts is { } rules ? Controls.Say($"{gift.Name}: {gift.Tells(rules)}. Press C") : "");
+            + (gift.Made && session.Data.Gifts is { } rules ? Controls.Say($"{gift.Name}: {gift.Tells(rules)}{(gift.Automatic ? "" : ". Press C")}") : "");
         // What was being dragged may be gone, or something else may have taken its place.
         var source = _fromChest ? session.Chest : pack;
         if (_from >= 0 && (source == null || _from >= source.All.Count || source.All[_from] is var now && (now.Empty || !now.Same(_dragged))))

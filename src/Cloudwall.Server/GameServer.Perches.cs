@@ -115,7 +115,7 @@ public sealed partial class GameServer
     }
 
     /// <summary>Whether something could follow someone where they are.</summary>
-    private bool MayFollow(ServerPlayer p) => p.State is { Down: 0, Gliding: false } && p.Steed == null && !p.Asleep && Stays(p.State.Frame) && !(p.State.Frame == 0 && Underground(p.World));
+    private bool MayFollow(ServerPlayer p) => p.Watches == null && p.State is { Down: 0, Gliding: false } && p.Steed == null && !p.Asleep && Stays(p.State.Frame) && !(p.State.Frame == 0 && Underground(p.World));
 
     private void KeepClose(ServerPlayer p)
     {
@@ -279,6 +279,21 @@ public sealed partial class GameServer
 
             Vector3 At(float e) => Vector3.Lerp(from, to, e * e * (3f - 2f * e)) + new Vector3(0f, rise * 4f * e * (1f - e) + 0.7f, 0f);
         }
+    }
+
+    /// <summary>Those that wait on a ship or an island that is about to be gone, no longer there. Let them <see cref="GoElsewhere"/> once it is.</summary>
+    private List<Steed> TakeOff(ushort frame)
+    {
+        var all = new List<Steed>();
+        foreach (uint id in Objects?.Flyers.Where(id => Objects.FrameOf(id) == frame).ToList() ?? [])
+        {
+            var (owner, health) = Objects!.FlyerOf(id);
+            all.Add(new Steed(Objects.FormOf(id)!.Value.Flyer, id) { Owner = owner, Health = health });
+            _flown[id] = Objects.PoseOf(id)!.Value.Position;
+            Objects.Remove(id);
+            _sits.Remove(id);
+        }
+        return all;
     }
 
     /// <summary>What it flew to is gone. It is never lost because of that.</summary>

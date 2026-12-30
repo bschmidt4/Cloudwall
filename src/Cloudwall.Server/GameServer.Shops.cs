@@ -29,7 +29,7 @@ public sealed partial class GameServer
             if (party.Shop is { Offer: { } offer } shop && !StillOffers(party, shop, offer))
                 shop.Look(null);
             if (party is { Folk: Shared.World.Towns.IslandFolk.Generous, Shop: { } its })
-                foreach (var p in _byPeer.Values)
+                foreach (var p in _players.Values)
                     if (IsAt(p, party, its) && WontDeal(p, party) == null)
                         Present(p, party);
         }
@@ -146,7 +146,9 @@ public sealed partial class GameServer
         int a = (int)Math.Min(r.VarUInt(), int.MaxValue), b = (int)Math.Min(r.VarUInt(), int.MaxValue), c = (int)Math.Min(r.VarUInt(), int.MaxValue), d = (int)Math.Min(r.VarUInt(), int.MaxValue);
         if (!r.Complete || !Enum.IsDefined(act))
             return false;
-        if (Trade is not { } trade || CreatureOf(id) is not { Party: { GoneUntil: 0, Shop: { } shop } party } || !IsAt(p, party, shop))
+        if (Trade is not { } trade || CreatureOf(id) is not { Party: { GoneUntil: 0, Shop: { } shop } party } || !IsAt(p, party, shop)
+            // Not through a wall
+            || !Sees(p, Frames.At(party.Frame, CurrentTick).ToWorld(PoseOf(party, shop).Position) + new Vector3(0f, 1.3f, 0f)))
             return true;
         if (WontDeal(p, party) is { } why)
         {
@@ -318,6 +320,11 @@ public sealed partial class GameServer
         List<ItemStack> all = [.. shop.Lots.Where(l => l != null).Select(l => l!.Value.Item)];
         if (shop.Phase != ShopPhase.Folds && !shop.Carries.Empty)
             all.Add(shop.Carries);
+        if (!shop.Fetches.Empty)
+            all.Add(shop.Fetches);
+        all.AddRange(shop.Bought);
+        shop.Bought.Clear();
+        shop.Fetches = default;
         Array.Clear(shop.Lots);
         var at = Frames.At(party.Frame, CurrentTick).ToWorld(PoseOf(party, shop).Position);
         Creatures!.Abandon(party);

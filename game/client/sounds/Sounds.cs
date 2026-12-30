@@ -28,7 +28,7 @@ public static class Sounds
     {
         [""] = new(5f, 40f),
         ["step-"] = new(3.2f, 26f, -4f, 0.08f), ["step-grass"] = new(3.2f, 22f, -6f, 0.08f), ["step-leaves"] = new(3.2f, 24f, -6f, 0.08f), ["swim"] = new(4f, 30f, -2f), ["splash"] = new(6f, 60f),
-        ["climb"] = new(3f, 20f, -5f), ["land"] = new(4f, 30f, -2f), ["roll"] = new(4f, 25f), ["hoof"] = new(5f, 45f, -2f, 0.08f), ["wings"] = new(8f, 70f, -2f), ["glider-opens"] = new(7f, 50f),
+        ["climb"] = new(3f, 20f, -5f), ["land"] = new(4f, 30f, -2f), ["roll"] = new(4f, 25f), ["slide"] = new(5f, 45f, -4f, 0f), ["slide-swish"] = new(5f, 45f, -6f, 0f), ["hoof"] = new(5f, 45f, -2f, 0.08f), ["wings"] = new(8f, 70f, -2f), ["glider-opens"] = new(7f, 50f),
         ["chop"] = new(7f, 90f), ["mine"] = new(7f, 90f), ["tree-cracks"] = new(9f, 110f), ["tree-falls"] = new(14f, 160f), ["rock-breaks"] = new(8f, 90f), ["boulder-breaks"] = new(12f, 140f),
         ["dig"] = new(5f, 45f, 0f, 0.06f, 0.25f), ["take"] = new(4f, 18f, -3f), ["pluck"] = new(4f, 18f), ["put-down"] = new(4f, 25f), ["hammer"] = new(6f, 60f), ["anvil"] = new(7f, 80f), ["craft"] = new(4f, 30f),
         ["build"] = new(7f, 70f), ["take-down"] = new(6f, 60f), ["piece-hit"] = new(9f, 110f), ["piece-breaks"] = new(13f, 160f), ["tool-breaks"] = new(5f, 30f),
@@ -37,6 +37,7 @@ public static class Sounds
         ["bow-shot"] = new(6f, 60f), ["arrow-hit"] = new(5f, 45f),
         ["spell-"] = new(10f, 70f), ["spell-fire"] = new(12f, 90f), ["spell-wind"] = new(14f, 90f, 0f, 0.08f), ["spell-pull"] = new(14f, 90f), ["spell-quake"] = new(18f, 120f, 2f), ["spell-light"] = new(8f, 45f),
         ["ward-"] = new(10f, 80f, -2f), ["ward-hit"] = new(8f, 60f, -4f, 0.1f, 0.08f), ["charm-wakes"] = new(4f, 20f, -4f), ["ball-"] = new(6f, 55f, 0f, 0.08f),
+        ["flute"] = new(7f, 90f, 1f, 0f, 0f),
         ["engine-"] = new(8f, 90f, 0f, 0f), ["engine-kick"] = new(10f, 90f, 0f, 0.06f),
         ["cannon"] = new(60f, 700f, 4f, 0.05f, 0f), ["cannon-hits-"] = new(40f, 450f, 3f, 0.05f, 0f), ["cannon-splash"] = new(25f, 250f, 2f), ["gun"] = new(35f, 350f, 3f), ["blast"] = new(60f, 700f, 5f),
         ["ship-breaks"] = new(40f, 400f, 4f), ["ships-meet"] = new(30f, 260f, 2f, 0.05f, 1f), ["balloon-pops"] = new(40f, 350f, 3f), ["thunder"] = new(120f, 1500f, 4f, 0.08f, 0f), ["thunder-far"] = new(300f, 3000f, 2f, 0.1f, 0f),

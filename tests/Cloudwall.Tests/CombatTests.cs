@@ -371,6 +371,27 @@ public sealed class CombatTests
     }
 
     [Fact]
+    public void A_log_can_set_off_a_power_that_throws_everyone_back()
+    {
+        var s = new Session(Field, data: Data) { Predicts = true };
+        ClientSession ann = s.Join("Ann"), ben = s.Join("Ben");
+        ben.Teleport(Field.X + 1.4f, Field.Z);
+        s.Server.Teach(ann.LocalId, new Gift(Spell.Shade, Way.Windy, Price.Food, Flaw.Noise, 128, 128, 0, 0, Cue.Low));
+        s.Run(20);
+        s.Server.VitalsOf(ann.LocalId, new Vitals { Health = 32f });
+        bool thrown = false;
+        s.Physics.Grip = 1f;
+        uint log = s.Objects.Add(new ObjectPose(Field + new Vector3(0f, LogShape.Radius, -2.5f), Lying), resting: false);
+        s.Objects.Push(log, new Vector3(0f, 0f, 6f), default);
+        for (int i = 0; i < 60; i++)
+        {
+            s.Run(1);
+            thrown |= ben.Predicted.Down > 0;
+        }
+        Assert.True(thrown);
+    }
+
+    [Fact]
     public void A_dodge_in_time_gets_past_a_log()
     {
         var s = new Session(Field, data: Data);

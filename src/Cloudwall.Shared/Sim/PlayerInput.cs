@@ -21,6 +21,8 @@ public enum Buttons : ushort
     Thrust = 128,
     /// <summary>A strike from above. Held, the weapon stays up a little longer.</summary>
     Overhead = 256,
+    /// <summary>Turn to where they look while they stand, to show something to whoever is there.</summary>
+    Face = 512,
 }
 
 /// <summary>One tick of what a player is pressing. This is the only way a client can influence movement.</summary>

@@ -5,7 +5,7 @@ namespace Cloudwall.Shared.Sim;
 
 /// <summary>The first eight are also sent to everyone who can see the character.</summary>
 [Flags]
-public enum MoveFlags : ushort
+public enum MoveFlags : uint
 {
     None = 0,
     Grounded = 1,
@@ -33,6 +33,8 @@ public enum MoveFlags : ushort
     Heavy = 16384,
     /// <summary>Hangs from an open glider.</summary>
     Gliding = 32768,
+    /// <summary>Stands on their shield and slides along the ground, or flies off a bump on it.</summary>
+    Surfing = 65536,
 }
 
 /// <summary>What someone can stop blows with. Set by the server, from what they hold and wear.</summary>
@@ -184,10 +186,11 @@ public struct MoveState()
     /// <summary>A full bar.</summary>
     public readonly ushort MostStamina => (ushort)(Locomotion.MaxStamina * (100 + Breath) / 100);
 
-    /// <summary>What others see. Three things that need no bit of their own are pairs that never happen otherwise.</summary>
+    /// <summary>What others see. Four things that need no bit of their own are pairs that never happen otherwise.</summary>
     public readonly byte Seen => (byte)((byte)Flags | (byte)(Has(MoveFlags.Staggered) ? MoveFlags.Guarding | MoveFlags.Winding : 0)
         | (byte)(Has(MoveFlags.Dodging) ? MoveFlags.Down | MoveFlags.Sprinting : 0)
-        | (byte)(Has(MoveFlags.Gliding) ? MoveFlags.Climbing | MoveFlags.Swimming : 0));
+        | (byte)(Has(MoveFlags.Gliding) ? MoveFlags.Climbing | MoveFlags.Swimming : 0)
+        | (byte)(Has(MoveFlags.Surfing) ? MoveFlags.Swimming | MoveFlags.Guarding : 0));
 
     /// <summary>Whether they are in the middle of a strike with a weapon, and have to go through with it.</summary>
     public readonly bool Committed => Rests > 0 || Windup > 0 && DrawTicks == 0;
@@ -199,7 +202,7 @@ public struct MoveState()
 
     public static MoveFlags FromSeen(byte seen)
     {
-        const MoveFlags dazed = MoveFlags.Guarding | MoveFlags.Winding, dodging = MoveFlags.Down | MoveFlags.Sprinting, gliding = MoveFlags.Climbing | MoveFlags.Swimming;
+        const MoveFlags dazed = MoveFlags.Guarding | MoveFlags.Winding, dodging = MoveFlags.Down | MoveFlags.Sprinting, gliding = MoveFlags.Climbing | MoveFlags.Swimming, surfing = MoveFlags.Swimming | MoveFlags.Guarding;
         var flags = (MoveFlags)seen;
         if ((flags & dazed) == dazed)
             flags = flags & ~dazed | MoveFlags.Staggered;
@@ -207,6 +210,8 @@ public struct MoveState()
             flags = flags & ~dodging | MoveFlags.Dodging;
         if ((flags & gliding) == gliding)
             flags = flags & ~gliding | MoveFlags.Gliding;
+        if ((flags & surfing) == surfing)
+            flags = flags & ~surfing | MoveFlags.Surfing;
         return flags;
     }
 
@@ -215,6 +220,7 @@ public struct MoveState()
     {
         Stagger = Math.Max(Stagger, ticks);
         Set(MoveFlags.Staggered, true);
+        Set(MoveFlags.Surfing, false);
         Disarm();
     }
 
@@ -241,7 +247,7 @@ public struct MoveState()
     public void Tug(Vector3 velocity)
     {
         Velocity = velocity;
-        Set(MoveFlags.Climbing | MoveFlags.Gliding | MoveFlags.Grounded, false);
+        Set(MoveFlags.Climbing | MoveFlags.Gliding | MoveFlags.Surfing | MoveFlags.Grounded, false);
         AirTicks = byte.MaxValue;
     }
 
@@ -258,7 +264,7 @@ public struct MoveState()
         Velocity += velocity;
         Down = Math.Max(Down, ticks);
         Set(MoveFlags.Down, true);
-        Set(MoveFlags.Climbing | MoveFlags.Sprinting | MoveFlags.Gliding, false);
+        Set(MoveFlags.Climbing | MoveFlags.Sprinting | MoveFlags.Gliding | MoveFlags.Surfing, false);
         Disarm();
         if (velocity.Y > 0f)
         {
@@ -287,7 +293,7 @@ public struct MoveState()
         Unhook();
         Disarm();
         (HookFrame, Hook, Speared, Rope) = (frame, to, speed, far);
-        Set(MoveFlags.Climbing | MoveFlags.Gliding | MoveFlags.Sprinting | MoveFlags.Swimming, false);
+        Set(MoveFlags.Climbing | MoveFlags.Gliding | MoveFlags.Surfing | MoveFlags.Sprinting | MoveFlags.Swimming, false);
     }
 
     public void LetGo() => (Burden, Cart, Axle, Flyer, FlyerBreath, Buck, FlyerHealth) = (Burden.None, 0, default, 0, 0, 0, 0);
@@ -304,6 +310,7 @@ public struct MoveState()
     public readonly bool Grounded => Has(MoveFlags.Grounded);
     public readonly bool Climbing => Has(MoveFlags.Climbing);
     public readonly bool Gliding => Has(MoveFlags.Gliding);
+    public readonly bool Surfing => Has(MoveFlags.Surfing);
     public readonly bool Swimming => Has(MoveFlags.Swimming);
 
     public readonly bool Has(MoveFlags flag) => (Flags & flag) != 0;
@@ -337,7 +344,7 @@ public struct MoveState()
         w.Vector3(Position);
         w.Vector3(Velocity);
         w.Single(Facing);
-        w.UInt16((ushort)Flags);
+        w.UInt32((uint)Flags);
         w.Byte(AttackCooldown);
         w.UInt16(Stamina);
         w.Byte(Slow);
@@ -470,7 +477,7 @@ public struct MoveState()
         Position = r.Vector3(),
         Velocity = r.Vector3(),
         Facing = r.Single(),
-        Flags = (MoveFlags)r.UInt16(),
+        Flags = (MoveFlags)r.UInt32(),
         AttackCooldown = r.Byte(),
         Stamina = r.UInt16(),
         Slow = r.Byte(),

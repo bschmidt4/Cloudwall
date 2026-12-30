@@ -39,6 +39,10 @@ public sealed class RemoteEntity(uint id, string name, FrameTable? frames = null
     public Ridden? Rides { get; internal set; }
     /// <summary>Their fishing line.</summary>
     public FishingLine Line { get; internal set; }
+    /// <summary>What they say without words right now.</summary>
+    public Gesture Gesture { get; internal set; }
+    /// <summary>Which note they play on their flute, or 0.</summary>
+    public byte Note { get; internal set; }
     /// <summary>Which island the hook of their rope holds on to and where on it, or null without one.</summary>
     public (ushort Frame, Vector3 At)? Rope { get; internal set; }
     /// <summary>Whether the player doesn't want to hear them.</summary>
@@ -189,9 +193,59 @@ public sealed class ClientSession : IDisposable
     public IReadOnlyList<RemoteArrow> Arrows => _arrows;
     /// <summary>An arrow of anyone ended.</summary>
     public event Action<RemoteArrow>? ArrowEnded;
+    /// <summary>Someone else forms snowballs.</summary>
+    public event Action<uint>? SnowFormed;
 
     /// <summary>What people have planted nearby. Null on worlds without ground.</summary>
     public CropMap? Crops { get; private set; }
+    /// <summary>What the local player says without words, since when, and when they can say something else, in seconds.</summary>
+    private (Gesture Is, double Since) _gesture;
+    private double _nextGesture;
+
+    /// <summary>What the local player says without words right now. It begins at once, and ends as it does on the server.</summary>
+    public Gesture Gesture => _gesture.Is;
+
+    /// <summary>Begins a gesture, or ends one. Returns false if they can't do that now.</summary>
+    public bool Say(Gesture gesture)
+    {
+        if (gesture != Gesture.None && (_now < _nextGesture || !Gestures.Allows(Predicted)) || gesture == Gesture.None && _gesture.Is == Gesture.None)
+            return false;
+        (_gesture, _nextGesture) = ((gesture, _now), _now + Gestures.RestTicks * SimConfig.TickDelta);
+        _writer.Begin(MessageType.Gesture).Byte((byte)gesture);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+        return true;
+    }
+
+    /// <summary>Which note the local player plays on the flute in hand, or 0. See <see cref="Flute"/>.</summary>
+    public byte Note { get; private set; }
+    private byte _told;
+    /// <summary>Whether they could play one now.</summary>
+    public bool CanPlay => InHand is { Flute: true } && Flute.Allows(Predicted);
+
+    /// <summary>Plays a note until the next one, or stops with 0.</summary>
+    public void Play(byte note)
+    {
+        if (!CanPlay)
+            note = 0;
+        // The server may have ended an older one while a newer one was on its way.
+        if (note == Note && note == _told)
+            return;
+        Note = _told = note;
+        _writer.Begin(MessageType.PlayNote).Byte(note);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    private void KeepGesture()
+    {
+        if (_gesture.Is != Gesture.None && (!Gestures.Allows(Predicted) || _gesture.Is.Ticks() is > 0 and var ticks && _now - _gesture.Since >= ticks * SimConfig.TickDelta))
+        {
+            // The server may not even have begun with it.
+            if (!Gestures.Allows(Predicted))
+                Say(Gesture.None);
+            _gesture = default;
+        }
+    }
+
     /// <summary>The local player's own fishing line.</summary>
     public FishingLine Line { get; private set; }
     /// <summary>The local player pulled something out of the water.</summary>
@@ -558,6 +612,9 @@ public sealed class ClientSession : IDisposable
             buttons &= ~Buttons.Attack;
         if (settling)
             buttons &= ~(Buttons.Thrust | Buttons.Overhead);
+        // What they say is meant for whoever they look at.
+        if (_gesture.Is is not (Gesture.None or Gesture.Sit or Gesture.Kneel or Gesture.Dance) && now - _gesture.Since < 0.6)
+            buttons |= Buttons.Face;
         var input = PlayerInput.Create(++_sequence, moveX, moveY, yaw, buttons, pitch);
         _stepped = now;
         const double catchUp = 0.1;
@@ -577,6 +634,9 @@ public sealed class ClientSession : IDisposable
             Locomotion.KeepOffWood(ref Predicted, _collision, Rolling(then));
             if (God)
                 Predicted.Refresh();
+            KeepGesture();
+            if (Note != 0 && !CanPlay)
+                Play(0);
             if (attacked && Predicted.DrawTicks > 0 && InHand?.Bow is { } bow)
                 Loose(input, bow, drawn, ViewTick(now), then);
             if (attacked && Predicted.Spell != Spell.None)
@@ -1103,6 +1163,8 @@ public sealed class ClientSession : IDisposable
     /// <summary>Someone lit a charge: its id, where it lies, and for how many seconds it burns.</summary>
     public event Action<uint, Vector3, float>? ChargeSet;
     public event Action<uint, Vector3>? Blast;
+    /// <summary>Someone lit a rocket: which item, on what it stands and where there, in how many seconds it flies up, and how.</summary>
+    public event Action<ushort, ushort, Vector3, float, Rocket>? RocketLit;
 
     /// <summary>Someone used a staff, the player too: who, what for, where their feet were, and which way they looked.</summary>
     public event Action<uint, Spell, Vector3, float, float>? SpellCast;
@@ -1208,6 +1270,14 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    /// <summary>Sticks a rocket into the ground and lights it.</summary>
+    public void LightRocket(int slot)
+    {
+        _writer.Begin(MessageType.LightRocket).Byte((byte)slot);
+        _writer.UInt16(Pack.Slots[slot].Item);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     public void Plant(int slot, int x, int z)
     {
         _writer.Begin(MessageType.Plant).Byte((byte)slot);
@@ -1223,6 +1293,13 @@ public sealed class ClientSession : IDisposable
         _writer.Begin(MessageType.Harvest).Int16((short)x);
         _writer.Int16((short)z);
         _writer.Bool(early);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
+    /// <summary>Forms snowballs out of the snow underfoot.</summary>
+    public void FormSnow()
+    {
+        _writer.Begin(MessageType.FormSnow);
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
@@ -1900,6 +1977,10 @@ public sealed class ClientSession : IDisposable
                 if ((r.VarUInt(), r.Vector3()) is var (blown, blownAt) && !r.Failed)
                     Blast?.Invoke(blown, blownAt);
                 break;
+            case MessageType.RocketLit:
+                if ((r.UInt16(), r.UInt16(), r.Vector3(), r.Vector3(), r.VarUInt(), r.UInt32()) is var (rocket, stands, stuck, seenAt, hisses, seed) && !r.Failed && rocket < Data.Items.Count)
+                    RocketLit?.Invoke(rocket, Frames.Has(stands) ? stands : (ushort)0, Frames.Has(stands) ? stuck : seenAt, hisses / (float)SimConfig.TickRate, new Rocket(seed));
+                break;
             case MessageType.SpellCast:
                 if ((r.VarUInt(), (Spell)r.Byte(), r.Vector3(), r.Single(), r.Single()) is var (caster, spell, castAt, castYaw, castPitch) && !r.Failed)
                     SpellCast?.Invoke(caster, spell, castAt, castYaw, castPitch);
@@ -2131,6 +2212,24 @@ public sealed class ClientSession : IDisposable
                     angler.Line = line;
                 break;
             }
+            case MessageType.NotePlayed:
+                if ((r.VarUInt(), r.Byte()) is var (player, played) && !r.Failed && played <= Flute.Notes)
+                {
+                    if (player == LocalId)
+                        Note = 0;
+                    else if (_entities.TryGetValue(player, out var plays))
+                        plays.Note = played;
+                }
+                break;
+            case MessageType.Gestured:
+                if ((r.VarUInt(), (Gesture)r.Byte()) is var (who, does) && !r.Failed && Enum.IsDefined(does))
+                {
+                    if (who == LocalId)
+                        _gesture = default;
+                    else if (_entities.TryGetValue(who, out var them))
+                        them.Gesture = does;
+                }
+                break;
             case MessageType.Caught:
                 if (r.UInt16() is var fish && !r.Failed && fish < Data.Items.Count)
                     Caught?.Invoke(Data.Items[fish]);
@@ -2206,6 +2305,10 @@ public sealed class ClientSession : IDisposable
                 (arrow.Id, arrow.Flight, arrow.Lead, arrow.Look) = (id, flight, lead, look);
                 break;
             }
+            case MessageType.SnowFormed:
+                if (r.VarUInt() is var former && !r.Failed)
+                    SnowFormed?.Invoke(former);
+                break;
             case MessageType.ArrowLit:
             {
                 uint id = r.VarUInt();

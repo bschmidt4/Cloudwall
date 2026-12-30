@@ -145,7 +145,7 @@ public partial class CraftView(ClientSession session) : PanelContainer
         return kind.Tool != ToolKind.None || kind.Glide > 0f || kind.Grapple > 0 || kind.Holds > 0 ? Shelf.Tools
             : kind.Worn != WornOn.None ? Shelf.Armor
             : data.Ballista is { } ropes && ropes.Aims.Ball == kind ? Shelf.Ships
-            : kind.Weapon != null || kind.Bow != null || kind.Arrow != null || kind.Loads != null || kind.Spell != null || kind.Blast != null || kind.Stands == ObjectKind.Cannon || data.IsBall(kind)
+            : kind.Weapon != null || kind.Bow != null || kind.Arrow != null || kind.Loads != null || kind.Spell != null || kind.Blast != null || kind.Rocket || kind.Stands == ObjectKind.Cannon || data.IsBall(kind)
                 || data.Items.Any(i => i.Loads is { } load && (load.Powder == kind || load.Ball == kind)) ? Shelf.Weapons
             : Shelf.Camp;
     }
@@ -166,6 +166,12 @@ public partial class CraftView(ClientSession session) : PanelContainer
         top.AddChild(_find);
         _find.TextChanged += _ => Turn(_shelf);
         _find.TextSubmitted += _ => _find.ReleaseFocus();
+        _find.GuiInput += e =>
+        {
+            // Or it would only move the focus, instead of closing the window.
+            if (e is InputEventKey { Pressed: true, PhysicalKeycode: Key.Tab or Key.Escape })
+                _find.ReleaseFocus();
+        };
 
         var now = new HBoxContainer();
         now.AddChild(_doing);

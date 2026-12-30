@@ -241,6 +241,20 @@ public partial class Puppet : Node3D
 
     private Quaternion[] _shown = [], _behind = [];
     private float _eased = 1f, _easing = 1f;
+    /// <summary>How far it has flowed into what it does now: 1 once it is there.</summary>
+    public float Easing => _eased;
+    /// <summary>How long each part of a turn takes at least, in seconds.</summary>
+    private const float PerRadian = 0.36f;
+
+    /// <summary>Keeps how it stands right now, for an <see cref="Ease"/> that begins with this frame.</summary>
+    public void Remember()
+    {
+        int count = _bones.GetBoneCount();
+        if (_shown.Length != count)
+            (_shown, _behind) = (new Quaternion[count], new Quaternion[count]);
+        for (int i = 0; i < count; i++)
+            _shown[i] = _bones.GetBonePoseRotation(i);
+    }
 
     /// <summary>
     /// Lets the body flow from one thing it does into the next. When something changes, it goes on from how it was, and what is left between both
@@ -255,9 +269,14 @@ public partial class Puppet : Node3D
             (_shown, _behind) = (new Quaternion[count], new Quaternion[count]);
         else if (changed)
         {
+            float furthest = 0f;
             for (int i = 0; i < count; i++)
+            {
                 _behind[i] = (_shown[i] * _bones.GetBonePoseRotation(i).Inverse()).Normalized();
-            (_eased, _easing) = (0f, seconds);
+                furthest = Mathf.Max(furthest, Quaternion.Identity.AngleTo(_behind[i]));
+            }
+            // What has further to go takes longer.
+            (_eased, _easing) = (0f, Mathf.Max(seconds, furthest * PerRadian));
         }
         _eased = Mathf.MoveToward(_eased, 1f, delta / _easing);
         float left = 1f - Mathf.SmoothStep(0f, 1f, _eased);

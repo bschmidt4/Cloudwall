@@ -279,6 +279,35 @@ public sealed class ShopTests
         Assert.Empty(party.Standing);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_a_trader_is_about_to_fetch_is_not_lost(bool killed)
+    {
+        var (s, ann, party, _) = Meet();
+        party.Stock.Clear();
+        party.Rare = s.Server.RarePart();
+        var rare = party.Rare;
+        Assert.False(rare.Empty);
+        // They have decided on it, and are on their way to the mule.
+        Until(s, () => party.Rare.Empty, 60, "goes to fetch it");
+        Assert.True(party.Shop!.Carries.Empty && party.Shop.Lots.All(l => l == null));
+        if (killed)
+        {
+            foreach (var guard in party.Guards.ToList())
+                s.Server.Creatures!.Hurt(guard, 1000, s.Server.CurrentTick);
+            s.Server.KillForTests(party.Trader!, ann.LocalId);
+            s.Run(10);
+            Assert.Single(ann.Objects.Values, o => o.Kind == ObjectKind.Drop && o.Items.Find == rare.Find);
+        }
+        else
+        {
+            s.Server.Creatures!.Alarm(party, new WorldCreatures.Person(99, Field + new Vector3(0f, 0f, 3f)), s.Server.CurrentTick);
+            Until(s, () => Seen(ann) == null, 150, "packed up");
+            Assert.Equal(rare.Find, party.Rare.Find);
+        }
+    }
+
     [Fact]
     public void Someone_who_is_attacked_leaves_it_all_and_comes_back_for_it()
     {

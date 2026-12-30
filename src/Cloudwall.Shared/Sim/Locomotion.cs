@@ -26,6 +26,9 @@ public interface ICollisionWorld
     /// <summary>Whether someone stands on an old road.</summary>
     bool OnRoad(Vector3 feet) => false;
 
+    /// <summary>Whether snow lies where someone stands.</summary>
+    bool OnSnow(Vector3 feet) => false;
+
     /// <summary>The first solid thing on a straight line: ground, trees, logs or anything built.</summary>
     bool Ray(Vector3 from, Vector3 to, out Vector3 at)
     {
@@ -253,6 +256,9 @@ public static partial class Locomotion
         // Even while they can't do anything, or a button that is still held would count as a new press afterwards.
         s.Set(MoveFlags.JumpHeld, (given.Buttons & Buttons.Jump) != 0);
 
+        if (s.Surfing && !MaySurf(s, 0f))
+            s.Set(MoveFlags.Surfing, false);
+
         if (s.Speared > 0)
         {
             Haul(ref s, direction, ref feet, world, frames, tick);
@@ -305,20 +311,22 @@ public static partial class Locomotion
             return thrown;
         }
 
+        bool held = s.Climbing;
         if (s.Climbing && depth > SwimDepth && move.Y < 0f)
             s.Set(MoveFlags.Climbing, false);
         if (!s.Climbing && !s.Swimming && depth > SwimDepth)
         {
             s.Set(MoveFlags.Swimming, true);
-            // Nobody drowns the moment they touch the water, however out of breath they were.
-            s.Stamina = Math.Max(s.Stamina, FirstBreath);
+            // Nobody drowns the moment they touch the water, however out of breath they were. But whoever climbs down into it knew that before.
+            if (!held)
+                s.Stamina = Math.Max(s.Stamina, FirstBreath);
             s.Set(MoveFlags.Grounded, false);
             // Nobody can swim with a log on their shoulder.
             s.LetGo();
         }
         if (s.Climbing || s.Swimming)
         {
-            s.Set(MoveFlags.Gliding, false);
+            s.Set(MoveFlags.Gliding | MoveFlags.Surfing, false);
             if (s.Climbing)
                 Climb(ref s, ref feet, move, jump, (input.Buttons & Buttons.Drop) != 0, world);
             else
@@ -331,6 +339,17 @@ public static partial class Locomotion
             CoolDown(ref s, input);
             if (called && Items.Deed.Anywhere(s.Gift, s.Swimming))
                 UseGift(ref s, input, fell, world, frames, tick);
+            return thrown;
+        }
+
+        if (Surf(ref s, input, direction, jump, pushed || clicked || asks != null || called && s.GiftReady && !s.GiftAlone, depth, ref feet, world, frames, tick))
+        {
+            KeepOffShips(ref s, !fell, start, ref feet, world, frames, tick);
+            s.Position = feet - frameOrigin;
+            frames.Reframe(ref s, tick, world);
+            CoolDown(ref s, input);
+            s.Disarm();
+            s.Set(MoveFlags.AttackHeld, false);
             return thrown;
         }
 
@@ -354,6 +373,8 @@ public static partial class Locomotion
             wish = new Vector3(s.Velocity.X, 0f, s.Velocity.Z) is var going && going.LengthSquared() > 1f ? Vector3.Normalize(going) * (DodgeSpeed * WadeFactor(depth) * s.Pace) : default;
         else if (move != Vector2.Zero && s.Dodge == 0 && !committed && !(s.Alert > 0 && !sprinting))
             s.Facing = MathF.Atan2(-wish.X, -wish.Z);
+        else if ((input.Buttons & Buttons.Face) != 0 && s.Grounded && !committed && s.Dodge == 0)
+            s.Facing = TurnTo(s.Facing, input.YawRadians, 7f * dt);
         // Whoever fights keeps looking at the other, whichever way they step. A weapon that is on its way can't be led after them.
         if (committed && s.Rests == 0)
             s.Facing = TurnTo(s.Facing, input.YawRadians, s.Falls > 0 ? 0.05f : s.Windup <= 3 ? 1.6f : 0.3f);

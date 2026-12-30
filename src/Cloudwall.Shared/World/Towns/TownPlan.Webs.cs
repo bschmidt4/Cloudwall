@@ -302,7 +302,7 @@ public sealed partial class TownPlan
                 var (at, size) = _lay.Courts[i % _lay.Courts.Count];
                 float angle = _dice.Between(0f, MathF.Tau);
                 var stall = new Plot(at + Toward(angle) * MathF.Max(size * 0.68f, 3.6f), new Vector2(1.7f, 1.4f), angle + MathF.PI);
-                if (_roads.Exists(r => Vector2.Distance(Closest(r.From, r.To, stall.At), stall.At) < 2.6f + r.Wide / 2f) || Meets(stall, stood, 0.7f) || Meets(stall, _plots, 0.3f))
+                if (_roads.Exists(r => Vector2.Distance(Closest(r.From, r.To, stall.At), stall.At) < 2.6f + r.Wide / 2f) || Meets(stall, stood, 0.7f) || Meets(stall, _plots, 0.3f) || Meets(stall, _doors, 0f))
                     continue;
                 stood.Add(stall);
                 Stall(stall);

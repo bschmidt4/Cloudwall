@@ -389,6 +389,9 @@ public sealed partial class WorldObjects
     /// <summary>The island something lies on, or 0.</summary>
     public ushort FrameOf(uint id) => _items.TryGetValue(id, out var item) ? item.Frame : (ushort)0;
 
+    /// <summary>Where something lies, measured from the island or ship that it is on.</summary>
+    internal Vector3 PlaceAboard(uint id) => _items[id].Local.Position;
+
     /// <summary>Everything on an island is gone with it.</summary>
     internal void LoseAboard(ushort island)
     {
@@ -959,6 +962,12 @@ public sealed partial class WorldObjects
                 (item.Anchor, item.StillTicks) = (report.Pose, 0);
             if (item.Moving)
             {
+                // Nothing can be nowhere, and a world with such a thing in it could not be saved.
+                if (!float.IsFinite(report.Pose.Position.LengthSquared()) || !float.IsFinite(report.Pose.Rotation.LengthSquared()))
+                {
+                    _ended.Add(item.Id);
+                    continue;
+                }
                 (item.Velocity, item.Turning) = (report.Velocity, report.Turning);
                 item.Pose = report.Pose;
                 _grid.Set(item.Id, item.Pose.Position);
@@ -1137,7 +1146,7 @@ public sealed partial class WorldObjects
     {
         _ended.Clear();
         foreach (uint id in viewer.Known.Keys)
-            if (Vector3.DistanceSquared(_items[id].Pose.Position, at) > Leave * Leave)
+            if (!_items.TryGetValue(id, out var known) || Vector3.DistanceSquared(known.Pose.Position, at) > Leave * Leave)
                 _ended.Add(id);
         foreach (uint id in _ended)
             viewer.Known.Remove(id);

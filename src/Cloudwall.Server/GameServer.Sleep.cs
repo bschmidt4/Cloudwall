@@ -103,7 +103,7 @@ public sealed partial class GameServer
             return;
         var body = new ServerPlayer(NoPeer, _nextId++, p.Name, p.Key)
         {
-            Start = p.Start, Guise = p.Guise, Identity = p.Identity, State = p.State, Vitals = p.Vitals, Powers = p.Powers, BedReady = p.BedReady, ClanReady = p.ClanReady, Sleep = new Sleep(Clock()),
+            Start = p.Start, Guise = p.Guise, Identity = p.Identity, State = p.State, Vitals = p.Vitals, Powers = p.Powers, BedReady = p.BedReady, ClanReady = p.ClanReady, Sleep = new Sleep(Clock()), Last = p.Last,
             // The log that just slid off their shoulder does them no harm.
             NextCrushTick = p.NextCrushTick,
         };

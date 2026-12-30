@@ -82,7 +82,7 @@ public sealed partial class GameServer
         for (float t = 0f; t < seconds; t += step)
         {
             Vector3 next = at + velocity * step;
-            if (_collision.Ray(at, next, out var hit, out ushort ship))
+            if (next != at && _collision.Ray(at, next, out var hit, out ushort ship))
                 // From just before it, or what hits the side of a hull would end up inside of it.
                 return ship == 0 ? null : (ship, hit - Vector3.Normalize(next - at) * 0.1f);
             (at, velocity) = (next, velocity - new Vector3(0f, gravity * step, 0f));
@@ -106,13 +106,18 @@ public sealed partial class GameServer
                 Objects.AddAboard(island.Id, new ObjectPose(chest.At, Quaternion.CreateFromAxisAngle(Vector3.UnitY, chest.Yaw)), ChestFor(ChestLook.PlaceOf(island.Shape), contents, ref looks), contents);
             if (!island.Stocked)
             {
-                island.Stocked = true;
+                island.Stocked = island.Arranged = true;
                 var dice = Dice.Secret(island.Secret, 2);
                 var style = Craftwork.Of(island.Frame.ShapeSeed, island.Shape.Far);
                 foreach (var chest in island.Shape.Chests)
                     Put(chest, _options.Data.Treasure?.ForRuin(island.Shape.Far, ref dice, style) ?? []);
                 SettleWreck(island);
                 SettleHoard(island);
+            }
+            if (!island.Arranged)
+            {
+                island.Arranged = true;
+                Rearrange(island);
             }
             if (!island.Vaulted)
             {
@@ -125,6 +130,32 @@ public sealed partial class GameServer
             DressChests(island);
             if (fresh)
                 HideMimics(island);
+        }
+    }
+
+    /// <summary>
+    /// Towns change a little from one version of the game to the next. Chests that were saved before that go to where they belong now, with whatever
+    /// is still in them. Otherwise they could stand inside of a wall.
+    /// </summary>
+    private void Rearrange(WorldIslands.Island island)
+    {
+        const float same = 0.2f;
+        if (island.Shape.Town == null)
+            return;
+        var astray = Objects!.Aboard(island.Id).Where(id => Objects.FormOf(id)?.Kind == ObjectKind.Cache && !Objects.IsProp(id)).Order().ToList();
+        var free = new List<ChestSpot>();
+        foreach (var spot in island.Shape.Chests)
+            if (astray.FindIndex(id => Vector3.Distance(Objects.PlaceAboard(id), spot.At) < same) is >= 0 and var i)
+                astray.RemoveAt(i);
+            else
+                free.Add(spot);
+        foreach (uint id in astray)
+        {
+            if (free.Count == 0)
+                return;
+            var spot = free.MinBy(f => Vector3.Distance(f.At, Objects.PlaceAboard(id)));
+            free.Remove(spot);
+            Objects.Move(id, island.Id, new ObjectPose(spot.At, Quaternion.CreateFromAxisAngle(Vector3.UnitY, spot.Yaw)));
         }
     }
 

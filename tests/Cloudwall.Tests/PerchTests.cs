@@ -59,6 +59,23 @@ public sealed class PerchTests : IDisposable
     }
 
     [Fact]
+    public void One_that_waits_on_a_ship_flies_off_when_that_is_gone()
+    {
+        var s = new Session(CombatTests.Field, data: Data, tame: false);
+        s.Join("Ben");
+        var ship = s.Server.AddPirates(new Vector3(s.Map.Land.EdgeRadius(1f, 0f) + 300f, 60f, 0f), 0f, "sloop")!;
+        s.Run(5);
+        s.Objects.AddFlyer(ship.Id, new ObjectPose(new Vector3(0f, 12f, 0f), Quaternion.Identity), Kind, "ann", 50f, holds: true);
+        // Nobody is anywhere near, so the ship is taken out of the world after a minute.
+        for (int i = 0; i < 80 && s.Server.PirateShips.Any(); i++)
+            s.Run(30);
+        Assert.Empty(s.Server.PirateShips);
+        Settle(s, 3600);
+        uint bird = Assert.Single(s.Objects.Flyers);
+        Assert.Equal((0, "ann"), (s.Objects.FrameOf(bird), s.Objects.FlyerOf(bird).Owner));
+    }
+
+    [Fact]
     public void It_sits_on_the_highest_tree_nearby_and_stays_there()
     {
         var (_, tree, beside) = Lonely();

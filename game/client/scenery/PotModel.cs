@@ -108,7 +108,8 @@ public partial class PotModel : Node3D
                 // It takes on the colors of what cooks in it.
                 foreach (var (item, stage) in pot.In)
                     broth = broth.Lerp(ColorOf(_data.Items[item].Color).Darkened(0.2f), stage == Stage.Raw ? 0.02f : 0.12f);
-            _water.MaterialOverride = Arts.Stuff("canvas", broth, 0.6f);
+            // Each color stays for good, so there are only so many.
+            _water.MaterialOverride = Arts.Stuff("canvas", new Color(Mathf.Snapped(broth.R, 0.04f), Mathf.Snapped(broth.G, 0.04f), Mathf.Snapped(broth.B, 0.04f)), 0.6f);
             _water.Position = new Vector3(0, Bed - 0.02f + (ready ? 0.03f : 0.012f * pot.Sips), 0);
         }
         if (ready && !Deep)

@@ -38,7 +38,7 @@ public sealed partial class GameServer
     {
         if (p.State.Burden != Burden.None)
             return BuildProblem.HandsFull;
-        if (!p.State.Grounded || !AtHelm(p, ship, helm, 0.4f))
+        if (!p.State.Grounded || !StandsFirm(p) || !AtHelm(p, ship, helm, 0.4f))
             return BuildProblem.TooFar;
         if (_pirates.ContainsKey(ship.Id))
             return BuildProblem.Crewed;

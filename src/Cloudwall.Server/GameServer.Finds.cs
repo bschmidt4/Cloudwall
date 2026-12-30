@@ -171,7 +171,7 @@ public sealed partial class GameServer
         Vector3 way = CannonRules.Way(input.YawRadians, input.PitchRadians) * orb.Speed + on.VelocityAt(feet);
         double view = SeenBy(p);
         // Whoever has everything still keeps theirs, so what lies there afterwards is one too many.
-        Launch(p, 0, ArrowFlight.Launch(view, from, way, orb.Weight), new Shot(kind, orb.Damage, ShotLook.Orb, Orb: orb, Ball: p.Pack.Endless ? default : ball, Left: orb.Bounces), CurrentTick - view);
+        Launch(p, 0, ArrowFlight.Launch(view, from, way, orb.Weight), new Shot(kind, orb.Damage, kind.Snow ? ShotLook.Snow : ShotLook.Orb, Orb: orb, Ball: p.Pack.Endless || kind.Snow ? default : ball, Left: orb.Bounces), CurrentTick - view);
     }
 
     /// <summary>A ball hit something, or stopped. It jumps off, or does what it does and lies there.</summary>

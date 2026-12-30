@@ -245,6 +245,11 @@ public sealed class ReviewTests : IDisposable
     [InlineData("\u202EboB", false)]
     [InlineData("A  B", false)]
     [InlineData("...", false)]
+    [InlineData("Ben\uFE0F", false)]
+    [InlineData("Be\u3164n", false)]
+    [InlineData("Zoe\u0308", false)]
+    [InlineData("मेरी", true)]
+    [InlineData("ปิ่น", true)]
     [InlineData("a\nb", false)]
     public void Names_cannot_hide_invisible_characters(string name, bool valid) => Assert.Equal(valid, PlayerName.IsValid(name));
 
@@ -302,4 +307,73 @@ public sealed class ReviewTests : IDisposable
         }
         Assert.False(string.IsNullOrEmpty(reason));
     }
+
+    /// <summary>What was taken away in the same moment as the one who was watched left, the watcher never heard of, and the server stopped soon after.</summary>
+    [Fact]
+    public void Things_may_disappear_while_someone_who_is_watched_leaves()
+    {
+        var land = GatherTests.Land.Starts[0];
+        var s = new GatherTests.Session(new System.Numerics.Vector3(land.X, GatherTests.Land.HeightAt((int)land.X, (int)land.Z) + 0.1f, land.Z), data: LivingTests.Real, keys: true);
+        var ann = s.Join("Ann");
+        var boss = s.Join("Boss");
+        ann.GiveItem(LivingTests.Real.Find("stone")!.Index, 5);
+        s.Run(5);
+        ann.DropItem(ann.Pack.Slots.ToList().FindIndex(i => !i.Empty), 5);
+        s.Run(40);
+        boss.Ask(AdminWish.Watch, "Ann");
+        s.Run(60);
+        uint drop = Assert.Single(boss.Objects.Values, o => o.Kind == Shared.Sim.ObjectKind.Drop).Id;
+        s.Clients.Remove(ann);
+        s.Net.ServerEnd.Disconnect(0, "");
+        s.Objects.Remove(drop);
+        s.Run(120);
+        Assert.Equal(0u, boss.Watching.Id);
+        Assert.DoesNotContain(drop, boss.Objects.Keys);
+    }
+
+    /// <summary>A save can't hold that, and the server stops when saving fails.</summary>
+    [Fact]
+    public void Whoever_is_nowhere_goes_back_to_where_they_were()
+    {
+        var land = GatherTests.Land.Starts[0];
+        var s = new GatherTests.Session(new System.Numerics.Vector3(land.X, GatherTests.Land.HeightAt((int)land.X, (int)land.Z) + 0.1f, land.Z), data: LivingTests.Real);
+        var ann = s.Join("Ann");
+        s.Run(20);
+        var before = s.Server.StateOf(ann.LocalId)!.Value.Position;
+        s.Server.MoveTo(ann.LocalId, before with { Y = float.NaN });
+        s.Run(20);
+        Assert.InRange(System.Numerics.Vector3.Distance(before, s.Server.StateOf(ann.LocalId)!.Value.Position), 0f, 0.5f);
+    }
+
+    [Fact]
+    public void Whoever_is_nowhere_puts_down_what_they_carry_where_they_were()
+    {
+        var land = GatherTests.Land.Starts[0];
+        var start = new System.Numerics.Vector3(land.X, GatherTests.Land.HeightAt((int)land.X, (int)land.Z) + 0.1f, land.Z);
+        var s = new GatherTests.Session(start, data: LivingTests.Real);
+        var ann = s.Join("Ann");
+        uint log = s.Objects.Add(new Cloudwall.Shared.Sim.ObjectPose(start + new System.Numerics.Vector3(0f, 0.5f, 1f), System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitZ, 1.57f)), resting: true);
+        s.Run(20);
+        ann.Lift(log);
+        s.Run(10);
+        Assert.Equal(Cloudwall.Shared.Sim.Burden.Shoulder, ann.Predicted.Burden);
+        s.Server.MoveTo(ann.LocalId, start with { Y = float.NaN });
+        s.Run(30);
+        Assert.Contains(s.Objects.Ids, id => s.Objects.FormOf(id)!.Value.Kind == Cloudwall.Shared.Sim.ObjectKind.Log && System.Numerics.Vector3.Distance(s.Objects.PoseOf(id)!.Value.Position, start) < 6f);
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1", "127.0.0.1", 7777)]
+    [InlineData(" example.org:7800 ", "example.org", 7800)]
+    [InlineData("example.org:", "example.org:", 7777)]
+    [InlineData("example.org:0", "example.org:0", 7777)]
+    [InlineData("::1", "::1", 7777)]
+    [InlineData("[::1]", "::1", 7777)]
+    [InlineData("[::1]:7800", "::1", 7800)]
+    [InlineData("2001:db8::7800", "2001:db8::7800", 7777)]
+    public void An_address_may_have_a_port(string address, string host, int port) => Assert.Equal((host, port), LiteNetTransport.Split(address, 7777));
+
+    /// <summary>The guides for hosts say so as well.</summary>
+    [Fact]
+    public void The_usual_port_is_the_one_in_the_guides() => Assert.Equal(7777, SimConfig.DefaultPort);
 }
