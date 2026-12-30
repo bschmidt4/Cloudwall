@@ -13,7 +13,7 @@ for f in linux-server/cloudwall-server.x86_64 linux-server/cloudwall-server.pck 
   [ -s "build/$f" ] || { echo "build/$f is missing. See build/linux.log and build/windows.log"; exit 1; }
 done
 cp server/* build/linux-server/
-cp docs/friends/HOW-TO-PLAY.txt build/windows-game/
+cp docs/friends/HOW-TO-PLAY.txt docs/friends/BENCHMARK.bat build/windows-game/
 # Windows doesn't know which files are programs, so all of them are marked as such.
 tar -C build -czf build/cloudwall-server-linux.tar.gz --owner=0 --group=0 --mode=755 --transform 's,^linux-server,cloudwall-server,' linux-server
 rm -f build/cloudwall-windows.zip

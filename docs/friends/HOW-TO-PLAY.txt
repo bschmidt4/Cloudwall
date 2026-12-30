@@ -21,3 +21,5 @@ With a shield on your arm: run, hold the right mouse button and jump. You land o
 
 Something is broken?       Press the minus key and write one line about it.
 Someone cheats or bullies? Press the key left of 1.
+Want to help?              Double-click BENCHMARK.bat, wait about ten minutes, and send
+                           benchmark-results.txt to whoever gave you the game.

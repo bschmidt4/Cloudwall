@@ -130,6 +130,9 @@ public partial class ServerMain(LaunchArgs given) : Node3D
             _log.WriteLine("seconds,players,p50_ms,p99_ms,max_ms,within_budget_percent,down_kbps_per_player,disconnects,slowest_step_ms,logs,rolling");
         }
         GD.Print($"[server] map {(_land == null ? map : _land == Mainland.Map ? "mainland" : "testland")} on port {port}, " + (_store == null ? "not saved" : $"saved to {Path.GetFullPath(WorldPath)}") + (Password == null ? ", without a password" : ", with a password"));
+        // For whoever started this server and waits for it
+        if (args.Get("tell-ready", "") is { Length: > 0 } told)
+            File.WriteAllText(told, "ready");
     }
 
     /// <summary>A server that can't run properly must end, not linger half working.</summary>

@@ -412,6 +412,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "camper" or "neighbor" or "fireside" ? new FirePilot(_session, role)
                     : role == "actor" ? new ActorPilot(_session, args.Get("script", ""), OnKey)
                     : role is "admiral" or "mate1" or "mate2" ? new ShowPilot(_session, role == "admiral" ? 0 : role[4] - '0', args.Get("dress", ""), Prompt, _guns) { Eye = () => _camera.GlobalPosition }
+                    : role == "benchmark" ? new BenchmarkPilot(args.Get("scene", ""), args.Get("results", ""), args.Get("pictures", ""))
                     : role == "looker" ? new LookPilot(args.Get("seconds", 20))
                     : role == "herder" ? new HerdPilot(_session, args.Get("seconds", 50), args.Get("kinds", "horse"), args.Get("each", 7f), args.Get("away", 0), args.Get("coat", ""), args.Has("chases"))
                     : role == "rideout" ? new RideOutPilot(_session, () => _self.Position, args.Get("seconds", 25), args.Get("outfit", 1), args.Get("side", 1f))
@@ -458,6 +459,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role == "rafter" ? new RaftPilot(_session)
                     : role is "feller" or "watcher" ? new LogPilot(_session, role) : new DigPilot(_session, role)
                 : new Autopilot(_session, args.Get("seconds", 60));
+            if (_autopilot is BenchmarkPilot measures)
+                AddChild(measures);
         }
     }
 

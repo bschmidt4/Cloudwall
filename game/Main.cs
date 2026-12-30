@@ -22,7 +22,7 @@ public partial class Main : Node
         {
             Client.Skin.Use();
             // Checks and pictures come out the same however someone likes to play.
-            bool alone = new[] { "autopilot", "photos", "bake", "icons", "show", "move-film", "boards", "house", "menu-photo", "settings-check", "creator-check", "faces", "selfie-show", "selfie-check", "design-check", "problem-check", "making-check", "ui-show" }.Any(_args.Has);
+            bool alone = new[] { "autopilot", "photos", "bake", "icons", "show", "move-film", "boards", "house", "menu-photo", "settings-check", "creator-check", "faces", "selfie-show", "selfie-check", "design-check", "problem-check", "making-check", "ui-show", "benchmark" }.Any(_args.Has);
             Settings.Load(_args.Get("settings", alone ? "" : Settings.Usual));
             Settings.Rays = _args.Get("rays", Settings.Rays ? 1f : 0f) > 0f;
             Settings.Grass = _args.Get("grass", Settings.Grass);
@@ -42,6 +42,11 @@ public partial class Main : Node
         if (_args.Get("beasts", "") is { Length: > 0 } filmed)
         {
             AddChild(new Client.Art.BeastShow(filmed, _args.Get("ids", "wolf")));
+            return;
+        }
+        if (_args.Has("benchmark"))
+        {
+            AddChild(new Benchmark(_args.Get("benchmark", "")));
             return;
         }
         if (_args.Has("flocks"))

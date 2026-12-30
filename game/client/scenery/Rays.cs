@@ -277,9 +277,19 @@ public partial class Rays : CompositorEffect
                 UsageBits = RenderingDevice.TextureUsageBits.SamplingBit | RenderingDevice.TextureUsageBits.StorageBit,
             }, new RDTextureView());
         }
-        (_light.TextureRdRid, _sun.TextureRdRid, _mirror.TextureRdRid) = (_pictures["light_out"], _pictures["sun_out"], _pictures["mirror"]);
-        foreach (var id in old)
-            _device.FreeRid(id);
+        if (old.Count == 0)
+            Swap();
+        else
+            // Everything in the world is bound to the old ones, and is about to be drawn with them. Without them it would be missing from this picture.
+            Callable.From(() =>
+            {
+                if (!_ended)
+                    Swap();
+                foreach (var id in old)
+                    _device.FreeRid(id);
+            }).CallDeferred();
+
+        void Swap() => (_light.TextureRdRid, _sun.TextureRdRid, _mirror.TextureRdRid) = (_pictures["light_out"], _pictures["sun_out"], _pictures["mirror"]);
     }
 
     public override void _RenderCallback(int effectCallbackType, RenderData renderData)
