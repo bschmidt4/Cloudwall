@@ -464,8 +464,11 @@ public sealed class GodotCollision : ICollisionWorld
             return body;
         }
         var ground = new ConcavePolygonShape3D { Data = triangles };
+        // Rocks are solid just where they are drawn, and not where the boxes are that roughly fill them.
+        var cores = (solid.Relic?.Cores ?? []).ToHashSet();
+        var crags = (solid.Relic?.Crags ?? []).Select(c => ((Shape3D)new ConcavePolygonShape3D { Data = [.. c.Corners.Select(i => c.Points[i].ToGodot())] }, Transform3D.Identity));
         return (Body(WorldLayer, solid.Rooted.Select(GroundCollision.Solid).Prepend((ground, Transform3D.Identity)).Concat(solid.Camp.Select(Box))),
-            Body(WorldLayer | WallLayer, solid.Walls.Select(Box)), Body(WorldLayer | WallLayer, solid.HasVault ? [Box(solid.Door)] : []), [.. shapes]);
+            Body(WorldLayer | WallLayer, solid.Walls.Where(w => !cores.Contains(w)).Select(Box).Concat(crags)), Body(WorldLayer | WallLayer, solid.HasVault ? [Box(solid.Door)] : []), [.. shapes]);
     }
 
     /// <summary>Frees the engine-side objects. Call before the scene shuts down.</summary>

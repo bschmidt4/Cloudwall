@@ -58,6 +58,8 @@ public sealed class WorldIslands
     /// <summary>How many there are at once. A larger land has longer cliffs.</summary>
     private readonly int _wanted, _wantedFar;
     private readonly float _usualCliff;
+    /// <summary>How far the farthest of the cliffs is from the middle of the land.</summary>
+    private readonly float _farthest;
 
     public ushort NextId { get; private set; } = 1;
     public IReadOnlyDictionary<ushort, Island> All => _islands;
@@ -88,6 +90,7 @@ public sealed class WorldIslands
             _ledges[i] = new Vector3(x * (far - 2f), _rimHeight[i], z * (far - 2f));
         }
         _usualCliff = _rimHeight.Average();
+        _farthest = _rim.Max(r => r.Length());
         _stretches = new (Vector2, float)[(count + Stretch - 1) / Stretch];
         for (int s = 0; s < _stretches.Length; s++)
         {
@@ -178,7 +181,7 @@ public sealed class WorldIslands
         {
             // How long it has been falling, also before a restart
             int? falls = i.Frame.FallsAt == 0 ? null : tick <= i.Frame.FallsAt ? (int)(i.Frame.FallsAt - tick) : (int)Math.Max((long)i.LostAt - tick, 0) - (int)MovingFrame.FallTicks;
-            Vector3 at = i.Frame.PositionAt(tick);
+            Vector3 at = i.Frame.RouteAt(tick);
             at.Y += MovingFrame.Fallen(Math.Max(0, -(falls ?? 0)) * SimConfig.TickDelta).Down;
             return new SavedIsland(i.Id, i.Frame.ShapeSeed, i.Secret, at, i.Frame.Velocity with { Y = 0f }, i.Frame.Radius, i.Frame.Wind, i.Gone, i.Stocked,
                 // A copy, because it is written on the side while people go on touching stones
@@ -321,6 +324,10 @@ public sealed class WorldIslands
     {
         uint leaves = tick, lost = tick, gone = tick;
         var (reach, lostAt, goneAt) = frame.Radius > IslandShape.FarFrom && _rules.Far is { } far ? (far.Reach, far.LostAt, far.GoneAt) : (_rules.Reach, _rules.LostAt, _rules.GoneAt);
+        // Hidden before anyone could have come aboard, and again only once nobody aboard is still alive.
+        const float shown = 20f, away = 10f;
+        var sinks = (From: WayTo(frame, lostAt + shown, 1f), Until: WayTo(frame, goneAt - away, 1f));
+        frame = frame with { Rises = (WayTo(frame, goneAt - away, -1f), WayTo(frame, lostAt + shown, -1f)), Sinks = frame.FallsAt != 0 ? default : sinks };
         for (int s = 0; s < LongestTrip; s += frame.Radius > IslandShape.FarFrom ? LookAhead * 4 : LookAhead)
         {
             uint then = tick + (uint)(s * SimConfig.TickRate);
@@ -338,13 +345,32 @@ public sealed class WorldIslands
                 lost = then;
             if (gap <= goneAt)
                 gone = then;
-            // Straight lines only come close once.
-            else if (Vector2.Dot(new(at.X, at.Z), new(frame.Velocity.X, frame.Velocity.Z)) > 0f)
+            // Straight lines only come close once, but uneven cliffs may come close again. It stays until it has sunk for good.
+            else if (Vector2.Dot(new(at.X, at.Z), new(frame.Velocity.X, frame.Velocity.Z)) > 0f && frame.WayAt(then) >= sinks.Until)
+            {
+                gone = Math.Max(gone, then);
                 break;
+            }
         }
         var shape = IslandShape.Of(frame.ShapeSeed, frame.Radius);
         var island = new Island(frame with { LeavesAt = leaves }, secret, leaves, lost, gone) { Puzzle = IslandPuzzle.For(shape, secret, puzzle, frame.Open) };
         return island with { Frame = island.Frame with { Balls = shape.BallsAt(island.Puzzle.State, island.Puzzle.Moves) } };
+    }
+
+    /// <summary>When an island on its way comes closer to the cliffs than this for the first time, or was that close for the last time, in ticks along its way.</summary>
+    /// <param name="side">-1 for the first time, and 1 for the last.</param>
+    private int WayTo(MovingFrame frame, float gap, float side)
+    {
+        Vector2 from = new(frame.Origin.X, frame.Origin.Z), way = new(frame.Velocity.X, frame.Velocity.Z);
+        float speed = way.Length();
+        if (speed < 1e-3f)
+            return 0;
+        way /= speed;
+        float middle = -Vector2.Dot(from, way), far = _farthest + frame.Radius + gap + 1f;
+        // From far outside, never by more than what is still missing, so that nothing closer is ever passed over.
+        for (int i = 0; i < 2000 && far > 0f && GapAt(from + way * (middle + side * far), frame.Radius) - gap is > 0f and var missing; i++)
+            far -= MathF.Max(missing, 0.02f);
+        return (int)MathF.Round((middle + side * far) / speed * SimConfig.TickRate);
     }
 
     /// <summary>Tries to add a new island. That often fails, because it would come too close to another one.</summary>

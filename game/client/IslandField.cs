@@ -62,7 +62,7 @@ public partial class IslandField : Node3D
     private void OnPicked(ushort island) => Of(island)?.Update(_session.PickedOn(island));
 
     /// <summary>Whether an island has come up out of the clouds, so that its ground is where it seems to be.</summary>
-    public bool Risen(ushort id, double clock) => _session.Frames.Get(id) is { } frame && frame.PositionAt(_session.FrameTick(clock)) is var at && SunkBy(frame.Origin with { X = at.X, Z = at.Z }, IslandShape.Of(frame.ShapeSeed, frame.Radius)) <= 0f;
+    public bool Risen(ushort id, double clock) => _session.Frames.Get(id)?.SunkAt(_session.FrameTick(clock)) == 0f;
 
     public IslandView? Of(ushort id) => _views.GetValueOrDefault(id);
 
@@ -136,7 +136,7 @@ public partial class IslandField : Node3D
             else if (!frame.Open)
                 _shut.Add(frame.Id);
             view.Puzzle?.Show(_session.PuzzleOn(frame.Id), frame.Open, tick, (float)GetProcessDeltaTime());
-            view.Position = at.ToGodot() - new Vector3(0, SunkBy(at, view.Shape!), 0);
+            view.Position = at.ToGodot();
             view.Burn(_session.Frames.StruckOn(frame.Id));
             view.Pass(frame.Velocity.ToGodot(), tick * SimConfig.TickDelta, frame.FallsAt != 0 && tick >= frame.FallsAt);
             float away = frame.Id == aboard ? 0f : MathF.Max(0f, ((view.Position - here) with { Y = 0f }).Length() - frame.Radius);
@@ -169,20 +169,6 @@ public partial class IslandField : Node3D
             }
         if (falls && left2 <= 0 && left2 > -20 && distance == 0f && _sounded.Add((island.Id, 0)))
             News?.Invoke("The island breaks loose and falls!");
-    }
-
-    /// <summary>Below the upper clouds that fill the void, so that nobody sees one come or go.</summary>
-    private const float Hidden = -130f;
-
-    /// <summary>How far an island has sunk into the clouds. They rise out of them far from the land, and sink again long after everyone aboard was lost.</summary>
-    private float SunkBy(System.Numerics.Vector3 at, IslandShape shape)
-    {
-        if (_session.Terrain is not { } land || _session.Data.Islands is not { } rules)
-            return 0f;
-        float far = MathF.Sqrt(at.X * at.X + at.Z * at.Z), gap = far - land.Land.EdgeRadius(at.X / far, at.Z / far) - shape.Radius;
-        // The large ones come out of the haze in the distance.
-        var (from, to) = shape.Far && rules.Far is { } distant ? (distant.LostAt + 20f, distant.GoneAt - 10f) : (rules.LostAt + 20f, rules.GoneAt - 10f);
-        return Mathf.SmoothStep(from, to, gap) * (at.Y + shape.Highest + 10f - Hidden);
     }
 
     /// <summary>A deep horn, made of a few tones, until there are real sounds.</summary>

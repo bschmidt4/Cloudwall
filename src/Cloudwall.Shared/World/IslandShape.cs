@@ -356,6 +356,9 @@ public sealed partial class IslandShape : IFooting
     /// <summary>Whether a box that stands upright reaches into its rock or soil. Trees and walls don't count.</summary>
     public bool Meets(in Building.SolidBox box)
     {
+        foreach (var core in Relic?.Cores ?? [])
+            if (core.Overlaps(box, 0f))
+                return true;
         float reach = new Vector2(box.Size.X, box.Size.Z).Length() / 2f, low = box.Center.Y - box.Size.Y / 2f, high = box.Center.Y + box.Size.Y / 2f;
         if (new Vector2(box.Center.X, box.Center.Z).Length() > Radius + reach || low > Highest || high < Depth * -1.3f)
             return false;

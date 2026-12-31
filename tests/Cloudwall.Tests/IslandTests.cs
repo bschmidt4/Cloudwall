@@ -197,6 +197,38 @@ public class IslandTests
     }
 
     [Fact]
+    public void Islands_are_only_in_the_clouds_while_nobody_can_be_aboard()
+    {
+        int rose = 0, sank = 0;
+        for (int world = 0; world < 5; world++)
+        {
+            var islands = Islands(world);
+            foreach (var island in islands.All.Values)
+            {
+                var frame = island.Frame;
+                float lostAt = island.Shape.Far ? Rules.Far!.LostAt : Rules.LostAt;
+                for (uint t = 1; t < island.GoneAt; t += 300)
+                {
+                    float sunk = frame.SunkAt(t);
+                    if (t < island.LostAt && islands.GapAt(new(frame.PositionAt(t).X, frame.PositionAt(t).Z), frame.Radius) <= lostAt + 15f)
+                        Assert.True(sunk == 0f, $"{world}: {island.Id} is {sunk} m too low at {t}");
+                    // Everything on it is moved along with it, so its place says it all.
+                    Assert.Equal(frame.RouteAt(t).Y - sunk, frame.PositionAt(t).Y, 0.001f);
+                    if (sunk > 0f && frame.FellFor(t + 1) == 0f)
+                        Assert.True(Vector3.Distance((frame.PositionAt(t + 1.0) - frame.PositionAt(t - 1.0)) * 15f, frame.VelocityAt(t)) < 0.06f);
+                    (rose, sank) = (rose + (sunk > 0f && t < island.LeavesAt ? 1 : 0), sank + (sunk > 0f && t > island.LostAt ? 1 : 0));
+                }
+                // Nobody sees one of them go.
+                if (frame.FallsAt == 0)
+                    Assert.True(frame.PositionAt(island.GoneAt).Y + island.Shape.Highest < -130f, $"{world}: {island.Id} is still at {frame.PositionAt(island.GoneAt).Y}");
+                var held = frame with { Held = (2000, 9000) };
+                Assert.Equal(frame.SunkAt(20_000), held.SunkAt(27_000), 0.01f);
+            }
+        }
+        Assert.True(rose > 20 && sank > 20, $"{rose} and {sank}");
+    }
+
+    [Fact]
     public void Small_and_large_islands_have_room_for_everything()
     {
         for (uint seed = 0; seed < 200; seed++)

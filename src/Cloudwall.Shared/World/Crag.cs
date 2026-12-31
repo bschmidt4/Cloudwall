@@ -47,6 +47,7 @@ internal sealed partial class Carver(uint seed, Biome biome, float radius, Func<
     private readonly List<Hang> _hangs = [];
     private readonly List<ChestSpot> _chests = [];
     private readonly Yard _yard = new();
+    private readonly List<SolidBox> _cores = [];
     private readonly Noise _noise = new(seed ^ 0xC4A6u);
     private Dice _dice = new(seed ^ 0xC4A61Eu);
 
@@ -54,7 +55,7 @@ internal sealed partial class Carver(uint seed, Biome biome, float radius, Func<
     public Town? Done() => _crags.Count + _chests.Count == 0 ? null : new Town
     {
         Ground = ground, Theme = IslandTheme.Wild, Look = default, Folk = IslandFolk.Nobody, Event = IslandEvent.None, Landmark = IslandLandmark.None, Fires = [], Pens = [], Works = [],
-        Parts = _yard.Parts, Solids = _yard.Solids, Chests = _chests, Sails = [], Levels = [], Stands = [], Squares = [], Trees = [], Plots = _plots, Houses = 0, Crags = _crags, Hangs = _hangs, Airs = _airs,
+        Parts = _yard.Parts, Solids = _yard.Solids, Chests = _chests, Sails = [], Levels = [], Stands = [], Squares = [], Trees = [], Plots = _plots, Houses = 0, Crags = _crags, Cores = _cores, Hangs = _hangs, Airs = _airs,
     };
 
     private static Vector3 Up(Vector2 at, float y) => new(at.X, y, at.Y);
@@ -95,12 +96,18 @@ internal sealed partial class Carver(uint seed, Biome biome, float radius, Func<
         _crags.Add(new Crag(points, [.. corners], lights, skin));
     }
 
+    private void Core(SolidBox box)
+    {
+        _yard.Solids.Add(box);
+        _cores.Add(box);
+    }
+
     /// <param name="x">Which way its width goes, and <paramref name="z"/> its depth.</param>
     private void Solid(Vector3 center, Vector3 size, Vector3 x, Vector3 y, Vector3 z) =>
-        _yard.Solids.Add(new SolidBox(Snap(center), Snap(size), Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(new Matrix4x4(x.X, x.Y, x.Z, 0f, y.X, y.Y, y.Z, 0f, z.X, z.Y, z.Z, 0f, 0f, 0f, 0f, 1f)))));
+        Core(new SolidBox(Snap(center), Snap(size), Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(new Matrix4x4(x.X, x.Y, x.Z, 0f, y.X, y.Y, y.Z, 0f, z.X, z.Y, z.Z, 0f, 0f, 0f, 0f, 1f)))));
 
     private void Upright(Vector2 at, float low, float high, float wide, float yaw) =>
-        _yard.Solids.Add(new SolidBox(Snap(Up(at, (low + high) / 2f)), Snap(new Vector3(wide, high - low, wide)), Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw)));
+        Core(new SolidBox(Snap(Up(at, (low + high) / 2f)), Snap(new Vector3(wide, high - low, wide)), Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw)));
 
     private Mason At(Vector3 place, float yaw) => new(_yard, new Mason.Job(new Dice(seed + (uint)_yard.Parts.Count), _noise) { Rich = true, Middle = place }, place, yaw);
 
@@ -429,7 +436,7 @@ internal sealed partial class Carver(uint seed, Biome biome, float radius, Func<
             return r < 3 ? p : p + way * Rough(p, stout ? 4.2f : 2.8f) * reach * (stout ? 0.27f * MathF.Min(1f, (r - 2) / 3f) : 0.16f) + Vector3.UnitY * (r > 4 && r < line.Length - 1 ? Rough(p * 1.7f, 3f) * deep * 0.14f : 0f);
         }, p => p.Y > top.Y - 0.18f ? Vector3.UnitY : (p - top) with { Y = -0.25f * reach });
         for (int k = 0; k < 3; k++)
-            _yard.Solids.Add(new SolidBox(Snap(top - new Vector3(0f, 0.9f, 0f)), Snap(new Vector3(reach * 1.62f, 1.8f, reach * 0.95f)), Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn + k * Pi / 3f)));
+            Core(new SolidBox(Snap(top - new Vector3(0f, 0.9f, 0f)), Snap(new Vector3(reach * 1.62f, 1.8f, reach * 0.95f)), Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn + k * Pi / 3f)));
         Upright(new Vector2(top.X, top.Z), top.Y - 0.5f * deep, top.Y - 1.7f, reach * (stout ? 1.35f : 1.05f), turn);
         Upright(new Vector2(top.X, top.Z), top.Y - 0.85f * deep, top.Y - 0.5f * deep, reach * (stout ? 0.8f : 0.55f), turn);
     }
