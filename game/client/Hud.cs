@@ -22,7 +22,9 @@ public partial class Hud : CanvasLayer
     /// <summary>What a key would do right now.</summary>
     public Sign Prompt { get; } = new() { FontSize = 15, Plate = null, Side = 0f, Widest = 330f, Brief = true };
     /// <summary>Further down than usual, where it doesn't hide what one looks at.</summary>
-    public bool PromptLow { set => Prompt.AnchorTop = Prompt.AnchorBottom = value ? 0.66f : 0.56f; }
+    public bool PromptLow { set => Prompt.AnchorTop = Prompt.AnchorBottom = Work.AnchorTop = Work.AnchorBottom = value ? 0.66f : 0.56f; }
+    /// <summary>How far along what a click works on is.</summary>
+    public CrackIcon Work { get; } = new();
 
     /// <summary>How the player's own voice is set.</summary>
     public Label Voice { get; } = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
@@ -192,6 +194,7 @@ public partial class Hud : CanvasLayer
         Place(Jobs, 1f, 0.25f, new Rect2(-20, 0, 0, 0));
         // Beside the player and not over them
         Place(Prompt, 0.5f, 0.56f, new Rect2(96, 0, 0, 0));
+        Place(Work, 0.5f, 0.56f, new Rect2(92, -84, 76, 76));
     }
 
     private void Place(Control c, float x, float y, Rect2 at)

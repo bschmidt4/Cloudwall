@@ -74,6 +74,7 @@ This file records what has been decided. Change it when a decision changes.
 - Bark, cliffs, caves, ruins and building materials have real depth up close (parallax mapping), which costs next to nothing.
 - **Trees** take 6-10 axe hits. Every hit counts the same, and nothing marks where to hit: the user found that out of place. (`notchCounts` in the rules can bring back a spot that counts for more.)
 - **A felled tree topples away from whoever felled it**, as one physical trunk. Three more hits per log cut it into 2-4 logs and some branches, and 16 hits turn a log into 4 planks where it lies. A half-cut log stays as it is, cuts and all, when someone carries it somewhere else.
+- **How far along something is** shows as a small stump or stone seen from above, beside the words, and never as a number (decided by the user on 2026-12-31). Each hit drives its cracks further, and the last one breaks it apart. Trees, trunks and logs are a stump, boulders and the rock of tunnels a stone, and what people built is boards or a block. Nothing is shown before the first hit. It is drawn by [CrackIcon.cs](../game/client/CrackIcon.cs).
 - **An axe cuts a log. Anything else, or bare hands, rolls it.**
 - **Boulders** take 4-16 pick hits and give 3-24 stones, both by size.
 - **Branches and stones** lying around are picked up by hand. They come back after some hours.

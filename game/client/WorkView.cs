@@ -39,6 +39,11 @@ public partial class WorkView(ClientSession session, Cuts? cuts = null, Func<uin
     /// <summary>Whether that is about something someone else built.</summary>
     public bool AtPiece { get; private set; }
 
+    /// <summary>How far along that is, if anything is known to have been done to it.</summary>
+    public WorkSeen? Seen { get; private set; }
+    /// <summary>Raised when something gives way, with whether the player did it.</summary>
+    public event Action<WorkSeen, bool>? Broke;
+
     public override void _Ready()
     {
         session.Struck += OnStruck;
@@ -61,6 +66,8 @@ public partial class WorkView(ClientSession session, Cuts? cuts = null, Func<uin
         _pieces[id] = (before.Mine, worn, tough, _time, before.Asked);
         if (session.FindPiece(id) is not var (_, building, piece, ship))
             return;
+        if (worn >= 0.995f)
+            Broke?.Invoke(new WorkSeen(new WorkKey(Piece: id), LookOf(piece.Kind), 1f), by == session.LocalId);
         var on = ship?.PlacedAt(session.FrameNow, session.Frames) ?? default;
         var color = piece.Kind.Material == PieceMaterial.Stone ? Stone : Wood;
         if (by == 0)
@@ -75,7 +82,10 @@ public partial class WorkView(ClientSession session, Cuts? cuts = null, Func<uin
         if (struck.Progress < 1f)
             _progress[key] = (struck, _time);
         else
+        {
             _progress.Remove(key);
+            Broke?.Invoke(new WorkSeen(new WorkKey(struck.Prop, struck.Object, struck.Rock), struck.Rock != null || struck.Prop is { } gone && FindProp(gone) is { IsTree: false } ? CrackLook.Rock : CrackLook.Stump, 1f), struck.By == session.LocalId);
+        }
         if (struck.Rock is var (cellar, cell))
         {
             if (WhereIs(struck.By) is { } digger && session.Terrain!.Cellars.FirstOrDefault(c => c.Id == cellar) is { Id: > 0 } room)
@@ -197,7 +207,7 @@ public partial class WorkView(ClientSession session, Cuts? cuts = null, Func<uin
     /// <summary>Works out what is in front of the player, the same way the server does.</summary>
     public void Aim(in MoveState me, float yaw, float pitch)
     {
-        (Prompt, AtRock, AtPiece) = ("", false, false);
+        (Prompt, AtRock, AtPiece, Seen) = ("", false, false, null);
         if (session.Terrain is not { } ground || session.Data.Gathering == null || me.Swimming || me.Climbing || me.Burden != Burden.None)
             return;
         var forward = new NVector3(-MathF.Sin(yaw), 0, -MathF.Cos(yaw));
@@ -217,9 +227,11 @@ public partial class WorkView(ClientSession session, Cuts? cuts = null, Func<uin
             AtPiece = true;
             var known = _pieces.GetValueOrDefault(piece.Id);
             string name = piece.Kind.Item.Name.ToLowerInvariant();
+            if (known.Worn >= 0.01f && RaidRules.Harm(breaker, piece.Kind) > 0f)
+                Seen = new WorkSeen(new WorkKey(Piece: piece.Id), LookOf(piece.Kind), known.Worn);
             Prompt = RaidRules.Harm(breaker, piece.Kind) <= 0f
                 ? piece.Kind.Material == PieceMaterial.Stone ? $"Only a pick or fire powder breaks the {name}" : $"Only an axe or fire powder breaks the {name}"
-                : $"Left click: break the {name}{(known.Worn >= 0.01f ? $" ({known.Worn * 100f:0}% broken)" : "")}"
+                : $"Left click: break the {name}"
                     + (known.Tough ? $"\nIts owners are away, which makes it {raiding.AwayTimes:0.#} times tougher" : "");
             return;
         }
@@ -228,11 +240,14 @@ public partial class WorkView(ClientSession session, Cuts? cuts = null, Func<uin
         if (session.Data.Tunnels != null && (tool == ToolKind.Pick || item == null) && ground.RockInFront(me.Position, forward, Reach) is var (cellar, cell, _, away) && !(item != null && away > nearest))
         {
             AtRock = true;
-            Prompt = ground.RockAt(cellar.Id, cell)?.Left is { } left
+            var vein = ground.RockAt(cellar.Id, cell)?.Left;
+            Seen = vein is { } rest ? rest is 0 or >= RockState.Full ? null : new WorkSeen(new WorkKey(Rock: (cellar.Id, cell)), CrackLook.Rock, 1f - rest / (float)RockState.Full)
+                : tool == ToolKind.Pick ? Done(new WorkKey(Rock: (cellar.Id, cell)), CrackLook.Rock) : null;
+            Prompt = vein is { } left
                 ? left == 0 ? "This vein is used up. It fills again over a few days"
-                    : $"{(tool == ToolKind.Pick ? "Left click: mine stone" : "You need a pick in hand to mine this stone")} ({left * 100 / RockState.Full}% left)"
+                    : tool == ToolKind.Pick ? "Left click: mine stone" : "You need a pick in hand to mine this stone"
                 : tool != ToolKind.Pick ? "You need a pick in hand to dig into the rock"
-                : (cell.IsStairs ? "Left click: dig stairs down into the rock" : "Left click: dig further into the rock") + Percent((null, 0, (cellar.Id, cell)));
+                : cell.IsStairs ? "Left click: dig stairs down into the rock" : "Left click: dig further into the rock";
             return;
         }
         if (item != null && !(prop?.Distance < nearest))
@@ -240,7 +255,8 @@ public partial class WorkView(ClientSession session, Cuts? cuts = null, Func<uin
             if (!item.Resting)
                 return;
             bool trunk = item.Kind == ObjectKind.Trunk;
-            Prompt = tool == ToolKind.Axe ? $"Left click: cut into {(trunk ? "logs" : "planks")}{Percent((null, item.Id, null))}"
+            Seen = tool == ToolKind.Axe ? Done(new WorkKey(Object: item.Id), CrackLook.Stump) : null;
+            Prompt = tool == ToolKind.Axe ? $"Left click: cut into {(trunk ? "logs" : "planks")}"
                 : trunk ? "You need an axe in hand to cut this trunk" : session.InHand is { Bow: not null } or { Loads: not null } or { Spell: not null } ? "You need an axe in hand to cut this log" : "Left click: roll the log. An axe cuts it into planks";
         }
         else if (prop is var (id, target, _))
@@ -250,7 +266,8 @@ public partial class WorkView(ClientSession session, Cuts? cuts = null, Func<uin
                 Prompt = target.IsTree ? "You need an axe in hand to fell this tree" : "You need a pick in hand to break this boulder";
                 return;
             }
-            Prompt = (target.IsTree ? "Left click: fell the tree" : "Left click: break the boulder") + Percent((id, 0, null));
+            Seen = Done(new WorkKey(id), target.IsTree ? CrackLook.Stump : CrackLook.Rock);
+            Prompt = target.IsTree ? "Left click: fell the tree" : "Left click: break the boulder";
         }
     }
 
@@ -279,7 +296,9 @@ public partial class WorkView(ClientSession session, Cuts? cuts = null, Func<uin
         return known.Mine ?? true;
     }
 
-    private string Percent((PropId?, uint, (uint, RockCell)?) key) => _progress.TryGetValue(key, out var known) ? $" ({known.Struck.Progress * 100f:0}%)" : "";
+    private WorkSeen? Done(WorkKey key, CrackLook look) => _progress.TryGetValue((key.Prop, key.Object, key.Rock), out var known) ? new WorkSeen(key, look, known.Struck.Progress) : null;
+
+    private static CrackLook LookOf(PieceKind kind) => kind.Material == PieceMaterial.Stone ? CrackLook.Block : CrackLook.Boards;
 
     public override void _Process(double delta)
     {

@@ -424,7 +424,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "solver" or "guesser" or "late" ? new PuzzlePilot(_session, role, () => _stone, id => _islands.Of(id)?.Puzzle)
                     : role is "founder" or "recruit" or "defector" ? new ClanPilot(_session, role, _clan)
                     : role is "warden" or "culprit" ? new AdminPilot(_session, role, OnKey, () => _admin, () => _report, Prompt, () => _hud.News)
-                    : role is "owner" or "raider" ? new RaidPilot(_session, role, Prompt)
+                    : role is "owner" or "raider" ? new RaidPilot(_session, role, Prompt, () => _hud.Work.State)
                     : role == "burner" ? new FlamePilot(_session)
                     : role is "gunner" or "mark" ? new GunPilot(_session, role, Prompt, _guns)
                     : role is "mage" or "foil" ? new MagicPilot(_session, role, Prompt, _magic)
@@ -1585,6 +1585,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             AddChild(_creatures = new CreatureField(_session));
             AddChild(_birds = new BirdField(_session));
             AddChild(_work = new WorkView(_session, cuts, ground.CellarOf));
+            _work.Broke += (what, mine) =>
+            {
+                if (mine || _hud.Work.State.Shown && _work.Seen?.Key == what.Key)
+                    _hud.Work.Break(what);
+            };
             AddChild(_garden = new GardenView(_session, _collision));
             _buildings = new BuildingCollision(_session.Builds!, GetWorld3D().Space);
             AddChild(new BuildingField(_session.Builds!));
@@ -2031,6 +2036,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         _hud.ShowVitals(_session.Vitals, _session.Weather, (float)_clock, BreathesPoison(real), _session.Trouble);
         _hud.Jobs.Text = _pack.Visible ? "" : Lines(_pirates.Reminder(_session.ServerTick(_clock), at => _trade.Where(at, _yaw)), _happenings.Reminder(at => _trade.Where(at, _yaw)), _trade.Reminder(_yaw), _clock < _spots.Until ? ShipField.Tell(_spots.All, at => _trade.Where(at, _yaw)) : "");
         _hud.Prompt.Text = _gestures.Open ? "" : Prompt() is { Length: > 0 } prompt ? Controls.Say(prompt) : _emptied && !_pack.Visible ? "This chest is empty" : "";
+        // Also while the words are about something else, such as the stones that fell out of a boulder
+        _hud.Work.Show(_gestures.Open || _pack.Visible || _build?.Active == true ? null : _work?.Seen);
         if (_tried.Id != 0 && _clock > _tried.Until)
         {
             if (_session.Objects.ContainsKey(_tried.Id))

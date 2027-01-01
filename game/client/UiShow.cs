@@ -5,7 +5,7 @@ using Godot;
 
 namespace Cloudwall.Game.Client;
 
-/// <summary>Takes a picture of every window and of the signs around the world, with the real game on a server for testing. "--ui-show" with "menus", "windows", "ship" or "speed", and "--pictures" with a folder.</summary>
+/// <summary>Takes a picture of every window and of the signs around the world, with the real game on a server for testing. "--ui-show" with "menus", "windows", "ship", "cracks" or "speed", and "--pictures" with a folder.</summary>
 public partial class UiShow(LaunchArgs args, Action<Node> show, Action<string, string, string> join) : WindowCheck(args, "ui")
 {
     public UiShow() : this(new LaunchArgs([]), _ => { }, (_, _, _) => { }) { }
@@ -25,6 +25,11 @@ public partial class UiShow(LaunchArgs args, Action<Node> show, Action<string, s
             await Menus();
             return;
         }
+        if (part == "cracks")
+        {
+            await CrackSheet();
+            return;
+        }
         join("Painter " + part, "127.0.0.1", "");
         for (int i = 0; i < 150 && !Joined; i++)
             await Wait(0.2);
@@ -32,6 +37,35 @@ public partial class UiShow(LaunchArgs args, Action<Node> show, Action<string, s
         await Wait(2);
         var hud = GetTree().Root.FindChildren("*", "", true, false).OfType<Hud>().Last();
         await (part == "ship" ? Ship(hud) : part == "speed" ? Speed(hud) : Windows(hud));
+    }
+
+    /// <summary>Everything that cracks, at each hit and while it comes apart.</summary>
+    private async Task CrackSheet()
+    {
+        var sheet = new ColorRect { Color = new Color(0.36f, 0.47f, 0.28f) };
+        sheet.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        show(sheet);
+        var breaking = new System.Collections.Generic.List<(CrackIcon Icon, WorkSeen Last)>();
+        foreach (var look in Enum.GetValues<CrackLook>())
+            for (int i = 0; i < 9; i++)
+            {
+                var icon = new CrackIcon { Position = new Vector2(40 + i * 115, 50 + (int)look * 150), Scale = new Vector2(1.4f, 1.4f) };
+                sheet.AddChild(icon);
+                var seen = new WorkSeen(new WorkKey(Object: (uint)(look + 1) * 77), look, Math.Min(0.99f, (i + 1) / 8f));
+                icon.Show(seen);
+                if (i == 8)
+                    breaking.Add((icon, seen));
+            }
+        await Snap("20-cracks", 1);
+        for (int i = 0; i < 3; i++)
+        {
+            foreach (var (icon, last) in breaking)
+                icon.Break(last);
+            await Snap("21-breaks-" + i, 0.1 + i * 0.17);
+            await Wait(1);
+        }
+        Is("what broke is gone", breaking.All(b => !b.Icon.Visible));
+        sheet.QueueFree();
     }
 
     private async Task Menus()

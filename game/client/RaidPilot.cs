@@ -18,6 +18,7 @@ public sealed class RaidPilot : IPilot
     private readonly ClientSession _session;
     private readonly string _role;
     private readonly Func<string> _prompt;
+    private readonly Func<(bool Shown, float Done)> _cracks;
     private readonly List<string> _problems = [];
     private readonly List<BuildProblem> _refused = [];
     private readonly List<(uint By, uint Piece, float Worn, bool Tough)> _struck = [];
@@ -26,9 +27,9 @@ public sealed class RaidPilot : IPilot
     private float _yaw;
     private bool _done, _swings;
 
-    public RaidPilot(ClientSession session, string role, Func<string> prompt)
+    public RaidPilot(ClientSession session, string role, Func<string> prompt, Func<(bool Shown, float Done)> cracks)
     {
-        (_session, _role, _prompt) = (session, role, prompt);
+        (_session, _role, _prompt, _cracks) = (session, role, prompt, cracks);
         session.BuildRefused += _refused.Add;
         session.PieceStruck += (by, piece, worn, tough) => _struck.Add((by, piece, worn, tough));
         session.ChargeSet += (_, _, _) => _set++;
@@ -136,8 +137,8 @@ public sealed class RaidPilot : IPilot
         _swings = true;
         foreach (int w in Until(() => _struck.Count >= 3, "its blows land"))
             yield return w;
-        if (!_prompt().Contains("% broken)"))
-            _problems.Add($"the prompt doesn't say how far it is: \"{_prompt()}\"");
+        if (_cracks() is not (true, > 0f))
+            _problems.Add($"nothing shows how far it is: {_cracks()} beside \"{_prompt()}\"");
         Picture = "raid-axe";
         foreach (int w in Until(() => Wooden == null, "the wooden wall falls", 900))
             yield return w;
