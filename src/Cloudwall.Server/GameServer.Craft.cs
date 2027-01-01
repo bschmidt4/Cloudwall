@@ -1,5 +1,6 @@
 using System.Numerics;
 using Cloudwall.Shared;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
@@ -13,9 +14,6 @@ namespace Cloudwall.Server;
 /// </summary>
 public sealed partial class GameServer
 {
-    /// <summary>How far in front of its maker a bench or fire appears.</summary>
-    private const float BenchAhead = 1.5f;
-
     internal sealed class Making
     {
         /// <summary>Null when repairing.</summary>
@@ -194,7 +192,7 @@ public sealed partial class GameServer
         // What is on the shoulder may be just what is needed.
         // And whoever makes several large things in a row has the first of them there.
         bool useful = p.State.Burden == Burden.Shoulder && m.Recipe is { } r
-            && (r.Makes is { Large: true, Stands: null } || r.Needs.Any(n => n.Kind.Index == p.Shoulder.Item));
+            && (r.Makes.Large || r.Needs.Any(n => n.Kind.Index == p.Shoulder.Item));
         if (p.State.Swimming || p.State.Climbing || (p.State.Burden != Burden.None && !useful))
             return CraftProblem.HandsFull;
         if (m.Recipe == null && (m.Slot >= p.Pack.All.Count || p.Pack.All[m.Slot] != m.Tool))
@@ -211,17 +209,13 @@ public sealed partial class GameServer
                 return CraftProblem.Materials;
         if (m.Recipe is not { } recipe)
             return CraftProblem.None;
-        // Whatever can't be held is put down, which needs a place to do so. Nothing large can be made on an island but a fire, and nothing that has
-        // to stand somewhere on a ship.
-        if (Objects == null || p.State.Frame != 0 && (FrameTable.IsShip(p.State.Frame) ? recipe.Makes.Stands != null : recipe.Makes is { Large: true, Stands: not ObjectKind.Campfire }))
+        // Whatever can't be held is put down, which needs a place to do so. Nothing large can be made on an island.
+        if (Objects == null || p.State.Frame != 0 && !FrameTable.IsShip(p.State.Frame) && recipe.Makes.Large)
             return recipe.Makes.Large || p.Pack.RoomFor(new ItemStack(recipe.Makes.Index, (ushort)recipe.Count)) < recipe.Count ? CraftProblem.NoRoom : CraftProblem.None;
         // A full world only stops what would add to it.
-        bool adds = recipe.Makes.Stands != null
-            || (recipe.Makes.Large && p.State.Burden != Burden.None && CartWithRoom(p, m.Bench) == 0)
+        bool adds = (recipe.Makes.Large && p.State.Burden != Burden.None && CartWithRoom(p, m.Bench) == 0)
             || (!recipe.Makes.Large && p.Pack.RoomFor(new ItemStack(recipe.Makes.Index, (ushort)recipe.Count)) < recipe.Count);
-        if ((adds && !RoomFor(1)) || (recipe.Makes.Form is { } stands && SpotFor(p, stands) == null))
-            return CraftProblem.NoRoom;
-        return CraftProblem.None;
+        return adds && !RoomFor(1) ? CraftProblem.NoRoom : CraftProblem.None;
     }
 
     /// <summary>
@@ -280,8 +274,6 @@ public sealed partial class GameServer
 
     private void Finish(ServerPlayer p, Making m)
     {
-        // Found before anything is used up, because it must not fail afterwards.
-        var spot = m.Recipe?.Makes.Form is { } stands ? SpotFor(p, stands) : null;
         var forged = Forged(p, m.Recipe);
         foreach (var (kind, count) in CostOf(m))
             if (p.God)
@@ -308,23 +300,15 @@ public sealed partial class GameServer
         else if (m.Recipe is not { } recipe)
             p.Pack.Mend(m.Slot);
         else
-            Hand(p, recipe, spot, m.Bench, forged);
+            Hand(p, recipe, m.Bench, forged);
         Objects?.Touch(m.Bench);
         PackChanged(p);
     }
 
-    private void Hand(ServerPlayer p, Recipe recipe, ObjectPose? spot, uint bench, Find forged)
+    private void Hand(ServerPlayer p, Recipe recipe, uint bench, Find forged)
     {
         var made = GameData.New(recipe.Makes, recipe.Count) with { Find = forged };
         Learn(p, made.Item);
-        if (recipe.Makes.Form is { } stands)
-        {
-            uint id = p.State.Frame != 0 ? Objects!.AddAboard(p.State.Frame, Frames.At(p.State.Frame, CurrentTick).ToLocal(spot!.Value), stands)
-                : Objects!.Add(spot!.Value, resting: false, stands);
-            if (stands.Kind == ObjectKind.Campfire)
-                Objects.SetBurning(id, _options.Data.Fires!.StartSeconds);
-            return;
-        }
         if (recipe.Makes.Large)
         {
             // A cart is the easiest to work into. After that the first can be carried, and any more are set down.
@@ -398,60 +382,70 @@ public sealed partial class GameServer
     /// <summary>A clear, fairly level place beside someone, preferably in front of them. Null if there is none.</summary>
     private ObjectPose? SpotFor(ServerPlayer p, ObjectForm form)
     {
-        var kind = form.Kind;
         if (form.Rideable)
             return SpotForMount(p, form);
-        for (int i = 0; i < 4; i++)
-        {
-            float yaw = FacingOf(p) + i switch { 0 => 0f, 1 => MathF.PI / 2f, 2 => -MathF.PI / 2f, _ => MathF.PI };
-            (float sin, float cos) = MathF.SinCos(yaw);
-            Vector3 forward = new(-sin, 0f, -cos), side = new(cos, 0f, -sin);
-            var (ahead, clear, half) = new ObjectForm(kind).Wheeled
-                ? (CartShape.Longest, CartShape.Longest + CartShape.Length / 2f - Locomotion.CapsuleRadius, CartShape.Width / 2f - Locomotion.CapsuleRadius)
-                : (BenchAhead, BenchAhead, new ObjectForm(kind).Length / 2f - Locomotion.CapsuleRadius);
-            if (LevelGround(p.World, forward, side, ahead, clear, half) is not { } ground)
-                continue;
-            var at = (p.World + forward * ahead) with { Y = ground };
-            var pose = new ObjectForm(kind).Wheeled ? CartShape.Pose(at, p.World) : new ObjectPose(at, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
-            float From(Vector3 point) => new ObjectForm(kind).DistanceOutside(pose, point);
-            // Nobody may be shut in: not by standing where it goes, and not by a bench in the way into a cellar or across a tunnel.
-            if (kind == ObjectKind.Bench && _terrain?.Map.Inside(at + new Vector3(0f, 0.3f, 0f)) is { } spot && (spot.Cellar.Natural || !spot.Cell.InRoom))
-                continue;
-            if (People.Any(o => o != p && Vector3.DistanceSquared(o.World, at) < 25f && MathF.Min(From(o.World + new Vector3(0f, 0.9f, 0f)), From(o.World + new Vector3(0f, 0.3f, 0f))) < 0.5f)
-                || (!new ObjectForm(kind).Wheeled && _terrain?.Map.NearCellarEntrance(at, new ObjectForm(kind).Length / 2f + 0.8f) == true)
-                || Objects!.WoodNear(at, 3f, (point, radius) => From(point) < radius))
-                continue;
-            return pose;
-        }
+        foreach (float aside in (float[])[0f, MathF.PI / 2f, -MathF.PI / 2f, MathF.PI])
+            if (Standing.Spot(_collision, p.World, form, FacingOf(p) + aside) is { } pose && !InTheWay(p, form, pose))
+                return pose;
         return null;
     }
 
-    /// <summary>Tries the way with a person's own shape: somewhat up, ahead, and down onto the ground.</summary>
-    private float? LevelGround(Vector3 feet, Vector3 forward, Vector3 side, float ahead, float clear, float half)
+    /// <summary>Whether something that is set up there would be in anyone's way, or inside a log.</summary>
+    private bool InTheWay(ServerPlayer p, ObjectForm form, ObjectPose pose)
     {
-        const float lift = 0.6f;
-        Vector3 up = new(0f, lift, 0f);
-        if (_collision.Sweep(feet, up, out _))
-            return null;
-        float lowest = float.MaxValue, highest = float.MinValue, middle = 0f;
-        for (int i = -1; i <= 1; i++)
+        var at = pose.Position;
+        if (form.Rideable)
+            return !Objects!.IsClear(at, 1.2f, at.Y - 1f);
+        float From(Vector3 point) => form.DistanceOutside(pose, point);
+        // Nobody may be shut in: not by standing where it goes, and not by a bench in the way into a cellar or across a tunnel.
+        if (form.Kind == ObjectKind.Bench && _terrain?.Map.Inside(at + new Vector3(0f, 0.3f, 0f)) is { } spot && (spot.Cellar.Natural || !spot.Cell.InRoom))
+            return true;
+        return People.Any(o => Vector3.DistanceSquared(o.World, at) < 25f && MathF.Min(From(o.World + new Vector3(0f, 0.9f, 0f)), From(o.World + new Vector3(0f, 0.3f, 0f))) < (o == p ? 0.3f : 0.5f))
+            || !form.Wheeled && _terrain?.Map.NearCellarEntrance(at, form.Length / 2f + 0.8f) == true || Objects!.WoodNear(at, 3f, (point, radius) => From(point) < radius);
+    }
+
+    /// <summary>Sets up what someone has in hand, such as a workbench, or what they make right there.</summary>
+    private bool OnStandUp(ServerPlayer p, ref PacketReader r)
+    {
+        bool make = r.Bool();
+        ushort item = r.UInt16();
+        float yaw = r.Single(), ahead = r.Single(), turned = r.Single();
+        if (!r.Complete || item >= _options.Data.Items.Count || !(MathF.Abs(yaw) < 100f && MathF.Abs(turned) < 100f && MathF.Abs(ahead) < 100f))
+            return false;
+        // They may have put it away since.
+        if (!make && !Holds(p, p.Hand, item) || _options.Data.Items[item].Form is not { } form || Objects == null || !MayHaul(p))
+            return true;
+        if (TryStandUp(p, form, yaw, ahead, turned, make, make ? _options.Data.RecipeFor(_options.Data.Items[item]) : null) is not BuildProblem.None and var problem)
+            Refuse(p, problem);
+        return true;
+    }
+
+    private BuildProblem TryStandUp(ServerPlayer p, ObjectForm form, float yaw, float ahead, float turned, bool make, Recipe? from)
+    {
+        if (p.State is not { Burden: Burden.None, Swimming: false, Climbing: false })
+            return BuildProblem.HandsFull;
+        if (make && (from == null || from.Needs.Any(n => p.Pack.CountOf(n.Kind.Index) < n.Count)))
+            return BuildProblem.Materials;
+        // Only fires are good for anything on an island, and nothing may burn on a ship.
+        if (p.State.Frame != 0 && (FrameTable.IsShip(p.State.Frame) || form.Kind != ObjectKind.Campfire))
+            return BuildProblem.NotAboard;
+        if (!RoomFor(1))
+            return BuildProblem.Littered;
+        if (!p.State.Grounded || Standing.Spot(_collision, p.World, form, yaw, ahead, turned) is not { } pose || InTheWay(p, form, pose))
+            return BuildProblem.Blocked;
+        uint id = p.State.Frame != 0 ? Objects!.AddAboard(p.State.Frame, Frames.At(p.State.Frame, CurrentTick).ToLocal(pose), form) : Objects!.Add(pose, resting: false, form);
+        if (form.Kind == ObjectKind.Campfire)
+            Objects.SetBurning(id, _options.Data.Fires!.StartSeconds);
+        if (from != null)
         {
-            Vector3 start = feet + up, aside = side * (half * i);
-            if (i != 0 && _collision.Sweep(start, aside, out _))
-                return null;
-            start += aside;
-            if (_collision.Sweep(start, forward * clear, out _))
-                return null;
-            start += forward * ahead;
-            if (!_collision.Sweep(start, new Vector3(0f, -2f * lift, 0f), out var floor) || floor.Normal.Y < 0.8f)
-                return null;
-            float height = start.Y + floor.Travel.Y;
-            (lowest, highest) = (MathF.Min(lowest, height), MathF.Max(highest, height));
-            if (i == 0)
-                middle = height;
-            if (_collision.WaterAt(start with { Y = height }, out _) > height + 0.3f)
-                return null;
+            foreach (var (need, count) in from.Needs)
+                p.Pack.Spend(need.Index, count);
+            Learn(p, from.Makes.Index);
         }
-        return highest - lowest < 0.5f ? middle : null;
+        else if (!p.God)
+            p.Pack.Take(p.Hand, 1);
+        PackChanged(p);
+        p.LeftAMark = true;
+        return BuildProblem.None;
     }
 }

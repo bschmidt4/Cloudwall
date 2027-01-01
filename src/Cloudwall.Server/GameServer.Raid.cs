@@ -101,6 +101,19 @@ public sealed partial class GameServer
     /// <summary>The same for a whole ship, of which a piece may be gone already.</summary>
     private bool JustHit(Ship ship) => _options.Data.Raiding is { } rules && ship.HitTick != 0 && CurrentTick - ship.HitTick < (ship.Moored ? rules.MendWait : rules.ShipMendWait);
 
+    /// <summary>Where a piece of a house was broken in a raid, and when. Forgotten as soon as others may be built there.</summary>
+    private readonly List<(Vector3 At, uint Tick)> _holes = [];
+    private const float HoleReach = 2.5f;
+
+    /// <summary>Whether a raid just broke something here.</summary>
+    private bool JustBroken(Vector3 at)
+    {
+        if (_options.Data.Raiding is not { } rules)
+            return false;
+        _holes.RemoveAll(h => CurrentTick - h.Tick >= rules.MendWait);
+        return _holes.Exists(h => Vector3.DistanceSquared(h.At, at) < HoleReach * HoleReach);
+    }
+
     /// <summary>Breaks a piece a little further. Returns whether nothing is left of it.</summary>
     /// <param name="by">Who struck it, or 0 for a blast.</param>
     private bool Damage(Building building, Piece piece, float amount, RaidRules rules, uint by = 0)
@@ -132,6 +145,8 @@ public sealed partial class GameServer
         foreach (var p in _byPeer.Values)
             if (p.Id == by || Vector3.DistanceSquared(p.World, middle) < StruckRange * StruckRange && (ship != null ? p.Ships.Contains(ship.Id) : p.Buildings.Contains(building.Id)))
                 Send(p.Peer, Delivery.Reliable);
+        if (broken && ship == null)
+            _holes.Add((middle, CurrentTick));
         if (broken)
             Crumble(building, piece);
         else

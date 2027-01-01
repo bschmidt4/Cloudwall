@@ -173,9 +173,12 @@ public sealed class TunnelPilot : IPilot
         {
             _session.Allow("mate", true);
             _session.GiveItem(_session.Data.Find("hatch")!.Index, 1);
-            foreach (int w in Until(() => _session.Shoulder != null, "it has a hatch", 10))
+            foreach (int w in Until(() => _session.Brought >= 0, "it has a hatch", 10))
                 yield return w;
+            int pick = _session.Hand;
+            _session.Hold(Math.Max(0, _session.Brought));
             _session.PlaceHatch(_spot);
+            _session.Hold(pick);
         }
         foreach (int w in Until(() => _session.Terrain!.Cellars.Count(c => !c.Natural) == 1, "there is a cellar", 20))
             yield return w;

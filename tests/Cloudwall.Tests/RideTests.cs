@@ -357,8 +357,8 @@ public sealed class RideTests
         Assert.Equal(form, ben.Objects[boat].Form);
         ann.Lift(boat);
         s.Run(6);
-        Assert.Equal(Data.Find(item)!.Index, ann.Shoulder);
-        ann.PutDown();
+        Assert.Equal((1, null), (ann.Pack.CountOf(Data.Find(item)!.Index), ann.Shoulder));
+        Assert.True(ann.StandBrought(0f));
         s.Run(30);
         boat = Only(s, ObjectKind.Boat);
         Assert.Equal(form, s.Objects.FormOf(boat));
@@ -425,12 +425,12 @@ public sealed class RideTests
         }
         ann.Lift(boat);
         s.Run(5);
-        Assert.Equal(Data.Find("boat")!.Index, ann.Shoulder);
+        Assert.Equal(1, ann.Pack.CountOf(Data.Find("boat")!.Index));
         Assert.DoesNotContain(s.Objects.Ids, id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Boat);
-        ann.PutDown();
+        ann.StandBrought(0f);
         s.Run(20);
         Only(s, ObjectKind.Boat);
-        Assert.Null(ann.Shoulder);
+        Assert.Equal(0, ann.Pack.CountOf(Data.Find("boat")!.Index));
     }
 
     [Fact]
@@ -497,7 +497,7 @@ public sealed class RideTests
                 case 4 when Any(ObjectKind.Boat) is { } boat: who.LoadCart(boat); break;
                 case 5 when Any(ObjectKind.Boat) is { } boat: who.UnloadCart(boat, Log); who.Lift(boat); break;
                 case 6: who.Pull(cart); break;
-                case 7 or 8: who.PutDown(); break;
+                case 7 or 8 when !who.StandBrought(random.Next(4)): who.PutDown(); break;
                 case 9: who.Teleport(Start().X + random.Next(-1, 2), Start().Z + random.Next(-1, 2)); break;
             }
             s.Run(random.Next(1, 5));
@@ -505,7 +505,7 @@ public sealed class RideTests
             s.Server.SaveNow();
             Assert.Equal(5, saved.Values.Sum(o => o.Form.Kind == ObjectKind.Log ? 1 : o.Contents.Where(c => c.Item == "log").Sum(c => c.Count)));
             Assert.Single(saved.Values, o => o.Form == ObjectForm.HorseOf(3));
-            Assert.Single(saved.Values, o => o.Form.Kind == ObjectKind.Boat || o.Contents.Any(c => c.Item == Data.Items[boatItem].Id));
+            Assert.Equal(1, saved.Values.Count(o => o.Form.Kind == ObjectKind.Boat || o.Contents.Any(c => c.Item == Data.Items[boatItem].Id)) + s.Clients.Sum(c => s.Server.PackOf(c.LocalId).CountOf(boatItem)));
             Assert.Single(saved.Values, o => o.Form.Kind == ObjectKind.Cart);
         }
         Assert.True(ann.Joined && ben.Joined);

@@ -40,8 +40,8 @@ public sealed class CookTests : IDisposable
         var w = new LivingTests.World(LivingTests.In("Meadow"), Data, store);
         var ann = w.Join("Ann");
         Give(w, ann, ("stone", 5), ("branch", 4));
-        ann.Craft(Data.RecipeFor(Item("campfire"))!, 1);
-        w.Run(30 * 6);
+        ann.StandUp(0f, make: Item("campfire"));
+        w.Run(30 * 2);
         uint fire = ann.Objects.Values.Single(o => o.Kind == ObjectKind.Campfire).Id;
         if (vessel != null)
         {

@@ -74,11 +74,11 @@ public sealed class SleepPilot : IPilot
         _session.Teleport(aside.X, aside.Z);
         yield return 10;
         Give(item);
-        foreach (int w in Until(() => _session.Shoulder != null, $"it carries a {item}"))
+        foreach (int w in Until(() => _session.Brought >= 0, $"it carries a {item}"))
             yield return w;
         yield return 3;
         if (where() is { } site)
-            _session.Place(site);
+            _session.PlaceBrought(site);
         foreach (int w in Until(() => Find(item) != null, $"the {item} stands", 60))
             yield return w;
     }

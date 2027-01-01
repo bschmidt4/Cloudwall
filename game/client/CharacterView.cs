@@ -1457,6 +1457,15 @@ public partial class CharacterView : Node3D
                 (tool.Position, tool.RotationDegrees) = (new Vector3(0, -0.05f, -0.12f), new Vector3(0, 90, 0));
             return;
         }
+        if (kind.Stands != null || data.PieceOf(kind) != null)
+        {
+            // A small one of it, which grows to its size where it goes
+            var small = Things.Of(kind, data);
+            var room = Things.RoomOf(small).Size;
+            (small.Scale, small.Position) = (Vector3.One * (0.42f / Mathf.Max(0.1f, Mathf.Max(room.X, Mathf.Max(room.Y, room.Z)))), new Vector3(0, 0.02f, -0.2f));
+            _tool.AddChild(small);
+            return;
+        }
         var trinket = Trinket(kind, 0.3f);
         _tool.AddChild(trinket);
         trinket.Position = new Vector3(0, -0.06f, -0.08f);

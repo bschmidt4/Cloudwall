@@ -76,10 +76,10 @@ public sealed class MagicPilot : IPilot
     private IEnumerable<int> Build(string item, Func<Site> site)
     {
         Give(item);
-        foreach (int w in Until(() => _session.Shoulder != null, $"it has a {item}"))
+        foreach (int w in Until(() => _session.Brought >= 0, $"it has a {item}"))
             yield return w;
-        _session.Place(site());
-        foreach (int w in Until(() => _session.Shoulder == null, $"the {item} stands"))
+        _session.PlaceBrought(site());
+        foreach (int w in Until(() => _session.Brought < 0, $"the {item} stands"))
             yield return w;
         yield return 5;
     }

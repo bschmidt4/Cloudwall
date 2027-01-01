@@ -200,7 +200,7 @@ public sealed partial class BowTests
         var spot = Field + new Vector3(0f, 0f, -7f);
         ann.GiveItem(Data.Find("wood_foundation")!.Index, 1);
         s.Run(10);
-        ann.Place(ann.Builds!.Snap(Data.PieceOf(Data.Find("wood_foundation"))!, spot, 0f, 0, ann.Terrain!)!.Value);
+        ann.PlaceBrought(ann.Builds!.Snap(Data.PieceOf(Data.Find("wood_foundation"))!, spot, 0f, 0, ann.Terrain!)!.Value);
         s.Run(20);
         Assert.Single(s.Server.Builds!.Buildings);
         Light(s, away: 7f);
@@ -256,8 +256,8 @@ public sealed partial class BowTests
         ann.GiveItem(Data.Find("stone")!.Index, 5);
         ann.GiveItem(Data.Find("branch")!.Index, 4);
         s.Run(5);
-        ann.Craft(Data.RecipeFor(Data.Find("campfire")!)!, 1);
-        s.Run(30 * 6);
+        ann.StandUp(0f, make: Data.Find("campfire"));
+        s.Run(30 * 2);
         return ann.Objects.Values.Single(o => o.Kind == ObjectKind.Campfire).Id;
     }
 

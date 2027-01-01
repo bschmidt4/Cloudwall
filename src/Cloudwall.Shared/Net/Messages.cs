@@ -355,6 +355,8 @@ public enum MessageType : byte
     FormSnow = 187,
     /// <summary>Someone else does so: who.</summary>
     SnowFormed = 188,
+    /// <summary>Set up what is in hand where it is then used, such as a workbench, or make it right there out of what is in the pack.</summary>
+    StandUp = 189,
 }
 
 /// <summary>Why a legendary power did nothing here, or what it did.</summary>

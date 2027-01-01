@@ -132,10 +132,10 @@ public sealed class Pack
     {
         ref var old = ref _slots[slot];
         if (!old.Empty)
-            Grams -= Kind(old).Grams * old.Count;
+            Grams -= _data.Carried(Kind(old)) * old.Count;
         old = stack.Empty ? default : stack;
         if (!old.Empty)
-            Grams += Kind(old).Grams * old.Count;
+            Grams += _data.Carried(Kind(old)) * old.Count;
     }
 
     /// <summary>How many more of the same could go on top of what is in a slot.</summary>
@@ -153,7 +153,7 @@ public sealed class Pack
     {
         if (stack.Empty || Kind(stack).Large)
             return 0;
-        int grams = Kind(stack).Grams, space = 0;
+        int grams = _data.Carried(Kind(stack)), space = 0;
         for (int i = 0; i < Slots.Count && space < stack.Count; i++)
             space += Room(i, stack);
         int weight = grams == 0 || Endless ? stack.Count : Math.Max(0, MaxGrams - Grams) / grams;
@@ -293,7 +293,7 @@ public sealed class Pack
         count = Math.Min(count, a.Count);
         if (!b.Empty && !b.Same(a))
         {
-            int gain = to.Kind(a).Grams * a.Count - to.Kind(b).Grams * b.Count;
+            int gain = to._data.Carried(to.Kind(a)) * a.Count - to._data.Carried(to.Kind(b)) * b.Count;
             // Whoever is over the limit already may still make it better.
             if (count < a.Count || (gain > 0 && to.Grams + gain > to.MaxGrams) || (gain < 0 && from.Grams - gain > from.MaxGrams))
                 return false;
@@ -301,7 +301,7 @@ public sealed class Pack
             to.Set(toSlot, a);
             return true;
         }
-        int grams = to.Kind(a).Grams;
+        int grams = to._data.Carried(to.Kind(a));
         count = Math.Min(count, to.Room(toSlot, a));
         if (grams > 0)
             count = Math.Min(count, Math.Max(0, to.MaxGrams - to.Grams) / grams);

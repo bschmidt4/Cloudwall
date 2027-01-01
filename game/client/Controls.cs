@@ -18,7 +18,7 @@ public static class Controls
     [
         new(Key.W, "Forward"), new(Key.S, "Back"), new(Key.A, "Left"), new(Key.D, "Right"), new(Key.Space, "Jump, glide, climb higher"), new(Key.Shift, "Sprint"), new(Key.Ctrl, "Roll, let go, go lower"),
         new(Key.Q, "Thrust with a weapon"), new(Key.V, "Strike from above, hold to wait with it"),
-        new(Key.E, "Use, pick up, open"), new(Key.X, "Take down, take out, the other choice"), new(Key.R, "Turn a piece, fire a cannon"), new(Key.F, "Raise the ground"), new(Key.C, "Use your power, once you have one"), new(Key.B, "Build airships"), new(Key.H, "Call your flying animal"), new(Key.Alt, "Wave, bow, sit down and so on"),
+        new(Key.E, "Use, pick up, open"), new(Key.X, "Take down, take out, the other choice"), new(Key.R, "Turn a piece, fire a cannon"), new(Key.F, "Raise the ground"), new(Key.C, "Use your power, once you have one"), new(Key.B, "Build"), new(Key.H, "Call your flying animal"), new(Key.Alt, "Wave, bow, sit down and so on"),
         new(Key.Tab, "Pack and making things"), new(Key.T, "Talk"), new(Key.O, "Microphone open or closed"), new(Key.Y, "Whisper, talk or shout"), new(Key.M, "Mute someone"),
         new(Key.Quoteleft, "Report someone, or keep order as an admin"), new(Key.Minus, "Tell about a problem with the game"), new(Key.Slash, "Show the keys"),
     ];
