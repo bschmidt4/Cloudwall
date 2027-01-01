@@ -39,7 +39,19 @@ public sealed partial class CrackIcon : Control
     private (WorkKey, CrackLook)? _built;
     private float _done, _alpha, _hit = HitSeconds, _broken = -1f;
 
+    /// <summary>It lets a little of the world through, all of it alike, and not more where its parts lie over each other.</summary>
+    private const float Solid = 0.8f;
+    private readonly CanvasGroup _whole = new() { FitMargin = 12f, ClearMargin = 12f };
+    private readonly Node2D _face = new();
+
     public CrackIcon() => (MouseFilter, CustomMinimumSize, Visible) = (MouseFilterEnum.Ignore, new Vector2(44f, 44f), false);
+
+    public override void _Ready()
+    {
+        AddChild(_whole);
+        _whole.AddChild(_face);
+        _face.Draw += () => Paint(_face);
+    }
 
     /// <summary>Whether it can be seen, and how far its cracks should go. For tests.</summary>
     public (bool Shown, float Done) State => (Visible && _alpha > 0.5f, _seen?.Done ?? 0f);
@@ -88,12 +100,14 @@ public sealed partial class CrackIcon : Control
         Visible = _alpha > 0f;
         if (!Visible)
             return;
+        float fade = _broken >= 0f ? 1f - Mathf.SmoothStep(0.45f, 1f, _broken / BreakSeconds) : 1f;
+        _whole.SelfModulate = new Color(1f, 1f, 1f, Solid * _alpha * fade);
         bool moves = _hit < HitSeconds || _broken >= 0f || _alpha < 1f;
         _hit += step;
         if (_seen is { } seen && _done != seen.Done)
             (_done, moves) = (Mathf.MoveToward(_done, seen.Done, step * 2.5f), true);
         if (moves || _hit < HitSeconds + 0.1f)
-            QueueRedraw();
+            _face.QueueRedraw();
     }
 
     // --- Shape ----------------------------------------------------------------------------------
@@ -180,7 +194,7 @@ public sealed partial class CrackIcon : Control
 
     // --- Drawing --------------------------------------------------------------------------------
 
-    public override void _Draw()
+    private void Paint(CanvasItem on)
     {
         if (_rim.Length == 0)
             return;
@@ -191,42 +205,40 @@ public sealed partial class CrackIcon : Control
         float scale = Radius * (1f + 0.13f * hit * hit);
         if (_broken >= 0f)
         {
-            float t = _broken / BreakSeconds, fade = 1f - Mathf.SmoothStep(0.45f, 1f, t);
+            float t = _broken / BreakSeconds;
             foreach (var shard in _shards)
             {
                 // Quick at first, then it falls.
                 var away = shard.Middle.Normalized() * shard.Speed * (1f - MathF.Pow(1f - t, 2.5f)) * 0.8f + new Vector2(0f, 0.9f * t * t);
-                DrawSetTransformMatrix(new Transform2D(0f, new Vector2(Radius, Radius), 0f, middle + (away + shard.Middle) * Radius) * new Transform2D(shard.Turn * t, Vector2.Zero) * new Transform2D(0f, -shard.Middle));
-                Paint(shard.Fills, shard.Lines, fade);
+                on.DrawSetTransformMatrix(new Transform2D(0f, new Vector2(Radius, Radius), 0f, middle + (away + shard.Middle) * Radius) * new Transform2D(shard.Turn * t, Vector2.Zero) * new Transform2D(0f, -shard.Middle));
+                Paint(on, shard.Fills, shard.Lines);
             }
-            DrawSetTransformMatrix(Transform2D.Identity);
+            on.DrawSetTransformMatrix(Transform2D.Identity);
             return;
         }
-        DrawSetTransform(middle + shake + new Vector2(0f, 1f), 0f, new Vector2(scale, scale) * 1.03f);
-        DrawColoredPolygon(_rim, new Color(0f, 0f, 0f, 0.25f * _alpha));
-        DrawSetTransform(middle + shake, 0f, new Vector2(scale, scale));
-        Paint(_fills, _lines, _alpha);
+        on.DrawSetTransform(middle + shake + new Vector2(0f, 1f), 0f, new Vector2(scale, scale) * 1.03f);
+        on.DrawColoredPolygon(_rim, new Color(0f, 0f, 0f, 0.25f));
+        on.DrawSetTransform(middle + shake, 0f, new Vector2(scale, scale));
+        Paint(on, _fills, _lines);
         foreach (var (way, begins) in _cracks)
-            Crack(way, begins, Black with { A = _alpha });
-        DrawSetTransform(Vector2.Zero);
+            Crack(on, way, begins, Black);
+        on.DrawSetTransform(Vector2.Zero);
     }
 
-    private void Paint(List<Fill> fills, List<Line> lines, float alpha)
+    private static void Paint(CanvasItem on, List<Fill> fills, List<Line> lines)
     {
         foreach (var (points, color) in fills)
         {
-            var now = color with { A = color.A * alpha };
-            DrawColoredPolygon(points, now);
+            on.DrawColoredPolygon(points, color);
             // Smooth edges
-            if (alpha >= 1f)
-                DrawPolyline([.. points, points[0]], now, 0.03f, true);
+            on.DrawPolyline([.. points, points[0]], color, 0.03f, true);
         }
         foreach (var (points, color, width) in lines)
-            DrawPolyline(points, color with { A = color.A * alpha }, width, true);
+            on.DrawPolyline(points, color, width, true);
     }
 
     /// <summary>A crack is widest in the middle of it all, and runs out to a point until it reaches the rim.</summary>
-    private void Crack(Vector2[] way, float begins, Color color)
+    private void Crack(CanvasItem on, Vector2[] way, float begins, Color color)
     {
         float open = Math.Clamp((_done - begins) / 0.3f, 0f, 1f);
         if (open <= 0f)
@@ -239,10 +251,10 @@ public sealed partial class CrackIcon : Control
             Vector2 a = way[i], b = way[i].Lerp(way[i + 1], end - i), across = (b - a).Normalized().Orthogonal();
             float from = Wide(i), to = Wide(end);
             if (to > 0.004f)
-                DrawColoredPolygon([a + across * from, b + across * to, b - across * to, a - across * from], color);
+                on.DrawColoredPolygon([a + across * from, b + across * to, b - across * to, a - across * from], color);
             else
-                DrawColoredPolygon([a + across * from, b, a - across * from], color);
-            DrawCircle(a, from, color);
+                on.DrawColoredPolygon([a + across * from, b, a - across * from], color);
+            on.DrawCircle(a, from, color);
         }
     }
 }
