@@ -68,8 +68,22 @@ public sealed partial class GameServer
             || !SeesPart(p, id) || !MayHaul(p))
             return true;
         Objects.Remove(id);
-        Shoulder(p, item, id);
+        TakeAlong(p, item, id);
         return true;
+    }
+
+    /// <summary>What can be packed goes into the pack if there is room, and everything else onto the shoulder.</summary>
+    private void TakeAlong(ServerPlayer p, in ItemStack item, uint id)
+    {
+        if (_options.Data.Items[item.Item].Large || p.Pack.RoomFor(item) < item.Count)
+        {
+            Shoulder(p, item, id);
+            return;
+        }
+        p.Pack.Add(item);
+        Learn(p, item.Item);
+        p.LeftAMark = true;
+        PackChanged(p);
     }
 
     private void Shoulder(ServerPlayer p, in ItemStack item, uint id)
@@ -263,7 +277,7 @@ public sealed partial class GameServer
         else
             cargo.RemoveAt(i);
         Objects.SetCargo(id, [.. cargo]);
-        Shoulder(p, one, Objects.NewId());
+        TakeAlong(p, one, Objects.NewId());
         return true;
     }
 

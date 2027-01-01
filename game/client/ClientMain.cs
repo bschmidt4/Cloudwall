@@ -707,12 +707,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
     private BuildMenu? _builder;
 
-    /// <summary>Where they choose what to build an airship of. Public for the automated check.</summary>
+    /// <summary>Where they choose what to build. Public for the automated check.</summary>
     public void ShowBuilder(bool on)
     {
         if (_builder == null)
         {
-            if (_build == null || _session.Data.Ships == null)
+            if (_build == null)
                 return;
             _hud.AddChild(_builder = new BuildMenu(_session, _build));
             _builder.Closed += () => ShowBuilder(false);
@@ -1593,7 +1593,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             AddChild(_garden = new GardenView(_session, _collision));
             _buildings = new BuildingCollision(_session.Builds!, GetWorld3D().Space);
             AddChild(new BuildingField(_session.Builds!));
-            AddChild(_build = new BuildView(_session, _buildings));
+            AddChild(_build = new BuildView(_session, _buildings, _collision));
             _build.Told += what => _hud.Say(what, 4f);
         }
         _joinedAt = Math.Min(_joinedAt, _clock);

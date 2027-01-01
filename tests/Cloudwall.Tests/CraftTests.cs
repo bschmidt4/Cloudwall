@@ -1,6 +1,7 @@
 using System.Numerics;
 using Cloudwall.Server;
 using Cloudwall.Shared;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
@@ -20,8 +21,8 @@ public sealed class CraftTests : IDisposable
           { "id": "axe", "name": "Axe", "kg": 2, "uses": 100, "tool": "axe" },
           { "id": "log", "name": "Log", "kg": 120, "large": true },
           { "id": "beam", "name": "Beam", "kg": 30, "large": true },
-          { "id": "workbench", "name": "Workbench", "kg": 40, "large": true, "stands": "bench" },
-          { "id": "cart", "name": "Cart", "kg": 60, "large": true, "stands": "cart" }
+          { "id": "workbench", "name": "Workbench", "kg": 40, "stands": "bench" },
+          { "id": "cart", "name": "Cart", "kg": 60, "stands": "cart" }
         ]
         """;
     private const string Recipes = """
@@ -58,6 +59,17 @@ public sealed class CraftTests : IDisposable
         return c;
     }
 
+    /// <summary>Sets up what someone made, in front of them or another way.</summary>
+    private static List<BuildProblem> SetUp(Session s, ClientSession c, float yaw = 0f)
+    {
+        var refused = new List<BuildProblem>();
+        c.BuildRefused += refused.Add;
+        Assert.True(c.StandBrought(yaw));
+        s.Run(40);
+        c.BuildRefused -= refused.Add;
+        return refused;
+    }
+
     private static uint AddBench(Session s, float ahead = 1.5f)
     {
         var at = Start() + new Vector3(0, 0, -ahead);
@@ -82,7 +94,7 @@ public sealed class CraftTests : IDisposable
     [InlineData("""[{ "makes": "plank", "needs": { "axe": 1 }, "seconds": 1, "at": "hand" }]""", "can't be used up")]
     [InlineData("""[{ "makes": "axe", "needs": { }, "seconds": 1, "at": "hand" }]""", "1 to 8 materials")]
     [InlineData("""[{ "makes": "axe", "needs": { "stone": 0 }, "seconds": 1, "at": "hand" }]""", "must need 1 to")]
-    [InlineData("""[{ "makes": "cart", "count": 2, "needs": { "stone": 1 }, "seconds": 1, "at": "hand" }]""", "1 if it is large")]
+    [InlineData("""[{ "makes": "beam", "count": 2, "needs": { "stone": 1 }, "seconds": 1, "at": "hand" }]""", "1 if it is large")]
     public void Mistakes_in_recipes_are_explained(string recipes, string reason) =>
         Assert.Contains(reason, Assert.Throws<InvalidDataException>(() => GameData.Parse(Items, GatherTests.Data.RulesText, recipes)).Message);
 
@@ -171,12 +183,18 @@ public sealed class CraftTests : IDisposable
     }
 
     [Fact]
-    public void A_bench_appears_in_front_and_saws_logs_from_the_ground_the_shoulder_and_a_cart()
+    public void A_bench_is_made_into_the_pack_and_set_up_in_front_and_saws_logs_from_the_ground_the_shoulder_and_a_cart()
     {
         var s = World();
         var ann = Join(s, "Ann", ("plank", 2));
+        int before = ann.Pack.Grams;
         ann.Craft(For("workbench"), 1);
         s.Run(60);
+        Assert.Empty(Of(s, ObjectKind.Bench));
+        // It weighs no more there than what it is made of.
+        Assert.Equal((1, 0, Burden.None, before), (Has(ann, "workbench"), Has(ann, "plank"), ann.Predicted.Burden, ann.Pack.Grams));
+        Assert.Empty(SetUp(s, ann));
+        Assert.Equal(0, Has(ann, "workbench"));
         uint bench = Assert.Single(Of(s, ObjectKind.Bench));
         Assert.InRange(Vector3.Distance(s.Objects.PoseOf(bench)!.Value.Position, ann.Predicted.Position), 1.2f, 1.8f);
         Assert.Equal(0, Has(ann, "plank"));
@@ -226,13 +244,14 @@ public sealed class CraftTests : IDisposable
     }
 
     [Fact]
-    public void A_cart_is_made_beside_its_maker_and_never_on_top_of_someone()
+    public void A_cart_is_set_up_beside_its_maker_and_never_on_top_of_someone()
     {
         var s = World();
         AddBench(s);
         var ann = Join(s, "Ann", ("plank", 3));
         ann.Craft(For("cart"), 1);
         s.Run(60);
+        Assert.Empty(SetUp(s, ann, MathF.PI));
         uint cart = Assert.Single(Of(s, ObjectKind.Cart));
         Assert.True(CartShape.DistanceTo(s.Objects.PoseOf(cart)!.Value, ann.Predicted.Position + new Vector3(0, 0.9f, 0)) > 0.4f);
 
@@ -245,11 +264,10 @@ public sealed class CraftTests : IDisposable
             other.Teleport(Start().X + off.X, Start().Z + off.Z);
         }
         t.Run(20);
-        CraftProblem last = default;
-        ben.MakingChanged += p => last = p;
         ben.Craft(For("workbench"), 1);
         t.Run(60);
-        Assert.Equal((CraftProblem.NoRoom, 2), (last, Has(ben, "plank")));
+        Assert.Equal([BuildProblem.Blocked], SetUp(t, ben));
+        Assert.Equal(1, Has(ben, "workbench"));
         Assert.Empty(Of(t, ObjectKind.Bench));
     }
 
@@ -344,6 +362,7 @@ public sealed class CraftTests : IDisposable
             var ann = Join(s, "Ann", ("plank", 2), ("branch", 2), ("stone", 4));
             ann.Craft(For("workbench"), 1);
             s.Run(60);
+            SetUp(s, ann);
             stood = s.Objects.PoseOf(Assert.Single(Of(s, ObjectKind.Bench)))!.Value;
             ann.Craft(For("axe"), 1);
             s.Run(15);
@@ -373,12 +392,13 @@ public sealed class CraftTests : IDisposable
         Assert.Equal(1, Has(ann, "axe"));
         ann.Craft(For("workbench"), 1);
         s.Run(45);
-        Assert.Equal(2, Has(ann, "plank"));
+        Assert.Equal([BuildProblem.Littered], SetUp(s, ann));
+        Assert.Equal((0, 1), (Has(ann, "plank"), Has(ann, "workbench")));
         ann.Lift(s.Objects.LyingNear(Start(), 2f).First(id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Log));
         s.Run(10);
         ann.Craft(For("plank"), 1);
         s.Run(45);
-        Assert.Equal(6, Has(ann, "plank"));
+        Assert.Equal(4, Has(ann, "plank"));
     }
 
     [Fact]
@@ -390,21 +410,51 @@ public sealed class CraftTests : IDisposable
         ann.PlaceCellar(ann.Predicted.Position + new Vector3(-1f, 0, -2.5f));
         s.Run(20);
         Assert.Single(s.Map.Cellars);
-        ann.Craft(For("workbench"), 1);
-        s.Run(60);
+        for (int i = 0; i < 4; i++)
+            ann.StandUp(i * MathF.PI / 2f, make: Data.Find("workbench"));
+        s.Run(20);
         Assert.Empty(Of(s, ObjectKind.Bench));
+        Assert.Equal(4, Has(ann, "plank"));
 
         var t = World();
         var ben = Join(t, "Ben", ("plank", 2));
         AddLog(t, new Vector3(0, 0, -1.2f));
-        ben.Craft(For("workbench"), 1);
-        t.Run(60);
+        ben.StandUp(0f, make: Data.Find("workbench"));
+        t.Run(20);
+        Assert.Empty(Of(t, ObjectKind.Bench));
+        ben.StandUp(MathF.PI, make: Data.Find("workbench"));
+        t.Run(20);
+        Assert.Equal(0, Has(ben, "plank"));
         var bench = t.Objects.PoseOf(Assert.Single(Of(t, ObjectKind.Bench)))!.Value;
         Assert.False(t.Objects.WoodNear(bench.Position, 3f, (at, radius) => BenchShape.DistanceTo(bench, at) < radius));
         // And no cellar where one stands
         ben.PlaceCellar(bench.Position);
         t.Run(20);
         Assert.Empty(t.Map.Cellars);
+    }
+
+    [Fact]
+    public void What_is_made_right_there_costs_its_materials_and_stands_where_it_is_wanted()
+    {
+        var s = World();
+        var ann = Join(s, "Ann", ("plank", 3));
+        var refused = new List<BuildProblem>();
+        ann.BuildRefused += refused.Add;
+        ann.StandUp(0f, 2.5f, MathF.PI / 2f, Data.Find("workbench"));
+        s.Run(20);
+        var bench = s.Objects.PoseOf(Assert.Single(Of(s, ObjectKind.Bench)))!.Value;
+        Assert.Equal(1, Has(ann, "plank"));
+        Assert.InRange(ann.Predicted.Position.Z - bench.Position.Z, 2.2f, 2.8f);
+        Assert.InRange(MathF.Abs(Vector3.Transform(Vector3.UnitX, bench.Rotation).Z), 0.95f, 1f);
+        ann.StandUp(MathF.PI, make: Data.Find("workbench"));
+        // Nor does it help to claim to hold one, or to want it far away or nowhere.
+        ann.GiveItem(Data.Find("plank")!.Index, 9);
+        s.Run(20);
+        Assert.Equal([BuildProblem.Materials], refused);
+        ann.StandUp(MathF.PI);
+        ann.StandUp(MathF.PI, 50f, make: Data.Find("workbench"));
+        s.Run(20);
+        Assert.All(Of(s, ObjectKind.Bench), id => Assert.InRange(Vector3.Distance(s.Objects.PoseOf(id)!.Value.Position, ann.Predicted.Position), 1f, 3.5f));
     }
 
     [Fact]

@@ -11,7 +11,7 @@ using NVector3 = System.Numerics.Vector3;
 
 namespace Cloudwall.Game.Client;
 
-/// <summary>Building ships with what was chosen in the build menu: one piece after another, or a whole design.</summary>
+/// <summary>Building with what was chosen in the build menu: one piece after another, or a whole ship.</summary>
 public partial class BuildView
 {
     /// <summary>The server takes no more than one in three ticks.</summary>
@@ -34,7 +34,7 @@ public partial class BuildView
     public PieceKind? Chosen { get; private set; }
     public ShipDesign? Design { get; private set; }
     /// <summary>Whether the player builds with the menu, so that clicks do nothing else.</summary>
-    public bool Active => Chosen != null || Design != null;
+    public bool Active => Chosen != null || Design != null || Raised != null;
     /// <summary>Something worth saying in the middle of the screen.</summary>
     public event Action<string>? Told;
 
@@ -63,9 +63,9 @@ public partial class BuildView
 
     public void Stop()
     {
-        (Chosen, Design, _on, _begun, _turns, _planned) = (null, null, 0, false, 0, default);
+        (Chosen, Design, Raised, _on, _begun, _turns, _planned) = (null, null, null, 0, false, 0, default);
         _tried.Clear();
-        _plan.Visible = _ghost.Visible = false;
+        _plan.Visible = _ghost.Visible = _stood.Visible = false;
     }
 
     /// <summary>What is missing in the pack to make some pieces.</summary>
@@ -94,7 +94,7 @@ public partial class BuildView
     /// <summary>Where on the line of sight the chosen piece fits best, if that ends in the air, as beside a deck or at the top of a mast.</summary>
     private Vector3? Along(Vector3 from, Vector3 look, float far, float yaw)
     {
-        if (Chosen is not { } kind || kind.Shape == PieceShape.Keel)
+        if (Chosen is not { OnShips: true } kind || kind.Shape == PieceShape.Keel)
             return null;
         Vector3? best = null;
         float least = float.MaxValue;
@@ -119,14 +119,14 @@ public partial class BuildView
     {
         if (Chosen is { } kind)
         {
-            Preview(kind, at, hit, yaw, eyes, builds, ground, shipsOnly: true);
+            Preview(kind, at, hit, yaw, eyes, builds, ground, shipsOnly: !kind.OnLand);
             if (Placing && Lacks([kind]) is { Count: > 0 } lacks)
             {
                 (Placing, Problem, _ghost.MaterialOverride) = (false, BuildProblem.Materials, _wrong);
                 Prompt = $"The {kind.Item.Name.ToLowerInvariant()} takes {Say(lacks)} more";
             }
             else if (Prompt == "")
-                Prompt = "Look at open ground, or at a ship of yours";
+                Prompt = kind.OnShips ? "Look at open ground, or at a ship of yours" : "Look at open ground";
         }
         else if (Design is { } design)
             AimDesign(design, at.ToShared(), yaw, eyes, ground);
@@ -134,7 +134,7 @@ public partial class BuildView
             return;
         var near = !_begun && session.FindPiece(_piece)?.Ship is { Mine: true } ? "X: take it apart   " : "";
         Prompt += $"\n{near}B: other pieces   Right click: stop";
-        if (Chosen != null && OwnShip(12f) is var (_, home))
+        if (Chosen is { OnShips: true } && OwnShip(12f) is var (_, home))
             Prompt += $"\n{home.Pieces.Count} of {session.Data.Ships!.Pieces} pieces. {BuildMenu.Flies(ShipShape.Of(home), session.Data)}";
     }
 
@@ -278,7 +278,11 @@ public partial class BuildView
                 Told?.Invoke(Why(Problem) + ".");
             return;
         }
-        if (Chosen is { } kind && _site is { } site)
+        if (Raised is { } raised && _stand is var (yaw, ahead, turned))
+            session.StandUp(yaw, ahead, turned, raised);
+        else if (Chosen is { Shape: PieceShape.Hatch } hatch && _hatch is { } down)
+            session.PlaceHatch(down, hatch);
+        else if (Chosen is { } kind && _site is { } site)
             session.Place(site, kind);
         else if (Design is { } design)
         {

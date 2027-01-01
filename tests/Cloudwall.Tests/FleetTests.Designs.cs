@@ -38,7 +38,6 @@ public sealed partial class FleetTests
         ann.GiveItem(Item("plank"), 9);
         s.Run(6);
         Assert.Equal(BuildProblem.Unsupported, Make(s, ann, "wood_floor", Beside(s, spot)));
-        Assert.Equal(BuildProblem.NotOnShips, Make(s, ann, "wood_foundation", Beside(s, spot)));
         Assert.Equal((0, 20), (s.Server.Ships.Count, Planks(ann)));
         Assert.Equal(BuildProblem.None, Make(s, ann, "keel", Beside(s, spot)));
         var ship = Assert.Single(s.Server.Ships.Values);
@@ -71,7 +70,7 @@ public sealed partial class FleetTests
         s.Run((int)Yard.Raiding!.ShipMendWait + 1);
         Assert.Equal(BuildProblem.None, Make(s, ann, "wood_floor", new Site(ship.Home.Id, new(1, 0, 0))));
         // Nothing can be made with something on the shoulder.
-        ann.GiveItem(Item("sail"), 1);
+        ann.GiveItem(Item("log"), 1);
         s.Run(6);
         Assert.Equal(BuildProblem.HandsFull, Make(s, ann, "wood_floor", new Site(ship.Home.Id, new(1, 0, 0))));
     }

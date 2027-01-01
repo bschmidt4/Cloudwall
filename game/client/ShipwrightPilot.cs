@@ -110,9 +110,11 @@ public sealed class ShipwrightPilot : IPilot
 
     private IEnumerable<int> Take(string item)
     {
-        _session.GiveItem(Item(item), 1);
-        foreach (int w in Until(() => _session.Shoulder == Item(item), $"it has {item}"))
+        if (_session.Brought < 0)
+            _session.GiveItem(Item(item), 1);
+        foreach (int w in Until(() => _session.Brought >= 0, $"it has {item}"))
             yield return w;
+        _session.Hold(Math.Max(0, _session.Brought));
         yield return 3;
     }
 
@@ -162,10 +164,10 @@ public sealed class ShipwrightPilot : IPilot
             for (int tries = 0; tries < 3 && !Stands(); tries++)
             {
                 GoTo(new NVector3((middle.X < 0f) == (tries % 2 == 0) ? -5.8f : 5.8f, 0, middle.Z));
-                foreach (int w in Until(() => _session.Shoulder == null, "its hands are free").Concat(Take(kind.Item.Id)))
+                foreach (int w in Take(kind.Item.Id))
                     yield return w;
-                _session.Place(new Site(Home.Id, at));
-                for (int i = 0; i < 24 && _session.Shoulder != null; i++)
+                _session.PlaceBrought(new Site(Home.Id, at));
+                for (int i = 0; i < 24 && _session.Brought >= 0; i++)
                     yield return 1;
             }
             foreach (int w in Until(Stands, $"{kind.Item.Id} is at {at}", 30))
@@ -197,7 +199,7 @@ public sealed class ShipwrightPilot : IPilot
         int before = Home.Pieces.Count;
         foreach (int w in WalkTo(-3f, 1.8f).Concat(Take("wood_wall")))
             yield return w;
-        Check(_session.Predicted.Frame == Ship!.Id && _session.Predicted.Burden == Burden.Shoulder, "it could not carry a wall aboard");
+        Check(_session.Predicted.Frame == Ship!.Id && _session.InHand?.Id == "wood_wall", "it could not carry a wall aboard");
         foreach (int w in ByEye(On.FacingOut(0f), -0.35f, "wall"))
             yield return w;
         foreach (int w in Until(() => Home.Pieces.Count == before + 1, "the wall is built with the mouse", 60))
@@ -213,9 +215,9 @@ public sealed class ShipwrightPilot : IPilot
         _session.Hold(Math.Max(0, Hammer()));
         yield return 5;
         _session.TakeDown(wall.Id);
-        foreach (int w in Until(() => Home.Pieces.Count == before && _session.Shoulder != null, "it is taken down again", 60))
+        foreach (int w in Until(() => Home.Pieces.Count == before && _session.Brought >= 0, "it is taken down again", 60))
             yield return w;
-        _session.PutDown();
+        _session.DropItem(Math.Max(0, _session.Brought), 1);
         foreach (int w in Until(() => _session.Objects.Values.Any(o => o.Frame == Ship!.Id && o.Items.Item == Item("wood_wall")), "the wall lies on the deck", 60))
             yield return w;
         Next("built with the mouse aboard");

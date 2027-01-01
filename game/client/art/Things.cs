@@ -121,7 +121,7 @@ public static class Things
             tool.RotationDegrees = kind.Loads != null || kind.Bow is { Gun: true } ? new Vector3(0, 90, 90) : kind.Tool == ToolKind.Shovel ? default : new Vector3(0, 0, 90);
             return tool;
         }
-        if (kind.Large)
+        if (kind.Large || kind.Stands != null || data.PieceOf(kind) != null)
             return Large(kind, data);
         if (Model(kind) is { } known)
             return known;

@@ -260,7 +260,7 @@ public sealed class AboardPilot : IPilot
                 GoTo(Beside(_find.Position, 1.4f), _find.Position);
                 break;
             case 4 when waited == 60:
-                _session.Craft(_session.Data.RecipeFor(_session.Data.Items.First(i => i.Stands == ObjectKind.Campfire))!, 1);
+                _session.StandUp(_yaw, make: _session.Data.Items.First(i => i.Stands == ObjectKind.Campfire));
                 Next();
                 break;
             case 5 when Aboard(ObjectKind.Campfire).FirstOrDefault() is { } fire:

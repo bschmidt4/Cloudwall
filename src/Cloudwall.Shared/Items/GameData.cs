@@ -16,7 +16,7 @@ namespace Cloudwall.Shared.Items;
 /// <param name="Color">0xRRGGBB, until there are real pictures.</param>
 /// <param name="Power">How much a tool does with each hit. Stone tools have 1.</param>
 /// <param name="Large">Too large for a pack. Carried one at a time on the shoulder, or in a cart.</param>
-/// <param name="Stands">What it becomes when it is made, for things that are used where they stand.</param>
+/// <param name="Stands">What it becomes when it is set up, for things that are used where they stand.</param>
 /// <param name="Food">How much of a full stomach eating it gives, and how much water.</param>
 /// <param name="BurnSeconds">How much longer a fire burns with it.</param>
 /// <param name="Effect">What it can do once it is cooked well, or with a seasoning.</param>
@@ -498,7 +498,7 @@ public sealed partial class GameData
             Check(!line.Fruit || line.Found, $"items.json: {line.Id} is a strange fruit, so it must be \"found\".");
             Check(line.Dyes == "" || Cloudwall.Shared.Items.Find.PaintNames.Contains(line.Dyes), $"items.json: {line.Id} must dye {string.Join(", ", Cloudwall.Shared.Items.Find.PaintNames)}.");
             Check(line.Value is >= 0f and <= 10_000f && (line.Value == 0f || !line.Large), $"items.json: the value of {line.Id} must be 0 to 10000, and nobody deals in large things.");
-            Check(line.Stands == "" || line.Large, $"items.json: {line.Id} stands, so it must be large.");
+            Check(line.Stands == "" || line is { Uses: 0, Holds: 0, Worn: "", Tool: "", Food: 0, Water: 0, Weapon: null, Bow: null, Arrow: null, Glide: 0f, Found: false }, $"items.json: {line.Id} stands, so it can't be good for anything else.");
             Check(line.Power is >= 1 and <= 100, $"items.json: the power of {line.Id} must be 1 to 100.");
             Check(uint.TryParse(line.Color, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint color) && line.Color.Length == 6,
                 $"items.json: the color of {line.Id} must look like 8a6240.");
@@ -607,6 +607,8 @@ public sealed partial class GameData
             Check(ballista.Turn is >= 0f and <= 45f && ballista.Lowest is >= -30f and <= 0f && ballista.Highest is >= 0f and <= 60f, "rules.json: ballista: turn must be 0 to 45, lowest -30 to 0 and highest 0 to 60.");
         }
         Pieces = ReadPieces(pieces);
+        // Making something never makes a pack heavier, or much of it could not be carried at all.
+        _packed = [.. Items.Select(i => i.Large || i.Found || i.Stands == null && PieceOf(i) == null || RecipeFor(i) is not { } recipe ? i.Grams : Math.Min(i.Grams, recipe.Needs.Sum(n => n.Kind.Grams * n.Count) / recipe.Count))];
         Raiding = file.Raiding;
         Check(Raiding?.Problem == null, $"rules.json: raiding: {Raiding?.Problem}.");
         Minerals = file.Minerals is { } minerals ? ReadMinerals(minerals) : null;
@@ -1103,7 +1105,7 @@ public sealed partial class GameData
             Check(line is { Item: not null, Shape: not null, Material: not null }, "pieces.json: something is empty.");
             var item = Find(line.Item);
             Check(item != null, $"pieces.json: there is no item called \"{line.Item}\".");
-            Check(item is { Stands: null } && item.Large != (item.Found && item.Family is FindSort.Helm or FindSort.Sail) && item != Gathering?.Log, $"pieces.json: {line.Item} must be large, and not a log or something that stands by itself.");
+            Check(item is { Stands: null } && item != Gathering?.Log, $"pieces.json: {line.Item} must not be a log or something that stands by itself.");
             Check(Enum.TryParse<PieceShape>(line.Shape, ignoreCase: true, out var shape) && Enum.IsDefined(shape) && !char.IsAsciiDigit(line.Shape[0]),
                 $"pieces.json: {line.Item} can't have the shape \"{line.Shape}\".");
             Check(line.Material is "wood" or "stone", $"pieces.json: {line.Item} must be of wood or stone.");
@@ -1153,6 +1155,9 @@ public sealed partial class GameData
     }
 
     /// <summary>The first way to make something, or null.</summary>
+    /// <summary>How much something weighs in a pack. What is built or set up weighs less there than where it stands: as much as what it was made of.</summary>
+    public int Carried(ItemKind kind) => kind.Find.Made ? kind.Grams : _packed[kind.Index];
+    private readonly int[] _packed;
     public Recipe? RecipeFor(ItemKind kind) => Recipes.FirstOrDefault(r => r.Makes.Index == kind.Index);
 
     private static int Amount(int value, string name)

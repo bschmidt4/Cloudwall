@@ -410,6 +410,7 @@ public sealed partial class GameServer
             MessageType.Input when known => OnInput(player!, ref r),
             MessageType.Dig when known => OnDig(player!, ref r),
             MessageType.Place when known => OnPlace(player!, ref r),
+            MessageType.StandUp when known => OnStandUp(player!, ref r),
             MessageType.TakeDown when known => OnTakeDown(player!, ref r),
             MessageType.Mend when known => OnMend(player!, ref r),
             MessageType.Inspect when known => OnInspect(player!, ref r),

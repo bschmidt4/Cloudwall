@@ -192,6 +192,9 @@ public sealed class CraftPilot : IPilot
                     _session.Craft(RecipeFor("workbench"), 1);
                 if (waited == 100)
                     Picture = "making";
+                // It is made into the pack, and set up out of the hand, wherever there is room for it.
+                if (waited > 30 && waited % 20 == 0)
+                    _session.StandBrought(_yaw + waited / 20);
                 if (Of(ObjectKind.Bench).FirstOrDefault() is not { Resting: true } bench)
                     break;
                 Next("made a workbench");

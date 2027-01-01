@@ -78,9 +78,10 @@ public static class FirstSteps
             if (foundations.Count == 0 || data.Pieces.Any(p => p.OnLand && p.Shape is not (PieceShape.Foundation or PieceShape.Chest or PieceShape.Hatch or PieceShape.Bed) && Knows(p.Item)))
                 return "";
             if (!foundations.Any(Knows))
-                return $"Stand at a workbench and press E. A {foundations[0].Name.ToLowerInvariant()} is the first piece of a house";
-            return session.Builds?.Count > 0 || foundations.Find(f => f.Index == session.Shoulder) is not { } carried ? ""
-                : $"Carry the {carried.Name.ToLowerInvariant()} to where you want to live, away from where new players arrive, and click to build it";
+                return session.Pack.CountOf(bench.Index) > 0 && !session.Objects.Values.Any(o => o.Kind == ObjectKind.Bench) && !session.God ? "Take the workbench in hand with the keys 1 to 8, and click to set it up"
+                    : $"Press B to choose what to build, or make it at a workbench. A {foundations[0].Name.ToLowerInvariant()} is the first piece of a house";
+            return session.Builds?.Count > 0 || session.God || foundations.Find(f => session.Pack.CountOf(f.Index) > 0) is not { } carried ? ""
+                : $"Go to where you want to live, away from where new players arrive, take the {carried.Name.ToLowerInvariant()} in hand, and click to build it";
         }
         string Missing(Recipe r) => string.Join(" and ", r.Needs.Select(n => (n.Kind, Left: n.Count - session.Pack.CountOf(n.Kind.Index))).Where(n => n.Left > 0)
             .Select(n => $"{n.Left} more {n.Kind.Name.ToLowerInvariant()}{(n.Left > 1 ? n.Kind.Name.EndsWith("ch") ? "es" : "s" : "")}"));

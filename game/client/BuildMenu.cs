@@ -57,14 +57,22 @@ public static class Designs
     }
 }
 
-/// <summary>Where players choose what to build an airship of, see what their ship is like so far, and keep whole ships as designs.</summary>
+/// <summary>What is together in the build menu.</summary>
+public enum BuildTab { Wood, Stone, Furnishings, Vehicles, Airships }
+
+/// <summary>Where players choose what to build: houses, what stands in and around them, what they ride on, and airships. For those, it also shows what their ship is like so far, and keeps whole ships as designs.</summary>
 public partial class BuildMenu(ClientSession session, BuildView build) : PanelContainer
 {
     private static readonly Color Enough = Skin.Bright with { A = 0.7f }, Short = new(1f, 0.45f, 0.36f), Good = Skin.Good;
     /// <summary>How close to a ship of theirs someone has to be for it to be the one that is meant.</summary>
     private const float Near = 30f;
 
-    private readonly List<(PieceKind Kind, Label Cost)> _cards = [];
+    private const int Columns = 8, WideColumns = 11;
+
+    private readonly List<(ItemKind Kind, Label Cost)> _cards = [];
+    private readonly Dictionary<BuildTab, (Button Button, GridContainer Grid)> _tabs = [];
+    private readonly Label _hint = Small("");
+    private readonly VBoxContainer _ships = new() { CustomMinimumSize = new Vector2(346f, 0f) };
     private readonly Label _ship = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(0f, 128f) }, _told = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
     private readonly VBoxContainer _designs = new() { SizeFlagsHorizontal = SizeFlags.ExpandFill };
     private readonly LineEdit _name = new() { Name = "DesignName", PlaceholderText = "Name of the design", MaxLength = ShipDesign.LongestName, SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -97,7 +105,9 @@ public partial class BuildMenu(ClientSession session, BuildView build) : PanelCo
         Visible = false;
         Skin.Glass(this, 24f);
         (GrowHorizontal, GrowVertical) = (GrowDirection.Both, GrowDirection.Both);
-        SetAnchorsAndOffsetsPreset(LayoutPreset.Center);
+        // The top stays where it is, so that the tabs don't move away from under the mouse when one holds more than another.
+        SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop);
+        (AnchorTop, AnchorBottom, GrowVertical) = (0.09f, 0.09f, GrowDirection.End);
         var both = new HBoxContainer();
         both.AddThemeConstantOverride("separation", 26);
         AddChild(both);
@@ -105,20 +115,35 @@ public partial class BuildMenu(ClientSession session, BuildView build) : PanelCo
         var left = new VBoxContainer();
         left.AddThemeConstantOverride("separation", 10);
         both.AddChild(left);
-        left.AddChild(Head("Build an airship"));
-        var grid = new GridContainer { Columns = 8 };
-        grid.AddThemeConstantOverride("h_separation", 8);
-        grid.AddThemeConstantOverride("v_separation", 8);
-        left.AddChild(grid);
-        // What only ships have comes first, in the order in which one is built.
-        foreach (var kind in session.Data.Pieces.Where(k => k.OnShips && session.Data.RecipeFor(k.Item) != null).OrderBy(k => k.OnLand))
-            grid.AddChild(Card(kind));
-        var hint = Small("Begin with a keel on open ground. Everything else holds on to it. Pillars make masts, on any of nine points of a square: sails hang on them, and balloons go on top. The great sail and the tall triangle need two pillars. Each balloon lifts 300 kg.");
-        (hint.HorizontalAlignment, hint.CustomMinimumSize) = (HorizontalAlignment.Left, new Vector2(900f, 0f));
-        hint.AddThemeColorOverride("font_color", new Color(1f, 1f, 1f, 0.65f));
-        left.AddChild(hint);
+        left.AddChild(Head("Build"));
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 8);
+        left.AddChild(row);
+        foreach (var tab in Enum.GetValues<BuildTab>())
+        {
+            if (!On(tab).Any())
+                continue;
+            var button = new Button { Name = "Tab" + tab, Text = tab.ToString(), ToggleMode = true, FocusMode = FocusModeEnum.None };
+            button.Pressed += () =>
+            {
+                Sounds.Flat("ui-click");
+                Turn(tab);
+            };
+            row.AddChild(button);
+            var grid = new GridContainer { Columns = tab == BuildTab.Airships ? Columns : WideColumns };
+            grid.AddThemeConstantOverride("h_separation", 8);
+            grid.AddThemeConstantOverride("v_separation", 8);
+            left.AddChild(grid);
+            foreach (var kind in On(tab))
+                // Wooden pieces are on two of them, so only the first has the plain name.
+                grid.AddChild(Card(kind, tab));
+            _tabs[tab] = (button, grid);
+        }
+        _hint.HorizontalAlignment = HorizontalAlignment.Left;
+        _hint.AddThemeColorOverride("font_color", new Color(1f, 1f, 1f, 0.65f));
+        left.AddChild(_hint);
 
-        var right = new VBoxContainer { CustomMinimumSize = new Vector2(370f, 0f) };
+        var right = _ships;
         right.AddThemeConstantOverride("separation", 10);
         both.AddChild(right);
         right.AddChild(Head("Your ship"));
@@ -142,29 +167,72 @@ public partial class BuildMenu(ClientSession session, BuildView build) : PanelCo
         _designs.AddThemeConstantOverride("separation", 6);
         scroll.AddChild(_designs);
         right.AddChild(scroll);
+        Turn(_tabs.Keys.FirstOrDefault());
     }
 
-    private Button Card(PieceKind kind)
+    /// <summary>What can be built that belongs on a tab, in the order in which it is shown.</summary>
+    private IEnumerable<ItemKind> On(BuildTab tab)
     {
+        var pieces = session.Data.Pieces.Where(k => session.Data.RecipeFor(k.Item) != null);
+        var stands = session.Data.Items.Where(k => k.Stands != null && session.Data.RecipeFor(k) != null);
+        static bool Inside(PieceKind k) => k.OnLand && k.Shape is PieceShape.Chest or PieceShape.Bed or PieceShape.Hatch or PieceShape.Post;
+        static bool Still(ItemKind k) => k.Stands is ObjectKind.Bench or ObjectKind.Campfire;
+        return tab switch
+        {
+            BuildTab.Wood => pieces.Where(k => k.OnLand && !Inside(k) && k.Material == PieceMaterial.Wood).Select(k => k.Item),
+            BuildTab.Stone => pieces.Where(k => k.OnLand && !Inside(k) && k.Material == PieceMaterial.Stone).Select(k => k.Item),
+            BuildTab.Furnishings => stands.Where(Still).Concat(pieces.Where(Inside).Select(k => k.Item)),
+            BuildTab.Vehicles => stands.Where(k => !Still(k)),
+            // What only ships have comes first, in the order in which one is built.
+            _ => pieces.Where(k => k.OnShips && !Inside(k)).OrderBy(k => k.OnLand).Select(k => k.Item),
+        };
+    }
+
+    private void Turn(BuildTab tab)
+    {
+        foreach (var (which, (button, grid)) in _tabs)
+        {
+            button.SetPressedNoSignal(which == tab);
+            grid.Visible = which == tab;
+        }
+        _ships.Visible = tab == BuildTab.Airships;
+        _hint.CustomMinimumSize = new Vector2((tab == BuildTab.Airships ? Columns : WideColumns) * 124f - 8f, 0f);
+        _hint.Text = tab switch
+        {
+            BuildTab.Wood or BuildTab.Stone => "Begin with a foundation on open ground, away from where new players arrive. Everything else holds on to it. What you choose is made where you click, out of what is in your pack.",
+            BuildTab.Furnishings => "A workbench and a campfire stand on level ground. Chests, beds and mooring posts stand on a floor, and a hatch leads down to a cellar of your own.",
+            BuildTab.Vehicles => "Carts and cannons stand on level ground. Boats can be set down on land as well, and pushed into the water.",
+            _ => "Begin with a keel on open ground. Everything else holds on to it. Pillars make masts, on any of nine points of a square: sails hang on them, and balloons go on top. The great sail and the tall triangle need two pillars. Each balloon lifts 300 kg. Chests and beds can go aboard too.",
+        };
+    }
+
+    private Button Card(ItemKind item, BuildTab tab)
+    {
+        var kind = session.Data.PieceOf(item);
         // Without focus, or the space bar would press the last one again.
-        var card = new Button { ThemeTypeVariation = "Card", Name = "Piece_" + kind.Item.Id, CustomMinimumSize = new Vector2(116f, 128f), FocusMode = FocusModeEnum.None };
+        var card = new Button { ThemeTypeVariation = "Card", Name = (tab == BuildTab.Airships && kind is { OnLand: true } ? "Ship_" : "Piece_") + item.Id, CustomMinimumSize = new Vector2(116f, 128f), FocusMode = FocusModeEnum.None };
         card.Pressed += () =>
         {
-            build.Choose(kind);
+            if (kind != null)
+                build.Choose(kind);
+            else
+                build.Choose(item);
             Closed?.Invoke();
         };
         var box = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.Center };
         box.SetAnchorsPreset(LayoutPreset.FullRect);
         box.AddThemeConstantOverride("separation", -2);
         var picture = new ItemPicture { CustomMinimumSize = new Vector2(46f, 46f), SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
-        picture.Show(kind.Item, kind.Item.Color);
+        picture.Show(item, item.Color);
         box.AddChild(picture);
-        box.AddChild(Small(kind.Item.Name, 13));
-        box.AddChild(Small(kind.Lift > 0 ? $"{kind.Item.Grams / 1000} kg, lifts {kind.Lift}" : $"{kind.Item.Grams / 1000} kg", 12));
+        box.AddChild(Small(item.Name, 13));
+        // Only ships have to lift what they are made of.
+        if (tab == BuildTab.Airships)
+            box.AddChild(Small(kind!.Lift > 0 ? $"{item.Grams / 1000} kg, lifts {kind.Lift}" : $"{item.Grams / 1000} kg", 12));
         var cost = Small("", 12);
         box.AddChild(cost);
         card.AddChild(box);
-        _cards.Add((kind, cost));
+        _cards.Add((item, cost));
         return card;
     }
 
@@ -196,8 +264,8 @@ public partial class BuildMenu(ClientSession session, BuildView build) : PanelCo
     {
         foreach (var (kind, cost) in _cards)
         {
-            cost.Text = string.Join(", ", session.Data.RecipeFor(kind.Item)!.Needs.Select(n => $"{n.Count} {n.Kind.Name.ToLowerInvariant()}"));
-            cost.AddThemeColorOverride("font_color", build.Lacks([kind]).Count == 0 ? Enough : Short);
+            cost.Text = string.Join(", ", session.Data.RecipeFor(kind)!.Needs.Select(n => $"{n.Count} {n.Kind.Name.ToLowerInvariant()}"));
+            cost.AddThemeColorOverride("font_color", build.Lacks(kind).Count == 0 ? Enough : Short);
         }
         var ship = Ship;
         _ship.Text = ship == null ? "None of your ships is near. Choose a keel to begin one." : string.Join('\n', Describe(ship, session.Data));

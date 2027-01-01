@@ -37,9 +37,10 @@ public sealed partial class BuildTests
         ann.TakeBench(AddBench(s, Start + new Vector3(0, 0, -1.5f)));
         s.Run(10);
         Assert.Null(BenchIn(s));
-        ann.PutDown();
+        Assert.Equal(1, Has(ann, "workbench"));
+        Assert.True(ann.StandBrought(0f));
         s.Run(60);
-        Assert.Null(ann.Shoulder);
+        Assert.Equal(0, Has(ann, "workbench"));
         Assert.NotNull(BenchIn(s));
         Assert.DoesNotContain(s.Objects.Ids, i => s.Objects.FormOf(i)!.Value.Kind == ObjectKind.Drop);
     }
@@ -215,8 +216,7 @@ public sealed partial class BuildTests
             s.Run(10);
         }
         Assert.Equal([BuildProblem.Private], refused);
-        Assert.Null(ben.Shoulder);
-        Assert.NotNull(ann.Shoulder);
+        Assert.Equal((0, 1), (Has(ben, "workbench"), Has(ann, "workbench")));
     }
 
     [Fact]

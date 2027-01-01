@@ -371,8 +371,8 @@ public partial class CraftView(ClientSession session) : PanelContainer
     /// <summary>Whether nothing else is being made. More of the same is fine.</summary>
     private bool Free(Pick pick) => session.Making is not { } making || pick.Recipe != null && making.Recipe == pick.Recipe;
 
-    /// <summary>How many can be made at once. What stands there afterwards is made one by one.</summary>
-    private int Most(Pick pick) => pick.Recipe is not { Makes.Stands: null } recipe ? 1 : session.God ? Crafting.MostAtOnce : Math.Clamp(recipe.Needs.Min(n => Have(n.Kind) / n.Count), 1, Crafting.MostAtOnce);
+    /// <summary>How many can be made at once.</summary>
+    private int Most(Pick pick) => pick.Recipe is not { } recipe ? 1 : session.God ? Crafting.MostAtOnce : Math.Clamp(recipe.Needs.Min(n => Have(n.Kind) / n.Count), 1, Crafting.MostAtOnce);
 
     /// <summary>Keeps track of the bench, and shows the latest while open.</summary>
     /// <param name="now">The clock the session is polled with.</param>
@@ -562,7 +562,7 @@ public partial class CraftView(ClientSession session) : PanelContainer
         _many.Text = $"{_count}";
         _less.Disabled = _count <= 1;
         _more.Disabled = _most.Disabled = !can || _count >= most;
-        _less.Visible = _more.Visible = _most.Visible = _many.Visible = _pick.Recipe is { Makes.Stands: null };
+        _less.Visible = _more.Visible = _most.Visible = _many.Visible = _pick.Recipe != null;
         _make.Text = _pick.Slot >= 0 ? "Repair" : "Make";
         _make.Disabled = !can || !Free(_pick);
     }

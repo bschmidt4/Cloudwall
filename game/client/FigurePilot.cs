@@ -121,10 +121,10 @@ public sealed class FigurePilot : IPilot
                 foreach (int w in Take("stone_hammer"))
                     yield return w;
                 _session.TakeDown(plain.Id);
-                foreach (int w in Until(() => On(old) == null && _session.OnShoulder.Item != 0, $"the plain {old} is down"))
+                foreach (int w in Until(() => On(old) == null && _session.Brought >= 0, $"the plain {old} is down"))
                     yield return w;
-                _session.PutDown();
-                foreach (int w in Until(() => _session.OnShoulder.Item == 0, "that lies there"))
+                _session.DropItem(Math.Max(0, _session.Brought), 1);
+                foreach (int w in Until(() => _session.Brought < 0, "that lies there"))
                     yield return w;
             }
             var part = Rolled(id, ShipDeed.None, 5);

@@ -119,11 +119,12 @@ public sealed class BuildPilot : IPilot
                 yield return w;
             GoTo(_spot + new NVector3(-3, 0, 0));
             Give("hatch");
-            foreach (int w in Until(() => _session.Shoulder != null, "it has a hatch"))
+            foreach (int w in Until(() => _session.Brought >= 0, "it has a hatch"))
                 yield return w;
+            _session.Hold(Math.Max(0, _session.Brought));
             _session.PlaceHatch(_spot);
         }
-        foreach (int w in Until(() => _session.Terrain!.Cellars.Count(c => !c.Natural) == 1 && _session.Shoulder == null, "there is a cellar", 600))
+        foreach (int w in Until(() => _session.Terrain!.Cellars.Count(c => !c.Natural) == 1 && _session.Brought < 0, "there is a cellar", 600))
             yield return w;
         Next("dug a cellar");
 
@@ -191,15 +192,13 @@ public sealed class BuildPilot : IPilot
             for (int i = 0; i < 3 && !float.IsFinite(_session.Terrain!.HeightAt(middle.X + aside.X, middle.Z + aside.Z)); i++)
                 aside = new NVector3(aside.Z, 0, -aside.X);
             GoTo(middle + aside);
-            // Jumping away drops whatever was carried.
-            foreach (int w in Until(() => _session.Shoulder == null, "its hands are free"))
-                yield return w;
-            Give(piece.Item);
-            foreach (int w in Until(() => _session.Shoulder != null, $"it has {piece.Item}"))
+            if (_session.Brought < 0)
+                Give(piece.Item);
+            foreach (int w in Until(() => _session.Brought >= 0, $"it has {piece.Item}"))
                 yield return w;
             yield return 3;
-            _session.Place(site);
-            for (int i = 0; i < 24 && _session.Shoulder != null; i++)
+            _session.PlaceBrought(site);
+            for (int i = 0; i < 24 && _session.Brought >= 0; i++)
                 yield return 1;
             aside = new NVector3(aside.Z, 0, -aside.X);
         }
@@ -322,6 +321,9 @@ public sealed class BuildPilot : IPilot
         Give("wood_doorway");
         // At the edge of the floor in front
         (_yaw, Pitch) = (0f, -0.55f);
+        foreach (int w in Until(() => _session.Brought >= 0, "it has a doorway"))
+            yield return w;
+        _session.Hold(Math.Max(0, _session.Brought));
         yield return 45;
         Picture = "ghost";
         Click = true;
@@ -340,9 +342,9 @@ public sealed class BuildPilot : IPilot
         _session.Hold(Math.Max(0, Hammer()));
         yield return 5;
         _session.TakeDown(built.Id);
-        foreach (int w in Until(() => House.Pieces.Count == before && _session.Shoulder != null, "it is taken down again", 60))
+        foreach (int w in Until(() => House.Pieces.Count == before && _session.Brought >= 0, "it is taken down again", 60))
             yield return w;
-        _session.PutDown();
+        _session.DropItem(Math.Max(0, _session.Brought), 1);
     }
 
     private IEnumerable<int> Look()
@@ -355,10 +357,10 @@ public sealed class BuildPilot : IPilot
         Give("wood_foundation");
         yield return 20;
         _refused.Clear();
-        _session.Place(_session.Builds!.Snap(_session.Data.PieceOf(_session.Data.Find("wood_foundation"))!, Me + new NVector3(0, 0, -3), 0f, 0, _session.Terrain!)!.Value);
+        _session.PlaceBrought(_session.Builds!.Snap(_session.Data.PieceOf(_session.Data.Find("wood_foundation"))!, Me + new NVector3(0, 0, -3), 0f, 0, _session.Terrain!)!.Value);
         yield return 20;
         Check(_refused is [BuildProblem.Claimed], $"a stranger building was answered with {string.Join(", ", _refused)}");
-        _session.PutDown();
+        _session.DropItem(Math.Max(0, _session.Brought), 1);
         GoTo(_spot + new NVector3(1, 0, -5));
         yield return 20;
         _refused.Clear();

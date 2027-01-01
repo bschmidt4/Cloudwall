@@ -154,7 +154,7 @@ public sealed partial class FleetTests
     }
 
     [Fact]
-    public void A_keel_that_someone_carries_off_a_ship_onto_an_island_can_be_put_down_there()
+    public void A_figurehead_that_someone_carries_off_a_ship_onto_an_island_can_be_put_down_there()
     {
         var s = AboardTests.Start(null, seed: 4);
         s.Control = c => _keys.GetValueOrDefault(c);
@@ -162,7 +162,7 @@ public sealed partial class FleetTests
         var place = new Vector3(0f, island.Shape.GroundAt(0f, 0f) + 6f, 0f);
         var ship = Launch(s, island.Frame.PositionAt(s.Server.CurrentTick) + place, yaw: 0f);
         var ann = Aboard(s, ship, "ann", new(3f, 0.05f, 2f));
-        ann.GiveItem(Item("keel"), 1);
+        ann.GiveItem(Item("found_figurehead"), 1);
         s.Run(10);
         Assert.Equal(Burden.Shoulder, ann.Predicted.Burden);
         // Far enough off its side that it does not stay aboard
@@ -172,7 +172,7 @@ public sealed partial class FleetTests
         ann.PutDown();
         s.Run(10);
         Assert.Equal(Burden.None, ann.Predicted.Burden);
-        var keels = s.Objects.Ids.Where(id => s.Objects.ContentsOf(id)?.Any(i => i.Item == Item("keel")) == true).ToList();
-        Assert.True(keels.Count == 1 && s.Objects.FrameOf(keels[0]) == island.Id, $"{keels.Count} keels on {string.Join(" ", keels.Select(k => s.Objects.FrameOf(k)))}, not on {island.Id}, ship {ship.Id}, she is at {ann.Predicted.Position}");
+        var figures = s.Objects.Ids.Where(id => s.Objects.ContentsOf(id)?.Any(i => i.Item == Item("found_figurehead")) == true).ToList();
+        Assert.True(figures.Count == 1 && s.Objects.FrameOf(figures[0]) == island.Id, $"{figures.Count} on {string.Join(" ", figures.Select(k => s.Objects.FrameOf(k)))}, not on {island.Id}, ship {ship.Id}, she is at {ann.Predicted.Position}");
     }
 }

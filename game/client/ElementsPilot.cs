@@ -112,7 +112,7 @@ public sealed class ElementsPilot(ClientSession session, string role, Func<(Stri
             yield return 4;
         }
         yield return 20;
-        session.Craft(session.Data.RecipeFor(session.Data.Find("campfire")!)!, 1);
+        session.StandUp(_yaw, make: session.Data.Find("campfire")!);
         foreach (int w in Until(() => session.Objects.Values.Any(o => o.Kind == ObjectKind.Campfire), "there is a campfire", 25))
             yield return w;
         foreach (int w in Until(() => next() == null, "no lightning is on its way", 5))
@@ -179,7 +179,7 @@ public sealed class ElementsPilot(ClientSession session, string role, Func<(Stri
             yield return 4;
         }
         yield return 20;
-        session.Craft(session.Data.RecipeFor(session.Data.Find("campfire")!)!, 1);
+        session.StandUp(_yaw, make: session.Data.Find("campfire")!);
         foreach (int w in Until(() => session.Objects.Values.Any(o => o.Kind == ObjectKind.Campfire), "there is a campfire", 25))
             yield return w;
         var fire = session.Objects.Values.FirstOrDefault(o => o.Kind == ObjectKind.Campfire)?.Latest.Position.ToGodot() ?? Vector3.Zero;

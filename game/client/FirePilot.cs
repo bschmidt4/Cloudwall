@@ -38,6 +38,13 @@ public sealed class FirePilot : IPilot
     private Vitals Me => _session.Vitals ?? new Vitals();
     private double Tick => _session.ServerTick(_clock);
     private float Time => _session.DayTimeAt(Tick) ?? -1f;
+    /// <summary>Makes a campfire beside them, and tries other ways around them as long as there is no room for it.</summary>
+    private void MakeFire(int waited)
+    {
+        if (waited % 20 == 10 && !_session.Objects.Values.Any(o => o.Kind == ObjectKind.Campfire && NVector3.Distance(o.Latest.Position, _session.Here) < 5f))
+            _session.StandUp(_yaw + waited / 20 * MathF.PI / 2f, make: _session.Data.Items.First(i => i.Stands == ObjectKind.Campfire));
+    }
+
     private RemoteObject? Fire => _session.Objects.Values.FirstOrDefault(o => o.Kind == ObjectKind.Campfire);
     private ushort Item(string id) => _session.Data.Find(id)!.Index;
     private Landmark Find(string name) => _session.Terrain!.Land.Starts.Concat(_session.Terrain.Land.Places).First(p => p.Name == name);
@@ -134,8 +141,10 @@ public sealed class FirePilot : IPilot
                 Next();
                 break;
             case 6 when waited > 20:
-                _session.Craft(_session.Data.RecipeFor(_session.Data.Items.First(i => i.Stands == ObjectKind.Campfire))!, 1);
                 Next();
+                break;
+            case 7 when Fire == null:
+                MakeFire(waited);
                 break;
             case 7 when Fire is { Resting: true } fire:
                 Next($"fire at {Time:0.00} for {fire.SecondsLeft(Tick):0}s");
@@ -247,8 +256,8 @@ public sealed class FirePilot : IPilot
             _session.GiveItem(Item("branch"), 4);
             _session.SkipTime((views[view].Time - Time + 1f) % 1f);
         }
-        if (waited == 30 && (view == 0 || view > 2))
-            _session.Craft(_session.Data.RecipeFor(_session.Data.Items.First(i => i.Stands == ObjectKind.Campfire))!, 1);
+        if (waited is > 25 and < 200 && (view == 0 || view > 2))
+            MakeFire(waited);
         if (waited == 240)
             Picture = $"fire-{view}-{views[view].Place.ToLowerInvariant()}";
         if (waited > 243)

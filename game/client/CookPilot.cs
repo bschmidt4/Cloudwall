@@ -95,7 +95,7 @@ public sealed class CookPilot(ClientSession session, string role, Action<Key> pr
                 Next();
                 break;
             case 1 when waited > 30:
-                session.Craft(session.Data.RecipeFor(session.Data.Items.First(i => i.Stands == ObjectKind.Campfire))!, 1);
+                session.StandUp(0f, make: session.Data.Items.First(i => i.Stands == ObjectKind.Campfire));
                 Next();
                 break;
             case 2 when Fire != null:

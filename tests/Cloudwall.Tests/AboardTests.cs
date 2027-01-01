@@ -1,6 +1,7 @@
 using System.Numerics;
 using Cloudwall.Server;
 using Cloudwall.Shared;
+using Cloudwall.Shared.Building;
 using Cloudwall.Shared.Items;
 using Cloudwall.Shared.Net;
 using Cloudwall.Shared.Sim;
@@ -293,14 +294,17 @@ public sealed class AboardTests : IDisposable
         var ann = s.Join("Ann");
         var island = First(s);
         s.Server.PutAboard(ann.LocalId, island.Id, Open(island.Shape));
-        foreach (var (id, count) in new[] { ("branch", 40), ("stone", 40), ("berries", 5), ("plank", 20) })
+        foreach (var (id, count) in new[] { ("branch", 20), ("stone", 8), ("berries", 5), ("plank", 8) })
             ann.GiveItem(Item(id), (ushort)count);
         s.Run(20);
+        var refused = new List<BuildProblem>();
+        ann.BuildRefused += refused.Add;
         foreach (string made in new[] { "campfire", "workbench" })
         {
-            ann.Craft(Real.Recipes.First(r => r.Makes.Id == made), 1);
-            s.Run(400);
+            ann.StandUp(0f, make: Real.Find(made));
+            s.Run(40);
         }
+        Assert.Equal([BuildProblem.NotAboard], refused);
         Assert.DoesNotContain(s.Objects.Ids, id => s.Objects.FormOf(id)!.Value.Kind == ObjectKind.Bench);
         var fire = ann.Objects.Values.Single(o => o.Kind == ObjectKind.Campfire);
         Assert.Equal(island.Id, fire.Frame);

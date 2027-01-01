@@ -1026,8 +1026,8 @@ public sealed class ClientSession : IDisposable
     }
 
     /// <summary>Builds what is on the shoulder.</summary>
-    /// <param name="make">A piece of a ship to be made of what is in the pack instead.</param>
-    /// <param name="fromHand">Whether it is something small in hand.</param>
+    /// <param name="make">A piece to be made of what is in the pack instead.</param>
+    /// <param name="fromHand">Whether it is in hand.</param>
     public void Place(in Site site, PieceKind? make = null, bool fromHand = false)
     {
         _writer.Begin(MessageType.Place).VarUInt(site.Building);
@@ -1043,6 +1043,18 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
+    /// <summary>Sets up what is in hand in front of the player. See <see cref="Standing"/>.</summary>
+    /// <param name="make">What to make out of the pack and set up instead.</param>
+    public void StandUp(float yaw, float ahead = Standing.Nearest, float turned = 0f, ItemKind? make = null)
+    {
+        _writer.Begin(MessageType.StandUp).Bool(make != null);
+        _writer.UInt16(make?.Index ?? Pack.Slots[Hand].Item);
+        _writer.Single(yaw);
+        _writer.Single(ahead);
+        _writer.Single(turned);
+        _net.Send(0, _writer.Span, Delivery.Reliable);
+    }
+
     /// <summary>Wakes the figurehead of the ship that the player steers.</summary>
     public void WakeFigure()
     {
@@ -1050,8 +1062,44 @@ public sealed class ClientSession : IDisposable
         _net.Send(0, _writer.Span, Delivery.Reliable);
     }
 
-    /// <summary>Digs a cellar with the hatch that is on the shoulder. Its stairs start here.</summary>
-    public void PlaceHatch(Vector3 at) => Place(new Site(0, default, at));
+    /// <summary>Digs a cellar with the hatch that is in hand or chosen. Its stairs start here.</summary>
+    public void PlaceHatch(Vector3 at, PieceKind? make = null) => Place(new Site(0, default, at), make, fromHand: make == null);
+
+    /// <summary>For automated checks, which slot of those at hand holds something that can be built, or -1.</summary>
+    public int Brought
+    {
+        get
+        {
+            for (int i = 0; i < Pack.HandSlots; i++)
+                if (Pack.KindIn(i) is { Found: false } kind && Data.PieceOf(kind) != null)
+                    return i;
+            return -1;
+        }
+    }
+
+    /// <summary>For automated checks, builds that, and goes back to what was in hand before.</summary>
+    public void PlaceBrought(in Site site)
+    {
+        int before = Hand;
+        if (Brought is >= 0 and var slot && slot != Hand)
+            Hold(slot);
+        Place(site, fromHand: true);
+        if (before != Hand)
+            Hold(before);
+    }
+
+    /// <summary>For automated checks, takes what stands by itself in hand and sets it up. False if there is none, or it has to come to hand first.</summary>
+    public bool StandBrought(float yaw)
+    {
+        int slot = Pack.Slots.ToList().FindIndex(s => !s.Empty && Data.Items[s.Item].Stands != null);
+        if (slot >= Pack.HandSlots)
+            MoveItem(slot, Hand, Pack.Slots[slot].Count);
+        if (slot is < 0 or >= Pack.HandSlots)
+            return false;
+        Hold(slot);
+        StandUp(yaw);
+        return true;
+    }
 
     private void AskPiece(MessageType type, uint id)
     {
@@ -1072,7 +1120,7 @@ public sealed class ClientSession : IDisposable
     public void Inspect(uint piece) => AskPiece(MessageType.Inspect, piece);
     /// <summary>Opens or closes a door, or opens a chest.</summary>
     public void UsePiece(uint piece) => AskPiece(MessageType.UsePiece, piece);
-    /// <summary>Takes a workbench onto the shoulder, or a campfire apart.</summary>
+    /// <summary>Takes a workbench along, or a campfire apart.</summary>
     public void TakeBench(uint id) => Ask(MessageType.TakeBench, id);
 
     /// <summary>Moves things between the pack and the open chest, or within the chest.</summary>
