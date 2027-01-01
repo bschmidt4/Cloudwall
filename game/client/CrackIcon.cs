@@ -21,10 +21,9 @@ public readonly record struct WorkSeen(WorkKey Key, CrackLook Look, float Done);
 public sealed partial class CrackIcon : Control
 {
     private const float Radius = 16f, BreakSeconds = 0.6f, HitSeconds = 0.25f;
-    /// <summary>It lets a little of the world through, all of it alike, and not more where its parts lie over each other.</summary>
-    private const float Solid = 0.8f;
-    private static readonly Color Black = new(0.05f, 0.05f, 0.05f), White = new(0.98f, 0.98f, 0.96f);
+    private static readonly Color Black = new(0.05f, 0.05f, 0.05f), White = Colors.White;
 
+    /// <summary>So that it comes and goes as one.</summary>
     private readonly CanvasGroup _whole = new() { FitMargin = 12f, ClearMargin = 12f };
     private readonly Node2D _face = new();
 
@@ -86,7 +85,7 @@ public sealed partial class CrackIcon : Control
         if (!Visible)
             return;
         float fade = _broken >= 0f ? 1f - Mathf.SmoothStep(0.4f, 1f, _broken / BreakSeconds) : 1f;
-        _whole.SelfModulate = new Color(1f, 1f, 1f, Solid * _alpha * fade);
+        _whole.SelfModulate = new Color(1f, 1f, 1f, _alpha * fade);
         bool moves = _hit < HitSeconds + 0.1f || _broken >= 0f || _alpha < 1f;
         _hit += step;
         if (_seen is { } seen && _done != seen.Done)
