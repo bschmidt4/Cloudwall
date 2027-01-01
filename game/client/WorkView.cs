@@ -67,7 +67,7 @@ public partial class WorkView(ClientSession session, Cuts? cuts = null, Func<uin
         if (session.FindPiece(id) is not var (_, building, piece, ship))
             return;
         if (worn >= 0.995f)
-            Broke?.Invoke(new WorkSeen(new WorkKey(Piece: id), LookOf(piece.Kind), 1f), by == session.LocalId);
+            Broke?.Invoke(new WorkSeen(new WorkKey(Piece: id), CrackLook.Block, 1f), by == session.LocalId);
         var on = ship?.PlacedAt(session.FrameNow, session.Frames) ?? default;
         var color = piece.Kind.Material == PieceMaterial.Stone ? Stone : Wood;
         if (by == 0)
@@ -228,7 +228,7 @@ public partial class WorkView(ClientSession session, Cuts? cuts = null, Func<uin
             var known = _pieces.GetValueOrDefault(piece.Id);
             string name = piece.Kind.Item.Name.ToLowerInvariant();
             if (known.Worn >= 0.01f && RaidRules.Harm(breaker, piece.Kind) > 0f)
-                Seen = new WorkSeen(new WorkKey(Piece: piece.Id), LookOf(piece.Kind), known.Worn);
+                Seen = new WorkSeen(new WorkKey(Piece: piece.Id), CrackLook.Block, known.Worn);
             Prompt = RaidRules.Harm(breaker, piece.Kind) <= 0f
                 ? piece.Kind.Material == PieceMaterial.Stone ? $"Only a pick or fire powder breaks the {name}" : $"Only an axe or fire powder breaks the {name}"
                 : $"Left click: break the {name}"
@@ -298,7 +298,6 @@ public partial class WorkView(ClientSession session, Cuts? cuts = null, Func<uin
 
     private WorkSeen? Done(WorkKey key, CrackLook look) => _progress.TryGetValue((key.Prop, key.Object, key.Rock), out var known) ? new WorkSeen(key, look, known.Struck.Progress) : null;
 
-    private static CrackLook LookOf(PieceKind kind) => kind.Material == PieceMaterial.Stone ? CrackLook.Block : CrackLook.Boards;
 
     public override void _Process(double delta)
     {
