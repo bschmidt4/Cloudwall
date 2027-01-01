@@ -253,15 +253,15 @@ public sealed partial class GameServer
     }
 
     /// <summary>Puts something large down on the deck, where someone lets go of it.</summary>
-    private void SetDownAboard(ServerPlayer p, Ship ship, ObjectForm form, ItemStack[] contents)
+    private uint SetDownAboard(ServerPlayer p, Ship ship, ObjectForm form, ItemStack[] contents)
     {
         if (form.Kind == ObjectKind.Drop || DeckUnder(ship, p.World) is not { } deck)
         {
             LetFall(ship.Id, p.World, contents);
-            return;
+            return 0;
         }
         var pose = new ObjectPose(deck + new Vector3(0f, form.Radius, 0f), Quaternion.CreateFromYawPitchRoll(FacingOf(p), MathF.PI / 2f, 0f));
-        Objects!.AddAboard(ship.Id, Under(ship).ToLocal(pose), form, contents);
+        return Objects!.AddAboard(ship.Id, Under(ship).ToLocal(pose), form, contents);
     }
 
     // --- Saving ---------------------------------------------------------------------------------

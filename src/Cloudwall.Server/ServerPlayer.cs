@@ -225,6 +225,8 @@ internal sealed class ServerPlayer(int peer, uint id, string name, string key)
     /// <summary>What is on the shoulder, and the id it has in saves.</summary>
     public ItemStack Shoulder;
     public uint ShoulderId;
+    /// <summary>How far it was cut already, if it is a log.</summary>
+    internal (GameServer.Work? Work, List<Scar>? Scars) ShoulderCuts;
     /// <summary>The horse or boat they are on, with the load of the boat and the id it has in saves. Not for someone who only sits in one.</summary>
     public (ObjectForm Form, ItemStack[] Contents, uint Id)? Mount;
     /// <summary>What they fly on, or null.</summary>

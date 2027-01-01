@@ -175,6 +175,7 @@ public sealed partial class GameServer
             Objects.LeftFrom += (at, reach) => Unsettle(at, reach + 0.5f);
             Objects.Became += OnBecame;
             Objects.Became += FollowThrown;
+            Objects.Became += (old, next) => GiveCuts(next, TakeCuts(old));
         }
         else if (saved is { Objects.Count: > 0 })
             throw new InvalidDataException("This saved world has things lying around, which this kind of map can't hold.");

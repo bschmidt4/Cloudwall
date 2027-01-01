@@ -21,7 +21,7 @@ public sealed partial class GameServer
     /// <summary>Room for everything that one tree or boulder turns into.</summary>
     private const int MostPieces = 6;
 
-    private sealed class Work
+    internal sealed class Work
     {
         public float Done;
         public float? Notch;
@@ -207,6 +207,31 @@ public sealed partial class GameServer
         foreach (var (id, work) in _workedRock)
             if (CurrentTick - work.LastTick > WorkedTicks)
                 _workedRock.Remove(id);
+    }
+
+    /// <summary>What was done to a trunk or log so far, which goes along when it gets another number. It is taken off the old one.</summary>
+    private (Work? Work, List<Scar>? Scars) TakeCuts(uint id)
+    {
+        _workedObjects.Remove(id, out var work);
+        _scars.Remove((null, id), out var scars);
+        return (work, scars);
+    }
+
+    private void GiveCuts(uint id, (Work? Work, List<Scar>? Scars) cuts)
+    {
+        if (id == 0 || Objects?.FormOf(id) is not { IsWood: true })
+            return;
+        if (cuts.Work is { } work)
+        {
+            // However long it was carried, that is not forgotten.
+            work.LastTick = CurrentTick;
+            _workedObjects[id] = work;
+        }
+        if (cuts.Scars is not { } scars)
+            return;
+        _scars[(null, id)] = scars;
+        foreach (var p in _byPeer.Values)
+            UpdateScars(p);
     }
 
     private void StrikeProp(ServerPlayer p, PropId id, in Prop target, Vector3 forward, ItemKind tool, GatherRules rules)

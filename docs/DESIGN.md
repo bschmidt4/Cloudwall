@@ -73,7 +73,7 @@ This file records what has been decided. Change it when a decision changes.
 - **Cuts are real.** An axe takes a wedge out of a tree, trunk or log just where it hits, and a pick breaks flat pieces off boulders, which get smaller with each, and off cave walls. What flies off is small, and gone as soon as it lands. Everyone sees the same cuts, a felled trunk keeps its own, and boulders give their stones in three parts as they shrink. The server sends only where a tool went in (at most 24 per thing), and each client cuts the model itself. Hollows in cave walls are only for show, and are kept by whoever saw them being made.
 - Bark, cliffs, caves, ruins and building materials have real depth up close (parallax mapping), which costs next to nothing.
 - **Trees** take 6-10 axe hits. Every hit counts the same, and nothing marks where to hit: the user found that out of place. (`notchCounts` in the rules can bring back a spot that counts for more.)
-- **A felled tree topples away from whoever felled it**, as one physical trunk. Three more hits per log cut it into 2-4 logs and some branches, and 16 hits turn a log into 4 planks where it lies.
+- **A felled tree topples away from whoever felled it**, as one physical trunk. Three more hits per log cut it into 2-4 logs and some branches, and 16 hits turn a log into 4 planks where it lies. A half-cut log stays as it is, cuts and all, when someone carries it somewhere else.
 - **An axe cuts a log. Anything else, or bare hands, rolls it.**
 - **Boulders** take 4-16 pick hits and give 3-24 stones, both by size.
 - **Branches and stones** lying around are picked up by hand. They come back after some hours.

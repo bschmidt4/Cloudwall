@@ -66,6 +66,46 @@ public sealed class HaulTests
     }
 
     [Fact]
+    public void A_half_cut_log_stays_half_cut_when_someone_carries_it()
+    {
+        int whole = Strikes(carry: false);
+        Assert.InRange(whole, 3, 50);
+        Assert.Equal(whole, Strikes(carry: true));
+
+        // How many strikes it takes until the log is planks.
+        int Strikes(bool carry)
+        {
+            var s = new Session(Start());
+            ClientSession ann = s.Join("Ann", "axe"), ben = s.Join("Ben");
+            uint log = AddLog(s, Start() + new Vector3(0, 0, 1f));
+            s.Run(20);
+            int strikes = 0;
+            ann.Struck += _ => strikes++;
+            s.Until(() => strikes == 2, ann, s.Objects.PoseOf(log)!.Value.Position);
+            s.Run(40);
+            Assert.Equal(2, strikes);
+            if (carry)
+            {
+                ann.Lift(log);
+                s.Run(10);
+                Assert.Equal(Burden.Shoulder, ann.Predicted.Burden);
+                // Longer than a log is remembered that just lies there.
+                s.Server.CurrentTick += GatherRules.ForgetMinutes * 60 * SimConfig.TickRate + 100;
+                s.Run(40);
+                ann.PutDown();
+                s.Run(60);
+                uint now = Assert.Single(s.Objects.Ids, id => s.Objects.FormOf(id) == ObjectForm.Log);
+                Assert.NotEqual(log, now);
+                log = now;
+            }
+            Assert.Equal(2, ann.ScarsOf(log).Count);
+            Assert.Equal(ann.ScarsOf(log), ben.ScarsOf(log));
+            s.Until(() => s.Objects.FormOf(log) == null, ann, s.Objects.PoseOf(log)!.Value.Position);
+            return strikes;
+        }
+    }
+
+    [Fact]
     public void Hands_full_means_no_fighting_digging_or_running()
     {
         var s = new Session(Start());

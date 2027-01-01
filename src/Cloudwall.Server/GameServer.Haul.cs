@@ -75,6 +75,7 @@ public sealed partial class GameServer
     private void Shoulder(ServerPlayer p, in ItemStack item, uint id)
     {
         (p.Shoulder, p.ShoulderId) = (item, id);
+        p.ShoulderCuts = TakeCuts(id);
         p.State.Burden = Burden.Shoulder;
         p.LeftAMark = true;
         Learn(p, item.Item);
@@ -136,20 +137,23 @@ public sealed partial class GameServer
 
     private Placed Under(ushort frame) => Frames.At(frame, CurrentTick);
 
-    private void SetDown(ServerPlayer p, in ItemStack large)
+    /// <returns>Its number, or 0 if it fell or joined something.</returns>
+    private uint SetDown(ServerPlayer p, in ItemStack large)
     {
         var (form, contents) = Lying(large);
         // It stays on the ship that they just stepped off.
         var ship = _ships.GetValueOrDefault(p.State.Frame) ?? (p.State.Frame == 0 ? null : _ships.Values.FirstOrDefault(s => s.Frame.Contains(Under(s).ToLocal(p.World), alreadyAboard: true)));
         if (ship != null)
-            SetDownAboard(p, ship, form, contents);
-        else if (ShapeOf(p.State.Frame) != null && form.Kind == ObjectKind.Drop)
+            return SetDownAboard(p, ship, form, contents);
+        if (ShapeOf(p.State.Frame) != null && form.Kind == ObjectKind.Drop)
+        {
             Objects!.Cast(p.State.Frame, OnShoulder(p, 0.8f).Position, contents, Under(p.State.Frame).VelocityAt(p.World), Quaternion.CreateFromAxisAngle(Vector3.UnitY, FacingOf(p)), default);
-        else if (ShapeOf(p.State.Frame) != null)
+            return 0;
+        }
+        if (ShapeOf(p.State.Frame) != null)
             // A log just lies there.
-            Objects!.AddAboard(p.State.Frame, Under(p.State.Frame).ToLocal(OnShoulder(p, 0f) with { Position = p.World + new Vector3(0f, form.Radius, 0f) }), form, contents);
-        else
-            Objects!.Add(OnShoulder(p, 0.8f), resting: false, form, contents);
+            return Objects!.AddAboard(p.State.Frame, Under(p.State.Frame).ToLocal(OnShoulder(p, 0f) with { Position = p.World + new Vector3(0f, form.Radius, 0f) }), form, contents);
+        return Objects!.Add(OnShoulder(p, 0.8f), resting: false, form, contents);
     }
 
     /// <summary>Follows up on what a player's own movement did to their burden. Call after every step.</summary>
@@ -159,8 +163,8 @@ public sealed partial class GameServer
         {
             // Below this it is lost to the void in any case. What was thrown off must never be lost to a full world.
             Objects!.Forget(p.ShoulderId);
-            SetDown(p, p.Shoulder);
-            p.Shoulder = default;
+            GiveCuts(SetDown(p, p.Shoulder), p.ShoulderCuts);
+            (p.Shoulder, p.ShoulderCuts) = (default, default);
             // Beside a wall it slides down along them, which is nothing to be knocked over by.
             p.NextCrushTick = Math.Max(p.NextCrushTick, CurrentTick + CrushEveryTicks);
         }
