@@ -240,7 +240,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (_session.Pack.All[_session.Pack.SlotFor(WornOn.Charm) + which] is { Empty: false } charm && _session.Data.KindOf(charm) is { Charm: { } rule } kind)
                 _hud.Say($"{kind.Name}: {rule.Gives}", 2f);
         };
-        _session.Learned += gift => _hud.Say(Controls.Say($"{gift.Name}: {gift.Tells(_session.Data.Gifts!)}{(gift.Automatic ? "" : ". Press C")}").Replace(". ", ".\n"), args.Has("film") ? 3f : 14f);
+        _session.Learned += gift => _hud.Say(Controls.Say($"{gift.Name}: {gift.Tells(_session.Data.Gifts!)}{(gift.Automatic ? "" : ". Press G")}").Replace(". ", ".\n"), args.Has("film") ? 3f : 14f);
         _session.ToolBroke += tool => _hud.Say($"Your {tool.Name.ToLowerInvariant()} broke.");
         _session.Struck += struck =>
         {
@@ -425,6 +425,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "founder" or "recruit" or "defector" ? new ClanPilot(_session, role, _clan)
                     : role is "warden" or "culprit" ? new AdminPilot(_session, role, OnKey, () => _admin, () => _report, Prompt, () => _hud.News)
                     : role is "owner" or "raider" ? new RaidPilot(_session, role, Prompt)
+                    : role is "sneaker" or "dummy" ? new SneakPilot(_session, role == "sneaker", args.Get("dress", ""))
                     : role == "burner" ? new FlamePilot(_session)
                     : role is "gunner" or "mark" ? new GunPilot(_session, role, Prompt, _guns)
                     : role is "mage" or "foil" ? new MagicPilot(_session, role, Prompt, _magic)
@@ -1052,7 +1053,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         else if (key == Key.E && _snow.Act())
         {
         }
-        else if (key == Key.C && _session.GiftKind != null)
+        else if (key == Key.C)
+        {
+            _crouches = !_crouches;
+        }
+        else if (key == Key.G && _session.GiftKind != null)
         {
             if (_magic.WhyNot(_session.Predicted, _session.Powers.Gift, _session.PowerRests) is { } reason)
                 _hud.Say(reason, 2f);
@@ -1077,7 +1082,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (_session.Entities[id].Name == "" && (id != _greeter || _clock - _greetedAt > GreetSeconds))
                 _hud.Say("You offer to exchange names.");
         }
-        else if (key == Key.G && _session.ShortcutsAllowed)
+        else if (key == Key.Apostrophe && _session.ShortcutsAllowed)
         {
             foreach (var item in _session.Data.Items)
                 _session.GiveItem(item.Index, (item.Stack + 1) / 2);
@@ -1680,6 +1685,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private bool Typing => GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit;
 
     private bool _goesDown, _jumps;
+    /// <summary>Whether they stay low until they press it again.</summary>
+    private bool _crouches, _hurries;
+    /// <summary>How far the view has come down with them, from 0 to 1.</summary>
+    private float _cameraLow;
     /// <summary>How far bare hands get, as the server has it.</summary>
     private const float FistReach = 2.2f;
 
@@ -1708,8 +1717,15 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         else if (!_session.Predicted.Grounded)
             _goesDown = true;
         if (down) buttons |= _goesDown ? Buttons.Drop : Buttons.Drop | Buttons.Dodge;
-        if (Controls.Held(Key.Shift)) buttons |= Buttons.Sprint;
-        if (Controls.Held(Key.C)) buttons |= Buttons.Gift;
+        if (Controls.Held(Key.G)) buttons |= Buttons.Gift;
+        // Whoever begins to run, jumps or rolls is done with sneaking, and so is whoever does something that nobody can do down there.
+        var me = _session.Predicted;
+        bool hurries = Controls.Held(Key.Shift);
+        if (jumps || hurries && !_hurries || me.Climbing || me.Swimming || me.Gliding || me.Surfing || me.Dodge > 0 || me.Burden != Burden.None || me.Has(MoveFlags.Down))
+            _crouches = false;
+        _hurries = hurries;
+        if (_crouches) buttons |= Buttons.Crouch;
+        else if (hurries) buttons |= Buttons.Sprint;
         _guarding = Input.IsMouseButtonPressed(MouseButton.Right) && (_guarding || !_ignoreClick && Controlling && Guardable);
         if (lowers || _guarding && Controlling) buttons |= Buttons.Guard;
         if (Input.IsMouseButtonPressed(MouseButton.Left) && !_ignoreClick && Controlling && !_gestures.Open) buttons |= Buttons.Attack;
@@ -1925,7 +1941,8 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         // From higher up and further back while pulling a cart, or it would fill the view.
         _cameraLift = Mathf.MoveToward(_cameraLift, state.Burden switch { Burden.Cart => 1.4f, Burden.Horse => 1f, Burden.Team => 1.8f, Burden.Flyer => 1.1f, Burden.Helm => 1.3f, _ => Fights ? 0.45f : 0f }, (float)delta * 2.5f);
         _cameraDuel = Mathf.MoveToward(_cameraDuel, Fights ? 1f : 0f, (float)delta * 1.5f);
-        Vector3 head = _self.Position + new Vector3(0, 1.6f, 0);
+        _cameraLow = Mathf.Lerp(_cameraLow, state.Crouching ? 1f : 0f, 1f - Mathf.Exp(-7f * (float)delta));
+        Vector3 head = _self.Position + new Vector3(0, ArrowFlight.EyeHeight - ArrowFlight.Crouched * _cameraLow, 0);
         if (_steers != (state.Burden == Burden.Helm))
         {
             _steers = !_steers;

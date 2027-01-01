@@ -165,9 +165,9 @@ public sealed partial class GameServer
         var ball = p.Pack.UseUp(p.Hand) with { Count = 1 };
         PackChanged(p);
         Placed on = Frames.At(p.State.Frame, CurrentTick);
-        Vector3 feet = on.ToWorld(p.State.Position), from = ArrowFlight.Shoulder(feet, input.YawRadians);
-        if (_collision.Ray(ArrowFlight.Head(feet), from, out _))
-            from = ArrowFlight.Head(feet);
+        Vector3 feet = on.ToWorld(p.State.Position), from = ArrowFlight.Shoulder(feet, input.YawRadians, p.State.Crouching);
+        if (_collision.Ray(ArrowFlight.Head(feet, p.State.Crouching), from, out _))
+            from = ArrowFlight.Head(feet, p.State.Crouching);
         Vector3 way = CannonRules.Way(input.YawRadians, input.PitchRadians) * orb.Speed + on.VelocityAt(feet);
         double view = SeenBy(p);
         // Whoever has everything still keeps theirs, so what lies there afterwards is one too many.

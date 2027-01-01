@@ -45,7 +45,7 @@ public sealed partial class WorldCreatures
     private bool Hidden(Creature c, uint tick, Vector2 here, IReadOnlyList<Person> people)
     {
         foreach (var p in people)
-            if (p is { Safe: false, Glides: false, Elsewhere: false } && Vector2.Distance(p.Flat, here) < Springs * (1f - p.Hidden) && tick >= c.NextStrike && IsLevel(c, here, p))
+            if (p is { Safe: false, Glides: false, Elsewhere: false } && Seems(c, here, p) < Springs && tick >= c.NextStrike && IsLevel(c, here, p))
             {
                 Rouse(c, p, tick, here);
                 return true;

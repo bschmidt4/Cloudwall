@@ -99,12 +99,14 @@ public static partial class Locomotion
 {
     public const float WalkSpeed = 4.5f;
     public const float SprintSpeed = 7.5f;
+    /// <summary>How fast someone is who stays low.</summary>
+    public const float CrouchSpeed = 2.2f;
     public const float GroundAcceleration = 45f;
     public const float AirAcceleration = 12f;
     /// <summary>How fast someone who was knocked down comes to a stop.</summary>
     private const float SlideAcceleration = 9f;
     /// <summary>How soon they get anywhere with a weapon that is on its way or while they reel, and how soon they step into a blow.</summary>
-    private const float HeavyAcceleration = 16f, StepAcceleration = 60f;
+    private const float HeavyAcceleration = 16f, StepAcceleration = 60f, SkidAcceleration = 42f;
     public const float JumpSpeed = 8f;
     /// <summary>
     /// A jump still works this long after losing one's footing, and when pressed this long before landing. On uneven
@@ -247,6 +249,8 @@ public static partial class Locomotion
         bool sprinting = (input.Buttons & Buttons.Sprint) != 0 && move != Vector2.Zero && !s.Has(MoveFlags.Exhausted) && !s.Climbing && !loaded
             && s.Windup == 0 && s.Rests == 0 && s.Guarded == 0 && s.Dodge == 0 && !s.Gliding;
         s.Set(MoveFlags.Sprinting, sprinting);
+        // Also while they are hit or strike, or they would stand up in the middle of it.
+        s.Set(MoveFlags.Crouching, (given.Buttons & Buttons.Crouch) != 0 && !down && !sprinting && s is { Burden: Burden.None, Climbing: false, Swimming: false, Gliding: false, Surfing: false, Speared: 0, Rope: 0f, Dodge: 0, AirTicks: <= JumpGraceTicks } && !Items.Deed.Handless(s.Now));
 
         (float sin, float cos) = MathF.SinCos(input.YawRadians);
         // Yaw 0 looks along -Z, matching Godot.
@@ -362,6 +366,8 @@ public static partial class Locomotion
         // Whoever presses it during a strike rolls as soon as that is over.
         s.Set(MoveFlags.DodgeHeld, dodgeHeld && (!committed || s.Has(MoveFlags.DodgeHeld)));
         float speed = sprinting ? SprintSpeed * (1f + s.Fleet / 100f) * Quicker(s) : dazed ? WalkSpeed * 0.3f : s.Guarded > 0 ? WalkSpeed * 0.55f : s.Rests > 0 ? WalkSpeed * 0.15f : committed ? WalkSpeed * 0.35f : s.Windup > 0 ? WalkSpeed * (s.DrawTicks > 0 ? 0.5f : 0.75f) : WalkSpeed * Quicker(s);
+        if (s.Crouching)
+            speed = MathF.Min(speed, CrouchSpeed);
         bool road = s.Grounded && world.OnRoad(feet);
         Vector3 wish = direction * (speed * WadeFactor(depth) * s.PaceOn(road) * (road ? RoadSpeed : 1f));
         if (s.Under(Hex.Slowed) || s.Under(Hex.Heavy))
@@ -377,13 +383,17 @@ public static partial class Locomotion
             s.Facing = TurnTo(s.Facing, input.YawRadians, 7f * dt);
         // Whoever fights keeps looking at the other, whichever way they step. A weapon that is on its way can't be led after them.
         if (committed && s.Rests == 0)
-            s.Facing = TurnTo(s.Facing, input.YawRadians, s.Falls > 0 ? 0.05f : s.Windup <= 3 ? 1.6f : 0.3f);
+            s.Facing = TurnTo(s.Facing, input.YawRadians, s.Falls > 0 ? 0.05f : s.Strike.Runs() ? 0.12f : s.Windup <= 3 ? 1.6f : 0.3f);
         else if ((s.Windup > 0 || s.Guarded > 0) && s.Rests == 0)
             s.Facing = input.YawRadians;
         else if (s.Alert > 0 && !sprinting && s.Dodge == 0 && !dazed && !committed)
             s.Facing = TurnTo(s.Facing, input.YawRadians, 0.35f);
         s.Alert = s.SwingTicks > 0 && s.DrawTicks == 0 && s.Grounded && !sprinting && (committed || dazed || s.Guarded > 0) ? MoveState.AlertTicks : (byte)Math.Max(0, s.Alert - 1);
-        bool steps = s.Falls > 0 && s.Grounded && move.Y >= 0f && !s.Under(Hex.Rooted);
+        // Whoever strikes from a run goes on running until it lands, and can only turn a little.
+        bool dashes = committed && s.Rests == 0 && s.Strike.Runs() && !s.Under(Hex.Rooted);
+        if (dashes)
+            wish = Forward(s.Facing) * ((s.Falls > 0 ? s.Strike.Kind().Step : s.Strike.Kind().Runs) * WadeFactor(depth) * s.Pace);
+        bool steps = !dashes && s.Falls > 0 && s.Grounded && move.Y >= 0f && !s.Under(Hex.Rooted);
         if (steps)
             // Into the blow, and further for whoever walks ahead. A slash or a punch from standing doesn't, or it would carry someone right through what they go on striking.
             wish = Forward(s.Facing) * (s.Strike.Kind().Step * (move.Y > 0f ? 1f : s.Fists || s.Strike.IsSlash() ? 0f : 0.4f) * WadeFactor(depth) * s.Pace);
@@ -394,13 +404,22 @@ public static partial class Locomotion
 
         bool grounded = s.Grounded;
         Vector3 horizontal = Approach(new Vector3(s.Velocity.X, 0f, s.Velocity.Z), wish,
-            (down ? SlideAcceleration : Slips(s) ? SlipAcceleration : !grounded ? AirAcceleration : steps ? StepAcceleration : dazed || committed ? HeavyAcceleration : GroundAcceleration) * dt);
+            (down ? SlideAcceleration : Slips(s) ? SlipAcceleration : !grounded ? AirAcceleration : steps ? StepAcceleration : dashes ? GroundAcceleration : committed && s.Strike.Runs() ? SkidAcceleration : dazed || committed ? HeavyAcceleration : GroundAcceleration) * dt);
         float vertical = s.Velocity.Y;
         if (rushes)
             horizontal = Forward(s.Facing) * RushSpeed;
         // Nobody strikes themselves over the edge of an island.
         if (committed && grounded && horizontal.LengthSquared() > 0.04f && !world.Sweep(feet + Vector3.Normalize(horizontal) * 0.6f + new Vector3(0f, 0.3f, 0f), new Vector3(0f, -2.5f, 0f), out _))
             horizontal = default;
+
+        if (dashes && grounded && Leaves(s) is > 0 and var air && Lands(feet, Forward(s.Facing), s.Strike.Kind().Runs * air * dt, world))
+        {
+            // Just high enough to be down again when the blow lands
+            vertical = Gravity * frames.PullAt(s.Frame) * air * dt / 2f;
+            grounded = false;
+            s.AirTicks = byte.MaxValue;
+            s.JumpWait = 0;
+        }
 
         if (!grounded && TurnGlider(ref s, feet, jump, world, frames, tick))
             s.JumpWait = 0;
@@ -463,7 +482,7 @@ public static partial class Locomotion
             if (grounded && s.Under(Spell.Bounce) && falls < -6f)
                 // Back up, a little less high each time
                 (grounded, vertical) = (false, MathF.Min(22f, -falls * 0.8f));
-            if (!grounded && vertical is < 1f and > -MaxGrabSpeed && (input.Buttons & Buttons.Drop) == 0 && !loaded && TryGrab(ref s, feet, wall, direction, world))
+            if (!grounded && vertical is < 1f and > -MaxGrabSpeed && (input.Buttons & Buttons.Drop) == 0 && !loaded && !dashes && TryGrab(ref s, feet, wall, direction, world))
                 horizontal = new Vector3(vertical = 0f);
         }
 
@@ -508,6 +527,17 @@ public static partial class Locomotion
     }
 
     public const float DodgeSpeed = 9f;
+
+    /// <summary>For how many ticks someone is off the ground who jumps into a strike in this very moment, or 0.</summary>
+    private static int Leaves(in MoveState s)
+    {
+        int air = s.Strike.AirTicks(s.SwingTicks, s.Fists);
+        return air > 0 && s.Falls == 0 && s.Strike.LandTicks(s.SwingTicks) + 1 - s.Windup == air ? air : 0;
+    }
+
+    /// <summary>Whether there is ground where a jump ends, so that nobody leaps off an island by a blow.</summary>
+    private static bool Lands(Vector3 feet, Vector3 way, float far, ICollisionWorld world) =>
+        world.Sweep(feet + way * far + new Vector3(0f, 1f, 0f), new Vector3(0f, -4f, 0f), out _);
 
     /// <summary>A roll, head first the way it goes.</summary>
     private static void StartDodge(ref MoveState s, Vector3 direction)
@@ -576,7 +606,7 @@ public static partial class Locomotion
     /// </summary>
     private static bool UpdateWeapon(ref MoveState s, in PlayerInput input, bool free, Strike? asks)
     {
-        bool follows = s.Rests > 0 && s.Strike == Strike.Slash, lands = false, held = CoolDown(ref s, input);
+        bool follows = s.Rests > 0 && s.Strike is Strike.Slash or Strike.Sweep, lands = false, held = CoolDown(ref s, input);
         s.Set(MoveFlags.AttackHeld, false);
         if (!free || s.Guarded > 0)
             (s.Windup, s.Falls, s.Next) = (0, 0, 0);
@@ -604,12 +634,14 @@ public static partial class Locomotion
                 var next = (Strike)(s.Next - 1);
                 // Whoever goes on slashing at once does it from the side where the weapon is by now.
                 s.Strike = next == Strike.Slash && follows ? Strike.Backslash : next;
+                if (Runs(s, input))
+                    s.Strike = next.FromRun(s.Fists);
                 (s.Next, s.Windup) = (0, 1);
             }
         }
         if (lands)
         {
-            s.Set(MoveFlags.Heavy, s.Strike == Strike.Overhead && !s.Has(MoveFlags.Exhausted));
+            s.Set(MoveFlags.Heavy, s.Strike.Base() == Strike.Overhead && !s.Has(MoveFlags.Exhausted));
             s.Windup = 0;
             s.Rests = s.AttackCooldown = s.Strike.RestTicks(s.SwingTicks);
             s.Spend(s.Strike.CostWith(s.SwingTicks));
@@ -619,6 +651,9 @@ public static partial class Locomotion
         s.Set(MoveFlags.Winding, s.Windup > 0);
         return lands;
     }
+
+    /// <summary>Whether someone runs as fast as it takes to strike out of it. It is no matter if they let go of the way ahead in that very moment.</summary>
+    private static bool Runs(in MoveState s, in PlayerInput input) => (s.Has(MoveFlags.Sprinting) || (input.Buttons & Buttons.Sprint) != 0 && !s.Has(MoveFlags.Exhausted)) && s is { Grounded: true, Burden: Burden.None } && new Vector2(s.Velocity.X, s.Velocity.Z).Length() > SprintSpeed * 0.75f * s.Pace;
 
     /// <summary>Holding the button draws a bow, and letting go shoots. The guard button lowers it without a shot.</summary>
     private static bool UpdateBow(ref MoveState s, in PlayerInput input, bool free)

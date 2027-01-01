@@ -55,7 +55,7 @@ public partial class UiShow(LaunchArgs args, Action<Node> show, Action<string, s
         await Snap("04-keys");
         await Type(Key.Slash);
         for (int i = 0; i < 3; i++)
-            await Type(Key.G);
+            await Type(Key.Apostrophe);
         await Type(Key.Key2);
         await Wait(1);
         await Snap("05-world");

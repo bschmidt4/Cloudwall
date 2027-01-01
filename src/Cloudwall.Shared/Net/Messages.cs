@@ -416,7 +416,7 @@ public readonly record struct BlowNews(uint By, uint ByCreature, uint Target, ui
     }
 
     public static BlowNews Read(ref PacketReader r) =>
-        new(r.VarUInt(), r.VarUInt(), r.VarUInt(), r.VarUInt(), (BlowResult)r.Byte(), r.Byte() is < 4 and var strike ? (Strike)strike : null);
+        new(r.VarUInt(), r.VarUInt(), r.VarUInt(), r.VarUInt(), (BlowResult)r.Byte(), r.Byte() is <= (byte)Sim.Strike.Leap and var strike ? (Strike)strike : null);
 }
 
 public enum DeathCause : byte { Void, Drowned, Starved, Thirst, Cold, Heat, Slain, Fell, Crushed, Poison, Boar, Wolf, Bear, Scorpion, Crawler, Lost, Blast, Cat, Toad, Lizard, Lightning, Rock, Sand, Ash, Guard, Bandit, Burnt, Warrior, Stone, Mimic }

@@ -65,12 +65,12 @@ public static partial class Locomotion
     }
 
     /// <summary>Where a hook would hold on if someone threw it now, or null.</summary>
-    public static (Vector3 At, ushort Frame)? HookFrom(Vector3 feet, float yaw, float pitch, float reach, ICollisionWorld world)
+    public static (Vector3 At, ushort Frame)? HookFrom(Vector3 feet, float yaw, float pitch, float reach, ICollisionWorld world, bool low = false)
     {
         // From where the camera looks past the head, like an arrow, so that it flies along the middle of the screen.
-        Vector3 head = ArrowFlight.Shoulder(feet, yaw);
-        if (world.Ray(ArrowFlight.Head(feet), head, out _))
-            head = ArrowFlight.Head(feet);
+        Vector3 head = ArrowFlight.Shoulder(feet, yaw, low);
+        if (world.Ray(ArrowFlight.Head(feet, low), head, out _))
+            head = ArrowFlight.Head(feet, low);
         return world.Hook(head, head + CannonRules.Way(yaw, pitch) * reach, out var at, out ushort frame) ? (at, frame) : null;
     }
 
@@ -85,7 +85,7 @@ public static partial class Locomotion
         s.Spend(ThrowCost);
         s.AttackCooldown = AttackTicks;
         s.Facing = input.YawRadians;
-        if (HookFrom(feet, input.YawRadians, input.PitchRadians, s.Grapple, world) is not var (at, frame))
+        if (HookFrom(feet, input.YawRadians, input.PitchRadians, s.Grapple, world, s.Crouching) is not var (at, frame))
             return true;
         (s.HookFrame, s.Hook, s.Rope) = (frame, at - frames.At(frame, tick).Middle, MathF.Max(ShortestRope, Vector3.Distance(at, feet + Chest)));
         // Whoever swims goes on doing so, or each throw would save them from drowning.

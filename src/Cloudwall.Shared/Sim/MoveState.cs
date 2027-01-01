@@ -35,6 +35,8 @@ public enum MoveFlags : uint
     Gliding = 32768,
     /// <summary>Stands on their shield and slides along the ground, or flies off a bump on it.</summary>
     Surfing = 65536,
+    /// <summary>Walks low and slowly. Animals and enemies notice them much later.</summary>
+    Crouching = 131072,
 }
 
 /// <summary>What someone can stop blows with. Set by the server, from what they hold and wear.</summary>
@@ -186,11 +188,12 @@ public struct MoveState()
     /// <summary>A full bar.</summary>
     public readonly ushort MostStamina => (ushort)(Locomotion.MaxStamina * (100 + Breath) / 100);
 
-    /// <summary>What others see. Four things that need no bit of their own are pairs that never happen otherwise.</summary>
+    /// <summary>What others see. Five things that need no bit of their own are pairs that never happen otherwise.</summary>
     public readonly byte Seen => (byte)((byte)Flags | (byte)(Has(MoveFlags.Staggered) ? MoveFlags.Guarding | MoveFlags.Winding : 0)
         | (byte)(Has(MoveFlags.Dodging) ? MoveFlags.Down | MoveFlags.Sprinting : 0)
         | (byte)(Has(MoveFlags.Gliding) ? MoveFlags.Climbing | MoveFlags.Swimming : 0)
-        | (byte)(Has(MoveFlags.Surfing) ? MoveFlags.Swimming | MoveFlags.Guarding : 0));
+        | (byte)(Has(MoveFlags.Surfing) ? MoveFlags.Swimming | MoveFlags.Guarding : 0)
+        | (byte)(Has(MoveFlags.Crouching) ? MoveFlags.Climbing | MoveFlags.Down : 0));
 
     /// <summary>Whether they are in the middle of a strike with a weapon, and have to go through with it.</summary>
     public readonly bool Committed => Rests > 0 || Windup > 0 && DrawTicks == 0;
@@ -202,8 +205,10 @@ public struct MoveState()
 
     public static MoveFlags FromSeen(byte seen)
     {
-        const MoveFlags dazed = MoveFlags.Guarding | MoveFlags.Winding, dodging = MoveFlags.Down | MoveFlags.Sprinting, gliding = MoveFlags.Climbing | MoveFlags.Swimming, surfing = MoveFlags.Swimming | MoveFlags.Guarding;
+        const MoveFlags dazed = MoveFlags.Guarding | MoveFlags.Winding, dodging = MoveFlags.Down | MoveFlags.Sprinting, gliding = MoveFlags.Climbing | MoveFlags.Swimming, surfing = MoveFlags.Swimming | MoveFlags.Guarding, crouching = MoveFlags.Climbing | MoveFlags.Down;
         var flags = (MoveFlags)seen;
+        if ((flags & crouching) == crouching)
+            flags = flags & ~crouching | MoveFlags.Crouching;
         if ((flags & dazed) == dazed)
             flags = flags & ~dazed | MoveFlags.Staggered;
         if ((flags & dodging) == dodging)
@@ -264,7 +269,7 @@ public struct MoveState()
         Velocity += velocity;
         Down = Math.Max(Down, ticks);
         Set(MoveFlags.Down, true);
-        Set(MoveFlags.Climbing | MoveFlags.Sprinting | MoveFlags.Gliding | MoveFlags.Surfing, false);
+        Set(MoveFlags.Climbing | MoveFlags.Sprinting | MoveFlags.Gliding | MoveFlags.Surfing | MoveFlags.Crouching, false);
         Disarm();
         if (velocity.Y > 0f)
         {
@@ -311,6 +316,7 @@ public struct MoveState()
     public readonly bool Climbing => Has(MoveFlags.Climbing);
     public readonly bool Gliding => Has(MoveFlags.Gliding);
     public readonly bool Surfing => Has(MoveFlags.Surfing);
+    public readonly bool Crouching => Has(MoveFlags.Crouching);
     public readonly bool Swimming => Has(MoveFlags.Swimming);
 
     public readonly bool Has(MoveFlags flag) => (Flags & flag) != 0;
@@ -356,7 +362,8 @@ public struct MoveState()
         w.Byte((byte)Guard);
         w.Byte(DrawTicks);
         w.Byte(Windup);
-        w.Byte((byte)((byte)Strike | Next << 2 | KeysHeld << 5 | (Fists ? 128 : 0)));
+        w.Byte((byte)((byte)Strike | Next << 3 | KeysHeld << 6));
+        w.Bool(Fists);
         w.Byte(Falls);
         w.Byte(Rests);
         w.Byte(Alert);
@@ -432,7 +439,7 @@ public struct MoveState()
     public static MoveState Read(ref PacketReader r)
     {
         var s = ReadBasics(ref r);
-        (s.Strike, s.Next, s.KeysHeld, s.Fists) = ((Strike)(s.KeysHeld & 3), (byte)(s.KeysHeld >> 2 & 7), (byte)(s.KeysHeld >> 5 & 3), s.KeysHeld >= 128);
+        (s.Strike, s.Next, s.KeysHeld) = ((Strike)(s.KeysHeld & 7), (byte)(s.KeysHeld >> 3 & 7), (byte)(s.KeysHeld >> 6 & 3));
         byte spell = r.Byte();
         (s.Spell, s.ClickHeld) = ((Spell)(spell & 127), spell >= 128);
         if (s.Spell != Spell.None)
@@ -491,6 +498,7 @@ public struct MoveState()
         Windup = r.Byte(),
         // Three things in one, which are taken apart afterwards
         KeysHeld = r.Byte(),
+        Fists = r.Bool(),
         Falls = r.Byte(),
         Rests = r.Byte(),
         Alert = r.Byte(),

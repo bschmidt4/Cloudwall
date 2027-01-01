@@ -49,6 +49,20 @@ public sealed partial class GameServer
 
     private bool Rains(Biome biome) => SkyOver(biome).Falling >= SkyState.Wets;
 
+    /// <summary>Whether someone stands in grass that hides them a little: not on a road, a rock, snow, a floor or where it has burnt.</summary>
+    private bool InGrass(ServerPlayer p)
+    {
+        var at = p.State.Position;
+        var flat = new Vector2(at.X, at.Z);
+        if (p.State.Frame != 0)
+            return ShapeOf(p.State.Frame) is { } shape && Grassy(shape.Biome) && MathF.Abs(shape.GroundAt(at.X, at.Z) - at.Y) < 0.4f && shape.Fertile(flat, 0.5f);
+        if (_terrain == null || Frames.Fires.Squares.ContainsKey(Wildfire.SquareAt(at.X, at.Z)))
+            return false;
+        var land = _terrain.Map.Land;
+        int x = (int)MathF.Floor(at.X), z = (int)MathF.Floor(at.Z);
+        return land.BiomeAt(x, z) is var biome && Grassy(biome) && !land.IsRoad(x, z) && MathF.Abs(_terrain.Map.HeightAt(at.X, at.Z) - at.Y) < 0.4f && !(biome == Biome.Mountains && at.Y > SnowFrom);
+    }
+
     /// <summary>Whether grass grows there that could catch fire now.</summary>
     /// <param name="wet">Whether it does so even in the rain.</param>
     private bool CanBurn((int X, int Z) square, ServerPlayer? by, out float ground, bool wet = false)

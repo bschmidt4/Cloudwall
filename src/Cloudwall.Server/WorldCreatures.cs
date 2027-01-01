@@ -271,7 +271,7 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
         if (tick < c.Busy)
             return;
         var here = c.Trail.At(tick);
-        var (threat, distance) = c.Rules.Tame is { } tame ? NearestTo(here, c, tame, scary) : NearestTo(here, scary);
+        var (threat, distance) = c.Rules.Tame is { } tame ? NearestTo(here, c, tame, scary) : NearestTo(here, c, scary);
         if (c.Penned > 0f)
         {
             Amble(c, tick, here, distance < c.Rules.Alarm * 0.6f ? threat : null);
@@ -330,13 +330,13 @@ public sealed partial class WorldCreatures(TerrainMap map, AnimalRules rules, Fu
     // --- Taming ---------------------------------------------------------------------------------
 
     /// <summary>Someone who holds out food seems further away, so that they can come closer.</summary>
-    private static (Vector2 Where, float Distance) NearestTo(Vector2 at, Creature c, TameRules tame, IReadOnlyList<Person> people)
+    private (Vector2 Where, float Distance) NearestTo(Vector2 at, Creature c, TameRules tame, IReadOnlyList<Person> people)
     {
         (Vector2 Where, float Distance) best = (default, float.MaxValue);
         foreach (var p in people)
         {
             float bold = p.Offers is { } food && tame.Eats.Contains(food) ? c.Rules.Alarm / (c.Meals > 0 ? TameRules.Used : TameRules.Wary) : 1f;
-            if (Vector2.Distance(at, p.Flat) * bold / (1f - p.Hidden) is var distance && distance < best.Distance)
+            if (Seems(c, at, p) * bold is var distance && distance < best.Distance)
                 best = (p.Flat, distance);
         }
         return best;

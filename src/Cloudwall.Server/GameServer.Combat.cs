@@ -159,6 +159,8 @@ public sealed partial class GameServer
             Absorb(target, ref damage);
             killed = Hurt(target, damage, DeathCause.Slain, attacker.World, attacker);
             ShowBlow(new BlowNews(attacker.Id, 0, target.Id, 0, result, strike), target);
+            if (strike?.Runs() == true && result is BlowResult.Hit or BlowResult.Broken)
+                Recover(attacker);
             if (!killed)
                 Push(target, way, result, strike, weapon == null ? FistShove : 1f);
             WearTool(attacker);
@@ -190,6 +192,14 @@ public sealed partial class GameServer
         if (result == BlowResult.Hit)
             p.State.Daze((byte)(kind.Reels * hard));
         Shove(p, way * hard * (result == BlowResult.Blocked ? CombatRules.GuardShove : kind.Shove));
+    }
+
+    /// <summary>Whoever ran into it and hit is ready again sooner, and what they hit stops them. Those who miss slide on and stand there for longer.</summary>
+    private static void Recover(ServerPlayer p)
+    {
+        byte rests = (byte)(p.State.Strike.RestTicks(p.State.SwingTicks) * Cloudwall.Shared.Sim.Strikes.HitRest);
+        (p.State.Rests, p.State.AttackCooldown) = (Math.Min(p.State.Rests, rests), Math.Min(p.State.AttackCooldown, rests));
+        p.State.Velocity *= new Vector3(0.2f, 1f, 0.2f);
     }
 
     /// <summary>How much less than a weapon fists push.</summary>

@@ -48,8 +48,11 @@ public readonly record struct ArrowFlight(double Birth, Vector3 From, Vector3 Ve
 
     private float Age(double tick) => (float)Math.Max(0.0, tick - Birth) * SimConfig.TickDelta;
 
-    public static Vector3 Head(Vector3 feet) => feet + new Vector3(0f, EyeHeight, 0f);
-    public static Vector3 Shoulder(Vector3 feet, float yaw) => Head(feet) + new Vector3(MathF.Cos(yaw), 0f, -MathF.Sin(yaw)) * Side;
+    /// <summary>How much lower the eyes of someone are who crouches, and how high they are as a whole.</summary>
+    public const float Crouched = 0.5f, CrouchedHeight = 1.3f;
+
+    public static Vector3 Head(Vector3 feet, bool low = false) => feet + new Vector3(0f, low ? EyeHeight - Crouched : EyeHeight, 0f);
+    public static Vector3 Shoulder(Vector3 feet, float yaw, bool low = false) => Head(feet, low) + new Vector3(MathF.Cos(yaw), 0f, -MathF.Sin(yaw)) * Side;
 
     /// <summary>How far a bow is drawn: 1 at most.</summary>
     public static float Strength(int windup, int drawTicks) => drawTicks <= 0 ? 0f : Math.Clamp(windup / (float)drawTicks, 0f, 1f);
@@ -109,7 +112,7 @@ public readonly record struct ArrowFlight(double Birth, Vector3 From, Vector3 Ve
     }
 
     /// <summary>Whoever sits on a horse can be hit together with it.</summary>
-    public static (float Radius, float Height) SizeOf(in MoveState s) => s.Burden is Burden.Horse or Burden.Team ? (0.5f, Locomotion.RiderHeight) : s.Burden.Rides() ? (0.5f, 1.4f) : s.Burden == Burden.Flyer ? (0.45f, Locomotion.CapsuleHeight) : (Locomotion.CapsuleRadius * Wide(s), s.Down > 0 ? 0.7f : Locomotion.CapsuleHeight * Wide(s));
+    public static (float Radius, float Height) SizeOf(in MoveState s) => s.Burden is Burden.Horse or Burden.Team ? (0.5f, Locomotion.RiderHeight) : s.Burden.Rides() ? (0.5f, 1.4f) : s.Burden == Burden.Flyer ? (0.45f, Locomotion.CapsuleHeight) : (Locomotion.CapsuleRadius * Wide(s), s.Down > 0 ? 0.7f : (s.Crouching ? CrouchedHeight : Locomotion.CapsuleHeight) * Wide(s));
     private static float Wide(in MoveState s) => s.Now switch { Spell.Tiny or Spell.Hare => 0.5f, Spell.Wolf => 0.7f, Spell.Giant => 1.4f, _ => 1f };
     /// <summary>How many times as large a strong animal is as others of its kind.</summary>
     public static float Grown(float strength) => 1f + 0.3f * (strength - 1f);

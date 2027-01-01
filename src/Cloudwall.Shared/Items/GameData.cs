@@ -87,7 +87,7 @@ public enum WornOn : byte { None, Head, Body, Arm,
 public sealed record WeaponKind(
     [property: JsonRequired] int Damage, [property: JsonRequired] float Reach, [property: JsonRequired] float Seconds, float Crush = 1f, bool TwoHanded = false, Strike Best = Strike.Slash)
 {
-    public float DamageOf(Strike strike) => Damage * strike.Kind().Damage * ((strike.IsSlash() ? Strike.Slash : strike) == Best ? Strikes.BestDamage : 1f);
+    public float DamageOf(Strike strike) => Damage * strike.Kind().Damage * ((strike.IsSlash() ? Strike.Slash : strike.Base()) == Best ? Strikes.BestDamage : 1f);
     /// <summary>Longer than the ways a player can move while someone far away still sees them where they were.</summary>
     public const float LongestReach = 4f;
     [JsonIgnore]

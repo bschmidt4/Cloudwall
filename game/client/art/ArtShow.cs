@@ -271,13 +271,14 @@ public partial class ArtShow(string folder, string ids, int across, float turn) 
             var flags = does switch
             {
                 "wind" or "aim" => MoveFlags.Winding, "guard" => MoveFlags.Guarding, "swim" => MoveFlags.Swimming, "climb" or "vault" => MoveFlags.Climbing, "glide" => MoveFlags.Gliding, "sleep" => MoveFlags.Down, "stun" => MoveFlags.Staggered, "surf" or "surfdown" => MoveFlags.Surfing,
+                "crouch" or "sneak" or "sneakguard" => MoveFlags.Crouching | (does == "sneakguard" ? MoveFlags.Guarding : 0), "sneakaim" => MoveFlags.Crouching | MoveFlags.Winding,
                 _ => MoveFlags.None,
             } | (does is "swim" or "climb" or "vault" or "glide" or "jump" or "fall" ? 0 : MoveFlags.Grounded);
-            var way = does switch { "walk" => new Vector3(0, 0, -1.7f), "run" => new Vector3(0, 0, -5.5f), "swim" => new Vector3(0, 0, -2f), "climb" or "vault" => new Vector3(0, 1.4f, 0), "fall" => new Vector3(0, -12f, 0), "surf" => new Vector3(0, 0, -8f), "surfdown" => new Vector3(0, -5f, -12f), _ => default };
+            var way = does switch { "walk" => new Vector3(0, 0, -1.7f), "sneak" => new Vector3(0, 0, -2.2f), "run" => new Vector3(0, 0, -5.5f), "swim" => new Vector3(0, 0, -2f), "climb" or "vault" => new Vector3(0, 1.4f, 0), "fall" => new Vector3(0, -12f, 0), "surf" => new Vector3(0, 0, -8f), "surfdown" => new Vector3(0, -5f, -12f), _ => default };
             person.Tread(way * age, 0f, 0, delta);
             person.Pose(0f, flags, swings: false);
             // "slash-1.5" shows a strike that far along its way.
-            if (does.Split('-') is ["slash" or "backslash" or "thrust" or "overhead" or "guard", var far] && System.Enum.TryParse<Shared.Sim.Strike>(does.Split('-')[0], true, out var strike))
+            if (does.Split('-') is ["slash" or "backslash" or "thrust" or "overhead" or "sweep" or "lunge" or "leap" or "guard", var far] && System.Enum.TryParse<Shared.Sim.Strike>(does.Split('-')[0], true, out var strike))
                 person.Halt(strike, far.ToFloat());
             if (does == "swing" && !struck && _frame > 22)
             {

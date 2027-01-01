@@ -1669,6 +1669,7 @@ public partial class CharacterView : Node3D
         Cling(passes);
         Vault(passes);
         Carry(passes);
+        Sneak(passes);
         Fight(passes);
         HoldOn(passes);
         if (_mount is BoatModel boat)

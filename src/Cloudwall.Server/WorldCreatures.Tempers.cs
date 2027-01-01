@@ -33,7 +33,7 @@ public sealed partial class WorldCreatures
     private const float Smells = 32f, Bites = 1.4f;
     private const uint FedTicks = 90 * SimConfig.TickRate, EatTicks = 12 * SimConfig.TickRate;
     /// <summary>How near someone must come to a hunter that sleeps.</summary>
-    private const float Stirred = 3f;
+    private const float Stirred = 3f, Touched = 0.8f;
     /// <summary>The least room a pen has for something large, and for a hunter.</summary>
     private const float LargePen = 1.5f, HunterPen = 3f;
 
@@ -196,7 +196,7 @@ public sealed partial class WorldCreatures
     {
         if (_temper != Temper.Nocturnal || c.Cursed)
             return false;
-        if (night || tick < c.NextStrike || Nearest(people, here, Stirred) != null)
+        if (night || tick < c.NextStrike || Nearest(people, here, Stirred) is { } near && (!near.Sneaks || Vector2.Distance(near.Flat, here) < Touched))
         {
             c.Asleep = false;
             return false;

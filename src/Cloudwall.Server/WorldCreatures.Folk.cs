@@ -445,7 +445,7 @@ public sealed partial class WorldCreatures
     // --- Bandits who sleep ----------------------------------------------------------------------
 
     /// <summary>From how far away someone who sleeps hears a person.</summary>
-    private static float WakesFrom(in Person p) => (p.Pace > 5.5f ? WakesRun : p.Pace > 0.6f ? WakesWalk : WakesStill) * (1f - p.Hidden);
+    private static float WakesFrom(in Person p) => (p.Pace > 5.5f && !p.Sneaks ? WakesRun : p.Pace > 0.6f && !p.Sneaks ? WakesWalk : WakesStill) * (1f - p.Hidden);
 
     private bool Stirs(Creature c, Vector2 here, IReadOnlyList<Person> people)
     {

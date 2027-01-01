@@ -665,9 +665,9 @@ public sealed class ClientSession : IDisposable
     private void Loose(in PlayerInput input, BowKind bow, int drawn, double view, double placed, ShotLook look = ShotLook.Arrow)
     {
         Placed on = Frames.At(Predicted.Frame, placed);
-        Vector3 feet = on.ToWorld(Predicted.Position), from = ArrowFlight.Shoulder(feet, input.YawRadians);
-        if (_collision!.Ray(ArrowFlight.Head(feet), from, out _))
-            from = ArrowFlight.Head(feet);
+        Vector3 feet = on.ToWorld(Predicted.Position), from = ArrowFlight.Shoulder(feet, input.YawRadians, Predicted.Crouching);
+        if (_collision!.Ray(ArrowFlight.Head(feet, Predicted.Crouching), from, out _))
+            from = ArrowFlight.Head(feet, Predicted.Crouching);
         _arrows.Add(new RemoteArrow(LocalId, input.Sequence, ArrowFlight.Loose(view, from, input.YawRadians, input.PitchRadians, bow,
             bow.Gun ? 1f : ArrowFlight.Strength(drawn, bow.Ticks), on.VelocityAt(feet)), bow.Gun ? ShotLook.Ball : look) { Lead = placed - view });
         if (bow.Gun)
