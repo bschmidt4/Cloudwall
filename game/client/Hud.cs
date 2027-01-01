@@ -194,7 +194,7 @@ public partial class Hud : CanvasLayer
         Place(Jobs, 1f, 0.25f, new Rect2(-20, 0, 0, 0));
         // Beside the player and not over them
         Place(Prompt, 0.5f, 0.56f, new Rect2(96, 0, 0, 0));
-        Place(Work, 0.5f, 0.56f, new Rect2(92, -84, 76, 76));
+        Place(Work, 0.5f, 0.56f, new Rect2(92, -50, 44, 44));
     }
 
     private void Place(Control c, float x, float y, Rect2 at)

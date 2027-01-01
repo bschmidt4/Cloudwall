@@ -20,8 +20,8 @@ public readonly record struct WorkSeen(WorkKey Key, CrackLook Look, float Done);
 /// </summary>
 public sealed partial class CrackIcon : Control
 {
-    private const float Radius = 30f, BreakSeconds = 0.75f, HitSeconds = 0.28f;
-    private const int Cracks = 7;
+    private const float Radius = 17f, BreakSeconds = 0.75f, HitSeconds = 0.28f;
+    private const int Cracks = 5;
 
     private readonly record struct Fill(Vector2[] Points, Color Color);
     private readonly record struct Line(Vector2[] Points, Color Color, float Width);
@@ -33,13 +33,13 @@ public sealed partial class CrackIcon : Control
     /// <summary>From the heart to the rim, in the order around it, and when each begins to open.</summary>
     private readonly List<(Vector2[] Way, float Begins)> _cracks = [];
     private Vector2[] _rim = [];
-    private Color _dark, _pale;
+    private static readonly Color Black = new(0.05f, 0.05f, 0.05f), White = new(0.98f, 0.98f, 0.96f);
 
     private WorkSeen? _seen;
     private (WorkKey, CrackLook)? _built;
     private float _done, _alpha, _hit = HitSeconds, _broken = -1f;
 
-    public CrackIcon() => (MouseFilter, CustomMinimumSize, Visible) = (MouseFilterEnum.Ignore, new Vector2(76f, 76f), false);
+    public CrackIcon() => (MouseFilter, CustomMinimumSize, Visible) = (MouseFilterEnum.Ignore, new Vector2(44f, 44f), false);
 
     /// <summary>Whether it can be seen, and how far its cracks should go. For tests.</summary>
     public (bool Shown, float Done) State => (Visible && _alpha > 0.5f, _seen?.Done ?? 0f);
@@ -108,54 +108,28 @@ public sealed partial class CrackIcon : Control
         _shards.Clear();
         _cracks.Clear();
         float turn = dice.NextSingle() * Mathf.Tau;
-        Vector2[] Ring(float far, float uneven, Vector2 at = default) => [.. Enumerable.Range(0, 48).Select(i => i * Mathf.Tau / 48f)
-            .Select(a => at + Vector2.FromAngle(a) * far * (1f + uneven * (0.6f * MathF.Sin(3f * a + turn) + 0.4f * MathF.Sin(5f * a + turn * 2f))))];
-        // Pushed in a little here and there, as nothing is cut straight
-        Vector2[] Square(float half, float uneven) => [.. new Vector2[] { new(-1, -0.8f), new(-0.8f, -1), new(0, -1), new(0.8f, -1), new(1, -0.8f), new(1, 0), new(1, 0.8f), new(0.8f, 1), new(0, 1), new(-0.8f, 1), new(-1, 0.8f), new(-1, 0) }
-            .Select(p => p * half + new Vector2(Some(uneven), Some(uneven)))];
-        Vector2[] Grown(Vector2[] shape, float by, Vector2 to = default) => [.. shape.Select(p => p * by + to)];
-        Vector2[] Closed(Vector2[] shape) => [.. shape, shape[0]];
+        // Flat and white, with only as many lines as it takes to tell what it is.
+        Vector2[] Circle(float far) => [.. Enumerable.Range(0, 48).Select(i => Vector2.FromAngle(i * Mathf.Tau / 48f) * far)];
         switch (look)
         {
             case CrackLook.Stump:
-                var heart = new Vector2(Some(0.1f), Some(0.1f));
-                _rim = Ring(1f, 0.05f);
-                _fills.Add(new Fill(_rim, new Color(0.33f, 0.21f, 0.13f)));
-                _fills.Add(new Fill(Grown(_rim, 0.87f), new Color(0.90f, 0.73f, 0.48f)));
-                _fills.Add(new Fill(Ring(0.52f, 0.06f, heart * 0.6f), new Color(0.85f, 0.65f, 0.40f)));
-                _fills.Add(new Fill(Ring(0.2f, 0.08f, heart), new Color(0.74f, 0.52f, 0.30f)));
-                foreach (float far in new[] { 0.34f, 0.52f, 0.68f, 0.79f })
-                    _lines.Add(new Line(Closed(Ring(far, 0.06f, heart * (1f - far))), new Color(0.62f, 0.42f, 0.24f, 0.75f), 0.035f));
-                (_dark, _pale) = (new Color(0.15f, 0.08f, 0.04f), new Color(1f, 0.90f, 0.70f, 0.8f));
+                _rim = Circle(1f);
+                _lines.Add(new Line([.. Circle(0.58f), new Vector2(0.58f, 0f)], Black, 0.08f));
                 break;
             case CrackLook.Rock:
-                int corners = 10;
-                _rim = [.. Enumerable.Range(0, corners).Select(i => Vector2.FromAngle((i + Some(0.25f)) * Mathf.Tau / corners + turn) * (0.96f + Some(0.1f)))];
-                _fills.Add(new Fill(_rim, new Color(0.40f, 0.42f, 0.46f)));
-                _fills.Add(new Fill(Grown(_rim, 0.84f, new Vector2(-0.05f, -0.07f)), new Color(0.58f, 0.60f, 0.64f)));
-                _fills.Add(new Fill(Grown(_rim, 0.5f, new Vector2(-0.12f, -0.17f)), new Color(0.70f, 0.72f, 0.75f)));
-                (_dark, _pale) = (new Color(0.11f, 0.12f, 0.15f), new Color(0.90f, 0.92f, 0.95f, 0.7f));
-                break;
-            case CrackLook.Boards:
-                _rim = Square(0.9f, 0.03f);
-                _fills.Add(new Fill(_rim, new Color(0.42f, 0.27f, 0.16f)));
-                for (int i = 0; i < 3; i++)
-                {
-                    float top = -0.83f + i * 0.565f, tone = 1f + Some(0.07f);
-                    _fills.Add(new Fill([new(-0.82f, top), new(0.82f, top + Some(0.02f)), new(0.82f, top + 0.52f), new(-0.82f, top + 0.52f)], new Color(0.80f * tone, 0.60f * tone, 0.37f * tone)));
-                    for (int k = 1; k < 3; k++)
-                        _lines.Add(new Line([new(-0.78f, top + 0.17f * k), new(-0.2f, top + 0.17f * k + Some(0.04f)), new(0.3f, top + 0.17f * k + Some(0.04f)), new(0.78f, top + 0.17f * k)], new Color(0.58f, 0.39f, 0.22f, 0.7f), 0.03f));
-                }
-                (_dark, _pale) = (new Color(0.15f, 0.08f, 0.04f), new Color(1f, 0.90f, 0.70f, 0.8f));
+                const int corners = 6;
+                _rim = [.. Enumerable.Range(0, corners).Select(i => Vector2.FromAngle((i + Some(0.2f)) * Mathf.Tau / corners + turn) * (1f + Some(0.08f)))];
                 break;
             default:
-                _rim = Square(0.9f, 0.04f);
-                _fills.Add(new Fill(_rim, new Color(0.38f, 0.39f, 0.42f)));
-                _fills.Add(new Fill(Grown(_rim, 0.86f, new Vector2(-0.03f, -0.04f)), new Color(0.63f, 0.63f, 0.63f)));
-                _fills.Add(new Fill(Grown(_rim, 0.62f, new Vector2(-0.05f, -0.07f)), new Color(0.70f, 0.70f, 0.69f)));
-                (_dark, _pale) = (new Color(0.11f, 0.12f, 0.15f), new Color(0.90f, 0.92f, 0.95f, 0.7f));
+                // A square with round corners
+                const float half = 0.88f, round = 0.2f;
+                _rim = [.. Enumerable.Range(0, 4).SelectMany(c => Enumerable.Range(0, 6).Select(k => (Vector2.One * (half - round)).Rotated(c * Mathf.Pi / 2f) + Vector2.FromAngle(c * Mathf.Pi / 2f + k * Mathf.Pi / 10f) * round))];
+                if (look == CrackLook.Boards)
+                    foreach (float high in new[] { -half / 3f, half / 3f })
+                        _lines.Add(new Line([new(-half, high), new(half, high)], Black, 0.08f));
                 break;
         }
+        _fills.Add(new Fill(_rim, White));
 
         var from = new Vector2(Some(0.08f), Some(0.08f));
         // Not one after the other around it
@@ -168,8 +142,8 @@ public sealed partial class CrackIcon : Control
             var (end, side) = Edge(from, way);
             ends.Add((end, side));
             var across = way.Orthogonal();
-            float side1 = Some(1f) < 0f ? -1f : 1f;
-            _cracks.Add(([from, .. Enumerable.Range(1, 4).Select(k => from.Lerp(end, k / 5f) + across * (k % 2 == 0 ? side1 : -side1) * (0.02f + 0.05f * dice.NextSingle()) * MathF.Min(1f, k / 2f)), end], 0.7f * order[i] / (Cracks - 1)));
+            float bend = Some(1f) < 0f ? -1f : 1f;
+            _cracks.Add(([from, .. Enumerable.Range(1, 2).Select(k => from.Lerp(end, k / 3f) + across * (k == 1 ? bend : -bend) * 0.07f), end], 0.7f * order[i] / (Cracks - 1)));
         }
         for (int i = 0; i < Cracks; i++)
         {
@@ -213,7 +187,7 @@ public sealed partial class CrackIcon : Control
         var middle = CustomMinimumSize / 2f;
         float hit = Math.Clamp(1f - _hit / HitSeconds, 0f, 1f);
         // It jumps with the blow and trembles.
-        var shake = new Vector2(MathF.Sin(_hit * 95f), MathF.Cos(_hit * 78f)) * hit * hit * 3f;
+        var shake = new Vector2(MathF.Sin(_hit * 95f), MathF.Cos(_hit * 78f)) * hit * hit * 2f;
         float scale = Radius * (1f + 0.13f * hit * hit);
         if (_broken >= 0f)
         {
@@ -228,15 +202,12 @@ public sealed partial class CrackIcon : Control
             DrawSetTransformMatrix(Transform2D.Identity);
             return;
         }
-        DrawSetTransform(middle + new Vector2(0f, 2f), 0f, new Vector2(scale, scale) * 1.09f);
-        DrawColoredPolygon(_rim, new Color(0f, 0f, 0f, 0.4f * _alpha));
+        DrawSetTransform(middle + shake + new Vector2(0f, 1f), 0f, new Vector2(scale, scale) * 1.03f);
+        DrawColoredPolygon(_rim, new Color(0f, 0f, 0f, 0.25f * _alpha));
         DrawSetTransform(middle + shake, 0f, new Vector2(scale, scale));
         Paint(_fills, _lines, _alpha);
-        // First the lit edge of each and then the dark, or one would be drawn over another where they meet.
         foreach (var (way, begins) in _cracks)
-            Crack(way, begins, _pale with { A = _pale.A * _alpha }, new Vector2(0.022f, 0.03f));
-        foreach (var (way, begins) in _cracks)
-            Crack(way, begins, _dark with { A = _alpha }, default);
+            Crack(way, begins, Black with { A = _alpha });
         DrawSetTransform(Vector2.Zero);
     }
 
@@ -255,17 +226,17 @@ public sealed partial class CrackIcon : Control
     }
 
     /// <summary>A crack is widest in the middle of it all, and runs out to a point until it reaches the rim.</summary>
-    private void Crack(Vector2[] way, float begins, Color color, Vector2 aside)
+    private void Crack(Vector2[] way, float begins, Color color)
     {
         float open = Math.Clamp((_done - begins) / 0.3f, 0f, 1f);
         if (open <= 0f)
             return;
-        float far = MathF.Pow(open, 0.7f) * (way.Length - 1), wide = 0.032f + 0.034f * open + 0.02f * _done;
+        float far = MathF.Pow(open, 0.7f) * (way.Length - 1), wide = 0.05f + 0.035f * open;
         float Wide(float at) => wide * (1f - at / far * (open >= 1f ? 0.45f : 1f));
         for (int i = 0; i < far; i++)
         {
             float end = MathF.Min(far, i + 1f);
-            Vector2 a = way[i] + aside, b = way[i].Lerp(way[i + 1], end - i) + aside, across = (b - a).Normalized().Orthogonal();
+            Vector2 a = way[i], b = way[i].Lerp(way[i + 1], end - i), across = (b - a).Normalized().Orthogonal();
             float from = Wide(i), to = Wide(end);
             if (to > 0.004f)
                 DrawColoredPolygon([a + across * from, b + across * to, b - across * to, a - across * from], color);

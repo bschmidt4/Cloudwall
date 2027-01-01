@@ -49,7 +49,7 @@ public partial class UiShow(LaunchArgs args, Action<Node> show, Action<string, s
         foreach (var look in Enum.GetValues<CrackLook>())
             for (int i = 0; i < 9; i++)
             {
-                var icon = new CrackIcon { Position = new Vector2(40 + i * 115, 50 + (int)look * 150), Scale = new Vector2(1.4f, 1.4f) };
+                var icon = new CrackIcon { Position = new Vector2(40 + i * 115, 50 + (int)look * 150), Scale = new Vector2(2f, 2f) };
                 sheet.AddChild(icon);
                 var seen = new WorkSeen(new WorkKey(Object: (uint)(look + 1) * 77), look, Math.Min(0.99f, (i + 1) / 8f));
                 icon.Show(seen);
@@ -57,6 +57,9 @@ public partial class UiShow(LaunchArgs args, Action<Node> show, Action<string, s
                     breaking.Add((icon, seen));
             }
         await Snap("20-cracks", 1);
+        // White on snow is the hardest to see.
+        sheet.Color = new Color(0.90f, 0.93f, 0.97f);
+        await Snap("20-cracks-snow");
         for (int i = 0; i < 3; i++)
         {
             foreach (var (icon, last) in breaking)
