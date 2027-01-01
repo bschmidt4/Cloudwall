@@ -189,7 +189,7 @@ public sealed partial class GameServer
 
     private WorldCreatures.Person PreyOf(ServerPlayer p, bool below) => new(p.Id, p.State.Position,
         p.State.Swimming || _options.Data.Combat is not { } rules || InPeace(p, rules), below ? _terrain!.Map.Inside(p.World)?.Cellar.Id ?? uint.MaxValue : 0, p.State.Gliding || p.State is { Burden: Burden.Flyer, Grounded: false },
-        1f - (1f - HiddenBy(p.Pack)) * Weakly(p, Flaw.Noise), p.LooksAt, OfferedBy(p), Does: DoingOf(p), Pace: new Vector2(p.State.Velocity.X, p.State.Velocity.Z).Length(), Says: p.Gesture, SaysSince: p.GestureSince);
+        1f - (1f - HiddenBy(p.Pack)) * Weakly(p, Flaw.Noise), p.LooksAt, OfferedBy(p), Does: DoingOf(p), Pace: new Vector2(p.State.Velocity.X, p.State.Velocity.Z).Length(), Says: p.Gesture, SaysSince: p.GestureSince, Sneaks: p.State.Crouching, InGrass: p.State.Crouching && !below && InGrass(p));
 
     /// <summary>What whoever fights them can see them do.</summary>
     private static WorldCreatures.Act DoingOf(ServerPlayer p)
@@ -432,7 +432,9 @@ public sealed partial class GameServer
         bool heavy = WeaponOf(p) != null && p.State.Has(MoveFlags.Heavy);
         Strike? strike = StrikeOf(p);
         _strike = strike;
-        Wound(p, target, DamageOf(p, _options.Data.Combat ?? Harmless), heavy);
+        Wound(p, target, DamageOf(p, _options.Data.Combat ?? Harmless), heavy, surprise: p.State.Crouching ? Surprise : 0f);
+        if (strike?.Runs() == true)
+            Recover(p);
         if (CreatureOf(target.Id) != null)
             Landed(p, heavy, null, target);
         _strike = null;
@@ -453,11 +455,14 @@ public sealed partial class GameServer
 
     /// <summary>How much harder a blow is for someone who sleeps.</summary>
     private const float Unaware = 2.5f;
+    /// <summary>The same for one that has no idea that someone sneaked up to it, and for an arrow that it never saw coming.</summary>
+    private const float Surprise = 3f, FarSurprise = 2f;
 
     /// <summary>Hurts an animal, and leaves behind what it gives if that kills it.</summary>
     /// <param name="heavy">Whether it was a heavy strike.</param>
     /// <param name="peaceful">Whether it came from where nobody can be hurt. If left out, that is where the attacker is now.</param>
-    private void Wound(ServerPlayer p, WorldCreatures.Creature target, float damage, bool heavy = false, bool? peaceful = null)
+    /// <param name="surprise">How much harder it is if they crouched and the other has no idea of them, or 0 if that makes no difference.</param>
+    private void Wound(ServerPlayer p, WorldCreatures.Creature target, float damage, bool heavy = false, bool? peaceful = null, float surprise = 0f)
     {
         if (Protected(target, peaceful ?? _options.Data.Combat is { } rules && InPeace(p, rules)))
             return;
@@ -472,14 +477,15 @@ public sealed partial class GameServer
         }
         if (guarded)
             damage *= PastClaws;
-        if (target.Asleep)
-            damage *= Unaware;
+        bool unseen = surprise > 0f && !guarded && herd.IsUnaware(target, SeenFrom(target, p) with { Sneaks = true }, CurrentTick);
+        if (unseen || target.Asleep)
+            damage *= MathF.Max(unseen ? surprise : 0f, target.Asleep ? Unaware : 0f);
         bool caught = TakeBack(p, target);
         _writer.Begin(MessageType.CreatureHurt).VarUInt(target.Id);
         _writer.Bool(guarded);
         SendToWatchers(target.Id);
-        if (_strike != null || heavy)
-            ShowBlow(new BlowNews(p.Id, 0, 0, target.Id, guarded ? BlowResult.Blocked : BlowResult.Hit, _strike), p, target.Id);
+        if (_strike != null || heavy || unseen)
+            ShowBlow(new BlowNews(p.Id, 0, 0, target.Id, guarded ? BlowResult.Blocked : unseen ? BlowResult.Surprised : BlowResult.Hit, _strike), p, target.Id);
         if (!herd.Hurt(target, Math.Max(1, (int)MathF.Round(damage)), CurrentTick))
         {
             Provoke(target.Frame, p);

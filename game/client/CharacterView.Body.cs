@@ -65,7 +65,7 @@ public partial class CharacterView
     private const float Wary = 3.5f;
 
     /// <summary>How far they lean to their right while a strike is raised, when it lands, and at the end of it.</summary>
-    private static readonly (float Raised, float Lands, float Ends)[] Tips = [(0.13f, -0.15f, -0.08f), (-0.12f, 0.15f, 0.08f), (0.12f, -0.1f, -0.02f), (0.06f, -0.05f, 0f)];
+    private static readonly (float Raised, float Lands, float Ends)[] Tips = [(0.13f, -0.15f, -0.08f), (-0.12f, 0.15f, 0.08f), (0.12f, -0.1f, -0.02f), (0.06f, -0.05f, 0f), (0.17f, -0.2f, -0.1f), (0.13f, -0.12f, -0.02f), (0.06f, -0.05f, 0f)];
     /// <summary>Where their weight is: to the right, down, and back. Raised it is on the foot behind, and it lands on the one in front.</summary>
     private static readonly (Vector3 Raised, Vector3 Lands, Vector3 Ends)[] Weights =
     [
@@ -73,6 +73,10 @@ public partial class CharacterView
         (new(-0.05f, 0.02f, 0.05f), new(0.045f, 0.02f, -0.15f), new(0.03f, 0f, -0.04f)),
         (new(0.05f, 0.03f, 0.16f), new(-0.03f, 0f, -0.25f), new(0f, 0f, -0.05f)),
         (new(0.02f, -0.02f, 0.1f), new(-0.02f, 0.04f, -0.2f), new(0f, 0f, -0.04f)),
+        // Out of a run the weight is ahead all along, and comes back over the feet as they skid.
+        (new(0.04f, 0f, 0.02f), new(-0.05f, 0.02f, -0.14f), new(-0.03f, 0f, 0f)),
+        (new(0.03f, 0.02f, 0.04f), new(-0.03f, 0f, -0.24f), new(0f, 0f, 0f)),
+        (new(0.02f, 0f, 0.02f), new(-0.02f, 0.04f, -0.16f), new(0f, 0f, 0f)),
     ];
 
     /// <summary>Between what is raised, what lands and how it ends, without a corner.</summary>
@@ -87,7 +91,7 @@ public partial class CharacterView
     /// <summary>How the back bends, leans and turns at some point of a strike.</summary>
     private Vector3 BackAt(float along)
     {
-        var hold = On(Path3, along, _lands);
+        var hold = On(Path3, along, _lands, _strike.Runs());
         var (raised, lands, ends) = Tips[(int)_strike];
         // In the second punch the left arm does it, which is the other way around already.
         return new Vector3(hold.Bend, Through(Vector3.Right * raised, Vector3.Right * lands, Vector3.Right * ends, along).X, hold.Twist * 1.12f);
@@ -159,8 +163,8 @@ public partial class CharacterView
         One(ref _handL, goal.Left, ref shown.Left, 4.1f, 0.55f, 3.6f);
         One(ref _point, goal.Blade, ref shown.Blade, 3.7f, 0.5f, 13f);
         shown.Blade = shown.Blade.LengthSquared() > 0.01f ? shown.Blade.Normalized() : goal.Blade;
-        bool grips = _weapon && (_bothHands || _shield == null && (_fights == Does3.Guards || _fights == Does3.Strikes && _strike == Strike.Overhead && _along > 0.3f)) && (_fights != Does3.Reels || _longShaft);
-        _gripped = Mathf.MoveToward(_gripped, grips ? 1f : 0f, delta * 9f);
+        bool grips = _weapon && (_bothHands || _shield == null && (_fights == Does3.Guards || _fights == Does3.Strikes && _strike.Base() == Strike.Overhead && _along > 0.3f)) && (_fights != Does3.Reels || _longShaft);
+        _gripped = Mathf.MoveToward(_gripped, grips ? 1f : 0f, delta * (9f - 4f * Sneaks));
         // The other hand stays on it, wherever it swings.
         if (_gripped > 0f)
             shown.Left = shown.Left.Lerp(shown.Right + shown.Blade * (_longShaft ? 0.42f : -0.13f), Mathf.SmoothStep(0f, 1f, _gripped) * goal.LeftArm);
@@ -232,6 +236,11 @@ public partial class CharacterView
     private void Tread3(in Hold3 hold, ReadOnlySpan<Vector3> clips, float delta)
     {
         bool falls = _fights == Does3.Strikes && _along is >= 1f and < 2.4f;
+        // Nobody stops dead out of a run: the feet slide on along the ground, and less and less.
+        float skids = _fights == Does3.Strikes && _strike.Runs() && _along >= 1f ? Mathf.SmoothStep(0.8f, 3f, new Vector2(_pace.X, _pace.Z).Length()) : 0f;
+        _slid *= 1f - skids;
+        if (skids > 0.3f && _planted > 0.5f && _stands)
+            Skid(delta * skids);
         for (int i = 0; i < 2; i++)
         {
             ref var foot = ref _stands3[i];

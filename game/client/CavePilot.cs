@@ -180,12 +180,15 @@ public sealed class CavePilot : IPilot
             yield return w;
         if (_role == "prospector")
         {
-            foreach (int w in Until(() => _session.Shoulder != null, "it has a hatch", 10))
+            foreach (int w in Until(() => _session.Brought >= 0, "it has a hatch", 10))
                 yield return w;
+            int pick = _session.Hand;
+            _session.Hold(Math.Max(0, _session.Brought));
             _session.PlaceHatch(Me + new NVector3(2f, 0f, -4f));
+            _session.Hold(pick);
             foreach (int w in Until(() => _refused.Contains(BuildProblem.NearCave), "it may not dig here", 5))
                 yield return w;
-            _session.PutDown();
+            _session.DropItem(Math.Max(0, _session.Brought), 1);
             yield return 20;
         }
         if (_role == "successor")

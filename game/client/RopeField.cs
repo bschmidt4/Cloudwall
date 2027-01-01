@@ -52,7 +52,7 @@ public partial class RopeField(ClientSession session, ChargeField effects, Godot
             Prompt = "You are out of breath";
             return;
         }
-        Holds = Locomotion.HookFrom(session.Here, yaw, pitch, me.Grapple, solid) != null;
+        Holds = Locomotion.HookFrom(session.Here, yaw, pitch, me.Grapple, solid, me.Crouching) != null;
         Prompt = Holds ? "Click: throw the hook" : "Nothing there is within reach of the rope";
     }
 

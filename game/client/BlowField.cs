@@ -39,8 +39,20 @@ public partial class BlowField(ClientSession session, ChargeField effects, Func<
 
     public BlowField() : this(null!, null!, null!, null!, null!) { }
 
-    public override void _Ready() => session.BlowSeen += OnBlow;
-    public override void _ExitTree() => session.BlowSeen -= OnBlow;
+    public override void _Ready()
+    {
+        session.BlowSeen += OnBlow;
+        CharacterView.Skids = Skid;
+    }
+
+    public override void _ExitTree()
+    {
+        session.BlowSeen -= OnBlow;
+        CharacterView.Skids = null;
+    }
+
+    /// <summary>What flies up where feet slide along the ground.</summary>
+    private void Skid(Vector3 at) => effects.Burst(at + Vector3.Up * 0.06f, 3, 0.55, 0.5f, 1.4f, 0.5f, ChargeField.Smoke(0.11f), spread: 70f, fades: true);
 
     /// <summary>How the view is turned away from where they look.</summary>
     public Vector3 Shake(float delta)
@@ -64,7 +76,7 @@ public partial class BlowField(ClientSession session, ChargeField effects, Func<
         _pushing += new Vector3(push.X, push.Y, -push.Y * 0.6f) * 0.75f * hard;
     }
 
-    private static Vector2 PushOf(Strike? strike) => strike switch { Strike.Slash => new(0.1f, 0.8f), Strike.Backslash => new(0.1f, -0.8f), Strike.Thrust => new(0.7f, 0f), Strike.Overhead => new(-1f, 0f), _ => new(0.3f, 0.2f) };
+    private static Vector2 PushOf(Strike? strike) => strike?.Base() switch { Strike.Slash => new(0.1f, 0.8f), Strike.Backslash => new(0.1f, -0.8f), Strike.Thrust => new(0.7f, 0f), Strike.Overhead => new(-1f, 0f), _ => new(0.3f, 0.2f) };
 
     /// <summary>
     /// Their own blow lands now. News of that takes a moment to come back, but they have to feel it at once, so whoever is in front of them counts as hit.
@@ -103,7 +115,7 @@ public partial class BlowField(ClientSession session, ChargeField effects, Func<
             }
         if (!met)
         {
-            if (strike == Strike.Overhead)
+            if (IsAbove(strike))
             {
                 // It goes into the ground.
                 Dust(me.GlobalPosition + ahead * Mathf.Min(reach, 2f) * 0.8f, 1f);
@@ -117,13 +129,15 @@ public partial class BlowField(ClientSession session, ChargeField effects, Func<
             _lit = _time;
             Vector3 to = (spot - me.GlobalPosition) with { Y = 0f };
             to = to.LengthSquared() > 0.01f ? to.Normalized() : ahead;
-            Bite(spot - to * 0.25f + (strike == Strike.Overhead ? Vector3.Up * 0.18f : Vector3.Zero), to, strike == Strike.Overhead);
+            Bite(spot - to * 0.25f + (IsAbove(strike) ? Vector3.Up * 0.18f : Vector3.Zero), to, IsAbove(strike));
         }
         me.Stop(StopOf(strike));
-        Rattle(strike == Strike.Overhead ? 1f : 0.55f, PushOf(strike));
+        Rattle(IsAbove(strike) ? 1f : strike.Runs() ? 0.8f : 0.55f, PushOf(strike));
     }
 
-    private static float StopOf(Strike? strike) => strike switch { Strike.Overhead => 0.13f, Strike.Thrust => 0.09f, null => 0.05f, _ => 0.075f };
+    private static float StopOf(Strike? strike) => strike switch { Strike.Leap => 0.16f, Strike.Overhead => 0.13f, Strike.Lunge => 0.11f, Strike.Thrust or Strike.Sweep => 0.09f, null => 0.05f, _ => 0.075f };
+
+    private static bool IsAbove(Strike? strike) => strike?.Base() == Strike.Overhead;
 
     private void OnBlow(BlowNews blow)
     {
@@ -146,23 +160,32 @@ public partial class BlowField(ClientSession session, ChargeField effects, Func<
                 return;
             Vector3 to = from == null ? target.GlobalBasis.Z : (target.GlobalPosition - from.GlobalPosition) with { Y = 0f };
             to = to.LengthSquared() > 0.01f ? to.Normalized() : -target.GlobalBasis.Z;
-            bool above = blow.Strike == Strike.Overhead, stopped = blow.Result is BlowResult.Blocked or BlowResult.Parried or BlowResult.Broken;
+            bool above = IsAbove(blow.Strike), surprised = blow.Result == BlowResult.Surprised, stopped = blow.Result is BlowResult.Blocked or BlowResult.Parried or BlowResult.Broken;
             float tall = blow.TargetCreature != 0 && whom == null && session.Creatures.GetValueOrDefault(blow.TargetCreature) is { } beast ? ArrowFlight.SizeOf(beast.Kind, beast.Grown).Height * 0.6f : 1.2f;
             Vector3 at = target.GlobalPosition - to * (stopped ? 0.55f : 0.25f) + Vector3.Up * (above ? tall * 1.15f : tall);
-            float stop = blow.Result == BlowResult.Parried ? 0.17f : blow.Result is BlowResult.Dodged or BlowResult.Untouched ? 0f : StopOf(blow.Strike);
+            float stop = blow.Result == BlowResult.Parried ? 0.17f : blow.Result is BlowResult.Dodged or BlowResult.Untouched ? 0f : surprised ? 0.17f : StopOf(blow.Strike);
             // They have stopped already for a blow they saw coming, but not for a parry.
             if (stop > 0f && blow.Result is not (BlowResult.Peaceful or BlowResult.Warded))
             {
-                if (!mine || _time - _foreseen > 0.5f || blow.Result == BlowResult.Parried)
+                // Nor does an arrow stop whoever shot it.
+                if ((!mine || _time - _foreseen > 0.5f || blow.Result == BlowResult.Parried || surprised) && !(surprised && blow.Strike == null))
                     by?.Stop(stop);
                 whom?.Stop(stop);
             }
             switch (blow.Result)
             {
+                case BlowResult.Surprised:
+                    // Deep, and nothing like any other blow: they never saw it coming.
+                    Meet(at, new Color(1f, 0.95f, 0.85f), 1.9f, ring: 1f);
+                    Sparks(at, 22, to * 0.7f + Vector3.Up * 0.5f, 4f, 10f, new Color(1f, 0.9f, 0.7f), 60f);
+                    Throw(blow, to, above ? 2f : 1.6f);
+                    Sounds.At("hit-heavy", at, 4f, 0.72f);
+                    Sounds.At("parry", at, -9f, 0.55f);
+                    break;
                 case BlowResult.Hit:
                     if (!mine || _time - _lit > 0.5f)
                         Bite(at, to, above);
-                    Throw(blow, to, blow.Strike switch { Strike.Overhead => 1.7f, null => 0.6f, _ => 1f });
+                    Throw(blow, to, blow.Strike switch { Strike.Leap => 2f, Strike.Overhead => 1.7f, Strike.Sweep or Strike.Lunge => 1.4f, null => 0.6f, _ => 1f });
                     if (above)
                         Dust(target.GlobalPosition, 0.8f);
                     if (above && blow.TargetCreature != 0 || !mine && !me && blow.Target != 0)
@@ -206,6 +229,8 @@ public partial class BlowField(ClientSession session, ChargeField effects, Func<
                 Rattle(blow.Result switch { BlowResult.Parried => 0.75f, BlowResult.Blocked => 0.6f, BlowResult.Broken => 1.3f, _ => above ? 1.3f : 0.95f }, new Vector2(0.9f, _random.RandfRange(-0.5f, 0.5f)));
             else if (mine && blow.Result == BlowResult.Parried)
                 Rattle(1.2f, new Vector2(1.2f, -0.6f));
+            else if (mine && surprised)
+                Rattle(1.15f, blow.Strike == null ? new Vector2(0.3f, 0f) : PushOf(blow.Strike));
             else if (mine && blow.Result is BlowResult.Hit or BlowResult.Broken or BlowResult.Blocked && _time - _foreseen > 0.5f)
                 Rattle(above ? 1f : 0.55f, PushOf(blow.Strike));
         }

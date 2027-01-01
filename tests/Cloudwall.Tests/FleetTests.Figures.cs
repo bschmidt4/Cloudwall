@@ -350,7 +350,7 @@ public sealed partial class FleetTests
                 Assert.All(wreck.Home.Pieces, p => Assert.True(p == good || s.Server.WornOf(p.Id) > 0.4));
                 s.Run(5);
                 var on = Now(s, wreck);
-                Assert.Equal(island.Frame.Velocity, on.Speed);
+                Assert.Equal(island.Frame.VelocityAt(s.Server.CurrentTick), on.Speed);
                 if (spots > 4)
                     continue;
                 s.Server.PutAboard(ann.LocalId, wreck.Id, wreck.Home.MiddleOf(good) with { Y = 0.1f } + new Vector3(0f, 0f, good.Shape == PieceShape.Figurehead ? 2.5f : 1.3f));

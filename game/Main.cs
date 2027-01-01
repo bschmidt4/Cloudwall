@@ -80,6 +80,8 @@ public partial class Main : Node
             Client.Art.Fingers.All();
             GetTree().Quit();
         }
+        else if (_args.Has("rocks"))
+            AddChild(new Client.Scenery.RockCheck(_args.Get("only", "")));
         else if (_args.Has("limits"))
             AddChild(new Client.Art.LimitsCheck(_args.Get("only", ""), _args.Get("log", ""), _args.Get("look", ""), _args.Get("pictures", "")));
         else if (_args.Has("measure"))

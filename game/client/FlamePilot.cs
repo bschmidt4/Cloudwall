@@ -86,7 +86,7 @@ public sealed class FlamePilot : IPilot
             yield return 4;
         }
         yield return 20;
-        _session.Craft(_session.Data.RecipeFor(_session.Data.Find("campfire")!)!, 1);
+        _session.StandUp(_yaw, make: _session.Data.Find("campfire")!);
         foreach (int w in Until(() => _session.Objects.Values.Any(o => o.Kind == ObjectKind.Campfire), "there is a campfire"))
             yield return w;
         yield return 30;

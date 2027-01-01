@@ -92,11 +92,11 @@ public partial class UiShow(LaunchArgs args, Action<Node> show, Action<string, s
         await Snap("04-keys");
         await Type(Key.Slash);
         for (int i = 0; i < 3; i++)
-            await Type(Key.G);
+            await Type(Key.Apostrophe);
         await Type(Key.Key2);
         await Wait(1);
         await Snap("05-world");
-        hud.Say("You could make 6 new things. Press Tab", 8f);
+        hud.Say("Your shovel broke.", 8f);
         hud.Announce("The server restarts at nine");
         await Snap("06-says");
         hud.ShowHurt(30, 1f);
@@ -182,15 +182,15 @@ public partial class UiShow(LaunchArgs args, Action<Node> show, Action<string, s
         await Wait(1.5);
         await Snap("13-ship");
         // In small steps, until they reach the wheel
-        for (int i = 0; i < 25 && !hud.Prompt.Text.Contains("let go"); i++)
+        for (int i = 0; i < 25 && Client.Session.Predicted.Burden != Shared.Sim.Burden.Helm; i++)
         {
             if (Client.Session.Frames.Ship(Client.Session.Predicted.Frame)?.Hull is { } hull)
                 Client.Session.UsePiece(hull.Buildings.Values.Single().Pieces.First(p => p.Shape == Shared.Building.PieceShape.Helm).Id);
             await Wait(0.25);
-            if (!hud.Prompt.Text.Contains("let go"))
+            if (Client.Session.Predicted.Burden != Shared.Sim.Burden.Helm)
                 await Type(Key.W, 0.08);
         }
-        Is("at the helm", hud.Prompt.Text.Contains("let go"));
+        Is("at the helm", Client.Session.Predicted.Burden == Shared.Sim.Burden.Helm);
         await Type(Key.W, 1);
         await Snap("14-helm");
         // What is rarely seen: hurt with more hearts than usual, out of breath, with a second ring, and freezing
@@ -209,7 +209,7 @@ public partial class UiShow(LaunchArgs args, Action<Node> show, Action<string, s
         var card = new Card();
         hud.AddChild(card);
         card.Show("Whispering blade of the drowned lantern", PackView.RelicColor, "Relic. Does 48, or 61 a second, and reaches 2.1 m with both hands. It was forged where the clouds are thin and hums when a storm is near. Its shape makes it hard to block. Never wears out. Right-click to wear it. There is no room in your pack to take it off.", new Rect2(1500, 640, 92, 92));
-        hud.AddChild(new Sign { Position = new Vector2(1250, 480), FontSize = 15, Plate = null, Side = 0f, Widest = 330f, Brief = true, Text = "In the pot: trout, berries. There is no water in it\nE: throw in mushroom\nClick: set the powder keg here and light it. It goes off after 4 seconds   R: turn it" });
+        hud.AddChild(new Sign { Position = new Vector2(1250, 480), FontSize = 15, Plate = null, Side = 0f, Widest = 330f, Brief = true, Text = "In the pot: trout, berries. There is no water in it" });
         await Wait(1);
         hearts.Show(63f, 170f, true);
         await Snap("15-parts", 0.1);

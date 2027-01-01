@@ -332,7 +332,7 @@ public sealed partial class GameServer
         }
         // Something small goes from the hand straight to where it belongs.
         bool small = (how & 8) != 0;
-        if (Builds == null || _terrain == null || _options.Data.PieceOf(small ? p.Pack.Slots[p.Hand] : p.Shoulder) is not { } kind || kind.Item.Large == small || small && p.State is not { Burden: Burden.None, Swimming: false, Climbing: false } || !MayHaul(p))
+        if (Builds == null || _terrain == null || _options.Data.PieceOf(small ? p.Pack.Slots[p.Hand] : p.Shoulder) is not { } kind || small && kind.Item.Large || small && p.State is not { Burden: Burden.None, Swimming: false, Climbing: false } || !MayHaul(p))
             return true;
         var ship = into == 0 ? null : _ships.Values.FirstOrDefault(s => s.Home.Id == into);
         if (ship != null || into == 0 && kind.Shape == PieceShape.Keel)
@@ -346,7 +346,7 @@ public sealed partial class GameServer
             if (TryCellar(p, origin) is not BuildProblem.None and var refused)
                 Refuse(p, refused);
             else
-                UseUpShoulder(p);
+                Pay(p, kind, null);
             return true;
         }
         var site = new Site(into, place, origin, yaw);
@@ -358,21 +358,26 @@ public sealed partial class GameServer
         return true;
     }
 
-    /// <summary>Makes a piece of a ship right where it goes.</summary>
-    /// <param name="into">The ship, or 0 to begin one.</param>
+    /// <summary>Makes a piece right where it goes.</summary>
+    /// <param name="into">The ship or house, or 0 to begin one.</param>
     private BuildProblem TryMake(ServerPlayer p, PieceKind kind, uint into, Place place, Vector3 origin, float yaw)
     {
-        if (!kind.OnShips)
-            return BuildProblem.NotOnShips;
         if (p.State is not { Burden: Burden.None, Swimming: false, Climbing: false })
             return BuildProblem.HandsFull;
         if (_options.Data.RecipeFor(kind.Item) is not { } recipe || recipe.Needs.Any(n => p.Pack.CountOf(n.Kind.Index) < n.Count))
             return BuildProblem.Materials;
-        if (into == 0)
-            return kind.Shape == PieceShape.Keel ? TryBegin(p, kind, origin, yaw, recipe) : BuildProblem.Unsupported;
-        // It may be gone since.
-        if (_ships.Values.FirstOrDefault(s => s.Home.Id == into) is not { } ship)
+        if (into == 0 && kind.Shape == PieceShape.Keel)
+            return TryBegin(p, kind, origin, yaw, recipe);
+        if (into == 0 && kind.Shape == PieceShape.Hatch)
+        {
+            if (TryCellar(p, origin) is not BuildProblem.None and var refused)
+                return refused;
+            Pay(p, kind, recipe);
             return BuildProblem.None;
+        }
+        if (_ships.Values.FirstOrDefault(s => s.Home.Id == into) is not { } ship)
+            // It may be gone since.
+            return Builds!.TryOpen(new Site(into, place, origin, yaw), out var building) ? TryPlace(p, building, kind, place, recipe) : BuildProblem.None;
         // Or a new wall would stand there as soon as a ball has broken the last one.
         return JustHit(ship) ? BuildProblem.JustHit : TryPlace(p, ship, kind, place, recipe);
     }
@@ -383,7 +388,7 @@ public sealed partial class GameServer
     {
         if (from == null)
         {
-            if (kind.Item.Large)
+            if (!p.Shoulder.Empty)
                 UseUpShoulder(p);
             else if (!p.God)
             {
@@ -394,6 +399,7 @@ public sealed partial class GameServer
         }
         foreach (var (need, count) in from.Needs)
             p.Pack.Spend(need.Index, count);
+        Learn(p, kind.Item.Index);
         PackChanged(p);
     }
 
@@ -425,7 +431,7 @@ public sealed partial class GameServer
         p.LeftAMark = true;
     }
 
-    private BuildProblem TryPlace(ServerPlayer p, Building building, PieceKind kind, Place place)
+    private BuildProblem TryPlace(ServerPlayer p, Building building, PieceKind kind, Place place, Recipe? from = null)
     {
         Vector3 middle = building.MiddleOf(kind.Shape, place);
         // A little more than the client allows, because the player may have moved since.
@@ -435,6 +441,9 @@ public sealed partial class GameServer
             return BuildProblem.Full;
         if (MayChange(p, middle, out string? owner) is not BuildProblem.None and var problem)
             return problem;
+        // Or whoever has a pack full of walls could close every hole in a raid as soon as it is there.
+        if (JustBroken(middle))
+            return BuildProblem.JustHit;
         if (BuildingMap.Check(building, kind, place, _terrain!.Map, out bool shallow) is not BuildProblem.None and var wrong)
             return wrong;
         var boxes = building.BoxesOf(kind.Shape, place, open: false, shallow);
@@ -458,7 +467,7 @@ public sealed partial class GameServer
         if (kind.Shape == PieceShape.Bed && !_beds.ContainsKey(p.Key))
             Claim(p, piece.Id);
         StepUp(lifted, middle.Y);
-        UseUpShoulder(p);
+        Pay(p, kind, from);
         if (!p.Buildings.Contains(building.Id))
             SendBuilding(p, building);
         _writer.Begin(MessageType.PieceBuilt).VarUInt(building.Id);
@@ -575,17 +584,15 @@ public sealed partial class GameServer
         var small = new Dictionary<ItemKind, int>();
         if (apart)
             GiveBack(p, piece.Kind, _pieceInfo[piece.Id], small);
-        else if (found && !piece.Kind.Item.Large)
+        else if (found && piece.Kind.Item.Large)
+            Shoulder(p, piece.Stack, Objects!.NewId());
+        else if (found || IsFresh(_pieceInfo[piece.Id]))
         {
-            // Rolled up or under an arm, if there is room for it.
+            // If there is room for it
             if (p.Pack.Add(piece.Stack) == 0)
                 LetFall(ship?.Id ?? 0, p.World + new Vector3(0f, 1f, 0f), [piece.Stack]);
             PackChanged(p);
         }
-        else if (found)
-            Shoulder(p, piece.Stack, Objects!.NewId());
-        else if (IsFresh(_pieceInfo[piece.Id]))
-            Shoulder(p, new ItemStack(piece.Kind.Item.Index, 1), Objects!.NewId());
         else
             AddHalf(small, piece.Kind, _pieceInfo[piece.Id]);
         Drop(FallenFrom(building, fallen), small);
@@ -684,7 +691,7 @@ public sealed partial class GameServer
         }
         Objects.Remove(id);
         WearTool(p);
-        Shoulder(p, new ItemStack(bench.Index, 1), id);
+        TakeAlong(p, new ItemStack(bench.Index, 1), id);
         return true;
     }
 

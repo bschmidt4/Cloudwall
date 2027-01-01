@@ -40,7 +40,7 @@ public partial class SettingsCheck(LaunchArgs args, Action<Node> show, Action<st
         Is("text suits every screen", (1f, 1f, 1.5f, true), (Settings.Suits(new(1920, 1080)), Settings.Suits(new(2560, 1440)), Settings.Suits(new(3840, 2160)), Settings.Suits(new(1366, 768)) is > 0.8f and < 0.9f));
         if (Windowed)
             Is("does not wait for the screen", DisplayServer.VSyncMode.Disabled, DisplayServer.WindowGetVsyncMode());
-        Is("E is on G", (Key.G, Key.E, Key.None), (Controls.At(Key.E), Controls.Meaning(Key.G), Controls.Meaning(Key.E)));
+        Is("E is on G, and what was there on E", (Key.G, Key.E, Key.G), (Controls.At(Key.E), Controls.Meaning(Key.G), Controls.Meaning(Key.E)));
         Is("forward and raising the ground changed places", (Key.F, Key.W, Key.W, Key.F), (Controls.At(Key.W), Controls.At(Key.F), Controls.Meaning(Key.F), Controls.Meaning(Key.W)));
         Is("hints name the new keys", "G: open the door. F and S", Controls.Say("E: open the door. ") + Controls.Say("W and S: ")[..^2]);
         Is("the pack stays on Tab", Key.Tab, Controls.At(Key.Tab));
@@ -63,7 +63,7 @@ public partial class SettingsCheck(LaunchArgs args, Action<Node> show, Action<st
         older.SetValue("keys", OS.GetKeycodeString(Key.Shift), OS.GetKeycodeString(Key.Alt));
         older.SetValue("keys", OS.GetKeycodeString(Key.E), OS.GetKeycodeString(Key.Q));
         Controls.Load(older);
-        Is("keys from an older version stay, and what is new goes elsewhere", (Key.Alt, Key.Q, Key.G, Key.N), (Controls.At(Key.Shift), Controls.At(Key.E), Controls.At(Key.Q), Controls.At(Key.Alt)));
+        Is("keys from an older version stay, and what is new goes elsewhere", (Key.Alt, Key.Q, Key.N, Key.J), (Controls.At(Key.Shift), Controls.At(Key.E), Controls.At(Key.Q), Controls.At(Key.Alt)));
         Controls.Reset();
     }
 

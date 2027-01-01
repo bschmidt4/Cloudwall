@@ -75,10 +75,10 @@ public sealed class RaidPilot : IPilot
     private IEnumerable<int> Build(string item, Func<Site> site)
     {
         _session.GiveItem(_session.Data.Find(item)!.Index, 1);
-        foreach (int w in Until(() => _session.Shoulder != null, $"it has a {item}"))
+        foreach (int w in Until(() => _session.Brought >= 0, $"it has a {item}"))
             yield return w;
-        _session.Place(site());
-        foreach (int w in Until(() => _session.Shoulder == null, $"the {item} stands, refused for {string.Join(", ", _refused)}"))
+        _session.PlaceBrought(site());
+        foreach (int w in Until(() => _session.Brought < 0, $"the {item} stands, refused for {string.Join(", ", _refused)}"))
             yield return w;
         yield return 5;
     }

@@ -143,10 +143,10 @@ public sealed partial class VoiceChat(ClientSession session, GodotCollision coll
         {
             if (session.Data.Voice is not { } rules)
                 return "";
-            string how = $"{Loudness.ToString().ToLowerInvariant()}, up to {rules.Range(Loudness):0} m (Y)";
+            string how = $"{Loudness.ToString().ToLowerInvariant()}, up to {rules.Range(Loudness):0} m";
             if (_wantedSince >= 0 && _now - Math.Max(_wantedSince, _lastSound) > Patience)
                 return "Nothing comes from your microphone.\nIs it plugged in, and does Windows let games use it?";
-            return Talking ? $"● Talking: {how}" : Open ? $"Microphone open: {how}\nO: only while holding T" : $"Hold T to {how}";
+            return Talking ? $"● Talking: {how}" : Open ? $"Microphone open: {how}" : "";
         }
     }
 

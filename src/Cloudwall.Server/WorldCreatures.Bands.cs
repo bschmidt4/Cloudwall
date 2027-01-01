@@ -392,7 +392,7 @@ public sealed partial class WorldCreatures
             c.Health = c.Most;
         if (mans)
             foreach (var p in people)
-                if (p is { Elsewhere: false, Safe: false, Glides: false } && !band.IsShunned(p.Id, tick))
+                if (p is { Elsewhere: false, Safe: false, Glides: false } && !band.IsShunned(p.Id, tick) && (!p.Sneaks || Discovers(c, here, p)))
                 {
                     // Someone is aboard. That is everyone's business, whatever they were doing.
                     Rouse(c, p, tick, here);
@@ -403,7 +403,7 @@ public sealed partial class WorldCreatures
         if (band.Kind == BandKind.Gunners)
         {
             foreach (var p in people)
-                if (!band.Peaceful && p is { Safe: false, Glides: false } && Vector2.Distance(p.Flat, here) < GunnersMind && IsLevel(c, here, p))
+                if (!band.Peaceful && p is { Safe: false, Glides: false } && (p.Sneaks ? Seems(c, here, p) : Vector2.Distance(p.Flat, here)) < GunnersMind && IsLevel(c, here, p))
                 {
                     Rouse(c, p, tick, here);
                     return;

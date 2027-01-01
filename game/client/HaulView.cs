@@ -239,7 +239,7 @@ public sealed class HaulView(ClientSession session, FlyerField? flyers = null, S
         if (me.Swimming)
             return true;
         if (best.Cargo.Length == 0)
-            (Prompt, _other) = (Prompt + "\nX: lift it onto your shoulder", () => session.Lift(best.Id));
+            (Prompt, _other) = (Prompt + "\nX: take it with you", () => session.Lift(best.Id));
         else if (best.Cargo[^1].Item is var last)
             (Prompt, _other) = (Prompt + $"\nX: take {NameOf(last)} out ({best.Cargo.Sum(c => c.Count)} of {session.Data.Hauling.HoldsOf(best.Form)})", () => session.UnloadCart(best.Id, last));
         return true;

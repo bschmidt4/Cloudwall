@@ -11,10 +11,11 @@ using NVector3 = System.Numerics.Vector3;
 
 namespace Cloudwall.Game.Client;
 
-/// <summary>Shows where the piece on the player's shoulder would go, and finds the piece they look at.</summary>
-public partial class BuildView(ClientSession session, BuildingCollision solid) : Node3D
+/// <summary>Shows where the piece in the player's hand or on their shoulder would go, and finds the piece they look at.</summary>
+public partial class BuildView(ClientSession session, BuildingCollision solid, ICollisionWorld world) : Node3D
 {
     private const float UseReach = 3.5f;
+    private readonly ICollisionWorld _world = world;
 
     private readonly MeshInstance3D _ghost = new() { Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     private readonly StandardMaterial3D _fits = Glass(new Color(0.35f, 0.9f, 0.45f, 0.45f)), _wrong = Glass(new Color(0.95f, 0.3f, 0.25f, 0.45f));
@@ -26,10 +27,10 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     private int _turns;
     private ushort? _carried;
     private uint _piece;
-    /// <summary>Whether what is shown is something small in hand, and not on the shoulder.</summary>
+    /// <summary>Whether what is shown is in hand, and not on the shoulder.</summary>
     private bool _inHand;
 
-    public BuildView() : this(null!, null!) { }
+    public BuildView() : this(null!, null!, null!) { }
 
     /// <summary>What the player last asked about, and when.</summary>
     private uint _asked;
@@ -63,7 +64,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     private double _tick;
     /// <summary>Where the grid of a building is, as drawn.</summary>
     /// <summary>Whether it shows where something would go.</summary>
-    public bool Plans => _ghost.Visible || _plan.Visible;
+    public bool Plans => _ghost.Visible || _plan.Visible || _stood.Visible;
 
     private Placed Under(ShipFrame? ship) => ship?.PlacedAt(_tick, session.Frames) ?? default;
     public BuildProblem Problem { get; private set; }
@@ -78,6 +79,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     {
         AddChild(_ghost);
         AddChild(_plan);
+        AddChild(_stood);
         foreach (var (at, size) in new[]
         {
             (new Vector3(1f, 0f, 2.5f), new Vector3(2f, 0.3f, 5f)), (new Vector3(1f, 0f, 8f), new Vector3(6f, 0.1f, 6f)),
@@ -136,6 +138,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         BuildProblem.HelmTaken => "Someone else is steering",
         BuildProblem.OnlyFuel => "Only things that burn go into an engine, such as charcoal",
         BuildProblem.TooManyShips => "You can't have any more ships. Take one of yours apart first",
+        BuildProblem.NotAboard => "That can't be set up here",
         BuildProblem.TooManyCrops => "You already have as many plants in the ground as you can look after",
         _ => "",
     };
@@ -146,7 +149,8 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
     public void Aim(Camera3D camera, float skip, in MoveState me, float yaw, double tick)
     {
         (Prompt, Placing, Problem, _site, _hatch, _piece, _mends, _tick) = ("", false, BuildProblem.None, null, null, 0, false, tick);
-        _ghost.Visible = _plan.Visible = false;
+        _ghost.Visible = _plan.Visible = _stood.Visible = false;
+        _stand = null;
         // Whoever steers, rides or carries something has other uses for the same keys.
         if (Active && me.Burden != Burden.None)
             Stop();
@@ -168,13 +172,20 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
             _piece = distance <= (Active && ship is { Mine: true } ? BuildingMap.ShipReach : BuildingMap.Reach) ? id : 0;
             _near = distance <= UseReach;
         }
-        // A wheel or a sail that was found is small enough to be put on right out of the hand.
-        _inHand = me.Burden == Burden.None && !Active && session.InHand is { Find.ShipPart: true, Large: false };
+        // Nearly everything that is built goes right out of the hand to where it belongs.
+        _inHand = me.Burden == Burden.None && !Active && session.InHand is { Large: false } held && (held.Form != null || session.Data.PieceOf(session.Pack.Slots[session.Hand]) != null);
         ushort? carried = me.Burden == Burden.Shoulder ? session.Shoulder : _inHand ? session.InHand!.Index : null;
         if (carried != _carried)
             (_carried, _turns) = (carried, 0);
-        if (carried != null && session.Data.PieceOf(_inHand ? session.Pack.Slots[session.Hand] : session.OnShoulder) is { } kind)
-            Preview(kind, at is { } spot ? spot - look * 0.3f : from + look * 4.5f, at != null, yaw, eyes, builds, ground, shipsOnly: _inHand);
+        if (_inHand && session.InHand is { Stands: not null } stands)
+            AimStanding(stands, false, at, yaw, me);
+        else if (Raised is { } raised && me.Burden == Burden.None)
+        {
+            AimStanding(raised, true, at, yaw, me);
+            Prompt += "\nB: something else   Right click: stop";
+        }
+        else if (carried != null && session.Data.PieceOf(_inHand ? session.Pack.Slots[session.Hand] : session.OnShoulder) is { } kind)
+            Preview(kind, at is { } spot ? spot - look * 0.3f : from + look * 4.5f, at != null, yaw, eyes, builds, ground, shipsOnly: !kind.OnLand);
         else if (Active && me.Burden == Burden.None)
             AimChosen(at is { } where ? where - look * 0.3f : Along(from, look, BuildingMap.ShipReach, yaw) ?? from + look * 4.5f, at != null, yaw, eyes, builds, ground);
         else if (_piece != 0 && me.Burden == Burden.None)
@@ -299,7 +310,7 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
         }
         if (Find(kind, aim, yaw, builds, ground, shipsOnly) is not var (site, building, ship, on, problem))
         {
-            Prompt = kind.Shape is PieceShape.Foundation or PieceShape.Keel ? "" : _inHand ? $"Look at where on your ship {name} should go" : $"Look at where the {name} should go. It needs something to hold it up";
+            Prompt = kind.Shape is PieceShape.Foundation or PieceShape.Keel ? _inHand ? $"Look at open ground to choose where the {name} goes" : "" : shipsOnly ? $"Look at where on your ship {(kind.Item.Find.Rare ? name : $"the {name}")} should go" : $"Look at where the {name} should go. It needs something to hold it up";
             return;
         }
         _site = site;
@@ -356,10 +367,13 @@ public partial class BuildView(ClientSession session, BuildingCollision solid) :
             BuildChosen();
             return true;
         }
+        // A click with something to build in hand is never a blow.
         if (!Placing)
-            return false;
-        if (_hatch is { } at)
-            session.PlaceHatch(at);
+            return _inHand;
+        if (_stand is var (yaw, ahead, turned))
+            session.StandUp(yaw, ahead, turned);
+        else if (_hatch is { } at)
+            session.Place(new Site(0, default, at), fromHand: _inHand);
         else if (_site is { } site)
             session.Place(site, fromHand: _inHand);
         return true;

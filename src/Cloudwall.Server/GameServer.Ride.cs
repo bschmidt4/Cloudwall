@@ -235,25 +235,9 @@ public sealed partial class GameServer
     /// <summary>Where a boat or a horse can be set down: on level ground or on water, preferably in front of someone.</summary>
     private ObjectPose? SpotForMount(ServerPlayer p, ObjectForm form)
     {
-        const float lift = 0.6f;
-        float draft = form.Kind == ObjectKind.Boat ? form.Hull.Draft : 0.3f, ahead = MathF.Max(2.6f, form.Reach + 0.8f);
         for (int i = 0; i < 4; i++)
-        {
-            float yaw = p.State.Facing + i * MathF.PI / 2f;
-            (float sin, float cos) = MathF.SinCos(yaw);
-            Vector3 forward = new(-sin, 0f, -cos), start = p.World + new Vector3(0f, lift, 0f);
-            if (_collision.Sweep(p.World, new Vector3(0f, lift, 0f), out _) || _collision.Sweep(start, forward * (ahead + 1f), out _))
-                continue;
-            Vector3 at = start + forward * ahead;
-            float? floor = _collision.Sweep(at, new Vector3(0f, -2.5f, 0f), out var hit) && hit.Normal.Y > 0.7f ? at.Y + hit.Travel.Y : null;
-            float water = _collision.WaterAt(at, out _) - draft;
-            if (floor == null && float.IsNaN(water))
-                continue;
-            at.Y = floor is { } ground && !(water > ground) ? ground : water;
-            if (MathF.Abs(at.Y - p.World.Y) > 1.8f || !Objects!.IsClear(at, 1.2f, at.Y - 1f))
-                continue;
-            return MountShape.Pose(at, yaw);
-        }
+            if (Standing.Spot(_collision, p.World, form, p.State.Facing + i * MathF.PI / 2f) is { } pose && Objects!.IsClear(pose.Position, 1.2f, pose.Position.Y - 1f))
+                return pose;
         return null;
     }
 

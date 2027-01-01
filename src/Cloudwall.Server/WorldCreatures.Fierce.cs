@@ -23,7 +23,8 @@ public sealed partial class WorldCreatures
     /// <param name="Does">What they are doing that others in a fight should know.</param>
     /// <param name="Pace">How fast they move over the ground they are on.</param>
     /// <param name="Says">What they say without words, and since when.</param>
-    public readonly record struct Person(uint Id, Vector3 At, bool Safe = false, uint Cave = 0, bool Glides = false, float Hidden = 0f, float? Facing = null, ItemKind? Offers = null, bool Elsewhere = false, Act Does = Act.None, float Pace = 0f, Gesture Says = Gesture.None, uint SaysSince = 0)
+    /// <param name="Sneaks">Whether they stay low, and whether they do that in grass.</param>
+    public readonly record struct Person(uint Id, Vector3 At, bool Safe = false, uint Cave = 0, bool Glides = false, float Hidden = 0f, float? Facing = null, ItemKind? Offers = null, bool Elsewhere = false, Act Does = Act.None, float Pace = 0f, Gesture Says = Gesture.None, uint SaysSince = 0, bool Sneaks = false, bool InGrass = false)
     {
         /// <summary>Whether they look roughly at a place.</summary>
         public bool Watches(Vector2 at)
@@ -392,7 +393,7 @@ public sealed partial class WorldCreatures
         Person? best = null;
         float limit = within;
         foreach (var p in people)
-            if (!p.Safe && (!p.Glides || p.Elsewhere) && Minds(c, p) && p.Cave == c.Cave && Vector2.Distance(p.Flat, here) / (1f - p.Hidden) is var distance && distance < limit
+            if (!p.Safe && (!p.Glides || p.Elsewhere) && Minds(c, p) && p.Cave == c.Cave && Seems(c, here, p) is var distance && distance < limit
                 // A cat goes for whoever isn't looking first. Someone behind a wall must not hide the others from it.
                 && !(c.Rules.Kind == CreatureKind.Cat && wall(OnGround(here, c) + new Vector3(0f, 0.8f, 0f), p.At + new Vector3(0f, 1f, 0f)))
                 && (c.Rules.Kind == CreatureKind.Cat && best is { } other && p.Watches(here) != other.Watches(here) ? other.Watches(here) : distance < within))

@@ -76,13 +76,13 @@ public sealed class WearPilot : IPilot
         var kind = _session.Data.PieceOf(_session.Data.Find(item))!;
         int before = _session.Builds!.Count;
         _session.GiveItem(kind.Item.Index, 1);
-        foreach (int w in Until(() => _session.Shoulder != null, $"it has a {item}", 5))
+        foreach (int w in Until(() => _session.Brought >= 0, $"it has a {item}", 5))
             yield return w;
         if (where() is { } site)
-            _session.Place(site);
+            _session.PlaceBrought(site);
         else
             _problems.Add($"there is no place for a {item}");
-        foreach (int w in Until(() => _session.Shoulder == null, $"the {item} is built. It was refused for {string.Join(", ", _refused)}", 5))
+        foreach (int w in Until(() => _session.Brought < 0, $"the {item} is built. It was refused for {string.Join(", ", _refused)}", 5))
             yield return w;
     }
 
@@ -91,7 +91,7 @@ public sealed class WearPilot : IPilot
         bool mends = _role == "mender";
         NVector3 mine = Place(mends), other = Place(!mends);
         _session.GiveItem(_session.Data.Find("stone_hammer")!.Index, 1);
-        _session.GiveItem(_session.Data.Find("plank")!.Index, 40);
+        _session.GiveItem(_session.Data.Find("plank")!.Index, 10);
         _session.Teleport(mine.X, mine.Z + 4f);
         foreach (int w in Until(() => _session.Entities.Count > 0 && NVector3.Distance(_session.Predicted.Position, mine) < 8f, "the other one is there", 20))
             yield return w;

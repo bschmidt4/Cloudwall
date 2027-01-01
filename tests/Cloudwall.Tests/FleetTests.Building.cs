@@ -32,20 +32,16 @@ public sealed partial class FleetTests
     private BuildProblem Build(Session s, ClientSession c, string item, Site site)
     {
         _refused[c].Clear();
-        if (c.Shoulder != Item(item))
+        if (c.Pack.CountOf(Item(item)) == 0)
         {
-            if (c.Shoulder != null)
-            {
-                c.PutDown();
-                s.Run(6);
-            }
             c.GiveItem(Item(item), 1);
             s.Run(6);
         }
-        Assert.Equal(Item(item), c.Shoulder);
-        c.Place(site);
+        int before = c.Pack.CountOf(Item(item));
+        c.Hold(c.Pack.Slots.ToList().FindIndex(i => !i.Empty && i.Item == Item(item)));
+        c.Place(site, fromHand: true);
         s.Run(8);
-        Assert.Equal(_refused[c].Count == 0, c.Shoulder == null);
+        Assert.Equal(_refused[c].Count == 0 ? before - 1 : before, c.Pack.CountOf(Item(item)));
         return _refused[c].FirstOrDefault();
     }
 
@@ -95,11 +91,7 @@ public sealed partial class FleetTests
             Assert.Equal(1, Assert.Single(c.Frames.Ships).Hull!.Count);
         // Another one doesn't fit in the same place, and neither does a house.
         Assert.Equal(BuildProblem.Taken, Build(s, ann, "keel", Beside(s, spot + new Vector3(1f, 0f, 1f))));
-        ann.PutDown();
-        s.Run(6);
         Assert.Equal(BuildProblem.Taken, Build(s, ann, "wood_foundation", new Site(0, default, spot + new Vector3(-1.5f, 0.6f, -1.5f))));
-        ann.PutDown();
-        s.Run(6);
         // Only she can go on with it, and it counts as hers.
         Assert.Equal(BuildProblem.Private, Build(s, ben, "keel", new Site(ship.Home.Id, new(0, 0, 1))));
         Assert.Equal(BuildProblem.None, Build(s, ann, "keel", new Site(ship.Home.Id, new(0, 0, 1))));
@@ -137,21 +129,16 @@ public sealed partial class FleetTests
         Assert.Equal(BuildProblem.None, Build(s, ann, "wood_wall", new Site(home, new(1, 0, 0))));
         Assert.Equal(BuildProblem.None, Build(s, ann, "wood_floor", new Site(home, new(1, 0, 2))));
         Assert.Equal(BuildProblem.OneHelm, Build(s, ann, "helm", new Site(home, new(1, 0, 2))));
-        // It can be carried about, and stays aboard when it is put down. What stands on land becomes a bundle here.
-        Assert.Equal(Burden.Shoulder, ann.Predicted.Burden);
-        ann.PutDown();
+        // It stays aboard when it is put down.
+        ann.DropItem(ann.Hand, 1);
         s.Run(60);
         uint lies = Assert.Single(s.Objects.Ids, id => s.Objects.ContentsOf(id) is [var one] && one.Item == Item("helm"));
         Assert.Equal(ship.Id, s.Objects.FrameOf(lies));
-        ann.Lift(lies);
+        ann.PickUp(lies);
         s.Run(10);
-        Assert.Equal(Item("helm"), ann.Shoulder);
-        ann.PutDown();
-        s.Run(10);
+        Assert.Equal(1, ann.Pack.CountOf(Item("helm")));
         // Nobody gets walled in: where Ben stands there is no room.
         Assert.Equal(BuildProblem.Blocked, Build(s, ann, "engine", new Site(home, new(-1, 0, 0))));
-        ann.PutDown();
-        s.Run(10);
         Assert.All(new[] { ann, ben }, c => Assert.Equal(ship.Home.Pieces.Select(p => (p.Id, p.At)).Order(), c.Frames.Ship(ship.Id)!.Hull!.Buildings.Values.Single().Pieces.Select(p => (p.Id, p.At)).Order()));
 
         // A stranger can take nothing apart, but open a chest and take what is in it.
@@ -176,9 +163,7 @@ public sealed partial class FleetTests
         _refused[ann].Clear();
         ann.TakeDown(PartAt(ship, SlotKind.Cell, 1, 0, 2));
         s.Run(6);
-        Assert.Equal(Item("wood_floor"), ann.Shoulder);
-        ann.PutDown();
-        s.Run(6);
+        Assert.Equal(1, ann.Pack.CountOf(Item("wood_floor")));
         ann.TakeDown(PartAt(ship, SlotKind.Cell, 0, 0, 0));
         s.Run(6);
         Assert.Equal([BuildProblem.FirstKeel], _refused[ann]);
@@ -230,6 +215,6 @@ public sealed partial class FleetTests
         s.Run(5);
         ann.TakeDown(s.Server.Ships.Values.Single().Home.Pieces.Single().Id);
         s.Run(10);
-        Assert.True(s.Server.Ships.Count == 0 && ann.Frames.Ships.Count == 0 && ann.Shoulder == Item("keel"));
+        Assert.True(s.Server.Ships.Count == 0 && ann.Frames.Ships.Count == 0 && ann.Pack.CountOf(Item("keel")) == 1);
     }
 }

@@ -117,7 +117,6 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private float _helmZoom = 9f;
     private Vector2 _helmAside, _aside;
     private bool _steers;
-    private int _helmTold;
     private uint _greeter;
     private double _greetedAt;
     /// <summary>How far behind the head the camera really is, after walls push it in.</summary>
@@ -227,20 +226,13 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (result != TradeResult.GaveUp)
                 _hud.Say(TradeView.Says(result, coins, _session.Data));
         };
-        _session.Revealed += recipes =>
-        {
-            // The first message after joining lists everything known from before.
-            if (_clock - _joinedAt > 2)
-                _hud.Say(recipes.Count > 4 ? $"You could make {recipes.Count} new things. Press Tab"
-                    : $"You could make: {string.Join(", ", recipes.Select(r => r.Makes.Name.ToLowerInvariant()))}. Press Tab");
-        };
         _session.Strengthened += power => _hud.Say($"Your {power.ToString().ToLowerInvariant()} is now {_pack.Gain(_session.Powers[power]):0.#}% better, for good.", 5f);
         _session.CharmWoke += which =>
         {
             if (_session.Pack.All[_session.Pack.SlotFor(WornOn.Charm) + which] is { Empty: false } charm && _session.Data.KindOf(charm) is { Charm: { } rule } kind)
                 _hud.Say($"{kind.Name}: {rule.Gives}", 2f);
         };
-        _session.Learned += gift => _hud.Say(Controls.Say($"{gift.Name}: {gift.Tells(_session.Data.Gifts!)}{(gift.Automatic ? "" : ". Press C")}").Replace(". ", ".\n"), args.Has("film") ? 3f : 14f);
+        _session.Learned += gift => _hud.Say($"{gift.Name}: {gift.Tells(_session.Data.Gifts!)}".Replace(". ", ".\n"), args.Has("film") ? 3f : 14f);
         _session.ToolBroke += tool => _hud.Say($"Your {tool.Name.ToLowerInvariant()} broke.");
         _session.Struck += struck =>
         {
@@ -326,7 +318,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         {
             _greeter = id;
             _greetedAt = _clock;
-            _hud.Say("Someone nearby offers to exchange names. Press E facing them to accept.", 10f);
+            _hud.Say("Someone nearby offers to exchange names.", 10f);
         };
         _session.Met += (id, name) =>
         {
@@ -425,6 +417,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                     : role is "founder" or "recruit" or "defector" ? new ClanPilot(_session, role, _clan)
                     : role is "warden" or "culprit" ? new AdminPilot(_session, role, OnKey, () => _admin, () => _report, Prompt, () => _hud.News)
                     : role is "owner" or "raider" ? new RaidPilot(_session, role, Prompt, () => _hud.Work.State)
+                    : role is "sneaker" or "dummy" ? new SneakPilot(_session, role == "sneaker", args.Get("dress", ""))
                     : role == "burner" ? new FlamePilot(_session)
                     : role is "gunner" or "mark" ? new GunPilot(_session, role, Prompt, _guns)
                     : role is "mage" or "foil" ? new MagicPilot(_session, role, Prompt, _magic)
@@ -706,12 +699,12 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
 
     private BuildMenu? _builder;
 
-    /// <summary>Where they choose what to build an airship of. Public for the automated check.</summary>
+    /// <summary>Where they choose what to build. Public for the automated check.</summary>
     public void ShowBuilder(bool on)
     {
         if (_builder == null)
         {
-            if (_build == null || _session.Data.Ships == null)
+            if (_build == null)
                 return;
             _hud.AddChild(_builder = new BuildMenu(_session, _build));
             _builder.Closed += () => ShowBuilder(false);
@@ -1052,7 +1045,11 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         else if (key == Key.E && _snow.Act())
         {
         }
-        else if (key == Key.C && _session.GiftKind != null)
+        else if (key == Key.C)
+        {
+            _crouches = !_crouches;
+        }
+        else if (key == Key.G && _session.GiftKind != null)
         {
             if (_magic.WhyNot(_session.Predicted, _session.Powers.Gift, _session.PowerRests) is { } reason)
                 _hud.Say(reason, 2f);
@@ -1077,7 +1074,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             if (_session.Entities[id].Name == "" && (id != _greeter || _clock - _greetedAt > GreetSeconds))
                 _hud.Say("You offer to exchange names.");
         }
-        else if (key == Key.G && _session.ShortcutsAllowed)
+        else if (key == Key.Apostrophe && _session.ShortcutsAllowed)
         {
             foreach (var item in _session.Data.Items)
                 _session.GiveItem(item.Index, (item.Stack + 1) / 2);
@@ -1593,7 +1590,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
             AddChild(_garden = new GardenView(_session, _collision));
             _buildings = new BuildingCollision(_session.Builds!, GetWorld3D().Space);
             AddChild(new BuildingField(_session.Builds!));
-            AddChild(_build = new BuildView(_session, _buildings));
+            AddChild(_build = new BuildView(_session, _buildings, _collision));
             _build.Told += what => _hud.Say(what, 4f);
         }
         _joinedAt = Math.Min(_joinedAt, _clock);
@@ -1685,6 +1682,10 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
     private bool Typing => GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit;
 
     private bool _goesDown, _jumps;
+    /// <summary>Whether they stay low until they press it again.</summary>
+    private bool _crouches, _hurries;
+    /// <summary>How far the view has come down with them, from 0 to 1.</summary>
+    private float _cameraLow;
     /// <summary>How far bare hands get, as the server has it.</summary>
     private const float FistReach = 2.2f;
 
@@ -1713,8 +1714,15 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         else if (!_session.Predicted.Grounded)
             _goesDown = true;
         if (down) buttons |= _goesDown ? Buttons.Drop : Buttons.Drop | Buttons.Dodge;
-        if (Controls.Held(Key.Shift)) buttons |= Buttons.Sprint;
-        if (Controls.Held(Key.C)) buttons |= Buttons.Gift;
+        if (Controls.Held(Key.G)) buttons |= Buttons.Gift;
+        // Whoever begins to run, jumps or rolls is done with sneaking, and so is whoever does something that nobody can do down there.
+        var me = _session.Predicted;
+        bool hurries = Controls.Held(Key.Shift);
+        if (jumps || hurries && !_hurries || me.Climbing || me.Swimming || me.Gliding || me.Surfing || me.Dodge > 0 || me.Burden != Burden.None || me.Has(MoveFlags.Down))
+            _crouches = false;
+        _hurries = hurries;
+        if (_crouches) buttons |= Buttons.Crouch;
+        else if (hurries) buttons |= Buttons.Sprint;
         _guarding = Input.IsMouseButtonPressed(MouseButton.Right) && (_guarding || !_ignoreClick && Controlling && Guardable);
         if (lowers || _guarding && Controlling) buttons |= Buttons.Guard;
         if (Input.IsMouseButtonPressed(MouseButton.Left) && !_ignoreClick && Controlling && !_gestures.Open) buttons |= Buttons.Attack;
@@ -1930,15 +1938,14 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         // From higher up and further back while pulling a cart, or it would fill the view.
         _cameraLift = Mathf.MoveToward(_cameraLift, state.Burden switch { Burden.Cart => 1.4f, Burden.Horse => 1f, Burden.Team => 1.8f, Burden.Flyer => 1.1f, Burden.Helm => 1.3f, _ => Fights ? 0.45f : 0f }, (float)delta * 2.5f);
         _cameraDuel = Mathf.MoveToward(_cameraDuel, Fights ? 1f : 0f, (float)delta * 1.5f);
-        Vector3 head = _self.Position + new Vector3(0, 1.6f, 0);
+        _cameraLow = Mathf.Lerp(_cameraLow, state.Crouching ? 1f : 0f, 1f - Mathf.Exp(-7f * (float)delta));
+        Vector3 head = _self.Position + new Vector3(0, ArrowFlight.EyeHeight - ArrowFlight.Crouched * _cameraLow, 0);
         if (_steers != (state.Burden == Burden.Helm))
         {
             _steers = !_steers;
             _helmAside = Vector2.Zero;
             // Its own walls, masts and sails must not push the view of whoever steers around.
             _cameraQuery.CollisionMask = GodotCollision.WorldLayer | (_steers ? 0u : GodotCollision.ShipLayer);
-            if (_steers && _helmTold++ < 3)
-                _hud.Say("Wheel: closer or further away. Hold the right mouse button: move the view to the side", 6f);
         }
         _aside = _aside.Lerp(_helmAside, 1f - Mathf.Exp(-12f * (float)delta));
         if (_cameraLift > 0f)
@@ -2035,7 +2042,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
         ShowWeather(real, (float)delta);
         _hud.ShowVitals(_session.Vitals, _session.Weather, (float)_clock, BreathesPoison(real), _session.Trouble);
         _hud.Jobs.Text = _pack.Visible ? "" : Lines(_pirates.Reminder(_session.ServerTick(_clock), at => _trade.Where(at, _yaw)), _happenings.Reminder(at => _trade.Where(at, _yaw)), _trade.Reminder(_yaw), _clock < _spots.Until ? ShipField.Tell(_spots.All, at => _trade.Where(at, _yaw)) : "");
-        _hud.Prompt.Text = _gestures.Open ? "" : Prompt() is { Length: > 0 } prompt ? Controls.Say(prompt) : _emptied && !_pack.Visible ? "This chest is empty" : "";
+        _hud.Prompt.Text = _gestures.Open ? "" : Prompt() is { Length: > 0 } prompt ? KeyHints.Facts(prompt, Input.IsMouseButtonPressed(MouseButton.Left)) : _emptied && !_pack.Visible ? "This chest is empty" : "";
         // Also while the words are about something else, such as the stones that fell out of a boulder
         _hud.Work.Show(_gestures.Open || _pack.Visible || _build?.Active == true ? null : _work?.Seen);
         if (_tried.Id != 0 && _clock > _tried.Until)
@@ -2044,7 +2051,7 @@ public partial class ClientMain(LaunchArgs args, string playerName, string host,
                 _hud.Say("You can't carry any of what is in it.", 2f);
             _tried = default;
         }
-        _hud.Advice.Text = _autopilot is null or CraftPilot ? Controls.Say(FirstSteps.Next(_session, real, _collision)) : "";
+        _hud.Advice.Text = _autopilot is null or CraftPilot ? Warnings.Of(_session) : "";
         _hud.Show(state, _self.Position.Y, (float)delta, _yaw);
         _keys ??= AddKeys();
         _hud.Status.Text = _keys.Visible ? "" : _session.ShortcutsAllowed ? $"{Controls.Say("/ shows the keys")}   {Engine.GetFramesPerSecond()} fps   {_session.RoundTripMs} ms   {_session.Entities.Values.Count(e => e.Slumber == Slumber.Awake)} nearby{(_session.God ? "   God mode" : "")}" : Controls.Say("/ shows the keys");

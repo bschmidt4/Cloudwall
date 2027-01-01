@@ -33,6 +33,8 @@ public sealed partial class GameServer
         public Shot Shot = shot;
         /// <summary>Whether hardly anyone would hit with it.</summary>
         public bool Hard;
+        /// <summary>Whether it came from someone who crouched. It does more to whoever had no idea of them.</summary>
+        public bool Sneaks;
         public int Poison => Shot.Kind.Arrow?.Poison ?? 0;
         public float DamageAt(Vector3 at) => Shot.Damage * (Shot.Gun?.ShareAt(Vector3.Distance(Flight.From, at)) ?? 1f) * (Shot.Orb is { } orb ? MathF.Min(1.2f, Flight.VelocityAt(Now).Length() / orb.Speed) : 1f);
         /// <summary>Shot from where nobody can hurt anyone.</summary>
@@ -92,6 +94,7 @@ public sealed partial class GameServer
         var shot = new Shot(kind, (bow.Damage + (kind.Arrow?.Damage ?? 0)) * strength, bow.Gun ? ShotLook.Ball : ShotLook.Arrow, Gun: bow);
         Vector3 from = Loose(p, input, bow, strength, !bow.Gun && LightsArrow(p) ? Lit(shot) : shot);
         _arrows[^1].Hard = IsHardShot(p, input);
+        _arrows[^1].Sneaks = p.State.Crouching && !bow.Gun;
         if (bow.Gun)
             TellShot(from, GunHeard, cannon: false, except: p);
     }
@@ -101,10 +104,10 @@ public sealed partial class GameServer
     {
         double view = SeenBy(p);
         Placed on = Frames.At(p.State.Frame, CurrentTick);
-        Vector3 feet = on.ToWorld(p.State.Position), from = ArrowFlight.Shoulder(feet, input.YawRadians);
+        Vector3 feet = on.ToWorld(p.State.Position), from = ArrowFlight.Shoulder(feet, input.YawRadians, p.State.Crouching);
         // Beside a wall, the shoulder may be on its other side.
-        if (_collision.Ray(ArrowFlight.Head(feet), from, out _))
-            from = ArrowFlight.Head(feet);
+        if (_collision.Ray(ArrowFlight.Head(feet, p.State.Crouching), from, out _))
+            from = ArrowFlight.Head(feet, p.State.Crouching);
         Launch(p, input.Sequence, ArrowFlight.Loose(view, from, input.YawRadians, input.PitchRadians, bow, strength, on.VelocityAt(feet)), shot, CurrentTick - view);
         return from;
     }
@@ -264,7 +267,7 @@ public sealed partial class GameServer
         }
         else if (animal != null)
         {
-            Wound(arrow.By!, animal, arrow.DamageAt(place) + arrow.Poison, peaceful: arrow.Peaceful);
+            Wound(arrow.By!, animal, arrow.DamageAt(place) + arrow.Poison, peaceful: arrow.Peaceful, surprise: arrow.Sneaks ? FarSurprise : 0f);
             if (!arrow.Peaceful && arrow.Shot.Look != ShotLook.Fire && CreatureOf(animal.Id) != null)
                 Stir(arrow.By!, Moment.Shot, null, animal);
             if (arrow.Shot.Rope != 0 && !arrow.Peaceful)

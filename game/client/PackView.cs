@@ -446,7 +446,7 @@ public partial class PackView(ClientSession session, QuickBar quickBar, CraftVie
         var gift = session.Powers.Gift;
         _powers.Visible = powers.Count > 0 || gift.Made;
         _powers.Text = (powers.Count > 0 ? $"From essences: {string.Join(", ", powers)}" : "") + (powers.Count > 0 && gift.Made ? "\n" : "")
-            + (gift.Made && session.Data.Gifts is { } rules ? Controls.Say($"{gift.Name}: {gift.Tells(rules)}{(gift.Automatic ? "" : ". Press C")}") : "");
+            + (gift.Made && session.Data.Gifts is { } rules ? Controls.Say($"{gift.Name}: {gift.Tells(rules)}{(gift.Automatic ? "" : ". Press G")}") : "");
         // What was being dragged may be gone, or something else may have taken its place.
         var source = _fromChest ? session.Chest : pack;
         if (_from >= 0 && (source == null || _from >= source.All.Count || source.All[_from] is var now && (now.Empty || !now.Same(_dragged))))

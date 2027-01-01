@@ -43,6 +43,37 @@ public sealed record MovingFrame(ushort Id, Vector3 Origin, Vector3 Velocity, ui
         return tick < until + Easing ? (tick - until) / Easing is var y ? (until - from - half + Easing * (y - y * y / 2.0), (float)y) : default : (until - from, 1f);
     }
 
+    /// <summary>
+    /// From when until when it comes up out of the clouds, and sinks into them again, in ticks along its way, see <see cref="WayAt"/>. Whatever is on it
+    /// goes along, so nothing ever floats where its ground only seems to be gone. It never does if both are the same.
+    /// </summary>
+    public (int From, int Until) Rises { get; init; }
+    public (int From, int Until) Sinks { get; init; }
+    /// <summary>All of one that has sunk is below this, where the upper clouds hide it.</summary>
+    private const float Hidden = -140f;
+
+    /// <summary>For how many ticks it has been on its way. Time in which someone holds it doesn't count.</summary>
+    public double WayAt(double tick) => tick - StartTick - Lag(tick).Behind;
+
+    /// <summary>Which part of it is still or again in the clouds, from 0 to 1, and how fast that grows with each tick.</summary>
+    private (float Part, float Grows) Clouded(double way)
+    {
+        static (float, float) Eased((int From, int Until) when, double way)
+        {
+            float span = when.Until - when.From, x = (float)Math.Clamp((way - when.From) / span, 0.0, 1.0);
+            return (x * x * (3f - 2f * x), 6f * x * (1f - x) / span);
+        }
+        if (Rises.Until > Rises.From && way < Rises.Until)
+            return Eased(Rises, way) is var (up, faster) ? (1f - up, -faster) : default;
+        return Sinks.Until > Sinks.From && way > Sinks.From ? Eased(Sinks, way) : default;
+    }
+
+    /// <summary>How far it goes down for that.</summary>
+    private float Deep => MathF.Max(0f, Origin.Y + Top - Hidden);
+
+    /// <summary>How far below its usual height it is because it comes out of the clouds or sinks into them.</summary>
+    public float SunkAt(double tick) => Clouded(WayAt(tick)) is { Part: > 0f and var part } ? part * Deep : 0f;
+
     /// <summary>Whoever is further than this above the ground of a falling island is left behind in the air, or it would drag them down with it.</summary>
     private const float Leap = 4f;
 
@@ -54,15 +85,22 @@ public sealed record MovingFrame(ushort Id, Vector3 Origin, Vector3 Velocity, ui
     /// <summary>This long after it broke loose it is too deep for anyone to have got away.</summary>
     public const uint FallTicks = 45 * SimConfig.TickRate;
 
-    public Vector3 PositionAt(double tick)
+    public Vector3 PositionAt(double tick) => RouteAt(tick) - new Vector3(0f, SunkAt(tick), 0f);
+
+    /// <summary>Where it would be if it had never been in the clouds.</summary>
+    public Vector3 RouteAt(double tick)
     {
-        var at = Origin + Velocity * (float)((tick - StartTick - Lag(tick).Behind) * SimConfig.TickDelta);
+        var at = Origin + Velocity * (float)(WayAt(tick) * SimConfig.TickDelta);
         float fell = FellFor(tick);
         at.Y -= FallsFaster / 2f * fell * fell;
         return at;
     }
 
-    public Vector3 VelocityAt(double tick) => Velocity * Lag(tick).Speed - new Vector3(0f, FallsFaster * FellFor(tick), 0f);
+    public Vector3 VelocityAt(double tick)
+    {
+        float speed = Lag(tick).Speed, grows = Clouded(WayAt(tick)).Grows;
+        return Velocity * speed - new Vector3(0f, FallsFaster * FellFor(tick) + (grows != 0f ? grows * Deep * SimConfig.TickRate * speed : 0f), 0f);
+    }
 
     /// <summary>For how many seconds it has been falling.</summary>
     public float FellFor(double tick) => FallsAt == 0 || tick <= FallsAt ? 0f : (float)((tick - FallsAt) * SimConfig.TickDelta);
@@ -96,10 +134,14 @@ public sealed record MovingFrame(ushort Id, Vector3 Origin, Vector3 Velocity, ui
         w.Single(Top);
         w.UInt32((uint)Held.From);
         w.UInt32((uint)Held.Until);
+        w.UInt32((uint)Rises.From);
+        w.UInt32((uint)Rises.Until);
+        w.UInt32((uint)Sinks.From);
+        w.UInt32((uint)Sinks.Until);
     }
 
     public static MovingFrame Read(ref PacketReader r) =>
-        new(r.UInt16(), r.Vector3(), r.Vector3(), r.UInt32(), r.Single(), r.Single(), r.Single(), r.UInt32(), r.Vector3(), r.Single(), r.UInt32(), false, r.UInt32(), r.Single()) { Held = ((int)r.UInt32(), (int)r.UInt32()) };
+        new(r.UInt16(), r.Vector3(), r.Vector3(), r.UInt32(), r.Single(), r.Single(), r.Single(), r.UInt32(), r.Vector3(), r.Single(), r.UInt32(), false, r.UInt32(), r.Single()) { Held = ((int)r.UInt32(), (int)r.UInt32()), Rises = ((int)r.UInt32(), (int)r.UInt32()), Sinks = ((int)r.UInt32(), (int)r.UInt32()) };
 }
 
 /// <summary>

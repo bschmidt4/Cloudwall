@@ -23,7 +23,6 @@ public sealed class CraftPilot : IPilot
     private readonly string _role;
     private readonly List<string> _problems = [];
     private readonly List<string> _stages = [];
-    private readonly List<string> _advice = [];
     private readonly Queue<(PropId Id, Prop Prop)> _finds = new();
     private (PropId Id, Prop Prop) _tree, _find;
     private int _step, _since, _stage, _quiet, _planks;
@@ -75,8 +74,6 @@ public sealed class CraftPilot : IPilot
         _stages.Add($"{done} {(_step - _since) / 30f:0.0}s");
         _stage++;
         _since = _step;
-        if (FirstSteps.Next(_session) is { Length: > 0 } advice)
-            _advice.Add(advice);
     }
 
     public (Vector2 Move, float Yaw, Buttons Buttons) Decide(double clock)
@@ -192,6 +189,9 @@ public sealed class CraftPilot : IPilot
                     _session.Craft(RecipeFor("workbench"), 1);
                 if (waited == 100)
                     Picture = "making";
+                // It is made into the pack, and set up out of the hand, wherever there is room for it.
+                if (waited > 30 && waited % 20 == 0)
+                    _session.StandBrought(_yaw + waited / 20);
                 if (Of(ObjectKind.Bench).FirstOrDefault() is not { Resting: true } bench)
                     break;
                 Next("made a workbench");
@@ -235,12 +235,8 @@ public sealed class CraftPilot : IPilot
                 print = (print ^ v) * 1099511628211;
         if (Of(ObjectKind.Bench).Count() != 1)
             _problems.Add($"there are {Of(ObjectKind.Bench).Count()} workbenches");
-        if (_role == "maker" && !FirstSteps.Next(_session).Contains("house"))
-            _problems.Add("isn't told about building");
         foreach (string p in _problems)
             GD.Print($"[craft] {_role} PROBLEM: {p}");
-        foreach (string a in _advice.Distinct())
-            GD.Print($"[craft] advice: {a}");
         GD.Print($"[craft] RESULT role={_role} problems={_problems.Count} world={print:x16} things={_session.Objects.Count} corrections={_session.Corrections} " +
                  $"largest={_session.LargestCorrection:0.00}m {string.Join("; ", _stages)}");
         return _problems.Count == 0 ? 0 : 1;

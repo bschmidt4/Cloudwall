@@ -23,6 +23,8 @@ public enum Buttons : ushort
     Overhead = 256,
     /// <summary>Turn to where they look while they stand, to show something to whoever is there.</summary>
     Face = 512,
+    /// <summary>Stay low, for as long as it is down. The client turns it on and off with one key.</summary>
+    Crouch = 1024,
 }
 
 /// <summary>One tick of what a player is pressing. This is the only way a client can influence movement.</summary>

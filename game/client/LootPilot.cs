@@ -94,7 +94,7 @@ public sealed class LootPilot : IPilot
         foreach (var (id, count) in new[] { ("plank", 10), ("branch", 4), ("iron", 4) })
             _session.GiveItem(Item(id).Index, count);
         yield return 20;
-        _session.Craft(_session.Data.Recipes.First(r => r.Makes.Id == "workbench"), 1);
+        _session.StandUp(_yaw, make: Item("workbench"));
         foreach (int w in Until(() => _session.Objects.Values.Any(o => o.Kind == ObjectKind.Bench), "there is a workbench", 400))
             yield return w;
         _session.GiveItem(Item("found_metal").Index, 1, find: metal);

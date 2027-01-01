@@ -25,6 +25,9 @@ public partial class LimitsCheck(string only, string log, string look, string fo
         ("walks and slashes", 1f, 0, 1.2f, Strike.Slash), ("walks and thrusts", 1.1f, 0, 1.2f, Strike.Thrust),
         ("guard", 0.6f, MoveFlags.Guarding, 0f, null), ("blocks", 0.6f, MoveFlags.Guarding, 0f, null), ("parries", 0.6f, MoveFlags.Guarding, 0.8f, null), ("lets go", 0.5f, 0, 0f, null),
         ("hit by a slash", 0.6f, 0, 0f, null), ("hit by a thrust", 0.6f, 0, 0f, null), ("hit by an overhead", 0.6f, 0, 0f, null), ("reels", 1.3f, MoveFlags.Staggered, 0f, null), ("over", 4.5f, 0, 0f, null),
+        ("runs again", 0.6f, 0, 7.5f, null), ("sweep", 1.5f, 0, 6.5f, Strike.Sweep), ("runs on", 0.6f, 0, 7.5f, null), ("lunge", 1.6f, 0, 6.5f, Strike.Lunge), ("runs more", 0.6f, 0, 7.5f, null), ("leap", 2.3f, 0, 6.5f, Strike.Leap), ("rests", 4.5f, 0, 0f, null),
+        ("crouches", 0.8f, MoveFlags.Crouching, 0f, null), ("sneaks", 1.3f, MoveFlags.Crouching, 2.2f, null), ("crouches and slashes", 1f, MoveFlags.Crouching, 0f, Strike.Slash), ("crouches and thrusts", 1.2f, MoveFlags.Crouching, 0f, Strike.Thrust), ("crouches and strikes down", 1.6f, MoveFlags.Crouching, 0f, Strike.Overhead),
+        ("crouches and guards", 0.6f, MoveFlags.Crouching | MoveFlags.Guarding, 0f, null), ("crouches ready", 0.8f, MoveFlags.Crouching, 0f, null), ("stands up", 0.8f, 0, 0f, null),
     ];
 
     /// <param name="Most">More than that is wrong.</param>
@@ -65,6 +68,9 @@ public partial class LimitsCheck(string only, string log, string look, string fo
                 const float step = 1f / 60f;
                 foreach (var act in Acts)
                 {
+                    // Only players ever do that.
+                    if (body is not ("man" or "woman") && (act.Does.StartsWith("crouches") || act.Does is "sneaks" or "stands up"))
+                        continue;
                     if (act.Does == "blocks")
                         person.Jolt(Vector3.Back, 1f, Strike.Slash);
                     if (act.Does == "parries")
@@ -81,9 +87,17 @@ public partial class LimitsCheck(string only, string log, string look, string fo
                             person.Strikes(strike, t < raises ? StrikePhase.Raises : t < falls ? StrikePhase.Falls : t < rests ? StrikePhase.Follows : StrikePhase.None, swing);
                         else
                             person.Strikes(Strike.Slash, StrikePhase.None, swing);
-                        at += new Vector3(0f, 0f, -act.Walks * step);
-                        person.Tread(at, 0f, 0, step);
-                        person.Pose(0f, act.Flags | MoveFlags.Grounded, swings: false);
+                        // Out of a run they go on until it lands, and then skid to a stop. Some of them jump.
+                        float pace = act.Walks, high = 0f;
+                        if (act.Strikes is { } runs && runs.Runs())
+                        {
+                            pace = t < raises ? pace : t < falls ? runs.Kind().Step : Mathf.Max(0f, runs.Kind().Step - 42f * (t - falls));
+                            float air = runs.AirTicks(swing, held == "") * SimConfig.TickDelta, up = t - (falls - air);
+                            high = air > 0f && up > 0f && up < air ? Locomotion.Gravity / 2f * up * (air - up) : 0f;
+                        }
+                        at += new Vector3(0f, 0f, -pace * step);
+                        person.Tread(at with { Y = high }, 0f, 0, step);
+                        person.Pose(0f, act.Flags | (high > 0f ? 0 : MoveFlags.Grounded), swings: false);
                         person._Process(step);
                         var now = person.Strain();
                         float[] all =

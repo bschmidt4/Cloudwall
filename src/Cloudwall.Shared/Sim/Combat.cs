@@ -17,6 +17,8 @@ public enum BlowResult : byte
     Warded,
     /// <summary>They had just parried someone, and nobody can hurt them right after that.</summary>
     Untouched,
+    /// <summary>It came out of nowhere, and did far more than usual. Only happens to animals and the like.</summary>
+    Surprised,
 }
 
 /// <summary>What hurts people, and how much. Health goes from 0 to 100.</summary>

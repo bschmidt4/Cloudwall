@@ -119,8 +119,7 @@ public sealed partial class BuildTests
         // It was built only just now, so an undamaged one would come back.
         ann.TakeDown(The(ann, PieceShape.Floor)!.Id);
         s.Run(10);
-        Assert.Equal(Soft.Find("wood_floor")!.Index, ann.Shoulder);
-        ann.PutDown();
+        Assert.Equal(1, ann.Pack.CountOf(Soft.Find("wood_floor")!.Index));
         s.Run(60 * SimConfig.TickRate);
         ann.Mend(wall);
         s.Run(10);
@@ -134,7 +133,30 @@ public sealed partial class BuildTests
         ann.TakeDown(wall);
         s.Run(10);
         Assert.Null(The(ann, PieceShape.Wall));
-        Assert.Null(ann.Shoulder);
+        Assert.Equal(0, ann.Pack.CountOf(Soft.Find("wood_wall")!.Index));
+    }
+
+    [Fact]
+    public void A_hole_that_was_just_broken_cannot_be_closed_at_once()
+    {
+        var s = new Session(Field, data: Soft);
+        var ann = Raider(s, "Ann", "wood_wall");
+        House(s, "ann");
+        var wall = The(ann, PieceShape.Wall)!;
+        uint house = s.Server.Builds!.Buildings.Keys.Single();
+        var refused = new List<BuildProblem>();
+        ann.BuildRefused += refused.Add;
+        s.Server.StrikePiece(wall.Id, 1000f);
+        s.Run(10);
+        Assert.Null(The(ann, PieceShape.Wall));
+        ann.PlaceBrought(new Site(house, wall.At));
+        s.Run(10);
+        Assert.Equal([BuildProblem.JustHit], refused);
+        Assert.Equal(1, ann.Pack.CountOf(Soft.Find("wood_wall")!.Index));
+        s.Run(60 * SimConfig.TickRate);
+        ann.PlaceBrought(new Site(house, wall.At));
+        s.Run(10);
+        Assert.NotNull(The(ann, PieceShape.Wall));
     }
 
     [Fact]

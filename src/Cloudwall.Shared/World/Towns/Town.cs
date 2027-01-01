@@ -163,6 +163,8 @@ public sealed class Town
     public required int Houses { get; init; }
     /// <summary>Rock that stands on the ground or beside it. Only where nobody ever built.</summary>
     public IReadOnlyList<Crag> Crags { get; init; } = [];
+    /// <summary>Which of the <see cref="Solids"/> only roughly fill those. Enough to know what is in the way, but people and things touch the rock itself.</summary>
+    public IReadOnlyList<SolidBox> Cores { get; init; } = [];
     /// <summary>Vines and thin falls of water that hang from those.</summary>
     public IReadOnlyList<Hang> Hangs { get; init; } = [];
     /// <summary>Where the air is poison. Ask <see cref="IslandShape.Foul"/>.</summary>

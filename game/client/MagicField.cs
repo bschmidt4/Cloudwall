@@ -88,7 +88,7 @@ public partial class MagicField(ClientSession session, ChargeField effects) : No
     public static string Line(in MoveState me, int rests = 0)
     {
         static int Seconds(int ticks) => (ticks + SimTicks - 1) / SimTicks;
-        string own = me.Gift == Spell.None ? "" : $"{(me.GiftAlone ? "By itself" : "C")}: {Called(me.Gift)}{(rests > 0 ? $", rests for {LegendField.Rest(rests)}" : me.GiftFor > 0 ? $", {Seconds(me.GiftFor)} s left" : me.GiftSpent == 0 && me.GiftWait > 0 ? $", again in {Seconds(me.GiftWait)} s" : me.GiftTimes > 1 ? $", {me.GiftTimes - me.GiftSpent} left" : "")}";
+        string own = me.Gift == Spell.None ? "" : $"{(me.GiftAlone ? "By itself" : "G")}: {Called(me.Gift)}{(rests > 0 ? $", rests for {LegendField.Rest(rests)}" : me.GiftFor > 0 ? $", {Seconds(me.GiftFor)} s left" : me.GiftSpent == 0 && me.GiftWait > 0 ? $", again in {Seconds(me.GiftWait)} s" : me.GiftTimes > 1 ? $", {me.GiftTimes - me.GiftSpent} left" : "")}";
         string hex = me.HexFor == 0 ? "" : $"You {me.Hex switch
         {
             Hex.Slowed => "are slow", Hex.Frozen => "are frozen", Hex.Rooted => "are bound to the ground", Hex.Heavy => "are too heavy to jump", Hex.Adrift => "have lost your weight", Hex.Confused => "are confused", Hex.Silenced => "can use no powers",

@@ -100,7 +100,7 @@ internal sealed class Footfalls(string figure)
         if (_way < Mathf.Lerp(0.72f, 1.75f, Mathf.Clamp((over - 1.4f) / 5f, 0f, 1f)))
             return;
         _way = 0f;
-        Sounds.At("step-" + (Sounds.Underfoot?.Invoke(at) ?? "grass"), at, over < 2.2f ? -5f : over > 5.5f ? 1.5f : -1f);
+        Sounds.At("step-" + (Sounds.Underfoot?.Invoke(at) ?? "grass"), at, (flags & MoveFlags.Crouching) != 0 ? -13f : over < 2.2f ? -5f : over > 5.5f ? 1.5f : -1f);
     }
 
     /// <summary>Four beats and a moment between them at a walk, and three quick ones at a gallop.</summary>

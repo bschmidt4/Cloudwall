@@ -105,7 +105,7 @@ public partial class Hud : CanvasLayer
         {
             int ago = Locomotion.BuckTicks - me.Buck;
             var lean = kind.LeanAt(ago / Locomotion.BuckTurnTicks);
-            _lean.Text = $"{Controls.Say(lean.X < 0f ? "◀  A: lean left" : lean.X > 0f ? "D: lean right  ▶" : lean.Y > 0f ? "▲  W: lean forward" : "▼  S: lean back")}\nHold on to {kind.Name}: {(me.Buck + SimConfig.TickRate - 1) / SimConfig.TickRate} s";
+            _lean.Text = $"{(lean.X < 0f ? "◀  Lean left" : lean.X > 0f ? "Lean right  ▶" : lean.Y > 0f ? "▲  Lean forward" : "▼  Lean back")}\nHold on to {kind.Name}: {(me.Buck + SimConfig.TickRate - 1) / SimConfig.TickRate} s";
             // Flares up whenever it changes its mind
             _lean.Modulate = ago % Locomotion.BuckTurnTicks < Locomotion.BuckGrace ? new Color(1f, 0.85f, 0.35f) : Colors.White;
             return;

@@ -195,7 +195,7 @@ public sealed partial class GameServer
             return false;
         if (!r.Complete)
             return false;
-        if (item < _options.Data.Items.Count && _options.Data.Items[item] is { Large: true, Stands: null })
+        if (item < _options.Data.Items.Count && _options.Data.Items[item] is { Large: true })
         {
             if (Objects != null && CanLift(p))
                 Shoulder(p, Sample(item, find), Objects.NewId());

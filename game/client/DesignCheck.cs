@@ -85,7 +85,12 @@ public partial class DesignCheck(LaunchArgs args, Action<string, string, string>
         await Wait(0.3);
         Is("the window is open", Open);
         Is("without a ship there is nothing to save", Find<Button>("SaveDesign").Disabled);
-        await Picture("window");
+        foreach (var tab in Enum.GetValues<BuildTab>())
+        {
+            Press("Tab" + tab);
+            await Wait(0.3);
+            await Picture("window-" + tab.ToString().ToLowerInvariant());
+        }
         await Choose("Piece_keel");
         Is("there is room for a keel", await Aim());
         await Picture("keel");
@@ -116,8 +121,57 @@ public partial class DesignCheck(LaunchArgs args, Action<string, string, string>
         }
         await Until("all of it came back", () => Home == null && Planks == 16);
 
+        // What was made waits in the pack, and is set up out of the hand.
+        Client.ShowBuilder(false);
+        Builds.Stop();
+        Session.Teleport(_spot.X + 8f, _spot.Z - 8f);
+        await Wait(1);
+        Session.GiveItem(Session.Data.Find("workbench")!.Index, 1);
+        int Bench() => Session.Pack.Slots.ToList().FindIndex(s => !s.Empty && Session.Data.Items[s.Item].Id == "workbench");
+        int Standing(ObjectKind kind) => Session.Objects.Values.Count(o => o.Kind == kind);
+        await Until("a workbench is in the pack", () => Bench() >= 0);
+        Is("and not on the shoulder", Session.Predicted.Burden == Burden.None);
+        Session.Hold(Bench());
+        await Wait(0.3);
+        Is("there is room for it", await Aim());
+        await Wait(0.5);
+        await Picture("workbench-in-hand");
+        Builds.Turn();
+        Is("a click sets it up", Builds.Build());
+        await Until("the workbench stands there", () => Standing(ObjectKind.Bench) == 1 && Bench() < 0);
+        await Wait(0.5);
+        await Picture("workbench-stands");
+
         Session.SetGod(true);
         await Until("a god", () => Session.God);
+        Session.Teleport(_spot.X + 8f, _spot.Z);
+        await Wait(1);
+        int count = 0;
+        foreach (var (thing, kind) in new[] { ("campfire", ObjectKind.Campfire), ("canoe", ObjectKind.Boat), ("cart", ObjectKind.Cart) })
+        {
+            Session.Teleport(_spot.X + 8f, _spot.Z + 8f * count++);
+            await Wait(0.7);
+            await Choose("Piece_" + thing);
+            Is($"there is room for a {thing}", await Aim());
+            await Picture("raise-" + thing);
+            Builds.Build();
+            await Until($"the {thing} stands there", () => Standing(kind) == 1);
+            Builds.Stop();
+        }
+        Session.Teleport(_spot.X + 16f, _spot.Z);
+        await Wait(0.7);
+        foreach (string piece in new[] { "wood_foundation", "wood_wall" })
+        {
+            int built = Session.Builds!.Count;
+            await Choose("Piece_" + piece);
+            Is($"there is room for a {piece}", await Aim());
+            await Picture("raise-" + piece);
+            Builds.Build();
+            await Until($"the {piece} stands", () => Session.Builds.Count == built + 1);
+        }
+        Builds.Stop();
+        Session.Teleport(_spot.X, _spot.Z);
+        await Wait(1);
         await Whole("Small airship", TestShip.Small(Session.Data)!, "design");
         var shape = ShipShape.Of(Home!);
         Is("it flies", Session.Data.Ships!.Rise(shape) > 0.5f && shape.Helm);
@@ -128,8 +182,8 @@ public partial class DesignCheck(LaunchArgs args, Action<string, string, string>
 
         // The keys mean something else with something on the shoulder.
         await Choose("Piece_keel");
-        Session.GiveItem(Session.Data.Find("sail")!.Index, 1);
-        await Until("with a sail on the shoulder nothing is chosen any more", () => Session.Predicted.Burden == Burden.Shoulder && !Builds.Active);
+        Session.GiveItem(Session.Data.Find("log")!.Index, 1);
+        await Until("with a log on the shoulder nothing is chosen any more", () => Session.Predicted.Burden == Burden.Shoulder && !Builds.Active);
         Builds.Choose(Session.Data.Pieces.First(p => p.Shape == PieceShape.Keel));
         Is("nor can anything be", !Builds.Active);
     }

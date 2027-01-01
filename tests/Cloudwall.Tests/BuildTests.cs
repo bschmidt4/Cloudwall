@@ -238,15 +238,16 @@ public sealed partial class BuildTests : IDisposable
         return c;
     }
 
-    /// <summary>Lays something large beside a player and has them take it onto their shoulder.</summary>
+    private static int Has(ClientSession c, string item) => c.Pack.CountOf(Data.Find(item)!.Index);
+
+    /// <summary>Gives a player something to build and has them take it in hand.</summary>
     private static void Carry(Session s, ClientSession c, string item)
     {
-        uint id = s.Objects.Add(new ObjectPose(c.Predicted.Position + new Vector3(0.5f, 0.2f, 0f), Quaternion.Identity), resting: true, ObjectForm.Drop,
-            [new ItemStack(Data.Find(item)!.Index, 1)]);
+        c.GiveItem(Data.Find(item)!.Index, 1);
         s.Run(5);
-        c.Lift(id);
-        s.Run(10);
-        Assert.Equal(Data.Find(item)!.Index, c.Shoulder);
+        c.Hold(c.Pack.Slots.ToList().FindIndex(i => !i.Empty && i.Item == Data.Find(item)!.Index));
+        s.Run(5);
+        Assert.Equal(item, c.InHand?.Id);
     }
 
     private static Site Foundation(Vector3 at, float yaw = 0f) =>
@@ -254,18 +255,21 @@ public sealed partial class BuildTests : IDisposable
 
     private static BuildProblem Build(Session s, ClientSession c, string item, Site site)
     {
+        int before = Has(c, item), held = c.Hand;
         Carry(s, c, item);
         var problem = BuildProblem.None;
         void Note(BuildProblem p) => problem = p;
         c.BuildRefused += Note;
-        c.Place(site);
+        c.Place(site, fromHand: true);
         s.Run(10);
         c.BuildRefused -= Note;
-        // It is either built or still on the shoulder.
-        Assert.Equal(problem != BuildProblem.None, c.Shoulder != null);
+        // It is either built or still in hand.
+        Assert.Equal(problem != BuildProblem.None, Has(c, item) > before);
+        int hand = c.Hand;
+        c.Hold(held);
         if (problem != BuildProblem.None)
         {
-            c.PutDown();
+            c.DropItem(hand, 1);
             s.Run(40);
             foreach (uint id in s.Objects.Ids.Where(i => s.Objects.FormOf(i)!.Value.Kind == ObjectKind.Drop).ToList())
                 s.Objects.Remove(id);
@@ -395,10 +399,10 @@ public sealed partial class BuildTests : IDisposable
         ann.Hold(0);
         ann.TakeDown(wall);
         s.Run(10);
-        Assert.Equal(Data.Find("wood_wall")!.Index, ann.Shoulder);
+        Assert.Equal(1, Has(ann, "wood_wall"));
         Assert.Equal(1, ann.Builds.Count);
         Assert.Equal(1, ann.Pack.Slots[0].Wear);
-        ann.PutDown();
+        ann.DropItem(ann.Brought, 1);
         s.Run(40);
 
         Build(s, ann, "wood_wall", new Site(house, new Place(0, 0, 0)));
@@ -468,7 +472,7 @@ public sealed partial class BuildTests : IDisposable
         Carry(s, ann, "hatch");
         ann.PlaceHatch(Start + new Vector3(0, 0, 2));
         s.Run(20);
-        Assert.Null(ann.Shoulder);
+        Assert.Equal(0, Has(ann, "hatch"));
         var cellar = Assert.Single(ann.Terrain!.Cellars);
         // Over the room, but not over the way down
         var over = new Vector3(cellar.X + 1f, cellar.Height, cellar.Z + 7f);
@@ -491,7 +495,41 @@ public sealed partial class BuildTests : IDisposable
         ann.PlaceHatch(new Vector3(cellar.X, cellar.Height, cellar.Z - 1f));
         s.Run(20);
         Assert.Equal([BuildProblem.Uneven], refused);
-        Assert.NotNull(ann.Shoulder);
+        Assert.Equal(1, Has(ann, "hatch"));
+    }
+
+    [Fact]
+    public void A_house_can_be_made_right_where_it_goes_out_of_what_is_in_the_pack()
+    {
+        var s = World();
+        var ann = Join(s, "Ann");
+        ann.GiveItem(Data.Find("plank")!.Index, 10);
+        ann.GiveItem(Data.Find("stone")!.Index, 20);
+        s.Run(10);
+        var refused = new List<BuildProblem>();
+        ann.BuildRefused += refused.Add;
+        int planks = Has(ann, "plank");
+        int Cost(string item, string of) => Data.RecipeFor(Data.Find(item)!)!.Needs.Where(n => n.Kind.Id == of).Sum(n => n.Count);
+        ann.Place(Foundation(Ahead), Kind("wood_foundation"));
+        s.Run(10);
+        uint house = Assert.Single(ann.Builds!.Buildings.Keys);
+        Assert.Equal(planks -= Cost("wood_foundation", "plank"), Has(ann, "plank"));
+        ann.Place(new Site(house, new Place(0, 0, 0)), Kind("wood_wall"));
+        s.Run(10);
+        Assert.Equal((2, planks -= Cost("wood_wall", "plank")), (ann.Builds.Count, Has(ann, "plank")));
+        ann.Place(new Site(house, new Place(0, 0, 1)), Kind("wood_wall"));
+        s.Run(10);
+        ann.PlaceHatch(Start + new Vector3(0, 0, 2), Kind("hatch"));
+        s.Run(10);
+        Assert.Equal([BuildProblem.Materials, BuildProblem.Materials], refused);
+        Assert.Empty(s.Map.Cellars);
+        ann.GiveItem(Data.Find("plank")!.Index, 10);
+        s.Run(5);
+        ann.PlaceHatch(Start + new Vector3(0, 0, 2), Kind("hatch"));
+        s.Run(20);
+        Assert.Single(s.Map.Cellars);
+        Assert.Equal((planks + 10 - Cost("hatch", "plank"), 20 - Cost("hatch", "stone")), (Has(ann, "plank"), Has(ann, "stone")));
+        Assert.Equal(2, refused.Count);
     }
 
     [Fact]
@@ -521,6 +559,6 @@ public sealed partial class BuildTests : IDisposable
         ann.TakeBench(bench);
         s.Run(10);
         Assert.Null(s.Objects.FormOf(bench));
-        Assert.Equal(Data.Find("workbench")!.Index, ann.Shoulder);
+        Assert.Equal(1, Has(ann, "workbench"));
     }
 }

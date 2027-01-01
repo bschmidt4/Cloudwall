@@ -150,7 +150,7 @@ public partial class MakingCheck(LaunchArgs args, Action<string, string, string>
         if (Windowed)
         {
             for (int i = 0; i < 3; i++)
-                await Type(Key.G);
+                await Type(Key.Apostrophe);
             await Wait(1);
             await Type(Key.Tab);
             foreach (var shelf in new[] { Shelf.Ready, Shelf.Tools, Shelf.Armor, Shelf.Repair })

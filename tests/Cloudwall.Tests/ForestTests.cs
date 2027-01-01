@@ -370,7 +370,7 @@ public sealed class ForestTests : IDisposable
         Give(w, ann, "wood_foundation");
         w.Run(10);
         float highest = new[] { -2f, 0f, 2f }.SelectMany(x => new[] { -2f, 0f, 2f }.Select(z => Land.SurfaceAt(Spot.X + x, Spot.Z + z))).Max();
-        ann.Place(new Site(0, default, new Vector3(Spot.X, highest + 0.3f, Spot.Z)));
+        ann.PlaceBrought(new Site(0, default, new Vector3(Spot.X, highest + 0.3f, Spot.Z)));
         w.Run(10);
         Assert.Equal(1, w.Server.Builds!.Count);
         Assert.Null(w.Map.Flora.NewAt(Oak.Id));

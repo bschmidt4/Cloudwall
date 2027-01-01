@@ -53,8 +53,8 @@ public sealed class WildTests : IDisposable
     {
         Give(w, c, "stone", 5);
         Give(w, c, "branch", 4);
-        c.Craft(Data.RecipeFor(Item("campfire"))!, 1);
-        w.Run(30 * 7);
+        c.StandUp(0f, make: Item("campfire"));
+        w.Run(30 * 2);
         Assert.NotNull(Fire(c));
         return Fire(c)!;
     }
@@ -156,7 +156,7 @@ public sealed class WildTests : IDisposable
         c.GiveItem(Item("wood_foundation").Index, 1);
         w.Run(10);
         float highest = new[] { -2f, 0f, 2f }.SelectMany(x => new[] { -2f, 0f, 2f }.Select(z => Land.SurfaceAt(at.X + x, at.Z + z))).Max();
-        c.Place(new Site(0, default, at with { Y = highest + 0.3f }));
+        c.PlaceBrought(new Site(0, default, at with { Y = highest + 0.3f }));
         w.Run(10);
         Assert.Equal(1, w.Server.Builds!.Count);
     }
